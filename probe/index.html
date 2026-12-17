@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Fold Probe</title>
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Fold Probe">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="probe.css">
+</head>
+<body>
+  <!-- Split preview: how a 50/50 game-over-controller layout would look -->
+  <div id="split" hidden>
+    <div class="split-top">GAME (top 50%)</div>
+    <div class="split-bottom">CONTROLLER (bottom 50%)</div>
+  </div>
+
+  <!-- Full-screen drawing layer: guides, segments, safe area, touches, crease marker -->
+  <canvas id="overlay"></canvas>
+  <div id="crease"><div class="crease-handle"></div><span id="crease-label"></span></div>
+
+  <!-- Hidden measuring elements (CSS env() and viewport units can only be read via layout) -->
+  <div id="m-safe" class="measure"></div>
+  <div id="m-dvh" class="measure"></div>
+  <div id="m-svh" class="measure"></div>
+  <div id="m-lvh" class="measure"></div>
+  <div id="m-seg00" class="measure seg"></div>
+  <div id="m-seg01" class="measure seg"></div>
+  <div id="m-seg10" class="measure seg"></div>
+
+  <main id="panel">
+    <header>
+      <strong>Fold Probe</strong> <span id="version"></span>
+      <div class="buttons">
+        <button id="btn-copy">Copy report</button>
+        <button id="btn-share">Share</button>
+        <button id="btn-split">Split preview</button>
+        <button id="btn-axis">Crease: horizontal</button>
+        <button id="btn-save">Save crease</button>
+        <button id="btn-clear">Clear log</button>
+        <button id="btn-hide">Hide panel</button>
+      </div>
+      <p class="hint">
+        Install with Share → Add to Home Screen and run this in both Safari and the installed app.
+        Fold the phone halfway, drag the dashed line onto the physical crease, then tap <em>Save crease</em> and <em>Copy report</em>.
+        Try it with the Safari feature flags <em>Device Posture API</em> and <em>Viewport Segments API</em> on and off.
+      </p>
+    </header>
+    <section><h2>Now</h2><div id="summary" class="summary"></div></section>
+    <section><h2>Details</h2><table id="details"></table></section>
+    <section><h2>Change log</h2><ol id="log" reversed></ol></section>
+  </main>
+  <button id="btn-show" hidden>Show panel</button>
+
+  <script src="probe.js" type="module"></script>
+</body>
+</html>
