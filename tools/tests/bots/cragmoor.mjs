@@ -216,7 +216,9 @@ function flatSpot(d) {
   run(g, 20);
   const hostile = d.S.mobs.filter((x) => ['shambler', 'skitter', 'spitter'].includes(x.type)).length;
   check('creatures spawn in the dark', hostile > 0, `${d.S.mobs.length} creatures: ${[...new Set(d.S.mobs.map((x) => x.type))].join(', ')}`);
-  // dying and waking up
+  // dying and waking up (clear the creatures first: one may have just hit you, and a hit
+  // leaves half a second when nothing else can)
+  d.S.mobs.length = 0; P.hurtT = 0;
   P.hp = 2;
   d.hurtPlayer(5, null, g.k, { armor: false });
   check('running out of health ends in the wake-up screen', d.S.phase === 'dead');
