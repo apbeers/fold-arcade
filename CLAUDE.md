@@ -64,3 +64,16 @@ Games don't handle resizing: the resolution never changes. Folding mid-game save
 - Storage keys are all `fold-arcade.*` in localStorage: `<id>.save`, `<id>.scores`, `<id>.<key>`, `settings`.
 - Test with Playwright at 669×951, faking the Duo: `screen.width/height` = 466×678 and `devicePixelRatio` = 3
   (otherwise the kit shows *Made for iPhone Duo*). `?layout=split|unfold|rotate|unsupported|desktop` forces a mode.
+
+## Test server and deploys (so nothing hangs)
+
+- Local test server: `tools/test-server.sh start` / `tools/test-server.sh stop` (port 8765, PID file).
+  Never `pkill -f`, and never put stopping the server in the same command as a commit or push.
+- After a push, run `tools/deploy-wait.sh`. It asks the Actions API, not the site, and returns within
+  100 s; run it again if it says the deploy is still running. Don't poll the site's `build.json` to see
+  whether a deploy finished: the CDN caches it for up to 10 minutes (`cache-control: max-age=600`).
+  To check the live site, add `?t=<timestamp>` to the URL.
+- `deploy-pages` sometimes fails with GitHub's "No artifacts named github-pages" error even though the
+  upload step worked. `deploy-wait.sh` re-runs the failed job once, only when the commit is still the
+  newest on main (re-running an older commit would roll the site back).
+- Keep every foreground command under the 2-minute tool limit: no `sleep 60` + polling loops.
