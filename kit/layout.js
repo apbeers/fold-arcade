@@ -103,6 +103,10 @@ export function findCrease(h = layoutHeight()) {
 
   // 3. We measured this device with the probe.
   const device = knownDevice();
+  // A window that fits on the outer screen means the phone is closed: no fold to avoid.
+  if (device && innerWidth <= device.outer[0] && innerHeight <= device.outer[1]) {
+    return { y: h * 0.5, gap: HINGE_GAP, source: `${device.name} closed, no fold` };
+  }
   if (device && innerHeight > innerWidth) {
     const y = h - device.creaseFromBottom;
     if (y > 120 && y < h - 120) return { y, gap: HINGE_GAP, source: device.name };

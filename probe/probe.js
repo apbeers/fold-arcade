@@ -3,7 +3,9 @@
 // physical crease by hand. The report it copies is what the arcade's layout code
 // will be designed from.
 
-const VERSION = 'probe v1';
+import { computeLayout } from '../kit/layout.js';
+
+const VERSION = 'probe v2';
 const CREASE_KEY = 'fold-arcade.crease';
 const LOG_MAX = 200;
 
@@ -94,6 +96,21 @@ function deriveFold(jsSegs, envSegs) {
     hingeStart: px(a.x + a.width), hingeEnd: px(b.x), segments: segs };
 }
 
+// What the arcade's own layout code decides on this screen right now.
+function arcadeLayout() {
+  try {
+    const L = computeLayout();
+    const r = (x) => x && `${Math.round(x.x)},${Math.round(x.y)} ${Math.round(x.w)}×${Math.round(x.h)}`;
+    return {
+      mode: L.mode,
+      'layout size': `${L.width}×${L.height}`,
+      split: L.crease ? `${Math.round(L.crease.y)}px (${L.crease.source})` : 'none',
+      game: r(L.game),
+      pad: r(L.pad) || 'none',
+    };
+  } catch (e) { return { error: e.message }; }
+}
+
 function snapshot() {
   const vv = window.visualViewport;
   const jsSegs = readJsSegments();
@@ -119,6 +136,7 @@ function snapshot() {
     },
     safeArea: readSafeArea(),
     fold: deriveFold(jsSegs, envSegs),
+    arcade: arcadeLayout(),
     segments: {
       'window.viewport.segments': jsSegs,
       'getWindowSegments() (old)': readLegacySegments(),
@@ -175,6 +193,12 @@ function creaseInfo() {
 function applySavedCrease() {
   const saved = loadSavedCreases()[creaseKey()];
   if (saved) { state.axis = saved.axis; state.creaseFrac = saved.frac; }
+  else {
+    // Start the marker where the arcade would split, so you can check it against the crease.
+    let L = null;
+    try { L = computeLayout(); } catch { /* ignore */ }
+    if (L && L.crease) { state.axis = 'horizontal'; state.creaseFrac = Math.min(1, L.crease.y / innerHeight); }
+  }
   placeCrease();
 }
 
@@ -280,9 +304,11 @@ function renderPanel(s) {
   const mode = s.display['display-mode'];
   const fold = s.fold.known
     ? `<span class="good">fold reported: ${s.fold.layout}, hinge ${s.fold.hingeStart}–${s.fold.hingeEnd}px (${s.fold.source})</span>`
-    : `<span class="bad">fold not reported → arcade would split at 50%</span>`;
+    : `<span class="bad">fold not reported by the browser</span>`;
+  const a = s.arcade;
+  const arcade = a.mode === 'split' ? `arcade splits at ${a.split}` : `arcade layout: ${a.mode}`;
   $('#summary').innerHTML =
-    `${s.viewport.inner} · ${s.orientation.kind} · ${mode}<br>${fold}<br>posture: ${s.posture['navigator.devicePosture']}`;
+    `${s.viewport.inner} · ${s.orientation.kind} · ${mode}<br>${fold}<br>${escapeHtml(arcade)}<br>posture: ${s.posture['navigator.devicePosture']}`;
 
   const rows = [];
   for (const [group, obj] of Object.entries(s)) {

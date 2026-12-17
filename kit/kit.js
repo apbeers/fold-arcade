@@ -20,7 +20,7 @@ import { computeLayout, saveCrease, clearCrease } from './layout.js';
 import * as sound from './sound.js';
 
 const STEP = 1 / 60;
-export const KIT_VERSION = 'kit 3';
+export const KIT_VERSION = 'kit 4';
 
 export async function boot() {
   const id = new URLSearchParams(location.search).get('g');
