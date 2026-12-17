@@ -243,7 +243,8 @@ function record(kit) {
   s.place = ranking().indexOf(you) + 1;
 }
 
-export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, world: w }) {
+// world: { setTrack?(T, k), draw(ctx, k, s, T) }. dust: false when the world draws its own.
+export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, world: w, dust = true }) {
   world = w;
   return {
   title,
@@ -337,7 +338,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
     bumpKarts(k);
 
     engine.set({ freq: 45 + Math.abs(you.speed) * 0.75 + (you.boost > 0 ? 25 : 0), vol: you.done ? 0.015 : 0.035 });
-    if (you.off && Math.abs(you.speed) > 30 && Math.random() < 0.3) k.fx.burst(W / 2 + (Math.random() - 0.5) * 8, H * 0.72 + 6, T.tuft, { n: 1, speed: 25, life: 0.4 });
+    if (dust && you.off && Math.abs(you.speed) > 30 && Math.random() < 0.3) k.fx.burst(W / 2 + (Math.random() - 0.5) * 8, H * 0.72 + 6, T.tuft, { n: 1, speed: 25, life: 0.4 });
 
     if (you.done && s.state === 'race') {
       s.state = 'finish';
