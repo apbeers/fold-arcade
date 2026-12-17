@@ -1,0 +1,129 @@
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #000;
+  color: #e6e9ef;
+  font: 15px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Rounded", system-ui, sans-serif;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- game screen ---------- */
+#fa-game { position: fixed; background: #000; overflow: hidden; }
+#fa-game canvas { position: absolute; display: block; }
+body[data-mode="desktop"] { background: #0b0d12; }
+
+/* The strip over the hinge: kept empty on purpose. */
+#fa-hinge { position: fixed; left: 0; right: 0; background: #000; }
+#fa-hinge[hidden] { display: none; }
+
+/* ---------- controller ---------- */
+#fa-pad[hidden] { display: none; }
+.pad { position: fixed; touch-action: none; }
+body[data-mode="split"] .pad {
+  background:
+    radial-gradient(circle at 50% 0%, #2a2f3b 0%, transparent 60%),
+    linear-gradient(180deg, #1f232c, #15171d);
+  border-radius: 18px 18px 0 0;
+}
+body[data-mode="overlay"] .pad > * { opacity: 0.55; }
+
+.pad > div, .pad-face > div { position: absolute; }
+
+/* d-pad: a cross made of four arms */
+.pad-dpad { filter: drop-shadow(0 4px 6px #0009); }
+.pad-arm {
+  position: absolute;
+  background: linear-gradient(#3a4050, #2a2e3a);
+  border: 1px solid #4a5165;
+}
+.pad-arm.on { background: linear-gradient(#6a7590, #4d566d); }
+.pad-arm-up    { left: 33.3%; top: 0;      width: 33.4%; height: 38%; border-radius: 8px 8px 0 0; border-bottom: 0; }
+.pad-arm-down  { left: 33.3%; bottom: 0;   width: 33.4%; height: 38%; border-radius: 0 0 8px 8px; border-top: 0; }
+.pad-arm-left  { top: 33.3%;  left: 0;     height: 33.4%; width: 38%; border-radius: 8px 0 0 8px; border-right: 0; }
+.pad-arm-right { top: 33.3%;  right: 0;    height: 33.4%; width: 38%; border-radius: 0 8px 8px 0; border-left: 0; }
+.pad-dpad-hub  { position: absolute; left: 33.3%; top: 33.3%; width: 33.4%; height: 33.4%; background: #2f3441; }
+
+/* analog stick */
+.pad-stick { border-radius: 50%; background: radial-gradient(#252935, #1a1d25); border: 2px solid #3a4050; }
+.pad-knob { position: absolute; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #6a7590, #3a4050); box-shadow: 0 4px 8px #000a; }
+
+/* face buttons */
+.pad-btn {
+  position: absolute;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: #fff8;
+  box-shadow: inset 0 -4px 0 #0004, 0 4px 8px #0008;
+  transition: transform 40ms;
+}
+.pad-btn.on { transform: scale(0.92); filter: brightness(1.35); box-shadow: inset 0 2px 0 #0004, 0 1px 3px #0008; }
+.pad-btn-a { background: #e2405a; }
+.pad-btn-b { background: #f2b134; }
+.pad-btn-x { background: #3fa7ff; }
+.pad-btn-y { background: #4cd47f; }
+
+/* start / select / menu */
+.pad-sys {
+  border-radius: 999px;
+  background: #2a2e3a;
+  border: 1px solid #3d4354;
+  color: #8a93a8;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  display: grid;
+  place-items: center;
+}
+.pad-sys.on { background: #4d566d; color: #fff; }
+.pad-menu { font-size: 18px; letter-spacing: 0; border-radius: 50%; }
+
+/* ---------- menu ---------- */
+#fa-menu {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: #000b;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+#fa-menu[hidden] { display: none; }
+.fa-menu-list { display: flex; flex-direction: column; gap: 8px; min-width: 200px; }
+.fa-menu-title { text-align: center; font-weight: 800; font-size: 18px; letter-spacing: .08em; margin-bottom: 4px; }
+#fa-menu button, #fa-calib button {
+  font: inherit;
+  font-weight: 700;
+  color: #e6e9ef;
+  background: #263048;
+  border: 2px solid #3a4766;
+  border-radius: 10px;
+  padding: 10px 16px;
+}
+#fa-menu button.sel { border-color: #8fc3ff; background: #2f3d63; }
+
+/* ---------- crease calibration ---------- */
+#fa-calib { position: fixed; inset: 0; z-index: 30; background: #000a; touch-action: none; }
+#fa-calib[hidden] { display: none; }
+.fa-calib-line { position: absolute; left: 0; right: 0; height: 0; border-top: 3px dashed #ff4d6d; }
+.fa-calib-label { position: absolute; left: 16px; color: #ff8fa3; font-weight: 700; text-shadow: 0 1px 2px #000; }
+.fa-calib-help { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: #c6ccd8; }
+.fa-calib-buttons {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}

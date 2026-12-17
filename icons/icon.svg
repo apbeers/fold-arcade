@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0b0d12"/>
+  <!-- top screen -->
+  <rect x="96" y="72" width="320" height="168" rx="20" fill="#12324f" stroke="#3fb7ff" stroke-width="10"/>
+  <!-- bottom screen -->
+  <rect x="96" y="272" width="320" height="168" rx="20" fill="#2a2a31" stroke="#c9c9d6" stroke-width="10"/>
+  <!-- crease -->
+  <line x1="64" y1="256" x2="448" y2="256" stroke="#ff4d6d" stroke-width="10" stroke-dasharray="22 14"/>
+  <!-- d-pad -->
+  <rect x="150" y="336" width="72" height="24" rx="6" fill="#c9c9d6"/>
+  <rect x="174" y="312" width="24" height="72" rx="6" fill="#c9c9d6"/>
+  <!-- buttons -->
+  <circle cx="320" cy="360" r="16" fill="#ff4d6d"/>
+  <circle cx="362" cy="334" r="16" fill="#5fe0a0"/>
+  
+  <path d="M150 190 h60 v-50 h60 v40 h50" fill="none" stroke="#4cd47f" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><circle cx="350" cy="180" r="11" fill="#ff5d73"/>
+</svg>

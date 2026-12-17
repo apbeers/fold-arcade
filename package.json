@@ -1,0 +1,10 @@
+{
+  "name": "fold-arcade",
+  "private": true,
+  "type": "module",
+  "description": "Web games for a half-folded phone: game on top, controller below.",
+  "scripts": {
+    "new": "node tools/new-game.mjs",
+    "serve": "python3 -m http.server 8080"
+  }
+}

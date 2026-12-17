@@ -1,0 +1,33 @@
+# Fold Arcade
+
+Web games installed as home-screen web apps (PWAs), built for a folding phone (iPhone Duo) held half-open
+like a handheld console: game on the top half, touch controller on the bottom half.
+
+Live: https://andrewbeers.me/fold-arcade/ (GitHub Pages; `apbeers.github.io` redirects to the custom domain).
+Every push to `main` deploys (`.github/workflows/pages.yml`).
+
+## Layout
+
+- No build step. Plain ES modules served as static files; keep it that way unless a game truly needs npm.
+- `index.html`: arcade menu (lists `games/games.js`). `play.html?g=<id>`: runs a game in the kit.
+- `kit/`: shared shell. `kit.js` (loop, menu, game API), `layout.js` (split/overlay/desktop, crease),
+  `pad.js` (touch controller), `input.js` (touch + keyboard + Gamepad API → named buttons), `sound.js` (synth).
+- `games/<id>/game.js`: one module per game. API documented at the top of `kit/kit.js`.
+- `games/_template/`: copied by `npm run new -- <id> "<Title>"`, which also registers the game.
+- `probe/`: Fold Probe, a measuring tool with its own manifest and service worker.
+- `sw.js`: network-first cache. Add new kit files to its `CORE` list and bump `CACHE` when changing it.
+
+## Device facts (measured with the probe, installed app, Safari 27.3)
+
+- Half-open console posture = inner screen in portrait: viewport 669×869, `100lvh` 951, safe area top 82 / bottom 34.
+- The crease sits at ~53.8% of the viewport height, not 50% (`KNOWN_CREASES` in `kit/layout.js`).
+- Viewport Segments and Device Posture APIs were unsupported in the installed app (flags off).
+- `screen.width/height` reports the closed outer screen (466×678) even when open: don't use it.
+- The installed app starts at 466×678 and resizes a moment later: always re-layout on resize.
+
+## Conventions
+
+- Games draw in their own fixed resolution (default 320×180, ~16:9, fits the top half) and never touch the DOM.
+- Read input only through `k.input` (`pressed`, `held`, `dir`, `axis`); never add your own touch handlers.
+- Put all game state in `init(k)` so Restart works.
+- Test with Playwright at 669×869 (`isMobile`, `hasTouch`); `?layout=split|overlay|desktop` forces a mode.
