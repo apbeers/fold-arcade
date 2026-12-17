@@ -4,10 +4,10 @@
 // when offline or when the network takes longer than a few seconds.
 // The probe has its own service worker under probe/.
 
-const CACHE = 'fold-arcade-v10';
+const CACHE = 'fold-arcade-v11';
 const CORE = [
-  './', 'index.html', 'play.html', 'manifest.webmanifest',
-  'kit/kit.js', 'kit/kit.css', 'kit/input.js', 'kit/pad.js', 'kit/layout.js', 'kit/sound.js', 'kit/storage.js', 'kit/fx.js', 'kit/ui.js', 'kit/util.js',
+  './', 'index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest',
+  'kit/kit.js', 'kit/kit.css', 'kit/input.js', 'kit/pad.js', 'kit/layout.js', 'kit/sound.js', 'kit/storage.js', 'kit/fx.js', 'kit/ui.js', 'kit/util.js', 'kit/version.js', 'kit/diagnostics.js',
   'games/games.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];

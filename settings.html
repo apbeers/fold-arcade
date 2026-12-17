@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Settings · Fold Arcade</title>
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Fold Arcade">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <main>
+    <header>
+      <a class="back" href="./">‹ Arcade</a>
+    </header>
+    <h1>Settings</h1>
+
+    <section>
+      <h2>Sound</h2>
+      <div class="group">
+        <label class="row"><span>Sound effects</span><span class="switch"><input type="checkbox" id="sound"><span></span></span></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Screen</h2>
+      <div class="group">
+        <div class="row"><span>Fold position<small id="crease-note"></small></span><span class="val" id="crease"></span></div>
+        <div class="row" id="crease-reset-row" hidden><span>Use the measured fold<small>Undo Adjust split for this screen</small></span><button id="crease-reset">Reset</button></div>
+        <a class="row" href="probe/"><span>Fold Probe<small>Measure the screen, safe areas and the fold</small></span></a>
+      </div>
+    </section>
+
+    <section>
+      <h2>Saved games and scores</h2>
+      <div class="group" id="games"></div>
+      <div class="group" style="margin-top:10px">
+        <div class="row"><span>Erase all Fold Arcade data<small>Saves, scores, records and settings</small></span><button class="danger" id="erase-all">Erase</button></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Report</h2>
+      <div class="group">
+        <div class="row"><span>Diagnostics report<small>Build, screen, fold and storage, as JSON to paste into a bug report</small></span><button id="copy">Copy</button></div>
+        <div class="row nav" id="show-report"><span>Show report</span></div>
+        <pre class="report" id="report" hidden></pre>
+      </div>
+    </section>
+
+    <section>
+      <h2>Help</h2>
+      <div class="group">
+        <div class="help">
+          <b>Playing.</b> Unfold your iPhone Duo and hold it upright: the game is on the top screen, the controller on the bottom.<br>
+          <b>Pause.</b> START, or the round ☰ button on the controller.<br>
+          <b>Saving.</b> Games save by themselves. Pick up where you left off with ▶ Continue.<br>
+          <b>Split not on the fold?</b> In a game, tap ☰, then <b>Adjust split</b>.<br>
+          <b>Install.</b> In Safari, tap Share, then <b>Add to Home Screen</b>.
+        </div>
+      </div>
+    </section>
+
+    <p class="build" id="build"></p>
+  </main>
+  <div class="toast" id="toast"></div>
+  <script type="module">
+    import { GAMES } from './games/games.js';
+    import { settings, bestScore, hasSave } from './kit/storage.js';
+    import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight } from './kit/layout.js';
+    import { buildLine, fullReport } from './kit/diagnostics.js';
+
+    const $ = (id) => document.getElementById(id);
+    const toast = (text) => { const t = $('toast'); t.textContent = text; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); };
+
+    // Sound
+    $('sound').checked = settings.get('sound');
+    $('sound').addEventListener('change', (e) => settings.set('sound', e.target.checked));
+
+    // Screen
+    function showCrease() {
+      const c = findCrease(layoutHeight());
+      $('crease').textContent = c ? `${Math.round(c.y)} pt` : 'none';
+      $('crease-note').textContent = c ? `From ${c.source === 'calibrated' ? 'your adjustment' : c.source}` : 'Open the phone to see it';
+      $('crease-reset-row').hidden = !loadCreases()[sizeKey()];
+    }
+    $('crease-reset').addEventListener('click', () => { clearCrease(); showCrease(); toast('Fold reset'); });
+    showCrease();
+
+    // Saved games and scores
+    const keysFor = (prefix) => Object.keys(localStorage).filter((k) => k.startsWith(prefix));
+    function showGames() {
+      const box = $('games');
+      box.innerHTML = '';
+      for (const g of GAMES) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        const name = document.createElement('span');
+        name.textContent = g.title;
+        const small = document.createElement('small');
+        const bits = [];
+        const best = bestScore(g.id);
+        if (best) bits.push(`Best ${best}`);
+        if (hasSave(g.id)) bits.push('Game in progress');
+        const n = keysFor(`fold-arcade.${g.id}.`).length;
+        small.textContent = bits.join(' · ') || (n ? 'Records and settings' : 'Nothing saved');
+        name.append(small);
+        const btn = document.createElement('button');
+        btn.className = 'danger';
+        btn.textContent = 'Clear';
+        btn.disabled = !n;
+        btn.addEventListener('click', () => {
+          if (!confirm(`Clear everything ${g.title} has saved: the game in progress, scores and records?`)) return;
+          keysFor(`fold-arcade.${g.id}.`).forEach((k) => localStorage.removeItem(k));
+          showGames();
+          toast(`${g.title} cleared`);
+        });
+        row.append(name, btn);
+        box.append(row);
+      }
+    }
+    showGames();
+    $('erase-all').addEventListener('click', () => {
+      if (!confirm('Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings.')) return;
+      keysFor('fold-arcade.').forEach((k) => localStorage.removeItem(k));
+      $('sound').checked = settings.get('sound');
+      showGames(); showCrease();
+      toast('All data erased');
+    });
+
+    // Report
+    async function reportText() { return JSON.stringify(await fullReport(), null, 2); }
+    $('copy').addEventListener('click', async () => {
+      const text = await reportText();
+      try { await navigator.clipboard.writeText(text); toast('Report copied'); }
+      catch { $('report').hidden = false; $('report').textContent = text; toast('Select the report below and copy it'); }
+    });
+    $('show-report').addEventListener('click', async () => {
+      const pre = $('report');
+      pre.hidden = !pre.hidden;
+      if (!pre.hidden) pre.textContent = await reportText();
+    });
+
+    buildLine().then((t) => { $('build').textContent = t; });
+    if ('serviceWorker' in navigator) {
+      // When a new version's service worker takes over, reload once to run it.
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>

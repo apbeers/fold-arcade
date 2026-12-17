@@ -47,7 +47,8 @@ import { createUI } from './ui.js';
 import * as util from './util.js';
 
 const STEP = 1 / 60;
-export const KIT_VERSION = 'kit 9';
+import { KIT_VERSION } from './version.js';
+export { KIT_VERSION };
 const AUTOSAVE_SECS = 5;
 
 export async function boot() {

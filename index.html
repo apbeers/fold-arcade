@@ -12,61 +12,27 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: #0b0d12;
-      color: #e6e9ef;
-      font: 16px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-      padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
-      -webkit-tap-highlight-color: transparent;
-    }
-    main { max-width: 640px; margin: 0 auto; }
-    h1 { margin: 8px 0 4px; font-size: 28px; letter-spacing: .02em; }
-    .sub { color: #9aa3b5; margin: 0 0 20px; }
-    .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
-    .game {
-      display: block;
-      padding: 16px;
-      border-radius: 16px;
-      background: #151923;
-      border: 1px solid #2a3142;
-      color: inherit;
-      text-decoration: none;
-    }
-    .game:active { transform: scale(0.98); }
-    .game .swatch { width: 44px; height: 44px; border-radius: 12px; margin-bottom: 12px; }
-    .game strong { display: block; font-size: 18px; }
-    .game span { color: #9aa3b5; font-size: 14px; }
-    .game em { display: block; margin-top: 6px; color: #7d8799; font-size: 13px; font-style: normal; }
-    .game .swatch { position: relative; }
-    .game .continue { position: absolute; left: 52px; top: 12px; white-space: nowrap; font-size: 13px; color: #4cd47f; }
-    .install { margin-top: 24px; padding: 12px 14px; border-radius: 12px; background: #1d2433; color: #c6ccd8; font-size: 14px; }
-    .install[hidden] { display: none; }
-    .notice { margin: -6px 0 18px; padding: 12px 14px; border-radius: 12px; background: #2a2414; color: #ffd34d; font-size: 15px; }
-    .notice[hidden] { display: none; }
-    footer { margin-top: 28px; font-size: 14px; color: #7d8799; }
-    footer a { color: #8fc3ff; }
-  </style>
+  <link rel="stylesheet" href="site.css">
 </head>
 <body>
   <main>
-    <h1>Fold Arcade</h1>
+    <header>
+      <h1>Fold Arcade</h1>
+      <a class="icon-link" href="settings.html" aria-label="Settings">⚙︎</a>
+    </header>
     <p class="sub">For iPhone Duo. Unfold it and hold it upright: game on the top screen, controller on the bottom.</p>
     <p class="notice" id="notice" hidden></p>
     <div class="games" id="games"></div>
     <p class="install" id="install" hidden>To install: tap Share, then <b>Add to Home Screen</b>.</p>
-    <footer>
-      Games save automatically: pick up where you left off with <b>▶ Continue</b>. Split not on the fold? In a game, tap the round ☰ button at the top of the controller, then <b>Adjust split</b>.<br>
-      <a href="probe/">Fold Probe</a> (measuring tool)
-    </footer>
+    <p class="build" id="build"></p>
   </main>
   <script type="module">
     import { GAMES } from './games/games.js';
     import { hasSave, bestScore } from './kit/storage.js';
     import { screenMode } from './kit/layout.js';
+    import { buildLine } from './kit/diagnostics.js';
+    const showBuild = () => buildLine().then((t) => { document.getElementById('build').textContent = t; });
+    showBuild();
     const NOTICES = {
       unfold: 'Unfold your iPhone Duo to play.',
       rotate: 'Turn the phone upright: the fold runs across the middle, game on top.',
@@ -76,7 +42,7 @@
     const notice = document.getElementById('notice');
     const showNotice = () => { const t = NOTICES[screenMode()]; notice.hidden = !t; notice.textContent = t || ''; };
     showNotice();
-    addEventListener('resize', () => setTimeout(showNotice, 200));
+    addEventListener('resize', () => setTimeout(() => { showNotice(); showBuild(); }, 200));
     const list = document.getElementById('games');
     for (const g of GAMES) {
       const a = document.createElement('a');

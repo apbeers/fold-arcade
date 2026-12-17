@@ -23,7 +23,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      # No build step yet: the site is plain static files.
+      # No build step: the site is plain static files. Just stamp which commit this is,
+      # for the build line on the home screen and the Settings report.
+      - name: Stamp build
+        run: |
+          echo "{\"sha\": \"${GITHUB_SHA::7}\", \"date\": \"$(date -u +%Y-%m-%dT%H:%MZ)\"}" > build.json
+          cat build.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

@@ -65,6 +65,13 @@ need their own pause screen. The template (`games/_template/game.js`) uses all o
 
 Push to `main` and it's live.
 
+## Settings
+
+The ⚙ button on the arcade menu opens Settings: sound on/off, the fold position (and resetting an Adjust
+split), the Fold Probe, clearing one game's saves and scores or all data, and **Copy report**, a JSON
+diagnostics report (build, screen, fold, storage) to paste into a bug report. The small line at the bottom
+of the menu shows the kit version, the deployed commit, the screen size and where the split is.
+
 ## Fold Probe (`probe/`)
 
 A measuring tool for the phone. It shows the viewport, safe areas, display mode, what the fold APIs report

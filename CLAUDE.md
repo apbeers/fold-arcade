@@ -9,7 +9,12 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 ## Layout
 
 - No build step. Plain ES modules served as static files; keep it that way unless a game truly needs npm.
-- `index.html`: arcade menu (lists `games/games.js`). `play.html?g=<id>`: runs a game in the kit.
+- `index.html`: arcade menu (lists `games/games.js`), with a small build line at the bottom and a ⚙ button
+  to `settings.html` (sound, fold position, Fold Probe link, clearing saves/scores, Copy report, help).
+  Keep the home screen to the games: put tools and help in Settings. Both pages share `site.css`.
+- `play.html?g=<id>`: runs a game in the kit.
+- `kit/version.js`: `KIT_VERSION` (bump when the kit changes) and `buildInfo()` from `build.json`, which the
+  deploy workflow writes (commit + time; "dev" locally). `kit/diagnostics.js`: the build line and the report.
 - `kit/`: shared shell. `kit.js` (loop, menu, game API), `layout.js` (screen modes, crease, game resolution),
   `pad.js` (touch controller), `input.js` (touch + keyboard + Gamepad API → named buttons), `sound.js` (synth).
 - `games/<id>/game.js`: one module per game. API documented at the top of `kit/kit.js`.
