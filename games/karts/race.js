@@ -7,7 +7,7 @@
 // Grass slows you down; yellow boost pads speed you up. Best race and lap times are kept
 // per track, and a race in progress is saved and resumes with a quick countdown.
 
-export const W = 320, H = 221;
+export const W = 320, H = 225;
 export const LAPS = 3;
 export const HW = 30;                 // road half-width, world units (1 unit = 1 game px at zoom 1)
 const SPACING = 6;             // distance between centre-line samples

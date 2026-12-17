@@ -9,7 +9,7 @@ import { GAMES } from '../games/games.js';
 
 const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
-// "kit 10 · 97bdf6d · 669×951 installed · split 467 (iPhone Duo)"
+// "kit 10 · 97bdf6d · 669×951 installed · split 476 (iPhone Duo)"
 export async function buildLine() {
   const b = await buildInfo();
   const L = computeLayout();

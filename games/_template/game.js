@@ -3,9 +3,9 @@
 // title / game-over screens, HUD, score table, particles, sound presets and save/resume.
 // See kit/kit.js for the full game API.
 
-// Every game is 320 x 221 game pixels: the top half of the iPhone Duo's inner screen.
+// Every game is 320 x 225 game pixels: the top half of the iPhone Duo's inner screen.
 // The top 40 rows (k.insetTop) are under the status bar: draw there, but keep text below.
-const W = 320, H = 221;
+const W = 320, H = 225;
 let s;         // ALL game state lives here, so New game (init) resets everything
 
 function spawn(k, kind) {

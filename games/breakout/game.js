@@ -4,9 +4,9 @@
 // The game in progress (bricks, score, lives, level) is saved automatically; it resumes
 // with the ball back on the paddle.
 
-// The field is the whole 320 x 221 game screen; the ball can fly up under the status
+// The field is the whole 320 x 225 game screen; the ball can fly up under the status
 // bar (the top 40 rows), and the HUD sits just below it.
-const W = 320, H = 221;
+const W = 320, H = 225;
 const COLS = 13, BRICK_W = 22, BRICK_H = 8, GAP = 2;
 const FIELD_X = (W - (COLS * (BRICK_W + GAP) - GAP)) / 2;
 const PADDLE_H = 5, PADDLE_W = 36, WIDE_W = 58;

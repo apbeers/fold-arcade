@@ -1,11 +1,11 @@
 // Snake: steer with the d-pad, eat apples, don't hit the walls or yourself.
 // A starts. START pauses (the kit's menu). Gold apples appear now and then for bonus points.
 //
-// The field fills the whole 320 x 221 game screen, up to the top edge; the score floats
+// The field fills the whole 320 x 225 game screen, up to the top edge; the score floats
 // over it below the status bar. A game in progress is saved automatically and restored
 // on the next launch.
 
-const W = 320, H = 221;
+const W = 320, H = 225;
 const CELL = 10;
 const COLS = W / CELL;            // 32
 const ROWS = Math.floor(H / CELL); // 22

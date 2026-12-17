@@ -38,7 +38,7 @@ export default {
 };
 ```
 
-Every game runs at the same fixed resolution, **320 × 221 game pixels**: the top half of the iPhone Duo's
+Every game runs at the same fixed resolution, **320 × 225 game pixels**: the top half of the iPhone Duo's
 inner screen, from the top edge down to the fold. The top 40 rows (`k.insetTop`) sit under the status bar:
 draw there, but keep text below it. The controller always fills the bottom half.
 
@@ -58,7 +58,7 @@ What the kit gives every game through `k`, so a new game only writes its own rul
 | `k.fx` | Particles and floating text: `k.fx.burst(x, y, color)`, `k.fx.text(x, y, '+50')` |
 | `k.sound` | `play('coin' \| 'hit' \| 'die' \| 'power' \| 'start' \| ...)`, `tone()` / `noise()` for custom sounds, `loop()` for engines and hums |
 | `k.util` | `clamp`, `lerp`, `randInt`, `pick`, `dist`, `rectsOverlap`, `circleRect`, `timers()` |
-| `k.shake(px)`, `k.time`, `k.width` (320), `k.height` (221), `k.insetTop` (40) | |
+| `k.shake(px)`, `k.time`, `k.width` (320), `k.height` (225), `k.insetTop` (40) | |
 
 **3D games:** add `renderer: 'three'` and the kit loads [Three.js](https://threejs.org) (r187, saved in
 `kit/vendor/`, works offline) and gives `k.three = { THREE, scene, camera, renderer }`. Build the scene,

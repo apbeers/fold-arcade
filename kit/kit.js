@@ -1,7 +1,7 @@
 // Fold Arcade kit: runs a game module inside the console shell.
 //
 // It runs on one setup: iPhone Duo, open, inner screen upright. The game is on the top
-// half, the controller on the bottom half, and every game is 320 x 221 game pixels
+// half, the controller on the bottom half, and every game is 320 x 225 game pixels
 // (GAME_W x GAME_H in layout.js). The top 40 rows sit under the status bar (k.insetTop):
 // draw there freely, but keep text below it.
 //
@@ -13,7 +13,7 @@
 //     background: '#0a0d12',
 //     init(k) {},                  // new game: reset ALL game state here (back to the title screen)
 //     update(dt, k) {},            // fixed 60 steps per second, dt = 1/60
-//     draw(ctx, k) {},             // draw in game coordinates (0..320, 0..221)
+//     draw(ctx, k) {},             // draw in game coordinates (0..320, 0..225)
 //
 //     // optional
 //     save(k) {},                  // return plain JSON data for the game in progress, or null
@@ -30,7 +30,7 @@
 //   k.save      the resume slot: k.save.clear() at game over (storage.js)
 //   k.fx        particles and floating text (fx.js)  k.ui       HUD, title/game-over panels (ui.js)
 //   k.util      clamp, lerp, collisions, timers (util.js)
-//   k.width (320), k.height (221), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
+//   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //
 // Saving: the kit calls save(k) every few seconds while playing, when the menu opens and
 // when the app goes to the background. On the next launch it calls init(k), then
@@ -41,7 +41,7 @@
 // gives k.three = { THREE, scene, camera, renderer }. Build the scene in init (or lazily),
 // move things in update/draw; the kit renders scene + camera every frame at the screen's
 // full sharpness, after draw(). draw(ctx, k) still gets the 2D canvas, now transparent
-// and on top of the 3D view, in the same 320 x 221 game coordinates: use it for the HUD,
+// and on top of the 3D view, in the same 320 x 225 game coordinates: use it for the HUD,
 // k.ui panels and k.fx. The camera's aspect ratio is fixed to the game area.
 
 import { GAMES } from '../games/games.js';

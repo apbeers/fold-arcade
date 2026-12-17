@@ -14,7 +14,7 @@
 // The game resolution, in game pixels: the shape of the top half of the inner screen in
 // the installed app (669 x 462 pt, from the top edge down to the fold), at 320 wide.
 export const GAME_W = 320;
-export const GAME_H = 221;
+export const GAME_H = 225;
 // Game rows hidden under the status bar (82 pt in the installed app). Keep text below it.
 export const GAME_INSET_TOP = 40;
 
@@ -27,8 +27,9 @@ export const CREASE_KEY = 'fold-arcade.crease.v2';
 // with the phone upright (portrait). Pages fill the panel down to its bottom edge,
 // in the installed app and in a Safari tab, so the crease is layoutHeight - this.
 const DEVICES = [
-  // Crease marked 467px down the 951px panel in the probe (2026-12-17).
-  { name: 'iPhone Duo', outer: [466, 678], dpr: 3, panel: [669, 951], creaseFromBottom: 951 - 467 },
+  // The crease is the exact middle of the 951px panel (475.5px down). The probe
+  // calibration (467) was a hand-drag; the hardware fold is centred.
+  { name: 'iPhone Duo', outer: [466, 678], dpr: 3, panel: [669, 951], creaseFromBottom: 951 / 2 },
 ];
 
 // The phone is closed when the window fits on the outer screen.
