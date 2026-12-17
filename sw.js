@@ -1,9 +1,10 @@
 // Arcade service worker: makes the arcade work offline after the first visit.
-// Network first (so a new deploy shows up right away), falling back to the cache
+// Network first (so a new deploy shows up right away; no-cache skips GitHub Pages'
+// 10-minute browser caching), falling back to the cache
 // when offline or when the network takes longer than a few seconds.
 // The probe has its own service worker under probe/.
 
-const CACHE = 'fold-arcade-v2';
+const CACHE = 'fold-arcade-v3';
 const CORE = [
   './', 'index.html', 'play.html', 'manifest.webmanifest',
   'kit/kit.js', 'kit/kit.css', 'kit/input.js', 'kit/pad.js', 'kit/layout.js', 'kit/sound.js',
@@ -30,7 +31,7 @@ self.addEventListener('fetch', (e) => {
 
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const network = fetch(e.request).then((res) => {
+    const network = fetch(e.request, { cache: 'no-cache' }).then((res) => {
       if (res.ok) cache.put(e.request, res.clone());
       return res;
     });

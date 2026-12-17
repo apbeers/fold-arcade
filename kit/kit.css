@@ -117,6 +117,7 @@ body[data-mode="overlay"] .pad > * { opacity: 0.55; }
   border-radius: 10px;
   padding: 10px 16px;
 }
+.fa-menu-info { text-align: center; color: #7d8799; font-size: 11px; margin: -6px 0 4px; }
 #fa-menu button.sel { border-color: #8fc3ff; background: #2f3d63; }
 
 /* ---------- crease calibration ---------- */

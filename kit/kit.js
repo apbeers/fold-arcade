@@ -20,6 +20,7 @@ import { computeLayout, saveCrease, clearCrease } from './layout.js';
 import * as sound from './sound.js';
 
 const STEP = 1 / 60;
+export const KIT_VERSION = 'kit 3';
 
 export async function boot() {
   const id = new URLSearchParams(location.search).get('g');
@@ -142,7 +143,9 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     items.push(['Arcade', () => { location.href = './'; }]);
     menuItems = items;
     menu.innerHTML = '';
-    const list = h('div', { className: 'fa-menu-list' }, h('div', { className: 'fa-menu-title', textContent: game.title || entry.title }));
+    const list = h('div', { className: 'fa-menu-list' },
+      h('div', { className: 'fa-menu-title', textContent: game.title || entry.title }),
+      h('div', { className: 'fa-menu-info', textContent: `${KIT_VERSION} · ${L.mode} · ${L.width}×${L.height}${L.crease ? ` · fold ${Math.round(L.crease.y)} (${L.crease.source})` : ''}` }));
     items.forEach(([label, fn], i) => {
       const b = h('button', { textContent: label });
       b.addEventListener('click', fn);

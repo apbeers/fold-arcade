@@ -9,16 +9,20 @@
 // v2: fractions are of the full layout height (see layoutHeight), not innerHeight.
 export const CREASE_KEY = 'fold-arcade.crease.v2';
 
-// Crease positions measured on real hardware with the Fold Probe, as a fraction of
-// the layout height, keyed by `${orientation}-${innerWidth}x${innerHeight}`.
-// Used when the browser reports no fold and the user hasn't calibrated.
-export const KNOWN_CREASES = {
-  // iPhone Duo inner screen, installed app, held half-open (probe report 2026-12-17):
-  // crease marked 467px down a 951px-tall screen. 869 is the buggy innerHeight iOS
-  // reports; 951 is what it may report once the standalone height workaround applies.
-  'portrait-669x869': 0.4911,
-  'portrait-669x951': 0.4911,
-};
+// Foldables measured with the Fold Probe. iOS reports the closed outer screen in
+// screen.width/height even when the phone is open, which identifies the model.
+// creaseFromBottom: CSS px from the bottom edge of the inner panel to the crease,
+// with the phone upright (portrait). Pages fill the panel down to its bottom edge,
+// in the installed app and in a Safari tab, so the crease is layoutHeight - this.
+const DEVICES = [
+  // Crease marked 467px down the 951px panel in the probe (2026-12-17).
+  { name: 'iPhone Duo', outer: [466, 678], dpr: 3, panel: [669, 951], creaseFromBottom: 951 - 467 },
+];
+
+export function knownDevice() {
+  const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
+  return DEVICES.find((d) => d.outer[0] === a && d.outer[1] === b && d.dpr === devicePixelRatio) || null;
+}
 
 // Space left free around the crease, in CSS px, so nothing sits in the hinge.
 const HINGE_GAP = 10;
@@ -98,8 +102,11 @@ export function findCrease(h = layoutHeight()) {
   if (saved && saved.axis === 'horizontal') return { y: saved.frac * h, gap: HINGE_GAP, source: 'calibrated' };
 
   // 3. We measured this device with the probe.
-  const known = KNOWN_CREASES[sizeKey()];
-  if (known) return { y: known * h, gap: HINGE_GAP, source: 'known device' };
+  const device = knownDevice();
+  if (device && innerHeight > innerWidth) {
+    const y = h - device.creaseFromBottom;
+    if (y > 120 && y < h - 120) return { y, gap: HINGE_GAP, source: device.name };
+  }
 
   // 4. Guess: the hinge is in the middle of the physical panel, which 100lvh approximates
   //    better than the visible viewport (the status bar shifts the viewport on iPhone Duo).

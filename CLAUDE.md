@@ -22,9 +22,11 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 - Half-open console posture = inner screen in portrait: viewport 669×869, `100lvh` 951, safe area top 82 / bottom 34.
 - iOS standalone bug, since iOS 26 and still present on iOS 27.3 (WebKit 301108/301994): innerHeight is one status bar short (869 of 951), leaving a dead
   band at the bottom. `kit.css` stretches the page and `layoutHeight()` in `kit/layout.js` lays out against 951.
-- The crease is ~467px down the 951px screen (`KNOWN_CREASES` in `kit/layout.js`).
+- The crease is ~467px down the 951px panel, i.e. 484px above its bottom edge. Pages are bottom-aligned to the
+  panel (installed app and Safari tab, whose toolbar sits beside the status bar), so crease = layoutHeight - 484.
+  The phone is recognised by `screen.width/height` = 466×678 (`DEVICES` in `kit/layout.js`).
 - Viewport Segments and Device Posture APIs were unsupported in the installed app (flags off).
-- `screen.width/height` reports the closed outer screen (466×678) even when open: don't use it.
+- `screen.width/height` reports the closed outer screen (466×678) even when open: use it only to identify the model.
 - The installed app starts at 466×678 and resizes a moment later: always re-layout on resize.
 
 ## Conventions

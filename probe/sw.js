@@ -1,6 +1,6 @@
 // Network-first service worker: always try for the newest probe, fall back to the
 // cached copy when offline. (The arcade will use cache-first; the probe changes often.)
-const CACHE = 'fold-probe-v1';
+const CACHE = 'fold-probe-v2';
 const ASSETS = ['./', 'index.html', 'probe.css', 'probe.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -18,7 +18,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
