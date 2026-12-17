@@ -1,15 +1,25 @@
-// Screen layout: decides where the game and the controller go.
+// Screen layout. Fold Arcade runs on one setup: iPhone Duo, open, inner screen upright.
+// The game is on the top half and the controller on the bottom half, split on the fold,
+// so every game has the same fixed resolution (GAME_W x GAME_H).
 //
-//   split    portrait touch screen: game on top, controller below, divided at the fold
-//   overlay  landscape touch screen: game fills the screen, controls float on the sides
-//   desktop  no touch screen: game only, play with keyboard or a real controller
+//   split        iPhone Duo open and upright: the only way to play
+//   unfold       iPhone Duo closed: "Unfold to play"
+//   rotate       iPhone Duo open but sideways: "Turn the phone upright"
+//   unsupported  any other phone or tablet: "Made for iPhone Duo"
+//   desktop      a computer (no touch screen): preview of the game screen, keyboard or
+//                controller only. For building and testing games.
 //
-// Override for testing with ?layout=split|overlay|desktop in the URL.
+// Override for testing with ?layout=split|unfold|rotate|unsupported|desktop.
+
+// The game resolution, in game pixels: the shape of the top half of the inner screen in
+// the installed app (669 x 462 pt, from the top edge down to the fold), at 320 wide.
+export const GAME_W = 320;
+export const GAME_H = 221;
+// Game rows hidden under the status bar (82 pt in the installed app). Keep text below it.
+export const GAME_INSET_TOP = 40;
 
 // v2: fractions are of the full layout height (see layoutHeight), not innerHeight.
 export const CREASE_KEY = 'fold-arcade.crease.v2';
-// v3: where the controller starts, set with Adjust controller (fraction of layout height).
-const SPLIT_KEY = 'fold-arcade.split.v3';
 
 // Foldables measured with the Fold Probe. iOS reports the closed outer screen in
 // screen.width/height even when the phone is open, which identifies the model.
@@ -87,23 +97,23 @@ export function sizeKey() {
 }
 
 export function loadCreases() {
-  try { return JSON.parse(localStorage.getItem(SPLIT_KEY)) || {}; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem(CREASE_KEY)) || {}; } catch { return {}; }
 }
 
 export function saveCrease(frac) {
   const all = loadCreases();
   all[sizeKey()] = { axis: 'horizontal', frac: Math.round(frac * 10000) / 10000 };
-  localStorage.setItem(SPLIT_KEY, JSON.stringify(all));
+  localStorage.setItem(CREASE_KEY, JSON.stringify(all));
 }
 
 export function clearCrease() {
   const all = loadCreases();
   delete all[sizeKey()];
-  localStorage.setItem(SPLIT_KEY, JSON.stringify(all));
+  localStorage.setItem(CREASE_KEY, JSON.stringify(all));
 }
 
 // Where is the fold? Returns { y, gap, source } in CSS px from the top of the screen,
-// or null when there is no fold to avoid (a regular phone, or a foldable that's closed).
+// or null when it isn't known.
 export function findCrease(h = layoutHeight()) {
   // 1. The browser reports it (Viewport Segments API, behind a flag in Safari 27).
   const segs = window.viewport?.segments;
@@ -125,51 +135,46 @@ export function findCrease(h = layoutHeight()) {
   return null;
 }
 
-// Size of the d-pad / button cluster for a controller strip this wide, and the strip's
-// height without the bottom safe area: cluster + margins + the SELECT/☰/START row.
-// pad.js uses the same numbers.
-export function padControlSize(uw) { return Math.min(uw * 0.38, 165); }
-export function padHeight(uw) { return Math.round(padControlSize(uw) + 72); }
+const MODES = ['split', 'unfold', 'rotate', 'unsupported', 'desktop'];
 
 function chooseMode() {
   const forced = new URLSearchParams(location.search).get('layout');
-  if (['split', 'overlay', 'desktop'].includes(forced)) return forced;
+  if (MODES.includes(forced)) return forced;
   const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-  if (!touch) return 'desktop';
-  return innerHeight > innerWidth ? 'split' : 'overlay';
+  const device = knownDevice();
+  if (!device) return touch ? 'unsupported' : 'desktop';
+  if (isClosed(device)) return 'unfold';
+  if (innerWidth > innerHeight) return 'rotate';
+  return 'split';
 }
 
-// Returns the full layout: mode, split info, and the game and pad rectangles in CSS px.
-// `aspect` is the game's width / height, used to size the game when there's no fold.
-export function computeLayout(aspect = 16 / 9) {
+// What should this screen do? Used by the arcade menu too.
+export function screenMode() { return chooseMode(); }
+
+// Returns the layout: mode, crease, and the game and pad rectangles in CSS px.
+export function computeLayout() {
   const safe = readSafeArea();
   const w = innerWidth, h = layoutHeight();
   const mode = chooseMode();
-  const full = { x: safe.left, y: safe.top, w: w - safe.left - safe.right, h: h - safe.top - safe.bottom };
 
   if (mode === 'split') {
-    // Game on top, a compact controller strip at the bottom. On the open iPhone Duo the
-    // game runs across the fold onto the bottom screen. The user can move the line
-    // with Adjust controller (saved per screen size).
-    const saved = loadCreases()[sizeKey()];
-    const padH = saved ? h - saved.frac * h : Math.min(h * 0.45, padHeight(full.w) + safe.bottom);
-    const gap = 6;
-    const padTop = Math.round(h - padH);
-    const gameBottom = padTop - gap;
-    const crease = { y: padTop - gap / 2, gap, source: saved ? 'adjusted' : 'compact' };
+    // Fold info from the browser, the user's calibration, or the measured device;
+    // halfway as a last resort (only reachable when forced with ?layout=split).
+    const crease = findCrease(h) || { y: h / 2, gap: HINGE_GAP, source: 'middle' };
+    const gameBottom = crease.y - crease.gap / 2;
+    const padTop = crease.y + crease.gap / 2;
     return {
       mode, crease, safe, width: w, height: h,
-      // Full bleed: the game runs to the top edge, under the status bar. insetTop says
-      // how much of it the status bar covers, so games can keep their HUD below it.
-      game: { x: full.x, y: 0, w: full.w, h: Math.max(40, gameBottom), insetTop: safe.top },
-      hinge: { x: 0, y: gameBottom, w, h: gap },
+      // Full bleed: the game runs from the very top edge (under the status bar) to the fold.
+      game: { x: safe.left, y: 0, w: w - safe.left - safe.right, h: gameBottom },
+      hinge: { x: 0, y: gameBottom, w, h: padTop - gameBottom },
       // The pad's background runs to the screen edges; its controls stay inside the safe area.
       pad: { x: 0, y: padTop, w, h: h - padTop, inset: { top: 0, right: safe.right, bottom: safe.bottom, left: safe.left } },
     };
   }
-  if (mode === 'overlay') {
-    return { mode, safe, width: w, height: h, game: full, pad: { x: 0, y: 0, w, h, inset: safe } };
+  if (mode === 'desktop') {
+    const m = 16;
+    return { mode, crease: null, safe, width: w, height: h, game: { x: m, y: m, w: w - 2 * m, h: h - 2 * m }, pad: null };
   }
-  const m = 16;
-  return { mode, safe, width: w, height: h, game: { x: full.x + m, y: full.y + m, w: full.w - 2 * m, h: full.h - 2 * m }, pad: null };
+  return { mode, crease: null, safe, width: w, height: h, game: null, pad: null };
 }

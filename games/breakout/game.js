@@ -4,25 +4,15 @@
 // The game in progress (bricks, score, lives, level) is saved automatically; it resumes
 // with the ball back on the paddle.
 
-// The field runs to the top edge of the screen. The kit picks a height between 180
-// and 400 to fit; the HUD floats just below the phone's status bar (k.insetTop).
-const W = 320;
+// The field is the whole 320 x 221 game screen; the ball can fly up under the status
+// bar (the top 40 rows), and the HUD sits just below it.
+const W = 320, H = 221;
 const COLS = 13, BRICK_W = 22, BRICK_H = 8, GAP = 2;
 const FIELD_X = (W - (COLS * (BRICK_W + GAP) - GAP)) / 2;
 const PADDLE_H = 5, PADDLE_W = 36, WIDE_W = 58;
-let H = 180;
-let HUDY = 7;              // HUD text line
-let BRICKS_TOP = 26;
-let PADDLE_Y = 168;
-
-function fit(k) {
-  H = k.height;
-  PADDLE_Y = H - 12;
-  // Bricks start below the HUD, but always leave at least 80 px of room under the
-  // tallest layout (6 rows); on a short screen the HUD moves up under the status bar.
-  BRICKS_TOP = Math.max(14, Math.min(k.insetTop + 19, PADDLE_Y - 80 - 60));
-  HUDY = BRICKS_TOP - 12;
-}
+const HUDY = 47;           // HUD text line, below the status bar
+const BRICKS_TOP = 59;
+const PADDLE_Y = H - 12;
 const BALL_R = 2.5;
 const MAX_BOUNCE = (60 * Math.PI) / 180;
 
@@ -407,28 +397,14 @@ function draw(ctx, k) {
 export default {
   title: 'Breakout',
   pad: 'dpad-ab',
-  width: W,
-  height: 180,
-  maxHeight: 400,
   background: '#0a0d12',
   saveVersion: 1,
 
   init(k) {
-    fit(k);
     s = { t: 0, score: 0, lives: 3, result: null };
     s.paddle = { x: W / 2, w: PADDLE_W };
     loadLevel(0);
     s.state = 'title';
-  },
-
-  // The screen changed shape: move the bricks and paddle row, keep the game going.
-  resize(k) {
-    fit(k);
-    for (const b of s.bricks) b.y = BRICKS_TOP + b.row * (BRICK_H + GAP);
-    for (const b of s.balls) {
-      if (b.stuck) b.y = PADDLE_Y - BALL_R - 0.5;
-      else b.y = Math.min(b.y, PADDLE_Y - 20);
-    }
   },
 
   // Save between lives and levels too; on load the ball goes back on the paddle.

@@ -45,6 +45,8 @@
     .game .continue { position: absolute; left: 52px; top: 12px; white-space: nowrap; font-size: 13px; color: #4cd47f; }
     .install { margin-top: 24px; padding: 12px 14px; border-radius: 12px; background: #1d2433; color: #c6ccd8; font-size: 14px; }
     .install[hidden] { display: none; }
+    .notice { margin: -6px 0 18px; padding: 12px 14px; border-radius: 12px; background: #2a2414; color: #ffd34d; font-size: 15px; }
+    .notice[hidden] { display: none; }
     footer { margin-top: 28px; font-size: 14px; color: #7d8799; }
     footer a { color: #8fc3ff; }
   </style>
@@ -52,17 +54,29 @@
 <body>
   <main>
     <h1>Fold Arcade</h1>
-    <p class="sub">Fold the phone halfway: game on top, controller below.</p>
+    <p class="sub">For iPhone Duo. Unfold it and hold it upright: game on the top screen, controller on the bottom.</p>
+    <p class="notice" id="notice" hidden></p>
     <div class="games" id="games"></div>
     <p class="install" id="install" hidden>To install: tap Share, then <b>Add to Home Screen</b>.</p>
     <footer>
-      Games save automatically: pick up where you left off with <b>▶ Continue</b>. Controller too big or small? In a game, tap ☰ (between SELECT and START), then <b>Adjust controller</b>.<br>
+      Games save automatically: pick up where you left off with <b>▶ Continue</b>. Split not on the fold? In a game, tap the round ☰ button at the top of the controller, then <b>Adjust split</b>.<br>
       <a href="probe/">Fold Probe</a> (measuring tool)
     </footer>
   </main>
   <script type="module">
     import { GAMES } from './games/games.js';
     import { hasSave, bestScore } from './kit/storage.js';
+    import { screenMode } from './kit/layout.js';
+    const NOTICES = {
+      unfold: 'Unfold your iPhone Duo to play.',
+      rotate: 'Turn the phone upright: the fold runs across the middle, game on top.',
+      unsupported: 'Fold Arcade is made for iPhone Duo: open one to play.',
+      desktop: 'Computer preview: game screen only. Arrows to move, Z = A, X = B, Enter = START, Esc = menu.',
+    };
+    const notice = document.getElementById('notice');
+    const showNotice = () => { const t = NOTICES[screenMode()]; notice.hidden = !t; notice.textContent = t || ''; };
+    showNotice();
+    addEventListener('resize', () => setTimeout(showNotice, 200));
     const list = document.getElementById('games');
     for (const g of GAMES) {
       const a = document.createElement('a');

@@ -136,3 +136,12 @@ body[data-mode="overlay"] .pad > * { opacity: 0.55; }
   gap: 10px;
   justify-content: center;
 }
+
+/* Phone closed, sideways, or not an iPhone Duo */
+#fa-block { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 32px; background: #0b0d12; color: #e6e9ef; text-align: center; }
+#fa-block[hidden] { display: none; }
+.fa-block-box { max-width: 320px; }
+.fa-block-title { font-size: 26px; font-weight: 800; margin-bottom: 10px; }
+.fa-block-text { color: #9aa3b5; font-size: 15px; line-height: 1.45; margin-bottom: 22px; }
+#fa-block a { color: #8fc3ff; font-size: 15px; text-decoration: none; }
+#fa-game[hidden] { display: none; }

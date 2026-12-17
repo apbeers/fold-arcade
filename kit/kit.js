@@ -1,20 +1,21 @@
 // Fold Arcade kit: runs a game module inside the console shell.
 //
+// It runs on one setup: iPhone Duo, open, inner screen upright. The game is on the top
+// half, the controller on the bottom half, and every game is 320 x 221 game pixels
+// (GAME_W x GAME_H in layout.js). The top 40 rows sit under the status bar (k.insetTop):
+// draw there freely, but keep text below it.
+//
 // A game is a module whose default export looks like:
 //
 //   export default {
 //     title: 'Snake',
 //     pad: 'dpad-ab',              // controller layout, see PAD_LAYOUTS in pad.js
-//     width: 320, height: 180,     // the game's own resolution; the kit scales it to fit
-//     maxHeight: 400,              // optional: the kit may make the game taller, up to this,
-//                                  // to fill the screen. Read k.height
 //     background: '#0a0d12',
 //     init(k) {},                  // new game: reset ALL game state here (back to the title screen)
 //     update(dt, k) {},            // fixed 60 steps per second, dt = 1/60
-//     draw(ctx, k) {},             // draw in game coordinates (0..width, 0..height)
+//     draw(ctx, k) {},             // draw in game coordinates (0..320, 0..221)
 //
 //     // optional
-//     resize(k) {},                // k.height or k.insetTop changed (fold, rotate)
 //     save(k) {},                  // return plain JSON data for the game in progress, or null
 //                                  // when there's nothing to resume (title, game over)
 //     load(data, k) {},            // restore what save() returned; throw if it doesn't fit
@@ -28,7 +29,7 @@
 //   k.save      the resume slot: k.save.clear() at game over (storage.js)
 //   k.fx        particles and floating text (fx.js)  k.ui       HUD, title/game-over panels (ui.js)
 //   k.util      clamp, lerp, collisions, timers (util.js)
-//   k.width, k.height, k.insetTop (rows under the status bar), k.time, k.shake(px)
+//   k.width (320), k.height (221), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //
 // Saving: the kit calls save(k) every few seconds while playing, when the menu opens and
 // when the app goes to the background. On the next launch it calls init(k), then
@@ -38,7 +39,7 @@
 import { GAMES } from '../games/games.js';
 import { Input } from './input.js';
 import { createPad } from './pad.js';
-import { computeLayout, saveCrease, clearCrease } from './layout.js';
+import { computeLayout, saveCrease, clearCrease, GAME_W, GAME_H, GAME_INSET_TOP } from './layout.js';
 import * as sound from './sound.js';
 import { makeStore, makeSave, makeScores, settings, requestPersistence } from './storage.js';
 import { createFx } from './fx.js';
@@ -46,7 +47,7 @@ import { createUI } from './ui.js';
 import * as util from './util.js';
 
 const STEP = 1 / 60;
-export const KIT_VERSION = 'kit 8';
+export const KIT_VERSION = 'kit 9';
 const AUTOSAVE_SECS = 5;
 
 export async function boot() {
@@ -69,10 +70,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   // The game's background also fills the status bar strip and letterbox, so the
   // screen reads as one surface. Gameplay itself stays inside the safe area.
   document.body.style.background = game.background || '#000';
-  const W = game.width || 320;
-  const Hmin = game.height || 180;
-  const Hmax = Math.max(Hmin, game.maxHeight || Hmin);
-  let H = Hmin;
+  const W = GAME_W, H = GAME_H;
 
   // ---------------------------------------------------------------- shell DOM
   const gameBox = h('div', { id: 'fa-game' });
@@ -82,7 +80,9 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   const padEl = h('div', { id: 'fa-pad' });
   const menu = h('div', { id: 'fa-menu', hidden: true });
   const calib = h('div', { id: 'fa-calib', hidden: true });
-  document.body.append(gameBox, hinge, padEl, menu, calib);
+  // Shown instead of the game when the phone isn't open and upright.
+  const block = h('div', { id: 'fa-block', hidden: true });
+  document.body.append(gameBox, hinge, padEl, menu, calib, block);
   const ctx = canvas.getContext('2d');
 
   // ---------------------------------------------------------------- game context
@@ -97,7 +97,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     util,
     width: W,
     height: H,
-    insetTop: 0,
+    insetTop: GAME_INSET_TOP,
     time: 0,
     layout: null,
     shakeAmount: 0,
@@ -134,24 +134,44 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   // ---------------------------------------------------------------- layout
   let L = null;
   let started = false;
+  const BLOCK_TEXT = {
+    unfold: ['Unfold to play', 'Open your iPhone Duo and hold it upright: game on the top half, controller on the bottom.'],
+    rotate: ['Turn the phone upright', 'Hold it like a book on its side: the fold runs across the middle, game on top.'],
+    unsupported: ['Made for iPhone Duo', 'Fold Arcade plays on an unfolded iPhone Duo, with the controller on the bottom screen.'],
+  };
+  let blocked = false;
+
   function relayout() {
-    L = computeLayout(W / Hmin);
+    L = computeLayout();
     k.layout = L;
     // Stretch the page over the dead band iOS leaves in installed apps (see layoutHeight).
     const stretch = L.height > innerHeight ? `${L.height}px` : '';
     document.documentElement.style.height = stretch;
     document.body.style.height = stretch;
     document.body.dataset.mode = L.mode;
+
+    const wasBlocked = blocked;
+    blocked = !L.game;
+    gameBox.hidden = blocked;
+    block.hidden = !blocked;
+    if (blocked) {
+      if (!wasBlocked && started) { autosave(); closeMenu(); input.reset(); pad.releaseAll(); }
+      const [title, text] = BLOCK_TEXT[L.mode];
+      block.innerHTML = '';
+      block.append(h('div', { className: 'fa-block-box' },
+        h('div', { className: 'fa-block-title', textContent: title }),
+        h('div', { className: 'fa-block-text', textContent: text }),
+        h('a', { href: './', textContent: '← Arcade' })));
+      hinge.hidden = true;
+      padEl.hidden = true;
+      return;
+    }
+    // Back to playing after unfolding: come back paused.
+    if (wasBlocked && started) openMenu();
+
     const g = L.game;
-    // Pick the game height that fills the space best, within the game's range.
-    H = Math.max(Hmin, Math.min(Hmax, Math.round(W * g.h / g.w)));
     const scale = Math.min(g.w / W, g.h / H);
     const cw = W * scale, ch = H * scale;
-    const insetTop = Math.ceil(Math.max(0, (g.insetTop || 0) - (g.h - ch) / 2) / scale);
-    const changed = H !== k.height || insetTop !== k.insetTop;
-    k.height = H;
-    k.insetTop = insetTop;
-    if (changed && started) game.resize?.(k);
     Object.assign(gameBox.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
     Object.assign(canvas.style, { left: `${(g.w - cw) / 2}px`, top: `${(g.h - ch) / 2}px`, width: `${cw}px`, height: `${ch}px` });
     canvas.width = Math.round(cw * devicePixelRatio);
@@ -201,7 +221,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
         buildMenu();
       }],
     ];
-    if (L.mode === 'split') items.push(['Adjust controller', openCalibration]);
+    if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
     items.push(['Arcade', () => { autosave(); location.href = './'; }]);
     menuItems = items;
     menu.innerHTML = '';
@@ -224,7 +244,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   }
 
   function openMenu(note = '') {
-    if (menuOpen || !calib.hidden) return;
+    if (menuOpen || !calib.hidden || blocked) return;
     autosave();
     menuOpen = true;
     menuNote = note;
@@ -261,7 +281,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
       h('button', { textContent: 'Save', onclick: () => { saveCrease(y / L.height); relayout(); done(); } }),
       h('button', { textContent: 'Reset', onclick: () => { clearCrease(); relayout(); done(); } }),
       h('button', { textContent: 'Cancel', onclick: done }));
-    const help = h('div', { className: 'fa-calib-help', textContent: 'Drag the red line to where the controller should start' });
+    const help = h('div', { className: 'fa-calib-help', textContent: 'Drag anywhere to put the red line on the fold' });
     calib.append(help, line, label, bar);
     const show = () => {
       line.style.top = `${y}px`;
@@ -284,7 +304,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
-    if (!running) return;
+    if (!running || blocked) return;
     acc += dt;
     let steps = 0;
     while (acc >= STEP && steps < 8) {

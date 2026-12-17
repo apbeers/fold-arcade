@@ -1,22 +1,15 @@
 // Snake: steer with the d-pad, eat apples, don't hit the walls or yourself.
 // A starts. START pauses (the kit's menu). Gold apples appear now and then for bonus points.
 //
-// The field fills the whole game screen, up to the top edge. The kit picks a height
-// between 180 and 480 to fit the screen; ROWS follows it. A game in progress is saved
-// automatically and restored on the next launch.
+// The field fills the whole 320 x 221 game screen, up to the top edge; the score floats
+// over it below the status bar. A game in progress is saved automatically and restored
+// on the next launch.
 
-const W = 320;
+const W = 320, H = 221;
 const CELL = 10;
 const COLS = W / CELL;            // 32
-let H = 180;
-let ROWS = 18;
-let FY = 0;                       // field top, in game px
-
-function fit(k) {
-  H = k.height;
-  ROWS = Math.floor(H / CELL);
-  FY = H - ROWS * CELL;
-}
+const ROWS = Math.floor(H / CELL); // 22
+const FY = H - ROWS * CELL;       // field top, in game px
 
 const DIRS = {
   up: { x: 0, y: -1 },
@@ -104,27 +97,12 @@ export default {
   title: 'Snake',
   pad: 'dpad-ab',
   fourWay: true,
-  width: W,
-  height: 180,
-  maxHeight: 480,
   background: '#0a0d12',
   saveVersion: 1,
 
   init(k) {
-    fit(k);
     s = { state: 'title', t: 0, result: null };
     newRound();
-  },
-
-  // The screen changed shape (fold, rotate). Keep the game if it still fits.
-  resize(k) {
-    fit(k);
-    const out = (c) => c && c.y >= ROWS;
-    if (s.body.some(out) || out(s.food) || out(s.bonus)) {
-      newRound();
-      s.state = 'title';
-      k.save.clear();
-    }
   },
 
   // Only a game being played is worth resuming.
@@ -137,9 +115,9 @@ export default {
   },
 
   load(d) {
-    // Saved on a taller screen? Only keep it if everything still fits.
+    // Anything off the board means the save is from another version: start fresh.
     const fits = (c) => !c || (c.x >= 0 && c.x < COLS && c.y >= 0 && c.y < ROWS);
-    if (!d.body.every(fits) || !fits(d.food) || !fits(d.bonus) || !DIRS[d.dir]) throw new Error('save does not fit this screen');
+    if (!d.body.every(fits) || !fits(d.food) || !fits(d.bonus) || !DIRS[d.dir]) throw new Error('save does not fit the board');
     Object.assign(s, { body: d.body, dir: DIRS[d.dir], grow: d.grow, score: d.score, eaten: d.eaten, food: d.food, bonus: d.bonus, queue: [], timer: 0, state: 'play' });
   },
 

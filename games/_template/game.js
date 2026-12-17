@@ -3,8 +3,9 @@
 // title / game-over screens, HUD, score table, particles, sound presets and save/resume.
 // See kit/kit.js for the full game API.
 
-const W = 320;
-let H = 180;   // the kit may make the screen taller, up to maxHeight: read k.height
+// Every game is 320 x 221 game pixels: the top half of the iPhone Duo's inner screen.
+// The top 40 rows (k.insetTop) are under the status bar: draw there, but keep text below.
+const W = 320, H = 221;
 let s;         // ALL game state lives here, so New game (init) resets everything
 
 function spawn(k, kind) {
@@ -14,21 +15,11 @@ function spawn(k, kind) {
 export default {
   title: '__TITLE__',
   pad: 'dpad-ab',        // 'dpad-ab' | 'dpad-abxy' | 'dpad' | 'stick-ab' | 'dual-stick'
-  width: W,
-  height: 180,
-  maxHeight: 400,        // optional: let the kit grow the game to fill the screen
   background: '#0a0d12',
   saveVersion: 1,        // bump when save() data changes shape
 
   init(k) {
-    H = k.height;
     s = { state: 'title', x: W / 2, y: H / 2, score: 0, dots: [], result: null };
-  },
-
-  // Optional: the screen changed shape (fold, rotate). k.height may be different.
-  resize(k) {
-    H = k.height;
-    s.y = Math.min(s.y, H - 8);
   },
 
   // Optional: plain data to resume later, or null when there's nothing to resume.
@@ -39,7 +30,6 @@ export default {
   // Optional: restore what save() returned. Throw if it doesn't fit; the kit starts fresh.
   load(d) {
     Object.assign(s, d, { state: 'play' });
-    s.y = Math.min(s.y, H - 8);
   },
 
   update(dt, k) {

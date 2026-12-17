@@ -30,16 +30,21 @@ That copies `games/_template/` to `games/breakout/` and adds it to the menu. Edi
 export default {
   title: 'Breakout',
   pad: 'dpad-ab',            // dpad-ab | dpad-abxy | dpad | stick-ab | dual-stick
-  width: 320, height: 180,   // game resolution; scaled to fit the game screen
-  maxHeight: 400,            // optional: the kit may make it taller (read k.height) to fill the screen
   init(k) {},                // new game: reset all state, show the title screen
   update(dt, k) {},          // 60 times a second: k.input.pressed('a'), k.input.dir(), ...
   draw(ctx, k) {},           // canvas 2D in game coordinates
   save(k) {},                // optional: plain data for the game in progress, or null
   load(data, k) {},          // optional: restore it; the kit resumes paused on next launch
-  resize(k) {},              // optional: k.height or k.insetTop changed (fold, rotate)
 };
 ```
+
+Every game runs at the same fixed resolution, **320 × 221 game pixels**: the top half of the iPhone Duo's
+inner screen, from the top edge down to the fold. The top 40 rows (`k.insetTop`) sit under the status bar:
+draw there, but keep text below it. The controller always fills the bottom half.
+
+Fold Arcade only plays on an iPhone Duo, open, with the inner screen upright. Closed, it says *Unfold to
+play*; sideways, *Turn the phone upright*; other phones, *Made for iPhone Duo*. On a computer you get a
+preview of the game screen to build and test with (keyboard: arrows, Z = A, X = B, Enter = START, Esc = menu).
 
 What the kit gives every game through `k`, so a new game only writes its own rules:
 
@@ -53,9 +58,9 @@ What the kit gives every game through `k`, so a new game only writes its own rul
 | `k.fx` | Particles and floating text: `k.fx.burst(x, y, color)`, `k.fx.text(x, y, '+50')` |
 | `k.sound` | `play('coin' \| 'hit' \| 'die' \| 'power' \| 'start' \| ...)`, or `tone()` / `noise()` for custom sounds |
 | `k.util` | `clamp`, `lerp`, `randInt`, `pick`, `dist`, `rectsOverlap`, `circleRect`, `timers()` |
-| `k.shake(px)`, `k.time`, `k.width`, `k.height`, `k.insetTop` | |
+| `k.shake(px)`, `k.time`, `k.width` (320), `k.height` (221), `k.insetTop` (40) | |
 
-START opens the pause menu (Resume, New game, Sound on/off, Adjust controller, Arcade), so games don't
+START opens the pause menu (Resume, New game, Sound on/off, Adjust split, Arcade), so games don't
 need their own pause screen. The template (`games/_template/game.js`) uses all of the above.
 
 Push to `main` and it's live.

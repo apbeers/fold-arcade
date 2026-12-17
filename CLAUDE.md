@@ -10,7 +10,7 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 
 - No build step. Plain ES modules served as static files; keep it that way unless a game truly needs npm.
 - `index.html`: arcade menu (lists `games/games.js`). `play.html?g=<id>`: runs a game in the kit.
-- `kit/`: shared shell. `kit.js` (loop, menu, game API), `layout.js` (split/overlay/desktop, crease),
+- `kit/`: shared shell. `kit.js` (loop, menu, game API), `layout.js` (screen modes, crease, game resolution),
   `pad.js` (touch controller), `input.js` (touch + keyboard + Gamepad API → named buttons), `sound.js` (synth).
 - `games/<id>/game.js`: one module per game. API documented at the top of `kit/kit.js`.
 - `games/_template/`: copied by `npm run new -- <id> "<Title>"`, which also registers the game.
@@ -31,21 +31,21 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 - Outer (closed) screen: 466×678, status bar on the side; the same short-viewport bug applies in the installed
   app, so `layoutHeight()` uses the known panel height (678 closed, 951 open) for a recognised device.
 
-## Portrait layout (kit 7)
+## Supported screen (kit 9)
 
-Every portrait touch screen (open Duo, closed Duo, regular phones) gets a compact controller strip at the
-bottom (`padHeight()` in `kit/layout.js`, ~240-270pt) and the game takes everything above it, from the top
-edge. On the open Duo the game runs across the fold; the user chose that over splitting on the crease.
-Menu → Adjust controller moves the line (saved per screen size, `fold-arcade.split.v3`). The crease data
-(`DEVICES`, `findCrease`) is kept for the probe and for games that want it.
+Fold Arcade only plays on an **iPhone Duo, open, inner screen upright** (`computeLayout()` in `kit/layout.js`).
+The top half is the game, the bottom half the controller, split on the crease (467 pt down in the installed
+app, `layoutHeight() - 484` in general). Every game is **320 × 221** game pixels (`GAME_W`, `GAME_H`); the top
+40 rows are under the status bar (`GAME_INSET_TOP`, `k.insetTop`). Other states show a message instead of the
+game: `unfold` (Duo closed), `rotate` (Duo sideways), `unsupported` (other phones). A computer gets
+`desktop`: the game screen only, for development. Force any of them with `?layout=`.
+Games don't handle resizing: the resolution never changes. Folding mid-game saves and pauses.
 
 ## Conventions
 
-- Games draw in their own resolution (default 320×180) and never touch the DOM. With `maxHeight` the kit
-  grows the height to fill the screen (`k.height`, `resize(k)` on change).
-- Split mode is full bleed: the game area starts at the very top edge, under the status bar (the user wants
-  that). `k.insetTop` is the number of game rows the status bar covers: gameplay may go there, HUD text not.
 - Read input only through `k.input` (`pressed`, `held`, `dir`, `axis`); never add your own touch handlers.
+- Games draw at 320 × 221 and never touch the DOM. The game area runs from the very top edge, under the
+  status bar (the user wants that): gameplay may go in the top 40 rows, HUD text not.
 - Put all game state in `init(k)` so New game works.
 - Use the kit's shared pieces instead of re-writing them (kit/storage.js, fx.js, ui.js, util.js, sound presets):
   `k.save` + `save()/load()` for resume, `k.scores` for high scores, `k.ui.hud/panel`, `k.fx.burst`,
@@ -53,4 +53,5 @@ Menu → Adjust controller moves the line (saved per screen size, `fold-arcade.s
 - Don't build a pause screen: START opens the kit menu (unless `handlesStart: true`).
 - Saved data must be plain JSON. Bump `saveVersion` when its shape changes; `load()` throws if it can't use it.
 - Storage keys are all `fold-arcade.*` in localStorage: `<id>.save`, `<id>.scores`, `<id>.<key>`, `settings`.
-- Test with Playwright at 669×869 (`isMobile`, `hasTouch`); `?layout=split|overlay|desktop` forces a mode.
+- Test with Playwright at 669×951, faking the Duo: `screen.width/height` = 466×678 and `devicePixelRatio` = 3
+  (otherwise the kit shows *Made for iPhone Duo*). `?layout=split|unfold|rotate|unsupported|desktop` forces a mode.
