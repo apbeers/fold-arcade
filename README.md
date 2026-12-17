@@ -78,6 +78,18 @@ split), the Fold Probe, clearing one game's saves and scores or all data, and **
 diagnostics report (build, screen, fold, storage) to paste into a bug report. The small line at the bottom
 of the menu shows the kit version, the deployed commit, the screen size and where the split is.
 
+## Updates
+
+Every page calls `startApp()` from `kit/updates.js`: it registers the service worker and, when the app
+opens or comes back to the foreground, compares the commit it's running (`build.json` as loaded) with the
+newest deploy (`build.json?check=<time>`, which skips every cache). If a newer one is live it reloads into
+it; a game in progress is saved first and comes back paused. If the check fails (offline, timeout, server
+error) the app carries on as normal. It never reloads twice for the same build: if the new files still
+don't arrive, it logs an error and tries again next launch.
+
+Settings → **Updates** shows the running build, a **Check** button and the log of the last 20 checks with
+any errors. The diagnostics report includes the last 8.
+
 ## Fold Probe (`probe/`)
 
 A measuring tool for the phone. It shows the viewport, safe areas, display mode, what the fold APIs report

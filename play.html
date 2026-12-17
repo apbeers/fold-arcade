@@ -16,14 +16,11 @@
 <body>
   <!-- Plays the game named by ?g=<id> (must be listed in games/games.js). -->
   <script type="module">
+    import { startApp } from './kit/updates.js';
     import { boot } from './kit/kit.js';
     boot();
-    if ('serviceWorker' in navigator) {
-      // When a new version's service worker takes over, reload once to run it.
-      const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-    }
+    // Service worker, plus: reload into a newer deploy on launch (kit/updates.js).
+    startApp();
   </script>
 </body>
 </html>

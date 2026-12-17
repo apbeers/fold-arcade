@@ -27,6 +27,7 @@
     <p class="build" id="build"></p>
   </main>
   <script type="module">
+    import { startApp } from './kit/updates.js';
     import { GAMES } from './games/games.js';
     import { hasSave, bestScore } from './kit/storage.js';
     import { screenMode } from './kit/layout.js';
@@ -71,12 +72,8 @@
     addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     document.getElementById('install').hidden = standalone;
-    if ('serviceWorker' in navigator) {
-      // When a new version's service worker takes over, reload once to run it.
-      const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-    }
+    // Service worker, plus: reload into a newer deploy on launch (kit/updates.js).
+    startApp();
   </script>
 </body>
 </html>

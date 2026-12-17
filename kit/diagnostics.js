@@ -2,6 +2,7 @@
 // bottom of the home screen, and as a full report (Settings → Copy report) to paste
 // into a bug report or a chat.
 
+import { updateLog } from './updates.js';
 import { KIT_VERSION, buildInfo } from './version.js';
 import { computeLayout, screenMode, readSafeArea, layoutHeight, knownDevice } from './layout.js';
 import { settings } from './storage.js';
@@ -42,6 +43,7 @@ export async function fullReport() {
   return {
     kit: KIT_VERSION,
     build: b,
+    updates: updateLog().slice(0, 8).map((e) => ({ ...e, at: new Date(e.at).toISOString() })),
     at: new Date().toISOString(),
     userAgent: navigator.userAgent,
     display: { standalone: standalone(), mode: screenMode(), device: device?.name || null },

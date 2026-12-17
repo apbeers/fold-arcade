@@ -21,6 +21,9 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 - `games/_template/`: copied by `npm run new -- <id> "<Title>"`, which also registers the game.
 - `probe/`: Fold Probe, a measuring tool with its own manifest and service worker.
 - `sw.js`: network-first cache. Add new kit files to its `CORE` list and bump `CACHE` when changing it.
+  `build.json?check=...` requests bypass it (update checks).
+- `kit/updates.js`: `startApp()` on every page (index, play, settings): registers the service worker and
+  reloads into a newer deploy on launch/resume; logs each check for Settings → Updates.
 
 ## Device facts (measured with the probe, installed app, Safari 27.3)
 

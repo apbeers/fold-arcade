@@ -46,6 +46,16 @@
     </section>
 
     <section>
+      <h2>Updates</h2>
+      <div class="group">
+        <div class="row"><span>Running<small id="upd-running"></small></span><span class="val" id="upd-version"></span></div>
+        <div class="row"><span>Check for updates<small id="upd-result">The app also checks every time it opens</small></span><button id="upd-check">Check</button></div>
+        <div class="row nav" id="upd-show"><span>Update log<small id="upd-summary"></small></span></div>
+        <div id="upd-log" class="updlog" hidden></div>
+      </div>
+    </section>
+
+    <section>
       <h2>Report</h2>
       <div class="group">
         <div class="row"><span>Diagnostics report<small>Build, screen, fold and storage, as JSON to paste into a bug report</small></span><button id="copy">Copy</button></div>
@@ -71,10 +81,13 @@
   </main>
   <div class="toast" id="toast"></div>
   <script type="module">
+    import { startApp } from './kit/updates.js';
     import { GAMES } from './games/games.js';
     import { settings, bestScore, hasSave } from './kit/storage.js';
     import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight } from './kit/layout.js';
     import { buildLine, fullReport } from './kit/diagnostics.js';
+    import { checkForUpdates, updateLog, clearUpdateLog } from './kit/updates.js';
+    import { buildInfo, KIT_VERSION } from './kit/version.js';
 
     const $ = (id) => document.getElementById(id);
     const toast = (text) => { const t = $('toast'); t.textContent = text; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); };
@@ -134,6 +147,64 @@
       toast('All data erased');
     });
 
+    // Updates
+    const ago = (t) => {
+      const s = Math.round((Date.now() - t) / 1000);
+      return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString();
+    };
+    const describe = (e) => ({
+      'up to date': `Up to date (${e.running})`,
+      updating: `Updated ${e.running} → ${e.latest}`,
+      offline: 'Offline: kept the current version',
+      skipped: `Skipped: ${e.detail}`,
+      error: `Couldn't check: ${e.error}`,
+    })[e.result] || e.result;
+    function showUpdates() {
+      const log = updateLog();
+      const errors = log.filter((e) => e.result === 'error').length;
+      $('upd-summary').textContent = log.length ? `${log.length} checks${errors ? `, ${errors} with errors` : ''} · last ${ago(log[0].at)}` : 'No checks yet';
+      const box = $('upd-log');
+      box.innerHTML = '';
+      for (const e of log) {
+        const row = document.createElement('div');
+        row.className = 'updrow' + (e.result === 'error' ? ' err' : '');
+        const when = document.createElement('small');
+        when.textContent = `${ago(e.at)} · ${e.reason}`;
+        const what = document.createElement('span');
+        what.textContent = describe(e);
+        row.append(what, when);
+        box.append(row);
+      }
+      if (log.length) {
+        const clear = document.createElement('button');
+        clear.className = 'btn';
+        clear.textContent = 'Clear log';
+        clear.addEventListener('click', (ev) => { ev.stopPropagation(); clearUpdateLog(); showUpdates(); });
+        box.append(clear);
+      }
+    }
+    buildInfo().then((b) => {
+      $('upd-version').textContent = b.sha;
+      $('upd-running').textContent = `${KIT_VERSION}${b.date ? ` · deployed ${b.date.replace('T', ' ').replace('Z', ' UTC')}` : ' · local copy'}`;
+    });
+    $('upd-show').addEventListener('click', () => { $('upd-log').hidden = !$('upd-log').hidden; });
+    $('upd-check').addEventListener('click', async () => {
+      const btn = $('upd-check');
+      btn.disabled = true; $('upd-result').textContent = 'Checking…';
+      const r = await checkForUpdates({ reason: 'manual' });
+      btn.disabled = false;
+      $('upd-result').textContent = {
+        current: 'You have the latest version',
+        updating: `New version ${r.latest}: reloading…`,
+        offline: 'Offline: try again when connected',
+        dev: 'Local copy: nothing to check',
+        stuck: `Couldn't load the new version: ${r.error}`,
+        error: `Couldn't check: ${r.error}`,
+      }[r.status];
+      showUpdates();
+    });
+    showUpdates();
+
     // Report
     async function reportText() { return JSON.stringify(await fullReport(), null, 2); }
     $('copy').addEventListener('click', async () => {
@@ -148,12 +219,8 @@
     });
 
     buildLine().then((t) => { $('build').textContent = t; });
-    if ('serviceWorker' in navigator) {
-      // When a new version's service worker takes over, reload once to run it.
-      const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-    }
+    // Service worker, plus: reload into a newer deploy on launch (kit/updates.js).
+    startApp();
   </script>
 </body>
 </html>

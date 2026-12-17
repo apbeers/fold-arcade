@@ -4,10 +4,10 @@
 // when offline or when the network takes longer than a few seconds.
 // The probe has its own service worker under probe/.
 
-const CACHE = 'fold-arcade-v14';
+const CACHE = 'fold-arcade-v15';
 const CORE = [
   './', 'index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest',
-  'kit/kit.js', 'kit/kit.css', 'kit/input.js', 'kit/pad.js', 'kit/layout.js', 'kit/sound.js', 'kit/storage.js', 'kit/fx.js', 'kit/ui.js', 'kit/util.js', 'kit/version.js', 'kit/diagnostics.js', 'kit/vendor/three.min.js',
+  'kit/kit.js', 'kit/kit.css', 'kit/input.js', 'kit/pad.js', 'kit/layout.js', 'kit/sound.js', 'kit/storage.js', 'kit/fx.js', 'kit/ui.js', 'kit/util.js', 'kit/version.js', 'kit/diagnostics.js', 'kit/updates.js', 'kit/vendor/three.min.js',
   'games/games.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
@@ -28,6 +28,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // Update checks (kit/updates.js) must reach the server and must not fill the cache.
+  if (url.searchParams.has('check')) return;
 
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
