@@ -6,14 +6,18 @@
 //
 // Override for testing with ?layout=split|overlay|desktop in the URL.
 
-export const CREASE_KEY = 'fold-arcade.crease';
+// v2: fractions are of the full layout height (see layoutHeight), not innerHeight.
+export const CREASE_KEY = 'fold-arcade.crease.v2';
 
 // Crease positions measured on real hardware with the Fold Probe, as a fraction of
-// the viewport height, keyed by `${orientation}-${innerWidth}x${innerHeight}`.
+// the layout height, keyed by `${orientation}-${innerWidth}x${innerHeight}`.
 // Used when the browser reports no fold and the user hasn't calibrated.
 export const KNOWN_CREASES = {
-  // iPhone Duo inner screen, installed app, held half-open (probe report 2026-12-17)
-  'portrait-669x869': 0.5378,
+  // iPhone Duo inner screen, installed app, held half-open (probe report 2026-12-17):
+  // crease marked 467px down a 951px-tall screen. 869 is the buggy innerHeight iOS
+  // reports; 951 is what it may report once the standalone height workaround applies.
+  'portrait-669x869': 0.4911,
+  'portrait-669x951': 0.4911,
 };
 
 // Space left free around the crease, in CSS px, so nothing sits in the hinge.
@@ -43,6 +47,22 @@ export function readSafeArea() {
   };
 }
 
+function isStandalone() {
+  return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+}
+
+// Height to lay out against. iOS 26+ home-screen apps that draw under the status bar
+// report a viewport one status bar too short (WebKit bugs 301108 / 301994), leaving a
+// dead band at the bottom. kit.css stretches the page over that band in standalone
+// mode; here we use the same height: min(100lvh, innerHeight + safe-area-top).
+export function layoutHeight(safe = readSafeArea()) {
+  const h = innerHeight;
+  if (!isStandalone()) return h;
+  const lvh = measurer().lvh.getBoundingClientRect().height;
+  if (lvh > h + 1) return Math.round(Math.min(lvh, h + safe.top));
+  return h;
+}
+
 export function sizeKey() {
   return `${innerWidth >= innerHeight ? 'landscape' : 'portrait'}-${innerWidth}x${innerHeight}`;
 }
@@ -63,9 +83,8 @@ export function clearCrease() {
   localStorage.setItem(CREASE_KEY, JSON.stringify(all));
 }
 
-// Where is the fold? Returns { y, gap, source } in CSS px from the top of the viewport.
-export function findCrease() {
-  const h = innerHeight;
+// Where is the fold? Returns { y, gap, source } in CSS px from the top of the screen.
+export function findCrease(h = layoutHeight()) {
 
   // 1. The browser reports it (Viewport Segments API, behind a flag in Safari 27).
   const segs = window.viewport?.segments;
@@ -84,7 +103,7 @@ export function findCrease() {
 
   // 4. Guess: the hinge is in the middle of the physical panel, which 100lvh approximates
   //    better than the visible viewport (the status bar shifts the viewport on iPhone Duo).
-  const lvh = measurer().lvh.getBoundingClientRect().height || h;
+  const lvh = Math.max(h, measurer().lvh.getBoundingClientRect().height || h);
   const y = Math.min(h * 0.62, Math.max(h * 0.4, lvh / 2));
   return { y, gap: HINGE_GAP, source: 'estimate' };
 }
@@ -99,13 +118,13 @@ function chooseMode() {
 
 // Returns the full layout: mode, crease info, and the game and pad rectangles in CSS px.
 export function computeLayout() {
-  const w = innerWidth, h = innerHeight;
   const safe = readSafeArea();
+  const w = innerWidth, h = layoutHeight(safe);
   const mode = chooseMode();
   const full = { x: safe.left, y: safe.top, w: w - safe.left - safe.right, h: h - safe.top - safe.bottom };
 
   if (mode === 'split') {
-    const crease = findCrease();
+    const crease = findCrease(h);
     const gameBottom = crease.y - crease.gap / 2;
     const padTop = crease.y + crease.gap / 2;
     return {

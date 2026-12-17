@@ -16,6 +16,13 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* iOS 26+ installed apps get a viewport one status bar too short, leaving a black band
+   at the bottom (WebKit 301108 / 301994). Stretch the page over it; min() keeps it from
+   overflowing where the inset is 0. kit/layout.js lays out against the same height. */
+@media (display-mode: standalone) {
+  html, body { height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
+}
+
 /* ---------- game screen ---------- */
 #fa-game { position: fixed; background: #000; overflow: hidden; }
 #fa-game canvas { position: absolute; display: block; }
@@ -113,7 +120,7 @@ body[data-mode="overlay"] .pad > * { opacity: 0.55; }
 #fa-menu button.sel { border-color: #8fc3ff; background: #2f3d63; }
 
 /* ---------- crease calibration ---------- */
-#fa-calib { position: fixed; inset: 0; z-index: 30; background: #000a; touch-action: none; }
+#fa-calib { position: fixed; top: 0; left: 0; width: 100%; z-index: 30; background: #000a; touch-action: none; }
 #fa-calib[hidden] { display: none; }
 .fa-calib-line { position: absolute; left: 0; right: 0; height: 0; border-top: 3px dashed #ff4d6d; }
 .fa-calib-label { position: absolute; left: 16px; color: #ff8fa3; font-weight: 700; text-shadow: 0 1px 2px #000; }

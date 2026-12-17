@@ -20,7 +20,9 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 ## Device facts (measured with the probe, installed app, Safari 27.3)
 
 - Half-open console posture = inner screen in portrait: viewport 669×869, `100lvh` 951, safe area top 82 / bottom 34.
-- The crease sits at ~53.8% of the viewport height, not 50% (`KNOWN_CREASES` in `kit/layout.js`).
+- iOS 26+ standalone bug (WebKit 301108/301994): innerHeight is one status bar short (869 of 951), leaving a dead
+  band at the bottom. `kit.css` stretches the page and `layoutHeight()` in `kit/layout.js` lays out against 951.
+- The crease is ~467px down the 951px screen (`KNOWN_CREASES` in `kit/layout.js`).
 - Viewport Segments and Device Posture APIs were unsupported in the installed app (flags off).
 - `screen.width/height` reports the closed outer screen (466×678) even when open: don't use it.
 - The installed app starts at 466×678 and resizes a moment later: always re-layout on resize.

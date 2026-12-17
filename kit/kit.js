@@ -48,6 +48,9 @@ function h(tag, attrs = {}, ...children) {
 
 export function start(game, entry = { id: 'game', title: game.title }) {
   document.title = game.title || entry.title;
+  // The game's background also fills the status bar strip and letterbox, so the
+  // screen reads as one surface. Gameplay itself stays inside the safe area.
+  document.body.style.background = game.background || '#000';
   const W = game.width || 320;
   const H = game.height || 180;
 
@@ -96,6 +99,8 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     Object.assign(canvas.style, { left: `${(g.w - cw) / 2}px`, top: `${(g.h - ch) / 2}px`, width: `${cw}px`, height: `${ch}px` });
     canvas.width = Math.round(cw * devicePixelRatio);
     canvas.height = Math.round(ch * devicePixelRatio);
+    gameBox.style.background = game.background || '#000';
+    calib.style.height = `${L.height}px`;
     if (L.hinge) {
       hinge.hidden = false;
       Object.assign(hinge.style, { top: `${L.hinge.y}px`, height: `${L.hinge.h}px` });
@@ -124,7 +129,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
 
   function placeMenu() {
     // In split mode the menu covers only the game screen, so the pad can drive it.
-    const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: innerWidth, h: innerHeight };
+    const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
     Object.assign(menu.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
   }
 
@@ -185,7 +190,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     const label = h('div', { className: 'fa-calib-label' });
     const done = () => { calib.hidden = true; menuOpen = false; input.reset(); };
     const bar = h('div', { className: 'fa-calib-buttons' },
-      h('button', { textContent: 'Save', onclick: () => { saveCrease(y / innerHeight); relayout(); done(); } }),
+      h('button', { textContent: 'Save', onclick: () => { saveCrease(y / L.height); relayout(); done(); } }),
       h('button', { textContent: 'Reset', onclick: () => { clearCrease(); relayout(); done(); } }),
       h('button', { textContent: 'Cancel', onclick: done }));
     const help = h('div', { className: 'fa-calib-help', textContent: 'Drag anywhere to put the red line on the fold' });
@@ -193,9 +198,9 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     const show = () => {
       line.style.top = `${y}px`;
       label.style.top = `${y + 8}px`;
-      label.textContent = `${Math.round(y)}px · ${(y / innerHeight * 100).toFixed(1)}% (was: ${L.crease.source})`;
+      label.textContent = `${Math.round(y)}px · ${(y / L.height * 100).toFixed(1)}% (was: ${L.crease.source})`;
     };
-    const drag = (e) => { if (e.target.closest('button')) return; y = Math.max(40, Math.min(innerHeight - 40, e.clientY)); show(); };
+    const drag = (e) => { if (e.target.closest('button')) return; y = Math.max(40, Math.min(L.height - 40, e.clientY)); show(); };
     calib.onpointerdown = (e) => { if (!e.target.closest('button')) { calib.setPointerCapture(e.pointerId); drag(e); } };
     calib.onpointermove = (e) => { if (calib.hasPointerCapture(e.pointerId)) drag(e); };
     show();
