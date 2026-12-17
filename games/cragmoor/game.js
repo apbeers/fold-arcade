@@ -30,7 +30,7 @@ let world = null;
 let R = null;                       // the Renderer (3D only)
 let kk = null;
 
-const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, coords: false };
+const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, coords: false, fps: false };
 
 function newState(seed) {
   return {
@@ -68,6 +68,21 @@ function findSpawn(seed) {
     }
   }
   return [0.5, 90, 0.5];
+}
+
+// Rendered frames per second (draw() runs once per frame the browser paints), averaged over
+// half a second, plus the slowest frame in that window.
+const fpsMeter = { last: 0, n: 0, t0: 0, worst: 0 };
+function countFrame() {
+  const now = performance.now(), m = fpsMeter;
+  if (now - m.last > 1000) { m.n = 0; m.t0 = 0; m.worst = 0; }   // back from the pause menu
+  else m.worst = Math.max(m.worst, now - m.last);
+  m.last = now; m.n++;
+  if (!m.t0) m.t0 = now;
+  else if (now - m.t0 >= 500) {
+    S.fps = { fps: m.n * 1000 / (now - m.t0), worst: m.worst };
+    m.n = 0; m.t0 = now; m.worst = 0;
+  }
 }
 
 // The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
@@ -695,6 +710,7 @@ const game = {
 
   draw(ctx, k) {
     if (!S) return;
+    countFrame();
     const P = S.player;
     const r = R;
     if (r && world) {

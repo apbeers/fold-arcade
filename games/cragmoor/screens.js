@@ -89,8 +89,14 @@ export function drawHUD(ctx, S, icons, k) {
     text(ctx, S.toast.text, 160, y0 - (ap ? 26 : 18), { size: 8, align: 'center', color: S.toast.color || '#f4f6fa' });
     ctx.globalAlpha = 1;
   }
+  let ty = 48;
+  if (S.opts.fps && S.fps) {
+    const f = S.fps.fps;
+    text(ctx, `${Math.round(f)} FPS  ${S.fps.worst.toFixed(0)} ms max`, 6, ty, { size: 7, color: f >= 55 ? '#8ff0a0' : f >= 30 ? '#ffd860' : '#ff7070' });
+    ty += 10;
+  }
   if (S.opts.coords) {
-    text(ctx, `${Math.floor(P.x)} ${Math.floor(P.y)} ${Math.floor(P.z)}  ${S.biome || ''}`, 6, 48, { size: 7, color: '#dfe6f0' });
+    text(ctx, `${Math.floor(P.x)} ${Math.floor(P.y)} ${Math.floor(P.z)}  ${S.biome || ''}`, 6, ty, { size: 7, color: '#dfe6f0' });
     text(ctx, `Day ${S.day + 1}  ${clock(S.time)}`, 314, 48, { size: 7, align: 'right', color: '#dfe6f0' });
   }
 }
@@ -267,6 +273,7 @@ function optionRows(S) {
     { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
     { label: 'Show position', value: o.coords ? 'On' : 'Off', change: () => { o.coords = !o.coords; } },
+    { label: 'Show FPS', value: o.fps ? 'On' : 'Off', change: () => { o.fps = !o.fps; } },
   ];
 }
 
@@ -370,14 +377,14 @@ export function drawScreen(ctx, S, icons) {
   } else if (ui.screen === 'options') {
     panel(ctx, 60, 57, 200, 150);
     optionRows(S).forEach((row, i) => {
-      const y = 66 + i * 15;
+      const y = 65 + i * 13.5;
       const on = i === ui.cursor;
-      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - 6.5, 196, 13); }
+      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - 6, 196, 12); }
       text(ctx, row.label, 70, y, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
       text(ctx, `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
     });
     const help = ['Stick move · drag the pad to look', 'Hold still on the pad: mine · tap: use / place', 'A jump · B mine/attack · X use · Y bag', 'L / R change item · SELECT crafting'];
-    help.forEach((h, i) => text(ctx, h, 160, 162 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
+    help.forEach((h, i) => text(ctx, h, 160, 164 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
   }
 }
 

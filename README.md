@@ -35,6 +35,9 @@ and forge, doors, chests and beds.
 | **SELECT** | Craft |
 | **L / R** | Previous / next hotbar item |
 
+Options (Y, then R to the Options tab) has shadows, view distance, look speed, invert look, auto jump,
+the position readout and **Show FPS**: frames per second and the slowest frame, top left.
+
 On a computer: WASD, mouse to look (click to capture it), left click mine, right click use, Space jump.
 The world is saved as you play: changed chunks go to IndexedDB, the player and bag to the normal save.
 
