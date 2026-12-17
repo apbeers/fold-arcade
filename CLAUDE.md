@@ -68,6 +68,16 @@ Games don't handle resizing: the resolution never changes. Folding mid-game save
 - Test with Playwright at 669×951, faking the Duo: `screen.width/height` = 466×678 and `devicePixelRatio` = 3
   (otherwise the kit shows *Made for iPhone Duo*). `?layout=split|unfold|rotate|unsupported|desktop` forces a mode.
 
+## Tests (`tools/tests/`, see its README)
+
+- Run before pushing changes to `kit/` or a game: `npm test` runs everything (~3 min, starts/stops the server),
+  `tools/tests/run.sh bots` the Node game bots only. In an agent session, run one file per command so each
+  stays under 2 minutes: `node tools/tests/bots/trucks.mjs`, `node tools/tests/browser/layout.cjs`, etc.
+- Bots load a game in Node with `lib/kit-stub.mjs` and read its `_debug` export. Browser tests use
+  `lib/browser.cjs`, which fakes the Duo. Screenshots go to `tools/tests/out/` (gitignored).
+- A new game: export `_debug`, and add its id to `GAMES` in `browser/saves.cjs` and `browser/screens.cjs`.
+- If you retune physics or tracks, update the bot thresholds deliberately, and say so in the commit.
+
 ## Test server and deploys (so nothing hangs)
 
 - Local test server: `tools/test-server.sh start` / `tools/test-server.sh stop` (port 8765, PID file).

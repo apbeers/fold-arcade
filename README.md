@@ -99,6 +99,12 @@ fold and rotation. **Copy report** puts it all on the clipboard as JSON.
 On iPhone Duo the fold APIs are experimental in Safari 27.1+: Settings → Apps → Safari → Advanced →
 Feature Flags → *Device Posture API* and *Viewport Segments API*.
 
+## Tests
+
+`npm test` runs the automated checks: game bots that drive Mud Monster and Kart Rally in Node, and
+browser tests on a faked iPhone Duo for layout, saves, updates, touch and every game. See
+[`tools/tests/README.md`](tools/tests/README.md).
+
 ## Deploying
 
 Every push to `main` deploys the repo as static files to GitHub Pages (`.github/workflows/pages.yml`).

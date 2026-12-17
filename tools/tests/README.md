@@ -1,0 +1,46 @@
+# Tests
+
+Automated checks for the kit and the games. Run them before pushing anything that
+touches `kit/` or a game.
+
+```sh
+npm test                       # everything, about 3 minutes
+tools/tests/run.sh bots        # game bots only: plain Node, no browser, fast
+tools/tests/run.sh browser     # browser tests only
+tools/tests/run.sh trucks      # one file by name
+```
+
+`run.sh` starts and stops the local server (`tools/test-server.sh`) when a browser
+test needs it. Each file prints `PASS`/`FAIL` lines and finishes in under 2 minutes, so
+an agent can also run them one per command: `node tools/tests/browser/layout.cjs`
+(with the server started).
+
+Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions. Elsewhere:
+`npm i -D playwright && npx playwright install chromium`.
+
+## What's covered
+
+| File | Checks |
+|---|---|
+| `bots/trucks.mjs` | Mud Monster: a bot drives all 4 stages at upgrade levels 0, 2 and 5. Each must finish with no wrecks. The truck must hop over Dusty Hills bumps, jump coins must be reachable, and flips must score |
+| `bots/karts.mjs` | Kart Rally (the race code shared with 3D): roads never overlap, no kart stalls, you finish 3 laps with the computer karts close behind |
+| `browser/layout.cjs` | Layout on an open Duo (installed app and Safari tab), the closed Duo, sideways, a regular iPhone and a computer. Split at 476, folding mid-game saves and pauses |
+| `browser/saves.cjs` | Every 2D game saves on pause and resumes after a reload |
+| `browser/updates.cjs` | The launch update check against a fake deploy: same version, newer version, stuck cache (no reload loop), offline. Plus Settings → Updates |
+| `browser/touch.cjs` | Real touch events: A starts and drives, no text gets selected (the iOS magnifier), the pause menu works by touch |
+| `browser/screens.cjs` | Every game, Kart Rally 3D included (software WebGL), runs with no errors. Screenshots of title and play go to `tools/tests/out/` |
+
+## How they work
+
+- **Bots** (`lib/kit-stub.mjs`) load a game module in Node with a stub kit. The bot
+  presses buttons by setting `ctl.held` and `ctl.x`, calls `game.update(1/60, k)`, and
+  reads the game's state through its `_debug` export.
+- **Browser tests** (`lib/browser.cjs`) fake an open iPhone Duo in Chromium. The viewport
+  is 669×951 and the screen reports 466×678 at 3×, which is how the kit recognises the Duo.
+  `{ standalone: true, inner: 869 }` adds the installed-app quirks.
+
+## Adding a game
+
+- Export `_debug` with the game's state so a bot can read it.
+- Add the game's id to `GAMES` in `saves.cjs` and `screens.cjs`.
+- If the game has physics or AI worth checking, copy `bots/karts.mjs` as a starting point.

@@ -1,0 +1,43 @@
+// A stand-in for the kit's `k`, so a game module can run in plain Node (no browser):
+// the bots drive it by setting `held`, `pressed` and the stick, and call update().
+//
+//   const { game, debug, k, ctl } = await loadGame('trucks');
+//   ctl.held = new Set(['a']); game.update(1 / 60, k);
+
+import { fileURLToPath } from 'node:url';
+import { join, dirname } from 'node:path';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+globalThis.Path2D ||= class { moveTo() {} lineTo() {} closePath() {} };
+
+export async function loadGame(id, file = 'game.js') {
+  // A query string gives every load a fresh copy of the module state.
+  const mod = await import(`${join(root, 'games', id, file)}?t=${Date.now()}${Math.random()}`);
+  const ctl = { held: new Set(), pressed: new Set(), x: 0, y: 0 };
+  const store = {};
+  const k = {
+    input: {
+      held: (b) => ctl.held.has(b), pressed: (b) => ctl.pressed.has(b),
+      dir: () => ({ x: ctl.x, y: ctl.y }), axis: () => 0,
+    },
+    sound: { tone() {}, noise() {}, play() {}, loop: () => ({ set() {}, stop() {} }) },
+    store: { get: (key, d) => store[key] ?? d, set: (key, v) => { store[key] = v; } },
+    save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49 }, shake() {},
+    width: 320, height: 225, insetTop: 40, time: 0,
+  };
+  // Press a button for one frame.
+  const tap = (b) => { ctl.pressed = new Set([b]); mod.default.update(1 / 60, k); ctl.pressed = new Set(); };
+  return { game: mod.default, debug: mod._debug, k, ctl, store, tap };
+}
+
+// Tiny test reporting: check() records, done() prints a summary and sets the exit code.
+const results = [];
+export function check(name, ok, detail = '') {
+  results.push({ name, ok });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+}
+export function done() {
+  const failed = results.filter((r) => !r.ok).length;
+  console.log(`\n${results.length - failed}/${results.length} passed`);
+  process.exitCode = failed ? 1 : 0;
+}
