@@ -6,12 +6,16 @@
 //     title: 'Snake',
 //     pad: 'dpad-ab',              // controller layout, see PAD_LAYOUTS in pad.js
 //     width: 320, height: 180,     // the game's own resolution; the kit scales it to fit
+//     maxHeight: 240,              // optional: the kit may make the game taller, up to this,
+//                                  // to fill the screen. Read k.height; resize(k) is called when it changes
+//     resize(k) {},                // optional: k.height or k.insetTop changed
 //     init(k) {},                  // start or restart: reset ALL game state here
 //     update(dt, k) {},            // fixed 60 steps per second, dt = 1/60
 //     draw(ctx, k) {},             // draw in game coordinates (0..width, 0..height)
 //   }
 //
-// `k` gives the game: k.input, k.sound, k.store, k.width, k.height, k.time, k.shake(px).
+// `k` gives the game: k.input, k.sound, k.store, k.width, k.height, k.time, k.shake(px),
+// and k.insetTop: game rows at the top hidden under the phone's status bar (keep the HUD below it).
 
 import { GAMES } from '../games/games.js';
 import { Input } from './input.js';
@@ -20,7 +24,7 @@ import { computeLayout, saveCrease, clearCrease } from './layout.js';
 import * as sound from './sound.js';
 
 const STEP = 1 / 60;
-export const KIT_VERSION = 'kit 5';
+export const KIT_VERSION = 'kit 6';
 
 export async function boot() {
   const id = new URLSearchParams(location.search).get('g');
@@ -53,7 +57,9 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   // screen reads as one surface. Gameplay itself stays inside the safe area.
   document.body.style.background = game.background || '#000';
   const W = game.width || 320;
-  const H = game.height || 180;
+  const Hmin = game.height || 180;
+  const Hmax = Math.max(Hmin, game.maxHeight || Hmin);
+  let H = Hmin;
 
   // ---------------------------------------------------------------- shell DOM
   const gameBox = h('div', { id: 'fa-game' });
@@ -74,6 +80,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     store: makeStore(entry.id),
     width: W,
     height: H,
+    insetTop: 0,
     time: 0,
     layout: null,
     shakeAmount: 0,
@@ -89,8 +96,9 @@ export function start(game, entry = { id: 'game', title: game.title }) {
 
   // ---------------------------------------------------------------- layout
   let L = null;
+  let started = false;
   function relayout() {
-    L = computeLayout(W / H);
+    L = computeLayout(W / Hmin);
     k.layout = L;
     // Stretch the page over the dead band iOS leaves in installed apps (see layoutHeight).
     const stretch = L.height > innerHeight ? `${L.height}px` : '';
@@ -98,8 +106,15 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     document.body.style.height = stretch;
     document.body.dataset.mode = L.mode;
     const g = L.game;
+    // Pick the game height that fills the space best, within the game's range.
+    H = Math.max(Hmin, Math.min(Hmax, Math.round(W * g.h / g.w)));
     const scale = Math.min(g.w / W, g.h / H);
     const cw = W * scale, ch = H * scale;
+    const insetTop = Math.ceil(Math.max(0, (g.insetTop || 0) - (g.h - ch) / 2) / scale);
+    const changed = H !== k.height || insetTop !== k.insetTop;
+    k.height = H;
+    k.insetTop = insetTop;
+    if (changed && started) game.resize?.(k);
     Object.assign(gameBox.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
     Object.assign(canvas.style, { left: `${(g.w - cw) / 2}px`, top: `${(g.h - ch) / 2}px`, width: `${cw}px`, height: `${ch}px` });
     canvas.width = Math.round(cw * devicePixelRatio);
@@ -287,6 +302,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   // ---------------------------------------------------------------- go
   relayout();
   game.init(k);
+  started = true;
   requestAnimationFrame(frame);
   return k;
 }

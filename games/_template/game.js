@@ -1,18 +1,26 @@
 // __TITLE__: starter game. Move the square with the d-pad or stick; A makes a sound.
 // See kit/kit.js for the full game API.
 
-const W = 320, H = 180;
+const W = 320;
+let H = 180;   // the kit may make the screen taller, up to maxHeight: read k.height
 let s;
 
 export default {
   title: '__TITLE__',
   pad: 'dpad-ab',        // 'dpad-ab' | 'dpad-abxy' | 'dpad' | 'stick-ab' | 'dual-stick'
   width: W,
-  height: H,
+  height: 180,
+  maxHeight: 240,        // optional: let the kit grow the game to fill the screen
   background: '#0a0d12',
 
   init(k) {
+    H = k.height;
     s = { x: W / 2, y: H / 2, flash: 0 };
+  },
+
+  // Optional: the screen changed shape (fold, rotate). k.height may be different.
+  resize(k) {
+    H = k.height;
   },
 
   update(dt, k) {
@@ -29,6 +37,7 @@ export default {
     ctx.fillStyle = '#8a93a8';
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('__TITLE__', W / 2, 16);
+    // k.insetTop: rows hidden under the phone's status bar. Keep text below it.
+    ctx.fillText('__TITLE__', W / 2, k.insetTop + 14);
   },
 };

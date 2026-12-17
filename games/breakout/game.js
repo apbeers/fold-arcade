@@ -2,12 +2,25 @@
 // hold B to move faster, START pauses. Bricks sometimes drop power-ups:
 // W wide paddle, M multiball, S slow ball, + extra life.
 
-const W = 320, H = 180;
-const HUD = 12;
+// The field runs to the top edge of the screen. The kit picks a height between 180
+// and 240 to fit; the HUD floats just below the phone's status bar (k.insetTop).
+const W = 320;
 const COLS = 13, BRICK_W = 22, BRICK_H = 8, GAP = 2;
 const FIELD_X = (W - (COLS * (BRICK_W + GAP) - GAP)) / 2;
-const BRICKS_TOP = HUD + 14;
-const PADDLE_Y = 168, PADDLE_H = 5, PADDLE_W = 36, WIDE_W = 58;
+const PADDLE_H = 5, PADDLE_W = 36, WIDE_W = 58;
+let H = 180;
+let HUDY = 7;              // HUD text line
+let BRICKS_TOP = 26;
+let PADDLE_Y = 168;
+
+function fit(k) {
+  H = k.height;
+  PADDLE_Y = H - 12;
+  // Bricks start below the HUD, but always leave at least 80 px of room under the
+  // tallest layout (6 rows); on a short screen the HUD moves up under the status bar.
+  BRICKS_TOP = Math.max(14, Math.min(k.insetTop + 19, PADDLE_Y - 80 - 60));
+  HUDY = BRICKS_TOP - 12;
+}
 const BALL_R = 2.5;
 const MAX_BOUNCE = (60 * Math.PI) / 180;
 
@@ -67,6 +80,7 @@ function loadLevel(n) {
       s.bricks.push({
         x: FIELD_X + c * (BRICK_W + GAP),
         y: BRICKS_TOP + r * (BRICK_H + GAP),
+        row: r,
         type: ch,
         hits: ch === 'H' ? 2 : 1,
         flash: 0,
@@ -146,7 +160,7 @@ function hitBrick(k, ball, b, prevX, prevY) {
     k.sound.tone({ freq: 300, dur: 0.05, type: 'triangle', vol: 0.15 });
     return;
   }
-  const row = Math.round((b.y - BRICKS_TOP) / (BRICK_H + GAP));
+  const row = b.row;
   s.bricks.splice(s.bricks.indexOf(b), 1);
   s.score += POINTS[b.type];
   burst(b.x + BRICK_W / 2, b.y + BRICK_H / 2, COLORS[b.type]);
@@ -196,7 +210,7 @@ function moveBall(k, ball, dt) {
 
     if (ball.x < BALL_R) { ball.x = BALL_R; ball.vx = Math.abs(ball.vx); k.sound.tone({ freq: 220, dur: 0.03, vol: 0.06 }); }
     if (ball.x > W - BALL_R) { ball.x = W - BALL_R; ball.vx = -Math.abs(ball.vx); k.sound.tone({ freq: 220, dur: 0.03, vol: 0.06 }); }
-    if (ball.y < HUD + BALL_R) { ball.y = HUD + BALL_R; ball.vy = Math.abs(ball.vy); k.sound.tone({ freq: 220, dur: 0.03, vol: 0.06 }); }
+    if (ball.y < BALL_R) { ball.y = BALL_R; ball.vy = Math.abs(ball.vy); k.sound.tone({ freq: 220, dur: 0.03, vol: 0.06 }); }
 
     // paddle: where it hits sets the angle (edges send it out sharply)
     const pw = s.paddle.w;
@@ -309,26 +323,24 @@ function update(dt, k) {
 // ---------------------------------------------------------------- drawing
 
 function draw(ctx) {
-  const g = ctx.createLinearGradient(0, HUD, 0, H);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#0f1420');
   g.addColorStop(1, '#090b10');
   ctx.fillStyle = g;
-  ctx.fillRect(0, HUD, W, H - HUD);
+  ctx.fillRect(0, 0, W, H);
 
-  // HUD
-  ctx.fillStyle = '#0a0d12';
-  ctx.fillRect(0, 0, W, HUD);
+  // HUD, just below the status bar
   ctx.font = 'bold 9px ui-rounded, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#e6e9ef';
-  ctx.fillText(`SCORE ${s.score}`, 6, HUD / 2 + 1);
+  ctx.fillText(`SCORE ${s.score}`, 6, HUDY);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#8a93a8';
-  ctx.fillText(`LEVEL ${s.level + 1}`, W / 2, HUD / 2 + 1);
+  ctx.fillText(`LEVEL ${s.level + 1}`, W / 2, HUDY);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ff5d73';
-  ctx.fillText('♥'.repeat(Math.max(0, s.lives)), W - 6, HUD / 2 + 1);
+  ctx.fillText('♥'.repeat(Math.max(0, s.lives)), W - 6, HUDY);
 
   // bricks
   for (const b of s.bricks) {
@@ -396,16 +408,17 @@ function draw(ctx) {
   const blink = Math.floor(s.t * 2) % 2 === 0;
   const panel = (title, color, lines) => {
     ctx.fillStyle = '#000000b0';
-    ctx.fillRect(0, HUD, W, H - HUD);
+    ctx.fillRect(0, HUDY + 7, W, H - HUDY - 7);
+    const mid = (HUDY + 7 + H) / 2;
     ctx.textAlign = 'center';
     ctx.fillStyle = color;
     ctx.font = 'bold 26px ui-rounded, system-ui, sans-serif';
-    ctx.fillText(title, W / 2, 74);
+    ctx.fillText(title, W / 2, mid - 26);
     ctx.font = 'bold 10px ui-rounded, system-ui, sans-serif';
     lines.forEach(([text, c, flash], i) => {
       if (flash && !blink) return;
       ctx.fillStyle = c;
-      ctx.fillText(text, W / 2, 104 + i * 16);
+      ctx.fillText(text, W / 2, mid + 4 + i * 16);
     });
   };
   if (s.state === 'title') {
@@ -414,7 +427,7 @@ function draw(ctx) {
     ctx.textAlign = 'center';
     ctx.font = 'bold 10px ui-rounded, system-ui, sans-serif';
     ctx.fillStyle = blink ? '#e6e9ef' : '#e6e9ef80';
-    ctx.fillText('PRESS A TO LAUNCH', W / 2, 140);
+    ctx.fillText('PRESS A TO LAUNCH', W / 2, PADDLE_Y - 28);
   } else if (s.state === 'paused') {
     panel('PAUSED', '#e6e9ef', [['PRESS START TO RESUME', '#e6e9ef', true]]);
   } else if (s.state === 'clear') {
@@ -432,14 +445,26 @@ export default {
   title: 'Breakout',
   pad: 'dpad-ab',
   width: W,
-  height: H,
+  height: 180,
+  maxHeight: 240,
   background: '#0a0d12',
 
   init(k) {
+    fit(k);
     s = { best: k.store.get('best', 0), t: 0, particles: [], score: 0, lives: 3, newBest: false };
     s.paddle = { x: W / 2, w: PADDLE_W };
     loadLevel(0);
     s.state = 'title';
+  },
+
+  // The screen changed shape: move the bricks and paddle row, keep the game going.
+  resize(k) {
+    fit(k);
+    for (const b of s.bricks) b.y = BRICKS_TOP + b.row * (BRICK_H + GAP);
+    for (const b of s.balls) {
+      if (b.stuck) b.y = PADDLE_Y - BALL_R - 0.5;
+      else b.y = Math.min(b.y, PADDLE_Y - 20);
+    }
   },
 
   update,

@@ -1,11 +1,23 @@
 // Snake: steer with the d-pad, eat apples, don't hit the walls or yourself.
 // A = start / restart, START = pause. Gold apples appear now and then for bonus points.
 
-const W = 320, H = 180;
+// The field fills the whole game screen, up to the top edge. The kit picks a height
+// between 180 and 240 to fit the screen; ROWS follows it. The score floats on top of
+// the field, just below the phone's status bar (k.insetTop).
+const W = 320;
 const CELL = 10;
-const HUD = 20;
 const COLS = W / CELL;            // 32
-const ROWS = (H - HUD) / CELL;    // 16
+let H = 180;
+let ROWS = 18;
+let FY = 0;                       // field top, in game px
+let HUDY = 10;                    // score line
+
+function fit(k) {
+  H = k.height;
+  ROWS = Math.floor(H / CELL);
+  FY = H - ROWS * CELL;
+  HUDY = Math.max(FY, k.insetTop) + 9;
+}
 
 const DIRS = {
   up: { x: 0, y: -1 },
@@ -50,7 +62,7 @@ function burst(cx, cy, color, n = 12) {
   }
 }
 
-function center(c) { return [c.x * CELL + CELL / 2, HUD + c.y * CELL + CELL / 2]; }
+function center(c) { return [c.x * CELL + CELL / 2, FY + c.y * CELL + CELL / 2]; }
 
 function die(k) {
   s.state = 'dying';
@@ -102,12 +114,25 @@ export default {
   pad: 'dpad-ab',
   fourWay: true,
   width: W,
-  height: H,
+  height: 180,
+  maxHeight: 240,
   background: '#0a0d12',
 
   init(k) {
+    fit(k);
     s = { state: 'title', best: k.store.get('best', 0), newBest: false, t: 0 };
     newRound();
+  },
+
+  // The screen changed shape (fold, rotate). Keep the game if it still fits.
+  resize(k) {
+    fit(k);
+    const out = (c) => c && c.y >= ROWS;
+    if (s.body.some(out) || out(s.food) || out(s.bonus)) {
+      const keep = s.state;
+      newRound();
+      if (keep !== 'title') s.state = 'title';
+    }
   },
 
   update(dt, k) {
@@ -160,21 +185,9 @@ export default {
   draw(ctx, k) {
     // field
     ctx.fillStyle = '#0f141c';
-    ctx.fillRect(0, HUD, W, H - HUD);
+    ctx.fillRect(0, FY, W, H - FY);
     ctx.fillStyle = '#121925';
-    for (let y = 0; y < ROWS; y++) for (let x = (y % 2); x < COLS; x += 2) ctx.fillRect(x * CELL, HUD + y * CELL, CELL, CELL);
-
-    // HUD
-    ctx.fillStyle = '#0a0d12';
-    ctx.fillRect(0, 0, W, HUD);
-    ctx.font = 'bold 11px ui-rounded, system-ui, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#e6e9ef';
-    ctx.textAlign = 'left';
-    ctx.fillText(`SCORE ${s.score}`, 8, HUD / 2);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#8a93a8';
-    ctx.fillText(`BEST ${Math.max(s.best, s.score)}`, W - 8, HUD / 2);
+    for (let y = 0; y < ROWS; y++) for (let x = (y % 2); x < COLS; x += 2) ctx.fillRect(x * CELL, FY + y * CELL, CELL, CELL);
 
     // food
     const pulse = 1 + Math.sin(s.t * 8) * 0.08;
@@ -201,7 +214,7 @@ export default {
       ctx.fillStyle = s.state === 'over' ? '#3a4a3f' : `rgb(${Math.round(76 * g)}, ${Math.round(212 * g)}, ${Math.round(127 * g)})`;
       const inset = i === 0 ? 0.5 : 1;
       ctx.beginPath();
-      ctx.roundRect(b.x * CELL + inset, HUD + b.y * CELL + inset, CELL - inset * 2, CELL - inset * 2, i === 0 ? 3 : 2);
+      ctx.roundRect(b.x * CELL + inset, FY + b.y * CELL + inset, CELL - inset * 2, CELL - inset * 2, i === 0 ? 3 : 2);
       ctx.fill();
     });
     if (s.state !== 'over' && !(s.state === 'dying' && dyingCut > 0)) {
@@ -221,20 +234,35 @@ export default {
     }
     ctx.globalAlpha = 1;
 
+    // HUD, floating over the field below the status bar
+    ctx.font = 'bold 11px ui-rounded, system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 3;
+    ctx.fillStyle = '#e6e9ef';
+    ctx.textAlign = 'left';
+    ctx.fillText(`SCORE ${s.score}`, 8, HUDY);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#8a93a8';
+    ctx.fillText(`BEST ${Math.max(s.best, s.score)}`, W - 8, HUDY);
+    ctx.shadowBlur = 0;
+
     // overlays
     const blink = Math.floor(s.t * 2) % 2 === 0;
     const panel = (title, lines) => {
       ctx.fillStyle = '#000a';
-      ctx.fillRect(0, HUD, W, H - HUD);
+      ctx.fillRect(0, HUDY + 9, W, H - HUDY - 9);
+      // Centre the panel in the space below the score line.
+      const mid = (HUDY + 9 + H) / 2;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#4cd47f';
       ctx.font = 'bold 28px ui-rounded, system-ui, sans-serif';
-      ctx.fillText(title, W / 2, 72);
+      ctx.fillText(title, W / 2, mid - 28);
       ctx.font = 'bold 11px ui-rounded, system-ui, sans-serif';
       lines.forEach(([text, color, flash], i) => {
         if (flash && !blink) return;
         ctx.fillStyle = color;
-        ctx.fillText(text, W / 2, 104 + i * 18);
+        ctx.fillText(text, W / 2, mid + 4 + i * 18);
       });
     };
     if (s.state === 'title') panel('SNAKE', [[`BEST ${s.best}`, '#8a93a8'], ['PRESS A TO START', '#e6e9ef', true]]);

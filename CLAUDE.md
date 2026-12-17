@@ -38,7 +38,10 @@ ratio, max 60% of the height) and the controller takes the rest. `findCrease()` 
 
 ## Conventions
 
-- Games draw in their own fixed resolution (default 320×180, ~16:9, fits the top half) and never touch the DOM.
+- Games draw in their own resolution (default 320×180) and never touch the DOM. With `maxHeight` the kit
+  grows the height to fill the screen (`k.height`, `resize(k)` on change).
+- Split mode is full bleed: the game area starts at the very top edge, under the status bar (the user wants
+  that). `k.insetTop` is the number of game rows the status bar covers: gameplay may go there, HUD text not.
 - Read input only through `k.input` (`pressed`, `held`, `dir`, `axis`); never add your own touch handlers.
 - Put all game state in `init(k)` so Restart works.
 - Test with Playwright at 669×869 (`isMobile`, `hasTouch`); `?layout=split|overlay|desktop` forces a mode.

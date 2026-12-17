@@ -145,6 +145,7 @@ export function computeLayout(aspect = 16 / 9) {
     let crease = findCrease(h);
     if (!crease) {
       const gap = 6;
+      // `aspect` is the game's tallest shape; the status bar strip comes on top of it.
       const gameH = Math.min(full.h * 0.6, full.w / aspect);
       const device = knownDevice();
       crease = { y: full.y + gameH + gap / 2, gap, source: device ? `${device.name} closed` : 'no fold' };
@@ -153,7 +154,9 @@ export function computeLayout(aspect = 16 / 9) {
     const padTop = crease.y + crease.gap / 2;
     return {
       mode, crease, safe, width: w, height: h,
-      game: { x: full.x, y: full.y, w: full.w, h: Math.max(40, gameBottom - full.y) },
+      // Full bleed: the game runs to the top edge, under the status bar. insetTop says
+      // how much of it the status bar covers, so games can keep their HUD below it.
+      game: { x: full.x, y: 0, w: full.w, h: Math.max(40, gameBottom), insetTop: safe.top },
       hinge: { x: 0, y: gameBottom, w, h: padTop - gameBottom },
       // The pad's background runs to the screen edges; its controls stay inside the safe area.
       pad: { x: 0, y: padTop, w, h: Math.max(80, h - padTop), inset: { top: 0, right: safe.right, bottom: safe.bottom, left: safe.left } },

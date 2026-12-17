@@ -31,6 +31,8 @@ export default {
   title: 'Breakout',
   pad: 'dpad-ab',            // dpad-ab | dpad-abxy | dpad | stick-ab | dual-stick
   width: 320, height: 180,   // game resolution; scaled to fit the top screen
+  maxHeight: 240,            // optional: the kit may make it taller (read k.height) to fill the screen
+  resize(k) {},              // optional: k.height or k.insetTop changed (fold, rotate)
   init(k) {},                // reset all state
   update(dt, k) {},          // 60 times a second: k.input.pressed('a'), k.input.dir(), ...
   draw(ctx, k) {},           // canvas 2D in game coordinates
@@ -38,7 +40,8 @@ export default {
 ```
 
 `k` also has `k.sound.tone()/noise()` for sound effects, `k.store.get()/set()` for saving high scores,
-and `k.shake(px)` for screen shake. Push to `main` and it's live.
+`k.shake(px)` for screen shake, and `k.insetTop`: on a portrait phone the game runs up to the top
+edge, under the status bar, and this many game rows at the top are covered by it. Keep text below it. Push to `main` and it's live.
 
 ## Fold Probe (`probe/`)
 
