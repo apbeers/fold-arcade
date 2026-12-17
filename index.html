@@ -40,6 +40,9 @@
     .game .swatch { width: 44px; height: 44px; border-radius: 12px; margin-bottom: 12px; }
     .game strong { display: block; font-size: 18px; }
     .game span { color: #9aa3b5; font-size: 14px; }
+    .game em { display: block; margin-top: 6px; color: #7d8799; font-size: 13px; font-style: normal; }
+    .game .swatch { position: relative; }
+    .game .continue { position: absolute; left: 52px; top: 12px; white-space: nowrap; font-size: 13px; color: #4cd47f; }
     .install { margin-top: 24px; padding: 12px 14px; border-radius: 12px; background: #1d2433; color: #c6ccd8; font-size: 14px; }
     .install[hidden] { display: none; }
     footer { margin-top: 28px; font-size: 14px; color: #7d8799; }
@@ -53,12 +56,13 @@
     <div class="games" id="games"></div>
     <p class="install" id="install" hidden>To install: tap Share, then <b>Add to Home Screen</b>.</p>
     <footer>
-      Split not lined up with the fold? Open a game, tap the round ☰ button at the top of the controller, then <b>Adjust split</b>.<br>
+      Games save automatically: pick up where you left off with <b>▶ Continue</b>. Controller too big or small? In a game, tap ☰ (between SELECT and START), then <b>Adjust controller</b>.<br>
       <a href="probe/">Fold Probe</a> (measuring tool)
     </footer>
   </main>
   <script type="module">
     import { GAMES } from './games/games.js';
+    import { hasSave, bestScore } from './kit/storage.js';
     const list = document.getElementById('games');
     for (const g of GAMES) {
       const a = document.createElement('a');
@@ -71,9 +75,20 @@
       title.textContent = g.title;
       const blurb = document.createElement('span');
       blurb.textContent = g.blurb || '';
-      a.append(swatch, title, blurb);
+      const meta = document.createElement('em');
+      const best = bestScore(g.id);
+      meta.textContent = best ? `Best ${best}` : '';
+      if (hasSave(g.id)) {
+        const cont = document.createElement('b');
+        cont.className = 'continue';
+        cont.textContent = '▶ Continue';
+        swatch.append(cont);
+      }
+      a.append(swatch, title, blurb, meta);
       list.append(a);
     }
+    // Coming back with the back gesture shows a cached page: reload for fresh Continue badges.
+    addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     document.getElementById('install').hidden = standalone;
     if ('serviceWorker' in navigator) {

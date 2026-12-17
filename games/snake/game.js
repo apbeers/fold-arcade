@@ -1,22 +1,21 @@
 // Snake: steer with the d-pad, eat apples, don't hit the walls or yourself.
-// A = start / restart, START = pause. Gold apples appear now and then for bonus points.
-
+// A starts. START pauses (the kit's menu). Gold apples appear now and then for bonus points.
+//
 // The field fills the whole game screen, up to the top edge. The kit picks a height
-// between 180 and 480 to fit the screen; ROWS follows it. The score floats on top of
-// the field, just below the phone's status bar (k.insetTop).
+// between 180 and 480 to fit the screen; ROWS follows it. A game in progress is saved
+// automatically and restored on the next launch.
+
 const W = 320;
 const CELL = 10;
 const COLS = W / CELL;            // 32
 let H = 180;
 let ROWS = 18;
 let FY = 0;                       // field top, in game px
-let HUDY = 10;                    // score line
 
 function fit(k) {
   H = k.height;
   ROWS = Math.floor(H / CELL);
   FY = H - ROWS * CELL;
-  HUDY = Math.max(FY, k.insetTop) + 9;
 }
 
 const DIRS = {
@@ -25,6 +24,7 @@ const DIRS = {
   left: { x: -1, y: 0 },
   right: { x: 1, y: 0 },
 };
+const dirName = (d) => Object.keys(DIRS).find((n) => DIRS[n] === d);
 
 let s; // all game state lives here so init() fully resets it
 
@@ -47,19 +47,11 @@ function newRound() {
   s.timer = 0;
   s.bonus = null;
   s.food = freeCell();
-  s.particles = [];
   s.deathTimer = 0;
 }
 
 function interval() {
   return Math.max(0.055, 0.125 - s.eaten * 0.0025);
-}
-
-function burst(cx, cy, color, n = 12) {
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 70;
-    s.particles.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.5 + Math.random() * 0.3, color });
-  }
 }
 
 function center(c) { return [c.x * CELL + CELL / 2, FY + c.y * CELL + CELL / 2]; }
@@ -68,9 +60,9 @@ function die(k) {
   s.state = 'dying';
   s.deathTimer = 0;
   k.shake(4);
-  k.sound.noise({ dur: 0.4, vol: 0.25 });
-  k.sound.tone({ freq: 220, to: 55, dur: 0.5, type: 'sawtooth', vol: 0.12 });
-  if (s.score > s.best) { s.best = s.score; s.newBest = true; k.store.set('best', s.best); }
+  k.sound.play('die');
+  s.result = k.scores.submit(s.score, { length: s.body.length });
+  k.save.clear();
 }
 
 function tick(k) {
@@ -94,17 +86,16 @@ function tick(k) {
     s.score += 10;
     s.eaten++;
     s.grow += 1;
-    burst(...center(next), '#ff5d73');
+    k.fx.burst(...center(next), '#ff5d73');
     k.sound.tone({ freq: 520 + Math.min(s.eaten, 30) * 12, to: 1040, dur: 0.07, vol: 0.12 });
     s.food = freeCell();
     if (!s.bonus && s.eaten % 5 === 0) s.bonus = { ...freeCell(), ttl: 6 };
   } else if (s.bonus && next.x === s.bonus.x && next.y === s.bonus.y) {
     s.score += 50;
     s.grow += 3;
-    burst(...center(next), '#ffd34d', 24);
-    k.sound.tone({ freq: 660, dur: 0.06, vol: 0.12 });
-    k.sound.tone({ freq: 990, dur: 0.06, vol: 0.12, delay: 0.06 });
-    k.sound.tone({ freq: 1320, dur: 0.1, vol: 0.12, delay: 0.12 });
+    k.fx.burst(...center(next), '#ffd34d', { n: 24 });
+    k.fx.text(...center(next), '+50', '#ffd34d');
+    k.sound.play('power');
     s.bonus = null;
   }
 }
@@ -117,10 +108,11 @@ export default {
   height: 180,
   maxHeight: 480,
   background: '#0a0d12',
+  saveVersion: 1,
 
   init(k) {
     fit(k);
-    s = { state: 'title', best: k.store.get('best', 0), newBest: false, t: 0 };
+    s = { state: 'title', t: 0, result: null };
     newRound();
   },
 
@@ -129,31 +121,39 @@ export default {
     fit(k);
     const out = (c) => c && c.y >= ROWS;
     if (s.body.some(out) || out(s.food) || out(s.bonus)) {
-      const keep = s.state;
       newRound();
-      if (keep !== 'title') s.state = 'title';
+      s.state = 'title';
+      k.save.clear();
     }
+  },
+
+  // Only a game being played is worth resuming.
+  save() {
+    if (s.state !== 'play') return null;
+    return {
+      body: s.body, dir: dirName(s.dir), grow: s.grow, score: s.score, eaten: s.eaten,
+      food: s.food, bonus: s.bonus,
+    };
+  },
+
+  load(d) {
+    // Saved on a taller screen? Only keep it if everything still fits.
+    const fits = (c) => !c || (c.x >= 0 && c.x < COLS && c.y >= 0 && c.y < ROWS);
+    if (!d.body.every(fits) || !fits(d.food) || !fits(d.bonus) || !DIRS[d.dir]) throw new Error('save does not fit this screen');
+    Object.assign(s, { body: d.body, dir: DIRS[d.dir], grow: d.grow, score: d.score, eaten: d.eaten, food: d.food, bonus: d.bonus, queue: [], timer: 0, state: 'play' });
   },
 
   update(dt, k) {
     const inp = k.input;
     s.t += dt;
 
-    for (const p of s.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; p.life -= dt; }
-    s.particles = s.particles.filter((p) => p.life > 0);
-
     if (s.state === 'title' || s.state === 'over') {
-      if (inp.pressed('a') || inp.pressed('start')) {
+      if (inp.pressed('a')) {
         newRound();
-        s.newBest = false;
+        s.result = null;
         s.state = 'play';
-        k.sound.tone({ freq: 440, to: 880, dur: 0.12, vol: 0.12 });
+        k.sound.play('start');
       }
-      return;
-    }
-
-    if (s.state === 'paused') {
-      if (inp.pressed('start') || inp.pressed('a')) s.state = 'play';
       return;
     }
 
@@ -164,7 +164,6 @@ export default {
     }
 
     // play
-    if (inp.pressed('start')) { s.state = 'paused'; return; }
     for (const name of ['up', 'down', 'left', 'right']) {
       if (inp.pressed(name) && s.queue.length < 3) s.queue.push(DIRS[name]);
     }
@@ -226,53 +225,18 @@ export default {
       ctx.fillRect(hx + d.x * 2 + ex - 1, hy + d.y * 2 + ey - 1, 2, 2);
     }
 
-    // particles
-    for (const p of s.particles) {
-      ctx.globalAlpha = Math.max(0, p.life * 2);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
+    k.ui.hud(ctx, { left: `SCORE ${s.score}`, right: `BEST ${Math.max(k.scores.best, s.score)}` });
+
+    if (s.state === 'title') {
+      k.ui.panel(ctx, { title: 'SNAKE', color: '#4cd47f', lines: [`BEST ${k.scores.best}`, ['PRESS A TO START', '#e6e9ef', true]] });
     }
-    ctx.globalAlpha = 1;
-
-    // HUD, floating over the field below the status bar
-    ctx.font = 'bold 11px ui-rounded, system-ui, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = '#000';
-    ctx.shadowBlur = 3;
-    ctx.fillStyle = '#e6e9ef';
-    ctx.textAlign = 'left';
-    ctx.fillText(`SCORE ${s.score}`, 8, HUDY);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#8a93a8';
-    ctx.fillText(`BEST ${Math.max(s.best, s.score)}`, W - 8, HUDY);
-    ctx.shadowBlur = 0;
-
-    // overlays
-    const blink = Math.floor(s.t * 2) % 2 === 0;
-    const panel = (title, lines) => {
-      ctx.fillStyle = '#000a';
-      ctx.fillRect(0, HUDY + 9, W, H - HUDY - 9);
-      // Centre the panel in the space below the score line.
-      const mid = (HUDY + 9 + H) / 2;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#4cd47f';
-      ctx.font = 'bold 28px ui-rounded, system-ui, sans-serif';
-      ctx.fillText(title, W / 2, mid - 28);
-      ctx.font = 'bold 11px ui-rounded, system-ui, sans-serif';
-      lines.forEach(([text, color, flash], i) => {
-        if (flash && !blink) return;
-        ctx.fillStyle = color;
-        ctx.fillText(text, W / 2, mid + 4 + i * 18);
-      });
-    };
-    if (s.state === 'title') panel('SNAKE', [[`BEST ${s.best}`, '#8a93a8'], ['PRESS A TO START', '#e6e9ef', true]]);
-    if (s.state === 'paused') panel('PAUSED', [['PRESS START TO RESUME', '#e6e9ef', true]]);
     if (s.state === 'over') {
-      panel('GAME OVER', [
+      const r = s.result || {};
+      k.ui.panel(ctx, { title: 'GAME OVER', color: '#4cd47f', lines: [
         [`SCORE ${s.score}`, '#e6e9ef'],
-        [s.newBest ? 'NEW BEST!' : `BEST ${s.best}`, s.newBest ? '#ffd34d' : '#8a93a8'],
+        r.best ? ['NEW BEST!', '#ffd34d'] : r.rank >= 0 ? [`#${r.rank + 1} ON THE BOARD`, '#ffd34d'] : `BEST ${k.scores.best}`,
         ['PRESS A TO PLAY AGAIN', '#e6e9ef', true],
-      ]);
+      ] });
     }
   },
 };

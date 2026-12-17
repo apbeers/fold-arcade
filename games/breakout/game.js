@@ -1,6 +1,8 @@
 // Breakout: move the paddle with the d-pad (or a stick), A launches the ball,
 // hold B to move faster, START pauses. Bricks sometimes drop power-ups:
 // W wide paddle, M multiball, S slow ball, + extra life.
+// The game in progress (bricks, score, lives, level) is saved automatically; it resumes
+// with the ball back on the paddle.
 
 // The field runs to the top edge of the screen. The kit picks a height between 180
 // and 400 to fit; the HUD floats just below the phone's status bar (k.insetTop).
@@ -108,20 +110,16 @@ function serve() {
 function newGame(k) {
   s.score = 0;
   s.lives = 3;
-  s.newBest = false;
+  s.result = null;
   s.paddle = { x: W / 2, w: PADDLE_W };
   loadLevel(0);
-  k.sound.tone({ freq: 440, to: 880, dur: 0.12, vol: 0.12 });
+  k.sound.play('start');
 }
 
 // ---------------------------------------------------------------- helpers
 
-function burst(x, y, color, n = 10) {
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, v = 20 + Math.random() * 80;
-    s.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life: 0.4 + Math.random() * 0.4, color });
-  }
-}
+// Brick debris falls with gravity.
+const burst = (k, x, y, color, n = 10) => k.fx.burst(x, y, color, { n, speed: 80, gravity: 160, life: 0.8, drag: 1 });
 
 function currentSpeed(ball) {
   return ball.speed * (s.slowTimer > 0 ? 0.7 : 1);
@@ -157,13 +155,13 @@ function hitBrick(k, ball, b, prevX, prevY) {
   b.hits--;
   b.flash = 0.12;
   if (b.hits > 0) {
-    k.sound.tone({ freq: 300, dur: 0.05, type: 'triangle', vol: 0.15 });
+    k.sound.play('hit');
     return;
   }
   const row = b.row;
   s.bricks.splice(s.bricks.indexOf(b), 1);
   s.score += POINTS[b.type];
-  burst(b.x + BRICK_W / 2, b.y + BRICK_H / 2, COLORS[b.type]);
+  burst(k, b.x + BRICK_W / 2, b.y + BRICK_H / 2, COLORS[b.type]);
   k.sound.tone({ freq: 880 - row * 80, dur: 0.06, vol: 0.12 });
   ball.speed = Math.min(baseSpeed() + 70, ball.speed + 1.5);
   setSpeed(ball);
@@ -176,9 +174,8 @@ function hitBrick(k, ball, b, prevX, prevY) {
 }
 
 function applyPower(k, type) {
-  burst(s.paddle.x, PADDLE_Y, POWERS[type].color, 14);
-  k.sound.tone({ freq: 660, dur: 0.06, vol: 0.12 });
-  k.sound.tone({ freq: 990, dur: 0.08, vol: 0.12, delay: 0.06 });
+  burst(k, s.paddle.x, PADDLE_Y, POWERS[type].color, 14);
+  k.sound.play('coin');
   if (type === 'wide') s.wideTimer = 12;
   if (type === 'slow') { s.slowTimer = 10; s.balls.forEach((b) => { if (!b.stuck) setSpeed(b); }); }
   if (type === 'life') s.lives = Math.min(9, s.lives + 1);
@@ -208,9 +205,9 @@ function moveBall(k, ball, dt) {
     ball.x += (ball.vx * dt) / steps;
     ball.y += (ball.vy * dt) / steps;
 
-    if (ball.x < BALL_R) { ball.x = BALL_R; ball.vx = Math.abs(ball.vx); k.sound.tone({ freq: 220, dur: 0.03, vol: 0.06 }); }
-    if (ball.x > W - BALL_R) { ball.x = W - BALL_R; ball.vx = -Math.abs(ball.vx); k.sound.tone({ freq: 220, dur: 0.03, vol: 0.06 }); }
-    if (ball.y < BALL_R) { ball.y = BALL_R; ball.vy = Math.abs(ball.vy); k.sound.tone({ freq: 220, dur: 0.03, vol: 0.06 }); }
+    if (ball.x < BALL_R) { ball.x = BALL_R; ball.vx = Math.abs(ball.vx); k.sound.play('bump'); }
+    if (ball.x > W - BALL_R) { ball.x = W - BALL_R; ball.vx = -Math.abs(ball.vx); k.sound.play('bump'); }
+    if (ball.y < BALL_R) { ball.y = BALL_R; ball.vy = Math.abs(ball.vy); k.sound.play('bump'); }
 
     // paddle: where it hits sets the angle (edges send it out sharply)
     const pw = s.paddle.w;
@@ -240,19 +237,12 @@ function update(dt, k) {
   const inp = k.input;
   s.t += dt;
 
-  for (const p of s.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 160 * dt; p.life -= dt; }
-  s.particles = s.particles.filter((p) => p.life > 0);
   for (const b of s.bricks) b.flash = Math.max(0, b.flash - dt);
 
   if (s.state === 'title' || s.state === 'over') {
-    if (inp.pressed('a') || inp.pressed('start')) newGame(k);
+    if (inp.pressed('a')) newGame(k);
     return;
   }
-  if (s.state === 'paused') {
-    if (inp.pressed('start') || inp.pressed('a')) s.state = s.resumeTo;
-    return;
-  }
-  if (inp.pressed('start')) { s.resumeTo = s.state; s.state = 'paused'; return; }
 
   if (s.state === 'clear') {
     s.clearTimer += dt;
@@ -302,7 +292,7 @@ function update(dt, k) {
     s.state = 'clear';
     s.clearTimer = 0;
     s.score += 100 * (s.level + 1);
-    [0, 0.08, 0.16, 0.24].forEach((delay, i) => k.sound.tone({ freq: 523 * Math.pow(1.26, i), dur: 0.12, vol: 0.12, delay }));
+    k.sound.play('clear');
     return;
   }
 
@@ -315,14 +305,15 @@ function update(dt, k) {
     s.drops = [];
     if (s.lives <= 0) {
       s.state = 'over';
-      if (s.score > s.best) { s.best = s.score; s.newBest = true; k.store.set('best', s.best); }
+      s.result = k.scores.submit(s.score, { level: s.level + 1 });
+      k.save.clear();
     } else serve();
   }
 }
 
 // ---------------------------------------------------------------- drawing
 
-function draw(ctx) {
+function draw(ctx, k) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#0f1420');
   g.addColorStop(1, '#090b10');
@@ -396,48 +387,20 @@ function draw(ctx) {
     ctx.fill();
   }
 
-  // particles
-  for (const p of s.particles) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
-    ctx.fillStyle = p.color;
-    ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
-  }
-  ctx.globalAlpha = 1;
-
   // messages
-  const blink = Math.floor(s.t * 2) % 2 === 0;
-  const panel = (title, color, lines) => {
-    ctx.fillStyle = '#000000b0';
-    ctx.fillRect(0, HUDY + 7, W, H - HUDY - 7);
-    const mid = (HUDY + 7 + H) / 2;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = color;
-    ctx.font = 'bold 26px ui-rounded, system-ui, sans-serif';
-    ctx.fillText(title, W / 2, mid - 26);
-    ctx.font = 'bold 10px ui-rounded, system-ui, sans-serif';
-    lines.forEach(([text, c, flash], i) => {
-      if (flash && !blink) return;
-      ctx.fillStyle = c;
-      ctx.fillText(text, W / 2, mid + 4 + i * 16);
-    });
-  };
   if (s.state === 'title') {
-    panel('BREAKOUT', '#ff9f43', [[`BEST ${s.best}`, '#8a93a8'], ['PRESS A TO START', '#e6e9ef', true], ['HOLD B TO MOVE FASTER', '#5d6578']]);
+    k.ui.panel(ctx, { title: 'BREAKOUT', color: '#ff9f43', lines: [`BEST ${k.scores.best}`, ['PRESS A TO START', '#e6e9ef', true], ['HOLD B TO MOVE FASTER', '#5d6578']] });
   } else if (s.state === 'serve' && s.serveTimer < 2.5) {
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 10px ui-rounded, system-ui, sans-serif';
-    ctx.fillStyle = blink ? '#e6e9ef' : '#e6e9ef80';
-    ctx.fillText('PRESS A TO LAUNCH', W / 2, PADDLE_Y - 28);
-  } else if (s.state === 'paused') {
-    panel('PAUSED', '#e6e9ef', [['PRESS START TO RESUME', '#e6e9ef', true]]);
+    k.ui.text(ctx, 'PRESS A TO LAUNCH', W / 2, PADDLE_Y - 28, { size: 10, color: k.ui.blink() ? '#e6e9ef' : '#e6e9ef80' });
   } else if (s.state === 'clear') {
-    panel(`LEVEL ${s.level + 1} CLEAR`, '#4cd47f', [[`+${100 * (s.level + 1)} BONUS`, '#ffd34d']]);
+    k.ui.panel(ctx, { title: `LEVEL ${s.level + 1} CLEAR`, color: '#4cd47f', lines: [[`+${100 * (s.level + 1)} BONUS`, '#ffd34d']] });
   } else if (s.state === 'over') {
-    panel('GAME OVER', '#ff5d73', [
+    const r = s.result || {};
+    k.ui.panel(ctx, { title: 'GAME OVER', color: '#ff5d73', lines: [
       [`SCORE ${s.score}`, '#e6e9ef'],
-      [s.newBest ? 'NEW BEST!' : `BEST ${s.best}`, s.newBest ? '#ffd34d' : '#8a93a8'],
+      r.best ? ['NEW BEST!', '#ffd34d'] : r.rank >= 0 ? [`#${r.rank + 1} ON THE BOARD`, '#ffd34d'] : `BEST ${k.scores.best}`,
       ['PRESS A TO PLAY AGAIN', '#e6e9ef', true],
-    ]);
+    ] });
   }
 }
 
@@ -448,10 +411,11 @@ export default {
   height: 180,
   maxHeight: 400,
   background: '#0a0d12',
+  saveVersion: 1,
 
   init(k) {
     fit(k);
-    s = { best: k.store.get('best', 0), t: 0, particles: [], score: 0, lives: 3, newBest: false };
+    s = { t: 0, score: 0, lives: 3, result: null };
     s.paddle = { x: W / 2, w: PADDLE_W };
     loadLevel(0);
     s.state = 'title';
@@ -467,6 +431,25 @@ export default {
     }
   },
 
+  // Save between lives and levels too; on load the ball goes back on the paddle.
+  save() {
+    if (!['serve', 'play', 'clear'].includes(s.state)) return null;
+    const cleared = s.state === 'clear';
+    return {
+      score: s.score, lives: s.lives, level: cleared ? s.level + 1 : s.level, paddleX: s.paddle.x,
+      bricks: cleared ? null : s.bricks.map((b) => [b.x, b.row, b.type, b.hits]),
+    };
+  },
+
+  load(d) {
+    s.score = d.score;
+    s.lives = d.lives;
+    s.paddle = { x: d.paddleX, w: PADDLE_W };
+    loadLevel(d.level);            // sets up the level and serves
+    if (d.bricks) s.bricks = d.bricks.map(([x, row, type, hits]) => ({ x, row, type, hits, flash: 0, y: BRICKS_TOP + row * (BRICK_H + GAP) }));
+    if (!s.bricks.length) loadLevel(d.level + 1);
+  },
+
   update,
-  draw: (ctx) => draw(ctx),
+  draw,
 };

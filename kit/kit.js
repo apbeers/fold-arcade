@@ -6,25 +6,48 @@
 //     title: 'Snake',
 //     pad: 'dpad-ab',              // controller layout, see PAD_LAYOUTS in pad.js
 //     width: 320, height: 180,     // the game's own resolution; the kit scales it to fit
-//     maxHeight: 240,              // optional: the kit may make the game taller, up to this,
-//                                  // to fill the screen. Read k.height; resize(k) is called when it changes
-//     resize(k) {},                // optional: k.height or k.insetTop changed
-//     init(k) {},                  // start or restart: reset ALL game state here
+//     maxHeight: 400,              // optional: the kit may make the game taller, up to this,
+//                                  // to fill the screen. Read k.height
+//     background: '#0a0d12',
+//     init(k) {},                  // new game: reset ALL game state here (back to the title screen)
 //     update(dt, k) {},            // fixed 60 steps per second, dt = 1/60
 //     draw(ctx, k) {},             // draw in game coordinates (0..width, 0..height)
+//
+//     // optional
+//     resize(k) {},                // k.height or k.insetTop changed (fold, rotate)
+//     save(k) {},                  // return plain JSON data for the game in progress, or null
+//                                  // when there's nothing to resume (title, game over)
+//     load(data, k) {},            // restore what save() returned; throw if it doesn't fit
+//     saveVersion: 1,              // bump when the saved shape changes: old saves are dropped
+//     handlesStart: false,         // true: the game reads START itself instead of the kit pausing
 //   }
 //
-// `k` gives the game: k.input, k.sound, k.store, k.width, k.height, k.time, k.shake(px),
-// and k.insetTop: game rows at the top hidden under the phone's status bar (keep the HUD below it).
+// `k` gives the game:
+//   k.input     buttons and sticks (input.js)        k.sound    tone/noise/play('coin') (sound.js)
+//   k.store     the game's own key/value storage     k.scores   top-10 high scores (storage.js)
+//   k.save      the resume slot: k.save.clear() at game over (storage.js)
+//   k.fx        particles and floating text (fx.js)  k.ui       HUD, title/game-over panels (ui.js)
+//   k.util      clamp, lerp, collisions, timers (util.js)
+//   k.width, k.height, k.insetTop (rows under the status bar), k.time, k.shake(px)
+//
+// Saving: the kit calls save(k) every few seconds while playing, when the menu opens and
+// when the app goes to the background. On the next launch it calls init(k), then
+// load(data, k), and opens the menu paused so the player picks up where they left off.
+// START pauses (opens the menu) unless the game sets handlesStart.
 
 import { GAMES } from '../games/games.js';
 import { Input } from './input.js';
 import { createPad } from './pad.js';
 import { computeLayout, saveCrease, clearCrease } from './layout.js';
 import * as sound from './sound.js';
+import { makeStore, makeSave, makeScores, settings, requestPersistence } from './storage.js';
+import { createFx } from './fx.js';
+import { createUI } from './ui.js';
+import * as util from './util.js';
 
 const STEP = 1 / 60;
-export const KIT_VERSION = 'kit 7';
+export const KIT_VERSION = 'kit 8';
+const AUTOSAVE_SECS = 5;
 
 export async function boot() {
   const id = new URLSearchParams(location.search).get('g');
@@ -32,16 +55,6 @@ export async function boot() {
   if (!entry) { location.replace('./'); return; }
   const mod = await import(`../games/${entry.id}/game.js`);
   start(mod.default, entry);
-}
-
-function makeStore(id) {
-  const prefix = `fold-arcade.${id}.`;
-  return {
-    get(key, fallback = null) {
-      try { const v = localStorage.getItem(prefix + key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; }
-    },
-    set(key, value) { try { localStorage.setItem(prefix + key, JSON.stringify(value)); } catch { /* storage full or blocked */ } },
-  };
 }
 
 function h(tag, attrs = {}, ...children) {
@@ -78,6 +91,10 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     input,
     sound,
     store: makeStore(entry.id),
+    save: makeSave(entry.id, game.saveVersion || 1),
+    scores: makeScores(entry.id),
+    fx: createFx(),
+    util,
     width: W,
     height: H,
     insetTop: 0,
@@ -86,6 +103,26 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     shakeAmount: 0,
     shake(px) { k.shakeAmount = Math.max(k.shakeAmount, px); },
   };
+  k.ui = createUI(k);
+  sound.setMuted(!settings.get('sound'));
+  requestPersistence();
+
+  // ---------------------------------------------------------------- saving
+  // Write the game in progress. save(k) returning null means "nothing to resume".
+  let lastSave = 0;
+  function autosave() {
+    if (!game.save || !started) return;
+    try {
+      const data = game.save(k);
+      if (data == null) k.save.clear(); else k.save.write(data);
+    } catch (e) { console.warn('save failed', e); }
+    lastSave = k.time;
+  }
+  function newGame() {
+    k.save.clear();
+    k.fx.clear();
+    game.init(k);
+  }
 
   const pad = createPad(padEl, input, { layout: game.pad || 'dpad-ab', fourWay: !!game.fourWay, onMenu: () => toggleMenu() });
   input.onSystem = (what) => { if (what === 'menu') toggleMenu(); };
@@ -146,6 +183,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   let menuOpen = false;
   let menuIndex = 0;
   let menuItems = [];
+  let menuNote = '';
 
   function placeMenu() {
     // In split mode the menu covers only the game screen, so the pad can drive it.
@@ -156,10 +194,15 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   function buildMenu() {
     const items = [
       ['Resume', closeMenu],
-      ['Restart', () => { closeMenu(); game.init(k); }],
+      ['New game', () => { closeMenu(); newGame(); }],
+      [`Sound: ${settings.get('sound') ? 'On' : 'Off'}`, () => {
+        settings.set('sound', !settings.get('sound'));
+        sound.setMuted(!settings.get('sound'));
+        buildMenu();
+      }],
     ];
     if (L.mode === 'split') items.push(['Adjust controller', openCalibration]);
-    items.push(['Arcade', () => { location.href = './'; }]);
+    items.push(['Arcade', () => { autosave(); location.href = './'; }]);
     menuItems = items;
     menu.innerHTML = '';
     const list = h('div', { className: 'fa-menu-list' },
@@ -171,6 +214,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
       b.addEventListener('pointerenter', () => { menuIndex = i; highlightMenu(); });
       list.append(b);
     });
+    if (menuNote) list.firstChild.after(h('div', { className: 'fa-menu-note', textContent: menuNote }));
     menu.append(list);
     highlightMenu();
   }
@@ -179,9 +223,11 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     menu.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === menuIndex));
   }
 
-  function openMenu() {
+  function openMenu(note = '') {
     if (menuOpen || !calib.hidden) return;
+    autosave();
     menuOpen = true;
+    menuNote = note;
     menuIndex = 0;
     buildMenu();
     placeMenu();
@@ -244,7 +290,13 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     while (acc >= STEP && steps < 8) {
       input.beginStep();
       if (menuOpen) { if (calib.hidden) menuStep(); }
-      else { game.update(STEP, k); k.time += STEP; }
+      else if (!game.handlesStart && input.pressed('start')) openMenu();
+      else {
+        game.update(STEP, k);
+        k.fx.update(STEP);
+        k.time += STEP;
+        if (k.time - lastSave > AUTOSAVE_SECS) autosave();
+      }
       input.endStep();
       acc -= STEP;
       steps++;
@@ -266,6 +318,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     } else k.shakeAmount = 0;
     ctx.setTransform(sx, 0, 0, sy, ox * sx, oy * sy);
     game.draw(ctx, k);
+    k.fx.draw(ctx);
   }
 
   // ---------------------------------------------------------------- app lifecycle
@@ -276,6 +329,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      autosave();
       running = false;
       sound.suspend();
       input.reset();
@@ -290,6 +344,9 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     }
   });
 
+  // Last chance to save when iOS closes the app.
+  addEventListener('pagehide', autosave);
+
   const firstTouch = () => { sound.unlock(); keepAwake(); };
   addEventListener('pointerdown', firstTouch);
   addEventListener('keydown', firstTouch);
@@ -303,6 +360,17 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   relayout();
   game.init(k);
   started = true;
+  // Resume the game in progress, if there is one.
+  const saved = game.load && k.save.read();
+  if (saved) {
+    try {
+      game.load(saved.data, k);
+      openMenu('Game restored');
+    } catch (e) {
+      console.warn('save did not load, starting fresh', e);
+      newGame();
+    }
+  }
   requestAnimationFrame(frame);
   return k;
 }

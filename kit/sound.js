@@ -2,10 +2,12 @@
 //
 //   sound.tone({ freq: 660, to: 990, dur: 0.08, type: 'square', vol: 0.2 })
 //   sound.noise({ dur: 0.3, vol: 0.3 })
+//   sound.play('coin')   ready-made effects, see PRESETS below
 //
 // iOS only allows audio after a touch, so the kit calls unlock() on the first one.
 
 let ac = null;
+let muted = false;
 
 export function unlock() {
   // "ambient" respects the silent switch and mixes with the user's music, like most games.
@@ -31,7 +33,7 @@ function envelope(vol, dur, at) {
 }
 
 export function tone({ freq = 440, to = null, dur = 0.1, type = 'square', vol = 0.15, delay = 0 } = {}) {
-  if (!ac || ac.state !== 'running') return;
+  if (muted || !ac || ac.state !== 'running') return;
   const at = ac.currentTime + delay;
   const osc = ac.createOscillator();
   osc.type = type;
@@ -43,7 +45,7 @@ export function tone({ freq = 440, to = null, dur = 0.1, type = 'square', vol = 
 }
 
 export function noise({ dur = 0.25, vol = 0.2, delay = 0 } = {}) {
-  if (!ac || ac.state !== 'running') return;
+  if (muted || !ac || ac.state !== 'running') return;
   const at = ac.currentTime + delay;
   const len = Math.max(1, Math.floor(ac.sampleRate * dur));
   const buf = ac.createBuffer(1, len, ac.sampleRate);
@@ -54,3 +56,24 @@ export function noise({ dur = 0.25, vol = 0.2, delay = 0 } = {}) {
   src.connect(envelope(vol, dur, at));
   src.start(at);
 }
+
+// ---------------------------------------------------------------- settings and presets
+export function setMuted(m) { muted = !!m; }
+export function isMuted() { return muted; }
+
+// Ready-made effects so games sound alike: k.sound.play('coin')
+const PRESETS = {
+  start:  () => tone({ freq: 440, to: 880, dur: 0.12, vol: 0.12 }),
+  select: () => tone({ freq: 660, dur: 0.04, vol: 0.1 }),
+  coin:   () => { tone({ freq: 880, dur: 0.05, vol: 0.12 }); tone({ freq: 1320, dur: 0.08, vol: 0.12, delay: 0.05 }); },
+  power:  () => [660, 990, 1320].forEach((f, i) => tone({ freq: f, dur: 0.07, vol: 0.12, delay: i * 0.06 })),
+  hit:    () => tone({ freq: 300, dur: 0.05, type: 'triangle', vol: 0.15 }),
+  bump:   () => tone({ freq: 220, dur: 0.03, vol: 0.06 }),
+  jump:   () => tone({ freq: 300, to: 700, dur: 0.12, vol: 0.12 }),
+  shoot:  () => tone({ freq: 900, to: 300, dur: 0.08, type: 'sawtooth', vol: 0.07 }),
+  explode:() => noise({ dur: 0.35, vol: 0.22 }),
+  die:    () => { noise({ dur: 0.4, vol: 0.2 }); tone({ freq: 300, to: 60, dur: 0.5, type: 'sawtooth', vol: 0.12 }); },
+  clear:  () => [0, 1, 2, 3].forEach((i) => tone({ freq: 523 * Math.pow(1.26, i), dur: 0.12, vol: 0.12, delay: i * 0.08 })),
+};
+export function play(name) { PRESETS[name]?.(); }
+export const PRESET_NAMES = Object.keys(PRESETS);

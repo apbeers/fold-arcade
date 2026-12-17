@@ -30,18 +30,35 @@ That copies `games/_template/` to `games/breakout/` and adds it to the menu. Edi
 export default {
   title: 'Breakout',
   pad: 'dpad-ab',            // dpad-ab | dpad-abxy | dpad | stick-ab | dual-stick
-  width: 320, height: 180,   // game resolution; scaled to fit the top screen
-  maxHeight: 240,            // optional: the kit may make it taller (read k.height) to fill the screen
-  resize(k) {},              // optional: k.height or k.insetTop changed (fold, rotate)
-  init(k) {},                // reset all state
+  width: 320, height: 180,   // game resolution; scaled to fit the game screen
+  maxHeight: 400,            // optional: the kit may make it taller (read k.height) to fill the screen
+  init(k) {},                // new game: reset all state, show the title screen
   update(dt, k) {},          // 60 times a second: k.input.pressed('a'), k.input.dir(), ...
   draw(ctx, k) {},           // canvas 2D in game coordinates
+  save(k) {},                // optional: plain data for the game in progress, or null
+  load(data, k) {},          // optional: restore it; the kit resumes paused on next launch
+  resize(k) {},              // optional: k.height or k.insetTop changed (fold, rotate)
 };
 ```
 
-`k` also has `k.sound.tone()/noise()` for sound effects, `k.store.get()/set()` for saving high scores,
-`k.shake(px)` for screen shake, and `k.insetTop`: on a portrait phone the game runs up to the top
-edge, under the status bar, and this many game rows at the top are covered by it. Keep text below it. Push to `main` and it's live.
+What the kit gives every game through `k`, so a new game only writes its own rules:
+
+| | |
+|---|---|
+| `k.input` | Buttons and sticks from the touch controller, keyboard or a Bluetooth controller |
+| `k.save` | Resume where you left off: the kit calls `save()` every 5 s, on pause and when the app closes. Call `k.save.clear()` at game over |
+| `k.scores` | Top-10 high scores: `k.scores.submit(score)` → `{ rank, best }`, `k.scores.best` |
+| `k.store` | The game's own key/value storage (`get`/`set`) for unlocks, stats, settings |
+| `k.ui` | `hud()`, `panel()` (title / game-over screens), `text()`, `blink()`; keeps text below the status bar |
+| `k.fx` | Particles and floating text: `k.fx.burst(x, y, color)`, `k.fx.text(x, y, '+50')` |
+| `k.sound` | `play('coin' \| 'hit' \| 'die' \| 'power' \| 'start' \| ...)`, or `tone()` / `noise()` for custom sounds |
+| `k.util` | `clamp`, `lerp`, `randInt`, `pick`, `dist`, `rectsOverlap`, `circleRect`, `timers()` |
+| `k.shake(px)`, `k.time`, `k.width`, `k.height`, `k.insetTop` | |
+
+START opens the pause menu (Resume, New game, Sound on/off, Adjust controller, Arcade), so games don't
+need their own pause screen. The template (`games/_template/game.js`) uses all of the above.
+
+Push to `main` and it's live.
 
 ## Fold Probe (`probe/`)
 
