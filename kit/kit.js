@@ -21,6 +21,7 @@
 //     load(data, k) {},            // restore what save() returned; throw if it doesn't fit
 //     saveVersion: 1,              // bump when the saved shape changes: old saves are dropped
 //     handlesStart: false,         // true: the game reads START itself instead of the kit pausing
+//     renderer: 'three',           // 3D: see "3D games" below
 //   }
 //
 // `k` gives the game:
@@ -35,6 +36,13 @@
 // when the app goes to the background. On the next launch it calls init(k), then
 // load(data, k), and opens the menu paused so the player picks up where they left off.
 // START pauses (opens the menu) unless the game sets handlesStart.
+//
+// 3D games: set renderer: 'three'. The kit loads Three.js (kit/vendor/three.min.js) and
+// gives k.three = { THREE, scene, camera, renderer }. Build the scene in init (or lazily),
+// move things in update/draw; the kit renders scene + camera every frame at the screen's
+// full sharpness, after draw(). draw(ctx, k) still gets the 2D canvas, now transparent
+// and on top of the 3D view, in the same 320 x 221 game coordinates: use it for the HUD,
+// k.ui panels and k.fx. The camera's aspect ratio is fixed to the game area.
 
 import { GAMES } from '../games/games.js';
 import { Input } from './input.js';
@@ -56,7 +64,9 @@ export async function boot() {
   const entry = GAMES.find((g) => g.id === id);   // only ids from the registry can be loaded
   if (!entry) { location.replace('./'); return; }
   const mod = await import(`../games/${entry.id}/game.js`);
-  start(mod.default, entry);
+  const opts = {};
+  if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
+  start(mod.default, entry, opts);
 }
 
 function h(tag, attrs = {}, ...children) {
@@ -66,7 +76,7 @@ function h(tag, attrs = {}, ...children) {
   return n;
 }
 
-export function start(game, entry = { id: 'game', title: game.title }) {
+export function start(game, entry = { id: 'game', title: game.title }, opts = {}) {
   document.title = game.title || entry.title;
   // The game's background also fills the status bar strip and letterbox, so the
   // screen reads as one surface. Gameplay itself stays inside the safe area.
@@ -76,6 +86,17 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   // ---------------------------------------------------------------- shell DOM
   const gameBox = h('div', { id: 'fa-game' });
   const canvas = h('canvas');
+  // 3D games draw into a WebGL canvas under the 2D one.
+  const THREE = opts.THREE || null;
+  let three = null;
+  if (THREE) {
+    const gl = h('canvas', { className: 'fa-gl' });
+    gameBox.append(gl);
+    const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const camera = new THREE.PerspectiveCamera(60, W / H, 0.5, 2000);
+    three = { THREE, renderer, camera, scene: new THREE.Scene(), canvas: gl };
+  }
   gameBox.append(canvas);
   const hinge = h('div', { id: 'fa-hinge' });
   const padEl = h('div', { id: 'fa-pad' });
@@ -101,6 +122,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     insetTop: GAME_INSET_TOP,
     time: 0,
     layout: null,
+    three,
     shakeAmount: 0,
     shake(px) { k.shakeAmount = Math.max(k.shakeAmount, px); },
   };
@@ -178,6 +200,12 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     Object.assign(canvas.style, { left: `${(g.w - cw) / 2}px`, top: `${(g.h - ch) / 2}px`, width: `${cw}px`, height: `${ch}px` });
     canvas.width = Math.round(cw * devicePixelRatio);
     canvas.height = Math.round(ch * devicePixelRatio);
+    if (three) {
+      Object.assign(three.canvas.style, { left: canvas.style.left, top: canvas.style.top, width: canvas.style.width, height: canvas.style.height });
+      // Full sharpness, but capped at 2x: 3x costs a lot of battery for little gain.
+      three.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      three.renderer.setSize(Math.round(cw), Math.round(ch), false);
+    }
     gameBox.style.background = game.background || '#000';
     calib.style.height = `${L.height}px`;
     if (L.hinge) {
@@ -331,8 +359,11 @@ export function start(game, entry = { id: 'game', title: game.title }) {
 
   function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = game.background || '#000';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (three) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    else {
+      ctx.fillStyle = game.background || '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
     const sx = canvas.width / W, sy = canvas.height / H;
     let ox = 0, oy = 0;
     if (k.shakeAmount > 0.1 && !menuOpen) {
@@ -343,6 +374,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     ctx.setTransform(sx, 0, 0, sy, ox * sx, oy * sy);
     game.draw(ctx, k);
     k.fx.draw(ctx);
+    if (three) three.renderer.render(three.scene, three.camera);
   }
 
   // ---------------------------------------------------------------- app lifecycle

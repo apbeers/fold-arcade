@@ -55,6 +55,10 @@ Games don't handle resizing: the resolution never changes. Folding mid-game save
 - Use the kit's shared pieces instead of re-writing them (kit/storage.js, fx.js, ui.js, util.js, sound presets):
   `k.save` + `save()/load()` for resume, `k.scores` for high scores, `k.ui.hud/panel`, `k.fx.burst`,
   `k.sound.play(...)`. If several games need the same new thing, add it to the kit, not to a game.
+- 3D: `renderer: 'three'` gives `k.three` (Three.js r187 in `kit/vendor/three.min.js`, bundled and minified
+  from the npm package with esbuild; import it only through the kit). The kit renders after `draw()`; the 2D ctx
+  is a transparent HUD layer on top. Pixel ratio is capped at 2 for battery. Share logic between 2D and 3D
+  versions of a game the way `games/karts/race.js` does (the game supplies a `world` with `setTrack`/`draw`).
 - Don't build a pause screen: START opens the kit menu (unless `handlesStart: true`).
 - Saved data must be plain JSON. Bump `saveVersion` when its shape changes; `load()` throws if it can't use it.
 - Storage keys are all `fold-arcade.*` in localStorage: `<id>.save`, `<id>.scores`, `<id>.<key>`, `settings`.

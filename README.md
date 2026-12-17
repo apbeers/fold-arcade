@@ -60,6 +60,12 @@ What the kit gives every game through `k`, so a new game only writes its own rul
 | `k.util` | `clamp`, `lerp`, `randInt`, `pick`, `dist`, `rectsOverlap`, `circleRect`, `timers()` |
 | `k.shake(px)`, `k.time`, `k.width` (320), `k.height` (221), `k.insetTop` (40) | |
 
+**3D games:** add `renderer: 'three'` and the kit loads [Three.js](https://threejs.org) (r187, saved in
+`kit/vendor/`, works offline) and gives `k.three = { THREE, scene, camera, renderer }`. Build the scene,
+move things in `update`/`draw`, and the kit renders it every frame at the screen's full sharpness. `draw(ctx, k)`
+still gets the 2D layer, transparent and on top, for the HUD and menus. Kart Rally 3D is the example: it shares
+all of its race logic with Kart Rally (`games/karts/race.js`) and only adds the 3D world.
+
 START opens the pause menu (Resume, New game, Sound on/off, Adjust split, Arcade), so games don't
 need their own pause screen. The template (`games/_template/game.js`) uses all of the above.
 

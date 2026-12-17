@@ -26,6 +26,7 @@ html, body {
 /* ---------- game screen ---------- */
 #fa-game { position: fixed; background: #000; overflow: hidden; }
 #fa-game canvas { position: absolute; display: block; }
+#fa-game canvas.fa-gl { pointer-events: none; }
 body[data-mode="desktop"] { background: #0b0d12; }
 
 /* The strip over the hinge: kept empty on purpose. */
