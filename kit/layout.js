@@ -19,6 +19,18 @@ const DEVICES = [
   { name: 'iPhone Duo', outer: [466, 678], dpr: 3, panel: [669, 951], creaseFromBottom: 951 - 467 },
 ];
 
+// The phone is closed when the window fits on the outer screen.
+function isClosed(device) {
+  const big = Math.max(innerWidth, innerHeight), small = Math.min(innerWidth, innerHeight);
+  return big <= Math.max(...device.outer) && small <= Math.min(...device.outer);
+}
+
+// [width, height] of the screen the page is on, in the current orientation.
+function devicePanel(device) {
+  const [pw, ph] = isClosed(device) ? device.outer : device.panel;
+  return innerWidth > innerHeight ? [ph, pw] : [pw, ph];
+}
+
 export function knownDevice() {
   const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
   return DEVICES.find((d) => d.outer[0] === a && d.outer[1] === b && d.dpr === devicePixelRatio) || null;
@@ -55,16 +67,17 @@ function isStandalone() {
   return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 }
 
-// Height to lay out against. iOS 26+ home-screen apps that draw under the status bar
-// report a viewport one status bar too short (WebKit bugs 301108 / 301994), leaving a
-// dead band at the bottom. kit.css stretches the page over that band in standalone
-// mode; here we use the same height: min(100lvh, innerHeight + safe-area-top).
-export function layoutHeight(safe = readSafeArea()) {
+// Height to lay out against. iOS 26+ home-screen apps report a viewport one status bar
+// too short (WebKit bugs 301108 / 301994), leaving a dead band at the bottom, even when
+// the status bar is on the side (iPhone Duo's outer screen). In the installed app we lay
+// out against the real screen height: the known panel height for a measured device,
+// otherwise 100lvh. The kit stretches the page to match (see kit.js relayout).
+export function layoutHeight() {
   const h = innerHeight;
   if (!isStandalone()) return h;
-  const lvh = measurer().lvh.getBoundingClientRect().height;
-  if (lvh > h + 1) return Math.round(Math.min(lvh, h + safe.top));
-  return h;
+  const device = knownDevice();
+  const full = device ? devicePanel(device)[1] : measurer().lvh.getBoundingClientRect().height;
+  return full > h + 1 ? Math.round(full) : h;
 }
 
 export function sizeKey() {
@@ -87,9 +100,9 @@ export function clearCrease() {
   localStorage.setItem(CREASE_KEY, JSON.stringify(all));
 }
 
-// Where is the fold? Returns { y, gap, source } in CSS px from the top of the screen.
+// Where is the fold? Returns { y, gap, source } in CSS px from the top of the screen,
+// or null when there is no fold to avoid (a regular phone, or a foldable that's closed).
 export function findCrease(h = layoutHeight()) {
-
   // 1. The browser reports it (Viewport Segments API, behind a flag in Safari 27).
   const segs = window.viewport?.segments;
   if (segs && segs.length === 2 && segs[0].y + segs[0].height <= segs[1].y + 0.5) {
@@ -103,20 +116,11 @@ export function findCrease(h = layoutHeight()) {
 
   // 3. We measured this device with the probe.
   const device = knownDevice();
-  // A window that fits on the outer screen means the phone is closed: no fold to avoid.
-  if (device && innerWidth <= device.outer[0] && innerHeight <= device.outer[1]) {
-    return { y: h * 0.5, gap: HINGE_GAP, source: `${device.name} closed, no fold` };
-  }
-  if (device && innerHeight > innerWidth) {
+  if (device && !isClosed(device) && innerHeight > innerWidth) {
     const y = h - device.creaseFromBottom;
     if (y > 120 && y < h - 120) return { y, gap: HINGE_GAP, source: device.name };
   }
-
-  // 4. Guess: the hinge is in the middle of the physical panel, which 100lvh approximates
-  //    better than the visible viewport (the status bar shifts the viewport on iPhone Duo).
-  const lvh = Math.max(h, measurer().lvh.getBoundingClientRect().height || h);
-  const y = Math.min(h * 0.62, Math.max(h * 0.4, lvh / 2));
-  return { y, gap: HINGE_GAP, source: 'estimate' };
+  return null;
 }
 
 function chooseMode() {
@@ -127,15 +131,24 @@ function chooseMode() {
   return innerHeight > innerWidth ? 'split' : 'overlay';
 }
 
-// Returns the full layout: mode, crease info, and the game and pad rectangles in CSS px.
-export function computeLayout() {
+// Returns the full layout: mode, split info, and the game and pad rectangles in CSS px.
+// `aspect` is the game's width / height, used to size the game when there's no fold.
+export function computeLayout(aspect = 16 / 9) {
   const safe = readSafeArea();
-  const w = innerWidth, h = layoutHeight(safe);
+  const w = innerWidth, h = layoutHeight();
   const mode = chooseMode();
   const full = { x: safe.left, y: safe.top, w: w - safe.left - safe.right, h: h - safe.top - safe.bottom };
 
   if (mode === 'split') {
-    const crease = findCrease(h);
+    // With a fold, split on it. Without one (regular phone, closed foldable), give the
+    // game its full width at the top and the controller everything below.
+    let crease = findCrease(h);
+    if (!crease) {
+      const gap = 6;
+      const gameH = Math.min(full.h * 0.6, full.w / aspect);
+      const device = knownDevice();
+      crease = { y: full.y + gameH + gap / 2, gap, source: device ? `${device.name} closed` : 'no fold' };
+    }
     const gameBottom = crease.y - crease.gap / 2;
     const padTop = crease.y + crease.gap / 2;
     return {

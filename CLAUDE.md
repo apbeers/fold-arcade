@@ -28,6 +28,13 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 - Viewport Segments and Device Posture APIs were unsupported in the installed app (flags off).
 - `screen.width/height` reports the closed outer screen (466×678) even when open: use it only to identify the model.
 - The installed app starts at 466×678 and resizes a moment later: always re-layout on resize.
+- Outer (closed) screen: 466×678, status bar on the side; the same short-viewport bug applies in the installed
+  app, so `layoutHeight()` uses the known panel height (678 closed, 951 open) for a recognised device.
+
+## Layout without a fold
+
+Regular phones and the closed Duo have no crease: the game gets the full width at the top (sized to its aspect
+ratio, max 60% of the height) and the controller takes the rest. `findCrease()` returns null in that case.
 
 ## Conventions
 

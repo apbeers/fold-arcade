@@ -20,7 +20,7 @@ import { computeLayout, saveCrease, clearCrease } from './layout.js';
 import * as sound from './sound.js';
 
 const STEP = 1 / 60;
-export const KIT_VERSION = 'kit 4';
+export const KIT_VERSION = 'kit 5';
 
 export async function boot() {
   const id = new URLSearchParams(location.search).get('g');
@@ -90,8 +90,12 @@ export function start(game, entry = { id: 'game', title: game.title }) {
   // ---------------------------------------------------------------- layout
   let L = null;
   function relayout() {
-    L = computeLayout();
+    L = computeLayout(W / H);
     k.layout = L;
+    // Stretch the page over the dead band iOS leaves in installed apps (see layoutHeight).
+    const stretch = L.height > innerHeight ? `${L.height}px` : '';
+    document.documentElement.style.height = stretch;
+    document.body.style.height = stretch;
     document.body.dataset.mode = L.mode;
     const g = L.game;
     const scale = Math.min(g.w / W, g.h / H);
@@ -145,7 +149,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     menu.innerHTML = '';
     const list = h('div', { className: 'fa-menu-list' },
       h('div', { className: 'fa-menu-title', textContent: game.title || entry.title }),
-      h('div', { className: 'fa-menu-info', textContent: `${KIT_VERSION} · ${L.mode} · ${L.width}×${L.height}${L.crease ? ` · fold ${Math.round(L.crease.y)} (${L.crease.source})` : ''}` }));
+      h('div', { className: 'fa-menu-info', textContent: `${KIT_VERSION} · ${L.mode} · ${L.width}×${L.height}${L.crease ? ` · split ${Math.round(L.crease.y)} (${L.crease.source})` : ''}` }));
     items.forEach(([label, fn], i) => {
       const b = h('button', { textContent: label });
       b.addEventListener('click', fn);

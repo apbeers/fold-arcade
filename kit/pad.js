@@ -91,7 +91,8 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       // Work inside the safe area; the background still fills the whole rect.
       const ux = inset.left, uw = w - inset.left - inset.right, uh = h - inset.bottom;
       size = Math.min(uh * 0.6, uw * 0.4);
-      const cy = uh * 0.47;
+      // On tall controller areas (regular phones) sit lower, where thumbs rest.
+      const cy = uh * (uh > 420 ? 0.56 : 0.47);
       centers = { left: [ux + uw * 0.25, cy], right: [ux + uw * 0.75, cy] };
       const sy = Math.min(uh - 20, cy + size / 2 + 34);
       const mx = ux + uw / 2;
