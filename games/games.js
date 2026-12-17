@@ -4,5 +4,6 @@
 export const GAMES = [
   { id: 'snake', title: 'Snake', blurb: 'Eat, grow, don’t bite yourself.', color: '#4cd47f' },
   { id: 'breakout', title: 'Breakout', blurb: 'Smash every brick. Catch the power-ups.', color: '#ff9f43' },
+  { id: 'karts', title: 'Kart Rally', blurb: 'Four karts, three laps. Hit the boost pads.', color: '#3fa7ff' },
   // @new-games-above
 ];

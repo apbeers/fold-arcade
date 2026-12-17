@@ -58,7 +58,7 @@ export function noise({ dur = 0.25, vol = 0.2, delay = 0 } = {}) {
 }
 
 // ---------------------------------------------------------------- settings and presets
-export function setMuted(m) { muted = !!m; }
+export function setMuted(m) { muted = !!m; loops.forEach((l) => l.apply()); }
 export function isMuted() { return muted; }
 
 // Ready-made effects so games sound alike: k.sound.play('coin')
@@ -77,3 +77,50 @@ const PRESETS = {
 };
 export function play(name) { PRESETS[name]?.(); }
 export const PRESET_NAMES = Object.keys(PRESETS);
+
+// ---------------------------------------------------------------- looping sounds
+// A sound that keeps playing until stopped, like an engine. Change it every step:
+//   const engine = k.sound.loop({ type: 'sawtooth', freq: 60, vol: 0.04 });
+//   engine.set({ freq: 60 + speed, vol: 0.04 });   engine.stop();
+// The kit silences loops while the pause menu is open and when the app is hidden.
+const loops = new Set();
+let loopsPaused = false;
+
+export function loop({ type = 'sawtooth', freq = 80, vol = 0.05, filter = 900 } = {}) {
+  const l = {
+    type, freq, vol, osc: null, gain: null,
+    set({ freq: f, vol: v } = {}) {
+      if (f != null) l.freq = f;
+      if (v != null) l.vol = v;
+      l.apply();
+    },
+    apply() {
+      if (!ac || ac.state !== 'running') return;
+      if (!l.osc) {
+        l.osc = ac.createOscillator();
+        l.osc.type = l.type;
+        const lp = ac.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = filter;
+        l.gain = ac.createGain();
+        l.gain.gain.value = 0;
+        l.osc.connect(lp).connect(l.gain).connect(ac.destination);
+        l.osc.start();
+      }
+      const t = ac.currentTime;
+      l.osc.frequency.setTargetAtTime(Math.max(20, l.freq), t, 0.03);
+      l.gain.gain.setTargetAtTime(muted || loopsPaused ? 0 : l.vol, t, 0.04);
+    },
+    stop() {
+      if (l.osc) { l.gain.gain.setTargetAtTime(0, ac.currentTime, 0.03); l.osc.stop(ac.currentTime + 0.3); l.osc = null; }
+      loops.delete(l);
+    },
+  };
+  loops.add(l);
+  return l;
+}
+
+export function pauseLoops(paused) {
+  loopsPaused = paused;
+  loops.forEach((l) => l.apply());
+}

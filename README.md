@@ -56,7 +56,7 @@ What the kit gives every game through `k`, so a new game only writes its own rul
 | `k.store` | The game's own key/value storage (`get`/`set`) for unlocks, stats, settings |
 | `k.ui` | `hud()`, `panel()` (title / game-over screens), `text()`, `blink()`; keeps text below the status bar |
 | `k.fx` | Particles and floating text: `k.fx.burst(x, y, color)`, `k.fx.text(x, y, '+50')` |
-| `k.sound` | `play('coin' \| 'hit' \| 'die' \| 'power' \| 'start' \| ...)`, or `tone()` / `noise()` for custom sounds |
+| `k.sound` | `play('coin' \| 'hit' \| 'die' \| 'power' \| 'start' \| ...)`, `tone()` / `noise()` for custom sounds, `loop()` for engines and hums |
 | `k.util` | `clamp`, `lerp`, `randInt`, `pick`, `dist`, `rectsOverlap`, `circleRect`, `timers()` |
 | `k.shake(px)`, `k.time`, `k.width` (320), `k.height` (221), `k.insetTop` (40) | |
 

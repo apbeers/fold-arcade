@@ -156,6 +156,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     block.hidden = !blocked;
     if (blocked) {
       if (!wasBlocked && started) { autosave(); closeMenu(); input.reset(); pad.releaseAll(); }
+      sound.pauseLoops(true);
       const [title, text] = BLOCK_TEXT[L.mode];
       block.innerHTML = '';
       block.append(h('div', { className: 'fa-block-box' },
@@ -248,6 +249,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
     autosave();
     menuOpen = true;
     menuNote = note;
+    sound.pauseLoops(true);
     menuIndex = 0;
     buildMenu();
     placeMenu();
@@ -256,6 +258,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
 
   function closeMenu() {
     menuOpen = false;
+    if (!blocked) sound.pauseLoops(false);
     menu.hidden = true;
     input.reset();
     pad.releaseAll();
