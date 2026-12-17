@@ -16,9 +16,9 @@ const G = 280;              // gravity, px/s² (low and floaty: big jumps)
 const WHEEL_R = 8;
 const ANCHORS = [[-12, 4], [12, 4]];   // suspension mounts, chassis-local
 const INERTIA = 130;
-const SUBSTEPS = 4;
+const SUBSTEPS = 8;
 const START_X = 70;
-const LAUNCH_SPEED = 185;   // px/s off a ramp lip, for laying out coin arcs
+const LAUNCH_SPEED = 240;   // px/s off a ramp lip, for laying out coin arcs
 const TRUCK_RIDE = 26;      // truck centre above the ground when driving
 
 // ---------------------------------------------------------------- stages
@@ -33,7 +33,7 @@ const STAGES = [
   { id: 'junk', name: 'JUNKYARD', seed: 37, length: 4400, steep: 0.5,
     sky: ['#7f92a8', '#d6dde6'], far: '#a0a8b2', near: '#7b8590', ground: '#5f5a55', top: '#857d72', edge: '#a39a8c', deep: '#45413d',
     mix: { cars: 4, kicker: 2, hills: 2, bumps: 2 } },
-  { id: 'mud', name: 'MUDSLIDE MOUNTAIN', seed: 51, length: 5000, steep: 0.6,
+  { id: 'mud', name: 'MUDSLIDE MOUNTAIN', seed: 51, length: 5000, steep: 0.7,
     sky: ['#5577a3', '#c3d3e3'], far: '#7f8fa0', near: '#5d7a5a', ground: '#5a3f2a', top: '#6b8f3a', edge: '#86ad4a', deep: '#3e2a1c',
     mix: { climb: 4, kicker: 2, hills: 2, bumps: 2 } },
 ];
@@ -164,7 +164,7 @@ const COST = [30, 60, 100, 160, 240];
 function stats(up) {
   const e = up.engine || 0, t = up.tires || 0, s = up.susp || 0, a = up.air || 0;
   return {
-    engine: 230 + e * 36, vmax: 215 + e * 28,
+    engine: 340 + e * 45, vmax: 320 + e * 36,
     grip: 0.9 + t * 0.14,
     k: 32 + s * 4, c: 4.2 + s * 0.5, travel: 9 + s,
     lean: 16 + a * 3, spin: 9.5 + a * 1.4,
@@ -195,13 +195,17 @@ function clearance(x, y) {
 
 let s;
 
-const settled = () => s.stats.travel - G / (2 * s.stats.k);
+// Suspension length at rest (spring holding the chassis up), and its limits.
+const springRest = () => s.stats.travel + 1;
+const settled = () => springRest() - G / (2 * s.stats.k);
+const D_MIN = 1;                                   // bump stop: stiff below this
+const dMax = () => s.stats.travel + 2;             // fully drooped
 
 function newTruck(x) {
   return {
-    // Start resting on the springs: wheel on the ground, suspension at its settled length.
+    // Start resting on the springs: wheels on the ground, suspension at its settled length.
     x, y: groundY(x) - (4 + settled() + WHEEL_R), vx: 0, vy: 0, a: 0, w: 0,
-    wheels: ANCHORS.map(() => ({ t: settled(), comp: s.stats.travel - settled(), contact: true, spin: 0 })),
+    wheels: ANCHORS.map(() => ({ d: settled(), dd: 0, contact: true, spin: 0 })),
     air: 0, airRot: 0, grounded: true, crashed: false, landHit: 0,
   };
 }
@@ -218,61 +222,108 @@ function startRun(k, index) {
 
 // ---------------------------------------------------------------- physics
 
-function step(h, ctl) {
-  const T = s.truck, U = s.stats;
-  const ca = Math.cos(T.a), sa = Math.sin(T.a);
-  const dx = -sa, dy = ca;                 // chassis "down"
-  let fx = 0, fy = G, torque = 0, grounded = false;
+// Each wheel is its own small mass that slides along its suspension (d = how far below
+// its mount, dd = how fast that changes). The ground pushes on the wheels, with a little
+// tyre bounce; springs carry that into the chassis. Sideways, the wheel is rigid with the
+// chassis, so that part of any push goes straight into the chassis. Hitting a bump
+// fast flings the wheel up, the spring and bump stop pass it on, and the truck hops.
+const WHEEL_MASS = 0.14;    // chassis mass is 1
+const TYRE_BOUNCE = 0.35;
+const COMPRESSION_DAMPING = 3;   // times the rebound damping
 
+function step(h, ctl) {
+  const T = s.truck, U = s.stats, MW = WHEEL_MASS, I = INERTIA;
+  let ca = Math.cos(T.a), sa = Math.sin(T.a);
+  let dx = -sa, dy = ca, px = ca, py = sa;           // chassis down and forward axes
+  let fx = 0, fy = G, torque = 0, grounded = false;
+  const L0 = springRest(), dmax = dMax();
+
+  // 1. Springs between chassis and wheels; gravity.
   ANCHORS.forEach(([lx, ly], i) => {
     const wh = T.wheels[i];
     const rx = lx * ca - ly * sa, ry = lx * sa + ly * ca;
-    const ax = T.x + rx, ay = T.y + ry;
-    const travel = U.travel;
-    // Ray-cast the wheel down the suspension: the first t where it touches the ground.
-    const gap = (t) => clearance(ax + dx * t, ay + dy * t) - WHEEL_R;
-    let t;
-    if (gap(travel) > 0) { wh.t = travel; wh.comp = 0; wh.contact = false; if (ctl.gas) wh.spin += 0.5 * h * 60; return; }
-    if (gap(0) <= 0) t = 0;
-    else { let lo = 0, hi = travel; for (let j = 0; j < 10; j++) { const m = (lo + hi) / 2; if (gap(m) > 0) lo = m; else hi = m; } t = hi; }
-    const comp = travel - t, rate = (comp - wh.comp) / h;
-    wh.comp = comp; wh.t = t; wh.contact = true; grounded = true;
-    if (rate > 160) T.landHit = Math.max(T.landHit, rate);
-    const F = Math.max(0, U.k * comp + U.c * rate);
-    // Spring force pushes the chassis up along the suspension, at the mount.
-    const Fx = -dx * F, Fy = -dy * F;
-    torque += rx * Fy - ry * Fx;
-    fx += Fx; fy += Fy;
-    // Traction along the ground, at the contact point.
-    const cx = ax + dx * (t + WHEEL_R), cy = ay + dy * (t + WHEEL_R);
+    // Shocks resist being pushed in (wheel moving up, dd < 0) much more than springing
+    // back out: a fast bump shoves the chassis up instead of just folding the spring.
+    let Fs = U.k * (L0 - wh.d) - U.c * (wh.dd < 0 ? COMPRESSION_DAMPING : 1) * wh.dd;
+    if (wh.d < D_MIN) Fs += U.k * 25 * (D_MIN - wh.d) - U.c * 3 * Math.min(0, wh.dd);
+    wh.dd += ((Fs + MW * G * dy) / MW) * h;
+    fx -= Fs * dx; fy -= Fs * dy;
+    torque += rx * (-Fs * dy) - ry * (-Fs * dx);
+  });
+  T.vx += fx * h; T.vy += fy * h;
+  T.w += (torque / I) * h;
+  const anyContact = T.wheels.some((wh) => wh.contact);
+  if (anyContact) {
+    T.w += ctl.lean * U.lean * 0.35 * h;      // on the ground: a nudge, for wheelies and crests
+  } else {
+    // In the air: hold to spin at a steady rate, let go and the spin dies away.
+    T.w += (ctl.lean * U.spin - T.w) * Math.min(1, (ctl.lean ? 12 : 3) * h);
+  }
+  T.w = Math.max(-17, Math.min(17, T.w));
+
+  // 2. Wheels against the ground: bounce, traction, brakes.
+  ANCHORS.forEach(([lx, ly], i) => {
+    const wh = T.wheels[i];
+    const rx = lx * ca - ly * sa, ry = lx * sa + ly * ca;
+    const cx = T.x + rx + dx * wh.d, cy = T.y + ry + dy * wh.d;
+    const gap = clearance(cx, cy) - WHEEL_R;
+    wh.contact = gap < 0.6;
+    if (!wh.contact) { if (ctl.gas) wh.spin += 0.5 * h * 60; return; }
+    grounded = true;
     const sl = groundSlope(cx), n = Math.sqrt(1 + sl * sl);
-    const tx = 1 / n, ty = sl / n, nx = sl / n, ny = -1 / n;
-    const N = Math.max(0, Fx * nx + Fy * ny);
-    const prx = cx - T.x, pry = cy - T.y;
-    const vt = (T.vx - T.w * pry) * tx + (T.vy + T.w * prx) * ty;
+    const nx = sl / n, ny = -1 / n, tx = 1 / n, ty = sl / n;
+    // How a push along a direction splits: along the suspension (moves the wheel) and
+    // sideways (moves the chassis at the mount).
+    const rperp = rx * py - ry * px;
+    const chassisInv = 1 + (rperp * rperp) / I;      // chassis mass is 1
+    const push = (jx, jy) => {
+      const a = jx * dx + jy * dy, b = jx * px + jy * py;
+      wh.dd += a / MW;
+      T.vx += b * px; T.vy += b * py; T.w += (rperp * b) / I;
+    };
+    const vel = () => {
+      const vax = T.vx - T.w * ry, vay = T.vy + T.w * rx;
+      return [vax + dx * wh.dd, vay + dy * wh.dd];
+    };
+    // normal
+    let [vwx, vwy] = vel();
+    const vn = vwx * nx + vwy * ny;
+    const an = nx * dx + ny * dy, bn = nx * px + ny * py;
+    const invN = (an * an) / MW + bn * bn * chassisInv;
+    let J = 0;
+    if (vn < 0) {
+      J = (-(1 + (vn < -45 ? TYRE_BOUNCE : 0)) * vn) / invN;
+      push(J * nx, J * ny);
+      if (-vn > 120) T.landHit = Math.max(T.landHit, -vn);
+    }
+    if (gap < 0) {   // out of the ground: wheel up its suspension, chassis sideways
+      const pen = -gap;
+      wh.d += pen * an;
+      T.x += pen * bn * px; T.y += pen * bn * py;
+    }
+    // traction, limited by grip times how hard the wheel is pressed down
+    const N = Math.max(J / h, U.k * (L0 - wh.d));
+    [vwx, vwy] = vel();
+    const vt = vwx * tx + vwy * ty;
     let Ft = 0;
     if (ctl.gas) Ft += (U.engine * Math.max(0, 1 - vt / U.vmax)) / 2;
     if (ctl.brake) Ft += vt > 10 ? -260 : (-U.engine * 0.45 * Math.max(0, 1 + vt / 90)) / 2;
     if (!ctl.gas && !ctl.brake) Ft -= vt * 0.35;
     const lim = U.grip * N;
     Ft = Math.max(-lim, Math.min(lim, Ft));
-    fx += Ft * tx; fy += Ft * ty;
-    torque += prx * (Ft * ty) - pry * (Ft * tx);
+    push(Ft * tx * h, Ft * ty * h);
     wh.spin += (vt / WHEEL_R) * h;
   });
 
-  T.vx += fx * h; T.vy += fy * h;
-  T.w += (torque / INERTIA) * h;
-  if (grounded) {
-    T.w += ctl.lean * U.lean * 0.35 * h;      // on the ground: a nudge, for wheelies and crests
-    T.w *= 1 - 1.2 * h;
-  } else {
-    // In the air: hold to spin at a steady rate, let go and the spin dies away.
-    T.w += (ctl.lean * U.spin - T.w) * Math.min(1, (ctl.lean ? 12 : 3) * h);
-  }
-  T.w = Math.max(-17, Math.min(17, T.w));
+  // 3. Move.
   T.x += T.vx * h; T.y += T.vy * h; T.a += T.w * h;
+  for (const wh of T.wheels) {
+    wh.d += wh.dd * h;
+    if (wh.d > dmax) { wh.d = dmax; if (wh.dd > 0) wh.dd = 0; }   // fully drooped: hangs from the chassis
+    if (wh.d < -2) { wh.d = -2; wh.dd = Math.max(0, wh.dd); }
+  }
   if (!grounded) T.airRot += T.w * h;
+  else T.w *= 1 - 1.2 * h;
 
   // Body points against the ground. The roof wrecks the truck.
   const c2 = Math.cos(T.a), s2 = Math.sin(T.a);
@@ -289,18 +340,18 @@ function step(h, ctl) {
     const vn = vqx * nx + vqy * ny;
     if (vn >= 0) continue;
     const rn = rx * ny - ry * nx;
-    const j = (-(1 + 0.15) * vn) / (1 + (rn * rn) / INERTIA);
+    const j = (-(1 + 0.15) * vn) / (1 + (rn * rn) / I);
     const vtan = vqx * tx + vqy * ty, rt = rx * ty - ry * tx;
-    const jt = Math.max(-0.6 * j, Math.min(0.6 * j, -vtan / (1 + (rt * rt) / INERTIA)));
+    const jt = Math.max(-0.6 * j, Math.min(0.6 * j, -vtan / (1 + (rt * rt) / I)));
     T.vx += j * nx + jt * tx; T.vy += j * ny + jt * ty;
-    T.w += (rn * j + rt * jt) / INERTIA;
+    T.w += (rn * j + rt * jt) / I;
   }
   T.grounded = grounded;
   if (T.x < 20) { T.x = 20; T.vx = Math.max(0, T.vx); }
 }
-// Chassis-local points that hit the ground: bumpers, bump stops under the wheels, and
+// Chassis-local points that hit the ground: bumpers, the belly, and
 // the roof (third value 1: touching the ground with it is a wreck).
-const BODY_POINTS = [[21, 2, 0], [-21, 2, 0], [-12, 4 + WHEEL_R + 2, 0], [12, 4 + WHEEL_R + 2, 0], [-11, -13, 1], [8, -14, 1], [0, -17, 1]];
+const BODY_POINTS = [[21, 2, 0], [-21, 2, 0], [0, 6, 0], [-11, -13, 1], [8, -14, 1], [0, -17, 1]];
 
 function simulate(dt, ctl) {
   const h = dt / SUBSTEPS;
@@ -318,7 +369,7 @@ export default {
   title: 'Mud Monster',
   pad: 'dpad-ab',
   background: '#6fbbe8',
-  saveVersion: 2,      // 2: ramp landings changed shape
+  saveVersion: 3,      // 3: wheels have their own motion
 
   init(k) {
     s = {
@@ -659,7 +710,7 @@ function drawDust(ctx, def) {
 function drawTruck(ctx, T, z) {
   const ca = Math.cos(T.a), sa = Math.sin(T.a);
   const wheelPos = ANCHORS.map(([lx, ly], i) => {
-    const t = T.wheels[i].t;
+    const t = T.wheels[i].d;
     return [toScreenX(T.x + lx * ca - ly * sa - sa * t), toScreenY(T.y + lx * sa + ly * ca + ca * t)];
   });
   const cx = toScreenX(T.x), cy = toScreenY(T.y);

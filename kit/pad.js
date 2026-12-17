@@ -258,6 +258,10 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
   root.addEventListener('pointerup', onUp);
   root.addEventListener('pointercancel', onUp);
   root.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Cancelling the pointer event isn't enough on iOS: a held touch still brings up the
+  // text-selection magnifier. Cancelling the touch itself stops it (pointer events still fire).
+  root.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  root.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
 
   function releaseAll() {
     for (const [id, p] of pointers) { if (p.control === 'stick') stickRelease(p.side); pointers.delete(id); }

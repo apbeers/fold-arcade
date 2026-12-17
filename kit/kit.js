@@ -85,6 +85,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
 
   // ---------------------------------------------------------------- shell DOM
   const gameBox = h('div', { id: 'fa-game' });
+  gameBox.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });   // no selection magnifier on the game screen
   const canvas = h('canvas');
   // 3D games draw into a WebGL canvas under the 2D one.
   const THREE = opts.THREE || null;
@@ -410,6 +411,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // Stop iOS from zooming, scrolling the page or showing callouts while playing.
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('dblclick', (e) => e.preventDefault());
+  document.addEventListener('selectstart', (e) => e.preventDefault());
   document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
   // ---------------------------------------------------------------- go
