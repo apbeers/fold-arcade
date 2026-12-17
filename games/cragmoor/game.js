@@ -1,0 +1,786 @@
+// Cragmoor: an endless block world to explore, dig, build in and survive. Days are
+// bright and calm; at night, and down in the caves, creatures come out of the dark.
+// Mine wood and stone, craft tools and torches, build a shelter with a bedroll, find
+// copper, iron and sunstone deep below, and forge armor.
+//
+// Controls ('fps' controller): left stick moves (push all the way to sprint); drag the
+// look pad to look; on the pad, hold your thumb still to mine and tap to use / place.
+// A jump (and swim up), B mine / attack, X use / place / eat, Y bag, L / R change the
+// held item, SELECT crafting, START pause.
+//
+// Pieces: gen.js (terrain), mesh.js (light + meshes), worker.js, world.js (chunks,
+// edits, saves), physics.js, mobs.js, inventory.js, defs.js (blocks, items, recipes),
+// render.js (Three.js view), textures.js (art), screens.js (HUD and menus).
+
+import { World } from './world.js';
+import { step, GRAVITY, blockHitsEntity } from './physics.js';
+import { BLOCKS, ITEMS, B, I, SEA, HEIGHT, CHUNK, DIRS, breakInfo, SOLID, isFuel } from './defs.js';
+import { column, BIOMES, ruinLoot } from './gen.js';
+import { MOBS, updateMobs, trySpawn, damageMob, spawnMob } from './mobs.js';
+import { newBag, addItem, removeItem, wear, armorPoints, isBlockItem } from './inventory.js';
+import { drawHUD, drawScreen, updateScreen, openScreen, closeScreen, text } from './screens.js';
+import { Renderer } from './render.js';
+
+const DAY = 720;                    // seconds for a full day and night
+const EYE = 1.62;
+const REACH = 5;
+const VIEW_RADIUS = [3, 4, 6];      // chunks, by the View distance option
+let S = null;                       // everything that is saved (and some that isn't)
+let world = null;
+let R = null;                       // the Renderer (3D only)
+let kk = null;
+
+const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, coords: false };
+
+function newState(seed) {
+  return {
+    phase: 'title', seed, worldId: 'w' + Math.floor(Math.random() * 36 ** 6).toString(36),
+    time: 0.04, day: 0,
+    player: newPlayer(),
+    spawn: null,
+    mobs: [], spits: [], ui: null, toast: null,
+    chests: {}, growers: {},
+    stats: { mined: 0, placed: 0, kills: 0, crafted: 0 },
+    opts: { ...DEFAULT_OPTS },
+    daylight: 1,
+  };
+}
+
+function newPlayer() {
+  return {
+    x: 0.5, y: 80, z: 0.5, vx: 0, vy: 0, vz: 0, w: 0.3, h: 1.8,
+    yaw: 0, pitch: -0.1, hp: 20, food: 20, exhaust: 0, air: 10,
+    inv: newBag(), armor: [null, null, null, null], hand: 0,
+    hurtT: 0, regenT: 0, starveT: 0, drownT: 0, burnT: 0,
+    onGround: false, fallPeak: null, frozen: true,
+    mine: null, useT: 0, attackT: 0, bob: 0, stepDist: 0,
+  };
+}
+
+// ---------------------------------------------------------------- world setup
+
+function findSpawn(seed) {
+  for (let r = 0; r < 4000; r += 16) {
+    for (let a = 0; a < 8; a++) {
+      const x = Math.round(Math.cos(a * 0.785) * r), z = Math.round(Math.sin(a * 0.785) * r);
+      const c = column(seed, x, z);
+      if (c.h > SEA + 1 && c.h < SEA + 30 && (c.biome === 0 || c.biome === 1)) return [x + 0.5, c.h + 1, z + 0.5];
+    }
+  }
+  return [0.5, 90, 0.5];
+}
+
+// The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
+function openYaw(P) {
+  let best = 0, bestD = -1;
+  for (let a = 0; a < 8; a++) {
+    const yaw = a * Math.PI / 4, dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+    let d = 0;
+    while (d < 24 && !world.isSolid(P.x + dx * d, P.y + EYE, P.z + dz * d) && !world.isSolid(P.x + dx * d, P.y + EYE + 1, P.z + dz * d)) d += 0.5;
+    if (d > bestD) { bestD = d; best = yaw; }
+  }
+  return best;
+}
+
+function startWorld(k) {
+  if (world) stopWorld();
+  world = new World({
+    seed: S.seed, worldId: S.worldId, db: k.db, radius: VIEW_RADIUS[S.opts.view], workers: !!R,
+    chests: S.chests, growers: S.growers,
+    onMesh: (c, data) => R?.setChunk(c, data),
+    onUnload: (c) => R?.removeChunk(c),
+    onPop: (x, y, z, id) => popDrop(x, y, z, id),
+  });
+  if (!S.spawn) S.spawn = findSpawn(S.seed);
+  setTimeout(() => world?.prune?.(), 4000);
+}
+
+function stopWorld() {
+  if (!world) return;
+  world.flush();
+  for (const c of world.chunks.values()) R?.removeChunk(c);
+  world.stop();
+  world = null;
+}
+
+// A block that fell off (its support went): give it back if it's near.
+function popDrop(x, y, z, id) {
+  const P = S.player;
+  if (Math.hypot(x - P.x, y - P.y, z - P.z) > 8) return;
+  const d = BLOCKS[id]?.drop;
+  const got = typeof d === 'function' ? d(Math.random) : d != null ? [d, 1] : null;
+  if (got && got[1] > 0) give(got[0], got[1]);
+  R?.burst(x + 0.5, y + 0.5, z + 0.5, BLOCKS[id].side, 6);
+}
+
+function give(id, n, dmg = 0) {
+  const left = addItem(S.player.inv, id, n, dmg);
+  if (left) toast('Bag full', '#ff9a8a');
+  return left;
+}
+
+function toast(textS, color) { S.toast = { text: textS, t: 1.6, color }; }
+
+// ---------------------------------------------------------------- sounds
+const snd = {
+  dig: (k, id) => k.sound.noise({ dur: 0.05, vol: BLOCKS[id]?.tool === 'pick' ? 0.05 : 0.035 }),
+  break: (k) => { k.sound.noise({ dur: 0.12, vol: 0.08 }); k.sound.tone({ freq: 140, to: 70, dur: 0.1, type: 'triangle', vol: 0.08 }); },
+  place: (k) => k.sound.tone({ freq: 200, to: 120, dur: 0.06, type: 'triangle', vol: 0.12 }),
+  step: (k) => k.sound.noise({ dur: 0.03, vol: 0.018 }),
+  hurt: (k) => k.sound.tone({ freq: 420, to: 200, dur: 0.14, type: 'sawtooth', vol: 0.1 }),
+  eat: (k) => [0, 0.1, 0.2].forEach((d) => k.sound.noise({ dur: 0.05, vol: 0.06, delay: d })),
+  pickup: (k) => k.sound.tone({ freq: 1100, to: 1500, dur: 0.05, vol: 0.05 }),
+  splash: (k) => k.sound.noise({ dur: 0.3, vol: 0.06 }),
+  swing: (k) => k.sound.noise({ dur: 0.04, vol: 0.02 }),
+  mob: (k, name, m) => {
+    const t = m.type;
+    if (name === 'mobdie') { k.sound.tone({ freq: t === 'skitter' ? 900 : 160, to: 50, dur: 0.35, type: 'sawtooth', vol: 0.09 }); return; }
+    if (t === 'shambler') k.sound.tone({ freq: 110, to: 80, dur: 0.25, type: 'sawtooth', vol: 0.09 });
+    else if (t === 'skitter') k.sound.tone({ freq: 1400, to: 900, dur: 0.08, type: 'square', vol: 0.05 });
+    else if (t === 'spitter') k.sound.tone({ freq: 300, to: 500, dur: 0.12, type: 'triangle', vol: 0.08 });
+    else k.sound.tone({ freq: t === 'hopper' ? 900 : 260, to: t === 'hopper' ? 600 : 180, dur: 0.12, type: 'square', vol: 0.07 });
+  },
+};
+
+// ---------------------------------------------------------------- damage
+function hurtPlayer(dmg, from, k, { armor = true } = {}) {
+  const P = S.player;
+  if (S.phase !== 'play' || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
+  if (armor) {
+    const pts = armorPoints(P.armor);
+    dmg *= 1 - Math.min(0.8, pts * 0.04);
+    for (let i = 0; i < 4; i++) if (P.armor[i] && wear(P.armor, i)) toast('Your armor broke', '#ff9a8a');
+  }
+  P.hp = Math.max(0, P.hp - dmg);
+  P.hurtT = 0.5;
+  P.exhaust += 0.1;
+  if (from) {
+    const dx = P.x - from.x, dz = P.z - from.z, d = Math.hypot(dx, dz) || 1;
+    P.vx += dx / d * 6; P.vz += dz / d * 6; P.vy = Math.max(P.vy, 4.5);
+  }
+  k.shake(3);
+  snd.hurt(k);
+  if (P.hp <= 0) die(k);
+}
+
+function die(k) {
+  S.phase = 'dead';
+  S.deadT = 0;
+  closeScreen(S);
+  k.sound.play('die');
+}
+
+function respawn() {
+  const P = S.player;
+  const [x, y, z] = S.bed || S.spawn;
+  Object.assign(P, { x, y, z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, exhaust: 0, air: 10, fallPeak: null, frozen: true, hurtT: 0, mine: null });
+  S.phase = 'play';
+}
+
+// ---------------------------------------------------------------- view helpers
+function lookDir(P) {
+  const cp = Math.cos(P.pitch);
+  return [-Math.sin(P.yaw) * cp, Math.sin(P.pitch), -Math.cos(P.yaw) * cp];
+}
+
+// The creature under the crosshair, if it's nearer than the block.
+function mobUnderCrosshair(P, maxT) {
+  const [dx, dy, dz] = lookDir(P);
+  const ox = P.x, oy = P.y + EYE, oz = P.z;
+  let best = null, bestT = maxT;
+  for (const m of S.mobs) {
+    const min = [m.x - m.w - 0.1, m.y, m.z - m.w - 0.1], max = [m.x + m.w + 0.1, m.y + m.h, m.z + m.w + 0.1];
+    let t0 = 0, t1 = bestT;
+    const o = [ox, oy, oz], d = [dx, dy, dz];
+    let ok = true;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(d[a]) < 1e-9) { if (o[a] < min[a] || o[a] > max[a]) { ok = false; break; } continue; }
+      let ta = (min[a] - o[a]) / d[a], tb = (max[a] - o[a]) / d[a];
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      if (t0 > t1) { ok = false; break; }
+    }
+    if (ok && t0 < bestT) { bestT = t0; best = m; }
+  }
+  return best;
+}
+
+function nearStations(P) {
+  const st = new Set();
+  for (let y = -3; y <= 3; y++) for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) {
+    const b = world.get(P.x + x, P.y + 1 + y, P.z + z);
+    if (b === B.workbench) st.add('bench');
+    else if (b === B.forge) st.add('forge');
+  }
+  return st;
+}
+
+// ---------------------------------------------------------------- actions
+
+function heldSlot() { return S.player.inv[S.player.hand]; }
+
+function breakBlock(t, k) {
+  const P = S.player;
+  const held = heldSlot();
+  const { drops } = breakInfo(t.id, held?.id ?? null);
+  const def = BLOCKS[t.id];
+  if (drops && def.drop != null) {
+    const got = typeof def.drop === 'function' ? def.drop(Math.random) : [def.drop, 1];
+    if (got && got[1] > 0) { give(got[0], got[1]); snd.pickup(k); }
+  }
+  if (held && ITEMS[held.id].tool && def.hardness > 0) if (wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
+  if (t.id === B.chest) {
+    const key = `${t.x},${t.y},${t.z}`;
+    for (const s of S.chests[key] || []) if (s) give(s.id, s.n, s.dmg);
+    delete S.chests[key];
+  }
+  world.set(t.x, t.y, t.z, 0, 0);
+  P.exhaust += 0.005;
+  S.stats.mined++;
+  R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
+  snd.break(k);
+}
+
+// Use what's under the crosshair (doors, chests, stations, bedrolls, bushes).
+function interact(t, k) {
+  const P = S.player;
+  const { id, x, y, z } = t;
+  if (id === B.doorlo || id === B.doorhi) {
+    const by = id === B.doorlo ? y : y - 1;
+    const m = world.getMeta(x, by, z) ^ 4;
+    world.set(x, by, z, B.doorlo, m);
+    world.set(x, by + 1, z, B.doorhi, m);
+    k.sound.tone({ freq: m & 4 ? 330 : 240, dur: 0.07, type: 'triangle', vol: 0.1 });
+    return true;
+  }
+  if (id === B.chest) {
+    const key = `${x},${y},${z}`;
+    // Chests you build start empty (see place); the ones in ruins hold something.
+    if (!S.chests[key]) S.chests[key] = ruinLoot(S.seed, x, y, z);
+    openScreen(S, 'chest', { chest: { slots: S.chests[key], title: 'Chest' } });
+    k.sound.tone({ freq: 180, to: 260, dur: 0.12, type: 'triangle', vol: 0.1 });
+    return true;
+  }
+  if (id === B.workbench || id === B.forge) {
+    S.stations = nearStations(P);
+    openScreen(S, 'craft');
+    return true;
+  }
+  if (id === B.bedroll) {
+    S.bed = [x + 0.5, y + 1, z + 0.5];
+    if (S.daylight < 0.35) {
+      const threat = S.mobs.some((m) => MOBS[m.type].hostile && Math.hypot(m.x - P.x, m.z - P.z) < 10);
+      if (threat) toast('You can’t rest with creatures nearby', '#ff9a8a');
+      else { S.sleepT = 0.01; toast('Resting until morning…'); }
+    } else toast('Spawn point set. You can rest at night.');
+    return true;
+  }
+  if (id === B.berrybush) {
+    give(I.berries, 1 + (Math.random() < 0.5 ? 1 : 0));
+    world.set(x, y, z, B.bush, 0);
+    S.growers[`${x},${y},${z}`] = 60 + Math.random() * 120;
+    snd.pickup(k);
+    return true;
+  }
+  return false;
+}
+
+function eat(slot, k) {
+  const P = S.player;
+  const food = ITEMS[slot.id].food;
+  if (P.food >= 20) { toast('You’re full'); return false; }
+  P.food = Math.min(20, P.food + food);
+  P.exhaust = Math.max(0, P.exhaust - food * 0.5);
+  removeItem(P.inv, slot.id, 1);
+  toast(`${ITEMS[slot.id].name} +${food}`, '#ffd08a');
+  snd.eat(k);
+  return true;
+}
+
+// Put the held block against the face of the target.
+function place(t, k) {
+  const P = S.player;
+  const slot = heldSlot();
+  if (!slot) return false;
+  const it = ITEMS[slot.id];
+  let x = t.x + t.face[0], y = t.y + t.face[1], z = t.z + t.face[2];
+  // Replaceable blocks (tufts, water) are replaced in place.
+  if (BLOCKS[t.id].replace && t.id !== B.water) { x = t.x; y = t.y; z = t.z; }
+  const here = world.get(x, y, z);
+  if (here < 0 || !(here === 0 || BLOCKS[here].replace)) return false;
+  if (y <= 0 || y >= HEIGHT - 1) return false;
+  const yawDir = ((Math.round(-P.yaw / (Math.PI / 2)) % 4) + 4) % 4;   // 0 = facing -z
+  let id = it.block, meta = 0;
+  if (it.places === 'door') {
+    id = B.doorlo;
+    meta = (yawDir + 2) % 4;
+    if (world.get(x, y + 1, z) !== 0 || !SOLID[world.get(x, y - 1, z)]) return false;
+  } else if (id == null) return false;
+  const def = BLOCKS[id];
+  if (id === B.torch || id === B.ladder) {
+    if (t.face[1] === -1) return false;
+    if (t.face[1] === 0) {
+      const wall = DIRS.findIndex(([dx, dz]) => dx === -t.face[0] && dz === -t.face[2]);
+      meta = id === B.torch ? wall + 1 : wall;
+    } else if (id === B.ladder) return false;
+  }
+  if (def.shape === 'slab') meta = t.face[1] === -1 || (t.face[1] === 0 && t.hitY > 0.5) ? 1 : 0;
+  if (def.needsSupport && !world.hasSupport(x, y, z, id, meta)) return false;
+  // Not inside yourself or a creature.
+  if (blockHitsEntity(x, y, z, id, meta, P)) return false;
+  for (const m of S.mobs) if (blockHitsEntity(x, y, z, id, meta, m)) return false;
+  world.set(x, y, z, id, meta);
+  if (it.places === 'door') world.set(x, y + 1, z, B.doorhi, meta);
+  if (id === B.chest) S.chests[`${x},${y},${z}`] = new Array(27).fill(null);
+  if (id === B.ashsapling || id === B.pinesapling) S.growers[`${x},${y},${z}`] = 120 + Math.random() * 240;
+  removeItem(P.inv, slot.id, 1);
+  S.stats.placed++;
+  snd.place(k);
+  return true;
+}
+
+// Saplings become trees; picked bushes grow berries back.
+function tickGrowers(dt) {
+  for (const key of Object.keys(S.growers)) {
+    S.growers[key] -= dt;
+    if (S.growers[key] > 0) continue;
+    const [x, y, z] = key.split(',').map(Number);
+    const id = world.get(x, y, z);
+    if (id < 0) { S.growers[key] = 5; continue; }
+    delete S.growers[key];
+    if (id === B.bush) world.set(x, y, z, B.berrybush, 0);
+    else if (id === B.ashsapling || id === B.pinesapling) growTree(x, y, z, id === B.pinesapling);
+  }
+}
+
+function growTree(x, y, z, pine) {
+  const h = (pine ? 6 : 4) + Math.floor(Math.random() * 3);
+  for (let i = 1; i <= h + 1; i++) if (world.get(x, y + i, z) !== 0 && i < h) return;
+  const log = pine ? B.pinelog : B.ashlog, leaf = pine ? B.pineleaves : B.ashleaves;
+  const put = (a, b, c) => { if (world.get(a, b, c) === 0) world.set(a, b, c, leaf, 0, { quiet: true }); };
+  if (pine) {
+    for (let j = 2; j <= h + 1; j++) { const rad = j > h ? 0 : Math.max(0, Math.round((h + 1 - j) * 0.45) - ((j & 1) ? 0 : 1)); for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) if (Math.abs(dx) + Math.abs(dz) <= rad + 0.5) put(x + dx, y + j, z + dz); }
+    put(x, y + h + 1, z);
+  } else {
+    for (let dy = -2; dy <= 1; dy++) { const rad = dy >= 0 ? 1.5 : 2.5; for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) if (Math.hypot(dx, dz) <= rad) put(x + dx, y + h + dy, z + dz); }
+  }
+  for (let i = 0; i < h; i++) world.set(x, y + i, z, log, 0, { quiet: i > 0 });
+}
+
+// ---------------------------------------------------------------- the player each step
+
+function updatePlayer(dt, k) {
+  const P = S.player, inp = k.input, o = S.opts;
+  // ---- look
+  const lk = inp.look();
+  const sens = (0.5 + o.sens * 0.15) * Math.PI;
+  P.yaw -= lk.x * sens;
+  P.pitch -= lk.y * sens * (o.invert ? -1 : 1);
+  const rx = inp.axis('rx'), ry = inp.axis('ry');
+  P.yaw -= Math.sign(rx) * rx * rx * 3.2 * dt;
+  P.pitch -= Math.sign(ry) * ry * ry * 2.4 * dt * (o.invert ? -1 : 1);
+  P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch));
+
+  // ---- hotbar
+  if (inp.pressed('r')) { P.hand = (P.hand + 1) % 9; announceHand(); }
+  if (inp.pressed('l')) { P.hand = (P.hand + 8) % 9; announceHand(); }
+
+  // ---- move
+  const d = inp.dir();
+  const mag = Math.min(1, Math.hypot(d.x, d.y));
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
+  let wx = fx * -d.y + rx2 * d.x, wz = fz * -d.y + rz2 * d.x;
+  const wl = Math.hypot(wx, wz);
+  if (wl > 1) { wx /= wl; wz /= wl; }
+  const sprint = (mag > 0.94 && d.y < -0.5) || (inp.held('select') && d.y < 0);
+  P.sprinting = sprint && P.food > 6 && !P.inWater;
+  let speed = P.sprinting ? 5.6 : 4.3;
+  if (P.inWater) speed = 2.4;
+  if (P.mine) speed *= 0.85;
+  const accel = P.onGround ? 14 : P.inWater ? 6 : 3.5;
+  P.vx += (wx * speed - P.vx) * Math.min(1, accel * dt);
+  P.vz += (wz * speed - P.vz) * Math.min(1, accel * dt);
+
+  // ---- jump, swim, climb, fall
+  const jump = inp.held('a');
+  if (P.climbing) {
+    if (jump || (mag > 0.3 && P.hitWall)) P.vy = 3;
+    else P.vy = Math.max(P.vy - GRAVITY * dt, -2);
+    P.fallPeak = null;
+  } else if (P.inWater) {
+    P.vy -= GRAVITY * 0.25 * dt;
+    P.vy *= 1 - 2.5 * dt;
+    if (jump) P.vy = Math.min(P.vy + 22 * dt, 3.2);
+    if (jump && P.hitWall) P.vy = 5.5;   // climb out onto the bank
+    P.fallPeak = null;
+  } else {
+    P.vy -= GRAVITY * dt;
+    if (jump && P.onGround && P.jumpCool <= 0) {
+      P.vy = 8.6; P.jumpCool = 0.25;
+      P.exhaust += P.sprinting ? 0.2 : 0.05;
+      if (P.sprinting) { P.vx += fx * 2; P.vz += fz * 2; }
+    } else if (o.autoJump && P.onGround && P.hitWall && mag > 0.4 && canAutoJump(P, wx, wz)) { P.vy = 8.6; P.jumpCool = 0.25; }
+  }
+  P.jumpCool = Math.max(0, (P.jumpCool || 0) - dt);
+  P.vy = Math.max(P.vy, -50);
+  const wasWater = P.inWater, wasGround = P.onGround;
+  const x0 = P.x, z0 = P.z;
+  step(world, P, dt);
+  if (P.inWater && !wasWater && P.vy < -6) snd.splash(k);
+  // falling damage
+  if (!P.onGround && !P.inWater && !P.climbing) P.fallPeak = P.fallPeak == null ? P.y : Math.max(P.fallPeak, P.y);
+  if (P.onGround && !wasGround && P.fallPeak != null) {
+    const h = P.fallPeak - P.y;
+    if (h > 3.3) hurtPlayer(Math.floor(h - 3), null, k, { armor: false });
+  }
+  if (P.onGround || P.inWater || P.climbing) P.fallPeak = null;
+  // walking costs a little food, and makes footsteps
+  const moved = Math.hypot(P.x - x0, P.z - z0);
+  P.exhaust += moved * (P.sprinting ? 0.1 : 0.01);
+  if (P.onGround) {
+    P.stepDist += moved;
+    P.bob += moved * 2.2;
+    if (P.stepDist > 1.9) { P.stepDist = 0; snd.step(k); }
+  }
+
+  // ---- what's under the crosshair
+  const [dx, dy, dz] = lookDir(P);
+  const hit = world.raycast(P.x, P.y + EYE, P.z, dx, dy, dz, REACH);
+  if (hit) {
+    hit.meta = world.getMeta(hit.x, hit.y, hit.z);
+    hit.hitY = P.y + EYE + dy * hit.t - hit.y;
+  }
+  const mob = mobUnderCrosshair(P, hit ? hit.t : 3.5);
+  S.target = mob ? null : hit;
+  S.targetMob = mob;
+
+  // ---- B / hold on the pad: mine or attack
+  const mining = inp.held('b') || inp.held('zr');
+  P.attackT = Math.max(0, P.attackT - dt);
+  if (mob && mining) {
+    P.mine = null;
+    if (P.attackT <= 0) {
+      const held = heldSlot();
+      const tool = held && ITEMS[held.id].tool;
+      const dmg = tool ? tool.dmg : 1;
+      damageMob(S, mob, dmg, P, mobHooks(k));
+      if (held && tool && wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
+      if (held && tool && tool.kind !== 'sword') wear(P.inv, P.hand);
+      P.attackT = 0.45;
+      P.exhaust += 0.1;
+      R?.doSwing();
+      snd.swing(k);
+    }
+  } else if (hit && mining) {
+    const held = heldSlot();
+    const { time } = breakInfo(hit.id, held?.id ?? null);
+    if (!P.mine || P.mine.x !== hit.x || P.mine.y !== hit.y || P.mine.z !== hit.z || P.mine.id !== hit.id) P.mine = { x: hit.x, y: hit.y, z: hit.z, id: hit.id, t: 0, tick: 0 };
+    P.mine.t += dt;
+    P.mine.tick -= dt;
+    if (P.mine.tick <= 0) { P.mine.tick = 0.22; snd.dig(k, hit.id); R?.doSwing(); if (Math.random() < 0.5) R?.burst(hit.x + 0.5 + hit.face[0] * 0.5, hit.y + 0.5 + hit.face[1] * 0.5, hit.z + 0.5 + hit.face[2] * 0.5, BLOCKS[hit.id].side, 2, 1.5); }
+    P.mine.progress = P.mine.t / time;
+    if (P.mine.t >= time) { breakBlock(hit, k); P.mine = null; }
+  } else {
+    P.mine = null;
+    if (inp.pressed('b') || inp.pressed('zr')) { R?.doSwing(); snd.swing(k); }
+  }
+
+  // ---- X / tap on the pad: use, place, eat (hold X to keep placing)
+  P.useT = Math.max(0, P.useT - dt);
+  const usePress = inp.pressed('x') || inp.pressed('zl');
+  const useHold = inp.held('x') && P.useT <= 0 && P.placedLast;
+  if (usePress || useHold) {
+    if (!inp.held('x')) P.placedLast = false;
+    const slot = heldSlot();
+    let done = false;
+    if (hit && usePress) done = interact(hit, k);
+    if (!done && slot && ITEMS[slot.id].food && usePress) done = eat(slot, k);
+    if (!done && hit && slot && (isBlockItem(slot.id) || ITEMS[slot.id].places)) {
+      done = place(hit, k);
+      P.placedLast = done;
+      P.useT = 0.22;
+    }
+    if (done) R?.doSwing();
+  }
+  if (!inp.held('x')) P.placedLast = false;
+  if (inp.pressed('y')) { S.stations = nearStations(P); openScreen(S, 'bag'); }
+  if (inp.pressed('select') && mag < 0.3) { S.stations = nearStations(P); openScreen(S, 'craft'); }
+}
+
+function canAutoJump(P, wx, wz) {
+  const l = Math.hypot(wx, wz) || 1;
+  const ax = Math.floor(P.x + wx / l * 0.6), az = Math.floor(P.z + wz / l * 0.6), fy = Math.floor(P.y + 0.01);
+  const b = world.get(ax, fy, az);
+  if (b <= 0 || !SOLID[b]) return false;
+  return !SOLID[Math.max(0, world.get(ax, fy + 1, az))] && !SOLID[Math.max(0, world.get(ax, fy + 2, az))] && !SOLID[Math.max(0, world.get(P.x, fy + 2, P.z))];
+}
+
+function announceHand() {
+  const s = heldSlot();
+  toast(s ? ITEMS[s.id].name : 'Empty hand');
+}
+
+// ---------------------------------------------------------------- survival
+function updateSurvival(dt, k) {
+  const P = S.player;
+  P.hurtT = Math.max(0, P.hurtT - dt);
+  while (P.exhaust >= 4) { P.exhaust -= 4; P.food = Math.max(0, P.food - 1); }
+  if (P.food >= 17 && P.hp < 20) {
+    P.regenT += dt;
+    if (P.regenT > 3.5) { P.regenT = 0; P.hp = Math.min(20, P.hp + 1); P.exhaust += 3; }
+  } else P.regenT = 0;
+  if (P.food <= 0) {
+    P.starveT += dt;
+    if (P.starveT > 4) { P.starveT = 0; if (P.hp > 1) hurtPlayer(1, null, k, { armor: false }); }
+  }
+  // air
+  if (P.headWater) {
+    P.drownT += dt;
+    if (P.drownT > 1.5) { P.drownT = 0; P.air = Math.max(0, P.air - 1); if (P.air <= 0) hurtPlayer(2, null, k, { armor: false }); }
+  } else { P.drownT = 0; P.air = Math.min(10, P.air + dt * 5); }
+  // magma and spines
+  P.burnT = Math.max(0, P.burnT - dt);
+  if (P.inMagma && P.burnT <= 0) { P.burnT = 0.5; hurtPlayer(3, null, k, { armor: false }); }
+  if (P.onCactus && P.burnT <= 0) { P.burnT = 0.6; hurtPlayer(1, null, k); }
+  if (P.y < -20) hurtPlayer(4, null, k, { armor: false });
+}
+
+function mobHooks(k) {
+  return {
+    hurtPlayer: (dmg, m) => hurtPlayer(dmg, m, k),
+    spit: (m, P) => {
+      const ex = P.x - m.x, ey = P.y + 1.3 - (m.y + 0.5), ez = P.z - m.z, d = Math.hypot(ex, ey, ez) || 1;
+      S.spits.push({ id: Math.random(), x: m.x, y: m.y + 0.5, z: m.z, vx: ex / d * 11, vy: ey / d * 11 + 0.6, vz: ez / d * 11, life: 3 });
+      snd.mob(k, 'spit', m);
+    },
+    sound: (name, m) => snd.mob(k, name, m),
+    died: (m) => {
+      const t = MOBS[m.type];
+      if (Math.hypot(m.x - S.player.x, m.z - S.player.z) > 8) return;
+      S.stats.kills++;
+      for (const [id, lo, hi] of t.drops) {
+        const n = lo + Math.floor(Math.random() * (hi - lo + 1));
+        if (n > 0) { give(id, n); toast(`+${n} ${ITEMS[id].name}`, '#c8f0a0'); }
+      }
+      R?.burst(m.x, m.y + m.h / 2, m.z, BLOCKS[B.dirt].side, 12);
+    },
+  };
+}
+
+function updateSpits(dt, k) {
+  const P = S.player;
+  S.spits = S.spits.filter((s) => {
+    s.life -= dt;
+    s.vy -= 4 * dt;
+    s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+    if (Math.abs(s.x - P.x) < 0.5 && s.y > P.y && s.y < P.y + 1.9 && Math.abs(s.z - P.z) < 0.5) { hurtPlayer(3, s, k); return false; }
+    if (world.isSolid(s.x, s.y, s.z)) { R?.burst(s.x, s.y, s.z, BLOCKS[B.glowgel].side, 6); return false; }
+    return s.life > 0;
+  });
+}
+
+// ---------------------------------------------------------------- the game
+let spawnT = 0, titleSpin = 0, lastOpts = '';
+
+function sunDir(t) {
+  const a = t * Math.PI * 2;
+  const v = [Math.cos(a), Math.sin(a), 0.3];
+  const l = Math.hypot(...v);
+  return { x: v[0] / l, y: v[1] / l, z: v[2] / l };
+}
+
+function applyOpts(k) {
+  const key = JSON.stringify(S.opts);
+  if (key === lastOpts) return;
+  const prev = lastOpts ? JSON.parse(lastOpts) : null;
+  lastOpts = key;
+  k.store.set('opts', S.opts);
+  if (R && (!prev || prev.shadows !== S.opts.shadows)) R.setShadows(S.opts.shadows);
+  if (world) world.radius = VIEW_RADIUS[S.opts.view];
+}
+
+function reset(k, seed) {
+  kk = k;
+  stopWorld();
+  if (k.three && !R) R = new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false });
+  S = newState(seed);
+  S.opts = { ...DEFAULT_OPTS, ...(k.store.get('opts', {}) || {}) };
+  lastOpts = '';
+  startWorld(k);
+  const P = S.player;
+  [P.x, P.y, P.z] = S.spawn;
+}
+
+const game = {
+  title: 'Cragmoor',
+  pad: 'fps',
+  padLabels: { a: 'JUMP', b: 'MINE', x: 'USE', y: 'BAG', l: '◀ ITEM', r: 'ITEM ▶' },
+  renderer: 'three',
+  mouseLook: true,
+  background: '#0b0f18',
+  saveVersion: 1,
+
+  init(k) { reset(k, Math.floor(Math.random() * 2 ** 31)); },
+
+  update(dt, k) {
+    if (!world) return;
+    applyOpts(k);
+    const P = S.player;
+    world.update(P.x, P.z, dt);
+    if (S.toast) S.toast.t -= dt;
+    // a start press on the title is kept even while the ground is still loading
+    if (S.phase === 'title' && (k.input.pressed('a') || k.input.pressed('start') || k.input.pressed('zl'))) S.startQueued = true;
+
+    // Wait for the ground under the player before letting physics run.
+    const c = world.chunkAt(P.x, P.z);
+    const ready = c && c.blocks && (!R || c.light);
+    if (P.frozen) {
+      if (ready) {
+        // stand on the first free spot at or above where we are
+        let y = Math.max(1, Math.floor(P.y));
+        while (y < HEIGHT - 2 && (world.isSolid(P.x, y, P.z) || world.isSolid(P.x, y + 1, P.z))) y++;
+        P.y = y;
+        P.frozen = false;
+      } else return;
+    }
+
+    if (S.phase === 'title') {
+      titleSpin += dt * 0.08;
+      P.yaw = titleSpin; P.pitch = -0.12;
+      S.time = (S.time + dt / DAY * 0.5) % 1;
+      if (S.startQueued) {
+        S.startQueued = false;
+        S.phase = 'play';
+        P.yaw = openYaw(P);
+        k.sound.play('start');
+        give(I.apple, 3);
+        toast('Punch a tree for wood (hold B)');
+      }
+      return;
+    }
+    if (S.phase === 'dead') {
+      S.deadT += dt;
+      if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl'))) respawn();
+      return;
+    }
+
+    // time of day
+    if (S.sleepT) {
+      S.sleepT += dt;
+      if (S.sleepT > 1.6) { S.time = 0.02; S.day++; S.sleepT = 0; toast('Good morning'); S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); }
+    } else {
+      const before = S.time;
+      S.time = (S.time + dt / DAY) % 1;
+      if (S.time < before) S.day++;
+    }
+    const sd = sunDir(S.time);
+    S.daylight = Math.max(0, Math.min(1, (sd.y + 0.12) / 0.32));
+
+    if (S.ui) {
+      if (S.ui.screen === 'craft' || S.ui.screen === 'bag') { S.stationT = (S.stationT || 0) - dt; if (S.stationT <= 0) { S.stationT = 0.5; S.stations = nearStations(P); } }
+      updateScreen(S, k, dt);
+      if (S.optsChanged) { S.optsChanged = false; applyOpts(k); }
+      // the world keeps going while the bag is open
+      P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
+      step(world, P, dt);
+    } else updatePlayer(dt, k);
+    updateSurvival(dt, k);
+    updateMobs(S, world, dt, mobHooks(k));
+    updateSpits(dt, k);
+    tickGrowers(dt);
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnT = 1; trySpawn(S, world); }
+    S.biome = BIOMES[column(S.seed, Math.floor(P.x), Math.floor(P.z)).biome];
+  },
+
+  draw(ctx, k) {
+    if (!S) return;
+    const P = S.player;
+    const r = R;
+    if (r && world) {
+      const held = heldSlot();
+      const hid = held ? held.id : -1;
+      const sd = sunDir(S.time);
+      const eyeY = P.y + EYE + (P.onGround ? Math.sin(P.bob) * 0.04 : 0);
+      r.frame({
+        dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
+        time: S.time, daylight: S.daylight, sunDir: sd, mobs: S.mobs, spits: S.spits,
+        target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
+        hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel,
+        underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
+        viewDist: (VIEW_RADIUS[S.opts.view] - 0.5) * CHUNK, bob: P.bob, fov: P.sprinting ? 78 : 70,
+      }, world);
+      r.hand.visible = S.phase === 'play';
+    }
+    const icons = r ? r.icons : null;
+
+    if (S.phase === 'title') { drawTitle(ctx, k); return; }
+    if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(0, 0, 320, 225); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
+    // underwater tint and hurt flash
+    if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(0, 0, 320, 225); }
+    if (P.hurtT > 0.3) { ctx.fillStyle = `rgba(200,20,30,${(P.hurtT - 0.3) * 1.2})`; ctx.fillRect(0, 0, 320, 225); }
+    if (S.phase === 'dead') {
+      ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(0, 0, 320, 225);
+      text(ctx, 'You were overcome', 160, 112, { size: 18, align: 'center', color: '#ffd0d0' });
+      text(ctx, S.bed ? 'You’ll wake at your bedroll, with all your things.' : 'You’ll wake where you began, with all your things.', 160, 136, { size: 8, align: 'center', color: '#e6c6c6' });
+      if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A', 160, 156, { size: 9, align: 'center' });
+      return;
+    }
+    if (S.ui) drawScreen(ctx, S, icons);
+    else drawHUD(ctx, S, icons, k);
+    if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(0, 0, 320, 225); }
+  },
+
+  save() {
+    if (!S || S.phase === 'title' || !world) return null;
+    world.flush();
+    const P = S.player;
+    return {
+      seed: S.seed, worldId: S.worldId, time: S.time, day: S.day, spawn: S.spawn, bed: S.bed || null,
+      chests: S.chests, growers: S.growers, stats: S.stats,
+      player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
+      dead: S.phase === 'dead',
+    };
+  },
+
+  load(d, k) {
+    if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
+    stopWorld();
+    const opts = S.opts;
+    S = newState(d.seed);
+    S.opts = opts;
+    Object.assign(S, { worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats });
+    Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0 });
+    S.phase = d.dead ? 'dead' : 'play';
+    S.deadT = 2;
+    startWorld(k);
+  },
+};
+
+function drawTitle(ctx, k) {
+  const g = ctx.createLinearGradient(0, 40, 0, 225);
+  g.addColorStop(0, '#0b0f1800'); g.addColorStop(0.5, '#0b0f1840'); g.addColorStop(1, '#0b0f18d0');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 320, 225);
+  // the name, in chunky letters
+  ctx.save();
+  ctx.font = '900 34px ui-rounded, system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#2a1d12'; ctx.fillText('CRAGMOOR', 162, 100);
+  const lg = ctx.createLinearGradient(0, 84, 0, 114);
+  lg.addColorStop(0, '#ffe7a6'); lg.addColorStop(0.55, '#e0a050'); lg.addColorStop(1, '#8a5a2a');
+  ctx.fillStyle = lg; ctx.fillText('CRAGMOOR', 160, 98);
+  ctx.restore();
+  text(ctx, 'Dig deep. Build a home. Live through the night.', 160, 124, { size: 8, align: 'center', color: '#e8ecf2' });
+  if (Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A TO BEGIN', 160, 158, { size: 10, align: 'center', color: '#ffe28a' });
+  text(ctx, `World seed ${S.seed}`, 160, 210, { size: 6.5, align: 'center', color: '#9aa3b5' });
+}
+
+export default game;
+
+// For the tests (tools/tests/bots/cragmoor.mjs).
+export const _debug = {
+  get S() { return S; },
+  get world() { return world; },
+  reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree,
+  setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
+};

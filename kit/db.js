@@ -1,0 +1,65 @@
+// k.db: a game's bulk storage, for data too big for localStorage (a voxel world's
+// edited chunks, recordings). IndexedDB underneath, so values can be anything
+// structured-clonable: typed arrays, objects, strings. Every call returns a promise.
+//
+//   await k.db.set('chunk:3,4', { blocks })     await k.db.get('chunk:3,4')
+//   await k.db.keys('chunk:')                    await k.db.del(key)    await k.db.clear()
+//
+// One database for the arcade ("fold-arcade"), keys "<game id>:<key>". Settings →
+// clearing a game clears its keys too (clearGameDB). Unavailable (private mode, Node):
+// k.db is null, so check before using it.
+
+const NAME = 'fold-arcade';
+const STORE = 'kv';
+let opening = null;
+
+function open() {
+  opening ||= new Promise((resolve, reject) => {
+    const req = indexedDB.open(NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return opening;
+}
+
+async function run(mode, fn) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, mode);
+    const req = fn(tx.objectStore(STORE));
+    tx.oncomplete = () => resolve(req?.result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+const range = (prefix) => IDBKeyRange.bound(prefix, prefix + '\uffff');
+
+export function makeDB(id) {
+  if (typeof indexedDB === 'undefined') return null;
+  const p = `${id}:`;
+  return {
+    get: (key) => run('readonly', (s) => s.get(p + key)),
+    set: (key, value) => run('readwrite', (s) => s.put(value, p + key)),
+    del: (key) => run('readwrite', (s) => s.delete(p + key)),
+    keys: async (prefix = '') => (await run('readonly', (s) => s.getAllKeys(range(p + prefix)))).map((k) => k.slice(p.length)),
+    clear: () => clearGameDB(id),
+  };
+}
+
+export function clearGameDB(id) {
+  if (typeof indexedDB === 'undefined') return Promise.resolve();
+  return run('readwrite', (s) => s.delete(range(`${id}:`))).catch(() => {});
+}
+
+export function clearAllDB() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve();
+  return run('readwrite', (s) => s.clear()).catch(() => {});
+}
+
+// How many keys a game has (Settings shows whether there is anything to clear).
+export function countGameDB(id) {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(0);
+  return run('readonly', (s) => s.count(range(`${id}:`))).catch(() => 0);
+}

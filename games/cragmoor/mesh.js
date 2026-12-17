@@ -1,0 +1,310 @@
+// Lighting and meshing for one chunk. Runs in the world worker.
+//
+// Light: two channels per block, 0..15. Sky light falls straight down from the top of
+// the world and spreads sideways into caves and under overhangs; block light spreads
+// from torches, lanterns, magma and glowing ore. Both spread with a breadth-first flood
+// fill, losing one level per block (more through leaves and water). The chunk is lit
+// together with its 8 neighbours (a 48 x 48 column), so light crossing chunk borders is
+// exact: nothing more than 15 blocks away can reach it.
+//
+// Mesh: one quad per visible block face. Each vertex gets smooth light (the average of
+// the 4 cells around that corner) and ambient occlusion (darker in creases), which is
+// most of what makes block worlds look right. Day and night, torch colour and sun
+// shadows are applied later in the shader, so time of day never needs a remesh.
+
+import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B } from './defs.js';
+
+const R = CHUNK * 3;             // region width
+const LAYER = R * R;
+const N = LAYER * HEIGHT;
+const S_CUBE = SHAPES.indexOf('cube'), S_CUTOUT = SHAPES.indexOf('cutout'), S_LIQUID = SHAPES.indexOf('liquid'),
+  S_CROSS = SHAPES.indexOf('cross'), S_NONE = SHAPES.indexOf('none');
+const WATER = B.water;
+
+// Copy the 3x3 chunks into one region array. chunks[(dz + 1) * 3 + (dx + 1)].
+export function buildRegion(chunks) {
+  const rb = new Uint8Array(N);
+  for (let cz = 0; cz < 3; cz++) for (let cx = 0; cx < 3; cx++) {
+    const c = chunks[cz * 3 + cx];
+    if (!c) continue;
+    for (let y = 0; y < HEIGHT; y++) for (let z = 0; z < CHUNK; z++) {
+      const src = z * CHUNK + y * CHUNK * CHUNK;
+      const dst = cx * CHUNK + (cz * CHUNK + z) * R + y * LAYER;
+      rb.set(c.subarray(src, src + CHUNK), dst);
+    }
+  }
+  return rb;
+}
+
+let queue = new Int32Array(1 << 16);
+function grow() { const q = new Int32Array(queue.length * 2); q.set(queue); queue = q; }
+
+function flood(level, rb, head, tail) {
+  // queue[head..tail) holds cells whose light must spread
+  while (head < tail) {
+    const c = queue[head++];
+    const L = level[c];
+    if (L <= 1) continue;
+    const x = c % R, z = ((c / R) | 0) % R, y = (c / LAYER) | 0;
+    for (let k = 0; k < 6; k++) {
+      let n;
+      if (k === 0) { if (x === 0) continue; n = c - 1; }
+      else if (k === 1) { if (x === R - 1) continue; n = c + 1; }
+      else if (k === 2) { if (z === 0) continue; n = c - R; }
+      else if (k === 3) { if (z === R - 1) continue; n = c + R; }
+      else if (k === 4) { if (y === 0) continue; n = c - LAYER; }
+      else { if (y === HEIGHT - 1) continue; n = c + LAYER; }
+      const f = FILTER[rb[n]];
+      if (f >= 15) continue;
+      const nl = L - 1 - f;
+      if (nl > level[n]) {
+        level[n] = nl;
+        if (tail >= queue.length) grow();
+        queue[tail++] = n;
+      }
+    }
+  }
+}
+
+// Sky and block light for the whole region.
+export function computeLight(rb) {
+  const sky = new Uint8Array(N), blk = new Uint8Array(N);
+  let maxY = 0;
+  // Sky: straight down each column.
+  for (let z = 0; z < R; z++) for (let x = 0; x < R; x++) {
+    let L = 15;
+    for (let y = HEIGHT - 1; y >= 0; y--) {
+      const c = x + z * R + y * LAYER;
+      const f = FILTER[rb[c]];
+      if (f) { if (y > maxY) maxY = y; L = f >= 15 ? 0 : Math.max(0, L - f); }
+      sky[c] = L;
+      if (!L) { break; }
+    }
+  }
+  // Then sideways: seed every lit cell next to a darker open one.
+  let tail = 0;
+  const top = Math.min(HEIGHT - 1, maxY + 1);
+  for (let y = 0; y <= top; y++) for (let z = 0; z < R; z++) for (let x = 0; x < R; x++) {
+    const c = x + z * R + y * LAYER;
+    const L = sky[c];
+    if (L < 2) continue;
+    const t = L - 1;
+    if ((x > 0 && sky[c - 1] < t && FILTER[rb[c - 1]] < 15) ||
+        (x < R - 1 && sky[c + 1] < t && FILTER[rb[c + 1]] < 15) ||
+        (z > 0 && sky[c - R] < t && FILTER[rb[c - R]] < 15) ||
+        (z < R - 1 && sky[c + R] < t && FILTER[rb[c + R]] < 15) ||
+        (y > 0 && sky[c - LAYER] < t && FILTER[rb[c - LAYER]] < 15)) {
+      if (tail >= queue.length) grow();
+      queue[tail++] = c;
+    }
+  }
+  flood(sky, rb, 0, tail);
+  // Blocks that glow.
+  tail = 0;
+  for (let c = 0; c < N; c++) {
+    const e = EMIT[rb[c]];
+    if (e) { blk[c] = e; if (tail >= queue.length) grow(); queue[tail++] = c; }
+  }
+  flood(blk, rb, 0, tail);
+  return { sky, blk };
+}
+
+// ---------------------------------------------------------------- geometry builder
+
+class Buf {
+  constructor() { this.pos = new Float32Array(4096 * 3); this.uv = new Float32Array(4096 * 2); this.lt = new Uint8Array(4096 * 4); this.nm = new Int8Array(4096 * 3); this.n = 0; this.idx = []; }
+  ensure() {
+    if (this.n + 4 <= this.pos.length / 3) return;
+    const cap = this.pos.length / 3 * 2;
+    const g = (A, k) => { const b = new A.constructor(cap * k); b.set(A); return b; };
+    this.pos = g(this.pos, 3); this.uv = g(this.uv, 2); this.lt = g(this.lt, 4); this.nm = g(this.nm, 3);
+  }
+  vert(x, y, z, u, v, sky, blk, ao, w, nx, ny, nz) {
+    const i = this.n++;
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+    this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
+    this.lt[i * 4] = sky; this.lt[i * 4 + 1] = blk; this.lt[i * 4 + 2] = ao; this.lt[i * 4 + 3] = w;
+    this.nm[i * 3] = nx; this.nm[i * 3 + 1] = ny; this.nm[i * 3 + 2] = nz;
+  }
+  quad(flip) {
+    const b = this.n - 4;
+    if (flip) this.idx.push(b + 1, b + 2, b + 3, b + 1, b + 3, b);
+    else this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  out() {
+    const n = this.n;
+    return {
+      pos: this.pos.slice(0, n * 3), uv: this.uv.slice(0, n * 2), light: this.lt.slice(0, n * 4), normal: this.nm.slice(0, n * 3),
+      index: n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx),
+    };
+  }
+}
+
+const TILE = 1 / 16, EPS = 0.02 / 256;
+// Atlas uv for tile t at (u, v) in 0..1 of the tile, v up.
+function tu(t, u) { return ((t & 15) + EPS * 256 + u * (1 - 2 * EPS * 256)) * TILE; }
+function tv(t, v) { return 1 - ((t >> 4) + EPS * 256 + (1 - v) * (1 - 2 * EPS * 256)) * TILE; }
+
+// Six faces: axis (0 x, 1 y, 2 z), sign, and tangent axes.
+const FACES = [];
+for (const [d, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) {
+  const u = (d + 1) % 3, v = (d + 2) % 3;
+  const corners = s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
+  FACES.push({ d, s, u, v, corners, n: [d === 0 ? s : 0, d === 1 ? s : 0, d === 2 ? s : 0] });
+}
+// Face light: top 1, sides 0.8 / 0.65, bottom 0.5 (the classic block-world shading) is
+// done in the shader from the normal.
+
+function faceUV(f, p) {
+  // p = [x, y, z] in 0..1 inside the cell; returns [u, v] with v up for sides.
+  const [x, y, z] = p;
+  if (f.d === 1) return [x, f.s > 0 ? 1 - z : z];
+  if (f.d === 0) return [f.s > 0 ? 1 - z : z, y];
+  return [f.s > 0 ? x : 1 - x, y];
+}
+
+// Build the mesh for the centre chunk. chunks: 3x3 block arrays; meta: the centre's.
+export function meshChunk(chunks, meta) {
+  const rb = buildRegion(chunks);
+  const { sky, blk } = computeLight(rb);
+  const solid = new Buf(), water = new Buf();
+  const at = (x, y, z) => x + z * R + y * LAYER;
+
+  // per-vertex helpers
+  const vLight = [0, 0], cell = [0, 0, 0];
+  function cornerLight(c, du, dv, f) {
+    // c: index of the cell in front of the face; du/dv: steps along the tangents.
+    const a = c, s1 = c + du, s2 = c + dv, cc = c + du + dv;
+    const o1 = OPAQUE[rb[s1]], o2 = OPAQUE[rb[s2]], oc = OPAQUE[rb[cc]];
+    let ss = sky[a], bb = blk[a], n = 1;
+    if (!o1) { ss += sky[s1]; bb += blk[s1]; n++; }
+    if (!o2) { ss += sky[s2]; bb += blk[s2]; n++; }
+    if (!oc && !(o1 && o2)) { ss += sky[cc]; bb += blk[cc]; n++; }
+    vLight[0] = ss / n; vLight[1] = bb / n;
+    return o1 && o2 ? 0 : 3 - o1 - o2 - oc;
+  }
+  const stride = [1, LAYER, R];   // x, y, z steps in the region
+
+  for (let y = 0; y < HEIGHT; y++) for (let lz = 0; lz < CHUNK; lz++) for (let lx = 0; lx < CHUNK; lx++) {
+    const x = lx + CHUNK, z = lz + CHUNK;
+    const c = at(x, y, z);
+    const id = rb[c];
+    if (!id) continue;
+    const shape = SHAPE[id];
+    const def = BLOCKS[id];
+    const m = meta[lx + lz * CHUNK + y * CHUNK * CHUNK];
+
+    if (shape === S_CUBE || shape === S_CUTOUT) {
+      const sway = (id === B.ashleaves || id === B.pineleaves) ? 1 : 0;
+      for (let fi = 0; fi < 6; fi++) {
+        const f = FACES[fi];
+        const pos = [x, y, z];
+        pos[f.d] += f.s;
+        if (pos[1] < 0) continue;
+        let nb = pos[1] >= HEIGHT ? 0 : rb[at(pos[0], pos[1], pos[2])];
+        if (OPAQUE[nb]) continue;
+        if (shape === S_CUTOUT && nb === id) continue;
+        const front = pos[1] >= HEIGHT ? c : at(pos[0], pos[1], pos[2]);
+        const t = f.d === 1 ? (f.s > 0 ? def.top : def.bottom) : def.side;
+        const du = stride[f.u], dv = stride[f.v];
+        const aos = [0, 0, 0, 0];
+        solid.ensure();
+        for (let k = 0; k < 4; k++) {
+          const [cu, cv] = f.corners[k];
+          cell[0] = 0; cell[1] = 0; cell[2] = 0;
+          cell[f.d] = f.s > 0 ? 1 : 0; cell[f.u] = cu; cell[f.v] = cv;
+          let ao = 3;
+          if (pos[1] >= HEIGHT || pos[1] < 0) { vLight[0] = 15; vLight[1] = 0; }
+          else ao = cornerLight(front, cu ? du : -du, cv ? dv : -dv, f);
+          aos[k] = ao;
+          const [u, v] = faceUV(f, cell);
+          solid.vert(lx + cell[0], y + cell[1], lz + cell[2], tu(t, u), tv(t, v),
+            vLight[0] * 17, vLight[1] * 17, ao * 85, sway * 255, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+        }
+        solid.quad(aos[0] + aos[2] < aos[1] + aos[3]);
+      }
+    } else if (shape === S_LIQUID) {
+      const above = y + 1 < HEIGHT ? rb[c + LAYER] : 0;
+      const lvl = m & 7;
+      const h = above === WATER ? 1 : lvl ? Math.max(0.12, (8 - lvl) / 9) : 0.88;
+      for (let fi = 0; fi < 6; fi++) {
+        const f = FACES[fi];
+        const pos = [x, y, z];
+        pos[f.d] += f.s;
+        if (pos[1] < 0) continue;
+        const nb = pos[1] >= HEIGHT ? 0 : rb[at(pos[0], pos[1], pos[2])];
+        if (nb === WATER || (OPAQUE[nb] && !(f.d === 1 && f.s > 0))) continue;
+        if (f.d === 1 && f.s > 0 && OPAQUE[nb]) continue;
+        const front = pos[1] >= HEIGHT ? c : at(pos[0], pos[1], pos[2]);
+        const ls = sky[front] * 17, lb = blk[front] * 17;
+        const t = def.side;
+        water.ensure();
+        for (let k = 0; k < 4; k++) {
+          const [cu, cv] = f.corners[k];
+          cell[0] = 0; cell[1] = 0; cell[2] = 0;
+          cell[f.d] = f.s > 0 ? 1 : 0; cell[f.u] = cu; cell[f.v] = cv;
+          const yy = cell[1] * h;
+          const [u, v] = faceUV(f, cell);
+          water.vert(lx + cell[0], y + yy, lz + cell[2], tu(t, u), tv(t, v), ls, lb, 255, f.d === 1 && f.s > 0 ? 255 : 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+        }
+        water.quad(false);
+      }
+    } else if (shape === S_CROSS) {
+      const ls = sky[c] * 17, lb = blk[c] * 17;
+      const t = def.side;
+      const j = ((lx * 7 + lz * 13 + y * 3) % 5) * 0.03;
+      const q = [[0.15 + j, 0.15, 0.85 + j, 0.85], [0.85 - j, 0.15, 0.15 - j, 0.85]];
+      for (const [ax, az, bx, bz] of q) {
+        for (const side of [0, 1]) {
+          solid.ensure();
+          const p = side ? [[bx, bz, 0], [ax, az, 0], [ax, az, 1], [bx, bz, 1]] : [[ax, az, 0], [bx, bz, 0], [bx, bz, 1], [ax, az, 1]];
+          const us = side ? [1, 0, 0, 1] : [0, 1, 1, 0];
+          for (let k = 0; k < 4; k++) {
+            const [px, pz, py] = p[k];
+            solid.vert(lx + px, y + py * 0.95, lz + pz, tu(t, us[k]), tv(t, py), ls, lb, 255, py ? 160 : 0, 0, 127, 0);
+          }
+          solid.quad(false);
+        }
+      }
+    } else if (shape !== S_NONE) {
+      // Small shapes: torch, slab, door, ladder, bed, cactus, lantern.
+      const ls = sky[c] * 17, lb = blk[c] * 17;
+      for (const bx of blockBoxes(id, m)) {
+        for (let fi = 0; fi < 6; fi++) {
+          const f = FACES[fi];
+          const lo = bx[f.d], hi = bx[f.d + 3];
+          const onEdge = f.s > 0 ? hi >= 1 : lo <= 0;
+          let fl = ls, fb = lb;
+          if (onEdge) {
+            const pos = [x, y, z];
+            pos[f.d] += f.s;
+            if (pos[1] >= 0 && pos[1] < HEIGHT) {
+              const n2 = at(pos[0], pos[1], pos[2]);
+              if (OPAQUE[rb[n2]]) continue;
+              fl = Math.max(ls, sky[n2] * 17); fb = Math.max(lb, blk[n2] * 17);
+            }
+          }
+          const t = f.d === 1 ? (f.s > 0 ? def.top : def.bottom) : def.side;
+          solid.ensure();
+          for (let k = 0; k < 4; k++) {
+            const [cu, cv] = f.corners[k];
+            cell[f.d] = f.s > 0 ? hi : lo;
+            cell[f.u] = cu ? bx[f.u + 3] : bx[f.u];
+            cell[f.v] = cv ? bx[f.v + 3] : bx[f.v];
+            const [u, v] = faceUV(f, cell);
+            solid.vert(lx + cell[0], y + cell[1], lz + cell[2], tu(t, u), tv(t, v), fl, fb, 255, 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+          }
+          solid.quad(false);
+        }
+      }
+    }
+  }
+
+  // The centre chunk's light, for the game (mob spawning, lighting mobs and the hand).
+  const light = new Uint8Array(CHUNK * CHUNK * HEIGHT);
+  for (let y = 0; y < HEIGHT; y++) for (let lz = 0; lz < CHUNK; lz++) for (let lx = 0; lx < CHUNK; lx++) {
+    const c = at(lx + CHUNK, y, lz + CHUNK);
+    light[lx + lz * CHUNK + y * CHUNK * CHUNK] = (sky[c] << 4) | blk[c];
+  }
+  return { solid: solid.out(), water: water.out(), light };
+}

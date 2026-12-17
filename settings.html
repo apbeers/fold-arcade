@@ -87,6 +87,7 @@
     import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight } from './kit/layout.js';
     import { buildLine, fullReport } from './kit/diagnostics.js';
     import { checkForUpdates, updateLog, clearUpdateLog } from './kit/updates.js';
+    import { clearGameDB, clearAllDB } from './kit/db.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
 
     const $ = (id) => document.getElementById(id);
@@ -131,6 +132,7 @@
         btn.addEventListener('click', () => {
           if (!confirm(`Clear everything ${g.title} has saved: the game in progress, scores and records?`)) return;
           keysFor(`fold-arcade.${g.id}.`).forEach((k) => localStorage.removeItem(k));
+          clearGameDB(g.id);
           showGames();
           toast(`${g.title} cleared`);
         });
@@ -142,6 +144,7 @@
     $('erase-all').addEventListener('click', () => {
       if (!confirm('Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings.')) return;
       keysFor('fold-arcade.').forEach((k) => localStorage.removeItem(k));
+      clearAllDB();
       $('sound').checked = settings.get('sound');
       showGames(); showCrease();
       toast('All data erased');

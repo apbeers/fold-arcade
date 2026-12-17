@@ -16,6 +16,28 @@ Open the arcade in Safari, tap Share → **Add to Home Screen**, and launch it f
 - **Computer:** arrow keys / WASD, Z = A, X = B, Enter = START, Esc = menu.
 - **Bluetooth controller** (Xbox, PlayStation, MFi): works everywhere.
 
+### Cragmoor
+
+An endless block world to dig, build and survive in: hills, forests, deserts, snow, lakes, deep caves with
+ore, ruins with loot, a day and night cycle with real block and sky lighting (torches glow and flicker, sun
+shadows, sunsets), creatures by day and monsters in the dark, health and hunger, tools, armor, a workbench
+and forge, doors, chests and beds.
+
+| Control | Does |
+|---|---|
+| Left stick | Walk (push all the way forward to sprint) |
+| Right half: drag | Look |
+| Right half: hold still | Mine / attack (same as **B**) |
+| Right half: tap | Use / place (same as **X**) |
+| **A** | Jump, swim up, climb |
+| **X** | Use: eat, open doors, chests, the workbench and forge, sleep in a bed; otherwise place the held block |
+| **Y** | Bag (L/R switch to Craft and Options) |
+| **SELECT** | Craft |
+| **L / R** | Previous / next hotbar item |
+
+On a computer: WASD, mouse to look (click to capture it), left click mine, right click use, Space jump.
+The world is saved as you play: changed chunks go to IndexedDB, the player and bag to the normal save.
+
 If the split isn't on the crease, tap ☰ → **Adjust split** and drag the line onto it.
 
 ## Making a game
@@ -29,7 +51,7 @@ That copies `games/_template/` to `games/breakout/` and adds it to the menu. Edi
 ```js
 export default {
   title: 'Breakout',
-  pad: 'dpad-ab',            // dpad-ab | dpad-abxy | dpad | stick-ab | dual-stick
+  pad: 'dpad-ab',            // dpad-ab | dpad-abxy | dpad | stick-ab | dual-stick | fps
   init(k) {},                // new game: reset all state, show the title screen
   update(dt, k) {},          // 60 times a second: k.input.pressed('a'), k.input.dir(), ...
   draw(ctx, k) {},           // canvas 2D in game coordinates
@@ -54,6 +76,7 @@ What the kit gives every game through `k`, so a new game only writes its own rul
 | `k.save` | Resume where you left off: the kit calls `save()` every 5 s, on pause and when the app closes. Call `k.save.clear()` at game over |
 | `k.scores` | Top-10 high scores: `k.scores.submit(score)` → `{ rank, best }`, `k.scores.best` |
 | `k.store` | The game's own key/value storage (`get`/`set`) for unlocks, stats, settings |
+| `k.db` | Async IndexedDB key/value storage (`get`/`set`/`del`/`keys(prefix)`) for data too big for localStorage, such as world chunks; `null` where IndexedDB is missing |
 | `k.ui` | `hud()`, `panel()` (title / game-over screens), `text()`, `blink()`; keeps text below the status bar |
 | `k.fx` | Particles and floating text: `k.fx.burst(x, y, color)`, `k.fx.text(x, y, '+50')` |
 | `k.sound` | `play('coin' \| 'hit' \| 'die' \| 'power' \| 'start' \| ...)`, `tone()` / `noise()` for custom sounds, `loop()` for engines and hums |
@@ -65,6 +88,11 @@ What the kit gives every game through `k`, so a new game only writes its own rul
 move things in `update`/`draw`, and the kit renders it every frame at the screen's full sharpness. `draw(ctx, k)`
 still gets the 2D layer, transparent and on top, for the HUD and menus. Kart Rally 3D is the example: it shares
 all of its race logic with Kart Rally (`games/karts/race.js`) and only adds the 3D world.
+
+**First-person games:** `pad: 'fps'` gives a stick on the left and a look pad on the right with A/B/X/Y and
+L/R shoulders. Read the look pad with `k.input.look()` (`{x, y}` moved this step); holding it still holds
+`zr`, a quick tap presses `zl`. `padLabels: { a: 'JUMP', ... }` writes small labels under the buttons, and
+`mouseLook: true` captures the mouse on a computer (left click `zr`, right click `zl`).
 
 START opens the pause menu (Resume, New game, Sound on/off, Adjust split, Arcade), so games don't
 need their own pause screen. The template (`games/_template/game.js`) uses all of the above.
@@ -101,7 +129,7 @@ Feature Flags → *Device Posture API* and *Viewport Segments API*.
 
 ## Tests
 
-`npm test` runs the automated checks: game bots that drive Mud Monster and Kart Rally in Node, and
+`npm test` runs the automated checks: game bots that drive Mud Monster, Kart Rally and Cragmoor in Node, and
 browser tests on a faked iPhone Duo for layout, saves, updates, touch and every game. See
 [`tools/tests/README.md`](tools/tests/README.md).
 

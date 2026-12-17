@@ -4,6 +4,12 @@
 // Touch zones are much bigger than the drawn controls: anything in the left half
 // goes to the d-pad/stick, anything in the right half goes to the nearest face
 // button, and a thumb can slide between directions or buttons without lifting.
+//
+// 'fps' is for first-person 3D games: a move stick on the left; on the right a look
+// pad (drag anywhere to turn the camera: input.look()) with A B X Y on it, and L / R
+// shoulder buttons on the top corners. On the look pad, holding the thumb still holds
+// ZR (keep holding while you drag to aim), and a quick tap presses ZL. Games can label
+// the buttons with padLabels: { a: 'JUMP', ... }.
 
 export const PAD_LAYOUTS = {
   'dpad-ab':    { left: 'dpad',  right: ['b', 'a'] },
@@ -11,14 +17,20 @@ export const PAD_LAYOUTS = {
   'dpad':       { left: 'dpad',  right: [] },
   'stick-ab':   { left: 'stick', right: ['b', 'a'] },
   'dual-stick': { left: 'stick', right: 'stick' },
+  'fps':        { left: 'stick', right: 'look', face: ['a', 'b', 'x', 'y'], shoulders: true },
 };
+
+// Look pad gestures.
+const LOOK_HOLD_MS = 260;     // thumb still this long: hold ZR
+const LOOK_TAP_MS = 230;      // released sooner than this without moving: tap ZL
+const LOOK_SLOP = 10;         // px a thumb may wander and still count as still
 
 const DIRS8 = [
   ['right'], ['right', 'down'], ['down'], ['down', 'left'],
   ['left'], ['left', 'up'], ['up'], ['up', 'right'],
 ];
 
-export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, onMenu } = {}) {
+export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, onMenu, labels = {} } = {}) {
   const spec = PAD_LAYOUTS[layout] || PAD_LAYOUTS['dpad-ab'];
   root.innerHTML = '';
   root.classList.add('pad');
@@ -45,12 +57,26 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       const base = el('pad-stick');
       const knob = el('pad-knob', base);
       sides[side] = { kind, el: base, knob, stick: side === 'left' ? 'l' : 'r' };
+    } else if (kind === 'look') {
+      const area = el('pad-look');
+      el('pad-look-hint', area, 'drag to look');
+      const cluster = el('pad-face');
+      const buttons = (spec.face || []).map((b) => ({ b, el: faceButton(cluster, b) }));
+      sides[side] = { kind: 'look', el: area, cluster, buttons };
     } else if (Array.isArray(kind) && kind.length) {
       const cluster = el('pad-face');
-      const buttons = kind.map((b) => ({ b, el: el(`pad-btn pad-btn-${b}`, cluster, b.toUpperCase()) }));
+      const buttons = kind.map((b) => ({ b, el: faceButton(cluster, b) }));
       sides[side] = { kind: 'face', el: cluster, buttons };
     }
   }
+  function faceButton(cluster, b) {
+    const n = el(`pad-btn pad-btn-${b}`, cluster, b.toUpperCase());
+    if (labels[b]) el('pad-btn-label', n, labels[b]);
+    return n;
+  }
+  const shoulders = spec.shoulders
+    ? { l: el('pad-sys pad-shoulder', root, labels.l || 'L'), r: el('pad-sys pad-shoulder', root, labels.r || 'R') }
+    : {};
   const sys = {
     select: el('pad-sys pad-select', root, 'SELECT'),
     start: el('pad-sys pad-start', root, 'START'),
@@ -103,11 +129,42 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
 
     geo = { size, centers, zoneSplit, buttons: [] };
 
+    if (spec.right === 'look') {
+      // Move stick a little further left, look pad over the rest of the right half,
+      // face buttons in its lower right corner where the thumb rests.
+      const ux = inset.left, uw = w - inset.left - inset.right, uh = h - inset.bottom;
+      const top = mode === 'overlay' ? h * 0.45 : 14;
+      size = mode === 'overlay' ? size : Math.min(uh * 0.55, uw * 0.36);
+      geo.size = size;
+      centers.left = mode === 'overlay' ? centers.left : [ux + uw * 0.2, uh * 0.56];
+      const lx = zoneSplit[1] + 6, lw = ux + uw - 8 - lx;
+      geo.look = { x: lx, y: top, w: lw, h: uh - top - 8 };
+      centers.right = [lx + lw * 0.64, top + (uh - top) * 0.62];
+      if (mode !== 'overlay') {
+        sysPos.select = [ux + uw * 0.2 - 46, uh - 22];
+        sysPos.start = [ux + uw * 0.2 + 46, uh - 22];
+        sysPos.menu = [ux + uw / 2, 26];
+        sysPos.l = [ux + 64, 26];
+        sysPos.r = [ux + uw - 64, 26];
+      }
+    }
+
     for (const side of ['left', 'right']) {
       const s = sides[side];
       if (!s) continue;
       const [cx, cy] = centers[side];
-      if (s.kind === 'dpad' || s.kind === 'stick') {
+      if (s.kind === 'look') {
+        const a = geo.look;
+        Object.assign(s.el.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` });
+        const d = size * 0.25, off = size * 0.27;
+        const offsets = { a: [0, off], b: [off, 0], x: [-off, 0], y: [0, -off] };
+        for (const btn of s.buttons) {
+          const [ox, oy] = offsets[btn.b];
+          place(btn.el, cx + ox, cy + oy, d);
+          btn.el.style.fontSize = `${Math.round(d * 0.34)}px`;
+          geo.buttons.push({ b: btn.b, x: cx + ox, y: cy + oy, r: d / 2 });
+        }
+      } else if (s.kind === 'dpad' || s.kind === 'stick') {
         place(s.el, cx, cy, size * (s.kind === 'stick' ? 0.82 : 0.9));
         if (s.kind === 'stick') place(s.knob, (size * 0.82) / 2, (size * 0.82) / 2, size * 0.38);
       } else {
@@ -126,8 +183,10 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       }
     }
     for (const [name, [x, y]] of Object.entries(sysPos)) {
-      const sw = name === 'menu' ? 44 : 76, sh = name === 'menu' ? 44 : 30;
-      place(sys[name], x, y, sw, sh);
+      const node = sys[name] || shoulders[name];
+      if (!node) continue;
+      const sw = name === 'menu' ? 44 : shoulders[name] ? 100 : 76, sh = name === 'menu' ? 44 : shoulders[name] ? 36 : 30;
+      place(node, x, y, sw, sh);
     }
   }
 
@@ -141,7 +200,7 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
   }
 
   function hitSys(x, y) {
-    for (const [name, node] of Object.entries(sys)) {
+    for (const [name, node] of [...Object.entries(sys), ...Object.entries(shoulders)]) {
       const l = parseFloat(node.style.left), t = parseFloat(node.style.top);
       const w = parseFloat(node.style.width), h = parseFloat(node.style.height);
       if (x >= l - 10 && x <= l + w + 10 && y >= t - 10 && y <= t + h + 10) return name;
@@ -177,6 +236,12 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
     input.setTouchAxes(s.stick, 0, 0);
   }
 
+  // A look-pad touch on (or right next to) a face button presses it; anywhere else looks.
+  function faceAt(x, y) {
+    for (const btn of geo.buttons) if (Math.hypot(x - btn.x, y - btn.y) < btn.r * 1.2) return btn.b;
+    return null;
+  }
+
   function nearestFace(x, y) {
     let best = null, bestD = Infinity;
     for (const btn of geo.buttons) {
@@ -196,6 +261,17 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
     if (p.control === 'dpad') p.buttons = dpadButtons(p.side, x, y);
     else if (p.control === 'stick') stickMove(p.side, x, y);
     else if (p.control === 'face') { const b = nearestFace(x, y); p.buttons = new Set(b ? [b] : []); }
+    else if (p.control === 'look') {
+      input.addLook((x - p.lx) / geo.look.w, (y - p.ly) / geo.look.w);
+      p.lx = x; p.ly = y;
+      if (Math.hypot(x - p.x0, y - p.y0) > LOOK_SLOP) p.moved = true;
+    }
+  }
+
+  // Look pad: a thumb that stays still holds ZR (and keeps holding it while it drags).
+  function lookHoldCheck(id) {
+    const p = pointers.get(id);
+    if (p && p.control === 'look' && !p.moved && !p.buttons.size) { p.buttons = new Set(['zr']); sync(); }
   }
 
   function sync() {
@@ -208,8 +284,13 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       if (s.kind === 'dpad') for (const [dir, arm] of Object.entries(s.arms)) arm.classList.toggle('on', next.has(dir));
       if (s.kind === 'face') for (const btn of s.buttons) btn.el.classList.toggle('on', next.has(btn.b));
     }
+    for (const s of Object.values(sides)) if (s.kind === 'look') {
+      for (const btn of s.buttons) btn.el.classList.toggle('on', next.has(btn.b));
+      s.el.classList.toggle('on', next.has('zr'));
+    }
     sys.start.classList.toggle('on', next.has('start'));
     sys.select.classList.toggle('on', next.has('select'));
+    for (const [name, node] of Object.entries(shoulders)) node.classList.toggle('on', next.has(name));
   }
 
   function onDown(e) {
@@ -224,7 +305,12 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       const side = sideAt(x);
       const s = side && sides[side];
       if (!s) return;
-      p = { control: s.kind, side, buttons: new Set() };
+      const face = s.kind === 'look' ? faceAt(x, y) : null;
+      if (face) p = { control: 'btn', buttons: new Set([face]) };
+      else if (s.kind === 'look') {
+        p = { control: 'look', side, buttons: new Set(), x0: x, y0: y, lx: x, ly: y, t0: performance.now(), moved: false };
+        setTimeout(() => lookHoldCheck(e.pointerId), LOOK_HOLD_MS);
+      } else p = { control: s.kind, side, buttons: new Set() };
     }
     try { root.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     pointers.set(e.pointerId, p);
@@ -246,6 +332,10 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
     if (!p) return;
     pointers.delete(e.pointerId);
     if (p.control === 'stick') stickRelease(p.side);
+    if (p.control === 'look' && e.type === 'pointerup' && !p.moved && !p.buttons.size && performance.now() - p.t0 < LOOK_TAP_MS) {
+      input.down('touch', 'zl');   // a tap: latched, so pressed('zl') sees it next step
+      input.up('touch', 'zl');
+    }
     if (p.control === 'menu') {
       sys.menu.classList.remove('on');
       if (e.type === 'pointerup') onMenu?.();

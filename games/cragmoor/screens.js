@@ -1,0 +1,384 @@
+// Cragmoor's 2D layer: the HUD (crosshair, hotbar, health, hunger, air) and the
+// screens you open with Y: Bag (inventory and armor), Craft, Chest and Options. All of
+// it is drawn on the kit's 320 x 225 canvas and driven by the controller: the d-pad or
+// stick moves a cursor, A takes / puts / crafts, X takes or puts one, L / R change tab,
+// B or Y closes.
+
+import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from './defs.js';
+import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
+
+const FONT = 'ui-rounded, system-ui, sans-serif';
+const W = 320, H = 225;
+
+export function text(ctx, s, x, y, { size = 8, color = '#e8ecf2', align = 'left', weight = 'bold', shadow = true } = {}) {
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  if (shadow) { ctx.fillStyle = '#000a'; ctx.fillText(s, x + 0.6, y + 0.6); }
+  ctx.fillStyle = color;
+  ctx.fillText(s, x, y);
+}
+
+// ---------------------------------------------------------------- icons
+export function drawItem(ctx, icons, slot, x, y, size = 16) {
+  if (!slot) return;
+  if (icons) ctx.drawImage(icons, (slot.id % 16) * 32, Math.floor(slot.id / 16) * 32, 32, 32, x, y, size, size);
+  if (slot.n > 1) text(ctx, String(slot.n), x + size + 0.5, y + size - 2, { size: 6.5, align: 'right' });
+  const d = durability(slot);
+  if (d != null && d < 1) {
+    ctx.fillStyle = '#000c'; ctx.fillRect(x + 1, y + size - 2, size - 2, 1.6);
+    ctx.fillStyle = `hsl(${Math.round(d * 120)} 80% 50%)`; ctx.fillRect(x + 1, y + size - 2, (size - 2) * d, 1.6);
+  }
+}
+
+const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
+const DRUM = ['...##', '..###', '.####', '####.', '.#...', '#....'];
+const SHIELD = ['#######', '#######', '#######', '.#####.', '..###..'];
+const BUBBLE = ['.###.', '#..##', '#...#', '#...#', '.###.'];
+function pix(ctx, rows, x, y, col, frac = 1, empty = '#00000088', s = 1) {
+  const w = rows[0].length;
+  rows.forEach((r, j) => [...r].forEach((ch, i) => {
+    if (ch !== '#') return;
+    ctx.fillStyle = i < w * frac ? col : empty;
+    ctx.fillRect(x + i * s, y + j * s, s, s);
+  }));
+}
+
+function bar(ctx, rows, x, y, value, col, rightToLeft = false) {
+  for (let i = 0; i < 10; i++) {
+    const v = Math.max(0, Math.min(1, value / 2 - i));
+    const xx = rightToLeft ? x - (i + 1) * 8 : x + i * 8;
+    pix(ctx, rows, xx + 0.6, y + 0.6, '#000a', 1, '#000a');
+    pix(ctx, rows, xx, y, col, v <= 0 ? 0 : v < 1 ? 0.5 : 1, '#2a2226');
+  }
+}
+
+// ---------------------------------------------------------------- HUD
+export function drawHUD(ctx, S, icons, k) {
+  const P = S.player;
+  // crosshair (the 3D view's centre is a little below the canvas centre)
+  ctx.fillStyle = '#0008';
+  ctx.fillRect(159.1, 127.6, 2.4, 10.4); ctx.fillRect(155.1, 131.6, 10.4, 2.4);
+  ctx.fillStyle = '#fffc';
+  ctx.fillRect(159.5, 128, 1.6, 9.6); ctx.fillRect(155.5, 132, 9.6, 1.6);
+
+  // hotbar
+  const x0 = 160 - 9 * 10, y0 = H - 21;
+  ctx.fillStyle = '#0c0f16b8';
+  ctx.fillRect(x0 - 1, y0 - 1, 182, 21);
+  for (let i = 0; i < HOTBAR; i++) {
+    const x = x0 + i * 20;
+    ctx.fillStyle = '#ffffff14';
+    ctx.fillRect(x + 1, y0 + 1, 18, 18);
+    drawItem(ctx, icons, P.inv[i], x + 2, y0 + 2);
+  }
+  const sx = x0 + P.hand * 20;
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(sx + 0.25, y0 + 0.25, 19.5, 19.5);
+
+  // health, hunger, armor, air
+  bar(ctx, HEART, x0, y0 - 9, P.hp, P.hurtT > 0 && Math.floor(k.time * 12) % 2 ? '#ffffff' : '#e8384f');
+  bar(ctx, DRUM, x0 + 180, y0 - 9, P.food, '#c98a4a', true);
+  const ap = armorPoints(P.armor);
+  if (ap) bar(ctx, SHIELD, x0, y0 - 17, ap, '#b8c4d4');
+  if (P.air < 10 || P.headWater) for (let i = 0; i < 10; i++) if (i < Math.ceil(P.air)) pix(ctx, BUBBLE, x0 + 180 - (i + 1) * 8 + 1, y0 - 17, '#8fd0ff', 1);
+
+  // item name when you switch
+  if (S.toast && S.toast.t > 0) {
+    ctx.globalAlpha = Math.min(1, S.toast.t * 2);
+    text(ctx, S.toast.text, 160, y0 - (ap ? 26 : 18), { size: 8, align: 'center', color: S.toast.color || '#f4f6fa' });
+    ctx.globalAlpha = 1;
+  }
+  if (S.opts.coords) {
+    text(ctx, `${Math.floor(P.x)} ${Math.floor(P.y)} ${Math.floor(P.z)}  ${S.biome || ''}`, 6, 48, { size: 7, color: '#dfe6f0' });
+    text(ctx, `Day ${S.day + 1}  ${clock(S.time)}`, 314, 48, { size: 7, align: 'right', color: '#dfe6f0' });
+  }
+}
+
+export function clock(t) {
+  const mins = Math.floor(((t + 0.25) % 1) * 24 * 60);
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+}
+
+// ---------------------------------------------------------------- screens
+
+const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options' };
+
+export function openScreen(S, screen, extra = {}) {
+  S.ui = { screen, cursor: 0, held: null, scroll: 0, repeat: 0, ...extra };
+}
+
+function tabsFor(ui) { return ui.chest ? ['chest', 'bag', 'craft', 'options'] : ['bag', 'craft', 'options']; }
+
+// Close, putting back anything held.
+export function closeScreen(S) {
+  const ui = S.ui;
+  if (ui?.held) { const left = addItem(S.player.inv, ui.held.id, ui.held.n, ui.held.dmg); if (left) S.toast = { text: 'Bag full: dropped', t: 1.5 }; }
+  S.ui = null;
+}
+
+// Slots shown on the current tab, with screen positions.
+function cellsFor(S) {
+  const ui = S.ui, P = S.player, cells = [];
+  if (ui.screen === 'bag') {
+    for (let i = 0; i < 4; i++) cells.push({ kind: 'armor', i, x: 52, y: 62 + i * 19, s: 18 });
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) cells.push({ kind: 'bag', i: 9 + r * 9 + c, x: 82 + c * 19, y: 62 + r * 19, s: 18 });
+    for (let c = 0; c < 9; c++) cells.push({ kind: 'bag', i: c, x: 82 + c * 19, y: 123 + 1, s: 18 });
+  } else if (ui.screen === 'chest') {
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) cells.push({ kind: 'chest', i: r * 9 + c, x: 75 + c * 19, y: 70 + r * 19, s: 18 });
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) cells.push({ kind: 'bag', i: 9 + r * 9 + c, x: 75 + c * 19, y: 136 + r * 18, s: 17 });
+    for (let c = 0; c < 9; c++) cells.push({ kind: 'bag', i: c, x: 75 + c * 19, y: 193, s: 17 });
+  }
+  return cells.map((c) => ({ ...c, slots: c.kind === 'armor' ? P.armor : c.kind === 'chest' ? ui.chest.slots : P.inv }));
+}
+
+// Pick the nearest cell in a direction.
+function moveCursor(cells, cur, dx, dy) {
+  const a = cells[cur];
+  let best = cur, bestD = Infinity;
+  cells.forEach((c, i) => {
+    const vx = c.x - a.x, vy = c.y - a.y;
+    const along = vx * dx + vy * dy;
+    if (along <= 2) return;
+    const side = Math.abs(vx * dy - vy * dx);
+    const d = along + side * 2.5;
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
+function slotAccepts(cell, item) {
+  if (!item) return true;
+  if (cell.kind === 'armor') return ITEMS[item.id]?.armor?.slot === cell.i;
+  return true;
+}
+
+// Controller input for an open screen. Returns true while it stays open.
+export function updateScreen(S, k, dt, ctx) {
+  const ui = S.ui, inp = k.input;
+  const tabs = tabsFor(ui);
+  // tabs
+  if (inp.pressed('l') || inp.pressed('r')) {
+    const i = tabs.indexOf(ui.screen);
+    const n = tabs[(i + (inp.pressed('r') ? 1 : tabs.length - 1)) % tabs.length];
+    if (ui.held && (n === 'craft' || n === 'options')) closeHeld(S);
+    ui.screen = n; ui.cursor = 0; ui.scroll = 0;
+    k.sound.play('select');
+  }
+  if (inp.pressed('b') || inp.pressed('y')) { closeScreen(S); return false; }
+  // auto-repeating d-pad
+  const dir = dirPressed(ui, inp, dt);
+
+  if (ui.screen === 'bag' || ui.screen === 'chest') {
+    const cells = cellsFor(S);
+    if (ui.cursor >= cells.length) ui.cursor = 0;
+    if (dir) ui.cursor = moveCursor(cells, ui.cursor, dir[0], dir[1]);
+    const c = cells[ui.cursor];
+    const cur = c.slots[c.i];
+    if (inp.pressed('a')) {
+      if (!ui.held) { if (cur) { ui.held = cur; c.slots[c.i] = null; } }
+      else if (slotAccepts(c, ui.held)) {
+        if (cur && cur.id === ui.held.id && stackSize(cur.id) > 1) {
+          const k2 = Math.min(ui.held.n, stackSize(cur.id) - cur.n);
+          cur.n += k2; ui.held.n -= k2;
+          if (!ui.held.n) ui.held = null;
+        } else { c.slots[c.i] = ui.held; ui.held = cur; }
+      }
+      k.sound.play('select');
+    } else if (inp.pressed('x')) {
+      if (!ui.held && cur) {
+        const half = Math.ceil(cur.n / 2);
+        ui.held = { ...cur, n: half }; cur.n -= half;
+        if (!cur.n) c.slots[c.i] = null;
+      } else if (ui.held && slotAccepts(c, ui.held) && (!cur || (cur.id === ui.held.id && cur.n < stackSize(cur.id)))) {
+        if (cur) cur.n++; else c.slots[c.i] = { ...ui.held, n: 1 };
+        ui.held.n--;
+        if (!ui.held.n) ui.held = null;
+      } else if (!ui.held && !cur) {
+        // nothing
+      }
+      k.sound.play('select');
+    } else if (inp.pressed('select') && cur && !ui.held) {
+      // quick move between chest and bag, or equip armor
+      if (c.kind === 'chest') { const left = addItem(S.player.inv, cur.id, cur.n, cur.dmg); if (left) cur.n = left; else c.slots[c.i] = null; }
+      else if (ui.screen === 'chest') { const left = addItem(ui.chest.slots, cur.id, cur.n, cur.dmg); if (left) cur.n = left; else c.slots[c.i] = null; }
+      else if (ITEMS[cur.id]?.armor && c.kind === 'bag') {
+        const s = ITEMS[cur.id].armor.slot;
+        const old = S.player.armor[s];
+        S.player.armor[s] = cur; c.slots[c.i] = old;
+      }
+      k.sound.play('select');
+    }
+  } else if (ui.screen === 'craft') {
+    const list = sortedRecipes(S);
+    if (dir && dir[1]) ui.cursor = Math.max(0, Math.min(list.length - 1, ui.cursor + dir[1]));
+    if (dir && dir[0]) ui.cursor = Math.max(0, Math.min(list.length - 1, ui.cursor + dir[0] * 8));
+    if (ui.cursor < ui.scroll) ui.scroll = ui.cursor;
+    if (ui.cursor >= ui.scroll + 7) ui.scroll = ui.cursor - 6;
+    const sel = list[ui.cursor];
+    ui.repeat = Math.max(0, ui.repeat - dt);
+    const want = inp.pressed('a') || (inp.held('a') && ui.repeat <= 0 && ui.crafting);
+    if (!inp.held('a')) ui.crafting = false;
+    if (sel && want) {
+      if (sel.here && craft(S.player.inv, sel.r)) {
+        ui.crafting = true; ui.repeat = inp.pressed('a') ? 0.45 : 0.12;
+        k.sound.tone({ freq: 520, to: 780, dur: 0.07, vol: 0.08 });
+        S.stats.crafted = (S.stats.crafted || 0) + 1;
+      } else if (inp.pressed('a')) k.sound.tone({ freq: 160, dur: 0.08, type: 'square', vol: 0.06 });
+    }
+  } else if (ui.screen === 'options') {
+    const rows = optionRows(S);
+    if (dir && dir[1]) ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length;
+    const row = rows[ui.cursor];
+    if (row && (inp.pressed('a') || (dir && dir[0]))) { row.change(dir && dir[0] ? dir[0] : 1); S.optsChanged = true; k.sound.play('select'); }
+  }
+  return true;
+}
+
+function closeHeld(S) {
+  const h = S.ui.held;
+  if (h) addItem(S.player.inv, h.id, h.n, h.dmg);
+  S.ui.held = null;
+}
+
+function dirPressed(ui, inp, dt) {
+  const d = inp.dir();
+  const x = Math.abs(d.x) > 0.5 ? Math.sign(d.x) : 0, y = Math.abs(d.y) > 0.5 ? Math.sign(d.y) : 0;
+  if (!x && !y) { ui.hold = 0; return null; }
+  const key = `${x},${y}`;
+  if (key !== ui.holdKey) { ui.holdKey = key; ui.hold = 0; return [x, y]; }
+  ui.hold += dt;
+  if (ui.hold > 0.32) { ui.hold -= 0.09; return [x, y]; }
+  return null;
+}
+
+function sortedRecipes(S) {
+  const list = recipeList(S.player.inv, S.stations || new Set());
+  const rank = (e) => (e.here && e.have ? 0 : e.here ? 1 : 2);
+  return list.sort((a, b) => rank(a) - rank(b) || a.i - b.i);
+}
+
+function optionRows(S) {
+  const o = S.opts;
+  return [
+    { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
+    { label: 'View distance', value: ['Near', 'Normal', 'Far'][o.view], change: (d) => { o.view = (o.view + (d > 0 ? 1 : 2)) % 3; } },
+    { label: 'Look speed', value: String(o.sens), change: (d) => { o.sens = Math.max(1, Math.min(10, o.sens + (d || 1))); if (!d) o.sens = o.sens > 9 ? 1 : o.sens; } },
+    { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
+    { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
+    { label: 'Show position', value: o.coords ? 'On' : 'Off', change: () => { o.coords = !o.coords; } },
+  ];
+}
+
+function panel(ctx, x, y, w, h) {
+  ctx.fillStyle = '#10141ce8';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#ffffff22'; ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+
+function slotBox(ctx, x, y, s, on) {
+  ctx.fillStyle = on ? '#ffffff30' : '#ffffff12';
+  ctx.fillRect(x, y, s, s);
+  if (on) { ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 1.2; ctx.strokeRect(x + 0.6, y + 0.6, s - 1.2, s - 1.2); }
+}
+
+function describe(slot) {
+  if (!slot) return '';
+  const it = ITEMS[slot.id];
+  const bits = [it.name];
+  if (it.food) bits.push(`food +${it.food}`);
+  if (it.tool) bits.push(it.tool.kind === 'sword' ? `damage ${it.tool.dmg}` : `tier ${it.tool.tier}`);
+  if (it.armor) bits.push(`armor ${it.armor.points}`);
+  const d = durability(slot);
+  if (d != null) bits.push(`${Math.round(d * 100)}%`);
+  return bits.join(' · ');
+}
+
+export function drawScreen(ctx, S, icons) {
+  const ui = S.ui, tabs = tabsFor(ui);
+  ctx.fillStyle = '#000000a0';
+  ctx.fillRect(0, 0, W, H);
+  // tabs
+  let tx = 160 - tabs.length * 26;
+  for (const t of tabs) {
+    const on = t === ui.screen;
+    ctx.fillStyle = on ? '#2b3550' : '#161b26';
+    ctx.fillRect(tx, 42, 50, 13);
+    text(ctx, TABS[t], tx + 25, 48.5, { size: 7.5, align: 'center', color: on ? '#ffe28a' : '#9aa3b5' });
+    tx += 52;
+  }
+  text(ctx, 'L / R', 160 - tabs.length * 26 - 4, 48.5, { size: 6, align: 'right', color: '#6a7388' });
+
+  if (ui.screen === 'bag' || ui.screen === 'chest') {
+    const cells = cellsFor(S);
+    panel(ctx, 44, 57, 232, ui.screen === 'chest' ? 157 : 92);
+    if (ui.screen === 'chest') { text(ctx, ui.chest.title || 'Chest', 75, 63.5, { size: 7, color: '#9aa3b5' }); text(ctx, 'Bag', 75, 130, { size: 7, color: '#9aa3b5' }); }
+    else {
+      ctx.fillStyle = '#ffffff10'; ctx.fillRect(82, 121.5, 171, 0.8);
+    }
+    cells.forEach((c, i) => {
+      slotBox(ctx, c.x, c.y, c.s, i === ui.cursor);
+      if (c.kind === 'armor' && !c.slots[c.i]) text(ctx, ['Cap', 'Coat', 'Legs', 'Feet'][c.i], c.x + c.s / 2, c.y + c.s / 2, { size: 5, align: 'center', color: '#ffffff40', shadow: false });
+      drawItem(ctx, icons, c.slots[c.i], c.x + (c.s - 15) / 2, c.y + (c.s - 15) / 2, 15);
+    });
+    const c = cells[ui.cursor];
+    if (ui.held) drawItem(ctx, icons, ui.held, c.x + 8, c.y + 7, 15);
+    const info = describe(ui.held || c.slots[c.i]);
+    const by = ui.screen === 'chest' ? 219 : 157;
+    if (ui.screen === 'bag') {
+      text(ctx, info, 160, by - 1, { size: 7.5, align: 'center' });
+      text(ctx, 'A take / put   X one   SELECT equip', 160, by + 11, { size: 6.5, align: 'center', color: '#6a7388' });
+      const P = S.player;
+      text(ctx, `Health ${Math.ceil(P.hp)}/20   Food ${Math.ceil(P.food)}/20   Armor ${armorPoints(P.armor)}`, 160, by + 23, { size: 6.5, align: 'center', color: '#9aa3b5' });
+    } else text(ctx, info || 'SELECT moves a stack across', 160, 64, { size: 6.5, align: 'center', color: '#9aa3b5' });
+  } else if (ui.screen === 'craft') {
+    const list = sortedRecipes(S);
+    panel(ctx, 14, 57, 160, 128);
+    panel(ctx, 178, 57, 128, 128);
+    for (let r = 0; r < 7 && ui.scroll + r < list.length; r++) {
+      const e = list[ui.scroll + r];
+      const y = 60 + r * 17.5;
+      const on = ui.scroll + r === ui.cursor;
+      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(16, y, 156, 17); }
+      ctx.globalAlpha = e.here && e.have ? 1 : e.here ? 0.6 : 0.35;
+      drawItem(ctx, icons, { id: e.r.out, n: 1 }, 19, y + 1, 15);
+      text(ctx, `${itemName(e.r.out)}${e.r.n > 1 ? ` ×${e.r.n}` : ''}`, 38, y + 8.5, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
+      ctx.globalAlpha = 1;
+    }
+    if (list.length > 7) {
+      const h = 124 * 7 / list.length;
+      ctx.fillStyle = '#ffffff30'; ctx.fillRect(170, 59 + (124 - h) * ui.scroll / Math.max(1, list.length - 7), 2, h);
+    }
+    const sel = list[ui.cursor];
+    if (sel) {
+      const r = sel.r;
+      drawItem(ctx, icons, { id: r.out, n: r.n }, 184, 62, 20);
+      text(ctx, itemName(r.out), 210, 72, { size: 8, color: '#ffe28a' });
+      text(ctx, r.at ? `at a ${STATIONS[r.at]}${sel.here ? '' : ' (none near)'}` : 'by hand', 184, 92, { size: 6.5, color: sel.here ? '#8fd18f' : '#e88a7a' });
+      r.ins.forEach(([w, n], i) => {
+        const y = 104 + i * 18;
+        const have = countItem(S.player.inv, w);
+        const id = typeof w === 'number' ? w : ({ log: 8, planks: 12, fuel: 129, meat: 133 })[w];
+        drawItem(ctx, icons, { id, n: 1 }, 184, y, 14);
+        text(ctx, typeof w === 'number' ? itemName(w) : TAG_NAMES[w] || w, 202, y + 5, { size: 6.5 });
+        text(ctx, `${Math.min(have, 999)}/${n}`, 300, y + 11, { size: 6.5, align: 'right', color: have >= n ? '#8fd18f' : '#e88a7a' });
+      });
+      text(ctx, sel.here && sel.have ? 'A craft (hold for more)' : '', 242, 178, { size: 6.5, align: 'center', color: '#9aa3b5' });
+    }
+    text(ctx, S.stations?.size ? `Near: ${[...S.stations].map((s) => STATIONS[s]).join(', ')}` : 'Build a Workbench and a Forge for more recipes', 160, 194, { size: 6.5, align: 'center', color: '#6a7388' });
+  } else if (ui.screen === 'options') {
+    panel(ctx, 60, 57, 200, 150);
+    optionRows(S).forEach((row, i) => {
+      const y = 66 + i * 15;
+      const on = i === ui.cursor;
+      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - 6.5, 196, 13); }
+      text(ctx, row.label, 70, y, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
+      text(ctx, `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
+    });
+    const help = ['Stick move · drag the pad to look', 'Hold still on the pad: mine · tap: use / place', 'A jump · B mine/attack · X use · Y bag', 'L / R change item · SELECT crafting'];
+    help.forEach((h, i) => text(ctx, h, 160, 162 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
+  }
+}
+
+export { TIERS, BLOCKS };

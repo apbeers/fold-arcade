@@ -1,0 +1,450 @@
+// The world on the main thread: the loaded chunks, reading and changing blocks, loading
+// and unloading around the player, saving edited chunks, and the slow world rules
+// (water flowing, sand falling, torches dropping when their wall goes, saplings growing).
+//
+// Generation and meshing run in workers (worker.js). In Node (tests) there are no
+// workers: the same functions run inline.
+
+import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE } from './defs.js';
+import { generateChunk } from './gen.js';
+import { meshChunk } from './mesh.js';
+
+const S = CHUNK * CHUNK;
+const IDX = (x, y, z) => x + z * CHUNK + y * S;
+export const ckey = (cx, cz) => `${cx},${cz}`;
+
+// ---------------------------------------------------------------- run-length coding for saves
+export function rle(a) {
+  const out = [];
+  for (let i = 0; i < a.length;) {
+    const v = a[i]; let n = 1;
+    while (i + n < a.length && a[i + n] === v && n < 65535) n++;
+    out.push(v, n);
+    i += n;
+  }
+  return Uint16Array.from(out);
+}
+export function unrle(r, len) {
+  const a = new Uint8Array(len);
+  let p = 0;
+  for (let i = 0; i < r.length; i += 2) { a.fill(r[i], p, p + r[i + 1]); p += r[i + 1]; }
+  return a;
+}
+
+// ---------------------------------------------------------------- jobs
+class Pool {
+  constructor(n) {
+    this.workers = [];
+    this.free = [];
+    this.waiting = new Map();
+    this.next = 1;
+    for (let i = 0; i < n; i++) {
+      const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+      w.onmessage = (e) => {
+        const cb = this.waiting.get(e.data.job);
+        this.waiting.delete(e.data.job);
+        this.free.push(w);
+        cb?.(e.data);
+      };
+      w.onerror = (e) => console.error('world worker', e.message);
+      this.workers.push(w); this.free.push(w);
+    }
+  }
+  get idle() { return this.free.length; }
+  run(msg, transfer, cb) {
+    const w = this.free.pop();
+    const job = this.next++;
+    this.waiting.set(job, cb);
+    w.postMessage({ ...msg, job }, transfer);
+  }
+  stop() { this.workers.forEach((w) => w.terminate()); }
+}
+
+class Inline {
+  get idle() { return 1; }
+  run(msg, transfer, cb) {
+    if (msg.op === 'gen') cb(generateChunk(msg.seed, msg.cx, msg.cz));
+    else cb(meshChunk(msg.chunks, msg.meta));
+  }
+  stop() {}
+}
+
+// ---------------------------------------------------------------- world
+
+export class World {
+  // opts: { seed, worldId, db (k.db or null), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id) }
+  constructor(opts) {
+    Object.assign(this, { radius: 4, onMesh: () => {}, onUnload: () => {}, onPop: () => {} }, opts);
+    this.chunks = new Map();
+    this.backend = opts.workers && typeof Worker !== 'undefined'
+      ? new Pool(Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)))
+      : new Inline();
+    this.saved = new Set();            // keys of edited chunks in the database
+    this.memSaved = new Map();         // edited chunks kept in memory when there's no database
+    this.ready = !this.db;
+    this.water = new Set();            // cells whose water needs an update
+    this.waterTimer = 0;
+    this.growers = opts.growers || {};  // "x,y,z" -> seconds left (saplings, bare bushes)
+    this.chests = opts.chests || {};    // "x,y,z" -> 27 slots
+    this.pendingWrites = new Set();
+    this.writeTimer = 0;
+    if (this.db) {
+      this.db.keys(`${this.worldId}:`).then((keys) => {
+        for (const k of keys) this.saved.add(k.slice(this.worldId.length + 1));
+        this.ready = true;
+      }).catch(() => { this.ready = true; });
+    }
+  }
+
+  stop() { this.backend.stop(); }
+
+  chunkAt(x, z) { return this.chunks.get(ckey(Math.floor(x / CHUNK), Math.floor(z / CHUNK))); }
+
+  get(x, y, z) {
+    if (y < 0) return B.mantle;
+    if (y >= HEIGHT) return 0;
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+    const c = this.chunks.get(ckey(Math.floor(x / CHUNK), Math.floor(z / CHUNK)));
+    if (!c || !c.blocks) return -1;    // not loaded
+    return c.blocks[IDX(x - c.cx * CHUNK, y, z - c.cz * CHUNK)];
+  }
+  getMeta(x, y, z) {
+    if (y < 0 || y >= HEIGHT) return 0;
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+    const c = this.chunkAt(x, z);
+    return c && c.blocks ? c.meta[IDX(x - c.cx * CHUNK, y, z - c.cz * CHUNK)] : 0;
+  }
+  // { sky, blk } 0..15 at a cell (from the last mesh of its chunk).
+  light(x, y, z) {
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+    if (y >= HEIGHT) return { sky: 15, blk: 0 };
+    if (y < 0) return { sky: 0, blk: 0 };
+    const c = this.chunkAt(x, z);
+    if (!c || !c.light) return { sky: 15, blk: 0 };
+    const v = c.light[IDX(x - c.cx * CHUNK, y, z - c.cz * CHUNK)];
+    return { sky: v >> 4, blk: v & 15 };
+  }
+  isSolid(x, y, z) { const b = this.get(x, y, z); return b < 0 ? true : !!SOLID[b]; }
+
+  // Change a block. Returns false if the chunk isn't loaded.
+  set(x, y, z, id, meta = 0, { quiet = false } = {}) {
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+    if (y < 0 || y >= HEIGHT) return false;
+    const c = this.chunkAt(x, z);
+    if (!c || !c.blocks) return false;
+    const i = IDX(x - c.cx * CHUNK, y, z - c.cz * CHUNK);
+    const old = c.blocks[i];
+    if (old === id && c.meta[i] === meta) return true;
+    c.blocks[i] = id;
+    c.meta[i] = meta;
+    c.edited = true;
+    this.pendingWrites.add(c.key);
+    this.dirty(x, y, z, old, id);
+    if (old === B.chest && id !== B.chest) delete this.chests[`${x},${y},${z}`];
+    if (!quiet) this.after(x, y, z, old, id);
+    return true;
+  }
+
+  // Remesh the chunk with the change first, then the neighbours light may reach.
+  dirty(x, y, z) {
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+    const lx = x - cx * CHUNK, lz = z - cz * CHUNK;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const c = this.chunks.get(ckey(cx + dx, cz + dz));
+      if (!c) continue;
+      // Neighbours sharing the face need the new geometry now; the rest only light.
+      const touches = (dx === 0 || (dx < 0 ? lx === 0 : lx === CHUNK - 1)) && (dz === 0 || (dz < 0 ? lz === 0 : lz === CHUNK - 1));
+      c.version++;
+      c.urgent = c.urgent || touches || (dx === 0 && dz === 0);
+    }
+  }
+
+  // World rules after a block changes.
+  after(x, y, z, old, id) {
+    // Things that hang on the block that's gone.
+    if (!SOLID[id] || id === B.cactus) {
+      const up = this.get(x, y + 1, z);
+      if (up > 0 && BLOCKS[up].needsSupport && !this.hasSupport(x, y + 1, z, up)) this.pop(x, y + 1, z, up);
+      for (let d = 0; d < 4; d++) {
+        const [dx, dz] = DIRS[d];
+        const n = this.get(x + dx, y, z + dz);
+        if ((n === B.torch || n === B.ladder) && !this.hasSupport(x + dx, y, z + dz, n)) this.pop(x + dx, y, z + dz, n);
+      }
+    }
+    // Doors come in pairs.
+    if (old === B.doorlo && id !== B.doorlo && this.get(x, y + 1, z) === B.doorhi) this.set(x, y + 1, z, 0, 0, { quiet: true });
+    if (old === B.doorhi && id !== B.doorhi && this.get(x, y - 1, z) === B.doorlo) { this.set(x, y - 1, z, 0, 0, { quiet: true }); this.onPop(x, y - 1, z, B.doorlo); }
+    // Sand and gravel fall.
+    if (!SOLID[id]) {
+      let yy = y + 1;
+      while (yy < HEIGHT && BLOCKS[this.get(x, yy, z)]?.gravity) {
+        const g = this.get(x, yy, z);
+        let to = yy - 1;
+        while (to > 0 && this.canFallInto(this.get(x, to - 1, z))) to--;
+        this.set(x, yy, z, 0, 0, { quiet: true });
+        this.set(x, to, z, g, 0, { quiet: true });
+        yy++;
+      }
+    }
+    if (BLOCKS[id]?.gravity && this.canFallInto(this.get(x, y - 1, z))) {
+      let to = y - 1;
+      while (to > 0 && this.canFallInto(this.get(x, to - 1, z))) to--;
+      this.set(x, y, z, 0, 0, { quiet: true });
+      this.set(x, to, z, id, 0, { quiet: true });
+    }
+    // Water: anything next to water gets looked at.
+    this.wakeWater(x, y, z);
+  }
+
+  canFallInto(b) { return b === 0 || b === B.water || b === B.tuft; }
+
+  hasSupport(x, y, z, id, meta = this.getMeta(x, y, z)) {
+    const below = this.get(x, y - 1, z);
+    if (id === B.torch || id === B.ladder) {
+      const wall = id === B.torch ? meta - 1 : (meta & 3);
+      if (id === B.torch && !meta) return !!SOLID[below] && below !== B.cactus;
+      const [dx, dz] = DIRS[wall];
+      return !!OPAQUE[this.get(x + dx, y, z + dz)];
+    }
+    if (id === B.cactus) return below === B.sand || below === B.cactus;
+    if (BLOCKS[id].shape === 'cross') return [B.turf, B.dirt, B.snowturf, B.sand].includes(below);
+    return below > 0 && !!SOLID[below];
+  }
+
+  pop(x, y, z, id) {
+    this.set(x, y, z, 0, 0);
+    this.onPop(x, y, z, id);
+  }
+
+  // ---------------------------------------------------------------- water
+  wakeWater(x, y, z) {
+    for (const [dx, dy, dz] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]]) {
+      if (this.get(x + dx, y + dy, z + dz) === B.water) this.water.add(`${x + dx},${y + dy},${z + dz}`);
+    }
+  }
+
+  // Flowing water: level 0 is a source, 1..7 flows outward getting shallower, 8 falls.
+  tickWater() {
+    if (!this.water.size) return;
+    const cells = [...this.water].slice(0, 200);
+    for (const k of cells) this.water.delete(k);
+    for (const k of cells) {
+      const [x, y, z] = k.split(',').map(Number);
+      if (this.get(x, y, z) !== B.water) continue;
+      const lvl = this.getMeta(x, y, z) & 15;
+      if (lvl > 0) {
+        // Does something still feed it?
+        let feed = 99;
+        if (this.get(x, y + 1, z) === B.water) feed = 0;
+        for (const [dx, dz] of DIRS) {
+          if (this.get(x + dx, y, z + dz) === B.water) {
+            const l = this.getMeta(x + dx, y, z + dz) & 15;
+            if (l < 8) feed = Math.min(feed, l);
+            else if (l === 8 && this.isSolid(x + dx, y - 1, z + dz)) feed = Math.min(feed, 0);
+          }
+        }
+        const want = feed === 0 && this.get(x, y + 1, z) === B.water ? 8 : feed + 1;
+        if (feed === 99 || want > 7 && want !== 8) { this.set(x, y, z, 0, 0); continue; }
+        if (want !== lvl) { this.set(x, y, z, B.water, want, { quiet: true }); this.wakeWater(x, y, z); }
+      }
+      const cur = this.getMeta(x, y, z) & 15;
+      const below = this.get(x, y - 1, z);
+      if (this.canFlowInto(below)) {
+        this.set(x, y - 1, z, B.water, 8, { quiet: true });
+        this.water.add(`${x},${y - 1},${z}`);
+        continue;
+      }
+      const spread = cur === 8 ? 1 : cur + 1;
+      if (spread > 7 || below === B.water) continue;
+      for (const [dx, dz] of DIRS) {
+        const n = this.get(x + dx, y, z + dz);
+        if (this.canFlowInto(n)) {
+          if (n > 0) this.onPop(x + dx, y, z + dz, n);
+          this.set(x + dx, y, z + dz, B.water, spread, { quiet: true });
+          this.water.add(`${x + dx},${y},${z + dz}`);
+        } else if (n === B.water && (this.getMeta(x + dx, y, z + dz) & 15) > spread && (this.getMeta(x + dx, y, z + dz) & 15) !== 8) {
+          this.set(x + dx, y, z + dz, B.water, spread, { quiet: true });
+          this.water.add(`${x + dx},${y},${z + dz}`);
+        }
+      }
+    }
+  }
+  canFlowInto(b) { return b === 0 || (b > 0 && BLOCKS[b].shape === 'cross') || b === B.torch; }
+
+  // ---------------------------------------------------------------- loading
+  // Load chunks around (px, pz), mesh them, unload far ones. Call every step.
+  update(px, pz, dt = 1 / 60) {
+    if (!this.ready) return;
+    const pcx = Math.floor(px / CHUNK), pcz = Math.floor(pz / CHUNK);
+    const R = this.radius;
+    // 1. generate (or load) everything within R + 1
+    let budget = this.backend.idle;
+    const want = [];
+    for (let dz = -R - 1; dz <= R + 1; dz++) for (let dx = -R - 1; dx <= R + 1; dx++) {
+      const d = dx * dx + dz * dz;
+      if (d > (R + 1.5) * (R + 1.5)) continue;
+      const k = ckey(pcx + dx, pcz + dz);
+      if (!this.chunks.has(k)) want.push([d, pcx + dx, pcz + dz]);
+    }
+    want.sort((a, b) => a[0] - b[0]);
+    for (const [, cx, cz] of want) {
+      if (budget <= 0) break;
+      this.load(cx, cz);
+      if (this.backend instanceof Pool) budget--;
+    }
+    // 2. mesh: edits first, then nearest
+    const meshable = [];
+    for (const c of this.chunks.values()) {
+      if (!c.blocks || c.meshing || c.meshed === c.version) continue;
+      const dx = c.cx - pcx, dz = c.cz - pcz;
+      const d = dx * dx + dz * dz;
+      if (d > (R + 0.5) * (R + 0.5)) continue;
+      if (!this.neighboursReady(c)) continue;
+      meshable.push([c.urgent ? -1 : d, c]);
+    }
+    meshable.sort((a, b) => a[0] - b[0]);
+    for (const [, c] of meshable) {
+      if (this.backend.idle <= 0) break;
+      this.mesh(c);
+    }
+    // 3. unload far chunks
+    for (const c of this.chunks.values()) {
+      const dx = c.cx - pcx, dz = c.cz - pcz;
+      if (dx * dx + dz * dz > (R + 3) * (R + 3) && !c.meshing && c.blocks) this.unload(c);
+    }
+    // 4. world rules and saving
+    this.waterTimer += dt;
+    if (this.waterTimer > 0.25) { this.waterTimer = 0; this.tickWater(); }
+    this.writeTimer += dt;
+    if (this.writeTimer > 3) { this.writeTimer = 0; this.flush(); }
+  }
+
+  neighboursReady(c) {
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const n = this.chunks.get(ckey(c.cx + dx, c.cz + dz));
+      if (!n || !n.blocks) return false;
+    }
+    return true;
+  }
+
+  load(cx, cz) {
+    const key = ckey(cx, cz);
+    const c = { key, cx, cz, blocks: null, meta: null, light: null, version: 1, meshed: 0, meshing: false, edited: false, urgent: false };
+    this.chunks.set(key, c);
+    const done = ({ blocks, meta }) => {
+      if (this.chunks.get(key) !== c) return;
+      c.blocks = blocks; c.meta = meta;
+    };
+    if (this.memSaved.has(key)) { const s = this.memSaved.get(key); done({ blocks: s.blocks.slice(), meta: s.meta.slice() }); c.edited = true; return; }
+    if (this.saved.has(key) && this.db) {
+      this.db.get(`${this.worldId}:${key}`).then((s) => {
+        if (s) { done({ blocks: unrle(s.b, S * HEIGHT), meta: unrle(s.m, S * HEIGHT) }); c.edited = true; }
+        else this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
+      }).catch(() => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done));
+      return;
+    }
+    this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
+  }
+
+  mesh(c) {
+    const chunks = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) chunks.push(this.chunks.get(ckey(c.cx + dx, c.cz + dz)).blocks.slice());
+    const version = c.version;
+    c.meshing = true;
+    c.urgent = false;
+    const meta = c.meta.slice();
+    this.backend.run({ op: 'mesh', chunks, meta }, [...chunks.map((b) => b.buffer), meta.buffer], (r) => {
+      c.meshing = false;
+      if (r.error) { console.error(r.error); c.meshed = version; return; }
+      if (this.chunks.get(c.key) !== c) return;
+      c.meshed = version;
+      c.light = r.light;
+      this.onMesh(c, r);
+    });
+  }
+
+  unload(c) {
+    if (c.edited) this.writeChunk(c);
+    this.chunks.delete(c.key);
+    this.onUnload(c);
+  }
+
+  writeChunk(c) {
+    if (!c.blocks) return;
+    if (!this.db) { this.memSaved.set(c.key, { blocks: c.blocks.slice(), meta: c.meta.slice() }); return; }
+    this.saved.add(c.key);
+    this.db.set(`${this.worldId}:${c.key}`, { b: rle(c.blocks), m: rle(c.meta) }).catch((e) => console.warn('chunk save failed', e));
+  }
+
+  // Write every chunk changed since the last flush.
+  flush() {
+    for (const key of this.pendingWrites) { const c = this.chunks.get(key); if (c) this.writeChunk(c); }
+    this.pendingWrites.clear();
+  }
+
+  // Remove other worlds' chunks from the database (after a New game).
+  async prune() {
+    if (!this.db) return;
+    const keys = await this.db.keys('');
+    for (const k of keys) if (!k.startsWith(`${this.worldId}:`) && /^w\w+:-?\d+,-?\d+$/.test(k)) this.db.del(k);
+  }
+
+  // Highest solid block in a column (for spawning), or -1.
+  surface(x, z) {
+    for (let y = HEIGHT - 1; y > 0; y--) {
+      const b = this.get(x, y, z);
+      if (b < 0) return -1;
+      if (SOLID[b] || b === B.water) return y;
+    }
+    return 0;
+  }
+
+  // Ray through the blocks: the first one hit within `max`, with the face it entered by.
+  raycast(ox, oy, oz, dx, dy, dz, max, hitWater = false) {
+    let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
+    const sx = Math.sign(dx), sy = Math.sign(dy), sz = Math.sign(dz);
+    const tdx = Math.abs(1 / dx), tdy = Math.abs(1 / dy), tdz = Math.abs(1 / dz);
+    let tx = dx ? ((sx > 0 ? x + 1 - ox : ox - x) * tdx) : Infinity;
+    let ty = dy ? ((sy > 0 ? y + 1 - oy : oy - y) * tdy) : Infinity;
+    let tz = dz ? ((sz > 0 ? z + 1 - oz : oz - z) * tdz) : Infinity;
+    let face = [0, 0, 0], t = 0;
+    while (t <= max) {
+      const b = this.get(x, y, z);
+      if (b > 0 && (b !== B.water || hitWater)) {
+        // Small shapes: test the ray against their boxes.
+        const shape = BLOCKS[b].shape;
+        if (shape === 'cube' || shape === 'cutout' || shape === 'liquid') return { x, y, z, id: b, face, t };
+        const hit = boxHit(ox - x, oy - y, oz - z, dx, dy, dz, blockBoxesFor(this, b, x, y, z));
+        if (hit && hit.t <= max) return { x, y, z, id: b, face: hit.face, t: hit.t };
+      }
+      if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; face = [-sx, 0, 0]; }
+      else if (ty < tz) { y += sy; t = ty; ty += tdy; face = [0, -sy, 0]; }
+      else { z += sz; t = tz; tz += tdz; face = [0, 0, -sz]; }
+    }
+    return null;
+  }
+}
+
+import { blockBoxes } from './defs.js';
+function blockBoxesFor(world, id, x, y, z) { return blockBoxes(id, world.getMeta(x, y, z)); }
+
+// Ray (origin o relative to the cell, direction d) against boxes; nearest hit.
+function boxHit(ox, oy, oz, dx, dy, dz, boxes) {
+  let best = null;
+  for (const b of boxes) {
+    let tmin = -Infinity, tmax = Infinity, face = null;
+    const o = [ox, oy, oz], d = [dx, dy, dz];
+    let ok = true;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(d[a]) < 1e-9) { if (o[a] < b[a] || o[a] > b[a + 3]) { ok = false; break; } continue; }
+      let t1 = (b[a] - o[a]) / d[a], t2 = (b[a + 3] - o[a]) / d[a];
+      let f = -Math.sign(d[a]);
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      if (t1 > tmin) { tmin = t1; face = [0, 0, 0]; face[a] = f; }
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) { ok = false; break; }
+    }
+    if (ok && tmin >= 0 && (!best || tmin < best.t)) best = { t: tmin, face };
+  }
+  return best;
+}

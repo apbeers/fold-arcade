@@ -63,6 +63,9 @@ Games don't handle resizing: the resolution never changes. Folding mid-game save
   is a transparent HUD layer on top. Pixel ratio is capped at 2 for battery. Share logic between 2D and 3D
   versions of a game the way `games/karts/race.js` does (the game supplies a `world` with `setTrack`/`draw`).
 - Don't build a pause screen: START opens the kit menu (unless `handlesStart: true`).
+- First-person games use `pad: 'fps'` (stick + look pad, `k.input.look()`, hold = `zr`, tap = `zl`) and
+  `mouseLook: true`. Data too big for localStorage (Cragmoor's world chunks) goes in `k.db` (IndexedDB, async);
+  Settings clears it with the game's other data.
 - Saved data must be plain JSON. Bump `saveVersion` when its shape changes; `load()` throws if it can't use it.
 - Storage keys are all `fold-arcade.*` in localStorage: `<id>.save`, `<id>.scores`, `<id>.<key>`, `settings`.
 - Test with Playwright at 669×951, faking the Duo: `screen.width/height` = 466×678 and `devicePixelRatio` = 3
@@ -75,6 +78,7 @@ Games don't handle resizing: the resolution never changes. Folding mid-game save
   stays under 2 minutes: `node tools/tests/bots/trucks.mjs`, `node tools/tests/browser/layout.cjs`, etc.
 - Bots load a game in Node with `lib/kit-stub.mjs` and read its `_debug` export. Browser tests use
   `lib/browser.cjs`, which fakes the Duo. Screenshots go to `tools/tests/out/` (gitignored).
+- Cragmoor's world code runs in Node too (`workers: false`, no renderer), which is how `bots/cragmoor.mjs` tests it.
 - A new game: export `_debug`, and add its id to `GAMES` in `browser/saves.cjs` and `browser/screens.cjs`.
 - If you retune physics or tracks, update the bot thresholds deliberately, and say so in the commit.
 

@@ -22,6 +22,8 @@
 //     saveVersion: 1,              // bump when the saved shape changes: old saves are dropped
 //     handlesStart: false,         // true: the game reads START itself instead of the kit pausing
 //     renderer: 'three',           // 3D: see "3D games" below
+//     padLabels: { a: 'JUMP' },    // small labels under the controller's buttons
+//     mouseLook: true,             // desktop: click the game to capture the mouse for input.look()
 //   }
 //
 // `k` gives the game:
@@ -30,6 +32,7 @@
 //   k.save      the resume slot: k.save.clear() at game over (storage.js)
 //   k.fx        particles and floating text (fx.js)  k.ui       HUD, title/game-over panels (ui.js)
 //   k.util      clamp, lerp, collisions, timers (util.js)
+//   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //
 // Saving: the kit calls save(k) every few seconds while playing, when the menu opens and
@@ -51,6 +54,7 @@ import { computeLayout, saveCrease, clearCrease, GAME_W, GAME_H, GAME_INSET_TOP 
 import * as sound from './sound.js';
 import { makeStore, makeSave, makeScores, settings, requestPersistence } from './storage.js';
 import { createFx } from './fx.js';
+import { makeDB } from './db.js';
 import { createUI } from './ui.js';
 import * as util from './util.js';
 
@@ -116,6 +120,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     store: makeStore(entry.id),
     save: makeSave(entry.id, game.saveVersion || 1),
     scores: makeScores(entry.id),
+    db: makeDB(entry.id),
     fx: createFx(),
     util,
     width: W,
@@ -148,7 +153,19 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     game.init(k);
   }
 
-  const pad = createPad(padEl, input, { layout: game.pad || 'dpad-ab', fourWay: !!game.fourWay, onMenu: () => toggleMenu() });
+  const pad = createPad(padEl, input, { layout: game.pad || 'dpad-ab', fourWay: !!game.fourWay, labels: game.padLabels || {}, onMenu: () => toggleMenu() });
+
+  // Desktop mouse look: click the game to capture the mouse; it moves input.look(),
+  // left button = ZR, right button = ZL. Esc releases it (and opens the menu).
+  if (game.mouseLook) {
+    const locked = () => document.pointerLockElement === gameBox;
+    gameBox.addEventListener('click', () => { if (L?.mode === 'desktop' && !menuOpen && !locked()) gameBox.requestPointerLock?.(); });
+    addEventListener('mousemove', (e) => { if (locked()) input.addLook(e.movementX / 700, e.movementY / 700); });
+    gameBox.addEventListener('mousedown', (e) => { if (locked()) input.down('keys', e.button === 2 ? 'zl' : 'zr'); });
+    addEventListener('mouseup', (e) => input.up('keys', e.button === 2 ? 'zl' : 'zr'));
+    gameBox.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('pointerlockchange', () => { if (!locked() && started && !menuOpen && L?.mode === 'desktop') openMenu(); });
+  }
   input.onSystem = (what) => { if (what === 'menu') toggleMenu(); };
   function toggleMenu() {
     if (!calib.hidden) return;
@@ -281,6 +298,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     menuNote = note;
     sound.pauseLoops(true);
     menuIndex = 0;
+    if (document.pointerLockElement) document.exitPointerLock?.();
     buildMenu();
     placeMenu();
     menu.hidden = false;

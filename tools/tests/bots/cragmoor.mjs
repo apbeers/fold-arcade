@@ -1,0 +1,287 @@
+// Cragmoor checks, in plain Node: the world generator, lighting and meshing, then the
+// game itself driven through its controls (walking, mining, placing, crafting) and its
+// survival rules (hunger, falling, drowning, creatures, water, falling sand, doors).
+//
+//   node tools/tests/bots/cragmoor.mjs
+
+import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { generateChunk, column } from '../../../games/cragmoor/gen.js';
+import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
+import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS } from '../../../games/cragmoor/defs.js';
+import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
+
+const SEED = 12345;
+
+// ---------------------------------------------------------------- world generation
+{
+  const a = generateChunk(SEED, 3, -2), b = generateChunk(SEED, 3, -2), c = generateChunk(SEED + 1, 3, -2);
+  check('same seed, same chunk; another seed, another chunk', a.blocks.every((v, i) => v === b.blocks[i]) && a.blocks.some((v, i) => v !== c.blocks[i]));
+  const counts = new Map();
+  let caveAir = 0, t = performance.now();
+  for (let cx = -4; cx < 4; cx++) for (let cz = -4; cz < 4; cz++) {
+    const ch = generateChunk(SEED, cx, cz);
+    for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {
+      const h = column(SEED, cx * CHUNK + x, cz * CHUNK + z).h;
+      for (let y = 1; y < HEIGHT; y++) {
+        const v = ch.blocks[x + z * CHUNK + y * 256];
+        counts.set(v, (counts.get(v) || 0) + 1);
+        if (!v && y < h - 6) caveAir++;
+      }
+    }
+  }
+  const ms = (performance.now() - t) / 64;
+  const n = (id) => counts.get(id) || 0;
+  check('64 chunks generate quickly', ms < 25, `${ms.toFixed(1)} ms per chunk (column checks included)`);
+  check('there are caves', caveAir > 20000, `${caveAir} open blocks underground`);
+  check('coal, copper and iron in the rock', n(B.coalore) > 200 && n(B.copperore) > 100 && n(B.ironore) > 80, `coal ${n(B.coalore)}, copper ${n(B.copperore)}, iron ${n(B.ironore)}, sunstone ${n(B.sunore)}`);
+  check('trees, plants, water and magma', n(B.ashlog) + n(B.pinelog) > 50 && n(B.tuft) > 50 && n(B.water) > 0 && n(B.magma) > 0,
+    `logs ${n(B.ashlog) + n(B.pinelog)}, tufts ${n(B.tuft)}, water ${n(B.water)}, magma ${n(B.magma)}`);
+}
+
+// ---------------------------------------------------------------- light and meshes
+{
+  const chunks = [];
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) chunks.push(generateChunk(SEED, dx, dz).blocks);
+  const centre = chunks[4];
+  // put a sealed room with a torch in the middle of the centre chunk, deep in the rock
+  for (let y = 20; y < 26; y++) for (let z = 4; z < 12; z++) for (let x = 4; x < 12; x++) {
+    const edge = y === 20 || y === 25 || z === 4 || z === 11 || x === 4 || x === 11;
+    centre[x + z * 16 + y * 256] = edge ? B.stone : 0;
+  }
+  const rb = buildRegion(chunks);
+  const L0 = computeLight(rb);
+  const at = (x, y, z) => (x + 16) + (z + 16) * 48 + y * 48 * 48;
+  check('sealed room is pitch dark', L0.sky[at(7, 22, 7)] === 0 && L0.blk[at(7, 22, 7)] === 0);
+  check('open sky is full light', L0.sky[at(7, HEIGHT - 1, 7)] === 15);
+  centre[6 + 6 * 16 + 21 * 256] = B.torch;
+  const L1 = computeLight(buildRegion(chunks));
+  check('a torch lights the room, fading with distance', L1.blk[at(6, 21, 6)] === 14 && L1.blk[at(7, 21, 6)] === 13 && L1.blk[at(10, 21, 6)] === 10,
+    `at torch ${L1.blk[at(6, 21, 6)]}, 1 away ${L1.blk[at(7, 21, 6)]}, 4 away ${L1.blk[at(10, 21, 6)]}`);
+  const t = performance.now();
+  const m = meshChunk(chunks, new Uint8Array(256 * HEIGHT));
+  const ms = performance.now() - t;
+  const nan = [...m.solid.pos].some((v) => !Number.isFinite(v));
+  check('chunk mesh builds with no NaN', !nan && m.solid.index.length > 1000, `${m.solid.index.length / 6} quads, ${m.water.index.length / 6} water quads, ${ms.toFixed(0)} ms`);
+}
+
+// ---------------------------------------------------------------- items
+{
+  const ids = new Set(ITEMS.filter(Boolean).map((it) => it.id));
+  const bad = RECIPES.filter((r) => !ids.has(r.out) || r.ins.some(([w]) => (typeof w === 'number' ? !ids.has(w) : !TAGS[w])));
+  check('every recipe uses real items', !bad.length, `${RECIPES.length} recipes`);
+  // a start-to-iron crafting path
+  const inv = newBag();
+  addItem(inv, B.ashlog, 6); addItem(inv, B.rubble, 20); addItem(inv, B.ironore, 3); addItem(inv, I.coal, 6);
+  const make = (out, at = []) => {
+    const e = recipeList(inv, new Set(at)).find((x) => x.r.out === out && x.here && x.have);
+    return !!e && craft(inv, e.r);
+  };
+  const path = [make(B.ashplanks), make(B.ashplanks), make(B.ashplanks), make(I.stick), make(B.workbench), make(toolId('pick', 1)),
+    make(toolId('pick', 2), ['bench']), make(B.forge, ['bench']), make(I.iron, ['forge']), make(I.iron, ['forge'])];
+  check('logs → planks → workbench → picks → forge → iron', path.every(Boolean) && countItem(inv, I.iron) === 2, path.map((x) => (x ? '✓' : '✗')).join(''));
+}
+
+// ---------------------------------------------------------------- the game
+async function startGame() {
+  const g = await loadGame('cragmoor');
+  g.debug.reset(g.k, SEED);
+  for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
+  g.tap('a');                                              // leave the title screen
+  for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);
+  return g;
+}
+const run = (g, secs) => { for (let i = 0; i < secs * 60; i++) g.game.update(1 / 60, g.k); };
+
+// Find a spot with flat, open ground near the player and stand on it.
+function flatSpot(d) {
+  const w = d.world, P = d.S.player;
+  const open = (b) => b === 0 || (b > 0 && BLOCKS[b].shape === 'cross');
+  for (let r = 0; r < 60; r++) for (let a = 0; a < 16; a++) {
+    const x = Math.floor(P.x + Math.cos(a) * r), z = Math.floor(P.z + Math.sin(a) * r);
+    const y = w.surface(x, z);
+    let ok = y > SEA;
+    for (let dz = -3; dz <= 3 && ok; dz++) for (let dx = -3; dx <= 3 && ok; dx++) {
+      if (![B.turf, B.dirt, B.sand, B.snowturf].includes(w.get(x + dx, y, z + dz))) ok = false;
+      for (let h = 1; h < 4 && ok; h++) if (!open(w.get(x + dx, y + h, z + dz))) ok = false;
+    }
+    if (ok) { Object.assign(P, { x: x + 0.5, y: y + 1, z: z + 0.5, vx: 0, vy: 0, vz: 0, fallPeak: null }); return [x, y, z]; }
+  }
+  return null;
+}
+
+{
+  const g = await startGame();
+  const d = g.debug, P = d.S.player;
+  check('game starts and the player stands on the ground', d.S.phase === 'play' && !P.frozen && P.onGround, `at ${P.x.toFixed(1)}, ${P.y.toFixed(1)}, ${P.z.toFixed(1)}`);
+  const spot = flatSpot(d);
+  check('found flat ground to test on', !!spot);
+  run(g, 0.5);
+  const y0 = P.y;
+  run(g, 2);
+  check('standing still stays put', Math.abs(P.y - y0) < 0.01 && P.onGround);
+
+  // walk
+  const x0 = P.x, z0 = P.z;
+  g.ctl.y = -1;
+  run(g, 3);
+  g.ctl.y = 0;
+  run(g, 0.5);
+  const walked = Math.hypot(P.x - x0, P.z - z0);
+  check('walking forward covers ground (auto jump over steps)', walked > 8 && Number.isFinite(P.y), `${walked.toFixed(1)} blocks in 3 s`);
+
+  // mine: look straight down and hold B
+  flatSpot(d);
+  run(g, 0.3);
+  P.pitch = -Math.PI / 2 + 0.01;
+  const bx = Math.floor(P.x), by = Math.floor(P.y) - 1, bz = Math.floor(P.z);
+  const below = d.world.get(bx, by, bz);
+  d.give(toolId('shovel', 1), 1);
+  P.hand = P.inv.findIndex((s) => s && s.id === toolId('shovel', 1));
+  g.ctl.held = new Set(['b']);
+  let secs = 0;
+  while (d.world.get(bx, by, bz) === below && secs < 5) { run(g, 0.1); secs += 0.1; }
+  g.ctl.held = new Set();
+  const dirtId = BLOCKS[below].drop;
+  check('holding B digs the block underfoot, and it goes in the bag', d.world.get(bx, by, bz) !== below && countItem(P.inv, dirtId) > 0, `${BLOCKS[below].name} in ${secs.toFixed(1)} s`);
+  run(g, 1);
+
+  // place: look at the ground ahead and press X with planks
+  flatSpot(d);
+  run(g, 0.3);
+  d.give(B.ashplanks, 10);
+  P.hand = P.inv.findIndex((s) => s && s.id === B.ashplanks);
+  P.yaw = 0; P.pitch = -0.7;
+  const before = countItem(P.inv, B.ashplanks);
+  g.tap('x');
+  run(g, 0.1);
+  const placed = d.S.stats.placed;
+  check('X places the held block', placed === 1 && countItem(P.inv, B.ashplanks) === before - 1);
+
+  // fall damage
+  flatSpot(d);
+  P.y += 12; P.vy = 0; P.fallPeak = null; P.hp = 20;
+  run(g, 3);
+  check('a 12-block fall hurts', P.hp < 20 && P.hp > 5, `health ${P.hp} / 20`);
+
+  // hunger: sprint for a while
+  P.hp = 20; P.food = 20; P.exhaust = 0;
+  g.ctl.y = -1; g.ctl.x = 0;
+  const f0 = P.food;
+  for (let i = 0; i < 20; i++) { run(g, 1); if (Math.abs(P.vx) + Math.abs(P.vz) < 0.5) P.yaw += 1; }
+  g.ctl.y = 0;
+  check('sprinting makes you hungry', P.food < f0, `food ${f0} → ${P.food}`);
+  // eating
+  P.food = 10;
+  d.give(I.roast, 1);
+  P.hand = P.inv.findIndex((s) => s && s.id === I.roast);
+  g.tap('x');
+  check('eating roast meat fills you up', P.food === 18, `food ${P.food}`);
+  // starving stops at one heart
+  P.food = 0; P.hp = 6;
+  run(g, 30);
+  check('starving hurts but never kills', P.hp === 1, `health ${P.hp}`);
+  P.food = 20;
+  run(g, 20);
+  check('a full stomach heals', P.hp > 3, `health ${P.hp}`);
+}
+
+// ---------------------------------------------------------------- creatures
+{
+  const g = await startGame();
+  const d = g.debug, P = d.S.player;
+  flatSpot(d);
+  d.setTime(0.75);       // midnight
+  run(g, 0.5);
+  P.hp = 20;
+  const m = d.spawnMob('shambler', P.x + 6, P.y, P.z);
+  d.S.mobs.push(m);
+  let t = 0;
+  while (P.hp === 20 && t < 15) { run(g, 0.1); t += 0.1; }
+  check('a Shambler comes for you at night and hits', P.hp < 20, `hit after ${t.toFixed(1)} s`);
+  // fight back with an iron sword
+  d.give(toolId('sword', 4), 1);
+  P.hand = P.inv.findIndex((s) => s && s.id === toolId('sword', 4));
+  g.ctl.held = new Set(['b']);
+  t = 0;
+  while (d.S.mobs.includes(m) && m.hp > 0 && t < 15) {
+    P.yaw = Math.atan2(-(m.x - P.x), -(m.z - P.z));
+    P.pitch = Math.atan2(m.y + 1 - (P.y + 1.62), Math.hypot(m.x - P.x, m.z - P.z));
+    run(g, 0.1); t += 0.1;
+    P.hp = Math.max(P.hp, 10);
+  }
+  g.ctl.held = new Set();
+  check('an iron sword brings it down', m.hp <= 0, `in ${t.toFixed(1)} s, kills ${d.S.stats.kills}`);
+  // spawning
+  d.S.mobs.length = 0;
+  run(g, 20);
+  const hostile = d.S.mobs.filter((x) => ['shambler', 'skitter', 'spitter'].includes(x.type)).length;
+  check('creatures spawn in the dark', hostile > 0, `${d.S.mobs.length} creatures: ${[...new Set(d.S.mobs.map((x) => x.type))].join(', ')}`);
+  // dying and waking up
+  P.hp = 2;
+  d.hurtPlayer(5, null, g.k, { armor: false });
+  check('running out of health ends in the wake-up screen', d.S.phase === 'dead');
+  run(g, 1.5); d.S.mobs.length = 0; g.tap('a'); run(g, 0.5);
+  check('pressing A wakes you, healed', d.S.phase === 'play' && P.hp === 20);
+}
+
+// ---------------------------------------------------------------- world rules
+{
+  const g = await startGame();
+  const d = g.debug, w = d.world, P = d.S.player;
+  const [x, y, z] = flatSpot(d);
+  run(g, 0.3);
+  // sand falls
+  const sx = x + 2, sz = z + 2;
+  w.set(sx, y + 1, sz, B.stone); w.set(sx, y + 2, sz, B.sand);
+  w.set(sx, y + 1, sz, 0);
+  check('sand falls when the block under it goes', w.get(sx, y + 1, sz) === B.sand && w.get(sx, y + 2, sz) === 0);
+  // a torch on a wall drops when the wall goes
+  w.set(x - 2, y + 1, z, B.stone);
+  P.hand = 0; P.inv[0] = { id: B.torch, n: 4 };
+  const ok = d.place({ x: x - 2, y: y + 1, z, id: B.stone, face: [1, 0, 0], hitY: 0.5 }, g.k);
+  const tm = w.getMeta(x - 1, y + 1, z);
+  w.set(x - 2, y + 1, z, 0);
+  check('wall torch hangs on its wall and drops when it goes', ok && tm > 0 && w.get(x - 1, y + 1, z) === 0 && countItem(P.inv, B.torch) === 4);
+  // doors
+  P.inv[0] = { id: I.door, n: 1 };
+  const placedDoor = d.place({ x: x + 2, y, z: z - 2, id: w.get(x + 2, y, z - 2), face: [0, 1, 0], hitY: 1 }, g.k);
+  const lo = w.get(x + 2, y + 1, z - 2), hi = w.get(x + 2, y + 2, z - 2);
+  d.interact({ x: x + 2, y: y + 1, z: z - 2, id: B.doorlo }, g.k);
+  const open = (w.getMeta(x + 2, y + 1, z - 2) & 4) && (w.getMeta(x + 2, y + 2, z - 2) & 4);
+  check('a door is two blocks tall and opens', placedDoor && lo === B.doorlo && hi === B.doorhi && !!open);
+  // water flows into a hole next to it
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) w.set(x + i, y, z + 3 + j, 0);
+  w.set(x - 1, y, z + 3, B.water, 0);
+  run(g, 4);
+  let wet = 0;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (w.get(x + i, y, z + 3 + j) === B.water) wet++;
+  check('water flows into a hole', wet >= 5, `${wet}/9 cells wet`);
+  // drowning
+  const [px, py, pz] = [Math.floor(P.x), Math.floor(P.y), Math.floor(P.z)];
+  for (let i = 0; i < 3; i++) w.set(px, py + i, pz, B.water, 0, { quiet: true });
+  w.set(px, py + 3, pz, B.stone, 0, { quiet: true });
+  Object.assign(P, { x: px + 0.5, y: py, z: pz + 0.5, vx: 0, vz: 0, hp: 20 });
+  run(g, 20);
+  check('underwater you run out of air, then take damage', P.hp < 20 && P.air === 0, `air ${P.air}, health ${P.hp}`);
+}
+
+// ---------------------------------------------------------------- saving
+{
+  const g = await startGame();
+  const d = g.debug, P = d.S.player;
+  flatSpot(d);
+  d.give(B.torch, 7);
+  P.hp = 13; P.yaw = 1.25; d.S.day = 3;
+  const data = JSON.parse(JSON.stringify(g.game.save(g.k)));
+  const g2 = await loadGame('cragmoor');
+  g2.game.init(g2.k);
+  g2.game.load(data, g2.k);
+  for (let i = 0; i < 20; i++) g2.game.update(1 / 60, g2.k);
+  const Q = g2.debug.S.player;
+  check('save and load bring back the world, player and bag', g2.debug.S.seed === SEED && Q.hp === 13 && Q.yaw === 1.25 && countItem(Q.inv, B.torch) === 7 && g2.debug.S.day === 3 && Math.abs(Q.x - P.x) < 0.01);
+  let threw = false;
+  try { g2.game.load({ nonsense: 1 }, g2.k); } catch { threw = true; }
+  check('a broken save is refused', threw);
+}
+
+done();

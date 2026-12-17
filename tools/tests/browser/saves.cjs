@@ -5,7 +5,7 @@
 
 const { BASE, DUO_OPEN, launch, page, menu, check, done } = require('../lib/browser.cjs');
 
-const GAMES = ['snake', 'breakout', 'karts', 'trucks'];   // karts3d: see screens.cjs (needs WebGL)
+const GAMES = ['snake', 'breakout', 'karts', 'trucks'];   // karts3d, cragmoor: see screens.cjs and cragmoor.cjs (WebGL)
 
 (async () => {
   const b = await launch();

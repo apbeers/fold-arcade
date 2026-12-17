@@ -7,8 +7,12 @@
 //   input.anyPressed()   any button went down (title screens)
 //   input.axis('lx')     analog stick -1..1 (lx, ly, rx, ry)
 //   input.dir()          {x, y} from the d-pad, or the left stick when the d-pad is idle
+//   input.look()         {x, y} camera movement this step, from the look pad ('fps' controller)
+//                        or the mouse (desktop, games with mouseLook). 1 = a full look-pad width.
+//                        A real controller's right stick stays in axis('rx'/'ry').
 
-export const BUTTONS = ['up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'l', 'r', 'start', 'select'];
+// zl / zr are the triggers (controller), the look pad's hold / tap ('fps' controller) and the mouse buttons.
+export const BUTTONS = ['up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'l', 'r', 'zl', 'zr', 'start', 'select'];
 const AXES = ['lx', 'ly', 'rx', 'ry'];
 
 const KEYMAP = {
@@ -26,7 +30,7 @@ const KEYMAP = {
 };
 
 // "Standard" Gamepad API mapping (Xbox / PlayStation / MFi controllers on iOS).
-const PAD_BUTTONS = { 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'l', 5: 'r', 8: 'select', 9: 'start', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const PAD_BUTTONS = { 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'l', 5: 'r', 6: 'zl', 7: 'zr', 8: 'select', 9: 'start', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 const DEADZONE = 0.2;
 const STICK_AS_DPAD = 0.5;
 
@@ -42,6 +46,8 @@ export class Input {
     this.prev = new Set();
     this.axes = { lx: 0, ly: 0, rx: 0, ry: 0 };
     this.onSystem = null;            // kit hook: called with 'menu' for Escape / controller home
+    this.lookAcc = { x: 0, y: 0 };   // look movement since the last step
+    this.lookStep = { x: 0, y: 0 };
     this.enabled = true;
 
     addEventListener('keydown', (e) => {
@@ -60,6 +66,9 @@ export class Input {
   }
 
   up(source, b) { this[source].delete(b); }
+
+  // Look pad / mouse movement, added up until the next step.
+  addLook(dx, dy) { this.lookAcc.x += dx; this.lookAcc.y += dy; }
 
   setTouchAxes(stick, x, y) {
     this.touchAxes[stick + 'x'] = x;
@@ -89,6 +98,8 @@ export class Input {
       const t = this.touchAxes[name], p = this.padAxes[name];
       this.axes[name] = Math.abs(t) > Math.abs(p) ? t : p;
     }
+    this.lookStep = this.lookAcc;
+    this.lookAcc = { x: 0, y: 0 };
     this.now = new Set([...this.touch, ...this.keys, ...this.gamepad]);
     // The left stick also drives the d-pad buttons, so d-pad games work with sticks.
     const { lx, ly } = this.axes;
@@ -110,6 +121,7 @@ export class Input {
   released(b) { return this.prev.has(b) && !this.now.has(b); }
   anyPressed(list = BUTTONS) { return list.some((b) => this.pressed(b)); }
   axis(name) { return this.enabled ? this.axes[name] || 0 : 0; }
+  look() { return this.enabled ? this.lookStep : { x: 0, y: 0 }; }
 
   dir() {
     const x = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0);
@@ -124,5 +136,7 @@ export class Input {
     this.keys.clear();
     this.latched.clear();
     this.touchAxes = { lx: 0, ly: 0, rx: 0, ry: 0 };
+    this.lookAcc = { x: 0, y: 0 };
+    this.lookStep = { x: 0, y: 0 };
   }
 }

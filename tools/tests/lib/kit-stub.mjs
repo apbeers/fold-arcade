@@ -18,11 +18,11 @@ export async function loadGame(id, file = 'game.js') {
   const k = {
     input: {
       held: (b) => ctl.held.has(b), pressed: (b) => ctl.pressed.has(b),
-      dir: () => ({ x: ctl.x, y: ctl.y }), axis: () => 0,
+      dir: () => ({ x: ctl.x, y: ctl.y }), axis: () => 0, look: () => ({ x: ctl.lookX || 0, y: ctl.lookY || 0 }),
     },
     sound: { tone() {}, noise() {}, play() {}, loop: () => ({ set() {}, stop() {} }) },
     store: { get: (key, d) => store[key] ?? d, set: (key, v) => { store[key] = v; } },
-    save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49 }, shake() {},
+    db: null, save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49 }, shake() {},
     width: 320, height: 225, insetTop: 40, time: 0,
   };
   // Press a button for one frame.
