@@ -2,7 +2,7 @@
 // A = start / restart, START = pause. Gold apples appear now and then for bonus points.
 
 // The field fills the whole game screen, up to the top edge. The kit picks a height
-// between 180 and 240 to fit the screen; ROWS follows it. The score floats on top of
+// between 180 and 480 to fit the screen; ROWS follows it. The score floats on top of
 // the field, just below the phone's status bar (k.insetTop).
 const W = 320;
 const CELL = 10;
@@ -115,7 +115,7 @@ export default {
   fourWay: true,
   width: W,
   height: 180,
-  maxHeight: 240,
+  maxHeight: 480,
   background: '#0a0d12',
 
   init(k) {

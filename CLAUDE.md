@@ -31,10 +31,13 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 - Outer (closed) screen: 466×678, status bar on the side; the same short-viewport bug applies in the installed
   app, so `layoutHeight()` uses the known panel height (678 closed, 951 open) for a recognised device.
 
-## Layout without a fold
+## Portrait layout (kit 7)
 
-Regular phones and the closed Duo have no crease: the game gets the full width at the top (sized to its aspect
-ratio, max 60% of the height) and the controller takes the rest. `findCrease()` returns null in that case.
+Every portrait touch screen (open Duo, closed Duo, regular phones) gets a compact controller strip at the
+bottom (`padHeight()` in `kit/layout.js`, ~240-270pt) and the game takes everything above it, from the top
+edge. On the open Duo the game runs across the fold; the user chose that over splitting on the crease.
+Menu → Adjust controller moves the line (saved per screen size, `fold-arcade.split.v3`). The crease data
+(`DEVICES`, `findCrease`) is kept for the probe and for games that want it.
 
 ## Conventions
 

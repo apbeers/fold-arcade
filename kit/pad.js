@@ -5,6 +5,8 @@
 // goes to the d-pad/stick, anything in the right half goes to the nearest face
 // button, and a thumb can slide between directions or buttons without lifting.
 
+import { padControlSize } from './layout.js';
+
 export const PAD_LAYOUTS = {
   'dpad-ab':    { left: 'dpad',  right: ['b', 'a'] },
   'dpad-abxy':  { left: 'dpad',  right: ['a', 'b', 'x', 'y'] },
@@ -90,13 +92,14 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
     } else {
       // Work inside the safe area; the background still fills the whole rect.
       const ux = inset.left, uw = w - inset.left - inset.right, uh = h - inset.bottom;
-      size = Math.min(uh * 0.6, uw * 0.4);
-      // On tall controller areas (regular phones) sit lower, where thumbs rest.
-      const cy = uh * (uh > 420 ? 0.56 : 0.47);
+      // Compact strip: the cluster on top, SELECT ☰ START in one row below it.
+      // If the user gave the controller more room, the controls sit at its bottom.
+      size = Math.min(padControlSize(uw), uh - 72);
+      const sy = uh - 22;
+      const cy = sy - 24 - size / 2;
       centers = { left: [ux + uw * 0.25, cy], right: [ux + uw * 0.75, cy] };
-      const sy = Math.min(uh - 20, cy + size / 2 + 34);
       const mx = ux + uw / 2;
-      sysPos = { select: [mx - 46, sy], start: [mx + 46, sy], menu: [mx, Math.max(24, cy - size / 2 - 6)] };
+      sysPos = { select: [mx - 70, sy], start: [mx + 70, sy], menu: [mx, sy] };
       zoneSplit = [mx, mx];
     }
 

@@ -3,7 +3,7 @@
 // W wide paddle, M multiball, S slow ball, + extra life.
 
 // The field runs to the top edge of the screen. The kit picks a height between 180
-// and 240 to fit; the HUD floats just below the phone's status bar (k.insetTop).
+// and 400 to fit; the HUD floats just below the phone's status bar (k.insetTop).
 const W = 320;
 const COLS = 13, BRICK_W = 22, BRICK_H = 8, GAP = 2;
 const FIELD_X = (W - (COLS * (BRICK_W + GAP) - GAP)) / 2;
@@ -446,7 +446,7 @@ export default {
   pad: 'dpad-ab',
   width: W,
   height: 180,
-  maxHeight: 240,
+  maxHeight: 400,
   background: '#0a0d12',
 
   init(k) {

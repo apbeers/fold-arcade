@@ -24,7 +24,7 @@ import { computeLayout, saveCrease, clearCrease } from './layout.js';
 import * as sound from './sound.js';
 
 const STEP = 1 / 60;
-export const KIT_VERSION = 'kit 6';
+export const KIT_VERSION = 'kit 7';
 
 export async function boot() {
   const id = new URLSearchParams(location.search).get('g');
@@ -158,7 +158,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
       ['Resume', closeMenu],
       ['Restart', () => { closeMenu(); game.init(k); }],
     ];
-    if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
+    if (L.mode === 'split') items.push(['Adjust controller', openCalibration]);
     items.push(['Arcade', () => { location.href = './'; }]);
     menuItems = items;
     menu.innerHTML = '';
@@ -215,7 +215,7 @@ export function start(game, entry = { id: 'game', title: game.title }) {
       h('button', { textContent: 'Save', onclick: () => { saveCrease(y / L.height); relayout(); done(); } }),
       h('button', { textContent: 'Reset', onclick: () => { clearCrease(); relayout(); done(); } }),
       h('button', { textContent: 'Cancel', onclick: done }));
-    const help = h('div', { className: 'fa-calib-help', textContent: 'Drag anywhere to put the red line on the fold' });
+    const help = h('div', { className: 'fa-calib-help', textContent: 'Drag the red line to where the controller should start' });
     calib.append(help, line, label, bar);
     const show = () => {
       line.style.top = `${y}px`;
