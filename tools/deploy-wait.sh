@@ -18,7 +18,7 @@ while [ $SECONDS -lt $END ]; do
   if [ -z "${id:-}" ] || [ "$id" = null ]; then echo "no run yet for ${SHA:0:7}"; sleep 5; continue; fi
   if [ "$status" = completed ]; then
     if [ "$conclusion" = success ]; then echo "deployed ${SHA:0:7} (run $id, attempt $attempt)"; exit 0; fi
-    log=$(gh api "repos/$REPO/actions/runs/$id/jobs" --jq '.jobs[0].id' | xargs -I{} gh api "repos/$REPO/actions/jobs/{}/logs" 2>/dev/null | grep '##\[error\]' | head -3)
+    log=$(gh api "repos/$REPO/actions/runs/$id/jobs" --jq '[.jobs[] | select(.conclusion == "failure")][0].id' | xargs -I{} gh api "repos/$REPO/actions/jobs/{}/logs" 2>/dev/null | grep '##\[error\]' | head -3)
     echo "deploy of ${SHA:0:7} failed (run $id, attempt $attempt):"; echo "$log"
     latest=$(gh api "repos/$REPO/commits/main" --jq .sha 2>/dev/null)
     if [ "$attempt" = 1 ] && [ "$SHA" = "$latest" ] && echo "$log" | grep -q 'No artifacts named "github-pages"'; then
