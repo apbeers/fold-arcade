@@ -284,4 +284,47 @@ function flatSpot(d) {
   check('a broken save is refused', threw);
 }
 
+// ---------------------------------------------------------------- touching the screen
+{
+  const g = await startGame();
+  const d = g.debug, S = d.S, P = S.player;
+  // one tap at game pixel (x, y): down on one step, up on the next
+  const touch = (x, y) => {
+    g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = null;
+  };
+  touch(70 + 4 * 20 + 10, 215);
+  check('tapping a hotbar slot holds it', P.hand === 4, `hand ${P.hand}`);
+  touch(70 + 4 * 20 + 10, 215);
+  check('tapping the held slot again opens the bag', S.ui?.screen === 'bag');
+  // tabs: Bag, Craft, Options
+  touch(160 - 3 * 26 + 2 * 52 + 25, 48);
+  check('tapping the Options tab switches to it', S.ui?.screen === 'options');
+  const inv0 = S.opts.invert;
+  touch(150, 65 + 3 * 13.5);
+  check('tapping the Invert look row changes it', S.opts.invert === !inv0);
+  touch(150, 65 + 3 * 13.5);
+  touch(302, 48);
+  check('tapping ✕ closes the screen', S.ui === null);
+  g.tap('y'); g.tap('b');
+  check('B closes the screen too', S.ui === null);
+  // crafting by touch: tap the picked recipe (or the Craft button) to make it
+  d.give(B.ashlog, 2);
+  g.tap('select');
+  const c0 = S.stats.crafted || 0;
+  touch(90, 60 + 8);                                   // row 0 is already picked: makes it
+  touch(240, 177);                                     // the Craft button
+  check('tapping a recipe and the Craft button craft', S.ui?.screen === 'craft' && (S.stats.crafted || 0) === c0 + 2, `crafted ${(S.stats.crafted || 0) - c0}`);
+  g.tap('b');
+}
+
+// ---------------------------------------------------------------- options
+{
+  const g = await loadGame('cragmoor');
+  g.store.opts = { invert: true, sens: 7 };        // saved by an older version
+  g.debug.reset(g.k, SEED);
+  check('Invert look is off by default, even with older saved options', g.debug.S.opts.invert === false && g.debug.S.opts.sens === 7);
+}
+
 done();

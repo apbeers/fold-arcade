@@ -51,7 +51,10 @@ Games don't handle resizing: the resolution never changes. Folding mid-game save
 
 ## Conventions
 
-- Read input only through `k.input` (`pressed`, `held`, `dir`, `axis`); never add your own touch handlers.
+- Read input only through `k.input` (`pressed`, `held`, `dir`, `axis`, `look`, `pointer`); never add your own touch handlers.
+- The game screen is a touch screen too (`k.input.pointer()`, in game pixels): the user wants menus, inventories
+  and settings to work both by tapping them on the top screen and with the controller, and always to have a
+  visible way to close them.
 - Games draw at 320 × 225 and never touch the DOM. The game area runs from the very top edge, under the
   status bar (the user wants that): gameplay may go in the top 40 rows, HUD text not.
 - Put all game state in `init(k)` so New game works.

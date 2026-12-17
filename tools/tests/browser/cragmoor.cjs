@@ -1,7 +1,7 @@
 // Cragmoor in the browser, on the Duo with real touch events: the world loads and renders
 // (software WebGL, so slowly), dragging on the look pad turns the view, holding it still mines
 // the block in the crosshair, and a block changed in the world is still there after a reload
-// (edited chunks are kept in IndexedDB through k.db).
+// (edited chunks are kept in IndexedDB through k.db). Tapping the game screen works its menus.
 //
 //   node tools/tests/browser/cragmoor.cjs    (server: tools/test-server.sh start)
 
@@ -53,6 +53,26 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   }
   await touch('touchEnd', []);
   check('holding still on the look pad mines the block in the crosshair', !!before && mined, JSON.stringify(before));
+
+  // The game screen is a touch screen too: tap the held hotbar slot for the bag, the Options
+  // tab, a setting, then ✕ to close.
+  const canvas = await p.evaluate(() => { const r = document.querySelector('#fa-game canvas:not(.fa-gl)').getBoundingClientRect(); return { x: r.x, y: r.y, s: r.width / 320 }; });
+  const tapGame = async (gx, gy) => {
+    const pt = { x: canvas.x + gx * canvas.s, y: canvas.y + gy * canvas.s };
+    await touch('touchStart', [pt]); await p.waitForTimeout(120); await touch('touchEnd', []); await p.waitForTimeout(700);
+  };
+  const ui = () => dbg('return d.S.ui ? d.S.ui.screen : null');
+  await tapGame(70 + 0 * 20 + 10, 215);
+  const bag = await ui();
+  await tapGame(160 - 3 * 26 + 2 * 52 + 25, 48);
+  const opts = await ui();
+  const fps0 = await dbg('return d.S.opts.fps');
+  await tapGame(150, 65 + 6 * 13.5);
+  const fps1 = await dbg('return d.S.opts.fps');
+  await p.screenshot({ path: path.join(OUT, 'cragmoor-options.png'), clip: TOP });
+  await tapGame(302, 48);
+  const closed = await ui();
+  check('touching the game screen: hotbar → bag → Options → a setting → ✕', bag === 'bag' && opts === 'options' && fps1 === !fps0 && closed === null, `${bag} → ${opts} → fps ${fps0}→${fps1} → ${closed}`);
 
   // Change a block next to the player, save through the pause menu, reload: it's still there.
   const spot = await dbg(`const P = d.S.player; const x = Math.floor(P.x) + 2, z = Math.floor(P.z) + 2;

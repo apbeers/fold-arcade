@@ -10,6 +10,9 @@
 //   input.look()         {x, y} camera movement this step, from the look pad ('fps' controller)
 //                        or the mouse (desktop, games with mouseLook). 1 = a full look-pad width.
 //                        A real controller's right stick stays in axis('rx'/'ry').
+//   input.pointer()      the game screen itself is a touch screen too: {x, y, down, pressed,
+//                        released} in game pixels for the first finger on it (or the mouse on a
+//                        computer). pressed / released are for this step and never miss a quick tap.
 
 // zl / zr are the triggers (controller), the look pad's hold / tap ('fps' controller) and the mouse buttons.
 export const BUTTONS = ['up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'l', 'r', 'zl', 'zr', 'start', 'select'];
@@ -49,6 +52,9 @@ export class Input {
     this.lookAcc = { x: 0, y: 0 };   // look movement since the last step
     this.lookStep = { x: 0, y: 0 };
     this.enabled = true;
+    this.ptr = { x: 0, y: 0, down: false, id: null };      // live, from the kit's game-screen events
+    this.ptrDownLatch = false; this.ptrUpLatch = false;
+    this.ptrStep = { x: 0, y: 0, down: false, pressed: false, released: false };
 
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape') { this.onSystem?.('menu'); return; }
@@ -69,6 +75,20 @@ export class Input {
 
   // Look pad / mouse movement, added up until the next step.
   addLook(dx, dy) { this.lookAcc.x += dx; this.lookAcc.y += dy; }
+
+  // The game screen (kit.js feeds these, already in game pixels).
+  pointerDown(id, x, y) {
+    if (this.ptr.down) return;
+    this.ptr = { x, y, down: true, id };
+    this.ptrDownLatch = true;
+  }
+  pointerMove(id, x, y) { if (this.ptr.down && this.ptr.id === id) { this.ptr.x = x; this.ptr.y = y; } }
+  pointerUp(id, x, y) {
+    if (!this.ptr.down || this.ptr.id !== id) return;
+    if (x != null) { this.ptr.x = x; this.ptr.y = y; }
+    this.ptr.down = false; this.ptr.id = null;
+    this.ptrUpLatch = true;
+  }
 
   setTouchAxes(stick, x, y) {
     this.touchAxes[stick + 'x'] = x;
@@ -100,6 +120,9 @@ export class Input {
     }
     this.lookStep = this.lookAcc;
     this.lookAcc = { x: 0, y: 0 };
+    const p = this.ptr;
+    this.ptrStep = { x: p.x, y: p.y, down: p.down || this.ptrDownLatch, pressed: this.ptrDownLatch, released: this.ptrUpLatch };
+    this.ptrDownLatch = this.ptrUpLatch = false;
     this.now = new Set([...this.touch, ...this.keys, ...this.gamepad]);
     // The left stick also drives the d-pad buttons, so d-pad games work with sticks.
     const { lx, ly } = this.axes;
@@ -122,6 +145,7 @@ export class Input {
   anyPressed(list = BUTTONS) { return list.some((b) => this.pressed(b)); }
   axis(name) { return this.enabled ? this.axes[name] || 0 : 0; }
   look() { return this.enabled ? this.lookStep : { x: 0, y: 0 }; }
+  pointer() { return this.enabled ? this.ptrStep : { x: this.ptr.x, y: this.ptr.y, down: false, pressed: false, released: false }; }
 
   dir() {
     const x = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0);
@@ -138,5 +162,8 @@ export class Input {
     this.touchAxes = { lx: 0, ly: 0, rx: 0, ry: 0 };
     this.lookAcc = { x: 0, y: 0 };
     this.lookStep = { x: 0, y: 0 };
+    this.ptr = { ...this.ptr, down: false, id: null };
+    this.ptrDownLatch = this.ptrUpLatch = false;
+    this.ptrStep = { x: this.ptr.x, y: this.ptr.y, down: false, pressed: false, released: false };
   }
 }

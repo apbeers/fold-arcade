@@ -30,7 +30,7 @@ let world = null;
 let R = null;                       // the Renderer (3D only)
 let kk = null;
 
-const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, coords: false, fps: false };
+const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, coords: false, fps: false, v: 2 };
 
 function newState(seed) {
   return {
@@ -396,7 +396,13 @@ function updatePlayer(dt, k) {
   P.pitch -= Math.sign(ry) * ry * ry * 2.4 * dt * (o.invert ? -1 : 1);
   P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch));
 
-  // ---- hotbar
+  // ---- hotbar: tap a slot on the screen to hold it, tap the held one again for the bag
+  const tp = inp.pointer();
+  if (tp.released && tp.y >= k.height - 22 && Math.abs(tp.x - 160) < 91) {
+    const i = Math.max(0, Math.min(8, Math.floor((tp.x - 70) / 20)));
+    if (i === P.hand) { S.stations = nearStations(P); openScreen(S, 'bag'); return; }
+    P.hand = i; announceHand();
+  }
   if (inp.pressed('r')) { P.hand = (P.hand + 1) % 9; announceHand(); }
   if (inp.pressed('l')) { P.hand = (P.hand + 8) % 9; announceHand(); }
 
@@ -619,7 +625,10 @@ function reset(k, seed) {
   stopWorld();
   if (k.three && !R) R = new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false });
   S = newState(seed);
-  S.opts = { ...DEFAULT_OPTS, ...(k.store.get('opts', {}) || {}) };
+  const stored = k.store.get('opts', {}) || {};
+  // options from before v2 lose Invert look: it should be off unless you turn it on yourself
+  if (stored.v !== 2) { delete stored.invert; stored.v = 2; }
+  S.opts = { ...DEFAULT_OPTS, ...stored };
   lastOpts = '';
   startWorld(k);
   const P = S.player;
@@ -644,7 +653,9 @@ const game = {
     world.update(P.x, P.z, dt);
     if (S.toast) S.toast.t -= dt;
     // a start press on the title is kept even while the ground is still loading
-    if (S.phase === 'title' && (k.input.pressed('a') || k.input.pressed('start') || k.input.pressed('zl'))) S.startQueued = true;
+    const tapped = k.input.pointer().released;
+    if (S.phase === 'title' && (k.input.pressed('a') || k.input.pressed('start') || k.input.pressed('zl') || tapped)) S.startQueued = true;
+    k.mouseLook = !S.ui;
 
     // Wait for the ground under the player before letting physics run.
     const c = world.chunkAt(P.x, P.z);
@@ -675,7 +686,7 @@ const game = {
     }
     if (S.phase === 'dead') {
       S.deadT += dt;
-      if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl'))) respawn();
+      if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || tapped)) respawn();
       return;
     }
 
@@ -739,7 +750,7 @@ const game = {
       ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(0, 0, 320, 225);
       text(ctx, 'You were overcome', 160, 112, { size: 18, align: 'center', color: '#ffd0d0' });
       text(ctx, S.bed ? 'You’ll wake at your bedroll, with all your things.' : 'You’ll wake where you began, with all your things.', 160, 136, { size: 8, align: 'center', color: '#e6c6c6' });
-      if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A', 160, 156, { size: 9, align: 'center' });
+      if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', 160, 156, { size: 9, align: 'center' });
       return;
     }
     if (S.ui) drawScreen(ctx, S, icons);
@@ -787,7 +798,7 @@ function drawTitle(ctx, k) {
   ctx.fillStyle = lg; ctx.fillText('CRAGMOOR', 160, 98);
   ctx.restore();
   text(ctx, 'Dig deep. Build a home. Live through the night.', 160, 124, { size: 8, align: 'center', color: '#e8ecf2' });
-  if (Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A TO BEGIN', 160, 158, { size: 10, align: 'center', color: '#ffe28a' });
+  if (Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP TO BEGIN', 160, 158, { size: 10, align: 'center', color: '#ffe28a' });
   text(ctx, `World seed ${S.seed}`, 160, 210, { size: 6.5, align: 'center', color: '#9aa3b5' });
 }
 

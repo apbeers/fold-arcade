@@ -23,7 +23,8 @@
 //     handlesStart: false,         // true: the game reads START itself instead of the kit pausing
 //     renderer: 'three',           // 3D: see "3D games" below
 //     padLabels: { a: 'JUMP' },    // small labels under the controller's buttons
-//     mouseLook: true,             // desktop: click the game to capture the mouse for input.look()
+//     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
+//                                  // set k.mouseLook = false while showing a screen to click on
 //   }
 //
 // `k` gives the game:
@@ -155,16 +156,41 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
 
   const pad = createPad(padEl, input, { layout: game.pad || 'dpad-ab', fourWay: !!game.fourWay, labels: game.padLabels || {}, onMenu: () => toggleMenu() });
 
+  // The game screen is a touch screen too: fingers (or the mouse) on it become input.pointer(),
+  // in game pixels. Ignored while the mouse is captured for mouse look.
+  const toGame = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
+  };
+  gameBox.addEventListener('pointerdown', (e) => {
+    if (menuOpen || document.pointerLockElement) return;
+    input.pointerDown(e.pointerId, ...toGame(e));
+    try { gameBox.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+  });
+  gameBox.addEventListener('pointermove', (e) => input.pointerMove(e.pointerId, ...toGame(e)));
+  const ptrUp = (e) => input.pointerUp(e.pointerId, ...toGame(e));
+  gameBox.addEventListener('pointerup', ptrUp);
+  gameBox.addEventListener('pointercancel', (e) => input.pointerUp(e.pointerId));
+
   // Desktop mouse look: click the game to capture the mouse; it moves input.look(),
   // left button = ZR, right button = ZL. Esc releases it (and opens the menu).
+  // A game turns capturing off while it shows a screen to click on: k.mouseLook = false.
+  let mouseLookOn = !!game.mouseLook, releasing = false;
+  const locked = () => document.pointerLockElement === gameBox;
+  Object.defineProperty(k, 'mouseLook', {
+    get: () => mouseLookOn,
+    set: (on) => { mouseLookOn = !!on && !!game.mouseLook; if (!mouseLookOn && locked()) { releasing = true; document.exitPointerLock(); } },
+  });
   if (game.mouseLook) {
-    const locked = () => document.pointerLockElement === gameBox;
-    gameBox.addEventListener('click', () => { if (L?.mode === 'desktop' && !menuOpen && !locked()) gameBox.requestPointerLock?.(); });
+    gameBox.addEventListener('click', () => { if (L?.mode === 'desktop' && mouseLookOn && !menuOpen && !locked()) gameBox.requestPointerLock?.(); });
     addEventListener('mousemove', (e) => { if (locked()) input.addLook(e.movementX / 700, e.movementY / 700); });
     gameBox.addEventListener('mousedown', (e) => { if (locked()) input.down('keys', e.button === 2 ? 'zl' : 'zr'); });
     addEventListener('mouseup', (e) => input.up('keys', e.button === 2 ? 'zl' : 'zr'));
     gameBox.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('pointerlockchange', () => { if (!locked() && started && !menuOpen && L?.mode === 'desktop') openMenu(); });
+    document.addEventListener('pointerlockchange', () => {
+      if (releasing) { releasing = false; return; }
+      if (!locked() && started && !menuOpen && L?.mode === 'desktop') openMenu();
+    });
   }
   input.onSystem = (what) => { if (what === 'menu') toggleMenu(); };
   function toggleMenu() {

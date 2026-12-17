@@ -35,7 +35,10 @@ and forge, doors, chests and beds.
 | **SELECT** | Craft |
 | **L / R** | Previous / next hotbar item |
 
-Options (Y, then R to the Options tab) has shadows, view distance, look speed, invert look, auto jump,
+The top screen is touchable too: tap a hotbar slot to hold it (tap it again for the bag), tap tabs, slots,
+recipes (tap again or hold **Craft** to make more) and settings, and **✕** (or B) to close.
+
+Options (Y, then R to the Options tab, or tap it) has shadows, view distance, look speed, invert look, auto jump,
 the position readout and **Show FPS**: frames per second and the slowest frame, top left.
 
 On a computer: WASD, mouse to look (click to capture it), left click mine, right click use, Space jump.
@@ -75,7 +78,7 @@ What the kit gives every game through `k`, so a new game only writes its own rul
 
 | | |
 |---|---|
-| `k.input` | Buttons and sticks from the touch controller, keyboard or a Bluetooth controller |
+| `k.input` | Buttons and sticks from the touch controller, keyboard or a Bluetooth controller. `k.input.pointer()` is a finger (or the mouse) on the game screen itself, in game pixels: `{ x, y, down, pressed, released }` |
 | `k.save` | Resume where you left off: the kit calls `save()` every 5 s, on pause and when the app closes. Call `k.save.clear()` at game over |
 | `k.scores` | Top-10 high scores: `k.scores.submit(score)` → `{ rank, best }`, `k.scores.best` |
 | `k.store` | The game's own key/value storage (`get`/`set`) for unlocks, stats, settings |

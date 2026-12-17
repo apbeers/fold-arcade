@@ -19,6 +19,7 @@ export async function loadGame(id, file = 'game.js') {
     input: {
       held: (b) => ctl.held.has(b), pressed: (b) => ctl.pressed.has(b),
       dir: () => ({ x: ctl.x, y: ctl.y }), axis: () => 0, look: () => ({ x: ctl.lookX || 0, y: ctl.lookY || 0 }),
+      pointer: () => ctl.ptr || { x: 0, y: 0, down: false, pressed: false, released: false },
     },
     sound: { tone() {}, noise() {}, play() {}, loop: () => ({ set() {}, stop() {} }) },
     store: { get: (key, d) => store[key] ?? d, set: (key, v) => { store[key] = v; } },
