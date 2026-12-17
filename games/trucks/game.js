@@ -18,6 +18,8 @@ const ANCHORS = [[-12, 4], [12, 4]];   // suspension mounts, chassis-local
 const INERTIA = 130;
 const SUBSTEPS = 4;
 const START_X = 70;
+const LAUNCH_SPEED = 185;   // px/s off a ramp lip, for laying out coin arcs
+const TRUCK_RIDE = 26;      // truck centre above the ground when driving
 
 // ---------------------------------------------------------------- stages
 
@@ -62,8 +64,16 @@ function buildStage(def) {
   const coinRow = (i0, n, gap = 2, lift = 14) => {
     for (let j = 0; j < n; j++) { const i = Math.round(i0 + j * gap); if (i > 0 && i < ys.length) coins.push({ x: i * SEG, y: ys[i] - lift }); }
   };
-  const coinArc = (x0, y0, span, height, n) => {
-    for (let j = 0; j < n; j++) { const t = (j + 0.5) / n; coins.push({ x: x0 + span * t, y: y0 - 18 - height * 4 * t * (1 - t) }); }
+  // Coins along the flight path of a truck leaving a ramp lip at angle `angle` and
+  // LAUNCH_SPEED (a solid launch with a few upgrades), until it comes down to the ground.
+  const groundAt = (x) => { const f = x / SEG, i = Math.min(ys.length - 2, Math.floor(f)); return ys[i] + (ys[i + 1] - ys[i]) * (f - i); };
+  const coinFlight = (x0, y0, angle) => {
+    const vx = LAUNCH_SPEED * Math.cos(angle), vy = -LAUNCH_SPEED * Math.sin(angle);
+    for (let t = 0.12; t < 3; t += 0.13) {
+      const x = x0 + vx * t, y = y0 - TRUCK_RIDE + vy * t + (G * t * t) / 2;
+      if (x / SEG >= ys.length - 1 || y > groundAt(x) - TRUCK_RIDE - 6) break;
+      coins.push({ x, y });
+    }
   };
   // Head back toward y = 0 when the course has wandered far up or down.
   const towardHome = () => (y < -160 ? 1 : y > 160 ? -1 : r() < 0.5 ? 1 : -1);
@@ -85,11 +95,12 @@ function buildStage(def) {
       const n = Math.max(Math.round(R(6, 10)), Math.ceil((2 * h) / (SEG * maxSlope)));
       const y0 = y;
       for (let i = 1; i <= n; i++) ys.push(y0 - h * (i / n) ** 2);
-      const lipX = (ys.length - 1) * SEG, lipY = y0 - h;
+      const lipX = (ys.length - 1) * SEG, lipY = y0 - h, lipAngle = Math.atan((2 * h) / (n * SEG));
       const drop = h + R(10, 50), m = Math.round(R(24, 40));
       for (let j = 1; j <= m; j++) { const t = j / m; ys.push(lipY + drop * (1 - (1 - t) ** 2)); }
       y = lipY + drop;
-      coinArc(lipX, lipY, 110 + h * 2, 22 + h * 0.6, 6);
+      flat(14);   // room to land: the flight path is worked out against the ground below
+      coinFlight(lipX, lipY, lipAngle);
     },
     bumps() {
       const count = Math.round(R(3, 6)), i0 = ys.length;
@@ -307,7 +318,7 @@ export default {
   title: 'Mud Monster',
   pad: 'dpad-ab',
   background: '#6fbbe8',
-  saveVersion: 1,
+  saveVersion: 2,      // 2: ramp landings changed shape
 
   init(k) {
     s = {
