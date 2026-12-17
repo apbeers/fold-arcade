@@ -3,7 +3,9 @@
 HTML games, installable as home-screen web apps (PWAs), designed for a folding phone held half-open like a
 handheld console: the game on the top screen, a touch controller on the bottom screen.
 
-Live site: https://apbeers.github.io/fold-arcade/
+Live site: https://andrewbeers.me/fold-arcade/
+
+**Fold Probe: https://andrewbeers.me/fold-arcade/probe/**
 
 ## Fold Probe (`probe/`)
 
