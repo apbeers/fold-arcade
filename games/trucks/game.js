@@ -12,10 +12,10 @@
 
 const W = 320, H = 225;
 const SEG = 8;
-const G = 460;              // gravity, px/s²
+const G = 280;              // gravity, px/s² (low and floaty: big jumps)
 const WHEEL_R = 8;
 const ANCHORS = [[-12, 4], [12, 4]];   // suspension mounts, chassis-local
-const INERTIA = 150;
+const INERTIA = 130;
 const SUBSTEPS = 4;
 const START_X = 70;
 
@@ -153,10 +153,10 @@ const COST = [30, 60, 100, 160, 240];
 function stats(up) {
   const e = up.engine || 0, t = up.tires || 0, s = up.susp || 0, a = up.air || 0;
   return {
-    engine: 330 + e * 52, vmax: 200 + e * 26,
-    grip: 0.95 + t * 0.15,
-    k: 55 + s * 8, c: 7 + s * 1.1, travel: 9 + s,
-    lean: 10 + a * 2, spin: 6.5 + a * 1.1,
+    engine: 230 + e * 36, vmax: 215 + e * 28,
+    grip: 0.9 + t * 0.14,
+    k: 32 + s * 4, c: 4.2 + s * 0.5, travel: 9 + s,
+    lean: 16 + a * 3, spin: 9.5 + a * 1.4,
   };
 }
 
@@ -226,7 +226,7 @@ function step(h, ctl) {
     else { let lo = 0, hi = travel; for (let j = 0; j < 10; j++) { const m = (lo + hi) / 2; if (gap(m) > 0) lo = m; else hi = m; } t = hi; }
     const comp = travel - t, rate = (comp - wh.comp) / h;
     wh.comp = comp; wh.t = t; wh.contact = true; grounded = true;
-    if (rate > 260) T.landHit = Math.max(T.landHit, rate);
+    if (rate > 160) T.landHit = Math.max(T.landHit, rate);
     const F = Math.max(0, U.k * comp + U.c * rate);
     // Spring force pushes the chassis up along the suspension, at the mount.
     const Fx = -dx * F, Fy = -dy * F;
@@ -257,9 +257,9 @@ function step(h, ctl) {
     T.w *= 1 - 1.2 * h;
   } else {
     // In the air: hold to spin at a steady rate, let go and the spin dies away.
-    T.w += (ctl.lean * U.spin - T.w) * Math.min(1, (ctl.lean ? 7 : 2.5) * h);
+    T.w += (ctl.lean * U.spin - T.w) * Math.min(1, (ctl.lean ? 12 : 3) * h);
   }
-  T.w = Math.max(-11, Math.min(11, T.w));
+  T.w = Math.max(-17, Math.min(17, T.w));
   T.x += T.vx * h; T.y += T.vy * h; T.a += T.w * h;
   if (!grounded) T.airRot += T.w * h;
 
@@ -416,7 +416,7 @@ export default {
           k.sound.play('jump');
         }
       }
-      if (T.landHit > 0) { if (T.landHit > 320) { k.sound.play('bump'); k.shake(Math.min(4, T.landHit / 200)); } T.landHit = 0; }
+      if (T.landHit > 0) { if (T.landHit > 200) { k.sound.play('bump'); k.shake(Math.min(4, T.landHit / 130)); } T.landHit = 0; }
       T.air = 0; T.airRot = 0;
     }
 
