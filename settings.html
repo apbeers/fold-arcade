@@ -220,7 +220,7 @@
 
     buildLine().then((t) => { $('build').textContent = t; });
     // Service worker, plus: reload into a newer deploy on launch (kit/updates.js).
-    startApp();
+    startApp().then(showUpdates);
   </script>
 </body>
 </html>

@@ -119,11 +119,12 @@ export function startApp() {
       record({ reason: 'launch', result: 'error', error: `service worker registration: ${e.message}` });
     });
   }
-  checkForUpdates({ reason: 'launch' }).catch(() => {});
+  const launch = checkForUpdates({ reason: 'launch' }).catch(() => {});
   // iOS keeps installed apps alive in the background; coming back is a "launch" too.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - lastCheck > RESUME_GAP_MS) {
       checkForUpdates({ reason: 'resume' }).catch(() => {});
     }
   });
+  return launch;   // resolves when the launch check is done (Settings refreshes its log then)
 }
