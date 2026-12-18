@@ -9,7 +9,7 @@
 // Day and night only change shader uniforms: nothing is rebuilt as time passes.
 
 import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS } from './defs.js';
-import { MOBS } from './mobs.js';
+import { MOBS, babyLook, HEAD_PARTS } from './mobs.js';
 import { paintAtlas, paintIcons, tilePixels } from './textures.js';
 import { ATMOS_GLSL, atmos, sunTransmit, NIGHT_SKY } from './atmos.js';
 import { Post } from './post.js';
@@ -112,6 +112,9 @@ export class Renderer {
 
     // ---- world meshes
     this.chunkMeshes = new Map();
+    this.chunkFlames = new Map();        // chunk key -> where its torches burn
+    this.makeFlames();
+    this.makeHearts();
     this.chunkSphere = new THREE.Sphere(new THREE.Vector3(CHUNK / 2, HEIGHT / 2, CHUNK / 2), Math.hypot(CHUNK / 2, HEIGHT / 2, CHUNK / 2));
 
     // ---- selection outline and mining cracks
@@ -339,10 +342,10 @@ export class Renderer {
             col += vec3(0.35, 0.45, 0.7) * (pow(max(dm, 0.0), 300.0) * 0.5 + pow(max(dm, 0.0), 30.0) * 0.03) * uNight;
             // soft clouds on a layer high above, lit by the sun's colour (gold at sunset),
             // brightest toward the sun (silver linings), grey-blue at night
-            if (d.y > 0.0) {
+            if (d.y > 0.0 && uWet > 0.001) {
               vec2 cp = d.xz / (d.y + 0.06) * 1.6 + vec2(uTime * 0.012, uTime * 0.004);
               float n = cfbm(cp) * 0.75 + cfbm(cp * 2.7 + 3.1) * 0.25;
-              float cov = mix(smoothstep(0.48, 0.78, n), 0.75 + 0.25 * n, uWet);
+              float cov = (0.75 + 0.25 * n) * uWet;     // blocky clouds are their own mesh: this is rain's overcast
               float fade = smoothstep(0.0, 0.12, d.y);
               vec3 amb = atmos(vec3(0.0, 1.0, 0.0), s) * 2.2 + uNightSky * 4.0 + atmos(vec3(0.0, 1.0, 0.0), -s) * uMoon * 40.0;
               vec3 lit = st * clamp(s.y * 4.0 + 0.35, 0.0, 1.0) * (0.9 + 5.0 * pow(max(ds, 0.0), 10.0)) * 1.6;
@@ -384,29 +387,137 @@ export class Renderer {
     return m;
   }
 
+  // Blocky clouds: flat slabs of chunky cells, drifting slowly. One pattern tile of CELLS x CELLS
+  // cells, drawn as 3 x 3 copies around you; faces between filled cells are left out. Lit in
+  // the shader: the colour of the sky's light (gold at sunset, grey in rain), sun-facing sides
+  // brighter, bottoms in shade, fading out into the distance.
   makeClouds() {
-    const T = this.T;
-    const c = new OffscreenCanvas(128, 128), g = c.getContext('2d');
-    const img = g.createImageData(128, 128);
-    // blocky clouds: random cells grown into blobs
-    const cells = new Uint8Array(128 * 128);
+    const T = this.T, CELLS = 64, SIZE = 12, THICK = 4;
+    const cells = new Uint8Array(CELLS * CELLS);
     let seed = 7;
     const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 70; i++) {
-      const cx = Math.floor(r() * 128), cy = Math.floor(r() * 128), w = 3 + Math.floor(r() * 10), h = 2 + Math.floor(r() * 6);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (r() < 0.85) cells[((cy + y) & 127) * 128 + ((cx + x) & 127)] = 1;
+    for (let i = 0; i < 46; i++) {
+      const cx = Math.floor(r() * CELLS), cy = Math.floor(r() * CELLS), w = 2 + Math.floor(r() * 7), h = 2 + Math.floor(r() * 5);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (r() < 0.82) cells[((cy + y) % CELLS) * CELLS + ((cx + x) % CELLS)] = 1;
     }
-    for (let i = 0; i < 128 * 128; i++) { img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = 255; img.data[i * 4 + 3] = cells[i] ? 200 : 0; }
-    g.putImageData(img, 0, 0);
+    const at = (x, z) => cells[((z + CELLS) % CELLS) * CELLS + ((x + CELLS) % CELLS)];
+    const pos = [], nor = [];
+    const quad = (p, n) => { for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...p[k]); nor.push(...n); } };
+    for (let z = 0; z < CELLS; z++) for (let x = 0; x < CELLS; x++) {
+      if (!at(x, z)) continue;
+      const x0 = x * SIZE, x1 = x0 + SIZE, z0 = z * SIZE, z1 = z0 + SIZE, y0 = 0, y1 = THICK;
+      quad([[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]], [0, 1, 0]);
+      quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0]);
+      if (!at(x + 1, z)) quad([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], [1, 0, 0]);
+      if (!at(x - 1, z)) quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0]);
+      if (!at(x, z + 1)) quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1]);
+      if (!at(x, z - 1)) quad([[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]], [0, 0, -1]);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+    geo.boundingSphere = new T.Sphere(new T.Vector3(CELLS * SIZE / 2, 0, CELLS * SIZE / 2), CELLS * SIZE * 0.75);
+    const mat = new T.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false, side: T.DoubleSide,
+      uniforms: { uColor: { value: new T.Color(1, 1, 1) }, uGlow: { value: new T.Color(0, 0, 0) }, uSunDir: this.U.uSunDir, uFog: { value: new T.Color() },
+        uNear: { value: 120 }, uFar: { value: 260 }, uOpacity: { value: 0.88 } },
+      vertexShader: `varying vec3 vN; varying vec3 vW;
+        void main() { vN = normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform vec3 uColor; uniform vec3 uGlow; uniform vec3 uSunDir; uniform vec3 uFog; uniform float uNear; uniform float uFar; uniform float uOpacity;
+        varying vec3 vN; varying vec3 vW;
+        void main() {
+          vec3 n = normalize(vN);
+          float sh = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.66 : (abs(n.x) > 0.5 ? 0.86 : 0.78);
+          vec3 c = uColor * sh + uGlow * max(dot(n, normalize(uSunDir)), 0.0);
+          float d = length(vW.xz - cameraPosition.xz);
+          c = mix(c, uFog, smoothstep(uNear * 0.4, uFar, d) * 0.7);
+          gl_FragColor = vec4(c, uOpacity * (1.0 - smoothstep(uNear, uFar, d)));
+          #include <colorspace_fragment>
+        }`,
+    });
+    const g = new T.Group();
+    for (let i = 0; i < 9; i++) { const m = new T.Mesh(geo, mat); m.renderOrder = -5; g.add(m); }
+    g.userData = { tile: CELLS * SIZE, mat };
+    g.position.y = 116;
+    return g;
+  }
+
+  // Torch flames: three little glowing cubes on each torch tip (an orange base, a yellow
+  // middle, a pale tip), each flickering in size and brightness on its own. Instanced, for
+  // the torches near you.
+  makeFlames() {
+    const T = this.T, MAX = 256;
+    this.flames = [[0.15, '#ff7a1a', 0], [0.1, '#ffc23a', 0.09], [0.055, '#fff2b0', 0.165]].map(([size, col, up]) => {
+      const m = new T.InstancedMesh(new T.BoxGeometry(size, size, size), new T.MeshBasicMaterial({ color: 0xffffff }), MAX);
+      m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
+      m.count = 0; m.frustumCulled = false;
+      m.userData = { col: new T.Color(col), up, size };
+      this.scene.add(m);
+      return m;
+    });
+    this.flameMat = new T.Matrix4(); this.flameCol = new T.Color();
+  }
+
+  updateFlames(v) {
+    const t = this.U.uTime.value, ex = v.eye.x, ey = v.eye.y, ez = v.eye.z, R2 = 48 * 48;
+    const glow = this.rich ? 1.7 : 1;
+    let n = 0;
+    const [base, mid, tip] = this.flames, M = this.flameMat, C = this.flameCol;
+    const put = (mesh, x, y, z, s, k) => {
+      M.makeScale(s, s, s).setPosition(x, y, z);
+      mesh.setMatrixAt(n, M);
+      mesh.setColorAt(n, C.copy(mesh.userData.col).multiplyScalar(k * glow));
+    };
+    for (const cf of this.chunkFlames.values()) {
+      const f = cf.f;
+      for (let i = 0; i < f.length && n < 256; i += 3) {
+        const x = cf.x + f[i], y = f[i + 1], z = cf.z + f[i + 2];
+        if ((x - ex) ** 2 + (y - ey) ** 2 + (z - ez) ** 2 > R2) continue;
+        const ph = x * 12.9898 + z * 78.233 + y * 3.1;
+        const a = Math.sin(t * 13 + ph), b = Math.sin(t * 21.7 + ph * 1.7), c = Math.sin(t * 7.3 + ph * 0.6);
+        put(base, x, y + base.userData.up + base.userData.size * 0.4, z, 1 + a * 0.1, 0.9 + b * 0.1);
+        put(mid, x + c * 0.012, y + mid.userData.up + mid.userData.size * 0.4 + a * 0.012, z + b * 0.012, 1 + b * 0.18, 0.95 + a * 0.08);
+        put(tip, x + b * 0.02, y + tip.userData.up + tip.userData.size * 0.4 + (c * 0.5 + 0.5) * 0.04, z + a * 0.02, 0.6 + (a * 0.5 + 0.5) * 0.6, 1);
+        n++;
+      }
+    }
+    for (const m of this.flames) {
+      m.count = n;
+      if (n) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    }
+  }
+
+  // Hearts: little blocky hearts that float up and fade (fed, in love, a baby born).
+  makeHearts() {
+    const T = this.T, MAX = 96;
+    const c = new OffscreenCanvas(8, 8), g = c.getContext('2d');
+    const rows = ['.##..##.', '########', '########', '########', '.######.', '..####..', '...##...', '........'];
+    rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') { g.fillStyle = (x + y) % 5 === 1 && y < 3 ? '#ff9ab4' : '#e8305a'; g.fillRect(x, y, 1, 1); } }));
     const tex = new T.CanvasTexture(c);
-    tex.magFilter = T.NearestFilter; tex.minFilter = T.LinearFilter;
-    tex.wrapS = tex.wrapT = T.RepeatWrapping;
-    tex.repeat.set(4, 4);
-    this.cloudTex = tex;
-    const m = new T.Mesh(new T.PlaneGeometry(1536, 1536), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: T.DoubleSide, opacity: 0.85 }));
-    m.rotation.x = -Math.PI / 2;
-    m.position.y = 118;
-    return m;
+    tex.magFilter = T.NearestFilter; tex.minFilter = T.NearestFilter; tex.colorSpace = T.SRGBColorSpace;
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(new Float32Array(MAX * 3), 3));
+    const pts = new T.Points(geo, new T.PointsMaterial({ size: 0.4, map: tex, transparent: true, alphaTest: 0.5, depthWrite: false }));
+    pts.frustumCulled = false;
+    this.scene.add(pts);
+    this.heartPts = { list: [], max: MAX, geo };
+  }
+  hearts(x, y, z, n = 3) {
+    const H = this.heartPts;
+    for (let i = 0; i < n; i++) {
+      if (H.list.length >= H.max) H.list.shift();
+      H.list.push({ x: x + (Math.random() - 0.5) * 0.5, y: y + Math.random() * 0.2, z: z + (Math.random() - 0.5) * 0.5, life: 1.3 + Math.random() * 0.5, ph: Math.random() * 6 });
+    }
+  }
+  updateHearts(dt) {
+    const H = this.heartPts, a = H.geo.attributes.position.array;
+    H.list = H.list.filter((h) => (h.life -= dt) > 0);
+    H.list.forEach((h, i) => {
+      h.y += dt * 0.7;
+      a[i * 3] = h.x + Math.sin(h.life * 4 + h.ph) * 0.06; a[i * 3 + 1] = h.y; a[i * 3 + 2] = h.z;
+    });
+    H.geo.setDrawRange(0, H.list.length);
+    H.geo.attributes.position.needsUpdate = true;
   }
 
   makeParticles() {
@@ -446,9 +557,11 @@ export class Renderer {
     meshes.solid = build(data.solid, this.worldMat, true);
     meshes.water = build(data.water, this.waterMat, false);
     this.chunkMeshes.set(c.key, meshes);
+    if (data.flames?.length) this.chunkFlames.set(c.key, { x: c.cx * CHUNK, z: c.cz * CHUNK, f: data.flames });
   }
 
   removeChunk(c) {
+    this.chunkFlames.delete(c.key);
     const m = this.chunkMeshes.get(c.key);
     if (!m) return;
     for (const mesh of [m.solid, m.water]) if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
@@ -473,6 +586,10 @@ export class Renderer {
     g = new T.Group();
     const mat = this.litMaterial(new T.MeshLambertMaterial({ vertexColors: true }));
     g.userData = { mat, limbs: [], color: m.color || 0 };
+    // the head and what's on it turn into one group, so a baby's head can be big and cute
+    const hp = t.model.find((p) => p[0] === 'head');
+    let head = null;
+    if (hp && !t.hostile && !t.figure) { head = new T.Group(); head.position.set(hp[4], hp[5], hp[6]); g.add(head); g.userData.head = head; }
     for (const [name, w, h, d, x, y, z, col, kind] of t.model) {
       const geo = new T.BoxGeometry(w, h, d);
       const c = new T.Color(kind === 'wool' ? COLORS[m.color || 0][2] : col);
@@ -492,13 +609,17 @@ export class Renderer {
         pivot.add(mesh);
         g.add(pivot);
         g.userData.limbs.push([pivot, kind.endsWith('2') ? -1 : 1, kind.startsWith('arm')]);
+      } else if (head && HEAD_PARTS.has(name)) {
+        mesh.position.set(x - hp[4], y - hp[5], z - hp[6]);
+        head.add(mesh);
+        if (kind === 'saddle') (g.userData.gear ||= []).push(mesh);
+        if (kind === 'wool') (g.userData.wool ||= []).push(mesh);
       } else {
         mesh.position.set(x, y, z);
         g.add(mesh);
         if (kind === 'saddle') (g.userData.gear ||= []).push(mesh);   // shown once saddled / tame
         if (kind === 'wool') (g.userData.wool ||= []).push(mesh);     // gone while shorn
       }
-      void name;
     }
     this.scene.add(g);
     this.mobMeshes.set(m.id, g);
@@ -618,7 +739,7 @@ export class Renderer {
     U.uSunDir.value.copy(v.sunDir);
     this.sky.position.copy(cam.position);
 
-    let fogCol = hor.clone(), fogNear = v.viewDist * 0.55, fogFar = v.viewDist;
+    let fogCol = hor.clone(), fogNear = v.viewDist * 0.62, fogFar = v.viewDist;
     if (v.underwater) { fogCol = new T.Color('#1a4f8a').multiplyScalar(0.3 + 0.7 * day); fogNear = 0.5; fogFar = 14; }
     this.scene.fog.color.copy(fogCol);
     this.scene.fog.near = fogNear; this.scene.fog.far = fogFar;
@@ -651,11 +772,22 @@ export class Renderer {
     U.uHand.value.set(v.eye.x, v.eye.y - 0.3, v.eye.z, v.handTorch ? 0.85 + 0.06 * Math.sin(U.uTime.value * 9) : 0);
 
     // ---- clouds
-    this.clouds.position.set(cam.position.x, 118, cam.position.z);
-    this.cloudTex.offset.set((cam.position.x + U.uTime.value * 1.2) / 384, -cam.position.z / 384);
-    this.clouds.visible = !this.rich;     // Shaders draws soft clouds in the sky instead
-    if (this.rich) this.clouds.material.color.copy(this.cloudCol);
-    else this.clouds.material.color.copy(mixc('#2a3040', '#ffffff', day)).lerp(new T.Color('#ffc09a'), sunset * 0.4);
+    {
+      const C = this.clouds.userData, tl = C.tile, drift = U.uTime.value * 1.1;
+      const ox = Math.floor((cam.position.x - drift) / tl) * tl + drift, oz = Math.floor(cam.position.z / tl) * tl;
+      this.clouds.children.forEach((m, i) => m.position.set(ox + ((i % 3) - 1) * tl, 0, oz + (Math.floor(i / 3) - 1) * tl));
+      const cu = C.mat.uniforms;
+      if (this.rich) cu.uColor.value.copy(this.cloudCol);
+      else {
+        cu.uColor.value.copy(mixc('#2a3040', '#ffffff', day)).lerp(new T.Color('#ffc09a'), sunset * 0.4);
+        const wet = v.wet || 0, c = cu.uColor.value, l = (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) * 0.6;
+        if (wet > 0.001) c.lerp(new T.Color(l * 0.92, l * 0.96, l * 1.06), wet);
+      }
+      cu.uGlow.value.copy(this.sun.color).multiplyScalar(up ? (0.12 + 0.35 * sunset) * Math.min(1, elev * 6) * (1 - (v.wet || 0)) : 0);
+      cu.uFog.value.copy(this.scene.fog.color);
+      cu.uFar.value = Math.max(200, v.viewDist * 2.4); cu.uNear.value = cu.uFar.value * 0.5;
+      this.clouds.visible = !v.underwater;
+    }
 
     // ---- selection and cracks
     const tg = v.target;
@@ -696,7 +828,10 @@ export class Renderer {
       const g = this.mobMesh(m);
       g.position.set(m.x, m.y + (MOBS[m.type].flies ? Math.sin(U.uTime.value * 2 + m.id) * 0.08 : 0), m.z);
       g.rotation.y = m.yaw;
-      g.scale.setScalar(m.baby > 0 ? 0.55 : 1);
+      const look = babyLook(m);
+      g.scale.setScalar(look.body);
+      if (g.userData.head) g.userData.head.scale.setScalar(look.head);
+      if ((m.love > 0 || m.kissT > 0) && Math.random() < v.dt * (m.kissT > 0 ? 6 : 2)) this.hearts(m.x, m.y + m.h + 0.15, m.z, 1);
       if (g.userData.wool) for (const p of g.userData.wool) p.visible = !m.shorn;
       if (g.userData.gear) { const on = !!m.saddled || (!!m.tame && !!MOBS[m.type].pet); for (const p of g.userData.gear) p.visible = on; }
       const sw = Math.sin(m.walk) * Math.min(1, Math.hypot(m.vx, m.vz) / 1.5);
@@ -819,14 +954,20 @@ export class Renderer {
     P.geo.attributes.position.needsUpdate = true;
     P.geo.attributes.color.needsUpdate = true;
 
+    this.updateFlames(v);
+    this.updateHearts(v.dt);
+
     // ---- the hand
     this.setHandItem(v.hand);
     const L = world.light(v.eye.x, v.eye.y, v.eye.z);
     for (const m of this.handMats) m.userData.uLight.value.set(L.sky / 15, Math.max(L.blk / 15, v.handTorch ? 0.85 : 0), 1, 0);
     this.swing = Math.max(0, this.swing - v.dt * 4);
     const s = Math.sin(this.swing * Math.PI);
-    this.hand.position.set(Math.sin(v.bob * 0.5) * 0.012, Math.abs(Math.cos(v.bob * 0.5)) * 0.014 - s * 0.08, -s * 0.05);
-    this.hand.rotation.set(-s * 0.9, s * 0.25, 0);
+    // eating: the food comes up to your mouth and bobs as you munch
+    this.eatAmt = (this.eatAmt || 0) + ((v.eating > 0 ? 1 : 0) - (this.eatAmt || 0)) * Math.min(1, v.dt * 12);
+    const ea = this.eatAmt, munch = Math.abs(Math.sin(U.uTime.value * 11)) * 0.035 * ea;
+    this.hand.position.set(Math.sin(v.bob * 0.5) * 0.012 - 0.24 * ea, Math.abs(Math.cos(v.bob * 0.5)) * 0.014 - s * 0.08 + 0.12 * ea - munch, -s * 0.05 + 0.1 * ea);
+    this.hand.rotation.set(-s * 0.9 + 0.35 * ea, s * 0.25 + 0.5 * ea, 0);
   }
 
   doSwing() { if (this.swing < 0.4) this.swing = 1; }
@@ -865,7 +1006,6 @@ export class Renderer {
       su.uTop.value.add(new T.Color(0.4, 0.45, 0.6).multiplyScalar(fl)); su.uHorizon.value.add(new T.Color(0.4, 0.45, 0.6).multiplyScalar(fl));
       su.uGlow.value.multiplyScalar(1 - wet);
       su.uNight.value *= 1 - wet;
-      grey(this.clouds.material.color, wet, 0.6);
     } else if (this.cloudCol) grey(this.cloudCol, wet, 0.6);
   }
 
@@ -935,7 +1075,7 @@ export class Renderer {
     const flick = U.uTorch.value.r;
     U.uTorch.value.setRGB(1.0 * flick, 0.5 * flick, 0.17 * flick);
     if (!v.underwater) {
-      this.scene.fog.near = v.viewDist * 0.72; this.scene.fog.far = v.viewDist * 1.02;
+      this.scene.fog.near = v.viewDist * 0.7; this.scene.fog.far = v.viewDist;
       U.uFogNear.value = this.scene.fog.near; U.uFogFar.value = this.scene.fog.far;
     }
     U.uMoon.value = Math.max(0, Math.min(1, (-e - 0.02) * 6)) * 0.02;

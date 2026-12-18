@@ -17,7 +17,7 @@
 // A mob is plain data { type, x, y, z, vx, vy, vz, w, h, hp, yaw, ... } moved by the
 // same physics as the player. Models (boxes) are drawn by render.js from MOBS[type].model.
 
-import { step, GRAVITY } from './physics.js';
+import { step, GRAVITY, canHop, gateNudge } from './physics.js';
 import { B, I, SOLID, HEIGHT } from './defs.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
@@ -323,6 +323,18 @@ TUNICS.forEach((tunic, i) => {
 
 let nextId = 1;
 export const GROW_UP = 300;          // seconds for a baby to grow up
+export const KISS = 1.6;             // seconds two animals in love stand nose to nose before the baby comes
+export const LURE_SPEED = 0.94;      // following someone holding its food: a little quicker than its walk (0.75)
+
+// The parts that make up a head (render.js scales them together for babies).
+export const HEAD_PARTS = new Set(['head', 'snout', 'muzzle', 'nose', 'nostril', 'tuskL', 'tuskR', 'eyeL', 'eyeR', 'earL', 'earR', 'hornL', 'hornR', 'spot', 'cap', 'beak', 'comb', 'wattle']);
+// How a baby looks: a small body with a big head, growing into an adult's shape.
+// body: scale of the whole model; head: extra scale of the head on top of that.
+export function babyLook(m) {
+  if (!(m.baby > 0)) return { body: 1, head: 1 };
+  const f = Math.min(1, m.baby / GROW_UP);          // 1 newborn .. 0 grown
+  return { body: 0.85 - 0.3 * f, head: 1.15 + 0.5 * f };
+}
 export const BREED_REST = 240;       // seconds before a parent will pair up again
 const layTime = () => 150 + Math.random() * 150;
 export function spawnMob(type, x, y, z, { baby = false, kept = false } = {}) {
@@ -330,7 +342,7 @@ export function spawnMob(type, x, y, z, { baby = false, kept = false } = {}) {
   const k = baby ? 0.5 : 1;
   return { id: nextId++, type, x, y, z, vx: 0, vy: 0, vz: 0, w: t.w * k, h: t.h * k, hp: t.hp, yaw: Math.random() * Math.PI * 2,
     walk: 0, think: 0, wx: 0, wz: 0, fleeT: 0, hurtT: 0, attackT: 0, onGround: false, age: 0,
-    baby: baby ? GROW_UP : 0, kept, love: 0, breedT: 0, layT: t.lays ? layTime() : 0,
+    baby: baby ? GROW_UP : 0, kept, love: 0, breedT: 0, kissT: 0, layT: t.lays ? layTime() : 0,
     tame: false, fed: 0, saddled: false, angry: 0, foe: null, ride: null,
     color: t.woolly ? naturalWool() : 0, shorn: false, woolT: 0 };
 }
@@ -400,6 +412,7 @@ export function updateMobs(S, world, dt, hooks) {
     if (!t.hostile) {
       if (m.baby > 0 && (m.baby -= dt) <= 0) { m.baby = 0; m.w = t.w; m.h = t.h; }
       m.love = Math.max(0, m.love - dt);
+      if (!m.love) m.kissT = 0;
       m.breedT = Math.max(0, m.breedT - dt);
       if (t.lays && !m.baby && (m.layT -= dt) <= 0) { m.layT = layTime(); hooks.lay?.(m); }
     }
@@ -454,13 +467,21 @@ export function updateMobs(S, world, dt, hooks) {
     } else if (!t.hostile && (goal = farmGoal(S, m, t, all))) {
       // in love: go to a partner; holding its food: follow the player; a baby: stay by an adult
       const gx = goal.x - m.x, gz = goal.z - m.z, gd = Math.hypot(gx, gz);
-      if (gd > goal.near) { tx = gx / gd; tz = gz / gd; speed *= goal.fast ? (t.pet ? 1.2 : 0.9) : 0.75; }
+      if (gd > goal.near) { tx = gx / gd; tz = gz / gd; speed *= goal.lure ? LURE_SPEED : goal.fast ? (t.pet ? 1.2 : 0.9) : 0.75; }
       m.yaw = Math.atan2(gx, gz);
       if (goal.lure) m.kept = true;
-      if (goal.mate && gd < 1.3) {
-        m.love = goal.mate.love = 0;
-        m.breedT = goal.mate.breedT = BREED_REST;
-        hooks.born?.(m.type, (m.x + goal.mate.x) / 2, Math.max(m.y, goal.mate.y), (m.z + goal.mate.z) / 2);
+      if (goal.mate) {
+        // close enough to touch noses (their fronts meet): stand still, face to face, then a baby
+        const touch = (m.w + goal.mate.w) * 1.15 + 0.35;
+        if (gd < touch) {
+          tx = tz = 0;
+          m.kissT += dt;
+          if (m.kissT >= KISS && goal.mate.kissT > 0) {
+            m.love = goal.mate.love = 0; m.kissT = goal.mate.kissT = 0;
+            m.breedT = goal.mate.breedT = BREED_REST;
+            hooks.born?.(m.type, (m.x + goal.mate.x) / 2, Math.max(m.y, goal.mate.y), (m.z + goal.mate.z) / 2);
+          }
+        } else m.kissT = 0;
       }
     } else {
       if (m.think <= 0) {
@@ -488,11 +509,14 @@ export function updateMobs(S, world, dt, hooks) {
       m.vy -= GRAVITY * dt * (m.inWater ? 0.3 : 1);
       if (t.flutter && m.vy < -2.5) m.vy = -2.5;      // hens flap down gently
       if (m.inWater) { m.vy = Math.max(m.vy, -2); if (m.vy < 2.5) m.vy += 18 * dt; }
-      if (m.onGround && (m.hitWall || (t.hops && (tx || tz) && Math.random() < 0.05))) m.vy = t.hops ? 6 : 8.2;
+      // jump only up a block that can be jumped: not into a fence, a closed gate or the edge of an open one
+      if (m.onGround && m.hitWall && (tx || tz)) gateNudge(world, m, tx, tz);
+      if (m.onGround && ((m.hitWall && (tx || tz) && canHop(world, m, tx, tz)) || (t.hops && (tx || tz) && Math.random() < 0.05))) m.vy = t.hops ? 6 : 8.2;
     }
     m.vy = Math.max(m.vy, -40);
     const wasGround = m.onGround, fallV = m.vy;
     step(world, m, dt);
+    if (!wasGround && m.onGround && fallV < -7.6 && !t.flies && !t.flutter) hooks.landed?.(m);     // a hard landing tramples crops
     if (!wasGround && m.onGround && fallV < -14 && !t.flies && !t.flutter) damageMob(S, m, Math.floor((-fallV - 12) / 2), null, hooks);
     if (m.inMagma) damageMob(S, m, 0.15, null, hooks);
     m.walk += Math.hypot(m.vx, m.vz) * dt * 3;
@@ -522,7 +546,7 @@ function rideStep(world, m, t, r, dt) {
     m.vy -= GRAVITY * dt * (m.inWater ? 0.3 : 1);
     if (m.inWater) { m.vy = Math.max(m.vy, -2); if (m.vy < 2.5) m.vy += 18 * dt; }
     if (m.onGround && r.jump) m.vy = 10;                    // clears a fence
-    else if (m.onGround && m.hitWall && Math.hypot(r.x, r.z) > 0.3) m.vy = 8.2;
+    else if (m.onGround && m.hitWall && Math.hypot(r.x, r.z) > 0.3 && canHop(world, m, r.x, r.z)) m.vy = 8.2;
     m.vy = Math.max(m.vy, -40);
     step(world, m, dt);
   }

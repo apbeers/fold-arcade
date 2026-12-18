@@ -315,10 +315,13 @@ P.lantern_top = (t) => { t.fill(hex('#3b3f46'), 0.05); t.rect(6, 6, 4, 4, hex('#
 P.glowgel = (t) => { t.fill(hex('#6fe8c4'), 0.08); for (let i = 0; i < 6; i++) t.blob(t.r() * 16, t.r() * 16, 1.5, hex('#c8fff0'), 0.05); };
 
 // ---------------------------------------------------------------- farming
-P.farmland = (t) => {
-  t.fill(shade(DIRT, -0.28), 0.08);
-  for (let y = 0; y < T; y++) if (y % 4 === 1 || y % 4 === 2) for (let x = 0; x < T; x++) t.set(x, y, shade(DIRT, (y % 4 === 1 ? -0.5 : 0.05) + (t.r() - 0.5) * 0.12));
-};
+// tilled soil: dry is a pale, dusty brown; watered is dark and rich
+function furrows(t, base, k) {
+  t.fill(base, 0.08);
+  for (let y = 0; y < T; y++) if (y % 4 === 1 || y % 4 === 2) for (let x = 0; x < T; x++) t.set(x, y, shade(base, (y % 4 === 1 ? -0.32 * k : 0.08) + (t.r() - 0.5) * 0.12));
+}
+P.farmland = (t) => { furrows(t, mix(DIRT, hex('#c9a57a'), 0.45), 0.8); for (let i = 0; i < 10; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex('#d9bf98')); };
+P.farmland_wet = (t) => furrows(t, shade(DIRT, -0.5), 1.4);
 // Crops: a stage 0..3 grows from short sprouts to full stalks.
 function stalks(t, stage, leaf, head) {
   t.clear();

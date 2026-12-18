@@ -6,7 +6,12 @@ import { newBag, addItem } from './inventory.js';
 export const DAY = 720;                    // seconds for a full day and night
 export const EYE = 1.62;
 export const REACH = 5;
-export const VIEW_RADIUS = [3, 4, 6];      // chunks, by the View distance option
+// chunks loaded around you, by the View distance option (the last few are for trying on a phone)
+export const VIEW_RADIUS = [3, 4, 6, 8, 11, 14];
+export const VIEW_NAMES = ['Near', 'Normal', 'Far', 'Very far', 'Extreme', 'Max'];
+export const viewRadius = (o) => VIEW_RADIUS[o?.view] ?? 4;
+// How far you see before the fog closes in, in blocks: the edge of what's drawn
+export const viewDistance = (o) => (viewRadius(o) - 0.15) * 16;
 export let S = null;                       // everything that is saved (and some that isn't)
 export let world = null;
 export let R = null;                       // the Renderer (3D only)
@@ -21,7 +26,7 @@ export function newState(seed) {
     time: 0.04, day: 0,
     player: newPlayer(),
     spawn: null,
-    mobs: [], spits: [], loose: [], eggs: [], arrows: [], vaults: {}, seenVaults: [], mapView: null, ui: null, toast: null, weather: null,
+    mobs: [], spits: [], loose: [], sprout: {}, eggs: [], arrows: [], vaults: {}, seenVaults: [], mapView: null, ui: null, toast: null, weather: null,
     chests: {}, growers: {},
     stats: { mined: 0, placed: 0, kills: 0, crafted: 0 },
     creative: false,      // Creative mode: no harm, no hunger, any item, flying, instant mining
@@ -39,7 +44,7 @@ export function newPlayer() {
     inv: newBag(), armor: [null, null, null, null], hand: 0,
     hurtT: 0, regenT: 0, starveT: 0, drownT: 0, burnT: 0,
     onGround: false, fallPeak: null, frozen: true,
-    mine: null, useT: 0, attackT: 0, bob: 0, stepDist: 0,
+    mine: null, useT: 0, eatT: 0, attackT: 0, bob: 0, stepDist: 0,
   };
 }
 

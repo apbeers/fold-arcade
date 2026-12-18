@@ -114,3 +114,47 @@ export function blockHitsEntity(bx, by, bz, id, meta, e) {
   }
   return false;
 }
+
+// Can a walker hop up onto what stops it, going (dx, dz)? Only a block it can stand on top of
+// (no more than a block tall) with room above: never a fence, a closed gate, or the posts of
+// an open gate (that was what made animals and auto jump bounce in gateways).
+export function canHop(world, e, dx, dz) {
+  const l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, reach = e.w + 0.3;
+  const fy = Math.floor(e.y + 0.01);
+  const free = (x, y, z) => { const b = world.get(x, y, z); return b >= 0 && (!SOLID[b] || !collisionBoxes(b, world.getMeta(x, y, z)).length); };
+  if (!free(e.x, fy + Math.max(1, Math.ceil(e.h)), e.z)) return false;     // headroom where it stands
+  const spots = [[ux, uz]];
+  if (Math.abs(ux) > 0.2) spots.push([Math.sign(ux), 0]);
+  if (Math.abs(uz) > 0.2) spots.push([0, Math.sign(uz)]);
+  for (const [sx, sz] of spots) {
+    const x = Math.floor(e.x + sx * reach), z = Math.floor(e.z + sz * reach);
+    const b = world.get(x, fy, z);
+    if (b <= 0 || !SOLID[b]) continue;
+    const boxes = collisionBoxes(b, world.getMeta(x, fy, z));
+    if (!boxes.length) continue;
+    const top = Math.max(...boxes.map((q) => q[4]));
+    if (top > 1.01 || top <= 0.6) continue;
+    let room = true;
+    for (let h = 1; h <= Math.max(1, Math.ceil(e.h)); h++) if (!free(x, fy + h, z)) { room = false; break; }
+    if (room) return true;
+  }
+  return false;
+}
+
+// Bumping the side of an open gateway: slide toward its middle so you go through.
+export function gateNudge(world, e, dx, dz) {
+  const l = Math.hypot(dx, dz) || 1;
+  for (const d of [0, e.w + 0.25]) {
+    const x = Math.floor(e.x + dx / l * d), y = Math.floor(e.y + 0.01), z = Math.floor(e.z + dz / l * d);
+    if (world.get(x, y, z) !== B.gate) continue;
+    const m = world.getMeta(x, y, z);
+    if (!(m & 4)) continue;
+    const alongX = !(m & 1);           // the gate runs along x: walk through along z, centred on x
+    const ax = alongX ? 'x' : 'z', c = (alongX ? x : z) + 0.5, off = c - e[ax];
+    if (Math.abs(off) < 0.02) return;
+    const was = e[ax];
+    e[ax] += Math.max(-0.06, Math.min(0.06, off));
+    if (overlapsSolid(world, e)) e[ax] = was;
+    return;
+  }
+}

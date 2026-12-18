@@ -4,8 +4,9 @@
 import { World } from './world.js';
 import { SEA } from './defs.js';
 import { column } from './gen.js';
-import { VIEW_RADIUS, S, world, R, kk, T, quietDrops, newState, toast, setS, setWorld, setQuietDrops } from './state.js';
+import { viewRadius, S, world, R, kk, T, quietDrops, newState, toast, setS, setWorld, setQuietDrops } from './state.js';
 import { popDrop } from './actions.js';
+import { noteChange } from './farm.js';
 import { clearMonsters } from './title.js';
 import { wire, game } from './game.js';
 
@@ -25,11 +26,12 @@ export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges
   if (world) stopWorld();
   S.name ||= worldName(S.seed);
   setWorld(new World({
-    seed: S.seed, worldId: S.worldId, db: k.db, freshChanges, radius: VIEW_RADIUS[S.opts.view], workers: !!R,
+    seed: S.seed, worldId: S.worldId, db: k.db, freshChanges, radius: viewRadius(S.opts), workers: !!R,
     chests: S.chests, growers: S.growers,
     onMesh: (c, data) => R?.setChunk(c, data),
     onUnload: (c) => R?.removeChunk(c),
     onPop: (x, y, z, id) => popDrop(x, y, z, id),
+    onChange: (x, y, z, id, old) => noteChange(x, y, z, id, old),
   }));
   if (!S.spawn) S.spawn = findSpawn(S.seed);
   world.track = !!S.shared;

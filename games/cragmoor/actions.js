@@ -15,15 +15,26 @@ import { S, world, R, T, quietDrops, give, toast, heldSlot } from './state.js';
 import { snd } from './sounds.js';
 import { markChest } from './worlds.js';
 import { nearStations } from './player.js';
-import { plantGrower, logGone } from './farm.js';
+import { plantGrower, logGone, dropLoose, soilWet, moisten } from './farm.js';
+
+export const EAT_TIME = 1.6;      // seconds of holding X to eat something
 
 // A block that fell off (its support went): give it back if it's near.
+// A block that fell off (its support went): what it drops lands where it was.
 export function popDrop(x, y, z, id) {
   if (quietDrops) return;
   const P = S.player;
   if (Math.hypot(x - P.x, y - P.y, z - P.z) > 8) return;
-  for (const [gid, n] of dropsOf(id)) give(gid, n);
+  dropOrGive(dropsOf(id), x + 0.5, y + 0.3, z + 0.5);
   R?.burst(x + 0.5, y + 0.5, z + 0.5, BLOCKS[id].side, 6);
+}
+// What you mine or pick pops out as little 3D items to walk over and pick up (farm.js
+// updateLoose). A guest gets it straight away: loose items belong to the host's world.
+export function dropOrGive(list, x, y, z) {
+  for (const [gid, n, dmg] of list) {
+    if (T.guest) give(gid, n, dmg || 0);
+    else dropLoose(gid, x, y, z, n, { dmg: dmg || 0, pop: true });
+  }
 }
 // ---------------------------------------------------------------- actions
 
@@ -41,15 +52,11 @@ export function breakBlock(t, k) {
     snd.break(k);
     return;
   }
-  if (drops) {
-    const got = dropsOf(t.id);
-    for (const [gid, n] of got) give(gid, n);
-    if (got.length) snd.pickup(k);
-  }
+  if (drops) dropOrGive(dropsOf(t.id), t.x + 0.5, t.y + 0.25, t.z + 0.5);
   if (held && ITEMS[held.id].tool && def.hardness > 0) if (wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
   if (t.id === B.chest) {
     const key = `${t.x},${t.y},${t.z}`;
-    for (const s of S.chests[key] || []) if (s) give(s.id, s.n, s.dmg);
+    dropOrGive((S.chests[key] || []).filter(Boolean).map((s) => [s.id, s.n, s.dmg]), t.x + 0.5, t.y + 0.25, t.z + 0.5);
     delete S.chests[key];
     markChest(key);
   }
@@ -82,15 +89,14 @@ export function interact(t, k) {
     return true;
   }
   if (BLOCKS[id].crop && BLOCKS[id].crop.next == null) {
-    // tap a ripe crop: pick it and plant it again with one of what it gave
-    const seed = id === B.grain3 ? I.seeds : I.sweetroot;
+    // tap a ripe crop: pick it. You get the crop and 1-3 seeds; the soil is left bare to plant again.
     const got = dropsOf(id);
-    for (const g of got) if (g[0] === seed) { g[1]--; break; }
-    for (const [gid, n] of got) if (n > 0) { give(gid, n); toast(`+${n} ${ITEMS[gid].name}`, '#c8f0a0'); }
-    world.set(x, y, z, id === B.grain3 ? B.grain0 : B.root0, 0);
+    for (const [gid, n] of got) { give(gid, n); toast(`+${n} ${ITEMS[gid].name}`, '#c8f0a0'); }
+    world.set(x, y, z, 0, 0);
     plantGrower(x, y, z);
     R?.burst(x + 0.5, y + 0.4, z + 0.5, BLOCKS[id].side, 8);
     snd.pickup(k);
+    S.stats.harvested = (S.stats.harvested || 0) + 1;
     return true;
   }
   if (id === B.chest) {
@@ -137,7 +143,7 @@ export function eat(slot, k) {
   P.exhaust = Math.max(0, P.exhaust - food * 0.5);
   removeItem(P.inv, slot.id, 1);
   toast(`${ITEMS[slot.id].name} +${food}`, '#ffd08a');
-  snd.eat(k);
+  snd.gulp(k);
   S.stats.eaten = (S.stats.eaten || 0) + 1;
   return true;
 }
@@ -182,7 +188,11 @@ export function place(t, k) {
   if (it.places === 'door') world.set(x, y + 1, z, B.doorhi, meta);
   if (id === B.chest) { S.chests[`${x},${y},${z}`] = new Array(27).fill(null); markChest(`${x},${y},${z}`); }
   if (id === B.ashsapling || id === B.pinesapling) S.growers[`${x},${y},${z}`] = 120 + Math.random() * 240;
-  if (def.crop) { plantGrower(x, y, z); S.stats.planted = (S.stats.planted || 0) + 1; }
+  if (def.crop) {
+    plantGrower(x, y, z);
+    S.stats.planted = (S.stats.planted || 0) + 1;
+    if (!soilWet(x, y - 1, z)) toast('This soil is dry: crops need water within 4 blocks', '#ffd08a');
+  }
   if (!S.creative) removeItem(P.inv, slot.id, 1);
   S.stats.placed++;
   (S.placedKinds ||= {})[id] = 1;
@@ -198,6 +208,7 @@ export function till(t, k) {
   if (above !== 0 && !BLOCKS[above].replace) return false;
   if (above) world.set(t.x, t.y + 1, t.z, 0, 0);
   world.set(t.x, t.y, t.z, B.farmland, 0);
+  moisten(t.x, t.y, t.z);
   if (!S.creative && wear(P.inv, P.hand)) toast('Your hoe broke', '#ff9a8a');
   k.sound.noise({ dur: 0.1, vol: 0.06 });
   R?.burst(t.x + 0.5, t.y + 1, t.z + 0.5, BLOCKS[B.dirt].side, 6);

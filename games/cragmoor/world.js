@@ -77,7 +77,8 @@ class Inline {
 // ---------------------------------------------------------------- world
 
 export class World {
-  // opts: { seed, worldId, db (k.db or null), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id) }
+  // opts: { seed, worldId, db (k.db or null), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
+  // onChange(x, y, z, id, old) (every change: grass and soil watch it, farm.js) }
   // Playing together: onSet(x, y, z, id, meta, primary, remote) hears every change (primary:
   // made directly, not a knock-on like falling sand); remote(cx, cz) -> Promise<{ b, m } | null>
   // fetches a chunk from the host instead of the database (a guest's world, which also leaves
@@ -161,6 +162,7 @@ export class World {
     if (old === B.chest && id !== B.chest) delete this.chests[`${x},${y},${z}`];
     if (this.track && !remote) { this.changes.set(`${x},${y},${z}`, [id, meta]); this.changesDirty = true; }
     this.onSet?.(x, y, z, id, meta, !this.depth, remote);
+    this.onChange?.(x, y, z, id, old);
     if (!quiet) { this.depth++; try { this.after(x, y, z, old, id); } finally { this.depth--; } }
     return true;
   }

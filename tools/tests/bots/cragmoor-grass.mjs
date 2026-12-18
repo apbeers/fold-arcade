@@ -35,7 +35,8 @@ const edgeOnly = () => {
   for (let dz = 3; dz < N - 3; dz++) for (let dx = 3; dx < N - 3; dx++) if (w.get(px + dx, fy, pz + dz) === B.turf) inner++;
   return inner;
 };
-check('dug dirt next to turf is watched for grass', !!S.sprout[`${px},${fy},${pz}`] && !S.sprout[`${px + 4},${fy},${pz + 4}`] && !S.sprout[`${lx},${fy},${lz}`]);
+// (the corner may already have turned green in that first second: then it was watched too)
+check('dug dirt next to turf is watched for grass', (!!S.sprout[`${px},${fy},${pz}`] || w.get(px, fy, pz) === B.turf) && !S.sprout[`${px + 4},${fy},${pz + 4}`] && !S.sprout[`${lx},${fy},${lz}`]);
 
 // time passes: call the soil tick once a second, as the game does (it runs only on the host)
 const tick = (secs) => { for (let i = 0; i < secs; i++) d.tickSoil(1); };
@@ -51,7 +52,7 @@ check('dirt with no turf touching it never grows grass', w.get(lx, fy, lz) === B
 
 // a block of turf put down next to the lone dirt: now it can spread
 w.set(lx + 1, fy, lz, B.turf, 0);
-tick(DAY);
+tick(DAY * 4);   // one block takes GRASS_TIME (half a day) on average; four days makes a miss ~1 in 3000
 check('put turf beside bare dirt and grass spreads onto it', w.get(lx, fy, lz) === B.turf);
 
 // under a roof, in the dark, it doesn't

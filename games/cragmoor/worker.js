@@ -17,7 +17,7 @@ self.onmessage = (e) => {
       self.postMessage({ job: d.job, blocks, meta }, [blocks.buffer, meta.buffer]);
     } else if (d.op === 'mesh') {
       const r = meshChunk(d.chunks, d.meta);
-      self.postMessage({ job: d.job, ...r }, [...buffers(r.solid), ...buffers(r.water), r.light.buffer]);
+      self.postMessage({ job: d.job, ...r }, [...buffers(r.solid), ...buffers(r.water), r.light.buffer, r.flames.buffer]);
     }
   } catch (err) {
     self.postMessage({ job: d.job, error: String(err && err.stack || err) });

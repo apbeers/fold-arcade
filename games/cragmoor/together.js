@@ -11,7 +11,7 @@
 //
 // Messages (type: data):
 //   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
-//                  hit: { id, dmg, x, z } · me: their state
+//                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items } (they fell)
 //   host -> guest  welcome: { worldId, name, seed, at } · merged: time, chests, mode, … ·
 //                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
 //                  chunk: { k, d } · mobs: creatures, spit, time · hurt · give · mode · morning
@@ -153,7 +153,7 @@ export function createTogether(G) {
       s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1 });
       if (T.host) {
         s.send('mobs', {
-          m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? 1 : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0), m.color || 0]),
+          m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0), m.color || 0]),
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
           lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z)]),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
@@ -267,6 +267,9 @@ export function createTogether(G) {
         else if (m && d.op === 'dye' && COLORS[d.color]) { m.color = d.color; m.kept = true; }
       } else if (type === 'boat') {
         if ([d.x, d.y, d.z].every(Number.isFinite)) { const b = spawnMob('boat', d.x, d.y, d.z, { kept: true }); b.yaw = d.yaw || 0; S.mobs.push(b); }
+      } else if (type === 'drops') {
+        // a guest fell: everything they carried lies where they fell (the host keeps loose items)
+        if ([d.x, d.y, d.z].every(Number.isFinite) && Array.isArray(d.items)) for (const [id, n, dmg] of d.items) if (ITEMS[id] && n > 0) G.dropLoose(id, d.x, d.y, d.z, n, { dmg: dmg || 0, keep: true, spread: 2.2 });
       } else if (type === 'throw') {
         if ([d.x, d.y, d.z, d.vx, d.vy, d.vz].every(Number.isFinite)) S.eggs.push({ id: Math.random(), x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz, life: 4 });
       } else if (type === 'me') {
@@ -315,7 +318,7 @@ export function createTogether(G) {
         if (!T.mobs.has(id)) T.mobs.set(id, { id, type: mt, x, y, z, yaw, vx, vz, w: t.w, h: t.h, hp: t.hp, walk: 0, hurtT: 0, fleeT: 0, love: 0, breedT: 0, layT: 0 });
         // babies are half size; kept animals go into this phone's copy of the world too
         const m = T.mobs.get(id), k = baby ? 0.5 : 1;
-        Object.assign(m, { baby: baby ? 1 : 0, kept: !!kept, w: t.w * k, h: t.h * k, tame: !!(fl & 1), saddled: !!(fl & 2), angry: fl & 4 ? 1 : 0, shorn: !!(fl & 8), color: color || 0 });
+        Object.assign(m, { baby: baby || 0, kept: !!kept, w: t.w * k, h: t.h * k, tame: !!(fl & 1), saddled: !!(fl & 2), angry: fl & 4 ? 1 : 0, shorn: !!(fl & 8), love: fl & 16 ? 1 : 0, kissT: fl & 32 ? 1 : 0, color: color || 0 });
         T.mobSmooth.push(id, { x, y, z, yaw, vx, vz, hurt });
       }
       for (const id of T.mobs.keys()) if (!live.has(id)) { T.mobs.delete(id); T.mobSmooth.remove(id); }
@@ -330,7 +333,7 @@ export function createTogether(G) {
       G.hurtPlayer(d.dmg, { x: d.x, z: d.z });
     } else if (type === 'give') {
       S.stats.kills++;
-      for (const [id, n] of d) { G.give(id, n); G.toast(`+${n} ${ITEMS[id].name}`, '#c8f0a0'); }
+      for (const [id, n, dmg] of d) { G.give(id, n, dmg); G.toast(`+${n} ${ITEMS[id].name}`, '#c8f0a0'); }
     } else if (type === 'mode') {
       G.applyMode(d);
     } else if (type === 'morning') {

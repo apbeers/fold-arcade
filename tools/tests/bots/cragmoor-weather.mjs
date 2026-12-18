@@ -9,6 +9,7 @@ import { startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 const g = await startGame();
 const d = g.debug, S = d.S;
 d.setTime(0.3); S.timeLock = true;
+S.setMode('peaceful');        // monsters come out in storms: nobody here to fend them off for a minute
 
 check('a new world starts with clear skies', S.weather && S.weather.kind === 'clear' && d.wetness() === 0);
 

@@ -9,7 +9,7 @@ import { removeItem } from './inventory.js';
 import { EYE, REACH, S, world, R, T, give, toast, lookDir } from './state.js';
 import { snd } from './sounds.js';
 import { hurtPlayer } from './player.js';
-import { dropLoose } from './farm.js';
+import { dropLoose, trample } from './farm.js';
 
 // Feed the creature you're looking at what it eats.
 export function feedAnimal(m, slot, k) {
@@ -39,7 +39,8 @@ export function feedAnimal(m, slot, k) {
   snd.eat(k);
   return true;
 }
-export function hearts(m) { R?.burst(m.x, m.y + m.h + 0.2, m.z, BLOCKS[B.redbloom].side, 8, 1.5); }
+// Little hearts floating up from its head (render.js); an animal in love keeps giving off a few.
+export function hearts(m, n = 4) { R?.hearts(m.x, m.y + m.h + 0.1, m.z, n); }
 export const foodList = (ids) => ids.map((id) => ITEMS[id].name.toLowerCase()).join(' or ');
 
 // ---- riding: a tame, saddled horse, or a boat
@@ -118,6 +119,7 @@ export function mobHooks(k) {
       if (Math.hypot(x - S.player.x, z - S.player.z) < 16) toast(`A baby ${MOBS[type].name.toLowerCase()}!`, '#ffe28a');
     },
     slam: (m) => slam(m, k),
+    landed: (m) => trample(Math.floor(m.x), Math.floor(m.y - 0.05), Math.floor(m.z)),
     died: (m) => {
       bossDied(m);
       const t0 = MOBS[m.type];
@@ -131,11 +133,11 @@ export function mobHooks(k) {
         return;
       }
       if (m.rider) dismount();
-      if (Math.hypot(m.x - S.player.x, m.z - S.player.z) > 8) return;
+      if (Math.hypot(m.x - S.player.x, m.z - S.player.z) > 24) return;
       if (!t.boat) S.stats.kills++;
       for (const [id, lo, hi] of t.drops) {
         const n = lo + Math.floor(Math.random() * (hi - lo + 1));
-        if (n > 0) { give(id, n); toast(`+${n} ${ITEMS[id].name}`, '#c8f0a0'); }
+        if (n > 0) dropLoose(id, m.x, m.y + 0.3, m.z, n, { pop: true });
       }
       R?.burst(m.x, m.y + m.h / 2, m.z, BLOCKS[B.dirt].side, 12);
     },

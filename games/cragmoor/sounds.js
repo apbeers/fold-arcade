@@ -43,6 +43,14 @@ export const snd = {
   rumble: (k) => k.sound.tone({ freq: 50, to: 38, dur: 1.4, type: 'sine', vol: 0.05 }),
   hurt: (k) => k.sound.tone({ freq: 420, to: 200, dur: 0.14, type: 'sawtooth', vol: 0.1 }),
   eat: (k) => [0, 0.1, 0.2].forEach((d) => k.sound.noise({ dur: 0.05, vol: 0.06, delay: d })),
+  // one bite while eating: a soft crunch with a little low chew under it, never quite the same twice
+  munch: (k) => {
+    k.sound.noise({ dur: 0.035 + Math.random() * 0.03, vol: 0.045 + Math.random() * 0.02 });
+    k.sound.tone({ freq: 150 + Math.random() * 60, to: 95, dur: 0.07, type: 'triangle', vol: 0.035, delay: 0.03 });
+    if (Math.random() < 0.5) k.sound.noise({ dur: 0.025, vol: 0.03, delay: 0.09 });
+  },
+  // swallowing at the end: a short gulp
+  gulp: (k) => { k.sound.tone({ freq: 420, to: 210, dur: 0.09, type: 'sine', vol: 0.06 }); k.sound.tone({ freq: 300, to: 520, dur: 0.06, type: 'sine', vol: 0.04, delay: 0.1 }); },
   pickup: (k) => k.sound.tone({ freq: 1100, to: 1500, dur: 0.05, vol: 0.05 }),
   splash: (k) => k.sound.noise({ dur: 0.3, vol: 0.06 }),
   bite: (k) => { k.sound.tone({ freq: 700, to: 380, dur: 0.12, type: 'sine', vol: 0.1 }); k.sound.noise({ dur: 0.15, vol: 0.05, delay: 0.05 }); },

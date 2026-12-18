@@ -3,9 +3,9 @@
 // Mine wood and stone, craft tools and torches, build a shelter with a bedroll, find
 // copper, iron and sunstone deep below, and forge armor.
 //
-// Controls ('fps' controller): left stick moves (push all the way to sprint); drag the
+// Controls ('fps' controller): left stick moves (flick it forward twice and hold to sprint); drag the
 // look pad to look; on the pad, hold your thumb still to mine and tap to use / place.
-// A jump (and swim up), B mine / attack, X use / place / eat, Y bag, L / R change the
+// A jump (and swim up), B mine / attack, X use / place (hold to eat), Y bag, L / R change the
 // held item, SELECT crafting, START pause.
 //
 // Pieces: gen.js (terrain), mesh.js (light + meshes), worker.js, world.js (chunks,
@@ -19,7 +19,7 @@ import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
-import { DAY, EYE, VIEW_RADIUS, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
+import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld } from './worlds.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
@@ -34,7 +34,8 @@ import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.
 import { nearestStructure } from './structures.js';
 import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather } from './weather.js';
 import { updateArrows, arrowsView } from './combat.js';
-import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree } from './farm.js';
+import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
+import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
@@ -42,7 +43,8 @@ import { quietDrops, DEFAULT_OPTS } from './state.js';
 // What together.js gets to use.
 const G = {
   get S() { return S; }, get world() { return world; }, get k() { return kk; }, get R() { return R; },
-  give: (id, n) => give(id, n), toast: (t, c) => toast(t, c),
+  give: (id, n, dmg) => give(id, n, dmg || 0), toast: (t, c) => toast(t, c),
+  dropLoose: (id, x, y, z, n, o) => dropLoose(id, x, y, z, n, o),
   hurtPlayer: (dmg, from) => hurtPlayer(dmg, from, kk),
   copyOf: (id) => copyOf(id), enterShared: (w, m, copy) => enterShared(w, m, copy), applyMerge: (m) => applyMerge(m),
   markChest: (key) => markChest(key), listWorld: () => listWorld(),
@@ -98,7 +100,7 @@ function applyOpts(k) {
   k.store.set('opts', S.opts);
   if (R && (!prev || prev.shadows !== S.opts.shadows)) R.setShadows(S.opts.shadows);
   if (R && (!prev || prev.shaders !== S.opts.shaders)) R.setRich(S.opts.shaders);
-  if (world) world.radius = VIEW_RADIUS[S.opts.view];
+  if (world) world.radius = viewRadius(S.opts);
 }
 
 function reset(k, seed) {
@@ -243,7 +245,8 @@ export const game = {
       tickSwitches(dt, k);
       tickBees(dt);
       noteVaults(dt);
-      tickGrowers(dt * (1 + wetness() * 0.6));        // rain waters the crops
+      tickGrowers(dt * (1 + wetness() * 0.6));        // rain helps the crops along
+      tickSoil(dt);                                    // grass creeping back over bare dirt
       if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
       spawnT -= dt;
       if (spawnT <= 0) { spawnT = 1; trySpawn(S, world, T.spawnAround()); }
@@ -271,12 +274,12 @@ export const game = {
       r.frame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
-        bits: [...S.loose.map((l) => ({ id: l.id, item: l.item, x: l.x, y: l.y + Math.sin(kk.time * 2 + l.id * 9) * 0.04, z: l.z, spin: kk.time + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 }))],
+        bits: [...S.loose.map((l) => ({ id: l.id, item: l.item, x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 }))],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
         fish: fishView(), arrows: arrowsView(), ...weatherView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
-        viewDist: (VIEW_RADIUS[S.opts.view] - 0.5) * CHUNK, bob: P.bob, fov: P.sprinting ? 78 : 70,
+        viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }, world);
       r.hand.visible = S.phase === 'play';
     }
@@ -290,8 +293,10 @@ export const game = {
     if (S.phase === 'dead') {
       ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(0, 0, 320, 225);
       text(ctx, 'You were overcome', 160, 112, { size: 18, align: 'center', color: '#ffd0d0' });
-      text(ctx, S.bed ? 'You’ll wake at your bedroll, with all your things.' : 'You’ll wake where you began, with all your things.', 160, 136, { size: 8, align: 'center', color: '#e6c6c6' });
-      if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', 160, 156, { size: 9, align: 'center' });
+      const keep = S.creative || S.peaceful;
+      text(ctx, `You’ll wake ${S.bed ? 'at your bedroll' : 'where you began'}${keep ? ', with all your things.' : '.'}`, 160, 136, { size: 8, align: 'center', color: '#e6c6c6' });
+      if (!keep) text(ctx, 'Your things are where you fell: go back for them.', 160, 147, { size: 8, align: 'center', color: '#e6c6c6' });
+      if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', 160, 164, { size: 9, align: 'center' });
       return;
     }
     if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
@@ -309,7 +314,8 @@ export const game = {
       name: S.name, shared: !!S.shared, chestChanged: S.chestChanged || {},
       seed: S.seed, worldId: S.worldId, time: S.time, day: S.day, spawn: S.spawn, bed: S.bed || null,
       chests: S.chests, growers: S.growers, stats: S.stats, guests: S.guests || {},
-      animals: packAnimals(S.mobs), loose: S.loose.map((l) => [l.item, l.n, Math.round(l.x * 100) / 100, Math.round(l.y * 100) / 100, Math.round(l.z * 100) / 100, Math.round(l.age)]),
+      animals: packAnimals(S.mobs), loose: S.loose.map((l) => [l.item, l.n, Math.round(l.x * 100) / 100, Math.round(l.y * 100) / 100, Math.round(l.z * 100) / 100, Math.round(l.age), l.dmg || 0, l.keep ? 1 : 0]),
+      sprout: Object.keys(S.sprout || {}).slice(0, 5000),
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
       goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
       weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
@@ -340,7 +346,8 @@ export const game = {
       const away = Math.min(86400, Math.max(0, (Date.now() - d.savedAt) / 1000));
       for (const key of Object.keys(S.growers)) S.growers[key] -= away;
     }
-    S.loose = (Array.isArray(d.loose) ? d.loose : []).filter((l) => ITEMS[l[0]]).map(([item, n, x, y, z, age]) => ({ id: Math.random(), item, n, x, y, z, age: age || 0 }));
+    S.loose = (Array.isArray(d.loose) ? d.loose : []).filter((l) => Array.isArray(l) && ITEMS[l[0]] && [l[2], l[3], l[4]].every(Number.isFinite)).map(([item, n, x, y, z, age, dmg, keep]) => ({ id: Math.random(), item, n: n || 1, x, y, z, age: age || 0, dmg: dmg || 0, keep: !!keep }));
+    S.sprout = Object.fromEntries((Array.isArray(d.sprout) ? d.sprout : []).filter((k) => typeof k === 'string').map((k) => [k, 1]));
     S.phase = d.dead ? 'dead' : 'play';
     S.deadT = 2;
     startWorld(k);
@@ -354,7 +361,7 @@ export const _debug = {
   get world() { return world; },
   get R() { return R; },
   get T() { return T; },
-  reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg,
+  reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
   stashWorld, switchWorld, deleteWorld, worldList, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,

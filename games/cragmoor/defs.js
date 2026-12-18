@@ -116,16 +116,19 @@ block(48, 'deadbush', 'Dry Bush', { shape: 'cross', hardness: 0, replace: true, 
 block(49, 'mossrubble', 'Mossy Rubble', { hardness: 2, tool: 'pick', tier: 1 });
 block(50, 'thatch', 'Thatch', { hardness: 0.5 });
 // Farming: tilled soil, two crops in four stages each, fences and gates.
+// Tilled soil is dry (light) until water is within 4 blocks: then meta 1, wet (dark), and crops on it grow.
 block(51, 'farmland', 'Tilled Soil', { tex: { top: 'farmland', side: 'dirt' }, hardness: 0.5, tool: 'shovel', drop: 2 });
+export const WET_FARMLAND = tile('farmland_wet');
 const crop = (id, key, name, tex, next, drop) => block(id, key, name, { shape: 'crop', tex, hardness: 0, needsSupport: true, place: false, drop, crop: { next } });
 crop(52, 'grain0', 'Grain', 'grain0', 53, [143, 1]);
 crop(53, 'grain1', 'Grain', 'grain1', 54, [143, 1]);
 crop(54, 'grain2', 'Grain', 'grain2', 55, [143, 1]);
-crop(55, 'grain3', 'Ripe Grain', 'grain3', null, (r) => [[164, 1 + (r() < 0.3 ? 1 : 0)], [143, 1 + Math.floor(r() * 3)]]);
+// picked ripe: the crop, and 1-3 seeds to plant again
+crop(55, 'grain3', 'Ripe Grain', 'grain3', null, (r) => [[164, 1 + (r() < 0.25 ? 1 : 0)], [143, 1 + Math.floor(r() * 3)]]);
 crop(56, 'root0', 'Sweetroot', 'root0', 57, [165, 1]);
 crop(57, 'root1', 'Sweetroot', 'root1', 58, [165, 1]);
 crop(58, 'root2', 'Sweetroot', 'root2', 59, [165, 1]);
-crop(59, 'root3', 'Ripe Sweetroot', 'root3', null, (r) => [165, 2 + Math.floor(r() * 3)]);
+crop(59, 'root3', 'Ripe Sweetroot', 'root3', null, (r) => [165, 1 + 1 + Math.floor(r() * 3)]);   // one to eat, 1-3 to plant
 block(60, 'fence', 'Fence', { shape: 'fence', tex: 'ashplanks', icon: 'fence', opaque: false, filter: 0, hardness: 1.5, tool: 'axe' });
 block(61, 'gate', 'Fence Gate', { shape: 'gate', tex: 'ashplanks', icon: 'gate', opaque: false, filter: 0, hardness: 1.5, tool: 'axe' });
 // ---- wool, carpets and beds in twelve colours (sheep, dyes: see wool.js)

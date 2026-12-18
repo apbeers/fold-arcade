@@ -12,13 +12,13 @@
 // most of what makes block worlds look right. Day and night, torch colour and sun
 // shadows are applied later in the shader, so time of day never needs a remesh.
 
-import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B } from './defs.js';
+import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND } from './defs.js';
 
 const R = CHUNK * 3;             // region width
 const LAYER = R * R;
 const N = LAYER * HEIGHT;
 const S_CUBE = SHAPES.indexOf('cube'), S_CUTOUT = SHAPES.indexOf('cutout'), S_LIQUID = SHAPES.indexOf('liquid'),
-  S_CROSS = SHAPES.indexOf('cross'), S_NONE = SHAPES.indexOf('none'), S_CROP = SHAPES.indexOf('crop');
+  S_CROSS = SHAPES.indexOf('cross'), S_NONE = SHAPES.indexOf('none'), S_CROP = SHAPES.indexOf('crop'), S_TORCH = SHAPES.indexOf('torch');
 const WATER = B.water;
 
 // Copy the 3x3 chunks into one region array. chunks[(dz + 1) * 3 + (dx + 1)].
@@ -168,6 +168,7 @@ export function meshChunk(chunks, meta) {
   const rb = buildRegion(chunks);
   const { sky, blk } = computeLight(rb);
   const solid = new Buf(), water = new Buf();
+  const flames = [];        // where torch flames burn (drawn and flickered by render.js)
   const at = (x, y, z) => x + z * R + y * LAYER;
 
   // per-vertex helpers
@@ -205,7 +206,7 @@ export function meshChunk(chunks, meta) {
         if (OPAQUE[nb]) continue;
         if (shape === S_CUTOUT && nb === id) continue;
         const front = pos[1] >= HEIGHT ? c : at(pos[0], pos[1], pos[2]);
-        const t = f.d === 1 ? (f.s > 0 ? def.top : def.bottom) : def.side;
+        const t = f.d === 1 ? (f.s > 0 ? (id === B.farmland && (m & 1) ? WET_FARMLAND : def.top) : def.bottom) : def.side;
         const du = stride[f.u], dv = stride[f.v];
         const aos = [0, 0, 0, 0];
         solid.ensure();
@@ -282,6 +283,8 @@ export function meshChunk(chunks, meta) {
           solid.quad(false);
         }
       }
+    } else if (shape === S_TORCH) {
+      torchStick(solid, flames, lx, y, lz, m, def, sky[c] * 17, blk[c] * 17);
     } else if (shape !== S_NONE) {
       // Small shapes: torch, slab, door, ladder, bed, cactus, lantern.
       const ls = sky[c] * 17, lb = blk[c] * 17;
@@ -322,5 +325,50 @@ export function meshChunk(chunks, meta) {
     const c = at(lx + CHUNK, y, lz + CHUNK);
     light[lx + lz * CHUNK + y * CHUNK * CHUNK] = (sky[c] << 4) | blk[c];
   }
-  return { solid: solid.out(), water: water.out(), light };
+  return { solid: solid.out(), water: water.out(), light, flames: new Float32Array(flames) };
+}
+
+// A torch: a square stick, standing up or leaning out from its wall, with the burning tip
+// where a flame goes (render.js draws the flickering flame there).
+const _v = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+function torchStick(buf, flames, lx, y, lz, meta, def, ls, lb) {
+  const p = 1 / 16;
+  let base, top, side;
+  if (!meta) { base = [0.5, 0, 0.5]; top = [0.5, 10 * p, 0.5]; side = [1, 0, 0]; }
+  else {
+    const [dx, dz] = DIRS[meta - 1];          // toward the wall it hangs on
+    base = [0.5 + dx * 7.9 * p, 3 * p, 0.5 + dz * 7.9 * p];
+    top = [0.5 + dx * 3.2 * p, 13 * p, 0.5 + dz * 3.2 * p];
+    side = [-dz, 0, dx];
+  }
+  const ax = [top[0] - base[0], top[1] - base[1], top[2] - base[2]];
+  const len = Math.hypot(...ax);
+  const u = ax.map((q) => q / len);
+  // c: across the stick the other way (side x u)
+  const cc = [side[1] * u[2] - side[2] * u[1], side[2] * u[0] - side[0] * u[2], side[0] * u[1] - side[1] * u[0]];
+  const hw = p;
+  const corner = (end, sa, sc) => _v(_v(end, side, sa * hw), cc, sc * hw);
+  const ts = def.side, tt = def.top;
+  const quad = (pts, n, uvs, t) => {
+    // wind the quad to face out along n
+    const e1 = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]], e2 = [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]];
+    const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    if (cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0) { pts = [pts[0], pts[3], pts[2], pts[1]]; uvs = [uvs[0], uvs[3], uvs[2], uvs[1]]; }
+    buf.ensure();
+    for (let k = 0; k < 4; k++) buf.vert(lx + pts[k][0], y + pts[k][1], lz + pts[k][2], tu(t, uvs[k][0]), tv(t, uvs[k][1]), ls, lb, 255, 0, Math.round(n[0] * 127), Math.round(n[1] * 127), Math.round(n[2] * 127));
+    buf.quad(false);
+  };
+  const v1 = 10 * p;                          // the stick's pixels in the torch tile
+  for (const [sa, sc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const n = sa ? side.map((q) => q * sa) : cc.map((q) => q * sc);
+    const pa = sa ? [sa, -1] : [-1, sc], pb = sa ? [sa, 1] : [1, sc];
+    const pts = [corner(base, pa[0], pa[1]), corner(base, pb[0], pb[1]), corner(top, pb[0], pb[1]), corner(top, pa[0], pa[1])];
+    quad(pts, n, [[7 * p, 0], [9 * p, 0], [9 * p, v1], [7 * p, v1]], ts);
+  }
+  for (const [end, s] of [[top, 1], [base, -1]]) {
+    const pts = [corner(end, -1, -1), corner(end, 1, -1), corner(end, 1, 1), corner(end, -1, 1)];
+    quad(pts, u.map((q) => q * s), [[7 * p, 7 * p], [9 * p, 7 * p], [9 * p, 9 * p], [7 * p, 9 * p]], s > 0 ? tt : ts);
+  }
+  const f = _v(top, u, 0.5 * p);
+  flames.push(lx + f[0], y + f[1], lz + f[2]);
 }

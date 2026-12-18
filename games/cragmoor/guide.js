@@ -3,7 +3,7 @@
 
 export const GUIDE = [
   ['Controls',
-    'Left stick: walk. Push it all the way forward to sprint.\n' +
+    'Left stick: walk. To sprint, flick the stick forward twice quickly and keep holding it forward (on a keyboard, tap W twice and hold it).\n' +
     'Drag on the right half of the controller to look around. Hold still there to mine or hit; tap there to use.\n' +
     'A: jump (tap twice in Creative to fly). B: mine or attack. X: use, place, eat. Y: your bag. SELECT: crafting. ' +
     'L / R: change what you hold, or tap a slot along the bottom of the screen. START: the menu.\n' +
@@ -20,16 +20,20 @@ export const GUIDE = [
     'Tool tiers: wooden, stone, copper, iron, then sunstone. Better tools mine faster, last longer and can mine harder ores.'],
   ['Health and food',
     'Hearts are your health and drumsticks are your hunger. Running, jumping and fighting make you hungry; when you are full, health comes back by itself.\n' +
-    'Eat by holding food and pressing X. Cooked food fills you more: roast meat, bread, fried eggs, root pie, grilled fish.\n' +
+    'To eat, hold food and keep holding X for a moment: you hear yourself munch, and letting go stops. A quick tap does not eat, so you can plant seeds or lead animals with food in hand. With nothing in reach, holding your thumb on the look pad eats too.\n' +
+    'Cooked food fills you more: roast meat, bread, fried eggs, root pie, grilled fish.\n' +
     'Falling far, drowning, lava and cactus hurt. Armor (hide, copper, iron, sunstone) takes some of each hit.'],
   ['Farming',
     'Punch grass tufts for grain seeds and sweetroot. Make a Hoe and use it (X) on grass or dirt to till it, then plant seeds on the soil.\n' +
-    'Crops grow through stages; pick them when ripe. Saplings (from leaves) grow into trees, and berry bushes regrow.\n' +
+    'Crops need water: soil with water within 4 blocks (on its level or one below) turns dark and wet, and only then do crops grow. Dry soil stays pale, and left bare it turns back to dirt.\n' +
+    'Crops grow through stages. Tap a ripe one to pick it: you get the crop and 1 to 3 seeds, and the soil is left bare to plant again.\n' +
+    'Jumping or falling onto tilled soil tramples it back to dirt and knocks off what grows there, and animals do it too, so walk on your farm, don\'t jump.\n' +
+    'Saplings (from leaves) grow into trees, and berry bushes regrow. Grass slowly creeps back over bare dirt next to it.\n' +
     'Fences and fence gates keep animals in; X opens and closes a gate.\n' +
     'Options → Grow while away lets crops keep growing while the game is closed. Fast forward speeds up the whole world for a while.'],
   ['Animals',
     'Cows eat grain, hens eat seeds, pigs and tuskers eat sweetroot (pigs like crabapples too), hoppers eat berries. Looking at an animal shows what it eats.\n' +
-    'Hold its food and it follows you, so you can lead it into a pen. Feed two of the same kind: they find each other and have a baby, which grows up in a few minutes.\n' +
+    'Hold its food and it follows you, a little faster than it walks, so you can lead it into a pen. Feed two of the same kind: hearts float up, they find each other, touch noses and have a baby. Babies are small with big heads, and grow up in a few minutes.\n' +
     'Hens lay eggs. Throw an egg (X) and sometimes a chick hatches.\n' +
     'Animals you have fed, led, bred or tamed are kept with your world.'],
   ['Sheep and colours',
@@ -81,6 +85,10 @@ export const GUIDE = [
     'Sometimes it is a thunderstorm instead: dark skies, lightning and thunder. Monsters like the gloom, so stay near shelter.\n' +
     'In the Tundra and high up in the mountains it snows instead of raining.\n' +
     'A roof keeps the rain off. In Creative, Options -> Weather sets it.'],
+  ['Dying and your things',
+    'In Survival, if you fall, everything in your bag and your armor drops where you fell. Go back for it: walk over your things to pick them up. They wait there, even if you leave the world.\n' +
+    'In Peaceful and Creative you keep everything.\n' +
+    'Whatever you mine, and what animals and monsters drop, pops out as a little block or item: walk close and it comes to you.'],
   ['Building and light',
     'Hold a block and press X to place it against what you look at; hold X to keep placing. Doors, ladders, fences, glass and torches all place the same way.\n' +
     'Light spreads from the sky and from torches, glowgel and lanterns. Monsters only appear in the dark, so light up your home and your mines.\n' +

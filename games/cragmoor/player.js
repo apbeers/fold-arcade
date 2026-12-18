@@ -1,15 +1,15 @@
 // Cragmoor: The player each step: looking, moving, jumping, swimming, mining, using; health, hunger, damage, death and respawn.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { step, GRAVITY } from './physics.js';
+import { step, GRAVITY, canHop, gateNudge } from './physics.js';
 import { BLOCKS, ITEMS, B, I, breakInfo, SOLID } from './defs.js';
 import { MOBS, damageMob, alertPets } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
 import { openScreen, closeScreen } from './screens.js';
 import { EYE, REACH, S, world, R, kk, T, toast, lookDir, heldSlot } from './state.js';
 import { snd } from './sounds.js';
-import { breakBlock, interact, eat, place, till } from './actions.js';
-import { throwEgg } from './farm.js';
+import { breakBlock, interact, eat, place, till, EAT_TIME } from './actions.js';
+import { throwEgg, trample, dropEverything } from './farm.js';
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
 import { useRod } from './fishing.js';
 import { openMap } from './mapview.js';
@@ -52,6 +52,9 @@ export function hurtPlayer(dmg, from, k, { armor = true } = {}) {
 }
 
 export function die(k) {
+  // Survival: everything you carry falls where you fell, to go back for
+  if (!S.creative && !S.peaceful) dropEverything();
+  S.player.eating = null;
   S.phase = 'dead';
   S.player.dead = true;
   S.deadT = 0;
@@ -151,11 +154,17 @@ export function updatePlayer(dt, k) {
   let wx = fx * -d.y + rx2 * d.x, wz = fz * -d.y + rz2 * d.x;
   const wl = Math.hypot(wx, wz);
   if (wl > 1) { wx /= wl; wz /= wl; }
-  const sprint = (mag > 0.94 && d.y < -0.5) || (!P.flying && inp.held('select') && d.y < 0);
-  P.sprinting = sprint && P.food > 6 && !P.inWater;
+  // sprint: flick the stick forward twice quickly and keep it there (double-tap W on a keyboard)
+  const fwd = P.fwd ? d.y < -0.35 : d.y < -0.6 && Math.abs(d.x) < 0.7;
+  P.flickGap = Math.max(0, (P.flickGap || 0) - dt);
+  if (fwd && !P.fwd) P.sprintOn = P.flickGap > 0;
+  else if (!fwd && P.fwd) { P.flickGap = 0.35; P.sprintOn = false; }
+  P.fwd = fwd;
+  const sprint = (fwd && P.sprintOn) || (!P.flying && inp.held('select') && d.y < 0);
+  P.sprinting = sprint && (P.food > 6 || S.creative || S.peaceful) && !P.inWater;
   let speed = P.sprinting ? 5.6 : 4.3;
   if (P.inWater) speed = 2.4;
-  if (P.flying) speed = mag > 0.94 ? 16 : 9;
+  if (P.flying) speed = P.sprintOn && fwd ? 16 : 9;
   if (P.mine) speed *= 0.85;
   if (P.blocking || P.draw > 0) speed *= 0.45;      // a raised shield or a drawn bow slows you down
   const accel = P.flying ? 8 : P.onGround ? 14 : P.inWater ? 6 : 3.5;
@@ -191,13 +200,18 @@ export function updatePlayer(dt, k) {
       P.vy = 8.6; P.jumpCool = 0.25;
       P.exhaust += P.sprinting ? 0.2 : 0.05;
       if (P.sprinting) { P.vx += fx * 2; P.vz += fz * 2; }
-    } else if (o.autoJump && P.onGround && P.hitWall && mag > 0.4 && canAutoJump(P, wx, wz)) { P.vy = 8.6; P.jumpCool = 0.25; }
+    } else if (P.onGround && P.hitWall && mag > 0.4) {
+      gateNudge(world, P, wx, wz);
+      if (o.autoJump && canAutoJump(P, wx, wz)) { P.vy = 8.6; P.jumpCool = 0.25; }
+    }
   }
   P.jumpCool = Math.max(0, (P.jumpCool || 0) - dt);
   P.vy = Math.max(P.vy, -50);
   const wasWater = P.inWater, wasGround = P.onGround;
-  const x0 = P.x, z0 = P.z;
+  const x0 = P.x, z0 = P.z, vy0 = P.vy;
   step(world, P, dt);
+  // landing hard from a jump or a fall tramples tilled soil (and what grows on it)
+  if (P.onGround && !wasGround && vy0 < -7.6 && !P.flying) trample(Math.floor(P.x), Math.floor(P.y - 0.05), Math.floor(P.z));
   if (P.flying && P.onGround && inp.held('select')) { P.flying = false; toast('Landed'); }
   if (P.inWater && !wasWater && P.vy < -6) snd.splash(k);
   // falling damage
@@ -281,7 +295,7 @@ export function updatePlayer(dt, k) {
     if (!done && hit && it?.plants != null && hit.id === B.farmland) { done = place(hit, k); P.placedLast = done; P.useT = 0.22; }
     if (!done && it?.throws && usePress) done = throwEgg(k);
     if (!done && it?.vehicle && usePress) done = placeBoat(k);
-    if (!done && slot && it.food && usePress) done = eat(slot, k);
+    if (!done && slot && it.food && usePress) startEating(slot);
     if (!done && hit && slot && (isBlockItem(slot.id) || ITEMS[slot.id].places)) {
       done = place(hit, k);
       P.placedLast = done;
@@ -290,17 +304,43 @@ export function updatePlayer(dt, k) {
     if (done) R?.doSwing();
   }
   if (!inp.held('x')) P.placedLast = false;
+  // or hold on the look pad with food in hand and nothing in reach
+  if (!gearX && inp.pressed('zr') && !hit && !mob && heldSlot() && ITEMS[heldSlot().id].food) startEating(heldSlot());
+  updateEating(dt, k, !gearX && (inp.held('x') || (inp.held('zr') && !hit && !mob)));
   if (inp.pressed('y')) { S.stations = nearStations(P); openScreen(S, 'bag'); }
   if (inp.pressed('select') && mag < 0.3 && !P.flying && !P.riding) { S.stations = nearStations(P); openScreen(S, 'craft'); }
 }
 
-export function canAutoJump(P, wx, wz) {
-  const l = Math.hypot(wx, wz) || 1;
-  const ax = Math.floor(P.x + wx / l * 0.6), az = Math.floor(P.z + wz / l * 0.6), fy = Math.floor(P.y + 0.01);
-  const b = world.get(ax, fy, az);
-  if (b <= 0 || !SOLID[b]) return false;
-  return !SOLID[Math.max(0, world.get(ax, fy + 1, az))] && !SOLID[Math.max(0, world.get(ax, fy + 2, az))] && !SOLID[Math.max(0, world.get(P.x, fy + 2, P.z))];
+// Auto jump: only up onto something you can stand on (not a fence or the posts of an open gate).
+// ---- eating takes a moment: keep holding X (a quick tap doesn't eat, so planting or
+// luring with food in hand never eats it by mistake). Letting go stops.
+function startEating(slot) {
+  const P = S.player;
+  if (P.food >= 20) { toast('You’re full'); return; }
+  P.eating = { id: slot.id, t: 0, crumb: 0 };
 }
+export function updateEating(dt, k, holding) {
+  const P = S.player, e = P.eating;
+  if (!e) return;
+  const slot = heldSlot();
+  if (!holding || !slot || slot.id !== e.id || S.phase !== 'play') { P.eating = null; return; }
+  e.t += dt;
+  e.crumb -= dt;
+  if (e.crumb <= 0) {
+    e.crumb = 0.24;
+    snd.munch(k);
+    const [dx, dy, dz] = lookDir(P), it = ITEMS[e.id];
+    R?.burst(P.x + dx * 0.45, P.y + EYE - 0.25 + dy * 0.3, P.z + dz * 0.45, it.icon ?? BLOCKS[e.id]?.side ?? 0, 3, 1.4);
+  }
+  if (e.t >= EAT_TIME) {
+    eat(slot, k);
+    P.eating = null;
+    const next = heldSlot();
+    if (next && next.id === e.id && P.food < 20) P.eating = { id: e.id, t: 0, crumb: 0.1 };   // keep holding: the next bite
+  }
+}
+
+export function canAutoJump(P, wx, wz) { return canHop(world, P, wx, wz); }
 
 export function announceHand() {
   const s = heldSlot();
