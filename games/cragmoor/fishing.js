@@ -7,6 +7,7 @@ import { B, I, ITEMS, BLOCKS } from './defs.js';
 import { column, BIOMES } from './gen.js';
 import { wear } from './inventory.js';
 import { snd } from './sounds.js';
+import { wetness } from './weather.js';
 
 const BITE_WINDOW = 0.9;
 
@@ -109,7 +110,7 @@ export function updateFishing(dt, k) {
     if (f.t > 4) P.fish = null;
   } else if (f.state === 'wait') {
     f.bob += dt;
-    f.wait -= dt;
+    f.wait -= dt * (1 + wetness() * 0.5);          // fish bite more in the rain
     if (f.wait <= 0) { f.state = 'bite'; f.biteT = BITE_WINDOW; snd.bite(k); toast('A bite! Press X'); R?.burst(f.x, f.y, f.z, BLOCKS[B.water].side, 5, 1.2); }
   } else if (f.state === 'bite') {
     f.biteT -= dt;

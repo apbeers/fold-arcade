@@ -20,9 +20,11 @@ export const WATER_PLANE = SEA - 0.17;     // sea surface: top of a source block
 // The sky as Shaders mode sees it (for fog and reflections): sunlit air, a little moonlit
 // air, and the night.
 const SKY_GLSL = `${ATMOS_GLSL}
-uniform float uMoon; uniform vec3 uNightSky;
+uniform float uMoon; uniform vec3 uNightSky; uniform float uWet; uniform float uBolt;
 vec3 skyCol(vec3 d, vec3 s) {
-  return atmos(d, s) + atmos(d, -s) * uMoon * vec3(0.55, 0.7, 1.0) + uNightSky;
+  vec3 c = atmos(d, s) + atmos(d, -s) * uMoon * vec3(0.55, 0.7, 1.0) + uNightSky;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return mix(c, vec3(l * 0.3, l * 0.32, l * 0.37), uWet * 0.9) + vec3(0.55, 0.6, 0.75) * uBolt;   // overcast, lightning
 }`;
 
 export class Renderer {
@@ -73,6 +75,8 @@ export class Renderer {
       uMoon: { value: 0 },
       uNightSky: { value: new THREE.Color(...NIGHT_SKY) },
       uUnder: { value: 0 },
+      uWet: { value: 0 },                        // overcast: rain and storms (weather.js)
+      uBolt: { value: 0 },                      // lightning
     };
     this.rich = false;
     this.post = null;
@@ -308,7 +312,7 @@ export class Renderer {
     const mat = new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, fog: false,
       uniforms: { uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uSunDir: this.U.uSunDir, uGlow: { value: new T.Color() }, uNight: { value: 0 }, uTime: this.U.uTime,
-        uRich: this.U.uRich, uMoon: this.U.uMoon, uNightSky: this.U.uNightSky },
+        uRich: this.U.uRich, uMoon: this.U.uMoon, uNightSky: this.U.uNightSky, uWet: this.U.uWet, uBolt: this.U.uBolt },
       vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
         uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uGlow; uniform float uNight; uniform float uTime;
@@ -329,7 +333,7 @@ export class Renderer {
             float ds = dot(d, s), dm = dot(d, -s);
             // the sun, as bright as the sun (it blooms), coloured by the air it shines through
             vec3 st = sunTransmit(s.y);
-            col += st * 80.0 * smoothstep(0.9984, 0.9988, ds) * step(0.0, d.y + 0.01);
+            col += st * 80.0 * smoothstep(0.9984, 0.9988, ds) * step(0.0, d.y + 0.01) * (1.0 - uWet);
             col += st * (pow(max(ds, 0.0), 400.0) * 1.8 + pow(max(ds, 0.0), 40.0) * 0.15) * step(-0.05, s.y);
             col += vec3(0.8, 0.86, 1.0) * 3.0 * smoothstep(0.9982, 0.9986, dm) * (0.1 + 0.9 * uNight);
             col += vec3(0.35, 0.45, 0.7) * (pow(max(dm, 0.0), 300.0) * 0.5 + pow(max(dm, 0.0), 30.0) * 0.03) * uNight;
@@ -338,14 +342,15 @@ export class Renderer {
             if (d.y > 0.0) {
               vec2 cp = d.xz / (d.y + 0.06) * 1.6 + vec2(uTime * 0.012, uTime * 0.004);
               float n = cfbm(cp) * 0.75 + cfbm(cp * 2.7 + 3.1) * 0.25;
-              float cov = smoothstep(0.48, 0.78, n);
+              float cov = mix(smoothstep(0.48, 0.78, n), 0.75 + 0.25 * n, uWet);
               float fade = smoothstep(0.0, 0.12, d.y);
               vec3 amb = atmos(vec3(0.0, 1.0, 0.0), s) * 2.2 + uNightSky * 4.0 + atmos(vec3(0.0, 1.0, 0.0), -s) * uMoon * 40.0;
               vec3 lit = st * clamp(s.y * 4.0 + 0.35, 0.0, 1.0) * (0.9 + 5.0 * pow(max(ds, 0.0), 10.0)) * 1.6;
               vec3 cc = (amb + lit * (1.0 - cov * 0.45)) * mix(1.0, 0.7, cov);
+              cc = mix(cc, vec3(dot(cc, vec3(0.3, 0.55, 0.15))) * vec3(0.3, 0.32, 0.37) + vec3(0.55, 0.6, 0.75) * uBolt, uWet * 0.9);   // rain clouds: dark grey
               col = mix(col, cc, cov * fade * 0.92);
             }
-            if (uNight > 0.01 && d.y > 0.0) {
+            if (uNight > 0.01 && d.y > 0.0 && uWet < 0.5) {
               vec3 cell = floor(d * 220.0);
               float st = hash(cell);
               if (st > 0.997) col += vec3(0.8, 0.86, 1.0) * uNight * (0.7 + 0.6 * sin(uTime * 2.0 + st * 100.0)) * smoothstep(0.0, 0.3, d.y) * (st - 0.997) * 900.0 * 0.4;
@@ -640,6 +645,7 @@ export class Renderer {
 
     U.uUnder.value = v.underwater ? 1 : 0;
     if (this.rich) this.richLight(v, day, amb);
+    this.weatherLight(v);
 
     // ---- held torch lights the way
     U.uHand.value.set(v.eye.x, v.eye.y - 0.3, v.eye.z, v.handTorch ? 0.85 + 0.06 * Math.sin(U.uTime.value * 9) : 0);
@@ -767,6 +773,8 @@ export class Renderer {
       this.arrowMat.userData.uLight.value.set(L.sky / 15, L.blk / 15, 1, 0);
     }
 
+    this.precipitation(v, world);
+
     // ---- a fishing float and its line back to the rod tip
     if (v.fish && !this.floatMesh) {
       const g = new T.BoxGeometry(0.16, 0.2, 0.16), cols = [];
@@ -834,6 +842,73 @@ export class Renderer {
   // Light colours from the same sky the player sees: the sun's colour is what gets through
   // the air (gold, then orange and red as it sets), sky light takes the sky's hue, clouds
   // catch the sunset, and the grade warms at golden hour and cools into a blue night.
+  // Rain and storms: a grey sky, dim sun, closer fog; lightning lights everything for a moment.
+  weatherLight(v) {
+    const T = this.T, U = this.U, wet = v.wet || 0, fl = v.flash || 0;
+    U.uWet.value = wet; U.uBolt.value = fl;
+    if (wet <= 0.001 && fl <= 0.001) return;
+    const grey = (c, k, dim = 1) => { const l = (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) * dim; c.lerp(new T.Color(l * 0.92, l * 0.96, l * 1.06), k); };
+    this.sun.intensity *= 1 - 0.85 * wet;
+    U.uSunCol.value.multiplyScalar(1 - 0.85 * wet);
+    grey(U.uSkyAmb.value, wet * 0.6);
+    U.uSkyAmb.value.multiplyScalar(1 - 0.3 * wet).add(new T.Color(0.5, 0.55, 0.7).multiplyScalar(fl * 0.9));
+    if (!v.underwater) {
+      const f = this.scene.fog;
+      grey(f.color, wet * 0.85, 0.55); f.color.add(new T.Color(0.35, 0.38, 0.5).multiplyScalar(fl));
+      f.near *= 1 - 0.45 * wet; f.far *= 1 - 0.22 * wet;
+      U.uFogColor.value.copy(f.color); U.uFogNear.value = f.near; U.uFogFar.value = f.far;
+      this.renderer.setClearColor(f.color);
+    }
+    if (!this.rich) {
+      const su = this.sky.material.uniforms;
+      grey(su.uTop.value, wet * 0.9, 0.42); grey(su.uHorizon.value, wet * 0.9, 0.55);
+      su.uTop.value.add(new T.Color(0.4, 0.45, 0.6).multiplyScalar(fl)); su.uHorizon.value.add(new T.Color(0.4, 0.45, 0.6).multiplyScalar(fl));
+      su.uGlow.value.multiplyScalar(1 - wet);
+      su.uNight.value *= 1 - wet;
+      grey(this.clouds.material.color, wet, 0.6);
+    } else if (this.cloudCol) grey(this.cloudCol, wet, 0.6);
+  }
+
+  // Falling rain (short streaks) or snow (drifting flakes) in a box around the camera, stopping at the
+  // first solid block below each drop, so it doesn't rain indoors.
+  precipitation(v, world) {
+    const T = this.T, N = 700, amt = v.precip || 0;
+    if (!this.precip) {
+      const rg = new T.BufferGeometry();
+      rg.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(N * 6), 3));
+      const rain = new T.LineSegments(rg, new T.LineBasicMaterial({ color: 0xa9b6cc, transparent: true, opacity: 0.55, fog: false }));
+      const sg = new T.BufferGeometry();
+      sg.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(N * 3), 3));
+      const snow = new T.Points(sg, new T.PointsMaterial({ color: 0xf4f8ff, size: 0.13, transparent: true, opacity: 0.9, fog: true }));
+      rain.frustumCulled = snow.frustumCulled = false;
+      this.scene.add(rain, snow);
+      this.precip = { rain, snow, drops: Array.from({ length: N }, () => ({ x: 0, y: -999, z: 0, ground: -999, s: Math.random() })) };
+    }
+    const Pp = this.precip, n = Math.floor(N * Math.min(1, amt * 1.2));
+    Pp.rain.visible = !v.snow && n > 0; Pp.snow.visible = v.snow && n > 0;
+    if (!n) return;
+    const cx = v.eye.x, cy = v.eye.y, cz = v.eye.z, R = 14, t = this.U.uTime.value;
+    const rp = Pp.rain.geometry.attributes.position.array, sp = Pp.snow.geometry.attributes.position.array;
+    const fall = v.snow ? 1.6 : 20, dt = v.dt;
+    for (let i = 0; i < N; i++) {
+      const d = Pp.drops[i];
+      if (i >= n) { rp.fill(0, i * 6, i * 6 + 6); sp[i * 3 + 1] = -999; continue; }
+      d.y -= fall * dt * (0.8 + d.s * 0.4);
+      if (v.snow) { d.x += Math.sin(t * 0.9 + d.s * 20) * dt * 0.5; d.z += Math.cos(t * 0.7 + d.s * 13) * dt * 0.5; }
+      if (d.y < d.ground || d.y < cy - 10 || Math.abs(d.x - cx) > R || Math.abs(d.z - cz) > R) {
+        d.x = cx + (Math.random() * 2 - 1) * R; d.z = cz + (Math.random() * 2 - 1) * R;
+        d.y = cy + 4 + Math.random() * 10;
+        d.ground = world.surface(Math.floor(d.x), Math.floor(d.z)) + 1;
+        if (d.ground > d.y) d.y = -999;          // under a roof or a cliff: none here
+      }
+      if (v.snow) { sp[i * 3] = d.x; sp[i * 3 + 1] = d.y; sp[i * 3 + 2] = d.z; }
+      else { rp[i * 6] = d.x; rp[i * 6 + 1] = d.y; rp[i * 6 + 2] = d.z; rp[i * 6 + 3] = d.x + 0.04; rp[i * 6 + 4] = d.y + 0.7; rp[i * 6 + 5] = d.z + 0.02; }
+    }
+    (v.snow ? Pp.snow : Pp.rain).geometry.attributes.position.needsUpdate = true;
+    const L = world.light(cx, cy, cz), lit = 0.25 + 0.75 * Math.max(v.daylight, (v.flash || 0));
+    (v.snow ? Pp.snow : Pp.rain).material.opacity = (v.snow ? 0.9 : 0.6) * lit * (0.4 + 0.6 * L.sky / 15);
+  }
+
   richLight(v, day, baseAmb) {
     const T = this.T, U = this.U, s = [v.sunDir.x, v.sunDir.y, v.sunDir.z], e = s[1];
     const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];

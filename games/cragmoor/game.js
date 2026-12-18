@@ -26,6 +26,7 @@ import { breakBlock, interact, place } from './actions.js';
 import { updateFishing, fishView } from './fishing.js';
 import { updateAmbient } from './ambient.js';
 import { tickWool } from './wool.js';
+import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather } from './weather.js';
 import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree } from './farm.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
@@ -218,6 +219,7 @@ export const game = {
     updateSurvival(dt, k);
     for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
     updateArrows(dt, k);
+    updateWeatherFx(dt, k);
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
     if (!T.guest) for (let i = fastBy(); i > 0; i--) {
@@ -226,7 +228,8 @@ export const game = {
       updateEggs(dt);
       updateLoose(dt, k);
       tickWool(dt);
-      tickGrowers(dt);
+      tickWeather(dt);
+      tickGrowers(dt * (1 + wetness() * 0.6));        // rain waters the crops
       if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
       spawnT -= dt;
       if (spawnT <= 0) { spawnT = 1; trySpawn(S, world, T.spawnAround()); }
@@ -255,7 +258,7 @@ export const game = {
         bits: [...S.loose.map((l) => ({ id: l.id, item: l.item, x: l.x, y: l.y + Math.sin(kk.time * 2 + l.id * 9) * 0.04, z: l.z, spin: kk.time + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 }))],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
-        fish: fishView(), arrows: arrowsView(),
+        fish: fishView(), arrows: arrowsView(), ...weatherView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
         viewDist: (VIEW_RADIUS[S.opts.view] - 0.5) * CHUNK, bob: P.bob, fov: P.sprinting ? 78 : 70,
       }, world);
@@ -291,7 +294,7 @@ export const game = {
       chests: S.chests, growers: S.growers, stats: S.stats, guests: S.guests || {},
       animals: packAnimals(S.mobs), loose: S.loose.map((l) => [l.item, l.n, Math.round(l.x * 100) / 100, Math.round(l.y * 100) / 100, Math.round(l.z * 100) / 100, Math.round(l.age)]),
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
-      dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
+      weather: S.weather, dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
       savedAt: Date.now(),
     };
   },
@@ -307,6 +310,7 @@ export const game = {
     Object.assign(S, { name: d.name || worldName(d.seed), shared: !!d.shared, chestChanged: d.chestChanged || {}, worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats, guests: d.guests || {} });
     Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
     S.creative = !!d.creative; S.peaceful = !!d.peaceful; S.timeLock = !!d.timeLock;
+    S.weather = d.weather && typeof d.weather.kind === 'string' ? { kind: d.weather.kind, t: +d.weather.t || 300, amt: +d.weather.amt || 0 } : newWeather();
     S.mobs = unpackAnimals(d.animals);
     // Grow while away: crops, saplings and bushes count the time the game was closed (up to a day)
     if (S.opts.growAway && d.savedAt > 0) {
@@ -330,5 +334,6 @@ export const _debug = {
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
   stashWorld, switchWorld, deleteWorld, worldList, openScreen, newGame: () => game.init(kk),
+  cycleWeather, setWeather, weatherView, wetness,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

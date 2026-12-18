@@ -54,6 +54,11 @@ export const GUIDE = [
     'Hold the bow and hold X to draw it; the bar under the crosshair fills up. Let go to shoot: a full draw flies far and hits hard. A tap on the pad shoots a quick, weak arrow.\n' +
     'Arrows that miss stick where they land: walk over them to pick them up.\n' +
     'A Shield (6 planks and an iron ingot at a Workbench) blocks hits from in front while you hold X. You walk slower with it up, and it wears out as it takes hits.'],
+  ['Weather',
+    'Now and then the sky clouds over and it rains for a few minutes. Crops grow faster in the rain, and fish bite sooner.\n' +
+    'Sometimes it is a thunderstorm instead: dark skies, lightning and thunder. Monsters like the gloom, so stay near shelter.\n' +
+    'In the Tundra and high up in the mountains it snows instead of raining.\n' +
+    'A roof keeps the rain off. In Creative, Options -> Weather sets it.'],
   ['Building and light',
     'Hold a block and press X to place it against what you look at; hold X to keep placing. Doors, ladders, fences, glass and torches all place the same way.\n' +
     'Light spreads from the sky and from torches, glowgel and lanterns. Monsters only appear in the dark, so light up your home and your mines.\n' +

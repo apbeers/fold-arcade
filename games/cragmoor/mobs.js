@@ -20,6 +20,8 @@
 import { step, GRAVITY } from './physics.js';
 import { B, SOLID, HEIGHT } from './defs.js';
 
+const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
+
 // Model parts: [name, w, h, d, x, y, z, colour, kind]. Positions are the part's centre,
 // relative to the feet, facing +z. kind: 'leg' / 'arm' swing when walking, 'eye' glows.
 export const MOBS = {
@@ -464,7 +466,7 @@ export function updateMobs(S, world, dt, hooks) {
     const far = Math.min(...all.map((o) => dist2(m, o)));
     if (far > 80 * 80 && !m.kept) return false;
     const t = MOBS[m.type];
-    if (t.hostile && S.daylight > 0.6 && far > 24 * 24 && world.light(m.x, m.y + 1, m.z).sky > 12 && Math.random() < dt * 0.2) return false;
+    if (t.hostile && S.daylight > 0.6 && storminess(S) < 0.5 && far > 24 * 24 && world.light(m.x, m.y + 1, m.z).sky > 12 && Math.random() < dt * 0.2) return false;
     return true;
   });
 }
@@ -570,7 +572,7 @@ export function trySpawn(S, world, P = S.player) {
       if (!SOLID[below] || below === B.ashleaves || below === B.pineleaves || below === B.water) continue;
       if (world.get(x, y, z) !== 0 || world.get(x, y + 1, z) !== 0) continue;
       const L = world.light(x, y, z);
-      const sun = L.sky * S.daylight;
+      const sun = L.sky * S.daylight * (1 - storminess(S));   // thunderstorms are dark enough for monsters
       if (hostiles < 10 && L.blk <= 3 && sun <= 5 && !S.peaceful) {
         const roll = Math.random();
         const type = roll < 0.5 ? 'shambler' : roll < 0.8 ? 'skitter' : 'spitter';

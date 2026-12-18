@@ -8,6 +8,7 @@ import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from '
 import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
 import { MOBS } from './mobs.js';
 import { GUIDE, wrapGuide } from './guide.js';
+import { cycleWeather } from './weather.js';
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
 const W = 320, H = 225;
@@ -507,6 +508,7 @@ function optionRows(S) {
     ...(S.creative ? [
       { label: 'Time', value: clock(S.time), change: (d) => { S.time = ((S.time + d / 24) % 1 + 1) % 1; } },
       { label: 'Day cycle', value: S.timeLock ? 'Stopped' : 'Runs', change: () => { S.timeLock = !S.timeLock; } },
+      { label: 'Weather', value: { clear: 'Clear', rain: 'Rain', storm: 'Storm' }[S.weather?.kind || 'clear'], change: (d) => cycleWeather(d) },
     ] : []),
   ];
 }
