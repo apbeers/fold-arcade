@@ -72,7 +72,7 @@ export function startLevel(i) {
   const h = S.hero;
   Object.assign(S.hero, newHero(L.start[0], L.start[1] - 22), { weapon: h.weapon, ammo: h.ammo, spare: h.spare, grenades: Math.max(10, h.grenades) });
   S.ents = []; S.shots = []; S.spawnIdx = 0; S.bossId = 0; S.bossDown = 0;
-  S.cam = { x: 0, y: Math.max(0, Math.min(L.pxH - H, L.start[1] - 150)) };
+  S.cam = { x: 0, y: Math.max(0, Math.min(L.pxH - H, L.start[1] - 180)) };
   S.phase = 'play'; S.phaseT = 0; S.rescued = 0; S.levelScore = S.score;
   V.clear();
 }
@@ -904,7 +904,7 @@ export function step(dt, k) {
   const want = Math.min(L.arena, Math.max(0, cx(fx) - 130));
   if (want > S.cam.x) S.cam.x += (want - S.cam.x) * Math.min(1, 8 * dt);
   if (S.cam.x > L.arena) S.cam.x = L.arena;
-  const wantY = Math.max(0, Math.min(L.pxH - H, cy(fx) - 140));
+  const wantY = Math.max(0, Math.min(L.pxH - H, cy(fx) - 168));   // the ground sits low, under a tall sky
   if (!h.dead) S.cam.y += (wantY - S.cam.y) * Math.min(1, 5 * dt);
   runSpawns();
 

@@ -60,17 +60,30 @@ export const V = {
 
   draw(ctx, cx, cy) {
     const FIRE = ['#ffffff', '#fff3a0', '#ffc840', '#ff8a20', '#e0461c', '#7a2a1a'];
+    // smoke first, as shaded puffs with a dark rim; then fireballs with a dark red rim
+    for (const p of this.parts) {
+      if (p.k !== 'smoke' || p.t < 0) continue;
+      const f = p.t / p.life, x = Math.round(p.x - cx), y = Math.round(p.y - cy), a = (1 - f) * 0.8;
+      ctx.globalAlpha = a; ctx.fillStyle = '#2a2420'; circle(ctx, x, y, p.r + 1);
+      ctx.fillStyle = f < 0.25 ? '#5e5048' : '#4a4440'; circle(ctx, x, y, p.r);
+      ctx.fillStyle = f < 0.25 ? '#8a7a6a' : '#6a6460'; circle(ctx, x - p.r * 0.3, y - p.r * 0.3, p.r * 0.55);
+    }
+    for (const p of this.parts) {
+      if (p.k !== 'fire' || p.t < 0) continue;
+      const f = p.t / p.life, x = Math.round(p.x - cx), y = Math.round(p.y - cy), r = p.r * (0.7 + f * 0.6);
+      ctx.globalAlpha = 1; ctx.fillStyle = '#5a140a'; circle(ctx, x, y, r + 1.2);
+    }
     for (const p of this.parts) {
       if (p.t < 0) continue;
       const f = p.t / p.life, x = Math.round(p.x - cx), y = Math.round(p.y - cy);
-      if (p.k === 'smoke') {
-        ctx.globalAlpha = (1 - f) * 0.55;
-        ctx.fillStyle = f < 0.2 ? '#6b6058' : '#4a4642';
-        circle(ctx, x, y, p.r);
-      } else if (p.k === 'fire') {
+      if (p.k === 'smoke') continue;
+      if (p.k === 'fire') {
         ctx.globalAlpha = 1;
+        const r = p.r * (0.7 + f * 0.6);
+        ctx.fillStyle = FIRE[Math.min(FIRE.length - 1, Math.floor(f * FIRE.length) + 1)];
+        circle(ctx, x, y, r);
         ctx.fillStyle = FIRE[Math.min(FIRE.length - 1, Math.floor(f * FIRE.length))];
-        circle(ctx, x, y, p.r * (0.7 + f * 0.6));
+        circle(ctx, x - r * 0.2, y - r * 0.25, r * 0.6);
       } else if (p.k === 'ring') {
         ctx.globalAlpha = 1 - f;
         ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 2;

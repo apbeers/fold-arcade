@@ -6,7 +6,8 @@
 //   A  jump (down + A drops through a platform)       B  fire (hold for auto, knife up close)
 //   X  grenade                                        Y  swap gun / climb into or out of the Strider
 //
-// The rules are in sim.js (all state in S, plain JSON), the art in draw.js, the levels in
+// The rules are in sim.js (all state in S, plain JSON), the art in draw.js (characters and
+// HUD), sprites.js (pixel grids, outlines) and scenery.js (backdrops, set dressing, tiles), the levels in
 // levels.js. Tap the top screen to start or continue.
 
 import * as sim from './sim.js';
