@@ -217,6 +217,31 @@ P.frostbell = (t) => {
   for (const [x, y] of [[5, 5], [6, 4], [6, 6], [5, 7], [9, 5], [10, 6], [9, 7], [10, 8], [7, 3]]) t.set(x, y, shade(hex('#5a7ee8'), (t.r() - 0.5) * 0.2));
   t.set(7, 4, hex('#c8d8ff'));
 };
+P.bow = (t) => {
+  t.clear();
+  for (let i = 0; i < 12; i++) { const a = -1.15 + i * 0.21; t.set(Math.round(4 + Math.cos(a) * 9), Math.round(8 + Math.sin(a) * 7), hex(i % 3 ? '#8a5a30' : '#6e4626')); }
+  t.line([[13, 1], [13, 4], [13, 8], [13, 12], [13, 15]].flatMap(([x, y], i, a) => i ? [[x, y]] : [[x, y]]), hex('#e8e8f0'));
+  for (let y = 2; y < 15; y++) t.set(13, y, hex('#dcdce4'));
+  t.outline(hex('#2e1a10'));
+};
+P.arrow = (t) => {
+  t.clear();
+  for (let i = 3; i < 13; i++) t.set(i, 15 - i, hex('#9a6a3e'));
+  t.set(12, 2, hex('#d8dce4')); t.set(13, 2, hex('#d8dce4')); t.set(13, 3, hex('#d8dce4')); t.set(13, 1, hex('#a8acb4')); t.set(14, 2, hex('#a8acb4'));
+  t.set(2, 12, hex('#f0f0f0')); t.set(3, 13, hex('#f0f0f0')); t.set(2, 13, hex('#d8d8d8')); t.set(4, 11, hex('#e8e8e8')); t.set(1, 13, hex('#c8c8c8'));
+};
+P.feather = (t) => {
+  t.clear();
+  for (let i = 0; i < 11; i++) { const x = 4 + i * 0.7, y = 13 - i; t.set(Math.round(x), y, hex('#a89880')); for (let w = 1; w < 3 + (i > 2 && i < 9 ? 1 : 0); w++) { t.set(Math.round(x) - w, y, shade(hex('#f4f0e8'), -w * 0.05)); t.set(Math.round(x) + w, y - 1, shade(hex('#e8e4dc'), -w * 0.05)); } }
+  t.outline(hex('#8a8070'));
+};
+P.shield = (t) => {
+  t.clear();
+  for (let y = 1; y < 15; y++) { const w = y < 10 ? 6 : 6 - (y - 9) * 1.2; for (let x = Math.round(7.5 - w); x <= Math.round(7.5 + w); x++) t.set(x, y, shade(hex('#8a6038'), (x % 4 === 0 ? -0.1 : 0) + (y < 3 ? 0.1 : 0))); }
+  for (let y = 1; y < 14; y++) { t.set(7, y, hex('#b8bcc4')); t.set(8, y, hex('#a0a4ac')); }
+  t.rect(5, 6, 6, 2, hex('#b8bcc4'), 0.04);
+  t.outline(hex('#2a2018'));
+};
 P.shears = (t) => {
   t.clear();
   t.line([[3, 3], [4, 4], [5, 5], [6, 6], [7, 7]], hex('#d0d4dc')); t.line([[3, 4], [4, 5], [5, 6], [6, 7]], hex('#8a9098'));

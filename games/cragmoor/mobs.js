@@ -100,7 +100,7 @@ export const MOBS = {
   },
   hen: {
     name: 'Hen', hostile: false, hp: 4, w: 0.22, h: 0.7, speed: 1.8, eats: [143], lays: true, flutter: true,
-    drops: [[133, 1, 1]],
+    drops: [[133, 1, 1], [210, 0, 2]],
     model: [
       ['body', 0.38, 0.38, 0.5, 0, 0.42, -0.02, '#f4efe4'],
       ['tail', 0.3, 0.24, 0.12, 0, 0.62, -0.28, '#e8e0d0'],

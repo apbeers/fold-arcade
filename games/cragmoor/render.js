@@ -743,6 +743,30 @@ export class Renderer {
     }
     for (const [id, mesh] of this.bitMeshes) if (!bits.has(id)) { this.scene.remove(mesh); this.bitMeshes.delete(id); }
 
+    // ---- arrows: a thin shaft with a light tip, pointing where they fly
+    if (!this.arrowMeshes) {
+      this.arrowMeshes = new Map();
+      const g = new T.BoxGeometry(0.05, 0.05, 0.62), cols = [];
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) { const tip = pos.getZ(i) > 0; cols.push(tip ? 0.85 : 0.55, tip ? 0.85 : 0.38, tip ? 0.9 : 0.22); }
+      g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
+      this.arrowGeo = g;
+      this.arrowMat = this.litMaterial(new T.MeshLambertMaterial({ vertexColors: true }));
+    }
+    const liveArrows = new Set();
+    for (const a of v.arrows || []) {
+      liveArrows.add(a.id);
+      let mesh = this.arrowMeshes.get(a.id);
+      if (!mesh) { mesh = new T.Mesh(this.arrowGeo, this.arrowMat); mesh.rotation.order = 'YXZ'; this.scene.add(mesh); this.arrowMeshes.set(a.id, mesh); }
+      mesh.position.set(a.x, a.y, a.z);
+      mesh.rotation.set(-a.pitch, a.yaw, 0);
+    }
+    for (const [id, mesh] of this.arrowMeshes) if (!liveArrows.has(id)) { this.scene.remove(mesh); this.arrowMeshes.delete(id); }
+    if (liveArrows.size) {
+      const L = world.light(v.player.x, v.player.y + 1, v.player.z);
+      this.arrowMat.userData.uLight.value.set(L.sky / 15, L.blk / 15, 1, 0);
+    }
+
     // ---- a fishing float and its line back to the rod tip
     if (v.fish && !this.floatMesh) {
       const g = new T.BoxGeometry(0.16, 0.2, 0.16), cols = [];

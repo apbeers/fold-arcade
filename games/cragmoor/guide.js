@@ -49,6 +49,11 @@ export const GUIDE = [
     'Different places hold different fish: silverfin everywhere, mudcat in lakes and shallows, moor trout in deep water and by the hills, ' +
     'frostperch in the cold, and glowgills only at night. Deep water and boats turn up more sunken treasure.\n' +
     'You can fish from a boat: with the rod in hand, X casts instead of getting out. Cook fish at a Forge.'],
+  ['Bow and shield',
+    'Make a Bow at a Workbench (3 sticks, 3 silk) and arrows by hand (a stick, a feather and a rubble make four). Hens sometimes drop feathers.\n' +
+    'Hold the bow and hold X to draw it; the bar under the crosshair fills up. Let go to shoot: a full draw flies far and hits hard. A tap on the pad shoots a quick, weak arrow.\n' +
+    'Arrows that miss stick where they land: walk over them to pick them up.\n' +
+    'A Shield (6 planks and an iron ingot at a Workbench) blocks hits from in front while you hold X. You walk slower with it up, and it wears out as it takes hits.'],
   ['Building and light',
     'Hold a block and press X to place it against what you look at; hold X to keep placing. Doors, ladders, fences, glass and torches all place the same way.\n' +
     'Light spreads from the sky and from torches, glowgel and lanterns. Monsters only appear in the dark, so light up your home and your mines.\n' +

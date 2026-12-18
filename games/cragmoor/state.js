@@ -21,7 +21,7 @@ export function newState(seed) {
     time: 0.04, day: 0,
     player: newPlayer(),
     spawn: null,
-    mobs: [], spits: [], loose: [], eggs: [], ui: null, toast: null,
+    mobs: [], spits: [], loose: [], eggs: [], arrows: [], ui: null, toast: null,
     chests: {}, growers: {},
     stats: { mined: 0, placed: 0, kills: 0, crafted: 0 },
     creative: false,      // Creative mode: no harm, no hunger, any item, flying, instant mining

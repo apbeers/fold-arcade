@@ -294,6 +294,10 @@ item(192, 'frostperch', 'Frostperch', { food: 3 });
 item(193, 'glowgill', 'Glowgill', { food: 2 });
 item(194, 'grilledfish', 'Grilled Fish', { food: 7 });
 COLORS.forEach(([key, name], c) => item(DYE0 + c, 'dye_' + key, name + ' Dye', { dye: c }));
+item(208, 'bow', 'Bow', { stack: 1, bow: true, tool: { kind: 'bow', tier: 0, speed: 1, dur: 200, dmg: 1 } });
+item(209, 'arrow', 'Arrow');
+item(210, 'feather', 'Feather');
+item(211, 'shield', 'Shield', { stack: 1, shield: true, tool: { kind: 'shield', tier: 0, speed: 1, dur: 180, dmg: 1 } });
 item(207, 'shears', 'Shears', { stack: 1, tool: { kind: 'shears', tier: 0, speed: 1, dur: 120, dmg: 1 } });
 
 export const TIERS = ['', 'wood', 'stone', 'copper', 'iron', 'sunstone'];
@@ -422,6 +426,9 @@ COLORS.forEach((_, c) => {
   recipe(BED0 + c, 1, [[WOOL0 + c, 3], ['planks', 3]], 'bench');
 });
 recipe(207, 1, [[131, 2]]);
+recipe(208, 1, [[128, 3], [138, 3]], 'bench');
+recipe(209, 4, [[128, 1], [210, 1], [14, 1]]);
+recipe(211, 1, [['planks', 6], [131, 1]], 'bench');
 for (const [mi, mat] of [[1, 130], [2, 131], [3, 132]]) {
   const m = ARMOR_MATS[mi];
   recipe(armorId('helm', m), 1, [[mat, 5]], 'forge');

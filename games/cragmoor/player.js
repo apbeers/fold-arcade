@@ -12,6 +12,7 @@ import { breakBlock, interact, eat, place, till } from './actions.js';
 import { throwEgg } from './farm.js';
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
 import { useRod } from './fishing.js';
+import { updateHeldGear, shieldBlocks } from './combat.js';
 
 // The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
 export function openYaw(P) {
@@ -30,6 +31,7 @@ export function hurtPlayer(dmg, from, k, { armor = true } = {}) {
   const P = S.player;
   if (S.phase !== 'play' || S.creative || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
   if (kk?.net?.pairing) return;      // nobody gets hurt while scanning codes
+  if (shieldBlocks(from, k)) { P.hurtT = 0.25; return; }
   if (armor) {
     const pts = armorPoints(P.armor);
     dmg *= 1 - Math.min(0.8, pts * 0.04);
@@ -153,6 +155,7 @@ export function updatePlayer(dt, k) {
   if (P.inWater) speed = 2.4;
   if (P.flying) speed = mag > 0.94 ? 16 : 9;
   if (P.mine) speed *= 0.85;
+  if (P.blocking || P.draw > 0) speed *= 0.45;      // a raised shield or a drawn bow slows you down
   const accel = P.flying ? 8 : P.onGround ? 14 : P.inWater ? 6 : 3.5;
   P.vx += (wx * speed - P.vx) * Math.min(1, accel * dt);
   P.vz += (wz * speed - P.vz) * Math.min(1, accel * dt);
@@ -258,8 +261,9 @@ export function updatePlayer(dt, k) {
 
   // ---- X / tap on the pad: use, place, eat (hold X to keep placing)
   P.useT = Math.max(0, P.useT - dt);
-  const usePress = inp.pressed('x') || inp.pressed('zl');
-  const useHold = inp.held('x') && P.useT <= 0 && P.placedLast;
+  const gearX = updateHeldGear(dt, k);                 // a bow or a shield uses X its own way
+  const usePress = !gearX && (inp.pressed('x') || inp.pressed('zl'));
+  const useHold = !gearX && inp.held('x') && P.useT <= 0 && P.placedLast;
   if (usePress || useHold) {
     if (!inp.held('x')) P.placedLast = false;
     const slot = heldSlot();

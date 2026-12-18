@@ -18,6 +18,7 @@ const GAME_FILES = [
   'games/cragmoor/actions.js',
   'games/cragmoor/ambient.js',
   'games/cragmoor/atmos.js',
+  'games/cragmoor/combat.js',
   'games/cragmoor/creatures.js',
   'games/cragmoor/defs.js',
   'games/cragmoor/farm.js',

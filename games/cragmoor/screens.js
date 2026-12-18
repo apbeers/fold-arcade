@@ -63,6 +63,13 @@ export function drawHUD(ctx, S, icons, k) {
   ctx.fillRect(159.1, 127.6, 2.4, 10.4); ctx.fillRect(155.1, 131.6, 10.4, 2.4);
   ctx.fillStyle = '#fffc';
   ctx.fillRect(159.5, 128, 1.6, 9.6); ctx.fillRect(155.5, 132, 9.6, 1.6);
+  // a drawn bow: how far, under the crosshair; a raised shield: a little shield
+  if (P.draw > 0) {
+    const f = Math.min(1, P.draw / 0.9);
+    ctx.fillStyle = '#0008'; ctx.fillRect(148, 141, 25, 3.5);
+    ctx.fillStyle = f >= 1 ? '#ffe28a' : '#d8dce4'; ctx.fillRect(148.5, 141.5, 24 * f, 2.5);
+  }
+  if (P.blocking) { ctx.fillStyle = '#8a6038d0'; ctx.fillRect(167, 138, 7, 8); ctx.fillStyle = '#c8ccd4'; ctx.fillRect(169.5, 138, 2, 8); }
   // what you're looking at, when there's something to know: an animal's food, a crop's state
   const tm = S.targetMob, tb = S.target;
   let look = null;
