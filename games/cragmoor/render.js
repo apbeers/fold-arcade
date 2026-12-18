@@ -740,6 +740,36 @@ export class Renderer {
     }
     for (const [id, mesh] of this.bitMeshes) if (!bits.has(id)) { this.scene.remove(mesh); this.bitMeshes.delete(id); }
 
+    // ---- a fishing float and its line back to the rod tip
+    if (v.fish && !this.floatMesh) {
+      const g = new T.BoxGeometry(0.16, 0.2, 0.16), cols = [];
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) { const top = pos.getY(i) > 0; cols.push(top ? 0.95 : 0.96, top ? 0.2 : 0.96, top ? 0.2 : 0.96); }
+      g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
+      this.floatMesh = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true }));
+      this.lineGeo = new T.BufferGeometry();
+      this.lineGeo.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(3 * 12), 3));
+      this.lineMesh = new T.Line(this.lineGeo, new T.LineBasicMaterial({ color: 0xdfe6f0, transparent: true, opacity: 0.7 }));
+      this.lineMesh.frustumCulled = false;
+      this.scene.add(this.floatMesh, this.lineMesh);
+    }
+    if (this.floatMesh) {
+      this.floatMesh.visible = this.lineMesh.visible = !!v.fish;
+      if (v.fish) {
+        const f = v.fish;
+        this.floatMesh.position.set(f.x, f.y, f.z);
+        // the rod tip: ahead of the eye, to the right and up
+        const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw);
+        const tx = v.eye.x - sy * 0.9 + cy * 0.35, ty = v.eye.y + 0.25, tz = v.eye.z - cy * 0.9 - sy * 0.35;
+        const a = this.lineGeo.attributes.position.array;
+        for (let i = 0; i < 12; i++) {                     // a sagging line
+          const u = i / 11, sag = Math.sin(u * Math.PI) * 0.6;
+          a[i * 3] = tx + (f.x - tx) * u; a[i * 3 + 1] = ty + (f.y + 0.1 - ty) * u - sag; a[i * 3 + 2] = tz + (f.z - tz) * u;
+        }
+        this.lineGeo.attributes.position.needsUpdate = true;
+      }
+    }
+
     // ---- particles
     const P = this.parts, pos = P.geo.attributes.position.array, col = P.geo.attributes.color.array;
     P.list = P.list.filter((p) => (p.life -= v.dt) > 0);

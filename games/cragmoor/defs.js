@@ -270,6 +270,13 @@ item(184, 'friedegg', 'Fried Egg', { food: 4 });
 item(185, 'pie', 'Root Pie', { food: 10 });
 item(186, 'saddle', 'Saddle', { stack: 1 });
 item(187, 'boat', 'Boat', { stack: 1, vehicle: 'boat' });
+item(188, 'rod', 'Fishing Rod', { stack: 1, rod: true, tool: { kind: 'rod', tier: 0, speed: 1, dur: 64, dmg: 1 } });
+item(189, 'silverfin', 'Silverfin', { food: 2 });
+item(190, 'mudcat', 'Mudcat', { food: 2 });
+item(191, 'moortrout', 'Moor Trout', { food: 3 });
+item(192, 'frostperch', 'Frostperch', { food: 3 });
+item(193, 'glowgill', 'Glowgill', { food: 2 });
+item(194, 'grilledfish', 'Grilled Fish', { food: 7 });
 
 export const TIERS = ['', 'wood', 'stone', 'copper', 'iron', 'sunstone'];
 export const TIER_NAMES = ['', 'Wooden', 'Stone', 'Copper', 'Iron', 'Sunstone'];
@@ -317,9 +324,10 @@ export const TAGS = {
   planks: [12, 13],
   fuel: [129, 128, 12, 13, 8, 10],
   meat: [133],
+  fish: [189, 190, 191, 192, 193],
 };
 export const matches = (want, id) => (typeof want === 'number' ? want === id : TAGS[want].includes(id));
-export const TAG_NAMES = { log: 'Any Log', planks: 'Any Planks', fuel: 'Fuel' };
+export const TAG_NAMES = { log: 'Any Log', planks: 'Any Planks', fuel: 'Fuel', fish: 'Any Fish' };
 
 export const STATIONS = { bench: 'Workbench', forge: 'Forge' };
 export const RECIPES = [];
@@ -373,6 +381,8 @@ recipe(armorId('boots', 'hide'), 1, [[137, 4]], 'bench');
 // Forge: smelting (each needs fuel) and metalwork
 recipe(130, 1, [[16, 1], ['fuel', 1]], 'forge');
 recipe(131, 1, [[17, 1], ['fuel', 1]], 'forge');
+recipe(194, 1, [['fish', 1], ['fuel', 1]], 'forge');
+recipe(188, 1, [[128, 3], [138, 2]]);
 recipe(19, 1, [[4, 1], ['fuel', 1]], 'forge');
 recipe(1, 1, [[14, 1], ['fuel', 1]], 'forge');
 recipe(24, 1, [[23, 1], ['fuel', 1]], 'forge');

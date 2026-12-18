@@ -1,9 +1,7 @@
 // Cragmoor: Sound effects for actions, made by the kit's synth.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { step } from './physics.js';
 import { BLOCKS } from './defs.js';
-import { eat, place } from './actions.js';
 
 // ---------------------------------------------------------------- sounds
 export const snd = {
@@ -15,6 +13,7 @@ export const snd = {
   eat: (k) => [0, 0.1, 0.2].forEach((d) => k.sound.noise({ dur: 0.05, vol: 0.06, delay: d })),
   pickup: (k) => k.sound.tone({ freq: 1100, to: 1500, dur: 0.05, vol: 0.05 }),
   splash: (k) => k.sound.noise({ dur: 0.3, vol: 0.06 }),
+  bite: (k) => { k.sound.tone({ freq: 700, to: 380, dur: 0.12, type: 'sine', vol: 0.1 }); k.sound.noise({ dur: 0.15, vol: 0.05, delay: 0.05 }); },
   swing: (k) => k.sound.noise({ dur: 0.04, vol: 0.02 }),
   mob: (k, name, m) => {
     const t = m.type;

@@ -23,6 +23,7 @@ import { DAY, EYE, VIEW_RADIUS, S, world, R, kk, T, setS, setR, setKk, setT, set
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld } from './worlds.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
+import { updateFishing, fishView } from './fishing.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree } from './farm.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, clearMonsters, MODE_BOX, drawTitle } from './title.js';
@@ -214,6 +215,7 @@ export const game = {
       step(world, P, dt);
     } else updatePlayer(dt, k);
     updateSurvival(dt, k);
+    for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
     if (!T.guest) for (let i = fastBy(); i > 0; i--) {
@@ -249,7 +251,8 @@ export const game = {
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
         bits: [...S.loose.map((l) => ({ id: l.id, item: l.item, x: l.x, y: l.y + Math.sin(kk.time * 2 + l.id * 9) * 0.04, z: l.z, spin: kk.time + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 }))],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
-        hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel,
+        hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
+        fish: fishView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
         viewDist: (VIEW_RADIUS[S.opts.view] - 0.5) * CHUNK, bob: P.bob, fov: P.sprinting ? 78 : 70,
       }, world);

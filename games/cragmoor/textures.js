@@ -228,6 +228,32 @@ P.sweetroot = (t) => { t.clear(); for (let i = 0; i < 9; i++) t.blob(6 + i * 0.6
 P.egg = (t) => { t.clear(); for (let y = 0; y < 11; y++) { const w = Math.sqrt(1 - ((y - 6) / 6) ** 2) * (y < 6 ? 3.6 : 4.2); for (let x = Math.round(7.5 - w); x <= Math.round(7.5 + w); x++) t.set(x, y + 3, shade(hex('#efe2c8'), (x < 7 && y < 6 ? 0.25 : 0) - (x > 9 ? 0.12 : 0))); } t.outline(hex('#8a7450')); };
 P.bread = (t) => { t.clear(); for (let i = 0; i < 10; i++) t.blob(3.5 + i, 9 - Math.sin(i / 9 * Math.PI) * 1.5, 2.8, hex('#c8873a'), 0.05); for (const x of [5, 8, 11]) t.line([[x, 6], [x + 1, 7]], hex('#f0c070')); t.outline(hex('#5a3410')); };
 P.friedegg = (t) => { t.clear().blob(7.5, 8, 5.5, hex('#f8f4ea'), 0.04); t.blob(8, 8, 2.2, hex('#f8b818'), 0.05); t.set(7, 7, hex('#ffe080')); t.outline(hex('#a89c88')); };
+// fish: a body with a tail, belly and an eye
+const fishIcon = (body, belly, fin, glow) => (t) => {
+  t.clear();
+  for (let x = 2; x < 12; x++) {
+    const w = Math.sqrt(Math.max(0, 1 - ((x - 7) / 5.2) ** 2)) * 3.2;
+    for (let y = Math.round(8 - w); y <= Math.round(8 + w); y++) t.set(x, y, shade(hex(y > 8 ? belly : body), (y < 7 ? 0.1 : 0) - (x > 9 ? 0.08 : 0)));
+  }
+  t.line([[12, 7], [13, 6], [14, 5]], hex(fin)); t.line([[12, 9], [13, 10], [14, 11]], hex(fin)); t.set(13, 8, hex(fin)); t.set(12, 8, hex(fin));
+  t.line([[6, 4], [7, 4], [8, 4]], hex(fin));
+  t.set(4, 7, hex('#101418'));
+  if (glow) { t.set(6, 9, hex(glow)); t.set(8, 9, hex(glow)); t.set(10, 8, hex(glow)); }
+  t.outline(hex('#1e2630'));
+};
+P.silverfin = fishIcon('#b8c8d8', '#e8eef4', '#7890a8');
+P.mudcat = fishIcon('#7a6a48', '#b8a478', '#4e4430');
+P.moortrout = fishIcon('#6a8a5a', '#e0b8a0', '#4a6a3e');
+P.frostperch = fishIcon('#8ab8e0', '#e8f4ff', '#5a88b8');
+P.glowgill = fishIcon('#3a4a6a', '#5a6a8a', '#2a3450', '#8affd8');
+P.grilledfish = (t) => { fishIcon('#a8682e', '#d89a58', '#6e3e1a')(t); t.line([[4, 6], [5, 8], [6, 10]], hex('#5a3010')); t.line([[8, 6], [9, 8], [10, 10]], hex('#5a3010')); };
+P.rod = (t) => {
+  t.clear();
+  t.line([[2, 14], [3, 13], [4, 12], [5, 11], [6, 10], [7, 9], [8, 8], [9, 7], [10, 6], [11, 5], [12, 4], [13, 3], [14, 2]], hex('#9a6a3e'));
+  t.line([[2, 13], [3, 12]], hex('#6e4626'));
+  t.line([[14, 3], [14, 5], [14, 7], [14, 9], [14, 11]], hex('#e8e8f0'));
+  t.set(14, 12, hex('#e83a3a')); t.set(14, 13, hex('#f4f4f4'));
+};
 P.saddle = (t) => { t.clear(); t.rect(3, 5, 10, 4, hex('#6e3e22'), 0.06); t.rect(2, 4, 3, 2, hex('#8a5230'), 0.05); t.rect(11, 3, 3, 3, hex('#8a5230'), 0.05); t.rect(7, 9, 2, 4, hex('#4a2a18'), 0); t.rect(6, 12, 4, 2, hex('#c8c8d0'), 0.05); t.outline(hex('#2e1a10')); };
 P.boat = (t) => { t.clear(); for (let x = 1; x < 15; x++) { const d = Math.min(x - 1, 14 - x); t.set(x, 7, hex('#c8955a')); for (let y = 8; y < 8 + Math.min(4, d + 2); y++) t.set(x, y, shade(hex('#9a6a3e'), (y - 8) * -0.08)); } t.line([[4, 4], [5, 5], [6, 6], [7, 7]], hex('#6e4626')); t.line([[12, 4], [11, 5], [10, 6], [9, 7]], hex('#6e4626')); t.outline(hex('#4a2e18')); };
 P.pie = (t) => { t.clear(); t.rect(2, 7, 12, 6, hex('#c8873a'), 0.05); t.rect(3, 6, 10, 2, hex('#e8a858'), 0.05); for (const x of [4, 7, 10]) t.set(x, 7, hex('#e8782a')); t.rect(2, 13, 12, 1, hex('#8a5a28'), 0); t.outline(hex('#5a3410')); };

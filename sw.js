@@ -20,6 +20,7 @@ const GAME_FILES = [
   'games/cragmoor/creatures.js',
   'games/cragmoor/defs.js',
   'games/cragmoor/farm.js',
+  'games/cragmoor/fishing.js',
   'games/cragmoor/game.js',
   'games/cragmoor/gen.js',
   'games/cragmoor/inventory.js',

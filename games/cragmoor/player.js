@@ -11,6 +11,7 @@ import { snd } from './sounds.js';
 import { breakBlock, interact, eat, place, till } from './actions.js';
 import { throwEgg } from './farm.js';
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
+import { useRod } from './fishing.js';
 
 // The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
 export function openYaw(P) {
@@ -264,7 +265,8 @@ export function updatePlayer(dt, k) {
     const slot = heldSlot();
     const it = slot && ITEMS[slot.id];
     let done = false;
-    if (P.riding && usePress) { dismount(); done = true; }
+    if (it?.rod && usePress) done = useRod(k);           // fishing works from a boat too
+    if (!done && P.riding && usePress) { dismount(); done = true; }
     if (!done && mob && slot && usePress) done = feedAnimal(mob, slot, k);
     if (!done && mob && usePress && (MOBS[mob.type].boat || (mob.tame && mob.saddled))) done = mount(mob);
     if (!done && hit && usePress) done = interact(hit, k);
