@@ -76,6 +76,8 @@ class Inline {
 
 // ---------------------------------------------------------------- world
 
+const WRITE_EVERY = 180;   // seconds between timed saves of changed ground
+
 export class World {
   // opts: { seed, worldId, db (k.db or null), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
   // onChange(x, y, z, id, old) (every change: grass and soil watch it, farm.js) }
@@ -395,8 +397,10 @@ export class World {
     // 4. world rules and saving
     this.waterTimer += dt;
     if (this.waterTimer > 0.25) { this.waterTimer = 0; this.tickWater(); }
+    // changed ground is saved every 3 minutes, a chunk a frame so it never stutters (and in full on pause/leave)
     this.writeTimer += dt;
-    if (this.writeTimer > 3) { this.writeTimer = 0; this.flush(); }
+    if (this.writeTimer > WRITE_EVERY) { this.writeTimer = 0; this.flush(true); }
+    if (this.writeQueue?.length) { const c = this.chunks.get(this.writeQueue.shift()); if (c) this.writeChunk(c); }
   }
 
   nearExtra(c) {
@@ -471,9 +475,13 @@ export class World {
   }
 
   // Write every chunk changed since the last flush.
-  flush() {
-    for (const key of this.pendingWrites) { const c = this.chunks.get(key); if (c) this.writeChunk(c); }
-    this.pendingWrites.clear();
+  // spread: queue the chunks to be written one per frame (the timed save during play).
+  flush(spread = false) {
+    if (spread) { this.writeQueue = [...new Set([...(this.writeQueue || []), ...this.pendingWrites])]; this.pendingWrites.clear(); }
+    else {
+      for (const key of [...(this.writeQueue || []), ...this.pendingWrites]) { const c = this.chunks.get(key); if (c) this.writeChunk(c); }
+      this.pendingWrites.clear(); this.writeQueue = [];
+    }
     if (this.changesDirty && this.db) {
       this.changesDirty = false;
       const flat = [];

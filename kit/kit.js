@@ -92,7 +92,7 @@ import { createHelp } from './help.js';
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
 export { KIT_VERSION };
-const AUTOSAVE_SECS = 5;
+const AUTOSAVE_SECS = 180;   // while playing; also on pause, leaving and switching apps
 
 export async function boot() {
   const id = new URLSearchParams(location.search).get('g');
@@ -198,9 +198,12 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // ---------------------------------------------------------------- saving
   // Write the game in progress. save(k) returning null means "nothing to resume".
   let lastSave = 0;
-  function autosave() {
+  // k.saveReason is 'auto' for the timed save during play (a game may spread heavy writes over the next
+  // frames then), and 'now' when the player pauses, leaves or switches apps (write everything at once).
+  function autosave(reason = 'now') {
     if (!game.save || !started) return;
     try {
+      k.saveReason = reason;
       const data = game.save(k);
       if (data == null) k.save.clear(); else k.save.write(data);
     } catch (e) { console.warn('save failed', e); }
@@ -555,7 +558,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
         k.fx.update(STEP);
         k.time += STEP;
         tracker.tick(STEP);
-        if (k.time - lastSave > AUTOSAVE_SECS) autosave();
+        if (k.time - lastSave > AUTOSAVE_SECS) autosave('auto');
       }
       input.endStep();
       acc -= STEP;

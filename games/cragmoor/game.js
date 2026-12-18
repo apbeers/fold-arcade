@@ -307,7 +307,7 @@ export const game = {
 
   save() {
     if (!S || S.phase === 'title' || !world) return null;
-    world.flush();
+    world.flush(kk?.saveReason === 'auto');   // timed save: chunks trickle out over the next frames
     listWorld();
     const P = S.player;
     return {

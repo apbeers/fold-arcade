@@ -150,10 +150,15 @@ const stand = (x, z) => { Object.assign(P, { x, y: fy + 1, z, vx: 0, vy: 0, vz: 
   const cx = fx + 3, cy = fy + 1, cz = fz - 20;
   w.set(cx, cy, cz, B.ashplanks, 0);
   const key = `${Math.floor(cx / 16)},${Math.floor(cz / 16)}`;
-  run(g, 3.5);
-  const written = w.memSaved.has(key) && w.memSaved.get(key).blocks.includes(B.ashplanks);
+  const has = () => w.memSaved.has(key) && w.memSaved.get(key).blocks.includes(B.ashplanks);
+  run(g, 10);
+  const early = has();                                          // not every few seconds any more: no stutter
+  run(g, 175);
+  const timed = has();                                          // the 3-minute save, a chunk a frame
+  w.set(cx, cy + 1, cz, B.ashplanks, 0);
+  g.k.saveReason = 'now';                                       // pausing or leaving the app writes everything at once
   const data = g.game.save();
-  check('changed ground is written down every few seconds as you play (and the game saves its state any time)', written && data && Array.isArray(data.loose) && Array.isArray(data.sprout) && data.player && !w.pendingWrites.size, `chunk ${key} written: ${written}`);
+  check('changed ground is saved every 3 minutes, a chunk a frame, and all at once on pause or leaving', !early && timed && data && Array.isArray(data.loose) && Array.isArray(data.sprout) && data.player && !w.pendingWrites.size && !w.writeQueue.length, `after 10 s: ${early}, after 3 min: ${timed}`);
 }
 
 done();
