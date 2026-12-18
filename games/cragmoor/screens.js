@@ -7,6 +7,7 @@
 import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from './defs.js';
 import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
 import { MOBS } from './mobs.js';
+import { GUIDE, wrapGuide } from './guide.js';
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
 const W = 320, H = 225;
@@ -126,7 +127,7 @@ export function clock(t) {
 
 // ---------------------------------------------------------------- screens
 
-const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Worlds' };
+const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Worlds', guide: 'Guide' };
 
 // Creative's Items tab: every item in the game, 9 to a row.
 const ALL_ITEMS = () => ITEMS.filter(Boolean).map((it) => it.id);
@@ -139,14 +140,14 @@ export function openScreen(S, screen, extra = {}) {
 }
 
 function tabsFor(ui, S) {
-  const t = ui.chest ? ['chest', 'bag', 'craft', 'options', 'together'] : ['bag', 'craft', 'options', 'together'];
+  const t = ui.chest ? ['chest', 'bag', 'craft', 'options', 'together', 'guide'] : ['bag', 'craft', 'options', 'together', 'guide'];
   if (S?.creative) t.splice(t.indexOf('bag') + 1, 0, 'items');
   return t;
 }
 
 // Where things are on screen, shared by drawing and touch.
 const CLOSE = { x: 284, y: 40, w: 32, h: 17 };
-const TAB_W = (n) => (n > 5 ? 36 : n > 4 ? 40 : 46);
+const TAB_W = (n) => (n > 6 ? 32 : n > 5 ? 36 : n > 4 ? 40 : 46);
 const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // tab i of n, rows 42..55
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
@@ -160,9 +161,14 @@ function panelsFor(ui, tabs) {
     : ui.screen === 'chest' ? { x: 44, y: 57, w: 232, h: 157 }
     : ui.screen === 'craft' ? { x: 14, y: 57, w: 292, h: 128 }
     : ui.screen === 'items' ? { x: 44, y: 57, w: 232, h: 150 }
+    : ui.screen === 'guide' ? GUIDE_BOX
     : { x: 60, y: 57, w: 200, h: 150 };
   return [tabsBox, main];
 }
+// the Guide: topics down the left, the text on the right
+const GUIDE_BOX = { x: 10, y: 57, w: 300, h: 152 };
+const GUIDE_ROW = (i) => 62 + i * 12;                 // topic rows: x 12..94, 12 high
+const GUIDE_TEXT = { x: 100, y: 62, w: 204, lines: 15, step: 9.4 };
 const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
 
 // Close, putting back anything held.
@@ -280,6 +286,10 @@ export function updateScreen(S, k, dt, ctx) {
     if (row >= ui.scroll + IT_ROWS) ui.scroll = row - IT_ROWS + 1;
     if (inp.pressed('a')) giveItem(S, k, all[ui.cursor], true);
     else if (inp.pressed('x')) giveItem(S, k, all[ui.cursor], false);
+  } else if (ui.screen === 'guide') {
+    if (dir && dir[1]) { ui.cursor = (ui.cursor + dir[1] + GUIDE.length) % GUIDE.length; ui.scroll = 0; }
+    if (dir && dir[0]) ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, ui.scroll + dir[0] * (GUIDE_TEXT.lines - 2)));
+    if (inp.pressed('a')) ui.scroll = ui.scroll >= (ui.guideMax || 0) ? 0 : Math.min(ui.guideMax || 0, ui.scroll + GUIDE_TEXT.lines - 2);
   } else if (ui.screen === 'options' || ui.screen === 'together') {
     const rows = rowsOf(S, ui.screen);
     if (dir && dir[1]) ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length;
@@ -364,6 +374,10 @@ function touchScreen(S, k, dt, tabs) {
     const rows = Math.ceil(ALL_ITEMS().length / IT_COLS);
     ui.scroll = Math.max(0, Math.min(Math.max(0, rows - IT_ROWS), Math.round(t.scroll0 - (p.y - t.y0) / 19)));
   }
+  // drag the guide's text
+  if (ui.screen === 'guide' && t.moved && p.down && t.x0 >= GUIDE_TEXT.x - 4) {
+    ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, Math.round(t.scroll0 - (p.y - t.y0) / GUIDE_TEXT.step)));
+  }
   // hold the Craft button to keep crafting
   if (ui.screen === 'craft' && p.down && inBox({ x: t.x0, y: t.y0 }, CRAFT_BTN) && inBox(p, CRAFT_BTN)) {
     const sel = sortedRecipes(S)[ui.cursor];
@@ -402,6 +416,8 @@ function touchScreen(S, k, dt, tabs) {
       const idx = ui.scroll * IT_COLS + j, c = IT_CELL(j);
       if (idx < all.length && inBox(at, { x: c.x, y: c.y, w: c.s, h: c.s })) { ui.cursor = idx; giveItem(S, k, all[idx], true); }
     }
+  } else if (ui.screen === 'guide') {
+    GUIDE.forEach((g, i) => { if (inBox(at, { x: 12, y: GUIDE_ROW(i) - 1, w: 84, h: 12 }) && ui.cursor !== i) { ui.cursor = i; ui.scroll = 0; k.sound.play('select'); } });
   } else if (ui.screen === 'options' || ui.screen === 'together') {
     const rows = rowsOf(S, ui.screen), n = ui.screen === 'options' ? rows.length : 0, half = OPT_STEP(n) / 2;
     rows.forEach((row, i) => {
@@ -528,7 +544,30 @@ export function drawScreen(ctx, S, icons) {
   text(ctx, '✕ B', CLOSE.x + CLOSE.w / 2, CLOSE.y + 7.5, { size: 7, align: 'center', color: '#ffb0b0' });
   text(ctx, 'L / R', tabX(tabs.length, 0) - 4, 48.5, { size: 6, align: 'right', color: '#6a7388' });
 
-  if (ui.screen === 'bag' || ui.screen === 'chest') {
+  if (ui.screen === 'guide') {
+    const B2 = GUIDE_BOX, G = GUIDE_TEXT;
+    panel(ctx, B2.x, B2.y, B2.w, B2.h);
+    GUIDE.forEach(([title], i) => {
+      const on = i === ui.cursor;
+      if (on) { ctx.fillStyle = '#2b3550'; ctx.fillRect(12, GUIDE_ROW(i) - 1, 84, 11); }
+      text(ctx, title, 15, GUIDE_ROW(i) + 4.5, { size: 7, color: on ? '#ffe28a' : '#b8c0d0' });
+    });
+    ctx.fillStyle = '#ffffff14'; ctx.fillRect(97, 60, 0.8, B2.h - 6);
+    const [title, body] = GUIDE[ui.cursor] || GUIDE[0];
+    ctx.font = `normal 7px ${FONT}`;
+    if (ui.guideKey !== title) { ui.guideKey = title; ui.guideLines = wrapGuide(ctx, body, G.w); }
+    const lines = ui.guideLines;
+    ui.guideMax = Math.max(0, lines.length - G.lines);
+    for (let i = 0; i < G.lines; i++) {
+      const l = lines[ui.scroll + i];
+      if (l) text(ctx, l, G.x, G.y + 4 + i * G.step, { size: 7, weight: 'normal', color: '#dfe4ee' });
+    }
+    if (ui.guideMax > 0) {                                      // a scroll bar
+      const h = (B2.h - 10) * G.lines / lines.length, y = 62 + (B2.h - 10 - h) * ui.scroll / ui.guideMax;
+      ctx.fillStyle = '#ffffff30'; ctx.fillRect(306, y, 2, h);
+    }
+    text(ctx, ui.guideMax > 0 ? '▲▼ topic · ◀ ▶ or drag: scroll' : '▲▼ or tap: topic', 160, 214, { size: 6, align: 'center', color: '#6a7388' });
+  } else if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
     panel(ctx, 44, 57, 232, ui.screen === 'chest' ? 157 : 128);
     if (ui.screen === 'chest') { text(ctx, ui.chest.title || 'Chest', 75, 63.5, { size: 7, color: '#9aa3b5' }); text(ctx, 'Bag', 75, 130, { size: 7, color: '#9aa3b5' }); }

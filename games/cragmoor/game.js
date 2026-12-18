@@ -16,7 +16,7 @@ import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
 import { column, BIOMES } from './gen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
-import { drawHUD, drawScreen, updateScreen, closeScreen, text } from './screens.js';
+import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, text } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, VIEW_RADIUS, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
@@ -326,6 +326,6 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList,
+  stashWorld, switchWorld, deleteWorld, worldList, openScreen,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

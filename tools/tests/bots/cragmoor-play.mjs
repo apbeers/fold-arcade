@@ -234,8 +234,8 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('tapping a hotbar slot holds it', P.hand === 4, `hand ${P.hand}`);
   touch(70 + 4 * 20 + 10, 215);
   check('tapping the held slot again opens the bag', S.ui?.screen === 'bag');
-  // tabs: Bag, Craft, Options, Together (46 wide, 2 apart)
-  touch(160 - 4 * 24 + 2 * 48 + 23, 48);
+  // tabs: Bag, Craft, Options, Worlds, Guide (40 wide, 2 apart)
+  touch(160 - 5 * 21 + 2 * 42 + 20, 48);
   check('tapping the Options tab switches to it', S.ui?.screen === 'options');
   const inv0 = S.opts.invert;
   touch(150, 64 + 4 * 11.5);
@@ -277,6 +277,17 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('dragging onto the same item stacks them', !P.inv[12] && P.inv[11]?.n === 7);
   drag(82 + 38 + 9, 62 + 9, 5, 200);
   check('dropping outside the slots puts it back', P.inv[11]?.n === 7 && S.ui?.screen === 'bag');
+  g.tap('b');
+
+  // the Guide tab: topics by touch and stick, every topic has text
+  g.tap('y'); for (let i = 0; i < 6 && S.ui?.screen !== 'guide'; i++) g.tap('r');
+  check('the Guide is a tab', S.ui?.screen === 'guide');
+  touch(40, 62 + 8 * 12 + 4);
+  check('tapping a Guide topic opens it', S.ui?.cursor === 8, `cursor ${S.ui?.cursor}`);
+  g.ctl.y = 1; g.game.update(1 / 60, g.k); g.ctl.y = 0; g.game.update(1 / 60, g.k);
+  check('the stick moves through topics', S.ui?.cursor === 9, `cursor ${S.ui?.cursor}`);
+  const { GUIDE } = await import('../../../games/cragmoor/guide.js');
+  check('every Guide topic has a title and text', GUIDE.length >= 10 && GUIDE.every(([t, b]) => t && b.length > 80));
   g.tap('b');
 }
 

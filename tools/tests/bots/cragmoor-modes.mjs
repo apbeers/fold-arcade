@@ -62,7 +62,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('Creative: SELECT sinks while flying', P.y < y1 - 2 && !S.ui, `y ${P.y.toFixed(1)}`);
   // Items tab: tap the first cell to put a full stack in the hand
   g.tap('y');
-  const tx = (i) => 160 - 5 * 21 + i * 42 + 20;           // Bag, Items, Craft, Options, Together
+  const tx = (i) => 160 - 6 * 19 + i * 38 + 18;           // Bag, Items, Craft, Options, Worlds, Guide
   const touch = (x, y) => {
     g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
     g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);

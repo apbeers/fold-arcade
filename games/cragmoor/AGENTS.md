@@ -23,7 +23,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `worlds.js` | Starting a world, the list of worlds on the phone, switching and deleting, merging shared worlds |
 | `title.js` | Game modes (Survival, Creative, Peaceful) and the title screen |
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`) |
-| `screens.js` | HUD and the touch menus: Bag, Craft, Items (Creative), Options, Worlds; what's under the crosshair |
+| `screens.js` | HUD and the touch menus: Bag, Craft, Items (Creative), Options, Worlds, Guide; what's under the crosshair |
+| `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
 | `textures.js` | Every texture and icon, drawn in code into one atlas |
 | `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds |
@@ -54,5 +55,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 - Saves: player and world state in `save()`/`load()` (plain JSON); changed chunks in `k.db` by `world.js`.
   New saved fields must load from older saves (default them).
 - Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
+- To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)
+  writes `tools/tests/out/shot-<name>.png`, e.g. `"d.openScreen(d.S, 'guide')"`.
 - Test with `tools/tests/run.sh cragmoor` (the `bots/cragmoor-*.mjs` files, split by area, plus the browser test), `bots/together.mjs`
   (two copies playing together), and `browser/cragmoor.cjs` and `browser/together.cjs`.

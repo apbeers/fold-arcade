@@ -1,0 +1,27 @@
+// A screenshot of Cragmoor in a given state, for checking how something looks.
+//   node tools/cragmoor-shot.cjs <name> "<js run with d = the game's _debug>" ["<more js, after a second>"]
+// e.g. node tools/cragmoor-shot.cjs guide "d.openScreen(d.S, 'guide')"
+// Writes tools/tests/out/shot-<name>.png (the game screen only). Needs the server: tools/test-server.sh start
+const path = require('node:path');
+const { BASE, OUT, DUO_OPEN, launch, page } = require('./tests/lib/browser.cjs');
+
+(async () => {
+  const [name = 'shot', setup = '', later = ''] = process.argv.slice(2);
+  const b = await launch({ gl: true });
+  const { p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  const dbg = (src) => p.evaluate(async (s) => {
+    const m = await import('/games/cragmoor/game.js');
+    try { return new Function('d', s)(m._debug); } catch (e) { return 'ERR ' + e.message; }
+  }, src);
+  await p.goto(BASE + 'play.html?g=cragmoor');
+  for (let i = 0; i < 40; i++) { await p.waitForTimeout(500); if ((await dbg('return d.world.chunks.size')) >= 9) break; }
+  await p.keyboard.press('z');
+  for (let i = 0; i < 30; i++) { await p.waitForTimeout(500); if ((await dbg("return !d.S.player.frozen && d.S.phase === 'play'")) === true) break; }
+  if (setup) console.log('setup:', await dbg(setup));
+  await p.waitForTimeout(1500);
+  if (later) { console.log('later:', await dbg(later)); await p.waitForTimeout(1500); }
+  const file = path.join(OUT, `shot-${name}.png`);
+  await p.screenshot({ path: file, clip: { x: 0, y: 0, width: 669, height: 471 } });
+  console.log(file);
+  await b.close();
+})();
