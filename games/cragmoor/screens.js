@@ -121,7 +121,16 @@ const CLOSE = { x: 284, y: 40, w: 32, h: 17 };
 const tabX = (n, i) => 160 - n * 26 + i * 52;          // tab i of n: 50 wide, rows 42..55
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
-const OPT_ROW = (i) => 65 + i * 13.5;                  // options rows (centre): x 62..258, 12 high
+const OPT_ROW = (i) => 64 + i * 12.5;                  // options rows (centre): x 62..258, 11 high
+// What counts as the screen: tapping anywhere else on the game closes it.
+function panelsFor(ui, tabs) {
+  const tabsBox = { x: tabX(tabs.length, 0) - 30, y: 40, w: CLOSE.x + CLOSE.w - tabX(tabs.length, 0) + 30, h: 17 };
+  const main = ui.screen === 'bag' ? { x: 44, y: 57, w: 232, h: 128 }
+    : ui.screen === 'chest' ? { x: 44, y: 57, w: 232, h: 157 }
+    : ui.screen === 'craft' ? { x: 14, y: 57, w: 292, h: 128 }
+    : { x: 60, y: 57, w: 200, h: 150 };
+  return [tabsBox, main];
+}
 const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
 
 // Close, putting back anything held.
@@ -290,7 +299,7 @@ function touchScreen(S, k, dt, tabs) {
   if (t.moved) return true;
   const at = { x: p.x, y: p.y };
 
-  if (inBox(at, CLOSE)) { closeScreen(S); k.sound.play('select'); return false; }
+  if (inBox(at, CLOSE) || !panelsFor(ui, tabs).some((b) => inBox(at, b))) { closeScreen(S); k.sound.play('select'); return false; }
   for (let i = 0; i < tabs.length; i++) {
     if (inBox(at, { x: tabX(tabs.length, i), y: 42, w: 50, h: 13 }) && tabs[i] !== ui.screen) {
       if (ui.held && (tabs[i] === 'craft' || tabs[i] === 'options')) closeHeld(S);
@@ -315,7 +324,7 @@ function touchScreen(S, k, dt, tabs) {
   } else if (ui.screen === 'options') {
     optionRows(S).forEach((row, i) => {
       const y = OPT_ROW(i);
-      if (at.y >= y - 6 && at.y < y + 6 && at.x >= 62 && at.x < 258) {
+      if (at.y >= y - 6.25 && at.y < y + 6.25 && at.x >= 62 && at.x < 258) {
         ui.cursor = i;
         row.change(at.x >= 196 && at.x < 222 ? -1 : 1);   // the ‹ side steps back
         S.optsChanged = true; k.sound.play('select');
@@ -351,6 +360,7 @@ function sortedRecipes(S) {
 function optionRows(S) {
   const o = S.opts;
   return [
+    { label: 'Shaders', value: o.shaders ? 'On' : 'Off', change: () => { o.shaders = !o.shaders; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
     { label: 'View distance', value: ['Near', 'Normal', 'Far'][o.view], change: (d) => { o.view = (o.view + (d > 0 ? 1 : 2)) % 3; } },
     { label: 'Look speed', value: String(o.sens), change: (d) => { o.sens = ((o.sens - 1 + (d < 0 ? 9 : 1)) % 10) + 1; } },
@@ -403,7 +413,7 @@ export function drawScreen(ctx, S, icons) {
 
   if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
-    panel(ctx, 44, 57, 232, ui.screen === 'chest' ? 157 : 92);
+    panel(ctx, 44, 57, 232, ui.screen === 'chest' ? 157 : 128);
     if (ui.screen === 'chest') { text(ctx, ui.chest.title || 'Chest', 75, 63.5, { size: 7, color: '#9aa3b5' }); text(ctx, 'Bag', 75, 130, { size: 7, color: '#9aa3b5' }); }
     else {
       ctx.fillStyle = '#ffffff10'; ctx.fillRect(82, 121.5, 171, 0.8);
@@ -465,12 +475,12 @@ export function drawScreen(ctx, S, icons) {
     optionRows(S).forEach((row, i) => {
       const y = OPT_ROW(i);
       const on = i === ui.cursor;
-      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - 6, 196, 12); }
+      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - 5.5, 196, 11); }
       text(ctx, row.label, 70, y, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
       text(ctx, `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
     });
-    const help = ['Tap a setting (or A, stick ◀ ▶) to change it · B closes', 'Stick move · drag the pad to look', 'Hold still on the pad: mine · tap: use / place', 'A jump · B mine/attack · X use · Y bag', 'L / R change item · SELECT crafting'];
-    help.forEach((h, i) => text(ctx, h, 160, 162 + i * 9.5, { size: 6.5, align: 'center', color: '#7d879a' }));
+    const help = ['Tap a setting (or A, stick ◀ ▶) to change it · ✕ or B closes', 'Stick: move · drag the pad: look · hold still: mine · tap: use', 'A jump · B mine · X use · Y bag · SELECT craft · L / R item'];
+    help.forEach((h, i) => text(ctx, h, 160, 170 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
   }
 }
 

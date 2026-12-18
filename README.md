@@ -36,9 +36,16 @@ and forge, doors, chests and beds.
 | **L / R** | Previous / next hotbar item |
 
 The top screen is touchable too: tap a hotbar slot to hold it (tap it again for the bag), tap tabs, slots,
-recipes (tap again or hold **Craft** to make more) and settings, and **✕** (or B) to close.
+recipes (tap again or hold **Craft** to make more) and settings; **✕**, B, or a tap outside the menu closes it.
 
-Options (Y, then R to the Options tab, or tap it) has shadows, view distance, look speed, invert look, auto jump,
+**Shaders** (on by default, in Options) is the shader-pack look: a physically based sky (deep blue noon,
+orange-to-red sunsets with a pink band opposite, violet twilight), soft clouds that catch the sunset, a big
+glowing sun with rays through the trees, real mirror reflections on lakes and the sea with the sun streaking
+across them, torches, lanterns and lava that glow, warm pools of torchlight against a cool blue night, a
+starry sky with a haloed moon, sunlight through leaves, deeper shade, and a film-style grade by time of day.
+Turn it off for the plain look and more speed.
+
+Options (Y, then R to the Options tab, or tap it) has shaders, shadows, view distance, look speed, invert look, auto jump,
 the position readout and **Show FPS**: frames per second and the slowest frame, top left.
 
 On a computer: WASD, mouse to look (click to capture it), left click mine, right click use, Space jump.
@@ -93,7 +100,8 @@ What the kit gives every game through `k`, so a new game only writes its own rul
 `kit/vendor/`, works offline) and gives `k.three = { THREE, scene, camera, renderer }`. Build the scene,
 move things in `update`/`draw`, and the kit renders it every frame at the screen's full sharpness. `draw(ctx, k)`
 still gets the 2D layer, transparent and on top, for the HUD and menus. Kart Rally 3D is the example: it shares
-all of its race logic with Kart Rally (`games/karts/race.js`) and only adds the 3D world.
+all of its race logic with Kart Rally (`games/karts/race.js`) and only adds the 3D world. To draw the frame yourself
+(render targets, post-processing), set `k.three.render` to a function; Cragmoor's Shaders mode does.
 
 **First-person games:** `pad: 'fps'` gives a stick on the left and a look pad on the right with A/B/X/Y and
 L/R shoulders. Read the look pad with `k.input.look()` (`{x, y}` moved this step); holding it still holds

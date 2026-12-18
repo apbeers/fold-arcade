@@ -28,6 +28,12 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   for (let i = 0; i < 20 && ph !== 'play'; i++) { await p.waitForTimeout(500); ph = await dbg('return d.S.player.frozen ? \'frozen\' : d.S.phase'); }
   check('A starts the game', ph === 'play', ph);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-play.png'), clip: TOP });
+  // Shaders (on by default) draws through its own passes: check it's really in use, then turn
+  // it off for the rest, since software WebGL here is far too slow for it.
+  const rich = await dbg('return !!(d.R && d.R.rich && d.R.post && d.R.post.rt)');
+  check('Shaders mode renders through post-processing', rich);
+  await dbg('d.S.opts.shaders = false; d.S.optsChanged = true;');
+  await p.waitForTimeout(800);
 
   const cdp = await ctx.newCDPSession(p);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
@@ -67,7 +73,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await tapGame(160 - 3 * 26 + 2 * 52 + 25, 48);
   const opts = await ui();
   const fps0 = await dbg('return d.S.opts.fps');
-  await tapGame(150, 65 + 6 * 13.5);
+  await tapGame(150, 64 + 7 * 12.5);
   const fps1 = await dbg('return d.S.opts.fps');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-options.png'), clip: TOP });
   await tapGame(302, 48);

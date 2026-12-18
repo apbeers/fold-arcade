@@ -47,6 +47,8 @@
 // full sharpness, after draw(). draw(ctx, k) still gets the 2D canvas, now transparent
 // and on top of the 3D view, in the same 320 x 225 game coordinates: use it for the HUD,
 // k.ui panels and k.fx. The camera's aspect ratio is fixed to the game area.
+// To draw the frame yourself (render targets, post-processing), set k.three.render to a
+// function: the kit calls it instead of renderer.render(scene, camera).
 
 import { GAMES } from '../games/games.js';
 import { Input } from './input.js';
@@ -101,7 +103,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const camera = new THREE.PerspectiveCamera(60, W / H, 0.5, 2000);
-    three = { THREE, renderer, camera, scene: new THREE.Scene(), canvas: gl };
+    three = { THREE, renderer, camera, scene: new THREE.Scene(), canvas: gl, render: null };
   }
   gameBox.append(canvas);
   const hinge = h('div', { id: 'fa-hinge' });
@@ -419,7 +421,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     ctx.setTransform(sx, 0, 0, sy, ox * sx, oy * sy);
     game.draw(ctx, k);
     k.fx.draw(ctx);
-    if (three) three.renderer.render(three.scene, three.camera);
+    if (three) { if (three.render) three.render(); else three.renderer.render(three.scene, three.camera); }
   }
 
   // ---------------------------------------------------------------- app lifecycle

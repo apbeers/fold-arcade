@@ -30,7 +30,7 @@ let world = null;
 let R = null;                       // the Renderer (3D only)
 let kk = null;
 
-const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, coords: false, fps: false, v: 2 };
+const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, coords: false, fps: false, shaders: true, v: 3 };
 
 function newState(seed) {
   return {
@@ -617,17 +617,24 @@ function applyOpts(k) {
   lastOpts = key;
   k.store.set('opts', S.opts);
   if (R && (!prev || prev.shadows !== S.opts.shadows)) R.setShadows(S.opts.shadows);
+  if (R && (!prev || prev.shaders !== S.opts.shaders)) R.setRich(S.opts.shaders);
   if (world) world.radius = VIEW_RADIUS[S.opts.view];
 }
 
 function reset(k, seed) {
   kk = k;
   stopWorld();
-  if (k.three && !R) R = new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false });
+  if (k.three && !R) {
+    R = new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false });
+    k.three.render = () => R.render();
+  }
   S = newState(seed);
   const stored = k.store.get('opts', {}) || {};
-  // options from before v2 lose Invert look: it should be off unless you turn it on yourself
-  if (stored.v !== 2) { delete stored.invert; stored.v = 2; }
+  // options from before v2 lose Invert look, and from before v3 Auto jump: both go back to
+  // their defaults (off, on) unless you change them yourself
+  if (!(stored.v >= 2)) delete stored.invert;
+  if (!(stored.v >= 3)) delete stored.autoJump;
+  stored.v = 3;
   S.opts = { ...DEFAULT_OPTS, ...stored };
   lastOpts = '';
   startWorld(k);
@@ -808,6 +815,7 @@ export default game;
 export const _debug = {
   get S() { return S; },
   get world() { return world; },
+  get R() { return R; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

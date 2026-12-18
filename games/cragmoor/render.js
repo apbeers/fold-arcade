@@ -8,11 +8,22 @@
 //  - water with waves, sun glints and depth tint; leaves and plants sway in the wind
 // Day and night only change shader uniforms: nothing is rebuilt as time passes.
 
-import { CHUNK, HEIGHT, BLOCKS, ITEMS, tile, blockBoxes, B } from './defs.js';
+import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B } from './defs.js';
 import { MOBS } from './mobs.js';
 import { paintAtlas, paintIcons, tilePixels } from './textures.js';
+import { ATMOS_GLSL, atmos, sunTransmit, NIGHT_SKY } from './atmos.js';
+import { Post } from './post.js';
 
 const WATER_TILE = BLOCKS[B.water].side;
+export const WATER_PLANE = SEA - 0.17;     // sea surface: top of a source block (0.88) less the wave offset
+
+// The sky as Shaders mode sees it (for fog and reflections): sunlit air, a little moonlit
+// air, and the night.
+const SKY_GLSL = `${ATMOS_GLSL}
+uniform float uMoon; uniform vec3 uNightSky;
+vec3 skyCol(vec3 d, vec3 s) {
+  return atmos(d, s) + atmos(d, -s) * uMoon * vec3(0.55, 0.7, 1.0) + uNightSky;
+}`;
 
 export class Renderer {
   constructor(three, opts = {}) {
@@ -58,7 +69,21 @@ export class Renderer {
       uFogColor: { value: new THREE.Color() },
       uFogNear: { value: 40 },
       uFogFar: { value: 70 },
+      uRich: { value: 0 },                       // Shaders mode
+      uMoon: { value: 0 },
+      uNightSky: { value: new THREE.Color(...NIGHT_SKY) },
+      uUnder: { value: 0 },
     };
+    this.rich = false;
+    this.post = null;
+    this.reflRT = null;
+    this.mirrorCam = new THREE.PerspectiveCamera(90, 320 / 225, 0.05, 1200);
+    this.mirrorCam.rotation.order = 'YXZ';
+    this.clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(WATER_PLANE - 0.15));
+    this.frustum = new THREE.Frustum();
+    this.tmpM = new THREE.Matrix4();
+    this.grading = { exposure: 1.0, bloom: 0.28, rayAmt: 0.5, rayCol: new THREE.Color(), lift: new THREE.Color(), gain: new THREE.Color(1, 1, 1), sat: 1.1, sunUV: null };
+    this.sunUV = new THREE.Vector2();
 
     this.worldMat = this.litMaterial(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 }), { world: true });
     this.waterMat = this.makeWaterMaterial();
@@ -139,7 +164,9 @@ export class Renderer {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;
-          uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform vec4 uHand; uniform float uMinLight; uniform float uFlash;`)
+          uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform vec4 uHand; uniform float uMinLight; uniform float uFlash;
+          uniform float uRich; uniform float uUnder; uniform vec3 uSunDir; uniform vec3 uSunCol;
+          ${SKY_GLSL}`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           float skyL = vLight.x, blkL = vLight.y;
           float ao = mix(0.38, 1.0, vLight.z);
@@ -149,9 +176,32 @@ export class Renderer {
           float hd = length(vWorldP - uHand.xyz);
           float handL = uHand.w * clamp(1.0 - hd / 11.0, 0.0, 1.0);
           float torchL = max(pow(blkL, 1.7), handL * handL);
+          if (uRich > 0.5) torchL = max(pow(blkL, 2.6) * 1.9, handL * handL * 1.5);   // warm pools that fall off
           vec3 amb = uSkyAmb * skyL * skyL + uTorch * torchL + vec3(uMinLight);
           reflectedLight.indirectDiffuse = diffuseColor.rgb * amb * ao * face;
-          totalEmissiveRadiance += vec3(uFlash * 0.6, 0.0, 0.0);`);
+          totalEmissiveRadiance += vec3(uFlash * 0.6, 0.0, 0.0);
+          if (uRich > 0.5) {
+            // flames, embers and lantern glass glow: warm, bright texels where block light is strong
+            vec3 tc = diffuseColor.rgb;
+            float warm = smoothstep(0.55, 0.85, tc.r) * (1.0 - smoothstep(0.25, 0.5, tc.b)) * smoothstep(0.3, 0.6, tc.g + tc.r * 0.3);
+            totalEmissiveRadiance += tc * uTorch * warm * pow(blkL, 6.0) * 6.0;
+            // sunlight through leaves and grass when you look toward the sun
+            ${world ? `if (vLight.w > 0.0) {
+              vec3 vd = normalize(vWorldP - cameraPosition);
+              float tr = pow(max(dot(vd, normalize(uSunDir)), 0.0), 5.0);
+              reflectedLight.indirectDiffuse += diffuseColor.rgb * uSunCol * tr * 1.4 * smoothstep(0.5, 1.0, skyL);
+            }` : ''}
+          }`)
+        .replace('#include <fog_fragment>', `
+          #ifdef USE_FOG
+            float fogF = smoothstep(fogNear, fogFar, vFogDepth);
+            vec3 fogC = fogColor;
+            if (uRich > 0.5 && uUnder < 0.5) {
+              vec3 fd = normalize(vWorldP - cameraPosition);
+              fogC = skyCol(normalize(vec3(fd.x, max(fd.y, 0.0) * 0.35 + 0.015, fd.z)), normalize(uSunDir));
+            }
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, fogC, fogF);
+          #endif`);
     };
     mat.customProgramCacheKey = () => (world ? 'cm-world' : 'cm-obj');
     return mat;
@@ -160,9 +210,10 @@ export class Renderer {
   makeWaterMaterial() {
     const T = this.T;
     const tu = (WATER_TILE % 16) / 16, tv = 1 - (Math.floor(WATER_TILE / 16) + 1) / 16;
+    this.waterU = { uRefl: { value: null }, uReflOn: { value: 0 }, uReflVP: { value: new T.Matrix4() }, uPlaneY: { value: WATER_PLANE } };
     return new T.ShaderMaterial({
       transparent: true, depthWrite: false, side: T.DoubleSide,
-      uniforms: { ...this.U, map: { value: this.atlas }, uTile: { value: new T.Vector2(tu, tv) } },
+      uniforms: { ...this.U, ...this.waterU, map: { value: this.atlas }, uTile: { value: new T.Vector2(tu, tv) } },
       vertexShader: `
         attribute vec4 lightData;
         uniform float uTime;
@@ -179,7 +230,21 @@ export class Renderer {
         uniform sampler2D map; uniform vec2 uTile; uniform float uTime;
         uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform float uMinLight; uniform vec3 uSunDir; uniform vec3 uSunCol;
         uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar;
+        uniform float uRich; uniform float uUnder; uniform sampler2D uRefl; uniform float uReflOn; uniform mat4 uReflVP; uniform float uPlaneY;
         varying vec4 vLight; varying vec3 vWorldP; varying vec3 vN; varying float vDist;
+        ${SKY_GLSL}
+        vec3 waveN(vec2 p) {
+          float t = uTime;
+          vec2 g = vec2(0.0);
+          g += vec2(cos(p.x * 1.7 + t * 1.9), 0.0) * 0.08;
+          g += vec2(0.0, cos(p.y * 1.9 + t * 1.5)) * 0.08;
+          g += vec2(cos(dot(p, vec2(2.3, 1.1)) + t * 2.6)) * vec2(2.3, 1.1) * 0.02;
+          g += vec2(cos(dot(p, vec2(-1.3, 3.1)) + t * 3.1)) * vec2(-1.3, 3.1) * 0.012;
+          g += vec2(cos(dot(p, vec2(5.1, -4.2)) + t * 4.3)) * vec2(5.1, -4.2) * 0.006;
+          g += vec2(cos(dot(p, vec2(-9.3, 7.7)) + t * 6.1)) * vec2(-9.3, 7.7) * 0.0035;
+          g += vec2(cos(dot(p, vec2(13.1, 11.9)) + t * 7.3)) * vec2(13.1, 11.9) * 0.002;
+          return normalize(vec3(-g.x, 1.0, -g.y));
+        }
         void main() {
           vec2 p = abs(vN.y) > 0.5 ? vWorldP.xz : vec2(vWorldP.x + vWorldP.z, vWorldP.y);
           vec2 uv = uTile + fract(p * 0.25 + vec2(uTime * 0.03, uTime * 0.017)) / 16.0;
@@ -187,17 +252,48 @@ export class Renderer {
           float sky = vLight.x, blk = vLight.y;
           vec3 light = uSkyAmb * sky * sky * 1.4 + uTorch * pow(blk, 1.7) + vec3(uMinLight) + uSunCol * 0.25 * sky;
           vec3 col = base * light;
-          // waves and a sun glint
-          vec3 n = normalize(vec3(sin(vWorldP.x * 1.7 + uTime * 1.9) * 0.08 + sin(vWorldP.z * 2.3 + uTime) * 0.05, 1.0, cos(vWorldP.z * 1.9 + uTime * 1.5) * 0.08));
-          if (abs(vN.y) < 0.5) n = normalize(vN);
           vec3 v = normalize(cameraPosition - vWorldP);
-          float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-          vec3 h = normalize(v + normalize(uSunDir));
-          float spec = pow(max(dot(n, h), 0.0), 90.0) * smoothstep(0.6, 1.0, sky);
-          col += uSunCol * spec * 1.6 + uSkyAmb * fres * 0.5 * sky;
-          float a = mix(0.62, 0.9, fres) ;
-          float f = smoothstep(uFogNear, uFogFar, vDist);
-          col = mix(col, uFogColor, f);
+          float a;
+          if (uRich > 0.5) {
+            // Shaders: real reflections, fresnel, the sky in the water, sun glints that glow
+            vec3 n = abs(vN.y) > 0.5 ? waveN(vWorldP.xz) : normalize(vN);
+            if (vN.y < -0.5) n = -n;
+            vec3 r = reflect(-v, n);
+            vec3 s = normalize(uSunDir);
+            vec3 refl = skyCol(normalize(vec3(r.x, max(r.y, 0.02), r.z)), s) * smoothstep(0.35, 0.95, sky);
+            refl += uTorch * pow(blk, 2.0) * 0.4;
+            float planar = 0.0;
+            if (uReflOn > 0.5 && vN.y > 0.5 && abs(vWorldP.y - uPlaneY) < 0.3) {
+              vec4 cp = uReflVP * vec4(vWorldP.x + n.x * 0.9, uPlaneY, vWorldP.z + n.z * 0.9, 1.0);
+              vec2 ruv = cp.xy / cp.w * 0.5 + 0.5;
+              vec2 edge = min(ruv, 1.0 - ruv);
+              if (cp.w > 0.0 && min(edge.x, edge.y) > 0.0) {
+                planar = smoothstep(0.0, 0.04, min(edge.x, edge.y));
+                refl = mix(refl, texture2D(uRefl, ruv).rgb, planar);
+              }
+            }
+            float fr = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+            vec3 deep = vec3(0.015, 0.07, 0.1) * (uSkyAmb * sky * 2.0 + uTorch * pow(blk, 1.7) + uMinLight) + col * 0.3;
+            col = mix(deep, refl, clamp(fr * 1.3 + 0.3, 0.0, 1.0));
+            // the sun on the water (the mirror image already has it where it reaches)
+            float glint = pow(max(dot(r, s), 0.0), 900.0) * 60.0 + pow(max(dot(r, s), 0.0), 60.0) * 0.6;
+            col += uSunCol * glint * smoothstep(0.6, 1.0, sky) * (1.0 - planar * 0.7);
+            a = mix(0.72, 0.97, fr);
+            float f = smoothstep(uFogNear, uFogFar, vDist);
+            vec3 fc = uUnder > 0.5 ? uFogColor : skyCol(normalize(vec3(-v.x, max(-v.y, 0.0) * 0.35 + 0.015, -v.z)), s);
+            col = mix(col, fc, f);
+          } else {
+            // waves and a sun glint
+            vec3 n = normalize(vec3(sin(vWorldP.x * 1.7 + uTime * 1.9) * 0.08 + sin(vWorldP.z * 2.3 + uTime) * 0.05, 1.0, cos(vWorldP.z * 1.9 + uTime * 1.5) * 0.08));
+            if (abs(vN.y) < 0.5) n = normalize(vN);
+            float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+            vec3 h = normalize(v + normalize(uSunDir));
+            float spec = pow(max(dot(n, h), 0.0), 90.0) * smoothstep(0.6, 1.0, sky);
+            col += uSunCol * spec * 1.6 + uSkyAmb * fres * 0.5 * sky;
+            a = mix(0.62, 0.9, fres);
+            float f = smoothstep(uFogNear, uFogFar, vDist);
+            col = mix(col, uFogColor, f);
+          }
           gl_FragColor = vec4(col, a);
           #include <colorspace_fragment>
         }`,
@@ -208,14 +304,52 @@ export class Renderer {
     const T = this.T;
     const mat = new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, fog: false,
-      uniforms: { uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uSunDir: this.U.uSunDir, uGlow: { value: new T.Color() }, uNight: { value: 0 }, uTime: this.U.uTime },
+      uniforms: { uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uSunDir: this.U.uSunDir, uGlow: { value: new T.Color() }, uNight: { value: 0 }, uTime: this.U.uTime,
+        uRich: this.U.uRich, uMoon: this.U.uMoon, uNightSky: this.U.uNightSky },
       vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
         uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uGlow; uniform float uNight; uniform float uTime;
+        uniform float uRich;
         varying vec3 vDir;
+        ${SKY_GLSL}
         float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
+        float cfbm(vec2 p) { float a = 0.5, v = 0.0; for (int i = 0; i < 5; i++) { v += vn(p) * a; p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
         void main() {
           vec3 d = normalize(vDir);
+          if (uRich > 0.5) {
+            vec3 s = normalize(uSunDir);
+            vec3 col = skyCol(normalize(vec3(d.x, max(d.y, 0.0) * (1.0 - 0.0) + 0.015, d.z)), s);
+            if (d.y < 0.0) col *= mix(1.0, 0.3, min(1.0, -d.y * 5.0));
+            float ds = dot(d, s), dm = dot(d, -s);
+            // the sun, as bright as the sun (it blooms), coloured by the air it shines through
+            vec3 st = sunTransmit(s.y);
+            col += st * 80.0 * smoothstep(0.9984, 0.9988, ds) * step(0.0, d.y + 0.01);
+            col += st * (pow(max(ds, 0.0), 400.0) * 1.8 + pow(max(ds, 0.0), 40.0) * 0.15) * step(-0.05, s.y);
+            col += vec3(0.8, 0.86, 1.0) * 3.0 * smoothstep(0.9982, 0.9986, dm) * (0.1 + 0.9 * uNight);
+            col += vec3(0.35, 0.45, 0.7) * (pow(max(dm, 0.0), 300.0) * 0.5 + pow(max(dm, 0.0), 30.0) * 0.03) * uNight;
+            // soft clouds on a layer high above, lit by the sun's colour (gold at sunset),
+            // brightest toward the sun (silver linings), grey-blue at night
+            if (d.y > 0.0) {
+              vec2 cp = d.xz / (d.y + 0.06) * 1.6 + vec2(uTime * 0.012, uTime * 0.004);
+              float n = cfbm(cp) * 0.75 + cfbm(cp * 2.7 + 3.1) * 0.25;
+              float cov = smoothstep(0.48, 0.78, n);
+              float fade = smoothstep(0.0, 0.12, d.y);
+              vec3 amb = atmos(vec3(0.0, 1.0, 0.0), s) * 2.2 + uNightSky * 4.0 + atmos(vec3(0.0, 1.0, 0.0), -s) * uMoon * 40.0;
+              vec3 lit = st * clamp(s.y * 4.0 + 0.35, 0.0, 1.0) * (0.9 + 5.0 * pow(max(ds, 0.0), 10.0)) * 1.6;
+              vec3 cc = (amb + lit * (1.0 - cov * 0.45)) * mix(1.0, 0.7, cov);
+              col = mix(col, cc, cov * fade * 0.92);
+            }
+            if (uNight > 0.01 && d.y > 0.0) {
+              vec3 cell = floor(d * 220.0);
+              float st = hash(cell);
+              if (st > 0.997) col += vec3(0.8, 0.86, 1.0) * uNight * (0.7 + 0.6 * sin(uTime * 2.0 + st * 100.0)) * smoothstep(0.0, 0.3, d.y) * (st - 0.997) * 900.0 * 0.4;
+            }
+            gl_FragColor = vec4(col, 1.0);
+            return;
+          }
           float up = max(d.y, 0.0);
           vec3 col = mix(uHorizon, uTop, pow(up, 0.55));
           if (d.y < 0.0) col = mix(uHorizon, uHorizon * 0.55, min(1.0, -d.y * 3.0));
@@ -485,13 +619,18 @@ export class Renderer {
     this.sun.target.position.set(px, py, pz);
     this.sun.position.set(px + dir.x * 120, py + dir.y * 120, pz + dir.z * 120);
 
+    U.uUnder.value = v.underwater ? 1 : 0;
+    if (this.rich) this.richLight(v, day, amb);
+
     // ---- held torch lights the way
     U.uHand.value.set(v.eye.x, v.eye.y - 0.3, v.eye.z, v.handTorch ? 0.85 + 0.06 * Math.sin(U.uTime.value * 9) : 0);
 
     // ---- clouds
     this.clouds.position.set(cam.position.x, 118, cam.position.z);
     this.cloudTex.offset.set((cam.position.x + U.uTime.value * 1.2) / 384, -cam.position.z / 384);
-    this.clouds.material.color.copy(mixc('#2a3040', '#ffffff', day)).lerp(new T.Color('#ffc09a'), sunset * 0.4);
+    this.clouds.visible = !this.rich;     // Shaders draws soft clouds in the sky instead
+    if (this.rich) this.clouds.material.color.copy(this.cloudCol);
+    else this.clouds.material.color.copy(mixc('#2a3040', '#ffffff', day)).lerp(new T.Color('#ffc09a'), sunset * 0.4);
 
     // ---- selection and cracks
     const tg = v.target;
@@ -579,4 +718,131 @@ export class Renderer {
   }
 
   doSwing() { if (this.swing < 0.4) this.swing = 1; }
+
+  // ------------------------------------------------------------ Shaders mode
+  setRich(on) {
+    this.rich = !!on;
+    this.U.uRich.value = this.rich ? 1 : 0;
+    if (!this.rich && this.post) { this.post.dispose(); this.post = null; this.reflRT?.dispose(); this.reflRT = null; }
+    if (this.rich && !this.post) this.post = new Post(this.T, this.renderer);
+  }
+
+  // Light colours from the same sky the player sees: the sun's colour is what gets through
+  // the air (gold, then orange and red as it sets), sky light takes the sky's hue, clouds
+  // catch the sunset, and the grade warms at golden hour and cools into a blue night.
+  richLight(v, day, baseAmb) {
+    const T = this.T, U = this.U, s = [v.sunDir.x, v.sunDir.y, v.sunDir.z], e = s[1];
+    const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    const norm = (c) => { const m = Math.max(...c, 1e-6); return c.map((x) => x / m); };
+    const t = sunTransmit(e), tn = norm(t.map((x) => x ** 1.8));   // a little warmer than the air alone: golden
+    const up = e > -0.05, elev = Math.max(0, up ? e : -e);
+    if (up) {
+      this.sun.color.setRGB(tn[0], tn[1], tn[2]);
+      this.sun.intensity = Math.PI * 0.8 * Math.min(1, elev * 4) * (0.55 + 0.45 * lum(t));
+      U.uSunCol.value.setRGB(tn[0], tn[1], tn[2]).multiplyScalar(Math.min(1, elev * 4) * 1.15);
+    }
+    // sky light: the hue of the sky overhead and around, at the brightness the game is tuned for
+    const zen = atmos([0, 1, 0], s), side = atmos([Math.cos(1), 0.25, Math.sin(1)], s);
+    const sk = [zen[0] + side[0], zen[1] + side[1], zen[2] + side[2]];
+    const hue = norm(sk).map((x) => 0.5 + 0.5 * x), bl = lum([baseAmb.r, baseAmb.g, baseAmb.b]);
+    const dayAmt = Math.min(1, Math.max(0, (e + 0.08) / 0.25));
+    const want = new T.Color(hue[0], hue[1], hue[2]).multiplyScalar(bl / Math.max(0.05, lum(hue)) * 1.05);
+    U.uSkyAmb.value.copy(baseAmb).multiplyScalar(0.9).lerp(want, dayAmt);
+    // shade is deeper than without shaders (things stand out against the sky), and the
+    // night is a cool blue, so torchlight reads warm against it
+    U.uSkyAmb.value.multiplyScalar(0.62 + 0.18 * (1 - dayAmt));
+    U.uSkyAmb.value.lerp(new T.Color(0.05, 0.08, 0.17), (1 - dayAmt) * 0.6);
+    this.sun.intensity *= 1.35;
+    const flick = U.uTorch.value.r;
+    U.uTorch.value.setRGB(1.0 * flick, 0.5 * flick, 0.17 * flick);
+    if (!v.underwater) {
+      this.scene.fog.near = v.viewDist * 0.72; this.scene.fog.far = v.viewDist * 1.02;
+      U.uFogNear.value = this.scene.fog.near; U.uFogFar.value = this.scene.fog.far;
+    }
+    U.uMoon.value = Math.max(0, Math.min(1, (-e - 0.02) * 6)) * 0.02;
+    // fog colour for things that don't use the sky model (clouds, the clear colour)
+    const h = atmos([0.7, 0.03, 0.7], s);
+    const fogBase = new T.Color(h[0] + NIGHT_SKY[0], h[1] + NIGHT_SKY[1], h[2] + NIGHT_SKY[2]);
+    if (!v.underwater) {
+      this.scene.fog.color.copy(fogBase); U.uFogColor.value.copy(fogBase);
+      this.renderer.setClearColor(fogBase);
+    }
+    // clouds: lit by the sun's colour on top of the sky's
+    const cl = new T.Color(tn[0], tn[1], tn[2]).multiplyScalar(Math.min(1, Math.max(0, (e + 0.06) * 5)) * 1.25);
+    cl.add(new T.Color().copy(U.uSkyAmb.value).multiplyScalar(0.9));
+    this.cloudCol = cl;
+    // grade
+    const G = this.grading;
+    const golden = Math.max(0, 1 - Math.abs(e - 0.06) / 0.2) * (e > -0.1 ? 1 : 0);
+    const night = Math.max(0, Math.min(1, (-e + 0.02) * 6));
+    G.exposure = 1.0 + night * 0.3 + (v.underwater ? 0.15 : 0);
+    G.gain.setRGB(1, 1, 1).lerp(new T.Color(1.08, 0.98, 0.86), golden * 0.8).lerp(new T.Color(0.78, 0.9, 1.16), night);
+    G.lift.setRGB(0, 0, 0).lerp(new T.Color(0.012, 0.004, 0.02), golden).lerp(new T.Color(0.0, 0.006, 0.02), night);
+    if (v.underwater) { G.gain.setRGB(0.75, 0.95, 1.1); G.lift.setRGB(0, 0.01, 0.025); }
+    G.sat = 1.12 + golden * 0.12 - night * 0.06;
+    G.bloom = 0.42 + night * 0.2;
+    G.rayCol.setRGB(tn[0], tn[1], tn[2]);
+    G.rayAmt = v.underwater ? 0 : (0.5 + 0.8 * (1 - Math.min(1, elev * 2.5))) * Math.min(1, Math.max(0, (e + 0.02) * 12));
+    // where the sun is on screen (for the rays)
+    G.sunUV = null;
+    if (up && !v.underwater) {
+      const cam = this.camera;
+      const fwd = new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+      if (fwd.x * s[0] + fwd.y * s[1] + fwd.z * s[2] > 0.05) {
+        cam.updateMatrixWorld();
+        const p = new T.Vector3(cam.position.x + s[0] * 400, cam.position.y + s[1] * 400, cam.position.z + s[2] * 400).project(cam);
+        if (Math.abs(p.x) < 1.6 && Math.abs(p.y) < 1.6) G.sunUV = this.sunUV.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
+      }
+    }
+  }
+
+  // Draw the frame (the kit calls this instead of its plain render when the game sets it).
+  render() {
+    const r = this.renderer, scene = this.scene, cam = this.camera;
+    if (!this.rich) { r.render(scene, cam); return; }
+    // mirror image for still water at sea level, when you're above it and it's in view
+    const W = this.waterU;
+    W.uReflOn.value = 0;
+    cam.updateMatrixWorld();
+    if (!this.U.uUnder.value && cam.position.y > WATER_PLANE + 0.05) {
+      this.frustum.setFromProjectionMatrix(this.tmpM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      let any = false;
+      for (const m of this.chunkMeshes.values()) {
+        if (!m.water) continue;
+        m.water.geometry.boundingSphere && (any = this.frustum.intersectsObject(m.water));
+        if (any) break;
+      }
+      if (any) {
+        const size = r.getDrawingBufferSize(new this.T.Vector2());
+        const w = Math.max(2, Math.round(size.x / 2)), h = Math.max(2, Math.round(size.y / 2));
+        if (!this.reflRT || this.reflRT.width !== w || this.reflRT.height !== h) {
+          this.reflRT?.dispose();
+          this.reflRT = new this.T.WebGLRenderTarget(w, h, { type: this.T.HalfFloatType, minFilter: this.T.LinearFilter, magFilter: this.T.LinearFilter });
+        }
+        const mc = this.mirrorCam;
+        mc.fov = Math.min(150, cam.fov * 1.6); mc.aspect = size.x / size.y; mc.near = cam.near; mc.far = cam.far;
+        mc.position.set(cam.position.x, 2 * WATER_PLANE - cam.position.y, cam.position.z);
+        mc.rotation.set(-cam.rotation.x, cam.rotation.y, 0);
+        mc.updateProjectionMatrix(); mc.updateMatrixWorld();
+        W.uReflVP.value.multiplyMatrices(mc.projectionMatrix, mc.matrixWorldInverse);
+        const hidden = [this.hand, this.outline, this.crack];
+        const vis = hidden.map((o) => o.visible);
+        hidden.forEach((o) => { o.visible = false; });
+        for (const m of this.chunkMeshes.values()) if (m.water) m.water.visible = false;
+        this.sky.position.copy(mc.position);
+        r.clippingPlanes = [this.clipPlane];
+        r.setRenderTarget(this.reflRT);
+        r.render(scene, mc);
+        r.clippingPlanes = [];
+        r.shadowMap.autoUpdate = false;       // the main pass reuses the shadow map just drawn
+        hidden.forEach((o, i) => { o.visible = vis[i]; });
+        for (const m of this.chunkMeshes.values()) if (m.water) m.water.visible = true;
+        this.sky.position.copy(cam.position);
+        W.uRefl.value = this.reflRT.texture;
+        W.uReflOn.value = 1;
+      }
+    }
+    this.post.render((target) => { r.setRenderTarget(target); r.render(scene, cam); }, this.grading);
+    r.shadowMap.autoUpdate = true;
+  }
 }

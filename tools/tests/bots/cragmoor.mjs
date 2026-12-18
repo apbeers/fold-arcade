@@ -304,13 +304,18 @@ function flatSpot(d) {
   touch(160 - 3 * 26 + 2 * 52 + 25, 48);
   check('tapping the Options tab switches to it', S.ui?.screen === 'options');
   const inv0 = S.opts.invert;
-  touch(150, 65 + 3 * 13.5);
+  touch(150, 64 + 4 * 12.5);
   check('tapping the Invert look row changes it', S.opts.invert === !inv0);
-  touch(150, 65 + 3 * 13.5);
+  touch(150, 64 + 4 * 12.5);
   touch(302, 48);
   check('tapping ✕ closes the screen', S.ui === null);
   g.tap('y'); g.tap('b');
   check('B closes the screen too', S.ui === null);
+  g.tap('y'); touch(20, 200);
+  check('tapping the game outside the screen closes it', S.ui === null);
+  g.tap('y'); touch(150, 100);
+  check('tapping inside the screen keeps it open', S.ui?.screen === 'bag');
+  g.tap('b');
   // crafting by touch: tap the picked recipe (or the Craft button) to make it
   d.give(B.ashlog, 2);
   g.tap('select');
@@ -324,9 +329,10 @@ function flatSpot(d) {
 // ---------------------------------------------------------------- options
 {
   const g = await loadGame('cragmoor');
-  g.store.opts = { invert: true, sens: 7 };        // saved by an older version
+  g.store.opts = { invert: true, autoJump: false, sens: 7 };        // saved by an older version
   g.debug.reset(g.k, SEED);
-  check('Invert look is off by default, even with older saved options', g.debug.S.opts.invert === false && g.debug.S.opts.sens === 7);
+  const o = g.debug.S.opts;
+  check('Invert look off and Auto jump on by default, even with older saved options', o.invert === false && o.autoJump === true && o.sens === 7 && o.shaders === true);
 }
 
 done();
