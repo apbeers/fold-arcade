@@ -217,7 +217,7 @@ export function trySpawn(S, world) {
       if (world.get(x, y, z) !== 0 || world.get(x, y + 1, z) !== 0) continue;
       const L = world.light(x, y, z);
       const sun = L.sky * S.daylight;
-      if (hostiles < 10 && L.blk <= 3 && sun <= 5) {
+      if (hostiles < 10 && L.blk <= 3 && sun <= 5 && !S.peaceful) {
         const roll = Math.random();
         const type = roll < 0.5 ? 'shambler' : roll < 0.8 ? 'skitter' : 'spitter';
         S.mobs.push(spawnMob(type, x, y, z));

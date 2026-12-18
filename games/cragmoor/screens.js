@@ -412,9 +412,10 @@ function optionRows(S) {
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
     { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
     { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
-    { label: 'Game mode', value: S.creative ? 'Creative' : 'Survival', change: () => {
-      S.creative = !S.creative;
-      if (!S.creative) { S.player.flying = false; S.timeLock = false; }
+    { label: 'Game mode', value: S.creative ? 'Creative' : S.peaceful ? 'Peaceful' : 'Survival', change: (d) => {
+      const modes = ['survival', 'peaceful', 'creative'];
+      const i = modes.indexOf(S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival');
+      S.setMode(modes[(i + (d < 0 ? 2 : 1)) % 3]);
     } },
     ...(S.creative ? [
       { label: 'Time', value: clock(S.time), change: (d) => { S.time = ((S.time + d / 24) % 1 + 1) % 1; } },

@@ -42,6 +42,7 @@ function newState(seed) {
     chests: {}, growers: {},
     stats: { mined: 0, placed: 0, kills: 0, crafted: 0 },
     creative: false,      // Creative mode: no harm, no hunger, any item, flying, instant mining
+    peaceful: false,      // Peaceful: no monsters, no hunger, health comes back
     timeLock: false,      // Creative: the day stands still
     opts: { ...DEFAULT_OPTS },
     daylight: 1,
@@ -588,6 +589,11 @@ function updateSurvival(dt, k) {
   const P = S.player;
   P.hurtT = Math.max(0, P.hurtT - dt);
   if (S.creative) { P.hp = 20; P.food = 20; P.air = 10; P.exhaust = 0; return; }
+  if (S.peaceful) {
+    // no hunger, and health creeps back
+    P.food = 20; P.exhaust = 0;
+    if (P.hp < 20) { P.regenT += dt; if (P.regenT > 1.5) { P.regenT = 0; P.hp = Math.min(20, P.hp + 1); } }
+  }
   while (P.exhaust >= 4) { P.exhaust -= 4; P.food = Math.max(0, P.food - 1); }
   if (P.food >= 17 && P.hp < 20) {
     P.regenT += dt;
@@ -672,6 +678,7 @@ function reset(k, seed) {
     k.three.render = () => R.render();
   }
   S = newState(seed);
+  S.setMode = setMode;           // the Options screen switches modes through this
   const stored = k.store.get('opts', {}) || {};
   // options from before v2 lose Invert look, and from before v3 Auto jump: both go back to
   // their defaults (off, on) unless you change them yourself
@@ -697,10 +704,10 @@ const game = {
   saveVersion: 1,
 
   // menu → New game asks Survival or Creative; the title screen can still switch it
-  newGameModes: [['Survival', 'survival'], ['Creative', 'creative']],
+  newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
   init(k) {
     reset(k, Math.floor(Math.random() * 2 ** 31));
-    S.creative = k.newGameMode === 'creative';
+    setMode(k.newGameMode || 'survival');
   },
 
   update(dt, k) {
@@ -715,7 +722,11 @@ const game = {
     if (S.phase === 'title') {
       // the world's mode: ◀ ▶ or a tap on it switches; anything else starts
       const onMode = tapped && ptr.x >= MODE_BOX.x && ptr.x < MODE_BOX.x + MODE_BOX.w && ptr.y >= MODE_BOX.y && ptr.y < MODE_BOX.y + MODE_BOX.h;
-      if (onMode || k.input.pressed('left') || k.input.pressed('right')) { S.creative = !S.creative; k.sound.play('select'); }
+      if (onMode || k.input.pressed('left') || k.input.pressed('right')) {
+        const i = MODES.indexOf(modeOf()), d = k.input.pressed('left') ? -1 : 1;
+        setMode(MODES[(i + d + MODES.length) % MODES.length]);
+        k.sound.play('select');
+      }
       else if (k.input.pressed('a') || k.input.pressed('start') || k.input.pressed('zl') || tapped) S.startQueued = true;
     }
     k.mouseLook = !S.ui;
@@ -777,6 +788,7 @@ const game = {
     updateMobs(S, world, dt, mobHooks(k));
     updateSpits(dt, k);
     tickGrowers(dt);
+    if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
     spawnT -= dt;
     if (spawnT <= 0) { spawnT = 1; trySpawn(S, world); }
     S.biome = BIOMES[column(S.seed, Math.floor(P.x), Math.floor(P.z)).biome];
@@ -833,7 +845,7 @@ const game = {
       seed: S.seed, worldId: S.worldId, time: S.time, day: S.day, spawn: S.spawn, bed: S.bed || null,
       chests: S.chests, growers: S.growers, stats: S.stats,
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
-      dead: S.phase === 'dead', creative: S.creative, timeLock: S.timeLock, flying: !!P.flying,
+      dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
     };
   },
 
@@ -845,12 +857,24 @@ const game = {
     S.opts = opts;
     Object.assign(S, { worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats });
     Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
-    S.creative = !!d.creative; S.timeLock = !!d.timeLock;
+    S.creative = !!d.creative; S.peaceful = !!d.peaceful; S.timeLock = !!d.timeLock;
     S.phase = d.dead ? 'dead' : 'play';
     S.deadT = 2;
     startWorld(k);
   },
 };
+
+// A world's mode: Survival, Peaceful (no monsters or hunger) or Creative.
+export const MODES = ['survival', 'peaceful', 'creative'];
+const MODE_NAMES = { survival: 'Survival', peaceful: 'Peaceful', creative: 'Creative' };
+const MODE_HELP = { survival: 'Health, hunger and monsters at night', peaceful: 'Build and explore: no monsters, no hunger', creative: 'Any item, flying, no harm, set the time' };
+export function modeOf() { return S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival'; }
+export function setMode(mode) {
+  S.creative = mode === 'creative'; S.peaceful = mode === 'peaceful';
+  if (!S.creative) { S.player.flying = false; S.timeLock = false; }
+  if (S.peaceful) clearMonsters();
+}
+function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); S.spits = []; }
 
 const MODE_BOX = { x: 100, y: 168, w: 120, h: 16 };   // the title's Survival / Creative switch
 
@@ -870,10 +894,11 @@ function drawTitle(ctx, k) {
   text(ctx, 'Dig deep. Build a home. Live through the night.', 160, 124, { size: 8, align: 'center', color: '#e8ecf2' });
   if (Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP TO BEGIN', 160, 154, { size: 10, align: 'center', color: '#ffe28a' });
   const b = MODE_BOX;
-  ctx.fillStyle = S.creative ? '#24365acc' : '#2a2418cc'; ctx.fillRect(b.x, b.y, b.w, b.h);
+  const mode = modeOf();
+  ctx.fillStyle = mode === 'creative' ? '#24365acc' : mode === 'peaceful' ? '#244a2ecc' : '#2a2418cc'; ctx.fillRect(b.x, b.y, b.w, b.h);
   ctx.strokeStyle = '#ffffff30'; ctx.lineWidth = 1; ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
-  text(ctx, `‹  ${S.creative ? 'Creative' : 'Survival'} world  ›`, 160, b.y + b.h / 2, { size: 8.5, align: 'center', color: S.creative ? '#9fc3ff' : '#f0d8a8' });
-  text(ctx, S.creative ? 'Any item, flying, no harm, set the time' : 'Health, hunger and monsters at night', 160, b.y + b.h + 9, { size: 6.5, align: 'center', color: '#9aa3b5' });
+  text(ctx, `‹  ${MODE_NAMES[mode]} world  ›`, 160, b.y + b.h / 2, { size: 8.5, align: 'center', color: mode === 'creative' ? '#9fc3ff' : mode === 'peaceful' ? '#a8f0b0' : '#f0d8a8' });
+  text(ctx, MODE_HELP[mode], 160, b.y + b.h + 9, { size: 6.5, align: 'center', color: '#9aa3b5' });
   text(ctx, `World seed ${S.seed}`, 160, 210, { size: 6.5, align: 'center', color: '#9aa3b5' });
 }
 

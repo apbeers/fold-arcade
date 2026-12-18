@@ -376,9 +376,25 @@ function flatSpot(d) {
   tapAt(160, 176);
   const c2 = g3.debug.S.creative;
   g3.tap('right');
+  const p3 = g3.debug.S.peaceful && !g3.debug.S.creative;
+  g3.tap('right');
   const c3 = g3.debug.S.creative, ph = g3.debug.S.phase;
   g3.tap('a'); for (let i = 0; i < 30; i++) g3.game.update(1 / 60, g3.k);
-  check('New Creative game, and the title switches Survival / Creative', c1 && !c2 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${c3} ${ph}→${g3.debug.S.phase}`);
+  check('New Creative game, and the title cycles Survival / Peaceful / Creative', c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
+  // Peaceful: monsters go, none come at night, no hunger, health comes back
+  const g4 = await loadGame('cragmoor');
+  g4.k.newGameMode = 'peaceful'; g4.game.init(g4.k);
+  for (let i = 0; i < 10; i++) g4.game.update(1 / 60, g4.k);
+  g4.tap('a'); for (let i = 0; i < 60; i++) g4.game.update(1 / 60, g4.k);
+  const S4 = g4.debug.S, P4 = S4.player;
+  S4.mobs.push(g4.debug.spawnMob('shambler', P4.x + 3, P4.y, P4.z));
+  g4.debug.setTime(0.75);
+  P4.hp = 10; P4.food = 5;
+  for (let i = 0; i < 60 * 20; i++) g4.game.update(1 / 60, g4.k);
+  const hostile = S4.mobs.filter((m) => ['shambler', 'skitter', 'spitter'].includes(m.type)).length;
+  check('Peaceful: no monsters even at night, no hunger, health comes back', S4.peaceful && hostile === 0 && P4.food === 20 && P4.hp === 20, `monsters ${hostile}, food ${P4.food}, hp ${P4.hp}`);
+  const saved = g4.game.save();
+  check('Peaceful is saved with the world', saved.peaceful === true);
   S.creative = true;
   P.hurtT = 0; d.hurtPlayer(10, g.k);
   P.food = 3; run(g, 0.2);
