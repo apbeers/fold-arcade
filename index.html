@@ -32,7 +32,9 @@
     <p class="build" id="build"></p>
   </main>
   <script type="module">
-    import { startApp } from './kit/updates.js';
+    import { startApp, onDownload } from './kit/updates.js';
+    import { offlineState } from './kit/offline.js';
+    import { settings } from './kit/storage.js';
     import { GAMES } from './games/games.js';
     import { hasSave, bestScore } from './kit/storage.js';
     import { screenMode } from './kit/layout.js';
@@ -51,9 +53,15 @@
     addEventListener('resize', () => setTimeout(() => { showNotice(); showBuild(); }, 200));
     const summary = arcadeSummary();
     const list = document.getElementById('games');
-    for (const g of GAMES) {
+    // Favourites (the ♥ on a tile) come first, in the order of the game list.
+    const favs = new Set(settings.get('favorites') || []);
+    const ordered = [...GAMES.filter((g) => favs.has(g.id)), ...GAMES.filter((g) => !favs.has(g.id))];
+    const tiles = {};
+    for (const g of ordered) {
       const a = document.createElement('a');
       a.className = 'game';
+      a.dataset.id = g.id;
+      tiles[g.id] = a;
       a.href = `play.html?g=${encodeURIComponent(g.id)}`;
       // the game's picture (games/<id>/thumb.png, made by tools/thumbs.cjs), on its colour
       const swatch = document.createElement('div');
@@ -76,9 +84,43 @@
         cont.textContent = '▶ Continue';
         swatch.append(cont);
       }
+      // ♥: favourite. A button inside the link: it mustn't open the game.
+      const heart = document.createElement('button');
+      heart.className = 'fav' + (favs.has(g.id) ? ' on' : '');
+      heart.type = 'button';
+      heart.setAttribute('aria-label', `Favourite ${g.title}`);
+      heart.textContent = favs.has(g.id) ? '♥' : '♡';
+      heart.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const f = new Set(settings.get('favorites') || []);
+        if (f.has(g.id)) f.delete(g.id); else f.add(g.id);
+        settings.set('favorites', [...f]);
+        location.reload();
+      });
+      swatch.append(heart);
+      // download ring: shown while the game is being saved to the phone for offline play
+      const ring = document.createElement('div');
+      ring.className = 'dl';
+      ring.hidden = true;
+      ring.innerHTML = '<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" class="bg"/><circle cx="18" cy="18" r="15" class="fg"/></svg>';
+      swatch.append(ring);
       a.append(swatch, title, blurb, meta);
       list.append(a);
     }
+    // Offline downloads (kit/offline.js): a ring on each tile until its game is on the phone.
+    const setRing = (id, frac) => {
+      const ring = tiles[id]?.querySelector('.dl');
+      if (!ring) return;
+      ring.hidden = frac == null;
+      if (frac != null) ring.querySelector('.fg').style.strokeDashoffset = String(94.25 * (1 - Math.max(0.04, Math.min(1, frac))));
+    };
+    offlineState().then((st) => { if (navigator.onLine !== false) for (const g of GAMES) if (!st.groups[g.id]) setRing(g.id, 0); });
+    onDownload((e) => {
+      if (e.group === 'platform') return;
+      if (e.state === 'downloading') setRing(e.group, e.done / e.total);
+      else if (e.state === 'done') setRing(e.group, null);
+      else { setRing(e.group, null); tiles[e.group]?.classList.add('dl-failed'); }
+    });
     // Achievements and stats: a total, then one row per game that opens to its list.
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     document.getElementById('awards-total').textContent =
@@ -106,7 +148,13 @@
     const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     document.getElementById('install').hidden = standalone;
     // Service worker, plus: reload into a newer deploy on launch (kit/updates.js).
-    startApp();
+    startApp({ home: true });
+  </script>
+  <!-- Game helper (kit/helper.js): download its language model in the background, once,
+       resumable; it never blocks the arcade. Settings → Game helper turns it off or deletes it. -->
+  <script type="module">
+    import { startHelperDownload } from './kit/helper.js';
+    setTimeout(() => startHelperDownload(), 4000);   // after the arcade's own files
   </script>
 </body>
 </html>

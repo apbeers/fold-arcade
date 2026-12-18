@@ -35,7 +35,7 @@ run(g, 1);
 check('putting down a Workbench counts', S.goals.bench === 1);
 // eating
 P.food = 10; d.give(I.apple, 1); P.hand = P.inv.findIndex((s) => s?.id === I.apple);
-g.tap('x'); run(g, 1);
+g.ctl.held = new Set(['x']); g.tap('x'); run(g, 2); g.ctl.held = new Set();
 check('eating counts', S.goals.eat === 1);
 
 // the Guide's first topic lists them with ticks

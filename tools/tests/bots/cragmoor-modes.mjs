@@ -9,6 +9,8 @@ import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
 import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID } from '../../../games/cragmoor/defs.js';
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
+import { viewDistance, VIEW_NAMES } from '../../../games/cragmoor/state.js';
+const viewName = (S) => VIEW_NAMES[S.opts.view];
 import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- creative mode
@@ -118,6 +120,22 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g.debug.reset(g.k, SEED);
   const o = g.debug.S.opts;
   check('Invert look off, Auto jump on and Debug info off by default, even with older saved options', o.invert === false && o.autoJump === true && o.sens === 7 && o.shaders === true && o.debug === false && !('coords' in o) && !('fps' in o));
+  // View distance: six steps, from Near out to Max, and the fog moves out with it
+  for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
+  g.tap('a'); for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);     // into the world
+  const S = g.debug.S, names = [], radii = [], fog = [];
+  o.view = 0;
+  for (let i = 0; i < 6; i++) {
+    g.debug.openScreen(S, 'options'); g.game.update(1 / 60, g.k);
+    const row = g.debug.optionY('View distance');
+    g.ctl.ptr = { x: 150, y: row, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = { x: 150, y: row, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = null; g.game.update(1 / 60, g.k);
+    names.push(viewName(S)); radii.push(g.debug.world.radius); fog.push(viewDistance(S.opts));
+  }
+  check('View distance goes Near, Normal, Far, Very far, Extreme, Max and round again', names.join(',') === 'Normal,Far,Very far,Extreme,Max,Near', names.join(','));
+  check('farther views load more of the world, and the fog sits further out', radii.slice(0, 5).every((r, i) => i === 0 || r > radii[i - 1]) && Math.max(...radii) >= 14 && Math.max(...fog) > fog[0] * 3 && fog[0] > 55, `${radii.join(' ')} chunks; fog ${fog.map(Math.round).join(' ')}`);
+  o.view = 1;
 }
 
 // ---------------------------------------------------------------- picking a world on the title screen

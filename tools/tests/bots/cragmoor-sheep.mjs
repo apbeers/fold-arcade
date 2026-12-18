@@ -69,6 +69,7 @@ check('a blue bed sets where you wake', S.bed && S.bed[0] === x0 + 0.5);
 // ---------------------------------------------------------------- a sheep killed with its wool drops it
 const s2 = d.spawnMob('sheep', P.x + 1, P.y, P.z); s2.color = 6; S.mobs.push(s2);
 d.mobHooks().died(s2);
+run(g, 1.5);
 check('a sheep drops its wool', countItem(P.inv, WOOL0 + 6) === 1);
 
 done();

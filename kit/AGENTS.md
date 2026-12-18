@@ -33,7 +33,12 @@ The game API (every field a game module can set) is documented at the top of `ki
 | Rhythm games (guitar-style) | `pad: 'frets'`: four coloured fret buttons in a row (`a b x y`, green red yellow blue; hold several for chords) and a strum zone: touching it presses `down`, each swipe back the other way presses `up` or `down` (the keyboard's arrows and a controller's d-pad strum the same way); L / R on top | `pad.js` |
 | First-person controls | `pad: 'fps'` + `mouseLook: true`: stick, look pad (`k.input.look()`), hold = `zr`, tap = `zl`, drag on a held button keeps it held and looks | `pad.js`, `input.js` |
 | Two or more phones | `k.net.host()/join()`, `k.net.Lockstep`, `k.net.session()`, `k.net.Smooth` | `net.js`, `lockstep.js`, `session.js`, `docs/multiplayer.md` |
-| Updates, offline play, diagnostics | automatic (`startApp()`), Settings → Copy report | `updates.js`, `diagnostics.js`, `../sw.js` |
+| Updates, offline play, diagnostics | automatic: see "Offline and updates" below; Settings → Copy report | `offline.js`, `updates.js`, `diagnostics.js`, `../sw.js` |
+| Stats overlay (fps, frame time, memory, GPU) | automatic: Settings → Show stats, or each game's pause menu → Stats | `stats.js` |
+| Bluetooth / USB controller | automatic: when one is connected the touch controller hides and the game fills the screen in any orientation, on either screen | `layout.js` (`controller` mode), `input.js` |
+| Saves that survive updates | `saveVersion` + `saveMigrations: { 2: (data) => newData }`; chained for old saves; a save that fails to convert or load is kept aside and retried after the next update | `storage.js` |
+| In-game manual (**every game must ship one**) | `games/<id>/manual.js`: `export const MANUAL = [{ title, body }, ...]`, plain text, short sections. The pause menu gets **Manual**: topics, pages and search, by touch or controller (d-pad, A open, B back, Y search, ✕). No manual.js: no Manual and no Ask. Cragmoor builds its manual from its Guide (`guide.js`): keep one text | `manual.js`, `manual-data.js`, `help.js`, `help.css` |
+| Game helper (ask how the game works) | automatic from the same `manual.js`: the pause menu's **Ask** (and Ask in the Manual) opens a chat that answers from the manual only. Full screen pauses the game; minimized it sits in a corner of the game screen (drag or ⇄) while the game runs. With the on-device model (Qwen2.5 0.5B via WebLLM, `vendor/web-llm/`, ~290 MB, downloaded in the background from the home screen, Settings → Game helper) it writes the answer; without it (no WebGPU, not downloaded) it shows the best-matching manual sections. Works offline either way. Retrieval is BM25 keyword ranking over the sections | `chat.js`, `helper.js`, `helper-worker.js`, `manual-data.js` |
 
 3D notes: Three.js r187, bundled and minified from the npm package with esbuild into `vendor/three.min.js`;
 import it only through the kit. The kit renders after `draw()`, and the 2D `ctx` is a transparent HUD layer on
@@ -52,8 +57,26 @@ top. Pixel ratio is capped at 2 for battery. Kart Rally 3D shares its race logic
 Every game depends on the kit, so changes here need the most care.
 
 1. Keep existing behaviour working: add options rather than change what games already rely on.
-2. Bump `KIT_VERSION` in `kit/version.js` and `CACHE` in `sw.js`; add any new kit file to `CORE` in `sw.js`.
+2. Bump `KIT_VERSION` in `kit/version.js` and run `node tools/precache.mjs` (new kit files are picked up by it).
 3. Document the addition: the header of `kit/kit.js` (game API) and this file's table.
 4. Run `browser/layout.cjs`, `touch.cjs`, `saves.cjs`, `updates.cjs` and `screens.cjs`, plus the bots of games
    that use what you changed (`docs/testing.md`).
 5. Layout changes: test the open Duo, the closed Duo, a plain phone and sideways (`browser/layout.cjs` covers them).
+
+## Offline and updates
+
+Offline play is a core requirement: everything must work in airplane mode once the app has been opened online.
+
+- `tools/precache.mjs` writes `files.json`: every file, grouped into the **platform** (pages, kit, icons,
+  `games/games.js`, home-screen pictures) and **one group per game**, with sizes and content hashes. The
+  deploy regenerates it and stamps each group's version (its commit count), last commit and date.
+- `kit/offline.js` (run by `startApp({ home: true })` on the home screen and Settings, at launch and every time
+  they're shown again) downloads each group whose hash changed into a new cache, and switches to it only when
+  every file has arrived; a failed download keeps the old copy. The home screen shows a ring on each game's
+  tile while it downloads. Games need the platform to be current, so it goes first.
+- `sw.js` answers every request from the current cache of the file's group, then the network. It never
+  decides what to download, so it rarely changes.
+- Nothing reloads under a game. Only the home screen reloads itself, once and while showing, after the
+  platform updated. Settings → Updates lists the platform and every game (version, commit, date, status),
+  checks now, updates one game, or downloads everything again.
+- Tests: `tools/tests/browser/updates.cjs` (offline for every game, per-game updates, failed downloads).

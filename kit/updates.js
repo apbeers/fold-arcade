@@ -1,26 +1,26 @@
-// Updates: when the app launches (and when it comes back to the foreground), check
-// whether a newer version has been deployed and, if so, reload into it. If the check
-// can't run (offline, slow network, GitHub Pages down), nothing happens and the app
-// works as normal on the code it has.
+// Updates and offline downloads, for every page.
 //
 //   import { startApp } from './kit/updates.js';
-//   startApp();                // every page: registers the service worker and checks
+//   startApp({ home: true });   // the home screen and Settings: register the service worker,
+//                               // download / update everything now and each time it's shown again
+//   startApp();                 // a game page: only registers the service worker
 //
-// How "newer" is decided: the deploy writes build.json with the commit it deployed.
-// The build this page loaded with is buildInfo() (read once, when the page loaded).
-// The latest is build.json fetched again with a cache-busting query, so neither the
-// service worker's cache, the browser cache nor GitHub Pages' CDN can answer with a
-// stale copy. Different commit: reload.
+// How it works (kit/offline.js does the downloading, sw.js serves the files):
+//   - files.json on the server lists every group (the platform, each game) with a hash. A group
+//     whose hash differs from the copy on the phone is downloaded in the background into a new
+//     cache, and switched to only when complete. Nothing is ever reloaded under a game: a game
+//     you're playing keeps running its loaded code, and opens with the new one next time.
+//   - When the platform itself was updated, the home screen reloads once, while it's showing.
+//   - Offline or unreachable: nothing happens; everything runs from the phone.
 //
-// Every check is logged (last 20, in localStorage) for Settings > Updates.
+// Every check is logged (last 20, in localStorage) for Settings → Updates.
 
 import { buildInfo } from './version.js';
+import { fetchManifest, offlineState, syncAll, syncGroup, compare } from './offline.js';
 
 const LOG_KEY = 'fold-arcade.updates';
-const GUARD_KEY = 'fold-arcade.updates.reloaded';
 const MAX_LOG = 20;
-const TIMEOUT_MS = 6000;
-const RESUME_GAP_MS = 60 * 1000;   // check again on resume at most once a minute
+const GAP_MS = 30 * 1000;    // check again when shown at most this often
 
 export function updateLog() {
   try { return JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch { return []; }
@@ -30,102 +30,80 @@ export function clearUpdateLog() {
 }
 function record(entry) {
   const full = { at: Date.now(), ...entry };
-  try {
-    const log = [full, ...updateLog()].slice(0, MAX_LOG);
-    localStorage.setItem(LOG_KEY, JSON.stringify(log));
-  } catch { /* storage unavailable: nothing to log to */ }
+  try { localStorage.setItem(LOG_KEY, JSON.stringify([full, ...updateLog()].slice(0, MAX_LOG))); } catch { /* unavailable */ }
   return full;
 }
 
-// The newest deployed build, straight from the server.
-export async function latestBuild() {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-  try {
-    const url = new URL(`../build.json?check=${Date.now()}`, import.meta.url);
-    const res = await fetch(url, { cache: 'no-store', signal: ctl.signal });
-    if (!res.ok) throw new Error(`build.json answered HTTP ${res.status}`);
-    const b = await res.json().catch(() => { throw new Error('build.json is not valid JSON'); });
-    if (!b?.sha) throw new Error('build.json has no commit in it');
-    return b;
-  } catch (e) {
-    if (e.name === 'AbortError') throw new Error(`no answer within ${TIMEOUT_MS / 1000} s`);
-    if (e instanceof TypeError) throw new Error(`network error (${e.message})`);
-    throw e;
-  } finally {
-    clearTimeout(timer);
-  }
+// Download progress, for the home screen's rings and Settings: fn({ group, done, total, state })
+// with state 'downloading' | 'done' | 'failed'.
+const listeners = new Set();
+export function onDownload(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+const emit = (e) => listeners.forEach((fn) => { try { fn(e); } catch { /* a listener's problem */ } });
+const progress = ({ group, done, total }) => emit({ group, done, total, state: 'downloading' });
+function emitResults(result) {
+  for (const [group, r] of Object.entries(result)) emit({ group, state: r instanceof Error ? 'failed' : 'done', error: r instanceof Error ? r.message : null });
 }
 
-let inFlight = null;
-let lastCheck = 0;
+// The platform hash this page was loaded with (what the service worker served it from).
+const loadedPlatform = offlineState().then((st) => st.groups.platform?.hash || null);
 
-// Check for a newer build. reason: 'launch' | 'resume' | 'manual'.
-// Returns { status: 'current' | 'updating' | 'offline' | 'error' | 'dev' | 'stuck', ... }
-// and, for 'updating' (unless reload is false), reloads the page into the new build.
-export function checkForUpdates({ reason = 'manual', reload = true } = {}) {
+// Check and download everything. reason: 'launch' | 'resume' | 'manual'.
+// Resolves to { status: 'current' | 'updated' | 'offline' | 'error', groups, updated: [...] }.
+let inFlight = null, lastCheck = 0;
+export function checkForUpdates({ reason = 'manual', only } = {}) {
   inFlight ||= (async () => {
     lastCheck = Date.now();
     const running = await buildInfo();
-    if (running.sha === 'dev') {
-      if (reason === 'manual') record({ reason, result: 'skipped', detail: 'local copy (no build.json)' });
-      return { status: 'dev' };
+    if (navigator.onLine === false) return { status: 'offline', ...record({ reason, result: 'offline', running: running.sha }) };
+    let m;
+    try { m = await fetchManifest(); } catch (e) {
+      return { status: 'error', ...record({ reason, result: 'error', running: running.sha, error: e.name === 'AbortError' ? 'no answer' : e.message }) };
     }
-    if (navigator.onLine === false) {
-      return { status: 'offline', ...record({ reason, result: 'offline', running: running.sha }) };
-    }
-    let latest;
-    try {
-      latest = await latestBuild();
-    } catch (e) {
-      return { status: 'error', ...record({ reason, result: 'error', running: running.sha, error: e.message }) };
-    }
-    if (latest.sha === running.sha) {
-      sessionStorage.removeItem(GUARD_KEY);
-      return { status: 'current', ...record({ reason, result: 'up to date', running: running.sha }) };
-    }
-    // Newer build. Don't loop: if we already reloaded for this build a moment ago and are
-    // still on the old one, something in between (a cache) is serving old files.
-    const guard = sessionStorage.getItem(GUARD_KEY);
-    if (guard === latest.sha) {
-      return { status: 'stuck', ...record({ reason, result: 'error', running: running.sha, latest: latest.sha,
-        error: `reloaded for ${latest.sha} but still running ${running.sha}; old files are still cached somewhere. Will try again next launch.` }) };
-    }
-    const entry = record({ reason, result: 'updating', running: running.sha, latest: latest.sha });
-    if (reload) {
-      sessionStorage.setItem(GUARD_KEY, latest.sha);
-      try {
-        // Let the service worker pick up its new version too (bounded: never block the reload).
-        const reg = await navigator.serviceWorker?.getRegistration();
-        await Promise.race([reg?.update(), new Promise((r) => setTimeout(r, 2500))]);
-      } catch (e) {
-        record({ reason, result: 'error', running: running.sha, latest: latest.sha, error: `service worker update: ${e.message}` });
-      }
-      location.reload();
-    }
-    return { status: 'updating', ...entry };
+    const before = compare(m, await offlineState());
+    const result = await syncAll({ manifest: m, onProgress: progress, only });
+    emitResults(result);
+    const updated = Object.entries(result).filter(([, r]) => r === 'updated').map(([g]) => g);
+    const failed = Object.entries(result).filter(([, r]) => r instanceof Error);
+    const entry = failed.length
+      ? record({ reason, result: 'error', running: running.sha, error: failed.map(([g, e]) => `${g}: ${e.message}`).join('; ').slice(0, 300), updated })
+      : record({ reason, result: updated.length ? 'updated' : 'up to date', running: m.platform.sha || running.sha, updated });
+    return { status: failed.length ? 'error' : updated.length ? 'updated' : 'current', before, manifest: m, ...entry };
   })().finally(() => { inFlight = null; });
   return inFlight;
 }
 
-// Registers the service worker and runs the launch and resume checks. Safe to call on
-// every page; never throws and never blocks the page.
-export function startApp() {
+// One game (Settings → Update): needs the platform to be current.
+export async function updateGame(id) {
+  const m = await fetchManifest();
+  const st = await offlineState();
+  if (st.groups.platform?.hash !== m.platform.hash) return checkForUpdates({ reason: 'manual' });
+  const r = await syncGroup(id, m, { onProgress: progress }).catch((e) => e);
+  emitResults({ [id]: r });
+  record({ reason: 'manual', result: r instanceof Error ? 'error' : r === 'updated' ? 'updated' : 'up to date', updated: r === 'updated' ? [id] : [], error: r instanceof Error ? r.message : undefined });
+  return r;
+}
+
+// A new platform was downloaded while this page shows the old one: reload, but only the home
+// screen and only while it's visible (never a game, never in the background).
+async function maybeReload(home) {
+  if (!home || document.visibilityState !== 'visible') return;
+  const [was, st] = await Promise.all([loadedPlatform, offlineState()]);
+  if (was && st.groups.platform?.hash && st.groups.platform.hash !== was) location.reload();
+}
+
+export function startApp({ home = false } = {}) {
   if ('serviceWorker' in navigator) {
-    // When a new version's service worker takes over, reload once to run it.
-    const hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });
     navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch((e) => {
       record({ reason: 'launch', result: 'error', error: `service worker registration: ${e.message}` });
     });
+    navigator.serviceWorker.addEventListener?.('controllerchange', () => { navigator.serviceWorker.controller?.postMessage({ type: 'meta' }); });
   }
-  const launch = checkForUpdates({ reason: 'launch' }).catch(() => {});
-  // iOS keeps installed apps alive in the background; coming back is a "launch" too.
-  // Going to the home screen checks too: a game has just saved, so if a newer version is
-  // live the app reloads into it while nobody is looking, and comes back already updated.
+  if (!home) return Promise.resolve({ status: 'skipped' });
+  const run = (reason) => checkForUpdates({ reason }).then((r) => { maybeReload(home); return r; }).catch(() => {});
+  const launch = run('launch');
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') checkForUpdates({ reason: 'background' }).catch(() => {});
-    else if (Date.now() - lastCheck > RESUME_GAP_MS) checkForUpdates({ reason: 'resume' }).catch(() => {});
+    if (document.visibilityState === 'visible' && Date.now() - lastCheck > GAP_MS) run('resume');
   });
-  return launch;   // resolves when the launch check is done (Settings refreshes its log then)
+  addEventListener('pageshow', (e) => { if (e.persisted && Date.now() - lastCheck > GAP_MS) run('resume'); });
+  return launch;
 }

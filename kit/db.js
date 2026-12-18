@@ -75,3 +75,19 @@ export async function putDB(entries) {
   if (typeof indexedDB === 'undefined' || !entries.length) return;
   await run('readwrite', (s) => { let last; for (const [k, v] of entries) last = s.put(v, k); return last; });
 }
+
+// Roughly how many bytes a game keeps in IndexedDB (Settings → storage per game).
+export async function gameDBBytes(id) {
+  if (typeof indexedDB === 'undefined') return 0;
+  const size = (v) => {
+    if (v == null) return 0;
+    if (ArrayBuffer.isView(v)) return v.byteLength;
+    if (v instanceof ArrayBuffer) return v.byteLength;
+    if (typeof v === 'string') return v.length;
+    if (typeof v !== 'object') return 8;
+    let n = 0;
+    for (const [k, x] of Object.entries(v)) n += k.length + size(x);
+    return n;
+  };
+  try { return (await run('readonly', (s) => s.getAll(range(`${id}:`)))).reduce((n, v) => n + size(v), 0); } catch { return 0; }
+}

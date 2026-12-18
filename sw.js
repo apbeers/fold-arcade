@@ -1,120 +1,76 @@
-// Arcade service worker: makes the arcade work offline after the first visit.
-// Network first (so a new deploy shows up right away; no-cache skips GitHub Pages'
-// 10-minute browser caching), falling back to the cache
-// when offline or when the network takes longer than a few seconds.
+// Arcade service worker: serves every page, kit file and game from the phone's own storage, so
+// the whole arcade works offline (airplane mode included) once it has been downloaded.
+//
+// What's downloaded, and when, is decided by the page (kit/offline.js), not here: it reads
+// files.json (written by tools/precache.mjs), downloads the platform and each game into a cache
+// of its own ("fa-<group>-<hash>"), and records which cache holds each group in the "fa-meta"
+// cache. This worker only answers requests:
+//   1. the current cache of the file's group (platform, or the game whose folder it's in)
+//   2. otherwise the network (and a copy kept in "fa-runtime" for next time)
+//   3. offline: "fa-runtime", then any older cache that has it
+// Update checks (?check=...) always go to the network. Old builds' caches ("fold-arcade-v*") are
+// kept as a last resort until offline.js has finished its first full download, then removed.
+//
 // The probe has its own service worker under probe/.
 
-const CACHE = 'fold-arcade-v34';
-const CORE = [
-  './', 'index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest',
-  'kit/kit.js', 'kit/kit.css', 'kit/input.js', 'kit/pad.js', 'kit/layout.js', 'kit/sound.js', 'kit/music.js', 'kit/storage.js', 'kit/fx.js', 'kit/ui.js', 'kit/util.js', 'kit/version.js', 'kit/diagnostics.js', 'kit/updates.js', 'kit/db.js', 'kit/achievements.js', 'kit/backup.js', 'kit/net.js', 'kit/lockstep.js', 'kit/session.js', 'kit/vendor/qr.min.js', 'kit/vendor/three.min.js',
-  'games/games.js',
-  'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
-];
-// Every game's files (tools/precache.mjs writes this list), cached too so all games work offline.
-const GAME_FILES = [
-  'games/breakout/game.js',
-  'games/breakout/thumb.png',
-  'games/cragmoor/actions.js',
-  'games/cragmoor/ambient.js',
-  'games/cragmoor/atmos.js',
-  'games/cragmoor/bees.js',
-  'games/cragmoor/combat.js',
-  'games/cragmoor/creatures.js',
-  'games/cragmoor/defs.js',
-  'games/cragmoor/farm.js',
-  'games/cragmoor/fishing.js',
-  'games/cragmoor/game.js',
-  'games/cragmoor/gen.js',
-  'games/cragmoor/goals.js',
-  'games/cragmoor/guide.js',
-  'games/cragmoor/inventory.js',
-  'games/cragmoor/mapview.js',
-  'games/cragmoor/mesh.js',
-  'games/cragmoor/mobs.js',
-  'games/cragmoor/noise.js',
-  'games/cragmoor/physics.js',
-  'games/cragmoor/player.js',
-  'games/cragmoor/post.js',
-  'games/cragmoor/render.js',
-  'games/cragmoor/screens.js',
-  'games/cragmoor/sounds.js',
-  'games/cragmoor/state.js',
-  'games/cragmoor/structures.js',
-  'games/cragmoor/switches.js',
-  'games/cragmoor/textures.js',
-  'games/cragmoor/thumb.png',
-  'games/cragmoor/title.js',
-  'games/cragmoor/together.js',
-  'games/cragmoor/vault.js',
-  'games/cragmoor/weather.js',
-  'games/cragmoor/wool.js',
-  'games/cragmoor/worker.js',
-  'games/cragmoor/world.js',
-  'games/cragmoor/worlds.js',
-  'games/karts/game.js',
-  'games/karts/race.js',
-  'games/karts/thumb.png',
-  'games/karts3d/game.js',
-  'games/karts3d/thumb.png',
-  'games/knockabout/ai.js',
-  'games/knockabout/draw.js',
-  'games/knockabout/fighters.js',
-  'games/knockabout/game.js',
-  'games/knockabout/sim.js',
-  'games/knockabout/stages.js',
-  'games/knockabout/thumb.png',
-  'games/rivet/draw.js',
-  'games/rivet/game.js',
-  'games/rivet/levels.js',
-  'games/rivet/scenery.js',
-  'games/rivet/sim.js',
-  'games/rivet/sprites.js',
-  'games/rivet/thumb.png',
-  'games/rivet/vfx.js',
-  'games/snake/game.js',
-  'games/snake/thumb.png',
-  'games/strumline/chart.js',
-  'games/strumline/game.js',
-  'games/strumline/songs.js',
-  'games/strumline/thumb.png',
-  'games/trucks/game.js',
-  'games/trucks/thumb.png',
-];
-const TIMEOUT_MS = 3000;
+const META = 'fa-meta';
+const META_KEY = '__fa/meta.json';
+const RUNTIME = 'fa-runtime';
+const TIMEOUT_MS = 8000;
+const scope = new URL(self.registration.scope);
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE)
-    .then((c) => c.addAll(CORE).then(() => Promise.all(GAME_FILES.map((f) => c.add(f).catch(() => {})))))
-    .then(() => self.skipWaiting()));
-});
+let meta = null;
+async function loadMeta() {
+  try {
+    const res = await (await caches.open(META)).match(new URL(META_KEY, scope));
+    meta = res ? await res.json() : { groups: {} };
+  } catch { meta = { groups: {} }; }
+  return meta;
+}
+let metaReady = loadMeta();
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('fold-arcade-') && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
-});
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('message', (e) => { if (e.data?.type === 'meta') metaReady = loadMeta(); });
+
+// "games/<id>/..." belongs to that game, except the home screen pictures and games.js.
+function groupOf(path) {
+  const m = /^games\/([^/]+)\/(.+)$/.exec(path);
+  return m && m[2] !== 'thumb.png' ? m[1] : 'platform';
+}
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  // Update checks (kit/updates.js) must reach the server and must not fill the cache.
-  if (url.searchParams.has('check')) return;
-
-  e.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    const network = fetch(e.request, { cache: 'no-cache' }).then((res) => {
-      if (res.ok) cache.put(e.request, res.clone());
-      return res;
-    });
-    const timeout = new Promise((resolve) => setTimeout(resolve, TIMEOUT_MS));
-    try {
-      const res = await Promise.race([network, timeout]);
-      if (res) return res;
-    } catch { /* offline */ }
-    const cached = await cache.match(e.request, { ignoreSearch: url.pathname.endsWith('play.html') });
-    return cached || network;
-  })());
+  if (e.request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  if (url.searchParams.has('check')) return;   // update checks and downloads: always the network
+  let path = decodeURIComponent(url.pathname.slice(scope.pathname.length));
+  if (path === '' || path.endsWith('/')) path += 'index.html';
+  const page = path.endsWith('.html');
+  e.respondWith(answer(e.request, path, page));
 });
+
+async function answer(request, path, page) {
+  await metaReady;
+  const key = new URL(path, scope).href;
+  const name = meta.groups?.[groupOf(path)]?.cache;
+  if (name) {
+    const hit = await (await caches.open(name)).match(key);
+    if (hit) return hit;
+  }
+  // Not downloaded (yet): the network, with a copy for offline.
+  try {
+    const res = await Promise.race([
+      fetch(request),
+      new Promise((_, no) => setTimeout(() => no(new Error('timeout')), TIMEOUT_MS)),
+    ]);
+    if (res.ok && res.type === 'basic') (await caches.open(RUNTIME)).put(page ? key : request, res.clone()).catch(() => {});
+    return res;
+  } catch (err) {
+    const runtime = await caches.open(RUNTIME);
+    const old = (await runtime.match(page ? key : request, { ignoreSearch: page }))
+      || (await caches.match(key, { ignoreSearch: page }))
+      || (await caches.match(request, { ignoreSearch: page }));
+    if (old) return old;
+    throw err;
+  }
+}

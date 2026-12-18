@@ -7,7 +7,7 @@ import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { GROW_UP, MOBS, damageMob, packAnimals, unpackAnimals } from '../../../games/cragmoor/mobs.js';
 import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
-import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID } from '../../../games/cragmoor/defs.js';
+import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID, dropsOf } from '../../../games/cragmoor/defs.js';
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
 import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
@@ -36,22 +36,67 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   run(g, 0.05);
   g.tap('x');
   const key = aim && `${aim.x},${aim.y + 1},${aim.z}`;
-  check('seeds plant on the soil and start growing', soil && w.get(aim.x, aim.y + 1, aim.z) === B.grain0 && S.growers[key] > 0, key && `${BLOCKS[w.get(aim.x, aim.y + 1, aim.z)].name}, next stage in ${Math.round(S.growers[key])} s`);
-  // let it grow: a few stages
+  check('seeds plant on the soil', soil && w.get(aim.x, aim.y + 1, aim.z) === B.grain0 && S.growers[key] > 0, key && `${BLOCKS[w.get(aim.x, aim.y + 1, aim.z)].name}, next stage in ${Math.round(S.growers[key])} s`);
+  // with no water near, the soil is dry (light) and the crop doesn't grow
+  check('tilled soil with no water near is dry', soil && !d.soilWet(aim.x, aim.y, aim.z) && !(w.getMeta(aim.x, aim.y, aim.z) & 1));
+  run(g, 150);
+  check('a crop on dry soil doesn’t grow', soil && w.get(aim.x, aim.y + 1, aim.z) === B.grain0, BLOCKS[w.get(aim.x, aim.y + 1, aim.z)]?.name);
+  // water two blocks off: the soil turns wet (dark) and the crop grows
+  if (soil) w.set(aim.x + 2, aim.y, aim.z, B.water, 0);
+  run(g, 0.1);
+  check('water within 4 blocks makes the soil wet (dark)', soil && d.soilWet(aim.x, aim.y, aim.z) && (w.getMeta(aim.x, aim.y, aim.z) & 1) === 1, `meta ${aim && w.getMeta(aim.x, aim.y, aim.z)}`);
   let t = 0;
   while (soil && w.get(aim.x, aim.y + 1, aim.z) !== B.grain3 && t < 400) { run(g, 1); t++; }
-  check('grain grows ripe in a few minutes', soil && w.get(aim.x, aim.y + 1, aim.z) === B.grain3 && t > 60 && t < 300, `${t} s`);
-  const grain0 = countItem(P.inv, I.grain);
+  check('on wet soil, grain grows ripe in a few minutes', soil && w.get(aim.x, aim.y + 1, aim.z) === B.grain3 && t > 45 && t < 300, `${t} s`);
+  const grain0 = countItem(P.inv, I.grain), seedsBefore = countItem(P.inv, I.seeds);
   hold(B.ashplanks, 1);       // anything in hand: tapping a ripe crop picks it
   P.pitch = -0.75;
   run(g, 0.05);
   const onCrop = S.target && S.target.id === B.grain3;
   g.tap('x');
-  check('tapping ripe grain picks it and plants it again', onCrop && countItem(P.inv, I.grain) > grain0 && w.get(aim.x, aim.y + 1, aim.z) === B.grain0 && S.growers[key] > 0,
-    `aimed at ${S.target ? BLOCKS[S.target.id].name : '-'}; grain ${grain0} → ${countItem(P.inv, I.grain)}`);
+  const gotSeeds = countItem(P.inv, I.seeds) - seedsBefore;
+  check('picking ripe grain gives grain and 1-3 seeds, and leaves bare soil to plant again', onCrop && countItem(P.inv, I.grain) > grain0 && gotSeeds >= 1 && gotSeeds <= 3 && w.get(aim.x, aim.y + 1, aim.z) === 0 && w.get(aim.x, aim.y, aim.z) === B.farmland && !S.growers[key],
+    `aimed at ${S.target ? BLOCKS[S.target.id].name : '-'}; grain ${grain0} → ${countItem(P.inv, I.grain)}, +${gotSeeds} seeds`);
+  let range = [9, 0];
+  for (let i = 0; i < 200; i++) { const n = dropsOf(B.grain3).find(([id]) => id === I.seeds)?.[1] || 0; range = [Math.min(range[0], n), Math.max(range[1], n)]; }
+  check('ripe grain always gives 1 to 3 seeds', range[0] === 1 && range[1] === 3, range.join('-'));
+  // plant again, then break the soil: the crop pops off
+  hold(I.seeds, 2);
+  P.pitch = -0.9; run(g, 0.05);
+  g.tap('x');
+  const replanted = w.get(aim.x, aim.y + 1, aim.z) === B.grain0;
   const seeds0 = countItem(P.inv, I.seeds);
   if (soil) d.breakBlock({ ...aim, id: B.farmland }, g.k);
-  check('breaking the soil pops the crop off (its seed comes back)', soil && w.get(aim.x, aim.y + 1, aim.z) === 0 && countItem(P.inv, I.seeds) > seeds0);
+  run(g, 1.5);
+  check('breaking the soil pops the crop off (its seed comes back)', soil && replanted && w.get(aim.x, aim.y + 1, aim.z) === 0 && countItem(P.inv, I.seeds) > seeds0);
+  // trampling: jumping onto planted soil knocks the crop off and the soil goes back to dirt
+  {
+    const [jx, jy, jz] = flatSpot(d);
+    run(g, 0.3);
+    w.set(jx, jy, jz, B.farmland, 0); w.set(jx + 2, jy, jz, B.water, 0); w.set(jx, jy + 1, jz, B.grain1, 0);
+    Object.assign(P, { x: jx + 0.5, y: jy + 1, z: jz + 0.5, vx: 0, vy: 0, vz: 0 });
+    run(g, 0.5);
+    const walkedOn = w.get(jx, jy, jz) === B.farmland && w.get(jx, jy + 1, jz) === B.grain1;
+    g.ctl.held = new Set(['a']); g.ctl.pressed = new Set(['a']); run(g, 1 / 60); g.ctl.pressed = new Set(); run(g, 0.2); g.ctl.held = new Set();
+    run(g, 1);
+    check('standing on a crop leaves it; jumping on it tramples it (soil back to dirt, crop pops off)', walkedOn && w.get(jx, jy, jz) === B.dirt && w.get(jx, jy + 1, jz) === 0);
+    // an animal landing on soil tramples it too
+    w.set(jx + 1, jy, jz + 1, B.farmland, 0); w.set(jx + 1, jy + 1, jz + 1, B.root2, 0);
+    const pig = d.spawnMob('pig', jx + 1.5, jy + 3, jz + 1.5);
+    S.mobs.push(pig);
+    Object.assign(P, { x: jx + 6.5, z: jz + 0.5 });
+    run(g, 1.5);
+    check('an animal dropping onto a crop tramples it', w.get(jx + 1, jy, jz + 1) === B.dirt && w.get(jx + 1, jy + 1, jz + 1) === 0, BLOCKS[w.get(jx + 1, jy, jz + 1)].name);
+    S.mobs = S.mobs.filter((m) => m !== pig);
+    // bare dry soil turns back to dirt after a while
+    w.set(jx + 3, jy + 4, jz - 3, 0, 0);
+    w.set(jx - 3, jy, jz - 3, B.farmland, 0);
+    d.moisten(jx - 3, jy, jz - 3);
+    const dryKey = `${jx - 3},${jy},${jz - 3}`, dryT = S.growers[dryKey];
+    if (dryT) S.growers[dryKey] = 1;
+    run(g, 1.5);
+    check('bare dry soil slowly goes back to dirt', dryT > 60 && w.get(jx - 3, jy, jz - 3) === B.dirt, `after ${Math.round(dryT)} s`);
+  }
   check('the crop tells you what it is', BLOCKS[B.grain3].crop.next == null && BLOCKS[B.grain0].crop.next === B.grain1);
 
   // a pen: a ring of fences with a gate, on flat ground
@@ -108,8 +153,12 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const r1 = d.feedAnimal(cow, slot(), g.k), r2 = d.feedAnimal(cow2, slot(), g.k);
   check('feeding a cow its grain puts it in the mood', r1 && r2 && cow.love > 0 && cow2.love > 0);
   hold(B.ashplanks, 1);
-  let calf = null;
-  for (let i = 0; i < 300 && !calf; i++) { run(g, 0.1); calf = S.mobs.find((m) => m.type === 'cow' && m.baby > 0); }
+  let calf = null, kissed = 0, gap = 9;
+  for (let i = 0; i < 300 && !calf; i++) {
+    run(g, 0.1); calf = S.mobs.find((m) => m.type === 'cow' && m.baby > 0);
+    if (!calf && cow.kissT > 0 && cow2.kissT > 0) { kissed += 0.1; gap = Math.min(gap, Math.hypot(cow.x - cow2.x, cow.z - cow2.z)); }
+  }
+  check('two cows in love walk together and stand nose to nose a moment before the calf comes', kissed >= 1.2 && gap < 1.6, `${kissed.toFixed(1)} s, ${gap.toFixed(2)} apart`);
   check('two fed cows pair up and a calf is born', !!calf && calf.kept && cow.breedT > 0 && calf.h < cow.h, calf ? `calf ${calf.h.toFixed(2)} tall` : 'no calf');
   if (calf) { calf.baby = 1; run(g, 1.1); }
   check(`a calf grows up (in ${GROW_UP / 60} minutes)`, calf && calf.baby === 0 && calf.h === cow.h);

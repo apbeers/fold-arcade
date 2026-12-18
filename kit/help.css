@@ -1,0 +1,89 @@
+/* The Manual viewer (kit/manual.js) and the game helper chat (kit/chat.js), over the game screen.
+   Loaded by kit/help.js. Sizes are in CSS pixels: the game screen is about 460 x 330 on the open
+   iPhone Duo and 390 x 280 on a plain phone, so text stays at 14-15 px. */
+
+.fa-help {
+  position: fixed;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  background: #0b0f18;
+  color: #e6e9ef;
+  font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Rounded", system-ui, sans-serif;
+  overflow: hidden;
+}
+.fa-help[hidden] { display: none; }
+.fa-help button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+.fa-help input { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+
+.fa-help-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; padding-top: max(6px, env(safe-area-inset-top)); background: #141a27; border-bottom: 1px solid #222b3d; flex: none; }
+.fa-help-title { font-weight: 800; font-size: 15px; letter-spacing: .03em; white-space: nowrap; }
+.fa-help-btn { flex: none; background: #263048; border: 1.5px solid #3a4766; border-radius: 9px; padding: 5px 10px; font-weight: 700; font-size: 14px; min-height: 34px; min-width: 34px; }
+.fa-help-btn:disabled { opacity: .35; }
+.fa-help-btn:active { background: #34416a; }
+.fa-help-close { background: #3a2228; border-color: #5a3238; color: #ffb0b0; }
+.fa-help-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
+.fa-help-hint { flex: none; text-align: center; color: #6f7a8f; font-size: 11px; padding: 3px 6px 4px; border-top: 1px solid #1c2333; }
+.fa-help-empty { color: #9aa3b5; padding: 18px 14px; text-align: center; }
+.fa-help-search { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 16px; /* 16px: iOS doesn't zoom */ color: #e6e9ef; background: #0e1320; border: 1.5px solid #2f3a55; border-radius: 9px; padding: 5px 9px; height: 34px; }
+.fa-help-search:focus, .fa-chat-input:focus { outline: none; border-color: #8fc3ff; }
+
+/* ---------- manual ---------- */
+.fa-manual-list { padding: 4px 6px 8px; }
+.fa-manual-topic { display: block; width: 100%; text-align: left; background: none; border: 2px solid transparent; border-radius: 10px; padding: 7px 10px; margin: 2px 0; }
+.fa-manual-topic.sel { border-color: #8fc3ff; background: #1b2540; }
+.fa-manual-topic-title { display: block; font-weight: 800; font-size: 15px; }
+.fa-manual-topic-snip { display: block; color: #8d97ab; font-size: 12.5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-manual-page { padding: 6px 14px 14px; }
+.fa-manual-nav { display: flex; align-items: center; gap: 6px; padding: 2px 0 4px; }
+.fa-manual-count { flex: 1; text-align: center; color: #7d8799; font-size: 12px; }
+.fa-manual-h { font-size: 18px; margin: 6px 0 6px; color: #ffd34d; }
+.fa-manual-p { margin: 0 0 9px; font-size: 15px; line-height: 1.45; color: #dfe4ec; }
+.fa-manual-ask { margin-top: 6px; }
+
+/* ---------- helper chat ---------- */
+.fa-chat { z-index: 23; }
+.fa-chat-head { gap: 5px; }
+.fa-chat-titles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.fa-chat-status { color: #8d97ab; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-chat[data-model="ready"] .fa-chat-status { color: #7fdc95; }
+.fa-chat-log { padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+.fa-chat-msg { max-width: 92%; padding: 7px 10px; border-radius: 12px; font-size: 14.5px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.fa-chat-me { align-self: flex-end; background: #2f4f8f; border-bottom-right-radius: 4px; }
+.fa-chat-bot { align-self: flex-start; background: #1a2232; border: 1px solid #263048; border-bottom-left-radius: 4px; }
+.fa-chat-intro p { margin: 0 0 6px; }
+.fa-chat-thinking .fa-chat-text { color: #8d97ab; animation: fa-chat-pulse 1s ease-in-out infinite alternate; }
+@keyframes fa-chat-pulse { from { opacity: .4; } to { opacity: 1; } }
+.fa-chat-manual p { margin: 0 0 6px; white-space: normal; }
+.fa-chat-label { color: #8fc3ff; font-weight: 800; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 3px; }
+.fa-chat-sec-title { font-weight: 800; color: #ffd34d; margin: 2px 0 2px; }
+.fa-chat-chips, .fa-chat-sources { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.fa-chat-sources { margin-top: 6px; color: #7d8799; font-size: 12px; white-space: normal; }
+.fa-chat-chip { background: #222c44; border: 1px solid #34416a; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700; color: #cfe0ff; }
+.fa-chat-form { flex: none; display: flex; gap: 6px; padding: 6px 8px; padding-bottom: max(6px, env(safe-area-inset-bottom)); border-top: 1px solid #222b3d; background: #111726; }
+.fa-chat-input { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 16px; color: #e6e9ef; background: #0e1320; border: 1.5px solid #2f3a55; border-radius: 10px; padding: 6px 10px; height: 38px; }
+.fa-chat-send { min-width: 64px; background: #2f5d3a; border-color: #3f7d4f; }
+.fa-chat-send.fa-chat-stop { background: #5d2f2f; border-color: #7d3f3f; }
+
+.fa-chat[data-mode="full"] .fa-chat-mini-only { display: none; }
+.fa-chat[data-mode="mini"] .fa-chat-full-only { display: none; }
+
+/* Minimized: a small panel in a corner of the game screen; the game keeps running under it. */
+.fa-chat[data-mode="mini"] {
+  border: 1.5px solid #3a4766;
+  border-radius: 12px;
+  background: #0b0f18e6;
+  box-shadow: 0 6px 18px #000a;
+  font-size: 13px;
+}
+.fa-chat[data-mode="mini"] .fa-help-head { padding: 3px 4px 3px 8px; cursor: grab; touch-action: none; }
+.fa-chat[data-mode="mini"] .fa-help-title { font-size: 12.5px; }
+.fa-chat[data-mode="mini"] .fa-chat-status { font-size: 10px; }
+.fa-chat[data-mode="mini"] .fa-help-btn { min-height: 28px; min-width: 28px; padding: 2px 6px; font-size: 13px; }
+.fa-chat[data-mode="mini"] .fa-chat-log { padding: 5px 6px; gap: 5px; }
+.fa-chat[data-mode="mini"] .fa-chat-msg { font-size: 12.5px; padding: 5px 7px; max-width: 100%; }
+.fa-chat[data-mode="mini"] .fa-chat-form, .fa-chat[data-mode="mini"] .fa-chat-intro .fa-chat-chips { display: none; }
+
+/* The pause menu's Manual | Ask row (kit.js puts items of one group side by side). */
+.fa-menu-row { display: flex; gap: 8px; }
+.fa-menu-row > button { flex: 1 1 0; }

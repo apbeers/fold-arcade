@@ -20,7 +20,10 @@
 //     save(k) {},                  // return plain JSON data for the game in progress, or null
 //                                  // when there's nothing to resume (title, game over)
 //     load(data, k) {},            // restore what save() returned; throw if it doesn't fit
-//     saveVersion: 1,              // bump when the saved shape changes: old saves are dropped
+//     saveVersion: 1,              // bump when the saved shape changes, and add a conversion:
+//     saveMigrations: { 2: (data) => newData },   // from the version before; chained for old
+//                                  // saves. A save that fails to convert or load is kept
+//                                  // aside (storage.js), never deleted, and retried later.
 //     handlesStart: false,         // true: the game reads START itself instead of the kit pausing
 //     renderer: 'three',           // 3D: see "3D games" below
 //     padLabels: { a: 'JUMP' },    // small labels under the controller's buttons
@@ -33,6 +36,9 @@
 //     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
 //                                  // set k.mouseLook = false while showing a screen to click on
 //   }
+//
+// Manual and Ask: ship games/<id>/manual.js (export const MANUAL = [{ title, body }]) and the pause
+// menu gets Manual (the viewer) and Ask (the offline helper chat); see help.js. Every game has one.
 //
 // `k` gives the game:
 //   k.input     buttons and sticks (input.js)        k.sound    tone/noise/play('coin') (sound.js)
@@ -67,7 +73,7 @@
 import { GAMES } from '../games/games.js';
 import { Input } from './input.js';
 import { createPad } from './pad.js';
-import { computeLayout, saveCrease, clearCrease, GAME_W, GAME_H, GAME_INSET_TOP } from './layout.js';
+import { computeLayout, saveCrease, clearCrease, setController, GAME_W, GAME_H, GAME_INSET_TOP } from './layout.js';
 import * as sound from './sound.js';
 import * as music from './music.js';
 import { makeStore, makeSave, makeScores, settings, requestPersistence } from './storage.js';
@@ -79,6 +85,9 @@ import { Lockstep } from './lockstep.js';
 import { Session, Smooth } from './session.js';
 import * as util from './util.js';
 import { createTracker } from './achievements.js';
+import { createStats } from './stats.js';
+import { loadManual } from './manual-data.js';
+import { createHelp } from './help.js';
 
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
@@ -89,8 +98,9 @@ export async function boot() {
   const id = new URLSearchParams(location.search).get('g');
   const entry = GAMES.find((g) => g.id === id);   // only ids from the registry can be loaded
   if (!entry) { location.replace('./'); return; }
-  const mod = await import(`../games/${entry.id}/game.js`);
-  const opts = {};
+  // The game's manual (games/<id>/manual.js) loads alongside it: Manual and Ask in the menu.
+  const [mod, manual] = await Promise.all([import(`../games/${entry.id}/game.js`), loadManual(entry.id)]);
+  const opts = { manual };
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
   start(mod.default, entry, opts);
 }
@@ -133,6 +143,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const block = h('div', { id: 'fa-block', hidden: true });
   document.body.append(gameBox, hinge, padEl, menu, calib, block);
   const ctx = canvas.getContext('2d');
+  const stats = createStats({ parent: document.body, id: entry.id, three });
 
   // ---------------------------------------------------------------- game context
   const input = new Input();
@@ -142,7 +153,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     music,
     newGameMode: null,
     store: makeStore(entry.id),
-    save: makeSave(entry.id, game.saveVersion || 1),
+    save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}),
     scores: makeScores(entry.id),
     db: makeDB(entry.id),
     fx: createFx(),
@@ -248,6 +259,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   input.onSystem = (what) => { if (what === 'menu') toggleMenu(); };
   function toggleMenu() {
     if (!calib.hidden) return;
+    if (overlayStep && help.escape()) return;   // START / Escape on the manual or helper: back to the menu
     if (menuOpen) closeMenu(); else openMenu();
   }
 
@@ -255,7 +267,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let L = null;
   let started = false;
   const BLOCK_TEXT = {
-    rotate: ['Turn the phone upright', 'Hold it upright: the game on top, the controller below.'],
+    rotate: ['Turn the phone upright', 'Hold it upright: the game on top, the controller below. Or connect a Bluetooth controller to play sideways.'],
     unsupported: ['Needs a touch screen', 'Fold Arcade plays on a phone held upright, with the controller on the bottom of the screen.'],
   };
   let blocked = false;
@@ -284,7 +296,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     gameBox.hidden = blocked;
     block.hidden = !blocked;
     if (blocked) {
-      if (!wasBlocked && started) { autosave(); closeMenu(); input.reset(); pad.releaseAll(); }
+      if (!wasBlocked && started) { autosave(); help.closeAll(); closeMenu(); input.reset(); pad.releaseAll(); }
       sound.pauseLoops(true);
       const [title, text] = BLOCK_TEXT[L.mode];
       block.innerHTML = '';
@@ -338,7 +350,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     } else hinge.hidden = true;
     padEl.hidden = !L.pad;
     if (L.pad) pad.layout(L.pad, L.mode);
+    stats.place(g.x + (g.w - cw) / 2 + 4, g.y + (g.h - ch) / 2 + GAME_INSET_TOP * scale + 2);
     if (menuOpen) placeMenu();
+    help.place();
     if (resized && started) render();
   }
 
@@ -373,11 +387,35 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let menuItems = [];
   let menuNote = '';
 
+  // In split mode the menu covers only the game screen, so the pad can drive it.
+  const menuArea = () => (L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height });
   function placeMenu() {
-    // In split mode the menu covers only the game screen, so the pad can drive it.
-    const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
+    const r = menuArea();
     Object.assign(menu.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
   }
+
+  // ---------------------------------------------------------------- manual and helper (help.js)
+  // Every game with a games/<id>/manual.js gets Manual and Ask in this menu. While the manual
+  // or the full-screen helper is up the game stays paused and overlayStep reads the controller;
+  // the minimized helper sits in a corner while the game runs.
+  let overlayStep = null;
+  let help = createHelp({ manual: null });
+  (opts.manual !== undefined ? Promise.resolve(opts.manual) : loadManual(entry.id)).then((manual) => {
+    help = createHelp({
+      title: game.title || entry.title, manual,
+      fullArea: menuArea,
+      gameArea: () => L.game || menuArea(),
+      hold: (step) => {
+        if (!menuOpen) { autosave(); sound.pauseLoops(true); menuOpen = true; }
+        menu.hidden = true;
+        overlayStep = step;
+        input.reset(); pad.releaseAll();
+      },
+      toMenu: () => { overlayStep = null; if (!menuOpen) { menuOpen = true; sound.pauseLoops(true); } buildMenu(); placeMenu(); menu.hidden = false; input.reset(); },
+      play: () => { overlayStep = null; closeMenu(); },
+    });
+    if (menuOpen && !overlayStep && !menu.hidden && !menuSub) buildMenu();
+  });
 
   let menuSub = null;
   function buildMenu(sub = null) {
@@ -398,7 +436,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       }],
     ];
     if (game.music) items.push([`Music: ${settings.get('music') ? 'On' : 'Off'}`, () => { settings.set('music', !settings.get('music')); buildMenu(); }]);
+    items.push([`Stats: ${stats.on ? 'On' : 'Off'}`, () => { stats.set(!stats.on); buildMenu(); }]);
     if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
+    if (help.has) items.push(['Manual', () => help.openManual(), 'help'], ['Ask', () => help.openChat(), 'help']);
     items.push(['Home', () => { autosave(); location.href = './'; }]);
     menuItems = items;
     showMenu();
@@ -410,11 +450,14 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     const list = h('div', { className: 'fa-menu-list' },
       h('div', { className: 'fa-menu-title', textContent: game.title || entry.title }),
       h('div', { className: 'fa-menu-info', textContent: `${KIT_VERSION} · ${L.mode} · ${L.width}×${L.height}${L.crease ? ` · split ${Math.round(L.crease.y)} (${L.crease.source})` : ''}` }));
-    items.forEach(([label, fn], i) => {
+    let row = null;   // items with the same third value (a group) share a row: Manual | Ask
+    items.forEach(([label, fn, group], i) => {
       const b = h('button', { textContent: label });
       b.addEventListener('click', fn);
       b.addEventListener('pointerenter', () => { menuIndex = i; highlightMenu(); });
-      list.append(b);
+      if (group && row?.dataset.group === group) row.append(b);
+      else if (group) { row = h('div', { className: 'fa-menu-row' }, b); row.dataset.group = group; list.append(row); }
+      else { row = null; list.append(b); }
     });
     if (menuNote || heading) list.firstChild.after(h('div', { className: 'fa-menu-note', textContent: heading || menuNote }));
     menu.append(list);
@@ -440,6 +483,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
 
   function closeMenu() {
     menuOpen = false;
+    overlayStep = null;
     if (!blocked) sound.pauseLoops(false);
     menu.hidden = true;
     input.reset();
@@ -449,6 +493,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   function menuStep() {
     if (input.pressed('down')) { menuIndex = (menuIndex + 1) % menuItems.length; highlightMenu(); }
     if (input.pressed('up')) { menuIndex = (menuIndex - 1 + menuItems.length) % menuItems.length; highlightMenu(); }
+    // Left / right between the buttons of a shared row (Manual | Ask).
+    const g = menuItems[menuIndex]?.[2], d = input.pressed('right') ? 1 : input.pressed('left') ? -1 : 0;
+    if (g && d && menuItems[menuIndex + d]?.[2] === g) { menuIndex += d; highlightMenu(); }
     if (input.pressed('a') || input.pressed('start')) menuItems[menuIndex][1]();
     else if (input.pressed('b')) { if (menuSub) { menuIndex = 1; buildMenu(); } else closeMenu(); }
   }
@@ -485,8 +532,15 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let acc = 0;
   let running = true;
 
+  let frames = 0;
   function frame(now) {
     requestAnimationFrame(frame);
+    frames++;
+    const w0 = stats.on ? performance.now() : 0;
+    frameInner(now);
+    if (stats.on && running && !blocked) stats.frame(performance.now() - w0);
+  }
+  function frameInner(now) {
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
     if (!running || blocked) return;
@@ -494,7 +548,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     let steps = 0;
     while (acc >= STEP && steps < 8) {
       input.beginStep();
-      if (menuOpen) { if (calib.hidden) menuStep(); }
+      if (menuOpen) { if (overlayStep) overlayStep(input); else if (calib.hidden) menuStep(); }
       else if (!game.handlesStart && input.pressed('start')) openMenu();
       else {
         game.update(STEP, k);
@@ -548,6 +602,14 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     ctx.restore();
   }
 
+  // A controller connected (Safari reports it once a button is pressed): hide the touch
+  // controller and let the game fill the screen in any orientation. Unplugged: back to normal.
+  const padCount = () => [...(navigator.getGamepads?.() || [])].filter(Boolean).length;
+  const controllerChanged = () => { const on = padCount() > 0; setController(on); document.body.dataset.controller = on ? '1' : ''; relayout(); };
+  addEventListener('gamepadconnected', controllerChanged);
+  addEventListener('gamepaddisconnected', controllerChanged);
+  if (padCount()) controllerChanged();
+
   // ---------------------------------------------------------------- app lifecycle
   let wakeLock = null;
   async function keepAwake() {
@@ -568,8 +630,26 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       running = true;
       sound.resume();
       keepAwake();
+      watchResume();
     }
   });
+  addEventListener('pageshow', (e) => { if (e.persisted) { last = performance.now(); acc = 0; running = true; watchResume(); } });
+
+  // Coming back from the background: iOS sometimes hands back a page that never draws again (a
+  // lost 3D context, a stalled frame loop), which shows as a black screen. If no frame has been
+  // drawn two seconds after coming back, or the 3D context is gone, reload in place: the game
+  // saved when it went to the background, so it picks up where it was.
+  let glLost = false;
+  three?.renderer?.domElement?.addEventListener('webglcontextlost', (e) => { e.preventDefault(); glLost = true; });
+  three?.renderer?.domElement?.addEventListener('webglcontextrestored', () => { glLost = false; });
+  function watchResume() {
+    const f0 = frames;
+    setTimeout(() => {
+      if (document.hidden) return;
+      const lost = glLost || three?.renderer?.getContext?.()?.isContextLost?.();
+      if (frames === f0 || lost) { autosave(); location.reload(); }
+    }, 2000);
+  }
 
   // Last chance to save when iOS closes the app.
   addEventListener('pagehide', autosave);
@@ -595,7 +675,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       game.load(saved.data, k);
       if (!game.resumePlaying) openMenu('Game restored');
     } catch (e) {
-      console.warn('save did not load, starting fresh', e);
+      // keep it (a later update can fix and load it), then start fresh
+      console.warn('save did not load, kept for later; starting fresh', e);
+      k.save.keep();
       newGame();
     }
   }

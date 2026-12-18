@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # full history: each game's version number is its commit count
       - uses: actions/configure-pages@v5
       # No build step: the site is plain static files. Just stamp which commit this is,
       # for the build line on the home screen and the Settings report.
@@ -29,6 +31,9 @@ jobs:
         run: |
           echo "{\"sha\": \"${GITHUB_SHA::7}\", \"date\": \"$(date -u +%Y-%m-%dT%H:%MZ)\"}" > build.json
           cat build.json
+      # The offline file list with each group's hash, version, last commit and date (kit/offline.js)
+      - name: Offline file list
+        run: node tools/precache.mjs --stamp
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

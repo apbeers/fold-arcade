@@ -40,7 +40,7 @@ body[data-mode="split"] .pad {
   background:
     radial-gradient(circle at 50% 0%, #2a2f3b 0%, transparent 60%),
     linear-gradient(180deg, #1f232c, #15171d);
-  border-radius: 0;          /* fills the corners */
+  border-radius: 18px 18px 0 0;   /* rounded top corners on the controller */
 }
 body[data-mode="overlay"] .pad > * { opacity: 0.55; }
 
@@ -167,3 +167,23 @@ body[data-mode="overlay"] .pad > * { opacity: 0.55; }
 .fa-net-row { display: flex; gap: 8px; }
 #fa-net button { font: inherit; font-weight: 700; color: #e6e9ef; background: #263048; border: 2px solid #3a4766; border-radius: 10px; padding: 8px 14px; }
 #fa-net .fa-net-close { position: absolute; top: 8px; right: 10px; padding: 4px 12px; background: #3a2228; border-color: #5a3238; color: #ffb0b0; }
+
+/* Stats overlay (kit/stats.js) */
+#fa-stats { position: fixed; z-index: 30; pointer-events: none; white-space: pre; font: 600 10px/1.35 ui-monospace, Menlo, monospace; color: #d8ffd8; background: #000a; padding: 3px 6px; border-radius: 6px; }
+#fa-stats[hidden] { display: none; }
+
+/* ---------- pause menu on short game screens (closed Duo, plain phones) ---------- */
+/* The menu covers the game screen only; when it is short, tighten the rows so every item fits
+   (and scroll as a last resort) instead of spilling over the controller. */
+#fa-menu { container-type: size; overflow-y: auto; }
+@container (max-height: 430px) {
+  .fa-menu-list { gap: 5px; }
+  .fa-menu-title { font-size: 16px; margin-bottom: 0; }
+  .fa-menu-info { margin: -4px 0 2px; }
+  #fa-menu .fa-menu-list button { padding: 6px 14px; border-radius: 9px; }
+}
+@container (max-height: 345px) {
+  .fa-menu-list { gap: 3px; }
+  .fa-menu-info { display: none; }
+  #fa-menu .fa-menu-list button { padding: 3px 12px; font-size: 14px; }
+}

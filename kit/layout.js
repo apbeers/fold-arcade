@@ -146,7 +146,12 @@ export function findCrease(h = layoutHeight()) {
   return null;
 }
 
-const MODES = ['split', 'rotate', 'unsupported', 'desktop'];
+const MODES = ['split', 'rotate', 'unsupported', 'desktop', 'controller'];
+
+// A Bluetooth (or USB) controller is connected: the touch controller goes away and the game
+// fills the screen, upright or sideways, on either of the Duo's screens (kit.js sets this).
+let controllerOn = false;
+export function setController(on) { controllerOn = !!on; }
 
 function chooseMode() {
   const forced = new URLSearchParams(location.search).get('layout');
@@ -154,6 +159,7 @@ function chooseMode() {
   const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   const device = knownDevice();
   if (!device && !touch) return 'desktop';
+  if (controllerOn) return 'controller';
   if (innerWidth > innerHeight) return 'rotate';
   return 'split';
 }
@@ -196,6 +202,10 @@ export function computeLayout() {
       // The pad's background runs to the screen edges; its controls stay inside the safe area.
       pad: { x: 0, y: padTop, w, h: h - padTop, inset: { top: 0, right: safe.right, bottom: safe.bottom, left: safe.left } },
     };
+  }
+  if (mode === 'controller') {
+    // the whole screen inside the safe area; kit.js keeps the game's shape and centres it
+    return { mode, screen, crease: null, safe, width: w, height: h, game: { x: safe.left, y: safe.top, w: w - safe.left - safe.right, h: h - safe.top - safe.bottom }, pad: null };
   }
   if (mode === 'desktop') {
     const m = 16;

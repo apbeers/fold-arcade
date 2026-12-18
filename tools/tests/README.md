@@ -41,6 +41,8 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
 | `browser/updates.cjs` | The launch update check against a fake deploy: same version, newer version, stuck cache (no reload loop), offline. Plus Settings → Updates |
 | `browser/touch.cjs` | Real touch events: A starts and drives, no text gets selected (the iOS magnifier), the pause menu works by touch |
 | `browser/screens.cjs` | Every game, Kart Rally 3D and Cragmoor included (software WebGL), runs with no errors. Screenshots of title and play go to `tools/tests/out/` |
+| `bots/manual.mjs` | Every game ships `manual.js` with the right shape; for a few questions per game the helper's keyword ranking puts the answering section first; Cragmoor's manual is its Guide; search and the no-model answer |
+| `browser/manual.cjs` | The pause menu's Manual and Ask: the manual opens, moves by controller keys, searches and closes (B, ✕, Escape); the helper opens, minimizes to every corner and back, answers offline from the manual with no model, streams and stops with a fake model; the background model download (fake network and GPU) resumes, shows in Settings and deletes. The real model is never downloaded or run here |
 
 ## How they work
 

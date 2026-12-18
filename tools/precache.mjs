@@ -1,20 +1,69 @@
-// Writes the list of game files into sw.js (GAME_FILES), so the app caches every game on
-// install and works offline (say, on a plane) even for games not opened yet.
-// Run after adding or removing a game file:  node tools/precache.mjs
-import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+// Writes files.json: every file the arcade needs offline, grouped into the platform (kit, pages,
+// icons, the game list and home-screen pictures) and one group per game, with each file's size
+// and a hash of its contents. The app downloads every group into the phone's storage on launch
+// (kit/offline.js) and the service worker serves them from there, so everything works offline.
+// A group whose hash changed is downloaded again: that's how each game updates on its own.
+//
+//   node tools/precache.mjs           write files.json (run after adding, removing or changing files;
+//                                     the deploy runs it too, so a stale copy never ships)
+//   node tools/precache.mjs --check   exit 1 if files.json is out of date (tests run this)
+//   node tools/precache.mjs --stamp   also stamp each group's version (number of commits that touched
+//                                     it), last commit and date from git: the deploy does this
+import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 const root = new URL('..', import.meta.url).pathname;
-const files = [];
-for (const id of readdirSync(join(root, 'games')).sort()) {
-  const dir = join(root, 'games', id);
-  if (id.startsWith('_') || !statSync(dir).isDirectory()) continue;
-  for (const f of readdirSync(dir).sort()) if (/\.(js|png)$/.test(f)) files.push(`games/${id}/${f}`);
+const args = process.argv.slice(2);
+const OUT = join(root, 'files.json');
+
+// What the platform group holds (paths from the repo root; folders are walked).
+const PLATFORM = ['index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest', 'icons', 'kit', 'games/games.js'];
+const SKIP = (p) => /(^|\/)(AGENTS|CLAUDE|README)\.md$|\.md$|(^|\/)\.|\.map$/.test(p);
+
+function walk(p) {
+  const full = join(root, p);
+  if (!existsSync(full)) return [];
+  if (!statSync(full).isDirectory()) return SKIP(p) ? [] : [p];
+  return readdirSync(full).sort().flatMap((f) => walk(`${p}/${f}`));
 }
-const sw = join(root, 'sw.js');
-const src = readFileSync(sw, 'utf8');
-const list = `const GAME_FILES = [\n${files.map((f) => `  '${f}',`).join('\n')}\n];`;
-const out = src.replace(/const GAME_FILES = \[[\s\S]*?\];/, list);
-if (out === src && !src.includes(list)) throw new Error('GAME_FILES not found in sw.js');
-writeFileSync(sw, out);
-console.log(`${files.length} game files listed in sw.js`);
+const hashOf = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 12);
+const entry = (p) => { const b = readFileSync(join(root, p)); return [p, b.length, hashOf(b)]; };
+const group = (paths) => {
+  const files = paths.map(entry);
+  return { hash: hashOf(files.map((f) => f.join(':')).join('\n')), size: files.reduce((n, f) => n + f[1], 0), files };
+};
+
+const gameIds = readdirSync(join(root, 'games')).sort()
+  .filter((id) => !id.startsWith('_') && statSync(join(root, 'games', id)).isDirectory());
+const thumbs = gameIds.map((id) => `games/${id}/thumb.png`).filter((p) => existsSync(join(root, p)));
+const manifest = { platform: group([...PLATFORM.flatMap(walk), ...thumbs]), games: {} };
+for (const id of gameIds) manifest.games[id] = group(walk(`games/${id}`).filter((p) => !p.endsWith('/thumb.png')));
+
+if (args.includes('--stamp')) {
+  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
+  const stamp = (g, paths) => {
+    const [sha, date] = git('log', '-1', '--format=%h %cI', '--', ...paths).split(' ');
+    g.rev = Number(git('rev-list', '--count', 'HEAD', '--', ...paths)) || 0;
+    if (sha) { g.sha = sha; g.date = date; }
+  };
+  stamp(manifest.platform, PLATFORM);
+  for (const id of gameIds) stamp(manifest.games[id], [`games/${id}`]);
+}
+
+const text = JSON.stringify(manifest, null, 1) + '\n';
+if (args.includes('--check')) {
+  // compare lists and hashes only (stamps are added at deploy)
+  const strip = (m) => JSON.stringify(m, (k, v) => (['rev', 'sha', 'date'].includes(k) ? undefined : v));
+  const cur = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : null;
+  if (!cur || strip(cur) !== strip(manifest)) {
+    console.error('files.json is out of date: run node tools/precache.mjs');
+    process.exit(1);
+  }
+  console.log('files.json is up to date');
+} else {
+  writeFileSync(OUT, text);
+  const n = manifest.platform.files.length + Object.values(manifest.games).reduce((a, g) => a + g.files.length, 0);
+  console.log(`files.json: ${n} files, platform + ${gameIds.length} games${args.includes('--stamp') ? ' (stamped)' : ''} (${relative(process.cwd(), OUT) || OUT})`);
+}

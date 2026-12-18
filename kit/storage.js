@@ -30,17 +30,58 @@ export function makeStore(id) {
 // k.save: one save slot holding the game in progress. The game supplies the data
 // through its save(k) hook; the kit writes it automatically (see kit.js), and on the
 // next launch hands it back to load(data, k).
-//   version: bump game.saveVersion when the saved shape changes; older saves are dropped.
-export function makeSave(id, version = 1) {
+//   version: bump game.saveVersion when the saved shape changes.
+//   migrations: game.saveMigrations = { 2: (data) => newData, 3: ... }: each converts a save
+//     from the version before it. A save several versions old runs them one after another.
+//
+// A save is never lost to an update: before converting, the original is copied to
+// <id>.save.backup.v<N>; if a conversion (or the game's load) fails, the original is moved to
+// <id>.save.kept.v<N> and the game starts fresh. Every launch with an empty slot tries the kept
+// saves again, so shipping a fixed conversion brings them back.
+export function makeSave(id, version = 1, migrations = {}) {
   const key = `${ROOT}${id}.save`;
+  const keptKeys = () => Object.keys(localStorage).filter((k) => k.startsWith(`${key}.kept.v`)).sort().reverse();
+  function upgrade(s) {
+    if (!s || typeof s !== 'object' || typeof s.v !== 'number' || s.v > version) return null;
+    if (s.v === version) return s;
+    let data = JSON.parse(JSON.stringify(s.data));
+    for (let v = s.v + 1; v <= version; v++) {
+      if (typeof migrations[v] !== 'function') throw new Error(`no conversion to save version ${v}`);
+      data = migrations[v](data);
+      if (data == null) throw new Error(`conversion to version ${v} returned nothing`);
+    }
+    return { v: version, at: s.at, data, from: s.v };
+  }
   return {
     read() {
       const s = read(key);
-      return s && s.v === version ? s : null;
+      if (s) {
+        if (s.v === version) return s;
+        try {
+          const up = upgrade(s);
+          if (up) { write(`${key}.backup.v${s.v}`, s); write(key, up); return up; }
+        } catch (e) { console.warn(`${id}: save conversion failed, kept for a later update`, e); }
+        this.keep(s);
+        return null;
+      }
+      // nothing in the slot: try saves an earlier update couldn't convert
+      for (const k of keptKeys()) {
+        try {
+          const up = upgrade(read(k));
+          if (up && up.v === version) { write(key, up); remove(k); return up; }
+        } catch { /* still can't: leave it kept */ }
+      }
+      return null;
+    },
+    // Put a save aside (its conversion or load failed) without losing it.
+    keep(s = read(key)) {
+      if (!s) return;
+      write(`${key}.kept.v${s.v ?? 0}`, s);
+      remove(key);
     },
     write(data) { return write(key, { v: version, at: Date.now(), data }); },
     clear() { remove(key); },
-    exists() { return !!this.read(); },
+    exists() { return !!read(key); },
   };
 }
 
@@ -84,7 +125,7 @@ export function bestScore(id) {
 
 // Arcade-wide settings (sound on/off, ...).
 const SETTINGS = `${ROOT}settings`;
-const DEFAULTS = { sound: true, music: true, lefty: false, buttons: {} };   // buttons: input.remap
+const DEFAULTS = { sound: true, music: true, lefty: false, buttons: {}, stats: false, statsGen: 0, favorites: [] };   // buttons: input.remap
 export const settings = {
   get(name) { return { ...DEFAULTS, ...read(SETTINGS, {}) }[name]; },
   set(name, value) { write(SETTINGS, { ...DEFAULTS, ...read(SETTINGS, {}), [name]: value }); },

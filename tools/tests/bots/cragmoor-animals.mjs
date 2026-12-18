@@ -127,7 +127,9 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
     const boats0 = countItem(P.inv, I.boat);
     Object.assign(P, { x: boat.x + 1, z: boat.z });
     for (let i = 0; i < 6 && boat.hp > 0; i++) damageMob(S, boat, 1, P, hooks);
-    check('break a boat and you get it back', countItem(P.inv, I.boat) === boats0 + 1);
+    const bobbing = S.loose.find((l) => l.item === I.boat);
+    run(g, 1.5);
+    check('break a boat and it floats there, to pick back up', !!bobbing && bobbing.y > SEA - 1.2 && countItem(P.inv, I.boat) === boats0 + 1, bobbing ? `floating at ${bobbing.y.toFixed(2)}` : 'nothing dropped');
   }
   const rb = recipeList(Object.assign(newBag(), {}), new Set(['bench']));
   void rb;
@@ -171,7 +173,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const [cx, cy, cz] = flatSpot(d);
   run(g, 0.2);
   const key = `${cx + 2},${cy + 1},${cz}`;
-  w.set(cx + 2, cy, cz, B.farmland, 0); w.set(cx + 2, cy + 1, cz, B.grain0, 0);
+  w.set(cx + 2, cy, cz, B.farmland, 0); w.set(cx + 2, cy + 1, cz, B.grain0, 0); w.set(cx, cy, cz, B.water, 0);   // watered
   S.growers = { [key]: 60 };
   const saved = JSON.parse(JSON.stringify(g.game.save()));
   saved.savedAt = Date.now() - 3600 * 1000;

@@ -20,8 +20,15 @@ uses only its own files and the `k` object the kit hands it. Read `kit/AGENTS.md
    in `tools/tests/bots/` (copy `karts.mjs`, or `cragmoor-farm.mjs` with `lib/cragmoor.mjs`).
 7. Explain controls in the game itself (a help line on the title screen, or a guide screen); the README
    only describes the project.
+   **Every game must ship `manual.js`** (the template has a starter): `export const MANUAL = [{ title, body }, ...]`,
+   plain text in short sections for players: the goal, the controls, each mechanic, modes, tips. It powers both
+   the pause menu's **Manual** and the **Ask** helper, which answers questions from exactly this text (no second
+   copy anywhere). Write it from the code, keep it true when the game changes, and add a few questions for the
+   game to `ASK` in `tools/tests/bots/manual.mjs` (it checks the right section ranks first). A game with its own
+   in-game guide builds the manual from it, like `cragmoor/manual.js` from `guide.js`.
 8. Make its home screen picture with `node tools/thumbs.cjs <id>` (server running), and list its files for
-   offline play with `node tools/precache.mjs`. Run `precache.mjs` again whenever a game gains or loses a file.
+   offline play with `node tools/precache.mjs`. Run `precache.mjs` again whenever any file changes (the tests
+   check `files.json` is current). The game must work fully offline: no network at start or in play.
 
 ```js
 export default {

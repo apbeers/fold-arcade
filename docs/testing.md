@@ -41,6 +41,5 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 
 ## Updates on players' phones
 
-Every page calls `startApp()` (`kit/updates.js`): on launch and resume it compares the running build with
-`build.json?check=<time>` and reloads into a newer deploy (saving a game in progress first). `sw.js` is a
-network-first cache; `build.json?check=...` bypasses it.
+Offline downloads and updates are per group (the platform and each game): see "Offline and updates" in
+`kit/AGENTS.md`. `files.json?check=...` and downloads (`?check=<hash>`) bypass the service worker.

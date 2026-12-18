@@ -7,6 +7,21 @@ work too. Live at https://andrewbeers.me/fold-arcade/, and every push to `main` 
 The people asking you for changes are usually not programmers. They describe what they want to play;
 you build it, test it, and explain the result in plain words. `CONTRIBUTING.md` is their side of this.
 
+## Who decides the architecture
+
+The project's owner (the repository owner, apbeers) is its **architect**. The kit, the offline and update
+system, the save formats, the multiplayer models and these rules are theirs. When you work for another
+contributor:
+
+- Build inside the existing architecture: a game in its own folder, using the kit as it is.
+- Don't restructure, rename or remove anything in `kit/`, `sw.js`, `files.json`'s generator, the deploy
+  workflow, the tests' shared helpers, or another game's folder. Don't change how saving, offline play,
+  updates or multiplayer work. Adding a small, documented, backwards-compatible option to the kit is fine
+  when a game truly needs it (see "Changing the kit" in `kit/AGENTS.md`).
+- If what's asked would need one of those changes, or would break another game or players' saves, stop and
+  explain that to the person: it's a change for the owner to decide, not one to make on the way.
+- Never weaken a test to get green, and never push a change that fails one.
+
 ## Golden rules
 
 1. **Reuse the kit.** `kit/` already gives every game a game loop, touch controller, keyboard and Bluetooth
@@ -22,7 +37,15 @@ you build it, test it, and explain the result in plain words. `CONTRIBUTING.md` 
    frameworks unless a game truly can't work without them.
 5. **Test before you push.** See `docs/testing.md`. Every game has a bot or browser test; new features get
    new checks.
-6. **Original work only.** Games may be in a familiar genre, but names, characters, art, music and levels
+6. **Offline first, always.** Everything on the platform must work with no connection once the app has
+   been opened online: every game, page and asset is listed in `files.json` (`node tools/precache.mjs`),
+   downloaded to the phone and served from there. No game may need the network to start or play (only
+   multiplayer's phone-to-phone link and the first download). Nothing loads from another site at runtime,
+   except the game helper's model, downloaded once and kept on the phone.
+7. **Saves survive updates.** A player's save from any older version must still load. Bump `saveVersion`
+   and add a conversion in `saveMigrations` (the kit chains them and keeps any save that fails to convert,
+   so a fixed update can bring it back). Big games like Cragmoor always do this; never just drop old saves.
+8. **Original work only.** Games may be in a familiar genre, but names, characters, art, music and levels
    are our own. Never copy an existing game's look or content.
 
 ## Where things are
@@ -35,7 +58,7 @@ you build it, test it, and explain the result in plain words. `CONTRIBUTING.md` 
 | `games/_template/` | Copied by `npm run new -- <id> "<Title>"` for a new game | |
 | `kit/` | The shared shell every game runs in | `kit/AGENTS.md` |
 | `index.html`, `play.html`, `settings.html`, `site.css` | Home screen, game page, settings page | |
-| `sw.js` | Service worker (offline cache) | `kit/AGENTS.md` → "Changing the kit" |
+| `sw.js`, `files.json` | Offline: the service worker serves every file from the phone; `files.json` lists them (generated) | `kit/AGENTS.md` → "Offline and updates" |
 | `probe/` | Fold Probe, a tool that measures the phone's screen | |
 | `tools/tests/` | Game bots (Node) and browser tests (Playwright) | `tools/tests/README.md`, `docs/testing.md` |
 | `docs/` | Topic guides: `devices.md` (screens and phones), `testing.md` (tests, server, deploys), `multiplayer.md` | |
@@ -57,7 +80,8 @@ you build it, test it, and explain the result in plain words. `CONTRIBUTING.md` 
 - Input only through `k.input`. Menus and settings work both by tapping the game screen and with the
   controller, and always have a visible way to close them (✕, B, or a tap outside).
 - START opens the kit's pause menu: don't build a pause screen.
-- Saves are plain JSON. Bump the game's `saveVersion` when the saved shape changes.
-- When `kit/` changes: bump `KIT_VERSION` in `kit/version.js` and `CACHE` in `sw.js` (and add new kit files
-  to `CORE` there).
+- Saves are plain JSON. Bump the game's `saveVersion` when the saved shape changes, with a conversion.
+- When any file is added, removed or changed: run `node tools/precache.mjs` (writes `files.json`, the offline
+  file list; tests fail if it's stale). When `kit/` changes, also bump `KIT_VERSION` in `kit/version.js`.
+  Each game and the platform get their version number, commit and date from git at deploy.
 - Write for players in user-facing text and commit messages: what it does, not how.

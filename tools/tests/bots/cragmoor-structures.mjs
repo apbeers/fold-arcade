@@ -61,7 +61,7 @@ const hooks = d.mobHooks();
 P.x = boss.x + 1; P.z = boss.z;
 boss.hp = 1;
 damageMob(S, boss, 5, P, hooks);
-run(g, 0.2);
+run(g, 2);                 // what it drops pops out, and comes to you
 check('when it falls the vault opens', S.vaults[v.key] === true && !S.mobs.includes(boss));
 check('it drops its heart', P.inv.some((s) => s && s.id === I.mawheart));
 d.interact({ id: B.chest, x: cx, y: cy, z: cz }, g.k);

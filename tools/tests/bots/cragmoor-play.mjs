@@ -43,6 +43,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   let secs = 0;
   while (d.world.get(bx, by, bz) === below && secs < 5) { run(g, 0.1); secs += 0.1; }
   g.ctl.held = new Set();
+  run(g, 1);                                   // it pops out as a little block, and you pick it up
   const dirtId = BLOCKS[below].drop;
   check('holding B digs the block underfoot, and it goes in the bag', d.world.get(bx, by, bz) !== below && countItem(P.inv, dirtId) > 0, `${BLOCKS[below].name} in ${secs.toFixed(1)} s`);
   run(g, 1);
@@ -77,7 +78,20 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   d.give(I.roast, 1);
   P.hand = P.inv.findIndex((s) => s && s.id === I.roast);
   g.tap('x');
-  check('eating roast meat fills you up', P.food === 18, `food ${P.food}`);
+  run(g, 0.5);
+  check('a quick tap of X with food doesn’t eat it', P.food === 10 && countItem(P.inv, I.roast) === 1, `food ${P.food}`);
+  g.ctl.pressed = new Set(['x']); g.ctl.held = new Set(['x']);
+  run(g, 1 / 60); g.ctl.pressed = new Set();
+  run(g, 0.8);
+  const mid = P.food, munching = !!P.eating;
+  g.ctl.held = new Set();
+  run(g, 0.3);
+  check('letting go of X halfway stops eating', mid === 10 && munching && !P.eating && P.food === 10, `food ${mid}`);
+  g.ctl.pressed = new Set(['x']); g.ctl.held = new Set(['x']);
+  run(g, 1 / 60); g.ctl.pressed = new Set();
+  run(g, d.EAT_TIME + 0.2);
+  g.ctl.held = new Set();
+  check('holding X with food eats it after a moment: roast meat fills you up', P.food === 18 && countItem(P.inv, I.roast) === 0, `food ${P.food}`);
   // starving stops at one heart
   P.food = 0; P.hp = 6;
   run(g, 30);
@@ -154,10 +168,33 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   // leaves half a second when nothing else can)
   d.S.mobs.length = 0; P.hurtT = 0;
   P.hp = 2;
+  d.S.peaceful = false; d.S.creative = false;
+  d.give(I.apple, 5); P.armor[0] = { id: P.armor[0]?.id ?? ITEMS.findIndex((it) => it?.armor), n: 1, dmg: 3 };
+  const carried = P.inv.filter(Boolean).reduce((a, s) => a + s.n, 0) + 1;
+  const fellAt = { x: P.x, y: P.y, z: P.z };
   d.hurtPlayer(5, null, g.k, { armor: false });
   check('running out of health ends in the wake-up screen', d.S.phase === 'dead');
+  const lying = d.S.loose.filter((l) => l.keep);
+  check('dying in Survival drops your bag and armor where you fell', P.inv.every((s) => !s) && P.armor.every((s) => !s) && lying.reduce((a, l) => a + l.n, 0) === carried && lying.every((l) => Math.hypot(l.x - fellAt.x, l.z - fellAt.z) < 4),
+    `${lying.length} stacks, ${lying.reduce((a, l) => a + l.n, 0)} of ${carried} things`);
+  const kept = JSON.parse(JSON.stringify(g.game.save())).loose.filter((l) => l[7]).length;
   run(g, 1.5); d.S.mobs.length = 0; g.tap('a'); run(g, 0.5);
   check('pressing A wakes you, healed', d.S.phase === 'play' && P.hp === 20);
+  check('what you dropped is saved with the world and doesn’t vanish', kept === lying.length && d.S.loose.filter((l) => l.keep).length === lying.length);
+  // go back for it
+  for (const l of d.S.loose.filter((x) => x.keep)) { Object.assign(P, { x: l.x, y: l.y, z: l.z, vx: 0, vy: 0, vz: 0, fallPeak: null }); run(g, 0.3); }
+  run(g, 1);
+  const back = P.inv.filter(Boolean).reduce((a, s) => a + s.n, 0) + P.armor.filter(Boolean).length;
+  check('walking over your things picks them back up', back === carried && !d.S.loose.some((l) => l.keep), `${back} of ${carried}`);
+  // Peaceful keeps everything
+  d.S.peaceful = true; P.hurtT = 0; P.hp = 1;
+  const inv1 = JSON.stringify(P.inv);
+  d.S.phase = 'play'; P.dead = false;
+  { const L0 = d.S.loose.length; d.hurtPlayer(5, null, g.k, { armor: false }); void L0; }
+  const stillDead = d.S.phase;
+  check('in Peaceful you keep your things', stillDead === 'dead' && JSON.stringify(P.inv) === inv1 && P.inv.some(Boolean), stillDead);
+  run(g, 1.5); g.tap('a'); run(g, 0.5);
+  d.S.peaceful = false;
 }
 
 // ---------------------------------------------------------------- world rules
@@ -177,7 +214,8 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const ok = d.place({ x: x - 2, y: y + 1, z, id: B.stone, face: [1, 0, 0], hitY: 0.5 }, g.k);
   const tm = w.getMeta(x - 1, y + 1, z);
   w.set(x - 2, y + 1, z, 0);
-  check('wall torch hangs on its wall and drops when it goes', ok && tm > 0 && w.get(x - 1, y + 1, z) === 0 && countItem(P.inv, B.torch) === 4);
+  const torches = countItem(P.inv, B.torch) + d.S.loose.filter((l) => l.item === B.torch).reduce((a, l) => a + l.n, 0);
+  check('wall torch hangs on its wall and drops when it goes', ok && tm > 0 && w.get(x - 1, y + 1, z) === 0 && torches === 4, `${torches} torches`);
   // doors
   P.inv[0] = { id: I.door, n: 1 };
   const placedDoor = d.place({ x: x + 2, y, z: z - 2, id: w.get(x + 2, y, z - 2), face: [0, 1, 0], hitY: 1 }, g.k);
