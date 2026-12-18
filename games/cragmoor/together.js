@@ -1,14 +1,20 @@
 // Playing Cragmoor together: one phone hosts its world, up to three more join it (paired
-// with QR codes through the kit's k.net.session). The host keeps the world: guests fetch
-// the chunks it has changed, send it what they dig and build, and see its creatures,
-// time of day and chests. Each player keeps their own bag, health and hunger; the host
-// remembers a guest's things for next time. A guest's own world waits untouched and
-// comes back when they leave.
+// with QR codes through the kit's k.net.session). While together, the host runs the world:
+// guests send it what they dig and build, and see its creatures, time of day and chests.
+// Each player keeps their own bag, health and hunger.
+//
+// Every phone keeps a copy of a shared world (same world id everywhere) and can play it
+// alone. Each copy notes what changed since the copies last met (World.changes, chests in
+// S.chestChanged). Meeting again: the guest sends its changes, the host applies those it
+// didn't also change (the host's copy wins where both did), then sends the guest every
+// changed chunk so its copy matches. Whoever hosts is whose copy wins.
 //
 // Messages (type: data):
-//   guest -> host  want: chunk key · set: [x, y, z, id, meta, ...] · hit: { id, dmg, x, z } · me: their state
-//   host -> guest  welcome · b: changes [x, y, z, id, meta, ...] · chunk: { k, d } · mobs: creatures,
-//                  spit, time · hurt: { dmg, x, z } · give: [[id, n], ...] · mode · morning
+//   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
+//                  hit: { id, dmg, x, z } · me: their state
+//   host -> guest  welcome: { worldId, name, seed, at } · merged: time, chests, mode, … ·
+//                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
+//                  chunk: { k, d } · mobs: creatures, spit, time · hurt · give · mode · morning
 //   everyone       p: where you are · chest: { k, slots }
 
 import { MOBS, damageMob } from './mobs.js';
@@ -18,15 +24,16 @@ const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
 const ME_EVERY = 5;           // a guest's state to the host, for keeping
 const r2 = (v) => Math.round(v * 100) / 100;
 
-// G: what the game lends us: { S, world, k, R, give, toast, hurtPlayer, enterGuest(welcome),
-// leaveGuest(), playerState(), mobHooks() }
+// G: what the game lends us (see G in game.js).
 export function createTogether(G) {
   const T = {
     s: null, role: null,                    // 'host' | 'guest' | null
     players: new Map(),                     // id -> the figure we draw (and the host's creatures chase)
     smooth: null, mobSmooth: null, mobs: new Map(),
     sets: [], want: new Map(),
-    t: 0, meT: 0, modeKey: '', chestT: 0, lastChest: null, welcomed: false,
+    t: 0, meT: 0, staleT: 0, modeKey: '', chestT: 0, lastChest: null, welcomed: false,
+    streams: new Map(),                     // host: guest id -> the changed chunks still to send them
+    welcome: null, copy: null, deleting: false, confirm: null,
     get host() { return T.role === 'host'; },
     get guest() { return T.role === 'guest'; },
     get active() { return !!T.s?.open && !!T.role; },
@@ -51,7 +58,7 @@ export function createTogether(G) {
     if (fresh) T.s = newSession();
     try {
       await T.s.invite();
-      if (fresh) { T.role = 'host'; T.attach(G.world); }
+      if (fresh) { G.S.shared = true; T.role = 'host'; T.attach(G.world); G.listWorld(); }
       G.toast('Connected: they’ll be here in a moment');
     } catch (e) {
       if (fresh) T.s = null;
@@ -74,18 +81,25 @@ export function createTogether(G) {
   };
 
   // Leave (guest) or end the game for everyone (host).
+  // Either way you stay in the world: it's yours to play alone now.
   T.end = (why) => {
     if (!T.s) return;
-    const wasGuest = T.guest && T.welcomed;
+    const wasHost = T.host;
     if (T.guest && T.s.open) T.s.send('me', G.playerState(), 0);
     T.s.close();
-    T.s = null; T.role = null; T.welcomed = false;
-    T.players.clear(); T.mobs.clear(); T.sets = [];
-    for (const r of T.want.values()) r(null);
+    T.s = null; T.role = null; T.welcomed = false; T.welcome = null; T.copy = null;
+    T.players.clear(); T.mobs.clear(); T.sets = []; T.streams.clear();
+    const want = [...T.want.values()];
     T.want.clear();
     G.S.others = [];
-    if (G.world) { G.world.onSet = null; G.world.extra = []; }
-    if (wasGuest) G.leaveGuest();
+    const w = G.world;
+    if (w) {
+      w.onSet = null; w.extra = []; w.remote = null;
+      w.track = !!G.S.shared;
+      // everyone who was here has what the host has: start counting changes afresh
+      if (wasHost) { w.clearChanges(); G.S.chestChanged = {}; }
+    }
+    for (const r of want) r(null);
     if (why) G.toast(why);
   };
 
@@ -93,6 +107,7 @@ export function createTogether(G) {
   T.attach = (world) => {
     if (!world) return;
     world.extra = [];
+    world.track = !!G.S.shared && !T.guest;        // a guest's edits go live to the host instead
     world.onSet = T.host ? (x, y, z, id, meta) => { T.sets.push(x, y, z, id, meta); }
       : T.guest ? (x, y, z, id, meta, primary, remote) => { if (primary && !remote) T.sets.push(x, y, z, id, meta); }
       : null;
@@ -107,6 +122,24 @@ export function createTogether(G) {
     if (!T.s) return;                                  // ended while reading
     if (!s.open) { T.end(T.guest ? 'The host ended the game' : null); return; }
     if (T.guest && !T.welcomed) return;
+
+    // host: bring each new guest's copy up to date, a few chunks at a time
+    for (const [id, st] of T.streams) {
+      while (st.busy < 4 && st.i < st.keys.length && s.buffered(id) < 256 * 1024) {
+        const key = st.keys[st.i++];
+        st.busy++;
+        G.world.chunkData(key).then((d) => { st.busy--; T.s?.send('sync', { k: key, d }, id); });
+      }
+      if (st.i >= st.keys.length && !st.busy) { s.send('syncdone', { keys: st.keys }, id); T.streams.delete(id); }
+    }
+    // guest: chunks the host changed while we didn't have them loaded
+    if (T.guest && G.world?.stale.size && (T.staleT -= dt) <= 0) {
+      T.staleT = 1;
+      for (const key of [...G.world.stale].slice(0, 8)) {
+        G.world.stale.delete(key);
+        if (!G.world.chunks.get(key)?.blocks && !T.want.has(key)) s.send('want', key, 0);
+      }
+    }
 
     // changes we made (host: everything that changed)
     if (T.sets.length) { s.send(T.host ? 'b' : 'set', T.sets, T.host ? undefined : 0); T.sets = []; }
@@ -164,13 +197,10 @@ export function createTogether(G) {
     const S = G.S, s = T.s;
     if (type === 'join') {
       if (!T.host) { T.addPlayer(from); return; }
-      // a new guest: send them the world
+      // a new guest: which world this is (they answer with their copy's changes, if any)
       T.addPlayer(from);
       const P = S.player;
-      s.send('welcome', {
-        seed: S.seed, time: S.time, day: S.day, spawn: S.spawn, chests: S.chests, mode: modeOf(S),
-        you: (S.guests || {})[d?.pid] || null, at: [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)], id: from,
-      }, from);
+      s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, at: [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)], id: from }, from);
       T.players.get(from).pid = d?.pid;
       G.toast(`${name(from)} joined`, '#c8f0a0');
       return;
@@ -190,11 +220,21 @@ export function createTogether(G) {
       const open = S.ui?.chest?.key === d.k ? S.ui.chest : null;
       if (open) { open.slots.splice(0, open.slots.length, ...d.slots); open.base = JSON.stringify(open.slots); }
       else S.chests[d.k] = d.slots;
+      G.markChest(d.k);
       return;
     }
 
     if (T.host) {
-      if (type === 'want') {
+      if (type === 'merge') {
+        // their copy's changes in (ours win where both changed), then our world out to them
+        G.applyMerge(d).then((n) => {
+          if (!T.s) return;
+          const pidOf = T.players.get(from)?.pid;
+          T.s.send('merged', { time: S.time, day: S.day, spawn: S.spawn, chests: S.chests, growers: S.growers, mode: modeOf(S), you: (S.guests || {})[pidOf] || null, n }, from);
+          T.streams.set(from, { keys: G.world.editedKeys(), i: 0, busy: 0 });
+          if (n.blocks || n.chests) G.toast(`${name(from)}’s changes are in: ${n.blocks} blocks${n.chests ? `, ${n.chests} chests` : ''}`, '#c8f0a0');
+        });
+      } else if (type === 'want') {
         G.world.chunkData(d).then((data) => T.s?.send('chunk', { k: d, d: data }, from));
       } else if (type === 'set') {
         for (let i = 0; i < d.length; i += 5) {
@@ -218,18 +258,34 @@ export function createTogether(G) {
 
     // guest
     if (type === 'welcome') {
+      // tell the host what our copy of this world changed since we last met (if we have one)
+      T.welcome = d;
+      G.copyOf(d.worldId).then((copy) => {
+        T.copy = copy;
+        T.s?.send('merge', { changes: copy?.changes || [], chests: copy?.chests || {} }, 0);
+      });
+    } else if (type === 'merged') {
       T.welcomed = true;
-      G.enterGuest(d);
+      G.enterShared(T.welcome, d, T.copy);
       T.attach(G.world);
       T.modeKey = '';
-      G.toast('You’re in the host’s world', '#c8f0a0');
+      const n = d.n || {};
+      G.toast(T.copy ? `Back together in ${T.welcome.name}${n.blocks ? `: ${n.blocks} of your changes merged` : ''}${n.conflicts ? `, ${n.conflicts} kept as the host had them` : ''}`
+        : `You’re in ${T.welcome.name}: it’s saved on this phone too`, '#c8f0a0');
     } else if (!T.welcomed) {
       // nothing else makes sense before the welcome
     } else if (type === 'b') {
       G.world?.applyRemote(d);
     } else if (type === 'chunk') {
       const r = T.want.get(d.k);
-      if (r) { T.want.delete(d.k); r(d.d); }
+      if (r) { T.want.delete(d.k); r(d.d); } else G.world?.storeChunk(d.k, d.d);
+    } else if (type === 'sync') {
+      G.world?.storeChunk(d.k, d.d);
+    } else if (type === 'syncdone') {
+      // anything our copy changed that the host's doesn't have changed: back to how it was made
+      const theirs = new Set(d.keys);
+      for (const key of G.world?.editedKeys() || []) if (!theirs.has(key) && !G.world.chunks.get(key)?.blocks) G.world.forget(key);
+      G.world?.flush();
     } else if (type === 'mobs') {
       const live = new Set();
       for (const [id, mt, x, y, z, yaw, vx, vz, hurt] of d.m) {
@@ -287,31 +343,49 @@ export function createTogether(G) {
 
   // ---------------------------------------------------------------- the Together tab
   T.rows = () => {
-    if (!T.s) return [
-      { label: 'Host: invite a phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } },
-      { label: 'Join a phone', value: 'Scan', action: true, change: () => { G.closeMenu(); T.join(); } },
-    ];
-    const rows = [{ label: T.host ? 'You’re hosting' : T.welcomed ? 'In the host’s world' : 'Joining…', value: `${T.s.count} playing` }];
+    const S = G.S;
+    if (!T.s) {
+      const others = G.worlds().filter((w) => w.id !== S.worldId).slice(0, 6);
+      const rows = [
+        { label: `${S.name}${S.shared ? ' · shared' : ''}`, value: 'Playing' },
+        { label: 'Host it for other phones', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } },
+        { label: 'Join a phone', value: 'Scan', action: true, change: () => { G.closeMenu(); T.join(); } },
+      ];
+      for (const w of others) {
+        rows.push({
+          label: `${w.name}${w.shared ? ' · shared' : ''}`, action: true,
+          value: !T.deleting ? 'Play ›' : T.confirm === w.id ? 'Sure? ✕' : 'Delete ✕',
+          change: () => {
+            if (!T.deleting) { G.closeMenu(); G.switchWorld(w.id); }
+            else if (T.confirm !== w.id) T.confirm = w.id;
+            else { T.confirm = null; G.deleteWorld(w.id); G.toast(`${w.name} deleted from this phone`); }
+          },
+        });
+      }
+      if (others.length) rows.push({ label: 'Delete worlds', value: T.deleting ? 'On' : 'Off', change: () => { T.deleting = !T.deleting; T.confirm = null; } });
+      return rows;
+    }
+    const rows = [{ label: T.host ? `Hosting ${S.name}` : T.welcomed ? `In ${S.name}` : 'Joining…', value: `${T.s.count} playing` }];
     rows.push({ label: `You (${name(T.s.me ?? 0)})`, value: '' });
     for (const id of T.players.keys()) {
-      const f = T.players.get(id), P = G.S.player;
+      const f = T.players.get(id), P = S.player;
       rows.push({ label: name(id), value: f.y > -50 ? `${Math.round(Math.hypot(f.x - P.x, f.z - P.z))} m away` : '…' });
     }
     if (T.host && T.s.count < 4) rows.push({ label: 'Invite another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } });
-    rows.push({ label: T.host ? 'End the game for all' : 'Leave', value: '✕', action: true, change: () => { G.closeMenu(); T.end(T.host ? 'Everyone’s gone home' : 'Back in your own world'); } });
+    rows.push({ label: T.host ? 'Stop playing together' : 'Leave', value: '✕', action: true, change: () => { G.closeMenu(); T.end(T.host ? 'Just you again' : 'On your own copy now'); } });
     return rows;
   };
   T.help = () => (!T.s ? [
-    'Play in one world with up to 3 more phones',
-    'on the same Wi-Fi (or one phone’s hotspot).',
-    'Host: show a code, the other phone scans it, then you scan theirs.',
-    'Guests keep their own world: it comes back when they leave.',
+    'Up to 4 phones on one Wi-Fi (or one phone’s hotspot): the host',
+    'shows a code, the other phone scans it, then the host scans theirs.',
+    'Each phone keeps a copy to play alone. Together again, changes merge;',
+    'where you both changed the same spot, the host’s copy wins.',
   ] : T.host ? [
     'Your world, your creatures, your time of day.',
-    'Guests’ bags are kept in your world for next time.',
+    'Everyone here takes a copy of it home.',
   ] : [
     'The host picks the game mode and rests for everyone.',
-    'Your own world is waiting: Leave to go back.',
+    'This world is saved on your phone too: Leave to play on alone.',
   ]);
 
   return T;

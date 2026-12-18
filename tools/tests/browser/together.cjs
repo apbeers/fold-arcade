@@ -1,6 +1,7 @@
 // Cragmoor together, for real: two Duo pages pair over WebRTC through the kit's pairing
 // screen (pasting the codes), the second joins the first's world, they see each other and
-// each other's building, and the guest goes home again.
+// each other's building; the guest leaves with a copy saved (IndexedDB), and can switch back
+// to their own world from the Worlds tab.
 //
 //   node tools/tests/browser/together.cjs    (server: tools/test-server.sh start)
 
@@ -77,13 +78,25 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await A.p.waitForTimeout(300);
   await A.p.screenshot({ path: path.join(OUT, 'together-tab.png'), clip: TOP });
   const rows = await dbg(A, 'return d.S.togetherRows().map((r) => r.label)');
-  check('the host’s Together tab lists both players', rows.includes('Player 2') && rows.some((r) => /End/.test(r)), rows.join(' | '));
+  check('the host’s Worlds tab lists both players', rows.includes('Player 2') && rows.some((r) => /Stop playing together/.test(r)), rows.join(' | '));
   await dbg(A, 'd.S.ui = null; return 1');
 
-  // the guest leaves: home again
+  // the guest leaves: they play on in the shared world, which their phone has saved
   await dbg(B, 'd.T.end("bye"); return 1');
   await B.p.waitForTimeout(2500);
-  check('the guest is back in their own world', await dbg(B, 'return d.S.seed') === ownSeed && !(await dbg(B, 'return !!d.T.s')));
+  check('the guest plays on in the shared world', await dbg(B, 'return d.S.seed') === seeds[0] && !(await dbg(B, 'return !!d.T.s')));
+  const wid = await dbg(B, 'return d.S.worldId');
+  const saved = await B.p.evaluate(async (wid) => (await (await import('/kit/db.js')).makeDB('cragmoor').keys(wid + ':')).length, wid);
+  check('its changed chunks are saved on the guest’s phone', saved > 0, `${saved} chunks`);
+  // the Worlds tab: tap their own world to go back to it
+  await dbg(B, 'd.S.ui = { screen: "together", cursor: 0, held: null, scroll: 0 }; return 1');
+  await B.p.waitForTimeout(400);
+  await B.p.screenshot({ path: path.join(OUT, 'together-worlds.png'), clip: TOP });
+  const own = await dbg(B, `return d.S.togetherRows().findIndex((r) => r.value === 'Play ›')`);
+  await dbg(B, `d.S.togetherRows()[${own}].change(1); return 1`);
+  let back = 0;
+  for (let i = 0; i < 20 && back !== ownSeed; i++) { await B.p.waitForTimeout(250); back = await dbg(B, 'return d.S.seed'); }
+  check('the Worlds tab switches the guest back to their own world', own > 0 && back === ownSeed, `row ${own}, seed ${back}`);
   let count = 0;
   for (let i = 0; i < 20; i++) { await A.p.waitForTimeout(250); count = await dbg(A, 'return d.T.s ? d.T.s.count : 0'); if (count === 1) break; }
   check('the host sees them go', count === 1, `${count} playing`);

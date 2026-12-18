@@ -33,7 +33,7 @@ and forge, doors, chests and beds.
 | Right half: tap | Use / place (same as **X**) |
 | **A** | Jump, swim up, climb |
 | **X** | Use: eat, open doors, chests, the workbench and forge, sleep in a bed; otherwise place the held block |
-| **Y** | Bag (L/R switch to Craft and Options) |
+| **Y** | Bag (L/R switch to Craft, Options and Worlds) |
 | **SELECT** | Craft |
 | **L / R** | Previous / next hotbar item |
 
@@ -56,14 +56,22 @@ no drops, placing uses nothing up, an **Items** tab where a tap (or A) puts a fu
 (X: into the bag), double-tap A to fly (hold A to rise, SELECT to sink, land to stop), and Options rows to set
 the **Time** an hour at a time and stop the **Day cycle**.
 
-**Together** (a tab in the bag, next to Options): play one world on up to four phones on the same Wi-Fi, or on
-one phone's hotspot, with no server and no internet needed. The host taps **Host: invite a phone** and shows a
-code, the other phone taps **Join a phone** and scans it, then the host scans the reply (repeat for each phone).
-Guests arrive next to the host in the host's world: everyone sees each other, and what anyone digs and builds,
-the host's creatures (who go for whoever is nearest), its time of day, game mode and chests. Each player keeps
-their own bag, health and hunger; a guest's kills drop into their bag, and the host's world remembers a guest's
-things for next time. A guest's own world waits untouched and comes back when they **Leave** (or the host ends
-the game). Only the host sleeps the night away and changes the mode.
+**Worlds** (a tab in the bag, next to Options) lists the worlds on this phone: tap one to play it, or turn on
+*Delete worlds* to remove one (tap twice). New game starts another world and keeps the one you were in.
+
+**Playing together**, from the Worlds tab: up to four phones on the same Wi-Fi, or on one phone's hotspot, with no
+server and no internet needed. The host taps **Host it for other phones** and shows a code, the other phone taps
+**Join a phone** and scans it, then the host scans the reply (repeat for each phone). Guests arrive next to the
+host: everyone sees each other and what anyone digs and builds, the host's creatures (who go for whoever is
+nearest), its time of day, game mode and chests. Each player keeps their own bag, health and hunger; a guest's
+kills drop into their bag. Only the host sleeps the night away and changes the mode.
+
+**Every phone keeps the shared world.** Joining saves a copy of it on the guest's phone (with the guest's own
+world still in the list). When a guest leaves, or the host stops, everyone plays on alone in their copy. Each
+copy remembers what changed since you were last together. Next time, whoever hosts is whose copy wins: the
+joining phone's changes are merged in, except where both changed the same block or chest, where the host's
+stays; then the joining phone's copy is brought up to date. Either phone can host it, so it feels like a server
+that's always running, without one.
 
 On a computer: WASD, mouse to look (click to capture it), left click mine, right click use, Space jump.
 The world is saved as you play: changed chunks go to IndexedDB, the player and bag to the normal save.

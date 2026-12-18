@@ -12,6 +12,7 @@ import { meshChunk } from './mesh.js';
 const S = CHUNK * CHUNK;
 const IDX = (x, y, z) => x + z * CHUNK + y * S;
 export const ckey = (cx, cz) => `${cx},${cz}`;
+const CHUNK_KEY = /^-?\d+,-?\d+$/;
 
 // ---------------------------------------------------------------- run-length coding for saves
 export function rle(a) {
@@ -81,6 +82,8 @@ export class World {
   // made directly, not a knock-on like falling sand); remote(cx, cz) -> Promise<{ b, m } | null>
   // fetches a chunk from the host instead of the database (a guest's world, which also leaves
   // water to the host); extra = [{ x, z }] keeps chunks loaded around other players (the host).
+  // A shared world (on every phone that has a copy) sets track: each change since the copies
+  // last met is kept in `changes` ("x,y,z" -> [id, meta], saved with the world), for merging.
   constructor(opts) {
     Object.assign(this, { radius: 4, onMesh: () => {}, onUnload: () => {}, onPop: () => {} }, opts);
     this.chunks = new Map();
@@ -98,9 +101,14 @@ export class World {
     this.writeTimer = 0;
     this.depth = 0;
     this.extra = [];
+    this.track = false;
+    this.changes = new Map();
+    this.changesDirty = !!opts.freshChanges;     // a copy that just met the others starts from nothing
+    this.stale = new Set();            // a guest's chunks the host changed while they weren't loaded
     if (this.db) {
-      this.db.keys(`${this.worldId}:`).then((keys) => {
-        for (const k of keys) this.saved.add(k.slice(this.worldId.length + 1));
+      Promise.all([this.db.keys(`${this.worldId}:`), this.db.get(`${this.worldId}:changes`)]).then(([keys, ch]) => {
+        for (const k of keys) { const key = k.slice(this.worldId.length + 1); if (CHUNK_KEY.test(key)) this.saved.add(key); }
+        if (Array.isArray(ch) && !opts.freshChanges) for (let i = 0; i < ch.length; i += 5) this.changes.set(`${ch[i]},${ch[i + 1]},${ch[i + 2]}`, [ch[i + 3], ch[i + 4]]);
         this.ready = true;
       }).catch(() => { this.ready = true; });
     }
@@ -151,6 +159,7 @@ export class World {
     this.pendingWrites.add(c.key);
     this.dirty(x, y, z, old, id);
     if (old === B.chest && id !== B.chest) delete this.chests[`${x},${y},${z}`];
+    if (this.track && !remote) { this.changes.set(`${x},${y},${z}`, [id, meta]); this.changesDirty = true; }
     this.onSet?.(x, y, z, id, meta, !this.depth, remote);
     if (!quiet) { this.depth++; try { this.after(x, y, z, old, id); } finally { this.depth--; } }
     return true;
@@ -161,7 +170,7 @@ export class World {
     for (let i = 0; i < list.length; i += 5) {
       const [x, y, z, id, meta] = list.slice(i, i + 5);
       const c = this.chunkAt(x, z);
-      if (!c) continue;
+      if (!c) { this.stale.add(ckey(Math.floor(x / CHUNK), Math.floor(z / CHUNK))); continue; }
       if (!c.blocks) { (c.queued ||= []).push(x, y, z, id, meta); continue; }
       this.set(x, y, z, id, meta, { quiet: true, remote: true });
     }
@@ -390,7 +399,8 @@ export class World {
     };
     if (this.remote) {
       this.remote(cx, cz).then((s) => {
-        if (s) { done({ blocks: unrle(s.b, S * HEIGHT), meta: unrle(s.m, S * HEIGHT) }); c.edited = true; }
+        if (s) { done({ blocks: unrle(s.b, S * HEIGHT), meta: unrle(s.m, S * HEIGHT) }); c.edited = true; this.pendingWrites.add(key); }
+        else if (this.saved.has(key) || this.memSaved.has(key)) { this.forget(key); this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done); }
         else this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
       }).catch(() => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done));
       return;
@@ -430,7 +440,7 @@ export class World {
   }
 
   writeChunk(c) {
-    if (!c.blocks || this.remote) return;    // a guest keeps nothing: the host has it
+    if (!c.blocks) return;
     if (!this.db) { this.memSaved.set(c.key, { blocks: c.blocks.slice(), meta: c.meta.slice() }); return; }
     this.saved.add(c.key);
     this.db.set(`${this.worldId}:${c.key}`, { b: rle(c.blocks), m: rle(c.meta) }).catch((e) => console.warn('chunk save failed', e));
@@ -440,13 +450,82 @@ export class World {
   flush() {
     for (const key of this.pendingWrites) { const c = this.chunks.get(key); if (c) this.writeChunk(c); }
     this.pendingWrites.clear();
+    if (this.changesDirty && this.db) {
+      this.changesDirty = false;
+      const flat = [];
+      for (const [k, [id, meta]] of this.changes) flat.push(...k.split(',').map(Number), id, meta);
+      this.db.set(`${this.worldId}:changes`, flat).catch(() => {});
+    }
+  }
+
+  // ---------------------------------------------------------------- copies of a shared world
+  // Changes since the copies last met: [x, y, z, id, meta, ...].
+  changeList() { const out = []; for (const [k, [id, meta]] of this.changes) out.push(...k.split(',').map(Number), id, meta); return out; }
+  clearChanges() { this.changes.clear(); this.changesDirty = true; this.flush(); }
+
+  // Every chunk this copy has changed from the generated world.
+  editedKeys() {
+    const keys = new Set([...this.saved, ...this.memSaved.keys()]);
+    for (const c of this.chunks.values()) if (c.edited && c.blocks) keys.add(c.key);
+    return [...keys];
+  }
+
+  // A chunk's state from the host, for a chunk not loaded here: keep it (or drop ours if it's untouched there).
+  storeChunk(key, d) {
+    const c = this.chunks.get(key);
+    if (c && c.blocks) { if (c.edited) this.pendingWrites.add(key); return; }   // live edits keep it current
+    if (!d) { this.forget(key); return; }
+    if (!this.db) { this.memSaved.set(key, { blocks: unrle(d.b, S * HEIGHT), meta: unrle(d.m, S * HEIGHT) }); return; }
+    this.saved.add(key);
+    this.db.set(`${this.worldId}:${key}`, { b: Uint16Array.from(d.b), m: Uint16Array.from(d.m) }).catch(() => {});
+  }
+
+  forget(key) {
+    this.memSaved.delete(key);
+    if (this.saved.delete(key) && this.db) this.db.del(`${this.worldId}:${key}`).catch(() => {});
+  }
+
+  // Another copy's changes, applied wherever the chunk is (loaded or not): [x, y, z, id, meta, ...].
+  async editAnywhere(list) {
+    const byChunk = new Map();
+    for (let i = 0; i < list.length; i += 5) {
+      const key = ckey(Math.floor(list[i] / CHUNK), Math.floor(list[i + 2] / CHUNK));
+      if (!byChunk.has(key)) byChunk.set(key, []);
+      byChunk.get(key).push(list.slice(i, i + 5));
+    }
+    for (const [key, sets] of byChunk) {
+      let c = this.chunks.get(key);
+      for (let tries = 0; c && !c.blocks && tries < 50; tries++) { await new Promise((r) => setTimeout(r, 40)); c = this.chunks.get(key); }
+      if (c && c.blocks) { for (const [x, y, z, id, meta] of sets) this.set(x, y, z, id, meta); continue; }
+      // not loaded: edit it where it's kept
+      const [cx, cz] = key.split(',').map(Number);
+      let blocks, meta;
+      if (this.memSaved.has(key)) ({ blocks, meta } = this.memSaved.get(key));
+      else if (this.saved.has(key) && this.db) { const d = await this.db.get(`${this.worldId}:${key}`); blocks = unrle(d.b, S * HEIGHT); meta = unrle(d.m, S * HEIGHT); }
+      else ({ blocks, meta } = await new Promise((res) => (this.backend.stopped ? res(generateChunk(this.seed, cx, cz)) : this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], res))));
+      for (const [x, y, z, id, m] of sets) {
+        if (y < 0 || y >= HEIGHT) continue;
+        const i = IDX(x - cx * CHUNK, y, z - cz * CHUNK);
+        blocks[i] = id; meta[i] = m;
+        if (this.track) { this.changes.set(`${x},${y},${z}`, [id, m]); this.changesDirty = true; }
+      }
+      if (this.chunks.get(key)?.blocks) { for (const [x, y, z, id, m] of sets) this.set(x, y, z, id, m); continue; }   // it loaded meanwhile
+      if (!this.db) this.memSaved.set(key, { blocks, meta });
+      else { this.saved.add(key); await this.db.set(`${this.worldId}:${key}`, { b: rle(blocks), m: rle(meta) }); }
+    }
+    this.flush();
   }
 
   // Remove other worlds' chunks from the database (after a New game).
-  async prune() {
+  // Remove what's left of worlds that are gone (keep: their ids).
+  async prune(keep) {
     if (!this.db) return;
+    keep = new Set([this.worldId, ...(keep || [])]);
     const keys = await this.db.keys('');
-    for (const k of keys) if (!k.startsWith(`${this.worldId}:`) && /^w\w+:-?\d+,-?\d+$/.test(k)) this.db.del(k);
+    for (const k of keys) {
+      const m = /^(w\w+):(-?\d+,-?\d+|changes)$/.exec(k) || /^save:(w\w+)$/.exec(k);
+      if (m && !keep.has(m[1])) this.db.del(k);
+    }
   }
 
   // Highest solid block in a column (for spawning), or -1.

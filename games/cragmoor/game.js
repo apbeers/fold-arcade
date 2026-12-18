@@ -31,8 +31,6 @@ let world = null;
 let R = null;                       // the Renderer (3D only)
 let kk = null;
 let T = null;                       // playing together (together.js), made once
-let ownSave = null;                 // a guest's own world, kept while they're in someone else's
-let inGuestWorld = false;          // S is the host's world, not ours
 let quietDrops = false;             // the host applying a guest's digging: what falls is theirs
 
 // What together.js gets to use.
@@ -40,7 +38,9 @@ const G = {
   get S() { return S; }, get world() { return world; }, get k() { return kk; }, get R() { return R; },
   give: (id, n) => give(id, n), toast: (t, c) => toast(t, c),
   hurtPlayer: (dmg, from) => hurtPlayer(dmg, from, kk),
-  enterGuest: (w) => enterGuest(w), leaveGuest: () => leaveGuest(),
+  copyOf: (id) => copyOf(id), enterShared: (w, m, copy) => enterShared(w, m, copy), applyMerge: (m) => applyMerge(m),
+  markChest: (key) => markChest(key), listWorld: () => listWorld(),
+  worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
   closeMenu: () => closeScreen(S), mobHooks: () => mobHooks(kk),
   set quietDrops(v) { quietDrops = v; },
@@ -123,50 +123,123 @@ function openYaw(P) {
   return best;
 }
 
-function startWorld(k) {
+function startWorld(k, { freshChanges = false } = {}) {   // freshChanges: a copy just merged
   if (world) stopWorld();
+  S.name ||= worldName(S.seed);
   world = new World({
-    seed: S.seed, worldId: S.worldId, db: inGuestWorld ? null : k.db, radius: VIEW_RADIUS[S.opts.view], workers: !!R,
+    seed: S.seed, worldId: S.worldId, db: k.db, freshChanges, radius: VIEW_RADIUS[S.opts.view], workers: !!R,
     chests: S.chests, growers: S.growers,
     onMesh: (c, data) => R?.setChunk(c, data),
     onUnload: (c) => R?.removeChunk(c),
     onPop: (x, y, z, id) => popDrop(x, y, z, id),
   });
   if (!S.spawn) S.spawn = findSpawn(S.seed);
+  world.track = !!S.shared;
   T?.attach(world);
-  if (!inGuestWorld) setTimeout(() => world?.prune?.(), 4000);
+  if (S.phase !== 'title') listWorld();
+  setTimeout(() => world?.prune?.(worldList().map((w) => w.id)), 4000);
 }
 
-// ---------------------------------------------------------------- playing together
-// Into the host's world: ours waits in ownSave (and keeps being what the kit saves).
-function enterGuest(w) {
-  if (!inGuestWorld) ownSave = S.phase === 'title' ? null : game.save(kk);
-  inGuestWorld = true;
+// ---------------------------------------------------------------- worlds on this phone
+// The world being played is the kit's save; the others wait in k.db ("save:<id>"), listed in
+// k.store 'worlds'. A shared world has the same id on every phone that has a copy.
+const NAME_A = ['Amber', 'Mossy', 'Frost', 'Hollow', 'Copper', 'Misty', 'Sunken', 'Bramble', 'Ember', 'Silver', 'Windy', 'Quiet'];
+const NAME_B = ['Moor', 'Vale', 'Reach', 'Fen', 'Crag', 'Glen', 'Downs', 'Barrow', 'Heath', 'Tor', 'Mere', 'Hollows'];
+function worldName(seed) { return `${NAME_A[seed % 12]} ${NAME_B[Math.floor(seed / 12) % 12]}`; }
+const memVault = new Map();          // no IndexedDB (Node): kept in memory
+const vault = {
+  get: (key) => (kk.db ? kk.db.get(key) : Promise.resolve(memVault.get(key))),
+  set: (key, v) => (kk.db ? kk.db.set(key, v) : Promise.resolve(memVault.set(key, structuredClone(v)))),
+  del: (key) => (kk.db ? kk.db.del(key) : Promise.resolve(memVault.delete(key))),
+};
+function worldList() { return kk?.store.get('worlds', []) || []; }
+function listWorld() {
+  if (!S || S.phase === 'title') return;
+  const list = worldList().filter((w) => w.id !== S.worldId);
+  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared });
+  kk.store.set('worlds', list);
+}
+// Put the world being played away (it stays in the list).
+function stashWorld() {
+  if (!S || S.phase === 'title' || !world) return Promise.resolve();
+  const d = game.save(kk);
+  listWorld();
+  return vault.set(`save:${S.worldId}`, d);
+}
+async function switchWorld(id) {
+  if (T.active || id === S.worldId) return;
+  const d = await vault.get(`save:${id}`);
+  if (!d) { toast('That world isn’t on this phone any more', '#ff9a8a'); return; }
+  await stashWorld();
+  game.load(d, kk);
+  toast(S.name);
+}
+async function deleteWorld(id) {
+  if (id === S.worldId) return;
+  kk.store.set('worlds', worldList().filter((w) => w.id !== id));
+  await vault.del(`save:${id}`);
+  world?.prune(worldList().map((w) => w.id));
+}
+
+// ---------------------------------------------------------------- shared worlds
+// A chest's contents changed (since the copies last met).
+function markChest(key) { if (world?.track) (S.chestChanged ||= {})[key] = 1; }
+
+// What this phone's copy of a shared world has changed since it last met the others: { save,
+// changes: [x, y, z, id, meta, ...], chests: { key: slots | null } }, or null if there's no copy.
+async function copyOf(id) {
+  let save, changes;
+  if (S.worldId === id && world && S.phase !== 'title') { save = game.save(kk); changes = world.changeList(); }
+  else {
+    if (!worldList().some((w) => w.id === id)) return null;
+    save = await vault.get(`save:${id}`);
+    if (!save) return null;
+    changes = (kk.db ? await kk.db.get(`${id}:changes`) : null) || [];
+  }
+  const chests = {};
+  for (const key of Object.keys(save.chestChanged || {})) chests[key] = save.chests?.[key] || null;
+  return { save, changes: Array.from(changes), chests };
+}
+
+// The host: another copy's changes come in. Where both changed the same block or chest, ours stays.
+async function applyMerge(m) {
+  const keep = [];
+  const list = m.changes || [];
+  for (let i = 0; i < list.length; i += 5) if (!world.changes.has(`${list[i]},${list[i + 1]},${list[i + 2]}`)) keep.push(...list.slice(i, i + 5));
+  quietDrops = true;
+  try { await world.editAnywhere(keep); } finally { quietDrops = false; }
+  let chests = 0;
+  for (const [key, slots] of Object.entries(m.chests || {})) {
+    if (S.chestChanged?.[key]) continue;
+    if (slots) S.chests[key] = slots; else delete S.chests[key];
+    markChest(key); chests++;
+  }
+  return { blocks: keep.length / 5, conflicts: (list.length - keep.length) / 5, chests };
+}
+
+// A guest: into the shared world, as the host has it. Our copy (if any) gives our bag; the
+// world it held is now merged and comes over from the host.
+function enterShared(w, m, copy) {
+  if (S.worldId !== w.worldId) stashWorld();
   stopWorld();
   const opts = S.opts;
   S = newState(w.seed);
   wire();
   S.opts = opts;
-  Object.assign(S, { worldId: 'guest', time: w.time, day: w.day, spawn: w.spawn, chests: w.chests || {} });
-  applyMode(w.mode);
+  Object.assign(S, { worldId: w.worldId, name: w.name, shared: true, time: m.time, day: m.day, spawn: m.spawn, chests: m.chests || {}, growers: m.growers || {}, chestChanged: {} });
+  applyMode(m.mode);
   const P = S.player;
-  if (w.you) { const { bed, ...rest } = w.you; Object.assign(P, rest); S.bed = bed || null; }
-  else [P.x, P.y, P.z] = w.at;
+  const mine = copy?.save?.player || m.you;
+  if (mine) { const { bed, ...rest } = mine; Object.assign(P, rest); }
+  S.bed = copy?.save ? copy.save.bed || null : m.you?.bed || null;
+  if (copy?.save?.stats) S.stats = copy.save.stats;
+  [P.x, P.y, P.z] = w.at;
   Object.assign(P, { frozen: true, vx: 0, vy: 0, vz: 0, flying: false });
   S.phase = 'play';
-  startWorld(kk);
+  startWorld(kk, { freshChanges: true });
 }
 
-// Back home from the host's world.
-function leaveGuest() {
-  stopWorld();
-  const own = ownSave;
-  ownSave = null;
-  inGuestWorld = false;
-  try { if (own) { game.load(own, kk); return; } } catch (e) { console.warn('own world did not come back', e); }
-  reset(kk, Math.floor(Math.random() * 2 ** 31));
-}
-
+// ---------------------------------------------------------------- playing together
 // What a guest's host keeps for them.
 function playerState() {
   const P = S.player;
@@ -329,7 +402,7 @@ function breakBlock(t, k) {
   const { drops } = breakInfo(t.id, held?.id ?? null);
   const def = BLOCKS[t.id];
   if (S.creative) {
-    if (t.id === B.chest) delete S.chests[`${t.x},${t.y},${t.z}`];
+    if (t.id === B.chest) { delete S.chests[`${t.x},${t.y},${t.z}`]; markChest(`${t.x},${t.y},${t.z}`); }
     if (t.id === B.doorlo || t.id === B.doorhi) world.set(t.x, t.id === B.doorlo ? t.y + 1 : t.y - 1, t.z, 0, 0);
     world.set(t.x, t.y, t.z, 0, 0);
     R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
@@ -345,6 +418,7 @@ function breakBlock(t, k) {
     const key = `${t.x},${t.y},${t.z}`;
     for (const s of S.chests[key] || []) if (s) give(s.id, s.n, s.dmg);
     delete S.chests[key];
+    markChest(key);
   }
   world.set(t.x, t.y, t.z, 0, 0);
   P.exhaust += 0.005;
@@ -369,7 +443,8 @@ function interact(t, k) {
     const key = `${x},${y},${z}`;
     // Chests you build start empty (see place); the ones in ruins hold something.
     if (!S.chests[key]) S.chests[key] = ruinLoot(S.seed, x, y, z);
-    openScreen(S, 'chest', { chest: { slots: S.chests[key], title: 'Chest', key, base: JSON.stringify(S.chests[key]) } });
+    const json = JSON.stringify(S.chests[key]);
+    openScreen(S, 'chest', { chest: { slots: S.chests[key], title: 'Chest', key, base: json, orig: json } });
     k.sound.tone({ freq: 180, to: 260, dur: 0.12, type: 'triangle', vol: 0.1 });
     return true;
   }
@@ -444,7 +519,7 @@ function place(t, k) {
   for (const m of [...S.mobs, ...(S.others || [])]) if (blockHitsEntity(x, y, z, id, meta, m)) return false;
   world.set(x, y, z, id, meta);
   if (it.places === 'door') world.set(x, y + 1, z, B.doorhi, meta);
-  if (id === B.chest) S.chests[`${x},${y},${z}`] = new Array(27).fill(null);
+  if (id === B.chest) { S.chests[`${x},${y},${z}`] = new Array(27).fill(null); markChest(`${x},${y},${z}`); }
   if (id === B.ashsapling || id === B.pinesapling) S.growers[`${x},${y},${z}`] = 120 + Math.random() * 240;
   if (!S.creative) removeItem(P.inv, slot.id, 1);
   S.stats.placed++;
@@ -730,7 +805,7 @@ function updateSpits(dt, k) {
 }
 
 // ---------------------------------------------------------------- the game
-let spawnT = 0, titleSpin = 0, lastOpts = '';
+let spawnT = 0, titleSpin = 0, lastOpts = '', openChest = null;
 
 function sunDir(t) {
   const a = t * Math.PI * 2;
@@ -788,6 +863,7 @@ const game = {
   newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
   init(k) {
     T?.end();
+    if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
     reset(k, Math.floor(Math.random() * 2 ** 31));
     setMode(k.newGameMode || 'survival');
   },
@@ -860,6 +936,9 @@ const game = {
     const sd = sunDir(S.time);
     S.daylight = Math.max(0, Math.min(1, (sd.y + 0.12) / 0.32));
 
+    // a chest you closed with something moved: a change to share with the other copies
+    if (openChest && S.ui?.chest !== openChest) { if (JSON.stringify(openChest.slots) !== openChest.orig) markChest(openChest.key); openChest = null; }
+    if (S.ui?.chest?.key) openChest = S.ui.chest;
     if (S.ui) {
       if (S.ui.screen === 'craft' || S.ui.screen === 'bag') { S.stationT = (S.stationT || 0) - dt; if (S.stationT <= 0) { S.stationT = 0.5; S.stations = nearStations(P); } }
       updateScreen(S, k, dt);
@@ -925,11 +1004,12 @@ const game = {
   },
 
   save() {
-    if (inGuestWorld) return ownSave;  // in someone else's world: ours is what we keep
     if (!S || S.phase === 'title' || !world) return null;
     world.flush();
+    listWorld();
     const P = S.player;
     return {
+      name: S.name, shared: !!S.shared, chestChanged: S.chestChanged || {},
       seed: S.seed, worldId: S.worldId, time: S.time, day: S.day, spawn: S.spawn, bed: S.bed || null,
       chests: S.chests, growers: S.growers, stats: S.stats, guests: S.guests || {},
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
@@ -945,7 +1025,7 @@ const game = {
     S = newState(d.seed);
     wire();
     S.opts = opts;
-    Object.assign(S, { worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats, guests: d.guests || {} });
+    Object.assign(S, { name: d.name || worldName(d.seed), shared: !!d.shared, chestChanged: d.chestChanged || {}, worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats, guests: d.guests || {} });
     Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
     S.creative = !!d.creative; S.peaceful = !!d.peaceful; S.timeLock = !!d.timeLock;
     S.phase = d.dead ? 'dead' : 'play';
@@ -1002,5 +1082,6 @@ export const _debug = {
   get R() { return R; },
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree,
+  stashWorld, switchWorld, deleteWorld, worldList,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

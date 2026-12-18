@@ -111,7 +111,7 @@ export function clock(t) {
 
 // ---------------------------------------------------------------- screens
 
-const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Together' };
+const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Worlds' };
 
 // Creative's Items tab: every item in the game, 9 to a row.
 const ALL_ITEMS = () => ITEMS.filter(Boolean).map((it) => it.id);
@@ -554,7 +554,8 @@ export function drawScreen(ctx, S, icons) {
       text(ctx, row.label, 70, y, { size: 7.5, color: !row.change ? '#9aa3b5' : on ? '#ffe28a' : '#e8ecf2' });
       if (row.value) text(ctx, row.change && !row.action ? `‹ ${row.value} ›` : row.value, 250, y, { size: 7.5, align: 'right', color: row.change ? '#9fc3ff' : '#c8d0dc' });
     });
-    (S.togetherHelp?.() || []).forEach((h, i) => text(ctx, h, 160, 160 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
+    const y0 = Math.max(160, OPT_ROW(rows.length - 1) + 12);
+    (S.togetherHelp?.() || []).forEach((h, i) => { if (y0 + i * 9 < 206) text(ctx, h, 160, y0 + i * 9, { size: 6.5, align: 'center', color: '#7d879a' }); });
   } else if (ui.screen === 'options') {
     panel(ctx, 60, 57, 200, 150);
     optionRows(S).forEach((row, i) => {
