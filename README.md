@@ -58,6 +58,43 @@ the **Time** an hour at a time and stop the **Day cycle**.
 On a computer: WASD, mouse to look (click to capture it), left click mine, right click use, Space jump.
 The world is saved as you play: changed chunks go to IndexedDB, the player and bag to the normal save.
 
+### Rivet Raid
+
+An original side-scrolling run-and-gun. Rook fights through three missions (Rustwater Shore, Smelter
+Heights, the Brass Citadel), each ending in a boss, with five guns (pistol, Rattler machine gun, Fanshot
+spread, rockets, flamer), grenades, captives to free for pickups, and a Strider walker to ride.
+
+| Control | Does |
+|---|---|
+| Stick / d-pad | Run and aim 8 ways · down: crouch (in the air: aim down) |
+| **A** | Jump (hold: higher) · down + A: drop through a platform |
+| **B** | Fire (hold for auto) · up close: knife |
+| **X** | Grenade |
+| **Y** | Swap to the pistol and back · get in or out of the Strider |
+
+### Knockabout
+
+An original platform fighter. Hits raise a fighter's damage %, and the higher it is the farther they fly:
+knock them off the screen. Four fighters (Brick the heavy, Wisp the floaty three-jumper, Gearjack with a
+wrench, boomerang and turret, Fern the swordfighter), three stages (Rooftop, Sky Isles, the Foundry and its
+steam vents), computer opponents at three levels, and an Arcade run against each other fighter in turn.
+
+| Control | Does |
+|---|---|
+| Stick | Move · flick up: jump (Options on the menu) · down on a thin platform: drop through |
+| **A** | Attack: neutral, side, up or down · flick the stick + A: a strong smash attack |
+| **B** | Special: neutral, side, up (your recovery: gets you back to the stage) or down |
+| **X** | Jump (twice in the air; Wisp three times) |
+| **Y** | Grab, then a direction to throw |
+| **L / R** | Shield · with a side: roll · down: dodge · in the air: air dodge |
+
+**Two phones:** Menu → Two phones. One phone hosts and shows a QR code, the other joins and scans it with its
+camera, then shows a reply code for the host to scan. No server: the phones talk directly over WebRTC, so both
+must be on the same Wi-Fi (or one on the other's personal hotspot, which works with no internet). Each phone
+picks its fighter; the host picks the stage, stocks and any extra computer fighters. Both phones run the same
+match and swap only button presses (about 50 ms of input delay). If either phone goes to the home screen the
+link drops, and the other goes back to the menu.
+
 If the split isn't on the crease, tap ☰ → **Adjust split** and drag the line onto it.
 
 ## Making a game
@@ -117,7 +154,15 @@ L/R shoulders. Read the look pad with `k.input.look()` (`{x, y}` moved this step
 
 START opens the pause menu (Resume, New game, Sound on/off, Adjust split, Arcade), so games don't
 need their own pause screen. A game with modes sets `newGameModes: [['Survival', 'survival'], ...]`: New game
-then asks which, and `init(k)` reads `k.newGameMode` (null when the game starts by itself). The template (`games/_template/game.js`) uses all of the above.
+then asks which, and `init(k)` reads `k.newGameMode` (null when the game starts by itself). `pad: 'stick-abxy'`
+is a stick with A B X Y and L/R shoulders.
+
+**Two phones:** `k.net.host()` / `k.net.join()` open the kit's pairing screen (QR codes over the game screen,
+camera scanning, or paste a code on a computer) and resolve to a link: `link.send(json)`, `link.receive()`
+(poll each step), `link.open` / `link.closed`, `link.isHost`. For a game played on both phones at once,
+`new k.net.Lockstep(link, { delay: 3 })` runs it in lockstep: each step `ls.poll()`, `ls.local(bits)`, then
+`while (ls.ready()) { step(ls.inputs()); ls.advance(hash) }`. The game's step must be deterministic (its own
+seeded random numbers, no clocks); Knockabout's `sim.js` is the example. See `kit/net.js` and `kit/lockstep.js`. The template (`games/_template/game.js`) uses all of the above.
 
 Push to `main` and it's live.
 

@@ -12,9 +12,9 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const DUO_OPEN = { width: 669, height: 951 };
 
-async function launch({ gl = false } = {}) {
-  // gl: software WebGL, for the 3D game (slow, but renders).
-  return chromium.launch(gl ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : {});
+async function launch({ gl = false, args = [] } = {}) {
+  // gl: software WebGL, for the 3D game (slow, but renders). args: more Chromium flags.
+  return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []), ...args] });
 }
 
 // o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers) }

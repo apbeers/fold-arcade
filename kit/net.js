@@ -1,0 +1,262 @@
+// Two phones, no server: a WebRTC data channel set up by scanning QR codes.
+//
+//   const link = await k.net.host();   // shows a QR code, then scans the other phone's reply
+//   const link = await k.net.join();   // scans the host's QR code, then shows a reply to scan
+//   link.send({ any: 'json' });        // to the other phone
+//   for (const msg of link.receive()) ...   // what arrived since the last call (poll each step)
+//   link.open / link.closed            // state; link.close() hangs up
+//   link.isHost                        // true on the phone that hosted
+//
+// Both phones must be on the same Wi-Fi, or one on the other's personal hotspot. The
+// connection details (the WebRTC offer and answer) travel as QR codes: deflated SDP, cut
+// down to the lines a data channel needs. A text code can be copied and pasted instead,
+// for computers (and the tests). The pairing screen is the kit's own, over the game
+// screen; host()/join() reject with 'cancelled' if the player closes it.
+//
+// iOS drops the connection when the app goes to the background: games should treat
+// link.closed as "the other phone left" and offer to pair again.
+
+import { jsQR, qrcode } from './vendor/qr.min.js';
+
+const PREFIX = 'FA1';
+const KEEP = /^(v=|o=|s=|t=|m=|c=|a=(group|msid-semantic|ice-ufrag|ice-pwd|ice-options|fingerprint|setup|mid|sctp-port|max-message-size|candidate))/;
+const GATHER_MS = 2500;
+
+function h(tag, attrs = {}, ...children) {
+  const n = document.createElement(tag);
+  Object.assign(n, attrs);
+  n.append(...children);
+  return n;
+}
+
+// ---------------------------------------------------------------- SDP <-> short code
+
+function trimSdp(sdp) {
+  return sdp.split(/\r?\n/).filter((l) => KEEP.test(l) && !/ tcp /i.test(l)).join('\n');
+}
+
+async function deflate(text) {
+  const s = new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  const buf = new Uint8Array(await new Response(s).arrayBuffer());
+  let bin = '';
+  for (const b of buf) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function inflate(code) {
+  const bin = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
+  const buf = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const s = new Blob([buf]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return await new Response(s).text();
+}
+
+export async function encodeDesc(desc) {
+  return `${PREFIX}${desc.type === 'offer' ? 'O' : 'A'}${await deflate(trimSdp(desc.sdp))}`;
+}
+
+export async function decodeDesc(code) {
+  code = String(code).trim();
+  if (!code.startsWith(PREFIX)) throw new Error('not a Fold Arcade code');
+  const type = code[PREFIX.length] === 'O' ? 'offer' : 'answer';
+  const sdp = (await inflate(code.slice(PREFIX.length + 1))).split('\n').join('\r\n') + '\r\n';
+  return { type, sdp };
+}
+
+// ---------------------------------------------------------------- the link
+
+class Link {
+  constructor(pc, channel, isHost) {
+    this.pc = pc; this.isHost = isHost;
+    this.queue = [];
+    this.open = false; this.closed = false;
+    this.ready = new Promise((res) => { this._ready = res; });
+    this._attach(channel);
+    pc.addEventListener('connectionstatechange', () => {
+      if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) this._close();
+    });
+  }
+  _attach(ch) {
+    if (!ch) return;
+    this.channel = ch;
+    ch.onopen = () => { this.open = true; this._ready(this); };
+    ch.onclose = () => this._close();
+    ch.onmessage = (e) => { try { this.queue.push(JSON.parse(e.data)); } catch { /* not ours */ } };
+    if (ch.readyState === 'open') ch.onopen();
+  }
+  _close() {
+    if (this.closed) return;
+    this.open = false; this.closed = true;
+    try { this.channel?.close(); this.pc.close(); } catch { /* already gone */ }
+  }
+  send(msg) {
+    if (!this.open) return false;
+    try { this.channel.send(JSON.stringify(msg)); return true; } catch { this._close(); return false; }
+  }
+  receive() { const q = this.queue; this.queue = []; return q; }
+  close() { this._close(); }
+}
+
+function newPeer() {
+  // No STUN: on one Wi-Fi (or a hotspot) host candidates are all we need, and it means
+  // pairing works with no internet at all.
+  return new RTCPeerConnection({ iceServers: [] });
+}
+
+function gathered(pc) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((res) => {
+    const t = setTimeout(res, GATHER_MS);
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+  });
+}
+
+// The two halves, without any screens (also used by the tests).
+export async function makeOffer() {
+  const pc = newPeer();
+  const ch = pc.createDataChannel('game', { ordered: true });
+  const link = new Link(pc, ch, true);
+  await pc.setLocalDescription(await pc.createOffer());
+  await gathered(pc);
+  return { link, code: await encodeDesc(pc.localDescription), accept: async (answerCode) => {
+    await pc.setRemoteDescription(await decodeDesc(answerCode));
+  } };
+}
+
+export async function makeAnswer(offerCode) {
+  const offer = await decodeDesc(offerCode);
+  if (offer.type !== 'offer') throw new Error('that is a reply code: scan the host’s code');
+  const pc = newPeer();
+  const link = new Link(pc, null, false);
+  pc.ondatachannel = (e) => link._attach(e.channel);
+  await pc.setRemoteDescription(offer);
+  await pc.setLocalDescription(await pc.createAnswer());
+  await gathered(pc);
+  return { link, code: await encodeDesc(pc.localDescription) };
+}
+
+// ---------------------------------------------------------------- the pairing screen
+
+export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
+  const box = h('div', { id: 'fa-net', hidden: true });
+  parent.append(box);
+  let session = null;      // { cancel }
+  const net = { link: null, pairing: false, host: () => pair(true), join: () => pair(false), close };
+
+  function close() { session?.cancel(); net.link?.close(); net.link = null; }
+
+  function pair(asHost) {
+    session?.cancel();
+    net.link?.close(); net.link = null;
+    return new Promise((resolve, reject) => {
+      let done = false, camera = null, scanTimer = 0, pending = null;
+      const finish = (err, link) => {
+        if (done) return;
+        done = true;
+        stopCamera();
+        box.hidden = true; box.innerHTML = '';
+        net.pairing = false; session = null; onOpenChange(false);
+        if (err) { pending?.close(); reject(err); } else { net.link = link; resolve(link); }
+      };
+      session = { cancel: () => finish(new Error('cancelled')) };
+      net.pairing = true; onOpenChange(true);
+      placeOver(box);
+      box.hidden = false;
+
+      const title = h('div', { className: 'fa-net-title' });
+      const stage = h('div', { className: 'fa-net-stage' });
+      const help = h('div', { className: 'fa-net-help' });
+      const row = h('div', { className: 'fa-net-row' });
+      const closeBtn = h('button', { className: 'fa-net-close', textContent: '✕' });
+      closeBtn.onclick = () => session?.cancel();
+      box.replaceChildren(closeBtn, title, stage, help, row);
+      const say = (t, hl, buttons = []) => { title.textContent = t; help.textContent = hl; row.replaceChildren(...buttons); };
+      const button = (label, fn) => { const b = h('button', { textContent: label }); b.onclick = fn; return b; };
+      const fail = (e) => {
+        if (done) return;
+        say('Couldn’t connect', String(e?.message || e), [button('Try again', () => { stopCamera(); pending?.close(); pending = null; begin(); }), button('Close', () => session?.cancel())]);
+        stage.replaceChildren();
+      };
+
+      // show a code as a QR, with copy for computers
+      const showCode = (code) => {
+        const qr = qrcode(0, 'L');
+        qr.addData(code, 'Byte');
+        qr.make();
+        const n = qr.getModuleCount(), c = h('canvas', { className: 'fa-net-qr', width: (n + 8) * 4, height: (n + 8) * 4 });
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + 4) * 4, (y + 4) * 4, 4, 4);
+        const text = h('textarea', { className: 'fa-net-code', readOnly: true, value: code });
+        stage.replaceChildren(c, text);
+        return h('button', { textContent: 'Copy code', onclick: () => { text.select(); navigator.clipboard?.writeText(code).catch(() => {}); } });
+      };
+
+      // scan a code with the camera (or paste one)
+      const scan = (want, onCode) => {
+        const video = h('video', { className: 'fa-net-video', playsInline: true, muted: true, autoplay: true });
+        const paste = h('input', { className: 'fa-net-paste', placeholder: 'or paste a code', autocomplete: 'off' });
+        paste.onchange = () => { const v = paste.value.trim(); if (v) onCode(v); };
+        stage.replaceChildren(video, paste);
+        if (!navigator.mediaDevices?.getUserMedia) { help.textContent = 'No camera here: paste the code instead.'; return; }
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then((stream) => {
+          if (done) { stream.getTracks().forEach((t) => t.stop()); return; }
+          camera = stream; video.srcObject = stream;
+          const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
+          const tick = () => {
+            if (done || !camera) return;
+            if (video.videoWidth) {
+              const s = Math.min(1, 640 / video.videoWidth);
+              cv.width = Math.round(video.videoWidth * s); cv.height = Math.round(video.videoHeight * s);
+              g.drawImage(video, 0, 0, cv.width, cv.height);
+              const hit = jsQR(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+              if (hit && hit.data.startsWith(PREFIX + want)) { stopCamera(); onCode(hit.data); return; }
+            }
+            scanTimer = setTimeout(tick, 120);
+          };
+          tick();
+        }).catch(() => { help.textContent = 'Camera not allowed: paste the code instead, or allow the camera in Settings.'; });
+      };
+      function stopCamera() { clearTimeout(scanTimer); camera?.getTracks().forEach((t) => t.stop()); camera = null; }
+
+      const connected = (link) => {
+        say('Connecting…', 'Hold on a moment.');
+        stage.replaceChildren();
+        const t = setTimeout(() => fail(new Error('The phones can’t reach each other. Are they on the same Wi-Fi (or one on the other’s hotspot)?')), 15000);
+        link.ready.then(() => { clearTimeout(t); finish(null, link); });
+      };
+
+      const begin = () => asHost ? beginHost() : beginJoin();
+      const beginHost = () => {
+        say('Host', 'Making a code…');
+        makeOffer().then(({ link, code, accept }) => {
+          if (done) { link.close(); return; }
+          pending = link;
+          const copy = showCode(code);
+          say('Host: step 1 of 2', 'On the other phone choose Join and scan this code. Then scan the code it shows.', [
+            copy,
+            button('Scan their reply', () => {
+              say('Host: step 2 of 2', 'Point the camera at the other phone’s code.', [button('Back', () => { showCode(code); })]);
+              scan('A', (ans) => accept(ans).then(() => connected(link)).catch(fail));
+            }),
+          ]);
+        }).catch(fail);
+      };
+      const beginJoin = () => {
+        say('Join: step 1 of 2', 'Point the camera at the host’s code.');
+        scan('O', (offer) => {
+          say('Join', 'Making a reply…');
+          makeAnswer(offer).then(({ link, code }) => {
+            if (done) { link.close(); return; }
+            pending = link;
+            const copy = showCode(code);
+            say('Join: step 2 of 2', 'Now let the host scan this code.', [copy]);
+            link.ready.then(() => finish(null, link));
+          }).catch(fail);
+        });
+      };
+      begin();
+    });
+  }
+
+  return net;
+}

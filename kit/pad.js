@@ -19,6 +19,7 @@ export const PAD_LAYOUTS = {
   'stick-ab':   { left: 'stick', right: ['b', 'a'] },
   'dual-stick': { left: 'stick', right: 'stick' },
   'fps':        { left: 'stick', right: 'look', face: ['a', 'b', 'x', 'y'], shoulders: true },
+  'stick-abxy': { left: 'stick', right: ['a', 'b', 'x', 'y'], shoulders: true },
 };
 
 // Look pad gestures.
@@ -148,6 +149,12 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
         sysPos.l = [ux + 64, 26];
         sysPos.r = [ux + uw - 64, 26];
       }
+    }
+    // shoulder buttons on other layouts: the top corners of the controller
+    if (shoulders.l && !sysPos.l) {
+      const ux = inset.left, uw = w - inset.left - inset.right;
+      sysPos.l = [ux + 64, mode === 'overlay' ? inset.top + 26 : 26];
+      sysPos.r = [ux + uw - 64, mode === 'overlay' ? inset.top + 26 : 26];
     }
 
     for (const side of ['left', 'right']) {

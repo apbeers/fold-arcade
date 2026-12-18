@@ -62,6 +62,8 @@ import { makeStore, makeSave, makeScores, settings, requestPersistence } from '.
 import { createFx } from './fx.js';
 import { makeDB } from './db.js';
 import { createUI } from './ui.js';
+import { createNet } from './net.js';
+import { Lockstep } from './lockstep.js';
 import * as util from './util.js';
 
 const STEP = 1 / 60;
@@ -140,6 +142,17 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     shake(px) { k.shakeAmount = Math.max(k.shakeAmount, px); },
   };
   k.ui = createUI(k);
+  // Two phones: k.net.host() / join() pair over QR codes (see net.js); k.net.Lockstep runs a
+  // deterministic game on both (see lockstep.js). The pairing screen sits over the game screen.
+  k.net = createNet({
+    parent: document.body,
+    placeOver: (el) => {
+      const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
+      Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    },
+    onOpenChange: (open) => { input.reset(); pad.releaseAll?.(); if (open && document.pointerLockElement) document.exitPointerLock?.(); },
+  });
+  k.net.Lockstep = Lockstep;
   sound.setMuted(!settings.get('sound'));
   requestPersistence();
 

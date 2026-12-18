@@ -69,6 +69,10 @@ Games don't handle resizing: the resolution never changes. Folding mid-game save
 - First-person games use `pad: 'fps'` (stick + look pad, `k.input.look()`, hold = `zr`, tap = `zl`) and
   `mouseLook: true`. Data too big for localStorage (Cragmoor's world chunks) goes in `k.db` (IndexedDB, async);
   Settings clears it with the game's other data.
+- Two phones: `k.net.host()/join()` pair over QR codes (WebRTC, no server; same Wi-Fi or a hotspot) and
+  `k.net.Lockstep` runs a deterministic game on both, swapping inputs only. A networked game's step must use
+  its own seeded random numbers and nothing outside its inputs (see `games/knockabout/sim.js`).
+  `tools/tests/browser/twophones.cjs` pairs two real pages.
 - Saved data must be plain JSON. Bump `saveVersion` when its shape changes; `load()` throws if it can't use it.
 - Storage keys are all `fold-arcade.*` in localStorage: `<id>.save`, `<id>.scores`, `<id>.<key>`, `settings`.
 - Test with Playwright at 669×951, faking the Duo: `screen.width/height` = 466×678 and `devicePixelRatio` = 3

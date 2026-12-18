@@ -7,7 +7,7 @@
 const path = require('node:path');
 const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done } = require('../lib/browser.cjs');
 
-const GAMES = ['snake', 'breakout', 'karts', 'trucks', 'karts3d', 'cragmoor'];
+const GAMES = ['snake', 'breakout', 'karts', 'trucks', 'rivet', 'karts3d', 'cragmoor', 'knockabout'];
 const GL = ['karts3d', 'cragmoor'];
 const TOP = { x: 0, y: 0, width: 669, height: 471 };   // the game half
 

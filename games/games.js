@@ -8,5 +8,7 @@ export const GAMES = [
   { id: 'karts3d', title: 'Kart Rally 3D', blurb: 'The same race, from behind the wheel.', color: '#a66cff' },
   { id: 'trucks', title: 'Mud Monster', blurb: 'Jump, flip and grab coins. Upgrade your truck.', color: '#ff7a1a' },
   { id: 'cragmoor', title: 'Cragmoor', blurb: 'Dig, build and survive the night in an endless block world.', color: '#e0a050' },
+  { id: 'rivet', title: 'Rivet Raid', blurb: 'Run, gun and free the captives. Ride the Strider.', color: '#e0703a' },
+  { id: 'knockabout', title: 'Knockabout', blurb: 'Platform brawler: launch them off the stage. Two phones by QR code.', color: '#ff7a4a' },
   // @new-games-above
 ];
