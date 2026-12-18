@@ -258,6 +258,26 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   touch(240, 177);                                     // the Craft button
   check('tapping a recipe and the Craft button craft', S.ui?.screen === 'craft' && (S.stats.crafted || 0) === c0 + 2, `crafted ${(S.stats.crafted || 0) - c0}`);
   g.tap('b');
+
+  // dragging in the bag: an item dropped on another swaps places with it
+  const drag = (x0, y0, x1, y1) => {
+    const steps = [[x0, y0, true, true, false], [(x0 + x1) / 2, (y0 + y1) / 2, true, false, false], [x1, y1, true, false, false], [x1, y1, false, false, true]];
+    for (const [x, y, down, pressed, released] of steps) { g.ctl.ptr = { x, y, down, pressed, released }; g.game.update(1 / 60, g.k); }
+    g.ctl.ptr = null;
+  };
+  P.inv[9] = { id: B.stone, n: 5 }; P.inv[10] = { id: B.ashlog, n: 3 }; P.inv[11] = null; P.inv[12] = null;
+  g.tap('y');
+  drag(82 + 9, 62 + 9, 82 + 19 + 9, 62 + 9);
+  check('dragging an item onto another swaps them', P.inv[9]?.id === B.ashlog && P.inv[10]?.id === B.stone && S.ui?.screen === 'bag',
+    `${P.inv[9]?.id} ${P.inv[10]?.id}`);
+  drag(82 + 19 + 9, 62 + 9, 82 + 38 + 9, 62 + 9);
+  check('dragging onto an empty slot moves it', !P.inv[10] && P.inv[11]?.id === B.stone && P.inv[11].n === 5);
+  P.inv[12] = { id: B.stone, n: 2 };
+  drag(82 + 57 + 9, 62 + 9, 82 + 38 + 9, 62 + 9);
+  check('dragging onto the same item stacks them', !P.inv[12] && P.inv[11]?.n === 7);
+  drag(82 + 38 + 9, 62 + 9, 5, 200);
+  check('dropping outside the slots puts it back', P.inv[11]?.n === 7 && S.ui?.screen === 'bag');
+  g.tap('b');
 }
 
 

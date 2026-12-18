@@ -135,7 +135,7 @@ const IT_CELL = (j) => ({ x: 75 + (j % IT_COLS) * 19, y: 62 + Math.floor(j / IT_
 const DEBUG_DIR = ['north (-z)', 'west (-x)', 'south (+z)', 'east (+x)'];
 
 export function openScreen(S, screen, extra = {}) {
-  S.ui = { screen, cursor: 0, held: null, scroll: 0, repeat: 0, ...extra };
+  S.ui = { screen, cursor: 0, held: null, drag: null, scroll: 0, repeat: 0, ...extra };
 }
 
 function tabsFor(ui, S) {
@@ -333,6 +333,26 @@ function touchScreen(S, k, dt, tabs) {
   t.t += dt;
   if (Math.hypot(p.x - t.x0, p.y - t.y0) > 6) t.moved = true;
 
+  // drag an item to another slot in the bag or chest: it swaps with what's there (or stacks onto it)
+  if ((ui.screen === 'bag' || ui.screen === 'chest') && !ui.held) {
+    const cells = cellsFor(S);
+    const cellAt = (q) => cells.findIndex((c) => inBox(q, { x: c.x, y: c.y, w: c.s, h: c.s }));
+    if (t.moved && !ui.drag && p.down) {
+      const from = cellAt({ x: t.x0, y: t.y0 });
+      if (from >= 0 && cells[from].slots[cells[from].i]) ui.drag = { from };
+    }
+    if (ui.drag) {
+      ui.dragAt = { x: p.x, y: p.y };
+      if (p.released) {
+        dropDrag(cells, ui.drag.from, cellAt(p));
+        ui.drag = null; ui.touch = null; k.sound.play('select');
+        return true;
+      }
+      if (!p.down) ui.drag = null;
+      return true;
+    }
+  }
+
   // drag the recipe list
   if (ui.screen === 'craft' && t.x0 < 174 && t.moved && p.down) {
     const n = sortedRecipes(S).length;
@@ -394,6 +414,22 @@ function touchScreen(S, k, dt, tabs) {
       }
     });
   }
+  return true;
+}
+
+// Finish a drag from cell a to cell b (-1: nowhere, so nothing moves).
+export function dropDrag(cells, a, b) {
+  if (b < 0 || a === b) return false;
+  const A = cells[a], Bc = cells[b], x = A.slots[A.i], y = Bc.slots[Bc.i];
+  if (!x) return false;
+  if (y && y.id === x.id && stackSize(x.id) > 1) {           // same thing: stack it up
+    const n = Math.min(x.n, stackSize(x.id) - y.n);
+    y.n += n; x.n -= n;
+    if (!x.n) A.slots[A.i] = null;
+    return true;
+  }
+  if (!slotAccepts(Bc, x) || !slotAccepts(A, y)) return false;
+  A.slots[A.i] = y; Bc.slots[Bc.i] = x;
   return true;
 }
 
@@ -502,8 +538,14 @@ export function drawScreen(ctx, S, icons) {
     cells.forEach((c, i) => {
       slotBox(ctx, c.x, c.y, c.s, i === ui.cursor);
       if (c.kind === 'armor' && !c.slots[c.i]) text(ctx, ['Cap', 'Coat', 'Legs', 'Feet'][c.i], c.x + c.s / 2, c.y + c.s / 2, { size: 5, align: 'center', color: '#ffffff40', shadow: false });
+      if (ui.drag?.from === i) ctx.globalAlpha = 0.3;
       drawItem(ctx, icons, c.slots[c.i], c.x + (c.s - 15) / 2, c.y + (c.s - 15) / 2, 15);
+      ctx.globalAlpha = 1;
     });
+    if (ui.drag && ui.dragAt) {                       // the dragged item under the finger
+      const it = cells[ui.drag.from].slots[cells[ui.drag.from].i];
+      drawItem(ctx, icons, it, ui.dragAt.x - 9, ui.dragAt.y - 9, 18);
+    }
     const c = cells[ui.cursor];
     if (ui.held) drawItem(ctx, icons, ui.held, c.x + 8, c.y + 7, 15);
     const info = describe(ui.held || c.slots[c.i]);
