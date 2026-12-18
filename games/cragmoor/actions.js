@@ -1,0 +1,195 @@
+// Cragmoor: What the player does to blocks: break, place, use (doors, chests, beds, crops...), eat, till.
+// Split out of game.js; see games/cragmoor/AGENTS.md for the map.
+
+import { blockHitsEntity } from './physics.js';
+import { BLOCKS, ITEMS, B, I, HEIGHT, DIRS, breakInfo, SOLID, dropsOf } from './defs.js';
+import { ruinLoot } from './gen.js';
+import { MOBS } from './mobs.js';
+import { removeItem, wear } from './inventory.js';
+import { openScreen } from './screens.js';
+import { S, world, R, T, quietDrops, give, toast, heldSlot } from './state.js';
+import { snd } from './sounds.js';
+import { markChest } from './worlds.js';
+import { nearStations } from './player.js';
+import { plantGrower, logGone } from './farm.js';
+
+// A block that fell off (its support went): give it back if it's near.
+export function popDrop(x, y, z, id) {
+  if (quietDrops) return;
+  const P = S.player;
+  if (Math.hypot(x - P.x, y - P.y, z - P.z) > 8) return;
+  for (const [gid, n] of dropsOf(id)) give(gid, n);
+  R?.burst(x + 0.5, y + 0.5, z + 0.5, BLOCKS[id].side, 6);
+}
+// ---------------------------------------------------------------- actions
+
+export function breakBlock(t, k) {
+  const P = S.player;
+  const held = heldSlot();
+  const { drops } = breakInfo(t.id, held?.id ?? null);
+  const def = BLOCKS[t.id];
+  if (S.creative) {
+    if (t.id === B.chest) { delete S.chests[`${t.x},${t.y},${t.z}`]; markChest(`${t.x},${t.y},${t.z}`); }
+    if (t.id === B.doorlo || t.id === B.doorhi) world.set(t.x, t.id === B.doorlo ? t.y + 1 : t.y - 1, t.z, 0, 0);
+    world.set(t.x, t.y, t.z, 0, 0);
+    if (t.id === B.ashlog || t.id === B.pinelog) logGone(t.x, t.y, t.z);
+    R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
+    snd.break(k);
+    return;
+  }
+  if (drops) {
+    const got = dropsOf(t.id);
+    for (const [gid, n] of got) give(gid, n);
+    if (got.length) snd.pickup(k);
+  }
+  if (held && ITEMS[held.id].tool && def.hardness > 0) if (wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
+  if (t.id === B.chest) {
+    const key = `${t.x},${t.y},${t.z}`;
+    for (const s of S.chests[key] || []) if (s) give(s.id, s.n, s.dmg);
+    delete S.chests[key];
+    markChest(key);
+  }
+  world.set(t.x, t.y, t.z, 0, 0);
+  if (t.id === B.ashlog || t.id === B.pinelog) logGone(t.x, t.y, t.z);
+  P.exhaust += 0.005;
+  S.stats.mined++;
+  R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
+  snd.break(k);
+}
+
+// Use what's under the crosshair (doors, chests, stations, bedrolls, bushes).
+export function interact(t, k) {
+  const P = S.player;
+  const { id, x, y, z } = t;
+  if (id === B.doorlo || id === B.doorhi) {
+    const by = id === B.doorlo ? y : y - 1;
+    const m = world.getMeta(x, by, z) ^ 4;
+    world.set(x, by, z, B.doorlo, m);
+    world.set(x, by + 1, z, B.doorhi, m);
+    k.sound.tone({ freq: m & 4 ? 330 : 240, dur: 0.07, type: 'triangle', vol: 0.1 });
+    return true;
+  }
+  if (id === B.gate) {
+    const m = world.getMeta(x, y, z) ^ 4;
+    world.set(x, y, z, B.gate, m);
+    k.sound.tone({ freq: m & 4 ? 330 : 240, dur: 0.07, type: 'triangle', vol: 0.1 });
+    return true;
+  }
+  if (BLOCKS[id].crop && BLOCKS[id].crop.next == null) {
+    // tap a ripe crop: pick it and plant it again with one of what it gave
+    const seed = id === B.grain3 ? I.seeds : I.sweetroot;
+    const got = dropsOf(id);
+    for (const g of got) if (g[0] === seed) { g[1]--; break; }
+    for (const [gid, n] of got) if (n > 0) { give(gid, n); toast(`+${n} ${ITEMS[gid].name}`, '#c8f0a0'); }
+    world.set(x, y, z, id === B.grain3 ? B.grain0 : B.root0, 0);
+    plantGrower(x, y, z);
+    R?.burst(x + 0.5, y + 0.4, z + 0.5, BLOCKS[id].side, 8);
+    snd.pickup(k);
+    return true;
+  }
+  if (id === B.chest) {
+    const key = `${x},${y},${z}`;
+    // Chests you build start empty (see place); the ones in ruins hold something.
+    if (!S.chests[key]) S.chests[key] = ruinLoot(S.seed, x, y, z);
+    const json = JSON.stringify(S.chests[key]);
+    openScreen(S, 'chest', { chest: { slots: S.chests[key], title: 'Chest', key, base: json, orig: json } });
+    k.sound.tone({ freq: 180, to: 260, dur: 0.12, type: 'triangle', vol: 0.1 });
+    return true;
+  }
+  if (id === B.workbench || id === B.forge) {
+    S.stations = nearStations(P);
+    openScreen(S, 'craft');
+    return true;
+  }
+  if (id === B.bedroll) {
+    S.bed = [x + 0.5, y + 1, z + 0.5];
+    if (T.guest) { toast('Spawn point set. The host rests for everyone.'); return true; }
+    if (S.daylight < 0.35) {
+      const threat = S.mobs.some((m) => MOBS[m.type].hostile && Math.hypot(m.x - P.x, m.z - P.z) < 10);
+      if (threat) toast('You can’t rest with creatures nearby', '#ff9a8a');
+      else { S.sleepT = 0.01; toast('Resting until morning…'); }
+    } else toast('Spawn point set. You can rest at night.');
+    return true;
+  }
+  if (id === B.berrybush) {
+    give(I.berries, 1 + (Math.random() < 0.5 ? 1 : 0));
+    world.set(x, y, z, B.bush, 0);
+    S.growers[`${x},${y},${z}`] = 60 + Math.random() * 120;
+    snd.pickup(k);
+    return true;
+  }
+  return false;
+}
+
+export function eat(slot, k) {
+  const P = S.player;
+  const food = ITEMS[slot.id].food;
+  if (P.food >= 20) { toast('You’re full'); return false; }
+  P.food = Math.min(20, P.food + food);
+  P.exhaust = Math.max(0, P.exhaust - food * 0.5);
+  removeItem(P.inv, slot.id, 1);
+  toast(`${ITEMS[slot.id].name} +${food}`, '#ffd08a');
+  snd.eat(k);
+  return true;
+}
+
+// Put the held block against the face of the target.
+export function place(t, k) {
+  const P = S.player;
+  const slot = heldSlot();
+  if (!slot) return false;
+  const it = ITEMS[slot.id];
+  let x = t.x + t.face[0], y = t.y + t.face[1], z = t.z + t.face[2];
+  // Replaceable blocks (tufts, water) are replaced in place.
+  if (BLOCKS[t.id].replace && t.id !== B.water) { x = t.x; y = t.y; z = t.z; }
+  const here = world.get(x, y, z);
+  if (here < 0 || !(here === 0 || BLOCKS[here].replace)) return false;
+  if (y <= 0 || y >= HEIGHT - 1) return false;
+  const yawDir = ((Math.round(-P.yaw / (Math.PI / 2)) % 4) + 4) % 4;   // 0 = facing -z
+  let id = it.block, meta = 0;
+  if (it.places === 'door') {
+    id = B.doorlo;
+    meta = (yawDir + 2) % 4;
+    if (world.get(x, y + 1, z) !== 0 || !SOLID[world.get(x, y - 1, z)]) return false;
+  } else if (it.plants != null) {
+    id = it.plants;
+    if (t.id !== B.farmland || t.face[1] !== 1) return false;
+  } else if (id == null) return false;
+  if (id === B.gate) meta = yawDir % 2 ? 1 : 0;    // across the way you're facing
+  const def = BLOCKS[id];
+  if (id === B.torch || id === B.ladder) {
+    if (t.face[1] === -1) return false;
+    if (t.face[1] === 0) {
+      const wall = DIRS.findIndex(([dx, dz]) => dx === -t.face[0] && dz === -t.face[2]);
+      meta = id === B.torch ? wall + 1 : wall;
+    } else if (id === B.ladder) return false;
+  }
+  if (def.shape === 'slab') meta = t.face[1] === -1 || (t.face[1] === 0 && t.hitY > 0.5) ? 1 : 0;
+  if (def.needsSupport && !world.hasSupport(x, y, z, id, meta)) return false;
+  // Not inside yourself or a creature.
+  if (blockHitsEntity(x, y, z, id, meta, P)) return false;
+  for (const m of [...S.mobs, ...(S.others || [])]) if (blockHitsEntity(x, y, z, id, meta, m)) return false;
+  world.set(x, y, z, id, meta);
+  if (it.places === 'door') world.set(x, y + 1, z, B.doorhi, meta);
+  if (id === B.chest) { S.chests[`${x},${y},${z}`] = new Array(27).fill(null); markChest(`${x},${y},${z}`); }
+  if (id === B.ashsapling || id === B.pinesapling) S.growers[`${x},${y},${z}`] = 120 + Math.random() * 240;
+  if (def.crop) plantGrower(x, y, z);
+  if (!S.creative) removeItem(P.inv, slot.id, 1);
+  S.stats.placed++;
+  snd.place(k);
+  return true;
+}
+
+// Tilling: a hoe turns turf or dirt with nothing on it into soil for crops.
+export function till(t, k) {
+  const P = S.player;
+  if (![B.turf, B.dirt, B.snowturf].includes(t.id) || t.face[1] === -1) return false;
+  const above = world.get(t.x, t.y + 1, t.z);
+  if (above !== 0 && !BLOCKS[above].replace) return false;
+  if (above) world.set(t.x, t.y + 1, t.z, 0, 0);
+  world.set(t.x, t.y, t.z, B.farmland, 0);
+  if (!S.creative && wear(P.inv, P.hand)) toast('Your hoe broke', '#ff9a8a');
+  k.sound.noise({ dur: 0.1, vol: 0.06 });
+  R?.burst(t.x + 0.5, t.y + 1, t.z + 0.5, BLOCKS[B.dirt].side, 6);
+  return true;
+}

@@ -1,0 +1,330 @@
+// Cragmoor: The player each step: looking, moving, jumping, swimming, mining, using; health, hunger, damage, death and respawn.
+// Split out of game.js; see games/cragmoor/AGENTS.md for the map.
+
+import { step, GRAVITY } from './physics.js';
+import { BLOCKS, ITEMS, B, breakInfo, SOLID } from './defs.js';
+import { MOBS, damageMob, alertPets } from './mobs.js';
+import { wear, armorPoints, isBlockItem } from './inventory.js';
+import { openScreen, closeScreen } from './screens.js';
+import { EYE, REACH, S, world, R, kk, T, toast, lookDir, heldSlot } from './state.js';
+import { snd } from './sounds.js';
+import { breakBlock, interact, eat, place, till } from './actions.js';
+import { throwEgg } from './farm.js';
+import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
+
+// The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
+export function openYaw(P) {
+  let best = 0, bestD = -1;
+  for (let a = 0; a < 8; a++) {
+    const yaw = a * Math.PI / 4, dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+    let d = 0;
+    while (d < 24 && !world.isSolid(P.x + dx * d, P.y + EYE, P.z + dz * d) && !world.isSolid(P.x + dx * d, P.y + EYE + 1, P.z + dz * d)) d += 0.5;
+    if (d > bestD) { bestD = d; best = yaw; }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- damage
+export function hurtPlayer(dmg, from, k, { armor = true } = {}) {
+  const P = S.player;
+  if (S.phase !== 'play' || S.creative || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
+  if (kk?.net?.pairing) return;      // nobody gets hurt while scanning codes
+  if (armor) {
+    const pts = armorPoints(P.armor);
+    dmg *= 1 - Math.min(0.8, pts * 0.04);
+    for (let i = 0; i < 4; i++) if (P.armor[i] && wear(P.armor, i)) toast('Your armor broke', '#ff9a8a');
+  }
+  P.hp = Math.max(0, P.hp - dmg);
+  P.hurtT = 0.5;
+  if (from?.type && !T.guest) alertPets(S, from);      // your dog or cat goes for it
+  P.exhaust += 0.1;
+  if (from) {
+    const dx = P.x - from.x, dz = P.z - from.z, d = Math.hypot(dx, dz) || 1;
+    P.vx += dx / d * 6; P.vz += dz / d * 6; P.vy = Math.max(P.vy, 4.5);
+  }
+  k.shake(3);
+  snd.hurt(k);
+  if (P.hp <= 0) die(k);
+}
+
+export function die(k) {
+  S.phase = 'dead';
+  S.player.dead = true;
+  S.deadT = 0;
+  closeScreen(S);
+  k.sound.play('die');
+}
+
+export function respawn() {
+  const P = S.player;
+  const [x, y, z] = S.bed || S.spawn;
+  Object.assign(P, { x, y, z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, exhaust: 0, air: 10, fallPeak: null, frozen: true, hurtT: 0, mine: null, dead: false });
+  S.phase = 'play';
+}
+
+// Hit a creature and keep B (or the look pad) held: the view turns to follow it, so you can
+// chase it with the stick and keep swinging. Let go, kill it, or let it get away to stop.
+export function trackFoe(P, inp, dt) {
+  const m = P.foe;
+  if (!m) return;
+  if (!(inp.held('b') || inp.held('zr')) || m.hp <= 0 || !S.mobs.includes(m)) { P.foe = null; return; }
+  const tx = m.x - P.x, ty = m.y + m.h * 0.55 - (P.y + EYE), tz = m.z - P.z;
+  const flat = Math.hypot(tx, tz);
+  if (Math.hypot(flat, ty) > 12) { P.foe = null; return; }
+  if (flat < 0.3) return;
+  const f = 1 - Math.exp(-10 * dt);
+  let dyaw = Math.atan2(-tx, -tz) - P.yaw;
+  dyaw = ((dyaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  P.yaw += dyaw * f;
+  P.pitch += (Math.max(-1.2, Math.min(1.2, Math.atan2(ty, flat))) - P.pitch) * f;
+}
+
+export function mobUnderCrosshair(P, maxT) {
+  const [dx, dy, dz] = lookDir(P);
+  const ox = P.x, oy = P.y + EYE, oz = P.z;
+  let best = null, bestT = maxT;
+  for (const m of S.mobs) {
+    if (m === P.riding) continue;
+    const min = [m.x - m.w - 0.1, m.y, m.z - m.w - 0.1], max = [m.x + m.w + 0.1, m.y + m.h, m.z + m.w + 0.1];
+    let t0 = 0, t1 = bestT;
+    const o = [ox, oy, oz], d = [dx, dy, dz];
+    let ok = true;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(d[a]) < 1e-9) { if (o[a] < min[a] || o[a] > max[a]) { ok = false; break; } continue; }
+      let ta = (min[a] - o[a]) / d[a], tb = (max[a] - o[a]) / d[a];
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      if (t0 > t1) { ok = false; break; }
+    }
+    if (ok && t0 < bestT) { bestT = t0; best = m; }
+  }
+  return best;
+}
+
+export function nearStations(P) {
+  const st = new Set();
+  for (let y = -3; y <= 3; y++) for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) {
+    const b = world.get(P.x + x, P.y + 1 + y, P.z + z);
+    if (b === B.workbench) st.add('bench');
+    else if (b === B.forge) st.add('forge');
+  }
+  return st;
+}
+
+
+// ---------------------------------------------------------------- the player each step
+
+export function updatePlayer(dt, k) {
+  const P = S.player, inp = k.input, o = S.opts;
+  // ---- look
+  const lk = inp.look();
+  const sens = (0.5 + o.sens * 0.15) * Math.PI;
+  P.yaw -= lk.x * sens;
+  P.pitch -= lk.y * sens * (o.invert ? -1 : 1);
+  const rx = inp.axis('rx'), ry = inp.axis('ry');
+  P.yaw -= Math.sign(rx) * rx * rx * 3.2 * dt;
+  P.pitch -= Math.sign(ry) * ry * ry * 2.4 * dt * (o.invert ? -1 : 1);
+  P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch));
+  trackFoe(P, inp, dt);
+
+  // ---- hotbar: tap a slot on the screen to hold it, tap the held one again for the bag
+  const tp = inp.pointer();
+  if (tp.released && tp.y >= k.height - 22 && Math.abs(tp.x - 160) < 91) {
+    const i = Math.max(0, Math.min(8, Math.floor((tp.x - 70) / 20)));
+    if (i === P.hand) { S.stations = nearStations(P); openScreen(S, 'bag'); return; }
+    P.hand = i; announceHand();
+  }
+  if (inp.pressed('r')) { P.hand = (P.hand + 1) % 9; announceHand(); }
+  if (inp.pressed('l')) { P.hand = (P.hand + 8) % 9; announceHand(); }
+
+  // ---- move (or ride)
+  const d = inp.dir();
+  const mag = Math.min(1, Math.hypot(d.x, d.y));
+  if (P.riding) rideTick(dt, k);
+  else {
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
+  let wx = fx * -d.y + rx2 * d.x, wz = fz * -d.y + rz2 * d.x;
+  const wl = Math.hypot(wx, wz);
+  if (wl > 1) { wx /= wl; wz /= wl; }
+  const sprint = (mag > 0.94 && d.y < -0.5) || (!P.flying && inp.held('select') && d.y < 0);
+  P.sprinting = sprint && P.food > 6 && !P.inWater;
+  let speed = P.sprinting ? 5.6 : 4.3;
+  if (P.inWater) speed = 2.4;
+  if (P.flying) speed = mag > 0.94 ? 16 : 9;
+  if (P.mine) speed *= 0.85;
+  const accel = P.flying ? 8 : P.onGround ? 14 : P.inWater ? 6 : 3.5;
+  P.vx += (wx * speed - P.vx) * Math.min(1, accel * dt);
+  P.vz += (wz * speed - P.vz) * Math.min(1, accel * dt);
+
+  // ---- jump, swim, climb, fall (Creative: double-tap A to fly; A rises, SELECT sinks)
+  const jump = inp.held('a');
+  P.aGap = (P.aGap || 0) - dt;
+  if (inp.pressed('a')) {
+    if (S.creative && P.aGap > 0) { P.flying = !P.flying; P.aGap = 0; P.vy = 0; toast(P.flying ? 'Flying (A up, SELECT down)' : 'Landed'); }
+    else P.aGap = 0.3;
+  }
+  if (!S.creative) P.flying = false;
+  if (P.flying) {
+    const want = (jump ? 7.5 : 0) - (inp.held('select') ? 7.5 : 0);
+    P.vy += (want - P.vy) * Math.min(1, 18 * dt);
+    if (!want && Math.abs(P.vy) < 0.05) P.vy = 0;
+    P.fallPeak = null;
+  } else if (P.climbing) {
+    if (jump || (mag > 0.3 && P.hitWall)) P.vy = 3;
+    else P.vy = Math.max(P.vy - GRAVITY * dt, -2);
+    P.fallPeak = null;
+  } else if (P.inWater) {
+    P.vy -= GRAVITY * 0.25 * dt;
+    P.vy *= 1 - 2.5 * dt;
+    if (jump) P.vy = Math.min(P.vy + 22 * dt, 3.2);
+    if (jump && P.hitWall) P.vy = 5.5;   // climb out onto the bank
+    P.fallPeak = null;
+  } else {
+    P.vy -= GRAVITY * dt;
+    if (jump && P.onGround && P.jumpCool <= 0) {
+      P.vy = 8.6; P.jumpCool = 0.25;
+      P.exhaust += P.sprinting ? 0.2 : 0.05;
+      if (P.sprinting) { P.vx += fx * 2; P.vz += fz * 2; }
+    } else if (o.autoJump && P.onGround && P.hitWall && mag > 0.4 && canAutoJump(P, wx, wz)) { P.vy = 8.6; P.jumpCool = 0.25; }
+  }
+  P.jumpCool = Math.max(0, (P.jumpCool || 0) - dt);
+  P.vy = Math.max(P.vy, -50);
+  const wasWater = P.inWater, wasGround = P.onGround;
+  const x0 = P.x, z0 = P.z;
+  step(world, P, dt);
+  if (P.flying && P.onGround && inp.held('select')) { P.flying = false; toast('Landed'); }
+  if (P.inWater && !wasWater && P.vy < -6) snd.splash(k);
+  // falling damage
+  if (!P.onGround && !P.inWater && !P.climbing) P.fallPeak = P.fallPeak == null ? P.y : Math.max(P.fallPeak, P.y);
+  if (P.onGround && !wasGround && P.fallPeak != null) {
+    const h = P.fallPeak - P.y;
+    if (h > 3.3) hurtPlayer(Math.floor(h - 3), null, k, { armor: false });
+  }
+  if (P.onGround || P.inWater || P.climbing) P.fallPeak = null;
+  // walking costs a little food, and makes footsteps
+  const moved = Math.hypot(P.x - x0, P.z - z0);
+  P.exhaust += moved * (P.sprinting ? 0.1 : 0.01);
+  if (P.onGround) {
+    P.stepDist += moved;
+    P.bob += moved * 2.2;
+    if (P.stepDist > 1.9) { P.stepDist = 0; snd.step(k); }
+  }
+  }
+
+  // ---- what's under the crosshair
+  const [dx, dy, dz] = lookDir(P);
+  const hit = world.raycast(P.x, P.y + EYE, P.z, dx, dy, dz, REACH);
+  if (hit) {
+    hit.meta = world.getMeta(hit.x, hit.y, hit.z);
+    hit.hitY = P.y + EYE + dy * hit.t - hit.y;
+  }
+  const mob = mobUnderCrosshair(P, hit ? hit.t : 3.5);
+  S.target = mob ? null : hit;
+  S.targetMob = mob;
+
+  // ---- B / hold on the pad: mine or attack
+  const mining = inp.held('b') || inp.held('zr');
+  P.attackT = Math.max(0, P.attackT - dt);
+  if (mob && mining) {
+    P.mine = null;
+    if (o.track) P.foe = mob;                 // keep turning to face it while B stays held
+    if (P.attackT <= 0) {
+      const held = heldSlot();
+      const tool = held && ITEMS[held.id].tool;
+      const dmg = tool ? tool.dmg : 1;
+      if (T.guest) { T.s.send('hit', { id: mob.id, dmg, x: P.x, z: P.z }, 0); mob.hurtT = 0.35; snd.mob(k, 'mobhurt', mob); }
+      else { mob.lastHit = null; damageMob(S, mob, dmg, P, mobHooks(k)); alertPets(S, mob); }
+      if (held && tool && wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
+      if (held && tool && tool.kind !== 'sword') wear(P.inv, P.hand);
+      P.attackT = 0.45;
+      P.exhaust += 0.1;
+      R?.doSwing();
+      snd.swing(k);
+    }
+  } else if (hit && mining && !P.foe) {
+    const held = heldSlot();
+    const time = S.creative ? 0.16 : breakInfo(hit.id, held?.id ?? null).time;
+    if (!P.mine || P.mine.x !== hit.x || P.mine.y !== hit.y || P.mine.z !== hit.z || P.mine.id !== hit.id) P.mine = { x: hit.x, y: hit.y, z: hit.z, id: hit.id, t: 0, tick: 0 };
+    P.mine.t += dt;
+    P.mine.tick -= dt;
+    if (P.mine.tick <= 0) { P.mine.tick = 0.22; snd.dig(k, hit.id); R?.doSwing(); if (Math.random() < 0.5) R?.burst(hit.x + 0.5 + hit.face[0] * 0.5, hit.y + 0.5 + hit.face[1] * 0.5, hit.z + 0.5 + hit.face[2] * 0.5, BLOCKS[hit.id].side, 2, 1.5); }
+    P.mine.progress = P.mine.t / time;
+    if (P.mine.t >= time) { breakBlock(hit, k); P.mine = null; }
+  } else {
+    P.mine = null;
+    if (inp.pressed('b') || inp.pressed('zr')) { R?.doSwing(); snd.swing(k); }
+  }
+
+  // ---- X / tap on the pad: use, place, eat (hold X to keep placing)
+  P.useT = Math.max(0, P.useT - dt);
+  const usePress = inp.pressed('x') || inp.pressed('zl');
+  const useHold = inp.held('x') && P.useT <= 0 && P.placedLast;
+  if (usePress || useHold) {
+    if (!inp.held('x')) P.placedLast = false;
+    const slot = heldSlot();
+    const it = slot && ITEMS[slot.id];
+    let done = false;
+    if (P.riding && usePress) { dismount(); done = true; }
+    if (!done && mob && slot && usePress) done = feedAnimal(mob, slot, k);
+    if (!done && mob && usePress && (MOBS[mob.type].boat || (mob.tame && mob.saddled))) done = mount(mob);
+    if (!done && hit && usePress) done = interact(hit, k);
+    if (!done && hit && it?.tool?.kind === 'hoe' && usePress) done = till(hit, k);
+    if (!done && hit && it?.plants != null && hit.id === B.farmland) { done = place(hit, k); P.placedLast = done; P.useT = 0.22; }
+    if (!done && it?.throws && usePress) done = throwEgg(k);
+    if (!done && it?.vehicle && usePress) done = placeBoat(k);
+    if (!done && slot && it.food && usePress) done = eat(slot, k);
+    if (!done && hit && slot && (isBlockItem(slot.id) || ITEMS[slot.id].places)) {
+      done = place(hit, k);
+      P.placedLast = done;
+      P.useT = 0.22;
+    }
+    if (done) R?.doSwing();
+  }
+  if (!inp.held('x')) P.placedLast = false;
+  if (inp.pressed('y')) { S.stations = nearStations(P); openScreen(S, 'bag'); }
+  if (inp.pressed('select') && mag < 0.3 && !P.flying && !P.riding) { S.stations = nearStations(P); openScreen(S, 'craft'); }
+}
+
+export function canAutoJump(P, wx, wz) {
+  const l = Math.hypot(wx, wz) || 1;
+  const ax = Math.floor(P.x + wx / l * 0.6), az = Math.floor(P.z + wz / l * 0.6), fy = Math.floor(P.y + 0.01);
+  const b = world.get(ax, fy, az);
+  if (b <= 0 || !SOLID[b]) return false;
+  return !SOLID[Math.max(0, world.get(ax, fy + 1, az))] && !SOLID[Math.max(0, world.get(ax, fy + 2, az))] && !SOLID[Math.max(0, world.get(P.x, fy + 2, P.z))];
+}
+
+export function announceHand() {
+  const s = heldSlot();
+  toast(s ? ITEMS[s.id].name : 'Empty hand');
+}
+
+// ---------------------------------------------------------------- survival
+export function updateSurvival(dt, k) {
+  const P = S.player;
+  P.hurtT = Math.max(0, P.hurtT - dt);
+  if (S.creative) { P.hp = 20; P.food = 20; P.air = 10; P.exhaust = 0; return; }
+  if (S.peaceful) {
+    // no hunger, and health creeps back
+    P.food = 20; P.exhaust = 0;
+    if (P.hp < 20) { P.regenT += dt; if (P.regenT > 1.5) { P.regenT = 0; P.hp = Math.min(20, P.hp + 1); } }
+  }
+  while (P.exhaust >= 4) { P.exhaust -= 4; P.food = Math.max(0, P.food - 1); }
+  if (P.food >= 17 && P.hp < 20) {
+    P.regenT += dt;
+    if (P.regenT > 3.5) { P.regenT = 0; P.hp = Math.min(20, P.hp + 1); P.exhaust += 3; }
+  } else P.regenT = 0;
+  if (P.food <= 0) {
+    P.starveT += dt;
+    if (P.starveT > 4) { P.starveT = 0; if (P.hp > 1) hurtPlayer(1, null, k, { armor: false }); }
+  }
+  // air
+  if (P.headWater) {
+    P.drownT += dt;
+    if (P.drownT > 1.5) { P.drownT = 0; P.air = Math.max(0, P.air - 1); if (P.air <= 0) hurtPlayer(2, null, k, { armor: false }); }
+  } else { P.drownT = 0; P.air = Math.min(10, P.air + dt * 5); }
+  // magma and spines
+  P.burnT = Math.max(0, P.burnT - dt);
+  if (P.inMagma && P.burnT <= 0) { P.burnT = 0.5; hurtPlayer(3, null, k, { armor: false }); }
+  if (P.onCactus && P.burnT <= 0) { P.burnT = 0.6; hurtPlayer(1, null, k); }
+  if (P.y < -20) hurtPlayer(4, null, k, { armor: false });
+}

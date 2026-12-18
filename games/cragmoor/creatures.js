@@ -1,0 +1,150 @@
+// Cragmoor: The player and creatures: feeding and taming, riding horses and boats, the hooks creatures call (hurting players, laying, births, deaths), spit.
+// Split out of game.js; see games/cragmoor/AGENTS.md for the map.
+
+import { BLOCKS, ITEMS, B, I, SOLID } from './defs.js';
+import { MOBS, spawnMob, feed, wants } from './mobs.js';
+import { removeItem } from './inventory.js';
+import { EYE, REACH, S, world, R, T, give, toast, lookDir } from './state.js';
+import { snd } from './sounds.js';
+import { hurtPlayer } from './player.js';
+import { dropLoose } from './farm.js';
+
+// Feed the creature you're looking at what it eats.
+export function feedAnimal(m, slot, k) {
+  const t = MOBS[m.type], name = t.name.toLowerCase();
+  if (slot.id === I.saddle && t.rideable && !t.boat) {
+    if (!m.tame) { toast(`This ${name} doesn’t trust you yet: feed it ${foodList(t.tames)}`); return true; }
+    if (m.saddled) return false;
+    m.saddled = true;
+    if (T.guest) T.s.send('saddle', { id: m.id }, 0);
+    if (!S.creative) removeItem(S.player.inv, slot.id, 1);
+    toast('Saddled: X to ride', '#c8f0a0');
+    k.sound.play('select');
+    return true;
+  }
+  const res = T.guest ? (wants(m, slot.id) ? 'sent' : null) : feed(m, slot.id);
+  if (!res) return false;
+  if (res === 'full') { toast(`This ${name} isn’t hungry yet`); return true; }
+  if (T.guest) T.s.send('feed', { id: m.id, item: slot.id }, 0);
+  if (!S.creative) removeItem(S.player.inv, slot.id, 1);
+  if (res === 'more') R?.burst(m.x, m.y + m.h + 0.2, m.z, BLOCKS[B.gravel].side, 5, 1);   // not yet
+  else hearts(m);
+  if (res === 'tamed') {
+    hearts(m); hearts(m);
+    toast(`The ${name} likes you!${t.pet ? ' It will follow you and look after you.' : t.rideable ? ' Put a saddle on it to ride.' : ''}`, '#ffb0c8');
+  }
+  snd.eat(k);
+  return true;
+}
+export function hearts(m) { R?.burst(m.x, m.y + m.h + 0.2, m.z, BLOCKS[B.redbloom].side, 8, 1.5); }
+export const foodList = (ids) => ids.map((id) => ITEMS[id].name.toLowerCase()).join(' or ');
+
+// ---- riding: a tame, saddled horse, or a boat
+export function mount(m) {
+  const P = S.player, t = MOBS[m.type];
+  if (T.guest) { toast('Only the host can ride for now'); return true; }
+  if (m.rider) return false;
+  P.riding = m; m.rider = P; P.flying = false;
+  m.ride = { x: 0, z: 0, jump: false, yaw: m.yaw };
+  toast(t.boat ? 'Stick rows · X gets out' : 'Stick rides · A jumps · X gets off');
+  return true;
+}
+export function dismount() {
+  const P = S.player, m = P.riding;
+  if (!m) return;
+  P.riding = null; m.rider = null; m.ride = null;
+  // step off to the side if there's room, else climb off on top
+  const sx = Math.cos(P.yaw) * 1.1, sz = -Math.sin(P.yaw) * 1.1;
+  const y = Math.floor(m.y + 0.2);
+  if (!world.isSolid(m.x + sx, y, m.z + sz) && !world.isSolid(m.x + sx, y + 1, m.z + sz)) { P.x = m.x + sx; P.z = m.z + sz; P.y = y; }
+  else P.y = m.y + m.h + 0.05;
+  P.vx = P.vy = P.vz = 0; P.fallPeak = null;
+}
+export function rideTick(dt, k) {
+  const P = S.player, m = P.riding, inp = k.input;
+  if (m.hp <= 0 || !S.mobs.includes(m)) { dismount(); return; }
+  const d = inp.dir();
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  let wx = fx * -d.y + rx * d.x, wz = fz * -d.y + rz * d.x;
+  const wl = Math.hypot(wx, wz);
+  if (wl > 1) { wx /= wl; wz /= wl; }
+  m.ride = { x: wx, z: wz, jump: inp.pressed('a') || (inp.held('a') && m.onGround), yaw: wl > 0.15 ? Math.atan2(wx, wz) : m.yaw };
+  const seat = MOBS[m.type].boat ? 0.15 : 1.05;
+  P.x = m.x; P.z = m.z; P.y = m.y + seat;
+  P.vx = m.vx; P.vz = m.vz; P.vy = 0;
+  P.onGround = true; P.inWater = false; P.fallPeak = null; P.sprinting = false;
+  P.bob += Math.hypot(m.vx, m.vz) * dt * (MOBS[m.type].boat ? 0.5 : 1.6);
+}
+
+// Put a boat down: on the water you're looking at, or on the ground.
+export function placeBoat(k) {
+  const P = S.player;
+  const [dx, dy, dz] = lookDir(P);
+  for (let t = 0.5; t < REACH; t += 0.2) {
+    const x = P.x + dx * t, y = P.y + EYE + dy * t, z = P.z + dz * t;
+    const id = world.get(x, y, z);
+    if (id < 0) return false;
+    if (id !== B.water && !SOLID[id]) continue;
+    let fy = Math.floor(y);
+    if (id === B.water) { while (world.get(x, fy + 1, z) === B.water) fy++; fy += 0.6; }
+    else { fy += 1; if (world.isSolid(x, fy, z)) return false; }
+    const at = { x: Math.floor(x) + 0.5, y: fy, z: Math.floor(z) + 0.5, yaw: P.yaw + Math.PI };
+    if (T.guest) T.s.send('boat', at, 0);
+    else { const b = spawnMob('boat', at.x, at.y, at.z, { kept: true }); b.yaw = at.yaw; S.mobs.push(b); }
+    if (!S.creative) removeItem(P.inv, I.boat, 1);
+    snd.place(k);
+    return true;
+  }
+  return false;
+}
+
+export function mobHooks(k) {
+  return {
+    hurtPlayer: (dmg, m, who) => (who && who !== S.player ? T.hurtGuest(who, dmg, m) : hurtPlayer(dmg, m, k)),
+    spit: (m, P) => {
+      const ex = P.x - m.x, ey = P.y + 1.3 - (m.y + 0.5), ez = P.z - m.z, d = Math.hypot(ex, ey, ez) || 1;
+      S.spits.push({ id: Math.random(), x: m.x, y: m.y + 0.5, z: m.z, vx: ex / d * 11, vy: ey / d * 11 + 0.6, vz: ez / d * 11, life: 3 });
+      snd.mob(k, 'spit', m);
+    },
+    sound: (name, m) => snd.mob(k, name, m),
+    lay: (m) => dropLoose(I.egg, m.x, m.y, m.z),
+    born: (type, x, y, z) => {
+      const baby = spawnMob(type, x, y, z, { baby: true, kept: true });
+      S.mobs.push(baby);
+      hearts(baby);
+      if (Math.hypot(x - S.player.x, z - S.player.z) < 16) toast(`A baby ${MOBS[type].name.toLowerCase()}!`, '#ffe28a');
+    },
+    died: (m) => {
+      const t = MOBS[m.type];
+      if (m.lastHit != null && T.host) {
+        // a guest's kill: theirs to pick up
+        const items = [];
+        for (const [id, lo, hi] of t.drops) { const n = lo + Math.floor(Math.random() * (hi - lo + 1)); if (n > 0) items.push([id, n]); }
+        T.giveTo(m.lastHit, items);
+        R?.burst(m.x, m.y + m.h / 2, m.z, BLOCKS[B.dirt].side, 12);
+        return;
+      }
+      if (m.rider) dismount();
+      if (Math.hypot(m.x - S.player.x, m.z - S.player.z) > 8) return;
+      if (!t.boat) S.stats.kills++;
+      for (const [id, lo, hi] of t.drops) {
+        const n = lo + Math.floor(Math.random() * (hi - lo + 1));
+        if (n > 0) { give(id, n); toast(`+${n} ${ITEMS[id].name}`, '#c8f0a0'); }
+      }
+      R?.burst(m.x, m.y + m.h / 2, m.z, BLOCKS[B.dirt].side, 12);
+    },
+  };
+}
+
+export function updateSpits(dt, k) {
+  const P = S.player;
+  S.spits = S.spits.filter((s) => {
+    s.life -= dt;
+    s.vy -= 4 * dt;
+    s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+    if (Math.abs(s.x - P.x) < 0.5 && s.y > P.y && s.y < P.y + 1.9 && Math.abs(s.z - P.z) < 0.5) { hurtPlayer(3, s, k); return false; }
+    for (const o of S.others || []) if (Math.abs(s.x - o.x) < 0.5 && s.y > o.y && s.y < o.y + 1.9 && Math.abs(s.z - o.z) < 0.5) { T.hurtGuest(o, 3, s); return false; }
+    if (world.isSolid(s.x, s.y, s.z)) { R?.burst(s.x, s.y, s.z, BLOCKS[B.glowgel].side, 6); return false; }
+    return s.life > 0;
+  });
+}
