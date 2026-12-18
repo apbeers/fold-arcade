@@ -8,7 +8,8 @@
 // 'fps' is for first-person 3D games: a move stick on the left; on the right a look
 // pad (drag anywhere to turn the camera: input.look()) with A B X Y on it, and L / R
 // shoulder buttons on the top corners. On the look pad, holding the thumb still holds
-// ZR (keep holding while you drag to aim), and a quick tap presses ZL. Games can label
+// ZR (keep holding while you drag to aim), and a quick tap presses ZL. A B X Y on the pad
+// keep holding too when the thumb drags off them, and the drag turns the camera. Games can label
 // the buttons with padLabels: { a: 'JUMP', ... }.
 
 export const PAD_LAYOUTS = {
@@ -258,7 +259,11 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
   }
 
   function update(p, x, y) {
-    if (p.control === 'dpad') p.buttons = dpadButtons(p.side, x, y);
+    if (p.control === 'btn' && p.look) {
+      // past a little slop (so a tap doesn't nudge the view), dragging looks
+      if (!p.moved && Math.hypot(x - p.x0, y - p.y0) > LOOK_SLOP) { p.moved = true; p.lx = x; p.ly = y; }
+      if (p.moved) { input.addLook((x - p.lx) / geo.look.w, (y - p.ly) / geo.look.w); p.lx = x; p.ly = y; }
+    } else if (p.control === 'dpad') p.buttons = dpadButtons(p.side, x, y);
     else if (p.control === 'stick') stickMove(p.side, x, y);
     else if (p.control === 'face') { const b = nearestFace(x, y); p.buttons = new Set(b ? [b] : []); }
     else if (p.control === 'look') {
@@ -306,7 +311,8 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       const s = side && sides[side];
       if (!s) return;
       const face = s.kind === 'look' ? faceAt(x, y) : null;
-      if (face) p = { control: 'btn', buttons: new Set([face]) };
+      // a face button on the look pad stays held while the thumb drags off it to look
+      if (face) p = { control: 'btn', side, buttons: new Set([face]), look: true, x0: x, y0: y, lx: x, ly: y, moved: false };
       else if (s.kind === 'look') {
         p = { control: 'look', side, buttons: new Set(), x0: x, y0: y, lx: x, ly: y, t0: performance.now(), moved: false };
         setTimeout(() => lookHoldCheck(e.pointerId), LOOK_HOLD_MS);

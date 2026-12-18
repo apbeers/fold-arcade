@@ -410,6 +410,7 @@ function optionRows(S) {
     { label: 'Look speed', value: String(o.sens), change: (d) => { o.sens = ((o.sens - 1 + (d < 0 ? 9 : 1)) % 10) + 1; } },
     { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
+    { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
     { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
     { label: 'Game mode', value: S.creative ? 'Creative' : 'Survival', change: () => {
       S.creative = !S.creative;
@@ -548,7 +549,7 @@ export function drawScreen(ctx, S, icons) {
       text(ctx, `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
     });
     const help = ['Tap a setting (or A, stick ◀ ▶) to change it · ✕ or B closes', 'Stick: move · drag the pad: look · hold still: mine · tap: use', 'A jump · B mine · X use · Y bag · SELECT craft · L / R item'];
-    if (S.creative) text(ctx, 'Creative: double-tap A to fly · A up · SELECT down', 160, 197, { size: 6.5, align: 'center', color: '#7d879a' });
+    if (S.creative) text(ctx, 'Creative: double-tap A to fly · A up · SELECT down', 160, 201, { size: 6.5, align: 'center', color: '#7d879a' });
     else help.forEach((h, i) => text(ctx, h, 160, 170 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
   }
 }

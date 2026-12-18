@@ -28,7 +28,8 @@ and forge, doors, chests and beds.
 | Left stick | Walk (push all the way forward to sprint) |
 | Right half: drag | Look |
 | Right half: hold still | Mine / attack (same as **B**) |
-| Keep attacking (B held) | After a hit, the view turns to follow that creature as you chase it with the stick |
+| Hold A, B, X or Y and drag | The button stays held and the drag looks around (mine while you aim) |
+| Keep attacking (B held) | After a hit, the view turns to follow that creature as you chase it (Options → Face what you hit) |
 | Right half: tap | Use / place (same as **X**) |
 | **A** | Jump, swim up, climb |
 | **X** | Use: eat, open doors, chests, the workbench and forge, sleep in a bed; otherwise place the held block |
@@ -111,7 +112,7 @@ all of its race logic with Kart Rally (`games/karts/race.js`) and only adds the 
 
 **First-person games:** `pad: 'fps'` gives a stick on the left and a look pad on the right with A/B/X/Y and
 L/R shoulders. Read the look pad with `k.input.look()` (`{x, y}` moved this step); holding it still holds
-`zr`, a quick tap presses `zl`. `padLabels: { a: 'JUMP', ... }` writes small labels under the buttons, and
+`zr`, a quick tap presses `zl`. A face button stays held when the thumb drags off it, and the drag looks. `padLabels: { a: 'JUMP', ... }` writes small labels under the buttons, and
 `mouseLook: true` captures the mouse on a computer (left click `zr`, right click `zl`).
 
 START opens the pause menu (Resume, New game, Sound on/off, Adjust split, Arcade), so games don't

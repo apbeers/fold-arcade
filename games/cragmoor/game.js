@@ -30,7 +30,7 @@ let world = null;
 let R = null;                       // the Renderer (3D only)
 let kk = null;
 
-const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, v: 4 };
+const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, track: true, v: 4 };
 
 function newState(seed) {
   return {
@@ -521,7 +521,7 @@ function updatePlayer(dt, k) {
   P.attackT = Math.max(0, P.attackT - dt);
   if (mob && mining) {
     P.mine = null;
-    P.foe = mob;                 // keep turning to face it while B stays held
+    if (o.track) P.foe = mob;                 // keep turning to face it while B stays held
     if (P.attackT <= 0) {
       const held = heldSlot();
       const tool = held && ITEMS[held.id].tool;

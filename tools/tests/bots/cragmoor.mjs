@@ -235,6 +235,14 @@ function flatSpot(d) {
   g.ctl.held = new Set(); run(g, 0.05);
   const yawLet = P.yaw; a.x += 2; run(g, 0.5);
   check('holding B after hitting an animal keeps facing it as it runs; letting go stops', hitOnce && lockedOn && worst < 0.12 && !P.foe && P.yaw === yawLet, `hit ${hitOnce}, worst ${worst.toFixed(3)} rad, let go: ${!P.foe}`);
+  d.S.opts.track = false;
+  Object.assign(a, { x: P.x, y: P.y, z: P.z - 2.2, vx: 0, vy: 0, vz: 0, hp: 99, hurtT: 0, fleeT: 0 }); P.yaw = 0; P.attackT = 0;
+  P.pitch = Math.atan2(a.y + a.h * 0.55 - (P.y + 1.62), 2.2);
+  g.ctl.held = new Set(['b']); run(g, 0.2);
+  const hit2 = a.hp < 99, foe2 = P.foe;
+  g.ctl.held = new Set();
+  d.S.opts.track = true;
+  check('Face what you hit: Off leaves the view alone', hit2 && !foe2, `hit ${hit2}, following ${!!foe2}`);
   // spawning
   d.S.mobs.length = 0;
   run(g, 20);
@@ -414,16 +422,16 @@ function flatSpot(d) {
   // time of day: set and stopped
   S.ui = null; g.tap('y');
   touch(tx(3), 48);
-  const rows = ['Shaders', 'Shadows', 'View', 'Look', 'Invert', 'Auto', 'Debug', 'Game mode', 'Time', 'Day cycle'];
+  const rows = ['Shaders', 'Shadows', 'View', 'Look', 'Invert', 'Auto', 'Face', 'Debug', 'Game mode', 'Time', 'Day cycle'];
   S.time = 0.25;
-  touch(150, 64 + 8 * 11.5);
-  const t1 = S.time;
   touch(150, 64 + 9 * 11.5);
+  const t1 = S.time;
+  touch(150, 64 + 10 * 11.5);
   const t2 = S.time;
   run(g, 3);
   check('Creative: Time steps an hour and the day cycle stops', Math.abs(t1 - (0.25 + 1 / 24)) < 1e-3 && S.timeLock && S.time === t2, `time ${t1.toFixed(4)}, then ${t2.toFixed(4)} → ${S.time.toFixed(4)}`);
-  touch(150, 64 + 7 * 11.5);
-  check('Game mode back to Survival', S.creative === false && !P.flying && !S.timeLock && rows.length === 10);
+  touch(150, 64 + 8 * 11.5);
+  check('Game mode back to Survival', S.creative === false && !P.flying && !S.timeLock && rows.length === 11);
   // saved with the world
   S.creative = true; S.timeLock = true;
   const data = g.game.save();

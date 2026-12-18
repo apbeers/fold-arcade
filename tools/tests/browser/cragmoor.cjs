@@ -47,6 +47,16 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const yaw1 = await dbg('return d.S.player.yaw');
   check('dragging the look pad turns the view', Math.abs(yaw1 - yaw0) > 0.2, `yaw ${yaw0.toFixed(2)} → ${yaw1.toFixed(2)}`);
 
+  // Press B and drag off it: B stays held and the drag turns the view.
+  const bBtn = await p.evaluate(() => { const r = document.querySelector('.pad-btn-b').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const yawB0 = await dbg('return d.S.player.yaw');
+  await touch('touchStart', [bBtn]); await p.waitForTimeout(100);
+  for (let i = 1; i <= 8; i++) { await touch('touchMove', [{ x: bBtn.x - i * 10, y: bBtn.y }]); await p.waitForTimeout(40); }
+  const bHeld = await p.evaluate(async () => (await import('/games/cragmoor/game.js')) && document.querySelector('.pad-btn-b').classList.contains('on'));
+  await touch('touchEnd', []); await p.waitForTimeout(300);
+  const yawB1 = await dbg('return d.S.player.yaw');
+  check('holding B and dragging off it keeps B held and looks around', bHeld && Math.abs(yawB1 - yawB0) > 0.2, `B held ${bHeld}, yaw ${yawB0.toFixed(2)} → ${yawB1.toFixed(2)}`);
+
   // Look straight down at the ground and hold still: that mines.
   await dbg('d.S.player.pitch = -1.5; d.S.player.frozen = false;');
   await p.waitForTimeout(400);
@@ -73,7 +83,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await tapGame(160 - 3 * 26 + 2 * 52 + 25, 48);
   const opts = await ui();
   const fps0 = await dbg('return d.S.opts.debug');
-  await tapGame(150, 64 + 6 * 11.5);
+  await tapGame(150, 64 + 7 * 11.5);
   const fps1 = await dbg('return d.S.opts.debug');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-options.png'), clip: TOP });
   await tapGame(302, 48);
