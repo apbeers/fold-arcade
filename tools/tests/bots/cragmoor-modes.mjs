@@ -120,4 +120,21 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('Invert look off, Auto jump on and Debug info off by default, even with older saved options', o.invert === false && o.autoJump === true && o.sens === 7 && o.shaders === true && o.debug === false && !('coords' in o) && !('fps' in o));
 }
 
+// ---------------------------------------------------------------- picking a world on the title screen
+{
+  const g = await startGame();
+  const d = g.debug;
+  const first = d.S.worldId, firstName = d.S.name;
+  d.S.player.inv[20] = { id: I.rod, n: 1 };
+  g.game.init(g.k);                                        // New game: the old world stays on the phone
+  for (let i = 0; i < 20; i++) g.game.update(1 / 60, g.k);
+  check('New game shows the title for a new world', d.S.phase === 'title' && d.S.worldId !== first);
+  g.tap('right');
+  check('◀ ▶ on the title picks a world kept on this phone', d.S.titlePick === 1);
+  g.tap('a');
+  for (let i = 0; i < 30 && d.S.worldId !== first; i++) { await new Promise((r) => setTimeout(r, 20)); g.game.update(1 / 60, g.k); }
+  check('starting goes back into that world, bag and all', d.S.worldId === first && d.S.phase === 'play' && d.S.player.inv[20]?.id === I.rod, `${d.S.worldId} ${d.S.phase}`);
+  check('its name is kept', d.S.name === firstName);
+}
+
 done();

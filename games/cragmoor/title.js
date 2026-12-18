@@ -5,6 +5,7 @@ import { World } from './world.js';
 import { MOBS } from './mobs.js';
 import { text } from './screens.js';
 import { S, world, T, toast } from './state.js';
+import { worldList, worldName } from './worlds.js';
 
 // A world's mode: Survival, Peaceful (no monsters or hunger) or Creative.
 export const MODES = ['survival', 'peaceful', 'creative'];
@@ -19,7 +20,33 @@ export function setMode(mode) {
 }
 export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); S.spits = []; }
 
-export const MODE_BOX = { x: 100, y: 168, w: 120, h: 16 };   // the title's Survival / Creative switch
+export const MODE_BOX = { x: 100, y: 170, w: 120, h: 16 };   // the title's Survival / Creative switch
+export const WORLD_BOX = { x: 70, y: 148, w: 180, h: 16 };    // the title's world picker: a new one, or one on this phone
+
+// The title's choices: a new world (index 0) or one of the worlds kept on this phone.
+export function titleWorlds() { return [{ id: null, name: 'New world' }, ...worldList().filter((w) => w.id !== S.worldId)]; }
+
+// ◀ ▶ change the picked row, ▲ ▼ move between rows (World, Mode); a tap on a row changes it.
+// Returns 'start' when the player starts.
+export function titleInput(k) {
+  const inp = k.input, ptr = k.input.pointer(), list = titleWorlds();
+  S.titlePick = Math.min(S.titlePick || 0, list.length - 1);
+  const newWorld = S.titlePick === 0;
+  if (!newWorld) S.titleRow = 'world';
+  const tappedIn = (b) => ptr.released && ptr.x >= b.x && ptr.x < b.x + b.w && ptr.y >= b.y && ptr.y < b.y + b.h;
+  const pickWorld = (d) => { S.titlePick = (S.titlePick + d + list.length) % list.length; k.sound.play('select'); };
+  const pickMode = (d) => { const i = MODES.indexOf(modeOf()); setMode(MODES[(i + d + MODES.length) % MODES.length]); k.sound.play('select'); };
+  if (list.length > 1 && tappedIn(WORLD_BOX)) { S.titleRow = 'world'; pickWorld(ptr.x < WORLD_BOX.x + 40 ? -1 : 1); return null; }
+  if (newWorld && tappedIn(MODE_BOX)) { S.titleRow = 'mode'; pickMode(ptr.x < MODE_BOX.x + 30 ? -1 : 1); return null; }
+  if ((inp.pressed('up') || inp.pressed('down')) && newWorld && list.length > 1) { S.titleRow = S.titleRow === 'mode' ? 'world' : 'mode'; k.sound.play('select'); return null; }
+  if (inp.pressed('left') || inp.pressed('right')) {
+    const d = inp.pressed('left') ? -1 : 1;
+    if (S.titleRow !== 'mode' && list.length > 1) pickWorld(d); else pickMode(d);
+    return null;
+  }
+  if (inp.pressed('a') || inp.pressed('start') || inp.pressed('zl') || ptr.released) return newWorld ? 'start' : list[S.titlePick].id;
+  return null;
+}
 
 export function drawTitle(ctx, k) {
   const g = ctx.createLinearGradient(0, 40, 0, 225);
@@ -35,12 +62,24 @@ export function drawTitle(ctx, k) {
   ctx.fillStyle = lg; ctx.fillText('CRAGMOOR', 160, 98);
   ctx.restore();
   text(ctx, 'Dig deep. Build a home. Live through the night.', 160, 124, { size: 8, align: 'center', color: '#e8ecf2' });
-  if (Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP TO BEGIN', 160, 154, { size: 10, align: 'center', color: '#ffe28a' });
+  if (Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP TO BEGIN', 160, 138, { size: 10, align: 'center', color: '#ffe28a' });
+  const list = titleWorlds(), pick = Math.min(S.titlePick || 0, list.length - 1), newWorld = pick === 0;
+  const focus = (b, on) => { ctx.strokeStyle = on ? '#ffe28aa0' : '#ffffff30'; ctx.lineWidth = 1; ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1); };
+  // which world: a new one, or one kept on this phone
+  const w = WORLD_BOX, many = list.length > 1;
+  ctx.fillStyle = newWorld ? '#1c2230cc' : '#2a2a40cc'; ctx.fillRect(w.x, w.y, w.w, w.h);
+  focus(w, many && S.titleRow !== 'mode');
+  const wname = newWorld ? 'A new world' : `${list[pick].name}${list[pick].shared ? ' (shared)' : ''}`;
+  text(ctx, many ? `‹  ${wname}  ›` : wname, 160, w.y + w.h / 2, { size: 8.5, align: 'center', color: newWorld ? '#e8ecf2' : '#ffe28a' });
+  if (!newWorld) {
+    text(ctx, `Carry on in this world · ${pick} of ${list.length - 1} on this phone`, 160, w.y + w.h + 9, { size: 6.5, align: 'center', color: '#9aa3b5' });
+    return;
+  }
   const b = MODE_BOX;
   const mode = modeOf();
   ctx.fillStyle = mode === 'creative' ? '#24365acc' : mode === 'peaceful' ? '#244a2ecc' : '#2a2418cc'; ctx.fillRect(b.x, b.y, b.w, b.h);
-  ctx.strokeStyle = '#ffffff30'; ctx.lineWidth = 1; ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
-  text(ctx, `‹  ${MODE_NAMES[mode]} world  ›`, 160, b.y + b.h / 2, { size: 8.5, align: 'center', color: mode === 'creative' ? '#9fc3ff' : mode === 'peaceful' ? '#a8f0b0' : '#f0d8a8' });
+  focus(b, !many || S.titleRow === 'mode');
+  text(ctx, `‹  ${MODE_NAMES[mode]}  ›`, 160, b.y + b.h / 2, { size: 8.5, align: 'center', color: mode === 'creative' ? '#9fc3ff' : mode === 'peaceful' ? '#a8f0b0' : '#f0d8a8' });
   text(ctx, MODE_HELP[mode], 160, b.y + b.h + 9, { size: 6.5, align: 'center', color: '#9aa3b5' });
-  text(ctx, `World seed ${S.seed}`, 160, 210, { size: 6.5, align: 'center', color: '#9aa3b5' });
+  text(ctx, `${worldName(S.seed)} · seed ${S.seed}${many ? ' · ▲▼ world or mode' : ''}`, 160, 210, { size: 6.5, align: 'center', color: '#7d879a' });
 }

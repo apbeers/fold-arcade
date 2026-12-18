@@ -27,7 +27,7 @@ import { updateFishing, fishView } from './fishing.js';
 import { updateAmbient } from './ambient.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree } from './farm.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, clearMonsters, MODE_BOX, drawTitle } from './title.js';
+import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 
 // What together.js gets to use.
@@ -150,14 +150,10 @@ export const game = {
     const ptr = k.input.pointer();
     const tapped = ptr.released;
     if (S.phase === 'title') {
-      // the world's mode: ◀ ▶ or a tap on it switches; anything else starts
-      const onMode = tapped && ptr.x >= MODE_BOX.x && ptr.x < MODE_BOX.x + MODE_BOX.w && ptr.y >= MODE_BOX.y && ptr.y < MODE_BOX.y + MODE_BOX.h;
-      if (onMode || k.input.pressed('left') || k.input.pressed('right')) {
-        const i = MODES.indexOf(modeOf()), d = k.input.pressed('left') ? -1 : 1;
-        setMode(MODES[(i + d + MODES.length) % MODES.length]);
-        k.sound.play('select');
-      }
-      else if (k.input.pressed('a') || k.input.pressed('start') || k.input.pressed('zl') || tapped) S.startQueued = true;
+      // pick a world (new, or one on this phone) and the new one's mode; anything else starts
+      const go = titleInput(k);
+      if (go === 'start') S.startQueued = true;
+      else if (go) { switchWorld(go); return; }
     }
     k.mouseLook = !S.ui;
 
@@ -329,6 +325,6 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList, openScreen,
+  stashWorld, switchWorld, deleteWorld, worldList, openScreen, newGame: () => game.init(kk),
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

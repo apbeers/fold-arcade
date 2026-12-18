@@ -49,7 +49,7 @@ export const GUIDE = [
     'Chests (8 planks) store things: tap one with X. Drag items between slots; dropping one on another swaps them.'],
   ['Modes and worlds',
     'Survival: health, hunger and monsters. Peaceful: no monsters and no hunger, for building and farming. Creative: every item, flying, no harm, and you can set the time of day.\n' +
-    'Change the mode in Options. The Worlds tab lists the worlds on this phone: start another, switch between them, or delete old ones.'],
+    'Change the mode in Options. Every world stays on this phone: pick one on the title screen (◀ ▶), or use the Worlds tab to switch between them or delete old ones. Menu → New game starts another.'],
   ['Playing together',
     'Up to four phones can share a world. In Worlds, one phone taps Host and shows a code; the others tap Join and scan it. The phones talk directly, so be on the same Wi-Fi or a hotspot.\n' +
     'Each phone keeps a copy of a shared world and can play it alone. When you meet again, the changes are merged; where you both changed the same block, the host\'s version wins.'],
