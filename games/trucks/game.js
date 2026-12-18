@@ -539,7 +539,7 @@ export default {
         [`COINS ${s.wallet}`, '#ffd34d'],
       ] });
     } else if (s.state === 'garage') {
-      drawGarage(ctx, k);
+      k.ui.fitMenu(ctx, () => drawGarage(ctx, k));
     } else if (s.state === 'wrecked' && s.endTimer > 0.6) {
       k.ui.panel(ctx, { title: 'WRECKED!', color: '#ff5d73', lines: [
         [`+${s.runCoins} COINS THIS RUN`, '#ffd34d'],
@@ -758,7 +758,7 @@ function drawTruck(ctx, T, z) {
 
 function drawGarage(ctx, k) {
   const top = k.ui.hudY() + 9;
-  ctx.fillStyle = '#000000c8'; ctx.fillRect(0, top, W, H - top);
+  ctx.fillStyle = '#000000c8'; ctx.fillRect(-W, top, W * 3, H * 2);   // full width, even when drawn scaled
   k.ui.text(ctx, 'GARAGE', W / 2 - 18, top + 16, { size: 18, color: '#ff7a1a' });
   drawCoinIcon(ctx, W / 2 + 40, top + 16, 4.5);
   k.ui.text(ctx, String(s.wallet), W / 2 + 48, top + 16, { size: 11, color: '#ffd34d', align: 'left' });

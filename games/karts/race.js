@@ -400,7 +400,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
   minimap(ctx, k) {
     const b = T.bounds, bw = 64, bh = 44;
     const sc = Math.min(bw / (b.x1 - b.x0), bh / (b.y1 - b.y0));
-    const ox = W - bw - 6, oy = k.insetTop + 18;
+    const ox = k.hudRight - bw - 6, oy = k.insetTop + 18;
     ctx.save();
     ctx.globalAlpha = 0.85;
     ctx.translate(ox, oy);

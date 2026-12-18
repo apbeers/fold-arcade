@@ -416,6 +416,9 @@ export function drawHUD(ctx, k) {
     R(ctx, x, y + 9, 7, 4, '#f2c69a'); R(ctx, x, y + 8, 7, 2, '#d8382a'); R(ctx, x + 4, y + 10, 2, 1, '#ffb020'); R(ctx, x - 1, y + 9, 1, 1, '#d8382a');
   }
   const m = h.mech ? getEnt(h.mech) : null;
+  // the weapon panel sits in the top-right corner, left of the outer screen's status bar
+  const dx = k.hudRight - W;
+  ctx.save(); ctx.translate(dx, 0);
   plate(ctx, 226, y - 8, 88, 24);
   if (m) {
     chunky(ctx, 'STRIDER', 232, y - 1, { size: 8, align: 'left', top: '#ffd8a0', bottom: '#e07a2a' });
@@ -431,9 +434,11 @@ export function drawHUD(ctx, k) {
     ctx.font = `800 6px ${FONT}`; ctx.textAlign = 'left'; ctx.fillStyle = wp.color; ctx.fillText(wp.name, 232, y + 10);
     if (h.spare && h.weapon === 'P') { ctx.fillStyle = '#9aa4b4'; ctx.textAlign = 'right'; ctx.fillText(`Y ${WEAPONS[h.spare.w].name}`, 310, y + 10); }
   }
+  ctx.restore();
   // boss health
   const boss = S.bossId ? getEnt(S.bossId) : null;
   if (boss && boss.state !== 'dead') {
+    const y = dx ? 50 + 28 : 50;   // under the weapon panel when it has moved left
     const f = boss.parts.reduce((a, p) => a + Math.max(0, p.hp), 0) / boss.hpMax;
     plate(ctx, 98, y - 6, 124, 10);
     R(ctx, 100, y - 4, 120, 6, '#3a0e0a'); R(ctx, 100, y - 4, Math.round(120 * f), 6, '#ff4a3a'); R(ctx, 100, y - 4, Math.round(120 * f), 2, '#ff9a80');
@@ -475,8 +480,9 @@ export function drawTitle(ctx, k, best) {
   });
   void hero;
   // the name in chunky riveted letters
-  chunky(ctx, 'RIVET RAID', 160, 88, { size: 40, top: '#fff4c8', bottom: '#e0782a', line: '#1a0a04' });
-  for (let i = 0; i < 9; i++) { ctx.fillStyle = '#1a0a04'; ctx.fillRect(59 + i * 25, 110, 5, 5); ctx.fillStyle = '#d4a640'; ctx.fillRect(60 + i * 25, 111, 3, 3); }
+  const lx = Math.round((k.hudRight - W) / 2);   // the logo stays clear of the outer screen's status bar
+  chunky(ctx, 'RIVET RAID', 160 + lx, 88, { size: 40, top: '#fff4c8', bottom: '#e0782a', line: '#1a0a04' });
+  for (let i = 0; i < 9; i++) { ctx.fillStyle = '#1a0a04'; ctx.fillRect(59 + lx + i * 25, 110, 5, 5); ctx.fillStyle = '#d4a640'; ctx.fillRect(60 + lx + i * 25, 111, 3, 3); }
   chunky(ctx, 'FREE THE CAPTIVES. SCRAP THE BRASS DOMINION.', 160, 126, { size: 8, top: '#ffffff', bottom: '#f0d8b0' });
   if (k.ui.blink()) chunky(ctx, 'PRESS A OR TAP TO START', 160, 152, { size: 12, top: '#fff6c0', bottom: '#ffb040' });
   chunky(ctx, `BEST ${best}`, 160, 170, { size: 9, top: '#ffffff', bottom: '#c8d0e0' });

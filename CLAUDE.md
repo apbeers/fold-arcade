@@ -39,7 +39,7 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 - Outer (closed) screen: 466×678, status bar on the side; the same short-viewport bug applies in the installed
   app, so `layoutHeight()` uses the known panel height (678 closed, 951 open) for a recognised device.
 
-## Supported screens (kit 23)
+## Supported screens (kit 24)
 
 Fold Arcade plays on an **iPhone Duo held upright, open or closed** (`computeLayout()` in `kit/layout.js`).
 Open (inner screen): the top half is the game, the bottom half the controller, split on the crease (475.5 pt down in the installed
@@ -59,6 +59,10 @@ the game carries on, on the other screen.
   visible way to close them.
 - Games draw at 320 × 225 and never touch the DOM. The game area runs from the very top edge, under the
   status bar (the user wants that): gameplay may go in the top 40 rows, HUD text not.
+- On the outer screen the status bar is a pill over the game's top-right corner (`k.cover`, in game pixels).
+  The user wants the game full width there, with HUDs moved instead: put top-right HUD items at
+  `k.hudRight` (`k.ui.hud` does), keep titles and buttons out of `k.cover`, and draw full-width menus with
+  `k.ui.fitMenu(ctx, fn)` (taps through `k.ui.menuPoint(p)`), which scales them to fit beside the pill.
 - Put all game state in `init(k)` so New game works.
 - Use the kit's shared pieces instead of re-writing them (kit/storage.js, fx.js, ui.js, util.js, sound presets):
   `k.save` + `save()/load()` for resume, `k.scores` for high scores, `k.ui.hud/panel`, `k.fx.burst`,

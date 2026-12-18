@@ -91,7 +91,7 @@ export function drawHUD(ctx, S, icons, k) {
     text(ctx, S.toast.text, 160, y0 - (ap ? 26 : 18), { size: 8, align: 'center', color: S.toast.color || '#f4f6fa' });
     ctx.globalAlpha = 1;
   }
-  if (S.creative) text(ctx, P.flying ? 'Creative · flying' : 'Creative', 314, S.opts.debug ? 58 : 48, { size: 7, align: 'right', color: '#9fc3ff' });
+  if (S.creative) text(ctx, P.flying ? 'Creative · flying' : 'Creative', k.hudRight - 6, S.opts.debug ? 58 : 48, { size: 7, align: 'right', color: '#9fc3ff' });
   if (S.opts.debug) {
     let ty = 48;
     const line = (s, color = '#dfe6f0') => { text(ctx, s, 6, ty, { size: 7, color }); ty += 9; };
@@ -100,7 +100,7 @@ export function drawHUD(ctx, S, icons, k) {
     const yaw = ((P.yaw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
     line(`Facing ${DEBUG_DIR[Math.round(yaw / (Math.PI / 2)) % 4]}  ${S.biome || ''}`);
     if (S.debugInfo) line(S.debugInfo);
-    text(ctx, `Day ${S.day + 1}  ${clock(S.time)}${S.creative && S.timeLock ? ' (stopped)' : ''}`, 314, 48, { size: 7, align: 'right', color: '#dfe6f0' });
+    text(ctx, `Day ${S.day + 1}  ${clock(S.time)}${S.creative && S.timeLock ? ' (stopped)' : ''}`, k.hudRight - 6, 48, { size: 7, align: 'right', color: '#dfe6f0' });
   }
 }
 
@@ -309,7 +309,7 @@ function tryCraft(S, k, sel, first) {
 // Touching the game screen: tabs, the close button, slots, recipes (drag to scroll, tap to
 // pick, tap again or hold Craft to make), and option rows. Returns false once closed.
 function touchScreen(S, k, dt, tabs) {
-  const ui = S.ui, p = k.input.pointer();
+  const ui = S.ui, p = k.ui.menuPoint(k.input.pointer());
   if (p.pressed) ui.touch = { x0: p.x, y0: p.y, scroll0: ui.scroll, moved: false, t: 0 };
   const t = ui.touch;
   if (!t) return true;
@@ -456,7 +456,7 @@ function describe(slot) {
 export function drawScreen(ctx, S, icons) {
   const ui = S.ui, tabs = tabsFor(ui, S), tw = TAB_W(tabs.length);
   ctx.fillStyle = '#000000a0';
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(-W, -H, W * 3, H * 3);   // the whole screen, even when drawn scaled (k.ui.fitMenu)
   // tabs
   tabs.forEach((t, i) => {
     const on = t === ui.screen, tx = tabX(tabs.length, i);

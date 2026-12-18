@@ -23,8 +23,8 @@ export async function loadGame(id, file = 'game.js') {
     },
     sound: { tone() {}, noise() {}, play() {}, loop: () => ({ set() {}, stop() {} }) },
     store: { get: (key, d) => store[key] ?? d, set: (key, v) => { store[key] = v; } },
-    db: null, save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49 }, shake() {},
-    width: 320, height: 225, insetTop: 40, time: 0,
+    db: null, save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49, menuFit: () => null, fitMenu: (ctx, fn) => fn(), menuPoint: (p) => p }, shake() {},
+    width: 320, height: 225, insetTop: 40, cover: null, hudRight: 320, time: 0,
   };
   // Press a button for one frame.
   const tap = (b) => { ctl.pressed = new Set([b]); mod.default.update(1 / 60, k); ctl.pressed = new Set(); };

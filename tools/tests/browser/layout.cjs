@@ -19,7 +19,7 @@ const CASES = [
   // name, viewport, options, what the play screen should look like
   ['Duo open, installed app', DUO_OPEN, { duo: true, standalone: true, inner: 869 }, /^game 0\+471 \| pad 481\+471 \| hinge 471\+10$/],
   ['Duo open, Safari tab', { width: 669, height: 867 }, { duo: true }, /^game 0\+\d+ \| pad \d+\+\d+ \| hinge \d+\+10$/],
-  ['Duo closed, installed app', { width: 382, height: 678 }, { duo: true, standalone: true, inner: 586 }, /^game 0\+269 \| pad 269\+409 \| hinge -$/],
+  ['Duo closed, installed app', { width: 466, height: 678 }, { duo: true, standalone: true, inner: 586 }, /^game 0\+328 \| pad 328\+350 \| hinge -$/],
   ['Duo closed, Safari tab', { width: 382, height: 600 }, { duo: true }, /^game 0\+269 \| pad 269\+331 \| hinge -$/],
   ['Duo open, sideways', { width: 951, height: 669 }, { duo: true }, /Turn the phone upright/],
   ['iPhone 16', { width: 393, height: 659 }, {}, /Made for iPhone Duo/],
@@ -34,7 +34,15 @@ const CASES = [
     const got = await layout(p);
     check(`play screen: ${name}`, want.test(got) && !p.errors.length, got + (p.errors.length ? ' | errors: ' + p.errors.join('; ') : ''));
     if (name === 'Duo open, installed app') await p.screenshot({ path: path.join(OUT, 'layout-duo.png') });
-    if (name === 'Duo closed, installed app') await p.screenshot({ path: path.join(OUT, 'layout-duo-outer.png') });
+    if (name === 'Duo closed, installed app') {
+      await p.screenshot({ path: path.join(OUT, 'layout-duo-outer.png') });
+      const d = await p.evaluate(() => ({ ...document.body.dataset }));
+      check('outer screen: the top HUD stops left of the status bar', d.screen === 'outer' && +d.hudRight > 240 && +d.hudRight < 280, JSON.stringify(d));
+    }
+    if (name === 'Duo open, installed app') {
+      const d = await p.evaluate(() => ({ ...document.body.dataset }));
+      check('inner screen: the top HUD runs to the edge', d.screen === 'inner' && +d.hudRight === 320, JSON.stringify(d));
+    }
     await p.goto(BASE); await p.waitForTimeout(300);
     const notice = await p.evaluate(() => { const n = document.getElementById('notice'); return n.hidden ? '' : n.textContent; });
     check(`arcade notice: ${name}`, name.startsWith('Duo open') || name.startsWith('Duo closed') || name === 'Computer' ? true : notice.length > 0, notice || '(none)');

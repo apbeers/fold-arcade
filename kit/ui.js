@@ -1,5 +1,6 @@
 // k.ui: drawing helpers for the bits every game has (score line, title and game-over
-// screens). They respect k.insetTop, so text never hides under the phone's status bar.
+// screens). They respect k.insetTop and k.hudRight, so text never hides under the phone's
+// status bar (along the top inside, in the top-right corner on the outer screen).
 //
 //   k.ui.text(ctx, 'HELLO', x, y, { size: 11, color, align: 'center', shadow: true })
 //   k.ui.hud(ctx, { left: `SCORE ${n}`, center: 'LEVEL 2', right: ['♥♥♥', '#ff5d73'] })
@@ -37,7 +38,34 @@ export function createUI(k) {
       };
       put(left, margin, 'left', '#e6e9ef');
       put(center, k.width / 2, 'center', '#8a93a8');
-      put(right, k.width - margin, 'right', '#8a93a8');
+      put(right, k.hudRight - margin, 'right', '#8a93a8');
+    },
+
+    // Menus are laid out for rows insetTop..height across the full width. On the outer
+    // screen the status bar covers the top-right corner, so fitMenu draws fn() scaled to fit
+    // beside it (and leaves it alone elsewhere); menuPoint maps a pointer point the same way.
+    //   k.ui.fitMenu(ctx, () => drawMyMenu(ctx));   const p = k.ui.menuPoint(k.input.pointer());
+    menuFit() {
+      const c = k.cover;
+      if (!c || c.x + c.w < k.width - 1) return null;
+      const top = k.insetTop, h = k.height - top;
+      const s = Math.min(c.x / k.width, k.height / h);
+      if (s >= 1) return null;
+      return { s, ox: (c.x - k.width * s) / 2, oy: (k.height - h * s) / 2 - top * s };
+    },
+    fitMenu(ctx, fn) {
+      const f = ui.menuFit();
+      if (!f) { fn(); return; }
+      ctx.save();
+      ctx.transform(f.s, 0, 0, f.s, f.ox, f.oy);
+      fn();
+      ctx.restore();
+    },
+    menuPoint(p) {
+      const f = ui.menuFit();
+      if (!f || !p) return p;
+      const m = (q) => (q ? { ...q, x: (q.x - f.ox) / f.s, y: (q.y - f.oy) / f.s } : q);
+      return { ...p, x: (p.x - f.ox) / f.s, y: (p.y - f.oy) / f.s, ...(p.start ? { start: m(p.start) } : {}) };
     },
 
     panel(ctx, { title, color = '#e6e9ef', lines = [], dim = true, size = 26 } = {}) {

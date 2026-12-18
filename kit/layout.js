@@ -31,7 +31,9 @@ export const CREASE_KEY = 'fold-arcade.crease.v2';
 const DEVICES = [
   // The crease is the exact middle of the 951px panel (475.5px down). The probe
   // calibration (467) was a hand-drag; the hardware fold is centred.
-  { name: 'iPhone Duo', outer: [466, 678], dpr: 3, panel: [669, 951], creaseFromBottom: 951 / 2 },
+  // outerCover: the status bar on the outer screen, a pill in the top-right corner drawn
+  // over the page (measured from a screenshot): [width from the right edge, height], CSS px.
+  { name: 'iPhone Duo', outer: [466, 678], dpr: 3, panel: [669, 951], creaseFromBottom: 951 / 2, outerCover: [86, 172] },
 ];
 
 // The phone is closed when the window fits on the outer screen.
@@ -173,8 +175,11 @@ export function computeLayout() {
       || { y: h / 2, gap: HINGE_GAP, source: 'middle' };
     const gameBottom = crease.y - crease.gap / 2;
     const padTop = crease.y + crease.gap / 2;
+    // What the system draws over the game: the outer screen's status bar pill.
+    const oc = screen === 'outer' && device?.outerCover;
+    const cover = oc ? { x: w - oc[0], y: 0, w: oc[0], h: oc[1] } : null;
     return {
-      mode, screen, crease, safe, width: w, height: h,
+      mode, screen, crease, safe, cover, width: w, height: h,
       // Full bleed: the game runs from the very top edge (under the status bar) to the fold.
       game: { x: safe.left, y: 0, w: w - safe.left - safe.right, h: gameBottom },
       hinge: padTop > gameBottom ? { x: 0, y: gameBottom, w, h: padTop - gameBottom } : null,

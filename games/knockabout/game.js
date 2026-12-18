@@ -348,7 +348,7 @@ export default {
     // menus over the demo match
     if (s.demo) drawMatch(ctx, s.demo, s.cam, s.fx, s.time, [], []);
     ctx.fillStyle = s.screen === 'title' ? '#0b0f1870' : '#0b0f18c8'; ctx.fillRect(0, 0, W, H);
-    drawLogo(ctx, s.screen === 'title' ? 92 : 66, s.screen === 'title' ? 1 : 0.62);
+    drawLogo(ctx, s.screen === 'title' ? 92 : 66, s.screen === 'title' ? 1 : 0.62, k.hudRight / 2);   // clear of the outer screen's status bar
     if (s.screen === 'title') {
       text(ctx, 'Launch them off the screen.', W / 2, 122, { size: 8.5, align: 'center' });
       if (Math.floor(s.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', W / 2, 160, { size: 10, align: 'center', color: '#ffe28a' });
@@ -389,8 +389,8 @@ export default {
   },
 };
 
-function drawLogo(ctx, y, scale) {
-  ctx.save(); ctx.translate(W / 2, y); ctx.scale(scale, scale);
+function drawLogo(ctx, y, scale, cx = W / 2) {
+  ctx.save(); ctx.translate(cx, y); ctx.scale(scale, scale);
   ctx.font = `900 34px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = '#2a0f1a'; ctx.fillText('KNOCKABOUT', 2, 3);
   const g = ctx.createLinearGradient(0, -18, 0, 16); g.addColorStop(0, '#fff2a8'); g.addColorStop(0.5, '#ff9a3a'); g.addColorStop(1, '#e0405a');

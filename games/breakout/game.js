@@ -321,7 +321,7 @@ function draw(ctx, k) {
   ctx.fillText(`LEVEL ${s.level + 1}`, W / 2, HUDY);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ff5d73';
-  ctx.fillText('♥'.repeat(Math.max(0, s.lives)), W - 6, HUDY);
+  ctx.fillText('♥'.repeat(Math.max(0, s.lives)), k.hudRight - 6, HUDY);
 
   // bricks
   for (const b of s.bricks) {

@@ -38,6 +38,10 @@
 //   k.util      clamp, lerp, collisions, timers (util.js)
 //   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
+//   k.cover     what the phone draws over the game, in game pixels ({ x, y, w, h }), or null:
+//               on the outer screen, the status bar pill in the top-right corner. Keep text
+//               and buttons out of it. k.hudRight is the right edge to use for the top HUD
+//               (k.width, or k.cover.x). k.ui.hud already does this.
 //
 // Saving: the kit calls save(k) every few seconds while playing, when the menu opens and
 // when the app goes to the background. On the next launch it calls init(k), then
@@ -136,6 +140,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     width: W,
     height: H,
     insetTop: GAME_INSET_TOP,
+    cover: null,
+    hudRight: W,
     time: 0,
     layout: null,
     three,
@@ -272,6 +278,17 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     const cw = W * scale, ch = H * scale;
     Object.assign(gameBox.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
     Object.assign(canvas.style, { left: `${(g.w - cw) / 2}px`, top: `${(g.h - ch) / 2}px`, width: `${cw}px`, height: `${ch}px` });
+    // The covered corner, in game pixels.
+    const c = L.cover;
+    if (c) {
+      const left = g.x + (g.w - cw) / 2, top = g.y + (g.h - ch) / 2;
+      const x0 = Math.max(0, (c.x - left) / scale), y0 = Math.max(0, (c.y - top) / scale);
+      const x1 = Math.min(W, (c.x + c.w - left) / scale), y1 = Math.min(H, (c.y + c.h - top) / scale);
+      k.cover = x1 > x0 && y1 > y0 ? { x: Math.floor(x0), y: Math.floor(y0), w: Math.ceil(x1 - Math.floor(x0)), h: Math.ceil(y1 - Math.floor(y0)) } : null;
+    } else k.cover = null;
+    k.hudRight = k.cover && k.cover.x + k.cover.w >= W - 1 ? k.cover.x : W;
+    document.body.dataset.screen = L.screen || '';
+    document.body.dataset.hudRight = k.hudRight;   // for tests
     canvas.width = Math.round(cw * devicePixelRatio);
     canvas.height = Math.round(ch * devicePixelRatio);
     if (three) {

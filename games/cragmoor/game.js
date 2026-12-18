@@ -998,7 +998,7 @@ const game = {
       if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', 160, 156, { size: 9, align: 'center' });
       return;
     }
-    if (S.ui) drawScreen(ctx, S, icons);
+    if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else drawHUD(ctx, S, icons, k);
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(0, 0, 320, 225); }
   },
