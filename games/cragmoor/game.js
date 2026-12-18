@@ -201,6 +201,23 @@ function lookDir(P) {
 }
 
 // The creature under the crosshair, if it's nearer than the block.
+// Hit a creature and keep B (or the look pad) held: the view turns to follow it, so you can
+// chase it with the stick and keep swinging. Let go, kill it, or let it get away to stop.
+function trackFoe(P, inp, dt) {
+  const m = P.foe;
+  if (!m) return;
+  if (!(inp.held('b') || inp.held('zr')) || m.hp <= 0 || !S.mobs.includes(m)) { P.foe = null; return; }
+  const tx = m.x - P.x, ty = m.y + m.h * 0.55 - (P.y + EYE), tz = m.z - P.z;
+  const flat = Math.hypot(tx, tz);
+  if (Math.hypot(flat, ty) > 12) { P.foe = null; return; }
+  if (flat < 0.3) return;
+  const f = 1 - Math.exp(-10 * dt);
+  let dyaw = Math.atan2(-tx, -tz) - P.yaw;
+  dyaw = ((dyaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  P.yaw += dyaw * f;
+  P.pitch += (Math.max(-1.2, Math.min(1.2, Math.atan2(ty, flat))) - P.pitch) * f;
+}
+
 function mobUnderCrosshair(P, maxT) {
   const [dx, dy, dz] = lookDir(P);
   const ox = P.x, oy = P.y + EYE, oz = P.z;
@@ -405,6 +422,7 @@ function updatePlayer(dt, k) {
   P.yaw -= Math.sign(rx) * rx * rx * 3.2 * dt;
   P.pitch -= Math.sign(ry) * ry * ry * 2.4 * dt * (o.invert ? -1 : 1);
   P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch));
+  trackFoe(P, inp, dt);
 
   // ---- hotbar: tap a slot on the screen to hold it, tap the held one again for the bag
   const tp = inp.pointer();
@@ -503,6 +521,7 @@ function updatePlayer(dt, k) {
   P.attackT = Math.max(0, P.attackT - dt);
   if (mob && mining) {
     P.mine = null;
+    P.foe = mob;                 // keep turning to face it while B stays held
     if (P.attackT <= 0) {
       const held = heldSlot();
       const tool = held && ITEMS[held.id].tool;
@@ -515,7 +534,7 @@ function updatePlayer(dt, k) {
       R?.doSwing();
       snd.swing(k);
     }
-  } else if (hit && mining) {
+  } else if (hit && mining && !P.foe) {
     const held = heldSlot();
     const time = S.creative ? 0.16 : breakInfo(hit.id, held?.id ?? null).time;
     if (!P.mine || P.mine.x !== hit.x || P.mine.y !== hit.y || P.mine.z !== hit.z || P.mine.id !== hit.id) P.mine = { x: hit.x, y: hit.y, z: hit.z, id: hit.id, t: 0, tick: 0 };

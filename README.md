@@ -28,6 +28,7 @@ and forge, doors, chests and beds.
 | Left stick | Walk (push all the way forward to sprint) |
 | Right half: drag | Look |
 | Right half: hold still | Mine / attack (same as **B**) |
+| Keep attacking (B held) | After a hit, the view turns to follow that creature as you chase it with the stick |
 | Right half: tap | Use / place (same as **X**) |
 | **A** | Jump, swim up, climb |
 | **X** | Use: eat, open doors, chests, the workbench and forge, sleep in a bed; otherwise place the held block |

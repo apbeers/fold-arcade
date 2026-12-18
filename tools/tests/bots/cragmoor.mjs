@@ -211,6 +211,30 @@ function flatSpot(d) {
   }
   g.ctl.held = new Set();
   check('an iron sword brings it down', m.hp <= 0, `in ${t.toFixed(1)} s, kills ${d.S.stats.kills}`);
+  // hit an animal and keep B held: the view follows it as it runs
+  d.S.mobs.length = 0;
+  d.setTime(0.25);
+  P.hand = P.inv.findIndex((s) => !s);                  // bare hands: it survives the first hits
+  const a = d.spawnMob('tusker', P.x, P.y, P.z - 2.2);
+  a.hp = 99;
+  d.S.mobs.push(a);
+  P.yaw = 0; P.pitch = Math.atan2(a.y + a.h * 0.55 - (P.y + 1.62), 2.2); P.attackT = 0;
+  g.ctl.held = new Set(['b']);
+  run(g, 0.2);
+  const hitOnce = a.hp < 99;
+  // it bolts sideways (pushed here, so the test doesn't depend on how it flees)
+  let worst = 0;
+  for (let i = 0; i < 60; i++) {
+    a.x += 0.06; a.z -= 0.02; run(g, 1 / 60);
+    if (i > 20) {
+      const want = Math.atan2(-(a.x - P.x), -(a.z - P.z));
+      worst = Math.max(worst, Math.abs(((want - P.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI));
+    }
+  }
+  const lockedOn = !!P.foe;
+  g.ctl.held = new Set(); run(g, 0.05);
+  const yawLet = P.yaw; a.x += 2; run(g, 0.5);
+  check('holding B after hitting an animal keeps facing it as it runs; letting go stops', hitOnce && lockedOn && worst < 0.12 && !P.foe && P.yaw === yawLet, `hit ${hitOnce}, worst ${worst.toFixed(3)} rad, let go: ${!P.foe}`);
   // spawning
   d.S.mobs.length = 0;
   run(g, 20);
