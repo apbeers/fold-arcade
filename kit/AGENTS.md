@@ -33,6 +33,7 @@ The game API (every field a game module can set) is documented at the top of `ki
 | Rhythm games (guitar-style) | `pad: 'frets'`: four coloured fret buttons in a row (`a b x y`, green red yellow blue; hold several for chords) and a strum zone: touching it presses `down`, each swipe back the other way presses `up` or `down` (the keyboard's arrows and a controller's d-pad strum the same way); L / R on top | `pad.js` |
 | First-person controls | `pad: 'fps'` + `mouseLook: true`: stick, look pad (`k.input.look()`), hold = `zr`, tap = `zl`, drag on a held button keeps it held and looks | `pad.js`, `input.js` |
 | Two or more phones | `k.net.host()/join()`, `k.net.Lockstep`, `k.net.session()`, `k.net.Smooth` | `net.js`, `lockstep.js`, `session.js`, `docs/multiplayer.md` |
+| Online: an account per phone, cloud saves, always-on game servers | `k.online.account()`, `name`, `createServer(name)`, `myServers()`, `serverInfo(id)`, `session(serverId, opts)` (a `Session` to join as a guest), `ui.create()` / `ui.show(server)` / `ui.join()` (name a server, show its QR and id, scan or type one), `takeJoin()`; the game's save slot goes to the cloud by itself, and `cloudWorld(k)` adds a world kept in `k.db`. See "Online" below and `docs/online.md` | `online.js` |
 | Updates, offline play, diagnostics | automatic: see "Offline and updates" below; Settings → Copy report | `offline.js`, `updates.js`, `diagnostics.js`, `../sw.js` |
 | Stats overlay (fps, frame time, memory, GPU) | automatic: Settings → Show stats, or each game's pause menu → Stats | `stats.js` |
 | Bluetooth / USB controller | automatic: when one is connected the touch controller hides and the game fills the screen in any orientation, on either screen | `layout.js` (`controller` mode), `input.js` |
@@ -44,6 +45,33 @@ The game API (every field a game module can set) is documented at the top of `ki
 import it only through the kit. The kit renders after `draw()`, and the 2D `ctx` is a transparent HUD layer on
 top. Pixel ratio is capped at 2 for battery. Kart Rally 3D shares its race logic with Kart Rally
 (`games/karts/race.js`); Cragmoor draws its own frame with post-processing.
+
+## Online (`online.js`, `docs/online.md`)
+
+An extra on top of offline play: nothing needs it, and every call fails gently with no connection.
+
+- **The account.** A random id (UUID) and character name from the server (`POST /api/devices`), made the first
+  time it's needed (Settings → Account makes it as soon as it opens online). Kept in localStorage
+  `fold-arcade.account`; no password, the id is the account. Settings shows it (Copy), renames it, saves the
+  recovery file `fold-arcade-account.json` (`{ id, name, exported }`) and loads one (`importRecovery`: adopts the
+  id, pulls the preferences and cloud saves). The arcade settings follow the account (`onSettingsChange` in
+  `storage.js` → `PATCH prefs`).
+- **Cloud saves** (on by default once there's an account; Settings → Cloud saves). After each kit save, the game's
+  slot (the localStorage save JSON) is sent at most once a minute (`PUT …/saves/<game>/save`), and on `pagehide`
+  with `fetch keepalive` if under 60 KB. A game's `cloudWorld(k)` (Cragmoor) returns `{ id, prefixes }`: those
+  `k.db` entries go up as slot `world:<id>` (typed arrays as base64, `backup.js` `encode`) at most every 5 minutes,
+  or on leaving, and only when changed; over 5 MB they are skipped with a console note. `restoreSaves()` brings
+  slots back when newer and worlds the phone doesn't have.
+- **Servers.** `k.online.ui.create()` asks a name, makes the server (`POST /api/servers`) and shows its QR code
+  (a link to `play.html?g=<game>&join=<id>`) and the id as text with Copy. `ui.join()` scans a QR or takes a typed
+  id. `k.online.session(id, opts)` is a `Session` whose `pair(false)` opens `/ws/play/<id>/?device=<account>` and
+  resolves once the server's world speaks (`{ m }` frames; `{ sys: 'waiting' }` while it opens). Joined servers
+  are remembered on the phone too (`fold-arcade.online-servers`).
+- **The server** lives at `ONLINE_URL` (`online.js`); `localStorage['fold-arcade.online-url']` or `?online=<url>`
+  override it. Browser tests never reach the real one (`tools/tests/lib/browser.cjs` blocks it);
+  `browser/online.cjs` uses a pretend server, `bots/online.mjs` the world worker, `online-e2e.sh` the real thing.
+- `Session.accept(link)` takes a link that arrived by itself (the world worker's players), and
+  `new Session(null, { dedicated: true, max })` is a host with no player of its own.
 
 ## Rules the kit enforces for games
 

@@ -1,0 +1,10 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Make the version of <strong>{{ save }}</strong> saved on <strong>{{ revision.saved_at }}</strong>
+(game version {{ revision.version }}, {{ size }}) the current save again?</p>
+<p>The current save is kept as a revision, so this can be undone the same way.</p>
+<form method="post">{% csrf_token %}
+  <input type="submit" value="Yes, restore it">
+  <a href="{% url 'admin:saves_cloudsave_change' save.id %}" class="button cancel-link">No, go back</a>
+</form>
+{% endblock %}

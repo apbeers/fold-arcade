@@ -47,6 +47,18 @@
       </div>
     </section>
 
+    <section id="account">
+      <h2>Account</h2>
+      <div class="group">
+        <div class="row"><span>Your id<small id="acct-note">No password: this id is your account. Keep the recovery file safe and share the id with no one.</small><input class="acct-id" id="acct-id" readonly value="…"></span><button id="acct-copy">Copy</button></div>
+        <div class="row"><span>Your name<small id="acct-name">…</small></span><button id="acct-rename">Rename</button></div>
+        <div class="row"><span>Recovery file<small>Your id in a file, to get your account, settings and cloud saves back on another phone or browser</small></span><button id="acct-download">Save file</button></div>
+        <label class="row"><span>Load a recovery file<small id="acct-load-note">Use an account from another phone or browser here</small></span><span class="btn">Open file<input type="file" id="acct-load" accept=".json,application/json,text/plain" hidden></span></label>
+        <label class="row"><span>Cloud saves<small id="acct-synced">Your games and worlds, copied to your account</small></span><span class="switch"><input type="checkbox" id="acct-cloud"><span></span></span></label>
+        <div class="row"><span>Sync now<small>Send this phone's saves and settings now</small></span><button id="acct-sync">Sync</button></div>
+      </div>
+    </section>
+
     <section>
       <h2>Saved games and scores</h2>
       <div class="group" id="games"></div>
@@ -118,6 +130,7 @@
     import { exportBackup, importBackup, describeBackup } from './kit/backup.js';
     import { setGlobalStats } from './kit/stats.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
+    import * as online from './kit/online.js';
 
     const $ = (id) => document.getElementById(id);
     const toast = (text) => { const t = $('toast'); t.textContent = text; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); };
@@ -217,6 +230,59 @@
       }
     }
     showGames();
+    // Account (kit/online.js): an id and a name, no password; cloud saves; the recovery file
+    const ago2 = (t) => { if (!t) return 'not yet'; const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
+    function showAccount() {
+      const a = online.account();
+      $('acct-id').value = a ? a.id : (navigator.onLine === false ? 'Made the first time you’re online' : 'Making your account…');
+      $('acct-name').textContent = a ? a.name : 'A random name is picked for you; change it any time';
+      for (const id of ['acct-copy', 'acct-rename', 'acct-download', 'acct-sync', 'acct-cloud']) $(id).disabled = !a;
+      $('acct-cloud').checked = online.cloudOn();
+      $('acct-synced').textContent = a ? (a.cloud === false ? 'Off: saves stay on this phone only' : `Your games and worlds, copied to your account · last synced ${ago2(a.synced)}`) : 'On once you have an account';
+    }
+    online.onAccountChange(showAccount);
+    online.watchPrefs();
+    showAccount();
+    if (!online.account()) online.ensureAccount().catch(() => {}).finally(showAccount);
+    else online.refreshAccount().catch(() => {});
+    addEventListener('online', () => { if (!online.account()) online.ensureAccount().catch(() => {}).finally(showAccount); });
+    $('acct-copy').addEventListener('click', () => {
+      const a = online.account(); if (!a) return;
+      $('acct-id').select();
+      navigator.clipboard?.writeText(a.id).then(() => toast('Id copied')).catch(() => { try { document.execCommand('copy'); toast('Id copied'); } catch { toast('Select it and copy'); } });
+    });
+    $('acct-rename').addEventListener('click', async () => {
+      const a = online.account(); if (!a) return;
+      const name = prompt('Your character name (others see it over your player)', a.name);
+      if (name == null || !name.trim() || name.trim() === a.name) return;
+      try { await online.rename(name); toast('Renamed'); } catch (e) { toast(e.message); }
+      showAccount();
+    });
+    $('acct-download').addEventListener('click', async () => {
+      try { const r = await online.downloadRecovery(); if (r === 'saved') toast('Recovery file saved'); } catch (e) { toast(e.message); }
+    });
+    $('acct-load').addEventListener('change', async (e) => {
+      const f = e.target.files?.[0]; e.target.value = '';
+      if (!f) return;
+      const text = await f.text(), id = online.readRecovery(text), a = online.account();
+      if (!id) { toast('That isn’t a Fold Arcade account file'); return; }
+      if (a?.id === id) { toast('That’s already this phone’s account'); return; }
+      if (!confirm(`Use the account in this file on this phone?${a ? ' This phone’s own account stays on the server: save its recovery file first if you want it back.' : ''} Its settings and cloud saves come here too.`)) return;
+      $('acct-load-note').textContent = 'Loading…';
+      try {
+        const r = await online.importRecovery(text);
+        $('acct-load-note').textContent = `Now ${r.name}: ${r.saves} saves brought back`;
+        $('sound').checked = settings.get('sound'); $('lefty').checked = !!settings.get('lefty');
+        showRemap(); showGames(); showAccount();
+        toast(`Welcome back, ${r.name}`);
+      } catch (err) { $('acct-load-note').textContent = err.message; toast(err.message); }
+    });
+    $('acct-cloud').addEventListener('change', (e) => { online.setCloud(e.target.checked); showAccount(); });
+    $('acct-sync').addEventListener('click', async () => {
+      try { const n = await online.syncAll(GAMES.map((g) => g.id)); toast(n ? `${n} saves sent` : 'Everything’s up to date'); } catch (e) { toast(e.message); }
+      showAccount();
+    });
+
     // Backup and restore (kit/backup.js)
     $('backup').addEventListener('click', async () => {
       const text = await exportBackup();
@@ -246,11 +312,11 @@
       } catch (err) { toast(err.message); }
     });
     $('erase-all').addEventListener('click', () => {
-      if (!confirm('Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings.')) return;
+      if (!confirm(`Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings${online.account() ? ', and this phone’s account (save its recovery file first to keep it)' : ''}.`)) return;
       keysFor('fold-arcade.').forEach((k) => localStorage.removeItem(k));
       clearAllDB();
       $('sound').checked = settings.get('sound');
-      showGames(); showCrease();
+      showGames(); showCrease(); showAccount();
       toast('All data erased');
     });
 

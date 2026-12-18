@@ -103,6 +103,11 @@ export const GUIDE = [
   ['Playing together',
     'Up to four phones can share a world. In Worlds, one phone taps Host and shows a code; the others tap Join and scan it. The phones talk directly, so be on the same Wi-Fi or a hotspot.\n' +
     'Each phone keeps a copy of a shared world and can play it alone. When you meet again, the changes are merged; where you both changed the same block, the host\'s version wins.'],
+  ['Online servers',
+    'An online server keeps a world running on the internet all the time, so nobody\'s phone has to host and friends can play anywhere, any time. Open it from the title screen (Online, or Y) or from Worlds or Options while playing.\n' +
+    'Create makes a server: name it, and it shows a QR code and the server id. Others choose Join and scan the code, or type or paste the id (Copy it and send it in a message). Your phone remembers every server you joined: pick one from the list to rejoin.\n' +
+    'There is no password: the server id is the key, so share it only with people you want there. Your character name is shown over your player; change it in the arcade\'s Settings → Account.\n' +
+    'The world lives on the server and keeps time and growing crops while you\'re away; your phone also keeps a copy to play alone, like a shared world. Online play needs the internet; everything else works offline.'],
 ];
 
 // Wrap a topic's text to lines that fit `width` (measured with the canvas).

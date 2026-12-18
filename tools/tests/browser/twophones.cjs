@@ -64,10 +64,20 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const common = ha[1].filter(([f]) => mb.has(f));
   const agree = common.length > 0 && common.every(([f, h]) => mb.get(f) === h);
   check('both phones play the same match (state hashes agree, no desync)', ha[0] > 200 && common.length >= 4 && agree && ha[2] == null && hb[2] == null, `frames ${ha[0]} / ${hb[0]}, ${common.length} hashes compared, agree ${agree}`);
-  const dmg = await dbg(A, 'return d.s.match.fighters.map((f) => Math.round(f.dmg))');
+  let dmg = await dbg(A, 'return d.s.match.fighters.map((f) => Math.round(f.dmg))');
+  // whether those first swings land depends on spacing: keep closing in and swinging for a while
+  for (let i = 0; i < 30 && !dmg.some((v) => v > 0); i++) {
+    const [ax, bx] = await dbg(A, 'return d.s.match.fighters.map((f) => f.x)');
+    await A.p.keyboard.down(ax < bx ? 'ArrowRight' : 'ArrowLeft'); await B.p.keyboard.down(ax < bx ? 'ArrowLeft' : 'ArrowRight');
+    await key(A, 'z'); await key(B, 'z');
+    await A.p.keyboard.up('ArrowRight'); await A.p.keyboard.up('ArrowLeft'); await B.p.keyboard.up('ArrowLeft'); await B.p.keyboard.up('ArrowRight');
+    await A.p.waitForTimeout(150);
+    dmg = await dbg(A, 'return d.s.match.fighters.map((f) => Math.round(f.dmg))');
+  }
   await A.p.screenshot({ path: path.join(OUT, 'twophones-match-host.png'), clip: TOP });
   await B.p.screenshot({ path: path.join(OUT, 'twophones-match-guest.png'), clip: TOP });
-  check('the fighters actually fought', dmg.some((d) => d > 0), `damage ${dmg.join(' / ')}`);
+  const where = await dbg(A, 'return [d.s.screen, d.s.match.frame, ...d.s.match.fighters.map((f) => Math.round(f.x) + "," + Math.round(f.y) + " stocks " + f.stocks)]');
+  check('the fighters actually fought', dmg.some((d) => d > 0), `damage ${dmg.join(' / ')}; ${JSON.stringify(where)}`);
 
   // one phone leaves: the other notices
   await B.p.close();

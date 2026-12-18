@@ -31,6 +31,7 @@ export function openYaw(P) {
 export function hurtPlayer(dmg, from, k, { armor = true } = {}) {
   const P = S.player;
   if (S.phase !== 'play' || S.creative || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
+  if (T?.dedicated) return;          // an online server's host isn't really there
   if (kk?.net?.pairing) return;      // nobody gets hurt while scanning codes
   if (shieldBlocks(from, k)) { P.hurtT = 0.25; return; }
   if (armor) {

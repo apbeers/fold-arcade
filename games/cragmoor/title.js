@@ -4,7 +4,7 @@
 import { World } from './world.js';
 import { MOBS } from './mobs.js';
 import { text } from './screens.js';
-import { S, world, T, toast } from './state.js';
+import { S, world, T, kk, toast } from './state.js';
 import { worldList, worldName } from './worlds.js';
 
 // A world's mode: Survival, Peaceful (no monsters or hunger) or Creative.
@@ -22,6 +22,7 @@ export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].ho
 
 export const MODE_BOX = { x: 100, y: 170, w: 120, h: 16 };   // the title's Survival / Creative switch
 export const WORLD_BOX = { x: 70, y: 148, w: 180, h: 16 };    // the title's world picker: a new one, or one on this phone
+export const ONLINE_BOX = { x: 226, y: 44, w: 88, h: 15 };    // Online servers (online.js), when the kit has k.online
 
 // The title's choices: a new world (index 0) or one of the worlds kept on this phone.
 export function titleWorlds() { return [{ id: null, name: 'New world' }, ...worldList().filter((w) => w.id !== S.worldId)]; }
@@ -36,6 +37,7 @@ export function titleInput(k) {
   const tappedIn = (b) => ptr.released && ptr.x >= b.x && ptr.x < b.x + b.w && ptr.y >= b.y && ptr.y < b.y + b.h;
   const pickWorld = (d) => { S.titlePick = (S.titlePick + d + list.length) % list.length; k.sound.play('select'); };
   const pickMode = (d) => { const i = MODES.indexOf(modeOf()); setMode(MODES[(i + d + MODES.length) % MODES.length]); k.sound.play('select'); };
+  if (kk?.online && (tappedIn(ONLINE_BOX) || inp.pressed('y'))) { k.sound.play('select'); return 'online'; }
   if (list.length > 1 && tappedIn(WORLD_BOX)) { S.titleRow = 'world'; pickWorld(ptr.x < WORLD_BOX.x + 40 ? -1 : 1); return null; }
   if (newWorld && tappedIn(MODE_BOX)) { S.titleRow = 'mode'; pickMode(ptr.x < MODE_BOX.x + 30 ? -1 : 1); return null; }
   if ((inp.pressed('up') || inp.pressed('down')) && newWorld && list.length > 1) { S.titleRow = S.titleRow === 'mode' ? 'world' : 'mode'; k.sound.play('select'); return null; }
@@ -72,6 +74,12 @@ export function drawTitle(ctx, k) {
     }
     ctx.fillStyle = '#3a2a10e0'; ctx.fillRect(10, 50, 300, 8 + lines.length * 9);
     lines.forEach((l, i) => text(ctx, l, 160, 58.5 + i * 9, { size: 7, align: 'center', color: '#ffd08a' }));
+  }
+  if (kk?.online) {
+    const o = ONLINE_BOX;
+    ctx.fillStyle = '#1c2a40d8'; ctx.fillRect(o.x, o.y, o.w, o.h);
+    ctx.strokeStyle = '#9fc3ff80'; ctx.lineWidth = 1; ctx.strokeRect(o.x + 0.5, o.y + 0.5, o.w - 1, o.h - 1);
+    text(ctx, 'Online servers  Y', o.x + o.w / 2, o.y + o.h / 2, { size: 7.5, align: 'center', color: '#9fc3ff' });
   }
   if (Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP TO BEGIN', 160, 138, { size: 10, align: 'center', color: '#ffe28a' });
   const list = titleWorlds(), pick = Math.min(S.titlePick || 0, list.length - 1), newWorld = pick === 0;

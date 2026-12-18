@@ -1,0 +1,174 @@
+// Online servers, in plain Node with no Django: the world worker's host (server/world/host.mjs, the
+// headless Cragmoor of server/world/cragmoor.mjs) behind a fake relay that does what Django's does
+// (rooms, player numbers, the room's storage in memory, JSON on the wire), and two headless Cragmoor
+// guests joining it through k.online's session as on the phones. Checks: the world opens, guests get
+// welcomed and their chunks, a block one places reaches the other, the host has no player anyone
+// sees, creatures spawn near the guests, and the world is still there after the server closes it
+// and opens it again.
+//
+//   node tools/tests/bots/online.mjs
+
+import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { Session, Smooth } from '../../../kit/session.js';
+import { createWorldHost } from '../../../server/world/host.mjs';
+import { B } from '../../../games/cragmoor/defs.js';
+
+const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const wire = (v) => JSON.parse(JSON.stringify(v));
+const ROOM = '7d1c2a40-0b6e-4c47-9a35-6c2f0e8d1a11';
+
+// ---------------------------------------------------------------- a fake Django relay
+const store = new Map();            // room -> Map(key -> value as stored, JSON)
+const players = new Map();          // player number -> the guest's side of the link
+const seen = [];                    // every message the world sent to a player
+let ready = 0, failed = null, nextPlayer = 1;
+const relay = {
+  send(op) {
+    op = wire(op);
+    setImmediate(() => {
+      if (op.op === 'ready') ready++;
+      else if (op.op === 'failed') failed = op.reason;
+      else if (op.op === 'msg') { seen.push(op.m); const p = players.get(op.player); if (p && !p.closed) p.queue.push(op.m); }
+      else if (op.op === 'kick') { const p = players.get(op.player); if (p) { p.closed = true; p.open = false; players.delete(op.player); } }
+      else if (op.op === 'db') {
+        const db = store.get(op.room) || store.set(op.room, new Map()).get(op.room);
+        let value = null;
+        if (op.act === 'get') value = db.has(op.key) ? JSON.parse(db.get(op.key)) : null;
+        else if (op.act === 'set') db.set(op.key, JSON.stringify(op.value));
+        else if (op.act === 'del') db.delete(op.key);
+        else if (op.act === 'keys') value = [...db.keys()].filter((k) => k.startsWith(op.prefix || ''));
+        host.handle({ op: 'dbr', rid: op.rid, value });
+      }
+    });
+  },
+};
+const host = createWorldHost({ send: (op) => relay.send(op), hz: 30, saveSecs: 1e9, log: () => {} });
+const open = (name = 'Moorside') => host.handle({ op: 'open', room: ROOM, game: 'cragmoor', name, settings: { seed: 4242, mode: 'survival' } });
+
+// A guest's k.online: an account, and sessions whose links go through the relay.
+function fakeOnline(name, device) {
+  const net = {
+    pairing: false,
+    pair: (asHost) => {
+      if (asHost) return Promise.reject(new Error('an online server hosts itself'));
+      const player = nextPlayer++;
+      const link = {
+        queue: [], open: true, closed: false, isHost: false, buffered: 0,
+        send(m) { if (this.closed) return false; host.handle(wire({ op: 'msg', room: ROOM, player, m })); return true; },
+        receive() { const q = this.queue; this.queue = []; return q; },
+        close() { if (this.closed) return; this.closed = true; this.open = false; players.delete(player); host.handle({ op: 'leave', room: ROOM, player }); },
+      };
+      players.set(player, link);
+      host.handle({ op: 'join', room: ROOM, player, device, name });
+      return Promise.resolve(link);
+    },
+  };
+  return {
+    name, account: () => ({ id: device, name }), ensureAccount: async () => ({ id: device, name }),
+    session: (id, opts) => new Session(net, opts), remember() {}, myServers: async () => [], serverInfo: async () => ({ id: ROOM, name: 'Moorside', game: 'cragmoor' }),
+  };
+}
+
+const dbs = [];
+function fakeDb() {
+  const m = new Map();
+  const db = { m, get: async (k) => structuredClone(m.get(k)) ?? null, set: async (k, v) => { m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); }, keys: async (p = '') => [...m.keys()].filter((k) => k.startsWith(p)) };
+  dbs.push(db);
+  return db;
+}
+async function guest(name, device, seed) {
+  const g = await loadGame('cragmoor');
+  g.k.db = fakeDb();
+  g.k.net = { pairing: false, Smooth, session: (o) => new Session(g.k.net, o) };
+  g.k.online = fakeOnline(name, device);
+  g.debug.reset(g.k, seed);
+  for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
+  g.tap('a');
+  for (let i = 0; i < 30; i++) { g.game.update(1 / 60, g.k); if (i % 5 === 0) await sleep(); }
+  return g;
+}
+// Step the guests in real time (the server steps on its own timer).
+async function run(gs, secs) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < secs * 1000) { for (const g of gs) g.game.update(1 / 60, g.k); await sleep(16); }
+}
+async function until(gs, cond, secs = 15) {
+  const t0 = Date.now();
+  while (!cond() && Date.now() - t0 < secs * 1000) await run(gs, 0.1);
+  return cond();
+}
+
+// ---------------------------------------------------------------- the world opens
+open();
+for (let i = 0; i < 400 && !ready && !failed; i++) await sleep(25);
+check('the server’s world opens and says it’s ready', ready === 1 && !failed, failed || '');
+const room = () => host.rooms.get(ROOM)?.world;
+const W = room();
+const meta = JSON.parse(store.get(ROOM)?.get('server:meta') || 'null');
+check('a new world is made from the server’s settings', meta?.seed === 4242 && W?.S.seed === 4242 && W.S.worldId === meta.worldId && W.S.name === 'Moorside');
+check('the server’s host has no player of its own', W.T.dedicated && W.S.player.dead === true && W.T.s.count === 0);
+
+// ---------------------------------------------------------------- two guests join
+const a = await guest('Mossy Wren', 'aaaaaaaa-0000-4000-8000-000000000001', 1);
+const b = await guest('Amber Fox', 'bbbbbbbb-0000-4000-8000-000000000002', 2);
+const joinA = a.debug.T.joinOnline({ id: ROOM, name: 'Moorside' });
+await run([a], 0.2);
+check('a guest joins the online server', await joinA && a.debug.T.guest && a.debug.T.online?.id === ROOM);
+const welcomedA = await until([a], () => a.debug.T.welcomed && !a.debug.S.player.frozen, 20);
+check('the guest is welcomed into the server’s world', welcomedA && a.debug.S.worldId === meta.worldId && a.debug.S.seed === 4242, `world ${a.debug.S.worldId}`);
+const ca = a.debug.world.chunkAt(a.debug.S.player.x, a.debug.S.player.z);
+check('the guest gets the ground under them', !!ca?.blocks);
+const joinB = b.debug.T.joinOnline({ id: ROOM, name: 'Moorside' });
+await run([a, b], 0.2);
+await joinB;
+const welcomedB = await until([a, b], () => b.debug.T.welcomed && !b.debug.S.player.frozen, 20);
+check('a second guest joins too', welcomedB && b.debug.S.worldId === meta.worldId);
+await run([a, b], 0.6);
+check('each guest sees the other, by name', a.debug.S.others?.length === 1 && b.debug.S.others?.length === 1 && a.debug.T.nameOf(b.debug.T.s.me) === 'Amber Fox' && W.T.nameOf(a.debug.T.s.me) === 'Mossy Wren',
+  `${a.debug.S.others?.length}, ${b.debug.S.others?.length}, ${a.debug.T.nameOf(b.debug.T.s.me)}`);
+check('the host’s player is never sent', !seen.some((m) => m?.t === 'p' && m.f === 0) && !a.debug.T.players.has(0) && !b.debug.T.players.has(0));
+check('the server keeps the guests' + '’ areas loaded', W.world.extra.length === 2);
+
+// ---------------------------------------------------------------- a block one guest places reaches the other
+const P = a.debug.S.player;
+const x = Math.floor(P.x) + 2, z = Math.floor(P.z) + 1;
+const y = a.debug.world.surface(x, z) + 1;
+a.debug.world.set(x, y, z, B.ashplanks, 0);
+const sawB = await until([a, b], () => b.debug.world.get(x, y, z) === B.ashplanks, 10);
+check('a block one guest places reaches the other', sawB && W.world.get(x, y, z) === B.ashplanks, `b sees ${b.debug.world.get(x, y, z)}, server ${W.world.get(x, y, z)}`);
+
+// ---------------------------------------------------------------- creatures, around the guests only
+const picks = Array.from({ length: 30 }, () => W.T.spawnAround());
+check('creatures spawn around guests, never the server’s host', picks.every((p) => p && p !== W.S.player));
+W.S.time = 0.75;                             // night: monsters come out
+const near = () => W.S.mobs.some((m) => [a, b].some((g) => Math.hypot(m.x - g.debug.S.player.x, m.z - g.debug.S.player.z) < 64));
+const spawned = await until([a, b], near, 25);
+check('creatures spawn near the guests', spawned, `${W.S.mobs.length} creatures`);
+check('the server’s host never dies or hungers', W.S.phase === 'play' && W.S.player.hp === 20 && W.S.player.food === 20);
+const sawMobs = await until([a, b], () => a.debug.S.mobs.length > 0, 5);
+check('guests see the server’s creatures', sawMobs);
+
+// ---------------------------------------------------------------- closed and opened again: the world is kept
+a.debug.T.end('bye'); b.debug.T.end('bye');
+await run([a, b], 0.3);
+check('guests who leave play on in their own copy', !a.debug.T.s && a.debug.S.worldId === meta.worldId && a.debug.S.phase === 'play');
+host.handle({ op: 'close', room: ROOM });
+for (let i = 0; i < 200 && host.rooms.has(ROOM); i++) await sleep(25);
+const kept = store.get(ROOM);
+check('closing saves the world to the server’s storage', !host.rooms.has(ROOM) && !!kept.get('server:save') && [...kept.keys()].some((k) => k.startsWith(`${meta.worldId}:`) && /:-?\d+,-?\d+$/.test(k)),
+  [...kept.keys()].slice(0, 6).join(' '));
+ready = 0;
+open('Moorside');
+for (let i = 0; i < 400 && !ready && !failed; i++) await sleep(25);
+const W2 = room();
+check('opened again, it’s the same world', ready === 1 && W2 && W2 !== W && W2.S.worldId === meta.worldId && W2.S.seed === 4242);
+const c = await guest('Quiet Heron', 'cccccccc-0000-4000-8000-000000000003', 3);
+await c.debug.T.joinOnline({ id: ROOM, name: 'Moorside' });
+await until([c], () => c.debug.T.welcomed && !c.debug.S.player.frozen, 20);
+const sawKept = await until([c], () => c.debug.world.get(x, y, z) >= 0, 10) && c.debug.world.get(x, y, z) === B.ashplanks;
+check('what was built before is still there', sawKept && W2.world.get(x, y, z) === B.ashplanks, `${c.debug.world.get(x, y, z)}`);
+c.debug.T.end('bye');
+await run([c], 0.2);
+await host.stopAll();
+done();
+process.exit(process.exitCode || 0);

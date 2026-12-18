@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+db.sqlite3
+staticfiles/
+.pytest_cache/
+# copied in by the deploy workflow
+game/
+node_modules/
+.env

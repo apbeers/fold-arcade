@@ -20,7 +20,7 @@ import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, te
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
-import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault } from './worlds.js';
+import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault, adoptWorlds } from './worlds.js';
 import { F } from './formats.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
@@ -40,6 +40,9 @@ import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
+import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
+import { tickDedicated } from './dedicated.js';
+export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 
 // What together.js gets to use.
 const G = {
@@ -51,7 +54,7 @@ const G = {
   markChest: (key) => markChest(key), listWorld: () => listWorld(),
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
-  closeMenu: () => closeScreen(S), mobHooks: () => mobHooks(kk),
+  closeMenu: () => closeScreen(S), openOnline: () => openOnline(), mobHooks: () => mobHooks(kk),
   plantGrower: (x, y, z) => plantGrower(x, y, z), hearts: (m) => hearts(m), logGone: (x, y, z) => logGone(x, y, z),
   set quietDrops(v) { setQuietDrops(v); },
 };
@@ -62,6 +65,7 @@ export function wire() {
   S.isGuest = () => !!T?.guest;
   S.togetherRows = () => T.rows();
   S.togetherHelp = () => T.help();
+  if (kk?.online) { S.onlineRows = onlineRows; S.onlineHelp = onlineHelp; S.openOnline = openOnline; }
 }
 
 
@@ -128,6 +132,7 @@ function reset(k, seed) {
   startWorld(k);
   const P = S.player;
   [P.x, P.y, P.z] = S.spawn;
+  if (k.online) adoptWorlds();         // worlds that came back from the cloud
 }
 
 export const game = {
@@ -172,9 +177,14 @@ export const game = {
     const tapped = ptr.released;
     if (S.phase === 'title') {
       // pick a world (new, or one on this phone) and the new one's mode; anything else starts
-      const go = titleInput(k);
-      if (go === 'start') S.startQueued = true;
-      else if (go) { switchWorld(go); return; }
+      if (!S.linkChecked) { S.linkChecked = true; joinFromLink(); }   // opened from a server's link
+      if (S.ui) updateScreen(S, k, dt);       // Online servers, over the title
+      else {
+        const go = titleInput(k);
+        if (go === 'start') S.startQueued = true;
+        else if (go === 'online') openOnline();
+        else if (go) { switchWorld(go); return; }
+      }
     }
     k.mouseLook = !S.ui && !S.mapView;
 
@@ -237,9 +247,12 @@ export const game = {
       // the world keeps going while the bag is open
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
       step(world, P, dt);
-    } else updatePlayer(dt, k);
-    updateSurvival(dt, k);
-    for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
+    } else if (T.dedicated) tickDedicated();     // an online server's host: no player of its own
+    else updatePlayer(dt, k);
+    if (!T.dedicated) {
+      updateSurvival(dt, k);
+      for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
+    }
     updateArrows(dt, k);
     updateWeatherFx(dt, k);
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
@@ -259,7 +272,7 @@ export const game = {
       tickSoil(dt);                                    // grass creeping back over bare dirt
       if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
       spawnT -= dt;
-      if (spawnT <= 0) { spawnT = 1; trySpawn(S, world, T.spawnAround()); }
+      if (spawnT <= 0) { spawnT = 1; const at = T.spawnAround(); if (at) trySpawn(S, world, at); }
       if (P.riding) rideTick(0, k);        // stay on your mount between the extra steps
     }
     S.biome = BIOMES[column(S.seed, Math.floor(P.x), Math.floor(P.z)).biome];
@@ -295,7 +308,7 @@ export const game = {
     }
     const icons = r ? r.icons : null;
 
-    if (S.phase === 'title') { drawTitle(ctx, k); return; }
+    if (S.phase === 'title') { drawTitle(ctx, k); if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons)); return; }
     if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(0, 0, 320, 225); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
     // underwater tint and hurt flash
     if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(0, 0, 320, 225); }
@@ -311,7 +324,7 @@ export const game = {
     }
     if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
-    else { drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); }
+    else { T.drawNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); }
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(0, 0, 320, 225); }
   },
 
@@ -335,6 +348,12 @@ export const game = {
     // loaded, the world is still on the phone (Worlds list) for a later update to open
     if (world.ready && !world.failed && !P.frozen) vault.set(`save:${S.worldId}`, d).catch?.(() => {});
     return d;
+  },
+
+  // Cloud saves (kit/online.js): the world being played, from k.db, goes to the account too.
+  cloudWorld() {
+    if (!S || S.phase === 'title' || !world || world.failed || T?.dedicated) return null;
+    return { id: S.worldId, prefixes: [`${S.worldId}:`, `save:${S.worldId}`] };
   },
 
   load(d, k) {

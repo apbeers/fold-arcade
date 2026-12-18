@@ -40,6 +40,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
 | `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds |
 | `inventory.js` | Bags, stacks, crafting, wear |
+| `online.js` | Online servers (`docs/online.md`): the screen of rows (create, join by QR or id, servers joined), opened from the title (Online, or Y), Worlds and Options; uses `k.online` |
+| `dedicated.js` | The online server's headless host (run by `server/world/cragmoor.mjs`): `startDedicated`, `tickDedicated`, `saveDedicated`; with `T.dedicated` in `together.js` (no host player sent or drawn, creatures and spawning around guests only, chunks loaded and lit around guests) |
 
 ## How to add things
 
@@ -68,6 +70,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 - Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
 - To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)
   writes `tools/tests/out/shot-<name>.png`, e.g. `"d.openScreen(d.S, 'guide')"`.
+- Online servers: the world worker runs this game's own code headless (`server/world/`), so `game.js` and
+  everything it imports must load in Node (no DOM at import time). Test with `bots/online.mjs` and `browser/online.cjs`.
 - Test with `tools/tests/run.sh cragmoor` (the `bots/cragmoor-*.mjs` files, split by area, plus the browser test), `bots/together.mjs`
   (two copies playing together), and `browser/cragmoor.cjs` and `browser/together.cjs`.
 

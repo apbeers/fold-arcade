@@ -109,3 +109,4 @@ select.pick { flex: none; font: inherit; font-size: 15px; padding: 7px 10px; bor
 
 .sect-note { margin: 0 0 10px; color: #7d8799; font-size: 13px; line-height: 1.45; }
 .row small.used { color: #5d6678; }
+.acct-id { display: block; width: 100%; margin-top: 6px; font: 13px ui-monospace, Menlo, monospace; color: #e6e9ef; background: #121722; border: 1px solid #2a3142; border-radius: 8px; padding: 6px 8px; user-select: text; -webkit-user-select: text; }

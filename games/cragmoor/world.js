@@ -411,7 +411,7 @@ export class World {
       if (!c.blocks || c.meshing || c.meshed === c.version) continue;
       const dx = c.cx - pcx, dz = c.cz - pcz;
       const d = dx * dx + dz * dz;
-      if (d > (R + 0.5) * (R + 0.5)) continue;
+      if (d > (R + 0.5) * (R + 0.5) && !(this.meshExtra && this.nearExtra(c, 1))) continue;   // an online server: light around the guests too
       if (!this.neighboursReady(c)) continue;
       meshable.push([c.urgent ? -1 : d, c]);
     }
@@ -434,8 +434,8 @@ export class World {
     if (this.writeQueue?.length) { const c = this.chunks.get(this.writeQueue.shift()); if (c) this.writeChunk(c); }
   }
 
-  nearExtra(c) {
-    for (const e of this.extra) if (Math.abs(Math.floor(e.x / CHUNK) - c.cx) <= 3 && Math.abs(Math.floor(e.z / CHUNK) - c.cz) <= 3) return true;
+  nearExtra(c, r = 3) {
+    for (const e of this.extra) if (Math.abs(Math.floor(e.x / CHUNK) - c.cx) <= r && Math.abs(Math.floor(e.z / CHUNK) - c.cz) <= r) return true;
     return false;
   }
 

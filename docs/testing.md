@@ -49,3 +49,10 @@ Offline downloads and updates are per group (the platform and each game): see "O
 Games save every 3 minutes of play (and at once on pause, Home or switching apps). Tests never wait for that:
 in the browser open `play.html?g=<id>&autosave=2` (saves every 2 s); in a bot set `g.k.autosaveSecs = 3`
 (Cragmoor's timed chunk writes follow it). `browser/saves.cjs` and `bots/cragmoor-moves.mjs` show both.
+
+## Online server
+
+The Django server for online play lives in `server/` (`server/README.md`, `server/AGENTS.md`; spec in
+`docs/online.md`). Its tests: `cd server && uv sync && uv run pytest -q` (about 5 s). Pushes that touch
+`server/`, `kit/` or `games/cragmoor/` run them and deploy to Heroku (`.github/workflows/server.yml`;
+skipped until the Heroku secrets exist).

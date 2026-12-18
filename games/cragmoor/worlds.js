@@ -64,6 +64,26 @@ export function keptMessage(name, e) {
 function markKept(id, why) {
   kk.store.set('worlds', worldList().map((w) => (w.id === id ? { ...w, kept: why } : w)));
 }
+// Worlds in k.db that the list doesn't have (brought back from the account's cloud saves by the
+// kit, kit/online.js): add them, once a launch.
+let adopted = false;
+export async function adoptWorlds() {
+  if (adopted || !kk?.db) return 0;
+  adopted = true;
+  let n = 0;
+  try {
+    const have = new Set(worldList().map((w) => w.id));
+    for (const key of await kk.db.keys('save:')) {
+      const id = key.slice(5);
+      if (!/^[a-z0-9]+$/i.test(id) || have.has(id) || id === S?.worldId) continue;
+      const d = await kk.db.get(key);
+      if (!d || typeof d.seed !== 'number') continue;
+      kk.store.set('worlds', [...worldList(), { id, name: d.name || worldName(d.seed), seed: d.seed, shared: !!d.shared }]);
+      n++;
+    }
+  } catch (e) { console.warn('Cragmoor: worlds not checked', e); }
+  return n;
+}
 export function listWorld() {
   if (!S || S.phase === 'title') return;
   const list = worldList().filter((w) => w.id !== S.worldId);

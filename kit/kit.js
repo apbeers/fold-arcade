@@ -35,6 +35,8 @@
 //                                  // not to the pause menu (and so does coming back to the app)
 //     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
 //                                  // set k.mouseLook = false while showing a screen to click on
+//     cloudWorld(k) {},            // a world kept in k.db to copy to the account's cloud saves too:
+//                                  // return { id, prefixes: ['<id>:', 'save:<id>'] } or null (online.js)
 //   }
 //
 // Manual and Ask: ship games/<id>/manual.js (export const MANUAL = [{ title, body }]) and the pause
@@ -50,6 +52,10 @@
 //   k.achieve(id)  unlock one of the game's achievements (listed in games/games.js; score, play time
 //               and play-count ones unlock by themselves). k.achieved(id) says if it's unlocked.
 //   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable
+//   k.online    the phone's online account and always-on game servers (online.js, docs/online.md):
+//               account(), name, createServer(name), myServers(), session(serverId, opts) (a Session
+//               to join as a guest), ui.create() / ui.show(server) / ui.join() (screens over the game),
+//               takeJoin() (a server id the game was opened with). Fails gently offline.
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //   k.cover     what the phone draws over the game, in game pixels ({ x, y, w, h }), or null:
 //               on the outer screen, the status bar pill in the top-right corner. Keep text
@@ -83,6 +89,7 @@ import { createUI } from './ui.js';
 import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
 import { Session, Smooth } from './session.js';
+import * as online from './online.js';
 import * as util from './util.js';
 import { createTracker } from './achievements.js';
 import { createStats } from './stats.js';
@@ -194,6 +201,16 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // More than two phones, host-led (see session.js): k.net.session({ max, info }), k.net.Smooth.
   k.net.session = (opts) => new Session(k.net, opts);
   k.net.Smooth = Smooth;
+  // Online (online.js): the phone's account, cloud saves and always-on servers. Screens over the game
+  // for naming a server, showing its code and scanning one. All of it is optional: offline, calls fail.
+  k.online = online.createOnline({
+    game: entry.id, parent: document.body,
+    placeOver: (el) => {
+      const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
+      Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    },
+    onOpenChange: (open) => { input.reset(); pad.releaseAll?.(); if (open && document.pointerLockElement) document.exitPointerLock?.(); },
+  });
   sound.setMuted(!settings.get('sound'));
   requestPersistence();
 
@@ -208,6 +225,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       k.saveReason = reason;
       const data = game.save(k);
       if (data == null) k.save.clear(); else k.save.write(data);
+      // cloud saves (online.js): throttled, only with an account and Cloud saves on
+      if (data != null) online.savedGame(entry.id, reason, game.cloudWorld?.(k) || null);
     } catch (e) { console.warn('save failed', e); }
     lastSave = k.time;
     tracker.flush();
@@ -661,7 +680,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   }
 
   // Last chance to save when iOS closes the app.
-  addEventListener('pagehide', autosave);
+  addEventListener('pagehide', () => { autosave('now'); online.leaving(entry.id); });
 
   const firstTouch = () => { sound.unlock(); keepAwake(); };
   addEventListener('pointerdown', firstTouch);

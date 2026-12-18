@@ -126,7 +126,16 @@ export function bestScore(id) {
 // Arcade-wide settings (sound on/off, ...).
 const SETTINGS = `${ROOT}settings`;
 const DEFAULTS = { sound: true, music: true, lefty: false, buttons: {}, stats: false, statsGen: 0, favorites: [] };   // buttons: input.remap
+// onSettingsChange(fn) hears every change (kit/online.js keeps the account's copy up to date).
+const settingsListeners = new Set();
 export const settings = {
   get(name) { return { ...DEFAULTS, ...read(SETTINGS, {}) }[name]; },
-  set(name, value) { write(SETTINGS, { ...DEFAULTS, ...read(SETTINGS, {}), [name]: value }); },
+  set(name, value) {
+    write(SETTINGS, { ...DEFAULTS, ...read(SETTINGS, {}), [name]: value });
+    for (const fn of settingsListeners) { try { fn(name, value); } catch { /* a listener's problem */ } }
+  },
+  all() { return { ...DEFAULTS, ...read(SETTINGS, {}) }; },
+  // Put back a whole settings object (an account's preferences on another phone).
+  replace(obj) { if (obj && typeof obj === 'object') write(SETTINGS, { ...DEFAULTS, ...obj }); },
 };
+export function onSettingsChange(fn) { settingsListeners.add(fn); return () => settingsListeners.delete(fn); }

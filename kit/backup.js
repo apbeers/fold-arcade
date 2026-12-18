@@ -4,6 +4,7 @@
 //
 //   const text = await exportBackup()          a JSON string
 //   const r = await importBackup(text)         { keys, records } put back (overwrites the same keys)
+//   encode(value) / decode(json)               typed arrays <-> { $ta, d: base64 } (also used by online.js)
 
 import { dumpDB, putDB } from './db.js';
 
@@ -13,14 +14,14 @@ const MAGIC = 'fold-arcade-backup';
 const b64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (str) => Uint8Array.from(atob(str), (c) => c.charCodeAt(0));
 
-function encode(v) {
+export function encode(v) {
   if (ArrayBuffer.isView(v)) return { $ta: v.constructor.name, d: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };
   if (v instanceof ArrayBuffer) return { $ta: 'ArrayBuffer', d: b64(new Uint8Array(v)) };
   if (Array.isArray(v)) return v.map(encode);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, encode(x)]));
   return v;
 }
-function decode(v) {
+export function decode(v) {
   if (Array.isArray(v)) return v.map(decode);
   if (v && typeof v === 'object') {
     if (typeof v.$ta === 'string' && typeof v.d === 'string') {

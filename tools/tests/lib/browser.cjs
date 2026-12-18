@@ -11,6 +11,7 @@ const OUT = path.join(__dirname, '..', 'out');      // screenshots (gitignored)
 fs.mkdirSync(OUT, { recursive: true });
 
 const DUO_OPEN = { width: 669, height: 951 };
+const ONLINE = /^https:\/\/fold-arcade\.herokuapp\.com\//;   // ONLINE_URL in kit/online.js
 
 async function launch({ gl = false, args = [] } = {}) {
   // gl: software WebGL, for the 3D game (slow, but renders). args: more Chromium flags.
@@ -33,12 +34,15 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     if (o.standalone) Object.defineProperty(navigator, 'standalone', { get: () => true });
     if (o.inner) Object.defineProperty(window, 'innerHeight', { get: () => o.inner });
   }, o);
+  // The real online server (kit/online.js) is never reached from tests: no accounts made by test runs.
+  // Tests of online play route the API themselves (browser/online.cjs).
+  await ctx.route(ONLINE, (r) => r.abort());
   const p = await ctx.newPage();
   p.errors = [];
   p.on('pageerror', (e) => p.errors.push(e.message));
   p.on('console', (m) => {
-    // build.json is missing locally (the deploy writes it): that 404 is expected.
-    if (m.type() === 'error' && !/build\.json|404/.test(m.text())) p.errors.push('console: ' + m.text());
+    // build.json is missing locally (the deploy writes it): that 404 is expected. So is the online server, unreachable.
+    if (m.type() === 'error' && !/build\.json|404/.test(m.text()) && !ONLINE.test(m.location()?.url || '')) p.errors.push('console: ' + m.text());
   });
   return { ctx, p };
 }
