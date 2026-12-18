@@ -32,6 +32,12 @@ export const GUIDE = [
     'Hold its food and it follows you, so you can lead it into a pen. Feed two of the same kind: they find each other and have a baby, which grows up in a few minutes.\n' +
     'Hens lay eggs. Throw an egg (X) and sometimes a chick hatches.\n' +
     'Animals you have fed, led, bred or tamed are kept with your world.'],
+  ['Sheep and colours',
+    'Sheep eat grain and seeds. Use Shears (2 iron ingots) on a sheep with X to get its wool; it grows back in a couple of minutes.\n' +
+    'Dyes come from flowers and other things: ember blooms make red, sun blooms yellow, frostbells blue, coal charcoal, eggs white, and a spineplant cooked at a Forge green. ' +
+    'Mix two dyes to get orange, purple, pink, teal, silver or brown.\n' +
+    'Dye white wool by crafting it with a dye, or use a dye on a sheep to colour it for good. ' +
+    'Two wool make three carpets; three wool and three planks at a Workbench make a bed of that colour. Any bed sets where you wake and lets you sleep.'],
   ['Pets',
     'Wild dogs and cats leave you alone unless you hit them. Feed a dog meat, or a cat meat or eggs, a few times: hearts mean it likes you.\n' +
     'A tame pet follows you around and goes for anything that attacks you.'],

@@ -101,7 +101,7 @@ export function interact(t, k) {
     openScreen(S, 'craft');
     return true;
   }
-  if (id === B.bedroll) {
+  if (BLOCKS[id].bed) {
     S.bed = [x + 0.5, y + 1, z + 0.5];
     if (T.guest) { toast('Spawn point set. The host rests for everyone.'); return true; }
     if (S.daylight < 0.35) {

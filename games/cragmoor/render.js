@@ -8,7 +8,7 @@
 //  - water with waves, sun glints and depth tint; leaves and plants sway in the wind
 // Day and night only change shader uniforms: nothing is rebuilt as time passes.
 
-import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B } from './defs.js';
+import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS } from './defs.js';
 import { MOBS } from './mobs.js';
 import { paintAtlas, paintIcons, tilePixels } from './textures.js';
 import { ATMOS_GLSL, atmos, sunTransmit, NIGHT_SKY } from './atmos.js';
@@ -461,15 +461,16 @@ export class Renderer {
   // ------------------------------------------------------------ creatures
   mobMesh(m) {
     let g = this.mobMeshes.get(m.id);
-    if (g) return g;
+    if (g && (g.userData.color ?? 0) === (m.color || 0)) return g;
+    if (g) { this.scene.remove(g); this.mobMeshes.delete(m.id); }   // a sheep was dyed: build it again
     const T = this.T;
     const t = MOBS[m.type];
     g = new T.Group();
     const mat = this.litMaterial(new T.MeshLambertMaterial({ vertexColors: true }));
-    g.userData = { mat, limbs: [] };
+    g.userData = { mat, limbs: [], color: m.color || 0 };
     for (const [name, w, h, d, x, y, z, col, kind] of t.model) {
       const geo = new T.BoxGeometry(w, h, d);
-      const c = new T.Color(col);
+      const c = new T.Color(kind === 'wool' ? COLORS[m.color || 0][2] : col);
       const cols = [];
       for (let i = 0; i < geo.attributes.position.count; i++) {
         const k = 0.92 + ((i * 7919) % 13) / 100;
@@ -490,6 +491,7 @@ export class Renderer {
         mesh.position.set(x, y, z);
         g.add(mesh);
         if (kind === 'saddle') (g.userData.gear ||= []).push(mesh);   // shown once saddled / tame
+        if (kind === 'wool') (g.userData.wool ||= []).push(mesh);     // gone while shorn
       }
       void name;
     }
@@ -689,6 +691,7 @@ export class Renderer {
       g.position.set(m.x, m.y + (MOBS[m.type].flies ? Math.sin(U.uTime.value * 2 + m.id) * 0.08 : 0), m.z);
       g.rotation.y = m.yaw;
       g.scale.setScalar(m.baby > 0 ? 0.55 : 1);
+      if (g.userData.wool) for (const p of g.userData.wool) p.visible = !m.shorn;
       if (g.userData.gear) { const on = !!m.saddled || (!!m.tame && !!MOBS[m.type].pet); for (const p of g.userData.gear) p.visible = on; }
       const sw = Math.sin(m.walk) * Math.min(1, Math.hypot(m.vx, m.vz) / 1.5);
       for (const [pivot, sign, arm] of g.userData.limbs) pivot.rotation.x = arm ? -0.4 + sw * 0.5 * sign : sw * 0.7 * sign;

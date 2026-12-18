@@ -40,6 +40,7 @@ const GAME_FILES = [
   'games/cragmoor/thumb.png',
   'games/cragmoor/title.js',
   'games/cragmoor/together.js',
+  'games/cragmoor/wool.js',
   'games/cragmoor/worker.js',
   'games/cragmoor/world.js',
   'games/cragmoor/worlds.js',

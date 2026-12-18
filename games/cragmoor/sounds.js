@@ -30,6 +30,7 @@ export const snd = {
     else if (type === 'horse') { T({ freq: 650, to: 950, dur: 0.18, type: 'triangle', vol: 0.05 }); T({ freq: 900, to: 480, dur: 0.45, type: 'triangle', vol: 0.04, delay: 0.16 }); }
     else if (type === 'dog') [0, 0.22].forEach((t) => T({ freq: 520, to: 330, dur: 0.08, type: 'square', vol: 0.04, delay: t }));
     else if (type === 'cat') { T({ freq: 650, to: 980, dur: 0.18, type: 'triangle', vol: 0.04 }); T({ freq: 980, to: 600, dur: 0.25, type: 'triangle', vol: 0.035, delay: 0.17 }); }
+    else if (type === 'sheep') { T({ freq: 480, to: 430, dur: 0.38, type: 'sawtooth', vol: 0.03 }); for (let i = 1; i < 5; i++) T({ freq: 470 - i * 8, dur: 0.05, type: 'sawtooth', vol: 0.015, delay: i * 0.07 }); }
     else if (type === 'hopper') T({ freq: 1300, to: 1700, dur: 0.05, type: 'sine', vol: 0.03 });
     else if (type === 'shambler') T({ freq: 95, to: 70, dur: 0.6, type: 'sawtooth', vol: 0.05 });
     else if (type === 'skitter') [0, 0.06, 0.12].forEach((t) => T({ freq: 2000, to: 1500, dur: 0.03, type: 'square', vol: 0.015, delay: t }));

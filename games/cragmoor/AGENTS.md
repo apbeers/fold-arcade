@@ -19,6 +19,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `actions.js` | Mining (`breakBlock`), using (`interact`), placing, eating, tilling |
 | `farm.js` | Crops and growers, saplings and trees, leaves withering, eggs and loose items on the ground |
 | `fishing.js` | Fishing: casting, the float, bites, what you catch where (`catchTable`) |
+| `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
 | `worlds.js` | Starting a world, the list of worlds on the phone, switching and deleting, merging shared worlds |
 | `title.js` | Game modes (Survival, Creative, Peaceful) and the title screen |

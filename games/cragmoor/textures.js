@@ -2,7 +2,7 @@
 // items, and an icon sheet (blocks as little 3D cubes) for the inventory. Every tile is
 // drawn from a seeded random generator, so it looks the same on every launch.
 
-import { TILES, tile, BLOCKS, ITEMS, TIERS, ARMOR_MATS, ARMOR_SLOTS } from './defs.js';
+import { TILES, tile, BLOCKS, ITEMS, TIERS, ARMOR_MATS, ARMOR_SLOTS, COLORS } from './defs.js';
 import { rng } from './noise.js';
 
 const T = 16;
@@ -193,6 +193,37 @@ P.door_hi = (t) => door(t, true);
 P.ladder = (t) => { t.clear(); for (let y = 0; y < T; y++) { t.set(2, y, hex('#8a6038')); t.set(3, y, hex('#6b4a2e')); t.set(12, y, hex('#8a6038')); t.set(13, y, hex('#6b4a2e')); } for (const y of [2, 6, 10, 14]) for (let x = 4; x < 12; x++) t.set(x, y, hex('#a8743e')); };
 P.bed_top = (t) => { t.fill(hex('#3e6fb0'), 0.05); for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) if ((x + y) % 6 < 2) t.set(x, y, hex('#d8d2c0')); t.rect(0, 0, 16, 4, hex('#efe8da'), 0.03); };
 P.bed_side = (t) => { t.fill(hex('#3e6fb0'), 0.05); for (let x = 0; x < T; x++) if (x % 6 < 2) for (let y = 0; y < T; y++) t.set(x, y, hex('#d8d2c0')); };
+// wool: soft, curly; beds: a coloured blanket over a white sheet; dyes: a little pot of colour
+COLORS.forEach(([key, , col]) => {
+  const c = hex(col);
+  P['wool_' + key] = (t) => {
+    t.fill(c, 0.06);
+    for (let i = 0; i < 28; i++) { const x = Math.floor(t.r() * 16), y = Math.floor(t.r() * 16); t.set(x, y, shade(c, 0.12)); t.set((x + 1) % 16, y, shade(c, -0.12)); }
+  };
+  P['bedtop_' + key] = (t) => { t.fill(c, 0.05); t.rect(0, 0, 16, 5, hex('#efe8da'), 0.03); for (let x = 0; x < 16; x++) t.set(x, 5, shade(c, -0.2)); };
+  P['bedside_' + key] = (t) => { t.fill(c, 0.05); for (let x = 0; x < 16; x++) t.set(x, 0, shade(c, 0.15)); };
+  P['dye_' + key] = (t) => {
+    t.clear();
+    t.blob(7.5, 9.5, 4.6, hex('#d8d0c0'), 0.05);
+    t.blob(7.5, 8.6, 3.3, c, 0.08);
+    t.rect(6, 2, 4, 3, hex('#b8a888'), 0.05);
+    t.outline(hex('#3a3028'));
+  };
+});
+P.frostbell = (t) => {
+  t.clear();
+  for (let y = 6; y < 16; y++) t.set(7, y, hex('#3f7f2c'));
+  t.set(6, 12, hex('#4f9238')); t.set(8, 10, hex('#4f9238'));
+  for (const [x, y] of [[5, 5], [6, 4], [6, 6], [5, 7], [9, 5], [10, 6], [9, 7], [10, 8], [7, 3]]) t.set(x, y, shade(hex('#5a7ee8'), (t.r() - 0.5) * 0.2));
+  t.set(7, 4, hex('#c8d8ff'));
+};
+P.shears = (t) => {
+  t.clear();
+  t.line([[3, 3], [4, 4], [5, 5], [6, 6], [7, 7]], hex('#d0d4dc')); t.line([[3, 4], [4, 5], [5, 6], [6, 7]], hex('#8a9098'));
+  t.line([[12, 3], [11, 4], [10, 5], [9, 6], [8, 7]], hex('#d0d4dc')); t.line([[12, 4], [11, 5], [10, 6], [9, 7]], hex('#8a9098'));
+  t.blob(5, 11, 2.2, hex('#b8352e'), 0.05); t.blob(10.5, 11, 2.2, hex('#b8352e'), 0.05); t.set(5, 11, [0, 0, 0], 0); t.set(10, 11, [0, 0, 0], 0);
+  t.outline(hex('#2a2a30'));
+};
 P.lantern = (t) => { t.clear(); t.rect(5, 6, 6, 9, hex('#ffd46a'), 0.1); for (let y = 6; y < 15; y++) { t.set(5, y, hex('#3b3f46')); t.set(10, y, hex('#3b3f46')); } for (let x = 5; x < 11; x++) { t.set(x, 6, hex('#3b3f46')); t.set(x, 14, hex('#3b3f46')); } t.rect(7, 4, 2, 2, hex('#3b3f46'), 0); };
 P.lantern_top = (t) => { t.fill(hex('#3b3f46'), 0.05); t.rect(6, 6, 4, 4, hex('#ffd46a'), 0.1); };
 P.glowgel = (t) => { t.fill(hex('#6fe8c4'), 0.08); for (let i = 0; i < 6; i++) t.blob(t.r() * 16, t.r() * 16, 1.5, hex('#c8fff0'), 0.05); };
@@ -369,9 +400,9 @@ export function paintIcons(atlas) {
     g.beginPath(); g.rect(ox, oy, S, S); g.clip();
     g.translate(ox, oy);
     const b = it.block != null ? BLOCKS[it.block] : null;
-    if (b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape)) {
+    if (b && ['cube', 'cutout', 'slab', 'cactus', 'bed', 'carpet'].includes(b.shape)) {
       // three faces of a cube: top, left, right (isometric, in a 32 x 32 cell)
-      const hgt = b.shape === 'slab' ? 0.5 : b.shape === 'bed' ? 0.4 : 1;
+      const hgt = b.shape === 'slab' ? 0.5 : b.shape === 'bed' ? 0.4 : b.shape === 'carpet' ? 0.12 : 1;
       const drop = 14 * (1 - hgt);
       const faces = [
         [b.top, [0.875, 0.4375, -0.875, 0.4375, 16, 2 + drop], 0, 16],

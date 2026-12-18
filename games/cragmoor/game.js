@@ -25,6 +25,7 @@ import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurviva
 import { breakBlock, interact, place } from './actions.js';
 import { updateFishing, fishView } from './fishing.js';
 import { updateAmbient } from './ambient.js';
+import { tickWool } from './wool.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree } from './farm.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput } from './title.js';
@@ -222,6 +223,7 @@ export const game = {
       updateSpits(dt, k);
       updateEggs(dt);
       updateLoose(dt, k);
+      tickWool(dt);
       tickGrowers(dt);
       if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
       spawnT -= dt;

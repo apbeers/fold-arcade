@@ -1,7 +1,8 @@
 // Cragmoor: The player and creatures: feeding and taming, riding horses and boats, the hooks creatures call (hurting players, laying, births, deaths), spit.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { BLOCKS, ITEMS, B, I, SOLID } from './defs.js';
+import { BLOCKS, ITEMS, B, I, SOLID, WOOL0 } from './defs.js';
+import { useOnSheep } from './wool.js';
 import { MOBS, spawnMob, feed, wants } from './mobs.js';
 import { removeItem } from './inventory.js';
 import { EYE, REACH, S, world, R, T, give, toast, lookDir } from './state.js';
@@ -12,6 +13,7 @@ import { dropLoose } from './farm.js';
 // Feed the creature you're looking at what it eats.
 export function feedAnimal(m, slot, k) {
   const t = MOBS[m.type], name = t.name.toLowerCase();
+  if (t.woolly && useOnSheep(m, slot, k)) return true;      // shears and dyes
   if (slot.id === I.saddle && t.rideable && !t.boat) {
     if (!m.tame) { toast(`This ${name} doesn’t trust you yet: feed it ${foodList(t.tames)}`); return true; }
     if (m.saddled) return false;
@@ -115,7 +117,8 @@ export function mobHooks(k) {
       if (Math.hypot(x - S.player.x, z - S.player.z) < 16) toast(`A baby ${MOBS[type].name.toLowerCase()}!`, '#ffe28a');
     },
     died: (m) => {
-      const t = MOBS[m.type];
+      const t0 = MOBS[m.type];
+      const t = t0.woolly && !m.shorn ? { ...t0, drops: [...t0.drops, [WOOL0 + (m.color || 0), 1, 1]] } : t0;   // a woolly sheep gives its wool
       if (m.lastHit != null && T.host) {
         // a guest's kill: theirs to pick up
         const items = [];

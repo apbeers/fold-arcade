@@ -79,6 +79,25 @@ export const MOBS = {
       ['leg', 0.22, 0.6, 0.22, 0.28, 0.3, -0.5, '#e3dcd0', 'leg'],
     ],
   },
+  // wool parts take the sheep's colour and go when it is shorn (render.js); shears and dyes: wool.js
+  sheep: {
+    name: 'Sheep', hostile: false, hp: 8, w: 0.45, h: 1.25, speed: 1.3, eats: [164, 143],
+    drops: [[133, 1, 2]], woolly: true,
+    model: [
+      ['body', 0.78, 0.6, 1.1, 0, 0.95, -0.05, '#d8cfc0'],
+      ['fleece', 0.98, 0.78, 1.26, 0, 1.0, -0.05, '#ece8de', 'wool'],
+      ['head', 0.42, 0.44, 0.4, 0, 1.2, 0.7, '#3a3030'],
+      ['cap', 0.5, 0.22, 0.42, 0, 1.43, 0.66, '#ece8de', 'wool'],
+      ['earL', 0.2, 0.08, 0.1, -0.3, 1.3, 0.66, '#3a3030'],
+      ['earR', 0.2, 0.08, 0.1, 0.3, 1.3, 0.66, '#3a3030'],
+      ['eyeL', 0.07, 0.07, 0.02, -0.12, 1.26, 0.905, '#d8c8a0'],
+      ['eyeR', 0.07, 0.07, 0.02, 0.12, 1.26, 0.905, '#d8c8a0'],
+      ['leg', 0.18, 0.62, 0.18, -0.22, 0.31, 0.35, '#3a3030', 'leg'],
+      ['leg', 0.18, 0.62, 0.18, 0.22, 0.31, 0.35, '#3a3030', 'leg2'],
+      ['leg', 0.18, 0.62, 0.18, -0.22, 0.31, -0.42, '#3a3030', 'leg2'],
+      ['leg', 0.18, 0.62, 0.18, 0.22, 0.31, -0.42, '#3a3030', 'leg'],
+    ],
+  },
   hen: {
     name: 'Hen', hostile: false, hp: 4, w: 0.22, h: 0.7, speed: 1.8, eats: [143], lays: true, flutter: true,
     drops: [[133, 1, 1]],
@@ -277,23 +296,26 @@ export function spawnMob(type, x, y, z, { baby = false, kept = false } = {}) {
   return { id: nextId++, type, x, y, z, vx: 0, vy: 0, vz: 0, w: t.w * k, h: t.h * k, hp: t.hp, yaw: Math.random() * Math.PI * 2,
     walk: 0, think: 0, wx: 0, wz: 0, fleeT: 0, hurtT: 0, attackT: 0, onGround: false, age: 0,
     baby: baby ? GROW_UP : 0, kept, love: 0, breedT: 0, layT: t.lays ? layTime() : 0,
-    tame: false, fed: 0, saddled: false, angry: 0, foe: null, ride: null };
+    tame: false, fed: 0, saddled: false, angry: 0, foe: null, ride: null,
+    color: t.woolly ? naturalWool() : 0, shorn: false, woolT: 0 };
 }
+// Wild sheep are mostly white, sometimes silver, brown or charcoal (indexes into defs COLORS).
+function naturalWool() { const r = Math.random(); return r < 0.8 ? 0 : r < 0.88 ? 1 : r < 0.94 ? 3 : 2; }
 
-// Kept animals (and boats), for the save: [type, x, y, z, yaw, hp, baby, breedT, layT, flags],
-// flags: 1 tame, 2 saddled.
+// Kept animals (and boats), for the save: [type, x, y, z, yaw, hp, baby, breedT, layT, flags, color, woolT],
+// flags: 1 tame, 2 saddled, 4 shorn (a sheep); color: a sheep's wool (defs COLORS); woolT: seconds until it grows back.
 export function packAnimals(mobs) {
   const r = (v) => Math.round(v * 100) / 100;
   return mobs.filter((m) => m.kept && !MOBS[m.type].hostile && !MOBS[m.type].figure && m.hp > 0)
-    .map((m) => [m.type, r(m.x), r(m.y), r(m.z), r(m.yaw), m.hp, Math.round(m.baby), Math.round(m.breedT), Math.round(m.layT), (m.tame ? 1 : 0) | (m.saddled ? 2 : 0)]);
+    .map((m) => [m.type, r(m.x), r(m.y), r(m.z), r(m.yaw), m.hp, Math.round(m.baby), Math.round(m.breedT), Math.round(m.layT), (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.shorn ? 4 : 0), m.color || 0, Math.round(m.woolT || 0)]);
 }
 export function unpackAnimals(list) {
   const out = [];
   for (const a of Array.isArray(list) ? list : []) {
-    const [type, x, y, z, yaw, hp, baby, breedT, layT, flags] = a;
+    const [type, x, y, z, yaw, hp, baby, breedT, layT, flags, color, woolT] = a;
     if (!MOBS[type] || MOBS[type].hostile || MOBS[type].figure || ![x, y, z].every(Number.isFinite)) continue;
     const m = spawnMob(type, x, y, z, { baby: baby > 0, kept: true });
-    Object.assign(m, { yaw: yaw || 0, hp: hp || MOBS[type].hp, baby: baby || 0, breedT: breedT || 0, layT: layT || m.layT, tame: !!(flags & 1), saddled: !!(flags & 2) });
+    Object.assign(m, { yaw: yaw || 0, hp: hp || MOBS[type].hp, baby: baby || 0, breedT: breedT || 0, layT: layT || m.layT, tame: !!(flags & 1), saddled: !!(flags & 2), shorn: !!(flags & 4), color: color || 0, woolT: woolT || 0 });
     out.push(m);
   }
   return out;
@@ -557,7 +579,7 @@ export function trySpawn(S, world, P = S.player) {
       }
       if (passives < 6 && L.sky >= 14 && S.daylight > 0.5 && below === B.turf) {
         const roll = Math.random();
-        const type = roll < 0.17 ? 'tusker' : roll < 0.3 ? 'hopper' : roll < 0.5 ? 'cow' : roll < 0.66 ? 'hen' : roll < 0.78 ? 'pig' : roll < 0.87 ? 'horse' : roll < 0.94 ? 'dog' : 'cat';
+        const type = roll < 0.17 ? 'tusker' : roll < 0.3 ? 'hopper' : roll < 0.42 ? 'cow' : roll < 0.54 ? 'sheep' : roll < 0.66 ? 'hen' : roll < 0.78 ? 'pig' : roll < 0.87 ? 'horse' : roll < 0.94 ? 'dog' : 'cat';
         S.mobs.push(spawnMob(type, x, y, z));
         if (Math.random() < (type === 'cat' ? 0.2 : 0.7)) S.mobs.push(spawnMob(type, x + 1, y, z));
         if (type === 'hen' && Math.random() < 0.6) S.mobs.push(spawnMob(type, x, y, z + 1));

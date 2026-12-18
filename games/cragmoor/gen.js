@@ -172,7 +172,9 @@ export function generateChunk(seed, cx, cz) {
         if (p < 0.12) blocks[above] = B.tuft;
         else if (p < 0.135) blocks[above] = B.berrybush;
         else if (p < 0.142) blocks[above] = B.redbloom;
+        else if (p < 0.148) blocks[above] = B.frostbell;
       } else if (p < 0.08) blocks[above] = B.tuft;
+      else if (p < 0.083) blocks[above] = B.frostbell;
     } else if (top === B.sand && biome === DESERT) {
       if (p < 0.008) {
         const tall = 1 + Math.floor(hash2(seed + 5, x0 + x, z0 + z) * 3);

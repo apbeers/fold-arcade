@@ -49,6 +49,8 @@ function block(id, key, name, o = {}) {
     replace: !!o.replace,          // placing a block may overwrite it (air, water, tufts)
     needsSupport: !!o.needsSupport,
     tint: o.tint || null,
+    bed: !!o.bed,                  // you can sleep in it
+    color: o.color ?? null,        // index into COLORS (wool, carpets, beds)
     place: o.place ?? true,        // can be carried and placed
     icon: o.icon ? tile(o.icon) : null,   // inventory picture, when the block's faces don't make one
     crop: o.crop || null,          // { next: id of the next stage | null when ripe }
@@ -103,7 +105,7 @@ block(37, 'magma', 'Magma', { hardness: 1, tool: 'pick', tier: 1, light: 13, dro
 block(38, 'stonebrick', 'Stone Brick', { hardness: 2, tool: 'pick', tier: 1 });
 block(39, 'plankslab', 'Plank Slab', { shape: 'slab', tex: 'ashplanks', opaque: false, filter: 0, hardness: 1.5, tool: 'axe' });
 block(40, 'stoneslab', 'Stone Slab', { shape: 'slab', tex: { top: 'stoneslab_top', side: 'stoneslab' }, opaque: false, filter: 0, hardness: 1.5, tool: 'pick', tier: 1 });
-block(41, 'bedroll', 'Bedroll', { shape: 'bed', tex: { top: 'bed_top', side: 'bed_side', bottom: 'ashplanks' }, opaque: false, filter: 0, hardness: 0.5, needsSupport: true });
+block(41, 'bedroll', 'Bedroll', { shape: 'bed', bed: true, tex: { top: 'bed_top', side: 'bed_side', bottom: 'ashplanks' }, opaque: false, filter: 0, hardness: 0.5, needsSupport: true });
 block(42, 'lantern', 'Lantern', { shape: 'lantern', tex: { side: 'lantern', top: 'lantern_top' }, light: 15, hardness: 0.5, needsSupport: true });
 block(43, 'glowgel', 'Glowgel Block', { light: 15, hardness: 0.3 });
 block(44, 'ashsapling', 'Ashwood Sapling', { shape: 'cross', hardness: 0, needsSupport: true });
@@ -126,6 +128,19 @@ crop(58, 'root2', 'Sweetroot', 'root2', 59, [165, 1]);
 crop(59, 'root3', 'Ripe Sweetroot', 'root3', null, (r) => [165, 2 + Math.floor(r() * 3)]);
 block(60, 'fence', 'Fence', { shape: 'fence', tex: 'ashplanks', icon: 'fence', opaque: false, filter: 0, hardness: 1.5, tool: 'axe' });
 block(61, 'gate', 'Fence Gate', { shape: 'gate', tex: 'ashplanks', icon: 'gate', opaque: false, filter: 0, hardness: 1.5, tool: 'axe' });
+// ---- wool, carpets and beds in twelve colours (sheep, dyes: see wool.js)
+export const COLORS = [
+  ['white', 'White', '#ece8de'], ['silver', 'Silver', '#a8acb2'], ['charcoal', 'Charcoal', '#3a3a40'], ['brown', 'Brown', '#7a5232'],
+  ['red', 'Red', '#b8352e'], ['orange', 'Orange', '#e07a28'], ['yellow', 'Yellow', '#e8c43a'], ['green', 'Green', '#5a8a2e'],
+  ['teal', 'Teal', '#2e8a8a'], ['blue', 'Blue', '#3a5ab8'], ['purple', 'Purple', '#7a44a8'], ['pink', 'Pink', '#e08aa8'],
+];
+export const WOOL0 = 62, CARPET0 = 74, BED0 = 86, DYE0 = 195;
+COLORS.forEach(([key, name], c) => {
+  block(WOOL0 + c, 'wool_' + key, name + ' Wool', { tex: 'wool_' + key, hardness: 0.6, color: c });
+  block(CARPET0 + c, 'carpet_' + key, name + ' Carpet', { shape: 'carpet', tex: 'wool_' + key, opaque: false, filter: 0, solid: false, hardness: 0.1, needsSupport: true, color: c });
+  block(BED0 + c, 'bed_' + key, name + ' Bed', { shape: 'bed', tex: { top: 'bedtop_' + key, side: 'bedside_' + key, bottom: 'ashplanks' }, opaque: false, filter: 0, hardness: 0.5, needsSupport: true, bed: true, color: c });
+});
+block(98, 'frostbell', 'Frostbell', { shape: 'cross', hardness: 0, needsSupport: true });
 
 export const NUM_BLOCKS = BLOCKS.length;
 for (let i = 0; i < NUM_BLOCKS; i++) if (!BLOCKS[i]) throw new Error(`block id ${i} missing`);
@@ -136,7 +151,7 @@ export const FILTER = new Uint8Array(256);
 export const EMIT = new Uint8Array(256);
 export const SOLID = new Uint8Array(256);
 export const SHAPE = new Uint8Array(256);   // index into SHAPES
-export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop'];
+export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet'];
 for (const b of BLOCKS) {
   OPAQUE[b.id] = b.opaque ? 1 : 0;
   FILTER[b.id] = b.filter;
@@ -182,6 +197,7 @@ export function blockBoxes(id, meta = 0) {
     case 'crop': return [[0.1, 0, 0.1, 0.9, 0.25 + 0.2 * cropStage(id), 0.9]];
     case 'slab': return meta & 1 ? [[0, 0.5, 0, 1, 1, 1]] : [[0, 0, 0, 1, 0.5, 1]];
     case 'bed': return [[0, 0, 0, 1, 6 * p, 1]];
+    case 'carpet': return [[0, 0, 0, 1, p, 1]];
     case 'cactus': return [[p, 0, p, 1 - p, 1, 1 - p]];
     case 'lantern': return [[5 * p, 0, 5 * p, 11 * p, 9 * p, 11 * p]];
     case 'torch': {
@@ -277,6 +293,8 @@ item(191, 'moortrout', 'Moor Trout', { food: 3 });
 item(192, 'frostperch', 'Frostperch', { food: 3 });
 item(193, 'glowgill', 'Glowgill', { food: 2 });
 item(194, 'grilledfish', 'Grilled Fish', { food: 7 });
+COLORS.forEach(([key, name], c) => item(DYE0 + c, 'dye_' + key, name + ' Dye', { dye: c }));
+item(207, 'shears', 'Shears', { stack: 1, tool: { kind: 'shears', tier: 0, speed: 1, dur: 120, dmg: 1 } });
 
 export const TIERS = ['', 'wood', 'stone', 'copper', 'iron', 'sunstone'];
 export const TIER_NAMES = ['', 'Wooden', 'Stone', 'Copper', 'Iron', 'Sunstone'];
@@ -325,9 +343,10 @@ export const TAGS = {
   fuel: [129, 128, 12, 13, 8, 10],
   meat: [133],
   fish: [189, 190, 191, 192, 193],
+  wool: Array.from({ length: 12 }, (_, c) => 62 + c),
 };
 export const matches = (want, id) => (typeof want === 'number' ? want === id : TAGS[want].includes(id));
-export const TAG_NAMES = { log: 'Any Log', planks: 'Any Planks', fuel: 'Fuel', fish: 'Any Fish' };
+export const TAG_NAMES = { log: 'Any Log', planks: 'Any Planks', fuel: 'Fuel', fish: 'Any Fish', wool: 'Any Wool' };
 
 export const STATIONS = { bench: 'Workbench', forge: 'Forge' };
 export const RECIPES = [];
@@ -390,6 +409,19 @@ recipe(134, 1, [['meat', 1], ['fuel', 1]], 'forge');
 recipe(184, 1, [[166, 1], ['fuel', 1]], 'forge');
 recipe(129, 1, [['log', 1], ['fuel', 1]], 'forge');
 recipe(42, 1, [[131, 1], [20, 1]], 'forge');
+// dyes from flowers and things, then mixed; wool dyed by hand; carpets; beds at the bench
+const DY = Object.fromEntries(COLORS.map(([k], c) => [k, DYE0 + c]));
+recipe(DY.red, 2, [[32, 1]]); recipe(DY.yellow, 2, [[33, 1]]); recipe(DY.blue, 2, [[98, 1]]);
+recipe(DY.charcoal, 2, [[129, 1]]); recipe(DY.white, 2, [[166, 1]]); recipe(DY.green, 1, [[B.cactus, 1], ['fuel', 1]], 'forge');
+recipe(DY.orange, 2, [[DY.red, 1], [DY.yellow, 1]]); recipe(DY.purple, 2, [[DY.red, 1], [DY.blue, 1]]);
+recipe(DY.pink, 2, [[DY.red, 1], [DY.white, 1]]); recipe(DY.teal, 2, [[DY.blue, 1], [DY.green, 1]]);
+recipe(DY.silver, 2, [[DY.charcoal, 1], [DY.white, 1]]); recipe(DY.brown, 2, [[DY.red, 1], [DY.green, 1]]);
+COLORS.forEach((_, c) => {
+  if (c) recipe(WOOL0 + c, 1, [[WOOL0, 1], [DYE0 + c, 1]]);
+  recipe(CARPET0 + c, 3, [[WOOL0 + c, 2]]);
+  recipe(BED0 + c, 1, [[WOOL0 + c, 3], ['planks', 3]], 'bench');
+});
+recipe(207, 1, [[131, 2]]);
 for (const [mi, mat] of [[1, 130], [2, 131], [3, 132]]) {
   const m = ARMOR_MATS[mi];
   recipe(armorId('helm', m), 1, [[mat, 5]], 'forge');
