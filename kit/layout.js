@@ -3,8 +3,9 @@
 // and the controller below, and every game has the same fixed resolution (GAME_W x GAME_H).
 //
 //   split        iPhone Duo upright, open or closed: the way to play. layout.screen says
-//                which screen: 'inner' (split on the fold) or 'outer' (the game as tall as
-//                its width allows, at the top; the controller below)
+//                which screen: 'inner' (split on the fold) or 'outer' (edge to edge, safe
+//                areas ignored: the game as tall as its width allows, at the top; the
+//                controller below)
 //   rotate       iPhone Duo sideways: "Turn the phone upright"
 //   unsupported  any other phone or tablet: "Made for iPhone Duo"
 //   desktop      a computer (no touch screen): preview of the game screen, keyboard or
@@ -154,11 +155,12 @@ export function screenMode() { return chooseMode(); }
 
 // Returns the layout: mode, crease, and the game and pad rectangles in CSS px.
 export function computeLayout() {
-  const safe = readSafeArea();
   const w = innerWidth, h = layoutHeight();
   const mode = chooseMode();
   const device = knownDevice();
   const screen = device && isClosed(device) ? 'outer' : 'inner';
+  // The outer screen is used edge to edge: its safe areas are ignored.
+  const safe = screen === 'outer' ? { top: 0, right: 0, bottom: 0, left: 0 } : readSafeArea();
 
   if (mode === 'split') {
     // Fold info from the browser, the user's calibration, or the measured device. The

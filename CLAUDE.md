@@ -39,12 +39,12 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 - Outer (closed) screen: 466×678, status bar on the side; the same short-viewport bug applies in the installed
   app, so `layoutHeight()` uses the known panel height (678 closed, 951 open) for a recognised device.
 
-## Supported screens (kit 22)
+## Supported screens (kit 23)
 
 Fold Arcade plays on an **iPhone Duo held upright, open or closed** (`computeLayout()` in `kit/layout.js`).
 Open (inner screen): the top half is the game, the bottom half the controller, split on the crease (475.5 pt down in the installed
 app, `layoutHeight() - 475.5` in general, the exact middle of the panel). Closed (outer screen, `layout.screen`
-= `'outer'`): the game spans the width at the top, as tall as 320 × 225 needs, and the controller fills the rest. Every game is **320 × 225** game pixels (`GAME_W`, `GAME_H`); the top
+= `'outer'`): edge to edge, safe areas ignored; the game spans the width at the top, as tall as 320 × 225 needs, and the controller fills the rest. Every game is **320 × 225** game pixels (`GAME_W`, `GAME_H`); the top
 40 rows are under the status bar (`GAME_INSET_TOP`, `k.insetTop`). Other states show a message instead of the
 game: `rotate` (Duo sideways), `unsupported` (other phones). A computer gets
 `desktop`: the game screen only, for development. Force any of them with `?layout=`.
