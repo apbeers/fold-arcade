@@ -25,8 +25,10 @@ def env_list(name, default=""):
 
 # On Heroku (a dyno, or a build with the Postgres add-on attached) the safe defaults apply;
 # on a laptop with nothing set, DEBUG is on so `manage.py runserver` just works.
-ON_HEROKU = "DYNO" in os.environ or "DATABASE_URL" in os.environ
-DEBUG = env_bool("DEBUG", default=not ON_HEROKU)
+ON_HEROKU = "DYNO" in os.environ
+# Never in debug on a Heroku dyno, whatever the config vars say (debug pages show settings and
+# code). Elsewhere: off when a real database is configured, unless DEBUG=1 (local tests).
+DEBUG = False if ON_HEROKU else env_bool("DEBUG", default="DATABASE_URL" not in os.environ)
 
 SECRET_KEY = env("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
@@ -74,6 +76,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
 ]
 
 ROOT_URLCONF = "fold.urls"
@@ -140,14 +143,48 @@ SAVE_MAX_BYTES = 5 * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = SAVE_MAX_BYTES + 256 * 1024
 PREFS_MAX_BYTES = 64 * 1024
 
+# ---------------------------------------------------------------- security
+# Headers on every response (also locally): no framing, no sniffing, no referrer to other sites,
+# a separate browsing context, and a Content Security Policy that only allows this site's own
+# scripts, styles and images (the admin needs nothing else; the API returns JSON).
+from django.utils.csp import CSP  # noqa: E402
+
+SECURE_CSP = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF],
+    "style-src": [CSP.SELF],
+    "img-src": [CSP.SELF, "data:"],
+    "connect-src": [CSP.SELF],
+    "font-src": [CSP.SELF],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.NONE],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+}
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+# Staff sign-in: cookies the page's scripts can't read, sent only to this site, ending after 8 hours
+# or when the browser closes.
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 8 * 3600
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
 if not DEBUG:
+    # HTTPS only: Heroku's router terminates TLS and says so in X-Forwarded-Proto.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-    SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
+    SECURE_SSL_REDIRECT = True
     SECURE_REDIRECT_EXEMPT = [r"^api/health$"]
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = int(env("SECURE_HSTS_SECONDS", "3600"))
-    SECURE_CONTENT_TYPE_NOSNIFF = True
+    # Browsers remember to use HTTPS for a year.
+    SECURE_HSTS_SECONDS = int(env("SECURE_HSTS_SECONDS", str(365 * 24 * 3600)))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
 
 LOGGING = {
     "version": 1,

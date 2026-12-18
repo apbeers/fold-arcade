@@ -1,7 +1,7 @@
 # The online server (`server/`)
 
 Django (Channels) app for Fold Arcade's online play; the spec is `docs/online.md`. Deployed to Heroku by
-`.github/workflows/server.yml`. Package manager: `uv` (`pyproject.toml`, `uv.lock`, Python 3.14).
+`.github/workflows/server.yml`. Package manager: `uv` (`pyproject.toml`, `uv.lock`, Python 3.15); Node 26 for `world/`.
 
 ## Layout
 
@@ -27,6 +27,10 @@ Django (Channels) app for Fold Arcade's online play; the spec is `docs/online.md
   works with the in-memory layer (one dyno) or Redis (`REDIS_URL`). Only one worker: a new one replaces the old.
 - Adding an online game: `games/<id>.py` (see `games/__init__.py`), and a world host in `world/` if its world
   runs on the server.
+- **Security settings** (`fold/settings.py`): on Heroku (`DYNO` set) `DEBUG` is always off, and HTTPS only,
+  HSTS (1 year, preload), secure HttpOnly cookies, a strict Content Security Policy (`SECURE_CSP`: only this
+  site's own files, no inline scripts) and `X-Frame-Options: DENY` apply. Admin pages must keep working under
+  that CSP (no inline `<script>` or `style=`). `tests/test_security.py` checks them.
 - Changing a model: `uv run python manage.py makemigrations`, commit the migration (CI checks).
 
 ## Tests

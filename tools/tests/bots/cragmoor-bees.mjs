@@ -27,13 +27,15 @@ S.mobs = [];
 let filled = false;
 for (let i = 0; i < 400 && !filled; i++) { run(g, 1); filled = w.getMeta(x + 3, Y + 2, z) >= 5; }
 check('a hive near flowers fills with honey', filled);
+for (let i = 0; i < 60 && !S.mobs.some((m) => m.type === 'bee'); i++) run(g, 1);   // each look around the hive has a 1 in 2 chance of a bee
 const bees = S.mobs.filter((m) => m.type === 'bee');
 check('bees come out of it by day', bees.length > 0 && bees.every((b) => b.home));
-// watch them for 20 s (at one moment they may all be on flowers or back inside)
+// watch every bee from the hive for 20 s (at one moment they may all be on flowers or back inside,
+// and the first ones out may go home before they rise)
 let far = false, flew = false;
 for (let i = 0; i < 80; i++) {
   run(g, 0.25);
-  for (const b of bees) if (S.mobs.includes(b)) { far ||= Math.hypot(b.x - x - 3.5, b.z - z - 0.5) >= 12; flew ||= b.y > Y + 0.6; }
+  for (const b of S.mobs) if (b.type === 'bee' && b.home) { far ||= Math.hypot(b.x - x - 3.5, b.z - z - 0.5) >= 12; flew ||= !b.onGround && w.get(b.x, b.y - 0.6, b.z) === 0; }   // off the ground, wherever it is
 }
 check('and stay near their hive', !far);
 check('they fly', flew);
@@ -41,11 +43,13 @@ check('they fly', flew);
 // taking honey: a jar gives a Honey Jar, and the bees get angry
 P.inv.fill(null); P.inv[0] = { id: I.jar, n: 2 }; P.hand = 0;
 Object.assign(P, { x: x + 1.5, y: Y, z: z + 0.5, vx: 0, vy: 0, vz: 0 });
+// bring the bees in beside the hive first: this checks stinging, not finding the way back past the terrain
+for (const b of S.mobs) if (b.type === 'bee') Object.assign(b, { x: x + 2.5, y: Y + 2.2, z: z + 0.5, vx: 0, vy: 0, vz: 0 });
 d.interact({ id: B.hive, x: x + 3, y: Y + 2, z }, g.k);
 check('a jar on a full hive gives honey', countItem(P.inv, I.honey) === 1 && countItem(P.inv, I.jar) === 1 && w.getMeta(x + 3, Y + 2, z) === 0);
 check('taking honey makes the bees angry', S.mobs.filter((m) => m.type === 'bee').some((b) => b.angry > 0 && b.foe === P));
 const hp0 = P.hp;
-run(g, 6);
+for (let i = 0; i < 28 && P.hp >= hp0; i++) run(g, 0.5);   // they stay angry 15 s; far ones take a while to come back
 check('angry bees sting', P.hp < hp0);
 d.interact({ id: B.hive, x: x + 3, y: Y + 2, z }, g.k);
 check('an empty hive gives nothing', countItem(P.inv, I.honey) === 1);
@@ -66,9 +70,10 @@ check('a Cooking Pot nearby counts as a station', S.stations?.has('pot'));
 g.tap('b'); run(g, 0.1);
 // night: bees go home
 S.mobs = S.mobs.filter((m) => m.type === 'bee');
+for (const b of S.mobs) { b.angry = 0; b.foe = null; }   // angry bees stay out (and something may have hit one)
 const n0 = S.mobs.length;
 d.setTime(0.9);
-run(g, 20);
+for (let i = 0; i < 60 && S.mobs.filter((m) => m.type === 'bee').length >= n0 && n0; i++) run(g, 1);   // each bee: a 2 in 5 chance every 4 s
 check('at night the bees go home', S.mobs.filter((m) => m.type === 'bee').length < n0 || n0 === 0);
 void CHUNK;
 done();

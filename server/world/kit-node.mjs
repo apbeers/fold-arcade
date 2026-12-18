@@ -9,7 +9,7 @@
 // test bots do (tools/tests/lib/kit-stub.mjs).
 
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { register } from 'node:module';
+import * as nodeModule from 'node:module';
 import { join, dirname, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 
@@ -25,13 +25,22 @@ export function gameRoot() {
 }
 
 let hooked = false;
-const HOOK = `export async function resolve(spec, ctx, next) {
-  const r = await next(spec, ctx);
+// Runs in-thread with registerHooks (Node 22.15+, the only way on Node 26), or on the loader thread with
+// the older register(), which gets the same function's source.
+function instUrl(spec, ctx, r) {
   const m = ctx.parentURL && ctx.parentURL.match(/[?&]inst=([^&]+)/);
   if (m && (spec.startsWith('./') || spec.startsWith('../')) && r.url.startsWith('file:') && !r.url.includes('?')
       && r.url.includes('/games/') && !r.url.includes('/kit/')) return { ...r, url: r.url + '?inst=' + m[1] };
   return r;
-}`;
+}
+function addHook() {
+  if (nodeModule.registerHooks) {
+    nodeModule.registerHooks({ resolve: (spec, ctx, next) => instUrl(spec, ctx, next(spec, ctx)) });
+  } else {
+    nodeModule.register('data:text/javascript,' + encodeURIComponent(
+      `${instUrl}\nexport async function resolve(spec, ctx, next) { return instUrl(spec, ctx, await next(spec, ctx)); }`));
+  }
+}
 
 // Typed arrays travel as { $ta: 'Uint8Array', d: '<base64>' } (as kit/backup.js does).
 export function encode(v) {
@@ -59,7 +68,7 @@ export function decode(v) {
 }
 
 export async function loadGame(id, { db, root = gameRoot(), autosaveSecs = 60 } = {}) {
-  if (!hooked) { hooked = true; register('data:text/javascript,' + encodeURIComponent(HOOK)); }
+  if (!hooked) { hooked = true; addHook(); }
   const kitUrl = (f) => pathToFileURL(join(root, 'kit', f)).href;
   const { Session, Smooth } = await import(kitUrl('session.js'));
   const mod = await import(`${pathToFileURL(join(root, 'games', id, 'game.js')).href}?inst=${Date.now()}${Math.random().toString(36).slice(2)}`);

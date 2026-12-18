@@ -13,7 +13,7 @@ How it fits together, the API and the websocket messages: `../docs/online.md`.
 
 ## Run it on your computer
 
-You need [uv](https://docs.astral.sh/uv/) (and Node 22 for the world worker).
+You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.15, from `.python-version`) and Node 26 for the world worker.
 
 ```sh
 cd server

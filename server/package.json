@@ -4,6 +4,6 @@
   "type": "module",
   "description": "Fold Arcade online server: the world worker runs on Node beside Django.",
   "engines": {
-    "node": "22.x"
+    "node": "26.x"
   }
 }
