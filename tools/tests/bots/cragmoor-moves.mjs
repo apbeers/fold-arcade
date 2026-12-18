@@ -152,13 +152,15 @@ const stand = (x, z) => { Object.assign(P, { x, y: fy + 1, z, vx: 0, vy: 0, vz: 
   const key = `${Math.floor(cx / 16)},${Math.floor(cz / 16)}`;
   const has = () => w.memSaved.has(key) && w.memSaved.get(key).blocks.includes(B.ashplanks);
   run(g, 10);
-  const early = has();                                          // not every few seconds any more: no stutter
-  run(g, 175);
-  const timed = has();                                          // the 3-minute save, a chunk a frame
+  const early = has();                                          // not every few seconds (3 minutes by default): no stutter
+  g.k.autosaveSecs = 3;                                         // the interval follows the kit's, so tests needn't wait 3 minutes
+  run(g, 4);
+  const timed = has();                                          // the timed save, a chunk a frame
+  g.k.autosaveSecs = 180;
   w.set(cx, cy + 1, cz, B.ashplanks, 0);
   g.k.saveReason = 'now';                                       // pausing or leaving the app writes everything at once
   const data = g.game.save();
-  check('changed ground is saved every 3 minutes, a chunk a frame, and all at once on pause or leaving', !early && timed && data && Array.isArray(data.loose) && Array.isArray(data.sprout) && data.player && !w.pendingWrites.size && !w.writeQueue.length, `after 10 s: ${early}, after 3 min: ${timed}`);
+  check('changed ground is saved every 3 minutes, a chunk a frame, and all at once on pause or leaving', !early && timed && data && Array.isArray(data.loose) && Array.isArray(data.sprout) && data.player && !w.pendingWrites.size && !w.writeQueue.length, `after 10 s: ${early}, after the timed save: ${timed}`);
 }
 
 done();

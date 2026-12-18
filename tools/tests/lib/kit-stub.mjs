@@ -28,6 +28,7 @@ export async function loadGame(id, file = 'game.js') {
   const ctl = { held: new Set(), pressed: new Set(), x: 0, y: 0 };
   const store = {};
   const k = {
+    autosaveSecs: 180,   // as the kit; a test may shorten it (the browser's play.html?autosave=2)
     input: {
       held: (b) => ctl.held.has(b), pressed: (b) => ctl.pressed.has(b),
       dir: () => ({ x: ctl.x, y: ctl.y }), axis: () => 0, look: () => ({ x: ctl.lookX || 0, y: ctl.lookY || 0 }),

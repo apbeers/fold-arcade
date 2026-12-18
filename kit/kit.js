@@ -92,7 +92,7 @@ import { createHelp } from './help.js';
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
 export { KIT_VERSION };
-const AUTOSAVE_SECS = 180;   // while playing; also on pause, leaving and switching apps
+const AUTOSAVE_SECS = 180;   // while playing; also on pause, leaving and switching apps. Tests: play.html?g=<id>&autosave=2
 
 export async function boot() {
   const id = new URLSearchParams(location.search).get('g');
@@ -148,6 +148,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // ---------------------------------------------------------------- game context
   const input = new Input();
   const k = {
+    // seconds between timed saves during play (games with their own timed writes follow it too)
+    autosaveSecs: Math.max(1, +new URLSearchParams(location.search).get('autosave') || AUTOSAVE_SECS),
     input,
     sound,
     music,
@@ -558,7 +560,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
         k.fx.update(STEP);
         k.time += STEP;
         tracker.tick(STEP);
-        if (k.time - lastSave > AUTOSAVE_SECS) autosave('auto');
+        if (k.time - lastSave > k.autosaveSecs) autosave('auto');
       }
       input.endStep();
       acc -= STEP;

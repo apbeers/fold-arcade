@@ -399,7 +399,7 @@ export class World {
     if (this.waterTimer > 0.25) { this.waterTimer = 0; this.tickWater(); }
     // changed ground is saved every 3 minutes, a chunk a frame so it never stutters (and in full on pause/leave)
     this.writeTimer += dt;
-    if (this.writeTimer > WRITE_EVERY) { this.writeTimer = 0; this.flush(true); }
+    if (this.writeTimer > (this.writeEvery || WRITE_EVERY)) { this.writeTimer = 0; this.flush(true); }
     if (this.writeQueue?.length) { const c = this.chunks.get(this.writeQueue.shift()); if (c) this.writeChunk(c); }
   }
 

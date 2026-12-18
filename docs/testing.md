@@ -43,3 +43,9 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 
 Offline downloads and updates are per group (the platform and each game): see "Offline and updates" in
 `kit/AGENTS.md`. `files.json?check=...` and downloads (`?check=<hash>`) bypass the service worker.
+
+## Testing saves without waiting
+
+Games save every 3 minutes of play (and at once on pause, Home or switching apps). Tests never wait for that:
+in the browser open `play.html?g=<id>&autosave=2` (saves every 2 s); in a bot set `g.k.autosaveSecs = 3`
+(Cragmoor's timed chunk writes follow it). `browser/saves.cjs` and `bots/cragmoor-moves.mjs` show both.

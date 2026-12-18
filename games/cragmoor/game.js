@@ -154,6 +154,7 @@ export const game = {
     T.update(dt);
     if (!world) return;
     const P = S.player;
+    world.writeEvery = kk.autosaveSecs;   // the kit's save interval (shorter in tests)
     world.update(P.x, P.z, dt);
     updateAmbient(dt, k);
     if (S.toast) S.toast.t -= dt;
