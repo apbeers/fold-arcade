@@ -23,6 +23,9 @@
 //     handlesStart: false,         // true: the game reads START itself instead of the kit pausing
 //     renderer: 'three',           // 3D: see "3D games" below
 //     padLabels: { a: 'JUMP' },    // small labels under the controller's buttons
+//     newGameModes: [['Survival', 'survival'], ['Creative', 'creative']],
+//                                  // menu → New game asks which; init(k) reads k.newGameMode
+//                                  // (null when the game starts on its own, e.g. first launch)
 //     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
 //                                  // set k.mouseLook = false while showing a screen to click on
 //   }
@@ -120,6 +123,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const k = {
     input,
     sound,
+    newGameMode: null,
     store: makeStore(entry.id),
     save: makeSave(entry.id, game.saveVersion || 1),
     scores: makeScores(entry.id),
@@ -150,9 +154,10 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     } catch (e) { console.warn('save failed', e); }
     lastSave = k.time;
   }
-  function newGame() {
+  function newGame(mode = null) {
     k.save.clear();
     k.fx.clear();
+    k.newGameMode = mode;
     game.init(k);
   }
 
@@ -287,10 +292,18 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     Object.assign(menu.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
   }
 
-  function buildMenu() {
+  let menuSub = null;
+  function buildMenu(sub = null) {
+    menuSub = sub;
+    if (sub === 'new') {
+      // New game with a choice of modes (game.newGameModes)
+      menuItems = [...game.newGameModes.map(([label, mode]) => [`New ${label} game`, () => { closeMenu(); newGame(mode); }]),
+        ['Back', () => { menuIndex = 1; buildMenu(); }]];
+      return showMenu('New game');
+    }
     const items = [
       ['Resume', closeMenu],
-      ['New game', () => { closeMenu(); newGame(); }],
+      ['New game', game.newGameModes?.length ? () => { menuIndex = 0; buildMenu('new'); } : () => { closeMenu(); newGame(); }],
       [`Sound: ${settings.get('sound') ? 'On' : 'Off'}`, () => {
         settings.set('sound', !settings.get('sound'));
         sound.setMuted(!settings.get('sound'));
@@ -300,6 +313,11 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
     items.push(['Arcade', () => { autosave(); location.href = './'; }]);
     menuItems = items;
+    showMenu();
+  }
+
+  function showMenu(heading = '') {
+    const items = menuItems;
     menu.innerHTML = '';
     const list = h('div', { className: 'fa-menu-list' },
       h('div', { className: 'fa-menu-title', textContent: game.title || entry.title }),
@@ -310,7 +328,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       b.addEventListener('pointerenter', () => { menuIndex = i; highlightMenu(); });
       list.append(b);
     });
-    if (menuNote) list.firstChild.after(h('div', { className: 'fa-menu-note', textContent: menuNote }));
+    if (menuNote || heading) list.firstChild.after(h('div', { className: 'fa-menu-note', textContent: heading || menuNote }));
     menu.append(list);
     highlightMenu();
   }
@@ -344,7 +362,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (input.pressed('down')) { menuIndex = (menuIndex + 1) % menuItems.length; highlightMenu(); }
     if (input.pressed('up')) { menuIndex = (menuIndex - 1 + menuItems.length) % menuItems.length; highlightMenu(); }
     if (input.pressed('a') || input.pressed('start')) menuItems[menuIndex][1]();
-    else if (input.pressed('b')) closeMenu();
+    else if (input.pressed('b')) { if (menuSub) { menuIndex = 1; buildMenu(); } else closeMenu(); }
   }
 
   // ---------------------------------------------------------------- crease calibration

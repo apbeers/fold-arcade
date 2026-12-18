@@ -91,6 +91,15 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   let got = -1;
   for (let i = 0; i < 30 && got !== spot[3]; i++) { await p.waitForTimeout(500); got = await dbg('return d.world.get(a[0], a[1], a[2])', spot); }
   check('a changed block survives a reload (IndexedDB)', got === spot[3] && spot[3] > 0, `wanted ${spot[3]}, got ${got}`);
+
+  // Menu → New game asks Survival or Creative.
+  await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+  const sub = await menu(p);
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(1500);
+  const fresh = await dbg('return [d.S.phase, d.S.creative]');
+  await p.screenshot({ path: path.join(OUT, 'cragmoor-new-creative.png'), clip: TOP });
+  check('menu → New game → New Creative game starts a creative world', /New Survival game/.test(sub) && /New Creative game/.test(sub) && fresh[0] === 'title' && fresh[1] === true, `${sub.replace(/\s+/g, ' ').slice(0, 120)} → ${fresh}`);
   check('no errors', !p.errors.length, p.errors.join('; '));
   await ctx.close(); await b.close();
   done();

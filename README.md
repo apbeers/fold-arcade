@@ -47,7 +47,8 @@ Turn it off for the plain look and more speed.
 
 Options (Y, then R to the Options tab, or tap it) has shaders, shadows, view distance, look speed, invert look, auto jump,
 **Debug info** (off by default: FPS and the slowest frame, position, facing, biome, light, chunks, mobs, day and
-time) and **Game mode**. **Creative** (per world, saved with it): no damage or hunger, blocks break at once with
+time) and **Game mode**. Pick Survival or Creative for a new world on the title screen (◀ ▶ or tap the switch) or
+from the menu's New game. **Creative** (per world, saved with it): no damage or hunger, blocks break at once with
 no drops, placing uses nothing up, an **Items** tab where a tap (or A) puts a full stack of anything in your hand
 (X: into the bag), double-tap A to fly (hold A to rise, SELECT to sink, land to stop), and Options rows to set
 the **Time** an hour at a time and stop the **Day cycle**.
@@ -113,7 +114,8 @@ L/R shoulders. Read the look pad with `k.input.look()` (`{x, y}` moved this step
 `mouseLook: true` captures the mouse on a computer (left click `zr`, right click `zl`).
 
 START opens the pause menu (Resume, New game, Sound on/off, Adjust split, Arcade), so games don't
-need their own pause screen. The template (`games/_template/game.js`) uses all of the above.
+need their own pause screen. A game with modes sets `newGameModes: [['Survival', 'survival'], ...]`: New game
+then asks which, and `init(k)` reads `k.newGameMode` (null when the game starts by itself). The template (`games/_template/game.js`) uses all of the above.
 
 Push to `main` and it's live.
 

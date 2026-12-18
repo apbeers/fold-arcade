@@ -331,6 +331,22 @@ function flatSpot(d) {
   const g = await startGame();
   const d = g.debug, S = d.S, P = S.player;
   check('a new world starts in Survival', S.creative === false);
+  // New game → Creative from the kit menu, and the title's switch
+  const g3 = await loadGame('cragmoor');
+  g3.k.newGameMode = 'creative'; g3.game.init(g3.k);
+  const c1 = g3.debug.S.creative;
+  for (let i = 0; i < 10; i++) g3.game.update(1 / 60, g3.k);
+  const tapAt = (x, y) => {
+    g3.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g3.game.update(1 / 60, g3.k);
+    g3.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g3.game.update(1 / 60, g3.k);
+    g3.ctl.ptr = null;
+  };
+  tapAt(160, 176);
+  const c2 = g3.debug.S.creative;
+  g3.tap('right');
+  const c3 = g3.debug.S.creative, ph = g3.debug.S.phase;
+  g3.tap('a'); for (let i = 0; i < 30; i++) g3.game.update(1 / 60, g3.k);
+  check('New Creative game, and the title switches Survival / Creative', c1 && !c2 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${c3} ${ph}→${g3.debug.S.phase}`);
   S.creative = true;
   P.hurtT = 0; d.hurtPlayer(10, g.k);
   P.food = 3; run(g, 0.2);

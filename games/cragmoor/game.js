@@ -677,7 +677,12 @@ const game = {
   background: '#0b0f18',
   saveVersion: 1,
 
-  init(k) { reset(k, Math.floor(Math.random() * 2 ** 31)); },
+  // menu → New game asks Survival or Creative; the title screen can still switch it
+  newGameModes: [['Survival', 'survival'], ['Creative', 'creative']],
+  init(k) {
+    reset(k, Math.floor(Math.random() * 2 ** 31));
+    S.creative = k.newGameMode === 'creative';
+  },
 
   update(dt, k) {
     if (!world) return;
@@ -686,8 +691,14 @@ const game = {
     world.update(P.x, P.z, dt);
     if (S.toast) S.toast.t -= dt;
     // a start press on the title is kept even while the ground is still loading
-    const tapped = k.input.pointer().released;
-    if (S.phase === 'title' && (k.input.pressed('a') || k.input.pressed('start') || k.input.pressed('zl') || tapped)) S.startQueued = true;
+    const ptr = k.input.pointer();
+    const tapped = ptr.released;
+    if (S.phase === 'title') {
+      // the world's mode: ◀ ▶ or a tap on it switches; anything else starts
+      const onMode = tapped && ptr.x >= MODE_BOX.x && ptr.x < MODE_BOX.x + MODE_BOX.w && ptr.y >= MODE_BOX.y && ptr.y < MODE_BOX.y + MODE_BOX.h;
+      if (onMode || k.input.pressed('left') || k.input.pressed('right')) { S.creative = !S.creative; k.sound.play('select'); }
+      else if (k.input.pressed('a') || k.input.pressed('start') || k.input.pressed('zl') || tapped) S.startQueued = true;
+    }
     k.mouseLook = !S.ui;
 
     // Wait for the ground under the player before letting physics run.
@@ -712,8 +723,8 @@ const game = {
         S.phase = 'play';
         P.yaw = openYaw(P);
         k.sound.play('start');
-        give(I.apple, 3);
-        toast('Punch a tree for wood (hold B)');
+        if (S.creative) toast('Creative: Y → Items for anything · double-tap A to fly');
+        else { give(I.apple, 3); toast('Punch a tree for wood (hold B)'); }
       }
       return;
     }
@@ -822,6 +833,8 @@ const game = {
   },
 };
 
+const MODE_BOX = { x: 100, y: 168, w: 120, h: 16 };   // the title's Survival / Creative switch
+
 function drawTitle(ctx, k) {
   const g = ctx.createLinearGradient(0, 40, 0, 225);
   g.addColorStop(0, '#0b0f1800'); g.addColorStop(0.5, '#0b0f1840'); g.addColorStop(1, '#0b0f18d0');
@@ -836,7 +849,12 @@ function drawTitle(ctx, k) {
   ctx.fillStyle = lg; ctx.fillText('CRAGMOOR', 160, 98);
   ctx.restore();
   text(ctx, 'Dig deep. Build a home. Live through the night.', 160, 124, { size: 8, align: 'center', color: '#e8ecf2' });
-  if (Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP TO BEGIN', 160, 158, { size: 10, align: 'center', color: '#ffe28a' });
+  if (Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP TO BEGIN', 160, 154, { size: 10, align: 'center', color: '#ffe28a' });
+  const b = MODE_BOX;
+  ctx.fillStyle = S.creative ? '#24365acc' : '#2a2418cc'; ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.strokeStyle = '#ffffff30'; ctx.lineWidth = 1; ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+  text(ctx, `‹  ${S.creative ? 'Creative' : 'Survival'} world  ›`, 160, b.y + b.h / 2, { size: 8.5, align: 'center', color: S.creative ? '#9fc3ff' : '#f0d8a8' });
+  text(ctx, S.creative ? 'Any item, flying, no harm, set the time' : 'Health, hunger and monsters at night', 160, b.y + b.h + 9, { size: 6.5, align: 'center', color: '#9aa3b5' });
   text(ctx, `World seed ${S.seed}`, 160, 210, { size: 6.5, align: 'center', color: '#9aa3b5' });
 }
 
