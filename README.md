@@ -139,8 +139,10 @@ Every game runs at the same fixed resolution, **320 × 225 game pixels**: the to
 inner screen, from the top edge down to the fold. The top 40 rows (`k.insetTop`) sit under the status bar:
 draw there, but keep text below it. The controller always fills the bottom half.
 
-Fold Arcade only plays on an iPhone Duo, open, with the inner screen upright. Closed, it says *Unfold to
-play*; sideways, *Turn the phone upright*; other phones, *Made for iPhone Duo*. On a computer you get a
+Fold Arcade plays on an iPhone Duo held upright, open or closed. Open, the game is on the top half of the
+inner screen and the controller on the bottom half; closed, the game spans the top of the outer screen and the
+controller fills the rest. Folding or unfolding mid-game saves and pauses, and you carry on on the other screen.
+Sideways, it says *Turn the phone upright*; other phones, *Made for iPhone Duo*. On a computer you get a
 preview of the game screen to build and test with (keyboard: arrows, Z = A, X = B, Enter = START, Esc = menu).
 
 What the kit gives every game through `k`, so a new game only writes its own rules:

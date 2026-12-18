@@ -39,15 +39,17 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 - Outer (closed) screen: 466×678, status bar on the side; the same short-viewport bug applies in the installed
   app, so `layoutHeight()` uses the known panel height (678 closed, 951 open) for a recognised device.
 
-## Supported screen (kit 9)
+## Supported screens (kit 22)
 
-Fold Arcade only plays on an **iPhone Duo, open, inner screen upright** (`computeLayout()` in `kit/layout.js`).
-The top half is the game, the bottom half the controller, split on the crease (475.5 pt down in the installed
-app, `layoutHeight() - 475.5` in general, the exact middle of the panel). Every game is **320 × 225** game pixels (`GAME_W`, `GAME_H`); the top
+Fold Arcade plays on an **iPhone Duo held upright, open or closed** (`computeLayout()` in `kit/layout.js`).
+Open (inner screen): the top half is the game, the bottom half the controller, split on the crease (475.5 pt down in the installed
+app, `layoutHeight() - 475.5` in general, the exact middle of the panel). Closed (outer screen, `layout.screen`
+= `'outer'`): the game spans the width at the top, as tall as 320 × 225 needs, and the controller fills the rest. Every game is **320 × 225** game pixels (`GAME_W`, `GAME_H`); the top
 40 rows are under the status bar (`GAME_INSET_TOP`, `k.insetTop`). Other states show a message instead of the
-game: `unfold` (Duo closed), `rotate` (Duo sideways), `unsupported` (other phones). A computer gets
+game: `rotate` (Duo sideways), `unsupported` (other phones). A computer gets
 `desktop`: the game screen only, for development. Force any of them with `?layout=`.
-Games don't handle resizing: the resolution never changes. Folding mid-game saves and pauses.
+Games don't handle resizing: the resolution never changes. Folding or unfolding mid-game saves and pauses, and
+the game carries on, on the other screen.
 
 ## Conventions
 
@@ -78,7 +80,7 @@ Games don't handle resizing: the resolution never changes. Folding mid-game save
 - Saved data must be plain JSON. Bump `saveVersion` when its shape changes; `load()` throws if it can't use it.
 - Storage keys are all `fold-arcade.*` in localStorage: `<id>.save`, `<id>.scores`, `<id>.<key>`, `settings`.
 - Test with Playwright at 669×951, faking the Duo: `screen.width/height` = 466×678 and `devicePixelRatio` = 3
-  (otherwise the kit shows *Made for iPhone Duo*). `?layout=split|unfold|rotate|unsupported|desktop` forces a mode.
+  (otherwise the kit shows *Made for iPhone Duo*). `?layout=split|rotate|unsupported|desktop` forces a mode; a 382×678 viewport is the closed Duo.
 
 ## Tests (`tools/tests/`, see its README)
 

@@ -226,14 +226,16 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let L = null;
   let started = false;
   const BLOCK_TEXT = {
-    unfold: ['Unfold to play', 'Open your iPhone Duo and hold it upright: game on the top half, controller on the bottom.'],
     rotate: ['Turn the phone upright', 'Hold it like a book on its side: the fold runs across the middle, game on top.'],
     unsupported: ['Made for iPhone Duo', 'Fold Arcade plays on an unfolded iPhone Duo, with the controller on the bottom screen.'],
   };
   let blocked = false;
+  let lastScreen = null;
 
   function relayout() {
+    const before = lastScreen;
     L = computeLayout();
+    lastScreen = L.screen;
     k.layout = L;
     // Stretch the page over the dead band iOS leaves in installed apps (see layoutHeight).
     const stretch = L.height > innerHeight ? `${L.height}px` : '';
@@ -258,8 +260,12 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       padEl.hidden = true;
       return;
     }
-    // Back to playing after unfolding: come back paused.
-    if (wasBlocked && started) openMenu();
+    // Back to playing after turning upright, or after folding or unfolding mid-game
+    // (inner screen to outer or back): save, and come back paused.
+    if (started && (wasBlocked || (before && before !== L.screen))) {
+      if (!wasBlocked) { autosave(); input.reset(); pad.releaseAll(); }
+      openMenu();
+    }
 
     const g = L.game;
     const scale = Math.min(g.w / W, g.h / H);

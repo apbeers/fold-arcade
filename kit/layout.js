@@ -1,15 +1,16 @@
-// Screen layout. Fold Arcade runs on one setup: iPhone Duo, open, inner screen upright.
-// The game is on the top half and the controller on the bottom half, split on the fold,
-// so every game has the same fixed resolution (GAME_W x GAME_H).
+// Screen layout. Fold Arcade runs on an iPhone Duo held upright, on either screen: open
+// (the inner screen, split on the fold) or closed (the outer screen). The game is on top
+// and the controller below, and every game has the same fixed resolution (GAME_W x GAME_H).
 //
-//   split        iPhone Duo open and upright: the only way to play
-//   unfold       iPhone Duo closed: "Unfold to play"
-//   rotate       iPhone Duo open but sideways: "Turn the phone upright"
+//   split        iPhone Duo upright, open or closed: the way to play. layout.screen says
+//                which screen: 'inner' (split on the fold) or 'outer' (the game as tall as
+//                its width allows, at the top; the controller below)
+//   rotate       iPhone Duo sideways: "Turn the phone upright"
 //   unsupported  any other phone or tablet: "Made for iPhone Duo"
 //   desktop      a computer (no touch screen): preview of the game screen, keyboard or
 //                controller only. For building and testing games.
 //
-// Override for testing with ?layout=split|unfold|rotate|unsupported|desktop.
+// Override for testing with ?layout=split|rotate|unsupported|desktop.
 
 // The game resolution, in game pixels: the shape of the top half of the inner screen in
 // the installed app (669 x 462 pt, from the top edge down to the fold), at 320 wide.
@@ -136,7 +137,7 @@ export function findCrease(h = layoutHeight()) {
   return null;
 }
 
-const MODES = ['split', 'unfold', 'rotate', 'unsupported', 'desktop'];
+const MODES = ['split', 'rotate', 'unsupported', 'desktop'];
 
 function chooseMode() {
   const forced = new URLSearchParams(location.search).get('layout');
@@ -144,7 +145,6 @@ function chooseMode() {
   const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   const device = knownDevice();
   if (!device) return touch ? 'unsupported' : 'desktop';
-  if (isClosed(device)) return 'unfold';
   if (innerWidth > innerHeight) return 'rotate';
   return 'split';
 }
@@ -157,25 +157,32 @@ export function computeLayout() {
   const safe = readSafeArea();
   const w = innerWidth, h = layoutHeight();
   const mode = chooseMode();
+  const device = knownDevice();
+  const screen = device && isClosed(device) ? 'outer' : 'inner';
 
   if (mode === 'split') {
-    // Fold info from the browser, the user's calibration, or the measured device;
-    // halfway as a last resort (only reachable when forced with ?layout=split).
-    const crease = findCrease(h) || { y: h / 2, gap: HINGE_GAP, source: 'middle' };
+    // Fold info from the browser, the user's calibration, or the measured device. The
+    // outer screen has no fold: the game takes the height its width gives it (the same
+    // shape as on the inner screen), and the controller the rest. Halfway as a last
+    // resort (only reachable when forced with ?layout=split).
+    const gw = w - safe.left - safe.right;
+    const crease = findCrease(h)
+      || (screen === 'outer' ? { y: Math.min(h * 0.6, gw * GAME_H / GAME_W), gap: 0, source: 'outer screen' } : null)
+      || { y: h / 2, gap: HINGE_GAP, source: 'middle' };
     const gameBottom = crease.y - crease.gap / 2;
     const padTop = crease.y + crease.gap / 2;
     return {
-      mode, crease, safe, width: w, height: h,
+      mode, screen, crease, safe, width: w, height: h,
       // Full bleed: the game runs from the very top edge (under the status bar) to the fold.
       game: { x: safe.left, y: 0, w: w - safe.left - safe.right, h: gameBottom },
-      hinge: { x: 0, y: gameBottom, w, h: padTop - gameBottom },
+      hinge: padTop > gameBottom ? { x: 0, y: gameBottom, w, h: padTop - gameBottom } : null,
       // The pad's background runs to the screen edges; its controls stay inside the safe area.
       pad: { x: 0, y: padTop, w, h: h - padTop, inset: { top: 0, right: safe.right, bottom: safe.bottom, left: safe.left } },
     };
   }
   if (mode === 'desktop') {
     const m = 16;
-    return { mode, crease: null, safe, width: w, height: h, game: { x: m, y: m, w: w - 2 * m, h: h - 2 * m }, pad: null };
+    return { mode, screen, crease: null, safe, width: w, height: h, game: { x: m, y: m, w: w - 2 * m, h: h - 2 * m }, pad: null };
   }
-  return { mode, crease: null, safe, width: w, height: h, game: null, pad: null };
+  return { mode, screen, crease: null, safe, width: w, height: h, game: null, pad: null };
 }
