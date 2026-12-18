@@ -3,6 +3,10 @@
 // mulberry32), never Math.random, so the same inputs play out the same way.
 //
 // io: { sound(name | tone spec), text(x, y, str, color), shake(px) } from game.js.
+//
+// One or two heroes: S.hero is always player 1 (Rook); S.hero2, only in a two-phone game, is
+// player 2 (Wren). step() takes one input pad per hero, either k.input itself (one phone) or
+// padFromBits() of the bits the two phones swap in lockstep, so both phones play the same game.
 
 import { buildLevel, TILE, T, LEVEL_COUNT } from './levels.js';
 import { V } from './vfx.js';
@@ -59,18 +63,27 @@ function newHero(x, y) {
     shootT: 0, dropT: 0, throwT: 0 };
 }
 
-export function newState(seed = 12345) {
-  return { phase: 'title', phaseT: 0, level: 0, rng: seed | 0, score: 0, lives: 2, credits: 3, nextLife: 30000,
+export function newState(seed = 12345, players = 1) {
+  const s = { phase: 'title', phaseT: 0, level: 0, rng: seed | 0, score: 0, lives: 2, credits: 3, nextLife: 30000,
     hero: newHero(48, 300), ents: [], shots: [], cam: { x: 0, y: 200 }, spawnIdx: 0, nextId: 1, t: 0,
     rescued: 0, kills: 0, bossId: 0, bossDown: 0, levelScore: 0 };
+  // two players share the score, the lives (a few more of them) and the credits
+  if (players > 1) { s.hero2 = newHero(64, 300); s.lives = 4; }
+  return s;
 }
+
+// Every hero in play: [Rook] alone, [Rook, Wren] on two phones.
+export function heroes() { return S.hero2 ? [S.hero, S.hero2] : [S.hero]; }
+const alive = (h) => !h.dead && !h.out;
 
 export function setState(s) { S = s; L = buildLevel(S.level); }
 
 export function startLevel(i) {
   S.level = i; L = buildLevel(i);
-  const h = S.hero;
-  Object.assign(S.hero, newHero(L.start[0], L.start[1] - 22), { weapon: h.weapon, ammo: h.ammo, spare: h.spare, grenades: Math.max(10, h.grenades) });
+  heroes().forEach((h, n) => {
+    Object.assign(h, newHero(L.start[0] + n * 18, L.start[1] - 22), { weapon: h.weapon, ammo: h.ammo, spare: h.spare, grenades: Math.max(10, h.grenades) });
+    if (h.out) h.out = 0;   // a new mission brings everyone back
+  });
   S.ents = []; S.shots = []; S.spawnIdx = 0; S.bossId = 0; S.bossDown = 0;
   S.cam = { x: 0, y: Math.max(0, Math.min(L.pxH - H, L.start[1] - 180)) };
   S.phase = 'play'; S.phaseT = 0; S.rescued = 0; S.levelScore = S.score;
@@ -141,12 +154,23 @@ const inHazard = (e) => tileAt(cx(e), e.y + e.h - 2) === T.HAZARD || e.y > L.pxH
 
 export function getEnt(id) { return S.ents.find((e) => e.id === id); }
 
-// What enemies aim at: the hero, or the walker the hero rides.
-function target() {
-  const h = S.hero;
+// What enemies aim at: a hero, or the walker the hero rides.
+function bodyOf(h) {
   if (h.mech) { const m = getEnt(h.mech); if (m) return m; }
   return h;
 }
+// The living hero nearest to (x, y) (alone: the hero, living or not).
+function nearestHero(x, y) {
+  if (!S.hero2) return S.hero;
+  let best = null, bd = Infinity;
+  for (const h of heroes()) {
+    if (!alive(h)) continue;
+    const b = bodyOf(h), d = Math.abs(cx(b) - x) + Math.abs(cy(b) - y) * 0.5;
+    if (d < bd) { bd = d; best = h; }
+  }
+  return best || S.hero;
+}
+const riderOf = (m) => heroes().find((h) => h.mech === m.id);
 
 // ---------------------------------------------------------------- spawning
 
@@ -190,9 +214,11 @@ function blast(x, y, r, dmg, byHero, { big = false } = {}) {
     if (Math.hypot(Math.max(0, Math.abs(dx) - e.w / 2), Math.max(0, Math.abs(dy) - e.h / 2)) < r) damage(e, dmg, { blast: true, x });
   }
   if (!byHero) {
-    const tg = target();
-    const dx = cx(tg) - x, dy = cy(tg) - y;
-    if (Math.hypot(Math.max(0, Math.abs(dx) - tg.w / 2), Math.max(0, Math.abs(dy) - tg.h / 2)) < r * 0.8) hurtHero(3);
+    for (const h of heroes()) {
+      const tg = bodyOf(h);
+      const dx = cx(tg) - x, dy = cy(tg) - y;
+      if (Math.hypot(Math.max(0, Math.abs(dx) - tg.w / 2), Math.max(0, Math.abs(dy) - tg.h / 2)) < r * 0.8) hurtHero(h, 3);
+    }
   }
 }
 
@@ -206,7 +232,7 @@ function award(pts, x, y, color = '#ffe08a') {
 
 export function damage(e, dmg, { blast: isBlast = false, knife = false, from = null } = {}) {
   if (e.dying || e.hp <= 0) return false;
-  if (e.t === 'pris') { freePrisoner(e); return true; }
+  if (e.t === 'pris') { freePrisoner(e, nearestHero(cx(e), cy(e))); return true; }
   if (e.t === 'pickup' || e.t === 'mech') return false;
   if (e.t === 'boss') return bossDamage(e, dmg, from);
   // a raised shield stops shots from the front
@@ -249,17 +275,16 @@ function kill(e, isBlast) {
   }
 }
 
-function freePrisoner(e) {
+function freePrisoner(e, h) {
   if (e.state !== 'bound') return;
-  e.state = 'free'; e.timer = 0; e.face = cx(S.hero) < cx(e) ? -1 : 1;
+  e.state = 'free'; e.timer = 0; e.face = cx(h) < cx(e) ? -1 : 1;
   S.rescued++;
   award(500, cx(e), e.y, '#9fe0ff');
   io.sound('power');
 }
 
-function hurtHero(n = 1) {
-  const h = S.hero;
-  if (h.dead || h.inv > 0 || S.phase !== 'play') return;
+function hurtHero(h, n = 1) {
+  if (h.dead || h.out || h.inv > 0 || S.phase !== 'play') return;
   if (h.mech) {
     const m = getEnt(h.mech);
     if (m) {
@@ -274,17 +299,17 @@ function hurtHero(n = 1) {
 }
 
 function mechBreak(m) {
-  const h = S.hero;
+  const h = riderOf(m);
   blast(cx(m), cy(m), 30, 6, true);
   for (let i = 0; i < 14; i++) V.debris(cx(m), cy(m), i % 2 ? '#c8642a' : '#5a5048');
   m.gone = true;
-  if (h.mech === m.id) { h.mech = 0; h.x = cx(m) - h.w / 2; h.y = m.y; h.vy = -260; h.inv = 2; }
+  if (h) { h.mech = 0; h.x = cx(m) - h.w / 2; h.y = m.y; h.vy = -260; h.inv = 2; }
 }
 
 // ---------------------------------------------------------------- the hero
 
-function heroFire(h, k, pressed, held) {
-  h.fireT -= k.dt || 1 / 60;
+function heroFire(h, dt, pressed, held) {
+  h.fireT -= dt;
   const wp = WEAPONS[h.weapon];
   if (!(pressed || (held && h.fireT <= 0))) return;
   if (!pressed && h.fireT > 0) return;
@@ -331,17 +356,17 @@ function heroFire(h, k, pressed, held) {
   }
 }
 
-function updateHero(dt, k) {
-  const h = S.hero, inp = k.input;
+function updateHero(h, dt, inp) {
+  if (h.out) return;   // out of lives, waiting for a continue (two players)
   h.inv = Math.max(0, h.inv - dt); h.knife = Math.max(0, h.knife - dt); h.shootT = Math.max(0, h.shootT - dt);
   h.dropT = Math.max(0, h.dropT - dt); h.throwT = Math.max(0, h.throwT - dt);
   if (h.dead) {
     h.dead += dt;
     h.vy += GRAV * dt; h.x += h.vx * dt; h.y += Math.min(h.vy * dt, 8);
-    if (h.dead > 1.4) respawnHero();
+    if (h.dead > 1.4) respawnHero(h);
     return;
   }
-  if (h.mech) { updateRiding(dt, k); return; }
+  if (h.mech) { updateRiding(h, dt, inp); return; }
 
   const d = inp.dir();
   const ix = Math.abs(d.x) > 0.35 ? Math.sign(d.x) : 0, iy = Math.abs(d.y) > 0.45 ? Math.sign(d.y) : 0;
@@ -374,7 +399,7 @@ function updateHero(dt, k) {
   if (h.x < S.cam.x + 2) { h.x = S.cam.x + 2; }
   if (h.x + h.w > S.cam.x + W - 2) h.x = S.cam.x + W - 2 - h.w;
 
-  heroFire(h, k, inp.pressed('b'), inp.held('b'));
+  heroFire(h, dt, inp.pressed('b'), inp.held('b'));
   if (inp.pressed('x') && h.grenades > 0 && h.throwT <= 0) {
     h.grenades--; h.throwT = 0.35; h.shootT = 0.15;
     shot({ x: cx(h), y: h.y + 4, vx: h.face * 120 + h.vx * 0.4, vy: -190, kind: 'grenade', dmg: 8, life: 1.8, splash: 28, r: 2 });
@@ -382,30 +407,29 @@ function updateHero(dt, k) {
   }
   // Y: board a walker you touch, else swap between the pistol and a picked-up gun
   if (inp.pressed('y')) {
-    const m = S.ents.find((e) => e.t === 'mech' && !e.dying && overlap(e, h));
-    if (m) board(m);
+    const m = S.ents.find((e) => e.t === 'mech' && !e.dying && overlap(e, h) && !riderOf(e));
+    if (m) board(h, m);
     else if (h.weapon !== 'P') { h.spare = { w: h.weapon, ammo: h.ammo }; h.weapon = 'P'; h.ammo = 0; io.sound('select'); }
     else if (h.spare) { h.weapon = h.spare.w; h.ammo = h.spare.ammo; h.spare = null; io.sound('select'); }
   }
   // land on a walker to climb in
   h.boardT = Math.max(0, (h.boardT || 0) - dt);
   if (h.vy > 40 && h.boardT <= 0) {
-    const m = S.ents.find((e) => e.t === 'mech' && !e.dying && overlap(e, h) && h.y + h.h < e.y + 14);
-    if (m) board(m);
+    const m = S.ents.find((e) => e.t === 'mech' && !e.dying && overlap(e, h) && h.y + h.h < e.y + 14 && !riderOf(e));
+    if (m) board(h, m);
   }
-  if (inHazard(h)) { h.inv = 0; hurtHero(); }
+  if (inHazard(h)) { h.inv = 0; hurtHero(h); }
 }
 
-function board(m) {
-  const h = S.hero;
+function board(h, m) {
   h.mech = m.id; h.crouch = false; h.h = 22;
   m.face = h.face;
   io.sound('power');
   io.text(cx(m), m.y - 8, 'STRIDER!', '#ffb060');
 }
 
-function updateRiding(dt, k) {
-  const h = S.hero, inp = k.input, m = getEnt(h.mech);
+function updateRiding(h, dt, inp) {
+  const m = getEnt(h.mech);
   if (!m) { h.mech = 0; return; }
   const d = inp.dir();
   const ix = Math.abs(d.x) > 0.35 ? Math.sign(d.x) : 0, iy = Math.abs(d.y) > 0.45 ? Math.sign(d.y) : 0;
@@ -451,12 +475,18 @@ function updateRiding(dt, k) {
   if (inHazard(m)) { m.hp = 0; mechBreak(m); }
 }
 
-function respawnHero() {
-  const h = S.hero;
-  if (S.lives <= 0) { S.phase = 'continue'; S.phaseT = 0; io.sound('die'); return; }
+function respawnHero(h) {
+  if (S.lives <= 0) {
+    // out of lives: alone, that's the continue screen; two players wait for each other
+    h.out = 1;
+    if (heroes().every((x) => x.out)) { S.phase = 'continue'; S.phaseT = 0; io.sound('die'); }
+    return;
+  }
   S.lives--;
-  const x = Math.max(S.cam.x + 40, Math.min(S.cam.x + 160, h.x));
+  const mate = heroes().find((x) => x !== h && alive(x));
+  const x = Math.max(S.cam.x + 40, Math.min(S.cam.x + 160, mate ? bodyOf(mate).x : h.x));
   Object.assign(h, newHero(x, S.cam.y - 10), { grenades: Math.max(10, h.grenades) });
+  if (h.out) h.out = 0;
   // drop in from above onto something solid
   let col = x + 5;
   for (let i = 0; i < 30 && surfaceY(col) > L.pxH; i++) col += 16;
@@ -487,7 +517,7 @@ function updateEnemy(e, dt) {
     } else if (d.soldier) { e.vy += GRAV * dt; move(e, dt); e.vx *= 0.96; }
     return e.t === 'jet' ? e.dying < 5 : d.soldier ? e.dying < 0.9 : false;
   }
-  const tg = target();
+  const tgH = nearestHero(cx(e), cy(e)), tg = bodyOf(tgH);
   const dx = cx(tg) - cx(e), dy = cy(tg) - cy(e);
   const onScreen = e.x + e.w > S.cam.x - 4 && e.x < S.cam.x + W + 4;
   if (inHazard(e) && !d.fly) { e.hp = 0; kill(e, true); return true; }
@@ -526,7 +556,7 @@ function updateEnemy(e, dt) {
         // knife you if you're right on top of them
         if (Math.abs(dx) < 14 && Math.abs(dy) < 18 && e.t !== 'shield') {
           e.stab = (e.stab || 0) + dt;
-          if (e.stab > 0.45) { e.stab = -0.6; if (!S.hero.mech) hurtHero(); else hurtHero(1); }
+          if (e.stab > 0.45) { e.stab = -0.6; hurtHero(tgH, 1); }
         } else e.stab = 0;
       }
       e.vy = Math.min(420, e.vy + GRAV * dt);
@@ -580,7 +610,7 @@ function updateEnemy(e, dt) {
         io.sound({ freq: 120, to: 40, dur: 0.2, type: 'sawtooth', vol: 0.09 }); io.shake(1.5);
       }
       e.recoil = Math.max(0, (e.recoil || 0) - dt);
-      if (overlap(e, tg)) hurtHero(2);
+      for (const h of heroes()) if (overlap(e, bodyOf(h))) hurtHero(h, 2);
       break;
     }
     case 'crate': case 'barrel': {
@@ -595,10 +625,9 @@ function updateEnemy(e, dt) {
 
 function updateFriend(e, dt) {
   e.age += dt; e.flash = Math.max(0, e.flash - dt);
-  const h = S.hero;
   if (e.t === 'pris') {
     e.vy = Math.min(420, e.vy + GRAV * dt); move(e, dt);
-    if (e.state === 'bound') { if (overlap(e, h) && !h.dead) freePrisoner(e); return true; }
+    if (e.state === 'bound') { const h = heroes().find((x) => overlap(e, x) && alive(x)); if (h) freePrisoner(e, h); return true; }
     e.timer += dt;
     if (e.state === 'free' && e.timer > 0.55) {
       e.state = 'salute';
@@ -612,22 +641,23 @@ function updateFriend(e, dt) {
   }
   if (e.t === 'pickup') {
     e.vy = Math.min(300, (e.vy || 0) + GRAV * 0.7 * dt); move(e, dt);
-    if (!h.dead && overlap(e, h.mech ? getEnt(h.mech) || h : h)) { collect(e.kind); return false; }
+    const h = heroes().find((x) => alive(x) && overlap(e, bodyOf(x)));
+    if (h) { collect(h, e.kind); return false; }
     return e.age < 20 && e.x > S.cam.x - 30;
   }
   if (e.t === 'mech') {
-    if (h.mech !== e.id) {
+    const rider = riderOf(e);
+    if (!rider) {
       e.vy = Math.min(420, e.vy + GRAV * dt); e.vx = 0; move(e, dt);
       e.gunA = e.face > 0 ? 0 : Math.PI;
     }
     e.flash = Math.max(0, e.flash - dt);
-    return e.x > S.cam.x - 60 || h.mech === e.id;
+    return e.x > S.cam.x - 60 || !!rider;
   }
   return true;
 }
 
-function collect(kind) {
-  const h = S.hero;
+function collect(h, kind) {
   if (WEAPONS[kind]) {
     if (h.weapon === kind) h.ammo += WEAPONS[kind].ammo;
     else { h.weapon = kind; h.ammo = WEAPONS[kind].ammo; }
@@ -644,7 +674,7 @@ function collect(kind) {
 // ---------------------------------------------------------------- shots
 
 function updateShots(dt) {
-  const h = S.hero, tg = target();
+  const hs = heroes();
   const keep = [];
   for (const s of S.shots) {
     s.life -= dt;
@@ -662,7 +692,7 @@ function updateShots(dt) {
       // a shockwave that runs along the ground
       s.x = nx; s.y = surfaceY(s.x, Math.floor((s.y - 20) / TILE)) - 6;
       if (S.t % 0.05 < dt) V.puff(s.x, s.y + 4, 4);
-      if (!h.dead && Math.abs(cx(tg) - s.x) < 8 && tg.y + tg.h > s.y - 2) hurtHero(2);
+      for (const h of hs) { const tg = bodyOf(h); if (!h.dead && Math.abs(cx(tg) - s.x) < 8 && tg.y + tg.h > s.y - 2) hurtHero(h, 2); }
       if (s.x < S.cam.x - 10 || dead) continue;
       keep.push(s); continue;
     }
@@ -695,10 +725,14 @@ function updateShots(dt) {
         if (s.pierce) { (s.hitIds ||= []).push(e.id); continue; }
         dead = true; break;
       }
-    } else if (!dead && s.foe && !h.dead) {
-      if (overlap({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }, h.mech ? tg : { x: h.x + 2, y: h.y + 3, w: h.w - 4, h: h.h - 4 })) {
-        if (s.splash) dead = true;
-        else { hurtHero(1); dead = true; }
+    } else if (!dead && s.foe) {
+      for (const h of hs) {
+        if (h.dead || h.out) continue;
+        if (overlap({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }, h.mech ? bodyOf(h) : { x: h.x + 2, y: h.y + 3, w: h.w - 4, h: h.h - 4 })) {
+          if (s.splash) dead = true;
+          else { hurtHero(h, 1); dead = true; }
+          break;
+        }
       }
     }
     if (dead) {
@@ -775,7 +809,7 @@ function bossHpFrac(e) { return e.parts.reduce((a, p) => a + Math.max(0, p.hp), 
 
 function updateBoss(e, dt) {
   e.age += dt; e.timer -= dt; e.flash = Math.max(0, e.flash - dt);
-  const tg = target();
+  const tg = bodyOf(nearestHero(cx(e), cy(e)));
   const ground = surfaceY(L.arena + 200);
   if (e.state === 'dead') {
     if (Math.floor(e.timer * 8) !== Math.floor((e.timer + dt) * 8)) blast(e.x + rr(0, e.w), e.y + rr(0, e.h), rr(14, 26), 0, true);
@@ -827,7 +861,7 @@ function updateBoss(e, dt) {
         c.y = ground - 18; c.state = 'stuck'; c.t = 0;
         io.shake(6); io.sound('explode');
         for (let i = 0; i < 8; i++) V.debris(c.x, ground, '#a08a60');
-        if (!S.hero.dead && Math.abs(cx(tg) - c.x) < 22 && tg.y + tg.h > ground - 30) hurtHero(3);
+        for (const h of heroes()) { const b = bodyOf(h); if (!h.dead && Math.abs(cx(b) - c.x) < 22 && b.y + b.h > ground - 30) hurtHero(h, 3); }
         if (rage) { shot({ x: c.x - 12, y: ground - 6, vx: -130, vy: 0, foe: true, kind: 'wave', life: 4, r: 4 }); shot({ x: c.x + 12, y: ground - 6, vx: 130, vy: 0, foe: true, kind: 'wave', life: 4, r: 4 }); }
       }
     } else if (c.state === 'stuck' && c.t > 0.8) c.state = 'up';
@@ -884,28 +918,48 @@ function updateBoss(e, dt) {
         V.puff(e.x + 20, ground, 8); V.puff(e.x + 100, ground, 8);
       }
     }
-    if (e.legs.some((l) => overlap(partBox(e, l), tg))) hurtHero(2);
+    for (const h of heroes()) { const b = bodyOf(h); if (e.legs.some((l) => overlap(partBox(e, l), b))) hurtHero(h, 2); }
   }
   return true;
 }
 
 // ---------------------------------------------------------------- the step
 
-export function step(dt, k) {
+// pads: one input per hero, each with dir(), held(button), pressed(button) (k.input, or padFromBits()).
+export function step(dt, pads) {
   S.t += dt;
   V.update(dt);
   if (S.phase !== 'play') return;
   const h = S.hero;
-  updateHero(dt, k);
-  if (S.phase !== 'play') return;
+  const hs = heroes();
+  for (let i = 0; i < hs.length; i++) {
+    updateHero(hs[i], dt, pads[i] || NO_PAD);
+    if (S.phase !== 'play') return;
+  }
+  // a 1UP brings back a partner who was out of lives
+  for (const x of hs) if (x.out && S.lives > 0) respawnHero(x);
 
   // camera: forward only, locked on the boss arena
-  const fx = (h.mech ? getEnt(h.mech) || h : h);
-  const want = Math.min(L.arena, Math.max(0, cx(fx) - 130));
-  if (want > S.cam.x) S.cam.x += (want - S.cam.x) * Math.min(1, 8 * dt);
-  if (S.cam.x > L.arena) S.cam.x = L.arena;
-  const wantY = Math.max(0, Math.min(L.pxH - H, cy(fx) - 168));   // the ground sits low, under a tall sky
-  if (!h.dead) S.cam.y += (wantY - S.cam.y) * Math.min(1, 5 * dt);
+  if (!S.hero2) {
+    const fx = bodyOf(h);
+    const want = Math.min(L.arena, Math.max(0, cx(fx) - 130));
+    if (want > S.cam.x) S.cam.x += (want - S.cam.x) * Math.min(1, 8 * dt);
+    if (S.cam.x > L.arena) S.cam.x = L.arena;
+    const wantY = Math.max(0, Math.min(L.pxH - H, cy(fx) - 168));   // the ground sits low, under a tall sky
+    if (!h.dead) S.cam.y += (wantY - S.cam.y) * Math.min(1, 5 * dt);
+  } else {
+    // two heroes: follow the one in front, but never scroll the one behind off the left edge
+    const bodies = hs.filter(alive).map(bodyOf);
+    if (bodies.length) {
+      let want = Math.min(L.arena, Math.max(0, Math.max(...bodies.map(cx)) - 130));
+      want = Math.min(want, Math.min(...bodies.map((b) => b.x)) - 2);
+      if (want > S.cam.x) S.cam.x += (want - S.cam.x) * Math.min(1, 8 * dt);
+      if (S.cam.x > L.arena) S.cam.x = L.arena;
+      const my = bodies.reduce((a, b) => a + cy(b), 0) / bodies.length;
+      const wantY = Math.max(0, Math.min(L.pxH - H, my - 168));
+      S.cam.y += (wantY - S.cam.y) * Math.min(1, 5 * dt);
+    }
+  }
   runSpawns();
 
   // update a snapshot: things spawned meanwhile (pickups, troops) join next step
@@ -938,5 +992,40 @@ export function nextLevel() {
 // Spend a credit: three more lives, from where you fell.
 export function continueGame() {
   S.credits--; S.lives = 3; S.phase = 'play';
-  respawnHero();
+  for (const h of heroes()) if (h.out || h.dead) respawnHero(h);
+}
+
+// ---------------------------------------------------------------- two phones
+
+// What a phone sends each step: the stick as four directions, the buttons held, and the
+// buttons pressed since the last input it sent (so a quick tap is never lost).
+export const IN = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, A: 16, B: 32, X: 64, Y: 128, PA: 256, PB: 512, PX: 1024, PY: 2048, GO: 4096 };
+const HELD = { a: IN.A, b: IN.B, x: IN.X, y: IN.Y }, PRESS = { a: IN.PA, b: IN.PB, x: IN.PX, y: IN.PY };
+const NO_PAD = { dir: () => ({ x: 0, y: 0 }), held: () => false, pressed: () => false };
+
+export function bitsFrom(inp, tap = false) {
+  const d = inp.dir();
+  let b = 0;
+  if (d.x < -0.35) b |= IN.LEFT;
+  if (d.x > 0.35) b |= IN.RIGHT;
+  if (d.y < -0.45) b |= IN.UP;
+  if (d.y > 0.45) b |= IN.DOWN;
+  for (const n of 'abxy') { if (inp.held(n)) b |= HELD[n]; if (inp.pressed(n)) b |= PRESS[n]; }
+  if (inp.pressed('a') || inp.pressed('start') || tap) b |= IN.GO;
+  return b;
+}
+
+export function padFromBits(b) {
+  const d = { x: (b & IN.RIGHT ? 1 : 0) - (b & IN.LEFT ? 1 : 0), y: (b & IN.DOWN ? 1 : 0) - (b & IN.UP ? 1 : 0) };
+  return { dir: () => d, held: (n) => !!(b & HELD[n]), pressed: (n) => !!(b & PRESS[n]), go: !!(b & IN.GO), bits: b };
+}
+
+// A fingerprint of the game, so the two phones can check they still agree.
+export function hashState() {
+  let h = 2166136261 ^ Math.round(S.t * 60);
+  const mix = (v) => { h = Math.imul(h ^ (Math.round((v || 0) * 16) | 0), 16777619); };
+  for (const x of heroes()) { mix(x.x); mix(x.y); mix(x.vx); mix(x.vy); mix(x.dead); mix(x.mech); mix(x.ammo); }
+  mix(S.rng); mix(S.score); mix(S.lives); mix(S.cam.x); mix(S.cam.y); mix(S.ents.length); mix(S.shots.length); mix(S.level);
+  for (const e of S.ents) { mix(e.x); mix(e.y); mix(e.hp); }
+  return h >>> 0;
 }

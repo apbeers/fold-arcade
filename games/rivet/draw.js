@@ -3,11 +3,11 @@
 // coats, brass dome helmets, red-eyed masks), their machines, the Strider walker, the
 // three bosses, and parallax backdrops for each mission.
 
-import { S, L, W, H, DEF, WEAPONS, getEnt } from './sim.js';
+import { S, L, W, H, DEF, WEAPONS, getEnt, heroes } from './sim.js';
 import { TILE, T } from './levels.js';
 import { V } from './vfx.js';
 import { drawBackdrop, drawDeco, drawTiles } from './scenery.js';
-import { spr, outlined, ROOK, ROOK_HEAD, ROOK_BODY, ROOK_LEGS, COG, COG_HEAD, COG_BODY, COG_LEGS, POW, POW_HEAD, POW_BODY } from './sprites.js';
+import { spr, outlined, ROOK, WREN, ROOK_HEAD, ROOK_BODY, ROOK_LEGS, COG, COG_HEAD, COG_BODY, COG_LEGS, POW, POW_HEAD, POW_BODY } from './sprites.js';
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
 let cx0 = 0, cy0 = 0;          // camera, rounded, for this frame
@@ -50,9 +50,24 @@ const GUNS = {
 };
 function gunImg(w) { return spr('gun' + w, GUNS[w].rows, GM); }
 
-function drawHero(ctx) {
-  const h = S.hero;
-  if (h.mech) return;
+// Player 1 is Rook; player 2 (two phones) is Wren, in her own colours.
+const PALS = [{ pal: ROOK, key: 'r', tag: '#ff8a6a' }, { pal: WREN, key: 'w', tag: '#8ab8ff' }];
+const palOf = (h) => PALS[h === S.hero2 ? 1 : 0];
+
+function drawHeroes(ctx) {
+  const hs = heroes();
+  for (const h of hs) drawHero(ctx, h);
+  // two players: a little P1 / P2 tag over each, so you can find yourself
+  if (hs.length > 1) hs.forEach((h, i) => {
+    if (h.out || (h.dead && h.dead > 0.6)) return;
+    const b = h.mech ? getEnt(h.mech) || h : h;
+    text(ctx, `P${i + 1}`, Math.round(sx(b)), Math.round(b.y - cy0 - 13), { size: 7, color: PALS[i].tag });
+  });
+}
+
+function drawHero(ctx, h) {
+  if (h.mech || h.out) return;
+  const { pal: ROOK, key } = palOf(h);
   if (h.inv > 0 && !h.dead && Math.floor(S.t * 16) % 2) return;
   const crouch = h.crouch && !h.dead;
   const air = !h.onGround && !h.dead;
@@ -63,13 +78,13 @@ function drawHero(ctx) {
   outlined(ctx, sx(h), sy(h), h.face, [-16, -40, 22, 2], (g) => {
     const L = ROOK_LEGS[legs];
     const ly = -L.length, by = (crouch ? -12 : -16) + bob, hy = by - 12;
-    put(g, spr('rl.' + legs, L, ROOK), -5, ly);
+    put(g, spr(key + 'l.' + legs, L, ROOK), -5, ly);
     if (h.weapon === 'F') { g.fillStyle = '#9a4a14'; g.fillRect(-9, by, 4, 7); g.fillStyle = '#e07a2a'; g.fillRect(-9, by, 3, 6); g.fillStyle = '#ffd040'; g.fillRect(-8, by + 1, 1, 2); }
-    put(g, spr('rb', ROOK_BODY, ROOK), -5, by);
+    put(g, spr(key + 'b', ROOK_BODY, ROOK), -5, by);
     // the bandana's tail streams behind
     const tail = Math.floor(S.t * 10) % 2;
     g.fillStyle = ROOK.r; g.fillRect(-8, hy + 4 + tail, 3, 2); g.fillStyle = ROOK.R; g.fillRect(-10, hy + 5 - tail, 2, 2);
-    put(g, spr('rh', ROOK_HEAD, ROOK), -6, hy);
+    put(g, spr(key + 'h', ROOK_HEAD, ROOK), -6, hy);
     // arm and gun along the aim
     const ax = Math.abs(h.aimX), ay = h.aimY, ang = Math.atan2(ay, ax);
     const shx = 0, shy = by + 3, kick = h.shootT > 0.06 ? -1 : 0;
@@ -167,7 +182,8 @@ function drawTank(ctx, e) {
 }
 
 function drawMech(ctx, e) {
-  const riding = S.hero.mech === e.id;
+  const rider = heroes().find((h) => h.mech === e.id), riding = !!rider;
+  const rp = rider ? palOf(rider).pal : ROOK;
   outlined(ctx, sx(e), sy(e), e.face, [-20, -42, 20, 2], (g) => {
     const f = Math.floor((riding && e.vx ? S.t : 0) * 8) % 4;
     const st = [[-4, 3], [-1, 1], [3, -4], [1, -1]][f];
@@ -182,7 +198,7 @@ function drawMech(ctx, e) {
     R(g, -10, -27, 20, 12, '#c8642a'); R(g, -10, -27, 20, 1, '#e88a4a'); R(g, -10, -16, 20, 1, '#8a4018');
     R(g, -8, -25, 2, 2, '#ffd060'); R(g, 6, -19, 2, 2, '#8a4018');
     R(g, -2, -26, 9, 7, riding ? '#7ac8f0' : '#4a7a98'); R(g, -1, -25, 3, 1, '#d8f4ff');
-    if (riding) { R(g, 1, -23, 4, 4, '#e8b088'); R(g, 0, -25, 6, 2, '#d03030'); R(g, 3, -23, 2, 1, '#ffb020'); }
+    if (riding) { R(g, 1, -23, 4, 4, rp.s); R(g, 0, -25, 6, 2, rp.r); R(g, 3, -23, 2, 1, rp.g); }
     // cannon on top
     R(g, -6, -30, 12, 3, '#3a3e44'); R(g, 6, -30, 6, 3, '#2a2c30');
       }, { flash: e.flash > 0 });
@@ -384,7 +400,7 @@ export function drawWorld(ctx, k) {
     else if (e.t === 'pickup') drawPickup(ctx, e);
     else drawProp(ctx, e);
   }
-  drawHero(ctx);
+  drawHeroes(ctx);
   drawShots(ctx);
   V.draw(ctx, cx0, cy0);
   if (V.flash > 0) { ctx.globalAlpha = Math.min(0.7, V.flash); ctx.fillStyle = '#fff8e0'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
@@ -406,8 +422,9 @@ function plate(ctx, x, y, w, h) {
   ctx.fillStyle = '#d4a640'; for (const [px, py] of [[x + 2, y + 2], [x + w - 3, y + 2], [x + 2, y + h - 3], [x + w - 3, y + h - 3]]) ctx.fillRect(px, py, 1, 1);
 }
 
-export function drawHUD(ctx, k) {
-  const h = S.hero, y = 50;
+// me: which hero's weapons to show (on two phones, your own).
+export function drawHUD(ctx, k, me = 0) {
+  const h = heroes()[me] || S.hero, y = 50;
   chunky(ctx, String(S.score).padStart(7, '0'), 8, y, { size: 11, align: 'left' });
   // lives: little bandana heads
   for (let i = 0; i < Math.min(S.lives, 6); i++) {
@@ -435,6 +452,7 @@ export function drawHUD(ctx, k) {
     if (h.spare && h.weapon === 'P') { ctx.fillStyle = '#9aa4b4'; ctx.textAlign = 'right'; ctx.fillText(`Y ${WEAPONS[h.spare.w].name}`, 310, y + 10); }
   }
   ctx.restore();
+  if (h.out && S.phase === 'play') text(ctx, 'OUT OF LIVES: HANG ON, PARTNER!', 160, 196, { size: 8, color: '#ffb0a0' });
   // boss health
   const boss = S.bossId ? getEnt(S.bossId) : null;
   if (boss && boss.state !== 'dead') {
@@ -455,7 +473,7 @@ export function drawHUD(ctx, k) {
   }
 }
 
-export function drawTitle(ctx, k, best) {
+export function drawTitle(ctx, k, best, menu = null) {
   // the shore, drifting by at golden hour
   ctx.imageSmoothingEnabled = false;
   const cam = (k.time * 18) % (L.pxW - W - 400) + 40, cy = 172;
@@ -483,10 +501,36 @@ export function drawTitle(ctx, k, best) {
   const lx = Math.round((k.hudRight - W) / 2);   // the logo stays clear of the outer screen's status bar
   chunky(ctx, 'RIVET RAID', 160 + lx, 88, { size: 40, top: '#fff4c8', bottom: '#e0782a', line: '#1a0a04' });
   for (let i = 0; i < 9; i++) { ctx.fillStyle = '#1a0a04'; ctx.fillRect(59 + lx + i * 25, 110, 5, 5); ctx.fillStyle = '#d4a640'; ctx.fillRect(60 + lx + i * 25, 111, 3, 3); }
-  chunky(ctx, 'FREE THE CAPTIVES. SCRAP THE BRASS DOMINION.', 160, 126, { size: 8, top: '#ffffff', bottom: '#f0d8b0' });
-  if (k.ui.blink()) chunky(ctx, 'PRESS A OR TAP TO START', 160, 152, { size: 12, top: '#fff6c0', bottom: '#ffb040' });
-  chunky(ctx, `BEST ${best}`, 160, 170, { size: 9, top: '#ffffff', bottom: '#c8d0e0' });
-  text(ctx, 'A jump · B fire · X grenade · Y swap gun / ride', 160, 212, { size: 7, color: '#ffffff', weight: 800 });
+  if (!menu || menu.screen === 'title') {
+    chunky(ctx, 'FREE THE CAPTIVES. SCRAP THE BRASS DOMINION.', 160, 126, { size: 8, top: '#ffffff', bottom: '#f0d8b0' });
+    chunky(ctx, `BEST ${best}`, 160, 192, { size: 9, top: '#ffffff', bottom: '#c8d0e0' });
+    text(ctx, 'A jump · B fire · X grenade · Y swap gun / ride', 160, 212, { size: 7, color: '#ffffff', weight: 800 });
+  }
+  if (menu) drawMenu(ctx, k, menu);
+}
+
+// The title's choices, and the two-phone screens over the same backdrop. Rows sit at
+// MENU_Y; the ✕ in BACK_BOX backs out. game.js hit-tests taps against the same boxes.
+export const MENU_Y = [148, 168];
+export const MENU_X = [88, 232];
+export const BACK_BOX = { x: 6, y: 44, w: 22, h: 18 };
+function drawMenu(ctx, k, m) {
+  if (m.screen !== 'title') {
+    ctx.fillStyle = '#0c0a14b8'; ctx.fillRect(0, 118, W, H - 118);
+    plate(ctx, BACK_BOX.x, BACK_BOX.y, BACK_BOX.w, BACK_BOX.h);
+    text(ctx, '✕', BACK_BOX.x + BACK_BOX.w / 2, BACK_BOX.y + BACK_BOX.h / 2 + 1, { size: 10, color: '#ffffff' });
+    (m.lines || []).forEach(([str, c], i) => text(ctx, str, 160, 128 + i * 10, { size: 7, color: c || '#d8dce6', weight: 800 }));
+    if (m.help) m.help.forEach((str, i) => text(ctx, str, 160, 190 + i * 10, { size: 6.5, color: '#c8d0e0', weight: 700 }));
+  }
+  m.rows.forEach((r, i) => {
+    const y = MENU_Y[i], on = i === m.cursor;
+    if (y == null) return;
+    plate(ctx, MENU_X[0], y - 8, MENU_X[1] - MENU_X[0], 16);
+    if (on) { ctx.strokeStyle = '#ffd060'; ctx.lineWidth = 1; ctx.strokeRect(MENU_X[0] - 0.5, y - 8.5, MENU_X[1] - MENU_X[0] + 1, 17); }
+    const blink = on && !r.idle && k.ui.blink();
+    chunky(ctx, (on && !r.idle ? '▸ ' : '') + r.label, 160, y, { size: 10, top: r.idle ? '#c8d0e0' : '#fff6c0', bottom: r.idle ? '#7d879a' : blink ? '#ffd060' : '#ffb040' });
+  });
+  if (m.toast) text(ctx, m.toast, 160, m.screen === 'title' ? 182 : 210, { size: 7, color: '#ffb0a0', weight: 800 });
 }
 
 export function drawOverlay(ctx, k, { title, color = '#ffe08a', lines = [] }) {

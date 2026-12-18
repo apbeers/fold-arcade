@@ -82,6 +82,18 @@ export const ROOK = {
   k: '#1c120c',
 };
 
+// Wren, player 2 on two phones: the same build in a sky-blue bandana, an olive field jacket,
+// pale hair and green goggles, so the two heroes never get mixed up.
+export const WREN = {
+  ...ROOK,
+  R: '#1c3e86', r: '#3a7ae0', l: '#8ab8ff',
+  H: '#a8a090', h: '#e8e0cc',
+  s: '#d49a6a', S: '#a86e44', z: '#7a4a2c',
+  G: '#24382a', g: '#5ae08a', Y: '#d8ffe4',
+  o: '#5e7a2a', p: '#8aaa48', O: '#3a4e18',
+  n: '#4a4a52', N: '#2e2e36', u: '#66666e',
+};
+
 export const ROOK_HEAD = [
   '...RRRRRR...',
   '..RrrrllllR.',
