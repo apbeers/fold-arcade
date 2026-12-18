@@ -3,9 +3,15 @@
 // only how the world is drawn (`world`), so the race plays the same in both.
 //   d-pad / stick  steer
 //   A              accelerate          B   brake, then reverse
-//   on the title screen, left / right picks the track
+//   on the title screen, left / right picks the track; RACE or TWO PHONES (up / down, A, or tap)
 // Grass slows you down; yellow boost pads speed you up. Best race and lap times are kept
 // per track, and a race in progress is saved and resumes with a quick countdown.
+//
+// Two phones: one player hosts (and picks the track), the other joins by scanning its QR
+// code (k.net). Both phones then run the same race in lockstep (k.net.Lockstep): the two
+// players plus two computer karts, each phone drawing it from its own kart. Only the
+// players' buttons cross the link, so the race step (step()) must stay deterministic: no
+// Math.random, no clocks, a fixed step. Test: tools/tests/bots/karts-twophones.mjs.
 
 export const W = 320, H = 225;
 export const LAPS = 3;
@@ -100,12 +106,19 @@ export const DRIVERS = [
   { name: 'MOSS', color: '#4cd47f', ai: true, top: 0.85, lane: 0 },
 ];
 
-function makeKarts() {
+// A two-phone race: the host drives kart 0, the other phone kart 1, the computer the rest.
+const NET_DRIVERS = [
+  { ...DRIVERS[0], name: 'P1' },
+  { name: 'P2', color: DRIVERS[1].color, ai: false, top: 1 },
+  DRIVERS[2], DRIVERS[3],
+];
+
+function makeKarts(net = !!s?.net) {
   const p0 = T.pts[0], a = T.dir[0];
   const fx = Math.cos(a), fy = Math.sin(a), lx = -fy, ly = fx;
-  // 2 x 2 grid behind the start line; you start at the back.
-  const grid = [[-58, 9], [-22, -9], [-22, 9], [-58, -9]];
-  return DRIVERS.map((d, i) => {
+  // 2 x 2 grid behind the start line; you start at the back (both players, on two phones).
+  const grid = net ? [[-58, 9], [-58, -9], [-22, -9], [-22, 9]] : [[-58, 9], [-22, -9], [-22, 9], [-58, -9]];
+  return (net ? NET_DRIVERS : DRIVERS).map((d, i) => {
     const [back, side] = grid[i];
     const x = p0[0] + fx * back + lx * side, y = p0[1] + fy * back + ly * side;
     const k = { ...d, x, y, a, vx: 0, vy: 0, speed: 0, idx: 0, prog: 0, boost: 0, laps: [], lapStart: 0, done: false, time: 0, off: false };
@@ -166,7 +179,7 @@ function drive(k, dt, gas, brake, steer, kit) {
     if (Math.hypot(k.x - q[0], k.y - q[1]) < 16 && k.boost < BOOST_SECS - 0.2) {
       k.boost = BOOST_SECS;
       k.speed = Math.max(k.speed, MAX * 1.1);
-      if (!k.ai) { kit.sound.play('power'); kit.fx.burst(W / 2, H * 0.72, '#ffd34d', { n: 14, speed: 60 }); }
+      if (k === s.karts[s.me]) { kit.sound.play('power'); kit.fx.burst(W / 2, H * 0.72, '#ffd34d', { n: 14, speed: 60 }); }
     }
   }
 }
@@ -178,8 +191,10 @@ function aiControl(k, dt) {
   const diff = wrapAngle(Math.atan2(ty - k.y, tx - k.x) - k.a);
   // Ease off before sharp bends.
   const bend = Math.abs(wrapAngle(T.dir[(k.idx + 28) % T.N] - T.dir[k.idx]));
-  // Keep the race close: drivers far ahead ease off, drivers behind push a little.
-  const gap = (s.karts[0].prog - k.prog) / T.N;
+  // Keep the race close: drivers far ahead of the leading player ease off, drivers behind push a little.
+  let lead = -Infinity;
+  for (const o of s.karts) if (!o.ai) lead = Math.max(lead, o.prog);
+  const gap = (lead - k.prog) / T.N;
   k.top = k.baseTop * (1 + Math.max(-0.08, Math.min(0.1, gap * 0.25)));
   const want = MAX * k.top * (1 - Math.min(0.4, bend * 0.45));
   return { gas: k.speed < want, brake: k.speed > want + 25, steer: Math.max(-1, Math.min(1, diff * 3)) };
@@ -195,7 +210,8 @@ function bumpKarts(kit) {
         const push = (KART_R * 2 - d) / 2, nx = dx / d, ny = dy / d;
         a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
         a.speed *= 0.97; b.speed *= 0.97;
-        if ((!a.ai || !b.ai) && s.bumpCool <= 0) { kit.sound.play('bump'); s.bumpCool = 0.25; }
+        const you = s.karts[s.me];
+        if ((a === you || b === you) && s.bumpCool <= 0) { kit.sound.play('bump'); s.bumpCool = 0.25; }
       }
     }
   }
@@ -215,25 +231,30 @@ const fmt = (secs) => {
 
 // ---------------------------------------------------------------- game states
 
+const MENUS = ['title', 'net', 'pairing', 'lobby'];
+const WAIT_SECS = 45;          // two phones: how long the first to finish waits for the other
+const NONE = { gas: false, brake: false, steer: 0 };
+
 function setTrack(i) {
   tracks ||= TRACKS.map(buildTrack);
   s.trackIndex = (i + tracks.length) % tracks.length;
   T = tracks[s.trackIndex];
   world.setTrack?.(T, kit);
   s.karts = makeKarts();
-  s.camA = s.karts[0].a;
+  s.camA = s.karts[s.me].a;
 }
 
 function startRace(kit, resumed = false) {
   s.state = 'countdown';
   s.count = resumed ? 2 : 3;
   s.lastBeep = Math.ceil(s.count) + 1;
-  if (!resumed) { s.time = 0; s.karts = makeKarts(); s.camA = s.karts[0].a; }
+  s.finished = false; s.frame = 0; s.firstDone = null; s.allDone = null; s.final = null;
+  if (!resumed) { s.time = 0; s.karts = makeKarts(); s.camA = s.karts[s.me].a; }
   s.karts.forEach((k) => { k.baseTop = k.baseTop || k.top || 1; });
 }
 
 function record(kit) {
-  const you = s.karts[0];
+  const you = s.karts[s.me];
   const key = `best.${T.id}`;
   const best = kit.store.get(key, {});
   const lap = Math.min(...you.laps);
@@ -243,9 +264,288 @@ function record(kit) {
   s.place = ranking().indexOf(you) + 1;
 }
 
+// One step of the race. Everything here depends only on the state and `ctrls` (one
+// { gas, brake, steer } per player's kart), so two phones given the same inputs run the
+// same race: no clocks, no Math.random. Sounds are only for this phone's kart (s.me).
+function step(dt, ctrls, k) {
+  s.frame++;
+  if (s.state === 'countdown') {
+    s.count -= dt;
+    const n = Math.ceil(s.count);
+    if (n < s.lastBeep && n >= 1) { s.lastBeep = n; k.sound.tone({ freq: 440, dur: 0.12, vol: 0.12 }); }
+    if (s.count <= 0) {
+      s.state = 'race';
+      s.flash = 0.8;
+      k.sound.tone({ freq: 880, dur: 0.35, vol: 0.14 });
+      s.karts.forEach((kt) => { if (kt.lapStart == null) kt.lapStart = s.time; });
+    }
+    return;
+  }
+
+  // race (and the cool-down lap after you finish)
+  s.time += dt;
+  s.karts.forEach((kt, i) => {
+    const c = kt.ai ? aiControl(kt, dt) : kt.done ? NONE : ctrls[i] || NONE;
+    drive(kt, dt, c.gas, c.brake, c.steer, k);
+    // Lap and finish
+    const lapsDone = Math.floor(kt.prog / T.N);
+    if (!kt.done && lapsDone > kt.laps.length && kt.prog > 0) {
+      kt.laps.push(s.time - kt.lapStart);
+      kt.lapStart = s.time;
+      if (kt.laps.length >= LAPS) { kt.done = true; kt.time = s.time; }
+      if (i === s.me) {
+        if (kt.done) k.sound.play('clear');
+        else { k.sound.play('coin'); s.flash = 1.2; }
+      }
+    }
+  });
+  bumpKarts(k);
+
+  // Two phones: the race ends for both at the same step, once both players are over the
+  // line (or the first has waited WAIT_SECS for the other).
+  if (s.net && s.state === 'race') {
+    const humans = s.karts.filter((kt) => !kt.ai);
+    if (s.firstDone == null && humans.some((kt) => kt.done)) s.firstDone = s.time;
+    if (s.allDone == null && (humans.every((kt) => kt.done) || (s.firstDone != null && s.time - s.firstDone > WAIT_SECS))) s.allDone = s.time;
+    if (s.allDone != null && s.time - s.allDone > 2.5) { s.state = 'results'; s.final = ranking().map((kt) => s.karts.indexOf(kt)); }
+  }
+}
+
+// This phone's player crossed the line: achievements and records, for this player only.
+function localFinish(k) {
+  const you = s.karts[s.me];
+  if (!you.done || s.finished) return;
+  s.finished = true;
+  if (!s.net) { s.state = 'finish'; s.finishTimer = 0; }
+  k.achieve?.('finish');
+  if (ranking().indexOf(you) === 0) k.achieve?.('win');
+  record(k);
+  k.save.clear();
+}
+
+function raceSounds(k) {
+  const you = s.karts[s.me];
+  if (s.state === 'countdown') { engine.set({ freq: 50 + (k.input.held('a') ? 70 : 0), vol: 0.035 }); return; }   // rev on the grid
+  if (s.state === 'results') { engine.set({ vol: 0 }); return; }
+  engine.set({ freq: 45 + Math.abs(you.speed) * 0.75 + (you.boost > 0 ? 25 : 0), vol: you.done ? 0.015 : 0.035 });
+  if (useDust && you.off && Math.abs(you.speed) > 30 && Math.random() < 0.3) k.fx.burst(W / 2 + (Math.random() - 0.5) * 8, H * 0.72 + 6, T.tuft, { n: 1, speed: 25, life: 0.4 });
+}
+
+// ---------------------------------------------------------------- two phones
+// Paired by QR code (k.net.host / join); then both phones run the same race in lockstep
+// (k.net.Lockstep): only each player's buttons cross the link, packed into a number.
+const GAS = 1, BRK = 2;
+function readBits(k) {
+  const inp = k.input;
+  const st = Math.max(-1, Math.min(1, inp.dir().x || inp.axis('lx') || 0));
+  return (inp.held('a') ? GAS : 0) | (inp.held('b') ? BRK : 0) | ((Math.round(st * 15) + 15) << 2);
+}
+const fromBits = (b) => ({ gas: !!(b & GAS), brake: !!(b & BRK), steer: (((b >> 2) & 31) - 15) / 15 });
+
+function hashRace() {
+  let h = s.frame | 0;
+  for (const kt of s.karts) for (const v of [kt.x, kt.y, kt.a, kt.speed, kt.prog]) h = (Math.imul(h, 31) + Math.round(v * 1000)) | 0;
+  return h;
+}
+
+function go(state) { s.state = state; s.cursor = -1; }
+
+function pair(k, host) {
+  const mine = s;
+  go('pairing');
+  (host ? k.net.host() : k.net.join()).then((link) => {
+    if (s !== mine || s.state !== 'pairing') { link.close(); return; }
+    s.net = { link, ls: null, otherIn: false };
+    s.me = link.isHost ? 0 : 1;
+    k.sound.play('power');
+    enterLobby(k);
+  }).catch(() => { if (s === mine && s.state === 'pairing') go('net'); });
+}
+
+function enterLobby(k) {
+  const n = s.net;
+  n.ls = null;
+  go('lobby');
+  setTrack(s.trackIndex);
+  if (n.link.isHost) n.link.send({ t: 'track', track: s.trackIndex });
+  else n.link.send({ t: 'lobby' });
+}
+
+function hostStart(k) {
+  const n = s.net;
+  if (!n.otherIn) return;
+  n.link.send({ t: 'start', track: s.trackIndex });
+  beginNetRace(k);
+}
+
+function beginNetRace(k) {
+  const n = s.net;
+  n.otherIn = false;
+  n.ls = new k.net.Lockstep(n.link, { delay: 3 });
+  startRace(k);
+  k.sound.play('start');
+}
+
+// Back to the title, hanging up. `why`: a message to show there.
+function leaveNet(k, why = null, bye = true) {
+  const n = s.net;
+  if (n) { if (bye && !n.link.closed) n.link.send({ t: 'bye' }); n.link.close(); }
+  s.net = null; s.me = 0;
+  go('title');
+  setTrack(s.trackIndex);
+  if (why) { s.toast = { text: why, t: 5 }; k.sound.play('die'); }
+}
+
+// Messages between races (the lobby).
+function netMessages(k) {
+  const n = s.net, msgs = n.link.receive();
+  for (let i = 0; i < msgs.length; i++) {
+    const m = msgs[i];
+    if (!m || m.ls) continue;                 // a finished race's last inputs
+    if (m.t === 'bye') { leaveNet(k, 'THE OTHER PLAYER LEFT.', false); return; }
+    if (m.t === 'lobby') n.otherIn = true;
+    else if (m.t === 'track' && !n.link.isHost) { if (m.track !== s.trackIndex) setTrack(m.track); }
+    else if (m.t === 'start' && !n.link.isHost && s.state === 'lobby') {
+      n.link.queue.unshift(...msgs.slice(i + 1));   // inputs that came with it belong to the race
+      if (m.track !== s.trackIndex) setTrack(m.track);
+      beginNetRace(k);
+      return;
+    }
+  }
+}
+
+// During a two-phone race: swap inputs, step when both phones' inputs are in.
+function netRace(k) {
+  const n = s.net, ls = n.ls;
+  ls.poll();
+  for (const m of ls.messages()) if (m?.t === 'bye') { leaveNet(k, 'THE OTHER PLAYER LEFT.', false); return; }
+  ls.local(readBits(k));
+  let steps = 0;
+  while (s.state !== 'results' && ls.ready() && steps < 4) {
+    const [a, b] = ls.inputs();
+    step(1 / 60, [fromBits(a), fromBits(b)], k);
+    localFinish(k);
+    const h = hashRace();
+    _debug.onStep?.(s.frame, h);
+    ls.advance(h);
+    steps++;
+  }
+  s.stalled = ls.stalled > 0.25;
+  s.desync = ls.desync != null;
+  if (s.state === 'results') {
+    n.link.queue.unshift(...ls.messages());
+    n.ls = null;
+    k.sound.play(s.final[0] === s.me ? 'clear' : 'select');
+  }
+}
+
+// ---------------------------------------------------------------- menus
+// Title, two-phone and lobby screens: rows you can tap or pick with up / down and A.
+// A row with `change` (the track) steps with left / right, or a tap on its left or right half.
+const label = (i) => (i === s.me ? 'YOU' : s.karts[i].name);
+const backBox = (k) => ({ x: 6, y: k.insetTop + 22, w: 30, h: 16 });
+const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
+const rowsTop = (k, n) => (k.insetTop + 18 + H) / 2 - n * 6;
+const rowY = (k, n, i) => rowsTop(k, n) + 20 + i * 17;
+
+function pickTrack(k, d) {
+  setTrack(s.trackIndex + d);
+  k.store.set('track', s.trackIndex);
+  k.sound.play('select');
+  if (s.net?.link.isHost) s.net.link.send({ t: 'track', track: s.trackIndex });
+}
+
+function screen(k, title, color) {
+  const best = k.store.get(`best.${T.id}`, {});
+  const small = { size: 8, color: '#8a93a8' };
+  const n = s.net;
+  switch (s.state) {
+    case 'title': return { title: title.toUpperCase(), color, rows: [
+      { text: `◀  ${T.name}  ▶`, color: '#e6e9ef', change: (d) => pickTrack(k, d) },
+      { text: `BEST RACE ${fmt(best.race)}   BEST LAP ${fmt(best.lap)}` },
+      { text: 'RACE', act: () => { k.sound.play('start'); startRace(k); } },
+      { text: 'TWO PHONES', act: () => { k.sound.play('select'); go('net'); } },
+      { text: 'A GAS · B BRAKE · D-PAD STEER', color: '#5d6578' },
+    ] };
+    case 'net': return { title: 'TWO PHONES', color, back: () => go('title'), rows: [
+      { text: 'HOST A RACE', act: () => pair(k, true) },
+      { text: 'JOIN A RACE', act: () => pair(k, false) },
+      { text: 'Race a friend on their phone. One hosts and picks', ...small },
+      { text: 'the track; the other joins by scanning its code.', ...small },
+      { text: 'Same Wi-Fi, or one phone on the other’s hotspot.', ...small },
+    ] };
+    case 'pairing': return { title: 'TWO PHONES', color, rows: [{ text: 'PAIRING…' }] };
+    case 'lobby': {
+      const host = n.link.isHost;
+      return { title: 'TWO PHONES', color, back: () => leaveNet(k), rows: [
+        host ? { text: `◀  ${T.name}  ▶`, color: '#e6e9ef', change: (d) => pickTrack(k, d) } : { text: T.name, color: '#e6e9ef' },
+        { text: host ? 'Connected: you pick the track' : 'Connected: the host picks the track', size: 8, color: '#8ff0a0' },
+        host ? { text: n.otherIn ? 'START RACE' : 'WAITING FOR THE OTHER PHONE…', act: () => (n.otherIn ? hostStart(k) : k.sound.play('bump')) }
+          : { text: 'WAITING FOR THE HOST TO START', color: '#8a93a8', flash: true },
+        { text: 'LEAVE', act: () => leaveNet(k) },
+      ] };
+    }
+    case 'results': {   // two phones
+      const mine = s.final.indexOf(s.me);
+      return { title: mine === 0 ? 'YOU WIN!' : `YOU FINISHED ${ordinal(mine + 1)}`, color: mine === 0 ? '#ffd34d' : color, back: () => enterLobby(k), rows: [
+        ...s.final.map((i, p) => {
+          const kt = s.karts[i];
+          return { text: `${ordinal(p + 1)}  ${label(i)}  ${kt.done ? fmt(kt.time) : kt.ai ? '' : 'DNF'}`, size: 10, color: i === s.me ? '#ffd34d' : kt.ai ? '#8a93a8' : '#9fc3ff' };
+        }),
+        { text: 'RACE AGAIN', act: () => enterLobby(k) },
+        { text: 'LEAVE', act: () => leaveNet(k) },
+      ] };
+    }
+  }
+  return null;
+}
+
+function menuInput(k, scr) {
+  const inp = k.input, p = inp.pointer();
+  const acts = scr.rows.map((r, i) => (r.act ? i : -1)).filter((i) => i >= 0);
+  if (!acts.includes(s.cursor)) s.cursor = acts[0] ?? -1;
+  if (acts.length > 1 && (inp.pressed('down') || inp.pressed('up'))) {
+    const j = acts.indexOf(s.cursor) + (inp.pressed('down') ? 1 : -1);
+    s.cursor = acts[(j + acts.length) % acts.length];
+    k.sound.play('select');
+  }
+  const ch = scr.rows.find((r) => r.change);
+  if (ch && (inp.pressed('left') || inp.pressed('right'))) ch.change(inp.pressed('left') ? -1 : 1);
+  if (inp.pressed('a')) scr.rows[s.cursor]?.act?.();
+  else if (inp.pressed('b')) { if (scr.back) { k.sound.play('select'); scr.back(); } }
+  else if (p?.released) {
+    if (scr.back && inBox(p, backBox(k))) { k.sound.play('select'); scr.back(); return; }
+    const n = scr.rows.length;
+    const i = scr.rows.findIndex((r, j) => Math.abs(p.y - rowY(k, n, j)) < 8.5);
+    const r = scr.rows[i];
+    if (!r || p.x < 30 || p.x > W - 30) return;
+    if (r.act) { s.cursor = i; r.act(); } else if (r.change) r.change(p.x < W / 2 ? -1 : 1);
+  }
+}
+
+function drawMenu(ctx, k, scr) {
+  const top = k.insetTop + 18, n = scr.rows.length, mid = rowsTop(k, n);
+  ctx.fillStyle = '#000000b0'; ctx.fillRect(0, top, W, H - top);
+  k.ui.text(ctx, scr.title, W / 2, mid - 26 * 0.6, { size: scr.title.length > 12 ? 20 : 26, color: scr.color });
+  scr.rows.forEach((r, i) => {
+    if (r.flash && !k.ui.blink()) return;
+    const on = i === s.cursor && r.act;
+    k.ui.text(ctx, on ? `▸ ${r.text} ◂` : r.text, W / 2, rowY(k, n, i), { size: r.size || 11, color: on ? '#ffd34d' : r.color || (r.act ? '#e6e9ef' : '#8a93a8') });
+  });
+  if (scr.back) {
+    const b = backBox(k);
+    ctx.fillStyle = '#263048'; ctx.fillRect(b.x, b.y, b.w, b.h);
+    k.ui.text(ctx, '✕', b.x + b.w / 2, b.y + b.h / 2 + 0.5, { size: 10, color: '#c8d4ea' });
+  }
+  if (s.toast) k.ui.text(ctx, s.toast.text, W / 2, H - 9, { size: 8, color: '#ffb0a0' });
+}
+
 // world: { setTrack?(T, k), draw(ctx, k, s, T) }. dust: false when the world draws its own.
+// The world draws from s.karts[s.me]: your kart (on two phones, each phone's own).
+let useDust = true;
 export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, world: w, dust = true }) {
   world = w;
+  useDust = dust;
   return {
   title,
   pad: 'dpad-ab',
@@ -255,14 +555,16 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
 
   init(k) {
     kit = k;
-    s = { state: 'title', time: 0, bumpCool: 0, flash: 0 };
+    if (s?.net) { try { if (!s.net.link.closed) s.net.link.send({ t: 'bye' }); s.net.link.close(); } catch { /* gone */ } }
+    s = { state: 'title', time: 0, bumpCool: 0, flash: 0, me: 0, net: null, cursor: -1, toast: null, frame: 0 };
     setTrack(k.store.get('track', 0));
     engine ||= k.sound.loop({ type: 'sawtooth', freq: 50, vol: 0 });
     engine.set({ vol: 0 });
   },
 
+  // A two-phone race can't be resumed, so only races against the computer are saved.
   save() {
-    if (s.state !== 'race' && s.state !== 'countdown') return null;
+    if (s.net || (s.state !== 'race' && s.state !== 'countdown')) return null;
     return { track: s.trackIndex, time: s.time, karts: s.karts };
   },
 
@@ -271,7 +573,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
     if (!Array.isArray(d.karts) || d.karts.length !== DRIVERS.length) throw new Error('bad save');
     s.karts = d.karts.map((kt) => ({ ...kt, speed: 0, vx: 0, vy: 0 }));
     s.time = d.time;
-    s.camA = s.karts[0].a;
+    s.camA = s.karts[s.me].a;
     startRace(k, true);
   },
 
@@ -279,16 +581,19 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
     const inp = k.input;
     s.bumpCool -= dt;
     s.flash = Math.max(0, s.flash - dt);
-    const you = s.karts[0];
+    if (s.toast && (s.toast.t -= dt) <= 0) s.toast = null;
 
-    if (s.state === 'title') {
-      if (inp.pressed('left') || inp.pressed('right')) {
-        setTrack(s.trackIndex + (inp.pressed('left') ? -1 : 1));
-        k.store.set('track', s.trackIndex);
-        k.sound.play('select');
-      }
-      if (inp.pressed('a')) { k.sound.play('start'); startRace(k); }
+    if (s.net) {
+      if (s.net.link.closed) { leaveNet(k, 'LOST THE OTHER PHONE. PAIR AGAIN TO RACE.', false); return; }
+      if (s.state === 'countdown' || s.state === 'race') { netRace(k); if (s.net) raceSounds(k); return; }
+      netMessages(k);
+      if (s.net && s.state === 'countdown') return;   // the host just started the race
+    }
+
+    if (MENUS.includes(s.state) || (s.state === 'results' && s.net)) {
       engine.set({ vol: 0 });
+      const scr = screen(k, title, color);
+      if (scr) menuInput(k, scr);
       return;
     }
 
@@ -298,56 +603,12 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
       return;
     }
 
-    if (s.state === 'countdown') {
-      s.count -= dt;
-      const n = Math.ceil(s.count);
-      if (n < s.lastBeep && n >= 1) { s.lastBeep = n; k.sound.tone({ freq: 440, dur: 0.12, vol: 0.12 }); }
-      // Rev the engine on the grid.
-      engine.set({ freq: 50 + (inp.held('a') ? 70 : 0), vol: 0.035 });
-      if (s.count <= 0) {
-        s.state = 'race';
-        s.flash = 0.8;
-        k.sound.tone({ freq: 880, dur: 0.35, vol: 0.14 });
-        s.karts.forEach((kt) => { if (kt.lapStart == null) kt.lapStart = s.time; });
-      }
-      return;
-    }
-
-    // race (and the cool-down lap after you finish)
-    s.time += dt;
-    for (const kt of s.karts) {
-      if (kt.ai || kt.done) {
-        const c = kt.done && !kt.ai ? { gas: false, brake: false, steer: 0 } : aiControl(kt, dt);
-        drive(kt, dt, c.gas, c.brake, c.steer, k);
-      } else {
-        const st = inp.dir().x || inp.axis('lx');
-        drive(kt, dt, inp.held('a'), inp.held('b'), Math.max(-1, Math.min(1, st)), k);
-      }
-      // Lap and finish
-      const lapsDone = Math.floor(kt.prog / T.N);
-      if (!kt.done && lapsDone > kt.laps.length && kt.prog > 0) {
-        kt.laps.push(s.time - kt.lapStart);
-        kt.lapStart = s.time;
-        if (kt.laps.length >= LAPS) { kt.done = true; kt.time = s.time; }
-        if (!kt.ai) {
-          if (kt.done) k.sound.play('clear');
-          else { k.sound.play('coin'); s.flash = 1.2; }
-        }
-      }
-    }
-    bumpKarts(k);
-
-    engine.set({ freq: 45 + Math.abs(you.speed) * 0.75 + (you.boost > 0 ? 25 : 0), vol: you.done ? 0.015 : 0.035 });
-    if (dust && you.off && Math.abs(you.speed) > 30 && Math.random() < 0.3) k.fx.burst(W / 2 + (Math.random() - 0.5) * 8, H * 0.72 + 6, T.tuft, { n: 1, speed: 25, life: 0.4 });
-
-    if (you.done && s.state === 'race') {
-      s.state = 'finish';
-      s.finishTimer = 0;
-      k.achieve?.('finish');
-      if (ranking().indexOf(you) === 0) k.achieve?.('win');
-      record(k);
-      k.save.clear();
-    }
+    // countdown, race, and the cool-down lap after you finish
+    const ctrls = [];
+    ctrls[s.me] = { gas: inp.held('a'), brake: inp.held('b'), steer: Math.max(-1, Math.min(1, inp.dir().x || inp.axis('lx'))) };
+    step(dt, ctrls, k);
+    localFinish(k);
+    raceSounds(k);
     if (s.state === 'finish') {
       s.finishTimer += dt;
       if (s.finishTimer > 2.5) s.state = 'results';
@@ -355,11 +616,11 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
   },
 
   draw(ctx, k) {
-    const you = s.karts[0];
+    const you = s.karts[s.me];
     world.draw(ctx, k, s, T);
 
     // ---------------------------------------------------------------- screen overlays
-    if (s.state !== 'title') {
+    if (!MENUS.includes(s.state)) {
       const place = ranking().indexOf(you) + 1;
       k.ui.hud(ctx, {
         left: `LAP ${lapOf(you)}/${LAPS}`,
@@ -370,23 +631,18 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
       if (you.boost > 0) k.ui.text(ctx, 'BOOST!', W / 2, k.insetTop + 26, { size: 10, color: '#ffd34d', shadow: true });
     }
 
-    if (s.state === 'title') {
-      const best = k.store.get(`best.${T.id}`, {});
-      k.ui.panel(ctx, { title: title.toUpperCase(), color, lines: [
-        [`◀  ${T.name}  ▶`, '#e6e9ef'],
-        `BEST RACE ${fmt(best.race)}   BEST LAP ${fmt(best.lap)}`,
-        ['PRESS A TO RACE', '#e6e9ef', true],
-        ['A GAS · B BRAKE · D-PAD STEER', '#5d6578'],
-      ] });
-    } else if (s.state === 'countdown') {
+    const scr = MENUS.includes(s.state) || (s.state === 'results' && s.net) ? screen(k, title, color) : null;
+    if (scr) drawMenu(ctx, k, scr);
+    else if (s.state === 'countdown') {
       const n = Math.ceil(s.count);
       k.ui.text(ctx, String(n), W / 2, H * 0.42, { size: 48, color: '#ffffff', shadow: true });
+    } else if (s.state === 'finish' || (s.net && you.done && s.state === 'race')) {
+      if (s.net && s.time - you.time > 2.5) k.ui.text(ctx, 'WAITING FOR THE OTHER PLAYER…', W / 2, H * 0.42, { size: 11, color: '#ffffff', shadow: true });
+      else k.ui.text(ctx, 'FINISH!', W / 2, H * 0.42, { size: 34, color: '#ffffff', shadow: true });
     } else if (s.flash > 0 && s.state === 'race') {
       const lap = lapOf(you);
       const msg = s.time < 2 ? 'GO!' : lap === LAPS ? 'FINAL LAP' : `LAP ${lap}`;
       k.ui.text(ctx, msg, W / 2, H * 0.42, { size: s.time < 2 ? 40 : 22, color: '#ffd34d', shadow: true });
-    } else if (s.state === 'finish') {
-      k.ui.text(ctx, 'FINISH!', W / 2, H * 0.42, { size: 34, color: '#ffffff', shadow: true });
     } else if (s.state === 'results') {
       const lines = [
         [`YOU FINISHED ${ordinal(s.place)}`, s.place === 1 ? '#ffd34d' : '#e6e9ef'],
@@ -395,6 +651,10 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
         ['PRESS A TO CONTINUE', '#e6e9ef', true],
       ];
       k.ui.panel(ctx, { title: s.place === 1 ? 'YOU WIN!' : 'RACE OVER', color: s.place === 1 ? '#ffd34d' : color, lines });
+    }
+    if (s.net && (s.state === 'race' || s.state === 'countdown')) {
+      if (s.stalled) k.ui.text(ctx, 'WAITING FOR THE OTHER PHONE…', W / 2, k.insetTop + 40, { size: 9, color: '#9fc3ff', shadow: true });
+      if (s.desync) k.ui.text(ctx, 'OUT OF SYNC: THE PHONES DISAGREE', W / 2, k.insetTop + 52, { size: 8, color: '#ff9a8a', shadow: true });
     }
   },
 
@@ -419,5 +679,8 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
   };
 }
 
-// For automated tests only.
-export const _debug = { get state() { return s; }, get track() { return T; }, aiControl: (k) => aiControl(k, 1 / 60) };
+// For automated tests only. onStep(frame, hash) is called after each two-phone race step.
+export const _debug = {
+  get state() { return s; }, get track() { return T; },
+  aiControl: (k) => aiControl(k, 1 / 60), hash: () => hashRace(), fromBits, onStep: null,
+};

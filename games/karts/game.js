@@ -1,4 +1,5 @@
-// Kart Rally: a top-down kart race against three computer drivers, three laps.
+// Kart Rally: a top-down kart race against three computer drivers, three laps, or against
+// a friend on a second phone (Two phones on the title screen).
 // The race itself (tracks, physics, drivers, laps, saving, HUD) is in race.js, shared
 // with Kart Rally 3D; this file only draws the world from above, turning with your kart.
 
@@ -12,7 +13,7 @@ export default makeRaceGame({
   background: '#2f7d3a',
   world: {
     draw(ctx, k, s, T) {
-      const you = s.karts[0];
+      const you = s.karts[s.me];
       // Camera: behind your kart, turning with it (smoothed so it doesn't wobble).
       s.camA += wrapAngle(you.a - s.camA) * 0.18;
       const cx = you.x + Math.cos(you.a) * 30, cy = you.y + Math.sin(you.a) * 30;

@@ -1,6 +1,6 @@
 // Kart Rally 3D: the Kart Rally race (same tracks, drivers, physics and laps, from
 // ../karts/race.js) drawn in 3D with Three.js, from a chase camera behind your kart.
-// Only the world is new here; the HUD, map and menus come from race.js on the kit's
+// Only the world is new here; the HUD, map, menus and two-phone races come from race.js on the kit's
 // 2D layer, which sits on top of the 3D view.
 //
 // World units are the race's: x and y on the track become Three's x and z, up is y.
@@ -668,7 +668,7 @@ export default makeRaceGame({
       updateDust(dt);
 
       // Chase camera behind your kart: swings round after it, pulls back and widens with speed.
-      const you = s.karts[0];
+      const you = s.karts[s.me];
       if (camA == null) camA = you.a;
       camA += wrapAngle(you.a - camA) * 0.12;
       const fx = Math.cos(camA), fz = Math.sin(camA);
