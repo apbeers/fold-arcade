@@ -11,6 +11,14 @@
 // ZR (keep holding while you drag to aim), and a quick tap presses ZL. A B X Y on the pad
 // keep holding too when the thumb drags off them, and the drag turns the camera. Games can label
 // the buttons with padLabels: { a: 'JUMP', ... }.
+//
+// 'frets' is for rhythm games played like a guitar: four coloured fret buttons in a row on the
+// left (A B X Y, left to right: green, red, yellow, blue) for the fingers to hold, several at once
+// for chords, and a strum zone on the right for the other thumb. Touching the strum zone strums,
+// and so does every change of direction while the thumb swipes up and down on it: a strum is a
+// quick press of 'up' (swiping up) or 'down' (touching down, or swiping down), like a guitar
+// controller's strum bar, so keyboards (arrow keys) and controllers (d-pad) strum the same way.
+// L / R sit in the top corners; padLabels names them.
 
 export const PAD_LAYOUTS = {
   'dpad-ab':    { left: 'dpad',  right: ['b', 'a'] },
@@ -20,7 +28,13 @@ export const PAD_LAYOUTS = {
   'dual-stick': { left: 'stick', right: 'stick' },
   'fps':        { left: 'stick', right: 'look', face: ['a', 'b', 'x', 'y'], shoulders: true },
   'stick-abxy': { left: 'stick', right: ['a', 'b', 'x', 'y'], shoulders: true },
+  'frets':      { left: 'frets', right: 'strum', frets: ['a', 'b', 'x', 'y'], shoulders: true },
 };
+
+// 'frets' controller
+const FRET_COLORS = ['#3ccf6e', '#f0414f', '#f4c430', '#3a8cff'];
+const STRUM_SWIPE = 14;       // px the thumb moves back the other way to strum again
+
 
 // Look pad gestures.
 const LOOK_HOLD_MS = 260;     // thumb still this long: hold ZR
@@ -67,6 +81,20 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       const cluster = el('pad-face');
       const buttons = (spec.face || []).map((b) => ({ b, el: faceButton(cluster, b) }));
       sides[side] = { kind: 'look', el: area, cluster, buttons };
+    } else if (kind === 'frets') {
+      const row = el('pad-frets');
+      const buttons = spec.frets.map((b, i) => {
+        const n = faceButton(row, b);
+        n.style.background = FRET_COLORS[i];
+        return { b, el: n };
+      });
+      sides[side] = { kind: 'frets', el: row, buttons };
+    } else if (kind === 'strum') {
+      const area = el('pad-look pad-strum');
+      el('pad-look-hint', area, 'swipe to strum');
+      const mark = el('pad-strum-mark', area, '⇅');
+      Object.assign(mark.style, { position: 'absolute', inset: '0', display: 'grid', placeItems: 'center', fontSize: '64px', color: '#ffffff18', pointerEvents: 'none' });
+      sides[side] = { kind: 'strum', el: area };
     } else if (Array.isArray(kind) && kind.length) {
       const cluster = el('pad-face');
       const buttons = kind.map((b) => ({ b, el: faceButton(cluster, b) }));
@@ -153,12 +181,39 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
         sysPos.r = [ux + uw - 64, 26];
       }
     }
+    if (spec.left === 'frets') {
+      // Frets in a row across the left ~58%, the strum zone filling the rest; L / R / menu along
+      // the top, SELECT / START under the frets.
+      const ux = inset.left, uw = w - inset.left - inset.right, uh = h - inset.bottom;
+      const overlay = mode === 'overlay';
+      const top = overlay ? h * 0.5 : 52, bottom = overlay ? uh - 8 : uh - 44;
+      const fx0 = ux + 8, fx1 = ux + uw * (overlay ? 0.4 : 0.58);
+      const step = (fx1 - fx0) / 4;
+      const d = Math.min(step * 0.9, (bottom - top) * 0.8);
+      const fy = (top + bottom) / 2 + (overlay ? 0 : 6);
+      geo.fretRow = { x0: fx0, x1: fx1, step, y: fy, d };
+      geo.size = d;
+      const sx = fx1 + (overlay ? uw * 0.2 : 10);
+      geo.strum = { x: sx, y: overlay ? top : 50, w: ux + uw - 8 - sx, h: (overlay ? uh - 8 : uh - 8) - (overlay ? top : 50) };
+      zoneSplit = [fx1 + 4, fx1 + 4];
+      geo.zoneSplit = zoneSplit;
+      centers.left = [(fx0 + fx1) / 2, fy];
+      centers.right = [geo.strum.x + geo.strum.w / 2, geo.strum.y + geo.strum.h / 2];
+      if (!overlay) {
+        sysPos.select = [(fx0 + fx1) / 2 - 46, uh - 22];
+        sysPos.start = [(fx0 + fx1) / 2 + 46, uh - 22];
+        sysPos.menu = [ux + uw / 2, 26];
+        sysPos.l = [ux + 64, 26];
+        sysPos.r = [ux + uw - 64, 26];
+      }
+    }
     // Left-handed: mirror the stick / d-pad, the buttons and the look pad (shoulders stay put)
     if (lefty) {
       const mx = ([x, y]) => [w - x, y];
       centers = { left: mx(centers.left), right: mx(centers.right) };
       geo.centers = centers;
       if (geo.look) geo.look = { ...geo.look, x: w - geo.look.x - geo.look.w };
+      if (geo.strum) geo.strum = { ...geo.strum, x: w - geo.strum.x - geo.strum.w };
       const sm = (sysPos.select[0] + sysPos.start[0]) / 2, half = (sysPos.start[0] - sysPos.select[0]) / 2;
       sysPos.select = [w - sm - half, sysPos.select[1]];
       sysPos.start = [w - sm + half, sysPos.start[1]];
@@ -175,7 +230,20 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       const s = sides[side];
       if (!s) continue;
       const [cx, cy] = centers[side];
-      if (s.kind === 'look') {
+      if (s.kind === 'frets') {
+        const f = geo.fretRow;
+        s.el.style.left = s.el.style.top = '0px';
+        s.buttons.forEach((btn, i) => {
+          let x = f.x0 + f.step * (i + 0.5);
+          if (lefty) x = w - (f.x1 - (x - f.x0));   // mirrored side, same green-to-blue order
+          place(btn.el, x, f.y, f.d);
+          btn.el.style.fontSize = `${Math.round(f.d * 0.3)}px`;
+          geo.buttons.push({ b: btn.b, x, y: f.y, r: f.d / 2 });
+        });
+      } else if (s.kind === 'strum') {
+        const a = geo.strum;
+        Object.assign(s.el.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` });
+      } else if (s.kind === 'look') {
         const a = geo.look;
         Object.assign(s.el.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` });
         const d = size * 0.25, off = size * 0.27;
@@ -273,6 +341,26 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
     return best && bestD < geo.size * 0.75 ? best.b : null;
   }
 
+  // Frets: the nearest one along the row (a finger anywhere above or below it still counts).
+  function nearestFret(x) {
+    let best = null, bestD = Infinity;
+    for (const btn of geo.buttons) { const d = Math.abs(x - btn.x); if (d < bestD) { bestD = d; best = btn; } }
+    return best ? best.b : null;
+  }
+
+  // A strum is a quick press: latched, so pressed('up' / 'down') sees it next step.
+  let strumFlash = 0;
+  function strum(b) {
+    input.down('touch', b);
+    input.up('touch', b);
+    const s = sides.right;
+    if (s?.kind === 'strum') {
+      s.el.classList.add('on');
+      clearTimeout(strumFlash);
+      strumFlash = setTimeout(() => s.el.classList.remove('on'), 90);
+    }
+  }
+
   function sideAt(x) {
     if (geo.lefty) x = geo.w - x;
     if (x < geo.zoneSplit[0]) return 'left';
@@ -288,6 +376,14 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
     } else if (p.control === 'dpad') p.buttons = dpadButtons(p.side, x, y);
     else if (p.control === 'stick') stickMove(p.side, x, y);
     else if (p.control === 'face') { const b = nearestFace(x, y); p.buttons = new Set(b ? [b] : []); }
+    else if (p.control === 'frets') { const b = nearestFret(x); p.buttons = new Set(b ? [b] : []); }
+    else if (p.control === 'strum') {
+      // the first move of a touch is the same strum as the touch; each turn back strums again
+      const dy = y - p.anchor, dir = Math.sign(dy);
+      if (!p.dir) { if (Math.abs(dy) > STRUM_SWIPE) { p.dir = dir; p.anchor = y; } }
+      else if (dir === p.dir) p.anchor = y;
+      else if (Math.abs(dy) > STRUM_SWIPE) { strum(dir < 0 ? 'up' : 'down'); p.dir = dir; p.anchor = y; }
+    }
     else if (p.control === 'look') {
       input.addLook((x - p.lx) / geo.look.w, (y - p.ly) / geo.look.w);
       p.lx = x; p.ly = y;
@@ -309,7 +405,7 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
     heldTouch = next;
     for (const s of Object.values(sides)) {
       if (s.kind === 'dpad') for (const [dir, arm] of Object.entries(s.arms)) arm.classList.toggle('on', next.has(dir));
-      if (s.kind === 'face') for (const btn of s.buttons) btn.el.classList.toggle('on', next.has(btn.b));
+      if (s.kind === 'face' || s.kind === 'frets') for (const btn of s.buttons) btn.el.classList.toggle('on', next.has(btn.b));
     }
     for (const s of Object.values(sides)) if (s.kind === 'look') {
       for (const btn of s.buttons) btn.el.classList.toggle('on', next.has(btn.b));
@@ -338,6 +434,9 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       else if (s.kind === 'look') {
         p = { control: 'look', side, buttons: new Set(), x0: x, y0: y, lx: x, ly: y, t0: performance.now(), moved: false };
         setTimeout(() => lookHoldCheck(e.pointerId), LOOK_HOLD_MS);
+      } else if (s.kind === 'strum') {
+        p = { control: 'strum', side, buttons: new Set(), anchor: y, dir: 0 };
+        strum('down');
       } else p = { control: s.kind, side, buttons: new Set() };
     }
     try { root.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }

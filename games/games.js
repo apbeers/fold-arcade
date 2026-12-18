@@ -62,5 +62,12 @@ export const GAMES = [
     ['arcade', 'Arcade Champion', 'Beat Arcade mode'],
     ['pair', 'Phone a Friend', 'Play a two-phone match'],
   ] },
+  { id: 'strumline', title: 'Strumline', blurb: 'Hold the frets, strum the notes, play the band’s songs.', color: '#ff4fa3',
+    achievements: [
+    ['encore', 'Encore', 'Finish a song'],
+    ['streak', 'Hundred Hands', 'Hit a 100-note streak'],
+    ['hard5', 'Headliner', 'Get five stars on Hard'],
+    ['setlist', 'Full Setlist', 'Finish every song'],
+  ] },
   // @new-games-above
 ];

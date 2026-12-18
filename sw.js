@@ -4,7 +4,7 @@
 // when offline or when the network takes longer than a few seconds.
 // The probe has its own service worker under probe/.
 
-const CACHE = 'fold-arcade-v32';
+const CACHE = 'fold-arcade-v34';
 const CORE = [
   './', 'index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest',
   'kit/kit.js', 'kit/kit.css', 'kit/input.js', 'kit/pad.js', 'kit/layout.js', 'kit/sound.js', 'kit/music.js', 'kit/storage.js', 'kit/fx.js', 'kit/ui.js', 'kit/util.js', 'kit/version.js', 'kit/diagnostics.js', 'kit/updates.js', 'kit/db.js', 'kit/achievements.js', 'kit/backup.js', 'kit/net.js', 'kit/lockstep.js', 'kit/session.js', 'kit/vendor/qr.min.js', 'kit/vendor/three.min.js',
@@ -74,6 +74,10 @@ const GAME_FILES = [
   'games/rivet/vfx.js',
   'games/snake/game.js',
   'games/snake/thumb.png',
+  'games/strumline/chart.js',
+  'games/strumline/game.js',
+  'games/strumline/songs.js',
+  'games/strumline/thumb.png',
   'games/trucks/game.js',
   'games/trucks/thumb.png',
 ];
