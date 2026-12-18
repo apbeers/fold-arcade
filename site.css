@@ -22,12 +22,13 @@ h1 { margin: 8px 0 4px; font-size: 28px; letter-spacing: .02em; }
   text-decoration: none;
 }
 .game:active { transform: scale(0.98); }
-.game .swatch { width: 44px; height: 44px; border-radius: 12px; margin-bottom: 12px; }
+.game .swatch { width: 100%; aspect-ratio: 320 / 225; border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
+.game .swatch img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .game strong { display: block; font-size: 18px; }
 .game span { color: #9aa3b5; font-size: 14px; }
 .game em { display: block; margin-top: 6px; color: #7d8799; font-size: 13px; font-style: normal; }
 .game .swatch { position: relative; }
-.game .continue { position: absolute; left: 52px; top: 12px; white-space: nowrap; font-size: 13px; color: #4cd47f; }
+.game .continue { position: absolute; left: 8px; bottom: 8px; white-space: nowrap; font-size: 13px; color: #4cd47f; background: #0b0d12d0; padding: 3px 8px; border-radius: 8px; }
 .install { margin-top: 24px; padding: 12px 14px; border-radius: 12px; background: #1d2433; color: #c6ccd8; font-size: 14px; }
 .install[hidden] { display: none; }
 .notice { margin: -6px 0 18px; padding: 12px 14px; border-radius: 12px; background: #2a2414; color: #ffd34d; font-size: 15px; }

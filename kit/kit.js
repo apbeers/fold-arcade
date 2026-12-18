@@ -27,6 +27,8 @@
 //     newGameModes: [['Survival', 'survival'], ['Creative', 'creative']],
 //                                  // menu → New game asks which; init(k) reads k.newGameMode
 //                                  // (null when the game starts on its own, e.g. first launch)
+//     resumePlaying: true,         // reopening a saved game goes straight back to playing,
+//                                  // not to the pause menu (and so does coming back to the app)
 //     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
 //                                  // set k.mouseLook = false while showing a screen to click on
 //   }
@@ -520,7 +522,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       sound.suspend();
       input.reset();
       pad.releaseAll();
-      openMenu();
+      if (!game.resumePlaying) openMenu();
     } else {
       last = performance.now();
       acc = 0;
@@ -552,7 +554,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   if (saved) {
     try {
       game.load(saved.data, k);
-      openMenu('Game restored');
+      if (!game.resumePlaying) openMenu('Game restored');
     } catch (e) {
       console.warn('save did not load, starting fresh', e);
       newGame();

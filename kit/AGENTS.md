@@ -47,7 +47,7 @@ Every game depends on the kit, so changes here need the most care.
 
 1. Keep existing behaviour working: add options rather than change what games already rely on.
 2. Bump `KIT_VERSION` in `kit/version.js` and `CACHE` in `sw.js`; add any new kit file to `CORE` in `sw.js`.
-3. Document the addition: the header of `kit/kit.js` (game API), this file's table, and `README.md` if players see it.
+3. Document the addition: the header of `kit/kit.js` (game API) and this file's table.
 4. Run `browser/layout.cjs`, `touch.cjs`, `saves.cjs`, `updates.cjs` and `screens.cjs`, plus the bots of games
    that use what you changed (`docs/testing.md`).
 5. Layout changes: test the open Duo, the closed Duo, a plain phone and sideways (`browser/layout.cjs` covers them).

@@ -16,8 +16,11 @@ uses only its own files and the `k` object the kit hands it. Read `kit/AGENTS.md
    line, `k.sound.play(...)` and `k.fx.burst(...)` for feedback. Don't write your own versions.
 6. Export `_debug` (the game's state and helpers) so a bot can test it, and add the id to `GAMES` in
    `tools/tests/browser/saves.cjs` and `tools/tests/browser/screens.cjs`. If it has physics or AI, write a bot
-   in `tools/tests/bots/` (copy `karts.mjs` or `cragmoor.mjs`).
-7. Add a section for players to `README.md` (what it is, the controls table).
+   in `tools/tests/bots/` (copy `karts.mjs`, or `cragmoor-farm.mjs` with `lib/cragmoor.mjs`).
+7. Explain controls in the game itself (a help line on the title screen, or a guide screen); the README
+   only describes the project.
+8. Make its home screen picture with `node tools/thumbs.cjs <id>` (server running), and list its files for
+   offline play with `node tools/precache.mjs`. Run `precache.mjs` again whenever a game gains or loses a file.
 
 ```js
 export default {

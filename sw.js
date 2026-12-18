@@ -4,17 +4,65 @@
 // when offline or when the network takes longer than a few seconds.
 // The probe has its own service worker under probe/.
 
-const CACHE = 'fold-arcade-v29';
+const CACHE = 'fold-arcade-v30';
 const CORE = [
   './', 'index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest',
   'kit/kit.js', 'kit/kit.css', 'kit/input.js', 'kit/pad.js', 'kit/layout.js', 'kit/sound.js', 'kit/storage.js', 'kit/fx.js', 'kit/ui.js', 'kit/util.js', 'kit/version.js', 'kit/diagnostics.js', 'kit/updates.js', 'kit/db.js', 'kit/net.js', 'kit/lockstep.js', 'kit/session.js', 'kit/vendor/qr.min.js', 'kit/vendor/three.min.js',
   'games/games.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
+// Every game's files (tools/precache.mjs writes this list), cached too so all games work offline.
+const GAME_FILES = [
+  'games/breakout/game.js',
+  'games/breakout/thumb.png',
+  'games/cragmoor/atmos.js',
+  'games/cragmoor/defs.js',
+  'games/cragmoor/game.js',
+  'games/cragmoor/gen.js',
+  'games/cragmoor/inventory.js',
+  'games/cragmoor/mesh.js',
+  'games/cragmoor/mobs.js',
+  'games/cragmoor/noise.js',
+  'games/cragmoor/physics.js',
+  'games/cragmoor/post.js',
+  'games/cragmoor/render.js',
+  'games/cragmoor/screens.js',
+  'games/cragmoor/textures.js',
+  'games/cragmoor/thumb.png',
+  'games/cragmoor/together.js',
+  'games/cragmoor/worker.js',
+  'games/cragmoor/world.js',
+  'games/karts/game.js',
+  'games/karts/race.js',
+  'games/karts/thumb.png',
+  'games/karts3d/game.js',
+  'games/karts3d/thumb.png',
+  'games/knockabout/ai.js',
+  'games/knockabout/draw.js',
+  'games/knockabout/fighters.js',
+  'games/knockabout/game.js',
+  'games/knockabout/sim.js',
+  'games/knockabout/stages.js',
+  'games/knockabout/thumb.png',
+  'games/rivet/draw.js',
+  'games/rivet/game.js',
+  'games/rivet/levels.js',
+  'games/rivet/scenery.js',
+  'games/rivet/sim.js',
+  'games/rivet/sprites.js',
+  'games/rivet/thumb.png',
+  'games/rivet/vfx.js',
+  'games/snake/game.js',
+  'games/snake/thumb.png',
+  'games/trucks/game.js',
+  'games/trucks/thumb.png',
+];
 const TIMEOUT_MS = 3000;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(CORE).then(() => Promise.all(GAME_FILES.map((f) => c.add(f).catch(() => {})))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

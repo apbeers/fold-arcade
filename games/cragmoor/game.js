@@ -1108,6 +1108,7 @@ const game = {
   padLabels: { a: 'JUMP', b: 'MINE', x: 'USE', y: 'BAG', l: '◀ ITEM', r: 'ITEM ▶' },
   renderer: 'three',
   mouseLook: true,
+  resumePlaying: true,          // reopening the app drops you back into the world
   background: '#0b0f18',
   saveVersion: 1,
 

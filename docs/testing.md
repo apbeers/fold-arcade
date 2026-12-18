@@ -4,10 +4,14 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 
 ## Running tests
 
-- `npm test` runs everything (about 3 minutes; it starts and stops the test server itself).
-  `tools/tests/run.sh bots` runs only the Node game bots.
+- `npm test` runs everything in parallel (about 70 s; it starts and stops the test server itself).
+  `tools/tests/run.sh <name>` runs every test file whose name contains `<name>` (`cragmoor`, `rivet`,
+  `layout`, `bots`, `browser`); it prints only failures and a one-line summary per file.
 - **In an agent session, run one test file per command** so each finishes inside the 2-minute tool limit:
-  `node tools/tests/bots/cragmoor.mjs`, `node tools/tests/browser/layout.cjs`, and so on.
+  `node tools/tests/bots/cragmoor-farm.mjs`, `node tools/tests/browser/layout.cjs`, and so on; or `run.sh`
+  with names, which runs them in parallel within the limit.
+- **Save tokens:** run only the tests for what you changed, and read only FAIL lines (`run.sh` already
+  hides PASS lines).
 - Browser tests need the local server: `tools/test-server.sh start`, then `tools/test-server.sh stop` when
   done (port 8765, PID file). Never `pkill -f`, and never stop the server in the same command as a commit or push.
 - Run the tests for what you touched before pushing: the game's bot, `browser/screens.cjs`, and for kit

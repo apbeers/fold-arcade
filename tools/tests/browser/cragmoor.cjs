@@ -15,7 +15,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
   const dbg = (fn, arg) => p.evaluate(async ([src, a]) => {
     const m = await import('/games/cragmoor/game.js');
-    return new Function('d', 'a', src)(m._debug, a);
+    try { return new Function('d', 'a', src)(m._debug, a); } catch { return null; }   // the world may not be up yet
   }, [fn, arg]);
   await p.goto(BASE + 'play.html?g=cragmoor');
   let loaded = 0;
@@ -96,8 +96,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     d.world.set(x, y, z, 38, 0); return [x, y, z, d.world.get(x, y, z)];`);
   await p.keyboard.press('Enter'); await p.waitForTimeout(800);
   await p.reload(); await p.waitForTimeout(1500);
-  check('reload resumes on the pause menu', /Resume/.test(await menu(p)));
-  await p.keyboard.press('Enter');
+  check('reopening goes straight back to playing, not the pause menu', !/Resume/.test(await menu(p)) && await dbg('return d.S.phase') === 'play');
   let got = -1;
   for (let i = 0; i < 30 && got !== spot[3]; i++) { await p.waitForTimeout(500); got = await dbg('return d.world.get(a[0], a[1], a[2])', spot); }
   check('a changed block survives a reload (IndexedDB)', got === spot[3] && spot[3] > 0, `wanted ${spot[3]}, got ${got}`);

@@ -121,10 +121,11 @@ export function startApp() {
   }
   const launch = checkForUpdates({ reason: 'launch' }).catch(() => {});
   // iOS keeps installed apps alive in the background; coming back is a "launch" too.
+  // Going to the home screen checks too: a game has just saved, so if a newer version is
+  // live the app reloads into it while nobody is looking, and comes back already updated.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && Date.now() - lastCheck > RESUME_GAP_MS) {
-      checkForUpdates({ reason: 'resume' }).catch(() => {});
-    }
+    if (document.visibilityState === 'hidden') checkForUpdates({ reason: 'background' }).catch(() => {});
+    else if (Date.now() - lastCheck > RESUME_GAP_MS) checkForUpdates({ reason: 'resume' }).catch(() => {});
   });
   return launch;   // resolves when the launch check is done (Settings refreshes its log then)
 }

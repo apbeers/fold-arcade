@@ -42,5 +42,5 @@ playing together. The biggest game in the arcade, so read this map before changi
 - Saves: player and world state in `save()`/`load()` (plain JSON); changed chunks in `k.db` by `world.js`.
   New saved fields must load from older saves (default them).
 - Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
-- Test with `tools/tests/bots/cragmoor.mjs` (about 100 checks, runs in Node), `bots/together.mjs`
+- Test with `tools/tests/run.sh cragmoor` (the `bots/cragmoor-*.mjs` files, split by area, plus the browser test), `bots/together.mjs`
   (two copies playing together), and `browser/cragmoor.cjs` and `browser/together.cjs`.

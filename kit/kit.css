@@ -40,7 +40,7 @@ body[data-mode="split"] .pad {
   background:
     radial-gradient(circle at 50% 0%, #2a2f3b 0%, transparent 60%),
     linear-gradient(180deg, #1f232c, #15171d);
-  border-radius: 18px 18px 0 0;
+  border-radius: 0;          /* fills the corners */
 }
 body[data-mode="overlay"] .pad > * { opacity: 0.55; }
 

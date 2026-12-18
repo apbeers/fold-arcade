@@ -4,11 +4,16 @@ Automated checks for the kit and the games. Run them before pushing anything tha
 touches `kit/` or a game.
 
 ```sh
-npm test                       # everything, about 3 minutes
-tools/tests/run.sh bots        # game bots only: plain Node, no browser, fast
-tools/tests/run.sh browser     # browser tests only
-tools/tests/run.sh trucks      # one file by name
+npm test                           # everything, in parallel: about 70 s (bots alone: about 20 s)
+tools/tests/run.sh bots            # game bots only: plain Node, no browser
+tools/tests/run.sh browser         # browser tests only
+tools/tests/run.sh cragmoor        # every file whose name contains "cragmoor"
+tools/tests/run.sh rivet layout    # several at once
+JOBS=2 tools/tests/run.sh          # fewer at once (default: one per CPU)
+VERBOSE=1 tools/tests/run.sh karts # print every PASS line too
 ```
+
+Run only what your change touches: a game's own files (`run.sh <id>`), plus `run.sh browser` for kit changes.
 
 `run.sh` starts and stops the local server (`tools/test-server.sh`) when a browser
 test needs it. Each file prints `PASS`/`FAIL` lines and finishes in under 2 minutes, so
@@ -24,7 +29,7 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
 |---|---|
 | `bots/trucks.mjs` | Mud Monster: a bot drives all 4 stages at upgrade levels 0, 2 and 5. Each must finish with no wrecks. The truck must hop over Dusty Hills bumps, jump coins must be reachable, and flips must score |
 | `bots/karts.mjs` | Kart Rally (the race code shared with 3D): roads never overlap, no kart stalls, you finish 3 laps with the computer karts close behind |
-| `bots/cragmoor.mjs` | Cragmoor: world generation (deterministic, fast, caves, ores, trees, water), light flood fill and meshing, every recipe reachable, then the game: walking, digging, placing, falling, hunger, eating, fighting, death and respawn, falling sand, doors, water flow, drowning, save and load, tapping the screen's menus (and outside them to close), Invert look off and Auto jump on by default, Creative and Peaceful modes, farming (crops, fences, breeding, eggs), pigs, dogs and cats that bite back when hit and can be tamed to follow you and defend you, taming, saddling and riding a horse, boats floating and rowing, leaves withering into saplings and crabapples, fast forward and grow while away |
+| `bots/cragmoor-*.mjs` | Cragmoor, in five files that run at once (`world`, `play`, `modes`, `farm`, `animals`; helpers in `lib/cragmoor.mjs`): world generation (deterministic, fast, caves, ores, trees, water), light flood fill and meshing, every recipe reachable, then the game: walking, digging, placing, falling, hunger, eating, fighting, death and respawn, falling sand, doors, water flow, drowning, save and load, tapping the screen's menus (and outside them to close), Invert look off and Auto jump on by default, Creative and Peaceful modes, farming (crops, fences, breeding, eggs), pigs, dogs and cats that bite back when hit and can be tamed to follow you and defend you, taming, saddling and riding a horse, boats floating and rowing, leaves withering into saplings and crabapples, fast forward and grow while away |
 | `bots/rivet.mjs` | Rivet Raid: each mechanic (moving, aiming, guns, grenades, knife, captives, pickups, the Strider), the same seed replaying identically, save round-trip and a broken save refused, random play on every mission without errors, and a run through all three missions and bosses |
 | `bots/knockabout.mjs` | Knockabout: hard CPU matches finish with KOs and no fighter dominates, 4-fighter matches on every stage, the match is deterministic, two fake phones over a laggy link (through `kit/lockstep.js`) play the identical match frame by frame, smash attacks, shields, ledges, Wisp's three jumps, and the menus |
 | `bots/together.mjs` | Cragmoor played together: two copies of the game (each with an in-memory `k.db`) joined through `kit/session.js` over a fake link. The guest joins next to the host and sees what was built before; blocks both ways; each sees the other; the host's time, creatures (which hurt the guest, and whose drops the guest's hits earn) and chests; only the host changes the mode. Then the shared world as copies: the guest's phone keeps it and their own world, both play apart, the guest switches worlds, and meeting again merges them (the host's copy wins where both changed a block; chest changes merge); the guest can host it instead; a world can be deleted |

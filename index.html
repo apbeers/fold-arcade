@@ -48,9 +48,14 @@
       const a = document.createElement('a');
       a.className = 'game';
       a.href = `play.html?g=${encodeURIComponent(g.id)}`;
+      // the game's picture (games/<id>/thumb.png, made by tools/thumbs.cjs), on its colour
       const swatch = document.createElement('div');
       swatch.className = 'swatch';
       swatch.style.background = g.color || '#3fa7ff';
+      const img = document.createElement('img');
+      img.src = `games/${g.id}/thumb.png`; img.alt = ''; img.loading = 'lazy';
+      img.onerror = () => img.remove();
+      swatch.append(img);
       const title = document.createElement('strong');
       title.textContent = g.title;
       const blurb = document.createElement('span');
