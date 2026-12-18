@@ -12,7 +12,8 @@ uses only its own files and the `k` object the kit hands it. Read `kit/AGENTS.md
 3. Put **all** game state in `init(k)` so New game starts clean. `update(dt, k)` runs 60 times a second;
    `draw(ctx, k)` draws in 320 × 225 game pixels.
 4. Add `save()` / `load()` so the game resumes after the app closes, and `saveVersion`.
-5. Use `k.scores` for high scores, `k.ui.panel` for title and game-over screens, `k.ui.hud` for the score
+5. Give it 3–8 `achievements` in `games.js` and call `k.achieve(id)` at those moments (`kit/AGENTS.md`).
+   Use `k.scores` for high scores, `k.ui.panel` for title and game-over screens, `k.ui.hud` for the score
    line, `k.sound.play(...)` and `k.fx.burst(...)` for feedback. Don't write your own versions.
 6. Export `_debug` (the game's state and helpers) so a bot can test it, and add the id to `GAMES` in
    `tools/tests/browser/saves.cjs` and `tools/tests/browser/screens.cjs`. If it has physics or AI, write a bot

@@ -17,6 +17,9 @@ The game API (every field a game module can set) is documented at the top of `ki
 | Pause menu (Resume, New game, Sound, Adjust split, Home) | automatic on START; `newGameModes: [['Survival', 'survival'], ...]` adds a mode choice, read as `k.newGameMode` in `init` | `kit.js` |
 | Resume where you left off | `save()` returns plain JSON, `load(data)` restores it; `saveVersion`; `k.save.clear()` at game over | `storage.js` |
 | High scores | `k.scores.submit(score)` → `{ rank, best }`, `k.scores.best` | `storage.js` |
+| Achievements and play stats (shown on the home screen) | list them in the game's `games.js` entry: `achievements: [[id, name, how, { score: N } \| { minutes: N } \| { plays: N }]]`; score, time and play-count ones unlock by themselves; for the rest call `k.achieve(id)` (safe to call every frame) | `achievements.js` |
+| Button remapping, left-handed controller | automatic, from Settings → Controls (`input.remap`, `createPad({ lefty, remap })`); games need do nothing | `input.js`, `pad.js` |
+| Backup and restore of every save and world | automatic, Settings → Backup (one JSON file; typed arrays as base64) | `backup.js` |
 | Small settings and stats | `k.store.get(key, fallback)`, `k.store.set(key, value)` | `storage.js` |
 | Big data (worlds, levels) | `k.db.get/set/del/keys(prefix)` (IndexedDB, async; `null` where missing) | `db.js` |
 | Text, HUD, title and game-over panels, menus beside the status bar | `k.ui.text`, `hud`, `panel`, `blink`, `fitMenu`, `menuPoint` | `ui.js` |

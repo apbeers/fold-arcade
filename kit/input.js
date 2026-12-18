@@ -10,6 +10,8 @@
 //   input.look()         {x, y} camera movement this step, from the look pad ('fps' controller)
 //                        or the mouse (desktop, games with mouseLook). 1 = a full look-pad width.
 //                        A real controller's right stick stays in axis('rx'/'ry').
+//   input.remap          { a: 'b', b: 'a' }: a button does another's job (Settings → Buttons;
+//                        every source: touch, keyboard, controllers)
 //   input.pointer()      the game screen itself is a touch screen too: {x, y, down, pressed,
 //                        released} in game pixels for the first finger on it (or the mouse on a
 //                        computer). pressed / released are for this step and never miss a quick tap.
@@ -52,6 +54,7 @@ export class Input {
     this.lookAcc = { x: 0, y: 0 };   // look movement since the last step
     this.lookStep = { x: 0, y: 0 };
     this.enabled = true;
+    this.remap = {};                 // physical button -> the button the game sees
     this.ptr = { x: 0, y: 0, down: false, id: null };      // live, from the kit's game-screen events
     this.ptrDownLatch = false; this.ptrUpLatch = false;
     this.ptrStep = { x: 0, y: 0, down: false, pressed: false, released: false };
@@ -68,10 +71,11 @@ export class Input {
   }
 
   down(source, b) {
-    if (!this[source].has(b)) { this[source].add(b); this.latched.add(b); }
+    if (!this[source].has(b)) { this[source].add(b); this.latched.add(this.map(b)); }
   }
 
   up(source, b) { this[source].delete(b); }
+  map(b) { return this.remap[b] || b; }
 
   // Look pad / mouse movement, added up until the next step.
   addLook(dx, dy) { this.lookAcc.x += dx; this.lookAcc.y += dy; }
@@ -123,7 +127,7 @@ export class Input {
     const p = this.ptr;
     this.ptrStep = { x: p.x, y: p.y, down: p.down || this.ptrDownLatch, pressed: this.ptrDownLatch, released: this.ptrUpLatch };
     this.ptrDownLatch = this.ptrUpLatch = false;
-    this.now = new Set([...this.touch, ...this.keys, ...this.gamepad]);
+    this.now = new Set([...this.touch, ...this.keys, ...this.gamepad].map((b) => this.map(b)));
     // The left stick also drives the d-pad buttons, so d-pad games work with sticks.
     const { lx, ly } = this.axes;
     if (lx <= -STICK_AS_DPAD) this.now.add('left');

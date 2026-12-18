@@ -23,6 +23,11 @@
     <p class="sub">For iPhone Duo. Unfold it and hold it upright: game on the top screen, controller on the bottom.</p>
     <p class="notice" id="notice" hidden></p>
     <div class="games" id="games"></div>
+    <section class="awards" id="awards">
+      <h2>Achievements &amp; stats</h2>
+      <p class="awards-total" id="awards-total"></p>
+      <div class="group" id="awards-list"></div>
+    </section>
     <p class="install" id="install" hidden>To install: tap Share, then <b>Add to Home Screen</b>.</p>
     <p class="build" id="build"></p>
   </main>
@@ -32,6 +37,7 @@
     import { hasSave, bestScore } from './kit/storage.js';
     import { screenMode } from './kit/layout.js';
     import { buildLine } from './kit/diagnostics.js';
+    import { arcadeSummary, playTime } from './kit/achievements.js';
     const showBuild = () => buildLine().then((t) => { document.getElementById('build').textContent = t; });
     showBuild();
     const NOTICES = {
@@ -43,6 +49,7 @@
     const showNotice = () => { const t = NOTICES[screenMode()]; notice.hidden = !t; notice.textContent = t || ''; };
     showNotice();
     addEventListener('resize', () => setTimeout(() => { showNotice(); showBuild(); }, 200));
+    const summary = arcadeSummary();
     const list = document.getElementById('games');
     for (const g of GAMES) {
       const a = document.createElement('a');
@@ -61,8 +68,8 @@
       const blurb = document.createElement('span');
       blurb.textContent = g.blurb || '';
       const meta = document.createElement('em');
-      const best = bestScore(g.id);
-      meta.textContent = best ? `Best ${best}` : '';
+      const best = bestScore(g.id), sum = summary.games.find((x) => x.id === g.id);
+      meta.textContent = [best ? `Best ${best}` : '', sum?.list.length ? `🏆 ${sum.got}/${sum.list.length}` : ''].filter(Boolean).join(' · ');
       if (hasSave(g.id)) {
         const cont = document.createElement('b');
         cont.className = 'continue';
@@ -71,6 +78,28 @@
       }
       a.append(swatch, title, blurb, meta);
       list.append(a);
+    }
+    // Achievements and stats: a total, then one row per game that opens to its list.
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    document.getElementById('awards-total').textContent =
+      `${summary.got} of ${summary.total} achievements · ${summary.plays} game${summary.plays === 1 ? '' : 's'} played · ${playTime(summary.seconds)}`;
+    const awards = document.getElementById('awards-list');
+    for (const g of summary.games) {
+      const d = el('details', 'award-game');
+      const sm = el('summary', 'row');
+      const left = el('div'); left.append(el('span', null, g.title), el('small', null,
+        g.stats.plays ? `Played ${g.stats.plays}× · ${playTime(g.stats.seconds)}${bestScore(g.id) ? ` · best ${bestScore(g.id)}` : ''}` : 'Not played yet'));
+      sm.append(left, el('span', 'val', g.list.length ? `🏆 ${g.got}/${g.list.length}` : ''));
+      d.append(sm);
+      for (const a of g.list) {
+        const got = !!g.stats.got[a.id];
+        const r = el('div', `award${got ? ' got' : ''}`);
+        const t = el('div'); t.append(el('span', null, a.name), el('small', null, a.how));
+        r.append(el('b', null, got ? '🏆' : '○'), t);
+        if (got) r.append(el('small', 'when', new Date(g.stats.got[a.id]).toLocaleDateString()));
+        d.append(r);
+      }
+      awards.append(d);
     }
     // Coming back with the back gesture shows a cached page: reload for fresh Continue badges.
     addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });

@@ -343,6 +343,8 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
     if (you.done && s.state === 'race') {
       s.state = 'finish';
       s.finishTimer = 0;
+      k.achieve?.('finish');
+      if (ranking().indexOf(you) === 0) k.achieve?.('win');
       record(k);
       k.save.clear();
     }

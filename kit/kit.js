@@ -41,6 +41,8 @@
 //   k.fx        particles and floating text (fx.js)  k.ui       HUD, title/game-over panels (ui.js)
 //   k.music     calm generated background music: play({ mood }), set({ mood }), stop() (music.js)
 //   k.util      clamp, lerp, collisions, timers (util.js)
+//   k.achieve(id)  unlock one of the game's achievements (listed in games/games.js; score, play time
+//               and play-count ones unlock by themselves). k.achieved(id) says if it's unlocked.
 //   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //   k.cover     what the phone draws over the game, in game pixels ({ x, y, w, h }), or null:
@@ -76,6 +78,7 @@ import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
 import { Session, Smooth } from './session.js';
 import * as util from './util.js';
+import { createTracker } from './achievements.js';
 
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
@@ -156,6 +159,14 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     shake(px) { k.shakeAmount = Math.max(k.shakeAmount, px); },
   };
   k.ui = createUI(k);
+  // Achievements and play stats (achievements.js): rules in games.js; k.achieve(id) for the game's own.
+  let banner = null;
+  const tracker = createTracker(entry.id, (a) => { banner = { a, t0: performance.now() }; sound.play('power'); });
+  const submitScore = k.scores.submit.bind(k.scores);
+  k.scores.submit = (score, extra) => { const r = submitScore(score, extra); tracker.score(score); return r; };
+  k.achieve = (id) => tracker.achieve(id);
+  k.achieved = (id) => tracker.has(id);
+  tracker.opened();
   // Two phones: k.net.host() / join() pair over QR codes (see net.js); k.net.Lockstep runs a
   // deterministic game on both (see lockstep.js). The pairing screen sits over the game screen.
   k.net = createNet({
@@ -183,6 +194,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       if (data == null) k.save.clear(); else k.save.write(data);
     } catch (e) { console.warn('save failed', e); }
     lastSave = k.time;
+    tracker.flush();
   }
   function newGame(mode = null) {
     k.save.clear();
@@ -191,7 +203,11 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     game.init(k);
   }
 
-  const pad = createPad(padEl, input, { layout: game.pad || 'dpad-ab', fourWay: !!game.fourWay, labels: game.padLabels || {}, onMenu: () => toggleMenu() });
+  input.remap = { ...settings.get('buttons') };
+  const pad = createPad(padEl, input, {
+    layout: game.pad || 'dpad-ab', fourWay: !!game.fourWay, labels: game.padLabels || {}, onMenu: () => toggleMenu(),
+    lefty: !!settings.get('lefty'), remap: input.remap,
+  });
 
   // The game screen is a touch screen too: fingers (or the mouse) on it become input.pointer(),
   // in game pixels. Ignored while the mouse is captured for mouse look.
@@ -484,6 +500,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
         game.update(STEP, k);
         k.fx.update(STEP);
         k.time += STEP;
+        tracker.tick(STEP);
         if (k.time - lastSave > AUTOSAVE_SECS) autosave();
       }
       input.endStep();
@@ -511,7 +528,24 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     ctx.setTransform(sx, 0, 0, sy, ox * sx, oy * sy);
     game.draw(ctx, k);
     k.fx.draw(ctx);
+    if (banner) drawBanner();
     if (three) { if (three.render) three.render(); else three.renderer.render(three.scene, three.camera); }
+  }
+
+  // An achievement banner slides down under the status bar for a few seconds.
+  function drawBanner() {
+    const t = (performance.now() - banner.t0) / 1000;
+    if (t > 4) { banner = null; return; }
+    const slide = Math.min(1, t * 4, (4 - t) * 4), w = 200, x = (Math.min(W, k.hudRight) - w) / 2;
+    const y = GAME_INSET_TOP + 2 - (1 - slide) * 30;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, slide);
+    ctx.fillStyle = '#141a26ee'; ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect?.(x, y, w, 26, 5) ?? ctx.rect(x, y, w, 26); ctx.fill(); ctx.stroke();
+    k.ui.text(ctx, '🏆', x + 14, y + 13, { size: 12 });
+    k.ui.text(ctx, 'Achievement!', x + 28, y + 8, { size: 7, align: 'left', color: '#ffd34d' });
+    k.ui.text(ctx, banner.a.name, x + 28, y + 18, { size: 9, align: 'left' });
+    ctx.restore();
   }
 
   // ---------------------------------------------------------------- app lifecycle

@@ -469,7 +469,7 @@ export default {
         const sx = toScreenX(T.x), sy = toScreenY(T.y) - 26;
         if (flips > 0) {
           const bonus = 10 * flips;
-          bank(bonus); s.runCoins += bonus; s.flips += flips;
+          bank(bonus); s.runCoins += bonus; s.flips += flips; k.achieve?.('flip');
           k.fx.text(sx, sy, `${T.airRot < 0 ? 'BACKFLIP' : 'FRONTFLIP'}${flips > 1 ? ' x' + flips : ''} +${bonus}`, '#ffd34d', { size: 10, life: 1.2 });
           k.sound.play('power');
         } else if (air > 1.2) {
@@ -565,8 +565,10 @@ function finish(k, bank) {
   const bonus = (25 + s.stageIndex * 15) * (first ? 2 : 1);
   bank(bonus); s.runCoins += bonus;
   k.store.set(`done.${def.id}`, true);
+  k.achieve?.('stage');
+  if (s.stageIndex === STAGES.length - 1) k.achieve?.('all');
   const unlockedNext = s.stageIndex + 1 < STAGES.length && s.unlocked < s.stageIndex + 2;
-  if (unlockedNext) { s.unlocked = s.stageIndex + 2; k.store.set('unlocked', s.unlocked); }
+  if (unlockedNext) { s.unlocked = s.stageIndex + 2; k.store.set('unlocked', s.unlocked); k.achieve?.('unlock'); }
   s.result = { time: s.time, record: best == null || s.time < best, unlockedNext };
   if (s.result.record) k.store.set(key, s.time);
   k.sound.play('clear');

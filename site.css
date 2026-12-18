@@ -74,3 +74,25 @@ pre.report { margin: 0; padding: 12px 16px; max-height: 260px; overflow: auto; f
 .updrow small { display: block; color: #7d8799; font-size: 12px; margin-top: 1px; }
 .updrow.err span { color: #ff7d8d; }
 .updlog .btn { margin-top: 10px; }
+
+/* Home: achievements and stats */
+.awards-total { margin: 0 0 10px; color: #9aa3b5; font-size: 14px; }
+.award-game summary { list-style: none; cursor: pointer; }
+.award-game summary::-webkit-details-marker { display: none; }
+.award-game summary::after { content: '›'; color: #4a5263; font-size: 22px; transition: transform .15s; }
+.award-game[open] summary::after { transform: rotate(90deg); }
+.award-game:first-child summary { border-top: 0; }
+.award-game { border-top: 1px solid #222838; }
+.award-game:first-child { border-top: 0; }
+.award-game summary.row { border-top: 0; }
+.award-game summary .val { margin-left: auto; }
+.award { display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 22px; color: #7d8799; font-size: 15px; }
+.award b { width: 20px; text-align: center; font-weight: normal; }
+.award small { display: block; font-size: 12px; color: #5d6678; }
+.award.got { color: #ffe9a0; }
+.award .when { margin-left: auto; }
+
+/* Settings: pickers and file buttons */
+select.pick { flex: none; font: inherit; font-size: 15px; padding: 7px 10px; border-radius: 10px; border: 1px solid #2a3142; background: #1d2433; color: #e6e9ef; }
+#remap .row { min-height: 46px; }
+.row .btn { cursor: pointer; }

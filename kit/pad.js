@@ -32,7 +32,9 @@ const DIRS8 = [
   ['left'], ['left', 'up'], ['up'], ['up', 'right'],
 ];
 
-export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, onMenu, labels = {} } = {}) {
+// lefty: mirror it, stick or d-pad on the right and buttons on the left. remap: { a: 'b' } shows each
+// button as the one it now acts as (input.remap does the rest).
+export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, onMenu, labels = {}, lefty = false, remap = {} } = {}) {
   const spec = PAD_LAYOUTS[layout] || PAD_LAYOUTS['dpad-ab'];
   root.innerHTML = '';
   root.classList.add('pad');
@@ -72,12 +74,13 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
     }
   }
   function faceButton(cluster, b) {
-    const n = el(`pad-btn pad-btn-${b}`, cluster, b.toUpperCase());
-    if (labels[b]) el('pad-btn-label', n, labels[b]);
+    const as = remap[b] || b;
+    const n = el(`pad-btn pad-btn-${as}`, cluster, as.toUpperCase());
+    if (labels[as]) el('pad-btn-label', n, labels[as]);
     return n;
   }
   const shoulders = spec.shoulders
-    ? { l: el('pad-sys pad-shoulder', root, labels.l || 'L'), r: el('pad-sys pad-shoulder', root, labels.r || 'R') }
+    ? Object.fromEntries(['l', 'r'].map((b) => { const as = remap[b] || b; return [b, el('pad-sys pad-shoulder', root, labels[as] || as.toUpperCase())]; }))
     : {};
   const sys = {
     select: el('pad-sys pad-select', root, 'SELECT'),
@@ -150,6 +153,17 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
         sysPos.r = [ux + uw - 64, 26];
       }
     }
+    // Left-handed: mirror the stick / d-pad, the buttons and the look pad (shoulders stay put)
+    if (lefty) {
+      const mx = ([x, y]) => [w - x, y];
+      centers = { left: mx(centers.left), right: mx(centers.right) };
+      geo.centers = centers;
+      if (geo.look) geo.look = { ...geo.look, x: w - geo.look.x - geo.look.w };
+      const sm = (sysPos.select[0] + sysPos.start[0]) / 2, half = (sysPos.start[0] - sysPos.select[0]) / 2;
+      sysPos.select = [w - sm - half, sysPos.select[1]];
+      sysPos.start = [w - sm + half, sysPos.start[1]];
+    }
+    geo.lefty = lefty; geo.w = w;
     // shoulder buttons on other layouts: the top corners of the controller
     if (shoulders.l && !sysPos.l) {
       const ux = inset.left, uw = w - inset.left - inset.right;
@@ -260,6 +274,7 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
   }
 
   function sideAt(x) {
+    if (geo.lefty) x = geo.w - x;
     if (x < geo.zoneSplit[0]) return 'left';
     if (x >= geo.zoneSplit[1]) return 'right';
     return null;

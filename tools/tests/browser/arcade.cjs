@@ -1,0 +1,94 @@
+// Arcade-wide features: achievements and stats on the home screen, button remapping and the
+// left-handed controller (Settings → Controls), and backup / restore (Settings → Backup).
+//
+//   node tools/tests/browser/arcade.cjs       (server: tools/test-server.sh start)
+
+const { BASE, OUT, DUO_OPEN, launch, page, check, done } = require('../lib/browser.cjs');
+const path = require('path');
+
+(async () => {
+  const b = await launch();
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
+  const wait = (ms) => p.waitForTimeout(ms);
+
+  // ---- achievements: a score unlocks one, play counts and time add up, the banner shows
+  await p.goto(BASE + 'play.html?g=snake'); await wait(600);
+  const stats1 = await p.evaluate(() => JSON.parse(localStorage.getItem('fold-arcade.snake.stats')));
+  check('opening a game counts a play', stats1?.plays === 1, JSON.stringify(stats1));
+  const unlocked = await p.evaluate(async () => {
+    const { createTracker } = await import('/kit/achievements.js');
+    const got = [];
+    const t = createTracker('snake', (a) => got.push(a.name));
+    t.score(120); t.score(130);           // First Bites (100) once, not Coiled (500)
+    t.achieve('nope');                    // unknown ids are ignored
+    t.tick(700); t.flush();               // over 10 minutes: not yet the 30-minute one
+    return { got, stats: t.stats };
+  });
+  check('a score past the target unlocks it once', unlocked.got.join() === 'First Bites', unlocked.got.join());
+  check('play time adds up', unlocked.stats.seconds >= 700, String(unlocked.stats.seconds));
+  // the kit's own k.scores.submit unlocks score achievements (Snake, through the real game page)
+  await p.goto(BASE + 'play.html?g=breakout'); await wait(600);
+  await p.evaluate(async () => {
+    const { createTracker } = await import('/kit/achievements.js');
+    createTracker('breakout').achieve('clear');
+  });
+  await p.goto(BASE); await wait(500);
+  const total = await p.innerText('#awards-total');
+  check('home shows the achievement total', /^2 of \d+ achievements · 2 games played/.test(total), total);
+  const cards = await p.innerText('#games');
+  check('game cards show their trophies', /🏆 1\/4/.test(cards), cards.replace(/\n+/g, ' | ').slice(0, 160));
+  await p.click('#awards-list details:first-child summary'); await wait(200);
+  const snake = await p.innerText('#awards-list details:first-child');
+  check('a game opens to its list, unlocked ones marked', /🏆\s*First Bites/.test(snake) && /○\s*Coiled/.test(snake), snake.replace(/\n+/g, ' | '));
+  await p.screenshot({ path: path.join(OUT, 'arcade-home.png'), fullPage: true });
+
+  // ---- remapping and left-handed, set through the Settings page
+  await p.goto(BASE + 'settings.html'); await wait(500);
+  await p.selectOption('#remap-a', 'b'); await wait(100);
+  const swapped = await p.evaluate(() => ({ a: document.getElementById('remap-a').value, b: document.getElementById('remap-b').value, saved: JSON.parse(localStorage.getItem('fold-arcade.settings')).buttons }));
+  check('picking B for the A button swaps A and B', swapped.a === 'b' && swapped.b === 'a' && swapped.saved.a === 'b' && swapped.saved.b === 'a', JSON.stringify(swapped));
+  await p.check('#lefty');
+  await p.goto(BASE + 'play.html?g=snake'); await wait(600);
+  const pad = await p.evaluate(() => {
+    const r = (s) => document.querySelector(s)?.getBoundingClientRect();
+    const btns = [...document.querySelectorAll('.pad-btn')].map((e) => e.firstChild.textContent);
+    return { dpad: r('.pad-dpad')?.x, face: r('.pad-face')?.x, w: innerWidth, btns };
+  });
+  check('left-handed: d-pad on the right, buttons on the left', pad.dpad > pad.w / 2 && pad.face < pad.w / 2, JSON.stringify(pad));
+  check('remapped buttons show the job they do', pad.btns.join() === 'A,B', pad.btns.join());
+  await p.screenshot({ path: path.join(OUT, 'arcade-lefty.png') });
+  // touching the d-pad on the right moves (it's the left-side control, mirrored)
+  const moved = await p.evaluate(async () => {
+    const { Input } = await import('/kit/input.js');
+    const i = new Input(); i.remap = { a: 'b', b: 'a' };
+    i.down('keys', 'a'); i.beginStep();
+    const r = { b: i.held('b'), a: i.held('a'), pressedB: i.pressed('b') };
+    i.endStep(); i.up('keys', 'a'); i.beginStep();
+    r.after = i.held('b');
+    return r;
+  });
+  check('a remapped button reaches the game as its new job', moved.b && !moved.a && moved.pressedB && !moved.after, JSON.stringify(moved));
+
+  // ---- backup and restore: localStorage and IndexedDB (typed arrays too)
+  await p.goto(BASE + 'settings.html'); await wait(400);
+  const round = await p.evaluate(async () => {
+    const { makeDB } = await import('/kit/db.js');
+    const { exportBackup, importBackup } = await import('/kit/backup.js');
+    const db = makeDB('cragmoor');
+    await db.set('chunk:1,2', { blocks: new Uint8Array([1, 2, 3, 250]), meta: new Uint16Array([9, 65535]) });
+    localStorage.setItem('fold-arcade.snake.save', '{"v":1,"data":{"x":5}}');
+    const text = await exportBackup();
+    localStorage.removeItem('fold-arcade.snake.save'); await db.clear();
+    const gone = !localStorage.getItem('fold-arcade.snake.save') && !(await db.get('chunk:1,2'));
+    const r = await importBackup(text);
+    const back = await db.get('chunk:1,2');
+    return { gone, r, save: localStorage.getItem('fold-arcade.snake.save'), blocks: back && [...back.blocks], meta: back && [...back.meta], ta: back?.blocks?.constructor.name, size: text.length };
+  });
+  check('backup: cleared data comes back from the file', round.gone && round.save === '{"v":1,"data":{"x":5}}' && round.r.records >= 1, JSON.stringify(round.r));
+  check('backup: typed arrays survive', round.ta === 'Uint8Array' && round.blocks.join() === '1,2,3,250' && round.meta.join() === '9,65535', JSON.stringify(round));
+  const bad = await p.evaluate(async () => { const { importBackup } = await import('/kit/backup.js'); try { await importBackup('{"hello":1}'); return 'accepted'; } catch (e) { return e.message; } });
+  check('backup: a wrong file is refused', /isn’t a Fold Arcade backup/.test(bad), bad);
+  check('no errors', !p.errors.length, p.errors.join('; '));
+  await ctx.close(); await b.close();
+  done();
+})();

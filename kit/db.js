@@ -63,3 +63,15 @@ export function countGameDB(id) {
   if (typeof indexedDB === 'undefined') return Promise.resolve(0);
   return run('readonly', (s) => s.count(range(`${id}:`))).catch(() => 0);
 }
+
+// Every key and value (Settings → back up), and putting them back (restore).
+export async function dumpDB() {
+  if (typeof indexedDB === 'undefined') return [];
+  const keys = await run('readonly', (s) => s.getAllKeys());
+  const values = await run('readonly', (s) => s.getAll());
+  return keys.map((k, i) => [k, values[i]]);
+}
+export async function putDB(entries) {
+  if (typeof indexedDB === 'undefined' || !entries.length) return;
+  await run('readwrite', (s) => { let last; for (const [k, v] of entries) last = s.put(v, k); return last; });
+}

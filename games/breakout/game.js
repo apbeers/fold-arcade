@@ -283,6 +283,8 @@ function update(dt, k) {
     s.clearTimer = 0;
     s.score += 100 * (s.level + 1);
     k.sound.play('clear');
+    k.achieve?.('clear');
+    if (s.level + 2 >= 5) k.achieve?.('l5');
     return;
   }
 

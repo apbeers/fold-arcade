@@ -29,6 +29,15 @@
     </section>
 
     <section>
+      <h2>Controls</h2>
+      <div class="group">
+        <label class="row"><span>Left-handed<small>Stick and d-pad on the right, buttons on the left</small></span><span class="switch"><input type="checkbox" id="lefty"><span></span></span></label>
+        <div id="remap"></div>
+        <div class="row"><span>Default buttons<small id="remap-note">Each button does its own job</small></span><button id="remap-reset">Reset</button></div>
+      </div>
+    </section>
+
+    <section>
       <h2>Screen</h2>
       <div class="group">
         <div class="row"><span>Fold position<small id="crease-note"></small></span><span class="val" id="crease"></span></div>
@@ -40,6 +49,10 @@
     <section>
       <h2>Saved games and scores</h2>
       <div class="group" id="games"></div>
+      <div class="group" style="margin-top:10px">
+        <div class="row"><span>Back up<small>Every save, score, world and setting, in one file</small></span><button id="backup">Save file</button></div>
+        <label class="row"><span>Restore<small id="restore-note">From a backup file: replaces what it holds</small></span><span class="btn">Open file<input type="file" id="restore" accept=".json,application/json" hidden></span></label>
+      </div>
       <div class="group" style="margin-top:10px">
         <div class="row"><span>Erase all Fold Arcade data<small>Saves, scores, records and settings</small></span><button class="danger" id="erase-all">Erase</button></div>
       </div>
@@ -88,6 +101,7 @@
     import { buildLine, fullReport } from './kit/diagnostics.js';
     import { checkForUpdates, updateLog, clearUpdateLog } from './kit/updates.js';
     import { clearGameDB, clearAllDB } from './kit/db.js';
+    import { exportBackup, importBackup, describeBackup } from './kit/backup.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
 
     const $ = (id) => document.getElementById(id);
@@ -96,6 +110,42 @@
     // Sound
     $('sound').checked = settings.get('sound');
     $('sound').addEventListener('change', (e) => settings.set('sound', e.target.checked));
+
+    // Controls: left-handed, and which job each button does (kit/input.js remap). Picking a job a
+    // different button had swaps the two, so every job stays on some button.
+    $('lefty').checked = !!settings.get('lefty');
+    $('lefty').addEventListener('change', (e) => settings.set('lefty', e.target.checked));
+    const JOBS = ['a', 'b', 'x', 'y', 'l', 'r'];
+    function showRemap() {
+      const map = { ...settings.get('buttons') }, box = $('remap');
+      box.innerHTML = '';
+      for (const b of JOBS) {
+        const row = document.createElement('label');
+        row.className = 'row';
+        const name = document.createElement('span');
+        name.textContent = `${b.toUpperCase()} button`;
+        const sel = document.createElement('select');
+        sel.className = 'pick';
+        sel.id = `remap-${b}`;
+        for (const j of JOBS) sel.append(new Option(`does ${j.toUpperCase()}`, j));
+        sel.value = map[b] || b;
+        sel.addEventListener('change', () => {
+          const cur = { ...settings.get('buttons') }, now = cur[b] || b, want = sel.value;
+          const other = JOBS.find((o) => o !== b && (cur[o] || o) === want);
+          cur[b] = want; if (other) cur[other] = now;
+          for (const j of JOBS) if (cur[j] === j) delete cur[j];
+          settings.set('buttons', cur);
+          showRemap();
+        });
+        row.append(name, sel);
+        box.append(row);
+      }
+      const n = Object.keys(map).length;
+      $('remap-note').textContent = n ? `${n} buttons changed · for the touch controller, keyboard and controllers` : 'Each button does its own job';
+      $('remap-reset').disabled = !n;
+    }
+    $('remap-reset').addEventListener('click', () => { settings.set('buttons', {}); showRemap(); toast('Buttons reset'); });
+    showRemap();
 
     // Screen
     function showCrease() {
@@ -141,6 +191,34 @@
       }
     }
     showGames();
+    // Backup and restore (kit/backup.js)
+    $('backup').addEventListener('click', async () => {
+      const text = await exportBackup();
+      const name = `fold-arcade-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const file = new File([text], name, { type: 'application/json' });
+      // On a phone the share sheet saves it to Files; otherwise download it
+      if (navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: 'Fold Arcade backup' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast('Backup saved');
+    });
+    $('restore').addEventListener('change', async (e) => {
+      const f = e.target.files?.[0]; e.target.value = '';
+      if (!f) return;
+      const text = await f.text(), info = describeBackup(text);
+      if (!info) { toast('That file isn’t a Fold Arcade backup'); return; }
+      if (!confirm(`Restore the backup from ${new Date(info.at).toLocaleString()}? Saves, scores and worlds in it replace the ones on this phone.`)) return;
+      try {
+        const r = await importBackup(text);
+        $('restore-note').textContent = `Restored ${r.keys} saves and settings, ${r.records} world records`;
+        $('sound').checked = settings.get('sound'); $('lefty').checked = !!settings.get('lefty');
+        showRemap(); showGames();
+        toast('Backup restored');
+      } catch (err) { toast(err.message); }
+    });
     $('erase-all').addEventListener('click', () => {
       if (!confirm('Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings.')) return;
       keysFor('fold-arcade.').forEach((k) => localStorage.removeItem(k));

@@ -107,9 +107,12 @@ export default {
     if (S.phase === 'play') {
       sim.step(dt, k);
       tickMusic(dt, k);
+      if (S.rescued > 0) k.achieve?.('free');
       return;
     }
     sim.step(dt, k);    // effects keep moving
+    if (S.level >= 1 || S.phase === 'win' || (S.phase === 'clear' && S.level === 0)) k.achieve?.('m1');
+    if (S.phase === 'win') k.achieve?.('all');
     if (S.phase === 'clear') {
       if (S.phaseT > 4 || (S.phaseT > 1.5 && go)) {
         sim.nextLevel();

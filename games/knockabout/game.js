@@ -192,12 +192,15 @@ function endMatch(k) {
   const m = s.match;
   const won = m.winner === s.me;
   s.resultWon = won;
+  if (won) k.achieve?.('win');
+  if (m.fighters.some((f, i) => i !== s.me && f.falls > 0)) k.achieve?.('ko');
+  if (s.net) k.achieve?.('pair');
   if (s.arcade) {
     const a = s.arcade, secs = m.frame / 60;
     if (won) {
       const pts = 1000 + Math.max(0, Math.round(3000 - secs * 20)) + m.fighters[s.me].stocks * 500 + (2 - a.round) * 0;
       a.score += pts; a.last = pts; a.round++;
-      if (a.round >= a.order.length) { a.done = true; a.score += 2000; a.result = k.scores.submit(a.score, { fighter: FIGHTERS[s.opts.fighter].name }); }
+      if (a.round >= a.order.length) { a.done = true; a.score += 2000; k.achieve?.('arcade'); a.result = k.scores.submit(a.score, { fighter: FIGHTERS[s.opts.fighter].name }); }
     } else { a.lost = true; a.result = k.scores.submit(a.score, { fighter: FIGHTERS[s.opts.fighter].name }); }
   }
   k.sound.play(won ? 'clear' : 'die');
