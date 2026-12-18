@@ -24,6 +24,7 @@ import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, swi
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
 import { updateFishing, fishView } from './fishing.js';
+import { updateAmbient } from './ambient.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree } from './farm.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, clearMonsters, MODE_BOX, drawTitle } from './title.js';
@@ -122,6 +123,7 @@ export const game = {
   padLabels: { a: 'JUMP', b: 'MINE', x: 'USE', y: 'BAG', l: '◀ ITEM', r: 'ITEM ▶' },
   renderer: 'three',
   mouseLook: true,
+  music: true,                  // k.music, chosen by ambient.js
   resumePlaying: true,          // reopening the app drops you back into the world
   background: '#0b0f18',
   saveVersion: 1,
@@ -142,6 +144,7 @@ export const game = {
     if (!world) return;
     const P = S.player;
     world.update(P.x, P.z, dt);
+    updateAmbient(dt, k);
     if (S.toast) S.toast.t -= dt;
     // a start press on the title is kept even while the ground is still loading
     const ptr = k.input.pointer();

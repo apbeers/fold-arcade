@@ -8,7 +8,38 @@ export const snd = {
   dig: (k, id) => k.sound.noise({ dur: 0.05, vol: BLOCKS[id]?.tool === 'pick' ? 0.05 : 0.035 }),
   break: (k) => { k.sound.noise({ dur: 0.12, vol: 0.08 }); k.sound.tone({ freq: 140, to: 70, dur: 0.1, type: 'triangle', vol: 0.08 }); },
   place: (k) => k.sound.tone({ freq: 200, to: 120, dur: 0.06, type: 'triangle', vol: 0.12 }),
-  step: (k) => k.sound.noise({ dur: 0.03, vol: 0.018 }),
+  // footsteps sound like what you walk on: stone clicks, wood knocks, soft earth, crunchy sand and snow
+  step: (k, id) => {
+    const b = BLOCKS[id], key = b?.key || '';
+    if (/sand|snow|gravel/.test(key)) { k.sound.noise({ dur: 0.07, vol: 0.022 }); k.sound.noise({ dur: 0.04, vol: 0.012, delay: 0.05 }); }
+    else if (b?.tool === 'pick') { k.sound.tone({ freq: 1500 + Math.random() * 300, to: 900, dur: 0.025, type: 'triangle', vol: 0.02 }); k.sound.noise({ dur: 0.02, vol: 0.012 }); }
+    else if (b?.tool === 'axe') k.sound.tone({ freq: 240 + Math.random() * 30, to: 170, dur: 0.05, type: 'triangle', vol: 0.05 });
+    else k.sound.noise({ dur: 0.045, vol: 0.016 });
+  },
+  craft: (k) => { k.sound.tone({ freq: 220, to: 180, dur: 0.05, type: 'triangle', vol: 0.08 }); k.sound.tone({ freq: 660, to: 990, dur: 0.08, type: 'sine', vol: 0.07, delay: 0.06 }); },
+  door: (k, open) => { k.sound.tone({ freq: open ? 300 : 200, to: open ? 380 : 150, dur: 0.14, type: 'sawtooth', vol: 0.025 }); k.sound.tone({ freq: 140, dur: 0.05, type: 'triangle', vol: 0.08, delay: open ? 0.12 : 0.1 }); },
+  chest: (k) => { k.sound.tone({ freq: 180, to: 260, dur: 0.16, type: 'triangle', vol: 0.09 }); k.sound.tone({ freq: 120, dur: 0.05, type: 'triangle', vol: 0.06, delay: 0.15 }); },
+  // creatures' own voices, quieter with distance (d in blocks)
+  call: (k, type, d = 0) => {
+    const v = Math.max(0, 1 - d / 18);
+    if (v <= 0) return;
+    const T = (o) => k.sound.tone({ ...o, vol: o.vol * v });
+    if (type === 'cow') { T({ freq: 150, to: 118, dur: 0.55, type: 'sawtooth', vol: 0.04 }); T({ freq: 120, to: 105, dur: 0.4, type: 'sawtooth', vol: 0.03, delay: 0.5 }); }
+    else if (type === 'hen') [0, 0.09, 0.2].forEach((t) => T({ freq: 950 + Math.random() * 150, to: 1250, dur: 0.05, type: 'square', vol: 0.025, delay: t }));
+    else if (type === 'pig' || type === 'tusker') [0, 0.14].forEach((t) => T({ freq: type === 'pig' ? 300 : 220, to: 170, dur: 0.11, type: 'square', vol: 0.03, delay: t }));
+    else if (type === 'horse') { T({ freq: 650, to: 950, dur: 0.18, type: 'triangle', vol: 0.05 }); T({ freq: 900, to: 480, dur: 0.45, type: 'triangle', vol: 0.04, delay: 0.16 }); }
+    else if (type === 'dog') [0, 0.22].forEach((t) => T({ freq: 520, to: 330, dur: 0.08, type: 'square', vol: 0.04, delay: t }));
+    else if (type === 'cat') { T({ freq: 650, to: 980, dur: 0.18, type: 'triangle', vol: 0.04 }); T({ freq: 980, to: 600, dur: 0.25, type: 'triangle', vol: 0.035, delay: 0.17 }); }
+    else if (type === 'hopper') T({ freq: 1300, to: 1700, dur: 0.05, type: 'sine', vol: 0.03 });
+    else if (type === 'shambler') T({ freq: 95, to: 70, dur: 0.6, type: 'sawtooth', vol: 0.05 });
+    else if (type === 'skitter') [0, 0.06, 0.12].forEach((t) => T({ freq: 2000, to: 1500, dur: 0.03, type: 'square', vol: 0.015, delay: t }));
+  },
+  // the world around you
+  bird: (k) => { const f = 2300 + Math.random() * 1200; const n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) k.sound.tone({ freq: f * (1 + (i % 2) * 0.12), to: f * 1.25, dur: 0.06, type: 'sine', vol: 0.016, delay: i * 0.11 }); },
+  cricket: (k) => { for (let i = 0; i < 5; i++) k.sound.tone({ freq: 4300, dur: 0.014, type: 'square', vol: 0.005, delay: i * 0.035 }); },
+  owl: (k) => { k.sound.tone({ freq: 430, to: 390, dur: 0.28, type: 'sine', vol: 0.03 }); k.sound.tone({ freq: 400, to: 360, dur: 0.4, type: 'sine', vol: 0.025, delay: 0.45 }); },
+  drip: (k) => k.sound.tone({ freq: 1500 + Math.random() * 900, to: 900, dur: 0.07, type: 'sine', vol: 0.025 }),
+  rumble: (k) => k.sound.tone({ freq: 50, to: 38, dur: 1.4, type: 'sine', vol: 0.05 }),
   hurt: (k) => k.sound.tone({ freq: 420, to: 200, dur: 0.14, type: 'sawtooth', vol: 0.1 }),
   eat: (k) => [0, 0.1, 0.2].forEach((d) => k.sound.noise({ dur: 0.05, vol: 0.06, delay: d })),
   pickup: (k) => k.sound.tone({ freq: 1100, to: 1500, dur: 0.05, vol: 0.05 }),

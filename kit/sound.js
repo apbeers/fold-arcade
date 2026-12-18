@@ -20,6 +20,10 @@ export function unlock() {
   if (ac.state === 'suspended') ac.resume();
 }
 
+// For music.js: the audio context (null before the first touch) and whether sound should be silent now.
+export const audio = () => (ac && ac.state === 'running' ? ac : null);
+export const quiet = () => muted || loopsPaused;
+
 export function suspend() { if (ac && ac.state === 'running') ac.suspend(); }
 export function resume() { if (ac && ac.state === 'suspended') ac.resume(); }
 
@@ -86,29 +90,43 @@ export const PRESET_NAMES = Object.keys(PRESETS);
 const loops = new Set();
 let loopsPaused = false;
 
-export function loop({ type = 'sawtooth', freq = 80, vol = 0.05, filter = 900 } = {}) {
+// noise: true makes a hiss (wind, water, rain) instead of a note; filter is its low-pass cutoff in Hz.
+let noiseBuf = null;
+export function loop({ type = 'sawtooth', freq = 80, vol = 0.05, filter = 900, noise: isNoise = false } = {}) {
   const l = {
-    type, freq, vol, osc: null, gain: null,
-    set({ freq: f, vol: v } = {}) {
+    type, freq, vol, filter, osc: null, gain: null, lp: null,
+    set({ freq: f, vol: v, filter: fl } = {}) {
       if (f != null) l.freq = f;
       if (v != null) l.vol = v;
+      if (fl != null) l.filter = fl;
       l.apply();
     },
     apply() {
       if (!ac || ac.state !== 'running') return;
       if (!l.osc) {
-        l.osc = ac.createOscillator();
-        l.osc.type = l.type;
-        const lp = ac.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = filter;
+        if (isNoise) {
+          if (!noiseBuf) {
+            noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+            const d = noiseBuf.getChannelData(0);
+            for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+          }
+          l.osc = ac.createBufferSource();
+          l.osc.buffer = noiseBuf; l.osc.loop = true;
+        } else {
+          l.osc = ac.createOscillator();
+          l.osc.type = l.type;
+        }
+        l.lp = ac.createBiquadFilter();
+        l.lp.type = 'lowpass';
+        l.lp.frequency.value = l.filter;
         l.gain = ac.createGain();
         l.gain.gain.value = 0;
-        l.osc.connect(lp).connect(l.gain).connect(ac.destination);
+        l.osc.connect(l.lp).connect(l.gain).connect(ac.destination);
         l.osc.start();
       }
       const t = ac.currentTime;
-      l.osc.frequency.setTargetAtTime(Math.max(20, l.freq), t, 0.03);
+      if (!isNoise) l.osc.frequency.setTargetAtTime(Math.max(20, l.freq), t, 0.03);
+      l.lp.frequency.setTargetAtTime(Math.max(40, l.filter), t, 0.1);
       l.gain.gain.setTargetAtTime(muted || loopsPaused ? 0 : l.vol, t, 0.04);
     },
     stop() {

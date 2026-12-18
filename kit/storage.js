@@ -84,7 +84,7 @@ export function bestScore(id) {
 
 // Arcade-wide settings (sound on/off, ...).
 const SETTINGS = `${ROOT}settings`;
-const DEFAULTS = { sound: true };
+const DEFAULTS = { sound: true, music: true };
 export const settings = {
   get(name) { return { ...DEFAULTS, ...read(SETTINGS, {}) }[name]; },
   set(name, value) { write(SETTINGS, { ...DEFAULTS, ...read(SETTINGS, {}), [name]: value }); },

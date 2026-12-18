@@ -66,13 +66,13 @@ export function interact(t, k) {
     const m = world.getMeta(x, by, z) ^ 4;
     world.set(x, by, z, B.doorlo, m);
     world.set(x, by + 1, z, B.doorhi, m);
-    k.sound.tone({ freq: m & 4 ? 330 : 240, dur: 0.07, type: 'triangle', vol: 0.1 });
+    snd.door(k, !!(m & 4));
     return true;
   }
   if (id === B.gate) {
     const m = world.getMeta(x, y, z) ^ 4;
     world.set(x, y, z, B.gate, m);
-    k.sound.tone({ freq: m & 4 ? 330 : 240, dur: 0.07, type: 'triangle', vol: 0.1 });
+    snd.door(k, !!(m & 4));
     return true;
   }
   if (BLOCKS[id].crop && BLOCKS[id].crop.next == null) {
@@ -93,7 +93,7 @@ export function interact(t, k) {
     if (!S.chests[key]) S.chests[key] = ruinLoot(S.seed, x, y, z);
     const json = JSON.stringify(S.chests[key]);
     openScreen(S, 'chest', { chest: { slots: S.chests[key], title: 'Chest', key, base: json, orig: json } });
-    k.sound.tone({ freq: 180, to: 260, dur: 0.12, type: 'triangle', vol: 0.1 });
+    snd.chest(k);
     return true;
   }
   if (id === B.workbench || id === B.forge) {

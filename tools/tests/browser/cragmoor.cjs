@@ -27,6 +27,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   let ph = '';
   for (let i = 0; i < 20 && ph !== 'play'; i++) { await p.waitForTimeout(500); ph = await dbg('return d.S.player.frozen ? \'frozen\' : d.S.phase'); }
   check('A starts the game', ph === 'play', ph);
+  const music = await p.evaluate(async () => (await import('/kit/music.js')).playing());
+  check('calm music is playing', music === true);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-play.png'), clip: TOP });
   // Shaders (on by default) draws through its own passes: check it's really in use, then turn
   // it off for the rest, since software WebGL here is far too slow for it.

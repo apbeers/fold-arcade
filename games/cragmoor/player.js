@@ -208,7 +208,7 @@ export function updatePlayer(dt, k) {
   if (P.onGround) {
     P.stepDist += moved;
     P.bob += moved * 2.2;
-    if (P.stepDist > 1.9) { P.stepDist = 0; snd.step(k); }
+    if (P.stepDist > 1.9) { P.stepDist = 0; snd.step(k, world.get(Math.floor(P.x), Math.floor(P.y - 0.1), Math.floor(P.z))); }
   }
   }
 

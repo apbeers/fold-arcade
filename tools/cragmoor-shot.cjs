@@ -13,6 +13,9 @@ const { BASE, OUT, DUO_OPEN, launch, page } = require('./tests/lib/browser.cjs')
     const m = await import('/games/cragmoor/game.js');
     try { return new Function('d', s)(m._debug); } catch (e) { return 'ERR ' + e.message; }
   }, src);
+  p.on('pageerror', (e) => console.log('PAGE ERROR:', e.message));
+  p.on('response', (r) => { if (r.status() >= 400) console.log('HTTP', r.status(), r.url()); });
+  p.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE ERROR:', m.text()); });
   await p.goto(BASE + 'play.html?g=cragmoor');
   for (let i = 0; i < 40; i++) { await p.waitForTimeout(500); if ((await dbg('return d.world.chunks.size')) >= 9) break; }
   await p.keyboard.press('z');

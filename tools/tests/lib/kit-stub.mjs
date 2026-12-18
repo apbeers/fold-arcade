@@ -34,6 +34,7 @@ export async function loadGame(id, file = 'game.js') {
       pointer: () => ctl.ptr || { x: 0, y: 0, down: false, pressed: false, released: false },
     },
     sound: { tone() {}, noise() {}, play() {}, loop: () => ({ set() {}, stop() {} }) },
+    music: { play() {}, set() {}, stop() {}, playing: () => false },
     store: { get: (key, d) => store[key] ?? d, set: (key, v) => { store[key] = v; } },
     db: null, save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49, menuFit: () => null, fitMenu: (ctx, fn) => fn(), menuPoint: (p) => p }, shake() {},
     width: 320, height: 225, insetTop: 40, cover: null, hudRight: 320, time: 0,

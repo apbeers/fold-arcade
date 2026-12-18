@@ -325,7 +325,7 @@ function tryCraft(S, k, sel, first) {
   const ui = S.ui;
   if (sel.here && craft(S.player.inv, sel.r)) {
     ui.crafting = true; ui.repeat = first ? 0.45 : 0.12;
-    k.sound.tone({ freq: 520, to: 780, dur: 0.07, vol: 0.08 });
+    k.sound.tone({ freq: 220, to: 180, dur: 0.05, type: 'triangle', vol: 0.08 }); k.sound.tone({ freq: 660, to: 990, dur: 0.08, type: 'sine', vol: 0.07, delay: 0.06 });
     S.stats.crafted = (S.stats.crafted || 0) + 1;
     return true;
   }

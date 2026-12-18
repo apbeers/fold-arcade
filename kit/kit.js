@@ -27,6 +27,7 @@
 //     newGameModes: [['Survival', 'survival'], ['Creative', 'creative']],
 //                                  // menu → New game asks which; init(k) reads k.newGameMode
 //                                  // (null when the game starts on its own, e.g. first launch)
+//     music: true,                 // the game plays k.music: adds Music On/Off to the menu
 //     resumePlaying: true,         // reopening a saved game goes straight back to playing,
 //                                  // not to the pause menu (and so does coming back to the app)
 //     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
@@ -38,6 +39,7 @@
 //   k.store     the game's own key/value storage     k.scores   top-10 high scores (storage.js)
 //   k.save      the resume slot: k.save.clear() at game over (storage.js)
 //   k.fx        particles and floating text (fx.js)  k.ui       HUD, title/game-over panels (ui.js)
+//   k.music     calm generated background music: play({ mood }), set({ mood }), stop() (music.js)
 //   k.util      clamp, lerp, collisions, timers (util.js)
 //   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
@@ -65,6 +67,7 @@ import { Input } from './input.js';
 import { createPad } from './pad.js';
 import { computeLayout, saveCrease, clearCrease, GAME_W, GAME_H, GAME_INSET_TOP } from './layout.js';
 import * as sound from './sound.js';
+import * as music from './music.js';
 import { makeStore, makeSave, makeScores, settings, requestPersistence } from './storage.js';
 import { createFx } from './fx.js';
 import { makeDB } from './db.js';
@@ -133,6 +136,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const k = {
     input,
     sound,
+    music,
     newGameMode: null,
     store: makeStore(entry.id),
     save: makeSave(entry.id, game.saveVersion || 1),
@@ -377,6 +381,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
         buildMenu();
       }],
     ];
+    if (game.music) items.push([`Music: ${settings.get('music') ? 'On' : 'Off'}`, () => { settings.set('music', !settings.get('music')); buildMenu(); }]);
     if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
     items.push(['Home', () => { autosave(); location.href = './'; }]);
     menuItems = items;
