@@ -261,7 +261,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       block.append(h('div', { className: 'fa-block-box' },
         h('div', { className: 'fa-block-title', textContent: title }),
         h('div', { className: 'fa-block-text', textContent: text }),
-        h('a', { href: './', textContent: '← Arcade' })));
+        h('a', { href: './', textContent: '← Home' })));
       hinge.hidden = true;
       padEl.hidden = true;
       return;
@@ -351,7 +351,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       }],
     ];
     if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
-    items.push(['Arcade', () => { autosave(); location.href = './'; }]);
+    items.push(['Home', () => { autosave(); location.href = './'; }]);
     menuItems = items;
     showMenu();
   }
