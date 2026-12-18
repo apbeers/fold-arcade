@@ -29,6 +29,7 @@
       <div class="group" id="awards-list"></div>
     </section>
     <p class="install" id="install" hidden>To install: tap Share, then <b>Add to Home Screen</b>.</p>
+    <p class="install" id="install-android" hidden>To install: tap <b>⋮</b>, then <b>Add to Home screen</b> (or <b>Install app</b>). <button id="install-now" hidden>Install</button></p>
     <p class="build" id="build"></p>
   </main>
   <script type="module">
@@ -146,7 +147,13 @@
     // Coming back with the back gesture shows a cached page: reload for fresh Continue badges.
     addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-    document.getElementById('install').hidden = standalone;
+    const android = /Android/i.test(navigator.userAgent);
+    document.getElementById('install').hidden = standalone || android;
+    document.getElementById('install-android').hidden = standalone || !android;
+    // Android (Chrome): its own install prompt, behind a button.
+    let installEvent = null;
+    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; document.getElementById('install-now').hidden = false; });
+    document.getElementById('install-now').onclick = () => installEvent?.prompt();
     // Service worker, plus: reload into a newer deploy on launch (kit/updates.js).
     startApp({ home: true });
   </script>

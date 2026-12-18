@@ -17,10 +17,11 @@ async function launch({ gl = false, args = [] } = {}) {
   return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []), ...args] });
 }
 
-// o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers) }
+// o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers), ua (user agent), dpr }
 async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   const ctx = await browser.newContext({
-    viewport, hasTouch: !o.desktop, isMobile: !o.desktop, deviceScaleFactor: 1,
+    viewport, hasTouch: !o.desktop, isMobile: !o.desktop, deviceScaleFactor: o.dpr || 1,
+    ...(o.ua ? { userAgent: o.ua } : {}),
     serviceWorkers: o.sw ? 'allow' : 'block',
   });
   await ctx.addInitScript((o) => {

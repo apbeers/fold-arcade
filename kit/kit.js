@@ -262,6 +262,10 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     });
   }
   input.onSystem = (what) => { if (what === 'menu') toggleMenu(); };
+  // Android's Back gesture or button (and a browser's Back) works like Escape: it opens or closes the
+  // pause menu instead of leaving the game. Home in the menu leaves (saving first).
+  history.pushState({ faGame: 1 }, '');
+  addEventListener('popstate', () => { history.pushState({ faGame: 1 }, ''); input.onSystem?.('menu'); });
   function toggleMenu() {
     if (!calib.hidden) return;
     if (overlayStep && help.escape()) return;   // START / Escape on the manual or helper: back to the menu

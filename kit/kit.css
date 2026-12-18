@@ -19,8 +19,10 @@ html, body {
 /* iOS 26+ installed apps get a viewport one status bar too short, leaving a black band
    at the bottom (WebKit 301108 / 301994). Stretch the page over it; min() keeps it from
    overflowing where the inset is 0. kit/layout.js lays out against the same height. */
-@media (display-mode: standalone) {
-  html, body { height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
+@supports (-webkit-touch-callout: none) {   /* iOS only: Android's installed apps get the right height */
+  @media (display-mode: standalone) {
+    html, body { height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
+  }
 }
 
 /* ---------- game screen ---------- */

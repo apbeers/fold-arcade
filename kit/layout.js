@@ -94,7 +94,7 @@ function isStandalone() {
 // otherwise 100lvh. The kit stretches the page to match (see kit.js relayout).
 export function layoutHeight() {
   const h = innerHeight;
-  if (!isStandalone()) return h;
+  if (!isStandalone() || !('standalone' in navigator)) return h;   // iOS only (navigator.standalone): Android is right
   const device = knownDevice();
   // Closed, the outer screen's web view really is short (the band below it is the app's own
   // window, measured from a screenshot), so the page can't be stretched over it there.

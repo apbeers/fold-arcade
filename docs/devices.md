@@ -53,3 +53,11 @@ which scales them to fit beside the pill. `k.ui.hud` already does all this.
 Playwright at 669×951 with `screen.width/height` = 466×678 and `devicePixelRatio` = 3 (otherwise the kit
 treats it as a plain phone). A 466×596 viewport is the closed Duo's installed app. `tools/tests/lib/browser.cjs`
 does this for you: `page(b, viewport, { duo, standalone, inner, desktop })`.
+
+## Android
+
+Android phones and foldables (Chrome) play like any plain phone: upright, game on top, controller below;
+sideways asks to turn upright unless a controller is connected. A foldable's fold is used when Chrome
+reports it (Viewport Segments). Back opens and closes the pause menu instead of leaving a game. The iOS
+installed-app height fix is iOS only. `tools/tests/browser/android.cjs` checks a Pixel, a Galaxy S, a
+Galaxy Z Fold (open) and a Z Flip, the Back gesture, sideways, and offline play with the 3D game.

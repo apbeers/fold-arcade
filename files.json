@@ -1,12 +1,12 @@
 {
  "platform": {
-  "hash": "a2338628d469",
-  "size": 8441135,
+  "hash": "1b54e8ea4ac8",
+  "size": 8442336,
   "files": [
    [
     "index.html",
-    8430,
-    "8c7621c89c66"
+    9095,
+    "847fd0cd959d"
    ],
    [
     "play.html",
@@ -105,18 +105,18 @@
    ],
    [
     "kit/kit.css",
-    8994,
-    "fbaddb5c8d22"
+    9108,
+    "e9f4ad1b5698"
    ],
    [
     "kit/kit.js",
-    33570,
-    "a5892630535d"
+    33905,
+    "cfc65a2a6a11"
    ],
    [
     "kit/layout.js",
-    10798,
-    "8c974fbdddff"
+    10885,
+    "1ffbf912443a"
    ],
    [
     "kit/lockstep.js",
@@ -226,7 +226,7 @@
    [
     "kit/version.js",
     562,
-    "8f7dbae3959c"
+    "5a8679e105f1"
    ],
    [
     "games/games.js",
