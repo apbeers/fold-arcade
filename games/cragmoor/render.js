@@ -126,6 +126,10 @@ export class Renderer {
     this.spitMat = new THREE.MeshBasicMaterial({ color: 0x8cffb0 });
     this.spitGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
     this.spitMeshes = new Map();
+    // eggs lying about or flying: small, lit like the creatures
+    this.bitMat = null;
+    this.bitGeo = new THREE.BoxGeometry(0.16, 0.2, 0.16);
+    this.bitMeshes = new Map();
     this.makeParticles();
 
     // ---- held item
@@ -530,7 +534,7 @@ export class Renderer {
       mesh.rotation.set(0.15, 0.7, 0);
     } else {
       // A flat item, given depth: one little box per opaque pixel of its picture.
-      const t = b ? b.side : ITEMS[id].icon;
+      const t = b ? b.icon ?? b.side : ITEMS[id].icon;
       const px = tilePixels(this.atlasCanvas, t);
       const pos = [], cols = [], idx = [];
       const s = 0.0135;
@@ -671,6 +675,7 @@ export class Renderer {
       const g = this.mobMesh(m);
       g.position.set(m.x, m.y + (MOBS[m.type].flies ? Math.sin(U.uTime.value * 2 + m.id) * 0.08 : 0), m.z);
       g.rotation.y = m.yaw;
+      g.scale.setScalar(m.baby > 0 ? 0.55 : 1);
       const sw = Math.sin(m.walk) * Math.min(1, Math.hypot(m.vx, m.vz) / 1.5);
       for (const [pivot, sign, arm] of g.userData.limbs) pivot.rotation.x = arm ? -0.4 + sw * 0.5 * sign : sw * 0.7 * sign;
       const L = world.light(m.x, m.y + m.h * 0.6, m.z);
@@ -692,6 +697,26 @@ export class Renderer {
       mesh.rotation.set(U.uTime.value * 5, U.uTime.value * 3, 0);
     }
     for (const [id, mesh] of this.spitMeshes) if (!live.has(id)) { this.scene.remove(mesh); this.spitMeshes.delete(id); }
+    // eggs
+    if (!this.bitMat) {
+      this.bitMat = this.litMaterial(new T.MeshLambertMaterial({ vertexColors: true }));
+      const cols = [];
+      for (let i = 0; i < this.bitGeo.attributes.position.count; i++) cols.push(0.94, 0.89, 0.8);
+      this.bitGeo.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
+    }
+    const bits = new Set();
+    for (const b of v.bits || []) {
+      bits.add(b.id);
+      let mesh = this.bitMeshes.get(b.id);
+      if (!mesh) { mesh = new T.Mesh(this.bitGeo, this.bitMat); mesh.castShadow = true; this.scene.add(mesh); this.bitMeshes.set(b.id, mesh); }
+      mesh.position.set(b.x, b.y + 0.1, b.z);
+      mesh.rotation.y = b.spin || 0;
+    }
+    if (bits.size) {
+      const L = world.light(v.player.x, v.player.y + 1, v.player.z);
+      this.bitMat.userData.uLight.value.set(L.sky / 15, L.blk / 15, 1, 0);
+    }
+    for (const [id, mesh] of this.bitMeshes) if (!bits.has(id)) { this.scene.remove(mesh); this.bitMeshes.delete(id); }
 
     // ---- particles
     const P = this.parts, pos = P.geo.attributes.position.array, col = P.geo.attributes.color.array;

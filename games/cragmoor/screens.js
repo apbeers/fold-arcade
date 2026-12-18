@@ -6,6 +6,7 @@
 
 import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from './defs.js';
 import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
+import { MOBS } from './mobs.js';
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
 const W = 320, H = 225;
@@ -61,6 +62,15 @@ export function drawHUD(ctx, S, icons, k) {
   ctx.fillRect(159.1, 127.6, 2.4, 10.4); ctx.fillRect(155.1, 131.6, 10.4, 2.4);
   ctx.fillStyle = '#fffc';
   ctx.fillRect(159.5, 128, 1.6, 9.6); ctx.fillRect(155.5, 132, 9.6, 1.6);
+  // what you're looking at, when there's something to know: an animal's food, a crop's state
+  const tm = S.targetMob, tb = S.target;
+  let look = null;
+  if (tm && MOBS[tm.type] && !MOBS[tm.type].hostile && MOBS[tm.type].eats != null) {
+    const t = MOBS[tm.type];
+    look = `${tm.baby > 0 ? 'Baby ' + t.name.toLowerCase() : t.name} · eats ${itemName(t.eats)}${tm.love > 0 ? ' · ♥' : ''}`;
+  } else if (tb && BLOCKS[tb.id]?.crop) look = BLOCKS[tb.id].crop.next == null ? `${BLOCKS[tb.id].name} · tap X to pick` : `${BLOCKS[tb.id].name} · growing`;
+  else if (tb && tb.id === BLOCKS.findIndex((b) => b.key === 'farmland')) look = 'Tilled Soil · plant seeds or sweetroot';
+  if (look) text(ctx, look, 160, 146, { size: 7, align: 'center', color: '#f4f6fa' });
 
   // hotbar
   const x0 = 160 - 9 * 10, y0 = H - 21;

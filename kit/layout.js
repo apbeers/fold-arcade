@@ -93,6 +93,9 @@ export function layoutHeight() {
   const h = innerHeight;
   if (!isStandalone()) return h;
   const device = knownDevice();
+  // Closed, the outer screen's web view really is short (the band below it is the app's own
+  // window, measured from a screenshot), so the page can't be stretched over it there.
+  if (device && isClosed(device)) return h;
   const full = device ? devicePanel(device)[1] : measurer().lvh.getBoundingClientRect().height;
   return full > h + 1 ? Math.round(full) : h;
 }

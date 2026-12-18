@@ -36,8 +36,9 @@ Every push to `main` deploys (`.github/workflows/pages.yml`).
 - Viewport Segments and Device Posture APIs were unsupported in the installed app (flags off).
 - `screen.width/height` reports the closed outer screen (466×678) even when open: use it only to identify the model.
 - The installed app starts at 466×678 and resizes a moment later: always re-layout on resize.
-- Outer (closed) screen: 466×678, status bar on the side; the same short-viewport bug applies in the installed
-  app, so `layoutHeight()` uses the known panel height (678 closed, 951 open) for a recognised device.
+- Outer (closed) screen: 466×678, status bar pill top right. In the installed app its web view really is about
+  82 px short (the band below is the app's own window, which the page can't paint), so `layoutHeight()` uses
+  `innerHeight` there and the known panel height (951) only when open.
 
 ## Supported screens (kit 24)
 
@@ -84,7 +85,7 @@ the game carries on, on the other screen.
 - Saved data must be plain JSON. Bump `saveVersion` when its shape changes; `load()` throws if it can't use it.
 - Storage keys are all `fold-arcade.*` in localStorage: `<id>.save`, `<id>.scores`, `<id>.<key>`, `settings`.
 - Test with Playwright at 669×951, faking the Duo: `screen.width/height` = 466×678 and `devicePixelRatio` = 3
-  (otherwise the kit shows *Made for iPhone Duo*). `?layout=split|rotate|unsupported|desktop` forces a mode; a 382×678 viewport is the closed Duo.
+  (otherwise the kit shows *Made for iPhone Duo*). `?layout=split|rotate|unsupported|desktop` forces a mode; a 466×596 viewport is the closed Duo's installed app.
 
 ## Tests (`tools/tests/`, see its README)
 

@@ -22,7 +22,7 @@ export function tile(name) {
 // ---------------------------------------------------------------- blocks
 
 // Shapes: cube | cutout (cube you can see through: leaves, glass) | liquid | cross
-// (plants) | torch | slab | door | ladder | bed | cactus | lantern.
+// (plants) | torch | slab | door | ladder | bed | cactus | lantern | fence | gate | crop.
 export const BLOCKS = [];
 export const B = {};      // key -> id
 
@@ -34,7 +34,7 @@ function block(id, key, name, o = {}) {
     id, key, name, shape,
     top: tile(faces.top), bottom: tile(faces.bottom), side: tile(faces.side),
     // Collides with players and mobs.
-    solid: o.solid ?? !['cross', 'liquid', 'torch', 'ladder'].includes(shape),
+    solid: o.solid ?? !['cross', 'liquid', 'torch', 'ladder', 'crop'].includes(shape),
     // Fills its whole cell and hides the faces next to it.
     opaque: o.opaque ?? shape === 'cube',
     // How much sky and block light it soaks up as light passes through (15 = blocks it).
@@ -50,6 +50,8 @@ function block(id, key, name, o = {}) {
     needsSupport: !!o.needsSupport,
     tint: o.tint || null,
     place: o.place ?? true,        // can be carried and placed
+    icon: o.icon ? tile(o.icon) : null,   // inventory picture, when the block's faces don't make one
+    crop: o.crop || null,          // { next: id of the next stage | null when ripe }
   };
   BLOCKS[id] = def;
   B[key] = id;
@@ -90,7 +92,8 @@ block(27, 'chest', 'Chest', { tex: { top: 'chest_top', side: 'chest_side' }, har
 block(28, 'doorlo', 'Door', { shape: 'door', tex: 'door_lo', opaque: false, filter: 0, hardness: 2, tool: 'axe', drop: 140, place: false, needsSupport: true });
 block(29, 'doorhi', 'Door', { shape: 'door', tex: 'door_hi', opaque: false, filter: 0, hardness: 2, tool: 'axe', drop: null, place: false });
 block(30, 'ladder', 'Ladder', { shape: 'ladder', climb: true, hardness: 0.4, tool: 'axe', needsSupport: true });
-block(31, 'tuft', 'Grass Tuft', { shape: 'cross', hardness: 0, replace: true, drop: chance(0.08, 44), needsSupport: true, tint: 'grass' });
+block(31, 'tuft', 'Grass Tuft', { shape: 'cross', hardness: 0, replace: true, needsSupport: true, tint: 'grass',
+  drop: (r) => { const x = r(); return x < 0.15 ? [143, 1] : x < 0.19 ? [165, 1] : x < 0.24 ? [44, 1] : null; } });
 block(32, 'redbloom', 'Ember Bloom', { shape: 'cross', hardness: 0, needsSupport: true });
 block(33, 'goldbloom', 'Sun Bloom', { shape: 'cross', hardness: 0, needsSupport: true });
 block(34, 'berrybush', 'Berry Bush', { shape: 'cross', hardness: 0.2, needsSupport: true, drop: (r) => [135, 1 + (r() < 0.5 ? 1 : 0)] });
@@ -110,6 +113,19 @@ block(47, 'snowturf', 'Snowy Turf', { tex: { top: 'snow', side: 'snowturf_side',
 block(48, 'deadbush', 'Dry Bush', { shape: 'cross', hardness: 0, replace: true, drop: chance(0.5, 128), needsSupport: true });
 block(49, 'mossrubble', 'Mossy Rubble', { hardness: 2, tool: 'pick', tier: 1 });
 block(50, 'thatch', 'Thatch', { hardness: 0.5 });
+// Farming: tilled soil, two crops in four stages each, fences and gates.
+block(51, 'farmland', 'Tilled Soil', { tex: { top: 'farmland', side: 'dirt' }, hardness: 0.5, tool: 'shovel', drop: 2 });
+const crop = (id, key, name, tex, next, drop) => block(id, key, name, { shape: 'crop', tex, hardness: 0, needsSupport: true, place: false, drop, crop: { next } });
+crop(52, 'grain0', 'Grain', 'grain0', 53, [143, 1]);
+crop(53, 'grain1', 'Grain', 'grain1', 54, [143, 1]);
+crop(54, 'grain2', 'Grain', 'grain2', 55, [143, 1]);
+crop(55, 'grain3', 'Ripe Grain', 'grain3', null, (r) => [[164, 1 + (r() < 0.3 ? 1 : 0)], [143, 1 + Math.floor(r() * 3)]]);
+crop(56, 'root0', 'Sweetroot', 'root0', 57, [165, 1]);
+crop(57, 'root1', 'Sweetroot', 'root1', 58, [165, 1]);
+crop(58, 'root2', 'Sweetroot', 'root2', 59, [165, 1]);
+crop(59, 'root3', 'Ripe Sweetroot', 'root3', null, (r) => [165, 2 + Math.floor(r() * 3)]);
+block(60, 'fence', 'Fence', { shape: 'fence', tex: 'ashplanks', icon: 'fence', opaque: false, filter: 0, hardness: 1.5, tool: 'axe' });
+block(61, 'gate', 'Fence Gate', { shape: 'gate', tex: 'ashplanks', icon: 'gate', opaque: false, filter: 0, hardness: 1.5, tool: 'axe' });
 
 export const NUM_BLOCKS = BLOCKS.length;
 for (let i = 0; i < NUM_BLOCKS; i++) if (!BLOCKS[i]) throw new Error(`block id ${i} missing`);
@@ -120,7 +136,7 @@ export const FILTER = new Uint8Array(256);
 export const EMIT = new Uint8Array(256);
 export const SOLID = new Uint8Array(256);
 export const SHAPE = new Uint8Array(256);   // index into SHAPES
-export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern'];
+export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop'];
 for (const b of BLOCKS) {
   OPAQUE[b.id] = b.opaque ? 1 : 0;
   FILTER[b.id] = b.filter;
@@ -134,11 +150,36 @@ export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 // The boxes a block is made of, in block units [x0, y0, z0, x1, y1, z1]: for drawing,
 // collisions and the selection outline. meta: door = facing | open << 2; torch and
-// ladder = the wall they hang on (torch 0 = standing); slab = 0 bottom / 1 top.
+// ladder = the wall they hang on (torch 0 = standing); slab = 0 bottom / 1 top;
+// fence = which sides it joins (bit d for DIRS[d]); gate = axis (0 runs along x, 1 along z) | open << 2.
 export function blockBoxes(id, meta = 0) {
   const s = BLOCKS[id].shape;
   const p = 1 / 16;
   switch (s) {
+    case 'fence': {
+      const out = [[6 * p, 0, 6 * p, 10 * p, 1, 10 * p]];
+      for (let d = 0; d < 4; d++) if (meta & (1 << d)) {
+        const [dx, dz] = DIRS[d];
+        const x0 = dx < 0 ? 0 : dx > 0 ? 10 * p : 7 * p, x1 = dx < 0 ? 6 * p : dx > 0 ? 1 : 9 * p;
+        const z0 = dz < 0 ? 0 : dz > 0 ? 10 * p : 7 * p, z1 = dz < 0 ? 6 * p : dz > 0 ? 1 : 9 * p;
+        out.push([x0, 6 * p, z0, x1, 9 * p, z1], [x0, 12 * p, z0, x1, 15 * p, z1]);
+      }
+      return out;
+    }
+    case 'gate': {
+      const alongX = !(meta & 1), open = meta & 4;
+      const post = (a) => (alongX ? [a, 0, 7 * p, a + 2 * p, 1, 9 * p] : [7 * p, 0, a, 9 * p, 1, a + 2 * p]);
+      const out = [post(0), post(14 * p)];
+      if (open) {
+        // the two halves swing back against the posts
+        if (alongX) out.push([0, 5 * p, 9 * p, 2 * p, 15 * p, 15 * p], [14 * p, 5 * p, 9 * p, 1, 15 * p, 15 * p]);
+        else out.push([9 * p, 5 * p, 0, 15 * p, 15 * p, 2 * p], [9 * p, 5 * p, 14 * p, 15 * p, 15 * p, 1]);
+      } else {
+        for (const [y0, y1] of [[6 * p, 9 * p], [12 * p, 15 * p]]) out.push(alongX ? [2 * p, y0, 7 * p, 14 * p, y1, 9 * p] : [7 * p, y0, 2 * p, 9 * p, y1, 14 * p]);
+      }
+      return out;
+    }
+    case 'crop': return [[0.1, 0, 0.1, 0.9, 0.25 + 0.2 * cropStage(id), 0.9]];
     case 'slab': return meta & 1 ? [[0, 0.5, 0, 1, 1, 1]] : [[0, 0, 0, 1, 0.5, 1]];
     case 'bed': return [[0, 0, 0, 1, 6 * p, 1]];
     case 'cactus': return [[p, 0, p, 1 - p, 1, 1 - p]];
@@ -158,6 +199,29 @@ export function blockBoxes(id, meta = 0) {
     default: return [[0, 0, 0, 1, 1, 1]];
   }
 }
+// What creatures and players bump into. Fences and closed gates stand a block and a half
+// tall, so nothing jumps over them; an open gate lets everything through.
+export function collisionBoxes(id, meta = 0) {
+  const s = BLOCKS[id].shape;
+  if (s === 'fence') return blockBoxes(id, meta).map((b) => [b[0], 0, b[2], b[3], 1.5, b[5]]);
+  if (s === 'gate') {
+    if (meta & 4) return [];
+    return [meta & 1 ? [6 / 16, 0, 0, 10 / 16, 1.5, 1] : [0, 0, 6 / 16, 1, 1.5, 10 / 16]];
+  }
+  return blockBoxes(id, meta);
+}
+// 0..3 for the four looks of a crop.
+export function cropStage(id) { let n = 3; for (let b = BLOCKS[id]; b.crop.next != null; b = BLOCKS[b.crop.next]) n--; return n; }
+// What a block drops: a list of [item, n].
+export function dropsOf(id, r = Math.random) {
+  const d = BLOCKS[id]?.drop;
+  const got = typeof d === 'function' ? d(r) : d != null ? [d, 1] : null;
+  if (!got) return [];
+  return (Array.isArray(got[0]) ? got : [got]).filter((g) => g && g[1] > 0);
+}
+// Fences join fences, gates and whole blocks beside them.
+export function joinsFence(id) { return id === 60 || id === 61 || (id > 0 && OPAQUE[id] === 1); }
+
 // A thin panel against side d of the cell.
 function panel(d, t) {
   if (d === 0) return [0, 0, 0, 1, 1, t];
@@ -196,6 +260,14 @@ item(138, 'silk', 'Silk');
 item(139, 'gel', 'Glowgel');
 item(140, 'door', 'Door', { stack: 16, places: 'door' });
 item(141, 'stew', 'Berry Stew', { food: 9, stack: 1 });
+item(142, 'hoe', 'Hoe', { stack: 1, tool: { kind: 'hoe', tier: 1, speed: 1, dur: 250, dmg: 1 } });
+item(143, 'seeds', 'Grain Seeds', { plants: 52 });
+item(164, 'grain', 'Grain');
+item(165, 'sweetroot', 'Sweetroot', { food: 3, plants: 56 });
+item(166, 'egg', 'Egg', { stack: 16, throws: true });
+item(167, 'bread', 'Bread', { food: 6 });
+item(184, 'friedegg', 'Fried Egg', { food: 4 });
+item(185, 'pie', 'Root Pie', { food: 10 });
 
 export const TIERS = ['', 'wood', 'stone', 'copper', 'iron', 'sunstone'];
 export const TIER_NAMES = ['', 'Wooden', 'Stone', 'Copper', 'Iron', 'Sunstone'];
@@ -263,6 +335,10 @@ recipe(toolId('axe', 1), 1, [['planks', 3], [128, 2]]);
 recipe(toolId('shovel', 1), 1, [['planks', 1], [128, 2]]);
 recipe(toolId('sword', 1), 1, [['planks', 2], [128, 1]]);
 recipe(50, 2, [[31, 4]]);
+recipe(142, 1, [['planks', 2], [128, 2]]);
+recipe(60, 3, [['planks', 2], [128, 4]]);
+recipe(61, 1, [['planks', 2], [128, 4], [60, 1]]);
+recipe(143, 2, [[164, 1]]);
 // Workbench
 const mats = [[2, 14], [3, 130], [4, 131], [5, 132]];
 for (const [tier, mat] of mats) {
@@ -284,6 +360,8 @@ recipe(41, 1, [['planks', 3], [138, 3]], 'bench');
 recipe(26, 1, [[14, 8]], 'bench');
 recipe(43, 1, [[139, 4]], 'bench');
 recipe(141, 1, [[135, 4], ['planks', 1]], 'bench');
+recipe(167, 1, [[164, 3]], 'bench');
+recipe(185, 1, [[165, 2], [164, 2], [166, 1]], 'bench');
 recipe(armorId('helm', 'hide'), 1, [[137, 5]], 'bench');
 recipe(armorId('coat', 'hide'), 1, [[137, 8]], 'bench');
 recipe(armorId('legs', 'hide'), 1, [[137, 7]], 'bench');
@@ -295,6 +373,7 @@ recipe(19, 1, [[4, 1], ['fuel', 1]], 'forge');
 recipe(1, 1, [[14, 1], ['fuel', 1]], 'forge');
 recipe(24, 1, [[23, 1], ['fuel', 1]], 'forge');
 recipe(134, 1, [['meat', 1], ['fuel', 1]], 'forge');
+recipe(184, 1, [[166, 1], ['fuel', 1]], 'forge');
 recipe(129, 1, [['log', 1], ['fuel', 1]], 'forge');
 recipe(42, 1, [[131, 1], [20, 1]], 'forge');
 for (const [mi, mat] of [[1, 130], [2, 131], [3, 132]]) {

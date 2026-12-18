@@ -19,7 +19,7 @@ const CASES = [
   // name, viewport, options, what the play screen should look like
   ['Duo open, installed app', DUO_OPEN, { duo: true, standalone: true, inner: 869 }, /^game 0\+471 \| pad 481\+471 \| hinge 471\+10$/],
   ['Duo open, Safari tab', { width: 669, height: 867 }, { duo: true }, /^game 0\+\d+ \| pad \d+\+\d+ \| hinge \d+\+10$/],
-  ['Duo closed, installed app', { width: 466, height: 678 }, { duo: true, standalone: true, inner: 586 }, /^game 0\+328 \| pad 328\+350 \| hinge -$/],
+  ['Duo closed, installed app', { width: 466, height: 596 }, { duo: true, standalone: true }, /^game 0\+328 \| pad 328\+268 \| hinge -$/],
   ['Duo closed, Safari tab', { width: 382, height: 600 }, { duo: true }, /^game 0\+269 \| pad 269\+331 \| hinge -$/],
   ['Duo open, sideways', { width: 951, height: 669 }, { duo: true }, /Turn the phone upright/],
   ['iPhone 16', { width: 393, height: 659 }, {}, /Made for iPhone Duo/],

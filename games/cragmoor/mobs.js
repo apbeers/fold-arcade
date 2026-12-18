@@ -1,6 +1,12 @@
-// Creatures. Two that wander the meadows by day and give meat and hide, three that come
-// out of the dark: Shamblers (slow, hit hard), Skitters (fast cave crawlers that leap)
-// and Spitters (floating sacs that keep their distance and spit glowing gel).
+// Creatures. Four that wander the meadows by day (Tuskers, Hoppers, Cows and Hens) and
+// give meat, hide and eggs, and three that come out of the dark: Shamblers (slow, hit
+// hard), Skitters (fast cave crawlers that leap) and Spitters (floating sacs that keep
+// their distance and spit glowing gel).
+//
+// Farming: each meadow animal eats one food (MOBS[type].eats). Hold it and they follow
+// you; feed two of a kind and they pair up and have a baby, which grows up in a few
+// minutes. Hens lay eggs. An animal you've led, fed or bred is kept: it's saved with the
+// world and never wanders off (it waits, frozen, while its ground isn't loaded).
 //
 // A mob is plain data { type, x, y, z, vx, vy, vz, w, h, hp, yaw, ... } moved by the
 // same physics as the player. Models (boxes) are drawn by render.js from MOBS[type].model.
@@ -12,7 +18,7 @@ import { B, SOLID, HEIGHT } from './defs.js';
 // relative to the feet, facing +z. kind: 'leg' / 'arm' swing when walking, 'eye' glows.
 export const MOBS = {
   tusker: {
-    name: 'Tusker', hostile: false, hp: 10, w: 0.45, h: 0.9, speed: 1.6,
+    name: 'Tusker', hostile: false, hp: 10, w: 0.45, h: 0.9, speed: 1.6, eats: 165,
     drops: [[133, 1, 3], [137, 0, 2]],
     model: [
       ['body', 0.8, 0.62, 1.15, 0, 0.62, 0, '#7a5232'],
@@ -30,7 +36,7 @@ export const MOBS = {
     ],
   },
   hopper: {
-    name: 'Hopper', hostile: false, hp: 4, w: 0.25, h: 0.5, speed: 2.4, hops: true,
+    name: 'Hopper', hostile: false, hp: 4, w: 0.25, h: 0.5, speed: 2.4, hops: true, eats: 135,
     drops: [[133, 1, 1], [137, 0, 1]],
     model: [
       ['body', 0.4, 0.34, 0.55, 0, 0.25, 0, '#d8c8a8'],
@@ -42,6 +48,47 @@ export const MOBS = {
       ['eyeR', 0.05, 0.05, 0.02, 0.08, 0.46, 0.45, '#2a1a10'],
       ['leg', 0.1, 0.12, 0.22, -0.13, 0.06, -0.12, '#c8b898', 'leg'],
       ['leg', 0.1, 0.12, 0.22, 0.13, 0.06, -0.12, '#c8b898', 'leg'],
+    ],
+  },
+  cow: {
+    name: 'Cow', hostile: false, hp: 10, w: 0.45, h: 1.3, speed: 1.4, eats: 164,
+    drops: [[133, 1, 3], [137, 0, 2]],
+    model: [
+      ['body', 0.9, 0.72, 1.3, 0, 0.95, -0.05, '#efe9df'],
+      ['patch', 0.92, 0.42, 0.5, 0, 1.02, 0.18, '#4a3222'],
+      ['patch', 0.92, 0.3, 0.36, 0, 0.88, -0.45, '#4a3222'],
+      ['head', 0.5, 0.48, 0.42, 0, 1.18, 0.78, '#e9e2d6'],
+      ['spot', 0.52, 0.2, 0.3, 0, 1.3, 0.78, '#4a3222'],
+      ['muzzle', 0.4, 0.22, 0.12, 0, 1.02, 1.02, '#d9a090'],
+      ['hornL', 0.08, 0.14, 0.08, -0.2, 1.47, 0.78, '#e8dfc4'],
+      ['hornR', 0.08, 0.14, 0.08, 0.2, 1.47, 0.78, '#e8dfc4'],
+      ['earL', 0.16, 0.08, 0.06, -0.32, 1.3, 0.7, '#4a3222'],
+      ['earR', 0.16, 0.08, 0.06, 0.32, 1.3, 0.7, '#4a3222'],
+      ['eyeL', 0.07, 0.07, 0.02, -0.15, 1.24, 0.995, '#1a1210'],
+      ['eyeR', 0.07, 0.07, 0.02, 0.15, 1.24, 0.995, '#1a1210'],
+      ['udder', 0.3, 0.12, 0.3, 0, 0.55, -0.3, '#e8a8a0'],
+      ['leg', 0.22, 0.6, 0.22, -0.28, 0.3, 0.42, '#e3dcd0', 'leg'],
+      ['leg', 0.22, 0.6, 0.22, 0.28, 0.3, 0.42, '#e3dcd0', 'leg2'],
+      ['leg', 0.22, 0.6, 0.22, -0.28, 0.3, -0.5, '#e3dcd0', 'leg2'],
+      ['leg', 0.22, 0.6, 0.22, 0.28, 0.3, -0.5, '#e3dcd0', 'leg'],
+    ],
+  },
+  hen: {
+    name: 'Hen', hostile: false, hp: 4, w: 0.22, h: 0.7, speed: 1.8, eats: 143, lays: true, flutter: true,
+    drops: [[133, 1, 1]],
+    model: [
+      ['body', 0.38, 0.38, 0.5, 0, 0.42, -0.02, '#f4efe4'],
+      ['tail', 0.3, 0.24, 0.12, 0, 0.62, -0.28, '#e8e0d0'],
+      ['head', 0.24, 0.3, 0.24, 0, 0.76, 0.22, '#f8f4ec'],
+      ['comb', 0.06, 0.1, 0.16, 0, 0.96, 0.22, '#d8302a'],
+      ['beak', 0.1, 0.07, 0.1, 0, 0.77, 0.38, '#f0a020'],
+      ['wattle', 0.06, 0.08, 0.04, 0, 0.67, 0.35, '#d8302a'],
+      ['eyeL', 0.04, 0.05, 0.02, -0.08, 0.82, 0.345, '#1a1210'],
+      ['eyeR', 0.04, 0.05, 0.02, 0.08, 0.82, 0.345, '#1a1210'],
+      ['wing', 0.06, 0.24, 0.34, -0.21, 0.56, -0.02, '#e6decd', 'arm'],
+      ['wing', 0.06, 0.24, 0.34, 0.21, 0.56, -0.02, '#e6decd', 'arm2'],
+      ['leg', 0.05, 0.24, 0.05, -0.08, 0.12, 0, '#f0a020', 'leg'],
+      ['leg', 0.05, 0.24, 0.05, 0.08, 0.12, 0, '#f0a020', 'leg2'],
     ],
   },
   shambler: {
@@ -117,29 +164,72 @@ TUNICS.forEach((tunic, i) => {
 });
 
 let nextId = 1;
-export function spawnMob(type, x, y, z) {
+export const GROW_UP = 300;          // seconds for a baby to grow up
+export const BREED_REST = 240;       // seconds before a parent will pair up again
+const layTime = () => 150 + Math.random() * 150;
+export function spawnMob(type, x, y, z, { baby = false, kept = false } = {}) {
   const t = MOBS[type];
-  return { id: nextId++, type, x, y, z, vx: 0, vy: 0, vz: 0, w: t.w, h: t.h, hp: t.hp, yaw: Math.random() * Math.PI * 2,
-    walk: 0, think: 0, wx: 0, wz: 0, fleeT: 0, hurtT: 0, attackT: 0, onGround: false, age: 0 };
+  const k = baby ? 0.5 : 1;
+  return { id: nextId++, type, x, y, z, vx: 0, vy: 0, vz: 0, w: t.w * k, h: t.h * k, hp: t.hp, yaw: Math.random() * Math.PI * 2,
+    walk: 0, think: 0, wx: 0, wz: 0, fleeT: 0, hurtT: 0, attackT: 0, onGround: false, age: 0,
+    baby: baby ? GROW_UP : 0, kept, love: 0, breedT: 0, layT: t.lays ? layTime() : 0 };
+}
+
+// Kept animals, for the save: [type, x, y, z, yaw, hp, baby, breedT, layT].
+export function packAnimals(mobs) {
+  const r = (v) => Math.round(v * 100) / 100;
+  return mobs.filter((m) => m.kept && !MOBS[m.type].hostile && m.hp > 0).map((m) => [m.type, r(m.x), r(m.y), r(m.z), r(m.yaw), m.hp, Math.round(m.baby), Math.round(m.breedT), Math.round(m.layT)]);
+}
+export function unpackAnimals(list) {
+  const out = [];
+  for (const a of Array.isArray(list) ? list : []) {
+    const [type, x, y, z, yaw, hp, baby, breedT, layT] = a;
+    if (!MOBS[type] || MOBS[type].hostile || ![x, y, z].every(Number.isFinite)) continue;
+    const m = spawnMob(type, x, y, z, { baby: baby > 0, kept: true });
+    Object.assign(m, { yaw: yaw || 0, hp: hp || MOBS[type].hp, baby: baby || 0, breedT: breedT || 0, layT: layT || m.layT });
+    out.push(m);
+  }
+  return out;
+}
+
+// Feed an animal what it eats. Returns 'love' (ready to pair up), 'grow' (a baby, now
+// growing faster), 'full' (it isn't hungry yet) or null (it doesn't eat that).
+export function feed(m, item) {
+  const t = MOBS[m.type];
+  if (t.hostile || t.eats !== item || m.hp <= 0) return null;
+  m.kept = true;
+  if (m.baby > 0) { m.baby *= 0.8; return 'grow'; }
+  if (m.love > 0 || m.breedT > 0) return 'full';
+  m.love = 30;
+  return 'love';
 }
 
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
-// One step for every mob. hooks: { hurtPlayer(dmg, from, who), spit(m, who), sound(name, mob) }
-// They go for the nearest player: you, or one of S.others when playing together.
+// One step for every mob. hooks: { hurtPlayer(dmg, from, who), spit(m, who), sound(name, mob),
+// lay(hen), born(type, x, y, z) }. They go for the nearest player: you, or one of S.others
+// when playing together. A player's `held` is the item in their hand (for luring animals).
 export function updateMobs(S, world, dt, hooks) {
   const all = [S.player, ...(S.others || [])];
   for (const m of S.mobs) {
     let P = S.player, best = Infinity;
     for (const o of all) { const d = dist2(o, m); if (d < best && !o.dead) { best = d; P = o; } }
     const t = MOBS[m.type];
+    // A kept animal far away, or on ground that isn't loaded, waits where it is.
+    if (m.kept && (best > 64 * 64 || world.get(m.x, m.y, m.z) < 0 || world.get(m.x, m.y - 1, m.z) < 0)) { m.vx = m.vy = m.vz = 0; continue; }
     m.age += dt;
+    if (!t.hostile) {
+      if (m.baby > 0 && (m.baby -= dt) <= 0) { m.baby = 0; m.w = t.w; m.h = t.h; }
+      m.love = Math.max(0, m.love - dt);
+      m.breedT = Math.max(0, m.breedT - dt);
+      if (t.lays && !m.baby && (m.layT -= dt) <= 0) { m.layT = layTime(); hooks.lay?.(m); }
+    }
     m.hurtT = Math.max(0, m.hurtT - dt);
     m.attackT = Math.max(0, m.attackT - dt);
     m.fleeT = Math.max(0, m.fleeT - dt);
     m.think -= dt;
     const dx = P.x - m.x, dz = P.z - m.z, d = Math.hypot(dx, dz);
-    let tx = 0, tz = 0, speed = t.speed;
+    let tx = 0, tz = 0, speed = t.speed, goal = null;
     const chase = t.hostile && !P.dead && d < (t.ranged ? 20 : 18) && Math.abs(P.y - m.y) < 12;
 
     if (chase) {
@@ -161,6 +251,17 @@ export function updateMobs(S, world, dt, hooks) {
     } else if (m.fleeT > 0) {
       tx = -dx / (d || 1); tz = -dz / (d || 1); speed *= 1.7;
       m.yaw = Math.atan2(tx, tz);
+    } else if (!t.hostile && (goal = farmGoal(S, m, t, all))) {
+      // in love: go to a partner; holding its food: follow the player; a baby: stay by an adult
+      const gx = goal.x - m.x, gz = goal.z - m.z, gd = Math.hypot(gx, gz);
+      if (gd > goal.near) { tx = gx / gd; tz = gz / gd; speed *= goal.fast ? 0.9 : 0.75; }
+      m.yaw = Math.atan2(gx, gz);
+      if (goal.lure) m.kept = true;
+      if (goal.mate && gd < 1.3) {
+        m.love = goal.mate.love = 0;
+        m.breedT = goal.mate.breedT = BREED_REST;
+        hooks.born?.(m.type, (m.x + goal.mate.x) / 2, Math.max(m.y, goal.mate.y), (m.z + goal.mate.z) / 2);
+      }
     } else {
       if (m.think <= 0) {
         m.think = 2 + Math.random() * 4;
@@ -185,13 +286,14 @@ export function updateMobs(S, world, dt, hooks) {
       m.vy += ((goal - m.y) * 2 - m.vy) * Math.min(1, 3 * dt);
     } else {
       m.vy -= GRAVITY * dt * (m.inWater ? 0.3 : 1);
+      if (t.flutter && m.vy < -2.5) m.vy = -2.5;      // hens flap down gently
       if (m.inWater) { m.vy = Math.max(m.vy, -2); if (m.vy < 2.5) m.vy += 18 * dt; }
       if (m.onGround && (m.hitWall || (t.hops && (tx || tz) && Math.random() < 0.05))) m.vy = t.hops ? 6 : 8.2;
     }
     m.vy = Math.max(m.vy, -40);
     const wasGround = m.onGround, fallV = m.vy;
     step(world, m, dt);
-    if (!wasGround && m.onGround && fallV < -14 && !t.flies) damageMob(S, m, Math.floor((-fallV - 12) / 2), null, hooks);
+    if (!wasGround && m.onGround && fallV < -14 && !t.flies && !t.flutter) damageMob(S, m, Math.floor((-fallV - 12) / 2), null, hooks);
     if (m.inMagma) damageMob(S, m, 0.15, null, hooks);
     m.walk += Math.hypot(m.vx, m.vz) * dt * 3;
   }
@@ -199,11 +301,29 @@ export function updateMobs(S, world, dt, hooks) {
   S.mobs = S.mobs.filter((m) => {
     if (m.hp <= 0) return false;
     const far = Math.min(...all.map((o) => dist2(m, o)));
-    if (far > 80 * 80) return false;
+    if (far > 80 * 80 && !m.kept) return false;
     const t = MOBS[m.type];
     if (t.hostile && S.daylight > 0.6 && far > 24 * 24 && world.light(m.x, m.y + 1, m.z).sky > 12 && Math.random() < dt * 0.2) return false;
     return true;
   });
+}
+
+// Where a meadow animal wants to go, or null to wander.
+function farmGoal(S, m, t, players) {
+  if (m.love > 0) {
+    let mate = null, md = 10 * 10;
+    for (const o of S.mobs) if (o !== m && o.type === m.type && o.love > 0 && !o.baby && o.hp > 0) { const d = dist2(o, m); if (d < md) { md = d; mate = o; } }
+    if (mate) return { x: mate.x, z: mate.z, near: 0, mate, fast: true };
+  }
+  let lure = null, ld = 10 * 10;
+  for (const p of players) if (!p.dead && p.held === t.eats && Math.abs(p.y - m.y) < 4) { const d = dist2(p, m); if (d < ld) { ld = d; lure = p; } }
+  if (lure) return { x: lure.x, z: lure.z, near: 2, lure: true };
+  if (m.baby > 0) {
+    let mom = null, bd = 14 * 14;
+    for (const o of S.mobs) if (o.type === m.type && !o.baby && o.hp > 0) { const d = dist2(o, m); if (d < bd) { bd = d; mom = o; } }
+    if (mom && bd > 3 * 3) return { x: mom.x, z: mom.z, near: 2 };
+  }
+  return null;
 }
 
 function groundBelow(world, m) {
@@ -228,7 +348,8 @@ export function damageMob(S, m, dmg, from, hooks) {
 // Try to spawn creatures near a player (you, unless given). Called about once a second.
 export function trySpawn(S, world, P = S.player) {
   const hostiles = S.mobs.filter((m) => MOBS[m.type].hostile).length;
-  const passives = S.mobs.length - hostiles;
+  // kept animals don't count: a farm doesn't stop wild ones turning up
+  const passives = S.mobs.filter((m) => !MOBS[m.type].hostile && !m.kept && dist2(m, P) < 64 * 64).length;
   for (let attempt = 0; attempt < 6; attempt++) {
     const a = Math.random() * Math.PI * 2, r = 18 + Math.random() * 26;
     const x = Math.floor(P.x + Math.sin(a) * r) + 0.5, z = Math.floor(P.z + Math.cos(a) * r) + 0.5;
@@ -247,9 +368,11 @@ export function trySpawn(S, world, P = S.player) {
         return type;
       }
       if (passives < 6 && L.sky >= 14 && S.daylight > 0.5 && below === B.turf) {
-        const type = Math.random() < 0.55 ? 'tusker' : 'hopper';
+        const roll = Math.random();
+        const type = roll < 0.3 ? 'tusker' : roll < 0.48 ? 'hopper' : roll < 0.74 ? 'cow' : 'hen';
         S.mobs.push(spawnMob(type, x, y, z));
-        if (Math.random() < 0.6) S.mobs.push(spawnMob(type, x + 1, y, z));
+        if (Math.random() < 0.7) S.mobs.push(spawnMob(type, x + 1, y, z));
+        if (type === 'hen' && Math.random() < 0.6) S.mobs.push(spawnMob(type, x, y, z + 1));
         return type;
       }
       break;

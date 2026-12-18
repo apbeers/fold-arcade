@@ -18,7 +18,7 @@ const R = CHUNK * 3;             // region width
 const LAYER = R * R;
 const N = LAYER * HEIGHT;
 const S_CUBE = SHAPES.indexOf('cube'), S_CUTOUT = SHAPES.indexOf('cutout'), S_LIQUID = SHAPES.indexOf('liquid'),
-  S_CROSS = SHAPES.indexOf('cross'), S_NONE = SHAPES.indexOf('none');
+  S_CROSS = SHAPES.indexOf('cross'), S_NONE = SHAPES.indexOf('none'), S_CROP = SHAPES.indexOf('crop');
 const WATER = B.water;
 
 // Copy the 3x3 chunks into one region array. chunks[(dz + 1) * 3 + (dx + 1)].
@@ -262,6 +262,22 @@ export function meshChunk(chunks, meta) {
           for (let k = 0; k < 4; k++) {
             const [px, pz, py] = p[k];
             solid.vert(lx + px, y + py * 0.95, lz + pz, tu(t, us[k]), tv(t, py), ls, lb, 255, py ? 160 : 0, 0, 127, 0);
+          }
+          solid.quad(false);
+        }
+      }
+    } else if (shape === S_CROP) {
+      // Four planes in a # over the soil, both sides, swaying a little at the top.
+      const ls = sky[c] * 17, lb = blk[c] * 17;
+      const t = def.side;
+      for (const [ax, az, bx, bz] of [[0.25, 0, 0.25, 1], [0.75, 0, 0.75, 1], [0, 0.25, 1, 0.25], [0, 0.75, 1, 0.75]]) {
+        for (const side of [0, 1]) {
+          solid.ensure();
+          const p = side ? [[bx, bz, 0], [ax, az, 0], [ax, az, 1], [bx, bz, 1]] : [[ax, az, 0], [bx, bz, 0], [bx, bz, 1], [ax, az, 1]];
+          const us = side ? [1, 0, 0, 1] : [0, 1, 1, 0];
+          for (let k = 0; k < 4; k++) {
+            const [px, pz, py] = p[k];
+            solid.vert(lx + px, y + py * 0.94, lz + pz, tu(t, us[k]), tv(t, py), ls, lb, 255, py ? 110 : 0, 0, 127, 0);
           }
           solid.quad(false);
         }

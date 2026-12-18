@@ -3,7 +3,7 @@
 // height. Moves one axis at a time against the shapes of solid blocks (slabs, doors and
 // beds included), steps up small ledges, and reports ground, water and ladders.
 
-import { BLOCKS, SOLID, B, blockBoxes } from './defs.js';
+import { BLOCKS, SOLID, B, blockBoxes, collisionBoxes } from './defs.js';
 
 export const GRAVITY = 28;
 
@@ -18,7 +18,7 @@ function sweep(world, e, axis, d) {
       for (let x = Math.floor(lo[0]); x <= Math.floor(hi[0] - E); x++) {
         const id = world.get(x, y, z);
         if (id === 0) continue;
-        const boxes = id < 0 ? FULL : SOLID[id] ? blockBoxes(id, world.getMeta(x, y, z)) : null;
+        const boxes = id < 0 ? FULL : SOLID[id] ? collisionBoxes(id, world.getMeta(x, y, z)) : null;
         if (!boxes) continue;
         for (const b of boxes) {
           const bmin = [x + b[0], y + b[1], z + b[2]], bmax = [x + b[3], y + b[4], z + b[5]];
@@ -54,7 +54,7 @@ export function overlapsSolid(world, e) {
         const id = world.get(x, y, z);
         if (id < 0) return true;
         if (!SOLID[id]) continue;
-        for (const b of blockBoxes(id, world.getMeta(x, y, z))) {
+        for (const b of collisionBoxes(id, world.getMeta(x, y, z))) {
           if (x + b[0] < e.x + e.w - E && x + b[3] > e.x - e.w + E && y + b[1] < e.y + e.h - E && y + b[4] > e.y + E && z + b[2] < e.z + e.w - E && z + b[5] > e.z - e.w + E) return true;
         }
       }

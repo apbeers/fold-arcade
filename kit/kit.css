@@ -100,7 +100,7 @@ body[data-mode="overlay"] .pad > * { opacity: 0.55; }
 /* look pad ('fps' controller) */
 .pad-look { border-radius: 22px; background: #ffffff06; border: 1px solid #ffffff12; transition: background 80ms; }
 .pad-look.on { background: #ffffff10; }
-.pad-look-hint { position: absolute; left: 0; right: 0; top: 12px; text-align: center; color: #ffffff30; font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.pad-look-hint { position: absolute; left: 14px; bottom: 12px; text-align: left; color: #ffffff30; font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .pad-btn-label { position: absolute; left: -20px; right: -20px; top: calc(100% + 2px); text-align: center; font-size: 9px; letter-spacing: .08em; color: #ffffff70; white-space: nowrap; }
 
 /* ---------- menu ---------- */

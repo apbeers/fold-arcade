@@ -5,7 +5,7 @@
 // Generation and meshing run in workers (worker.js). In Node (tests) there are no
 // workers: the same functions run inline.
 
-import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE } from './defs.js';
+import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE, joinsFence } from './defs.js';
 import { generateChunk } from './gen.js';
 import { meshChunk } from './mesh.js';
 
@@ -218,6 +218,14 @@ export class World {
         if ((n === B.torch || n === B.ladder) && !this.hasSupport(x + dx, y, z + dz, n)) this.pop(x + dx, y, z + dz, n);
       }
     }
+    // Fences join what's beside them.
+    if (id === B.fence) { const m = this.fenceLinks(x, y, z); if (m !== this.getMeta(x, y, z)) this.set(x, y, z, id, m, { quiet: true }); }
+    for (let d = 0; d < 4; d++) {
+      const [dx, dz] = DIRS[d];
+      if (this.get(x + dx, y, z + dz) !== B.fence) continue;
+      const m = this.fenceLinks(x + dx, y, z + dz);
+      if (m !== this.getMeta(x + dx, y, z + dz)) this.set(x + dx, y, z + dz, B.fence, m, { quiet: true });
+    }
     // Doors come in pairs.
     if (old === B.doorlo && id !== B.doorlo && this.get(x, y + 1, z) === B.doorhi) this.set(x, y + 1, z, 0, 0, { quiet: true });
     if (old === B.doorhi && id !== B.doorhi && this.get(x, y - 1, z) === B.doorlo) { this.set(x, y - 1, z, 0, 0, { quiet: true }); this.onPop(x, y - 1, z, B.doorlo); }
@@ -254,8 +262,16 @@ export class World {
       return !!OPAQUE[this.get(x + dx, y, z + dz)];
     }
     if (id === B.cactus) return below === B.sand || below === B.cactus;
+    if (BLOCKS[id].crop) return below === B.farmland;
     if (BLOCKS[id].shape === 'cross') return [B.turf, B.dirt, B.snowturf, B.sand].includes(below);
     return below > 0 && !!SOLID[below];
+  }
+
+  // Which sides a fence at (x, y, z) joins: bit d for DIRS[d].
+  fenceLinks(x, y, z) {
+    let m = 0;
+    for (let d = 0; d < 4; d++) { const [dx, dz] = DIRS[d]; if (joinsFence(this.get(x + dx, y, z + dz))) m |= 1 << d; }
+    return m;
   }
 
   pop(x, y, z, id) {

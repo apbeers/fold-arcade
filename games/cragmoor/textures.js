@@ -197,6 +197,39 @@ P.lantern = (t) => { t.clear(); t.rect(5, 6, 6, 9, hex('#ffd46a'), 0.1); for (le
 P.lantern_top = (t) => { t.fill(hex('#3b3f46'), 0.05); t.rect(6, 6, 4, 4, hex('#ffd46a'), 0.1); };
 P.glowgel = (t) => { t.fill(hex('#6fe8c4'), 0.08); for (let i = 0; i < 6; i++) t.blob(t.r() * 16, t.r() * 16, 1.5, hex('#c8fff0'), 0.05); };
 
+// ---------------------------------------------------------------- farming
+P.farmland = (t) => {
+  t.fill(shade(DIRT, -0.28), 0.08);
+  for (let y = 0; y < T; y++) if (y % 4 === 1 || y % 4 === 2) for (let x = 0; x < T; x++) t.set(x, y, shade(DIRT, (y % 4 === 1 ? -0.5 : 0.05) + (t.r() - 0.5) * 0.12));
+};
+// Crops: a stage 0..3 grows from short sprouts to full stalks.
+function stalks(t, stage, leaf, head) {
+  t.clear();
+  const tall = [5, 8, 12, 15][stage];
+  for (let b = 0; b < 6; b++) {
+    const x0 = 1 + b * 2.6 + t.r(); const hgt = tall - Math.floor(t.r() * 3);
+    for (let y = 0; y < hgt; y++) t.set(Math.round(x0 + (y > hgt / 2 ? (b & 1 ? 0.6 : -0.6) : 0)), 15 - y, shade(stage === 3 && head ? hex('#b8a040') : leaf, -0.15 + y * 0.03));
+    if (head && stage >= 2) for (let y = 0; y < 4; y++) { const x = Math.round(x0 + (b & 1 ? 0.6 : -0.6)); t.set(x, 15 - hgt + y, shade(head, stage === 3 ? (t.r() - 0.5) * 0.15 : -0.35)); t.set(x + 1, 15 - hgt + y + 1, shade(head, -0.2)); }
+  }
+}
+for (let s = 0; s < 4; s++) {
+  P[`grain${s}`] = (t) => stalks(t, s, hex('#5a9a32'), hex('#e8c860'));
+  P[`root${s}`] = (t) => {
+    stalks(t, Math.min(s, 2), hex('#3f8a3a'), null);
+    if (s === 3) for (const x of [3, 8, 12]) { t.blob(x, 13.5, 1.6, hex('#e8782a'), 0.1); t.set(x, 12, hex('#ffb070')); }
+  };
+}
+P.fence = (t) => { t.clear(); for (const x of [2, 12]) t.rect(x, 1, 3, 15, hex('#cfae74'), 0.06); for (const y of [4, 10]) t.rect(0, y, 16, 2, hex('#b8945a'), 0.06); t.outline(hex('#5e3e24')); };
+P.gate = (t) => { t.clear(); for (const x of [0, 13]) t.rect(x, 1, 3, 15, hex('#cfae74'), 0.06); for (const y of [4, 10]) t.rect(3, y, 10, 2, hex('#b8945a'), 0.06); t.rect(7, 4, 2, 8, hex('#b8945a'), 0.06); t.outline(hex('#5e3e24')); };
+P.hoe = (t) => { t.clear(); handle(t, 10, 3, 13); t.rect(9, 1, 5, 2, hex('#8f949b'), 0.06); t.rect(9, 3, 2, 2, hex('#8f949b'), 0.06); t.outline(hex('#3a3d42')); };
+P.seeds = (t) => { t.clear(); for (const [x, y] of [[5, 7], [8, 5], [10, 8], [6, 10], [9, 11], [12, 11], [4, 12]]) { t.set(x, y, hex('#c8b060')); t.set(x + 1, y, hex('#a08a40')); t.set(x, y + 1, hex('#8a7030')); } };
+P.grain = (t) => { t.clear(); for (let i = 0; i < 4; i++) { const x = 4 + i * 2; for (let y = 6; y < 15; y++) t.set(x + (y > 10 ? 0 : 1), y, hex('#b8a040')); for (let y = 1; y < 7; y++) { t.set(x + 1, y + i % 2, shade(hex('#f0d070'), (t.r() - 0.5) * 0.2)); t.set(x + 2, y + 1 + i % 2, hex('#d0a840')); } } t.line([[3, 11], [4, 11], [5, 11], [6, 11], [7, 11], [8, 11], [9, 11], [10, 11], [11, 11], [12, 11]], hex('#a0402a')); };
+P.sweetroot = (t) => { t.clear(); for (let i = 0; i < 9; i++) t.blob(6 + i * 0.6, 12 - i * 0.9, 2.4 - i * 0.18, hex('#e8782a'), 0.06); for (const [x, y] of [[7, 9], [9, 7], [10, 10]]) t.set(x, y, hex('#b85a1a')); for (const [x, y] of [[11, 3], [12, 2], [13, 1], [12, 4], [14, 3], [13, 5]]) t.set(x, y, hex('#4f9238')); };
+P.egg = (t) => { t.clear(); for (let y = 0; y < 11; y++) { const w = Math.sqrt(1 - ((y - 6) / 6) ** 2) * (y < 6 ? 3.6 : 4.2); for (let x = Math.round(7.5 - w); x <= Math.round(7.5 + w); x++) t.set(x, y + 3, shade(hex('#efe2c8'), (x < 7 && y < 6 ? 0.25 : 0) - (x > 9 ? 0.12 : 0))); } t.outline(hex('#8a7450')); };
+P.bread = (t) => { t.clear(); for (let i = 0; i < 10; i++) t.blob(3.5 + i, 9 - Math.sin(i / 9 * Math.PI) * 1.5, 2.8, hex('#c8873a'), 0.05); for (const x of [5, 8, 11]) t.line([[x, 6], [x + 1, 7]], hex('#f0c070')); t.outline(hex('#5a3410')); };
+P.friedegg = (t) => { t.clear().blob(7.5, 8, 5.5, hex('#f8f4ea'), 0.04); t.blob(8, 8, 2.2, hex('#f8b818'), 0.05); t.set(7, 7, hex('#ffe080')); t.outline(hex('#a89c88')); };
+P.pie = (t) => { t.clear(); t.rect(2, 7, 12, 6, hex('#c8873a'), 0.05); t.rect(3, 6, 10, 2, hex('#e8a858'), 0.05); for (const x of [4, 7, 10]) t.set(x, 7, hex('#e8782a')); t.rect(2, 13, 12, 1, hex('#8a5a28'), 0); t.outline(hex('#5a3410')); };
+
 // ---------------------------------------------------------------- items
 const pal = (o) => o;
 P.stick = (t) => t.clear().line([[11, 3], [10, 4], [9, 5], [8, 6], [7, 7], [6, 8], [5, 9], [4, 10], [3, 11]], hex('#8a6038')).line([[12, 3], [11, 4], [10, 5], [9, 6], [8, 7], [7, 8], [6, 9], [5, 10], [4, 11]], hex('#5e3e24'));
@@ -329,7 +362,7 @@ export function paintIcons(atlas) {
         g.restore();
       }
     } else {
-      const t = b ? b.side : it.icon;
+      const t = b ? b.icon ?? b.side : it.icon;
       const [sx, sy] = tileAt(t);
       g.drawImage(atlas, sx, sy, 16, 16, 0, 0, S, S);
     }

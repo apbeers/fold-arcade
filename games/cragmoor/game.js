@@ -14,9 +14,9 @@
 
 import { World } from './world.js';
 import { step, GRAVITY, blockHitsEntity } from './physics.js';
-import { BLOCKS, ITEMS, B, I, SEA, HEIGHT, CHUNK, DIRS, breakInfo, SOLID, isFuel } from './defs.js';
+import { BLOCKS, ITEMS, B, I, SEA, HEIGHT, CHUNK, DIRS, breakInfo, SOLID, isFuel, dropsOf } from './defs.js';
 import { column, BIOMES, ruinLoot } from './gen.js';
-import { MOBS, updateMobs, trySpawn, damageMob, spawnMob } from './mobs.js';
+import { MOBS, updateMobs, trySpawn, damageMob, spawnMob, feed, packAnimals, unpackAnimals } from './mobs.js';
 import { newBag, addItem, removeItem, wear, armorPoints, isBlockItem } from './inventory.js';
 import { drawHUD, drawScreen, updateScreen, openScreen, closeScreen, text } from './screens.js';
 import { Renderer } from './render.js';
@@ -43,6 +43,7 @@ const G = {
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
   closeMenu: () => closeScreen(S), mobHooks: () => mobHooks(kk),
+  plantGrower: (x, y, z) => plantGrower(x, y, z), hearts: (m) => hearts(m),
   set quietDrops(v) { quietDrops = v; },
 };
 
@@ -61,7 +62,7 @@ function newState(seed) {
     time: 0.04, day: 0,
     player: newPlayer(),
     spawn: null,
-    mobs: [], spits: [], ui: null, toast: null,
+    mobs: [], spits: [], loose: [], eggs: [], ui: null, toast: null,
     chests: {}, growers: {},
     stats: { mined: 0, placed: 0, kills: 0, crafted: 0 },
     creative: false,      // Creative mode: no harm, no hunger, any item, flying, instant mining
@@ -265,9 +266,7 @@ function popDrop(x, y, z, id) {
   if (quietDrops) return;
   const P = S.player;
   if (Math.hypot(x - P.x, y - P.y, z - P.z) > 8) return;
-  const d = BLOCKS[id]?.drop;
-  const got = typeof d === 'function' ? d(Math.random) : d != null ? [d, 1] : null;
-  if (got && got[1] > 0) give(got[0], got[1]);
+  for (const [gid, n] of dropsOf(id)) give(gid, n);
   R?.burst(x + 0.5, y + 0.5, z + 0.5, BLOCKS[id].side, 6);
 }
 
@@ -409,9 +408,10 @@ function breakBlock(t, k) {
     snd.break(k);
     return;
   }
-  if (drops && def.drop != null) {
-    const got = typeof def.drop === 'function' ? def.drop(Math.random) : [def.drop, 1];
-    if (got && got[1] > 0) { give(got[0], got[1]); snd.pickup(k); }
+  if (drops) {
+    const got = dropsOf(t.id);
+    for (const [gid, n] of got) give(gid, n);
+    if (got.length) snd.pickup(k);
   }
   if (held && ITEMS[held.id].tool && def.hardness > 0) if (wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
   if (t.id === B.chest) {
@@ -437,6 +437,24 @@ function interact(t, k) {
     world.set(x, by, z, B.doorlo, m);
     world.set(x, by + 1, z, B.doorhi, m);
     k.sound.tone({ freq: m & 4 ? 330 : 240, dur: 0.07, type: 'triangle', vol: 0.1 });
+    return true;
+  }
+  if (id === B.gate) {
+    const m = world.getMeta(x, y, z) ^ 4;
+    world.set(x, y, z, B.gate, m);
+    k.sound.tone({ freq: m & 4 ? 330 : 240, dur: 0.07, type: 'triangle', vol: 0.1 });
+    return true;
+  }
+  if (BLOCKS[id].crop && BLOCKS[id].crop.next == null) {
+    // tap a ripe crop: pick it and plant it again with one of what it gave
+    const seed = id === B.grain3 ? I.seeds : I.sweetroot;
+    const got = dropsOf(id);
+    for (const g of got) if (g[0] === seed) { g[1]--; break; }
+    for (const [gid, n] of got) if (n > 0) { give(gid, n); toast(`+${n} ${ITEMS[gid].name}`, '#c8f0a0'); }
+    world.set(x, y, z, id === B.grain3 ? B.grain0 : B.root0, 0);
+    plantGrower(x, y, z);
+    R?.burst(x + 0.5, y + 0.4, z + 0.5, BLOCKS[id].side, 8);
+    snd.pickup(k);
     return true;
   }
   if (id === B.chest) {
@@ -503,7 +521,11 @@ function place(t, k) {
     id = B.doorlo;
     meta = (yawDir + 2) % 4;
     if (world.get(x, y + 1, z) !== 0 || !SOLID[world.get(x, y - 1, z)]) return false;
+  } else if (it.plants != null) {
+    id = it.plants;
+    if (t.id !== B.farmland || t.face[1] !== 1) return false;
   } else if (id == null) return false;
+  if (id === B.gate) meta = yawDir % 2 ? 1 : 0;    // across the way you're facing
   const def = BLOCKS[id];
   if (id === B.torch || id === B.ladder) {
     if (t.face[1] === -1) return false;
@@ -521,6 +543,7 @@ function place(t, k) {
   if (it.places === 'door') world.set(x, y + 1, z, B.doorhi, meta);
   if (id === B.chest) { S.chests[`${x},${y},${z}`] = new Array(27).fill(null); markChest(`${x},${y},${z}`); }
   if (id === B.ashsapling || id === B.pinesapling) S.growers[`${x},${y},${z}`] = 120 + Math.random() * 240;
+  if (def.crop) plantGrower(x, y, z);
   if (!S.creative) removeItem(P.inv, slot.id, 1);
   S.stats.placed++;
   snd.place(k);
@@ -536,9 +559,105 @@ function tickGrowers(dt) {
     const id = world.get(x, y, z);
     if (id < 0) { S.growers[key] = 5; continue; }
     delete S.growers[key];
+    if (BLOCKS[id].crop?.next != null) { world.set(x, y, z, BLOCKS[id].crop.next, 0); plantGrower(x, y, z); continue; }
     if (id === B.bush) world.set(x, y, z, B.berrybush, 0);
     else if (id === B.ashsapling || id === B.pinesapling) growTree(x, y, z, id === B.pinesapling);
   }
+}
+
+// A crop's next stage comes in about a minute, twice as fast with water close to its soil.
+export function cropTime(world, x, y, z) {
+  let wet = false;
+  for (let dz = -4; dz <= 4 && !wet; dz++) for (let dx = -4; dx <= 4; dx++) if (world.get(x + dx, y - 1, z + dz) === B.water) { wet = true; break; }
+  return (45 + Math.random() * 45) * (wet ? 0.5 : 1);
+}
+function plantGrower(x, y, z) {
+  const key = `${x},${y},${z}`;
+  const id = world.get(x, y, z);
+  if (id > 0 && BLOCKS[id].crop?.next != null) S.growers[key] = cropTime(world, x, y, z);
+  else delete S.growers[key];
+}
+
+// Tilling: a hoe turns turf or dirt with nothing on it into soil for crops.
+function till(t, k) {
+  const P = S.player;
+  if (![B.turf, B.dirt, B.snowturf].includes(t.id) || t.face[1] === -1) return false;
+  const above = world.get(t.x, t.y + 1, t.z);
+  if (above !== 0 && !BLOCKS[above].replace) return false;
+  if (above) world.set(t.x, t.y + 1, t.z, 0, 0);
+  world.set(t.x, t.y, t.z, B.farmland, 0);
+  if (!S.creative && wear(P.inv, P.hand)) toast('Your hoe broke', '#ff9a8a');
+  k.sound.noise({ dur: 0.1, vol: 0.06 });
+  R?.burst(t.x + 0.5, t.y + 1, t.z + 0.5, BLOCKS[B.dirt].side, 6);
+  return true;
+}
+
+// Feed the creature you're looking at what it eats.
+function feedAnimal(m, slot, k) {
+  const res = T.guest ? (MOBS[m.type].eats === slot.id ? 'sent' : null) : feed(m, slot.id);
+  if (!res) return false;
+  if (res === 'full') { toast(`This ${MOBS[m.type].name.toLowerCase()} isn’t hungry yet`); return true; }
+  if (T.guest) T.s.send('feed', { id: m.id, item: slot.id }, 0);
+  if (!S.creative) removeItem(S.player.inv, slot.id, 1);
+  hearts(m);
+  snd.eat(k);
+  return true;
+}
+function hearts(m) { R?.burst(m.x, m.y + m.h + 0.2, m.z, BLOCKS[B.redbloom].side, 8, 1.5); }
+
+// Throw an egg: now and then one hatches where it breaks.
+function throwEgg(k) {
+  const P = S.player;
+  const [dx, dy, dz] = lookDir(P);
+  const e = { id: Math.random(), x: P.x + dx * 0.4, y: P.y + EYE - 0.1, z: P.z + dz * 0.4, vx: dx * 14, vy: dy * 14 + 1.5, vz: dz * 14, life: 4 };
+  if (T.guest) T.s.send('throw', e, 0);
+  else S.eggs.push(e);
+  if (!S.creative) removeItem(P.inv, I.egg, 1);
+  k.sound.tone({ freq: 500, to: 300, dur: 0.08, type: 'triangle', vol: 0.06 });
+  return true;
+}
+
+function updateEggs(dt) {
+  S.eggs = S.eggs.filter((e) => {
+    e.life -= dt;
+    e.vy -= 20 * dt;
+    e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
+    const mob = S.mobs.find((m) => Math.abs(m.x - e.x) < m.w + 0.15 && e.y > m.y && e.y < m.y + m.h && Math.abs(m.z - e.z) < m.w + 0.15);
+    if (!mob && !world.isSolid(e.x, e.y, e.z) && e.life > 0) return true;
+    R?.burst(e.x, e.y, e.z, ITEMS[I.egg].icon, 6, 2);
+    if (Math.random() < 1 / 6) {
+      // back out of the block it hit, onto open ground
+      let x = e.x - e.vx * dt, y = e.y - e.vy * dt, z = e.z - e.vz * dt;
+      if (world.isSolid(x, y, z)) { x = e.x; z = e.z; y = Math.floor(e.y) + 1; }
+      S.mobs.push(spawnMob('hen', x, Math.max(y, Math.floor(y)), z, { baby: true, kept: true }));
+      toast('A chick hatched!', '#ffe28a');
+    }
+    return false;
+  });
+}
+
+// Things lying on the ground (eggs): they settle, and anyone who walks by picks them up.
+function dropLoose(item, x, y, z) {
+  if (S.loose.length >= 200) S.loose.shift();
+  S.loose.push({ id: Math.random(), item, n: 1, x, y: y + 0.2, z, age: 0 });
+}
+function updateLoose(dt, k) {
+  const P = S.player;
+  S.loose = S.loose.filter((l) => {
+    l.age += dt;
+    if (!world.isSolid(l.x, l.y - 0.05, l.z) && world.get(l.x, l.y - 0.05, l.z) >= 0) l.y -= Math.min(0.5, 6 * dt);
+    if (l.age > 1200) return false;
+    if (l.age < 0.5) return true;
+    const near = (o) => !o.dead && Math.abs(o.x - l.x) < 1.4 && Math.abs(o.z - l.z) < 1.4 && l.y > o.y - 1 && l.y < o.y + 2;
+    if (S.phase === 'play' && near(P)) {
+      if (give(l.item, l.n)) return true;
+      snd.pickup(k);
+      toast(`+${l.n} ${ITEMS[l.item].name}`, '#c8f0a0');
+      return false;
+    }
+    for (const o of S.others || []) if (near(o)) { T.giveTo(o.id, [[l.item, l.n]]); return false; }
+    return true;
+  });
 }
 
 function growTree(x, y, z, pine) {
@@ -702,9 +821,14 @@ function updatePlayer(dt, k) {
   if (usePress || useHold) {
     if (!inp.held('x')) P.placedLast = false;
     const slot = heldSlot();
+    const it = slot && ITEMS[slot.id];
     let done = false;
-    if (hit && usePress) done = interact(hit, k);
-    if (!done && slot && ITEMS[slot.id].food && usePress) done = eat(slot, k);
+    if (mob && slot && usePress) done = feedAnimal(mob, slot, k);
+    if (!done && hit && usePress) done = interact(hit, k);
+    if (!done && hit && it?.tool?.kind === 'hoe' && usePress) done = till(hit, k);
+    if (!done && hit && it?.plants != null && hit.id === B.farmland) { done = place(hit, k); P.placedLast = done; P.useT = 0.22; }
+    if (!done && it?.throws && usePress) done = throwEgg(k);
+    if (!done && slot && it.food && usePress) done = eat(slot, k);
     if (!done && hit && slot && (isBlockItem(slot.id) || ITEMS[slot.id].places)) {
       done = place(hit, k);
       P.placedLast = done;
@@ -770,6 +894,13 @@ function mobHooks(k) {
       snd.mob(k, 'spit', m);
     },
     sound: (name, m) => snd.mob(k, name, m),
+    lay: (m) => dropLoose(I.egg, m.x, m.y, m.z),
+    born: (type, x, y, z) => {
+      const baby = spawnMob(type, x, y, z, { baby: true, kept: true });
+      S.mobs.push(baby);
+      hearts(baby);
+      if (Math.hypot(x - S.player.x, z - S.player.z) < 16) toast(`A baby ${MOBS[type].name.toLowerCase()}!`, '#ffe28a');
+    },
     died: (m) => {
       const t = MOBS[m.type];
       if (m.lastHit != null && T.host) {
@@ -948,10 +1079,13 @@ const game = {
       step(world, P, dt);
     } else updatePlayer(dt, k);
     updateSurvival(dt, k);
+    P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
     if (!T.guest) {
       updateMobs(S, world, dt, mobHooks(k));
       updateSpits(dt, k);
+      updateEggs(dt);
+      updateLoose(dt, k);
       tickGrowers(dt);
       if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
       spawnT -= dt;
@@ -977,6 +1111,7 @@ const game = {
       r.frame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
+        bits: [...S.loose.map((l) => ({ id: l.id, x: l.x, y: l.y + 0.12 + Math.sin(kk.time * 2 + l.id * 9) * 0.04, z: l.z, spin: kk.time + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, x: e.x, y: e.y, z: e.z, spin: e.life * 9 }))],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel,
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
@@ -1012,6 +1147,7 @@ const game = {
       name: S.name, shared: !!S.shared, chestChanged: S.chestChanged || {},
       seed: S.seed, worldId: S.worldId, time: S.time, day: S.day, spawn: S.spawn, bed: S.bed || null,
       chests: S.chests, growers: S.growers, stats: S.stats, guests: S.guests || {},
+      animals: packAnimals(S.mobs), loose: S.loose.map((l) => [l.item, l.n, Math.round(l.x * 100) / 100, Math.round(l.y * 100) / 100, Math.round(l.z * 100) / 100, Math.round(l.age)]),
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
       dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
     };
@@ -1028,6 +1164,8 @@ const game = {
     Object.assign(S, { name: d.name || worldName(d.seed), shared: !!d.shared, chestChanged: d.chestChanged || {}, worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats, guests: d.guests || {} });
     Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
     S.creative = !!d.creative; S.peaceful = !!d.peaceful; S.timeLock = !!d.timeLock;
+    S.mobs = unpackAnimals(d.animals);
+    S.loose = (Array.isArray(d.loose) ? d.loose : []).filter((l) => ITEMS[l[0]]).map(([item, n, x, y, z, age]) => ({ id: Math.random(), item, n, x, y, z, age: age || 0 }));
     S.phase = d.dead ? 'dead' : 'play';
     S.deadT = 2;
     startWorld(k);
@@ -1081,7 +1219,7 @@ export const _debug = {
   get world() { return world; },
   get R() { return R; },
   get T() { return T; },
-  reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree,
+  reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg,
   stashWorld, switchWorld, deleteWorld, worldList,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

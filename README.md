@@ -23,6 +23,14 @@ ore, ruins with loot, a day and night cycle with real block and sky lighting (to
 shadows, sunsets), creatures by day and monsters in the dark, health and hunger, tools, armor, a workbench
 and forge, doors, chests and beds.
 
+**Farming:** tufts of grass drop grain seeds and sweetroot. A **Hoe** (two planks, two sticks) tills turf into soil;
+plant seeds or sweetroot on it with **X**, and they ripen in a few minutes (twice as fast near water). Tap a ripe
+crop with **X** to pick it: it plants itself again. **Fences** and **gates** (by hand) stand too tall to jump, so
+animals stay in. Cows eat grain, Hens seeds, Tuskers sweetroot and Hoppers berries: hold their food and they follow
+you; feed two of a kind and they have a baby, which grows up in five minutes. Hens lay eggs (walk over them to
+pick them up); throw one with **X** and now and then a chick hatches. Animals you've led, fed or bred stay with
+the world: they're saved and never wander off. Bread, fried eggs and root pies come from the harvest.
+
 | Control | Does |
 |---|---|
 | Left stick | Walk (push all the way forward to sprint) |
@@ -32,7 +40,7 @@ and forge, doors, chests and beds.
 | Keep attacking (B held) | After a hit, the view turns to follow that creature as you chase it (Options → Face what you hit) |
 | Right half: tap | Use / place (same as **X**) |
 | **A** | Jump, swim up, climb |
-| **X** | Use: eat, open doors, chests, the workbench and forge, sleep in a bed; otherwise place the held block |
+| **X** | Use: eat, feed an animal, till with a hoe, plant, pick a ripe crop, throw an egg, open doors, gates, chests, the workbench and forge, sleep in a bed; otherwise place the held block |
 | **Y** | Bag (L/R switch to Craft, Options and Worlds) |
 | **SELECT** | Craft |
 | **L / R** | Previous / next hotbar item |
