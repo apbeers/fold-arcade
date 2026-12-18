@@ -20,6 +20,7 @@ import { MOBS, updateMobs, trySpawn, damageMob, spawnMob } from './mobs.js';
 import { newBag, addItem, removeItem, wear, armorPoints, isBlockItem } from './inventory.js';
 import { drawHUD, drawScreen, updateScreen, openScreen, closeScreen, text } from './screens.js';
 import { Renderer } from './render.js';
+import { createTogether } from './together.js';
 
 const DAY = 720;                    // seconds for a full day and night
 const EYE = 1.62;
@@ -29,6 +30,28 @@ let S = null;                       // everything that is saved (and some that i
 let world = null;
 let R = null;                       // the Renderer (3D only)
 let kk = null;
+let T = null;                       // playing together (together.js), made once
+let ownSave = null;                 // a guest's own world, kept while they're in someone else's
+let inGuestWorld = false;          // S is the host's world, not ours
+let quietDrops = false;             // the host applying a guest's digging: what falls is theirs
+
+// What together.js gets to use.
+const G = {
+  get S() { return S; }, get world() { return world; }, get k() { return kk; }, get R() { return R; },
+  give: (id, n) => give(id, n), toast: (t, c) => toast(t, c),
+  hurtPlayer: (dmg, from) => hurtPlayer(dmg, from, kk),
+  enterGuest: (w) => enterGuest(w), leaveGuest: () => leaveGuest(),
+  playerState: () => playerState(), applyMode: (m) => applyMode(m),
+  closeMenu: () => closeScreen(S), mobHooks: () => mobHooks(kk),
+  set quietDrops(v) { quietDrops = v; },
+};
+
+// Hooks the screens use, set on every new S.
+function wire() {
+  S.setMode = setMode;
+  S.togetherRows = () => T.rows();
+  S.togetherHelp = () => T.help();
+}
 
 const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, track: true, v: 4 };
 
@@ -103,14 +126,57 @@ function openYaw(P) {
 function startWorld(k) {
   if (world) stopWorld();
   world = new World({
-    seed: S.seed, worldId: S.worldId, db: k.db, radius: VIEW_RADIUS[S.opts.view], workers: !!R,
+    seed: S.seed, worldId: S.worldId, db: inGuestWorld ? null : k.db, radius: VIEW_RADIUS[S.opts.view], workers: !!R,
     chests: S.chests, growers: S.growers,
     onMesh: (c, data) => R?.setChunk(c, data),
     onUnload: (c) => R?.removeChunk(c),
     onPop: (x, y, z, id) => popDrop(x, y, z, id),
   });
   if (!S.spawn) S.spawn = findSpawn(S.seed);
-  setTimeout(() => world?.prune?.(), 4000);
+  T?.attach(world);
+  if (!inGuestWorld) setTimeout(() => world?.prune?.(), 4000);
+}
+
+// ---------------------------------------------------------------- playing together
+// Into the host's world: ours waits in ownSave (and keeps being what the kit saves).
+function enterGuest(w) {
+  if (!inGuestWorld) ownSave = S.phase === 'title' ? null : game.save(kk);
+  inGuestWorld = true;
+  stopWorld();
+  const opts = S.opts;
+  S = newState(w.seed);
+  wire();
+  S.opts = opts;
+  Object.assign(S, { worldId: 'guest', time: w.time, day: w.day, spawn: w.spawn, chests: w.chests || {} });
+  applyMode(w.mode);
+  const P = S.player;
+  if (w.you) { const { bed, ...rest } = w.you; Object.assign(P, rest); S.bed = bed || null; }
+  else [P.x, P.y, P.z] = w.at;
+  Object.assign(P, { frozen: true, vx: 0, vy: 0, vz: 0, flying: false });
+  S.phase = 'play';
+  startWorld(kk);
+}
+
+// Back home from the host's world.
+function leaveGuest() {
+  stopWorld();
+  const own = ownSave;
+  ownSave = null;
+  inGuestWorld = false;
+  try { if (own) { game.load(own, kk); return; } } catch (e) { console.warn('own world did not come back', e); }
+  reset(kk, Math.floor(Math.random() * 2 ** 31));
+}
+
+// What a guest's host keeps for them.
+function playerState() {
+  const P = S.player;
+  return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand, bed: S.bed || null };
+}
+
+function applyMode(m) {
+  S.creative = !!m.creative; S.peaceful = !!m.peaceful; S.timeLock = !!m.timeLock;
+  if (!S.creative) S.player.flying = false;
+  if (S.peaceful) clearMonsters();
 }
 
 function stopWorld() {
@@ -123,6 +189,7 @@ function stopWorld() {
 
 // A block that fell off (its support went): give it back if it's near.
 function popDrop(x, y, z, id) {
+  if (quietDrops) return;
   const P = S.player;
   if (Math.hypot(x - P.x, y - P.y, z - P.z) > 8) return;
   const d = BLOCKS[id]?.drop;
@@ -164,6 +231,7 @@ const snd = {
 function hurtPlayer(dmg, from, k, { armor = true } = {}) {
   const P = S.player;
   if (S.phase !== 'play' || S.creative || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
+  if (kk?.net?.pairing) return;      // nobody gets hurt while scanning codes
   if (armor) {
     const pts = armorPoints(P.armor);
     dmg *= 1 - Math.min(0.8, pts * 0.04);
@@ -183,6 +251,7 @@ function hurtPlayer(dmg, from, k, { armor = true } = {}) {
 
 function die(k) {
   S.phase = 'dead';
+  S.player.dead = true;
   S.deadT = 0;
   closeScreen(S);
   k.sound.play('die');
@@ -191,7 +260,7 @@ function die(k) {
 function respawn() {
   const P = S.player;
   const [x, y, z] = S.bed || S.spawn;
-  Object.assign(P, { x, y, z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, exhaust: 0, air: 10, fallPeak: null, frozen: true, hurtT: 0, mine: null });
+  Object.assign(P, { x, y, z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, exhaust: 0, air: 10, fallPeak: null, frozen: true, hurtT: 0, mine: null, dead: false });
   S.phase = 'play';
 }
 
@@ -300,7 +369,7 @@ function interact(t, k) {
     const key = `${x},${y},${z}`;
     // Chests you build start empty (see place); the ones in ruins hold something.
     if (!S.chests[key]) S.chests[key] = ruinLoot(S.seed, x, y, z);
-    openScreen(S, 'chest', { chest: { slots: S.chests[key], title: 'Chest' } });
+    openScreen(S, 'chest', { chest: { slots: S.chests[key], title: 'Chest', key, base: JSON.stringify(S.chests[key]) } });
     k.sound.tone({ freq: 180, to: 260, dur: 0.12, type: 'triangle', vol: 0.1 });
     return true;
   }
@@ -311,6 +380,7 @@ function interact(t, k) {
   }
   if (id === B.bedroll) {
     S.bed = [x + 0.5, y + 1, z + 0.5];
+    if (T.guest) { toast('Spawn point set. The host rests for everyone.'); return true; }
     if (S.daylight < 0.35) {
       const threat = S.mobs.some((m) => MOBS[m.type].hostile && Math.hypot(m.x - P.x, m.z - P.z) < 10);
       if (threat) toast('You can’t rest with creatures nearby', '#ff9a8a');
@@ -371,7 +441,7 @@ function place(t, k) {
   if (def.needsSupport && !world.hasSupport(x, y, z, id, meta)) return false;
   // Not inside yourself or a creature.
   if (blockHitsEntity(x, y, z, id, meta, P)) return false;
-  for (const m of S.mobs) if (blockHitsEntity(x, y, z, id, meta, m)) return false;
+  for (const m of [...S.mobs, ...(S.others || [])]) if (blockHitsEntity(x, y, z, id, meta, m)) return false;
   world.set(x, y, z, id, meta);
   if (it.places === 'door') world.set(x, y + 1, z, B.doorhi, meta);
   if (id === B.chest) S.chests[`${x},${y},${z}`] = new Array(27).fill(null);
@@ -527,7 +597,8 @@ function updatePlayer(dt, k) {
       const held = heldSlot();
       const tool = held && ITEMS[held.id].tool;
       const dmg = tool ? tool.dmg : 1;
-      damageMob(S, mob, dmg, P, mobHooks(k));
+      if (T.guest) { T.s.send('hit', { id: mob.id, dmg, x: P.x, z: P.z }, 0); mob.hurtT = 0.35; snd.mob(k, 'mobhurt', mob); }
+      else { mob.lastHit = null; damageMob(S, mob, dmg, P, mobHooks(k)); }
       if (held && tool && wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
       if (held && tool && tool.kind !== 'sword') wear(P.inv, P.hand);
       P.attackT = 0.45;
@@ -617,7 +688,7 @@ function updateSurvival(dt, k) {
 
 function mobHooks(k) {
   return {
-    hurtPlayer: (dmg, m) => hurtPlayer(dmg, m, k),
+    hurtPlayer: (dmg, m, who) => (who && who !== S.player ? T.hurtGuest(who, dmg, m) : hurtPlayer(dmg, m, k)),
     spit: (m, P) => {
       const ex = P.x - m.x, ey = P.y + 1.3 - (m.y + 0.5), ez = P.z - m.z, d = Math.hypot(ex, ey, ez) || 1;
       S.spits.push({ id: Math.random(), x: m.x, y: m.y + 0.5, z: m.z, vx: ex / d * 11, vy: ey / d * 11 + 0.6, vz: ez / d * 11, life: 3 });
@@ -626,6 +697,14 @@ function mobHooks(k) {
     sound: (name, m) => snd.mob(k, name, m),
     died: (m) => {
       const t = MOBS[m.type];
+      if (m.lastHit != null && T.host) {
+        // a guest's kill: theirs to pick up
+        const items = [];
+        for (const [id, lo, hi] of t.drops) { const n = lo + Math.floor(Math.random() * (hi - lo + 1)); if (n > 0) items.push([id, n]); }
+        T.giveTo(m.lastHit, items);
+        R?.burst(m.x, m.y + m.h / 2, m.z, BLOCKS[B.dirt].side, 12);
+        return;
+      }
       if (Math.hypot(m.x - S.player.x, m.z - S.player.z) > 8) return;
       S.stats.kills++;
       for (const [id, lo, hi] of t.drops) {
@@ -644,6 +723,7 @@ function updateSpits(dt, k) {
     s.vy -= 4 * dt;
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     if (Math.abs(s.x - P.x) < 0.5 && s.y > P.y && s.y < P.y + 1.9 && Math.abs(s.z - P.z) < 0.5) { hurtPlayer(3, s, k); return false; }
+    for (const o of S.others || []) if (Math.abs(s.x - o.x) < 0.5 && s.y > o.y && s.y < o.y + 1.9 && Math.abs(s.z - o.z) < 0.5) { T.hurtGuest(o, 3, s); return false; }
     if (world.isSolid(s.x, s.y, s.z)) { R?.burst(s.x, s.y, s.z, BLOCKS[B.glowgel].side, 6); return false; }
     return s.life > 0;
   });
@@ -677,8 +757,9 @@ function reset(k, seed) {
     R = new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false });
     k.three.render = () => R.render();
   }
+  if (!T) T = createTogether(G);
   S = newState(seed);
-  S.setMode = setMode;           // the Options screen switches modes through this
+  wire();
   const stored = k.store.get('opts', {}) || {};
   // options from before v2 lose Invert look, and from before v3 Auto jump: both go back to
   // their defaults (off, on) unless you change them yourself
@@ -706,6 +787,7 @@ const game = {
   // menu → New game asks Survival or Creative; the title screen can still switch it
   newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
   init(k) {
+    T?.end();
     reset(k, Math.floor(Math.random() * 2 ** 31));
     setMode(k.newGameMode || 'survival');
   },
@@ -713,6 +795,8 @@ const game = {
   update(dt, k) {
     if (!world) return;
     applyOpts(k);
+    T.update(dt);
+    if (!world) return;
     const P = S.player;
     world.update(P.x, P.z, dt);
     if (S.toast) S.toast.t -= dt;
@@ -767,7 +851,7 @@ const game = {
     // time of day
     if (S.sleepT) {
       S.sleepT += dt;
-      if (S.sleepT > 1.6) { S.time = 0.02; S.day++; S.sleepT = 0; toast('Good morning'); S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); }
+      if (S.sleepT > 1.6) { S.time = 0.02; S.day++; S.sleepT = 0; toast('Good morning'); if (T.host) T.morning(); S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); }
     } else {
       const before = S.time;
       if (!(S.creative && S.timeLock)) S.time = (S.time + dt / DAY) % 1;
@@ -785,16 +869,19 @@ const game = {
       step(world, P, dt);
     } else updatePlayer(dt, k);
     updateSurvival(dt, k);
-    updateMobs(S, world, dt, mobHooks(k));
-    updateSpits(dt, k);
-    tickGrowers(dt);
-    if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
-    spawnT -= dt;
-    if (spawnT <= 0) { spawnT = 1; trySpawn(S, world); }
+    // a guest's creatures, spit and plants belong to the host (together.js brings them)
+    if (!T.guest) {
+      updateMobs(S, world, dt, mobHooks(k));
+      updateSpits(dt, k);
+      tickGrowers(dt);
+      if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
+      spawnT -= dt;
+      if (spawnT <= 0) { spawnT = 1; trySpawn(S, world, T.spawnAround()); }
+    }
     S.biome = BIOMES[column(S.seed, Math.floor(P.x), Math.floor(P.z)).biome];
     if (S.opts.debug) {
       const lv = world.light(Math.floor(P.x), Math.floor(P.y + 1.5), Math.floor(P.z));
-      S.debugInfo = `Light: sky ${lv.sky}, block ${lv.blk}  ${world.chunks.size} chunks  ${S.mobs.length} mobs`;
+      S.debugInfo = `Light: sky ${lv.sky}, block ${lv.blk}  ${world.chunks.size} chunks  ${S.mobs.length} mobs${T.active ? `  ${T.s.count} players` : ''}`;
     }
   },
 
@@ -810,7 +897,7 @@ const game = {
       const eyeY = P.y + EYE + (P.onGround ? Math.sin(P.bob) * 0.04 : 0);
       r.frame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
-        time: S.time, daylight: S.daylight, sunDir: sd, mobs: S.mobs, spits: S.spits,
+        time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel,
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
@@ -838,12 +925,13 @@ const game = {
   },
 
   save() {
+    if (inGuestWorld) return ownSave;  // in someone else's world: ours is what we keep
     if (!S || S.phase === 'title' || !world) return null;
     world.flush();
     const P = S.player;
     return {
       seed: S.seed, worldId: S.worldId, time: S.time, day: S.day, spawn: S.spawn, bed: S.bed || null,
-      chests: S.chests, growers: S.growers, stats: S.stats,
+      chests: S.chests, growers: S.growers, stats: S.stats, guests: S.guests || {},
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
       dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
     };
@@ -853,9 +941,11 @@ const game = {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
     stopWorld();
     const opts = S.opts;
+    if (!T) T = createTogether(G);
     S = newState(d.seed);
+    wire();
     S.opts = opts;
-    Object.assign(S, { worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats });
+    Object.assign(S, { worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats, guests: d.guests || {} });
     Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
     S.creative = !!d.creative; S.peaceful = !!d.peaceful; S.timeLock = !!d.timeLock;
     S.phase = d.dead ? 'dead' : 'play';
@@ -870,6 +960,7 @@ const MODE_NAMES = { survival: 'Survival', peaceful: 'Peaceful', creative: 'Crea
 const MODE_HELP = { survival: 'Health, hunger and monsters at night', peaceful: 'Build and explore: no monsters, no hunger', creative: 'Any item, flying, no harm, set the time' };
 export function modeOf() { return S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival'; }
 export function setMode(mode) {
+  if (T?.guest) { toast('The host picks the game mode'); return; }
   S.creative = mode === 'creative'; S.peaceful = mode === 'peaceful';
   if (!S.creative) { S.player.flying = false; S.timeLock = false; }
   if (S.peaceful) clearMonsters();
@@ -909,6 +1000,7 @@ export const _debug = {
   get S() { return S; },
   get world() { return world; },
   get R() { return R; },
+  get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

@@ -21,6 +21,7 @@ import { jsQR, qrcode } from './vendor/qr.min.js';
 const PREFIX = 'FA1';
 const KEEP = /^(v=|o=|s=|t=|m=|c=|a=(group|msid-semantic|ice-ufrag|ice-pwd|ice-options|fingerprint|setup|mid|sctp-port|max-message-size|candidate))/;
 const GATHER_MS = 2500;
+const FRAG = 16000;
 
 function h(tag, attrs = {}, ...children) {
   const n = document.createElement(tag);
@@ -80,7 +81,20 @@ class Link {
     this.channel = ch;
     ch.onopen = () => { this.open = true; this._ready(this); };
     ch.onclose = () => this._close();
-    ch.onmessage = (e) => { try { this.queue.push(JSON.parse(e.data)); } catch { /* not ours */ } };
+    ch.onmessage = (e) => {
+      let m;
+      try { m = JSON.parse(e.data); } catch { return; /* not ours */ }
+      // a big message arrives in pieces (see send)
+      if (m && m._fr != null) {
+        const parts = (this.parts ||= new Map());
+        const got = parts.get(m._fr) || [];
+        got[m.i] = m.s;
+        if (got.filter((x) => x != null).length < m.n) { parts.set(m._fr, got); return; }
+        parts.delete(m._fr);
+        try { m = JSON.parse(got.join('')); } catch { return; }
+      }
+      this.queue.push(m);
+    };
     if (ch.readyState === 'open') ch.onopen();
   }
   _close() {
@@ -88,10 +102,21 @@ class Link {
     this.open = false; this.closed = true;
     try { this.channel?.close(); this.pc.close(); } catch { /* already gone */ }
   }
+  // Any plain JSON. Messages over 16 KB go in pieces, since phones limit a message's size.
   send(msg) {
     if (!this.open) return false;
-    try { this.channel.send(JSON.stringify(msg)); return true; } catch { this._close(); return false; }
+    try {
+      const s = JSON.stringify(msg);
+      if (s.length <= FRAG) this.channel.send(s);
+      else {
+        const id = (this.fragId = (this.fragId || 0) + 1), n = Math.ceil(s.length / FRAG);
+        for (let i = 0; i < n; i++) this.channel.send(JSON.stringify({ _fr: id, i, n, s: s.slice(i * FRAG, (i + 1) * FRAG) }));
+      }
+      return true;
+    } catch { this._close(); return false; }
   }
+  // How much is waiting to go out (to hold back big transfers).
+  get buffered() { return this.channel?.bufferedAmount || 0; }
   receive() { const q = this.queue; this.queue = []; return q; }
   close() { this._close(); }
 }
@@ -140,13 +165,15 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
   const box = h('div', { id: 'fa-net', hidden: true });
   parent.append(box);
   let session = null;      // { cancel }
-  const net = { link: null, pairing: false, host: () => pair(true), join: () => pair(false), close };
+  // host() / join(): one link at a time (it replaces net.link). pair(asHost): one more link,
+  // leaving the others alone (Session uses this to bring in several phones).
+  const net = { link: null, pairing: false, host: () => pair(true), join: () => pair(false), pair: (asHost) => pair(asHost, true), close };
 
   function close() { session?.cancel(); net.link?.close(); net.link = null; }
 
-  function pair(asHost) {
+  function pair(asHost, keep = false) {
     session?.cancel();
-    net.link?.close(); net.link = null;
+    if (!keep) { net.link?.close(); net.link = null; }
     return new Promise((resolve, reject) => {
       let done = false, camera = null, scanTimer = 0, pending = null;
       const finish = (err, link) => {
@@ -155,7 +182,7 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
         stopCamera();
         box.hidden = true; box.innerHTML = '';
         net.pairing = false; session = null; onOpenChange(false);
-        if (err) { pending?.close(); reject(err); } else { net.link = link; resolve(link); }
+        if (err) { pending?.close(); reject(err); } else { if (!keep) net.link = link; resolve(link); }
       };
       session = { cancel: () => finish(new Error('cancelled')) };
       net.pairing = true; onOpenChange(true);
@@ -192,7 +219,10 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
       };
 
       // scan a code with the camera (or paste one)
-      const scan = (want, onCode) => {
+      const scan = (want, handle) => {
+        // one code per scan: a second read of it (or a paste's extra change event) is ignored
+        let used = false;
+        const onCode = (code) => { if (used || done) return; used = true; handle(code); };
         const video = h('video', { className: 'fa-net-video', playsInline: true, muted: true, autoplay: true });
         const paste = h('input', { className: 'fa-net-paste', placeholder: 'or paste a code', autocomplete: 'off' });
         paste.onchange = () => { const v = paste.value.trim(); if (v) onCode(v); };

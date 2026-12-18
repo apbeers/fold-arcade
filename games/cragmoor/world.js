@@ -37,6 +37,7 @@ class Pool {
     this.workers = [];
     this.free = [];
     this.waiting = new Map();
+    this.queue = [];             // jobs waiting for a free worker
     this.next = 1;
     for (let i = 0; i < n; i++) {
       const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
@@ -45,6 +46,7 @@ class Pool {
         this.waiting.delete(e.data.job);
         this.free.push(w);
         cb?.(e.data);
+        if (this.queue.length && this.free.length) this.run(...this.queue.shift());
       };
       w.onerror = (e) => console.error('world worker', e.message);
       this.workers.push(w); this.free.push(w);
@@ -52,12 +54,14 @@ class Pool {
   }
   get idle() { return this.free.length; }
   run(msg, transfer, cb) {
+    if (this.stopped) return;
     const w = this.free.pop();
+    if (!w) { this.queue.push([msg, transfer, cb]); return; }   // (chunks from the host come in bunches)
     const job = this.next++;
     this.waiting.set(job, cb);
     w.postMessage({ ...msg, job }, transfer);
   }
-  stop() { this.workers.forEach((w) => w.terminate()); }
+  stop() { this.stopped = true; this.queue = []; this.workers.forEach((w) => w.terminate()); }
 }
 
 class Inline {
@@ -73,6 +77,10 @@ class Inline {
 
 export class World {
   // opts: { seed, worldId, db (k.db or null), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id) }
+  // Playing together: onSet(x, y, z, id, meta, primary, remote) hears every change (primary:
+  // made directly, not a knock-on like falling sand); remote(cx, cz) -> Promise<{ b, m } | null>
+  // fetches a chunk from the host instead of the database (a guest's world, which also leaves
+  // water to the host); extra = [{ x, z }] keeps chunks loaded around other players (the host).
   constructor(opts) {
     Object.assign(this, { radius: 4, onMesh: () => {}, onUnload: () => {}, onPop: () => {} }, opts);
     this.chunks = new Map();
@@ -88,6 +96,8 @@ export class World {
     this.chests = opts.chests || {};    // "x,y,z" -> 27 slots
     this.pendingWrites = new Set();
     this.writeTimer = 0;
+    this.depth = 0;
+    this.extra = [];
     if (this.db) {
       this.db.keys(`${this.worldId}:`).then((keys) => {
         for (const k of keys) this.saved.add(k.slice(this.worldId.length + 1));
@@ -127,7 +137,7 @@ export class World {
   isSolid(x, y, z) { const b = this.get(x, y, z); return b < 0 ? true : !!SOLID[b]; }
 
   // Change a block. Returns false if the chunk isn't loaded.
-  set(x, y, z, id, meta = 0, { quiet = false } = {}) {
+  set(x, y, z, id, meta = 0, { quiet = false, remote = false } = {}) {
     x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
     if (y < 0 || y >= HEIGHT) return false;
     const c = this.chunkAt(x, z);
@@ -141,8 +151,36 @@ export class World {
     this.pendingWrites.add(c.key);
     this.dirty(x, y, z, old, id);
     if (old === B.chest && id !== B.chest) delete this.chests[`${x},${y},${z}`];
-    if (!quiet) this.after(x, y, z, old, id);
+    this.onSet?.(x, y, z, id, meta, !this.depth, remote);
+    if (!quiet) { this.depth++; try { this.after(x, y, z, old, id); } finally { this.depth--; } }
     return true;
+  }
+
+  // Changes from the host: [x, y, z, id, meta, ...]. A chunk still on its way keeps them for later.
+  applyRemote(list) {
+    for (let i = 0; i < list.length; i += 5) {
+      const [x, y, z, id, meta] = list.slice(i, i + 5);
+      const c = this.chunkAt(x, z);
+      if (!c) continue;
+      if (!c.blocks) { (c.queued ||= []).push(x, y, z, id, meta); continue; }
+      this.set(x, y, z, id, meta, { quiet: true, remote: true });
+    }
+  }
+
+  // The host's copy of a chunk for a guest: { b, m } (run-length coded) or null if it's untouched.
+  async chunkData(key) {
+    // plain arrays: it goes out as JSON
+    const pack = (b, m) => ({ b: Array.from(b), m: Array.from(m) });
+    const c = this.chunks.get(key);
+    if (c && c.blocks) return c.edited ? pack(rle(c.blocks), rle(c.meta)) : null;
+    if (this.memSaved.has(key)) { const m = this.memSaved.get(key); return pack(rle(m.blocks), rle(m.meta)); }
+    if (this.saved.has(key) && this.db) {
+      const d = await this.db.get(`${this.worldId}:${key}`).catch(() => null);
+      const now = this.chunks.get(key);     // loaded meanwhile? that copy is newer
+      if (now && now.blocks) return now.edited ? pack(rle(now.blocks), rle(now.meta)) : null;
+      return d ? pack(d.b, d.m) : null;
+    }
+    return null;
   }
 
   // Remesh the chunk with the change first, then the neighbours light may reach.
@@ -226,6 +264,7 @@ export class World {
   // Flowing water: level 0 is a source, 1..7 flows outward getting shallower, 8 falls.
   tickWater() {
     if (!this.water.size) return;
+    if (this.remote) { this.water.clear(); return; }    // the host's water flows for everyone
     const cells = [...this.water].slice(0, 200);
     for (const k of cells) this.water.delete(k);
     for (const k of cells) {
@@ -286,6 +325,14 @@ export class World {
       const k = ckey(pcx + dx, pcz + dz);
       if (!this.chunks.has(k)) want.push([d, pcx + dx, pcz + dz]);
     }
+    // around the other players too (the host runs their creatures), a little way
+    for (const e of this.extra) {
+      const ex = Math.floor(e.x / CHUNK), ez = Math.floor(e.z / CHUNK);
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+        const k = ckey(ex + dx, ez + dz);
+        if (!this.chunks.has(k) && !want.some((w) => w[1] === ex + dx && w[2] === ez + dz)) want.push([100 + dx * dx + dz * dz, ex + dx, ez + dz]);
+      }
+    }
     want.sort((a, b) => a[0] - b[0]);
     for (const [, cx, cz] of want) {
       if (budget <= 0) break;
@@ -310,13 +357,18 @@ export class World {
     // 3. unload far chunks
     for (const c of this.chunks.values()) {
       const dx = c.cx - pcx, dz = c.cz - pcz;
-      if (dx * dx + dz * dz > (R + 3) * (R + 3) && !c.meshing && c.blocks) this.unload(c);
+      if (dx * dx + dz * dz > (R + 3) * (R + 3) && !c.meshing && c.blocks && !this.nearExtra(c)) this.unload(c);
     }
     // 4. world rules and saving
     this.waterTimer += dt;
     if (this.waterTimer > 0.25) { this.waterTimer = 0; this.tickWater(); }
     this.writeTimer += dt;
     if (this.writeTimer > 3) { this.writeTimer = 0; this.flush(); }
+  }
+
+  nearExtra(c) {
+    for (const e of this.extra) if (Math.abs(Math.floor(e.x / CHUNK) - c.cx) <= 3 && Math.abs(Math.floor(e.z / CHUNK) - c.cz) <= 3) return true;
+    return false;
   }
 
   neighboursReady(c) {
@@ -334,7 +386,15 @@ export class World {
     const done = ({ blocks, meta }) => {
       if (this.chunks.get(key) !== c) return;
       c.blocks = blocks; c.meta = meta;
+      if (c.queued) { const q = c.queued; c.queued = null; this.applyRemote(q); }
     };
+    if (this.remote) {
+      this.remote(cx, cz).then((s) => {
+        if (s) { done({ blocks: unrle(s.b, S * HEIGHT), meta: unrle(s.m, S * HEIGHT) }); c.edited = true; }
+        else this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
+      }).catch(() => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done));
+      return;
+    }
     if (this.memSaved.has(key)) { const s = this.memSaved.get(key); done({ blocks: s.blocks.slice(), meta: s.meta.slice() }); c.edited = true; return; }
     if (this.saved.has(key) && this.db) {
       this.db.get(`${this.worldId}:${key}`).then((s) => {
@@ -370,7 +430,7 @@ export class World {
   }
 
   writeChunk(c) {
-    if (!c.blocks) return;
+    if (!c.blocks || this.remote) return;    // a guest keeps nothing: the host has it
     if (!this.db) { this.memSaved.set(c.key, { blocks: c.blocks.slice(), meta: c.meta.slice() }); return; }
     this.saved.add(c.key);
     this.db.set(`${this.worldId}:${c.key}`, { b: rle(c.blocks), m: rle(c.meta) }).catch((e) => console.warn('chunk save failed', e));

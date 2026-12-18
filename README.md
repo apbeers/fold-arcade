@@ -49,11 +49,21 @@ Turn it off for the plain look and more speed.
 
 Options (Y, then R to the Options tab, or tap it) has shaders, shadows, view distance, look speed, invert look, auto jump,
 **Debug info** (off by default: FPS and the slowest frame, position, facing, biome, light, chunks, mobs, day and
-time) and **Game mode**. Pick Survival or Creative for a new world on the title screen (◀ ▶ or tap the switch) or
-from the menu's New game. **Creative** (per world, saved with it): no damage or hunger, blocks break at once with
+time) and **Game mode**. Pick Survival, Peaceful or Creative for a new world on the title screen (◀ ▶ or tap the
+switch) or from the menu's New game. **Peaceful**: no monsters (any about leave), no hunger, and health comes back.
+**Creative** (per world, saved with it): no damage or hunger, blocks break at once with
 no drops, placing uses nothing up, an **Items** tab where a tap (or A) puts a full stack of anything in your hand
 (X: into the bag), double-tap A to fly (hold A to rise, SELECT to sink, land to stop), and Options rows to set
 the **Time** an hour at a time and stop the **Day cycle**.
+
+**Together** (a tab in the bag, next to Options): play one world on up to four phones on the same Wi-Fi, or on
+one phone's hotspot, with no server and no internet needed. The host taps **Host: invite a phone** and shows a
+code, the other phone taps **Join a phone** and scans it, then the host scans the reply (repeat for each phone).
+Guests arrive next to the host in the host's world: everyone sees each other, and what anyone digs and builds,
+the host's creatures (who go for whoever is nearest), its time of day, game mode and chests. Each player keeps
+their own bag, health and hunger; a guest's kills drop into their bag, and the host's world remembers a guest's
+things for next time. A guest's own world waits untouched and comes back when they **Leave** (or the host ends
+the game). Only the host sleeps the night away and changes the mode.
 
 On a computer: WASD, mouse to look (click to capture it), left click mine, right click use, Space jump.
 The world is saved as you play: changed chunks go to IndexedDB, the player and bag to the normal save.
@@ -162,7 +172,15 @@ camera scanning, or paste a code on a computer) and resolve to a link: `link.sen
 (poll each step), `link.open` / `link.closed`, `link.isHost`. For a game played on both phones at once,
 `new k.net.Lockstep(link, { delay: 3 })` runs it in lockstep: each step `ls.poll()`, `ls.local(bits)`, then
 `while (ls.ready()) { step(ls.inputs()); ls.advance(hash) }`. The game's step must be deterministic (its own
-seeded random numbers, no clocks); Knockabout's `sim.js` is the example. See `kit/net.js` and `kit/lockstep.js`. The template (`games/_template/game.js`) uses all of the above.
+seeded random numbers, no clocks); Knockabout's `sim.js` is the example. See `kit/net.js` and `kit/lockstep.js`.
+
+**More phones, host-led:** `const s = k.net.session({ max: 4, info })` is a session the host leads: `await
+s.invite()` pairs one more phone (call it again for each), `await s.join()` joins one and resolves your number
+(the host is 0). `s.send(type, data, to)` sends to one player, or everyone else without `to` (guests' messages go
+through the host); `s.poll()` returns `{ type, data, from }` each step, plus `join`, `leave` and, for a guest whose
+host goes, `end`. Big messages are split for you. `new k.net.Smooth({ delay, angles })` smooths other players'
+positions: `push(id, state)` as they arrive, `sample(id)` when drawing. Cragmoor's `together.js` uses it (the
+host keeps the world; guests send what they do). See `kit/session.js`. The template (`games/_template/game.js`) uses all of the above.
 
 Push to `main` and it's live.
 

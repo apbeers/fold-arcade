@@ -72,7 +72,9 @@ Games don't handle resizing: the resolution never changes. Folding mid-game save
 - Two phones: `k.net.host()/join()` pair over QR codes (WebRTC, no server; same Wi-Fi or a hotspot) and
   `k.net.Lockstep` runs a deterministic game on both, swapping inputs only. A networked game's step must use
   its own seeded random numbers and nothing outside its inputs (see `games/knockabout/sim.js`).
-  `tools/tests/browser/twophones.cjs` pairs two real pages.
+  `tools/tests/browser/twophones.cjs` pairs two real pages. For up to four phones where one hosts the world
+  (Cragmoor), use `k.net.session()` (`kit/session.js`): guests send what they do, the host sends the world.
+  Multiplayer belongs in the kit: a new game reuses these, not its own networking.
 - Saved data must be plain JSON. Bump `saveVersion` when its shape changes; `load()` throws if it can't use it.
 - Storage keys are all `fold-arcade.*` in localStorage: `<id>.save`, `<id>.scores`, `<id>.<key>`, `settings`.
 - Test with Playwright at 669×951, faking the Duo: `screen.width/height` = 466×678 and `devicePixelRatio` = 3

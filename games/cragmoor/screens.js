@@ -111,7 +111,7 @@ export function clock(t) {
 
 // ---------------------------------------------------------------- screens
 
-const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items' };
+const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Together' };
 
 // Creative's Items tab: every item in the game, 9 to a row.
 const ALL_ITEMS = () => ITEMS.filter(Boolean).map((it) => it.id);
@@ -124,14 +124,14 @@ export function openScreen(S, screen, extra = {}) {
 }
 
 function tabsFor(ui, S) {
-  const t = ui.chest ? ['chest', 'bag', 'craft', 'options'] : ['bag', 'craft', 'options'];
+  const t = ui.chest ? ['chest', 'bag', 'craft', 'options', 'together'] : ['bag', 'craft', 'options', 'together'];
   if (S?.creative) t.splice(t.indexOf('bag') + 1, 0, 'items');
   return t;
 }
 
 // Where things are on screen, shared by drawing and touch.
 const CLOSE = { x: 284, y: 40, w: 32, h: 17 };
-const TAB_W = (n) => (n > 4 ? 40 : 50);
+const TAB_W = (n) => (n > 5 ? 36 : n > 4 ? 40 : 46);
 const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // tab i of n, rows 42..55
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
@@ -263,11 +263,11 @@ export function updateScreen(S, k, dt, ctx) {
     if (row >= ui.scroll + IT_ROWS) ui.scroll = row - IT_ROWS + 1;
     if (inp.pressed('a')) giveItem(S, k, all[ui.cursor], true);
     else if (inp.pressed('x')) giveItem(S, k, all[ui.cursor], false);
-  } else if (ui.screen === 'options') {
-    const rows = optionRows(S);
+  } else if (ui.screen === 'options' || ui.screen === 'together') {
+    const rows = rowsOf(S, ui.screen);
     if (dir && dir[1]) ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length;
     const row = rows[ui.cursor];
-    if (row && (inp.pressed('a') || (dir && dir[0]))) { row.change(dir && dir[0] ? dir[0] : 1); S.optsChanged = true; k.sound.play('select'); }
+    if (row?.change && (inp.pressed('a') || (dir && dir[0] && !row.action))) { row.change(dir && dir[0] ? dir[0] : 1); S.optsChanged = true; k.sound.play('select'); }
   }
   return true;
 }
@@ -365,10 +365,11 @@ function touchScreen(S, k, dt, tabs) {
       const idx = ui.scroll * IT_COLS + j, c = IT_CELL(j);
       if (idx < all.length && inBox(at, { x: c.x, y: c.y, w: c.s, h: c.s })) { ui.cursor = idx; giveItem(S, k, all[idx], true); }
     }
-  } else if (ui.screen === 'options') {
-    optionRows(S).forEach((row, i) => {
+  } else if (ui.screen === 'options' || ui.screen === 'together') {
+    rowsOf(S, ui.screen).forEach((row, i) => {
       const y = OPT_ROW(i);
       if (at.y >= y - 5.75 && at.y < y + 5.75 && at.x >= 62 && at.x < 258) {
+        if (!row.change) return;
         ui.cursor = i;
         row.change(at.x >= 196 && at.x < 222 ? -1 : 1);   // the ‹ side steps back
         S.optsChanged = true; k.sound.play('select');
@@ -400,6 +401,9 @@ function sortedRecipes(S) {
   const rank = (e) => (e.here && e.have ? 0 : e.here ? 1 : 2);
   return list.sort((a, b) => rank(a) - rank(b) || a.i - b.i);
 }
+
+// The Together tab's rows come from the game (S.togetherRows): { label, value, change?, action? }.
+function rowsOf(S, screen) { return screen === 'together' ? (S.togetherRows?.() || []) : optionRows(S); }
 
 function optionRows(S) {
   const o = S.opts;
@@ -540,6 +544,17 @@ export function drawScreen(ctx, S, icons) {
     const sel = all[ui.cursor];
     text(ctx, sel != null ? itemName(sel) : '', 160, 182, { size: 7.5, align: 'center', color: '#ffe28a' });
     text(ctx, 'Tap or A: a stack in your hand   X: to the bag   drag: scroll', 160, 195, { size: 6.5, align: 'center', color: '#6a7388' });
+  } else if (ui.screen === 'together') {
+    panel(ctx, 60, 57, 200, 150);
+    const rows = rowsOf(S, 'together');
+    rows.forEach((row, i) => {
+      const y = OPT_ROW(i);
+      const on = i === ui.cursor && row.change;
+      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - 5.5, 196, 11); }
+      text(ctx, row.label, 70, y, { size: 7.5, color: !row.change ? '#9aa3b5' : on ? '#ffe28a' : '#e8ecf2' });
+      if (row.value) text(ctx, row.change && !row.action ? `‹ ${row.value} ›` : row.value, 250, y, { size: 7.5, align: 'right', color: row.change ? '#9fc3ff' : '#c8d0dc' });
+    });
+    (S.togetherHelp?.() || []).forEach((h, i) => text(ctx, h, 160, 160 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
   } else if (ui.screen === 'options') {
     panel(ctx, 60, 57, 200, 150);
     optionRows(S).forEach((row, i) => {

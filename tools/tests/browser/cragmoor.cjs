@@ -80,7 +80,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const ui = () => dbg('return d.S.ui ? d.S.ui.screen : null');
   await tapGame(70 + 0 * 20 + 10, 215);
   const bag = await ui();
-  await tapGame(160 - 3 * 26 + 2 * 52 + 25, 48);
+  await tapGame(160 - 4 * 24 + 2 * 48 + 23, 48);          // Bag, Craft, Options, Together
   const opts = await ui();
   const fps0 = await dbg('return d.S.opts.debug');
   await tapGame(150, 64 + 7 * 11.5);
@@ -102,14 +102,14 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   for (let i = 0; i < 30 && got !== spot[3]; i++) { await p.waitForTimeout(500); got = await dbg('return d.world.get(a[0], a[1], a[2])', spot); }
   check('a changed block survives a reload (IndexedDB)', got === spot[3] && spot[3] > 0, `wanted ${spot[3]}, got ${got}`);
 
-  // Menu → New game asks Survival or Creative.
+  // Menu → New game asks Survival, Peaceful or Creative.
   await p.keyboard.press('Enter'); await p.waitForTimeout(400);
   await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
   const sub = await menu(p);
-  await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(1500);
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(1500);
   const fresh = await dbg('return [d.S.phase, d.S.creative]');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-new-creative.png'), clip: TOP });
-  check('menu → New game → New Creative game starts a creative world', /New Survival game/.test(sub) && /New Creative game/.test(sub) && fresh[0] === 'title' && fresh[1] === true, `${sub.replace(/\s+/g, ' ').slice(0, 120)} → ${fresh}`);
+  check('menu → New game → New Creative game starts a creative world', /New Survival game/.test(sub) && /New Peaceful game/.test(sub) && /New Creative game/.test(sub) && fresh[0] === 'title' && fresh[1] === true, `${sub.replace(/\s+/g, ' ').slice(0, 120)} → ${fresh}`);
   check('no errors', !p.errors.length, p.errors.join('; '));
   await ctx.close(); await b.close();
   done();

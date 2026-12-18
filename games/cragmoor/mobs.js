@@ -95,6 +95,27 @@ export const MOBS = {
   },
 };
 
+// Other players, when playing together: drawn like creatures, never spawned. One tunic
+// colour per player number.
+const TUNICS = ['#3a6ea8', '#b0503a', '#3f8a4a', '#8a5ab0'];
+TUNICS.forEach((tunic, i) => {
+  MOBS['friend' + i] = {
+    name: 'Player', hostile: false, figure: true, hp: 20, w: 0.3, h: 1.8, speed: 0, drops: [],
+    model: [
+      ['body', 0.5, 0.7, 0.28, 0, 1.05, 0, tunic],
+      ['belt', 0.52, 0.08, 0.3, 0, 0.74, 0, '#3a2a1a'],
+      ['head', 0.44, 0.44, 0.44, 0, 1.62, 0, '#d8a77a'],
+      ['hair', 0.46, 0.13, 0.46, 0, 1.86, -0.01, '#4a3020'],
+      ['eyeL', 0.06, 0.06, 0.02, -0.1, 1.65, 0.225, '#1a1210'],
+      ['eyeR', 0.06, 0.06, 0.02, 0.1, 1.65, 0.225, '#1a1210'],
+      ['arm', 0.15, 0.66, 0.16, -0.33, 1.06, 0, tunic, 'arm'],
+      ['arm', 0.15, 0.66, 0.16, 0.33, 1.06, 0, tunic, 'arm2'],
+      ['leg', 0.2, 0.7, 0.22, -0.12, 0.35, 0, '#3a3448', 'leg'],
+      ['leg', 0.2, 0.7, 0.22, 0.12, 0.35, 0, '#3a3448', 'leg2'],
+    ],
+  };
+});
+
 let nextId = 1;
 export function spawnMob(type, x, y, z) {
   const t = MOBS[type];
@@ -104,10 +125,13 @@ export function spawnMob(type, x, y, z) {
 
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
-// One step for every mob. hooks: { hurtPlayer(dmg, from), spit(m, target), sound(name, mob) }
+// One step for every mob. hooks: { hurtPlayer(dmg, from, who), spit(m, who), sound(name, mob) }
+// They go for the nearest player: you, or one of S.others when playing together.
 export function updateMobs(S, world, dt, hooks) {
-  const P = S.player;
+  const all = [S.player, ...(S.others || [])];
   for (const m of S.mobs) {
+    let P = S.player, best = Infinity;
+    for (const o of all) { const d = dist2(o, m); if (d < best && !o.dead) { best = d; P = o; } }
     const t = MOBS[m.type];
     m.age += dt;
     m.hurtT = Math.max(0, m.hurtT - dt);
@@ -116,7 +140,7 @@ export function updateMobs(S, world, dt, hooks) {
     m.think -= dt;
     const dx = P.x - m.x, dz = P.z - m.z, d = Math.hypot(dx, dz);
     let tx = 0, tz = 0, speed = t.speed;
-    const chase = t.hostile && !S.dead && d < (t.ranged ? 20 : 18) && Math.abs(P.y - m.y) < 12;
+    const chase = t.hostile && !P.dead && d < (t.ranged ? 20 : 18) && Math.abs(P.y - m.y) < 12;
 
     if (chase) {
       if (t.ranged) {
@@ -129,7 +153,7 @@ export function updateMobs(S, world, dt, hooks) {
         tx = dx / (d || 1); tz = dz / (d || 1);
         if (d < t.reach && Math.abs(P.y - m.y) < 1.6 && m.attackT <= 0) {
           m.attackT = 1.1;
-          hooks.hurtPlayer(t.dmg, m);
+          hooks.hurtPlayer(t.dmg, m, P);
         }
         if (t.leaps && d < 4 && d > 1.2 && m.onGround && m.attackT <= 0.4) { m.vy = 6.5; m.vx = tx * 6; m.vz = tz * 6; }
       }
@@ -157,7 +181,7 @@ export function updateMobs(S, world, dt, hooks) {
     if (t.flies) {
       // Float toward a height above the ground (or the player).
       const ground = groundBelow(world, m);
-      const goal = chase ? Math.max(P.y + 2.5, ground + 2) : ground + 2.5;
+      const goal = chase ? Math.max(P.y + 2.5, ground + 2) : ground + 2.5;   // P: who it's after
       m.vy += ((goal - m.y) * 2 - m.vy) * Math.min(1, 3 * dt);
     } else {
       m.vy -= GRAVITY * dt * (m.inWater ? 0.3 : 1);
@@ -174,7 +198,7 @@ export function updateMobs(S, world, dt, hooks) {
   // Remove the dead and the far away.
   S.mobs = S.mobs.filter((m) => {
     if (m.hp <= 0) return false;
-    const far = dist2(m, P);
+    const far = Math.min(...all.map((o) => dist2(m, o)));
     if (far > 80 * 80) return false;
     const t = MOBS[m.type];
     if (t.hostile && S.daylight > 0.6 && far > 24 * 24 && world.light(m.x, m.y + 1, m.z).sky > 12 && Math.random() < dt * 0.2) return false;
@@ -201,9 +225,8 @@ export function damageMob(S, m, dmg, from, hooks) {
   return m.hp <= 0;
 }
 
-// Try to spawn creatures near the player. Called about once a second.
-export function trySpawn(S, world) {
-  const P = S.player;
+// Try to spawn creatures near a player (you, unless given). Called about once a second.
+export function trySpawn(S, world, P = S.player) {
   const hostiles = S.mobs.filter((m) => MOBS[m.type].hostile).length;
   const passives = S.mobs.length - hostiles;
   for (let attempt = 0; attempt < 6; attempt++) {

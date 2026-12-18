@@ -64,6 +64,7 @@ import { makeDB } from './db.js';
 import { createUI } from './ui.js';
 import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
+import { Session, Smooth } from './session.js';
 import * as util from './util.js';
 
 const STEP = 1 / 60;
@@ -153,6 +154,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     onOpenChange: (open) => { input.reset(); pad.releaseAll?.(); if (open && document.pointerLockElement) document.exitPointerLock?.(); },
   });
   k.net.Lockstep = Lockstep;
+  // More than two phones, host-led (see session.js): k.net.session({ max, info }), k.net.Smooth.
+  k.net.session = (opts) => new Session(k.net, opts);
+  k.net.Smooth = Smooth;
   sound.setMuted(!settings.get('sound'));
   requestPersistence();
 

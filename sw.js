@@ -4,10 +4,10 @@
 // when offline or when the network takes longer than a few seconds.
 // The probe has its own service worker under probe/.
 
-const CACHE = 'fold-arcade-v22';
+const CACHE = 'fold-arcade-v23';
 const CORE = [
   './', 'index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest',
-  'kit/kit.js', 'kit/kit.css', 'kit/input.js', 'kit/pad.js', 'kit/layout.js', 'kit/sound.js', 'kit/storage.js', 'kit/fx.js', 'kit/ui.js', 'kit/util.js', 'kit/version.js', 'kit/diagnostics.js', 'kit/updates.js', 'kit/db.js', 'kit/net.js', 'kit/lockstep.js', 'kit/vendor/qr.min.js', 'kit/vendor/three.min.js',
+  'kit/kit.js', 'kit/kit.css', 'kit/input.js', 'kit/pad.js', 'kit/layout.js', 'kit/sound.js', 'kit/storage.js', 'kit/fx.js', 'kit/ui.js', 'kit/util.js', 'kit/version.js', 'kit/diagnostics.js', 'kit/updates.js', 'kit/db.js', 'kit/net.js', 'kit/lockstep.js', 'kit/session.js', 'kit/vendor/qr.min.js', 'kit/vendor/three.min.js',
   'games/games.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];

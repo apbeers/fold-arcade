@@ -332,8 +332,8 @@ function flatSpot(d) {
   check('tapping a hotbar slot holds it', P.hand === 4, `hand ${P.hand}`);
   touch(70 + 4 * 20 + 10, 215);
   check('tapping the held slot again opens the bag', S.ui?.screen === 'bag');
-  // tabs: Bag, Craft, Options
-  touch(160 - 3 * 26 + 2 * 52 + 25, 48);
+  // tabs: Bag, Craft, Options, Together (46 wide, 2 apart)
+  touch(160 - 4 * 24 + 2 * 48 + 23, 48);
   check('tapping the Options tab switches to it', S.ui?.screen === 'options');
   const inv0 = S.opts.invert;
   touch(150, 64 + 4 * 11.5);
@@ -409,7 +409,7 @@ function flatSpot(d) {
   check('Creative: SELECT sinks while flying', P.y < y1 - 2 && !S.ui, `y ${P.y.toFixed(1)}`);
   // Items tab: tap the first cell to put a full stack in the hand
   g.tap('y');
-  const tx = (i) => 160 - 4 * 26 + i * 52 + 25;           // Bag, Items, Craft, Options
+  const tx = (i) => 160 - 5 * 21 + i * 42 + 20;           // Bag, Items, Craft, Options, Together
   const touch = (x, y) => {
     g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
     g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
