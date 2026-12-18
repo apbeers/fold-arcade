@@ -38,7 +38,7 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput } from './title.js';
+import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
 import { tickDedicated } from './dedicated.js';
@@ -54,7 +54,9 @@ const G = {
   markChest: (key) => markChest(key), listWorld: () => listWorld(),
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
-  closeMenu: () => closeScreen(S), openOnline: () => openOnline(), mobHooks: () => mobHooks(kk),
+  closeMenu: () => closeScreen(S),
+  toTitle: () => { closeScreen(S); kk.newGameMode = null; game.init(kk); homePage('single'); },   // the world stays on the phone
+  openOnline: () => openOnline(), mobHooks: () => mobHooks(kk),
   plantGrower: (x, y, z) => plantGrower(x, y, z), hearts: (m) => hearts(m), logGone: (x, y, z) => logGone(x, y, z),
   set quietDrops(v) { setQuietDrops(v); },
 };
@@ -155,6 +157,8 @@ export const game = {
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
     reset(k, Math.floor(Math.random() * 2 ** 31));
     setMode(k.newGameMode || 'survival');
+    homePage(k.newGameMode ? 'create' : 'main');   // menu → New game: straight to Create a new world
+    setReseed((seed) => reset(k, seed));
   },
 
   update(dt, k) {
@@ -215,6 +219,7 @@ export const game = {
       }
       return;
     }
+    if (S.phase === 'play' && takePendingHost()) T.invite();   // Multiplayer → Host a world: show its code
     if (S.phase === 'dead') {
       S.deadT += dt;
       if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || tapped)) respawn();
@@ -308,7 +313,7 @@ export const game = {
     }
     const icons = r ? r.icons : null;
 
-    if (S.phase === 'title') { drawTitle(ctx, k); if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons)); return; }
+    if (S.phase === 'title') { drawTitle(ctx, k, !!S.ui); if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons)); return; }
     if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(0, 0, 320, 225); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
     // underwater tint and hurt flash
     if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(0, 0, 320, 225); }
@@ -396,7 +401,7 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList, copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
+  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },

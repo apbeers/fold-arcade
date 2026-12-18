@@ -28,14 +28,15 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
     g3.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g3.game.update(1 / 60, g3.k);
     g3.ctl.ptr = null;
   };
-  tapAt(160, 176);
+  const page0 = g3.debug.home.page;
+  tapAt(220, 100);                                         // Create a new world: the Mode row, right half
   const c2 = g3.debug.S.creative;
   g3.tap('right');
   const p3 = g3.debug.S.peaceful && !g3.debug.S.creative;
   g3.tap('right');
   const c3 = g3.debug.S.creative, ph = g3.debug.S.phase;
   g3.tap('a'); for (let i = 0; i < 30; i++) g3.game.update(1 / 60, g3.k);
-  check('New Creative game, and the title cycles Survival / Peaceful / Creative', c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
+  check('New Creative game opens Create a new world, which cycles Survival / Peaceful / Creative', page0 === 'create' && c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
   // Peaceful: monsters go, none come at night, no hunger, health comes back
   const g4 = await loadGame('cragmoor');
   g4.k.newGameMode = 'peaceful'; g4.game.init(g4.k);
@@ -138,21 +139,69 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   o.view = 1;
 }
 
-// ---------------------------------------------------------------- picking a world on the title screen
+// ---------------------------------------------------------------- the main menu: worlds on this phone
 {
   const g = await startGame();
-  const d = g.debug;
+  const d = g.debug, H = d.home;
   const first = d.S.worldId, firstName = d.S.name;
   d.S.player.inv[20] = { id: I.rod, n: 1 };
   g.game.init(g.k);                                        // New game: the old world stays on the phone
   for (let i = 0; i < 20; i++) g.game.update(1 / 60, g.k);
-  check('New game shows the title for a new world', d.S.phase === 'title' && d.S.worldId !== first);
-  g.tap('right');
-  check('◀ ▶ on the title picks a world kept on this phone', d.S.titlePick === 1);
+  check('the main menu shows, with a new world behind it', d.S.phase === 'title' && H.page === 'main' && d.S.worldId !== first);
+  const listed = d.savedWorlds();
+  check('the world just left is listed, with its mode, day and when it was played', listed[0]?.id === first && listed[0].mode === 'survival' && listed[0].day >= 1 && Date.now() - listed[0].at < 60000, JSON.stringify(listed[0]));
+  const wait = async (ok) => { for (let i = 0; i < 40 && !ok(); i++) { await new Promise((r) => setTimeout(r, 20)); g.game.update(1 / 60, g.k); } };
+  // Singleplayer → the list → A plays the picked world
+  g.tap('down'); g.tap('a');
+  check('Singleplayer opens the list of worlds', H.page === 'single');
   g.tap('a');
-  for (let i = 0; i < 30 && d.S.worldId !== first; i++) { await new Promise((r) => setTimeout(r, 20)); g.game.update(1 / 60, g.k); }
-  check('starting goes back into that world, bag and all', d.S.worldId === first && d.S.phase === 'play' && d.S.player.inv[20]?.id === I.rod, `${d.S.worldId} ${d.S.phase}`);
+  await wait(() => d.S.worldId === first);
+  check('A on a world goes back into it, bag and all', d.S.worldId === first && d.S.phase === 'play' && d.S.player.inv[20]?.id === I.rod, `${d.S.worldId} ${d.S.phase}`);
   check('its name is kept', d.S.name === firstName);
+  // Worlds tab → Save and go to the main menu: the Singleplayer list, the world kept
+  d.toTitle();
+  for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  check('Worlds → Save and go to the main menu shows your worlds', d.S.phase === 'title' && H.page === 'single' && d.savedWorlds()[0]?.id === first);
+  // Y: Create a new world, with a name, a mode and a seed
+  g.tap('y');
+  check('Y on the list opens Create a new world', H.page === 'create');
+  const seed0 = d.S.seed;
+  g.tap('down'); g.tap('down'); g.tap('right');           // Seed: a new one
+  for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  g.tap('up'); g.tap('right');                            // Mode: Peaceful
+  g.tap('up'); g.tap('right');                            // Name: another
+  const name = H.name, seed1 = d.S.seed;
+  check('the new world can get another seed, mode and name', seed1 !== seed0 && d.S.peaceful && !!name && name !== firstName, `${seed0}→${seed1} ${name}`);
+  g.tap('a');
+  for (let i = 0; i < 40 && d.S.phase !== 'play'; i++) g.game.update(1 / 60, g.k);
+  check('A creates it and starts playing', d.S.phase === 'play' && d.S.seed === seed1 && d.S.name === name && d.S.peaceful);
+  const second = d.S.worldId;
+  // the main menu's first button continues the last world played
+  d.toTitle();
+  for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  g.tap('b');
+  check('B goes back to the main menu', H.page === 'main');
+  g.tap('a');
+  await wait(() => d.S.worldId === second);
+  check('Continue opens the world played last', d.S.worldId === second && d.S.phase === 'play');
+  // deleting asks twice
+  d.toTitle();
+  for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  const n0 = d.savedWorlds().length;
+  g.tap('down'); g.tap('x');
+  const asked = d.savedWorlds().length === n0;
+  g.tap('x');
+  await wait(() => d.savedWorlds().length < n0);
+  check('X then X again deletes a world from this phone', asked && d.savedWorlds().length === n0 - 1 && !d.savedWorlds().some((w) => w.id === first), `${n0} → ${d.savedWorlds().length}`);
+  // taps work too: B Back, then Multiplayer
+  const tapAt = (x, y) => {
+    g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = null;
+  };
+  tapAt(262, 192);                                        // B Back (the last of four buttons)
+  tapAt(160, 159);                                        // Multiplayer
+  check('tapping works: Back, then Multiplayer', H.page === 'multi');
 }
 
 done();

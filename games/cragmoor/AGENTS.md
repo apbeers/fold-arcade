@@ -29,7 +29,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
 | `worlds.js` | Starting a world, the list of worlds on the phone, switching and deleting, merging shared worlds |
-| `title.js` | Game modes (Survival, Creative, Peaceful) and the title screen |
+| `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu over the turning world: main (Continue, Singleplayer, Multiplayer, Options, Guide), the worlds list (play, create, delete), Create a new world (name, mode, seed), Multiplayer (online, nearby phones); its state is `H`, not `S` |
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
 | `screens.js` | HUD and the touch menus: Bag, Craft, Items (Creative), Options, Worlds, Guide; what's under the crosshair |

@@ -7,7 +7,7 @@ import { column } from './gen.js';
 import { viewRadius, S, world, R, kk, T, quietDrops, newState, toast, setS, setWorld, setQuietDrops } from './state.js';
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
-import { clearMonsters } from './title.js';
+import { clearMonsters, modeOf } from './title.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
@@ -87,7 +87,7 @@ export async function adoptWorlds() {
 export function listWorld() {
   if (!S || S.phase === 'title') return;
   const list = worldList().filter((w) => w.id !== S.worldId);
-  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared });
+  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared, mode: modeOf(), day: (S.day || 0) + 1, at: Date.now() });
   kk.store.set('worlds', list);
 }
 // Put the world being played away (it stays in the list).

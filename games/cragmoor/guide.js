@@ -95,16 +95,16 @@ export const GUIDE = [
     'Chests (8 planks) store things: tap one with X. Drag items between slots; dropping one on another swaps them.'],
   ['Modes and worlds',
     'Survival: health, hunger and monsters. Peaceful: no monsters and no hunger, for building and farming. Creative: every item, flying, no harm, and you can set the time of day.\n' +
-    'Change the mode in Options. Every world stays on this phone: pick one on the title screen (◀ ▶), or use the Worlds tab to switch between them or delete old ones. Menu → New game starts another.\n' +
+    'Change the mode in Options. Every world stays on this phone: the main menu’s Continue goes back to the one you played last, and Singleplayer lists them all (with their mode, day and when you last played) to play, create a new one (pick its name, mode and seed) or delete one. While playing, Worlds → Save and go to the main menu gets you there. Menu → New game opens Create a new world.\n' +
     'Game updates keep your worlds: an old world is brought up to date when you open it. If one can\'t be opened yet, it says it needs an update and is kept safe, untouched; open it again after the next update.'],
   ['Looks',
     'Options → Textures picks how blocks look. Classic: the original pixels. Detailed: finer, sharper textures in the same colours. Relief: the classic pixels, each one a little raised or sunk, so sunlight and torchlight pick out their edges, with Shaders on or off.\n' +
     'Shaders turns on the richer light, sky and water; Shadows and View distance trade looks for speed on older phones.'],
   ['Playing together',
-    'Up to four phones can share a world. In Worlds, one phone taps Host and shows a code; the others tap Join and scan it. The phones talk directly, so be on the same Wi-Fi or a hotspot.\n' +
+    'Up to four phones can share a world. From the main menu’s Multiplayer, one phone picks Host a world for nearby phones and shows a code; the others pick Join a nearby phone and scan it (or use Host and Join in the Worlds tab while playing). The phones talk directly, so be on the same Wi-Fi or a hotspot.\n' +
     'Each phone keeps a copy of a shared world and can play it alone. When you meet again, the changes are merged; where you both changed the same block, the host\'s version wins.'],
   ['Online servers',
-    'An online server keeps a world running on the internet all the time, so nobody\'s phone has to host and friends can play anywhere, any time. Open it from the title screen (Online, or Y) or from Worlds or Options while playing.\n' +
+    'An online server keeps a world running on the internet all the time, so nobody\'s phone has to host and friends can play anywhere, any time. Open it from the main menu (Multiplayer → Online servers, or Y) or from Worlds or Options while playing.\n' +
     'Create makes a server: name it, and it shows a QR code and the server id. Others choose Join and scan the code, or type or paste the id (Copy it and send it in a message). Your phone remembers every server you joined: pick one from the list to rejoin.\n' +
     'There is no password: the server id is the key, so share it only with people you want there. Your character name is shown over your player; change it in the arcade\'s Settings → Account.\n' +
     'The world lives on the server and keeps time and growing crops while you\'re away; your phone also keeps a copy to play alone, like a shared world. Online play needs the internet; everything else works offline.'],

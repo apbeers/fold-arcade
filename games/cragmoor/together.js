@@ -465,6 +465,7 @@ export function createTogether(G) {
       const others = G.worlds().filter((w) => w.id !== S.worldId).slice(0, 6);
       const rows = [
         { label: `${S.name}${S.shared ? ' · shared' : ''}`, value: 'Playing' },
+        { label: 'Save and go to the main menu', value: 'Menu ›', action: true, change: () => G.toTitle() },
         { label: 'Host it for other phones', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } },
         { label: 'Join a phone', value: 'Scan', action: true, change: () => { G.closeMenu(); T.join(); } },
         ...(G.k.online ? [{ label: 'Online servers', value: 'Open ›', action: true, change: () => G.openOnline() }] : []),

@@ -48,7 +48,7 @@ async function newWorld() {
   await d.stashWorld();
   d.reset(g.k, SEED);
   for (let i = 0; i < 20; i++) { g.game.update(1 / 60, g.k); await tick(); }
-  g.tap('a');
+  d.S.startQueued = true;                                 // a new world (A on the menu would continue the last one)
   await untilOpen();
   const at = flatSpot(d);
   await play(0.3);
@@ -137,7 +137,7 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   check('…the player is told it is kept safe', /kept safe/.test(d.S.notice?.text || '') && /needs an update/.test(entry?.kept || ''), d.S.notice?.text);
   check('…and nothing of it changed', snapshot(id) === before && db.m.get(`${id}:format`)?.v === 3);
   // starting a new world from the title doesn't lose it either
-  g.tap('a'); await untilOpen(); await play(1);
+  d.S.startQueued = true; await untilOpen(); await play(1);
   check('…not even after playing another world', snapshot(id) === before && d.worldList().some((w) => w.id === id));
 
   // the next update fixes the conversion: the world opens
