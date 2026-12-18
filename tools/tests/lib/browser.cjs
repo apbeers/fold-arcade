@@ -11,7 +11,7 @@ const OUT = path.join(__dirname, '..', 'out');      // screenshots (gitignored)
 fs.mkdirSync(OUT, { recursive: true });
 
 const DUO_OPEN = { width: 669, height: 951 };
-const ONLINE = /^https:\/\/fold-arcade\.herokuapp\.com\//;   // ONLINE_URL in kit/online.js
+const ONLINE = /^https:\/\/fold-arcade(-[0-9a-f]+)?\.herokuapp\.com\//;   // ONLINE_URL in kit/online.js
 
 async function launch({ gl = false, args = [] } = {}) {
   // gl: software WebGL, for the 3D game (slow, but renders). args: more Chromium flags.

@@ -27,7 +27,7 @@ its world runs on the server, a world host (`server/world/<id>.mjs`). Cragmoor i
 | Cragmoor online menu, dedicated-host mode | `games/cragmoor/online.js`, `together.js` | the phone / the worker |
 | Deploy | `.github/workflows/server.yml` | GitHub Actions → Heroku (secrets `HEROKU_API_KEY`, `HEROKU_APP`, `HEROKU_EMAIL`) |
 
-The phone finds the server at `ONLINE_URL` in `kit/online.js` (empty until the Heroku app exists; while empty, online play
+The phone finds the server at `ONLINE_URL` in `kit/online.js` (the Heroku app `fold-arcade`; if emptied, online play
 says it isn't set up yet and sends nothing; set it to `https://<app>.herokuapp.com`; overridable with
 `localStorage['fold-arcade.online-url']` and `?online=<url>` for tests).
 

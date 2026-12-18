@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "86b27077cf1a",
-  "size": 8481314,
+  "hash": "71c034de2203",
+  "size": 8481286,
   "files": [
    [
     "index.html",
@@ -150,8 +150,8 @@
    ],
    [
     "kit/online.js",
-    29215,
-    "f1e8f0e89b4e"
+    29187,
+    "b87b7b49628f"
    ],
    [
     "kit/pad.js",
@@ -231,7 +231,7 @@
    [
     "kit/version.js",
     562,
-    "2ca41bd896db"
+    "09ce58f48195"
    ],
    [
     "games/games.js",

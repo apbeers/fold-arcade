@@ -29,9 +29,8 @@ import { settings, onSettingsChange } from './storage.js';
 import { makeDB, putDB } from './db.js';
 import { encode, decode } from './backup.js';
 
-// Empty until the Heroku app exists: set it to the app's address (https://<app>.herokuapp.com).
-// While empty, online play says it isn't set up yet and nothing is sent anywhere.
-export const ONLINE_URL = '';
+// The Heroku app 'fold-arcade'. Empty would mean online play says it isn't set up yet and sends nothing.
+export const ONLINE_URL = 'https://fold-arcade-01fd476582a6.herokuapp.com';
 const ROOT = 'fold-arcade.';
 const ACCOUNT = `${ROOT}account`;
 const SERVERS = `${ROOT}online-servers`;       // servers joined on this phone: [{ id, game, name, last }]
