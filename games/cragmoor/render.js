@@ -128,7 +128,6 @@ export class Renderer {
     this.spitMeshes = new Map();
     // eggs lying about or flying: small, lit like the creatures
     this.bitMat = null;
-    this.bitGeo = new THREE.BoxGeometry(0.16, 0.2, 0.16);
     this.bitMeshes = new Map();
     this.makeParticles();
 
@@ -490,12 +489,54 @@ export class Renderer {
       } else {
         mesh.position.set(x, y, z);
         g.add(mesh);
+        if (kind === 'saddle') (g.userData.gear ||= []).push(mesh);   // shown once saddled / tame
       }
       void name;
     }
     this.scene.add(g);
     this.mobMeshes.set(m.id, g);
     return g;
+  }
+
+  // ------------------------------------------------------------ item models
+  // A block item is a little textured cube (atlas material); any other item is its picture
+  // given depth, one little box per opaque pixel (vertex colours). New geometry each call.
+  itemGeo(id) {
+    const T = this.T;
+    const b = id >= 0 && id < 128 ? BLOCKS[id] : null;
+    if (b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape)) {
+      const geo = new T.BoxGeometry(0.17, 0.17, 0.17);
+      const uv = geo.attributes.uv;
+      // BoxGeometry face order: +x, -x, +y, -y, +z, -z
+      const tiles = [b.side, b.side, b.top, b.bottom, b.side, b.side];
+      for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
+        const i = f * 4 + k, t = tiles[f];
+        uv.setXY(i, ((t % 16) + uv.getX(i)) / 16, 1 - (Math.floor(t / 16) + 1 - uv.getY(i)) / 16);
+      }
+      geo.userData.atlas = true;
+      return geo;
+    }
+    const t = b ? b.icon ?? b.side : ITEMS[id].icon;
+    const px = tilePixels(this.atlasCanvas, t);
+    const pos = [], cols = [], idx = [];
+    const s = 0.0135;
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const i = (y * 16 + x) * 4;
+      if (px[i + 3] < 128) continue;
+      const c = new T.Color(`rgb(${px[i]},${px[i + 1]},${px[i + 2]})`);
+      const bx = new T.BoxGeometry(s, s, s);
+      const base = pos.length / 3;
+      const p = bx.attributes.position;
+      for (let v = 0; v < p.count; v++) { pos.push(p.getX(v) + (x - 8) * s, p.getY(v) + (8 - y) * s, p.getZ(v)); cols.push(c.r, c.g, c.b); }
+      for (const k of bx.index.array) idx.push(base + k);
+      bx.dispose();
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
   }
 
   // ------------------------------------------------------------ held item
@@ -511,6 +552,7 @@ export class Renderer {
     // Drawn last, over a cleared depth buffer, so the hand never sinks into walls.
     for (const m of this.handMats) m.transparent = true;
     const b = id >= 0 && id < 128 ? BLOCKS[id] : null;
+    const cube = b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape);
     if (id < 0 || id == null) {
       // a bare arm
       const geo = new T.BoxGeometry(0.14, 0.14, 0.5);
@@ -520,41 +562,12 @@ export class Renderer {
       mesh = new T.Mesh(geo, vmat);
       mesh.position.set(0.3, -0.28, -0.35);
       mesh.rotation.set(0.25, -0.2, 0);
-    } else if (b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape)) {
-      const geo = new T.BoxGeometry(0.17, 0.17, 0.17);
-      const uv = geo.attributes.uv;
-      // BoxGeometry face order: +x, -x, +y, -y, +z, -z
-      const tiles = [b.side, b.side, b.top, b.bottom, b.side, b.side];
-      for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
-        const i = f * 4 + k, t = tiles[f];
-        uv.setXY(i, ((t % 16) + uv.getX(i)) / 16, 1 - (Math.floor(t / 16) + 1 - uv.getY(i)) / 16);
-      }
-      mesh = new T.Mesh(geo, mat);
+    } else if (cube) {
+      mesh = new T.Mesh(this.itemGeo(id), mat);
       mesh.position.set(0.3, -0.26, -0.45);
       mesh.rotation.set(0.15, 0.7, 0);
     } else {
-      // A flat item, given depth: one little box per opaque pixel of its picture.
-      const t = b ? b.icon ?? b.side : ITEMS[id].icon;
-      const px = tilePixels(this.atlasCanvas, t);
-      const pos = [], cols = [], idx = [];
-      const s = 0.0135;
-      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-        const i = (y * 16 + x) * 4;
-        if (px[i + 3] < 128) continue;
-        const c = new T.Color(`rgb(${px[i]},${px[i + 1]},${px[i + 2]})`);
-        const bx = new T.BoxGeometry(s, s, s);
-        const base = pos.length / 3;
-        const p = bx.attributes.position;
-        for (let v = 0; v < p.count; v++) { pos.push(p.getX(v) + (x - 8) * s, p.getY(v) + (8 - y) * s, p.getZ(v)); cols.push(c.r, c.g, c.b); }
-        for (const k of bx.index.array) idx.push(base + k);
-        bx.dispose();
-      }
-      const geo = new T.BufferGeometry();
-      geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      mesh = new T.Mesh(geo, vmat);
+      mesh = new T.Mesh(this.itemGeo(id), vmat);
       mesh.position.set(0.3, -0.24, -0.42);
       mesh.rotation.set(0.1, -1.25, 0.25);
     }
@@ -676,6 +689,7 @@ export class Renderer {
       g.position.set(m.x, m.y + (MOBS[m.type].flies ? Math.sin(U.uTime.value * 2 + m.id) * 0.08 : 0), m.z);
       g.rotation.y = m.yaw;
       g.scale.setScalar(m.baby > 0 ? 0.55 : 1);
+      if (g.userData.gear) { const on = !!m.saddled || (!!m.tame && !!MOBS[m.type].pet); for (const p of g.userData.gear) p.visible = on; }
       const sw = Math.sin(m.walk) * Math.min(1, Math.hypot(m.vx, m.vz) / 1.5);
       for (const [pivot, sign, arm] of g.userData.limbs) pivot.rotation.x = arm ? -0.4 + sw * 0.5 * sign : sw * 0.7 * sign;
       const L = world.light(m.x, m.y + m.h * 0.6, m.z);
@@ -697,24 +711,32 @@ export class Renderer {
       mesh.rotation.set(U.uTime.value * 5, U.uTime.value * 3, 0);
     }
     for (const [id, mesh] of this.spitMeshes) if (!live.has(id)) { this.scene.remove(mesh); this.spitMeshes.delete(id); }
-    // eggs
+    // items lying on the ground, and thrown eggs: little models of the item, turning
     if (!this.bitMat) {
       this.bitMat = this.litMaterial(new T.MeshLambertMaterial({ vertexColors: true }));
-      const cols = [];
-      for (let i = 0; i < this.bitGeo.attributes.position.count; i++) cols.push(0.94, 0.89, 0.8);
-      this.bitGeo.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
+      this.bitAtlasMat = this.litMaterial(new T.MeshLambertMaterial({ map: this.atlas, alphaTest: 0.5 }));
+      this.itemGeos = new Map();
     }
     const bits = new Set();
     for (const b of v.bits || []) {
       bits.add(b.id);
       let mesh = this.bitMeshes.get(b.id);
-      if (!mesh) { mesh = new T.Mesh(this.bitGeo, this.bitMat); mesh.castShadow = true; this.scene.add(mesh); this.bitMeshes.set(b.id, mesh); }
-      mesh.position.set(b.x, b.y + 0.1, b.z);
+      if (!mesh) {
+        let geo = this.itemGeos.get(b.item);
+        if (!geo) { geo = this.itemGeo(b.item); this.itemGeos.set(b.item, geo); }
+        mesh = new T.Mesh(geo, geo.userData.atlas ? this.bitAtlasMat : this.bitMat);
+        mesh.castShadow = true;
+        mesh.scale.setScalar(geo.userData.atlas ? 1.4 : b.egg ? 0.9 : 1.35);
+        mesh.userData.lift = geo.userData.atlas ? 0.12 : 0.15;
+        this.scene.add(mesh); this.bitMeshes.set(b.id, mesh);
+      }
+      mesh.position.set(b.x, b.y + mesh.userData.lift, b.z);
       mesh.rotation.y = b.spin || 0;
     }
     if (bits.size) {
       const L = world.light(v.player.x, v.player.y + 1, v.player.z);
       this.bitMat.userData.uLight.value.set(L.sky / 15, L.blk / 15, 1, 0);
+      this.bitAtlasMat.userData.uLight.value.set(L.sky / 15, L.blk / 15, 1, 0);
     }
     for (const [id, mesh] of this.bitMeshes) if (!bits.has(id)) { this.scene.remove(mesh); this.bitMeshes.delete(id); }
 

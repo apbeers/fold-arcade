@@ -1,12 +1,18 @@
-// Creatures. Four that wander the meadows by day (Tuskers, Hoppers, Cows and Hens) and
-// give meat, hide and eggs, and three that come out of the dark: Shamblers (slow, hit
-// hard), Skitters (fast cave crawlers that leap) and Spitters (floating sacs that keep
-// their distance and spit glowing gel).
+// Creatures. Meadow animals that wander by day (Tuskers, Hoppers, Cows, Hens and Pigs) and
+// give meat, hide and eggs; Horses, Dogs and Cats, which leave you alone unless you hit
+// them and can be tamed; and three that come out of the dark: Shamblers (slow, hit hard),
+// Skitters (fast cave crawlers that leap) and Spitters (floating sacs that keep their
+// distance and spit glowing gel). Boats are here too: a "creature" that only floats.
 //
-// Farming: each meadow animal eats one food (MOBS[type].eats). Hold it and they follow
+// Farming: each animal eats certain food (MOBS[type].eats). Hold it and farm animals follow
 // you; feed two of a kind and they pair up and have a baby, which grows up in a few
 // minutes. Hens lay eggs. An animal you've led, fed or bred is kept: it's saved with the
 // world and never wanders off (it waits, frozen, while its ground isn't loaded).
+//
+// Taming (MOBS[type].tames): a few of its food and it likes you (hearts). Tame dogs and
+// cats follow you around and go for whatever hurts you or whatever you hit; a tame horse
+// takes a saddle and can be ridden. Riding (horse or boat): the game sets m.ride
+// { x, z, jump, yaw } every step and the creature moves by it instead of thinking.
 //
 // A mob is plain data { type, x, y, z, vx, vy, vz, w, h, hp, yaw, ... } moved by the
 // same physics as the player. Models (boxes) are drawn by render.js from MOBS[type].model.
@@ -18,7 +24,7 @@ import { B, SOLID, HEIGHT } from './defs.js';
 // relative to the feet, facing +z. kind: 'leg' / 'arm' swing when walking, 'eye' glows.
 export const MOBS = {
   tusker: {
-    name: 'Tusker', hostile: false, hp: 10, w: 0.45, h: 0.9, speed: 1.6, eats: 165,
+    name: 'Tusker', hostile: false, hp: 10, w: 0.45, h: 0.9, speed: 1.6, eats: [165],
     drops: [[133, 1, 3], [137, 0, 2]],
     model: [
       ['body', 0.8, 0.62, 1.15, 0, 0.62, 0, '#7a5232'],
@@ -36,7 +42,7 @@ export const MOBS = {
     ],
   },
   hopper: {
-    name: 'Hopper', hostile: false, hp: 4, w: 0.25, h: 0.5, speed: 2.4, hops: true, eats: 135,
+    name: 'Hopper', hostile: false, hp: 4, w: 0.25, h: 0.5, speed: 2.4, hops: true, eats: [135],
     drops: [[133, 1, 1], [137, 0, 1]],
     model: [
       ['body', 0.4, 0.34, 0.55, 0, 0.25, 0, '#d8c8a8'],
@@ -51,7 +57,7 @@ export const MOBS = {
     ],
   },
   cow: {
-    name: 'Cow', hostile: false, hp: 10, w: 0.45, h: 1.3, speed: 1.4, eats: 164,
+    name: 'Cow', hostile: false, hp: 10, w: 0.45, h: 1.3, speed: 1.4, eats: [164],
     drops: [[133, 1, 3], [137, 0, 2]],
     model: [
       ['body', 0.9, 0.72, 1.3, 0, 0.95, -0.05, '#efe9df'],
@@ -74,7 +80,7 @@ export const MOBS = {
     ],
   },
   hen: {
-    name: 'Hen', hostile: false, hp: 4, w: 0.22, h: 0.7, speed: 1.8, eats: 143, lays: true, flutter: true,
+    name: 'Hen', hostile: false, hp: 4, w: 0.22, h: 0.7, speed: 1.8, eats: [143], lays: true, flutter: true,
     drops: [[133, 1, 1]],
     model: [
       ['body', 0.38, 0.38, 0.5, 0, 0.42, -0.02, '#f4efe4'],
@@ -89,6 +95,104 @@ export const MOBS = {
       ['wing', 0.06, 0.24, 0.34, 0.21, 0.56, -0.02, '#e6decd', 'arm2'],
       ['leg', 0.05, 0.24, 0.05, -0.08, 0.12, 0, '#f0a020', 'leg'],
       ['leg', 0.05, 0.24, 0.05, 0.08, 0.12, 0, '#f0a020', 'leg2'],
+    ],
+  },
+  pig: {
+    name: 'Pig', hostile: false, hp: 10, w: 0.42, h: 0.85, speed: 1.5, eats: [165, 136],
+    drops: [[133, 1, 3]],
+    model: [
+      ['body', 0.78, 0.6, 1.05, 0, 0.6, 0, '#f0a8a8'],
+      ['head', 0.56, 0.5, 0.45, 0, 0.72, 0.68, '#f2b0b0'],
+      ['snout', 0.3, 0.2, 0.12, 0, 0.64, 0.95, '#e08890'],
+      ['nostril', 0.04, 0.06, 0.02, -0.06, 0.64, 1.01, '#8a4a50'],
+      ['nostril', 0.04, 0.06, 0.02, 0.06, 0.64, 1.01, '#8a4a50'],
+      ['earL', 0.16, 0.14, 0.06, -0.2, 0.98, 0.62, '#e898a0'],
+      ['earR', 0.16, 0.14, 0.06, 0.2, 0.98, 0.62, '#e898a0'],
+      ['eyeL', 0.07, 0.07, 0.02, -0.15, 0.82, 0.905, '#1a1210'],
+      ['eyeR', 0.07, 0.07, 0.02, 0.15, 0.82, 0.905, '#1a1210'],
+      ['tail', 0.08, 0.14, 0.08, 0, 0.78, -0.55, '#e898a0'],
+      ['leg', 0.2, 0.32, 0.2, -0.24, 0.16, 0.32, '#e898a0', 'leg'],
+      ['leg', 0.2, 0.32, 0.2, 0.24, 0.16, 0.32, '#e898a0', 'leg2'],
+      ['leg', 0.2, 0.32, 0.2, -0.24, 0.16, -0.36, '#e898a0', 'leg2'],
+      ['leg', 0.2, 0.32, 0.2, 0.24, 0.16, -0.36, '#e898a0', 'leg'],
+    ],
+  },
+  horse: {
+    name: 'Horse', hostile: false, hp: 18, w: 0.5, h: 1.6, speed: 1.6, eats: [136], tames: [136], tameAfter: 3, rideable: true,
+    drops: [[137, 1, 3]],
+    model: [
+      ['body', 0.7, 0.72, 1.5, 0, 1.2, -0.05, '#8a5a32'],
+      ['neck', 0.36, 0.7, 0.42, 0, 1.68, 0.72, '#8a5a32'],
+      ['head', 0.38, 0.38, 0.72, 0, 1.96, 1.05, '#83552f'],
+      ['muzzle', 0.32, 0.24, 0.2, 0, 1.86, 1.42, '#5e3a20'],
+      ['mane', 0.12, 0.8, 0.5, 0, 1.85, 0.62, '#2e1e14'],
+      ['earL', 0.08, 0.16, 0.06, -0.12, 2.2, 0.8, '#6e4626'],
+      ['earR', 0.08, 0.16, 0.06, 0.12, 2.2, 0.8, '#6e4626'],
+      ['eyeL', 0.02, 0.07, 0.08, -0.195, 2.0, 1.12, '#1a1210'],
+      ['eyeR', 0.02, 0.07, 0.08, 0.195, 2.0, 1.12, '#1a1210'],
+      ['tail', 0.16, 0.7, 0.16, 0, 1.15, -0.86, '#2e1e14'],
+      ['saddle', 0.74, 0.14, 0.6, 0, 1.6, 0, '#4a2a18', 'saddle'],
+      ['saddle', 0.06, 0.4, 0.06, -0.39, 1.35, 0.05, '#c8c8d0', 'saddle'],
+      ['saddle', 0.06, 0.4, 0.06, 0.39, 1.35, 0.05, '#c8c8d0', 'saddle'],
+      ['leg', 0.2, 0.85, 0.2, -0.22, 0.42, 0.55, '#6e4626', 'leg'],
+      ['leg', 0.2, 0.85, 0.2, 0.22, 0.42, 0.55, '#6e4626', 'leg2'],
+      ['leg', 0.2, 0.85, 0.2, -0.22, 0.42, -0.6, '#6e4626', 'leg2'],
+      ['leg', 0.2, 0.85, 0.2, 0.22, 0.42, -0.6, '#6e4626', 'leg'],
+    ],
+  },
+  dog: {
+    name: 'Dog', hostile: false, neutral: true, hp: 12, w: 0.3, h: 0.8, speed: 3.4, dmg: 3, reach: 1.5, eats: [133, 134], tames: [133, 134], tameAfter: 3, pet: true,
+    drops: [],
+    model: [
+      ['body', 0.42, 0.42, 0.85, 0, 0.6, -0.05, '#c89a62'],
+      ['chest', 0.44, 0.3, 0.3, 0, 0.62, 0.3, '#ecdcc4'],
+      ['head', 0.38, 0.36, 0.36, 0, 0.88, 0.48, '#c89a62'],
+      ['muzzle', 0.2, 0.16, 0.18, 0, 0.8, 0.72, '#ecdcc4'],
+      ['nose', 0.08, 0.06, 0.04, 0, 0.86, 0.82, '#1a1210'],
+      ['earL', 0.1, 0.18, 0.08, -0.15, 1.1, 0.42, '#8a5f34'],
+      ['earR', 0.1, 0.18, 0.08, 0.15, 1.1, 0.42, '#8a5f34'],
+      ['eyeL', 0.05, 0.05, 0.02, -0.1, 0.94, 0.665, '#1a1210'],
+      ['eyeR', 0.05, 0.05, 0.02, 0.1, 0.94, 0.665, '#1a1210'],
+      ['collar', 0.42, 0.08, 0.32, 0, 0.74, 0.42, '#c8302a', 'saddle'],
+      ['tail', 0.08, 0.08, 0.36, 0, 0.82, -0.6, '#8a5f34'],
+      ['leg', 0.12, 0.42, 0.12, -0.13, 0.21, 0.25, '#b88a52', 'leg'],
+      ['leg', 0.12, 0.42, 0.12, 0.13, 0.21, 0.25, '#b88a52', 'leg2'],
+      ['leg', 0.12, 0.42, 0.12, -0.13, 0.21, -0.32, '#b88a52', 'leg2'],
+      ['leg', 0.12, 0.42, 0.12, 0.13, 0.21, -0.32, '#b88a52', 'leg'],
+    ],
+  },
+  cat: {
+    name: 'Cat', hostile: false, neutral: true, hp: 8, w: 0.22, h: 0.55, speed: 3.6, dmg: 2, reach: 1.3, eats: [133, 166], tames: [133, 166], tameAfter: 2, pet: true,
+    drops: [],
+    model: [
+      ['body', 0.3, 0.3, 0.7, 0, 0.42, -0.05, '#9a9aa2'],
+      ['stripe', 0.32, 0.08, 0.5, 0, 0.55, -0.05, '#5e5e66'],
+      ['head', 0.32, 0.28, 0.28, 0, 0.62, 0.38, '#a4a4ac'],
+      ['earL', 0.08, 0.1, 0.05, -0.1, 0.8, 0.36, '#5e5e66'],
+      ['earR', 0.08, 0.1, 0.05, 0.1, 0.8, 0.36, '#5e5e66'],
+      ['eyeL', 0.05, 0.05, 0.02, -0.08, 0.66, 0.525, '#9ad84a'],
+      ['eyeR', 0.05, 0.05, 0.02, 0.08, 0.66, 0.525, '#9ad84a'],
+      ['nose', 0.05, 0.04, 0.02, 0, 0.58, 0.525, '#e898a0'],
+      ['collar', 0.3, 0.06, 0.26, 0, 0.5, 0.3, '#3a6ea8', 'saddle'],
+      ['tail', 0.06, 0.06, 0.5, 0, 0.62, -0.62, '#5e5e66'],
+      ['leg', 0.08, 0.28, 0.08, -0.09, 0.14, 0.2, '#8a8a92', 'leg'],
+      ['leg', 0.08, 0.28, 0.08, 0.09, 0.14, 0.2, '#8a8a92', 'leg2'],
+      ['leg', 0.08, 0.28, 0.08, -0.09, 0.14, -0.28, '#8a8a92', 'leg2'],
+      ['leg', 0.08, 0.28, 0.08, 0.09, 0.14, -0.28, '#8a8a92', 'leg'],
+    ],
+  },
+  boat: {
+    name: 'Boat', hostile: false, hp: 4, w: 0.6, h: 0.55, speed: 0, boat: true, rideable: true,
+    drops: [[187, 1, 1]],
+    model: [
+      ['hull', 1.1, 0.12, 1.6, 0, 0.06, 0, '#9a6a3e'],
+      ['side', 0.1, 0.4, 1.6, -0.5, 0.3, 0, '#b07a48'],
+      ['side', 0.1, 0.4, 1.6, 0.5, 0.3, 0, '#b07a48'],
+      ['end', 1.1, 0.4, 0.1, 0, 0.3, 0.76, '#b07a48'],
+      ['end', 1.1, 0.4, 0.1, 0, 0.3, -0.76, '#b07a48'],
+      ['seat', 0.9, 0.06, 0.24, 0, 0.32, -0.1, '#8a5a32'],
+      ['oar', 0.06, 0.06, 0.9, -0.62, 0.42, 0, '#6e4626', 'arm'],
+      ['oar', 0.06, 0.06, 0.9, 0.62, 0.42, 0, '#6e4626', 'arm2'],
     ],
   },
   shambler: {
@@ -172,32 +276,50 @@ export function spawnMob(type, x, y, z, { baby = false, kept = false } = {}) {
   const k = baby ? 0.5 : 1;
   return { id: nextId++, type, x, y, z, vx: 0, vy: 0, vz: 0, w: t.w * k, h: t.h * k, hp: t.hp, yaw: Math.random() * Math.PI * 2,
     walk: 0, think: 0, wx: 0, wz: 0, fleeT: 0, hurtT: 0, attackT: 0, onGround: false, age: 0,
-    baby: baby ? GROW_UP : 0, kept, love: 0, breedT: 0, layT: t.lays ? layTime() : 0 };
+    baby: baby ? GROW_UP : 0, kept, love: 0, breedT: 0, layT: t.lays ? layTime() : 0,
+    tame: false, fed: 0, saddled: false, angry: 0, foe: null, ride: null };
 }
 
-// Kept animals, for the save: [type, x, y, z, yaw, hp, baby, breedT, layT].
+// Kept animals (and boats), for the save: [type, x, y, z, yaw, hp, baby, breedT, layT, flags],
+// flags: 1 tame, 2 saddled.
 export function packAnimals(mobs) {
   const r = (v) => Math.round(v * 100) / 100;
-  return mobs.filter((m) => m.kept && !MOBS[m.type].hostile && m.hp > 0).map((m) => [m.type, r(m.x), r(m.y), r(m.z), r(m.yaw), m.hp, Math.round(m.baby), Math.round(m.breedT), Math.round(m.layT)]);
+  return mobs.filter((m) => m.kept && !MOBS[m.type].hostile && !MOBS[m.type].figure && m.hp > 0)
+    .map((m) => [m.type, r(m.x), r(m.y), r(m.z), r(m.yaw), m.hp, Math.round(m.baby), Math.round(m.breedT), Math.round(m.layT), (m.tame ? 1 : 0) | (m.saddled ? 2 : 0)]);
 }
 export function unpackAnimals(list) {
   const out = [];
   for (const a of Array.isArray(list) ? list : []) {
-    const [type, x, y, z, yaw, hp, baby, breedT, layT] = a;
-    if (!MOBS[type] || MOBS[type].hostile || ![x, y, z].every(Number.isFinite)) continue;
+    const [type, x, y, z, yaw, hp, baby, breedT, layT, flags] = a;
+    if (!MOBS[type] || MOBS[type].hostile || MOBS[type].figure || ![x, y, z].every(Number.isFinite)) continue;
     const m = spawnMob(type, x, y, z, { baby: baby > 0, kept: true });
-    Object.assign(m, { yaw: yaw || 0, hp: hp || MOBS[type].hp, baby: baby || 0, breedT: breedT || 0, layT: layT || m.layT });
+    Object.assign(m, { yaw: yaw || 0, hp: hp || MOBS[type].hp, baby: baby || 0, breedT: breedT || 0, layT: layT || m.layT, tame: !!(flags & 1), saddled: !!(flags & 2) });
     out.push(m);
   }
   return out;
 }
 
-// Feed an animal what it eats. Returns 'love' (ready to pair up), 'grow' (a baby, now
-// growing faster), 'full' (it isn't hungry yet) or null (it doesn't eat that).
+// Would this creature take this item from your hand?
+export function wants(m, item) {
+  const t = MOBS[m.type];
+  if (t.hostile || m.hp <= 0) return false;
+  if (t.tames && !m.tame) return t.tames.includes(item);
+  return !!t.eats?.includes(item);
+}
+
+// Feed an animal. Returns 'love' (ready to pair up), 'grow' (a baby, now growing faster),
+// 'full' (it isn't hungry yet), 'tamed' (it likes you now), 'more' (taming: not yet) or
+// null (it doesn't eat that).
 export function feed(m, item) {
   const t = MOBS[m.type];
-  if (t.hostile || t.eats !== item || m.hp <= 0) return null;
+  if (!wants(m, item)) return null;
   m.kept = true;
+  if (t.tames && !m.tame) {
+    m.fed++;
+    m.angry = 0; m.foe = null;
+    if (m.fed >= t.tameAfter || Math.random() < 0.3) { m.tame = true; return 'tamed'; }
+    return 'more';
+  }
   if (m.baby > 0) { m.baby *= 0.8; return 'grow'; }
   if (m.love > 0 || m.breedT > 0) return 'full';
   m.love = 30;
@@ -228,11 +350,27 @@ export function updateMobs(S, world, dt, hooks) {
     m.attackT = Math.max(0, m.attackT - dt);
     m.fleeT = Math.max(0, m.fleeT - dt);
     m.think -= dt;
+    m.angry = Math.max(0, m.angry - dt);
+    // Ridden: go where the rider steers.
+    if (m.ride) { rideStep(world, m, t, m.ride, dt); continue; }
+    if (t.boat) { floatStep(world, m, dt); continue; }
+    // Someone it's after: a player who hit it (wild dogs and cats), or for a pet, a
+    // creature that hurt you or that you hit.
+    if (m.foe && (m.foe.hp <= 0 || m.foe.dead || dist2(m.foe, m) > 24 * 24 || (!m.tame && m.angry <= 0) || (m.foe.type && !S.mobs.includes(m.foe)))) m.foe = null;
+    if (m.foe) P = m.foe;
     const dx = P.x - m.x, dz = P.z - m.z, d = Math.hypot(dx, dz);
     let tx = 0, tz = 0, speed = t.speed, goal = null;
-    const chase = t.hostile && !P.dead && d < (t.ranged ? 20 : 18) && Math.abs(P.y - m.y) < 12;
+    const chase = (t.hostile && !P.dead && d < (t.ranged ? 20 : 18) && Math.abs(P.y - m.y) < 12) || !!m.foe;
 
-    if (chase) {
+    if (chase && m.foe) {
+      tx = dx / (d || 1); tz = dz / (d || 1);
+      if (d < (t.reach || 1.5) && Math.abs(P.y - m.y) < 1.6 && m.attackT <= 0) {
+        m.attackT = 1;
+        if (P.type && !MOBS[P.type].figure) damageMob(S, P, t.dmg || 2, m, hooks);   // a pet bites a creature
+        else hooks.hurtPlayer(t.dmg || 2, m, P);                   // a wild one bites back
+      }
+      m.yaw = Math.atan2(dx, dz);
+    } else if (chase) {
       if (t.ranged) {
         // Hover at a distance and spit.
         const want = d < 6 ? -1 : d > 9 ? 1 : 0;
@@ -254,7 +392,7 @@ export function updateMobs(S, world, dt, hooks) {
     } else if (!t.hostile && (goal = farmGoal(S, m, t, all))) {
       // in love: go to a partner; holding its food: follow the player; a baby: stay by an adult
       const gx = goal.x - m.x, gz = goal.z - m.z, gd = Math.hypot(gx, gz);
-      if (gd > goal.near) { tx = gx / gd; tz = gz / gd; speed *= goal.fast ? 0.9 : 0.75; }
+      if (gd > goal.near) { tx = gx / gd; tz = gz / gd; speed *= goal.fast ? (t.pet ? 1.2 : 0.9) : 0.75; }
       m.yaw = Math.atan2(gx, gz);
       if (goal.lure) m.kept = true;
       if (goal.mate && gd < 1.3) {
@@ -300,6 +438,7 @@ export function updateMobs(S, world, dt, hooks) {
   // Remove the dead and the far away.
   S.mobs = S.mobs.filter((m) => {
     if (m.hp <= 0) return false;
+    if (m.ride && !m.rider) m.ride = null;
     const far = Math.min(...all.map((o) => dist2(m, o)));
     if (far > 80 * 80 && !m.kept) return false;
     const t = MOBS[m.type];
@@ -308,15 +447,59 @@ export function updateMobs(S, world, dt, hooks) {
   });
 }
 
-// Where a meadow animal wants to go, or null to wander.
+// A ridden horse or boat: the rider's stick sets where it goes.
+function rideStep(world, m, t, r, dt) {
+  const boat = t.boat;
+  const wet = m.inWater || world.get(m.x, m.y - 0.1, m.z) === B.water;
+  const speed = boat ? (wet ? 7 : 1.5) : 9;
+  m.yaw = r.yaw;
+  m.vx += (r.x * speed - m.vx) * Math.min(1, (boat ? 2.5 : 6) * dt);
+  m.vz += (r.z * speed - m.vz) * Math.min(1, (boat ? 2.5 : 6) * dt);
+  if (boat) floatStep(world, m, dt, true);
+  else {
+    m.vy -= GRAVITY * dt * (m.inWater ? 0.3 : 1);
+    if (m.inWater) { m.vy = Math.max(m.vy, -2); if (m.vy < 2.5) m.vy += 18 * dt; }
+    if (m.onGround && r.jump) m.vy = 10;                    // clears a fence
+    else if (m.onGround && m.hitWall && Math.hypot(r.x, r.z) > 0.3) m.vy = 8.2;
+    m.vy = Math.max(m.vy, -40);
+    step(world, m, dt);
+  }
+  r.jump = false;
+  m.walk += Math.hypot(m.vx, m.vz) * dt * (boat ? 1.5 : 2);
+}
+
+// Boats float: up when in water, down when not; they drift to a stop.
+function floatStep(world, m, dt, ridden = false) {
+  if (m.inWater) m.vy = Math.min(m.vy + 22 * dt, 1.5);
+  else m.vy = Math.max(m.vy - GRAVITY * dt, -30);
+  if (!ridden) { const f = Math.max(0, 1 - (m.onGround ? 6 : 1.2) * dt); m.vx *= f; m.vz *= f; }
+  step(world, m, dt, { stepUp: 0 });
+  if (m.inWater && m.vy > 0) m.vy *= 0.8;
+}
+
+// A pet goes for what hurt you (or what you hit). from: the creature.
+export function alertPets(S, from) {
+  if (!from || !from.type || MOBS[from.type].figure) return;
+  for (const m of S.mobs) if (m.tame && MOBS[m.type].pet && m !== from && !from.tame && dist2(m, from) < 24 * 24) m.foe = from;
+}
+
+// Where an animal wants to go, or null to wander.
 function farmGoal(S, m, t, players) {
+  if (m.tame && t.pet && !m.love) {
+    // pets stay close to the nearest player, and catch up if left far behind
+    let p = null, pd = Infinity;
+    for (const o of players) if (!o.dead) { const d = dist2(o, m) + (o.y - m.y) ** 2; if (d < pd) { pd = d; p = o; } }
+    if (p && pd > 20 * 20 && p.onGround !== false) { m.x = p.x + (Math.random() - 0.5); m.z = p.z + (Math.random() - 0.5); m.y = p.y; m.vx = m.vz = m.vy = 0; }
+    else if (p && pd > 3.5 * 3.5) return { x: p.x, z: p.z, near: 2.2, fast: pd > 8 * 8 };
+    else if (p) return { x: p.x, z: p.z, near: 99 };
+  }
   if (m.love > 0) {
     let mate = null, md = 10 * 10;
     for (const o of S.mobs) if (o !== m && o.type === m.type && o.love > 0 && !o.baby && o.hp > 0) { const d = dist2(o, m); if (d < md) { md = d; mate = o; } }
     if (mate) return { x: mate.x, z: mate.z, near: 0, mate, fast: true };
   }
   let lure = null, ld = 10 * 10;
-  for (const p of players) if (!p.dead && p.held === t.eats && Math.abs(p.y - m.y) < 4) { const d = dist2(p, m); if (d < ld) { ld = d; lure = p; } }
+  if (!t.tames) for (const p of players) if (!p.dead && t.eats?.includes(p.held) && Math.abs(p.y - m.y) < 4) { const d = dist2(p, m); if (d < ld) { ld = d; lure = p; } }
   if (lure) return { x: lure.x, z: lure.z, near: 2, lure: true };
   if (m.baby > 0) {
     let mom = null, bd = 14 * 14;
@@ -337,8 +520,13 @@ export function damageMob(S, m, dmg, from, hooks) {
   m.hurtT = 0.35;
   if (from) {
     const dx = m.x - from.x, dz = m.z - from.z, d = Math.hypot(dx, dz) || 1;
-    m.vx = dx / d * 7; m.vz = dz / d * 7; m.vy = MOBS[m.type].flies ? 2 : 4.5;
-    if (!MOBS[m.type].hostile) m.fleeT = 5;
+    const t = MOBS[m.type];
+    const k = t.boat ? 0.3 : 1;
+    m.vx = dx / d * 7 * k; m.vz = dz / d * 7 * k; m.vy = t.flies ? 2 : 4.5 * k;
+    // wild dogs and cats bite back; other animals run (a pet just takes it)
+    const byPlayer = !from.type || MOBS[from.type]?.figure;
+    if (t.neutral && !m.tame && byPlayer) { m.angry = 20; m.foe = from; }
+    else if (!t.hostile && !m.tame && !t.boat) m.fleeT = 5;
   }
   hooks.sound?.(m.hp <= 0 ? 'mobdie' : 'mobhurt', m);
   if (m.hp <= 0) hooks.died?.(m);
@@ -369,9 +557,9 @@ export function trySpawn(S, world, P = S.player) {
       }
       if (passives < 6 && L.sky >= 14 && S.daylight > 0.5 && below === B.turf) {
         const roll = Math.random();
-        const type = roll < 0.3 ? 'tusker' : roll < 0.48 ? 'hopper' : roll < 0.74 ? 'cow' : 'hen';
+        const type = roll < 0.17 ? 'tusker' : roll < 0.3 ? 'hopper' : roll < 0.5 ? 'cow' : roll < 0.66 ? 'hen' : roll < 0.78 ? 'pig' : roll < 0.87 ? 'horse' : roll < 0.94 ? 'dog' : 'cat';
         S.mobs.push(spawnMob(type, x, y, z));
-        if (Math.random() < 0.7) S.mobs.push(spawnMob(type, x + 1, y, z));
+        if (Math.random() < (type === 'cat' ? 0.2 : 0.7)) S.mobs.push(spawnMob(type, x + 1, y, z));
         if (type === 'hen' && Math.random() < 0.6) S.mobs.push(spawnMob(type, x, y, z + 1));
         return type;
       }

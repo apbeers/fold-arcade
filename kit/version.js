@@ -2,7 +2,7 @@
 // build.json is written by the deploy workflow (.github/workflows/pages.yml) with the
 // commit and time of the deploy. Locally there is no build.json, so it reads "dev".
 
-export const KIT_VERSION = 'kit 26';
+export const KIT_VERSION = 'kit 27';
 
 let cached = null;
 export function buildInfo() {

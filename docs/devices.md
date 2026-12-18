@@ -1,0 +1,55 @@
+# Screens and phones
+
+Everything here is handled by the kit (`kit/layout.js`, `computeLayout()`). Games never resize: they always
+draw at 320 × 225 game pixels, and the kit scales and places that on whatever screen it's on.
+
+## The game screen
+
+- Every game is **320 × 225 game pixels** (`GAME_W`, `GAME_H`).
+- The top 40 rows are under the phone's status bar (`GAME_INSET_TOP`, `k.insetTop`). Gameplay may be drawn
+  there (the owner wants the game to run to the very top edge); HUD text and buttons may not.
+- The controller (`kit/pad.js`) fills the space below the game.
+
+## Supported screens
+
+| Where | `layout.screen` | What the player sees |
+|---|---|---|
+| iPhone Duo open, upright | `inner` | Game on the top half, controller on the bottom half, split on the crease |
+| iPhone Duo closed, upright | `outer` | Edge to edge, safe areas ignored: the game across the top at full width, the controller below |
+| Any other phone or tablet, upright | `phone` | The game across the top (below the status bar, full width, at most 60% of the height), the controller below |
+| Any phone sideways | (mode `rotate`) | A message asking to turn it upright |
+| A computer | (mode `desktop`) | The game screen only, for building and testing; keyboard and mouse |
+
+Force a mode with `?layout=split|rotate|unsupported|desktop`. Folding or unfolding mid-game saves and pauses,
+and the game carries on on the other screen. Resizes are debounced and only re-lay-out when the layout
+really changes, so turning or folding doesn't flicker.
+
+### The status bar pill (outer screen)
+
+On the closed Duo the status bar is a pill over the game's top-right corner. The kit reports it as
+`k.cover` (game pixels) and gives `k.hudRight`, the right edge to use for top HUD items. Keep titles and
+buttons out of `k.cover`. Full-width menus use `k.ui.fitMenu(ctx, fn)` (and `k.ui.menuPoint(p)` for taps),
+which scales them to fit beside the pill. `k.ui.hud` already does all this.
+
+## iPhone Duo facts (measured with the Fold Probe, installed app, Safari 27.3)
+
+- Half-open console posture = inner screen in portrait: viewport 669×869, `100lvh` 951, safe area top 82 / bottom 34.
+- iOS standalone bug, since iOS 26 and still in 27.3 (WebKit 301108/301994): `innerHeight` is one status bar
+  short (869 of 951), leaving a dead band at the bottom. `kit.css` stretches the page and `layoutHeight()`
+  lays out against 951.
+- The crease is the exact middle of the 951 px panel (475.5 px down). Pages are bottom-aligned to the panel,
+  so crease = `layoutHeight() - 475.5`.
+- The phone is recognised by `screen.width/height` = 466×678 (`DEVICES` in `kit/layout.js`). That reports
+  the closed outer screen even when open: use it only to identify the model.
+- Viewport Segments and Device Posture APIs were unsupported in the installed app (flags off).
+- The installed app starts at 466×678 and resizes a moment later: always re-layout on resize.
+- Outer screen: 466×678, status bar pill top right. In the installed app its web view is really about
+  82 px short (the band below is the app's own window, which the page can't paint), so `layoutHeight()`
+  uses `innerHeight` there.
+- Using both screens at once isn't possible from a web page: the page only ever sees one.
+
+## Testing on a fake Duo
+
+Playwright at 669×951 with `screen.width/height` = 466×678 and `devicePixelRatio` = 3 (otherwise the kit
+treats it as a plain phone). A 466×596 viewport is the closed Duo's installed app. `tools/tests/lib/browser.cjs`
+does this for you: `page(b, viewport, { duo, standalone, inner, desktop })`.

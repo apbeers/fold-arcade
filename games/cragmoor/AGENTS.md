@@ -1,0 +1,46 @@
+# Cragmoor (`games/cragmoor/`)
+
+An endless 3D block world: digging, building, survival, farming, animals, riding, and up to four phones
+playing together. The biggest game in the arcade, so read this map before changing it.
+
+## Files
+
+| File | What's in it |
+|---|---|
+| `defs.js` | Every block (ids 1–127) and item (128–255): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
+| `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins |
+| `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to `k.db`, the change list for shared worlds |
+| `mesh.js`, `worker.js` | Light flood-fill and chunk meshes, in web workers (or inline in Node) |
+| `physics.js` | Moving boxes through blocks (`step`), collision shapes |
+| `mobs.js` | Every creature (`MOBS`): models, food, taming, AI (`updateMobs`), breeding, riding and floating, spawning, saving kept animals |
+| `game.js` | The game: state (`newState`), player movement and riding, mining and using, survival, crops and growers, eggs and loose items, time of day and fast forward, saves, worlds on the phone, the `_debug` export |
+| `screens.js` | HUD and the touch menus: Bag, Craft, Items (Creative), Options, Worlds; what's under the crosshair |
+| `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
+| `textures.js` | Every texture and icon, drawn in code into one atlas |
+| `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds |
+| `inventory.js` | Bags, stacks, crafting, wear |
+
+## How to add things
+
+- **A block:** `block(id, key, name, {...})` in `defs.js` with an unused id below 128, a texture painter
+  `P.<key>` in `textures.js`, and a recipe if it's craftable. Special behaviour goes in `world.js` (rules) or
+  `game.js` (`interact`, `place`).
+- **An item:** `item(id, key, name, {...})` in `defs.js` with an unused id from 128 up (check the list), an icon
+  painter in `textures.js`, a recipe. Item flags the game already understands: `food`, `fuel`, `tool`, `armor`,
+  `plants`, `throws`, `places`, `vehicle`.
+- **A creature:** an entry in `MOBS` (`mobs.js`) with its box model (parts tagged `leg`, `arm`, `saddle`),
+  food (`eats`), taming (`tames`, `tameAfter`, `pet`, `rideable`), drops, and add it to the spawn mix in
+  `trySpawn`. Saved automatically once kept or tamed.
+- **An option:** a row in `optionRows()` (`screens.js`) and a default in `DEFAULT_OPTS` (`game.js`). Options are
+  saved per phone, not per world.
+
+## Rules specific to Cragmoor
+
+- Multiplayer: anything that changes the world or creatures must work for a guest too. The guest sends a
+  message (`T.s.send(...)`) and the host applies it in `together.js`; only the host runs creatures, crops and
+  spawning. If a guest can't do something yet, show a toast saying so.
+- Saves: player and world state in `save()`/`load()` (plain JSON); changed chunks in `k.db` by `world.js`.
+  New saved fields must load from older saves (default them).
+- Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
+- Test with `tools/tests/bots/cragmoor.mjs` (about 100 checks, runs in Node), `bots/together.mjs`
+  (two copies playing together), and `browser/cragmoor.cjs` and `browser/together.cjs`.

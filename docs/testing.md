@@ -1,0 +1,42 @@
+# Tests, the test server and deploys
+
+The full list of tests and what each checks is in `tools/tests/README.md`.
+
+## Running tests
+
+- `npm test` runs everything (about 3 minutes; it starts and stops the test server itself).
+  `tools/tests/run.sh bots` runs only the Node game bots.
+- **In an agent session, run one test file per command** so each finishes inside the 2-minute tool limit:
+  `node tools/tests/bots/cragmoor.mjs`, `node tools/tests/browser/layout.cjs`, and so on.
+- Browser tests need the local server: `tools/test-server.sh start`, then `tools/test-server.sh stop` when
+  done (port 8765, PID file). Never `pkill -f`, and never stop the server in the same command as a commit or push.
+- Run the tests for what you touched before pushing: the game's bot, `browser/screens.cjs`, and for kit
+  changes `browser/layout.cjs`, `touch.cjs`, `saves.cjs` and `updates.cjs` too.
+
+## How tests work
+
+- **Bots** load a game in Node with `tools/tests/lib/kit-stub.mjs`, press buttons through `ctl`, call
+  `game.update(1/60, k)` and read the game's `_debug` export. Cragmoor's world code runs in Node too
+  (`workers: false`, no renderer).
+- **Browser tests** use `tools/tests/lib/browser.cjs`, which fakes the Duo (or a plain phone). Screenshots go
+  to `tools/tests/out/` (gitignored).
+- A new game: export `_debug`, and add its id to `GAMES` in `browser/saves.cjs` and `browser/screens.cjs`.
+- If you retune physics, tracks or balance, change the bot's thresholds deliberately and say so in the commit.
+- A test that fails only sometimes is a bug: find out why (print the state when it fails) rather than re-running.
+
+## Deploying
+
+- Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`); the workflow writes
+  `build.json` (commit and time) for the update check.
+- After a push, run `tools/deploy-wait.sh`. It asks the Actions API, returns within 100 s, and says if it's
+  still running (run it again). Don't poll the site's `build.json`: the CDN caches it for up to 10 minutes.
+  To look at the live site, add `?t=<timestamp>` to the URL.
+- `deploy-pages` sometimes fails with "No artifacts named github-pages" although the upload worked.
+  `deploy-wait.sh` re-runs the failed job once, only while that commit is still the newest on `main`.
+- Keep every foreground command under 2 minutes: no `sleep 60` polling loops.
+
+## Updates on players' phones
+
+Every page calls `startApp()` (`kit/updates.js`): on launch and resume it compares the running build with
+`build.json?check=<time>` and reloads into a newer deploy (saving a game in progress first). `sw.js` is a
+network-first cache; `build.json?check=...` bypasses it.

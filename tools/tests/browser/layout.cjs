@@ -1,7 +1,9 @@
 // Screen layout on every kind of phone. The kit plays on an iPhone Duo held upright: open
 // (game on the top half, controller on the bottom, split exactly mid-screen) or closed (the
-// outer screen: the game as wide as the screen, the controller below). Everything else gets
-// a notice. Also checks that folding mid-game saves and pauses, and plays on outside.
+// outer screen: the game as wide as the screen, the controller below), and on any other
+// phone or tablet held upright (like the outer screen). Sideways gets a notice. Also checks
+// that folding mid-game saves and pauses, and plays on outside, without the canvas being
+// cleared over and over (which flickered).
 //
 //   node tools/tests/browser/layout.cjs      (server: tools/test-server.sh start)
 
@@ -22,7 +24,9 @@ const CASES = [
   ['Duo closed, installed app', { width: 466, height: 596 }, { duo: true, standalone: true }, /^game 0\+328 \| pad 328\+268 \| hinge -$/],
   ['Duo closed, Safari tab', { width: 382, height: 600 }, { duo: true }, /^game 0\+269 \| pad 269\+331 \| hinge -$/],
   ['Duo open, sideways', { width: 951, height: 669 }, { duo: true }, /Turn the phone upright/],
-  ['iPhone 16', { width: 393, height: 659 }, {}, /Made for iPhone Duo/],
+  ['iPhone 16', { width: 393, height: 659 }, {}, /^game 0\+276 \| pad 276\+383 \| hinge -$/],
+  ['iPhone 16, sideways', { width: 852, height: 393 }, {}, /Turn the phone upright/],
+  ['iPad', { width: 820, height: 1180 }, {}, /^game 0\+577 \| pad 577\+603 \| hinge -$/],
   ['Computer', { width: 1280, height: 800 }, { desktop: true }, /^game \d+\+\d+ \| pad hidden/],
 ];
 
@@ -45,7 +49,8 @@ const CASES = [
     }
     await p.goto(BASE); await p.waitForTimeout(300);
     const notice = await p.evaluate(() => { const n = document.getElementById('notice'); return n.hidden ? '' : n.textContent; });
-    check(`arcade notice: ${name}`, name.startsWith('Duo open') || name.startsWith('Duo closed') || name === 'Computer' ? true : notice.length > 0, notice || '(none)');
+    const wantNotice = /sideways/.test(name) || name === 'Computer';
+    check(`arcade notice: ${name}`, wantNotice ? notice.length > 0 : !notice, notice || '(none)');
     await ctx.close();
   }
 
@@ -64,7 +69,21 @@ const CASES = [
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await p.goto(BASE + 'play.html?g=snake'); await p.waitForTimeout(300);
     await p.keyboard.press('z'); await p.waitForTimeout(800);
-    await p.setViewportSize({ width: 382, height: 678 }); await p.waitForTimeout(500);
+    // count how often the game canvas gets cleared by resizing it
+    await p.evaluate(() => {
+      const d = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
+      window.__resets = 0;
+      Object.defineProperty(HTMLCanvasElement.prototype, 'width', { get: d.get, set(v) { window.__resets++; d.set.call(this, v); }, configurable: true });
+    });
+    for (let i = 0; i < 5; i++) { await p.evaluate(() => dispatchEvent(new Event('resize'))); await p.waitForTimeout(60); }
+    await p.waitForTimeout(500);
+    const idle = await p.evaluate(() => window.__resets);
+    check('resize events with no change in size leave the canvas alone', idle === 0, `${idle} resets`);
+    // fold in steps, the way the phone reports it (an in-between size on the way)
+    await p.setViewportSize({ width: 669, height: 678 }); await p.waitForTimeout(16);
+    await p.setViewportSize({ width: 382, height: 678 }); await p.waitForTimeout(800);
+    const folds = await p.evaluate(() => window.__resets);
+    check('folding resizes the canvas once, not on every step', folds === 1, `${folds} resets`);
     const closed = await layout(p);
     const saved = !!(await p.evaluate(() => localStorage.getItem('fold-arcade.snake.save')));
     const pausedOutside = /Resume/.test(await menu(p));

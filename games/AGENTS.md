@@ -1,0 +1,63 @@
+# Making or changing a game (`games/`)
+
+Each game is a folder, `games/<id>/`, with `game.js` as its entry. Games are isolated from each other: a game
+uses only its own files and the `k` object the kit hands it. Read `kit/AGENTS.md` for everything `k` offers.
+
+## A new game, step by step
+
+1. `npm run new -- <id> "<Title>"` copies `games/_template/` to `games/<id>/` and adds it to `games/games.js`
+   (the home screen list). Give it a one-line `blurb` and a `color` there.
+2. Pick a controller with `pad` (`dpad-ab`, `dpad-abxy`, `dpad`, `stick-ab`, `stick-abxy`, `dual-stick`, `fps`)
+   and label buttons with `padLabels`.
+3. Put **all** game state in `init(k)` so New game starts clean. `update(dt, k)` runs 60 times a second;
+   `draw(ctx, k)` draws in 320 × 225 game pixels.
+4. Add `save()` / `load()` so the game resumes after the app closes, and `saveVersion`.
+5. Use `k.scores` for high scores, `k.ui.panel` for title and game-over screens, `k.ui.hud` for the score
+   line, `k.sound.play(...)` and `k.fx.burst(...)` for feedback. Don't write your own versions.
+6. Export `_debug` (the game's state and helpers) so a bot can test it, and add the id to `GAMES` in
+   `tools/tests/browser/saves.cjs` and `tools/tests/browser/screens.cjs`. If it has physics or AI, write a bot
+   in `tools/tests/bots/` (copy `karts.mjs` or `cragmoor.mjs`).
+7. Add a section for players to `README.md` (what it is, the controls table).
+
+```js
+export default {
+  title: 'Breakout',
+  pad: 'dpad-ab',
+  saveVersion: 1,
+  init(k) {},                // new game: reset all state, show the title screen
+  update(dt, k) {},          // k.input.pressed('a'), k.input.dir(), ...
+  draw(ctx, k) {},           // canvas 2D in game coordinates
+  save(k) {},                // optional: plain data for the game in progress, or null
+  load(data, k) {},          // optional: restore it; throw if it doesn't fit
+};
+export const _debug = { /* state for tests */ };
+```
+
+## Rules for every game
+
+- **Screen:** 320 × 225 game pixels. Gameplay may fill the top 40 rows under the status bar; text and buttons
+  stay below `k.insetTop`. On the closed Duo keep top-right HUD items at `k.hudRight` and out of `k.cover`;
+  full-width menus go through `k.ui.fitMenu` (`docs/devices.md`).
+- **Input:** only `k.input`. Menus, inventories and settings work both by tapping the game screen
+  (`k.input.pointer()`) and with the controller, and always have a visible way to close (✕, B, or a tap outside).
+- **No pause screen:** START opens the kit's menu (unless `handlesStart: true`). For game modes, set
+  `newGameModes` and read `k.newGameMode` in `init`.
+- **Saves:** plain JSON; bump `saveVersion` when the shape changes; `load()` throws on data it can't use.
+- **3D:** `renderer: 'three'`; draw the HUD on the 2D `ctx`, which sits on top.
+- **Multiplayer:** reuse the kit's (`docs/multiplayer.md`). A lockstep game's step must be deterministic.
+- **Isolation:** never import another game's files or reach into the kit's internals. If you need something
+  the kit doesn't have and another game could use it, add it to the kit (`kit/AGENTS.md` → Changing the kit).
+- **Original content:** our own names, characters, art and music, even in a familiar genre. Art is drawn in
+  code (canvas shapes, pixel arrays), so no image files are needed.
+- **Battery:** the phone runs for hours; avoid work every frame that could be done once.
+
+## The games today
+
+| id | Game | Good example of |
+|---|---|---|
+| `snake`, `breakout` | Classic 2D | The basics: state in `init`, saves, scores |
+| `karts`, `karts3d` | Kart Rally, 2D and 3D | Sharing logic between 2D and 3D (`karts/race.js`) |
+| `trucks` | Mud Monster | Physics, upgrades and stages |
+| `rivet` | Rivet Raid | A side-scroller with pixel-art sprites drawn in code |
+| `knockabout` | Knockabout | A deterministic simulation and two-phone lockstep play (`sim.js`) |
+| `cragmoor` | Cragmoor | 3D, IndexedDB worlds, first-person controls, touch menus, host-led multiplayer (`cragmoor/AGENTS.md`) |

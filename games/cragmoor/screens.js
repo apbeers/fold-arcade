@@ -65,9 +65,13 @@ export function drawHUD(ctx, S, icons, k) {
   // what you're looking at, when there's something to know: an animal's food, a crop's state
   const tm = S.targetMob, tb = S.target;
   let look = null;
-  if (tm && MOBS[tm.type] && !MOBS[tm.type].hostile && MOBS[tm.type].eats != null) {
-    const t = MOBS[tm.type];
-    look = `${tm.baby > 0 ? 'Baby ' + t.name.toLowerCase() : t.name} · eats ${itemName(t.eats)}${tm.love > 0 ? ' · ♥' : ''}`;
+  if (tm && MOBS[tm.type]?.boat) look = S.player.riding ? null : 'Boat · X to get in';
+  else if (tm && MOBS[tm.type] && !MOBS[tm.type].hostile && MOBS[tm.type].eats != null) {
+    const t = MOBS[tm.type], name = tm.baby > 0 ? 'Baby ' + t.name.toLowerCase() : t.name;
+    const foods = (ids) => ids.map(itemName).join(' or ');
+    if (t.tames && !tm.tame) look = `${name} · tame with ${foods(t.tames)}${tm.angry > 0 ? ' · angry!' : ''}`;
+    else if (t.rideable && tm.tame) look = `${name} · yours · ${tm.saddled ? 'X to ride' : 'needs a saddle'}`;
+    else look = `${name}${tm.tame ? ' · yours' : ''} · eats ${foods(t.eats)}${tm.love > 0 ? ' · ♥' : ''}`;
   } else if (tb && BLOCKS[tb.id]?.crop) look = BLOCKS[tb.id].crop.next == null ? `${BLOCKS[tb.id].name} · tap X to pick` : `${BLOCKS[tb.id].name} · growing`;
   else if (tb && tb.id === BLOCKS.findIndex((b) => b.key === 'farmland')) look = 'Tilled Soil · plant seeds or sweetroot';
   if (look) text(ctx, look, 160, 146, { size: 7, align: 'center', color: '#f4f6fa' });
@@ -102,6 +106,7 @@ export function drawHUD(ctx, S, icons, k) {
     ctx.globalAlpha = 1;
   }
   if (S.creative) text(ctx, P.flying ? 'Creative · flying' : 'Creative', k.hudRight - 6, S.opts.debug ? 58 : 48, { size: 7, align: 'right', color: '#9fc3ff' });
+  if (S.fast > 1) text(ctx, `▶▶ ${S.fast}×`, k.hudRight - 6, (S.opts.debug ? 58 : 48) + (S.creative ? 10 : 0), { size: 7, align: 'right', color: '#ffe28a' });
   if (S.opts.debug) {
     let ty = 48;
     const line = (s, color = '#dfe6f0') => { text(ctx, s, 6, ty, { size: 7, color }); ty += 9; };
@@ -145,7 +150,9 @@ const TAB_W = (n) => (n > 5 ? 36 : n > 4 ? 40 : 46);
 const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // tab i of n, rows 42..55
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
-const OPT_ROW = (i) => 64 + i * 11.5;                  // options rows (centre): x 62..258, 11 high
+// options rows (centre): x 62..258; closer together when there are many
+const OPT_STEP = (n = 0) => (n > 11 ? 10.2 : 11.5);
+const OPT_ROW = (i, n = 0) => 64 + i * OPT_STEP(n);
 // What counts as the screen: tapping anywhere else on the game closes it.
 function panelsFor(ui, tabs) {
   const tabsBox = { x: tabX(tabs.length, 0) - 30, y: 40, w: CLOSE.x + CLOSE.w - tabX(tabs.length, 0) + 30, h: 17 };
@@ -376,9 +383,10 @@ function touchScreen(S, k, dt, tabs) {
       if (idx < all.length && inBox(at, { x: c.x, y: c.y, w: c.s, h: c.s })) { ui.cursor = idx; giveItem(S, k, all[idx], true); }
     }
   } else if (ui.screen === 'options' || ui.screen === 'together') {
-    rowsOf(S, ui.screen).forEach((row, i) => {
-      const y = OPT_ROW(i);
-      if (at.y >= y - 5.75 && at.y < y + 5.75 && at.x >= 62 && at.x < 258) {
+    const rows = rowsOf(S, ui.screen), n = ui.screen === 'options' ? rows.length : 0, half = OPT_STEP(n) / 2;
+    rows.forEach((row, i) => {
+      const y = OPT_ROW(i, n);
+      if (at.y >= y - half && at.y < y + half && at.x >= 62 && at.x < 258) {
         if (!row.change) return;
         ui.cursor = i;
         row.change(at.x >= 196 && at.x < 222 ? -1 : 1);   // the ‹ side steps back
@@ -426,6 +434,12 @@ function optionRows(S) {
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
     { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
     { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
+    { label: 'Grow while away', value: o.growAway ? 'On' : 'Off', change: () => { o.growAway = !o.growAway; } },
+    { label: 'Fast forward', value: S.isGuest?.() ? 'Host only' : S.fast > 1 ? `${S.fast}×` : 'Off', change: (d) => {
+      if (S.isGuest?.()) return;
+      const f = [1, 4, 16], i = f.indexOf(S.fast || 1);
+      S.fast = f[(i + (d < 0 ? 2 : 1)) % 3];
+    } },
     { label: 'Game mode', value: S.creative ? 'Creative' : S.peaceful ? 'Peaceful' : 'Survival', change: (d) => {
       const modes = ['survival', 'peaceful', 'creative'];
       const i = modes.indexOf(S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival');
@@ -568,15 +582,17 @@ export function drawScreen(ctx, S, icons) {
     (S.togetherHelp?.() || []).forEach((h, i) => { if (y0 + i * 9 < 206) text(ctx, h, 160, y0 + i * 9, { size: 6.5, align: 'center', color: '#7d879a' }); });
   } else if (ui.screen === 'options') {
     panel(ctx, 60, 57, 200, 150);
-    optionRows(S).forEach((row, i) => {
-      const y = OPT_ROW(i);
+    const rows = optionRows(S), n = rows.length;
+    rows.forEach((row, i) => {
+      const y = OPT_ROW(i, n);
       const on = i === ui.cursor;
-      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - 5.5, 196, 11); }
+      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - OPT_STEP(n) / 2 + 0.25, 196, OPT_STEP(n) - 0.5); }
       text(ctx, row.label, 70, y, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
       text(ctx, `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
     });
     const help = ['Tap a setting (or A, stick ◀ ▶) to change it · ✕ or B closes', 'Stick: move · drag the pad: look · hold still: mine · tap: use', 'A jump · B mine · X use · Y bag · SELECT craft · L / R item'];
     if (S.creative) text(ctx, 'Creative: double-tap A to fly · A up · SELECT down', 160, 201, { size: 6.5, align: 'center', color: '#7d879a' });
+    else if (n > 9) text(ctx, help[0], 160, 201, { size: 6.5, align: 'center', color: '#7d879a' });
     else help.forEach((h, i) => text(ctx, h, 160, 170 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
   }
 }

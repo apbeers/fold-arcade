@@ -17,7 +17,7 @@
 //                  chunk: { k, d } · mobs: creatures, spit, time · hurt · give · mode · morning
 //   everyone       p: where you are · chest: { k, slots }
 
-import { MOBS, damageMob, feed } from './mobs.js';
+import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
 import { B, ITEMS, BLOCKS } from './defs.js';
 
 const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
@@ -152,7 +152,7 @@ export function createTogether(G) {
       s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1 });
       if (T.host) {
         s.send('mobs', {
-          m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? 1 : 0, m.kept ? 1 : 0]),
+          m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? 1 : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0)]),
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
           lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z)]),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
@@ -242,8 +242,10 @@ export function createTogether(G) {
         for (let i = 0; i < d.length; i += 5) {
           const [x, y, z, id, meta] = d.slice(i, i + 5);
           const key = `${x},${y},${z}`;
+          const was = G.world.get(x, y, z);
           G.quietDrops = true;
           try { G.world.set(x, y, z, id, meta, { remote: true }); } finally { G.quietDrops = false; }
+          if (id === 0 && (was === B.ashlog || was === B.pinelog)) G.logGone(x, y, z);
           if (id === B.ashsapling || id === B.pinesapling) S.growers[key] ??= 120 + Math.random() * 240;
           if (id === B.bush) S.growers[key] ??= 60 + Math.random() * 120;
           if (BLOCKS[id]?.crop?.next != null && S.growers[key] == null) G.plantGrower(x, y, z);
@@ -251,10 +253,15 @@ export function createTogether(G) {
         }
       } else if (type === 'hit') {
         const m = S.mobs.find((x) => x.id === d.id);
-        if (m) { m.lastHit = from; damageMob(S, m, d.dmg, { x: d.x, z: d.z }, G.mobHooks()); }
+        if (m) { m.lastHit = from; const who = T.players.get(from); damageMob(S, m, d.dmg, who && !who.dead ? who : { x: d.x, z: d.z }, G.mobHooks()); alertPets(S, m); }
       } else if (type === 'feed') {
         const m = S.mobs.find((x) => x.id === d.id);
         if (m && feed(m, d.item)) G.hearts(m);
+      } else if (type === 'saddle') {
+        const m = S.mobs.find((x) => x.id === d.id);
+        if (m?.tame && MOBS[m.type].rideable) m.saddled = true;
+      } else if (type === 'boat') {
+        if ([d.x, d.y, d.z].every(Number.isFinite)) { const b = spawnMob('boat', d.x, d.y, d.z, { kept: true }); b.yaw = d.yaw || 0; S.mobs.push(b); }
       } else if (type === 'throw') {
         if ([d.x, d.y, d.z, d.vx, d.vy, d.vz].every(Number.isFinite)) S.eggs.push({ id: Math.random(), x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz, life: 4 });
       } else if (type === 'me') {
@@ -296,14 +303,14 @@ export function createTogether(G) {
       G.world?.flush();
     } else if (type === 'mobs') {
       const live = new Set();
-      for (const [id, mt, x, y, z, yaw, vx, vz, hurt, baby, kept] of d.m) {
+      for (const [id, mt, x, y, z, yaw, vx, vz, hurt, baby, kept, fl] of d.m) {
         live.add(id);
         const t = MOBS[mt];
         if (!t) continue;
         if (!T.mobs.has(id)) T.mobs.set(id, { id, type: mt, x, y, z, yaw, vx, vz, w: t.w, h: t.h, hp: t.hp, walk: 0, hurtT: 0, fleeT: 0, love: 0, breedT: 0, layT: 0 });
         // babies are half size; kept animals go into this phone's copy of the world too
         const m = T.mobs.get(id), k = baby ? 0.5 : 1;
-        Object.assign(m, { baby: baby ? 1 : 0, kept: !!kept, w: t.w * k, h: t.h * k });
+        Object.assign(m, { baby: baby ? 1 : 0, kept: !!kept, w: t.w * k, h: t.h * k, tame: !!(fl & 1), saddled: !!(fl & 2), angry: fl & 4 ? 1 : 0 });
         T.mobSmooth.push(id, { x, y, z, yaw, vx, vz, hurt });
       }
       for (const id of T.mobs.keys()) if (!live.has(id)) { T.mobs.delete(id); T.mobSmooth.remove(id); }

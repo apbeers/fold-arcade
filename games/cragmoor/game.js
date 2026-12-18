@@ -16,7 +16,7 @@ import { World } from './world.js';
 import { step, GRAVITY, blockHitsEntity } from './physics.js';
 import { BLOCKS, ITEMS, B, I, SEA, HEIGHT, CHUNK, DIRS, breakInfo, SOLID, isFuel, dropsOf } from './defs.js';
 import { column, BIOMES, ruinLoot } from './gen.js';
-import { MOBS, updateMobs, trySpawn, damageMob, spawnMob, feed, packAnimals, unpackAnimals } from './mobs.js';
+import { MOBS, updateMobs, trySpawn, damageMob, spawnMob, feed, wants, alertPets, packAnimals, unpackAnimals } from './mobs.js';
 import { newBag, addItem, removeItem, wear, armorPoints, isBlockItem } from './inventory.js';
 import { drawHUD, drawScreen, updateScreen, openScreen, closeScreen, text } from './screens.js';
 import { Renderer } from './render.js';
@@ -43,18 +43,19 @@ const G = {
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
   closeMenu: () => closeScreen(S), mobHooks: () => mobHooks(kk),
-  plantGrower: (x, y, z) => plantGrower(x, y, z), hearts: (m) => hearts(m),
+  plantGrower: (x, y, z) => plantGrower(x, y, z), hearts: (m) => hearts(m), logGone: (x, y, z) => logGone(x, y, z),
   set quietDrops(v) { quietDrops = v; },
 };
 
 // Hooks the screens use, set on every new S.
 function wire() {
   S.setMode = setMode;
+  S.isGuest = () => !!T?.guest;
   S.togetherRows = () => T.rows();
   S.togetherHelp = () => T.help();
 }
 
-const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, track: true, v: 4 };
+const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, track: true, growAway: false, v: 4 };
 
 function newState(seed) {
   return {
@@ -311,6 +312,7 @@ function hurtPlayer(dmg, from, k, { armor = true } = {}) {
   }
   P.hp = Math.max(0, P.hp - dmg);
   P.hurtT = 0.5;
+  if (from?.type && !T.guest) alertPets(S, from);      // your dog or cat goes for it
   P.exhaust += 0.1;
   if (from) {
     const dx = P.x - from.x, dz = P.z - from.z, d = Math.hypot(dx, dz) || 1;
@@ -365,6 +367,7 @@ function mobUnderCrosshair(P, maxT) {
   const ox = P.x, oy = P.y + EYE, oz = P.z;
   let best = null, bestT = maxT;
   for (const m of S.mobs) {
+    if (m === P.riding) continue;
     const min = [m.x - m.w - 0.1, m.y, m.z - m.w - 0.1], max = [m.x + m.w + 0.1, m.y + m.h, m.z + m.w + 0.1];
     let t0 = 0, t1 = bestT;
     const o = [ox, oy, oz], d = [dx, dy, dz];
@@ -404,6 +407,7 @@ function breakBlock(t, k) {
     if (t.id === B.chest) { delete S.chests[`${t.x},${t.y},${t.z}`]; markChest(`${t.x},${t.y},${t.z}`); }
     if (t.id === B.doorlo || t.id === B.doorhi) world.set(t.x, t.id === B.doorlo ? t.y + 1 : t.y - 1, t.z, 0, 0);
     world.set(t.x, t.y, t.z, 0, 0);
+    if (t.id === B.ashlog || t.id === B.pinelog) logGone(t.x, t.y, t.z);
     R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
     snd.break(k);
     return;
@@ -421,6 +425,7 @@ function breakBlock(t, k) {
     markChest(key);
   }
   world.set(t.x, t.y, t.z, 0, 0);
+  if (t.id === B.ashlog || t.id === B.pinelog) logGone(t.x, t.y, t.z);
   P.exhaust += 0.005;
   S.stats.mined++;
   R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
@@ -557,9 +562,22 @@ function tickGrowers(dt) {
     if (S.growers[key] > 0) continue;
     const [x, y, z] = key.split(',').map(Number);
     const id = world.get(x, y, z);
-    if (id < 0) { S.growers[key] = 5; continue; }
+    // not loaded: it waits, or with Grow while away on, keeps its overdue time to catch up
+    if (id < 0) { if (!S.opts.growAway) S.growers[key] = 5; continue; }
+    const over = Math.max(-86400, S.growers[key]);
     delete S.growers[key];
-    if (BLOCKS[id].crop?.next != null) { world.set(x, y, z, BLOCKS[id].crop.next, 0); plantGrower(x, y, z); continue; }
+    if (id === B.ashleaves || id === B.pineleaves) {
+      if (nearLog(x, y, z)) continue;
+      world.set(x, y, z, 0, 0);
+      for (const [gid, n] of dropsOf(id)) dropLoose(gid, x + 0.5, y + 0.2, z + 0.5, n);
+      continue;
+    }
+    if (BLOCKS[id].crop?.next != null) {
+      world.set(x, y, z, BLOCKS[id].crop.next, 0);
+      plantGrower(x, y, z);
+      if (S.opts.growAway && S.growers[key] != null) S.growers[key] += over;   // several stages at once
+      continue;
+    }
     if (id === B.bush) world.set(x, y, z, B.berrybush, 0);
     else if (id === B.ashsapling || id === B.pinesapling) growTree(x, y, z, id === B.pinesapling);
   }
@@ -594,16 +612,110 @@ function till(t, k) {
 
 // Feed the creature you're looking at what it eats.
 function feedAnimal(m, slot, k) {
-  const res = T.guest ? (MOBS[m.type].eats === slot.id ? 'sent' : null) : feed(m, slot.id);
+  const t = MOBS[m.type], name = t.name.toLowerCase();
+  if (slot.id === I.saddle && t.rideable && !t.boat) {
+    if (!m.tame) { toast(`This ${name} doesn’t trust you yet: feed it ${foodList(t.tames)}`); return true; }
+    if (m.saddled) return false;
+    m.saddled = true;
+    if (T.guest) T.s.send('saddle', { id: m.id }, 0);
+    if (!S.creative) removeItem(S.player.inv, slot.id, 1);
+    toast('Saddled: X to ride', '#c8f0a0');
+    k.sound.play('select');
+    return true;
+  }
+  const res = T.guest ? (wants(m, slot.id) ? 'sent' : null) : feed(m, slot.id);
   if (!res) return false;
-  if (res === 'full') { toast(`This ${MOBS[m.type].name.toLowerCase()} isn’t hungry yet`); return true; }
+  if (res === 'full') { toast(`This ${name} isn’t hungry yet`); return true; }
   if (T.guest) T.s.send('feed', { id: m.id, item: slot.id }, 0);
   if (!S.creative) removeItem(S.player.inv, slot.id, 1);
-  hearts(m);
+  if (res === 'more') R?.burst(m.x, m.y + m.h + 0.2, m.z, BLOCKS[B.gravel].side, 5, 1);   // not yet
+  else hearts(m);
+  if (res === 'tamed') {
+    hearts(m); hearts(m);
+    toast(`The ${name} likes you!${t.pet ? ' It will follow you and look after you.' : t.rideable ? ' Put a saddle on it to ride.' : ''}`, '#ffb0c8');
+  }
   snd.eat(k);
   return true;
 }
 function hearts(m) { R?.burst(m.x, m.y + m.h + 0.2, m.z, BLOCKS[B.redbloom].side, 8, 1.5); }
+const foodList = (ids) => ids.map((id) => ITEMS[id].name.toLowerCase()).join(' or ');
+
+// ---- riding: a tame, saddled horse, or a boat
+function mount(m) {
+  const P = S.player, t = MOBS[m.type];
+  if (T.guest) { toast('Only the host can ride for now'); return true; }
+  if (m.rider) return false;
+  P.riding = m; m.rider = P; P.flying = false;
+  m.ride = { x: 0, z: 0, jump: false, yaw: m.yaw };
+  toast(t.boat ? 'Stick rows · X gets out' : 'Stick rides · A jumps · X gets off');
+  return true;
+}
+function dismount() {
+  const P = S.player, m = P.riding;
+  if (!m) return;
+  P.riding = null; m.rider = null; m.ride = null;
+  // step off to the side if there's room, else climb off on top
+  const sx = Math.cos(P.yaw) * 1.1, sz = -Math.sin(P.yaw) * 1.1;
+  const y = Math.floor(m.y + 0.2);
+  if (!world.isSolid(m.x + sx, y, m.z + sz) && !world.isSolid(m.x + sx, y + 1, m.z + sz)) { P.x = m.x + sx; P.z = m.z + sz; P.y = y; }
+  else P.y = m.y + m.h + 0.05;
+  P.vx = P.vy = P.vz = 0; P.fallPeak = null;
+}
+function rideTick(dt, k) {
+  const P = S.player, m = P.riding, inp = k.input;
+  if (m.hp <= 0 || !S.mobs.includes(m)) { dismount(); return; }
+  const d = inp.dir();
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  let wx = fx * -d.y + rx * d.x, wz = fz * -d.y + rz * d.x;
+  const wl = Math.hypot(wx, wz);
+  if (wl > 1) { wx /= wl; wz /= wl; }
+  m.ride = { x: wx, z: wz, jump: inp.pressed('a') || (inp.held('a') && m.onGround), yaw: wl > 0.15 ? Math.atan2(wx, wz) : m.yaw };
+  const seat = MOBS[m.type].boat ? 0.15 : 1.05;
+  P.x = m.x; P.z = m.z; P.y = m.y + seat;
+  P.vx = m.vx; P.vz = m.vz; P.vy = 0;
+  P.onGround = true; P.inWater = false; P.fallPeak = null; P.sprinting = false;
+  P.bob += Math.hypot(m.vx, m.vz) * dt * (MOBS[m.type].boat ? 0.5 : 1.6);
+}
+
+// Put a boat down: on the water you're looking at, or on the ground.
+function placeBoat(k) {
+  const P = S.player;
+  const [dx, dy, dz] = lookDir(P);
+  for (let t = 0.5; t < REACH; t += 0.2) {
+    const x = P.x + dx * t, y = P.y + EYE + dy * t, z = P.z + dz * t;
+    const id = world.get(x, y, z);
+    if (id < 0) return false;
+    if (id !== B.water && !SOLID[id]) continue;
+    let fy = Math.floor(y);
+    if (id === B.water) { while (world.get(x, fy + 1, z) === B.water) fy++; fy += 0.6; }
+    else { fy += 1; if (world.isSolid(x, fy, z)) return false; }
+    const at = { x: Math.floor(x) + 0.5, y: fy, z: Math.floor(z) + 0.5, yaw: P.yaw + Math.PI };
+    if (T.guest) T.s.send('boat', at, 0);
+    else { const b = spawnMob('boat', at.x, at.y, at.z, { kept: true }); b.yaw = at.yaw; S.mobs.push(b); }
+    if (!S.creative) removeItem(P.inv, I.boat, 1);
+    snd.place(k);
+    return true;
+  }
+  return false;
+}
+
+// A log is gone: leaves with no log left within 4 blocks wither soon after, dropping
+// what leaves drop (now and then a sapling or a crabapple) onto the ground.
+function logGone(x, y, z) {
+  for (let dy = -4; dy <= 4; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
+    const id = world.get(x + dx, y + dy, z + dz);
+    if (id !== B.ashleaves && id !== B.pineleaves) continue;
+    const key = `${x + dx},${y + dy},${z + dz}`;
+    if (S.growers[key] == null && !nearLog(x + dx, y + dy, z + dz)) S.growers[key] = 1.5 + Math.random() * 10;
+  }
+}
+function nearLog(x, y, z) {
+  for (let dy = -4; dy <= 4; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
+    const id = world.get(x + dx, y + dy, z + dz);
+    if (id === B.ashlog || id === B.pinelog || id < 0) return true;      // not loaded: leave it be
+  }
+  return false;
+}
 
 // Throw an egg: now and then one hatches where it breaks.
 function throwEgg(k) {
@@ -637,9 +749,9 @@ function updateEggs(dt) {
 }
 
 // Things lying on the ground (eggs): they settle, and anyone who walks by picks them up.
-function dropLoose(item, x, y, z) {
+function dropLoose(item, x, y, z, n = 1) {
   if (S.loose.length >= 200) S.loose.shift();
-  S.loose.push({ id: Math.random(), item, n: 1, x, y: y + 0.2, z, age: 0 });
+  S.loose.push({ id: Math.random(), item, n, x, y: y + 0.2, z, age: 0 });
 }
 function updateLoose(dt, k) {
   const P = S.player;
@@ -699,9 +811,11 @@ function updatePlayer(dt, k) {
   if (inp.pressed('r')) { P.hand = (P.hand + 1) % 9; announceHand(); }
   if (inp.pressed('l')) { P.hand = (P.hand + 8) % 9; announceHand(); }
 
-  // ---- move
+  // ---- move (or ride)
   const d = inp.dir();
   const mag = Math.min(1, Math.hypot(d.x, d.y));
+  if (P.riding) rideTick(dt, k);
+  else {
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
   let wx = fx * -d.y + rx2 * d.x, wz = fz * -d.y + rz2 * d.x;
   const wl = Math.hypot(wx, wz);
@@ -769,6 +883,7 @@ function updatePlayer(dt, k) {
     P.bob += moved * 2.2;
     if (P.stepDist > 1.9) { P.stepDist = 0; snd.step(k); }
   }
+  }
 
   // ---- what's under the crosshair
   const [dx, dy, dz] = lookDir(P);
@@ -792,7 +907,7 @@ function updatePlayer(dt, k) {
       const tool = held && ITEMS[held.id].tool;
       const dmg = tool ? tool.dmg : 1;
       if (T.guest) { T.s.send('hit', { id: mob.id, dmg, x: P.x, z: P.z }, 0); mob.hurtT = 0.35; snd.mob(k, 'mobhurt', mob); }
-      else { mob.lastHit = null; damageMob(S, mob, dmg, P, mobHooks(k)); }
+      else { mob.lastHit = null; damageMob(S, mob, dmg, P, mobHooks(k)); alertPets(S, mob); }
       if (held && tool && wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
       if (held && tool && tool.kind !== 'sword') wear(P.inv, P.hand);
       P.attackT = 0.45;
@@ -823,11 +938,14 @@ function updatePlayer(dt, k) {
     const slot = heldSlot();
     const it = slot && ITEMS[slot.id];
     let done = false;
-    if (mob && slot && usePress) done = feedAnimal(mob, slot, k);
+    if (P.riding && usePress) { dismount(); done = true; }
+    if (!done && mob && slot && usePress) done = feedAnimal(mob, slot, k);
+    if (!done && mob && usePress && (MOBS[mob.type].boat || (mob.tame && mob.saddled))) done = mount(mob);
     if (!done && hit && usePress) done = interact(hit, k);
     if (!done && hit && it?.tool?.kind === 'hoe' && usePress) done = till(hit, k);
     if (!done && hit && it?.plants != null && hit.id === B.farmland) { done = place(hit, k); P.placedLast = done; P.useT = 0.22; }
     if (!done && it?.throws && usePress) done = throwEgg(k);
+    if (!done && it?.vehicle && usePress) done = placeBoat(k);
     if (!done && slot && it.food && usePress) done = eat(slot, k);
     if (!done && hit && slot && (isBlockItem(slot.id) || ITEMS[slot.id].places)) {
       done = place(hit, k);
@@ -838,7 +956,7 @@ function updatePlayer(dt, k) {
   }
   if (!inp.held('x')) P.placedLast = false;
   if (inp.pressed('y')) { S.stations = nearStations(P); openScreen(S, 'bag'); }
-  if (inp.pressed('select') && mag < 0.3 && !P.flying) { S.stations = nearStations(P); openScreen(S, 'craft'); }
+  if (inp.pressed('select') && mag < 0.3 && !P.flying && !P.riding) { S.stations = nearStations(P); openScreen(S, 'craft'); }
 }
 
 function canAutoJump(P, wx, wz) {
@@ -911,8 +1029,9 @@ function mobHooks(k) {
         R?.burst(m.x, m.y + m.h / 2, m.z, BLOCKS[B.dirt].side, 12);
         return;
       }
+      if (m.rider) dismount();
       if (Math.hypot(m.x - S.player.x, m.z - S.player.z) > 8) return;
-      S.stats.kills++;
+      if (!t.boat) S.stats.kills++;
       for (const [id, lo, hi] of t.drops) {
         const n = lo + Math.floor(Math.random() * (hi - lo + 1));
         if (n > 0) { give(id, n); toast(`+${n} ${ITEMS[id].name}`, '#c8f0a0'); }
@@ -936,6 +1055,8 @@ function updateSpits(dt, k) {
 }
 
 // ---------------------------------------------------------------- the game
+// Fast forward (Options): the host runs the world this many times a frame. Not saved.
+const fastBy = () => (T?.guest ? 1 : S.fast || 1);
 let spawnT = 0, titleSpin = 0, lastOpts = '', openChest = null;
 
 function sunDir(t) {
@@ -1055,13 +1176,13 @@ const game = {
       return;
     }
 
-    // time of day
+    // time of day (fast forward runs the whole world several times a frame)
     if (S.sleepT) {
       S.sleepT += dt;
       if (S.sleepT > 1.6) { S.time = 0.02; S.day++; S.sleepT = 0; toast('Good morning'); if (T.host) T.morning(); S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); }
     } else {
       const before = S.time;
-      if (!(S.creative && S.timeLock)) S.time = (S.time + dt / DAY) % 1;
+      if (!(S.creative && S.timeLock)) S.time = (S.time + dt * fastBy() / DAY) % 1;
       if (S.time < before) S.day++;
     }
     const sd = sunDir(S.time);
@@ -1081,7 +1202,7 @@ const game = {
     updateSurvival(dt, k);
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
-    if (!T.guest) {
+    if (!T.guest) for (let i = fastBy(); i > 0; i--) {
       updateMobs(S, world, dt, mobHooks(k));
       updateSpits(dt, k);
       updateEggs(dt);
@@ -1090,6 +1211,7 @@ const game = {
       if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
       spawnT -= dt;
       if (spawnT <= 0) { spawnT = 1; trySpawn(S, world, T.spawnAround()); }
+      if (P.riding) rideTick(0, k);        // stay on your mount between the extra steps
     }
     S.biome = BIOMES[column(S.seed, Math.floor(P.x), Math.floor(P.z)).biome];
     if (S.opts.debug) {
@@ -1111,7 +1233,7 @@ const game = {
       r.frame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
-        bits: [...S.loose.map((l) => ({ id: l.id, x: l.x, y: l.y + 0.12 + Math.sin(kk.time * 2 + l.id * 9) * 0.04, z: l.z, spin: kk.time + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, x: e.x, y: e.y, z: e.z, spin: e.life * 9 }))],
+        bits: [...S.loose.map((l) => ({ id: l.id, item: l.item, x: l.x, y: l.y + Math.sin(kk.time * 2 + l.id * 9) * 0.04, z: l.z, spin: kk.time + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 }))],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel,
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
@@ -1150,6 +1272,7 @@ const game = {
       animals: packAnimals(S.mobs), loose: S.loose.map((l) => [l.item, l.n, Math.round(l.x * 100) / 100, Math.round(l.y * 100) / 100, Math.round(l.z * 100) / 100, Math.round(l.age)]),
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
       dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
+      savedAt: Date.now(),
     };
   },
 
@@ -1165,6 +1288,11 @@ const game = {
     Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
     S.creative = !!d.creative; S.peaceful = !!d.peaceful; S.timeLock = !!d.timeLock;
     S.mobs = unpackAnimals(d.animals);
+    // Grow while away: crops, saplings and bushes count the time the game was closed (up to a day)
+    if (S.opts.growAway && d.savedAt > 0) {
+      const away = Math.min(86400, Math.max(0, (Date.now() - d.savedAt) / 1000));
+      for (const key of Object.keys(S.growers)) S.growers[key] -= away;
+    }
     S.loose = (Array.isArray(d.loose) ? d.loose : []).filter((l) => ITEMS[l[0]]).map(([item, n, x, y, z, age]) => ({ id: Math.random(), item, n, x, y, z, age: age || 0 }));
     S.phase = d.dead ? 'dead' : 'play';
     S.deadT = 2;
@@ -1220,6 +1348,7 @@ export const _debug = {
   get R() { return R; },
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg,
+  mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
   stashWorld, switchWorld, deleteWorld, worldList,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

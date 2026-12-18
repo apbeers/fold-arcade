@@ -1,7 +1,8 @@
 // Fold Arcade kit: runs a game module inside the console shell.
 //
-// It runs on one setup: iPhone Duo, open, inner screen upright. The game is on the top
-// half, the controller on the bottom half, and every game is 320 x 225 game pixels
+// It runs on a phone held upright (made for the iPhone Duo, open or closed; any other phone
+// or tablet works too: see layout.js). The game is on top, the controller below, and every
+// game is 320 x 225 game pixels
 // (GAME_W x GAME_H in layout.js). The top 40 rows sit under the status bar (k.insetTop):
 // draw there freely, but keep text below it.
 //
@@ -232,15 +233,22 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let L = null;
   let started = false;
   const BLOCK_TEXT = {
-    rotate: ['Turn the phone upright', 'Hold it like a book on its side: the fold runs across the middle, game on top.'],
-    unsupported: ['Made for iPhone Duo', 'Fold Arcade plays on an unfolded iPhone Duo, with the controller on the bottom screen.'],
+    rotate: ['Turn the phone upright', 'Hold it upright: the game on top, the controller below.'],
+    unsupported: ['Needs a touch screen', 'Fold Arcade plays on a phone held upright, with the controller on the bottom of the screen.'],
   };
   let blocked = false;
   let lastScreen = null;
+  let lastKey = '';
 
   function relayout() {
+    const next = computeLayout();
+    // Nothing moved: leave the page alone. Every write below can blank the canvas for a
+    // frame, which is what made folding and turning flicker.
+    const key = JSON.stringify([next, innerHeight]);
+    if (key === lastKey) return;
+    lastKey = key;
     const before = lastScreen;
-    L = computeLayout();
+    L = next;
     lastScreen = L.screen;
     k.layout = L;
     // Stretch the page over the dead band iOS leaves in installed apps (see layoutHeight).
@@ -289,9 +297,12 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     k.hudRight = k.cover && k.cover.x + k.cover.w >= W - 1 ? k.cover.x : W;
     document.body.dataset.screen = L.screen || '';
     document.body.dataset.hudRight = k.hudRight;   // for tests
-    canvas.width = Math.round(cw * devicePixelRatio);
-    canvas.height = Math.round(ch * devicePixelRatio);
-    if (three) {
+    // Resizing a canvas clears it: only when the size really changed, and then draw the
+    // frame again straight away so there's never an empty one on screen.
+    const bw = Math.round(cw * devicePixelRatio), bh = Math.round(ch * devicePixelRatio);
+    const resized = canvas.width !== bw || canvas.height !== bh;
+    if (resized) { canvas.width = bw; canvas.height = bh; }
+    if (three && resized) {
       Object.assign(three.canvas.style, { left: canvas.style.left, top: canvas.style.top, width: canvas.style.width, height: canvas.style.height });
       // Full sharpness, but capped at 2x: 3x costs a lot of battery for little gain.
       three.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -306,15 +317,29 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     padEl.hidden = !L.pad;
     if (L.pad) pad.layout(L.pad, L.mode);
     if (menuOpen) placeMenu();
+    if (resized && started) render();
   }
 
-  // The installed app opens at one size and settles on another a moment later,
-  // and folding/rotating fires several events: measure now and again shortly after.
-  let relayoutTimer = 0;
+  // The installed app opens at one size and settles on another a moment later, and
+  // folding or turning the phone fires several events through in-between sizes. Wait
+  // until the size holds still for a few frames, then lay out once (and check again a
+  // little later in case it moved after all).
+  let relayoutTimer = 0, settling = false;
+  const sizeNow = () => `${innerWidth}x${innerHeight}x${visualViewport?.width || 0}x${visualViewport?.height || 0}`;
   function scheduleRelayout() {
-    requestAnimationFrame(relayout);
     clearTimeout(relayoutTimer);
-    relayoutTimer = setTimeout(relayout, 300);
+    relayoutTimer = setTimeout(relayout, 400);
+    if (settling) return;
+    settling = true;
+    let seen = sizeNow(), still = 0, frames = 0;
+    const watch = () => {
+      const now = sizeNow();
+      still = now === seen ? still + 1 : 0;
+      seen = now;
+      if (still >= 3 || ++frames > 30) { settling = false; relayout(); }
+      else requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
   }
   addEventListener('resize', scheduleRelayout);
   addEventListener('orientationchange', scheduleRelayout);

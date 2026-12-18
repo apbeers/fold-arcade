@@ -268,6 +268,8 @@ item(166, 'egg', 'Egg', { stack: 16, throws: true });
 item(167, 'bread', 'Bread', { food: 6 });
 item(184, 'friedegg', 'Fried Egg', { food: 4 });
 item(185, 'pie', 'Root Pie', { food: 10 });
+item(186, 'saddle', 'Saddle', { stack: 1 });
+item(187, 'boat', 'Boat', { stack: 1, vehicle: 'boat' });
 
 export const TIERS = ['', 'wood', 'stone', 'copper', 'iron', 'sunstone'];
 export const TIER_NAMES = ['', 'Wooden', 'Stone', 'Copper', 'Iron', 'Sunstone'];
@@ -356,6 +358,8 @@ recipe(40, 6, [[1, 3]], 'bench');
 recipe(38, 4, [[1, 4]], 'bench');
 recipe(46, 1, [[4, 4]], 'bench');
 recipe(41, 1, [['planks', 3], [137, 3]], 'bench');
+recipe(186, 1, [[137, 5], [131, 1]], 'bench');        // saddle: hide and an iron buckle
+recipe(187, 1, [['planks', 5]], 'bench');             // boat
 recipe(41, 1, [['planks', 3], [138, 3]], 'bench');
 recipe(26, 1, [[14, 8]], 'bench');
 recipe(43, 1, [[139, 4]], 'bench');

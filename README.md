@@ -11,8 +11,9 @@ handheld console: the game on the top screen, a touch controller on the bottom s
 
 Open the arcade in Safari, tap Share → **Add to Home Screen**, and launch it from the icon.
 
-- **Phone upright (or half-folded):** game on top, controller below, split at the fold.
-- **Phone sideways:** game fills the screen, controls float on the sides.
+- **iPhone Duo, open and upright (or half-folded):** game on top, controller below, split at the fold.
+- **iPhone Duo closed, or any other phone, upright:** the game across the top, the controller below.
+- **Sideways:** it asks you to turn the phone upright.
 - **Computer:** arrow keys / WASD, Z = A, X = B, Enter = START, Esc = menu.
 - **Bluetooth controller** (Xbox, PlayStation, MFi): works everywhere.
 
@@ -25,11 +26,27 @@ and forge, doors, chests and beds.
 
 **Farming:** tufts of grass drop grain seeds and sweetroot. A **Hoe** (two planks, two sticks) tills turf into soil;
 plant seeds or sweetroot on it with **X**, and they ripen in a few minutes (twice as fast near water). Tap a ripe
-crop with **X** to pick it: it plants itself again. **Fences** and **gates** (by hand) stand too tall to jump, so
-animals stay in. Cows eat grain, Hens seeds, Tuskers sweetroot and Hoppers berries: hold their food and they follow
-you; feed two of a kind and they have a baby, which grows up in five minutes. Hens lay eggs (walk over them to
-pick them up); throw one with **X** and now and then a chick hatches. Animals you've led, fed or bred stay with
-the world: they're saved and never wander off. Bread, fried eggs and root pies come from the harvest.
+crop with **X** to pick it: it plants itself again. **Fences** (2 planks, 4 sticks) and **fence gates** (2 planks,
+4 sticks, a fence; **X** opens and closes them) stand too tall to jump, so animals stay in. Cows eat grain, Hens
+seeds, Pigs and Tuskers sweetroot, Hoppers berries: hold their food and they follow you; feed two of a kind and
+they walk up to each other and have a baby, which grows up in five minutes. Hens lay eggs (walk over them to pick
+them up); throw one with **X** and now and then a chick hatches. Animals you've led, fed or bred stay with the
+world: they're saved and never wander off. Bread, fried eggs and root pies come from the harvest. **Torches**
+(a stick and coal or glowgel) light the night, and **glass** comes from sand at the forge.
+
+**Trees:** chop the trunk and the leaves wither away, now and then dropping a **sapling** to plant or a
+**crabapple** to eat.
+
+**Dogs, cats and horses** leave you alone unless you hit them (then dogs and cats bite back). Feed a dog raw or
+roast meat, or a cat raw meat or an egg, and after a few bites hearts pop up: it's yours. It follows you
+everywhere and goes for anything that hurts you or that you hit. Feed a horse crabapples to tame it, put on a
+**Saddle** (5 hide and an iron ingot at the workbench) and press **X** to ride: the stick steers, **A** jumps
+fences, **X** gets off. A **Boat** (5 planks at the workbench), put down on water, carries you across lakes the
+same way.
+
+**Options for farmers:** *Grow while away* (off by default) keeps crops and trees growing while you're far off
+or the game is closed (up to a day). *Fast forward* (Off, 4×, 16×; not saved) runs the whole world faster for a
+while: day and night, crops, animals growing up and breeding.
 
 | Control | Does |
 |---|---|
@@ -40,7 +57,7 @@ the world: they're saved and never wander off. Bread, fried eggs and root pies c
 | Keep attacking (B held) | After a hit, the view turns to follow that creature as you chase it (Options → Face what you hit) |
 | Right half: tap | Use / place (same as **X**) |
 | **A** | Jump, swim up, climb |
-| **X** | Use: eat, feed an animal, till with a hoe, plant, pick a ripe crop, throw an egg, open doors, gates, chests, the workbench and forge, sleep in a bed; otherwise place the held block |
+| **X** | Use: eat, feed or tame an animal, saddle and ride a horse, get in a boat (or out), put a boat on water, till with a hoe, plant, pick a ripe crop, throw an egg, open doors, gates, chests, the workbench and forge, sleep in a bed; otherwise place the held block |
 | **Y** | Bag (L/R switch to Craft, Options and Worlds) |
 | **SELECT** | Craft |
 | **L / R** | Previous / next hotbar item |
@@ -56,7 +73,7 @@ starry sky with a haloed moon, sunlight through leaves, deeper shade, and a film
 Turn it off for the plain look and more speed.
 
 Options (Y, then R to the Options tab, or tap it) has shaders, shadows, view distance, look speed, invert look, auto jump,
-**Debug info** (off by default: FPS and the slowest frame, position, facing, biome, light, chunks, mobs, day and
+face what you hit, grow while away, fast forward, **Debug info** (off by default: FPS and the slowest frame, position, facing, biome, light, chunks, mobs, day and
 time) and **Game mode**. Pick Survival, Peaceful or Creative for a new world on the title screen (◀ ▶ or tap the
 switch) or from the menu's New game. **Peaceful**: no monsters (any about leave), no hunger, and health comes back.
 **Creative** (per world, saved with it): no damage or hunger, blocks break at once with
@@ -125,82 +142,18 @@ If the split isn't on the crease, tap ☰ → **Adjust split** and drag the line
 
 ## Making a game
 
+Changes are made with coding agents: see [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to ask, and
+[`AGENTS.md`](AGENTS.md) for what the agent reads (the guides in [`games/`](games/AGENTS.md),
+[`kit/`](kit/AGENTS.md) and [`docs/`](docs/)).
+
 ```sh
 npm run new -- breakout "Breakout"
 ```
 
-That copies `games/_template/` to `games/breakout/` and adds it to the menu. Edit `games/breakout/game.js`:
-
-```js
-export default {
-  title: 'Breakout',
-  pad: 'dpad-ab',            // dpad-ab | dpad-abxy | dpad | stick-ab | dual-stick | fps
-  init(k) {},                // new game: reset all state, show the title screen
-  update(dt, k) {},          // 60 times a second: k.input.pressed('a'), k.input.dir(), ...
-  draw(ctx, k) {},           // canvas 2D in game coordinates
-  save(k) {},                // optional: plain data for the game in progress, or null
-  load(data, k) {},          // optional: restore it; the kit resumes paused on next launch
-};
-```
-
-Every game runs at the same fixed resolution, **320 × 225 game pixels**: the top half of the iPhone Duo's
-inner screen, from the top edge down to the fold. The top 40 rows (`k.insetTop`) sit under the status bar:
-draw there, but keep text below it. The controller always fills the bottom half.
-
-Fold Arcade plays on an iPhone Duo held upright, open or closed. Open, the game is on the top half of the
-inner screen and the controller on the bottom half; closed, the game spans the top of the outer screen and the
-controller fills the rest. Folding or unfolding mid-game saves and pauses, and you carry on on the other screen.
-Sideways, it says *Turn the phone upright*; other phones, *Made for iPhone Duo*. On a computer you get a
-preview of the game screen to build and test with (keyboard: arrows, Z = A, X = B, Enter = START, Esc = menu).
-
-What the kit gives every game through `k`, so a new game only writes its own rules:
-
-| | |
-|---|---|
-| `k.input` | Buttons and sticks from the touch controller, keyboard or a Bluetooth controller. `k.input.pointer()` is a finger (or the mouse) on the game screen itself, in game pixels: `{ x, y, down, pressed, released }` |
-| `k.save` | Resume where you left off: the kit calls `save()` every 5 s, on pause and when the app closes. Call `k.save.clear()` at game over |
-| `k.scores` | Top-10 high scores: `k.scores.submit(score)` → `{ rank, best }`, `k.scores.best` |
-| `k.store` | The game's own key/value storage (`get`/`set`) for unlocks, stats, settings |
-| `k.db` | Async IndexedDB key/value storage (`get`/`set`/`del`/`keys(prefix)`) for data too big for localStorage, such as world chunks; `null` where IndexedDB is missing |
-| `k.ui` | `hud()`, `panel()` (title / game-over screens), `text()`, `blink()`; keeps text below the status bar |
-| `k.fx` | Particles and floating text: `k.fx.burst(x, y, color)`, `k.fx.text(x, y, '+50')` |
-| `k.sound` | `play('coin' \| 'hit' \| 'die' \| 'power' \| 'start' \| ...)`, `tone()` / `noise()` for custom sounds, `loop()` for engines and hums |
-| `k.util` | `clamp`, `lerp`, `randInt`, `pick`, `dist`, `rectsOverlap`, `circleRect`, `timers()` |
-| `k.shake(px)`, `k.time`, `k.width` (320), `k.height` (225), `k.insetTop` (40) | |
-
-**3D games:** add `renderer: 'three'` and the kit loads [Three.js](https://threejs.org) (r187, saved in
-`kit/vendor/`, works offline) and gives `k.three = { THREE, scene, camera, renderer }`. Build the scene,
-move things in `update`/`draw`, and the kit renders it every frame at the screen's full sharpness. `draw(ctx, k)`
-still gets the 2D layer, transparent and on top, for the HUD and menus. Kart Rally 3D is the example: it shares
-all of its race logic with Kart Rally (`games/karts/race.js`) and only adds the 3D world. To draw the frame yourself
-(render targets, post-processing), set `k.three.render` to a function; Cragmoor's Shaders mode does.
-
-**First-person games:** `pad: 'fps'` gives a stick on the left and a look pad on the right with A/B/X/Y and
-L/R shoulders. Read the look pad with `k.input.look()` (`{x, y}` moved this step); holding it still holds
-`zr`, a quick tap presses `zl`. A face button stays held when the thumb drags off it, and the drag looks. `padLabels: { a: 'JUMP', ... }` writes small labels under the buttons, and
-`mouseLook: true` captures the mouse on a computer (left click `zr`, right click `zl`).
-
-START opens the pause menu (Resume, New game, Sound on/off, Adjust split, Arcade), so games don't
-need their own pause screen. A game with modes sets `newGameModes: [['Survival', 'survival'], ...]`: New game
-then asks which, and `init(k)` reads `k.newGameMode` (null when the game starts by itself). `pad: 'stick-abxy'`
-is a stick with A B X Y and L/R shoulders.
-
-**Two phones:** `k.net.host()` / `k.net.join()` open the kit's pairing screen (QR codes over the game screen,
-camera scanning, or paste a code on a computer) and resolve to a link: `link.send(json)`, `link.receive()`
-(poll each step), `link.open` / `link.closed`, `link.isHost`. For a game played on both phones at once,
-`new k.net.Lockstep(link, { delay: 3 })` runs it in lockstep: each step `ls.poll()`, `ls.local(bits)`, then
-`while (ls.ready()) { step(ls.inputs()); ls.advance(hash) }`. The game's step must be deterministic (its own
-seeded random numbers, no clocks); Knockabout's `sim.js` is the example. See `kit/net.js` and `kit/lockstep.js`.
-
-**More phones, host-led:** `const s = k.net.session({ max: 4, info })` is a session the host leads: `await
-s.invite()` pairs one more phone (call it again for each), `await s.join()` joins one and resolves your number
-(the host is 0). `s.send(type, data, to)` sends to one player, or everyone else without `to` (guests' messages go
-through the host); `s.poll()` returns `{ type, data, from }` each step, plus `join`, `leave` and, for a guest whose
-host goes, `end`. Big messages are split for you. `new k.net.Smooth({ delay, angles })` smooths other players'
-positions: `push(id, state)` as they arrive, `sample(id)` when drawing. Cragmoor's `together.js` uses it (the
-host keeps the world; guests send what they do). See `kit/session.js`. The template (`games/_template/game.js`) uses all of the above.
-
-Push to `main` and it's live.
+That copies `games/_template/` to `games/breakout/` and adds it to the menu. Every game runs at **320 × 225
+game pixels** and gets from the kit, through `k`: a touch controller (plus keyboard and Bluetooth controllers),
+layout on every phone, a pause menu, save and resume, high scores, storage, sound, particles, HUD helpers, 3D
+(Three.js) and playing on several phones over QR-code pairing. Push to `main` and it's live.
 
 ## Settings
 

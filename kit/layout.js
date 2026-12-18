@@ -1,13 +1,16 @@
-// Screen layout. Fold Arcade runs on an iPhone Duo held upright, on either screen: open
-// (the inner screen, split on the fold) or closed (the outer screen). The game is on top
-// and the controller below, and every game has the same fixed resolution (GAME_W x GAME_H).
+// Screen layout. Fold Arcade runs on a phone held upright: the game on top and the
+// controller below, and every game has the same fixed resolution (GAME_W x GAME_H). It
+// was made for the iPhone Duo (a foldable), and plays on any other phone or tablet too.
 //
-//   split        iPhone Duo upright, open or closed: the way to play. layout.screen says
-//                which screen: 'inner' (split on the fold) or 'outer' (edge to edge, safe
-//                areas ignored: the game as tall as its width allows, at the top; the
-//                controller below)
-//   rotate       iPhone Duo sideways: "Turn the phone upright"
-//   unsupported  any other phone or tablet: "Made for iPhone Duo"
+//   split        upright: the way to play. layout.screen says which kind of screen:
+//                'inner'  iPhone Duo open: split on the fold
+//                'outer'  iPhone Duo closed: edge to edge, safe areas ignored; the game as
+//                         tall as its width allows, at the top; the controller below
+//                'phone'  any other phone or tablet: like 'outer', but the game's top rows
+//                         (GAME_INSET_TOP) sit under the status bar and the controller stays
+//                         above the home bar
+//   rotate       a phone sideways: "Turn the phone upright"
+//   unsupported  only when forced (?layout=unsupported): "Needs a touch screen"
 //   desktop      a computer (no touch screen): preview of the game screen, keyboard or
 //                controller only. For building and testing games.
 //
@@ -150,7 +153,7 @@ function chooseMode() {
   if (MODES.includes(forced)) return forced;
   const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   const device = knownDevice();
-  if (!device) return touch ? 'unsupported' : 'desktop';
+  if (!device && !touch) return 'desktop';
   if (innerWidth > innerHeight) return 'rotate';
   return 'split';
 }
@@ -163,7 +166,7 @@ export function computeLayout() {
   const w = innerWidth, h = layoutHeight();
   const mode = chooseMode();
   const device = knownDevice();
-  const screen = device && isClosed(device) ? 'outer' : 'inner';
+  const screen = !device ? 'phone' : isClosed(device) ? 'outer' : 'inner';
   // The outer screen is used edge to edge: its safe areas are ignored.
   const safe = screen === 'outer' ? { top: 0, right: 0, bottom: 0, left: 0 } : readSafeArea();
 
@@ -173,8 +176,12 @@ export function computeLayout() {
     // shape as on the inner screen), and the controller the rest. Halfway as a last
     // resort (only reachable when forced with ?layout=split).
     const gw = w - safe.left - safe.right;
+    // On a plain phone the game's top rows go under the status bar, as on the Duo: the
+    // game starts that far above the safe area (never above the screen's top edge).
+    const top = screen === 'phone' ? Math.max(0, safe.top - GAME_INSET_TOP * gw / GAME_W) : 0;
     const crease = findCrease(h)
       || (screen === 'outer' ? { y: Math.min(h * 0.6, gw * GAME_H / GAME_W), gap: 0, source: 'outer screen' } : null)
+      || (screen === 'phone' ? { y: Math.min(h * 0.6, top + gw * GAME_H / GAME_W), gap: 0, source: 'phone' } : null)
       || { y: h / 2, gap: HINGE_GAP, source: 'middle' };
     const gameBottom = crease.y - crease.gap / 2;
     const padTop = crease.y + crease.gap / 2;
@@ -184,7 +191,7 @@ export function computeLayout() {
     return {
       mode, screen, crease, safe, cover, width: w, height: h,
       // Full bleed: the game runs from the very top edge (under the status bar) to the fold.
-      game: { x: safe.left, y: 0, w: w - safe.left - safe.right, h: gameBottom },
+      game: { x: safe.left, y: top, w: w - safe.left - safe.right, h: gameBottom - top },
       hinge: padTop > gameBottom ? { x: 0, y: gameBottom, w, h: padTop - gameBottom } : null,
       // The pad's background runs to the screen edges; its controls stay inside the safe area.
       pad: { x: 0, y: padTop, w, h: h - padTop, inset: { top: 0, right: safe.right, bottom: safe.bottom, left: safe.left } },
