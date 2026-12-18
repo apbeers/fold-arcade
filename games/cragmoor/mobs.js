@@ -18,7 +18,7 @@
 // same physics as the player. Models (boxes) are drawn by render.js from MOBS[type].model.
 
 import { step, GRAVITY } from './physics.js';
-import { B, SOLID, HEIGHT } from './defs.js';
+import { B, I, SOLID, HEIGHT } from './defs.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
 
@@ -232,6 +232,39 @@ export const MOBS = {
       ['leg', 0.24, 0.75, 0.24, 0.15, 0.375, 0, '#3f4438', 'leg2'],
     ],
   },
+  // The underground mini-boss: guards a sunken vault (structures.js, vault.js). Slow, huge, hits hard, and
+  // now and then leaps up and slams the ground, hurting everyone close by.
+  // Bees fly about near their hive (bees.js) and sting back if you hit them or take their honey.
+  bee: {
+    name: 'Bee', hostile: false, neutral: true, bee: true, hp: 3, w: 0.18, h: 0.32, speed: 2.4, dmg: 1, reach: 1.1, flies: true, hover: 1.4,
+    drops: [],
+    model: [
+      ['body', 0.26, 0.24, 0.36, 0, 0.16, 0, '#f2c230'],
+      ['stripe', 0.27, 0.25, 0.06, 0, 0.16, -0.04, '#2a2418'],
+      ['stripe', 0.27, 0.25, 0.06, 0, 0.16, -0.14, '#2a2418'],
+      ['head', 0.2, 0.2, 0.12, 0, 0.17, 0.22, '#2a2418'],
+      ['wing', 0.18, 0.02, 0.16, -0.14, 0.3, 0.02, '#dceaf6', 'arm'],
+      ['wing', 0.18, 0.02, 0.16, 0.14, 0.3, 0.02, '#dceaf6', 'arm2'],
+    ],
+  },
+  cragmaw: {
+    name: 'Cragmaw', hostile: true, boss: true, hp: 160, w: 0.8, h: 2.9, speed: 1.9, dmg: 6, reach: 2.4, slams: true,
+    drops: [[I.mawheart, 1, 1], [I.sunstone, 2, 4], [I.iron, 3, 6]],
+    model: [
+      ['body', 1.3, 1.1, 0.9, 0, 1.75, 0, '#5d5a55'],
+      ['crack', 0.9, 0.12, 0.02, 0, 1.9, 0.46, '#ff7a2a', 'eye'],
+      ['crack', 0.12, 0.6, 0.02, 0.25, 1.6, 0.46, '#ff7a2a', 'eye'],
+      ['moss', 1.36, 0.25, 0.96, 0, 2.28, 0, '#4f7d3a'],
+      ['head', 0.75, 0.6, 0.7, 0, 2.55, 0.25, '#6e6a63'],
+      ['jaw', 0.7, 0.18, 0.4, 0, 2.2, 0.45, '#4a4743'],
+      ['eyeL', 0.16, 0.1, 0.02, -0.18, 2.62, 0.61, '#ffcf3a', 'eye'],
+      ['eyeR', 0.16, 0.1, 0.02, 0.18, 2.62, 0.61, '#ffcf3a', 'eye'],
+      ['arm', 0.42, 1.5, 0.42, -0.88, 1.55, 0.05, '#5d5a55', 'arm'],
+      ['arm', 0.42, 1.5, 0.42, 0.88, 1.55, 0.05, '#5d5a55', 'arm2'],
+      ['leg', 0.45, 1.2, 0.45, -0.35, 0.6, 0, '#46433f', 'leg'],
+      ['leg', 0.45, 1.2, 0.45, 0.35, 0.6, 0, '#46433f', 'leg2'],
+    ],
+  },
   skitter: {
     name: 'Skitter', hostile: true, hp: 12, w: 0.55, h: 0.55, speed: 3.4, dmg: 2, reach: 1.4, leaps: true,
     drops: [[138, 0, 2]],
@@ -408,6 +441,11 @@ export function updateMobs(S, world, dt, hooks) {
           hooks.hurtPlayer(t.dmg, m, P);
         }
         if (t.leaps && d < 4 && d > 1.2 && m.onGround && m.attackT <= 0.4) { m.vy = 6.5; m.vx = tx * 6; m.vz = tz * 6; }
+        if (t.slams) {
+          m.slamT = (m.slamT ?? 4) - dt;
+          if (m.slamming && m.onGround && m.vy <= 0) { m.slamming = false; hooks.slam?.(m); }
+          else if (!m.slamming && m.slamT <= 0 && d < 7 && m.onGround) { m.slamT = 5 + Math.random() * 3; m.slamming = true; m.vy = 9; m.vx = tx * 3; m.vz = tz * 3; }
+        }
       }
       m.yaw = Math.atan2(dx, dz);
     } else if (m.fleeT > 0) {
@@ -444,7 +482,7 @@ export function updateMobs(S, world, dt, hooks) {
     if (t.flies) {
       // Float toward a height above the ground (or the player).
       const ground = groundBelow(world, m);
-      const goal = chase ? Math.max(P.y + 2.5, ground + 2) : ground + 2.5;   // P: who it's after
+      const goal = chase ? (t.hover ? P.y + 1.2 : Math.max(P.y + 2.5, ground + 2)) : ground + (t.hover ?? 2.5);   // P: who it's after
       m.vy += ((goal - m.y) * 2 - m.vy) * Math.min(1, 3 * dt);
     } else {
       m.vy -= GRAVITY * dt * (m.inWater ? 0.3 : 1);
@@ -466,7 +504,7 @@ export function updateMobs(S, world, dt, hooks) {
     const far = Math.min(...all.map((o) => dist2(m, o)));
     if (far > 80 * 80 && !m.kept) return false;
     const t = MOBS[m.type];
-    if (t.hostile && S.daylight > 0.6 && storminess(S) < 0.5 && far > 24 * 24 && world.light(m.x, m.y + 1, m.z).sky > 12 && Math.random() < dt * 0.2) return false;
+    if (t.hostile && !t.boss && S.daylight > 0.6 && storminess(S) < 0.5 && far > 24 * 24 && world.light(m.x, m.y + 1, m.z).sky > 12 && Math.random() < dt * 0.2) return false;
     return true;
   });
 }
@@ -517,6 +555,7 @@ function farmGoal(S, m, t, players) {
     else if (p && pd > 3.5 * 3.5) return { x: p.x, z: p.z, near: 2.2, fast: pd > 8 * 8 };
     else if (p) return { x: p.x, z: p.z, near: 99 };
   }
+  if (t.bee && m.home && (m.x - m.home.x) ** 2 + (m.z - m.home.z) ** 2 > 7 * 7) return { x: m.home.x, z: m.home.z, near: 2 };   // back to the hive
   if (m.love > 0) {
     let mate = null, md = 10 * 10;
     for (const o of S.mobs) if (o !== m && o.type === m.type && o.love > 0 && !o.baby && o.hp > 0) { const d = dist2(o, m); if (d < md) { md = d; mate = o; } }

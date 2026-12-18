@@ -3,7 +3,11 @@
 
 import { blockHitsEntity } from './physics.js';
 import { BLOCKS, ITEMS, B, I, HEIGHT, DIRS, breakInfo, SOLID, dropsOf } from './defs.js';
-import { ruinLoot } from './gen.js';
+import { column } from './gen.js';
+import { chestKind, chestLoot } from './structures.js';
+import { vaultLocked } from './vault.js';
+import { useSwitch } from './switches.js';
+import { useHive } from './bees.js';
 import { MOBS } from './mobs.js';
 import { removeItem, wear } from './inventory.js';
 import { openScreen } from './screens.js';
@@ -69,6 +73,8 @@ export function interact(t, k) {
     snd.door(k, !!(m & 4));
     return true;
   }
+  if (id === B.lever || id === B.button) return useSwitch(x, y, z, id, k);
+  if (id === B.hive) return useHive(x, y, z, k);
   if (id === B.gate) {
     const m = world.getMeta(x, y, z) ^ 4;
     world.set(x, y, z, B.gate, m);
@@ -90,7 +96,9 @@ export function interact(t, k) {
   if (id === B.chest) {
     const key = `${x},${y},${z}`;
     // Chests you build start empty (see place); the ones in ruins hold something.
-    if (!S.chests[key]) S.chests[key] = ruinLoot(S.seed, x, y, z);
+    const kind = chestKind(S.seed, x, y, z, column(S.seed, x, z).h);
+    if (!S.chests[key] && kind === 'vault' && vaultLocked(x, z)) { toast('Sealed shut. Something guards this vault.'); snd.door?.(k); return true; }
+    if (!S.chests[key]) S.chests[key] = chestLoot(S.seed, x, y, z, kind);
     const json = JSON.stringify(S.chests[key]);
     openScreen(S, 'chest', { chest: { slots: S.chests[key], title: 'Chest', key, base: json, orig: json } });
     snd.chest(k);
@@ -130,6 +138,7 @@ export function eat(slot, k) {
   removeItem(P.inv, slot.id, 1);
   toast(`${ITEMS[slot.id].name} +${food}`, '#ffd08a');
   snd.eat(k);
+  S.stats.eaten = (S.stats.eaten || 0) + 1;
   return true;
 }
 
@@ -157,11 +166,11 @@ export function place(t, k) {
   } else if (id == null) return false;
   if (id === B.gate) meta = yawDir % 2 ? 1 : 0;    // across the way you're facing
   const def = BLOCKS[id];
-  if (id === B.torch || id === B.ladder) {
+  if (id === B.torch || id === B.ladder || id === B.lever || id === B.button) {
     if (t.face[1] === -1) return false;
     if (t.face[1] === 0) {
       const wall = DIRS.findIndex(([dx, dz]) => dx === -t.face[0] && dz === -t.face[2]);
-      meta = id === B.torch ? wall + 1 : wall;
+      meta = id === B.ladder ? wall : wall + 1;
     } else if (id === B.ladder) return false;
   }
   if (def.shape === 'slab') meta = t.face[1] === -1 || (t.face[1] === 0 && t.hitY > 0.5) ? 1 : 0;
@@ -173,9 +182,10 @@ export function place(t, k) {
   if (it.places === 'door') world.set(x, y + 1, z, B.doorhi, meta);
   if (id === B.chest) { S.chests[`${x},${y},${z}`] = new Array(27).fill(null); markChest(`${x},${y},${z}`); }
   if (id === B.ashsapling || id === B.pinesapling) S.growers[`${x},${y},${z}`] = 120 + Math.random() * 240;
-  if (def.crop) plantGrower(x, y, z);
+  if (def.crop) { plantGrower(x, y, z); S.stats.planted = (S.stats.planted || 0) + 1; }
   if (!S.creative) removeItem(P.inv, slot.id, 1);
   S.stats.placed++;
+  (S.placedKinds ||= {})[id] = 1;
   snd.place(k);
   return true;
 }

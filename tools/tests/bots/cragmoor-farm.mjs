@@ -81,18 +81,20 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
   // luring: hold grain near a wild cow and it follows
   const back = { x: P.x, y: P.y, z: P.z };
-  P.x += 30; P.y += 20; P.vy = 0;          // away from the pen
-  run(g, 2);
-  flatSpot(d);
-  run(g, 0.3);
-  // a wild cow on dry ground a few blocks off, about level with you
-  let wild = null;
-  for (let a = 0; a < 16 && !wild; a++) {
-    const x = Math.floor(P.x + Math.cos(a / 16 * 6.28) * 6), z = Math.floor(P.z + Math.sin(a / 16 * 6.28) * 6), y = w.surface(x, z);
-    if ([B.turf, B.dirt, B.sand].includes(w.get(x, y, z)) && Math.abs(y + 1 - P.y) < 1.1) wild = d.spawnMob('cow', x + 0.5, y + 1, z + 0.5);
+  P.x += 30; P.y += 20;                    // away from the pen, held in the air while the land there loads
+  const hy = P.y;
+  for (let i = 0; i < 120; i++) { P.vy = 0; P.y = hy; P.fallPeak = null; g.game.update(1 / 60, g.k); }
+  // a patch of meadow to stand on, so the land there doesn't matter
+  const lx = Math.floor(P.x), lz = Math.floor(P.z), ly = Math.max(SEA + 2, w.surface(lx, lz));
+  for (let dz = -4; dz <= 4; dz++) for (let dx = -10; dx <= 10; dx++) {
+    w.set(lx + dx, ly, lz + dz, B.turf, 0);
+    for (let h = 1; h <= 4; h++) w.set(lx + dx, ly + h, lz + dz, 0, 0);
   }
-  if (wild) S.mobs.push(wild);
-  else check('found dry ground for a cow', false);
+  Object.assign(P, { x: lx + 0.5, y: ly + 1, z: lz + 0.5, vx: 0, vy: 0, vz: 0, fallPeak: null });
+  run(g, 0.3);
+  // a wild cow on that ground a few blocks off
+  const wild = d.spawnMob('cow', lx + 6.5, ly + 1, lz + 0.5);
+  S.mobs.push(wild);
   hold(I.grain, 20);
   const d0 = Math.hypot(wild.x - P.x, wild.z - P.z);
   run(g, 8);

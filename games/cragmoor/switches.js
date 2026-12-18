@@ -1,0 +1,99 @@
+// Levers, buttons and pressure plates: while one is on, every door and fence gate within 2 blocks of it
+// stands open; when the last one near a door goes off, the door shuts again.
+//   - a lever flips on and off with X
+//   - a button stays on for a moment after X
+//   - a pressure plate is on while a player or a creature stands on it
+// The on/off state lives in the block's meta (bit 8), so it is saved and shared like any block. The host
+// runs the timers and plates, looking around each player a few times a second.
+
+import { B } from './defs.js';
+import { S, world } from './state.js';
+import { snd } from './sounds.js';
+
+const REACH = 2, LOOK = 10, BUTTON_TIME = 1.5;
+const timers = new Map();       // 'x,y,z' -> seconds left for a pressed button (host)
+let scanT = 0;
+
+const isSwitch = (id) => id === B.lever || id === B.button || id === B.plate;
+const isDoorish = (id) => id === B.doorlo || id === B.gate;
+
+// X on a lever or button.
+export function useSwitch(x, y, z, id, k) {
+  const m = world.getMeta(x, y, z);
+  if (id === B.button && m & 8) return true;
+  world.set(x, y, z, id, m ^ 8);
+  click(k, !(m & 8));
+  if (id === B.button) timers.set(`${x},${y},${z}`, BUTTON_TIME);
+  doorsNear(x, y, z, k);
+  return true;
+}
+
+function click(k, on) {
+  k.sound.tone({ freq: on ? 900 : 650, to: on ? 1200 : 500, dur: 0.05, type: 'square', vol: 0.05 });
+}
+
+// Is anything standing on the plate at (x, y, z)?
+function pressed(x, y, z) {
+  const on = (e) => e && !e.dead && Math.abs(e.x - (x + 0.5)) < 0.5 + (e.w || 0.3) && Math.abs(e.z - (z + 0.5)) < 0.5 + (e.w || 0.3) && e.y >= y - 0.05 && e.y < y + 0.6;
+  return on(S.player) || (S.others || []).some(on) || S.mobs.some((m) => on(m) && !m.ride);
+}
+
+// Is a door at (x, y, z) within reach of a switch that is on?
+function powered(x, y, z) {
+  for (let dy = -REACH; dy <= REACH; dy++) for (let dz = -REACH; dz <= REACH; dz++) for (let dx = -REACH; dx <= REACH; dx++) {
+    const id = world.get(x + dx, y + dy, z + dz);
+    if (isSwitch(id) && world.getMeta(x + dx, y + dy, z + dz) & 8) return true;
+  }
+  return false;
+}
+
+// Open or shut the doors and gates around a switch that changed, to match every switch near each.
+function doorsNear(x, y, z, k) {
+  let moved = 0;
+  for (let dy = -REACH - 1; dy <= REACH; dy++) for (let dz = -REACH; dz <= REACH; dz++) for (let dx = -REACH; dx <= REACH; dx++) {
+    const bx = x + dx, by = y + dy, bz = z + dz, id = world.get(bx, by, bz);
+    if (!isDoorish(id)) continue;
+    const want = powered(bx, by, bz) || (id === B.doorlo && powered(bx, by + 1, bz));
+    const m = world.getMeta(bx, by, bz), open = !!(m & 4);
+    if (want === open) continue;
+    const nm = m ^ 4;
+    world.set(bx, by, bz, id, nm);
+    if (id === B.doorlo) world.set(bx, by + 1, bz, B.doorhi, nm);
+    moved++;
+  }
+  if (moved) snd.door(k, true);
+}
+
+// Host, every frame: buttons popping back up, plates under feet.
+export function tickSwitches(dt, k) {
+  for (const [key, t] of timers) {
+    if (t - dt > 0) { timers.set(key, t - dt); continue; }
+    timers.delete(key);
+    const [x, y, z] = key.split(',').map(Number);
+    if (world.get(x, y, z) !== B.button) continue;
+    world.set(x, y, z, B.button, world.getMeta(x, y, z) & ~8);
+    click(k, false);
+    doorsNear(x, y, z, k);
+  }
+  if ((scanT -= dt) > 0) return;
+  scanT = 0.15;
+  const seen = new Set();
+  for (const p of [S.player, ...(S.others || [])]) {
+    const px = Math.floor(p.x), py = Math.floor(p.y), pz = Math.floor(p.z);
+    for (let y = py - 4; y <= py + 4; y++) for (let z = pz - LOOK; z <= pz + LOOK; z++) for (let x = px - LOOK; x <= px + LOOK; x++) {
+      const id = world.get(x, y, z);
+      if (id !== B.plate && id !== B.button) continue;
+      const key = `${x},${y},${z}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const m = world.getMeta(x, y, z);
+      // a guest pressed a button: start its timer here
+      if (id === B.button) { if (m & 8 && !timers.has(key)) { timers.set(key, BUTTON_TIME); doorsNear(x, y, z, k); } continue; }
+      const on = pressed(x, y, z);
+      if (on === !!(m & 8)) continue;
+      world.set(x, y, z, B.plate, on ? m | 8 : m & ~8);
+      click(k, on);
+      doorsNear(x, y, z, k);
+    }
+  }
+}

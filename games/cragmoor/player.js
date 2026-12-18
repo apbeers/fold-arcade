@@ -2,7 +2,7 @@
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
 import { step, GRAVITY } from './physics.js';
-import { BLOCKS, ITEMS, B, breakInfo, SOLID } from './defs.js';
+import { BLOCKS, ITEMS, B, I, breakInfo, SOLID } from './defs.js';
 import { MOBS, damageMob, alertPets } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
 import { openScreen, closeScreen } from './screens.js';
@@ -12,6 +12,7 @@ import { breakBlock, interact, eat, place, till } from './actions.js';
 import { throwEgg } from './farm.js';
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
 import { useRod } from './fishing.js';
+import { openMap } from './mapview.js';
 import { updateHeldGear, shieldBlocks } from './combat.js';
 
 // The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
@@ -110,6 +111,7 @@ export function nearStations(P) {
     const b = world.get(P.x + x, P.y + 1 + y, P.z + z);
     if (b === B.workbench) st.add('bench');
     else if (b === B.forge) st.add('forge');
+    else if (b === B.pot) st.add('pot');
   }
   return st;
 }
@@ -270,6 +272,7 @@ export function updatePlayer(dt, k) {
     const it = slot && ITEMS[slot.id];
     let done = false;
     if (it?.rod && usePress) done = useRod(k);           // fishing works from a boat too
+    if (!done && slot?.id === I.map && usePress) { openMap(); done = true; }
     if (!done && P.riding && usePress) { dismount(); done = true; }
     if (!done && mob && slot && usePress) done = feedAnimal(mob, slot, k);
     if (!done && mob && usePress && (MOBS[mob.type].boat || (mob.tame && mob.saddled))) done = mount(mob);

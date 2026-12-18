@@ -13,7 +13,7 @@ export let R = null;                       // the Renderer (3D only)
 export let kk = null;
 export let T = null;                       // playing together (together.js), made once
 export let quietDrops = false;             // the host applying a guest's digging: what falls is theirs
-export const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, track: true, growAway: false, v: 4 };
+export const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, track: true, growAway: false, goalHints: true, v: 4 };
 
 export function newState(seed) {
   return {
@@ -21,7 +21,7 @@ export function newState(seed) {
     time: 0.04, day: 0,
     player: newPlayer(),
     spawn: null,
-    mobs: [], spits: [], loose: [], eggs: [], arrows: [], ui: null, toast: null, weather: null,
+    mobs: [], spits: [], loose: [], eggs: [], arrows: [], vaults: {}, seenVaults: [], mapView: null, ui: null, toast: null, weather: null,
     chests: {}, growers: {},
     stats: { mined: 0, placed: 0, kills: 0, crafted: 0 },
     creative: false,      // Creative mode: no harm, no hunger, any item, flying, instant mining

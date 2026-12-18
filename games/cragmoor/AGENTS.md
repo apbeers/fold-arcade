@@ -8,7 +8,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | File | What's in it |
 |---|---|
 | `defs.js` | Every block (ids 1–127) and item (128–255): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
-| `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins |
+| `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins; then `structures.js` |
 | `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to `k.db`, the change list for shared worlds |
 | `mesh.js`, `worker.js` | Light flood-fill and chunk meshes, in web workers (or inline in Node) |
 | `physics.js` | Moving boxes through blocks (`step`), collision shapes |
@@ -20,6 +20,11 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `farm.js` | Crops and growers, saplings and trees, leaves withering, eggs and loose items on the ground |
 | `fishing.js` | Fishing: casting, the float, bites, what you catch where (`catchTable`) |
 | `combat.js` | The bow (drawing, arrows flying, hitting, sticking) and the shield (blocking hits from in front) |
+| `structures.js` | Structures built by `gen.js` (ruined hamlets, cave dungeons, sunken vaults), where they are (`vaultAt`, `nearestStructure`), what their chests hold (`chestLoot`) |
+| `vault.js` | The Cragmaw mini-boss: waking it in its vault, its ground slam, sealed chests until it falls, the boss bar |
+| `mapview.js` | The compass dial and the map (small while held, big with X), vaults you've seen |
+| `switches.js` | Levers, buttons and pressure plates opening doors and gates near them (state in the block's meta bit 8) |
+| `bees.js` | Beehives filling with honey near flowers, bees coming and going, harvesting with a jar or shears (the Cooking Pot is a station in `defs.js`) |
 | `weather.js` | Rain, thunderstorms and snow: when they come (host), lightning and the rain sound, what `render.js` draws (`weatherView`); `wetness()` for the rest of the game |
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
@@ -28,6 +33,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
 | `screens.js` | HUD and the touch menus: Bag, Craft, Items (Creative), Options, Worlds, Guide; what's under the crosshair |
+| `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
 | `textures.js` | Every texture and icon, drawn in code into one atlas |

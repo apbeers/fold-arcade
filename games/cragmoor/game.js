@@ -14,9 +14,9 @@
 
 import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
-import { column, BIOMES } from './gen.js';
+import { column, BIOMES, generateChunk } from './gen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
-import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, text } from './screens.js';
+import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, VIEW_RADIUS, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
@@ -26,6 +26,12 @@ import { breakBlock, interact, place } from './actions.js';
 import { updateFishing, fishView } from './fishing.js';
 import { updateAmbient } from './ambient.js';
 import { tickWool } from './wool.js';
+import { tickVaults, bossInView } from './vault.js';
+import { tickSwitches } from './switches.js';
+import { tickBees } from './bees.js';
+import { tickGoals } from './goals.js';
+import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
+import { nearestStructure } from './structures.js';
 import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather } from './weather.js';
 import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree } from './farm.js';
@@ -158,7 +164,7 @@ export const game = {
       if (go === 'start') S.startQueued = true;
       else if (go) { switchWorld(go); return; }
     }
-    k.mouseLook = !S.ui;
+    k.mouseLook = !S.ui && !S.mapView;
 
     // Wait for the ground under the player before letting physics run.
     const c = world.chunkAt(P.x, P.z);
@@ -208,7 +214,11 @@ export const game = {
     // a chest you closed with something moved: a change to share with the other copies
     if (openChest && S.ui?.chest !== openChest) { if (JSON.stringify(openChest.slots) !== openChest.orig) markChest(openChest.key); openChest = null; }
     if (S.ui?.chest?.key) openChest = S.ui.chest;
-    if (S.ui) {
+    if (S.mapView && !S.ui) {
+      updateMap(k, dt);
+      P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
+      step(world, P, dt);
+    } else if (S.ui) {
       if (S.ui.screen === 'craft' || S.ui.screen === 'bag') { S.stationT = (S.stationT || 0) - dt; if (S.stationT <= 0) { S.stationT = 0.5; S.stations = nearStations(P); } }
       updateScreen(S, k, dt);
       if (S.optsChanged) { S.optsChanged = false; applyOpts(k); }
@@ -229,6 +239,10 @@ export const game = {
       updateLoose(dt, k);
       tickWool(dt);
       tickWeather(dt);
+      tickVaults(dt);
+      tickSwitches(dt, k);
+      tickBees(dt);
+      noteVaults(dt);
       tickGrowers(dt * (1 + wetness() * 0.6));        // rain waters the crops
       if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
       spawnT -= dt;
@@ -236,6 +250,8 @@ export const game = {
       if (P.riding) rideTick(0, k);        // stay on your mount between the extra steps
     }
     S.biome = BIOMES[column(S.seed, Math.floor(P.x), Math.floor(P.z)).biome];
+    S.boss = bossInView();
+    tickGoals(dt);
     if (S.opts.debug) {
       const lv = world.light(Math.floor(P.x), Math.floor(P.y + 1.5), Math.floor(P.z));
       S.debugInfo = `Light: sky ${lv.sky}, block ${lv.blk}  ${world.chunks.size} chunks  ${S.mobs.length} mobs${T.active ? `  ${T.s.count} players` : ''}`;
@@ -279,7 +295,8 @@ export const game = {
       return;
     }
     if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
-    else drawHUD(ctx, S, icons, k);
+    else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
+    else { drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); }
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(0, 0, 320, 225); }
   },
 
@@ -294,7 +311,8 @@ export const game = {
       chests: S.chests, growers: S.growers, stats: S.stats, guests: S.guests || {},
       animals: packAnimals(S.mobs), loose: S.loose.map((l) => [l.item, l.n, Math.round(l.x * 100) / 100, Math.round(l.y * 100) / 100, Math.round(l.z * 100) / 100, Math.round(l.age)]),
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
-      weather: S.weather, dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
+      goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
+      weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
       savedAt: Date.now(),
     };
   },
@@ -310,6 +328,11 @@ export const game = {
     Object.assign(S, { name: d.name || worldName(d.seed), shared: !!d.shared, chestChanged: d.chestChanged || {}, worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats, guests: d.guests || {} });
     Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
     S.creative = !!d.creative; S.peaceful = !!d.peaceful; S.timeLock = !!d.timeLock;
+    S.goals = d.goals && typeof d.goals === 'object' ? { ...d.goals } : {};
+    S.seen = d.seen && typeof d.seen === 'object' ? { ...d.seen } : {};
+    S.placedKinds = d.placedKinds && typeof d.placedKinds === 'object' ? { ...d.placedKinds } : {};
+    S.seenVaults = Array.isArray(d.seenVaults) ? d.seenVaults.filter((v) => typeof v === 'string') : [];
+    S.vaults = d.vaults && typeof d.vaults === 'object' ? { ...d.vaults } : {};
     S.weather = d.weather && typeof d.weather.kind === 'string' ? { kind: d.weather.kind, t: +d.weather.t || 300, amt: +d.weather.amt || 0 } : newWeather();
     S.mobs = unpackAnimals(d.animals);
     // Grow while away: crops, saplings and bushes count the time the game was closed (up to a day)
@@ -333,7 +356,8 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList, openScreen, newGame: () => game.init(kk),
-  cycleWeather, setWeather, weatherView, wetness,
+  stashWorld, switchWorld, deleteWorld, worldList, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
+  cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
+  builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

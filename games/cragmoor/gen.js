@@ -9,6 +9,7 @@
 
 import { makeNoise, hash2, hash3, rng } from './noise.js';
 import { CHUNK, HEIGHT, SEA, B } from './defs.js';
+import { buildStructures, hamletRoll } from './structures.js';
 
 export const BIOMES = ['Meadow', 'Forest', 'Desert', 'Tundra', 'Highlands', 'Shore', 'Lake'];
 const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
@@ -191,20 +192,28 @@ export function generateChunk(seed, cx, cz) {
       const tx = gx * CELL + Math.floor(hash2(seed + 11, gx, gz) * CELL);
       const tz = gz * CELL + Math.floor(hash2(seed + 12, gx, gz) * CELL);
       const roll = hash2(seed + 13, gx, gz);
+      const hamlet = [[-2, -2], [2, -2], [-2, 2], [2, 2]].some(([ox, oz]) => hamletRoll(seed, Math.floor((tx + ox) / CHUNK), Math.floor((tz + oz) / CHUNK)));   // a hamlet's clearing
       const col = column(seed, tx, tz);
       const density = { [MEADOW]: 0.1, [FOREST]: 0.75, [TUNDRA]: 0.35, [HIGH]: 0.12, [DESERT]: 0, [SHORE]: 0, [LAKE]: 0 }[col.biome];
-      if (roll >= density || col.h <= SEA || col.h > HEIGHT - 14) continue;
+      if (roll >= density || hamlet || col.h <= SEA || col.h > HEIGHT - 14) continue;
       const pine = col.biome === TUNDRA || col.biome === HIGH || (col.biome === FOREST && hash2(seed + 14, gx, gz) < 0.25);
       const height = (pine ? 6 : 4) + Math.floor(hash2(seed + 15, gx, gz) * 3);
       tree(blocks, x0, z0, tx, col.h + 1, tz, height, pine, hash2(seed + 16, gx, gz));
+      // now and then a wild beehive hangs on the trunk, full of honey
+      if (!pine && (col.biome === MEADOW || col.biome === FOREST) && hash2(seed + 19, gx, gz) < (col.biome === MEADOW ? 0.25 : 0.05)) {
+        const hx = tx - x0 + 1, hy = col.h + height - 2, hz = tz - z0;   // just under the leaves
+        if (hx >= 0 && hx < CHUNK && hz >= 0 && hz < CHUNK && hy < HEIGHT) { blocks[IDX(hx, hy, hz)] = B.hive; meta[IDX(hx, hy, hz)] = 5; }
+      }
     }
   }
 
   // ---- the odd ruin: broken stone walls around a chest
-  if (hash2(seed + 21, cx, cz) < 0.05) {
+  if (hash2(seed + 21, cx, cz) < 0.05 && hash2(seed + 43, cx, cz) >= 0.03) {
     const c = cols[8 + 8 * CHUNK];
     if (c.h > SEA + 1 && c.biome !== HIGH) ruin(blocks, meta, c.h, rng((seed + cx * 31 + cz * 17) | 0));
   }
+  // ---- hamlets, dungeons and vaults (structures.js)
+  buildStructures(seed, cx, cz, blocks, meta, cols, { MEADOW, FOREST, DESERT, TUNDRA });
   return { blocks, meta };
 }
 
@@ -255,18 +264,4 @@ function ruin(blocks, meta, h, r) {
   blocks[IDX(8, y0, 8)] = B.chest;
   blocks[IDX(6, y0, 6)] = B.torch;
   for (let y = h - 1; y > h - 5 && y > 0; y--) for (let z = 4; z <= 12; z++) for (let x = 4; x <= 12; x++) if (!blocks[IDX(x, y, z)]) blocks[IDX(x, y, z)] = B.stone;
-}
-
-// What a ruin's chest holds the first time it is opened.
-export function ruinLoot(seed, x, y, z) {
-  const r = rng((seed ^ Math.imul(x, 7919) ^ Math.imul(y, 104729) ^ Math.imul(z, 1299709)) | 0);
-  const pool = [[20, 4, 12], [131, 1, 4], [130, 2, 6], [129, 3, 9], [134, 1, 4], [136, 2, 5], [139, 1, 4], [132, 1, 2], [137, 2, 5], [41, 1, 1]];
-  const slots = new Array(27).fill(null);
-  const n = 3 + Math.floor(r() * 4);
-  for (let i = 0; i < n; i++) {
-    const [id, lo, hi] = pool[Math.floor(r() * pool.length)];
-    if (id === 132 && r() < 0.6) continue;
-    slots[Math.floor(r() * 27)] = { id, n: lo + Math.floor(r() * (hi - lo + 1)) };
-  }
-  return slots;
 }

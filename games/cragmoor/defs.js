@@ -141,6 +141,14 @@ COLORS.forEach(([key, name], c) => {
   block(BED0 + c, 'bed_' + key, name + ' Bed', { shape: 'bed', tex: { top: 'bedtop_' + key, side: 'bedside_' + key, bottom: 'ashplanks' }, opaque: false, filter: 0, hardness: 0.5, needsSupport: true, bed: true, color: c });
 });
 block(98, 'frostbell', 'Frostbell', { shape: 'cross', hardness: 0, needsSupport: true });
+// switches (switches.js): open doors and gates within 2 blocks. meta & 7: 0 on the floor, 1-4 on a wall
+// (DIRS + 1, like torches); meta & 8: on.
+block(99, 'lever', 'Lever', { shape: 'lever', tex: 'pineplanks', icon: 'lever', opaque: false, filter: 0, solid: false, hardness: 0.3, needsSupport: true });
+block(100, 'button', 'Button', { shape: 'button', tex: 'ashplanks', icon: 'button', opaque: false, filter: 0, solid: false, hardness: 0.3, needsSupport: true });
+// bees (bees.js): a hive's meta is how much honey it holds, 0-5
+block(102, 'hive', 'Beehive', { tex: { top: 'hive_top', side: 'hive_side', bottom: 'hive_top' }, hardness: 0.8, tool: 'axe' });
+block(103, 'pot', 'Cooking Pot', { shape: 'pot', tex: { side: 'pot_side', top: 'pot_top', bottom: 'pot_side' }, opaque: false, filter: 0, hardness: 2, tool: 'pick', light: 6 });
+block(101, 'plate', 'Pressure Plate', { shape: 'plate', tex: 'ashplanks', icon: 'plate', opaque: false, filter: 0, solid: false, hardness: 0.3, needsSupport: true });
 
 export const NUM_BLOCKS = BLOCKS.length;
 for (let i = 0; i < NUM_BLOCKS; i++) if (!BLOCKS[i]) throw new Error(`block id ${i} missing`);
@@ -151,7 +159,7 @@ export const FILTER = new Uint8Array(256);
 export const EMIT = new Uint8Array(256);
 export const SOLID = new Uint8Array(256);
 export const SHAPE = new Uint8Array(256);   // index into SHAPES
-export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet'];
+export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot'];
 for (const b of BLOCKS) {
   OPAQUE[b.id] = b.opaque ? 1 : 0;
   FILTER[b.id] = b.filter;
@@ -198,6 +206,23 @@ export function blockBoxes(id, meta = 0) {
     case 'slab': return meta & 1 ? [[0, 0.5, 0, 1, 1, 1]] : [[0, 0, 0, 1, 0.5, 1]];
     case 'bed': return [[0, 0, 0, 1, 6 * p, 1]];
     case 'carpet': return [[0, 0, 0, 1, p, 1]];
+    case 'pot': return [[2 * p, 0, 2 * p, 14 * p, 10 * p, 14 * p]];
+    case 'plate': return [[p, 0, p, 15 * p, meta & 8 ? 0.5 * p : p, 15 * p]];
+    case 'button': case 'lever': {
+      const on = meta & 8, wall = meta & 7, lever = SHAPES[SHAPE[id]] === 'lever';
+      if (!wall) {
+        if (!lever) return [[5 * p, 0, 6 * p, 11 * p, on ? p : 2 * p, 10 * p]];
+        return [[5 * p, 0, 4 * p, 11 * p, 2 * p, 12 * p], [7 * p, 2 * p, on ? 9 * p : 5 * p, 9 * p, 9 * p, on ? 11 * p : 7 * p]];
+      }
+      const [dx, dz] = DIRS[wall - 1];
+      // a box against the wall: a across it, b up it, d out from it
+      const box = (a0, a1, b0, b1, d0, d1) => {
+        const w0 = dx + dz > 0 ? 1 - d1 : d0, w1 = dx + dz > 0 ? 1 - d0 : d1;
+        return dx ? [w0, b0, a0, w1, b1, a1] : [a0, b0, w0, a1, b1, w1];
+      };
+      if (!lever) return [box(5 * p, 11 * p, 6 * p, 10 * p, 0, on ? p : 2 * p)];
+      return [box(5 * p, 11 * p, 4 * p, 12 * p, 0, 2 * p), box(7 * p, 9 * p, on ? 4 * p : 9 * p, on ? 7 * p : 12 * p, 2 * p, 8 * p)];
+    }
     case 'cactus': return [[p, 0, p, 1 - p, 1, 1 - p]];
     case 'lantern': return [[5 * p, 0, 5 * p, 11 * p, 9 * p, 11 * p]];
     case 'torch': {
@@ -294,6 +319,17 @@ item(192, 'frostperch', 'Frostperch', { food: 3 });
 item(193, 'glowgill', 'Glowgill', { food: 2 });
 item(194, 'grilledfish', 'Grilled Fish', { food: 7 });
 COLORS.forEach(([key, name], c) => item(DYE0 + c, 'dye_' + key, name + ' Dye', { dye: c }));
+item(214, 'compass', 'Compass', { stack: 1 });
+item(215, 'map', 'Map', { stack: 1 });
+item(216, 'jar', 'Glass Jar', { stack: 16 });
+item(217, 'honey', 'Honey Jar', { food: 6, stack: 16 });
+item(218, 'comb', 'Honeycomb');
+item(219, 'honeycake', 'Honey Cake', { food: 12, stack: 16 });
+item(220, 'fishstew', 'Fish Stew', { food: 10, stack: 1 });
+item(221, 'rootstew', 'Harvest Stew', { food: 10, stack: 1 });
+item(222, 'glazed', 'Glazed Roast', { food: 14, stack: 16 });
+item(212, 'mawheart', 'Maw Heart');
+item(213, 'heartblade', 'Heartblade', { stack: 1, tool: { kind: 'sword', tier: 5, speed: 1, dur: 2500, dmg: 12 } });
 item(208, 'bow', 'Bow', { stack: 1, bow: true, tool: { kind: 'bow', tier: 0, speed: 1, dur: 200, dmg: 1 } });
 item(209, 'arrow', 'Arrow');
 item(210, 'feather', 'Feather');
@@ -352,7 +388,7 @@ export const TAGS = {
 export const matches = (want, id) => (typeof want === 'number' ? want === id : TAGS[want].includes(id));
 export const TAG_NAMES = { log: 'Any Log', planks: 'Any Planks', fuel: 'Fuel', fish: 'Any Fish', wool: 'Any Wool' };
 
-export const STATIONS = { bench: 'Workbench', forge: 'Forge' };
+export const STATIONS = { bench: 'Workbench', forge: 'Forge', pot: 'Cooking Pot' };
 export const RECIPES = [];
 function recipe(out, n, ins, at = null) { RECIPES.push({ out, n, ins, at }); }
 
@@ -429,6 +465,20 @@ recipe(207, 1, [[131, 2]]);
 recipe(208, 1, [[128, 3], [138, 3]], 'bench');
 recipe(209, 4, [[128, 1], [210, 1], [14, 1]]);
 recipe(211, 1, [['planks', 6], [131, 1]], 'bench');
+recipe(213, 1, [[212, 1], [132, 2], [128, 1]], 'forge');
+recipe(99, 1, [[128, 1], [14, 1]]);                              // lever: a stick and rubble
+recipe(100, 2, [['planks', 1]]);                                 // buttons
+recipe(101, 1, [['planks', 2]]);                                 // pressure plate
+recipe(214, 1, [[130, 4], [129, 1]], 'bench');
+// bees and cooking: jars for honey, a hive to move bees, the Cooking Pot and what it makes
+recipe(216, 3, [[19, 3]]);
+recipe(102, 1, [['planks', 6], [218, 3]], 'bench');
+recipe(103, 1, [[131, 3], [130, 2]], 'forge');
+recipe(219, 1, [[164, 3], [217, 1], [166, 1]], 'pot');
+recipe(220, 1, [['fish', 1], [165, 1], [164, 1]], 'pot');
+recipe(221, 1, [[165, 2], [135, 2], [164, 1]], 'pot');
+recipe(222, 1, [[134, 1], [217, 1]], 'pot');                 // compass: copper and coal
+recipe(215, 1, [[137, 2], [129, 1], [214, 1]], 'bench');      // map: hide, coal and a compass   // the Heartblade, from the Cragmaw's heart
 for (const [mi, mat] of [[1, 130], [2, 131], [3, 132]]) {
   const m = ARMOR_MATS[mi];
   recipe(armorId('helm', m), 1, [[mat, 5]], 'forge');

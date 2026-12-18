@@ -93,13 +93,13 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   touch(tx(3), 48);
   const rows = ['Shaders', 'Shadows', 'View', 'Look', 'Invert', 'Auto', 'Face', 'Debug', 'Grow', 'Fast', 'Game mode', 'Time', 'Day cycle'];
   S.time = 0.25;
-  touch(150, 64 + 11 * 10.2);       // 13 rows: they sit closer together
+  touch(150, d.optionY('Time'));
   const t1 = S.time;
-  touch(150, 64 + 12 * 10.2);
+  touch(150, d.optionY('Day cycle'));
   const t2 = S.time;
   run(g, 3);
   check('Creative: Time steps an hour and the day cycle stops', Math.abs(t1 - (0.25 + 1 / 24)) < 1e-3 && S.timeLock && S.time === t2, `time ${t1.toFixed(4)}, then ${t2.toFixed(4)} → ${S.time.toFixed(4)}`);
-  touch(150, 64 + 10 * 10.2);
+  touch(150, d.optionY('Game mode'));
   check('Game mode back to Survival', S.creative === false && !P.flying && !S.timeLock && rows.length === 13);
   // saved with the world
   S.creative = true; S.timeLock = true;

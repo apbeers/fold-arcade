@@ -1,0 +1,158 @@
+// The map and the compass.
+//   - Compass (held): a dial on the HUD with the direction you face and a needle pointing home (your
+//     bedroll, or where you began).
+//   - Map (held): a small map in the corner. X opens the big map: the land from above, you, home, other
+//     players, and vaults you've been near. A zooms, B / X / a tap outside closes.
+// Colours come from each block's top texture (textures.js makes them), sampled lazily and cached.
+
+import { BLOCKS, ITEMS, I, B, CHUNK } from './defs.js';
+import { S, world, R } from './state.js';
+import { text } from './screens.js';
+import { vaultAt } from './structures.js';
+
+const MINI = 56, BIG = 150;
+const cache = { key: '', t: 0, cols: null, n: 0, scale: 1 };
+const blockCol = [];
+
+// A block's colour seen from above (its top texture's average), with a fallback.
+function colourOf(id) {
+  if (blockCol[id]) return blockCol[id];
+  const avg = R?.tileAvg?.[BLOCKS[id]?.top];
+  const fallback = { [B.water]: [52, 96, 170], [B.turf]: [86, 140, 60], [B.sand]: [214, 200, 148], [B.stone]: [128, 128, 128], [B.snow]: [236, 240, 246], [B.snowturf]: [230, 236, 240] };
+  blockCol[id] = avg || fallback[id] || [120, 110, 100];
+  return blockCol[id];
+}
+
+// Fill (or refresh) the grid of colours around the player: n x n cells, `scale` blocks per cell.
+function refresh(n, scale, dt) {
+  const P = S.player, key = `${n},${scale}`;
+  cache.t -= dt;
+  if (cache.key === key && cache.t > 0) return;
+  cache.key = key; cache.t = 0.6; cache.n = n; cache.scale = scale;
+  cache.cx = Math.floor(P.x); cache.cz = Math.floor(P.z);
+  const cols = cache.cols = new Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = cache.cx + (i - n / 2) * scale, z = cache.cz + (j - n / 2) * scale;
+    const y = world.surface(x, z);
+    if (y < 0) { cols[i + j * n] = null; continue; }
+    const id = world.get(x, y, z);
+    const c = colourOf(id), lift = Math.max(-0.25, Math.min(0.25, (y - 48) / 60));   // higher is lighter
+    const top = world.get(x, y + 1, z), cover = top > 0 && BLOCKS[top].shape === 'cross' ? 0.9 : 1;
+    cols[i + j * n] = `rgb(${c.map((v) => Math.round(Math.min(255, v * (1 + lift) * cover))).join(',')})`;
+  }
+}
+
+function drawGrid(ctx, x0, y0, size, n) {
+  const px = size / n;
+  ctx.fillStyle = '#0b0e14'; ctx.fillRect(x0 - 2, y0 - 2, size + 4, size + 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const c = cache.cols?.[i + j * n];
+    ctx.fillStyle = c || '#1a1f2a';
+    ctx.fillRect(x0 + i * px, y0 + j * px, px + 0.05, px + 0.05);
+  }
+}
+
+// A point in the world to the map, or null when off it.
+function toMap(x, z, x0, y0, size, n) {
+  const i = (x - cache.cx) / cache.scale + n / 2, j = (z - cache.cz) / cache.scale + n / 2;
+  if (i < 0 || j < 0 || i >= n || j >= n) return null;
+  return [x0 + i * size / n, y0 + j * size / n];
+}
+
+function marker(ctx, at, col, r = 2) { if (!at) return; ctx.fillStyle = '#000'; ctx.fillRect(at[0] - r - 0.5, at[1] - r - 0.5, r * 2 + 1, r * 2 + 1); ctx.fillStyle = col; ctx.fillRect(at[0] - r, at[1] - r, r * 2, r * 2); }
+
+// You: an arrow pointing the way you face. Facing yaw 0 looks toward -z (up on the map).
+function you(ctx, at, yaw) {
+  const [x, y] = at, s = Math.sin(yaw), c = Math.cos(yaw);
+  const pt = (f, r) => [x - s * f + c * r, y - c * f - s * r];
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); for (const [f, r] of [[5, 0], [-3.5, 3.5], [-1.5, 0], [-3.5, -3.5]]) { const p = pt(f * 1.2, r * 1.2); ctx.lineTo(p[0], p[1]); } ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); for (const [f, r] of [[5, 0], [-3.5, 3.5], [-1.5, 0], [-3.5, -3.5]]) { const p = pt(f, r); ctx.lineTo(p[0], p[1]); } ctx.fill();
+}
+
+function overlay(ctx, x0, y0, size, n, big) {
+  const home = S.bed || S.spawn;
+  if (home) marker(ctx, toMap(home[0], home[2], x0, y0, size, n), '#ffd23a', big ? 2.5 : 1.5);
+  for (const o of S.others || []) marker(ctx, toMap(o.x, o.z, x0, y0, size, n), '#7ac8ff', big ? 2 : 1.5);
+  if (big) for (const key of S.seenVaults || []) {
+    const [cx, cz] = key.split(',').map(Number);
+    marker(ctx, toMap(cx * CHUNK + 8, cz * CHUNK + 8, x0, y0, size, n), S.vaults?.[key] ? '#8a8f98' : '#ff6a3a', 2.5);
+  }
+  you(ctx, [x0 + size / 2, y0 + size / 2], S.player.yaw);
+}
+
+// Remember vaults you've passed near (their marker shows on the surface), for the big map.
+let seenT = 0;
+export function noteVaults(dt) {
+  if ((seenT -= dt) > 0) return;
+  seenT = 2;
+  const P = S.player, cx = Math.floor(P.x / CHUNK), cz = Math.floor(P.z / CHUNK);
+  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+    const v = vaultAt(S.seed, cx + dx, cz + dz);
+    if (v && !(S.seenVaults ||= []).includes(v.key)) S.seenVaults.push(v.key);
+  }
+}
+
+const held = (id) => { const s = S.player.inv[S.player.hand]; return s && s.id === id; };
+
+// ---------------------------------------------------------------- the big map, open
+export function openMap() { S.mapView = { zoom: 1 }; cache.key = ''; }
+export function updateMap(k, dt) {
+  const inp = k.input, mv = S.mapView;
+  if (inp.pressed('b') || inp.pressed('x') || inp.pressed('y') || !held(I.map)) { S.mapView = null; return; }
+  if (inp.pressed('a')) { mv.zoom = mv.zoom === 1 ? 2 : mv.zoom === 2 ? 4 : 1; cache.key = ''; }
+  const tap = inp.pointer?.();
+  if (tap && tap.pressed) {
+    const x0 = 160 - BIG / 2, y0 = 48;
+    if (tap.x < x0 || tap.x > x0 + BIG || tap.y < y0 || tap.y > y0 + BIG) S.mapView = null;
+    else if (tap.x > x0 + BIG - 16 && tap.y < y0 + 16) S.mapView = null;
+    else { mv.zoom = mv.zoom === 1 ? 2 : mv.zoom === 2 ? 4 : 1; cache.key = ''; }
+  }
+  refresh(75, mv.zoom, dt);
+}
+export function drawMap(ctx) {
+  const x0 = 160 - BIG / 2, y0 = 48, n = 75;
+  ctx.fillStyle = '#000000a0'; ctx.fillRect(-320, -225, 960, 675);
+  drawGrid(ctx, x0, y0, BIG, n);
+  overlay(ctx, x0, y0, BIG, n, true);
+  ctx.fillStyle = '#0b0e14'; ctx.fillRect(x0 + BIG - 14, y0, 14, 14);
+  text(ctx, '✕', x0 + BIG - 7, y0 + 10.5, { size: 9, align: 'center' });
+  text(ctx, 'N', x0 + BIG / 2, y0 + 9, { size: 8, align: 'center', color: '#ffd0a0' });
+  text(ctx, `${Math.round(S.player.x)}, ${Math.round(S.player.z)}  ·  ${S.mapView.zoom}× · A zoom`, 160, y0 + BIG + 11, { size: 7, align: 'center', color: '#c8d0dc' });
+}
+
+// ---------------------------------------------------------------- held: the HUD
+export function drawHeldMap(ctx, k, dt) {
+  const P = S.player;
+  if (held(I.map) && !S.mapView) {
+    refresh(MINI / 2, 1, dt);
+    const x0 = 8, y0 = (S.opts.debug ? 98 : 58);
+    drawGrid(ctx, x0, y0, MINI, MINI / 2);
+    overlay(ctx, x0, y0, MINI, MINI / 2, false);
+    text(ctx, 'X: open map', x0 + MINI / 2, y0 + MINI + 9, { size: 6, align: 'center', color: '#c8d0dc' });
+  }
+  if (held(I.compass)) {
+    const cx = 30, cy = (S.opts.debug ? 122 : 82), r = 18;
+    ctx.fillStyle = '#0b0e14c0'; ctx.beginPath(); ctx.arc(cx, cy, r + 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d9cfb8'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    // the dial turns with you: north is where north is, relative to the way you face
+    const rot = P.yaw;
+    for (const [lab, a] of [['N', 0], ['E', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]]) {
+      const ang = a + rot;
+      text(ctx, lab, cx + Math.sin(ang) * (r - 6), cy - Math.cos(ang) * (r - 6) + 3, { size: 7, align: 'center', color: lab === 'N' ? '#b0302a' : '#3a3428', shadow: false });
+    }
+    // the needle points home
+    const home = S.bed || S.spawn;
+    if (home) {
+      const want = Math.atan2(home[0] + 0.5 - P.x, -(home[2] + 0.5 - P.z)) + rot;
+      const nx = Math.sin(want), ny = -Math.cos(want);
+      ctx.strokeStyle = '#c8302a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx - nx * 4, cy - ny * 4); ctx.lineTo(cx + nx * (r - 4), cy + ny * (r - 4)); ctx.stroke();
+      ctx.fillStyle = '#2a2a2a'; ctx.beginPath(); ctx.arc(cx, cy, 2, 0, Math.PI * 2); ctx.fill();
+      const dist = Math.round(Math.hypot(home[0] - P.x, home[2] - P.z));
+      text(ctx, `Home ${dist}`, cx, cy + r + 10, { size: 6, align: 'center', color: '#e8ecf2' });
+    }
+  }
+}
+export const MAP_ITEMS = () => [ITEMS[I.map], ITEMS[I.compass]];

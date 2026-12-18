@@ -21,8 +21,8 @@ const { BASE, OUT, DUO_OPEN, launch, page } = require('./tests/lib/browser.cjs')
   await p.keyboard.press('z');
   for (let i = 0; i < 30; i++) { await p.waitForTimeout(500); if ((await dbg("return !d.S.player.frozen && d.S.phase === 'play'")) === true) break; }
   if (setup) console.log('setup:', await dbg(setup));
-  await p.waitForTimeout(1500);
-  if (later) { console.log('later:', await dbg(later)); await p.waitForTimeout(1500); }
+  await p.waitForTimeout(+process.env.WAIT || 1500);
+  if (later) { console.log('later:', await dbg(later)); await p.waitForTimeout(+process.env.WAIT || 1500); }
   const file = path.join(OUT, `shot-${name}.png`);
   await p.screenshot({ path: file, clip: { x: 0, y: 0, width: 669, height: 471 } });
   console.log(file);

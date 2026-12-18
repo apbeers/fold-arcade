@@ -85,7 +85,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await tapGame(160 - 5 * 21 + 2 * 42 + 20, 48);          // Bag, Craft, Options, Worlds, Guide
   const opts = await ui();
   const fps0 = await dbg('return d.S.opts.debug');
-  await tapGame(150, 64 + 7 * 11.5);
+  await tapGame(150, await dbg("return d.optionY('Debug')"));
   const fps1 = await dbg('return d.S.opts.debug');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-options.png'), clip: TOP });
   await tapGame(302, 48);

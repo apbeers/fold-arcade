@@ -54,6 +54,28 @@ export const GUIDE = [
     'Hold the bow and hold X to draw it; the bar under the crosshair fills up. Let go to shoot: a full draw flies far and hits hard. A tap on the pad shoots a quick, weak arrow.\n' +
     'Arrows that miss stick where they land: walk over them to pick them up.\n' +
     'A Shield (6 planks and an iron ingot at a Workbench) blocks hits from in front while you hold X. You walk slower with it up, and it wears out as it takes hits.'],
+  ['Ruins and the Cragmaw',
+    'Explore and you will find ruined hamlets: broken cottages with a well and a wild field. Their chests hold food, seeds and tools, and the ripe crops give you seeds.\n' +
+    'Deep in caves there are mossy dungeons, dark enough for monsters, with better chests: iron, arrows, glowgel, sometimes a bow or a saddle.\n' +
+    'Rarest of all are sunken vaults. Look for a ring of mossy stone with lanterns on the surface, and climb down its ladder shaft to a great brick hall near the bottom of the world.\n' +
+    'The Cragmaw guards each vault: huge, slow and hard-hitting, and it leaps and slams the ground, so keep your distance when it jumps. Its chests stay sealed until it falls.\n' +
+    'Beat it for its Maw Heart. At a Forge, the heart, 2 sunstone and a stick make the Heartblade, the strongest sword there is.'],
+  ['Map and compass',
+    'A Compass (4 copper and a coal at a Workbench) shows which way you face, and its red needle points home: to your bedroll, or where you began. It tells you how far, too.\n' +
+    'A Map (2 hide, a coal and a compass at a Workbench) shows the land around you in the corner while you hold it.\n' +
+    'Press X with the map to open the big map: you are the white arrow, home is gold, friends are blue. A zooms out; B or a tap outside closes it.\n' +
+    'Sunken vaults you have passed near are marked in orange, and turn grey once their Cragmaw is beaten.'],
+  ['Levers and plates',
+    'Levers, buttons and pressure plates open every door and fence gate within 2 blocks of them.\n' +
+    'A Lever (a stick and rubble) flips on and off with X, and the doors stay open until you flip it back.\n' +
+    'A Button (made from planks) opens them for a moment, then they shut by themselves.\n' +
+    'A Pressure Plate (2 planks) opens them while someone stands on it: you, a friend or an animal. Put one on each side of a door and it opens as you walk through.\n' +
+    'Levers and buttons go on floors or walls; plates go on the floor.'],
+  ['Bees and cooking',
+    'Wild beehives hang under the leaves of trees, most of all in meadows. Bees fly about near them by day and fill them with honey when flowers grow close by.\n' +
+    'When a hive is full, use it with a Glass Jar (3 glass make 3 jars) for a Honey Jar, or with shears for 3 Honeycomb. The bees get angry and sting, unless a torch or lantern burns near the hive.\n' +
+    'Honeycomb and 6 planks at a Workbench make a hive of your own: put it by your flowers and bees will come.\n' +
+    'A Cooking Pot (3 iron, 2 copper at a Forge) cooks big meals: Honey Cake (3 grain, honey, an egg), Fish Stew (a fish, sweetroot, grain), Harvest Stew (2 sweetroot, 2 berries, grain) and Glazed Roast (roast meat and honey). Stand near it and open Craft.'],
   ['Weather',
     'Now and then the sky clouds over and it rains for a few minutes. Crops grow faster in the rain, and fish bite sooner.\n' +
     'Sometimes it is a thunderstorm instead: dark skies, lightning and thunder. Monsters like the gloom, so stay near shelter.\n' +

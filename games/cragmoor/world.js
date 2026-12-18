@@ -215,7 +215,7 @@ export class World {
       for (let d = 0; d < 4; d++) {
         const [dx, dz] = DIRS[d];
         const n = this.get(x + dx, y, z + dz);
-        if ((n === B.torch || n === B.ladder) && !this.hasSupport(x + dx, y, z + dz, n)) this.pop(x + dx, y, z + dz, n);
+        if ((n === B.torch || n === B.ladder || n === B.lever || n === B.button) && !this.hasSupport(x + dx, y, z + dz, n)) this.pop(x + dx, y, z + dz, n);
       }
     }
     // Fences join what's beside them.
@@ -259,6 +259,12 @@ export class World {
       const wall = id === B.torch ? meta - 1 : (meta & 3);
       if (id === B.torch && !meta) return !!SOLID[below] && below !== B.cactus;
       const [dx, dz] = DIRS[wall];
+      return !!OPAQUE[this.get(x + dx, y, z + dz)];
+    }
+    if (id === B.lever || id === B.button) {
+      const wall = meta & 7;
+      if (!wall) return !!SOLID[below];
+      const [dx, dz] = DIRS[wall - 1];
       return !!OPAQUE[this.get(x + dx, y, z + dz)];
     }
     if (id === B.cactus) return below === B.sand || below === B.cactus;

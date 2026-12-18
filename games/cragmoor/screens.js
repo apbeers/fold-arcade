@@ -7,7 +7,13 @@
 import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from './defs.js';
 import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
 import { MOBS } from './mobs.js';
-import { GUIDE, wrapGuide } from './guide.js';
+import { GUIDE as BASE_GUIDE, wrapGuide } from './guide.js';
+import { goalsText, nextGoal } from './goals.js';
+// the Guide's topics: Goals (live) first, then guide.js
+let GUIDE = BASE_GUIDE;
+const guideTopics = () => (GUIDE = [['Goals', goalsText()], ...BASE_GUIDE]);
+const GUIDE_ROWS = 12;
+const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.cursor - GUIDE_ROWS + 2));
 import { cycleWeather } from './weather.js';
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
@@ -85,6 +91,17 @@ export function drawHUD(ctx, S, icons, k) {
   else if (tb && tb.id === BLOCKS.findIndex((b) => b.key === 'farmland')) look = 'Tilled Soil · plant seeds or sweetroot';
   if (look) text(ctx, look, 160, 146, { size: 7, align: 'center', color: '#f4f6fa' });
 
+  // a boss nearby: its name and health across the top
+  const boss = S.boss;
+  if (boss) {
+    const bw = 150, bx = 160 - bw / 2, by = 52;
+    text(ctx, boss.name, 160, by - 3, { size: 8, align: 'center', color: '#ffb47a' });
+    ctx.fillStyle = '#000a'; ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+    ctx.fillStyle = '#4a1a14'; ctx.fillRect(bx, by, bw, 4);
+    ctx.fillStyle = '#e8573a'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp / boss.max), 4);
+    ctx.fillStyle = '#ffffff40'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp / boss.max), 1);
+  }
+
   // hotbar
   const x0 = 160 - 9 * 10, y0 = H - 21;
   ctx.fillStyle = '#0c0f16b8';
@@ -114,6 +131,8 @@ export function drawHUD(ctx, S, icons, k) {
     text(ctx, S.toast.text, 160, y0 - (ap ? 26 : 18), { size: 8, align: 'center', color: S.toast.color || '#f4f6fa' });
     ctx.globalAlpha = 1;
   }
+  const goal = !S.creative && S.opts.goalHints !== false && !S.ui && nextGoal();
+  if (goal) text(ctx, `Goal: ${goal[1]}`, 6, S.opts.debug ? 88 : 48, { size: 7, color: '#c8f0a0' });
   if (S.creative) text(ctx, P.flying ? 'Creative · flying' : 'Creative', k.hudRight - 6, S.opts.debug ? 58 : 48, { size: 7, align: 'right', color: '#9fc3ff' });
   if (S.fast > 1) text(ctx, `▶▶ ${S.fast}×`, k.hudRight - 6, (S.opts.debug ? 58 : 48) + (S.creative ? 10 : 0), { size: 7, align: 'right', color: '#ffe28a' });
   if (S.opts.debug) {
@@ -295,6 +314,7 @@ export function updateScreen(S, k, dt, ctx) {
     if (inp.pressed('a')) giveItem(S, k, all[ui.cursor], true);
     else if (inp.pressed('x')) giveItem(S, k, all[ui.cursor], false);
   } else if (ui.screen === 'guide') {
+    guideTopics();
     if (dir && dir[1]) { ui.cursor = (ui.cursor + dir[1] + GUIDE.length) % GUIDE.length; ui.scroll = 0; }
     if (dir && dir[0]) ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, ui.scroll + dir[0] * (GUIDE_TEXT.lines - 2)));
     if (inp.pressed('a')) ui.scroll = ui.scroll >= (ui.guideMax || 0) ? 0 : Math.min(ui.guideMax || 0, ui.scroll + GUIDE_TEXT.lines - 2);
@@ -425,7 +445,8 @@ function touchScreen(S, k, dt, tabs) {
       if (idx < all.length && inBox(at, { x: c.x, y: c.y, w: c.s, h: c.s })) { ui.cursor = idx; giveItem(S, k, all[idx], true); }
     }
   } else if (ui.screen === 'guide') {
-    GUIDE.forEach((g, i) => { if (inBox(at, { x: 12, y: GUIDE_ROW(i) - 1, w: 84, h: 12 }) && ui.cursor !== i) { ui.cursor = i; ui.scroll = 0; k.sound.play('select'); } });
+    const top = guideTop(ui);
+    GUIDE.forEach((g, i) => { if (i - top >= 0 && i - top < GUIDE_ROWS && inBox(at, { x: 12, y: GUIDE_ROW(i - top) - 1, w: 84, h: 12 }) && ui.cursor !== i) { ui.cursor = i; ui.scroll = 0; k.sound.play('select'); } });
   } else if (ui.screen === 'options' || ui.screen === 'together') {
     const rows = rowsOf(S, ui.screen), n = ui.screen === 'options' ? rows.length : 0, half = OPT_STEP(n) / 2;
     rows.forEach((row, i) => {
@@ -466,7 +487,7 @@ function closeHeld(S) {
 function dirPressed(ui, inp, dt) {
   const d = inp.dir();
   const x = Math.abs(d.x) > 0.5 ? Math.sign(d.x) : 0, y = Math.abs(d.y) > 0.5 ? Math.sign(d.y) : 0;
-  if (!x && !y) { ui.hold = 0; return null; }
+  if (!x && !y) { ui.hold = 0; ui.holdKey = null; return null; }
   const key = `${x},${y}`;
   if (key !== ui.holdKey) { ui.holdKey = key; ui.hold = 0; return [x, y]; }
   ui.hold += dt;
@@ -483,6 +504,12 @@ function sortedRecipes(S) {
 // The Together tab's rows come from the game (S.togetherRows): { label, value, change?, action? }.
 function rowsOf(S, screen) { return screen === 'together' ? (S.togetherRows?.() || []) : optionRows(S); }
 
+// The y of an Options row by the start of its label (for tests and tools).
+export function optionY(S, label) {
+  const rows = optionRows(S), i = rows.findIndex((r) => r.label.startsWith(label));
+  return i < 0 ? null : OPT_ROW(i, rows.length);
+}
+
 function optionRows(S) {
   const o = S.opts;
   return [
@@ -493,6 +520,7 @@ function optionRows(S) {
     { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
     { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
+    { label: 'Goal hints', value: o.goalHints !== false ? 'On' : 'Off', change: () => { o.goalHints = o.goalHints === false; } },
     { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
     { label: 'Grow while away', value: o.growAway ? 'On' : 'Off', change: () => { o.growAway = !o.growAway; } },
     { label: 'Fast forward', value: S.isGuest?.() ? 'Host only' : S.fast > 1 ? `${S.fast}×` : 'Off', change: (d) => {
@@ -556,15 +584,21 @@ export function drawScreen(ctx, S, icons) {
   if (ui.screen === 'guide') {
     const B2 = GUIDE_BOX, G = GUIDE_TEXT;
     panel(ctx, B2.x, B2.y, B2.w, B2.h);
+    guideTopics();
+    const top = guideTop(ui);
     GUIDE.forEach(([title], i) => {
+      const r = i - top;
+      if (r < 0 || r >= GUIDE_ROWS) return;
       const on = i === ui.cursor;
-      if (on) { ctx.fillStyle = '#2b3550'; ctx.fillRect(12, GUIDE_ROW(i) - 1, 84, 11); }
-      text(ctx, title, 15, GUIDE_ROW(i) + 4.5, { size: 7, color: on ? '#ffe28a' : '#b8c0d0' });
+      if (on) { ctx.fillStyle = '#2b3550'; ctx.fillRect(12, GUIDE_ROW(r) - 1, 84, 11); }
+      text(ctx, title, 15, GUIDE_ROW(r) + 4.5, { size: 7, color: on ? '#ffe28a' : '#b8c0d0' });
     });
+    if (top > 0) text(ctx, '▲', 90, 62, { size: 6, color: '#6a7388' });
+    if (top + GUIDE_ROWS < GUIDE.length) text(ctx, '▼', 90, 208, { size: 6, color: '#6a7388' });
     ctx.fillStyle = '#ffffff14'; ctx.fillRect(97, 60, 0.8, B2.h - 6);
     const [title, body] = GUIDE[ui.cursor] || GUIDE[0];
     ctx.font = `normal 7px ${FONT}`;
-    if (ui.guideKey !== title) { ui.guideKey = title; ui.guideLines = wrapGuide(ctx, body, G.w); }
+    if (ui.guideKey !== title + body.length) { ui.guideKey = title + body.length; ui.guideLines = wrapGuide(ctx, body, G.w); }
     const lines = ui.guideLines;
     ui.guideMax = Math.max(0, lines.length - G.lines);
     for (let i = 0; i < G.lines; i++) {

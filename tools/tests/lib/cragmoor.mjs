@@ -18,8 +18,12 @@ export const run = (g, secs) => { for (let i = 0; i < secs * 60; i++) g.game.upd
 export function flatSpot(d) {
   const w = d.world, P = d.S.player;
   const open = (b) => b === 0 || (b > 0 && BLOCKS[b].shape === 'cross');
-  for (let r = 0; r < 60; r++) for (let a = 0; a < 16; a++) {
-    const x = Math.floor(P.x + Math.cos(a) * r), z = Math.floor(P.z + Math.sin(a) * r);
+  // 16 directions first (where the bots have always stood), then 48 if none of those will do
+  const tries = [];
+  for (let r = 0; r < 60; r++) for (let a = 0; a < 16; a++) tries.push([Math.cos(a) * r, Math.sin(a) * r]);
+  for (let r = 0; r < 60; r++) for (let a = 0; a < 48; a++) tries.push([Math.cos(a * Math.PI / 24) * r, Math.sin(a * Math.PI / 24) * r]);
+  for (const [ox, oz] of tries) {
+    const x = Math.floor(P.x + ox), z = Math.floor(P.z + oz);
     const y = w.surface(x, z);
     let ok = y > SEA;
     for (let dz = -3; dz <= 3 && ok; dz++) for (let dx = -3; dx <= 3 && ok; dx++) {

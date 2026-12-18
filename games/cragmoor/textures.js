@@ -235,6 +235,67 @@ P.feather = (t) => {
   for (let i = 0; i < 11; i++) { const x = 4 + i * 0.7, y = 13 - i; t.set(Math.round(x), y, hex('#a89880')); for (let w = 1; w < 3 + (i > 2 && i < 9 ? 1 : 0); w++) { t.set(Math.round(x) - w, y, shade(hex('#f4f0e8'), -w * 0.05)); t.set(Math.round(x) + w, y - 1, shade(hex('#e8e4dc'), -w * 0.05)); } }
   t.outline(hex('#8a8070'));
 };
+P.lever = (t) => {
+  t.clear();
+  t.rect(3, 11, 10, 4, hex('#8a8a8a'), 0.08);
+  t.line([[7, 11], [7, 10], [8, 9], [8, 8], [9, 7], [9, 6], [10, 5], [10, 4]], hex('#8a6038'));
+  t.line([[8, 11], [8, 10], [9, 9], [9, 8], [10, 7], [10, 6], [11, 5]], hex('#6a4828'));
+  t.blob(10.5, 3.5, 1.6, hex('#b8352e'), 0.05);
+  t.outline(hex('#2a2018'));
+};
+P.button = (t) => { t.clear(); t.rect(4, 5, 8, 6, hex('#c9a66b'), 0.06); t.rect(5, 6, 6, 1, hex('#e0c48a'), 0.02); t.outline(hex('#5e3e24')); };
+P.plate = (t) => { t.clear(); t.rect(1, 10, 14, 3, hex('#c9a66b'), 0.06); t.rect(2, 10, 12, 1, hex('#e0c48a'), 0.02); t.outline(hex('#5e3e24')); };
+P.hive_side = (t) => {
+  t.fill(hex('#d9a441'), 0.06);
+  for (let y = 0; y < 16; y += 4) for (let x = 0; x < 16; x++) t.set(x, y, hex('#a8741e'));
+  for (let y = 0; y < 16; y += 4) for (let x = (y / 4) % 2 ? 2 : 6; x < 16; x += 8) t.set(x, y + 1, hex('#a8741e')), t.set(x, y + 2, hex('#a8741e'));
+  t.rect(6, 9, 4, 3, hex('#3a2410'), 0);
+};
+P.hive_top = (t) => { t.fill(hex('#c99536'), 0.06); for (let i = 2; i < 14; i += 3) { t.rect(i, 2, 1, 12, hex('#a8741e'), 0); } };
+P.pot_side = (t) => { t.clear(); t.rect(0, 4, 16, 12, hex('#4a4c52'), 0.08); t.rect(0, 4, 16, 2, hex('#6e7278'), 0.05); t.rect(2, 9, 12, 1, hex('#3a3c40'), 0); };
+P.pot_top = (t) => { t.fill(hex('#4a4c52'), 0.06); t.rect(2, 2, 12, 12, hex('#a86a2e'), 0.15); t.blob(6, 6, 1.5, hex('#d89a4a'), 0.1); t.blob(10, 10, 1.2, hex('#c8803a'), 0.1); };
+P.jar = (t) => { t.clear(); t.rect(5, 2, 6, 2, hex('#8a6038'), 0.05); t.rect(4, 4, 8, 10, hex('#cfe8f4'), 0.02); t.rect(5, 5, 1, 7, hex('#ffffff'), 0); t.outline(hex('#5a7080')); };
+P.honey = (t) => { t.clear(); t.rect(5, 2, 6, 2, hex('#8a6038'), 0.05); t.rect(4, 4, 8, 10, hex('#cfe8f4'), 0.02); t.rect(4, 7, 8, 7, hex('#f0a820'), 0.08); t.rect(5, 5, 1, 7, hex('#ffffff'), 0); t.outline(hex('#6a4a10')); };
+P.comb = (t) => {
+  t.clear();
+  for (const [x, y] of [[4, 4], [9, 4], [6.5, 8], [11.5, 8], [4, 12], [9, 12], [1.5, 8]]) t.blob(x, y, 2.4, hex('#f0b830'), 0.08), t.set(Math.round(x), Math.round(y), hex('#c8861a'));
+  t.outline(hex('#6a4a10'));
+};
+P.honeycake = (t) => { t.clear(); t.rect(2, 7, 12, 6, hex('#e8c88a'), 0.06); t.rect(2, 5, 12, 3, hex('#f0a820'), 0.08); t.set(4, 8, hex('#f0a820')); t.set(9, 9, hex('#f0a820')); t.outline(hex('#6a4a20')); };
+const bowl = (t, soup) => { t.clear(); for (let y = 8; y < 14; y++) { const w = 7 - (y - 8) * 0.8; t.rect(Math.round(8 - w), y, Math.round(w * 2), 1, hex('#8a6038'), 0.05); } t.rect(2, 7, 12, 2, hex(soup), 0.12); t.outline(hex('#3a2410')); };
+P.fishstew = (t) => { bowl(t, '#c8b890'); t.set(6, 7, hex('#e8a080')); t.set(9, 8, hex('#a0c070')); };
+P.rootstew = (t) => { bowl(t, '#b8682a'); t.set(5, 7, hex('#f0c060')); t.set(10, 7, hex('#7a2a4a')); };
+P.glazed = (t) => { t.clear(); t.blob(8, 9, 5, hex('#9a4a22'), 0.1); t.blob(7, 7.5, 3, hex('#e8a020'), 0.12); t.line([[12, 4], [13, 3], [14, 2]], hex('#f0e8d8')); t.outline(hex('#3a1a0a')); };
+P.compass = (t) => {
+  t.clear();
+  t.blob(7.5, 7.5, 6.4, hex('#d77b42'), 0.06); t.blob(7.5, 7.5, 5, hex('#e8e0c8'), 0.04);
+  t.line([[7, 3], [7, 4], [8, 4], [7, 5], [8, 5], [7, 6], [8, 6]], hex('#c8302a'));
+  t.line([[7, 9], [8, 9], [7, 10], [8, 10], [8, 11]], hex('#3a3a40'));
+  t.set(7, 7, hex('#2a2a2a')); t.set(8, 8, hex('#2a2a2a')); t.set(7, 8, hex('#2a2a2a')); t.set(8, 7, hex('#2a2a2a'));
+  t.outline(hex('#5a2a12'));
+};
+P.map = (t) => {
+  t.clear();
+  t.rect(2, 3, 12, 10, hex('#c9a66b'), 0.05);
+  t.blob(6, 7, 2.4, hex('#6a9a4a'), 0.1); t.blob(10.5, 9.5, 2, hex('#4a78b0'), 0.1); t.blob(9, 5.5, 1.4, hex('#8a8a8a'), 0.1);
+  t.set(5, 10, hex('#c8302a')); t.set(6, 11, hex('#c8302a')); t.set(6, 10, hex('#c8302a')); t.set(5, 11, hex('#c8302a'));
+  t.outline(hex('#5a4020'));
+};
+P.mawheart = (t) => {
+  t.clear();
+  t.blob(5.5, 6, 3.2, hex('#6e6a63'), 0.08); t.blob(10.5, 6, 3.2, hex('#6e6a63'), 0.08);
+  for (let y = 6; y < 14; y++) { const w = (14 - y) * 0.9; for (let x = Math.round(8 - w); x <= Math.round(7 + w); x++) t.set(x, y, shade(hex('#5d5a55'), (x + y) % 3 ? 0 : -0.1)); }
+  t.line([[8, 4], [7, 6], [8, 8], [7, 10], [8, 12]], hex('#ff7a2a')); t.line([[5, 6], [6, 7]], hex('#ffb43a')); t.line([[11, 6], [10, 8]], hex('#ffb43a'));
+  t.outline(hex('#2a2622'));
+};
+P.heartblade = (t) => {
+  t.clear();
+  for (let i = 0; i < 11; i++) { t.set(3 + i, 12 - i, hex('#ffe9a8')); t.set(4 + i, 12 - i, hex('#ffcf3a')); t.set(4 + i, 13 - i, hex('#c98a1e')); }
+  t.line([[6, 9], [7, 8], [8, 7], [9, 6], [10, 5]], hex('#ff7a2a'));
+  t.line([[1, 11], [2, 12], [3, 13], [4, 14], [2, 10], [5, 13]], hex('#5d5a55'));
+  t.line([[1, 14], [2, 13], [0, 15]], hex('#3a2a22'));
+  t.outline(hex('#3a2410'));
+};
 P.shield = (t) => {
   t.clear();
   for (let y = 1; y < 15; y++) { const w = y < 10 ? 6 : 6 - (y - 9) * 1.2; for (let x = Math.round(7.5 - w); x <= Math.round(7.5 + w); x++) t.set(x, y, shade(hex('#8a6038'), (x % 4 === 0 ? -0.1 : 0) + (y < 3 ? 0.1 : 0))); }
