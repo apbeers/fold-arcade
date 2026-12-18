@@ -36,7 +36,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
-| `textures.js` | Every texture and icon, drawn in code into one atlas |
+| `textures.js` | Every texture and icon, drawn in code into one atlas; the texture packs (`PACKS`, `paintPack`) |
+| `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
 | `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds |
 | `inventory.js` | Bags, stacks, crafting, wear |
 
@@ -63,9 +64,67 @@ playing together. The biggest game in the arcade, so read this map before changi
   message (`T.s.send(...)`) and the host applies it in `together.js`; only the host runs creatures, crops and
   spawning. If a guest can't do something yet, show a toast saying so.
 - Saves: player and world state in `save()`/`load()` (plain JSON); changed chunks in `k.db` by `world.js`.
-  New saved fields must load from older saves (default them).
+  New saved fields must load from older saves (default them). Anything more than a new field: see "Saves" below.
 - Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
 - To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)
   writes `tools/tests/out/shot-<name>.png`, e.g. `"d.openScreen(d.S, 'guide')"`.
 - Test with `tools/tests/run.sh cragmoor` (the `bots/cragmoor-*.mjs` files, split by area, plus the browser test), `bots/together.mjs`
   (two copies playing together), and `browser/cragmoor.cjs` and `browser/together.cjs`.
+
+## Saves (they must survive every update)
+
+A player may be several updates behind, and may have many worlds on the phone. Every save from any older
+version must still open, and nothing may ever destroy one: an update with a bug must leave the save
+untouched so the next update can open it.
+
+What is saved, and where:
+
+| What | Where | Version |
+|---|---|---|
+| The world being played: player, chests, creatures, time… (`game.save()`'s JSON) | the kit's save slot (localStorage), and a copy in `k.db` `save:<id>` once the world has opened | `F.save` (`game.saveVersion`), also written as `sv` |
+| Other worlds on the phone, same JSON | `k.db` `save:<id>`; the list in `k.store` `worlds` | `sv` |
+| Edited chunks, a shared world's change list | `k.db` `<id>:<cx>,<cz>` (`{ b, m }`, run-length coded), `<id>:changes` | `<id>:format` (`{ v }`; none = 1) |
+| Kept copies | `<id>:was<v>:<key>` (before a conversion), `<id>:bad:<key>` (a chunk that couldn't be read), `save:<id>.v<n>` (a save before conversion) | |
+
+**Changing a saved shape**: never change how old data is read in place. In `formats.js`:
+
+- The JSON save: bump `F.save` and add `F.saveSteps[n] = (save) => newSave` (from `n - 1` to `n`). The kit runs
+  it for the save slot (`saveMigrations`), `upgradeSave()` for the other worlds and for shared copies.
+- Blocks or meta (renumbering blocks, a new meta layout): bump `F.world` and add
+  `F.worldSteps[n] = { chunk(blocks, meta, key), changes(list) }`. It runs when a world is opened
+  (`World` → `prepareWorld`), for every saved chunk, oldest step first.
+- Never remove or change a shipped step: old saves still need it. Steps get plain data and must not
+  depend on anything else in the game that may change later.
+- Add a check to `tools/tests/bots/cragmoor-saves.mjs` for the new step with data in the old shape.
+
+**What keeps saves safe** (keep it that way when changing `world.js`, `worlds.js` or `together.js`):
+
+- A world is converted in memory first. Only when every chunk converted are the originals copied to
+  `was<v>:`, the converted ones written and the new format recorded. A run cut off half way starts again
+  from the copies. The copies are deleted after the converted world has been played for 30 seconds
+  (`world.confirm()`).
+- If a conversion throws, or the world is from a newer version, nothing is written: `world.failed` is set,
+  the world never loads chunks or writes, and `parkWorld()` takes the player back to the title with
+  "… needs an update to open; it's kept safe". The world stays in the list, marked; picking it again
+  (after an update) tries again. A save conversion that throws does the same from `switchWorld()`.
+- A chunk record that can't be decoded (`decodeChunk` checks its length and block ids) is copied to
+  `bad:` before anything can save over it, and the chunk is made fresh from the seed meanwhile. A
+  database error while loading a chunk never makes it look like untouched ground.
+- Playing together: the host sends its world format in `welcome`; a guest with another format leaves with
+  a message, and a guest whose own copy can't be converted yet doesn't share it (`copyOf` → `kept`).
+- `world.prune()` removes every key of a world (chunks, format, copies) only when the world is deleted.
+
+## Texture packs
+
+Options → Textures (`S.opts.textures`, saved per phone): **Classic** (the 16-pixel tiles), **Detailed**
+(32-pixel tiles: the main ground, stone, wood, leaves, bricks and ores have their own painters, `D.<tile>`
+in `textures.js`; every other tile is drawn up from Classic with Scale2x and soft shading) and **Relief**
+(Classic colours plus a height map from each pixel's brightness, `paintHeights`; `RELIEF_GLSL` in
+`render.js` raises and lowers the pixels for the sun and, in `litMaterial`, for torchlight and sky light,
+with Shaders on or off). A pack is painted the first time it's picked; `R.setTextures(name)` swaps the
+picture of the one atlas texture, so nothing is rebuilt. HUD icons and flat item models stay Classic.
+
+To add a pack: add its name to `PACKS` and `PACK_NAMES` and build it in `paintPack()` (same tile order,
+16 tiles per row, any power-of-two tile size; art painted in code, no image files). A new block's tile
+appears in every pack (Detailed draws it up from Classic unless you add a `D.<tile>` painter too).
+

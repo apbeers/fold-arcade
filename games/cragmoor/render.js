@@ -10,7 +10,7 @@
 
 import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS } from './defs.js';
 import { MOBS, babyLook, HEAD_PARTS } from './mobs.js';
-import { paintAtlas, paintIcons, tilePixels } from './textures.js';
+import { paintAtlas, paintIcons, tilePixels, paintPack, PACKS } from './textures.js';
 import { ATMOS_GLSL, atmos, sunTransmit, NIGHT_SKY } from './atmos.js';
 import { Post } from './post.js';
 
@@ -26,6 +26,40 @@ vec3 skyCol(vec3 d, vec3 s) {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   return mix(c, vec3(l * 0.3, l * 0.32, l * 0.37), uWet * 0.9) + vec3(0.55, 0.6, 0.75) * uBolt;   // overcast, lightning
 }`;
+
+// The Relief texture pack (world blocks only): every pixel of a tile stands a little proud or sits
+// a little low, by the height map (textures.js paintHeights). Each pixel is a flat plateau with
+// a sloping rim toward its neighbours, so the light catches the rims. The tile's own 16 x 16
+// pixels are read exactly (no mipmaps, wrapping inside the tile), so nothing bleeds in from the
+// atlas next door. It fades out where a pixel is under about two screen pixels, so far ground
+// doesn't shimmer. Gives rN (the raised normal, world space), rG (the face's own), rH (height),
+// rK (how much relief shows); the sun lights rN through three's normal, the rest in litMaterial.
+const RELIEF_GLSL = `
+  vec3 rG = normalize(vWN), rN = rG;
+  float rH = 0.5, rK = 0.0;
+  if (uRelief > 0.5) {
+    vec2 uvp = vMapUv * 256.0;
+    vec2 d1 = dFdx(uvp), d2 = dFdy(uvp);
+    rK = 1.0 - smoothstep(0.35, 0.9, max(length(d1), length(d2)));
+    if (rK > 0.0) {
+      vec2 tileO = floor(vMapUv * 16.0);
+      vec2 tx = clamp(floor(uvp - tileO * 16.0), 0.0, 15.0);
+      vec2 f = clamp(uvp - tileO * 16.0 - tx, 0.0, 1.0);
+      #define RH(o) textureLod(uHeight, (tileO * 16.0 + mod(tx + (o), 16.0) + 0.5) / 256.0, 0.0).r
+      rH = RH(vec2(0.0));
+      float hR = RH(vec2(1.0, 0.0)), hL = RH(vec2(-1.0, 0.0)), hU = RH(vec2(0.0, 1.0)), hD = RH(vec2(0.0, -1.0));
+      const float BW = 0.26;
+      float gx = smoothstep(1.0 - BW, 1.0, f.x) * (hR - rH) + (1.0 - smoothstep(0.0, BW, f.x)) * (rH - hL);
+      float gy = smoothstep(1.0 - BW, 1.0, f.y) * (hU - rH) + (1.0 - smoothstep(0.0, BW, f.y)) * (rH - hD);
+      // which way u and v run across the face, from how the world and the atlas move on screen
+      vec3 p1 = dFdx(vWorldP), p2 = dFdy(vWorldP);
+      vec3 q2 = cross(p2, rG), q1 = cross(rG, p1);
+      vec3 Tu = q2 * d1.x + q1 * d2.x, Tv = q2 * d1.y + q1 * d2.y;
+      float im = inversesqrt(max(max(dot(Tu, Tu), dot(Tv, Tv)), 1e-20));
+      rN = normalize(rG - (gx * Tu + gy * Tv) * im * uReliefAmt * rK);
+      normal = normalize((viewMatrix * vec4(rN, 0.0)).xyz);
+    }
+  }`;
 
 export class Renderer {
   constructor(three, opts = {}) {
@@ -47,7 +81,13 @@ export class Renderer {
     scene.add(camera);
 
     // ---- textures
-    const { canvas, avg } = paintAtlas();
+    // Classic is painted at start; the other packs (Options → Textures) the first time they're
+    // picked. Icons, flat item models and particle colours always use Classic.
+    const classic = paintAtlas();
+    const { canvas, avg } = classic;
+    this.classic = classic;
+    this.packs = { classic: paintPack('classic', classic) };
+    this.pack = 'classic';
     this.atlasCanvas = canvas;
     this.tileAvg = avg;
     this.icons = paintIcons(canvas);
@@ -77,6 +117,9 @@ export class Renderer {
       uUnder: { value: 0 },
       uWet: { value: 0 },                        // overcast: rain and storms (weather.js)
       uBolt: { value: 0 },                      // lightning
+      uRelief: { value: 0 },                     // the Relief texture pack: raised and lowered pixels
+      uReliefAmt: { value: 2.6 },
+      uHeight: { value: null },                  // its height map
     };
     this.rich = false;
     this.post = null;
@@ -176,7 +219,10 @@ export class Renderer {
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;
           uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform vec4 uHand; uniform float uMinLight; uniform float uFlash;
           uniform float uRich; uniform float uUnder; uniform vec3 uSunDir; uniform vec3 uSunCol;
+          ${world ? 'uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight;' : ''}
           ${SKY_GLSL}`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          ${world ? RELIEF_GLSL : ''}`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           float skyL = vLight.x, blkL = vLight.y;
           float ao = mix(0.38, 1.0, vLight.z);
@@ -188,6 +234,17 @@ export class Renderer {
           float torchL = max(pow(blkL, 1.7), handL * handL);
           if (uRich > 0.5) torchL = max(pow(blkL, 2.6) * 1.9, handL * handL * 1.5);   // warm pools that fall off
           vec3 amb = uSkyAmb * skyL * skyL + uTorch * torchL + vec3(uMinLight);
+          ${world ? `if (rK > 0.0) {
+            // Relief: torchlight (from the held torch, or from the front and above for torches
+            // nearby) and sky light lean on the raised pixels' sides; hollows get a little less
+            vec3 Lb = normalize(rG + vec3(0.0, 0.6, 0.0) + normalize(cameraPosition - vWorldP) * 0.6);
+            vec3 Lt = normalize(mix(Lb, normalize(uHand.xyz - vWorldP), clamp(handL * 2.0, 0.0, 1.0)));
+            float rel = (0.45 + 0.55 * dot(rN, Lt)) / max(0.2, 0.45 + 0.55 * dot(rG, Lt));
+            float relS = (0.6 + 0.4 * rN.y) / max(0.2, 0.6 + 0.4 * rG.y);
+            float cav = mix(1.0, 0.7 + 0.6 * rH, rK);
+            amb = (uSkyAmb * skyL * skyL * relS + uTorch * torchL * rel) * cav + vec3(uMinLight);
+            reflectedLight.directDiffuse *= cav;
+          }` : ''}
           reflectedLight.indirectDiffuse = diffuseColor.rgb * amb * ao * face;
           totalEmissiveRadiance += vec3(uFlash * 0.6, 0.0, 0.0);
           if (uRich > 0.5) {
@@ -971,6 +1028,31 @@ export class Renderer {
   }
 
   doSwing() { if (this.swing < 0.4) this.swing = 1; }
+
+  // ------------------------------------------------------------ texture packs
+  // Swap the world's textures live (Options → Textures): the same texture object everywhere
+  // gets the pack's picture, so no mesh or material is rebuilt. A pack is painted once, the
+  // first time it's picked.
+  setTextures(name) {
+    if (!PACKS.includes(name)) name = 'classic';
+    if (name === this.pack) return;
+    const p = (this.packs[name] ||= paintPack(name, this.classic));
+    const T = this.T, tex = this.atlas;
+    if (tex.image !== p.canvas) {
+      tex.dispose();                    // a different size needs a new GPU texture
+      tex.image = p.canvas;
+      tex.needsUpdate = true;
+    }
+    if (p.height && !p.heightTex) {
+      const h = new T.CanvasTexture(p.height);
+      h.magFilter = T.NearestFilter; h.minFilter = T.NearestFilter; h.generateMipmaps = false;
+      h.colorSpace = T.NoColorSpace; h.flipY = true;
+      p.heightTex = h;
+    }
+    this.U.uHeight.value = p.heightTex || null;
+    this.U.uRelief.value = p.height ? 1 : 0;
+    this.pack = name;
+  }
 
   // ------------------------------------------------------------ Shaders mode
   setRich(on) {

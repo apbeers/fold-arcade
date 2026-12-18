@@ -12,12 +12,13 @@
 // Messages (type: data):
 //   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
 //                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items } (they fell)
-//   host -> guest  welcome: { worldId, name, seed, at } · merged: time, chests, mode, … ·
+//   host -> guest  welcome: { worldId, name, seed, wf (world format), at } · merged: time, chests, mode, … ·
 //                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
 //                  chunk: { k, d } · mobs: creatures, spit, time · hurt · give · mode · morning
 //   everyone       p: where you are · chest: { k, slots }
 
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
+import { F } from './formats.js';
 import { B, ITEMS, BLOCKS, COLORS } from './defs.js';
 import { shear } from './wool.js';
 
@@ -203,7 +204,7 @@ export function createTogether(G) {
       // a new guest: which world this is (they answer with their copy's changes, if any)
       T.addPlayer(from);
       const P = S.player;
-      s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, at: [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)], id: from }, from);
+      s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, wf: F.world, at: [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)], id: from }, from);
       T.players.get(from).pid = d?.pid;
       G.toast(`${name(from)} joined`, '#c8f0a0');
       return;
@@ -283,7 +284,10 @@ export function createTogether(G) {
     if (type === 'welcome') {
       // tell the host what our copy of this world changed since we last met (if we have one)
       T.welcome = d;
+      // the same world format on both phones, or chunks from one would be stored in the other's old shape
+      if ((d.wf ?? 1) !== F.world) { T.end((d.wf ?? 1) > F.world ? 'The host has a newer Cragmoor: update this phone to play together' : 'The host needs the Cragmoor update to play together'); return; }
       G.copyOf(d.worldId).then((copy) => {
+        if (copy?.kept) { T.end(copy.kept); return; }   // our copy can't be opened yet: it isn't touched
         T.copy = copy;
         T.s?.send('merge', { changes: copy?.changes || [], chests: copy?.chests || {} }, 0);
       });
@@ -381,7 +385,7 @@ export function createTogether(G) {
       ];
       for (const w of others) {
         rows.push({
-          label: `${w.name}${w.shared ? ' · shared' : ''}`, action: true,
+          label: `${w.name}${w.shared ? ' · shared' : ''}${w.kept ? ' · needs update' : ''}`, action: true,
           value: !T.deleting ? 'Play ›' : T.confirm === w.id ? 'Sure? ✕' : 'Delete ✕',
           change: () => {
             if (!T.deleting) { G.closeMenu(); G.switchWorld(w.id); }

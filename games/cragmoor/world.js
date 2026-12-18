@@ -8,6 +8,7 @@
 import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE, joinsFence } from './defs.js';
 import { generateChunk } from './gen.js';
 import { meshChunk } from './mesh.js';
+import { prepareWorld, confirmWorld } from './formats.js';
 
 const S = CHUNK * CHUNK;
 const IDX = (x, y, z) => x + z * CHUNK + y * S;
@@ -30,6 +31,15 @@ export function unrle(r, len) {
   let p = 0;
   for (let i = 0; i < r.length; i += 2) { a.fill(r[i], p, p + r[i + 1]); p += r[i + 1]; }
   return a;
+}
+// A saved chunk ({ b, m }, run-length coded) back to blocks and meta; throws if it's damaged,
+// so a chunk that can't be read is never taken for empty ground (and saved over).
+export function decodeChunk(s, len = S * HEIGHT) {
+  if (!s || !s.b || !s.m || typeof s.b.length !== 'number' || typeof s.m.length !== 'number') throw new Error('chunk record missing');
+  const total = (r) => { let n = 0; for (let i = 1; i < r.length; i += 2) n += r[i]; return n; };
+  if (s.b.length % 2 || s.m.length % 2 || total(s.b) !== len || total(s.m) !== len) throw new Error('chunk record damaged');
+  for (let i = 0; i < s.b.length; i += 2) if (!(s.b[i] >= 0 && s.b[i] < 128)) throw new Error('chunk record has an unknown block');
+  return { blocks: unrle(s.b, len), meta: unrle(s.m, len) };
 }
 
 // ---------------------------------------------------------------- jobs
@@ -108,16 +118,37 @@ export class World {
     this.changes = new Map();
     this.changesDirty = !!opts.freshChanges;     // a copy that just met the others starts from nothing
     this.stale = new Set();            // a guest's chunks the host changed while they weren't loaded
-    if (this.db) {
-      Promise.all([this.db.keys(`${this.worldId}:`), this.db.get(`${this.worldId}:changes`)]).then(([keys, ch]) => {
+    this.bad = new Set();              // chunks whose saved copy couldn't be read (kept aside)
+    this.failed = null;                // the world couldn't be opened: nothing is read or written
+    // Opening: first bring the saved world up to this version's format (formats.js), then list
+    // its saved chunks. If either fails the world stays closed and untouched (game.js parks it).
+    this.opened = !this.db ? Promise.resolve() : prepareWorld(this.db, this.worldId, { rle, decode: decodeChunk })
+      .then((fmt) => { this.format = fmt; return Promise.all([this.db.keys(`${this.worldId}:`), this.db.get(`${this.worldId}:changes`)]); })
+      .then(([keys, ch]) => {
+        if (this.stopped) return;
         for (const k of keys) { const key = k.slice(this.worldId.length + 1); if (CHUNK_KEY.test(key)) this.saved.add(key); }
         if (Array.isArray(ch) && !opts.freshChanges) for (let i = 0; i < ch.length; i += 5) this.changes.set(`${ch[i]},${ch[i + 1]},${ch[i + 2]}`, [ch[i + 3], ch[i + 4]]);
         this.ready = true;
-      }).catch(() => { this.ready = true; });
-    }
+      })
+      .catch((e) => { this.failed = e || new Error('world did not open'); console.warn('Cragmoor: world kept safe, not opened', e); });
   }
 
-  stop() { this.backend.stop(); }
+  // The world (converted from an older format, if it was) has been played: drop the old copies.
+  confirm() { if (this.ready && !this.failed && this.format?.checked === false) confirmWorld(this.db, this.worldId, this.format).catch(() => {}); }
+
+  // A saved chunk that can't be read: put the record aside ("<id>:bad:<key>") before anything
+  // can save over it; the chunk is made fresh from the seed meanwhile.
+  keepBad(key, raw, e) {
+    if (this.bad.has(key)) return;
+    this.bad.add(key);
+    console.warn(`Cragmoor: chunk ${key} couldn't be read, kept aside`, e);
+    const at = `${this.worldId}:bad:${key}`;
+    this.db?.get(at).then((had) => (had == null ? this.db.set(at, raw) : null)).catch(() => {});
+    this.onBad?.(key);
+  }
+  get writable() { return !this.failed && !this.stopped; }
+
+  stop() { this.stopped = true; this.backend.stop(); }
 
   chunkAt(x, z) { return this.chunks.get(ckey(Math.floor(x / CHUNK), Math.floor(z / CHUNK))); }
 
@@ -427,7 +458,7 @@ export class World {
     };
     if (this.remote) {
       this.remote(cx, cz).then((s) => {
-        if (s) { done({ blocks: unrle(s.b, S * HEIGHT), meta: unrle(s.m, S * HEIGHT) }); c.edited = true; this.pendingWrites.add(key); }
+        if (s) { done(decodeChunk(s)); c.edited = true; this.pendingWrites.add(key); }
         else if (this.saved.has(key) || this.memSaved.has(key)) { this.forget(key); this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done); }
         else this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
       }).catch(() => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done));
@@ -435,10 +466,16 @@ export class World {
     }
     if (this.memSaved.has(key)) { const s = this.memSaved.get(key); done({ blocks: s.blocks.slice(), meta: s.meta.slice() }); c.edited = true; return; }
     if (this.saved.has(key) && this.db) {
+      const gen = () => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
       this.db.get(`${this.worldId}:${key}`).then((s) => {
-        if (s) { done({ blocks: unrle(s.b, S * HEIGHT), meta: unrle(s.m, S * HEIGHT) }); c.edited = true; }
-        else this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
-      }).catch(() => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done));
+        if (s == null) { gen(); return; }
+        let d;
+        try { d = decodeChunk(s); } catch (e) { this.keepBad(key, s, e); gen(); return; }
+        done(d); c.edited = true;
+      }, () => {
+        // the database didn't answer: don't take the chunk for untouched ground, try again later
+        if (this.chunks.get(key) === c) this.chunks.delete(key);
+      });
       return;
     }
     this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
@@ -468,7 +505,7 @@ export class World {
   }
 
   writeChunk(c) {
-    if (!c.blocks) return;
+    if (!c.blocks || !this.writable) return;
     if (!this.db) { this.memSaved.set(c.key, { blocks: c.blocks.slice(), meta: c.meta.slice() }); return; }
     this.saved.add(c.key);
     this.db.set(`${this.worldId}:${c.key}`, { b: rle(c.blocks), m: rle(c.meta) }).catch((e) => console.warn('chunk save failed', e));
@@ -482,7 +519,7 @@ export class World {
       for (const key of [...(this.writeQueue || []), ...this.pendingWrites]) { const c = this.chunks.get(key); if (c) this.writeChunk(c); }
       this.pendingWrites.clear(); this.writeQueue = [];
     }
-    if (this.changesDirty && this.db) {
+    if (this.changesDirty && this.db && this.ready && this.writable) {   // (not while it's opening, or kept closed)
       this.changesDirty = false;
       const flat = [];
       for (const [k, [id, meta]] of this.changes) flat.push(...k.split(',').map(Number), id, meta);
@@ -504,6 +541,8 @@ export class World {
 
   // A chunk's state from the host, for a chunk not loaded here: keep it (or drop ours if it's untouched there).
   storeChunk(key, d) {
+    if (!this.writable) return;
+    if (this.db && !this.ready) { this.opened.then(() => this.ready && this.storeChunk(key, d)); return; }
     const c = this.chunks.get(key);
     if (c && c.blocks) { if (c.edited) this.pendingWrites.add(key); return; }   // live edits keep it current
     if (!d) { this.forget(key); return; }
@@ -513,12 +552,16 @@ export class World {
   }
 
   forget(key) {
+    if (!this.writable) return;
+    if (this.db && !this.ready) { this.opened.then(() => this.ready && this.forget(key)); return; }
     this.memSaved.delete(key);
     if (this.saved.delete(key) && this.db) this.db.del(`${this.worldId}:${key}`).catch(() => {});
   }
 
   // Another copy's changes, applied wherever the chunk is (loaded or not): [x, y, z, id, meta, ...].
   async editAnywhere(list) {
+    if (this.db && !this.ready) await this.opened;
+    if (!this.writable) return;
     const byChunk = new Map();
     for (let i = 0; i < list.length; i += 5) {
       const key = ckey(Math.floor(list[i] / CHUNK), Math.floor(list[i + 2] / CHUNK));
@@ -533,7 +576,9 @@ export class World {
       const [cx, cz] = key.split(',').map(Number);
       let blocks, meta;
       if (this.memSaved.has(key)) ({ blocks, meta } = this.memSaved.get(key));
-      else if (this.saved.has(key) && this.db) { const d = await this.db.get(`${this.worldId}:${key}`); blocks = unrle(d.b, S * HEIGHT); meta = unrle(d.m, S * HEIGHT); }
+      else if (this.saved.has(key) && this.db && await this.db.get(`${this.worldId}:${key}`).then((d) => {
+        try { ({ blocks, meta } = decodeChunk(d)); return true; } catch (e) { if (d != null) this.keepBad(key, d, e); return false; }
+      })) { /* edited here before */ }
       else ({ blocks, meta } = await new Promise((res) => (this.backend.stopped ? res(generateChunk(this.seed, cx, cz)) : this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], res))));
       for (const [x, y, z, id, m] of sets) {
         if (y < 0 || y >= HEIGHT) continue;
@@ -555,7 +600,8 @@ export class World {
     keep = new Set([this.worldId, ...(keep || [])]);
     const keys = await this.db.keys('');
     for (const k of keys) {
-      const m = /^(w\w+):(-?\d+,-?\d+|changes)$/.exec(k) || /^save:(w\w+)$/.exec(k);
+      // chunks, changes, format, old copies (was<v>:), unreadable chunks (bad:), saves and their backups
+      const m = /^(w\w+):/.exec(k) || /^save:(w\w+)(\.v\d+)?$/.exec(k);
       if (m && !keep.has(m[1])) this.db.del(k);
     }
   }

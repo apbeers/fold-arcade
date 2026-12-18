@@ -9,6 +9,8 @@ import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
 import { clearMonsters } from './title.js';
 import { wire, game } from './game.js';
+import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
+import { rle, decodeChunk } from './world.js';
 
 // ---------------------------------------------------------------- world setup
 
@@ -32,6 +34,7 @@ export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges
     onUnload: (c) => R?.removeChunk(c),
     onPop: (x, y, z, id) => popDrop(x, y, z, id),
     onChange: (x, y, z, id, old) => noteChange(x, y, z, id, old),
+    onBad: () => { if (!S.badNoted) { S.badNoted = true; toast('A piece of this world couldn’t be read: it’s kept safe, made fresh for now', '#ffd08a'); } },
   }));
   if (!S.spawn) S.spawn = findSpawn(S.seed);
   world.track = !!S.shared;
@@ -53,6 +56,14 @@ export const vault = {
   del: (key) => (kk.db ? kk.db.del(key) : Promise.resolve(memVault.delete(key))),
 };
 export function worldList() { return kk?.store.get('worlds', []) || []; }
+// What the player is told about a world that can't be opened yet.
+export function keptMessage(name, e) {
+  return e?.newer ? `${name} was saved by a newer Cragmoor: update the game to open it. It’s kept safe.`
+    : `${name} needs an update to open; it’s kept safe.`;
+}
+function markKept(id, why) {
+  kk.store.set('worlds', worldList().map((w) => (w.id === id ? { ...w, kept: why } : w)));
+}
 export function listWorld() {
   if (!S || S.phase === 'title') return;
   const list = worldList().filter((w) => w.id !== S.worldId);
@@ -68,11 +79,52 @@ export function stashWorld() {
 }
 export async function switchWorld(id) {
   if (T.active || id === S.worldId) return;
-  const d = await vault.get(`save:${id}`);
-  if (!d) { toast('That world isn’t on this phone any more', '#ff9a8a'); return; }
+  const raw = await vault.get(`save:${id}`);
+  if (!raw) { toast('That world isn’t on this phone any more', '#ff9a8a'); return; }
+  // convert its save first; if that can't be done yet it stays as it is, for a later update
+  let d;
+  try {
+    d = upgradeSave(raw);
+    const bad = saveProblem(d);
+    if (bad) throw new WorldKept(bad);
+  } catch (e) {
+    const entry = worldList().find((w) => w.id === id);
+    const why = keptMessage(entry?.name || raw.name || 'This world', e);
+    console.warn('Cragmoor: world save kept safe', id, e);
+    markKept(id, why);
+    toast(why, '#ffd08a');
+    return;
+  }
+  if (d !== raw) await vault.set(`save:${id}.v${Number.isInteger(raw.sv) ? raw.sv : 1}`, raw);   // the original, until it's played
   await stashWorld();
-  game.load(d, kk);
+  try { game.load(d, kk); } catch (e) {
+    // it didn't load after all: its save stays as it is on the phone; back to a new world
+    console.warn('Cragmoor: world did not load, kept safe', id, e);
+    const why = keptMessage(d.name || 'This world', e);
+    stopWorld();
+    game.init(kk);
+    markKept(id, why);
+    S.notice = { text: why, t: 12 };
+    return;
+  }
   toast(S.name);
+}
+
+// The world being opened couldn't be (its blocks need a conversion this version doesn't have,
+// or one failed): keep everything as it is, say so, and go back to the title with a new world.
+// Picking it again (after an update) tries again.
+export function parkWorld(e) {
+  const id = S.worldId, name = S.name || worldName(S.seed);
+  const why = keptMessage(name, e);
+  if (T?.active) T.end(why);
+  // what was loaded (nothing has moved: the world never opened), kept unless the phone has it already
+  const d = game.save(kk);
+  if (d) vault.get(`save:${id}`).then((had) => (had == null ? vault.set(`save:${id}`, d) : null)).catch(() => {});
+  stopWorld();
+  game.init(kk);                  // a new world on the title (the kept one is stopped, so not stashed)
+  kk.store.set('worlds', [{ id, name, seed: d?.seed ?? 0, shared: !!d?.shared, kept: why }, ...worldList().filter((w) => w.id !== id)]);
+  S.notice = { text: why, t: 12 };
+  toast(why, '#ffd08a');
 }
 export async function deleteWorld(id) {
   if (id === S.worldId) return;
@@ -94,6 +146,14 @@ export async function copyOf(id) {
     if (!worldList().some((w) => w.id === id)) return null;
     save = await vault.get(`save:${id}`);
     if (!save) return null;
+    // our copy in this version's formats first; one that can't be converted yet isn't shared
+    try {
+      save = upgradeSave(save);
+      if (kk.db) await prepareWorld(kk.db, id, { rle, decode: decodeChunk });
+    } catch (e) {
+      console.warn('Cragmoor: shared world copy kept safe', id, e);
+      return { kept: keptMessage(save.name || 'Your copy of this world', e) };
+    }
     changes = (kk.db ? await kk.db.get(`${id}:changes`) : null) || [];
   }
   const chests = {};

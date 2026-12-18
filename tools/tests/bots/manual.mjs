@@ -22,7 +22,7 @@ const ASK = {
   trucks: [['how do I upgrade my engine', 'Garage and upgrades'], ['how many coins for a backflip', 'Coins'], ['my truck is stuck what do I do', 'Wrecks and getting stuck'], ['how do I unlock Junkyard', 'Stages']],
   rivet: [['how do I ride the Strider walker', 'The Strider'], ['what does the Fanshot gun do', 'Guns and grenades'], ['what happens when I run out of lives', 'Lives and continues'], ['who is the boss of Smelter Heights', 'Missions']],
   knockabout: [['how do I recover when knocked off the stage', 'Getting back to the stage'], ['what is Gearjack\'s down special turret', 'Fighters'], ['what happens if my shield breaks', 'Shield and dodges'], ['how does arcade mode work', 'Modes']],
-  cragmoor: [['how do I tame a horse and ride it', 'Horses and boats'], ['how do I catch fish', 'Fishing'], ['how do I make a pickaxe and workbench on my first day', 'First day'], ['where do I find the Cragmaw vault', 'Ruins and the Cragmaw'], ['how do I dye wool', 'Sheep and colours']],
+  cragmoor: [['how do I tame a horse and ride it', 'Horses and boats'], ['how do I catch fish', 'Fishing'], ['how do I make a pickaxe and workbench on my first day', 'First day'], ['where do I find the Cragmaw vault', 'Ruins and the Cragmaw'], ['how do I dye wool', 'Sheep and colours'], ['how do I change the texture pack to relief', 'Looks']],
   strumline: [['how do I use surge for double points', 'Surge'], ['the notes feel late, how do I fix the audio offset', 'Audio offset'], ['what does the multiplier do', 'Streak and multiplier'], ['how many stars do I need', 'Stars and scores']],
 };
 

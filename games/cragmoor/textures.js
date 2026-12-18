@@ -1,6 +1,7 @@
 // Cragmoor's art, painted in code: a 256 x 256 atlas of 16 x 16 tiles for blocks and
 // items, and an icon sheet (blocks as little 3D cubes) for the inventory. Every tile is
-// drawn from a seeded random generator, so it looks the same on every launch.
+// drawn from a seeded random generator, so it looks the same on every launch. The texture
+// packs (Options → Textures) are built from the same painters: PACKS below.
 
 import { TILES, tile, BLOCKS, ITEMS, TIERS, ARMOR_MATS, ARMOR_SLOTS, COLORS } from './defs.js';
 import { rng } from './noise.js';
@@ -16,19 +17,19 @@ const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
 function shade([r, g, b], k) { return k >= 0 ? [r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k] : [r * (1 + k), g * (1 + k), b * (1 + k)]; }
 function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 
-// A 16x16 RGBA tile being painted.
+// A square RGBA tile being painted: 16 x 16 (Classic), or larger for the Detailed pack.
 class Tile {
-  constructor(seed) { this.d = new Uint8ClampedArray(T * T * 4); this.r = rng(seed); }
+  constructor(seed, n = T) { this.n = n; this.d = new Uint8ClampedArray(n * n * 4); this.r = rng(seed); }
   set(x, y, c, a = 255) {
-    if (x < 0 || y < 0 || x >= T || y >= T) return;
-    const i = (y * T + x) * 4;
+    if (x < 0 || y < 0 || x >= this.n || y >= this.n) return;
+    const i = (y * this.n + x) * 4;
     this.d[i] = clamp(c[0]); this.d[i + 1] = clamp(c[1]); this.d[i + 2] = clamp(c[2]); this.d[i + 3] = a;
   }
-  get(x, y) { const i = (y * T + x) * 4; return [this.d[i], this.d[i + 1], this.d[i + 2]]; }
-  alpha(x, y) { return this.d[(y * T + x) * 4 + 3]; }
+  get(x, y) { const i = (y * this.n + x) * 4; return [this.d[i], this.d[i + 1], this.d[i + 2]]; }
+  alpha(x, y) { return this.d[(y * this.n + x) * 4 + 3]; }
   // Fill with a base colour and per-pixel jitter.
-  fill(c, jit = 0.08) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) this.set(x, y, shade(c, (this.r() - 0.5) * jit * 2)); return this; }
-  speckle(c, p, jit = 0.1) { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) if (this.r() < p) this.set(x, y, shade(c, (this.r() - 0.5) * jit * 2)); return this; }
+  fill(c, jit = 0.08) { for (let y = 0; y < this.n; y++) for (let x = 0; x < this.n; x++) this.set(x, y, shade(c, (this.r() - 0.5) * jit * 2)); return this; }
+  speckle(c, p, jit = 0.1) { for (let y = 0; y < this.n; y++) for (let x = 0; x < this.n; x++) if (this.r() < p) this.set(x, y, shade(c, (this.r() - 0.5) * jit * 2)); return this; }
   blob(cx, cy, rad, c, jit = 0.1) {
     for (let y = Math.floor(cy - rad); y <= cy + rad; y++) for (let x = Math.floor(cx - rad); x <= cx + rad; x++) {
       if ((x - cx) ** 2 + (y - cy) ** 2 <= rad * rad + this.r() * rad) this.set(x, y, shade(c, (this.r() - 0.5) * jit * 2));
@@ -45,9 +46,9 @@ class Tile {
   }
   outline(c) {
     const a = this.d.slice();
-    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
-      if (a[(y * T + x) * 4 + 3]) continue;
-      const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const X = x + dx, Y = y + dy; return X >= 0 && Y >= 0 && X < T && Y < T && a[(Y * T + X) * 4 + 3] > 128; });
+    for (let y = 0; y < this.n; y++) for (let x = 0; x < this.n; x++) {
+      if (a[(y * this.n + x) * 4 + 3]) continue;
+      const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const X = x + dx, Y = y + dy; return X >= 0 && Y >= 0 && X < this.n && Y < this.n && a[(Y * this.n + X) * 4 + 3] > 128; });
       if (n) this.set(x, y, c);
     }
     return this;
@@ -445,6 +446,244 @@ for (let s = 0; s < 8; s++) {
       for (let k = 0; k < len; k++) { t.set(Math.round(x), Math.round(y), [20, 20, 20], 200); x += Math.cos(a); y += Math.sin(a); a += (r() - 0.5) * 0.9; }
     }
   };
+}
+
+// ---------------------------------------------------------------- texture packs
+// Options → Textures. Every pack paints the same TILES in the same places (16 per row), so a
+// pack swaps in without touching a mesh:
+//   classic   the 16 x 16 tiles above
+//   detailed  32 x 32: the main ground, stone and wood painted again with finer detail (D below),
+//             every other tile drawn up from its Classic pixels with smoothed edges and shading
+//   relief    Classic colours plus a height map from each pixel's brightness: render.js raises
+//             and lowers the pixels so the sun, torches and the Shaders light catch their edges
+// HUD icons and flat item models stay Classic in every pack. To add a pack, add it to PACKS and
+// to paintPack(); see games/cragmoor/AGENTS.md → Texture packs.
+export const PACKS = ['classic', 'detailed', 'relief'];
+export const PACK_NAMES = { classic: 'Classic', detailed: 'Detailed', relief: 'Relief' };
+
+const N = 32;    // Detailed tile size
+const D = {};    // tile name -> 32 x 32 painter (the rest are drawn up from Classic)
+
+// small helpers for the 32-pixel painters
+const jitter = (t, c, k) => shade(c, (t.r() - 0.5) * k * 2);
+function pebble(t, cx, cy, rx, ry, c, { hi = 0.18, lo = -0.25, jit = 0.05 } = {}) {
+  for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+    const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry, d = dx * dx + dy * dy;
+    if (d > 1 + t.r() * 0.15) continue;
+    // lit from the top left: a highlight on that side, a shadow on the other
+    const k = d > 0.6 ? (dx + dy < 0 ? hi : lo) : (dx + dy) * -0.06;
+    t.set((x + t.n) % t.n, (y + t.n) % t.n, jitter(t, shade(c, k), jit));
+  }
+}
+function grassBlades(t, c, n, maxH = 3) {
+  for (let i = 0; i < n; i++) {
+    const x = Math.floor(t.r() * t.n), y = Math.floor(t.r() * t.n), h = 1 + Math.floor(t.r() * maxH);
+    for (let k = 0; k < h; k++) t.set(x, (y - k + t.n) % t.n, shade(c, 0.12 + k * 0.06 + (t.r() - 0.5) * 0.08));
+    t.set(x, (y + 1) % t.n, shade(c, -0.22));
+  }
+}
+D.stone = (t) => {
+  t.fill(STONE, 0.05);
+  for (let i = 0; i < 9; i++) pebble(t, t.r() * 32, t.r() * 32, 3 + t.r() * 3, 2 + t.r() * 2, shade(STONE, (t.r() - 0.5) * 0.12), { hi: 0.1, lo: -0.14, jit: 0.04 });
+  for (let i = 0; i < 6; i++) {   // hairline cracks
+    let x = t.r() * 32, y = t.r() * 32, a = t.r() * Math.PI * 2;
+    for (let k = 0; k < 6 + t.r() * 6; k++) { t.set(Math.floor(x) & 31, Math.floor(y) & 31, shade(STONE, -0.3)); t.set((Math.floor(x) + 1) & 31, (Math.floor(y) + 1) & 31, shade(STONE, 0.1)); x += Math.cos(a); y += Math.sin(a); a += (t.r() - 0.5) * 0.8; }
+  }
+  t.speckle(shade(STONE, -0.2), 0.03).speckle(shade(STONE, 0.18), 0.03);
+};
+D.dirt = (t) => {
+  t.fill(DIRT, 0.08);
+  for (let i = 0; i < 26; i++) pebble(t, t.r() * 32, t.r() * 32, 0.8 + t.r() * 1.4, 0.7 + t.r(), shade(DIRT, (t.r() - 0.5) * 0.4), { hi: 0.15, lo: -0.3 });
+  t.speckle(shade(DIRT, -0.35), 0.05).speckle(shade(DIRT, 0.25), 0.03);
+};
+D.turf_top = (t) => {
+  t.fill(TURF, 0.1);
+  for (let i = 0; i < 10; i++) t.blob(t.r() * 32, t.r() * 32, 2 + t.r() * 3, shade(TURF, (t.r() - 0.5) * 0.18), 0.08);
+  grassBlades(t, TURF, 150);
+  t.speckle(shade(TURF, -0.25), 0.04);
+};
+D.turf_side = (t) => {
+  D.dirt(t);
+  for (let x = 0; x < N; x++) {
+    const d = 4 + Math.floor(t.r() * 5);
+    for (let y = 0; y < d; y++) t.set(x, y, shade(TURF, (t.r() - 0.5) * 0.22 - y * 0.03));
+    t.set(x, d, shade(TURF, -0.35));
+    if (t.r() < 0.3) t.set(x, d + 1, shade(TURF, -0.3));
+  }
+};
+D.snowturf_side = (t) => {
+  D.dirt(t);
+  for (let x = 0; x < N; x++) { const d = 6 + Math.floor(t.r() * 3); for (let y = 0; y < d; y++) t.set(x, y, shade(hex('#eef3f8'), -(t.r() * 0.05) - (y === d - 1 ? 0.12 : 0))); }
+};
+D.sand = (t) => {
+  t.fill(SAND, 0.05);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.sin(x * 0.45 + y * 0.9 + Math.sin(x * 0.2) * 2) > 0.85) t.set(x, y, shade(SAND, -0.08));   // wind ripples
+  t.speckle(shade(SAND, -0.18), 0.07).speckle(shade(SAND, 0.18), 0.05).speckle(hex('#b8a070'), 0.01);
+};
+D.gravel = (t) => {
+  t.fill(hex('#6f6a66'), 0.1);
+  for (let i = 0; i < 40; i++) pebble(t, t.r() * 32, t.r() * 32, 1.3 + t.r() * 1.8, 1.1 + t.r() * 1.4, hex(['#9c958e', '#66615d', '#a89f97', '#857f79'][i % 4]), { hi: 0.2, lo: -0.3 });
+};
+D.snow = (t) => { t.fill(hex('#eef3f8'), 0.025); for (let i = 0; i < 12; i++) t.blob(t.r() * 32, t.r() * 32, 2 + t.r() * 2, hex('#e2eaf4'), 0.02); t.speckle(hex('#ffffff'), 0.04, 0).speckle(hex('#cfdcea'), 0.04); };
+D.clay = (t) => { t.fill(hex('#9ea4b0'), 0.04); for (let y = 0; y < N; y += 6 + Math.floor(t.r() * 3)) for (let x = 0; x < N; x++) t.set(x, y, hex('#8b919c')); t.speckle(hex('#8b919c'), 0.06); };
+function barkD(t, c, dark) {
+  t.fill(c, 0.05);
+  for (let x = 0; x < N; x++) {
+    if (t.r() < 0.4) { const len = 6 + t.r() * 20, y0 = t.r() * 32; for (let k = 0; k < len; k++) t.set(x, Math.floor(y0 + k) & 31, shade(dark, (t.r() - 0.5) * 0.1)); }
+    else if (t.r() < 0.2) for (let y = 0; y < N; y++) if (t.r() < 0.5) t.set(x, y, shade(c, 0.12));
+  }
+  for (let i = 0; i < 2; i++) pebble(t, 4 + t.r() * 24, 4 + t.r() * 24, 2, 1.6, shade(dark, -0.2), { hi: 0.1, lo: -0.3 });   // knots
+}
+function ringsD(t, bark, inner, ring) {
+  t.fill(inner, 0.03);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const d = Math.hypot(x - 15.5, y - 15.5) * 0.85 + Math.max(Math.abs(x - 15.5), Math.abs(y - 15.5)) * 0.15;
+    if (Math.max(Math.abs(x - 15.5), Math.abs(y - 15.5)) > 13.5) t.set(x, y, jitter(t, bark, 0.08));
+    else if (Math.round(d + Math.sin(Math.atan2(y - 15.5, x - 15.5) * 5) * 0.4) % 4 === 0) t.set(x, y, jitter(t, ring, 0.05));
+  }
+  t.set(15, 15, ring); t.set(16, 16, ring);
+}
+D.ashlog = (t) => barkD(t, hex('#b4a690'), hex('#857865'));
+D.ashlog_top = (t) => ringsD(t, hex('#9c8e78'), hex('#e2cc9c'), hex('#c4a874'));
+D.pinelog = (t) => barkD(t, hex('#5b3a26'), hex('#3d2618'));
+D.pinelog_top = (t) => ringsD(t, hex('#4a2f1f'), hex('#c99766'), hex('#a8784c'));
+function planksD(t, c) {
+  t.fill(c, 0.04);
+  for (let row = 0; row < 4; row++) {
+    const y0 = row * 8, cc = shade(c, (t.r() - 0.5) * 0.1);
+    for (let y = y0; y < y0 + 7; y++) for (let x = 0; x < N; x++) t.set(x, y, shade(cc, Math.sin(x * 0.35 + y * 1.7 + row * 3) * 0.04 + (t.r() - 0.5) * 0.05));
+    for (let x = 0; x < N; x++) { t.set(x, y0 + 7, shade(c, -0.35)); t.set(x, y0, shade(cc, 0.08)); }
+    const seam = (row * 13 + 5) % 32;
+    for (let y = y0; y < y0 + 7; y++) { t.set(seam, y, shade(c, -0.3)); t.set((seam + 1) & 31, y, shade(cc, 0.06)); }
+    for (const nx of [(seam + 3) & 31, (seam + 28) & 31]) { t.set(nx, y0 + 2, shade(c, -0.45)); t.set(nx, y0 + 5, shade(c, -0.45)); }   // nails
+  }
+}
+D.ashplanks = (t) => planksD(t, hex('#cfae74'));
+D.pineplanks = (t) => planksD(t, hex('#9a6142'));
+D.rubble = (t) => { t.fill(hex('#4e5157'), 0.05); for (let i = 0; i < 16; i++) pebble(t, t.r() * 32, t.r() * 32, 3 + t.r() * 2.5, 2.5 + t.r() * 2, shade(STONE, (t.r() - 0.5) * 0.3), { hi: 0.2, lo: -0.25 }); };
+D.mossrubble = (t) => { D.rubble(t); for (let i = 0; i < 8; i++) t.blob(t.r() * 32, t.r() * 32, 2 + t.r() * 3, hex('#4f7d3a'), 0.2); grassBlades(t, hex('#4f7d3a'), 20, 2); };
+function leavesD(t, c) {
+  t.clear();
+  for (let i = 0; i < 70; i++) {
+    const x = t.r() * 32, y = t.r() * 32, a = t.r() * Math.PI;
+    for (let k = -2; k <= 2; k++) for (let w = -1; w <= 1; w++) {
+      const px = Math.round(x + Math.cos(a) * k - Math.sin(a) * w * 0.8), py = Math.round(y + Math.sin(a) * k + Math.cos(a) * w * 0.8);
+      t.set(px & 31, py & 31, shade(c, (w < 0 ? 0.12 : w > 0 ? -0.18 : 0) + (t.r() - 0.5) * 0.2));
+    }
+  }
+}
+D.ashleaves = (t) => leavesD(t, hex('#6ea83c'));
+D.pineleaves = (t) => leavesD(t, hex('#2e6b4e'));
+function bricksD(t, c, mortar, h, w) {
+  t.fill(mortar, 0.05);
+  for (let row = 0; row < N / h; row++) {
+    const off = row % 2 ? w / 2 : 0;
+    for (let bx = -1; bx < N / w + 1; bx++) {
+      const x0 = bx * w + off, cc = shade(c, (t.r() - 0.5) * 0.16);
+      for (let y = row * h; y < row * h + h - 2; y++) for (let x = x0; x < x0 + w - 2; x++) {
+        const edge = y === row * h ? 0.12 : y === row * h + h - 3 || x === x0 + w - 3 ? -0.15 : 0;
+        t.set(x, y, shade(cc, edge + (t.r() - 0.5) * 0.08));
+      }
+    }
+  }
+}
+D.brick = (t) => bricksD(t, hex('#a24d3a'), hex('#c9b8a6'), 8, 16);
+D.stonebrick = (t) => bricksD(t, hex('#8f949b'), hex('#5c6067'), 16, 16);
+function oreD(t, c1, c2, n) {
+  D.stone(t);
+  for (let i = 0; i < n; i++) {
+    const x = 4 + t.r() * 24, y = 4 + t.r() * 24;
+    pebble(t, x, y, 1.8 + t.r(), 1.5 + t.r() * 0.8, c1, { hi: 0.25, lo: -0.3 });
+    t.set(Math.floor(x - 0.5), Math.floor(y - 0.5), c2);
+  }
+}
+D.coalore = (t) => oreD(t, hex('#2b2b2e'), hex('#4b4b52'), 8);
+D.copperore = (t) => oreD(t, hex('#d07a3a'), hex('#4fb8a0'), 8);
+D.ironore = (t) => oreD(t, hex('#d8b394'), hex('#f3d9c3'), 8);
+D.sunore = (t) => oreD(t, hex('#ffc93a'), hex('#fff3b0'), 6);
+D.sandstone = (t) => { t.fill(hex('#d6bd7e'), 0.04); for (const y of [6, 7, 18, 26]) for (let x = 0; x < N; x++) t.set(x, y, jitter(t, hex(y === 7 ? '#e2cc94' : '#c4a764'), 0.05)); t.speckle(hex('#c9ad6e'), 0.05); };
+D.sandstone_top = (t) => { t.fill(hex('#dcc38a'), 0.04).speckle(hex('#c9ad6e'), 0.08).speckle(hex('#ead39c'), 0.05); };
+D.farmland = (t) => { const b = mix(DIRT, hex('#c9a57a'), 0.45); t.fill(b, 0.08); for (let y = 0; y < N; y++) if (y % 8 >= 2 && y % 8 <= 4) for (let x = 0; x < N; x++) t.set(x, y, shade(b, (y % 8 === 2 ? -0.3 : y % 8 === 4 ? 0.1 : -0.15) + (t.r() - 0.5) * 0.1)); t.speckle(hex('#d9bf98'), 0.03); };
+D.farmland_wet = (t) => { const b = shade(DIRT, -0.5); t.fill(b, 0.08); for (let y = 0; y < N; y++) if (y % 8 >= 2 && y % 8 <= 4) for (let x = 0; x < N; x++) t.set(x, y, shade(b, (y % 8 === 2 ? -0.45 : y % 8 === 4 ? 0.12 : -0.2) + (t.r() - 0.5) * 0.12)); };
+
+// Classic pixels drawn up to 32 x 32: Scale2x keeps edges and diagonals smooth, then each new
+// pixel is shaded a little by the neighbour it faces (a soft bevel) with fine grain, so a tile
+// without its own painter still looks finer, in the same colours.
+function upscale(src) {
+  const n = T, out = new Uint8ClampedArray(N * N * 4);
+  const px = (x, y) => { x = Math.max(0, Math.min(n - 1, x)); y = Math.max(0, Math.min(n - 1, y)); return (y * n + x) * 4; };
+  const same = (a, b) => src[a] === src[b] && src[a + 1] === src[b + 1] && src[a + 2] === src[b + 2] && (src[a + 3] > 128) === (src[b + 3] > 128);
+  const lum = (i) => src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11;
+  const r = rng(77);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const P0 = px(x, y), A = px(x, y - 1), Bq = px(x + 1, y), C = px(x - 1, y), Dq = px(x, y + 1);
+    const pick = [
+      same(C, A) && !same(C, Dq) && !same(A, Bq) ? A : P0,
+      same(A, Bq) && !same(A, C) && !same(Bq, Dq) ? Bq : P0,
+      same(Dq, C) && !same(Dq, Bq) && !same(C, A) ? C : P0,
+      same(Bq, Dq) && !same(Bq, A) && !same(Dq, C) ? Dq : P0,
+    ];
+    for (let k = 0; k < 4; k++) {
+      const sx = k & 1, sy = k >> 1, s = pick[k], o = ((y * 2 + sy) * N + x * 2 + sx) * 4;
+      const nb = px(x + (sx ? 1 : -1), y + (sy ? 1 : -1));
+      let k2 = src[nb + 3] > 128 && src[s + 3] > 128 ? (lum(nb) - lum(s)) / 255 * 0.35 : 0;
+      k2 += (sx + sy === 0 ? 0.03 : sx + sy === 2 ? -0.04 : 0) + (r() - 0.5) * 0.06;
+      for (let c = 0; c < 3; c++) out[o + c] = src[s + c] + (k2 >= 0 ? (255 - src[s + c]) * k2 : src[s + c] * k2);
+      out[o + 3] = src[s + 3];
+    }
+  }
+  return out;
+}
+
+// One pack's atlas canvas (and for Relief its height map). classic: paintAtlas()'s result.
+export function paintPack(name, classic) {
+  if (name === 'detailed') {
+    const c = newCanvas(N * 16, N * 16), g = c.getContext('2d');
+    const img = g.createImageData(N * 16, N * 16);
+    const src = classic.canvas.getContext('2d').getImageData(0, 0, 256, 256).data;
+    TILES.forEach((tname, i) => {
+      let px;
+      if (D[tname]) { const t = new Tile(5000 + i * 7919, N); D[tname](t); px = t.d; }
+      else {
+        const one = new Uint8ClampedArray(T * T * 4), tx = (i % 16) * T, ty = Math.floor(i / 16) * T;
+        for (let y = 0; y < T; y++) one.set(src.subarray(((ty + y) * 256 + tx) * 4, ((ty + y) * 256 + tx + T) * 4), y * T * 4);
+        px = upscale(one);
+      }
+      const ox = (i % 16) * N, oy = Math.floor(i / 16) * N;
+      for (let y = 0; y < N; y++) img.data.set(px.subarray(y * N * 4, (y + 1) * N * 4), ((oy + y) * N * 16 + ox) * 4);
+    });
+    g.putImageData(img, 0, 0);
+    return { name, canvas: c, tile: N };
+  }
+  if (name === 'relief') return { name, canvas: classic.canvas, tile: T, height: paintHeights(classic.canvas) };
+  return { name: 'classic', canvas: classic.canvas, tile: T };
+}
+
+// Relief's height map: each Classic pixel's brightness against its tile's (lighter stands
+// proud, darker sinks: mortar, cracks, the gaps between pebbles), stretched so every tile has
+// some depth. Grey (R = G = B), 0 low to 255 high; see-through pixels sit in the middle.
+export function paintHeights(atlasCanvas) {
+  const src = atlasCanvas.getContext('2d').getImageData(0, 0, 256, 256).data;
+  const c = newCanvas(256, 256), g = c.getContext('2d');
+  const img = g.createImageData(256, 256);
+  for (let ty = 0; ty < 16; ty++) for (let tx = 0; tx < 16; tx++) {
+    const L = [];
+    let lo = 255, hi = 0, sum = 0, n = 0;
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const i = ((ty * T + y) * 256 + tx * T + x) * 4;
+      const l = src[i + 3] > 128 ? src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11 : -1;
+      L.push(l);
+      if (l >= 0) { lo = Math.min(lo, l); hi = Math.max(hi, l); sum += l; n++; }
+    }
+    const mean = n ? sum / n : 128, span = Math.max(24, hi - lo);
+    L.forEach((l, k) => {
+      const x = k % T, y = Math.floor(k / T), i = ((ty * T + y) * 256 + tx * T + x) * 4;
+      const h = l < 0 ? 0.5 : Math.max(0, Math.min(1, 0.5 + (l - mean) / span * 0.9));
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(h * 255); img.data[i + 3] = 255;
+    });
+  }
+  g.putImageData(img, 0, 0);
+  return c;
 }
 
 // ---------------------------------------------------------------- build

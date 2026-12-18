@@ -29,9 +29,14 @@ for (let i = 0; i < 400 && !filled; i++) { run(g, 1); filled = w.getMeta(x + 3, 
 check('a hive near flowers fills with honey', filled);
 const bees = S.mobs.filter((m) => m.type === 'bee');
 check('bees come out of it by day', bees.length > 0 && bees.every((b) => b.home));
-run(g, 20);
-check('and stay near their hive', bees.every((b) => !S.mobs.includes(b) || Math.hypot(b.x - x - 3.5, b.z - z - 0.5) < 12));
-check('they fly', bees.some((b) => b.y > Y + 0.6));
+// watch them for 20 s (at one moment they may all be on flowers or back inside)
+let far = false, flew = false;
+for (let i = 0; i < 80; i++) {
+  run(g, 0.25);
+  for (const b of bees) if (S.mobs.includes(b)) { far ||= Math.hypot(b.x - x - 3.5, b.z - z - 0.5) >= 12; flew ||= b.y > Y + 0.6; }
+}
+check('and stay near their hive', !far);
+check('they fly', flew);
 
 // taking honey: a jar gives a Honey Jar, and the bees get angry
 P.inv.fill(null); P.inv[0] = { id: I.jar, n: 2 }; P.hand = 0;

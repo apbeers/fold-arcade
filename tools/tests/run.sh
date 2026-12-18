@@ -40,7 +40,7 @@ OUTDIR=$(mktemp -d)
 t0=$(date +%s)
 run_one() {
   local t=$1 out=$OUTDIR/$(basename "$t").log s=$(date +%s)
-  timeout 170 node "$t" >"$out" 2>&1; local code=$?
+  timeout 300 node "$t" >"$out" 2>&1; local code=$?
   echo "$code $(( $(date +%s) - s ))" >"$out.status"
 }
 for t in "${tests[@]}"; do

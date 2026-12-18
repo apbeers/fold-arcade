@@ -95,7 +95,11 @@ export const GUIDE = [
     'Chests (8 planks) store things: tap one with X. Drag items between slots; dropping one on another swaps them.'],
   ['Modes and worlds',
     'Survival: health, hunger and monsters. Peaceful: no monsters and no hunger, for building and farming. Creative: every item, flying, no harm, and you can set the time of day.\n' +
-    'Change the mode in Options. Every world stays on this phone: pick one on the title screen (◀ ▶), or use the Worlds tab to switch between them or delete old ones. Menu → New game starts another.'],
+    'Change the mode in Options. Every world stays on this phone: pick one on the title screen (◀ ▶), or use the Worlds tab to switch between them or delete old ones. Menu → New game starts another.\n' +
+    'Game updates keep your worlds: an old world is brought up to date when you open it. If one can\'t be opened yet, it says it needs an update and is kept safe, untouched; open it again after the next update.'],
+  ['Looks',
+    'Options → Textures picks how blocks look. Classic: the original pixels. Detailed: finer, sharper textures in the same colours. Relief: the classic pixels, each one a little raised or sunk, so sunlight and torchlight pick out their edges, with Shaders on or off.\n' +
+    'Shaders turns on the richer light, sky and water; Shadows and View distance trade looks for speed on older phones.'],
   ['Playing together',
     'Up to four phones can share a world. In Worlds, one phone taps Host and shows a code; the others tap Join and scan it. The phones talk directly, so be on the same Wi-Fi or a hotspot.\n' +
     'Each phone keeps a copy of a shared world and can play it alone. When you meet again, the changes are merged; where you both changed the same block, the host\'s version wins.'],

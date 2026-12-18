@@ -2,6 +2,7 @@
 // (software WebGL, so slowly), dragging on the look pad turns the view, holding it still mines
 // the block in the crosshair, and a block changed in the world is still there after a reload
 // (edited chunks are kept in IndexedDB through k.db). Tapping the game screen works its menus.
+// Texture packs: browser/cragmoor-textures.cjs.
 //
 //   node tools/tests/browser/cragmoor.cjs    (server: tools/test-server.sh start)
 
@@ -96,7 +97,14 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const spot = await dbg(`const P = d.S.player; const x = Math.floor(P.x) + 2, z = Math.floor(P.z) + 2;
     let y = 120; while (y > 1 && d.world.get(x, y, z) <= 0) y--; y += 3;
     d.world.set(x, y, z, 38, 0); return [x, y, z, d.world.get(x, y, z)];`);
-  await p.keyboard.press('Enter'); await p.waitForTimeout(800);
+  await p.keyboard.press('Enter');                 // pausing saves everything at once; wait until it's stored
+  let stored = false;
+  for (let i = 0; i < 40 && !stored; i++) {
+    await p.waitForTimeout(250);
+    stored = !!await dbg(`const w = d.world, key = Math.floor(a[0] / 16) + ',' + Math.floor(a[2] / 16);
+      return w.db.get(w.worldId + ':' + key).then((r) => !!r)`, spot);
+  }
+  check('pausing writes the changed ground to the phone at once', stored);
   await p.reload(); await p.waitForTimeout(1500);
   check('reopening goes straight back to playing, not the pause menu', !/Resume/.test(await menu(p)) && await dbg('return d.S.phase') === 'play');
   let got = -1;

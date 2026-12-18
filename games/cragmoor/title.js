@@ -62,6 +62,17 @@ export function drawTitle(ctx, k) {
   ctx.fillStyle = lg; ctx.fillText('CRAGMOOR', 160, 98);
   ctx.restore();
   text(ctx, 'Dig deep. Build a home. Live through the night.', 160, 124, { size: 8, align: 'center', color: '#e8ecf2' });
+  // a world that couldn't be opened (worlds.js parkWorld): say so, and that it's kept
+  if (S.notice) {
+    ctx.font = 'bold 7px system-ui, sans-serif';
+    const lines = [''];
+    for (const word of S.notice.text.split(' ')) {
+      const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word;
+      if (ctx.measureText(t).width > 280 && lines[lines.length - 1]) lines.push(word); else lines[lines.length - 1] = t;
+    }
+    ctx.fillStyle = '#3a2a10e0'; ctx.fillRect(10, 50, 300, 8 + lines.length * 9);
+    lines.forEach((l, i) => text(ctx, l, 160, 58.5 + i * 9, { size: 7, align: 'center', color: '#ffd08a' }));
+  }
   if (Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP TO BEGIN', 160, 138, { size: 10, align: 'center', color: '#ffe28a' });
   const list = titleWorlds(), pick = Math.min(S.titlePick || 0, list.length - 1), newWorld = pick === 0;
   const focus = (b, on) => { ctx.strokeStyle = on ? '#ffe28aa0' : '#ffffff30'; ctx.lineWidth = 1; ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1); };
@@ -69,10 +80,10 @@ export function drawTitle(ctx, k) {
   const w = WORLD_BOX, many = list.length > 1;
   ctx.fillStyle = newWorld ? '#1c2230cc' : '#2a2a40cc'; ctx.fillRect(w.x, w.y, w.w, w.h);
   focus(w, many && S.titleRow !== 'mode');
-  const wname = newWorld ? 'A new world' : `${list[pick].name}${list[pick].shared ? ' (shared)' : ''}`;
+  const wname = newWorld ? 'A new world' : `${list[pick].name}${list[pick].shared ? ' (shared)' : ''}${list[pick].kept ? ' · needs update' : ''}`;
   text(ctx, many ? `‹  ${wname}  ›` : wname, 160, w.y + w.h / 2, { size: 8.5, align: 'center', color: newWorld ? '#e8ecf2' : '#ffe28a' });
   if (!newWorld) {
-    text(ctx, `Carry on in this world · ${pick} of ${list.length - 1} on this phone`, 160, w.y + w.h + 9, { size: 6.5, align: 'center', color: '#9aa3b5' });
+    text(ctx, list[pick].kept ? 'Kept safe: an update will open it · tap to try again' : `Carry on in this world · ${pick} of ${list.length - 1} on this phone`, 160, w.y + w.h + 9, { size: 6.5, align: 'center', color: list[pick].kept ? '#ffd08a' : '#9aa3b5' });
     return;
   }
   const b = MODE_BOX;

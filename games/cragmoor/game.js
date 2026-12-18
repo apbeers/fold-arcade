@@ -20,7 +20,8 @@ import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, te
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
-import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld } from './worlds.js';
+import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault } from './worlds.js';
+import { F } from './formats.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
 import { updateFishing, fishView } from './fishing.js';
@@ -100,6 +101,7 @@ function applyOpts(k) {
   k.store.set('opts', S.opts);
   if (R && (!prev || prev.shadows !== S.opts.shadows)) R.setShadows(S.opts.shadows);
   if (R && (!prev || prev.shaders !== S.opts.shaders)) R.setRich(S.opts.shaders);
+  if (R && (!prev || prev.textures !== S.opts.textures)) R.setTextures(S.opts.textures);   // painted the first time it's picked
   if (world) world.radius = viewRadius(S.opts);
 }
 
@@ -137,7 +139,9 @@ export const game = {
   music: true,                  // k.music, chosen by ambient.js
   resumePlaying: true,          // reopening the app drops you back into the world
   background: '#0b0f18',
-  saveVersion: 1,
+  // Saves that survive updates: formats.js holds the version and every conversion (see AGENTS.md → Saves)
+  saveVersion: F.save,
+  saveMigrations: F.saveSteps,
 
   // menu → New game asks Survival or Creative; the title screen can still switch it
   newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
@@ -154,8 +158,13 @@ export const game = {
     T.update(dt);
     if (!world) return;
     const P = S.player;
+    // a world that can't be opened yet (it needs a conversion): kept as it is, back to the title
+    if (world.failed) { parkWorld(world.failed); return; }
     world.writeEvery = kk.autosaveSecs;   // the kit's save interval (shorter in tests)
     world.update(P.x, P.z, dt);
+    if (S.notice && (S.notice.t -= dt) <= 0) S.notice = null;
+    // played a while since it opened: a world converted from an older format drops its old copies
+    if (S.phase === 'play' && !P.frozen && !S.confirmed && (S.playT = (S.playT || 0) + dt) > 30) { S.confirmed = true; world.confirm(); }
     updateAmbient(dt, k);
     if (S.toast) S.toast.t -= dt;
     // a start press on the title is kept even while the ground is still loading
@@ -311,7 +320,7 @@ export const game = {
     world.flush(kk?.saveReason === 'auto');   // timed save: chunks trickle out over the next frames
     listWorld();
     const P = S.player;
-    return {
+    const d = {
       name: S.name, shared: !!S.shared, chestChanged: S.chestChanged || {},
       seed: S.seed, worldId: S.worldId, time: S.time, day: S.day, spawn: S.spawn, bed: S.bed || null,
       chests: S.chests, growers: S.growers, stats: S.stats, guests: S.guests || {},
@@ -320,8 +329,12 @@ export const game = {
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
       goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
       weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
-      savedAt: Date.now(),
+      savedAt: Date.now(), sv: F.save,
     };
+    // a copy with the world's other data too, once it has opened: if the kit's copy ever can't be
+    // loaded, the world is still on the phone (Worlds list) for a later update to open
+    if (world.ready && !world.failed && !P.frozen) vault.set(`save:${S.worldId}`, d).catch?.(() => {});
+    return d;
   },
 
   load(d, k) {
@@ -364,7 +377,7 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
+  stashWorld, switchWorld, deleteWorld, worldList, copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
