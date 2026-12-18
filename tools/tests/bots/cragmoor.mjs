@@ -304,9 +304,9 @@ function flatSpot(d) {
   touch(160 - 3 * 26 + 2 * 52 + 25, 48);
   check('tapping the Options tab switches to it', S.ui?.screen === 'options');
   const inv0 = S.opts.invert;
-  touch(150, 64 + 4 * 12.5);
+  touch(150, 64 + 4 * 11.5);
   check('tapping the Invert look row changes it', S.opts.invert === !inv0);
-  touch(150, 64 + 4 * 12.5);
+  touch(150, 64 + 4 * 11.5);
   touch(302, 48);
   check('tapping ✕ closes the screen', S.ui === null);
   g.tap('y'); g.tap('b');
@@ -326,13 +326,80 @@ function flatSpot(d) {
   g.tap('b');
 }
 
+// ---------------------------------------------------------------- creative mode
+{
+  const g = await startGame();
+  const d = g.debug, S = d.S, P = S.player;
+  check('a new world starts in Survival', S.creative === false);
+  S.creative = true;
+  P.hurtT = 0; d.hurtPlayer(10, g.k);
+  P.food = 3; run(g, 0.2);
+  check('Creative: no damage and no hunger', P.hp === 20 && P.food === 20, `hp ${P.hp} food ${P.food}`);
+  // fly: double-tap A, hold A to rise
+  const y0 = P.y;
+  g.tap('a'); g.game.update(1 / 60, g.k); g.tap('a');
+  g.ctl.held = new Set(['a']); run(g, 1); g.ctl.held = new Set();
+  run(g, 0.5); const y1 = P.y; run(g, 1);
+  check('Creative: double-tap A flies, A rises, and you hover', P.flying && y1 > y0 + 4 && Math.abs(P.y - y1) < 0.05, `rose ${(y1 - y0).toFixed(1)}, drift ${(P.y - y1).toFixed(2)}`);
+  g.ctl.held = new Set(['select']); run(g, 0.5); g.ctl.held = new Set();
+  check('Creative: SELECT sinks while flying', P.y < y1 - 2 && !S.ui, `y ${P.y.toFixed(1)}`);
+  // Items tab: tap the first cell to put a full stack in the hand
+  g.tap('y');
+  const tx = (i) => 160 - 4 * 26 + i * 52 + 25;           // Bag, Items, Craft, Options
+  const touch = (x, y) => {
+    g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = null;
+  };
+  touch(tx(1), 48);
+  const onItems = S.ui?.screen === 'items';
+  touch(75 + 3 * 19 + 9, 62 + 9);                       // 4th item in the list
+  const got = P.inv[P.hand];
+  check('Creative: the Items tab gives a full stack in your hand', onItems && got && got.n === (ITEMS.filter(Boolean)[3].stack || 64) && got.id === ITEMS.filter(Boolean)[3].id, JSON.stringify(got));
+  // place without using it up; mine instantly, with no drop
+  g.tap('b');
+  d.give(B.brick, 1);
+  const n0 = countItem(P.inv, B.brick);
+  P.flying = false;
+  const spot = flatSpot(d);
+  run(g, 0.5);
+  const [x, y, z] = spot;
+  d.world.set(x + 1, y + 1, z, B.stone, 0);
+  P.yaw = -Math.PI / 2; P.pitch = -0.75; run(g, 0.1);
+  const t0 = performance.now(); let secs = 0;
+  g.ctl.held = new Set(['b']);
+  while (d.world.get(x + 1, y + 1, z) === B.stone && secs < 2) { run(g, 0.05); secs += 0.05; }
+  g.ctl.held = new Set();
+  check('Creative: stone breaks almost at once, with nothing dropped', d.world.get(x + 1, y + 1, z) !== B.stone && secs < 0.5 && countItem(P.inv, B.rubble) === 0, `${secs.toFixed(2)} s`);
+  // time of day: set and stopped
+  S.ui = null; g.tap('y');
+  touch(tx(3), 48);
+  const rows = ['Shaders', 'Shadows', 'View', 'Look', 'Invert', 'Auto', 'Debug', 'Game mode', 'Time', 'Day cycle'];
+  S.time = 0.25;
+  touch(150, 64 + 8 * 11.5);
+  const t1 = S.time;
+  touch(150, 64 + 9 * 11.5);
+  const t2 = S.time;
+  run(g, 3);
+  check('Creative: Time steps an hour and the day cycle stops', Math.abs(t1 - (0.25 + 1 / 24)) < 1e-3 && S.timeLock && S.time === t2, `time ${t1.toFixed(4)}, then ${t2.toFixed(4)} → ${S.time.toFixed(4)}`);
+  touch(150, 64 + 7 * 11.5);
+  check('Game mode back to Survival', S.creative === false && !P.flying && !S.timeLock && rows.length === 10);
+  // saved with the world
+  S.creative = true; S.timeLock = true;
+  const data = g.game.save();
+  const g2 = await loadGame('cragmoor');
+  g2.debug.reset(g2.k, SEED);
+  g2.game.load(data, g2.k);
+  check('Creative mode and the stopped clock are saved with the world', g2.debug.S.creative === true && g2.debug.S.timeLock === true);
+}
+
 // ---------------------------------------------------------------- options
 {
   const g = await loadGame('cragmoor');
-  g.store.opts = { invert: true, autoJump: false, sens: 7 };        // saved by an older version
+  g.store.opts = { invert: true, autoJump: false, sens: 7, coords: true, fps: true };        // saved by an older version
   g.debug.reset(g.k, SEED);
   const o = g.debug.S.opts;
-  check('Invert look off and Auto jump on by default, even with older saved options', o.invert === false && o.autoJump === true && o.sens === 7 && o.shaders === true);
+  check('Invert look off, Auto jump on and Debug info off by default, even with older saved options', o.invert === false && o.autoJump === true && o.sens === 7 && o.shaders === true && o.debug === false && !('coords' in o) && !('fps' in o));
 }
 
 done();

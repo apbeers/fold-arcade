@@ -77,8 +77,10 @@ export function drawHUD(ctx, S, icons, k) {
   ctx.strokeRect(sx + 0.25, y0 + 0.25, 19.5, 19.5);
 
   // health, hunger, armor, air
-  bar(ctx, HEART, x0, y0 - 9, P.hp, P.hurtT > 0 && Math.floor(k.time * 12) % 2 ? '#ffffff' : '#e8384f');
-  bar(ctx, DRUM, x0 + 180, y0 - 9, P.food, '#c98a4a', true);
+  if (!S.creative) {
+    bar(ctx, HEART, x0, y0 - 9, P.hp, P.hurtT > 0 && Math.floor(k.time * 12) % 2 ? '#ffffff' : '#e8384f');
+    bar(ctx, DRUM, x0 + 180, y0 - 9, P.food, '#c98a4a', true);
+  }
   const ap = armorPoints(P.armor);
   if (ap) bar(ctx, SHIELD, x0, y0 - 17, ap, '#b8c4d4');
   if (P.air < 10 || P.headWater) for (let i = 0; i < 10; i++) if (i < Math.ceil(P.air)) pix(ctx, BUBBLE, x0 + 180 - (i + 1) * 8 + 1, y0 - 17, '#8fd0ff', 1);
@@ -89,15 +91,16 @@ export function drawHUD(ctx, S, icons, k) {
     text(ctx, S.toast.text, 160, y0 - (ap ? 26 : 18), { size: 8, align: 'center', color: S.toast.color || '#f4f6fa' });
     ctx.globalAlpha = 1;
   }
-  let ty = 48;
-  if (S.opts.fps && S.fps) {
-    const f = S.fps.fps;
-    text(ctx, `${Math.round(f)} FPS  ${S.fps.worst.toFixed(0)} ms max`, 6, ty, { size: 7, color: f >= 55 ? '#8ff0a0' : f >= 30 ? '#ffd860' : '#ff7070' });
-    ty += 10;
-  }
-  if (S.opts.coords) {
-    text(ctx, `${Math.floor(P.x)} ${Math.floor(P.y)} ${Math.floor(P.z)}  ${S.biome || ''}`, 6, ty, { size: 7, color: '#dfe6f0' });
-    text(ctx, `Day ${S.day + 1}  ${clock(S.time)}`, 314, 48, { size: 7, align: 'right', color: '#dfe6f0' });
+  if (S.creative) text(ctx, P.flying ? 'Creative · flying' : 'Creative', 314, S.opts.debug ? 58 : 48, { size: 7, align: 'right', color: '#9fc3ff' });
+  if (S.opts.debug) {
+    let ty = 48;
+    const line = (s, color = '#dfe6f0') => { text(ctx, s, 6, ty, { size: 7, color }); ty += 9; };
+    if (S.fps) { const f = S.fps.fps; line(`${Math.round(f)} FPS  ${S.fps.worst.toFixed(0)} ms max`, f >= 55 ? '#8ff0a0' : f >= 30 ? '#ffd860' : '#ff7070'); }
+    line(`${P.x.toFixed(1)} ${P.y.toFixed(1)} ${P.z.toFixed(1)}`);
+    const yaw = ((P.yaw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    line(`Facing ${DEBUG_DIR[Math.round(yaw / (Math.PI / 2)) % 4]}  ${S.biome || ''}`);
+    if (S.debugInfo) line(S.debugInfo);
+    text(ctx, `Day ${S.day + 1}  ${clock(S.time)}${S.creative && S.timeLock ? ' (stopped)' : ''}`, 314, 48, { size: 7, align: 'right', color: '#dfe6f0' });
   }
 }
 
@@ -108,26 +111,38 @@ export function clock(t) {
 
 // ---------------------------------------------------------------- screens
 
-const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options' };
+const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items' };
+
+// Creative's Items tab: every item in the game, 9 to a row.
+const ALL_ITEMS = () => ITEMS.filter(Boolean).map((it) => it.id);
+const IT_COLS = 9, IT_ROWS = 6;
+const IT_CELL = (j) => ({ x: 75 + (j % IT_COLS) * 19, y: 62 + Math.floor(j / IT_COLS) * 19, s: 18 });
+const DEBUG_DIR = ['north (-z)', 'west (-x)', 'south (+z)', 'east (+x)'];
 
 export function openScreen(S, screen, extra = {}) {
   S.ui = { screen, cursor: 0, held: null, scroll: 0, repeat: 0, ...extra };
 }
 
-function tabsFor(ui) { return ui.chest ? ['chest', 'bag', 'craft', 'options'] : ['bag', 'craft', 'options']; }
+function tabsFor(ui, S) {
+  const t = ui.chest ? ['chest', 'bag', 'craft', 'options'] : ['bag', 'craft', 'options'];
+  if (S?.creative) t.splice(t.indexOf('bag') + 1, 0, 'items');
+  return t;
+}
 
 // Where things are on screen, shared by drawing and touch.
 const CLOSE = { x: 284, y: 40, w: 32, h: 17 };
-const tabX = (n, i) => 160 - n * 26 + i * 52;          // tab i of n: 50 wide, rows 42..55
+const TAB_W = (n) => (n > 4 ? 40 : 50);
+const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // tab i of n, rows 42..55
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
-const OPT_ROW = (i) => 64 + i * 12.5;                  // options rows (centre): x 62..258, 11 high
+const OPT_ROW = (i) => 64 + i * 11.5;                  // options rows (centre): x 62..258, 11 high
 // What counts as the screen: tapping anywhere else on the game closes it.
 function panelsFor(ui, tabs) {
   const tabsBox = { x: tabX(tabs.length, 0) - 30, y: 40, w: CLOSE.x + CLOSE.w - tabX(tabs.length, 0) + 30, h: 17 };
   const main = ui.screen === 'bag' ? { x: 44, y: 57, w: 232, h: 128 }
     : ui.screen === 'chest' ? { x: 44, y: 57, w: 232, h: 157 }
     : ui.screen === 'craft' ? { x: 14, y: 57, w: 292, h: 128 }
+    : ui.screen === 'items' ? { x: 44, y: 57, w: 232, h: 150 }
     : { x: 60, y: 57, w: 200, h: 150 };
   return [tabsBox, main];
 }
@@ -179,13 +194,14 @@ function slotAccepts(cell, item) {
 // Controller input for an open screen. Returns true while it stays open.
 export function updateScreen(S, k, dt, ctx) {
   const ui = S.ui, inp = k.input;
-  const tabs = tabsFor(ui);
+  const tabs = tabsFor(ui, S);
+  if (!tabs.includes(ui.screen)) ui.screen = 'bag';
   if (!touchScreen(S, k, dt, tabs)) return false;
   // tabs
   if (inp.pressed('l') || inp.pressed('r')) {
     const i = tabs.indexOf(ui.screen);
     const n = tabs[(i + (inp.pressed('r') ? 1 : tabs.length - 1)) % tabs.length];
-    if (ui.held && (n === 'craft' || n === 'options')) closeHeld(S);
+    if (ui.held && n !== 'bag' && n !== 'chest') closeHeld(S);
     ui.screen = n; ui.cursor = 0; ui.scroll = 0;
     k.sound.play('select');
   }
@@ -239,6 +255,14 @@ export function updateScreen(S, k, dt, ctx) {
     if (sel && want) {
       tryCraft(S, k, sel, inp.pressed('a'));
     }
+  } else if (ui.screen === 'items') {
+    const all = ALL_ITEMS();
+    if (dir) ui.cursor = Math.max(0, Math.min(all.length - 1, ui.cursor + dir[0] + dir[1] * IT_COLS));
+    const row = Math.floor(ui.cursor / IT_COLS);
+    if (row < ui.scroll) ui.scroll = row;
+    if (row >= ui.scroll + IT_ROWS) ui.scroll = row - IT_ROWS + 1;
+    if (inp.pressed('a')) giveItem(S, k, all[ui.cursor], true);
+    else if (inp.pressed('x')) giveItem(S, k, all[ui.cursor], false);
   } else if (ui.screen === 'options') {
     const rows = optionRows(S);
     if (dir && dir[1]) ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length;
@@ -259,6 +283,15 @@ function takePut(ui, c) {
       if (!ui.held.n) ui.held = null;
     } else { c.slots[c.i] = ui.held; ui.held = cur; }
   }
+}
+
+// Creative: a full stack of any item, into the hand's hotbar slot (A, tap) or the bag (X).
+export function giveItem(S, k, id, toHand) {
+  const P = S.player, n = stackSize(id);
+  if (toHand) P.inv[P.hand] = { id, n };
+  else if (addItem(P.inv, id, n)) { S.toast = { text: 'Bag full', t: 1.2 }; k.sound.play('select'); return; }
+  S.toast = { text: `${itemName(id)} ×${n}${toHand ? '' : ' to the bag'}`, t: 1.4 };
+  k.sound.play('coin');
 }
 
 function tryCraft(S, k, sel, first) {
@@ -289,6 +322,11 @@ function touchScreen(S, k, dt, tabs) {
     ui.scroll = Math.max(0, Math.min(Math.max(0, n - 7), Math.round(t.scroll0 - (p.y - t.y0) / 17.5)));
     ui.cursor = Math.max(ui.scroll, Math.min(ui.scroll + 6, ui.cursor));
   }
+  // drag the item grid
+  if (ui.screen === 'items' && t.moved && p.down) {
+    const rows = Math.ceil(ALL_ITEMS().length / IT_COLS);
+    ui.scroll = Math.max(0, Math.min(Math.max(0, rows - IT_ROWS), Math.round(t.scroll0 - (p.y - t.y0) / 19)));
+  }
   // hold the Craft button to keep crafting
   if (ui.screen === 'craft' && p.down && inBox({ x: t.x0, y: t.y0 }, CRAFT_BTN) && inBox(p, CRAFT_BTN)) {
     const sel = sortedRecipes(S)[ui.cursor];
@@ -301,8 +339,8 @@ function touchScreen(S, k, dt, tabs) {
 
   if (inBox(at, CLOSE) || !panelsFor(ui, tabs).some((b) => inBox(at, b))) { closeScreen(S); k.sound.play('select'); return false; }
   for (let i = 0; i < tabs.length; i++) {
-    if (inBox(at, { x: tabX(tabs.length, i), y: 42, w: 50, h: 13 }) && tabs[i] !== ui.screen) {
-      if (ui.held && (tabs[i] === 'craft' || tabs[i] === 'options')) closeHeld(S);
+    if (inBox(at, { x: tabX(tabs.length, i), y: 42, w: TAB_W(tabs.length), h: 13 }) && tabs[i] !== ui.screen) {
+      if (ui.held && tabs[i] !== 'bag' && tabs[i] !== 'chest') closeHeld(S);
       ui.screen = tabs[i]; ui.cursor = 0; ui.scroll = 0;
       k.sound.play('select');
       return true;
@@ -321,10 +359,16 @@ function touchScreen(S, k, dt, tabs) {
         else { ui.cursor = idx; k.sound.play('select'); }
       }
     }
+  } else if (ui.screen === 'items') {
+    const all = ALL_ITEMS();
+    for (let j = 0; j < IT_COLS * IT_ROWS; j++) {
+      const idx = ui.scroll * IT_COLS + j, c = IT_CELL(j);
+      if (idx < all.length && inBox(at, { x: c.x, y: c.y, w: c.s, h: c.s })) { ui.cursor = idx; giveItem(S, k, all[idx], true); }
+    }
   } else if (ui.screen === 'options') {
     optionRows(S).forEach((row, i) => {
       const y = OPT_ROW(i);
-      if (at.y >= y - 6.25 && at.y < y + 6.25 && at.x >= 62 && at.x < 258) {
+      if (at.y >= y - 5.75 && at.y < y + 5.75 && at.x >= 62 && at.x < 258) {
         ui.cursor = i;
         row.change(at.x >= 196 && at.x < 222 ? -1 : 1);   // the ‹ side steps back
         S.optsChanged = true; k.sound.play('select');
@@ -366,8 +410,15 @@ function optionRows(S) {
     { label: 'Look speed', value: String(o.sens), change: (d) => { o.sens = ((o.sens - 1 + (d < 0 ? 9 : 1)) % 10) + 1; } },
     { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
-    { label: 'Show position', value: o.coords ? 'On' : 'Off', change: () => { o.coords = !o.coords; } },
-    { label: 'Show FPS', value: o.fps ? 'On' : 'Off', change: () => { o.fps = !o.fps; } },
+    { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
+    { label: 'Game mode', value: S.creative ? 'Creative' : 'Survival', change: () => {
+      S.creative = !S.creative;
+      if (!S.creative) { S.player.flying = false; S.timeLock = false; }
+    } },
+    ...(S.creative ? [
+      { label: 'Time', value: clock(S.time), change: (d) => { S.time = ((S.time + d / 24) % 1 + 1) % 1; } },
+      { label: 'Day cycle', value: S.timeLock ? 'Stopped' : 'Runs', change: () => { S.timeLock = !S.timeLock; } },
+    ] : []),
   ];
 }
 
@@ -397,19 +448,19 @@ function describe(slot) {
 }
 
 export function drawScreen(ctx, S, icons) {
-  const ui = S.ui, tabs = tabsFor(ui);
+  const ui = S.ui, tabs = tabsFor(ui, S), tw = TAB_W(tabs.length);
   ctx.fillStyle = '#000000a0';
   ctx.fillRect(0, 0, W, H);
   // tabs
   tabs.forEach((t, i) => {
     const on = t === ui.screen, tx = tabX(tabs.length, i);
     ctx.fillStyle = on ? '#2b3550' : '#161b26';
-    ctx.fillRect(tx, 42, 50, 13);
-    text(ctx, TABS[t], tx + 25, 48.5, { size: 7.5, align: 'center', color: on ? '#ffe28a' : '#9aa3b5' });
+    ctx.fillRect(tx, 42, tw, 13);
+    text(ctx, TABS[t], tx + tw / 2, 48.5, { size: 7.5, align: 'center', color: on ? '#ffe28a' : '#9aa3b5' });
   });
   ctx.fillStyle = '#3a2228'; ctx.fillRect(CLOSE.x, CLOSE.y + 1, CLOSE.w, CLOSE.h - 2);
   text(ctx, '✕ B', CLOSE.x + CLOSE.w / 2, CLOSE.y + 7.5, { size: 7, align: 'center', color: '#ffb0b0' });
-  text(ctx, 'L / R', 160 - tabs.length * 26 - 4, 48.5, { size: 6, align: 'right', color: '#6a7388' });
+  text(ctx, 'L / R', tabX(tabs.length, 0) - 4, 48.5, { size: 6, align: 'right', color: '#6a7388' });
 
   if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
@@ -470,6 +521,23 @@ export function drawScreen(ctx, S, icons) {
       text(ctx, can ? 'Craft  (A, hold for more)' : 'Missing parts', CRAFT_BTN.x + CRAFT_BTN.w / 2, CRAFT_BTN.y + 7.5, { size: 6.5, align: 'center', color: can ? '#c8f5c8' : '#6a7388' });
     }
     text(ctx, S.stations?.size ? `Near: ${[...S.stations].map((s) => STATIONS[s]).join(', ')}` : 'Build a Workbench and a Forge for more recipes', 160, 194, { size: 6.5, align: 'center', color: '#6a7388' });
+  } else if (ui.screen === 'items') {
+    const all = ALL_ITEMS(), rows = Math.ceil(all.length / IT_COLS);
+    panel(ctx, 44, 57, 232, 150);
+    for (let j = 0; j < IT_COLS * IT_ROWS; j++) {
+      const idx = ui.scroll * IT_COLS + j;
+      if (idx >= all.length) break;
+      const c = IT_CELL(j);
+      slotBox(ctx, c.x, c.y, c.s, idx === ui.cursor);
+      drawItem(ctx, icons, { id: all[idx], n: 1 }, c.x + 1.5, c.y + 1.5, 15);
+    }
+    if (rows > IT_ROWS) {
+      const h = 112 * IT_ROWS / rows;
+      ctx.fillStyle = '#ffffff30'; ctx.fillRect(250, 62 + (112 - h) * ui.scroll / (rows - IT_ROWS), 2, h);
+    }
+    const sel = all[ui.cursor];
+    text(ctx, sel != null ? itemName(sel) : '', 160, 182, { size: 7.5, align: 'center', color: '#ffe28a' });
+    text(ctx, 'Tap or A: a stack in your hand   X: to the bag   drag: scroll', 160, 195, { size: 6.5, align: 'center', color: '#6a7388' });
   } else if (ui.screen === 'options') {
     panel(ctx, 60, 57, 200, 150);
     optionRows(S).forEach((row, i) => {
@@ -480,7 +548,8 @@ export function drawScreen(ctx, S, icons) {
       text(ctx, `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
     });
     const help = ['Tap a setting (or A, stick ◀ ▶) to change it · ✕ or B closes', 'Stick: move · drag the pad: look · hold still: mine · tap: use', 'A jump · B mine · X use · Y bag · SELECT craft · L / R item'];
-    help.forEach((h, i) => text(ctx, h, 160, 170 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
+    if (S.creative) text(ctx, 'Creative: double-tap A to fly · A up · SELECT down', 160, 197, { size: 6.5, align: 'center', color: '#7d879a' });
+    else help.forEach((h, i) => text(ctx, h, 160, 170 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
   }
 }
 

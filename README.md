@@ -46,7 +46,11 @@ starry sky with a haloed moon, sunlight through leaves, deeper shade, and a film
 Turn it off for the plain look and more speed.
 
 Options (Y, then R to the Options tab, or tap it) has shaders, shadows, view distance, look speed, invert look, auto jump,
-the position readout and **Show FPS**: frames per second and the slowest frame, top left.
+**Debug info** (off by default: FPS and the slowest frame, position, facing, biome, light, chunks, mobs, day and
+time) and **Game mode**. **Creative** (per world, saved with it): no damage or hunger, blocks break at once with
+no drops, placing uses nothing up, an **Items** tab where a tap (or A) puts a full stack of anything in your hand
+(X: into the bag), double-tap A to fly (hold A to rise, SELECT to sink, land to stop), and Options rows to set
+the **Time** an hour at a time and stop the **Day cycle**.
 
 On a computer: WASD, mouse to look (click to capture it), left click mine, right click use, Space jump.
 The world is saved as you play: changed chunks go to IndexedDB, the player and bag to the normal save.

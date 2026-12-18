@@ -30,7 +30,7 @@ let world = null;
 let R = null;                       // the Renderer (3D only)
 let kk = null;
 
-const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, coords: false, fps: false, shaders: true, v: 3 };
+const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, v: 4 };
 
 function newState(seed) {
   return {
@@ -41,6 +41,8 @@ function newState(seed) {
     mobs: [], spits: [], ui: null, toast: null,
     chests: {}, growers: {},
     stats: { mined: 0, placed: 0, kills: 0, crafted: 0 },
+    creative: false,      // Creative mode: no harm, no hunger, any item, flying, instant mining
+    timeLock: false,      // Creative: the day stands still
     opts: { ...DEFAULT_OPTS },
     daylight: 1,
   };
@@ -160,7 +162,7 @@ const snd = {
 // ---------------------------------------------------------------- damage
 function hurtPlayer(dmg, from, k, { armor = true } = {}) {
   const P = S.player;
-  if (S.phase !== 'play' || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
+  if (S.phase !== 'play' || S.creative || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
   if (armor) {
     const pts = armorPoints(P.armor);
     dmg *= 1 - Math.min(0.8, pts * 0.04);
@@ -239,6 +241,14 @@ function breakBlock(t, k) {
   const held = heldSlot();
   const { drops } = breakInfo(t.id, held?.id ?? null);
   const def = BLOCKS[t.id];
+  if (S.creative) {
+    if (t.id === B.chest) delete S.chests[`${t.x},${t.y},${t.z}`];
+    if (t.id === B.doorlo || t.id === B.doorhi) world.set(t.x, t.id === B.doorlo ? t.y + 1 : t.y - 1, t.z, 0, 0);
+    world.set(t.x, t.y, t.z, 0, 0);
+    R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
+    snd.break(k);
+    return;
+  }
   if (drops && def.drop != null) {
     const got = typeof def.drop === 'function' ? def.drop(Math.random) : [def.drop, 1];
     if (got && got[1] > 0) { give(got[0], got[1]); snd.pickup(k); }
@@ -348,7 +358,7 @@ function place(t, k) {
   if (it.places === 'door') world.set(x, y + 1, z, B.doorhi, meta);
   if (id === B.chest) S.chests[`${x},${y},${z}`] = new Array(27).fill(null);
   if (id === B.ashsapling || id === B.pinesapling) S.growers[`${x},${y},${z}`] = 120 + Math.random() * 240;
-  removeItem(P.inv, slot.id, 1);
+  if (!S.creative) removeItem(P.inv, slot.id, 1);
   S.stats.placed++;
   snd.place(k);
   return true;
@@ -413,18 +423,30 @@ function updatePlayer(dt, k) {
   let wx = fx * -d.y + rx2 * d.x, wz = fz * -d.y + rz2 * d.x;
   const wl = Math.hypot(wx, wz);
   if (wl > 1) { wx /= wl; wz /= wl; }
-  const sprint = (mag > 0.94 && d.y < -0.5) || (inp.held('select') && d.y < 0);
+  const sprint = (mag > 0.94 && d.y < -0.5) || (!P.flying && inp.held('select') && d.y < 0);
   P.sprinting = sprint && P.food > 6 && !P.inWater;
   let speed = P.sprinting ? 5.6 : 4.3;
   if (P.inWater) speed = 2.4;
+  if (P.flying) speed = mag > 0.94 ? 16 : 9;
   if (P.mine) speed *= 0.85;
-  const accel = P.onGround ? 14 : P.inWater ? 6 : 3.5;
+  const accel = P.flying ? 8 : P.onGround ? 14 : P.inWater ? 6 : 3.5;
   P.vx += (wx * speed - P.vx) * Math.min(1, accel * dt);
   P.vz += (wz * speed - P.vz) * Math.min(1, accel * dt);
 
-  // ---- jump, swim, climb, fall
+  // ---- jump, swim, climb, fall (Creative: double-tap A to fly; A rises, SELECT sinks)
   const jump = inp.held('a');
-  if (P.climbing) {
+  P.aGap = (P.aGap || 0) - dt;
+  if (inp.pressed('a')) {
+    if (S.creative && P.aGap > 0) { P.flying = !P.flying; P.aGap = 0; P.vy = 0; toast(P.flying ? 'Flying (A up, SELECT down)' : 'Landed'); }
+    else P.aGap = 0.3;
+  }
+  if (!S.creative) P.flying = false;
+  if (P.flying) {
+    const want = (jump ? 7.5 : 0) - (inp.held('select') ? 7.5 : 0);
+    P.vy += (want - P.vy) * Math.min(1, 18 * dt);
+    if (!want && Math.abs(P.vy) < 0.05) P.vy = 0;
+    P.fallPeak = null;
+  } else if (P.climbing) {
     if (jump || (mag > 0.3 && P.hitWall)) P.vy = 3;
     else P.vy = Math.max(P.vy - GRAVITY * dt, -2);
     P.fallPeak = null;
@@ -447,6 +469,7 @@ function updatePlayer(dt, k) {
   const wasWater = P.inWater, wasGround = P.onGround;
   const x0 = P.x, z0 = P.z;
   step(world, P, dt);
+  if (P.flying && P.onGround && inp.held('select')) { P.flying = false; toast('Landed'); }
   if (P.inWater && !wasWater && P.vy < -6) snd.splash(k);
   // falling damage
   if (!P.onGround && !P.inWater && !P.climbing) P.fallPeak = P.fallPeak == null ? P.y : Math.max(P.fallPeak, P.y);
@@ -494,7 +517,7 @@ function updatePlayer(dt, k) {
     }
   } else if (hit && mining) {
     const held = heldSlot();
-    const { time } = breakInfo(hit.id, held?.id ?? null);
+    const time = S.creative ? 0.16 : breakInfo(hit.id, held?.id ?? null).time;
     if (!P.mine || P.mine.x !== hit.x || P.mine.y !== hit.y || P.mine.z !== hit.z || P.mine.id !== hit.id) P.mine = { x: hit.x, y: hit.y, z: hit.z, id: hit.id, t: 0, tick: 0 };
     P.mine.t += dt;
     P.mine.tick -= dt;
@@ -525,7 +548,7 @@ function updatePlayer(dt, k) {
   }
   if (!inp.held('x')) P.placedLast = false;
   if (inp.pressed('y')) { S.stations = nearStations(P); openScreen(S, 'bag'); }
-  if (inp.pressed('select') && mag < 0.3) { S.stations = nearStations(P); openScreen(S, 'craft'); }
+  if (inp.pressed('select') && mag < 0.3 && !P.flying) { S.stations = nearStations(P); openScreen(S, 'craft'); }
 }
 
 function canAutoJump(P, wx, wz) {
@@ -545,6 +568,7 @@ function announceHand() {
 function updateSurvival(dt, k) {
   const P = S.player;
   P.hurtT = Math.max(0, P.hurtT - dt);
+  if (S.creative) { P.hp = 20; P.food = 20; P.air = 10; P.exhaust = 0; return; }
   while (P.exhaust >= 4) { P.exhaust -= 4; P.food = Math.max(0, P.food - 1); }
   if (P.food >= 17 && P.hp < 20) {
     P.regenT += dt;
@@ -634,7 +658,9 @@ function reset(k, seed) {
   // their defaults (off, on) unless you change them yourself
   if (!(stored.v >= 2)) delete stored.invert;
   if (!(stored.v >= 3)) delete stored.autoJump;
-  stored.v = 3;
+  // v4: Show position and Show FPS became one Debug info option, off
+  delete stored.coords; delete stored.fps;
+  stored.v = 4;
   S.opts = { ...DEFAULT_OPTS, ...stored };
   lastOpts = '';
   startWorld(k);
@@ -703,7 +729,7 @@ const game = {
       if (S.sleepT > 1.6) { S.time = 0.02; S.day++; S.sleepT = 0; toast('Good morning'); S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); }
     } else {
       const before = S.time;
-      S.time = (S.time + dt / DAY) % 1;
+      if (!(S.creative && S.timeLock)) S.time = (S.time + dt / DAY) % 1;
       if (S.time < before) S.day++;
     }
     const sd = sunDir(S.time);
@@ -724,6 +750,10 @@ const game = {
     spawnT -= dt;
     if (spawnT <= 0) { spawnT = 1; trySpawn(S, world); }
     S.biome = BIOMES[column(S.seed, Math.floor(P.x), Math.floor(P.z)).biome];
+    if (S.opts.debug) {
+      const lv = world.light(Math.floor(P.x), Math.floor(P.y + 1.5), Math.floor(P.z));
+      S.debugInfo = `Light: sky ${lv.sky}, block ${lv.blk}  ${world.chunks.size} chunks  ${S.mobs.length} mobs`;
+    }
   },
 
   draw(ctx, k) {
@@ -773,7 +803,7 @@ const game = {
       seed: S.seed, worldId: S.worldId, time: S.time, day: S.day, spawn: S.spawn, bed: S.bed || null,
       chests: S.chests, growers: S.growers, stats: S.stats,
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
-      dead: S.phase === 'dead',
+      dead: S.phase === 'dead', creative: S.creative, timeLock: S.timeLock, flying: !!P.flying,
     };
   },
 
@@ -784,7 +814,8 @@ const game = {
     S = newState(d.seed);
     S.opts = opts;
     Object.assign(S, { worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats });
-    Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0 });
+    Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
+    S.creative = !!d.creative; S.timeLock = !!d.timeLock;
     S.phase = d.dead ? 'dead' : 'play';
     S.deadT = 2;
     startWorld(k);

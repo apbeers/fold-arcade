@@ -72,13 +72,13 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const bag = await ui();
   await tapGame(160 - 3 * 26 + 2 * 52 + 25, 48);
   const opts = await ui();
-  const fps0 = await dbg('return d.S.opts.fps');
-  await tapGame(150, 64 + 7 * 12.5);
-  const fps1 = await dbg('return d.S.opts.fps');
+  const fps0 = await dbg('return d.S.opts.debug');
+  await tapGame(150, 64 + 6 * 11.5);
+  const fps1 = await dbg('return d.S.opts.debug');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-options.png'), clip: TOP });
   await tapGame(302, 48);
   const closed = await ui();
-  check('touching the game screen: hotbar → bag → Options → a setting → ✕', bag === 'bag' && opts === 'options' && fps1 === !fps0 && closed === null, `${bag} → ${opts} → fps ${fps0}→${fps1} → ${closed}`);
+  check('touching the game screen: hotbar → bag → Options → a setting → ✕', bag === 'bag' && opts === 'options' && fps1 === !fps0 && closed === null, `${bag} → ${opts} → debug ${fps0}→${fps1} → ${closed}`);
 
   // Change a block next to the player, save through the pause menu, reload: it's still there.
   const spot = await dbg(`const P = d.S.player; const x = Math.floor(P.x) + 2, z = Math.floor(P.z) + 2;
