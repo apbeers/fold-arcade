@@ -2,7 +2,7 @@
 // (blocks, items, recipes), mesh.js (the chunk mesh, in the worker) and render.js (little models of
 // them to hold, drop and show off). decor.js does what they do in play: sitting, paintings, displays.
 //
-// Block ids are scarce (below 128), so furniture shares five of them. A decor block's meta byte holds
+// Furniture shares five block ids (made when block ids were scarce; defs.js has room now). A decor block's meta byte holds
 // the piece and the way it faces:
 //
 //   meta = kind << 2 | facing         facing: DIRS index the front looks toward (0 north, 1 east,

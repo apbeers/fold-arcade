@@ -5,7 +5,7 @@
 // Generation and meshing run in workers (worker.js). In Node (tests) there are no
 // workers: the same functions run inline.
 
-import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE, joinsFence } from './defs.js';
+import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE, joinsFence, isBlock } from './defs.js';
 import { generateChunk } from './gen.js';
 import { meshChunk } from './mesh.js';
 import { prepareWorld, confirmWorld } from './formats.js';
@@ -17,6 +17,9 @@ export const ckey = (cx, cz) => `${cx},${cz}`;
 const CHUNK_KEY = /^-?\d+,-?\d+$/;
 
 // ---------------------------------------------------------------- run-length coding for saves
+// A saved chunk is { b, m }: blocks and meta, each as [value, count, value, count, ...] in a
+// Uint16Array (every world format has stored them so). In memory, blocks are a Uint16Array
+// (ids up to 4095, defs.js) and meta a Uint8Array.
 export function rle(a) {
   const out = [];
   for (let i = 0; i < a.length;) {
@@ -27,8 +30,8 @@ export function rle(a) {
   }
   return Uint16Array.from(out);
 }
-export function unrle(r, len) {
-  const a = new Uint8Array(len);
+export function unrle(r, len, Type = Uint8Array) {
+  const a = new Type(len);
   let p = 0;
   for (let i = 0; i < r.length; i += 2) { a.fill(r[i], p, p + r[i + 1]); p += r[i + 1]; }
   return a;
@@ -39,8 +42,8 @@ export function decodeChunk(s, len = S * HEIGHT) {
   if (!s || !s.b || !s.m || typeof s.b.length !== 'number' || typeof s.m.length !== 'number') throw new Error('chunk record missing');
   const total = (r) => { let n = 0; for (let i = 1; i < r.length; i += 2) n += r[i]; return n; };
   if (s.b.length % 2 || s.m.length % 2 || total(s.b) !== len || total(s.m) !== len) throw new Error('chunk record damaged');
-  for (let i = 0; i < s.b.length; i += 2) if (!(s.b[i] >= 0 && s.b[i] < 128)) throw new Error('chunk record has an unknown block');
-  return { blocks: unrle(s.b, len), meta: unrle(s.m, len) };
+  for (let i = 0; i < s.b.length; i += 2) if (!isBlock(s.b[i])) throw new Error('chunk record has an unknown block');
+  return { blocks: unrle(s.b, len, Uint16Array), meta: unrle(s.m, len) };
 }
 
 // ---------------------------------------------------------------- jobs
@@ -580,7 +583,7 @@ export class World {
     const c = this.chunks.get(key);
     if (c && c.blocks) { if (c.edited) this.pendingWrites.add(key); return; }   // live edits keep it current
     if (!d) { this.forget(key); return; }
-    if (!this.db) { this.memSaved.set(key, { blocks: unrle(d.b, S * HEIGHT), meta: unrle(d.m, S * HEIGHT) }); return; }
+    if (!this.db) { try { this.memSaved.set(key, decodeChunk(d)); } catch (e) { console.warn('Cragmoor: a chunk from the host could not be read', key, e); } return; }
     this.saved.add(key);
     this.db.set(`${this.worldId}:${key}`, { b: Uint16Array.from(d.b), m: Uint16Array.from(d.m) }).catch(() => {});
   }

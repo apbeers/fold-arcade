@@ -7,6 +7,10 @@ import { MOBS, spawnMob } from './mobs.js';
 import { vaultAt } from './structures.js';
 import { S, world, R, T, toast } from './state.js';
 import { hurtPlayer } from './player.js';
+import { saved } from './saved.js';
+
+// Saved with the world (saved.js): each vault's state
+saved('vaults', { fresh: () => ({}), clean: (v) => (v && typeof v === 'object' ? { ...v } : {}) });
 
 let checkT = 0;
 

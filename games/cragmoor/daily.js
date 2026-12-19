@@ -15,6 +15,12 @@ import { CURIO, CURIO_KINDS, RARE_CURIOS, SPECIMEN, UNKNOWN_FOSSIL } from './col
 import { FURNITURE_STOCK } from './villagers.js';
 import { treasureSpot } from './places.js';
 import { snd } from './sounds.js';
+import { saved } from './saved.js';
+
+// Saved with the world (saved.js). Today's things only count today.
+saved('daily', { fresh: () => null, clean: (v, d) => (v && typeof v === 'object' && v.day === d.day ? { shaken: {}, gifts: {}, talked: {}, ...v } : null) });
+for (const key of ['friends', 'bdays']) saved(key, { fresh: () => ({}), clean: (v) => (v && typeof v === 'object' ? { ...v } : {}) });
+saved('rating', { fresh: () => null, clean: (v) => (v && typeof v === 'object' && Number.isFinite(v.stars) ? { ...v } : null) });
 
 export const YEAR = 28;                 // days in a Cragmoor year (birthdays)
 export const WEEK = 7;

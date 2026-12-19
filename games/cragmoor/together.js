@@ -26,7 +26,7 @@
 
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
 import { F } from './formats.js';
-import { B, ITEMS, BLOCKS, COLORS, slotName } from './defs.js';
+import { B, ITEMS, BLOCKS, COLORS, slotName, isBlock } from './defs.js';
 import { shear } from './wool.js';
 
 const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
@@ -295,6 +295,7 @@ export function createTogether(G) {
       } else if (type === 'set') {
         for (let i = 0; i < d.length; i += 5) {
           const [x, y, z, id, meta] = d.slice(i, i + 5);
+          if (!isBlock(id) || !BLOCKS[id]) continue;          // a block this version knows (defs.js ids)
           const key = `${x},${y},${z}`;
           const was = G.world.get(x, y, z);
           G.quietDrops = true;

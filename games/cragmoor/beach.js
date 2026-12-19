@@ -16,6 +16,10 @@ import { dropLoose } from './farm.js';
 import { takeOne } from './inventory.js';
 import { treasureSpot } from './places.js';
 import { daily } from './daily.js';
+import { saved } from './saved.js';
+
+// Saved with the world (saved.js): today's dig spots, the last 12
+saved('digSpots', { fresh: () => [], clean: (v) => (Array.isArray(v) ? v : []).filter((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)).slice(-12) });
 
 export const SHELLS_A_DAY = 6, DIGS_A_DAY = 3, MAX_DIG_SPOTS = 12;
 let scanT = 0;

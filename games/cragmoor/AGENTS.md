@@ -7,7 +7,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 
 | File | What's in it |
 |---|---|
-| `defs.js` | Every block (ids 1–127) and item (128–255): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
+| `defs.js` | Every block and item, by id (ranges below, `isBlock`): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
 | `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins; then `structures.js` |
 | `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to `k.db`, the change list for shared worlds |
 | `mesh.js`, `worker.js` | Light flood-fill and chunk meshes, in web workers (or inline in Node); torches as leaning sticks, with where their flames go (`flames`, drawn by `render.js`) |
@@ -56,6 +56,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
 | `textures.js` | Every texture and icon, drawn in code into one atlas; the texture packs (`PACKS`, `paintPack`) |
+| `saved.js` | The features' saved data: each feature declares its fields (`saved(key, { fresh, clean, scope })`) in its own file; `game.js`'s save/load and shared worlds walk the list (`saveFields`, `loadFields`); keys from a newer version are kept (`keepUnknown`) |
 | `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
 | `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds |
 | `inventory.js` | Bags, stacks, crafting, wear |
@@ -64,16 +65,30 @@ playing together. The biggest game in the arcade, so read this map before changi
 
 ## How to add things
 
-Ids are nearly all used: free today are only block 127 and items 253–255 (124 is the Enchanting Table, 125 the
-glowcap and lamp stone (meta), 126 carved stone (meta: sun, moon, sandstone sun, sandstone moon), 252 the Brew).
-Before taking one, see whether a kind in `dmg` (like the Specimen, Curio and Brew items) or in a block's meta (like
-decor, glowcap or carving) will do.
+**Ids.** Blocks and items share one number space (a bag slot, chest or loose item holds either):
 
-- **A block:** `block(id, key, name, {...})` in `defs.js` with an unused id below 128, a texture painter
+| Range | What | Today |
+|---|---|---|
+| 1–127 | blocks (the first ones) | full except 127 |
+| 128–255 | items only (the first ones) | full except 253–255 |
+| 256–4095 | blocks | free: new blocks go here, from 256 up |
+| 4096–65535 | items only | free: new items go here, from 4096 up |
+
+Chunks keep block ids in 16 bits (world format 2), so every block id fits in the world, saves and messages.
+Test with `isBlock(id)` / `isItemOnly(id)` (`defs.js`), never `id < 128`. `block()` and `item()` refuse an id
+outside their range or one already taken. Never renumber a shipped id: saves keep them. Ids from 256 up get
+icon cells after the first 384 (`iconCell`), in the order they're made. The texture atlas (512 tiles,
+`ATLAS_ROWS`) is shared by every block's and item's tiles; it throws when full (add rows then).
+Adding a block needs no world format: a phone a version behind (in a shared world) shows a block id it doesn't
+have as an unbreakable "Unknown Block" and keeps its id (`isKnownBlock`).
+A kind in `dmg` (like the Specimen, Curio and Brew items) or in a block's meta (like decor, glowcap or carving)
+is still the way for many looks of one thing; meta is a byte per block (8 bits of state).
+
+- **A block:** `block(id, key, name, {...})` in `defs.js` with the next free id from 256, a texture painter
   `P.<key>` in `textures.js`, and a recipe if it's craftable. Special behaviour goes in `world.js` (rules) or
   `actions.js` (`interact`, `place`). One block can have up to four looks chosen by `meta & 3` with
   `variants: [tile or { top, side, bottom }, ...]` (like `charred`, 121: charred planks, charred log, ash, scorched stone).
-- **An item:** `item(id, key, name, {...})` in `defs.js` with an unused id from 128 up (check the list), an icon
+- **An item:** `item(id, key, name, {...})` in `defs.js` with the next free id from 4096, an icon
   painter in `textures.js`, a recipe. Item flags the game already understands: `food`, `fuel`, `tool`, `armor`,
   `plants`, `throws`, `places`, `vehicle`.
 - **A creature:** an entry in `MOBS` (`mobs.js`) with its box model (parts tagged `leg`, `arm`, `saddle`),
@@ -95,14 +110,21 @@ decor, glowcap or carving) will do.
 
 - **A feature:** put it in the file of its area above, or a new file for a new area (fishing, weather, ...),
   and call it from `game.js`'s loop. Don't grow `game.js`.
+- **A feature's saved data:** declare it in the feature's own file, not in `game.js`:
+  `saved('key', { fresh: () => default, clean: (v, save) => value, scope: 'world' | 'player' })` (`saved.js`).
+  It's saved as `key` in the JSON save and loaded onto `S.key`; `clean` gets whatever was saved (missing in older
+  saves, maybe damaged) and returns what the game uses. `scope: 'player'` is the player's own (like the book and
+  quests): it goes with them into shared worlds by itself. A new field needs no save version; changing what an
+  existing one means does (`F.saveSteps`). Never rename a key.
 
 ## Rules specific to Cragmoor
 
 - Multiplayer: anything that changes the world or creatures must work for a guest too. The guest sends a
   message (`T.s.send(...)`) and the host applies it in `together.js`; only the host runs creatures, crops and
   spawning. If a guest can't do something yet, show a toast saying so.
-- Saves: player and world state in `save()`/`load()` (plain JSON); changed chunks in `k.db` by `world.js`.
-  New saved fields must load from older saves (default them). Anything more than a new field: see "Saves" below.
+- Saves: plain JSON from `save()`/`load()`; a feature's own fields through `saved.js` (above); changed chunks in
+  `k.db` by `world.js`. New saved fields must load from older saves (default them). Anything more than a new
+  field: see "Saves" below.
 - Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
 - To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)
   writes `tools/tests/out/shot-<name>.png`, e.g. `"d.openScreen(d.S, 'guide')"`.
@@ -121,9 +143,9 @@ What is saved, and where:
 
 | What | Where | Version |
 |---|---|---|
-| The world being played: player, chests, creatures, time… (`game.save()`'s JSON) | the kit's save slot (localStorage), and a copy in `k.db` `save:<id>` once the world has opened | `F.save` (`game.saveVersion`), also written as `sv` |
+| The world being played: player, chests, creatures, time… (`game.save()`'s JSON; the features' fields from `saved.js`, same key names as always; keys it doesn't know, from a newer version, written back as they came) | the kit's save slot (localStorage), and a copy in `k.db` `save:<id>` once the world has opened | `F.save` (`game.saveVersion`), also written as `sv`: 1 |
 | Other worlds on the phone, same JSON | `k.db` `save:<id>`; the list in `k.store` `worlds` | `sv` |
-| Edited chunks, a shared world's change list | `k.db` `<id>:<cx>,<cz>` (`{ b, m }`, run-length coded), `<id>:changes` | `<id>:format` (`{ v }`; none = 1) |
+| Edited chunks, a shared world's change list | `k.db` `<id>:<cx>,<cz>` (`{ b, m }`: blocks and meta, each run-length coded as `[value, count, ...]` in a `Uint16Array`), `<id>:changes` (`[x, y, z, id, meta, ...]`) | `<id>:format` (`{ v }`; none = 1): `F.world` 2 |
 | Kept copies | `<id>:was<v>:<key>` (before a conversion), `<id>:bad:<key>` (a chunk that couldn't be read), `save:<id>.v<n>` (a save before conversion) | |
 
 **Changing a saved shape**: never change how old data is read in place. In `formats.js`:
@@ -132,7 +154,13 @@ What is saved, and where:
   it for the save slot (`saveMigrations`), `upgradeSave()` for the other worlds and for shared copies.
 - Blocks or meta (renumbering blocks, a new meta layout): bump `F.world` and add
   `F.worldSteps[n] = { chunk(blocks, meta, key), changes(list) }`. It runs when a world is opened
-  (`World` → `prepareWorld`), for every saved chunk, oldest step first.
+  (`World` → `prepareWorld`), for every saved chunk, oldest step first. When the stored data is already
+  right and only older versions must keep out (they'd misread it), the step is `{ same: true }`: opening
+  the world just records the new format, nothing is copied or rewritten.
+- World formats so far: **1** block ids in a byte (1–127 blocks); **2** block ids in 16 bits (blocks up to
+  4095; `{ same: true }`: chunks were always coded in 16-bit numbers, so format 1 worlds read as they are).
+  In memory, chunk blocks are a `Uint16Array` and meta a `Uint8Array`; meta is stored 16-bit too, so widening
+  it later needs only a `{ same: true }` step and the arrays.
 - Never remove or change a shipped step: old saves still need it. Steps get plain data and must not
   depend on anything else in the game that may change later.
 - Add a check to `tools/tests/bots/cragmoor-saves.mjs` for the new step with data in the old shape.

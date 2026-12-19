@@ -11,6 +11,10 @@ import { SETS, ALL_SETS_REWARD, CURIO, CURIO_KINDS, entryKey, bookEntry, ENTRY_C
 import { slotName, kindOf } from './defs.js';
 import { text, drawItem } from './screens.js';
 import { questText, questReady, questIcon, questCount, MAX_QUESTS } from './quests.js';
+import { saved } from './saved.js';
+
+// Saved with the player, and carried into shared worlds (saved.js)
+saved('book', { fresh: () => cleanBook(), clean: (v) => cleanBook(v), scope: 'player' });
 
 export const newBook = () => ({ got: {}, donated: {}, rewards: {} });
 // A book from a save, keeping only what makes sense.

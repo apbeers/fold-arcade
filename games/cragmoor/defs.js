@@ -1,9 +1,9 @@
 // Everything Cragmoor is made of: blocks, items, tools, armor and crafting recipes.
 // Pure data plus a few lookups, shared by the world worker, the game and the tests.
 //
-// Block and item ids share one number space: 1..127 are blocks (each also an item
-// you can carry and place), 128..255 are items only. Textures are named tiles in one
-// atlas; textures.js paints them.
+// Block and item ids share one number space (see "ids" below): blocks are 1..127 and
+// 256..4095 (each also an item you can carry and place), items only are 128..255 and
+// 4096 up. Textures are named tiles in one atlas; textures.js paints them.
 
 import { KINDS, PAINTINGS, decorKind, decorBounds, CASE_KIND } from './furniture.js';
 import { NET, SPECIMEN, CURIO, SPECIMEN_KINDS, CURIO_KINDS, CURIOS, UNKNOWN_FOSSIL, BREW, BREW_KINDS } from './collect.js';
@@ -12,6 +12,17 @@ export const CHUNK = 16;            // chunk width and depth, in blocks
 export const HEIGHT = 128;          // world height
 export const SEA = 40;              // sea level: water fills up to this y (exclusive)
 export const MAX_LIGHT = 15;
+
+// ---------------------------------------------------------------- ids
+// One number space for blocks and items, so a bag slot, a chest or a loose item holds either.
+// The first ranges are the ones every save already uses; the second ones are new room:
+//   blocks:     1..127,   then 256..4095     (chunks keep block ids in 16 bits, Uint16Array)
+//   items only: 128..255, then 4096..65535
+// Never renumber a shipped id: saves keep them. Test with isBlock(id), never id < 128.
+export const BLOCK_ID_MAX = 4096;          // block ids are below this
+export const ITEM_ID_MAX = 65536;          // and every id below this
+export const isBlock = (id) => Number.isInteger(id) && id >= 0 && (id < 128 || (id >= 256 && id < BLOCK_ID_MAX));
+export const isItemOnly = (id) => Number.isInteger(id) && ((id >= 128 && id < 256) || (id >= BLOCK_ID_MAX && id < ITEM_ID_MAX));
 
 // ---------------------------------------------------------------- tiles
 
@@ -28,10 +39,25 @@ export function tile(name) {
 
 // Shapes: cube | cutout (cube you can see through: leaves, glass) | liquid | cross
 // (plants) | torch | slab | door | ladder | bed | cactus | lantern | fence | gate | crop.
-export const BLOCKS = [];
+export const BLOCKS = [];      // id -> def (sparse: see the id ranges above)
+export const BLOCK_LIST = [];  // every block def, in the order made
 export const B = {};      // key -> id
+export const ITEMS = [];   // id -> def (blocks included; sparse)
+export const I = {};       // key -> id
+let UNKNOWN = null;             // the stand-in for a block id this version doesn't have (below)
+const HIGH_ICONS = new Map();   // id (256 up) -> its place in the icon sheet after the first 384 cells (iconCell)
+
+// Flat lookup tables for the hot loops (mesher, lighting, physics), by block id.
+export const OPAQUE = new Uint8Array(BLOCK_ID_MAX);
+export const FILTER = new Uint8Array(BLOCK_ID_MAX);
+export const EMIT = new Uint8Array(BLOCK_ID_MAX);
+export const SOLID = new Uint8Array(BLOCK_ID_MAX);
+export const SHAPE = new Uint8Array(BLOCK_ID_MAX);   // index into SHAPES
+export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot', 'rail', 'campfire', 'decor'];
 
 function block(id, key, name, o = {}) {
+  if (!isBlock(id)) throw new Error(`block ${key}: ${id} is not a block id (1-127 or 256-${BLOCK_ID_MAX - 1})`);
+  if ((BLOCKS[id] && BLOCKS[id] !== UNKNOWN) || ITEMS[id]) throw new Error(`block ${key}: id ${id} is taken`);
   const shape = o.shape || 'cube';
   const t = o.tex || key;
   const faces = typeof t === 'string' ? { top: t, bottom: t, side: t } : { top: t.top || t.side, bottom: t.bottom || t.top || t.side, side: t.side };
@@ -62,10 +88,21 @@ function block(id, key, name, o = {}) {
     // looks picked by meta & 3 (a cube only): [{ top, side, bottom }] tiles, like the def's own
     variants: o.variants ? o.variants.map((v) => { const f = typeof v === 'string' ? { side: v } : v; return { top: tile(f.top || f.side), bottom: tile(f.bottom || f.top || f.side), side: tile(f.side) }; }) : null,
   };
+  if (!SHAPES.includes(shape)) throw new Error(`block ${key}: unknown shape ${shape}`);
   BLOCKS[id] = def;
+  BLOCK_LIST.push(def);
   B[key] = id;
+  OPAQUE[id] = def.opaque ? 1 : 0;
+  FILTER[id] = def.filter;
+  EMIT[id] = def.light;
+  SOLID[id] = def.solid ? 1 : 0;
+  SHAPE[id] = SHAPES.indexOf(shape);
+  if (def.place) { ITEMS[id] = { id, key, name, block: id, stack: 64, icon: null }; I[key] = id; if (id >= 256) HIGH_ICONS.set(id, HIGH_ICONS.size); }
   return def;
 }
+// A block made after this file loads (the tests' high-id block, a mod): same as block() above.
+// The world worker has its own copy of this file, so a block meant for play goes in this file.
+export const addBlock = (id, key, name, o) => block(id, key, name, o);
 
 const chance = (p, id, n = 1) => (r) => (r() < p ? [id, n] : null);
 
@@ -200,7 +237,7 @@ void CASE_KIND;
 // the fourth batch of places (explore.js): the wizard's Enchanting Table (enchant.js), glowing things for the
 // places under ground (meta & 3: 0 a glowcap, the glowing fungus of the mushroom caverns; 1 a lamp stone of the
 // buried city), and carved stone with a sun or a moon on it, the temples' hints (meta & 3: 0 sun, 1 moon, on
-// stone brick; 2 sun, 3 moon, on sandstone). Block 127 is still free.
+// stone brick; 2 sun, 3 moon, on sandstone).
 block(124, 'enchanter', 'Enchanting Table', { tex: { top: 'ench_top', side: 'ench_side', bottom: 'stonebrick' }, light: 7, hardness: 3, tool: 'pick', tier: 1 });
 export const GLOW = { cap: 0, lamp: 1 };
 block(125, 'glowcap', 'Glowcap', { tex: 'glowcap', light: 13, hardness: 0.6, tool: 'axe',
@@ -219,23 +256,16 @@ export function railLook(m) {
   return ew && !ns ? 1 : 0;
 }
 
-export const NUM_BLOCKS = BLOCKS.length;
-for (let i = 0; i < NUM_BLOCKS; i++) if (!BLOCKS[i]) throw new Error(`block id ${i} missing`);
+// (the lookup tables OPAQUE, FILTER, EMIT, SOLID and SHAPE are filled by block() above)
 
-// Flat lookup tables for the hot loops (mesher, lighting, physics).
-export const OPAQUE = new Uint8Array(256);
-export const FILTER = new Uint8Array(256);
-export const EMIT = new Uint8Array(256);
-export const SOLID = new Uint8Array(256);
-export const SHAPE = new Uint8Array(256);   // index into SHAPES
-export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot', 'rail', 'campfire', 'decor'];
-for (const b of BLOCKS) {
-  OPAQUE[b.id] = b.opaque ? 1 : 0;
-  FILTER[b.id] = b.filter;
-  EMIT[b.id] = b.light;
-  SOLID[b.id] = b.solid ? 1 : 0;
-  SHAPE[b.id] = SHAPES.indexOf(b.shape);
+// A block id this version doesn't have (one a newer version added, in a shared world with a phone that
+// has the update): drawn as a plain block and left alone (it can't be mined), so it's kept as it is.
+UNKNOWN = { ...BLOCKS[B.stonebrick], id: -1, key: 'unknown', name: 'Unknown Block', hardness: Infinity, tool: null, tier: 0, drop: null, place: false, variants: null };
+for (let id = 1; id < BLOCK_ID_MAX; id++) if (isBlock(id) && !BLOCKS[id]) {
+  BLOCKS[id] = UNKNOWN;
+  OPAQUE[id] = 1; FILTER[id] = UNKNOWN.filter; EMIT[id] = 0; SOLID[id] = 1; SHAPE[id] = SHAPES.indexOf('cube');
 }
+export const isKnownBlock = (id) => isBlock(id) && !!BLOCKS[id] && BLOCKS[id] !== UNKNOWN;
 
 // Directions on the ground: 0 north (-z), 1 east (+x), 2 south (+z), 3 west (-x).
 export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -345,19 +375,17 @@ function panel(d, t) {
 
 // ---------------------------------------------------------------- items
 
-export const ITEMS = [];   // id -> def (blocks included)
-export const I = {};       // key -> id
-
-for (const b of BLOCKS) if (b.place) {
-  ITEMS[b.id] = { id: b.id, key: b.key, name: b.name, block: b.id, stack: 64, icon: null };
-  I[b.key] = b.id;
-}
-
+// ITEMS and I are above, with BLOCKS: every block you can place is an item too.
 function item(id, key, name, o = {}) {
+  if (!isItemOnly(id)) throw new Error(`item ${key}: ${id} is not an item id (128-255 or ${BLOCK_ID_MAX} up)`);
+  if (ITEMS[id] && ITEMS[id].key !== key) throw new Error(`item ${key}: id ${id} is taken by ${ITEMS[id].key}`);
   ITEMS[id] = { id, key, name, stack: o.stack ?? 64, icon: tile(o.icon || key), ...o, icon: tile(o.icon || key) };
   I[key] = id;
+  if (id >= 256 && !HIGH_ICONS.has(id)) HIGH_ICONS.set(id, HIGH_ICONS.size);
   return ITEMS[id];
 }
+// An item made after this file loads (tests, mods), like item() above.
+export const addItem = (id, key, name, o) => item(id, key, name, o);
 
 item(128, 'stick', 'Stick', { fuel: true });
 item(129, 'coal', 'Coal', { fuel: true });
@@ -474,11 +502,21 @@ export const ENCH = {
 };
 // What a stack is called: its kind's name for specimens and curios, an enchantment's before it.
 export const slotName = (slot) => (slot ? (ENCH[slot.ench] ? ENCH[slot.ench].name + ' ' : '') + (kindOf(slot)?.name || itemName(slot.id)) : '');
-// Where its icon is in the icon sheet (textures.js paintIcons): by item id, kinds from 256 on.
-export const iconCell = (slot) => { const it = slot && ITEMS[slot.id]; return it?.kinds?.[slot.dmg || 0] ? 256 + it.kindBase + (slot.dmg || 0) : slot?.id ?? 0; };
-export const ICON_CELLS = 256 + 128;
-// A model to draw for a stack (render.js): the item id, or for a kind, id + 256 * (dmg + 1).
-export const modelOf = (id, dmg = 0) => (ITEMS[id]?.kinds?.[dmg || 0] ? id + 256 * ((dmg || 0) + 1) : id);
+// Where its icon is in the icon sheet (textures.js paintIcons): ids below 256 by id, the kinds of
+// specimens, curios and brews from cell 256 on (128 cells), then every id from 256 up in the order made.
+export const iconCell = (slot) => {
+  const it = slot && ITEMS[slot.id];
+  if (it?.kinds?.[slot.dmg || 0]) return 256 + it.kindBase + (slot.dmg || 0);
+  const id = slot?.id ?? 0;
+  return id < 256 ? id : 384 + (HIGH_ICONS.get(id) ?? -384);
+};
+// cells in the icon sheet, a whole number of rows of 16
+export const iconCells = () => 384 + Math.ceil(HIGH_ICONS.size / 16) * 16;
+// A model to draw for a stack (render.js): the item id, or for a kind, id + MODEL_KIND * (dmg + 1).
+export const MODEL_KIND = ITEM_ID_MAX;
+export const modelOf = (id, dmg = 0) => (ITEMS[id]?.kinds?.[dmg || 0] ? id + MODEL_KIND * ((dmg || 0) + 1) : id);
+export const modelId = (code) => (code >= MODEL_KIND ? code % MODEL_KIND : code);                  // its item id
+export const modelKind = (code) => (code >= MODEL_KIND ? ITEMS[code % MODEL_KIND]?.kinds?.[Math.floor(code / MODEL_KIND) - 1] || null : null);
 export const stackSize = (id) => ITEMS[id]?.stack || 64;
 export const isFuel = (id) => !!ITEMS[id]?.fuel || [8, 10, 12, 13, 50].includes(id);
 

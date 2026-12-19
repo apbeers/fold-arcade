@@ -6,6 +6,10 @@
 import { S, world, toast } from './state.js';
 import { SEA } from './defs.js';
 import { column, BIOMES } from './gen.js';
+import { saved } from './saved.js';
+
+// Saved with the world (saved.js); none yet (a new world) stays none until the host picks one
+saved('weather', { fresh: () => null, clean: (v) => (v && typeof v.kind === 'string' ? { kind: v.kind, t: +v.t || 300, amt: +v.amt || 0 } : newWeather()) });
 
 export const KINDS = ['clear', 'rain', 'storm'];
 const W = { flash: 0, boltT: 8, thunder: [], rain: null, snowAt: false, biomeT: 0 };

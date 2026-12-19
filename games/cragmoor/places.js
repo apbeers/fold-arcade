@@ -8,6 +8,10 @@ import { sitesNear, smallSite, nearestTreasure, packSpot, unpackSpot, KIND_NAMES
 import { CHUNK, I } from './defs.js';
 import { text } from './screens.js';
 import { snd } from './sounds.js';
+import { saved } from './saved.js';
+
+// Saved with the world (saved.js): places found, with where they are
+saved('found', { fresh: () => ({}), clean: (v) => Object.fromEntries(Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).filter(([, f]) => f && typeof f.n === 'string' && Number.isFinite(f.x) && Number.isFinite(f.z))) });
 
 let scanT = 0;
 export const KIND_COLOR = {

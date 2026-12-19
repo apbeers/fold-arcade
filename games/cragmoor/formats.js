@@ -28,16 +28,25 @@
 //        changes(list) { for (let i = 3; i < list.length; i += 5) if (list[i] === 40) list[i] = 41; },
 //      };
 //
-// A chunk step edits blocks / meta (Uint8Array, x + z * 16 + y * 256) in place, or returns
-// { blocks, meta } to replace them. A changes step edits the flat [x, y, z, id, meta, ...] list
-// in place or returns a new one. Never remove a step: old saves still need it.
+// A chunk step edits blocks (Uint16Array) / meta (Uint8Array), indexed x + z * 16 + y * 256, in
+// place, or returns { blocks, meta } to replace them. A changes step edits the flat
+// [x, y, z, id, meta, ...] list in place or returns a new one. A step with neither (`{ same: true }`)
+// changes no data: the new format only tells older versions of the game to keep out (they can't
+// read it), so opening the world just records the new version, with nothing copied or rewritten.
+// Never remove a step: old saves still need it.
 
 export const F = {
   save: 1,          // the JSON save's version (game.saveVersion)
   saveSteps: {},    // N: (save) => save, from version N - 1 to N
-  world: 1,         // the world blocks' format
-  worldSteps: {},   // N: { chunk(blocks, meta, key), changes(list) }, from format N - 1 to N
+  world: 2,         // the world blocks' format
+  worldSteps: {},   // N: { chunk(blocks, meta, key), changes(list) } or { same: true }, from format N - 1 to N
 };
+
+// Format 2: block ids in 16 bits, so blocks can have ids from 256 to 4095 (defs.js). Saved chunks
+// were always run-length coded into 16-bit numbers and change lists are plain numbers, so every
+// format 1 world already reads as format 2: nothing to convert. Older versions of the game, which
+// would cut a block id above 255 down to a byte, see format 2 and keep the world safe instead.
+F.worldSteps[2] = { same: true };
 
 // A world that can't be opened yet; its data is untouched.
 export class WorldKept extends Error {
@@ -79,6 +88,18 @@ export async function prepareWorld(db, id, { rle, decode }) {
   if (v === F.world) {
     if (!rec) { const r = { v }; await db.set(`${id}:format`, r); return r; }
     return rec;
+  }
+  // steps that change no data (format 2): record the version, touch nothing else
+  let converts = false;
+  for (let s = v + 1; s <= F.world; s++) {
+    const step = F.worldSteps[s];
+    if (!step) throw new WorldKept(`no conversion to world format ${s}`);
+    if (step.chunk || step.changes) converts = true;
+  }
+  if (!converts) {
+    const r = { v: F.world, from: v, at: Date.now() };
+    await db.set(`${id}:format`, r);
+    return r;
   }
   const was = `${id}:was${v}:`;
   const keys = (await db.keys(`${id}:`)).map((k) => k.slice(id.length + 1)).filter((k) => CHUNK_KEY.test(k));

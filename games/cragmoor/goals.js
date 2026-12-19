@@ -4,6 +4,10 @@
 
 import { B, I, toolId } from './defs.js';
 import { S, kk, toast } from './state.js';
+import { saved } from './saved.js';
+
+// Saved with the world (saved.js): goals done, things seen, kinds of block placed
+for (const key of ['goals', 'seen', 'placedKinds']) saved(key, { fresh: () => ({}), clean: (v) => (v && typeof v === 'object' ? { ...v } : {}) });
 
 const has = (...ids) => ids.some((id) => S.seen?.[id]);
 export const GOALS = [

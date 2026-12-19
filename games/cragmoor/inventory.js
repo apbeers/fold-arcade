@@ -2,7 +2,7 @@
 // chests, and crafting. A slot is null or { id, n, dmg } (dmg = wear on tools/armor).
 // Plain data throughout, so it saves as JSON.
 
-import { ITEMS, RECIPES, stackSize, matches, BLOCKS, ENCH } from './defs.js';
+import { ITEMS, RECIPES, stackSize, matches, BLOCKS, ENCH, isBlock } from './defs.js';
 
 export const BAG = 36, HOTBAR = 9;
 
@@ -98,4 +98,4 @@ export function armorPoints(armor) {
   return armor.reduce((a, s) => a + (s ? ITEMS[s.id].armor.points + (ENCH[s.ench]?.armor || 0) : 0), 0);
 }
 
-export const isBlockItem = (id) => id < 128 && !!BLOCKS[id]?.place;
+export const isBlockItem = (id) => isBlock(id) && !!BLOCKS[id]?.place;

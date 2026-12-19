@@ -14,6 +14,10 @@ import { BUGS, SPECIMEN, CURIO, QUEST_CURIOS } from './collect.js';
 import { addItem, countItem, removeItem } from './inventory.js';
 import { dropLoose } from './farm.js';
 import { FURNITURE_STOCK } from './villagers.js';
+import { saved } from './saved.js';
+
+// Saved with the player, and carried into shared worlds (saved.js)
+saved('quests', { fresh: () => cleanQuests(null), clean: (v) => cleanQuests(v), scope: 'player' });
 
 export const MAX_QUESTS = 5;
 // What each trade asks for: [item, how many]

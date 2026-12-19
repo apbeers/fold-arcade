@@ -12,6 +12,10 @@ import { vaultAt } from './structures.js';
 import { column } from './gen.js';
 import { KIND_COLOR, foundList, mapTarget } from './places.js';
 import { KIND_NAMES } from './sites.js';
+import { saved } from './saved.js';
+
+// Saved with the world (saved.js): vaults you've seen
+saved('seenVaults', { fresh: () => [], clean: (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []) });
 
 const MINI = 56, BIG = 150;
 const cache = { key: '', t: 0, cols: null, n: 0, scale: 1 };

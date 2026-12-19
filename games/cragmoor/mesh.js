@@ -25,7 +25,7 @@ const WATER = B.water;
 
 // Copy the 3x3 chunks into one region array. chunks[(dz + 1) * 3 + (dx + 1)].
 export function buildRegion(chunks) {
-  const rb = new Uint8Array(N);
+  const rb = new Uint16Array(N);     // block ids (defs.js: up to 4095)
   for (let cz = 0; cz < 3; cz++) for (let cx = 0; cx < 3; cx++) {
     const c = chunks[cz * 3 + cx];
     if (!c) continue;

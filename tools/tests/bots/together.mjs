@@ -71,6 +71,9 @@ async function until(h, g, cond, secs = 10) {
 
 const host = await startGame(4242);
 const guest = await startGame(777);
+// a block at a high id (defs.js: 256 up), the same on both phones, to see it travel
+const HB = 256;
+for (const p of [host, guest]) p.debug.addBlock(HB, 'testhigh', 'Test Block', { tex: 'stonebrick' });
 const H = () => host.debug.S, Gs = () => guest.debug.S;
 const HP = () => H().player, GP = () => Gs().player;
 check('two games running, in different worlds', H().phase === 'play' && Gs().phase === 'play' && H().seed !== Gs().seed);
@@ -84,6 +87,7 @@ await both(host, guest, 0.2);
 const [hx, hz] = [Math.floor(HP().x) + 3, Math.floor(HP().z)];
 const hy = host.debug.world.surface(hx, hz) + 1;
 host.debug.world.set(hx, hy, hz, B.ashplanks, 0);
+host.debug.world.set(hx, hy + 1, hz, HB, 0);
 
 // pair, with both games running while the codes go back and forth (as on the phones)
 const inviting = host.debug.T.invite();
@@ -99,6 +103,7 @@ check('the guest’s own world is kept on their phone', !!ownId && !!(await gues
 check('the guest arrives next to the host', Math.hypot(GP().x - HP().x, GP().z - HP().z) < 4, `${Math.hypot(GP().x - HP().x, GP().z - HP().z).toFixed(1)} apart`);
 await until(host, guest, () => guest.debug.world.get(hx, hy, hz) >= 0, 5);
 check('the guest sees what the host built before they came', guest.debug.world.get(hx, hy, hz) === B.ashplanks);
+check('…a block with a high id too', guest.debug.world.get(hx, hy + 1, hz) === HB, `got ${guest.debug.world.get(hx, hy + 1, hz)}`);
 check('the shared world is what the guest’s phone saves now', guest.game.save(guest.k)?.worldId === H().worldId && guest.debug.worldList()[0].shared);
 
 // edits both ways
@@ -107,6 +112,10 @@ const gy = guest.debug.world.surface(gx, gz) + 1;
 guest.debug.world.set(gx, gy, gz, B.rubble, 0);
 const sawGuest = await until(host, guest, () => host.debug.world.get(gx, gy, gz) === B.rubble, 3);
 check('a block the guest places appears for the host', sawGuest);
+guest.debug.world.set(gx, gy + 1, gz, HB, 0);
+check('…a block with a high id too', await until(host, guest, () => host.debug.world.get(gx, gy + 1, gz) === HB, 3));
+host.debug.world.set(hx, hy + 2, hz, HB, 0);
+check('…and one the host places appears for the guest', await until(host, guest, () => guest.debug.world.get(hx, hy + 2, hz) === HB, 3));
 host.debug.world.set(hx, hy, hz, 0, 0);
 const sawHost = await until(host, guest, () => guest.debug.world.get(hx, hy, hz) === 0, 3);
 check('a block the host breaks goes for the guest', sawHost);

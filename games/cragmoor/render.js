@@ -8,7 +8,7 @@
 //  - water with waves, sun glints and depth tint; leaves and plants sway in the wind
 // Day and night only change shader uniforms: nothing is rebuilt as time passes.
 
-import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS, ATLAS_ROWS } from './defs.js';
+import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS, ATLAS_ROWS, isBlock, modelId, modelKind } from './defs.js';
 import { decorFaces } from './mesh.js';
 import { MOBS, babyLook, HEAD_PARTS } from './mobs.js';
 import { paintAtlas, paintIcons, tilePixels, paintPack, PACKS } from './textures.js';
@@ -691,9 +691,9 @@ export class Renderer {
   // given depth, one little box per opaque pixel (vertex colours). New geometry each call.
   itemGeo(code) {
     const T = this.T;
-    // a specimen or curio comes as id + 256 * (kind + 1) (defs.js modelOf): its own picture or model
-    const id = code >= 256 ? code % 256 : code, kind = code >= 256 ? ITEMS[id]?.kinds?.[Math.floor(code / 256) - 1] : null;
-    const b = id >= 0 && id < 128 ? BLOCKS[id] : null;
+    // a specimen or curio comes as id + MODEL_KIND * (kind + 1) (defs.js modelOf): its own picture or model
+    const id = modelId(code), kind = modelKind(code);
+    const b = isBlock(id) ? BLOCKS[id] : null;
     if (b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape)) {
       const geo = new T.BoxGeometry(0.17, 0.17, 0.17);
       const uv = geo.attributes.uv;
@@ -833,8 +833,8 @@ export class Renderer {
     this.handMats = [mat, vmat];
     // Drawn last, over a cleared depth buffer, so the hand never sinks into walls.
     for (const m of this.handMats) m.transparent = true;
-    const b = id >= 0 && id < 128 ? BLOCKS[id] : null;
-    const decor = !!(id >= 256 ? ITEMS[id % 256]?.kinds?.[Math.floor(id / 256) - 1]?.decor : ITEMS[id]?.decor);
+    const b = isBlock(id) ? BLOCKS[id] : null;
+    const decor = !!(modelKind(id) ? modelKind(id).decor : ITEMS[id]?.decor);
     const cube = (b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape)) || decor;
     if (id < 0 || id == null) {
       // a bare arm

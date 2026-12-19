@@ -19,6 +19,10 @@ import { snd } from './sounds.js';
 import { dropLoose } from './farm.js';
 import { treasureSpot } from './places.js';
 import { NET } from './collect.js';
+import { saved } from './saved.js';
+
+// Saved with the world (saved.js): stock traded today, pen animals, rebuilt and gone villages
+for (const key of ['trades', 'penned', 'rebuilt', 'villageGone']) saved(key, { fresh: () => ({}), clean: (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) });
 
 // The parts of talking to a villager that live elsewhere (museum.js, daily.js), set by game.js so this file
 // doesn't import them: a greeting first (a birthday or a gift), the travelling seller's offers, more rows on

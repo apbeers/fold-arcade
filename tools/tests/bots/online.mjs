@@ -157,6 +157,8 @@ for (let i = 0; i < 200 && host.rooms.has(ROOM); i++) await sleep(25);
 const kept = store.get(ROOM);
 check('closing saves the world to the server’s storage', !host.rooms.has(ROOM) && !!kept.get('server:save') && [...kept.keys()].some((k) => k.startsWith(`${meta.worldId}:`) && /:-?\d+,-?\d+$/.test(k)),
   [...kept.keys()].slice(0, 6).join(' '));
+check('…with its world format', JSON.parse(kept.get(`${meta.worldId}:format`) || 'null')?.v === 2);
+kept.set(`${meta.worldId}:format`, JSON.stringify({ v: 1 }));     // as a server before world format 2 stored it
 ready = 0;
 open('Moorside');
 for (let i = 0; i < 400 && !ready && !failed; i++) await sleep(25);
@@ -167,6 +169,7 @@ await c.debug.T.joinOnline({ id: ROOM, name: 'Moorside' });
 await until([c], () => c.debug.T.welcomed && !c.debug.S.player.frozen, 20);
 const sawKept = await until([c], () => c.debug.world.get(x, y, z) >= 0, 10) && c.debug.world.get(x, y, z) === B.ashplanks;
 check('what was built before is still there', sawKept && W2.world.get(x, y, z) === B.ashplanks, `${c.debug.world.get(x, y, z)}`);
+check('a world stored before world format 2 opens and records it', JSON.parse(kept.get(`${meta.worldId}:format`) || 'null')?.v === 2);
 c.debug.T.end('bye');
 await run([c], 0.2);
 await host.stopAll();

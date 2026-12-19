@@ -84,7 +84,7 @@ function caveField(seed, cx, cz) {
 
 export function generateChunk(seed, cx, cz) {
   const S = CHUNK * CHUNK;
-  const blocks = new Uint8Array(S * HEIGHT);
+  const blocks = new Uint16Array(S * HEIGHT);    // block ids (defs.js: up to 4095)
   const meta = new Uint8Array(S * HEIGHT);
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
   const cols = [];

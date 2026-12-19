@@ -1,8 +1,9 @@
 // Cragmoor: Worlds on this phone: starting and stopping one, the list of worlds, shared worlds (copies on every phone, merged when they meet).
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { cleanBook } from './book.js';
-import { cleanQuests } from './quests.js';
+import './book.js';      // (declare the player's own saved fields: the book, quests)
+import './quests.js';
+import { SAVED, saveFields, loadFields } from './saved.js';
 import { World } from './world.js';
 import { SEA } from './defs.js';
 import { column } from './gen.js';
@@ -215,8 +216,11 @@ export function enterShared(w, m, copy) {
   if (mine) { const { bed, ...rest } = mine; Object.assign(P, rest); }
   S.bed = copy?.save ? copy.save.bed || null : m.you?.bed || null;
   if (copy?.save?.stats) S.stats = copy.save.stats;
-  S.book = cleanBook(copy?.save?.book || m.you?.book);          // your collection comes with you
-  S.quests = cleanQuests(copy?.save?.quests || m.you?.quests);  // and your tasks from villagers
+  // the player's own saved fields (saved.js scope 'player': the collection book, villagers' tasks, ...) come with you
+  // (each from our copy, or else from what the host kept for us)
+  const own = {};
+  for (const f of SAVED.values()) if (f.scope === 'player') own[f.key] = copy?.save?.[f.key] || m.you?.[f.key];
+  loadFields(S, own, 'player');
   [P.x, P.y, P.z] = w.at;
   Object.assign(P, { frozen: true, vx: 0, vy: 0, vz: 0, flying: false });
   S.phase = 'play';
@@ -227,7 +231,7 @@ export function enterShared(w, m, copy) {
 // What a guest's host keeps for them.
 export function playerState() {
   const P = S.player;
-  return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand, bed: S.bed || null, book: S.book || null, quests: S.quests || null, fx: P.fx || {} };
+  return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand, bed: S.bed || null, fx: P.fx || {}, ...saveFields(S, 'player') };
 }
 
 export function applyMode(m) {

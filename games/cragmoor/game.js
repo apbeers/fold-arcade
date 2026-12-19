@@ -22,6 +22,7 @@ import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault, adoptWorlds } from './worlds.js';
 import { F } from './formats.js';
+import { SAVED, saveFields, loadFields, keepUnknown } from './saved.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
 import { updateFishing, fishView } from './fishing.js';
@@ -45,7 +46,7 @@ import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
 import { tickDedicated } from './dedicated.js';
 import { holdSeat, displayBits, setDisplay, guestDisplay } from './decor.js';
-import { modelOf, slotName } from './defs.js';
+import { modelOf, slotName, addBlock, addItem } from './defs.js';
 import { tickBook, cleanBook, noteFound, checkSets, setCount, foundCount } from './book.js';
 import { tickBugs, bugsView, addBug, bugList, clearBugs, swingNet, bugInReach } from './bugs.js';
 import { tickShore, openBottle, rollShell, dugGround } from './beach.js';
@@ -366,16 +367,15 @@ export const game = {
     listWorld();
     const P = S.player;
     const d = {
+      ...S.unknown,                  // what a newer Cragmoor saved that this one doesn't know: kept as it was
       name: S.name, shared: !!S.shared, chestChanged: S.chestChanged || {},
       seed: S.seed, worldId: S.worldId, time: S.time, day: S.day, spawn: S.spawn, bed: S.bed || null,
       chests: S.chests, growers: S.growers, stats: S.stats, guests: S.guests || {},
       animals: packAnimals(S.mobs), loose: S.loose.map((l) => [l.item, l.n, Math.round(l.x * 100) / 100, Math.round(l.y * 100) / 100, Math.round(l.z * 100) / 100, Math.round(l.age), l.dmg || 0, l.keep ? 1 : 0, l.ench || 0]),
       sprout: Object.keys(S.sprout || {}).slice(0, 5000),
-      player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand, fx: P.fx || {} },
-      quests: S.quests || cleanQuests(null),
-      goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
-      book: S.book || cleanBook(), daily: S.daily || null, friends: S.friends || {}, bdays: S.bdays || {}, rating: S.rating || null, digSpots: S.digSpots || [],
-      weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], found: S.found || {}, trades: S.trades || {}, penned: S.penned || {}, rebuilt: S.rebuilt || {}, villageGone: S.villageGone || {}, dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
+      player: { ...S.unknownPlayer, x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand, fx: P.fx || {} },
+      ...saveFields(S),              // every feature's own saved data (book, quests, weather, ...: saved.js)
+      dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
       savedAt: Date.now(), sv: F.save,
     };
     // a copy with the world's other data too, once it has opened: if the kit's copy ever can't be
@@ -401,25 +401,12 @@ export const game = {
     Object.assign(S, { name: d.name || worldName(d.seed), shared: !!d.shared, chestChanged: d.chestChanged || {}, worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats, guests: d.guests || {} });
     Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
     S.creative = !!d.creative; S.peaceful = !!d.peaceful; S.timeLock = !!d.timeLock;
-    S.goals = d.goals && typeof d.goals === 'object' ? { ...d.goals } : {};
-    S.seen = d.seen && typeof d.seen === 'object' ? { ...d.seen } : {};
-    S.placedKinds = d.placedKinds && typeof d.placedKinds === 'object' ? { ...d.placedKinds } : {};
-    S.seenVaults = Array.isArray(d.seenVaults) ? d.seenVaults.filter((v) => typeof v === 'string') : [];
-    // collecting (older saves have none of it)
-    S.book = cleanBook(d.book);
-    S.quests = cleanQuests(d.quests);
+    // every feature's own saved data, each from its file (saved.js); older saves have less of it
+    loadFields(S, d);
+    S.unknown = keepUnknown(d, SAVE_KEYS);
+    S.unknownPlayer = keepUnknown(d.player, PLAYER_KEYS);
     S.player.fx = cleanFx(S.player.fx);
-    S.daily = d.daily && typeof d.daily === 'object' && d.daily.day === d.day ? { shaken: {}, gifts: {}, talked: {}, ...d.daily } : null;
-    S.friends = d.friends && typeof d.friends === 'object' ? { ...d.friends } : {};
-    S.bdays = d.bdays && typeof d.bdays === 'object' ? { ...d.bdays } : {};
-    S.rating = d.rating && typeof d.rating === 'object' && Number.isFinite(d.rating.stars) ? { ...d.rating } : null;
-    S.digSpots = (Array.isArray(d.digSpots) ? d.digSpots : []).filter((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)).slice(-12);
     clearBugs();
-    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-    S.found = Object.fromEntries(Object.entries(obj(d.found)).filter(([, f]) => f && typeof f.n === 'string' && Number.isFinite(f.x) && Number.isFinite(f.z)));
-    S.trades = obj(d.trades); S.penned = obj(d.penned); S.rebuilt = obj(d.rebuilt); S.villageGone = obj(d.villageGone);
-    S.vaults = d.vaults && typeof d.vaults === 'object' ? { ...d.vaults } : {};
-    S.weather = d.weather && typeof d.weather.kind === 'string' ? { kind: d.weather.kind, t: +d.weather.t || 300, amt: +d.weather.amt || 0 } : newWeather();
     S.mobs = unpackAnimals(d.animals);
     // Grow while away: crops, saplings and bushes count the time the game was closed (up to a day)
     if (S.opts.growAway && d.savedAt > 0) {
@@ -436,6 +423,11 @@ export const game = {
   },
 };
 export default game;
+
+// The keys save() writes itself (the features' own are in saved.js); any other key is kept as it came.
+const SAVE_KEYS = ['name', 'shared', 'chestChanged', 'seed', 'worldId', 'time', 'day', 'spawn', 'bed', 'chests', 'growers', 'stats', 'guests',
+  'animals', 'loose', 'sprout', 'player', 'dead', 'creative', 'peaceful', 'timeLock', 'flying', 'savedAt', 'sv'];
+const PLAYER_KEYS = ['x', 'y', 'z', 'yaw', 'pitch', 'hp', 'food', 'exhaust', 'air', 'inv', 'armor', 'hand', 'fx'];
 
 // For the tests (tools/tests/bots/cragmoor.mjs).
 // Brew effects as saved: { sight, swift, warm: seconds left }.
@@ -463,5 +455,7 @@ export const _debug = {
   // the fourth batch of places (explore.js): temples, enchanting, brews and springs, quests
   questRows, cleanQuests, makeQuest, finishQuest, questReady, questText, enchantRows, enchant, canEnchant, openEnchanting,
   tickBrews, drinkBrew, springAt, fxLine, templeAt, templeSolved, templeDoor, cleanFx,
+  addBlock, addItem,       // tests: a block or item at a high id (defs.js ids)
+  savedFields: () => [...SAVED.values()].map((f) => [f.key, f.scope]),
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

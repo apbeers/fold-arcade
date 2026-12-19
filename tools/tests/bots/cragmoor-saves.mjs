@@ -14,8 +14,10 @@ Object.keys = ((orig) => (o) => (o === globalThis.localStorage ? [...mem.keys()]
 
 const { loadGame, check, done } = await import('../lib/kit-stub.mjs');
 const { makeSave } = await import('../../../kit/storage.js');
-const { B, CHUNK } = await import('../../../games/cragmoor/defs.js');
+const defs = await import('../../../games/cragmoor/defs.js');
+const { B, CHUNK, HEIGHT } = defs;
 const { decodeChunk } = await import('../../../games/cragmoor/world.js');
+const { meshChunk } = await import('../../../games/cragmoor/mesh.js');
 const { SEED, flatSpot } = await import('../lib/cragmoor.mjs');
 
 // k.db in memory, with IndexedDB's async answers and copies
@@ -60,6 +62,133 @@ const snapshot = (id) => JSON.stringify([...db.m].filter(([k]) => k.startsWith(`
 
 d.reset(g.k, SEED);
 for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
+// The steps below are pretend updates after this version: world formats W + 1, W + 2, ...
+const W = F.world;
+
+// Same values, whatever order their keys are in.
+const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
+const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+// How the code before format 2 saved a chunk: blocks and meta in byte arrays, each run-length coded
+// into 16-bit numbers (a frozen copy of that code, so this check never changes with the game's).
+function oldRle(a) {
+  const out = [];
+  for (let i = 0; i < a.length;) {
+    const v = a[i]; let n = 1;
+    while (i + n < a.length && a[i + n] === v && n < 65535) n++;
+    out.push(v, n);
+    i += n;
+  }
+  return Uint16Array.from(out);
+}
+
+// ---------------------------------------------------------------- 0. worlds and saves from before format 2
+{
+  check('this version reads world format 2 (16-bit block ids)', W === 2 && F.worldSteps[2]?.same === true);
+  const { id, at } = await newWorld();
+  const [x, y, z] = at;
+  const key = keyOf(x, z), cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+  await d.stashWorld();
+  await newWorld();
+  // the chunk as format 1 wrote it, by hand: stone up to the ground, a lamp stone (block 125, meta 1)
+  // and an Enchanting Table (124, the highest ids then) on it, air above
+  const N = CHUNK * CHUNK * HEIGHT, at3 = (bx, by, bz) => (bx - cx * CHUNK) + (bz - cz * CHUNK) * CHUNK + by * CHUNK * CHUNK;
+  const ob = new Uint8Array(N), om = new Uint8Array(N);
+  ob.fill(B.stone, 0, (y + 1) * CHUNK * CHUNK);
+  ob[at3(x, y + 1, z)] = B.glowcap; om[at3(x, y + 1, z)] = 1;
+  ob[at3(x + 1, y + 1, z)] = B.enchanter;
+  const oldRec = { b: oldRle(ob), m: oldRle(om) };
+  const oldChanges = [x, y + 1, z, B.glowcap, 1, x + 1, y + 1, z, B.enchanter, 0];
+  db.m.set(`${id}:${key}`, structuredClone(oldRec));
+  db.m.set(`${id}:changes`, oldChanges.slice());
+  db.m.delete(`${id}:format`);                           // format 1 worlds may have no format record
+  // its JSON save as an older version wrote it, with every feature's field, and keys from a newer one
+  const base = structuredClone(db.m.get(`save:${id}`));
+  const FEATURES = {
+    book: { got: { '250:3': 1, '189:0': 1 }, donated: { '189:0': 1 }, rewards: { fish: 1 } },
+    quests: { list: [{ giver: 'v1#2', kind: 'bring', who: 'Ada', id: 135, n: 5, coins: 7 }], done: 2, asked: { 'v1#2': 3 } },
+    goals: { wood: 1, bench: 1 }, seen: { 1: 1, 14: 1 }, placedKinds: { chair: 1 },
+    seenVaults: ['3,4'], daily: { day: base.day, shaken: { '1,2,3': 1 }, gifts: { 'v1#2': 1 }, talked: { a: 1 } },
+    friends: { 'v1#2': 3 }, bdays: { 'v1#2': 5 }, rating: { stars: 3, day: 7 },
+    digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5 },
+    vaults: { '3,4': { dead: true } }, found: { 'village:1,2': { n: 'Amber Vale', x: 10, z: 20 } },
+    trades: { 'v1#2': { 0: 2 } }, penned: { v1: 1 }, rebuilt: { v2: 1 }, villageGone: { v3: 1 },
+  };
+  const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
+  db.m.set(`save:${id}`, structuredClone(old));
+  check('every saved feature field is in this check', same(d.savedFields().map(([k]) => k).sort(), Object.keys(FEATURES).sort()), d.savedFields().map(([k]) => k).join(' '));
+  check('the book and quests are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['book', 'quests']));
+
+  await d.switchWorld(id);
+  const loaded = g.game.save(g.k);                     // straight after loading, before any play
+  check('every feature field loads and saves back the same', Object.keys(FEATURES).every((k) => same(loaded[k], FEATURES[k])), Object.keys(FEATURES).filter((k) => !same(loaded[k], FEATURES[k])).join(' '));
+  check('keys from a newer version are kept, at the top and in the player', same(loaded.futureThing, { a: [1, 2] }) && loaded.player.futureStat === 9);
+  const opened = await untilOpen();
+  check('a format 1 world opens', opened && d.S.worldId === id);
+  check('its blocks and meta read as before', d.world.get(x, y + 1, z) === B.glowcap && d.world.getMeta(x, y + 1, z) === 1 && d.world.get(x + 1, y + 1, z) === B.enchanter && d.world.get(x, y, z) === B.stone, `${d.world.get(x, y + 1, z)}/${d.world.getMeta(x, y + 1, z)} ${d.world.get(x + 1, y + 1, z)}`);
+  check('chunks load as 16-bit blocks, 8-bit meta', d.world.chunkAt(x, z).blocks instanceof Uint16Array && d.world.chunkAt(x, z).meta instanceof Uint8Array);
+  const fmt = db.m.get(`${id}:format`);
+  check('the world records format 2, from 1', fmt?.v === 2 && fmt.from === 1);
+  check('nothing needed converting: no copies, the chunk and change list untouched', ![...db.m.keys()].some((k) => k.startsWith(`${id}:was`)) && same(Array.from(db.m.get(`${id}:${key}`).b), Array.from(oldRec.b)) && same(Array.from(db.m.get(`${id}:${key}`).m), Array.from(oldRec.m)) && same(db.m.get(`${id}:changes`), oldChanges));
+  check('the old change list is read', d.world.changes.get(`${x},${y + 1},${z}`)?.[0] === B.glowcap);
+  // the same save through the kit's save slot (the world played last)
+  const slot = structuredClone(old);
+  makeSave('cragmoor', 1).write(slot);
+  const up = makeSave('cragmoor', F.save, g.game.saveMigrations).read();
+  await newWorld();
+  g.game.load(up.data, g.k);
+  check('the old save in the kit’s slot opens too', await untilOpen() && d.S.worldId === id && d.world.get(x + 1, y + 1, z) === B.enchanter && same(d.S.book, FEATURES.book));
+  await play(0.5);
+  const again = g.game.save(g.k);
+  check('…and saving it after playing keeps the newer version’s keys', same(again.futureThing, { a: [1, 2] }) && again.player.futureStat === 9);
+  // a world with a format record of 1
+  await d.stashWorld();
+  db.m.set(`${id}:format`, { v: 1 });
+  await newWorld();
+  await d.switchWorld(id);
+  check('a world recorded as format 1 opens too', await untilOpen() && d.S.worldId === id && db.m.get(`${id}:format`)?.v === 2);
+}
+
+// ---------------------------------------------------------------- 0b. a block and an item with high ids
+{
+  const HB = 256, HI = 4096;
+  check('id ranges: blocks 1-127 and 256-4095, items 128-255 and 4096 up', defs.isBlock(1) && defs.isBlock(127) && !defs.isBlock(128) && !defs.isBlock(255) && defs.isBlock(256) && defs.isBlock(4095) && !defs.isBlock(4096)
+    && defs.isItemOnly(128) && defs.isItemOnly(255) && defs.isItemOnly(4096) && !defs.isItemOnly(256) && !defs.isItemOnly(1));
+  let refused = 0;
+  for (const [fn, id] of [[d.addBlock, 200], [d.addBlock, 5000], [d.addBlock, 1], [d.addItem, 300], [d.addItem, 129]]) { try { fn(id, 'x' + id, 'X', {}); } catch { refused++; } }
+  check('ids out of their range, or taken, are refused', refused === 5);
+  for (const df of [defs]) df.addBlock(HB, 'testhigh', 'Test Block', { tex: 'stonebrick', light: 7 });   // the plain copy (for meshing below)
+  d.addBlock(HB, 'testhigh', 'Test Block', { tex: 'stonebrick', light: 7 });                            // the game's copy
+  d.addItem(HI, 'testitem', 'Test Item', { icon: 'stick' });
+  check('the high block is a block and an item, with its own icon cell', defs.BLOCKS[HB]?.key === 'testhigh' && defs.ITEMS[HB]?.block === HB && defs.OPAQUE[HB] === 1 && defs.EMIT[HB] === 7
+    && defs.iconCell({ id: HB }) >= 384 && defs.iconCell({ id: HB }) < defs.iconCells() && defs.modelOf(HB) === HB);
+  const { id, at } = await newWorld();
+  const [px, y, z] = at, x = px + 2;                   // beside the player
+  const P = d.S.player;
+  d.give(HB, 3); d.give(HI, 2);
+  P.hand = P.inv.findIndex((sl) => sl?.id === HB);
+  const placed = P.hand >= 0 && P.hand < 9 && d.place({ x, y, z, id: d.world.get(x, y, z), face: [0, 1, 0] }, g.k);
+  check('the high block is placed from the bag', placed && d.world.get(x, y + 1, z) === HB, `hand ${P.hand} got ${d.world.get(x, y + 1, z)}`);
+  // a block id this version doesn't have (a newer phone's, in a shared world): kept, drawn, not mineable
+  const NEWER = 300;
+  d.world.set(x, y + 1, z + 2, NEWER, 0);
+  check('a block from a newer version stands in as an unknown block', defs.BLOCKS[NEWER]?.name === 'Unknown Block' && defs.breakInfo(NEWER, null).time === Infinity && !defs.isKnownBlock(NEWER) && defs.isKnownBlock(HB));
+  await play(0.5);
+  const c = d.world.chunkAt(x, z);
+  check('its chunk is meshed and lit by it', c.meshed === c.version && d.world.light(x, y + 2, z).blk >= 6, JSON.stringify(d.world.light(x, y + 2, z)));
+  const nine = [];
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) nine.push(d.world.chunks.get(`${c.cx + dx},${c.cz + dz}`).blocks.slice());
+  const without = nine.map((b) => b.map((v) => (v === HB ? 0 : v)));
+  const m1 = meshChunk(nine, c.meta.slice()), m0 = meshChunk(without, c.meta.slice());
+  check('…with faces of its own', m1.solid.index.length > m0.solid.index.length, `${m0.solid.index.length} → ${m1.solid.index.length}`);
+  await d.stashWorld(); await tick();
+  const rec = db.m.get(`${id}:${keyOf(x, z)}`);
+  check('it is saved as its full id', blockIn(rec, x, y + 1, z) === HB && blockIn(db.m.get(`${id}:${keyOf(x, z + 2)}`), x, y + 1, z + 2) === NEWER);
+  const saved = db.m.get(`save:${id}`);
+  check('the high item is saved in the bag', saved.player.inv.some((sl) => sl?.id === HI && sl.n === 2));
+  await newWorld();
+  await d.switchWorld(id);
+  check('and loads again: the block in the world, the item in the bag', await untilOpen() && d.world.get(x, y + 1, z) === HB && d.world.get(x, y + 1, z + 2) === NEWER && d.S.player.inv.some((sl) => sl?.id === HI));
+}
 
 // ---------------------------------------------------------------- 1. a chain of two conversions
 {
@@ -72,19 +201,19 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   await d.stashWorld();
   await tick();
   const key = keyOf(x, z);
-  check('its edited chunk and format are saved', !!db.m.get(`${id}:${key}`) && db.m.get(`${id}:format`)?.v === 1);
+  check('its edited chunk and format are saved', !!db.m.get(`${id}:${key}`) && db.m.get(`${id}:format`)?.v === W);
   await newWorld();                                       // play somewhere else meanwhile
 
-  // two updates later: planks became bricks (format 2), bricks became stone bricks (format 3);
+  // two updates later: planks became bricks (format W + 1), bricks became stone bricks (W + 2);
   // the save gained a field in each
   const order = [];
-  F.world = 3;
-  F.worldSteps[2] = {
-    chunk(blocks) { order.push(2); for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.ashplanks) blocks[i] = B.brick; },
+  F.world = W + 2;
+  F.worldSteps[W + 1] = {
+    chunk(blocks) { order.push(1); for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.ashplanks) blocks[i] = B.brick; },
     changes(list) { for (let i = 3; i < list.length; i += 5) if (list[i] === B.ashplanks) list[i] = B.brick; },
   };
-  F.worldSteps[3] = {
-    chunk(blocks) { order.push(3); for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.brick) blocks[i] = B.stonebrick; },
+  F.worldSteps[W + 2] = {
+    chunk(blocks) { order.push(2); for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.brick) blocks[i] = B.stonebrick; },
     changes(list) { for (let i = 3; i < list.length; i += 5) if (list[i] === B.brick) list[i] = B.stonebrick; },
   };
   let converted = null;
@@ -94,14 +223,14 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
 
   await d.switchWorld(id);
   const opened = await untilOpen();
-  check('the old world opens after two world conversions, in order', opened && d.S.worldId === id && order.join('') === '23', `order ${order.join('')}`);
+  check('the old world opens after two world conversions, in order', opened && d.S.worldId === id && order.join('') === '12', `order ${order.join('')}`);
   check('its block went planks → bricks → stone bricks', d.world.get(x, y + 1, z) === B.stonebrick, `block ${d.world.get(x, y + 1, z)}`);
   check('its save went through both save conversions', converted?.testB === 2 && converted.sv === 3 && d.S.player.hp === 13);
   const ch = db.m.get(`${id}:changes`);
   check('the shared-world change list was converted too', Array.isArray(ch) && ch[3] === B.stonebrick, JSON.stringify(ch));
   const fmt = db.m.get(`${id}:format`);
-  check('the world records its new format, not yet confirmed', fmt?.v === 3 && fmt.from === 1 && fmt.checked === false);
-  check('the originals are kept while it is new', blockIn(db.m.get(`${id}:was1:${key}`), x, y + 1, z) === B.ashplanks && db.m.get(`${id}:was1:changes`)?.[3] === B.ashplanks && db.m.get(`save:${id}.v1`)?.hp === undefined && !!db.m.get(`save:${id}.v1`)?.player);
+  check('the world records its new format, not yet confirmed', fmt?.v === W + 2 && fmt.from === W && fmt.checked === false);
+  check('the originals are kept while it is new', blockIn(db.m.get(`${id}:was${W}:${key}`), x, y + 1, z) === B.ashplanks && db.m.get(`${id}:was${W}:changes`)?.[3] === B.ashplanks && db.m.get(`save:${id}.v1`)?.hp === undefined && !!db.m.get(`save:${id}.v1`)?.player);
   await play(32);
   await tick(); await tick();
   check('after playing a while the old copies go', db.m.get(`${id}:format`)?.checked === true && ![...db.m.keys()].some((k) => k.startsWith(`${id}:was`)));
@@ -122,8 +251,8 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   await d.stashWorld();
   await newWorld();
   const before = snapshot(id);
-  F.world = 4;
-  F.worldSteps[4] = { chunk() { throw new Error('a bug in the conversion'); } };
+  F.world = W + 3;
+  F.worldSteps[W + 3] = { chunk() { throw new Error('a bug in the conversion'); } };
 
   const copy = await d.copyOf(id);
   check('a copy that can’t be converted isn’t shared with a host', !!copy?.kept, copy?.kept);
@@ -135,25 +264,25 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   const entry = d.worldList().find((w) => w.id === id);
   check('a failed conversion doesn’t open the world', !opened && d.S.worldId !== id && d.S.phase === 'title');
   check('…the player is told it is kept safe', /kept safe/.test(d.S.notice?.text || '') && /needs an update/.test(entry?.kept || ''), d.S.notice?.text);
-  check('…and nothing of it changed', snapshot(id) === before && db.m.get(`${id}:format`)?.v === 3);
+  check('…and nothing of it changed', snapshot(id) === before && db.m.get(`${id}:format`)?.v === W + 2);
   // starting a new world from the title doesn't lose it either
   d.S.startQueued = true; await untilOpen(); await play(1);
   check('…not even after playing another world', snapshot(id) === before && d.worldList().some((w) => w.id === id));
 
   // the next update fixes the conversion: the world opens
-  F.worldSteps[4] = { chunk(blocks) { for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.stonebrick) blocks[i] = B.rubble; } };
+  F.worldSteps[W + 3] = { chunk(blocks) { for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.stonebrick) blocks[i] = B.rubble; } };
   await d.switchWorld(id);
   check('with the conversion fixed, it opens', await untilOpen() && d.S.worldId === id && d.world.get(x, y + 1, z) === B.rubble, `block ${d.world?.get(x, y + 1, z)}`);
   check('…and isn’t marked as needing an update any more', !d.worldList().find((w) => w.id === id)?.kept);
 
   // a world saved by a newer Cragmoor: kept, with its own message
   await d.stashWorld();
-  db.m.set(`${id}:format`, { v: 9 });
+  db.m.set(`${id}:format`, { v: W + 9 });
   await newWorld();
   await d.switchWorld(id);
   await untilOpen();
   check('a world from a newer version is kept, not opened', d.S.worldId !== id && /newer Cragmoor/.test(d.S.notice?.text || ''));
-  db.m.set(`${id}:format`, { v: 4 });
+  db.m.set(`${id}:format`, { v: W + 3 });
 }
 
 // ---------------------------------------------------------------- 3. a save conversion that throws
