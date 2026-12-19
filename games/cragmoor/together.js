@@ -37,12 +37,13 @@ import { shear } from './wool.js';
 const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
 const ME_EVERY = 5;           // a guest's state to the host, for keeping
 const r2 = (v) => Math.round(v * 100) / 100;
-// The world format in the welcome. A land 2 world (worldgen.js) is sent as format + LAND_WF: a phone from
-// before lands would build its ground as land 1, and reads that as "the host has a newer Cragmoor".
-// A phone that knows lands takes the land settings from the welcome's `gen` (1: land 1).
+// The world format in the welcome. A world of land v (worldgen.js) from 2 up is sent as format + LAND_WF *
+// (v - 1): a phone that doesn't know that land would build other ground for it, and reads the bigger number
+// as "the host has a newer Cragmoor" (a phone from before lands sees format + 100 for land 2, a land 2 phone
+// format + 200 for land 3). A phone that knows the land takes the settings from the welcome's `gen` (1: land 1).
 export const LAND_WF = 100;
-export const welcomeWf = (gen) => (gen && gen !== 1 ? F.world + LAND_WF : F.world);
-export const realWf = (wf) => ((wf ?? 1) >= LAND_WF ? wf - LAND_WF : wf ?? 1);
+export const welcomeWf = (gen) => (gen && gen !== 1 ? F.world + LAND_WF * ((gen.v || 2) - 1) : F.world);
+export const realWf = (wf) => ((wf ?? 1) >= LAND_WF ? wf % LAND_WF : wf ?? 1);
 
 // G: what the game lends us (see G in game.js).
 export function createTogether(G) {

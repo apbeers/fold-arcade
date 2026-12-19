@@ -289,6 +289,24 @@ block(291, 'tallgrass', 'Tall Grass', { shape: 'cross', hardness: 0, replace: tr
   drop: (r) => { const x = r(); return x < 0.18 ? [143, 1] : null; } });
 block(292, 'melon', 'Melon', { tex: { top: 'melon_top', side: 'melon' }, hardness: 0.8, tool: 'axe', drop: (r) => [4100, 3 + Math.floor(r() * 4)] });
 block(293, 'woodcap', 'Woodcap', { shape: 'cross', hardness: 0, needsSupport: true });
+// land 3's ground (gen3.js, wonders.js): volcanoes (basalt, ash, obsidian, lava: it glows, burns and can't be
+// taken), geysers' and hot vents' sinter, salt flats, the star craters' star rock and skyiron, and the caves'
+// dripstone with its spikes (stalagmites up, stalactites down: falling on one hurts), glowberry vines (they
+// light the lush caves; their berries are food), hanging roots and crystal buds.
+block(294, 'basalt', 'Basalt', { tex: { top: 'basalt_top', side: 'basalt' }, hardness: 1.8, tool: 'pick', tier: 1 });
+block(295, 'ash', 'Volcanic Ash', { hardness: 0.5, tool: 'shovel', gravity: true });
+block(296, 'obsidian', 'Obsidian', { hardness: 9, tool: 'pick', tier: 4 });
+block(297, 'lava', 'Lava', { solid: false, light: 15, hardness: Infinity, replace: true, drop: null, place: false });
+block(298, 'sinter', 'Sinter', { tex: { top: 'sinter_top', side: 'sinter' }, hardness: 1.2, tool: 'pick', tier: 1 });
+block(299, 'saltcrust', 'Salt Crust', { tex: { top: 'saltcrust', side: 'saltcrust_side', bottom: 'sand' }, hardness: 0.6, tool: 'shovel' });
+block(300, 'skyironore', 'Skyiron Ore', { hardness: 5, tool: 'pick', tier: 4, light: 5, drop: (r) => [4102, r() < 0.25 ? 2 : 1] });
+block(301, 'starrock', 'Star Rock', { hardness: 3, tool: 'pick', tier: 3 });
+block(302, 'dripstone', 'Dripstone', { hardness: 1.5, tool: 'pick', tier: 1 });
+block(303, 'stalagmite', 'Stalagmite', { shape: 'cross', hardness: 0.8, tool: 'pick', needsSupport: true });
+block(304, 'stalactite', 'Stalactite', { shape: 'cross', hardness: 0.8, tool: 'pick', drop: 303 });
+block(305, 'glowvine', 'Glowberry Vine', { shape: 'cross', hardness: 0.2, climb: true, solid: false, light: 11, drop: (r) => [4103, 1 + (r() < 0.5 ? 1 : 0)] });
+block(306, 'roots', 'Hanging Roots', { shape: 'cross', hardness: 0.1, solid: false, replace: true, drop: (r) => (r() < 0.3 ? [128, 1] : null) });
+block(307, 'crystalbud', 'Crystal Bud', { shape: 'cross', hardness: 0.6, tool: 'pick', light: 7, drop: [226, 1] });
 export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
 export const LEAVES = new Set([9, 11, ...WOODS.map((w) => w.leaves)]);
 export const SAPLINGS = new Set([44, 45, ...WOODS.map((w) => w.sapling)]);
@@ -507,6 +525,11 @@ item(4099, 'heartshard', 'Heart-shard', { stack: 1 });
 // the lands' food (land2.js): melon slices from a jungle's melons, a stew of woodcaps from the Gloamwood
 item(4100, 'melonslice', 'Melon Slice', { food: 2 });
 item(4101, 'woodcapstew', 'Woodcap Stew', { food: 8, stack: 1 });
+// land 3: skyiron from the star craters (the best tools: SKYIRON below), glow berries from the lush caves,
+// and the reef's fish
+item(4102, 'skyiron', 'Skyiron');
+item(4103, 'glowberries', 'Glow Berries', { food: 3 });
+item(4108, 'reefdarter', 'Reef Darter', { food: 2 });
 
 // Furniture (furniture.js): one item per piece, placed as its decor block facing you.
 KINDS.forEach((k, i) => item(227 + i, k.key, k.name, { stack: 16, places: 'decor', decor: k, icon: k.parts[0].t.front || k.parts[0].t.side || k.parts[0].t }));
@@ -541,7 +564,13 @@ TOOL_KINDS.forEach((kind, ki) => {
     });
   }
 });
-export const toolId = (kind, tier) => 144 + TOOL_KINDS.indexOf(kind) * 5 + tier - 1;
+// The skyiron tools (land 3's star craters): tier 6, past sunstone, at ids 4104-4107.
+export const SKYIRON = {};
+TOOL_KINDS.forEach((kind, ki) => {
+  SKYIRON[kind] = 4104 + ki;
+  item(4104 + ki, `skyiron_${kind}`, `Skyiron ${TOOL_NAMES[kind]}`, { stack: 1, icon: `skyiron_${kind}`, tool: { kind, tier: 6, speed: 13, dur: 2200, dmg: kind === 'sword' ? 11 : kind === 'axe' ? 10 : 4 } });
+});
+export const toolId = (kind, tier) => (tier === 6 ? SKYIRON[kind] : 144 + TOOL_KINDS.indexOf(kind) * 5 + tier - 1);
 
 export const ARMOR_MATS = ['hide', 'copper', 'iron', 'sunstone'];
 const ARMOR_MAT_NAMES = ['Hide', 'Copper', 'Iron', 'Sunstone'];
@@ -596,7 +625,7 @@ export const TAGS = {
   planks: [12, 13, ...WOODS.map((w) => w.planks)],
   fuel: [129, 128, 12, 13, 8, 10, ...WOODS.flatMap((w) => [w.log, w.planks])],
   meat: [133],
-  fish: [189, 190, 191, 192, 193],
+  fish: [189, 190, 191, 192, 193, 4108],
   wool: Array.from({ length: 12 }, (_, c) => 62 + c),
   dye: Array.from({ length: 12 }, (_, c) => 195 + c),
 };
@@ -690,6 +719,16 @@ recipe(B.melon, 1, [[4100, 9]]);
 recipe(4101, 1, [[B.woodcap, 3], ['planks', 1]], 'bench');
 recipe(B.packedice, 1, [[B.snow, 4]], 'bench');
 recipe(B.stonebrick, 4, [[B.granite, 4]], 'bench');
+// land 3's stone and the skyiron tools
+recipe(B.stonebrick, 4, [[B.basalt, 4]], 'bench');
+recipe(B.stonebrick, 4, [[B.dripstone, 4]], 'bench');
+recipe(19, 1, [[B.ash, 2], ['fuel', 1]], 'forge');
+recipe(B.dripstone, 1, [[B.stalagmite, 4]]);
+recipe(SKYIRON.pick, 1, [[4102, 3], [128, 2]], 'forge');
+recipe(SKYIRON.axe, 1, [[4102, 3], [128, 2]], 'forge');
+recipe(SKYIRON.shovel, 1, [[4102, 1], [128, 2]], 'forge');
+recipe(SKYIRON.sword, 1, [[4102, 2], [128, 1]], 'forge');
+recipe(42, 3, [[4102, 1], [20, 1]], 'forge');                 // skyiron lanterns burn bright
 COLORS.forEach((_, c) => {
   if (c) recipe(WOOL0 + c, 1, [[WOOL0, 1], [DYE0 + c, 1]]);
   recipe(CARPET0 + c, 3, [[WOOL0 + c, 2]]);

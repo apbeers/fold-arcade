@@ -51,7 +51,7 @@ export const GUIDE = [
   ['Fishing',
     'Make a Fishing Rod from 3 sticks and 2 silk. Hold it and press X facing water to cast. Wait for the float to bob under ("A bite!"), then press X quickly to reel in.\n' +
     'Different places hold different fish: silverfin everywhere, mudcat in lakes and shallows, moor trout in deep water and by the hills, ' +
-    'frostperch in the cold, and glowgills only at night. Deep water and boats turn up more sunken treasure.\n' +
+    'frostperch in the cold, glowgills only at night, and Reef Darters over a warm reef. Deep water and boats turn up more sunken treasure.\n' +
     'You can fish from a boat: with the rod in hand, X casts instead of getting out. Cook fish at a Forge.'],
   ['Bow and shield',
     'Make a Bow at a Workbench (3 sticks, 3 silk) and arrows by hand (a stick, a feather and a rubble make four). Hens sometimes drop feathers.\n' +
@@ -116,11 +116,26 @@ export const GUIDE = [
     'New worlds have many kinds of land, each with its own trees, plants and colours. The first time you walk into a new kind, its name shows across the screen (Options → Debug info shows the land you\'re in all the time).\n' +
     'Woods: Birch Woods (white Silverbirch), Gloamwood (dark old woods with giant trees, moss and woodcaps), Pine Taiga, Blossom Grove (pink Blossomwood, petals on the grass) and Jungle (huge trees hung with vines, melons and canes).\n' +
     'Open land: Meadow, Flower Meadow, Savanna (tall grass, flat-topped Thornwood), Heather Moor (purple heather and granite tors), Snowy Plains, Ice Spikes and Glacier (packed and blue ice).\n' +
-    'Dry land: Dunes (with the odd oasis) and Badlands (red sand, banded clay cliffs and flat mesas).\n' +
+    'Dry land: Dunes (with the odd oasis), Badlands (red sand, banded clay cliffs and flat mesas) and, in the newest worlds, Salt Flats (a white crust of salt, flat as a table).\n' +
+    'Fire and stone (the newest worlds): Volcanoes (cones of basalt and ash with lava in the crater), Basalt Coast (cliffs of dark columns by the sea) and the rare Star Crater, where a falling star struck long ago.\n' +
     'Water: rivers wind from the hills to the sea; Swamps (murky water, mud, lily pads), Mangrove Coast, Stony Shore, Warm Reef (coral) and Deep Ocean. Mountain ranges have cliffs, plateaus and lakes in the hills.\n' +
     'Every new wood makes planks (any planks work in recipes), and its leaves drop its sapling. Melons give slices; three woodcaps and planks make Woodcap Stew at a bench; heather and petals make dyes; canes make sticks.\n' +
     'Creating a world, pick its Land: Default, Empty (just the land, no places or people), Wild (no villages, more nature), Bustling (more villages and places), Islands, Mountains or Compact (many lands in a short walk). Worlds made before lands keep their old land.\n' +
-    'Customise land (Y on Create New World) makes it your own: drag the sliders (or ▲▼ to pick one, ◀▶ to change it) for land size, variety, sea, mountains, rivers, lakes, caves, trees, grass and flowers, ores, places to find, villages and people, and old ruins, from none to loads; Kinds of land turns each one off, or gives it more or lots. The world behind the menu changes to match a moment after you stop. Once made, a world keeps its land: Edit World shows it but can\'t change it.'],
+    'Customise land (Y on Create New World) makes it your own: drag the sliders (or ▲▼ to pick one, ◀▶ to change it) for land size, variety, sea, mountains, rivers, lakes, caves, trees, grass and flowers, ores, places to find, villages and people, and old ruins, from none to loads, and in the newest worlds kinds of cave, volcanoes and geysers, and wonders of nature; Kinds of land turns each one off, or gives it more or lots. The world behind the menu changes to match a moment after you stop. Once made, a world keeps its land: Edit World shows it but can\'t change it. (Empty keeps nature\'s wonders but no places; Wild has more of them, and more volcanoes.)'],
+  ['Wonders of nature',
+    'The newest worlds have wonders to find out in the land. The Book\'s Wonders page lists them, ticked off as you find them.\n' +
+    'Volcanoes: a cone of basalt and ash with a lake of lava in the crater, obsidian round its rim and now and then a lava flow down the side. Lava burns badly: don\'t fall in. Obsidian needs an iron pickaxe or better.\n' +
+    'Geysers: a mound of pale sinter round a steaming vent that spouts high into the air every minute or so. Stand on the vent when it goes and it throws you up! Vents are steaming cracks with glowing rock far down.\n' +
+    'Sinkholes drop straight down into the ground; in warm green lands they are cenotes, with clear water at the bottom and vines hanging in. Natural arches stand in dry and rocky lands, and stone bridges cross rivers.\n' +
+    'By the sea: sea stacks and sea arches stand off the coast, and Basalt Coasts are built of dark six-sided columns. Waterfalls pour off mountain cliffs into pools. Glacial boulders lie on the open land, and mossy fallen logs in the woods.\n' +
+    'Salt Flats: white salt crust over sand. Star Craters: a ring of star rock round a bowl, and at its heart Skyiron Ore, which glows. Mine it with an iron pickaxe or better: forge skyiron (3 for a pick or an axe, 2 for a sword, 1 for a shovel, with sticks) for the best tools there are, or 1 skyiron and a torch for three bright lanterns. Crystal traders buy it too.'],
+  ['Caves of the deep',
+    'In the newest worlds the caves come in kinds (Customise land: Kinds of cave).\n' +
+    'Lush caves: moss underfoot, hanging roots and glowberry vines that light the cave. Break a vine for Glow Berries: good to eat.\n' +
+    'Dripstone caves: stalactites hang from the roof and stalagmites point up from the floor. Falling onto a stalagmite hurts a lot. Four stalagmites make a dripstone block.\n' +
+    'Crystal caverns, low down: geode walls with crystal and glowing crystal buds that give shards.\n' +
+    'Lava tubes: long round tunnels lined with basalt, left by old lava. Underground lakes lie deep under the land, and pools of lava wait at the very bottom of the world.\n' +
+    'Wild creatures: frogs in swamps and mangroves (and fireflies there at night), foxes in the taiga (shy: they keep their distance), crag goats on the peaks and glaciers, sea turtles on the beaches and reefs, parrots in the jungle, and bright little Reef Darters swimming over the reefs.'],
   ['Mountains',
     'On high peaks you may find a monastery: a cloister with a chapel, a bell tower and a garden, at the top of a winding stone stair cut round the mountain. On lower peaks a stone watch post stands instead, with a signal fire on its roof. Follow the stair up from its foot.\n' +
     'Ice caves lie under snowy mountains and in the tundra: a hollow lined with ice, snow and glowing crystal, with a tunnel climbing down into it and a chest inside.\n' +
@@ -221,8 +236,8 @@ export const GUIDE = [
     'Each day a few patches of cracked earth appear in the ground near you, on grass, sand or snow. Dig one up (a shovel is quickest) to find an unknown fossil.\n' +
     'Take it to a museum\'s curator, or a village cartographer, and ask them to identify it for 1 Moorcoin. It turns out to be one of ten fossils, from a Moor-lizard Skull to a Great Strider Egg. New kinds come up more often.'],
   ['Collection book',
-    'The Book tab in your bag keeps track of everything you collect, in five sets: Fish, Bugs, Shells, Fossils and Flowers. An entry shows its picture once you have found one, and ? until then. Pick an entry for a hint about where to find it. A gold mark means you gave one to a museum.\n' +
-    'Finish a set for a special piece of furniture: a Fish Tank, a Bug Terrarium, a Shell Lamp, a Moor-lizard Skeleton or a Bloom Fountain, and the Collector\'s Cup for finishing them all. Place them like any furniture.\n' +
+    'The Book tab in your bag keeps track of everything you collect, in sets: Fish, Bugs, Shells, Fossils and Flowers, and two of places you\'ve been: Lands (every kind of land you\'ve walked into) and Wonders (wonders of nature and kinds of cave). An entry shows its picture once you have found one, and ? until then. Pick an entry for a hint about where to find it. A gold mark means you gave one to a museum.\n' +
+    'Finish a set for a special piece of furniture: a Fish Tank, a Bug Terrarium, a Shell Lamp, a Moor-lizard Skeleton, a Bloom Fountain, a Wayfarer\'s Cairn (Lands) or a Geode Lamp (Wonders), and the Collector\'s Cup for finishing them all. Place them like any furniture.\n' +
     'Your book is yours: playing in someone else\'s world, it comes with you.'],
   ['Museums',
     'Museums are stone halls in the grasslands and forests, with a glass case for every entry in the collection book. A cartographer can tell you the way to the nearest one.\n' +

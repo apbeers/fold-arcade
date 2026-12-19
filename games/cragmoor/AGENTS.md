@@ -8,14 +8,17 @@ playing together. The biggest game in the arcade, so read this map before changi
 | File | What's in it |
 |---|---|
 | `defs.js` | Every block and item, by id (ranges below, `isBlock`): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
-| `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins; then `structures.js`. Land 1 (worlds from before lands) is the original code, untouched; land 2 is `generateLand2` with `land2.js`. `chunkTints` (biome colours for the mesher), `biomeName` |
-| `worldgen.js` | A world's land settings (pure, no imports): `DEFAULT_GEN` (every tunable: size, variety, ocean, mountains, rivers, lakes, trees, plants, caves, ores, places, villages, structures, story, biome weights), `RANGE`, `PRESETS` (Default, Empty, Wild, Bustling, Islands, Mountains, Compact), `cleanGen`, `presetGen`; the settings of each seed in play (`setGen`, `genOf`, `landOf`, `onGenChange`: caches in `sites.js` and the others forget a seed whose settings change) |
-| `land2.js` | Land 2's shape and biomes (pure): `K` and `KINDS` (25 kinds: name, family (one of land 1's seven, which the places and fishing go by), map colour, grass, leaf and water tints, fog, Guide line), `column2` (continents, hills, mountain ranges with cliffs and plateaus, rivers, mountain lakes and oases, climate, the kind), `biomeTints` (a chunk's colours, blended) |
+| `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins; then `structures.js`. Land 1 (worlds from before lands) is the original code, untouched; land 2 is `generateLand2` with `land2.js`; land 3 is `gen3.js`'s `generateLand3`. `chunkTints` (biome colours for the mesher), `biomeName` |
+| `worldgen.js` | A world's land settings (pure, no imports): `DEFAULT_GEN` (every tunable: size, variety, ocean, mountains, rivers, lakes, trees, plants, caves, ores, places, villages, structures, story, biome weights; land 3 adds volcanic, wonders, underground), `landDefaults(v)`, `RANGE`, `PRESETS` (Default, Empty, Wild, Bustling, Islands, Mountains, Compact), `cleanGen`, `presetGen`; the settings of each seed in play (`setGen`, `genOf`, `landOf`, `onGenChange`: caches in `sites.js` and the others forget a seed whose settings change) |
+| `gen3.js` | Land 3's chunks (`generateLand3`, from `generateChunk`): land 2's ground made faster (whole layers of stone at once), the new kinds' materials (salt crust, basalt columns, a volcano's ash, basalt and obsidian with its crater's lava lake and lava flows, a star crater's star rock round skyiron ore), and kinds of cave by place (`caveKindAt`: lush, dripstone, crystal), lava tubes (`inLavaTube`), underground lakes (`caveLakeAt`) and lava pools deep down; then the wonders (`wonders.js`) and the places as land 2 |
+| `wonders.js` | Land 3's small wonders of nature, one chunk each, pure from the seed (`wonderAt`): geysers, hot vents, sinkholes and cenotes, natural arches, stone bridges over rivers, sea stacks and sea arches, mountain waterfalls, glacial boulders and fallen logs (`buildWonder`); never in a chunk a place uses. Chances go by the `volcanic` and `wonders` settings |
+| `geysers.js` | Land 3's wonders near you (every phone, nothing sent: the clock is the shared day and time): geysers spout and throw you up, vents steam; notes the wonders and kinds of cave you find (`S.wondersSeen`, saved with the player; `noteWonder`) for the book's Wonders set |
+| `land2.js` | Land 2's shape and biomes (pure): `K` and `KINDS` (25 kinds, and land 3's Salt Flats, Basalt Coast, Volcano and Star Crater: name, family (one of land 1's seven, which the places and fishing go by), map colour, grass, leaf and water tints, fog, Guide line), `column2` (continents, hills, mountain ranges with cliffs and plateaus, rivers, mountain lakes and oases, climate, the kind), `biomeTints` (a chunk's colours, blended). Land 3's changes are inside `g.v >= 3` (rivers ending in head pools that make lakes, salt flats, basalt coasts, volcanoes and craters planned on their own grids), so land 2 is untouched |
 | `trees.js` | The trees of the lands (pure): `TREES` builders (ash, pine, spruce, birch, Gloamwood and giant 2 × 2 Gloamwood, Blossomwood, jungle and giant jungle, Thornwood, swamp, mangrove on roots, toadstool, granite tor, ice spike), `SAPLING_TREE` (a new wood's sapling to its tree, `farm.js`) |
 | `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to `k.db`, the change list for shared worlds |
 | `mesh.js`, `worker.js` | Light flood-fill and chunk meshes, in web workers (or inline in Node); torches as leaning sticks, with where their flames go (`flames`, drawn by `render.js`) |
 | `physics.js` | Moving boxes through blocks (`step`), collision shapes; `canHop` (what a walker may jump onto: never fences or gateways) and `gateNudge` |
-| `mobs.js` | Every creature (`MOBS`): models, food, taming, AI (`updateMobs`), breeding, riding and floating, spawning, saving kept animals; soldiers (`soldier`, by `side`: the siege's allies, guards and archers, the Regent and the young Cragmaw, whose minds are `siege.js`'s), and creatures that `yield` (kneel at their last hit point) |
+| `mobs.js` | Every creature (`MOBS`): models, food, taming, AI (`updateMobs`), breeding, riding and floating, spawning (the wild lands' own by kind of land: `WILD`, `wildSpawn`, `fishSpawn` for reef darters, which swim: `swims`), saving kept animals; soldiers (`soldier`, by `side`: the siege's allies, guards and archers, the Regent and the young Cragmaw, whose minds are `siege.js`'s), and creatures that `yield` (kneel at their last hit point) |
 | `game.js` | The entry the kit loads: `init/update/draw/save/load`, the frame loop, time of day and fast forward, options, the `_debug` export. Keep it thin: features live in the files below |
 | `state.js` | Shared live state every module imports: `S` (game state), `world`, `R` (renderer), `kk` (the kit's `k`), `T` (together); `newState`, `newPlayer`, `DEFAULT_OPTS`, `give`, `toast`. Change them only with `setS`, `setWorld`, ... |
 | `player.js` | Player movement (sprint: double flick of the stick), falling, trampling, swimming, eating (hold X), hurting, dying, respawning, hunger and air |
@@ -44,7 +47,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `furniture.js` | Furniture and decor data (pure): the pieces (`KINDS`: box parts, seats, wall or floor, light), the five shared decor blocks 116–120 (meta = kind × 4 + facing), curios at kind `CURIO_SLOT` (32) and up, the museum case (block 123, `CASE_KIND`), the paintings' names (`PAINTINGS`), `turnBox`, `decorBounds` |
 | `decor.js` | Decorating: placing pieces facing you, cycling paintings, sitting (`P.seat`), item frames, stands and pedestals (contents in `S.chests`, guests send `display`), what's on show (`displayBits`) |
 | `decorart.js` | Decor tiles and the 20 paintings drawn in code (`paintDecor`), furniture icons (`drawDecorIcon`) |
-| `collect.js` | Collecting data (pure): the Bug Net (item 249), specimens (item 250: bugs, shells, the message bottle, unknown and identified fossils, the kind in the stack's `dmg`, `SPECIMEN_KINDS`), curios (item 251: special furniture, `CURIOS`, kind in `dmg`), brews (item 252, `BREWS`), the collection book's sets (`SETS`: fish, bugs, shells, fossils, flowers, each with its curio reward), `bookEntry` |
+| `collect.js` | Collecting data (pure): the Bug Net (item 249), specimens (item 250: bugs, shells, the message bottle, unknown and identified fossils, the kind in the stack's `dmg`, `SPECIMEN_KINDS`), curios (item 251: special furniture, `CURIOS`, kind in `dmg`), brews (item 252, `BREWS`), the collection book's sets (`SETS`: fish, bugs, shells, fossils, flowers, each with its curio reward; and Lands and Wonders, which count places seen (`seen`: `S.biomesSeen`, `S.wondersSeen`), not things carried: `LAND_KINDS`, `WONDERS`), `bookEntry`. Bugs marked `wild` (the Bog Firefly) aren't in the Bugs set: adding to a set moves the museums' cases, which are built into the ground |
 | `collectart.js` | Bug, shell, fossil, bottle, net, dig spot and curio tiles drawn in code (`paintCollect`) |
 | `book.js` | The collection book (`S.book`: `got`, `donated`, `rewards`, saved with the player and carried into shared worlds): noting what you carry, set rewards, the Book tab |
 | `bugs.js` | Bugs: a small pool (8 at most) round the player, on each phone (not synced or saved), where each kind lives and when, flight, the net (`swingNet`) |
@@ -82,8 +85,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 |---|---|---|
 | 1–127 | blocks (the first ones) | full except 127 |
 | 128–255 | items only (the first ones) | full except 253–255 |
-| 256–4095 | blocks | 256 Sign, 257 Memorial Stone; the lands' woods (`WOODS`, four each: log, planks, leaves, sapling): 258–261 Birch (Silverbirch), 262–265 Gloamwood, 266–269 Thornwood, 270–273 Blossomwood, 274–277 Mangrove; 278 Red Sand, 279 Banded Clay (4 colours by meta & 3), 280 Granite, 281 Mud, 282 Packed Ice, 283 Blue Ice, 284 Moss, 285 Heather, 286 Fallen Petals, 287 Lily Pad, 288 Vine, 289 Cane, 290 Coral (4 colours by meta & 3), 291 Tall Grass, 292 Melon, 293 Woodcap; new blocks from 294 up |
-| 4096–65535 | items only | 4096 Book (its book's number in `dmg`: 1–999 the land's, 1001–1026 the Moor Chronicle's), 4097 Wayfarer’s Journal, 4098 Chronicle Map, 4099 Heart-shard, 4100 Melon Slice, 4101 Woodcap Stew; new items from 4102 up |
+| 256–4095 | blocks | 256 Sign, 257 Memorial Stone; the lands' woods (`WOODS`, four each: log, planks, leaves, sapling): 258–261 Birch (Silverbirch), 262–265 Gloamwood, 266–269 Thornwood, 270–273 Blossomwood, 274–277 Mangrove; 278 Red Sand, 279 Banded Clay (4 colours by meta & 3), 280 Granite, 281 Mud, 282 Packed Ice, 283 Blue Ice, 284 Moss, 285 Heather, 286 Fallen Petals, 287 Lily Pad, 288 Vine, 289 Cane, 290 Coral (4 colours by meta & 3), 291 Tall Grass, 292 Melon, 293 Woodcap; land 3's: 294 Basalt, 295 Volcanic Ash (falls), 296 Obsidian, 297 Lava (not placeable: burns, thick like water), 298 Sinter, 299 Salt Crust, 300 Skyiron Ore, 301 Star Rock, 302 Dripstone, 303 Stalagmite (falling onto one hurts), 304 Stalactite, 305 Glowberry Vine (light), 306 Hanging Roots, 307 Crystal Bud; new blocks from 308 up |
+| 4096–65535 | items only | 4096 Book (its book's number in `dmg`: 1–999 the land's, 1001–1026 the Moor Chronicle's), 4097 Wayfarer’s Journal, 4098 Chronicle Map, 4099 Heart-shard, 4100 Melon Slice, 4101 Woodcap Stew, 4102 Skyiron, 4103 Glow Berries, 4104–4107 Skyiron Pickaxe, Axe, Shovel and Sword (tier 6), 4108 Reef Darter (a fish, not in the Fish set); new items from 4109 up |
 
 Chunks keep block ids in 16 bits (world format 2), so every block id fits in the world, saves and messages.
 Test with `isBlock(id)` / `isItemOnly(id)` (`defs.js`), never `id < 128`. `block()` and `item()` refuse an id
@@ -155,9 +158,10 @@ is still the way for many looks of one thing; meta is a byte per block (8 bits o
   garrison only goes for a Peaceful player once the siege is on or they've struck one.
 - Online servers: the world worker runs this game's own code headless (`server/world/`), so `game.js` and
   everything it imports must load in Node (no DOM at import time). Test with `bots/online.mjs` and `browser/online.cjs`.
-- Test with `tools/tests/run.sh cragmoor` (the `bots/cragmoor-*.mjs` files, split by area, plus the browser test; they play land 2,
-  new worlds' land, `LAND` in `tools/tests/lib/cragmoor.mjs`; `bots/cragmoor-biomes.mjs` checks both lands'
-  ground by hash and `bots/cragmoor-land1.mjs` runs the place bots on land 1; `CRAG_LAND=1` runs them all on land 1:
+- Test with `tools/tests/run.sh cragmoor` (the `bots/cragmoor-*.mjs` files, split by area, plus the browser test; they play land 3,
+  new worlds' land, `LAND` in `tools/tests/lib/cragmoor.mjs`; `bots/cragmoor-biomes.mjs` checks land 1's and land 2's
+  ground by hash, `bots/cragmoor-geology.mjs` land 3's wonders, caves, creatures and speed, and `bots/cragmoor-land1.mjs` and
+  `cragmoor-land2.mjs` run the place bots on the older lands; `CRAG_LAND=1` (or 2) runs them all on that land:
   `docs/testing.md`), `bots/together.mjs`
   (two copies playing together), and `browser/cragmoor.cjs` and `browser/together.cjs`.
 
@@ -218,14 +222,17 @@ saved chunks and its villages, Emberhold and story places move. Each world saves
   and `gen.js` uses its original code for it, byte for byte (`bots/cragmoor-biomes.mjs` checks chunk,
   column and place hashes taken before lands were added). Never change land 1's code or anything it reads
   (`column()`'s first half, `generateChunk`'s land 1 body, the places' choices for land 1 columns).
-- A new world gets `{ v: 2, ...settings }`: land 2 (`land2.js`). Its defaults (`DEFAULT_GEN`) are land 2 as
-  it first shipped, so changing a default or land 2's code changes every land 2 world already made: add a
-  new land version instead (`v: 3`, a `generateLand3`, the next `GEN_VERSION`), and keep land 2 as it is.
+- A land 2 world has `{ v: 2, ...settings }` (`land2.js`, `generateLand2`); a new world gets `{ v: 3, ... }`:
+  land 3 (`gen3.js`, `wonders.js`, and `land2.js` behind `g.v >= 3`), with three more settings (`volcanic`,
+  `wonders`, `underground`). `DEFAULT_GEN` is the newest land's; `landDefaults(v)` is a land's defaults
+  (a land 2 world saved as the number 2 gets land 2's). Changing land 2's or land 3's code or a default
+  changes every world already made on it: add a new land version instead (`v: 4`, a `generateLand4`, the
+  next `GEN_VERSION`), and keep the others as they are (`bots/cragmoor-biomes.mjs` hashes land 1 and 2).
 - The settings reach everything that asks the seed about the ground through `setGen(seed, gen)`
   (`World` calls it; the world worker gets `gen` with every message; the online server's `server:meta`
-  keeps `gen`, none = land 1). The host's welcome carries `gen`; a land 2 world's `wf` is the world format
-  plus `LAND_WF` (100, `together.js`), so phones from before lands are told to update instead of building
-  land 1 ground for it.
+  keeps `gen`, none = land 1). The host's welcome carries `gen`; a land N world's `wf` is the world format
+  plus `LAND_WF` × (N − 1) (100, `together.js`), so phones that don't have that land are told to update instead of
+  building other ground for it.
 - Story places: with `story` on (the default) the story's kinds (`STORY_KINDS`) within `STORY_RANGE` of the
   middle are kept even when places or villages are thinned out or off. With `story: false` and `places: 0`
   there is no Emberhold (the Empty preset); the Create page then picks no story, and picking a story there

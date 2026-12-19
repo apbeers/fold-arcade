@@ -1,4 +1,4 @@
-// Land 1 (worlds made before lands) again: the Cragmoor bots play land 2, the land of every new world
+// Land 1 (worlds made before lands) again: the Cragmoor bots play land 3, the land of every new world
 // (LAND in lib/cragmoor.mjs), so this runs the bots whose places depend most on the land (the story and
 // Emberhold, the places, exploring) on land 1 too, for the players whose worlds are older.
 // bots/cragmoor-biomes.mjs checks land 1's ground byte for byte. CRAG_LAND=1 tools/tests/run.sh cragmoor

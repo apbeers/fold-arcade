@@ -19,8 +19,11 @@
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
 import { cartStep } from './carts.js';
-import { B, I, SOLID, HEIGHT, CHUNK, isLeaves } from './defs.js';
+import { B, I, SOLID, HEIGHT, CHUNK, SEA, isLeaves } from './defs.js';
 import { sitesNear } from './sites.js';
+import { column } from './gen.js';
+import { K } from './land2.js';
+import { genOf } from './worldgen.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
 
@@ -221,6 +224,110 @@ export const MOBS = {
     ],
   },
   // Villagers live in villages (villagers.js): their robe is the colour of their trade.
+  // ---- the wild lands' own (land 2 and 3 kinds; trySpawn picks them by the kind of land)
+  frog: {
+    name: 'Frog', hostile: false, hp: 3, w: 0.2, h: 0.32, speed: 2.2, hops: true, wild: true,
+    drops: [],
+    model: [
+      ['body', 0.34, 0.2, 0.4, 0, 0.14, 0, '#5e8a3a'],
+      ['belly', 0.3, 0.06, 0.34, 0, 0.05, 0.02, '#c8d08a'],
+      ['head', 0.32, 0.14, 0.18, 0, 0.24, 0.16, '#6a9a42'],
+      ['eyeL', 0.09, 0.09, 0.09, -0.1, 0.33, 0.2, '#e8d040', 'eye'],
+      ['eyeR', 0.09, 0.09, 0.09, 0.1, 0.33, 0.2, '#e8d040', 'eye'],
+      ['spot', 0.12, 0.02, 0.12, 0.06, 0.25, -0.06, '#3e6428'],
+      ['leg', 0.1, 0.1, 0.24, -0.2, 0.05, -0.1, '#4e7a30', 'leg'],
+      ['leg', 0.1, 0.1, 0.24, 0.2, 0.05, -0.1, '#4e7a30', 'leg2'],
+    ],
+  },
+  fox: {
+    name: 'Fox', hostile: false, hp: 8, w: 0.3, h: 0.6, speed: 2.6, wild: true, shy: true,
+    drops: [[137, 0, 1]],
+    model: [
+      ['body', 0.38, 0.34, 0.8, 0, 0.42, -0.02, '#c8622a'],
+      ['chest', 0.3, 0.24, 0.12, 0, 0.38, 0.38, '#f0e2cc'],
+      ['head', 0.36, 0.32, 0.32, 0, 0.6, 0.46, '#d06a30'],
+      ['snout', 0.16, 0.12, 0.18, 0, 0.53, 0.68, '#f0e2cc'],
+      ['nose', 0.06, 0.05, 0.03, 0, 0.57, 0.78, '#1a1210'],
+      ['earL', 0.1, 0.16, 0.05, -0.11, 0.82, 0.42, '#3a2216'],
+      ['earR', 0.1, 0.16, 0.05, 0.11, 0.82, 0.42, '#3a2216'],
+      ['eyeL', 0.05, 0.04, 0.02, -0.09, 0.66, 0.625, '#1a1210'],
+      ['eyeR', 0.05, 0.04, 0.02, 0.09, 0.66, 0.625, '#1a1210'],
+      ['tail', 0.2, 0.2, 0.5, 0, 0.46, -0.62, '#c8622a'],
+      ['tip', 0.2, 0.2, 0.14, 0, 0.46, -0.92, '#f6efe4'],
+      ['leg', 0.1, 0.26, 0.1, -0.12, 0.13, 0.26, '#2e1c12', 'leg'],
+      ['leg', 0.1, 0.26, 0.1, 0.12, 0.13, 0.26, '#2e1c12', 'leg2'],
+      ['leg', 0.1, 0.26, 0.1, -0.12, 0.13, -0.3, '#2e1c12', 'leg2'],
+      ['leg', 0.1, 0.26, 0.1, 0.12, 0.13, -0.3, '#2e1c12', 'leg'],
+    ],
+  },
+  goat: {
+    name: 'Crag Goat', hostile: false, hp: 10, w: 0.4, h: 1.15, speed: 1.8, eats: [164], wild: true, climbs: true,
+    drops: [[133, 1, 2], [137, 0, 1]],
+    model: [
+      ['body', 0.62, 0.56, 0.96, 0, 0.82, -0.04, '#e4ded0'],
+      ['shag', 0.66, 0.2, 0.9, 0, 0.6, -0.04, '#cfc6b4'],
+      ['head', 0.36, 0.4, 0.42, 0, 1.1, 0.6, '#ece6da'],
+      ['muzzle', 0.26, 0.2, 0.12, 0, 0.98, 0.84, '#d6cdbc'],
+      ['beard', 0.12, 0.2, 0.08, 0, 0.82, 0.78, '#bdb39e'],
+      ['hornL', 0.08, 0.28, 0.08, -0.11, 1.42, 0.5, '#6a5a48'],
+      ['hornR', 0.08, 0.28, 0.08, 0.11, 1.42, 0.5, '#6a5a48'],
+      ['hornL', 0.08, 0.08, 0.18, -0.11, 1.52, 0.38, '#6a5a48'],
+      ['hornR', 0.08, 0.08, 0.18, 0.11, 1.52, 0.38, '#6a5a48'],
+      ['eyeL', 0.06, 0.05, 0.02, -0.12, 1.16, 0.815, '#2a1a10'],
+      ['eyeR', 0.06, 0.05, 0.02, 0.12, 1.16, 0.815, '#2a1a10'],
+      ['leg', 0.16, 0.55, 0.16, -0.2, 0.27, 0.3, '#b8ae9a', 'leg'],
+      ['leg', 0.16, 0.55, 0.16, 0.2, 0.27, 0.3, '#b8ae9a', 'leg2'],
+      ['leg', 0.16, 0.55, 0.16, -0.2, 0.27, -0.38, '#b8ae9a', 'leg2'],
+      ['leg', 0.16, 0.55, 0.16, 0.2, 0.27, -0.38, '#b8ae9a', 'leg'],
+    ],
+  },
+  turtle: {
+    name: 'Sea Turtle', hostile: false, hp: 14, w: 0.45, h: 0.45, speed: 0.6, wild: true,
+    drops: [],
+    model: [
+      ['shell', 0.9, 0.3, 1.0, 0, 0.3, 0, '#4a6a3a'],
+      ['dome', 0.66, 0.14, 0.76, 0, 0.5, 0, '#5e7e46'],
+      ['plate', 0.22, 0.04, 0.22, 0, 0.58, 0.12, '#8aa060'],
+      ['plate', 0.22, 0.04, 0.22, 0, 0.58, -0.16, '#8aa060'],
+      ['rim', 0.94, 0.06, 1.04, 0, 0.16, 0, '#d8c890'],
+      ['head', 0.26, 0.22, 0.3, 0, 0.26, 0.62, '#7a9a6a'],
+      ['eyeL', 0.04, 0.04, 0.02, -0.08, 0.3, 0.775, '#1a1210'],
+      ['eyeR', 0.04, 0.04, 0.02, 0.08, 0.3, 0.775, '#1a1210'],
+      ['leg', 0.34, 0.08, 0.2, -0.5, 0.12, 0.3, '#7a9a6a', 'leg'],
+      ['leg', 0.34, 0.08, 0.2, 0.5, 0.12, 0.3, '#7a9a6a', 'leg2'],
+      ['leg', 0.22, 0.08, 0.18, -0.4, 0.12, -0.4, '#7a9a6a', 'leg2'],
+      ['leg', 0.22, 0.08, 0.18, 0.4, 0.12, -0.4, '#7a9a6a', 'leg'],
+    ],
+  },
+  parrot: {
+    name: 'Parrot', hostile: false, hp: 4, w: 0.2, h: 0.55, speed: 2.6, flies: true, hover: 3.5, wild: true,
+    drops: [[210, 1, 2]],
+    model: [
+      ['body', 0.24, 0.32, 0.26, 0, 0.3, 0, '#d83a2a'],
+      ['head', 0.2, 0.2, 0.2, 0, 0.52, 0.06, '#e44a2a'],
+      ['beak', 0.08, 0.12, 0.1, 0, 0.48, 0.2, '#f0d24a'],
+      ['eyeL', 0.04, 0.04, 0.02, -0.08, 0.56, 0.16, '#f8f4ec'],
+      ['eyeR', 0.04, 0.04, 0.02, 0.08, 0.56, 0.16, '#f8f4ec'],
+      ['wing', 0.04, 0.26, 0.22, -0.14, 0.3, -0.02, '#2a6ad0', 'arm'],
+      ['wing', 0.04, 0.26, 0.22, 0.14, 0.3, -0.02, '#2a6ad0', 'arm2'],
+      ['tail', 0.12, 0.3, 0.06, 0, 0.12, -0.15, '#f0c030'],
+      ['leg', 0.04, 0.1, 0.04, -0.05, 0.05, 0.02, '#6a6a6a', 'leg'],
+      ['leg', 0.04, 0.1, 0.04, 0.05, 0.05, 0.02, '#6a6a6a', 'leg2'],
+    ],
+  },
+  reeffish: {
+    name: 'Reef Darter', hostile: false, hp: 2, w: 0.16, h: 0.24, speed: 2.4, swims: true, wild: true,
+    drops: [[4108, 1, 1]],
+    model: [
+      ['body', 0.1, 0.22, 0.34, 0, 0.12, 0, '#f0a032'],
+      ['stripe', 0.11, 0.23, 0.06, 0, 0.12, 0.04, '#f8f4ec'],
+      ['stripe', 0.11, 0.23, 0.05, 0, 0.12, -0.08, '#f8f4ec'],
+      ['fin', 0.04, 0.08, 0.16, 0, 0.26, -0.02, '#3a7ab8'],
+      ['tail', 0.04, 0.18, 0.08, 0, 0.12, -0.21, '#3a7ab8'],
+      ['eyeL', 0.02, 0.04, 0.04, -0.05, 0.15, 0.12, '#1a1210'],
+      ['eyeR', 0.02, 0.04, 0.04, 0.05, 0.15, 0.12, '#1a1210'],
+    ],
+  },
   villager: {
     name: 'Villager', hostile: false, villager: true, hp: 20, w: 0.3, h: 1.8, speed: 1.6, drops: [],
     model: [
@@ -560,6 +667,7 @@ export function updateMobs(S, world, dt, hooks) {
     const dx = P.x - m.x, dz = P.z - m.z, d = Math.hypot(dx, dz);
     let tx = 0, tz = 0, speed = t.speed, goal = null;
     const chase = (t.hostile && !P.dead && d < (t.ranged ? 20 : 18) && Math.abs(P.y - m.y) < 12) || !!m.foe;
+    if (t.shy && d < 5 && !m.foe && !P.dead && !P.type) m.fleeT = Math.max(m.fleeT, 1.5);   // a fox keeps its distance
 
     if (t.soldier) {
       // a soldier (siege.js) picks its own fight: whom to go for, where to stand, when to strike or shoot
@@ -632,13 +740,26 @@ export function updateMobs(S, world, dt, hooks) {
     }
 
     // Steer: blend toward the target velocity (knockback fades on its own).
-    const k = m.onGround || t.flies ? 10 : 2;
+    const k = m.onGround || t.flies || (t.swims && m.inWater) ? 10 : 2;
     const mvx = tx * speed, mvz = tz * speed;
     if (Math.hypot(m.vx, m.vz) <= speed * 1.2 || m.onGround) {
       m.vx += (mvx - m.vx) * Math.min(1, k * dt);
       m.vz += (mvz - m.vz) * Math.min(1, k * dt);
     }
-    if (t.flies) {
+    if (t.swims) {
+      // a fish: holds a depth in the water and turns back from the edge; out of the water it flops
+      if (m.inWater) {
+        const nx = Math.floor(m.x + tx * 0.8), nz = Math.floor(m.z + tz * 0.8);
+        if (world.get(nx, Math.floor(m.y + 0.1), nz) !== B.water) { m.wx = -m.wx || 0; m.wz = -m.wz || 0; m.vx *= -0.5; m.vz *= -0.5; m.think = 1; }
+        if (m.swimY == null || Math.random() < dt * 0.3) m.swimY = m.y + (Math.random() - 0.5) * 2;
+        if (world.get(Math.floor(m.x), Math.floor(m.swimY + 0.4), Math.floor(m.z)) !== B.water) m.swimY -= 0.6;
+        m.vy += ((m.swimY - m.y) * 2 - m.vy) * Math.min(1, 3 * dt);
+      } else {
+        m.vy -= GRAVITY * dt;
+        if (m.onGround && Math.random() < dt * 2) m.vy = 4;
+        if ((m.dryT = (m.dryT || 0) + dt) > 8) { m.dryT = 6; damageMob(S, m, 1, null, hooks); }
+      }
+    } else if (t.flies) {
       // Float toward a height above the ground (or the player).
       const ground = groundBelow(world, m);
       const goal = chase ? (t.hover ? P.y + 1.2 : Math.max(P.y + 2.5, ground + 2)) : ground + (t.hover ?? 2.5);   // P: who it's after
@@ -655,7 +776,7 @@ export function updateMobs(S, world, dt, hooks) {
     const wasGround = m.onGround, fallV = m.vy;
     step(world, m, dt);
     if (!wasGround && m.onGround && fallV < -7.6 && !t.flies && !t.flutter) hooks.landed?.(m);     // a hard landing tramples crops
-    if (!wasGround && m.onGround && fallV < -14 && !t.flies && !t.flutter) damageMob(S, m, Math.floor((-fallV - 12) / 2), null, hooks);
+    if (!wasGround && m.onGround && fallV < -14 && !t.flies && !t.flutter && !t.climbs) damageMob(S, m, Math.floor((-fallV - 12) / 2), null, hooks);
     if (m.inMagma) damageMob(S, m, 0.15, null, hooks);
     m.walk += Math.hypot(m.vx, m.vz) * dt * 3;
   }
@@ -788,6 +909,39 @@ export function damageMob(S, m, dmg, from, hooks) {
 function castleNear(S, P) {
   return sitesNear(S.seed, Math.floor(P.x / CHUNK), Math.floor(P.z / CHUNK), 0).find((s) => s.kind === 'castle' && Math.hypot(s.x - P.x, s.z - P.z) < 48) || null;
 }
+// Which creature of the wild lands lives here (by land2.js K), and on what ground; reef fish in the water.
+const WILD = {
+  [K.SWAMP]: ['frog', 3], [K.MANGROVE]: ['frog', 3], [K.TAIGA]: ['fox', 2], [K.SNOWY]: ['fox', 1],
+  [K.HIGH]: ['goat', 3], [K.SPIKES]: ['goat', 2], [K.GLACIER]: ['goat', 2], [K.SHORE]: ['turtle', 2], [K.REEF]: ['turtle', 1], [K.JUNGLE]: ['parrot', 2],
+};
+const WILD_GROUND = {
+  frog: (b) => b === B.turf || b === B.mud || b === B.dirt || b === B.lilypad,
+  fox: (b) => b === B.turf || b === B.snowturf || b === B.snow,
+  goat: (b) => b === B.stone || b === B.snowturf || b === B.snow || b === B.gravel || b === B.turf || b === B.ice || b === B.packedice,
+  turtle: (b) => b === B.sand,
+  parrot: (b) => b === B.turf || isLeaves(b) || b === B.mud,
+};
+// Reef fish: a school in the water over a reef (by day), a few blocks down.
+function fishSpawn(S, world, x, z) {
+  if (!S.seed || (genOf(S.seed)?.v || 1) < 2 || S.daylight < 0.3 || Math.random() > 0.5) return null;
+  if (world.get(x, SEA - 1, z) !== B.water || column(S.seed, Math.floor(x), Math.floor(z)).kind !== K.REEF) return null;
+  if (S.mobs.filter((m) => m.type === 'reeffish').length >= 9) return null;
+  const yy = SEA - 2 - Math.floor(Math.random() * 4);
+  if (world.get(x, yy, z) !== B.water || world.get(x, yy - 1, z) !== B.water) return null;
+  for (let i = 0; i < 3; i++) S.mobs.push(spawnMob('reeffish', x + (i % 2) * 0.6, yy - 1 + i * 0.3, z + (i >> 1) * 0.6));
+  return 'reeffish';
+}
+function wildSpawn(S, world, x, y, z, below) {
+  if (!S.seed || (genOf(S.seed)?.v || 1) < 2 || Math.random() > 0.5) return null;
+  const c = column(S.seed, Math.floor(x), Math.floor(z));
+  const w = WILD[c.kind];
+  if (!w || S.daylight < 0.4 && w[0] !== 'frog') return null;
+  const [type, n] = w;
+  if (!(WILD_GROUND[type] || (() => false))(below)) return null;
+  for (let i = 0; i < 1 + Math.floor(Math.random() * n); i++) S.mobs.push(spawnMob(type, x + (i % 2), y + (type === 'parrot' ? 1 : 0), z + (i >> 1)));
+  return type;
+}
+
 export function trySpawn(S, world, P = S.player) {
   const hostiles = S.mobs.filter((m) => MOBS[m.type].hostile).length;
   // kept animals don't count: a farm doesn't stop wild ones turning up
@@ -805,6 +959,7 @@ export function trySpawn(S, world, P = S.player) {
       if (Math.hypot(x - P.x, z - P.z) < 8) continue;
       if (Math.random() < 0.35) { yTop = keep.y - 4; yBot = keep.y - 9; } else { yTop = keep.y + 13; yBot = keep.y; }   // the dungeon, or above ground
     }
+    if (passives < 6 && !(keep && attempt < 3)) { const f = fishSpawn(S, world, x, z); if (f) return f; }
     // Look for open floor in the column around the player's height.
     for (let y = yTop; y > yBot; y--) {
       const below = world.get(x, y - 1, z);
@@ -819,6 +974,9 @@ export function trySpawn(S, world, P = S.player) {
         S.mobs.push(spawnMob(type, x, y, z));
         return type;
       }
+      // the wild lands' own creatures (land 2 and 3: by the kind of land)
+      const wild = passives < 6 && L.sky >= 12 ? wildSpawn(S, world, x, y, z, below) : null;
+      if (wild) return wild;
       if (passives < 6 && L.sky >= 14 && S.daylight > 0.5 && below === B.turf) {
         const roll = Math.random();
         const type = roll < 0.17 ? 'tusker' : roll < 0.3 ? 'hopper' : roll < 0.42 ? 'cow' : roll < 0.54 ? 'sheep' : roll < 0.66 ? 'hen' : roll < 0.78 ? 'pig' : roll < 0.87 ? 'horse' : roll < 0.94 ? 'dog' : 'cat';

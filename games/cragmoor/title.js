@@ -169,7 +169,7 @@ const remake = () => setSeed(S.seed);
 // The preset these settings are (whatever the story's places), or 'Custom'; 'Classic' for land 1.
 export function landLabel(g) {
   if (!g || typeof g !== 'object') return 'Classic';
-  const p = PRESETS.find((q) => { const pg = presetGen(q.key); return JSON.stringify(cleanGen({ ...g, story: pg.story })) === JSON.stringify(pg); });
+  const p = PRESETS.find((q) => { const pg = presetGen(q.key); return JSON.stringify(cleanGen({ ...g, story: pg.story, v: pg.v })) === JSON.stringify(pg); });   // (any land version)
   return p ? p.name : 'Custom';
 }
 
@@ -184,13 +184,17 @@ export const SLIDERS = [
   { key: 'rivers', label: 'Rivers', word: amount('None') },
   { key: 'lakes', label: 'Lakes', word: amount('None') },
   { key: 'caves', label: 'Caves', word: amount('Solid') },
+  { key: 'underground', label: 'Kinds of cave', word: amount('Plain') },
   { key: 'trees', label: 'Trees', word: amount('None') },
   { key: 'plants', label: 'Grass and flowers', word: amount('None') },
   { key: 'ores', label: 'Ores', word: amount('None') },
   { key: 'places', label: 'Places to find', word: amount('None') },
   { key: 'villages', label: 'Villages and people', word: amount('None') },
   { key: 'structures', label: 'Old ruins', word: amount('None') },
+  { key: 'volcanic', label: 'Volcanoes, geysers', word: amount('None') },
+  { key: 'wonders', label: 'Wonders of nature', word: amount('None') },
 ];
+const PER_COL = 8;                   // sliders down each of the two columns
 const BIOME_WORDS = ['Off', 'Normal', 'More', 'Lots'];
 export const BIOME_LIST = BIOME_KEYS.map((key, i) => key && { key, name: LAND_KINDS[i].name }).filter(Boolean);
 const snap = (v, step, [lo, hi]) => Math.max(lo, Math.min(hi, Math.round(Math.round(v / step) * step * 100) / 100));
@@ -216,7 +220,7 @@ function leaveLand() {
   const f = H.from || { page: 'create', focus: 0 };
   Object.assign(H, { page: f.page, focus: f.focus, from: null, view: f.page === 'edit' ? null : H.view, slide: null });
 }
-const SL = { x: [14, 164], w: 142, y: 58, h: 19 };
+const SL = { x: [14, 164], w: 142, y: 57, h: 16.5 };
 const nextLand = (key, d) => { const i = PRESETS.findIndex((p) => p.key === key); return PRESETS[(i + d + PRESETS.length) % PRESETS.length].key; };
 const landOfKey = (key) => PRESETS.find((p) => p.key === key) || PRESETS[0];
 // Typing (a name or a seed): the kit's text box over the game, where there is one.
@@ -391,13 +395,13 @@ function pageOf() {
     };
   }
   if (p === 'land' || p === 'biomes') {
-    const g = shownGen(), ro = !!H.view, done = () => (p === 'land' ? leaveLand() : Object.assign(H, { page: 'land', focus: SLIDERS.length }));
+    const g = shownGen(), ro = !!H.view, done = () => (p === 'land' ? leaveLand() : Object.assign(H, { page: 'land', focus: SLIDERS.length + (H.view ? 0 : 1) }));
     const title = ro ? `The land of ${H.view.name}` : `Customise land: ${landLabel(g)}`;
     if (p === 'land') {
       // two columns of sliders, read down the first then the second (▲▼ go through them in that order)
-      const items = SLIDERS.map((sl, i) => ({ slider: sl, label: sl.label, b: box(SL.x[i >= 7 ? 1 : 0], SL.y + (i % 7) * SL.h, SL.w, SL.h - 1) }));
-      items.push({ label: 'Kinds of land…', go: () => Object.assign(H, { page: 'biomes', focus: 0 }), b: box(SL.x[1], SL.y + 6 * SL.h, SL.w, SL.h - 1) });
-      items.push(...rowOf(ROW2, ro ? [{ label: 'Back', go: done }] : [{ label: 'Reset', go: () => { H.custom = null; H.pending = 1; } }, { label: 'Done', go: done, main: true }], 60, 200));
+      const items = SLIDERS.map((sl, i) => ({ slider: sl, label: sl.label, b: box(SL.x[i >= PER_COL ? 1 : 0], SL.y + (i % PER_COL) * SL.h, SL.w, SL.h - 1) }));
+      const kinds = { label: 'Kinds of land…', go: () => Object.assign(H, { page: 'biomes', focus: 0 }) };
+      items.push(...rowOf(ROW2, ro ? [kinds, { label: 'Back', go: done }] : [{ label: 'Reset', go: () => { H.custom = null; H.pending = 1; } }, kinds, { label: 'Done', go: done, main: true }], 30, 260));
       return {
         title, items, linear: true, sliders: true, ro,
         keys: { b: done, y: () => Object.assign(H, { page: 'biomes', focus: 0 }) },
@@ -643,7 +647,7 @@ function sliderButton(ctx, o, on, g, ro) {
   text(ctx, fit(ctx, sl.label, b.w - 60, 6.5), b.x + 5, b.y + 5.5, { size: 6.5, color: '#c8cede' });
   const word = sl.word(v);
   text(ctx, word, b.x + b.w - 5, b.y + 5.5, { size: 6.5, align: 'right', color: word === 'Normal' ? '#9aa3b5' : on ? '#ffe28a' : '#e8d090' });
-  const x0 = b.x + 6, w = b.w - 12, y = b.y + 12.5, t = (v - lo) / (hi - lo), t1 = (1 - lo) / (hi - lo);
+  const x0 = b.x + 6, w = b.w - 12, y = b.y + b.h - 4.5, t = (v - lo) / (hi - lo), t1 = (1 - lo) / (hi - lo);
   ctx.fillStyle = '#00000070'; ctx.fillRect(x0, y, w, 2.5);
   ctx.fillStyle = ro ? '#6a7385' : '#7fb0e8'; ctx.fillRect(x0, y, w * t, 2.5);
   ctx.fillStyle = '#ffffff60'; ctx.fillRect(x0 + w * t1 - 0.5, y - 1.5, 1, 5.5);       // as designed

@@ -51,6 +51,8 @@ import { holdSeat, displayBits, setDisplay, guestDisplay } from './decor.js';
 import { modelOf, slotName, addBlock, addItem } from './defs.js';
 import { tickBook, cleanBook, noteFound, checkSets, setCount, foundCount } from './book.js';
 import { tickBugs, bugsView, addBug, bugList, clearBugs, swingNet, bugInReach } from './bugs.js';
+import { tickGeysers, resetGeysers, noteWonder, wondersNear, geyserPhase } from './geysers.js';
+import { wonderAt } from './wonders.js';
 import { tickShore, openBottle, rollShell, dugGround } from './beach.js';
 import { useCase, donate, donateAll, identify, museumAt, casesOf, shownCount, tickMuseums, museumWay, museumRows } from './museum.js';
 import { daily, shakeTree, rateHome, announceRating, greet, birthday, birthdayText, sellerOffers, sellerDay, tickTraveller, tickRating, decoratorRows } from './daily.js';
@@ -330,7 +332,7 @@ export const game = {
     tickPlaces(dt);
     tickStory(dt);                   // the story: its steps, places and characters (story.js)
     guestBolts(dt);                  // a guest's view of the siege's arrows
-    if (!T.dedicated) { tickBook(dt); tickBugs(dt); tickRating(dt); tickBrews(dt, k); }   // your collection, the bugs near you, your home
+    if (!T.dedicated) { tickBook(dt); tickBugs(dt); tickRating(dt); tickBrews(dt, k); tickGeysers(dt, k); }   // your collection, the bugs near you, your home
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
     if (!T.guest) for (let i = fastBy(); i > 0; i--) {
@@ -463,6 +465,7 @@ export const game = {
     S.unknownPlayer = keepUnknown(d.player, PLAYER_KEYS);
     S.player.fx = cleanFx(S.player.fx);
     clearBugs();
+    resetGeysers();
     S.mobs = unpackAnimals(d.animals);
     // Grow while away: crops, saplings and bushes count the time the game was closed (up to a day)
     if (S.opts.growAway && d.savedAt > 0) {
@@ -511,6 +514,84 @@ export const _debug = {
     }
     return null;
   },
+  // Land 3's wonders and caves, for bots and screenshots: stand back from the nearest wonder of a kind (wonders.js;
+  // 'volcano' and 'crater' are kinds of land), or by the nearest block of a cave kind's own (glowvine,
+  // stalactite, crystalbud, basalt in a lava tube, lava deep down, water in an underground lake). Returns where, or null.
+  goToWonder(kind, back = 14, up = 6) {
+    const P = S.player, pcx = Math.floor(P.x / CHUNK), pcz = Math.floor(P.z / CHUNK);
+    for (let r = 0; r < 90; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      const w = wonderAt(S.seed, pcx + dx, pcz + dz);
+      if (!w || w.kind !== kind) continue;
+      // the side with the clearest view: the fewest columns in the way between the eye and the wonder
+      const top = Math.max(w.y, w.tall || 0, w.deck || 0);
+      let best = null;
+      for (let i = 0; i < 12; i++) {
+        const a = (w.dir || 0) * Math.PI / 2 + 0.6 + i * Math.PI / 6, px = w.x + Math.cos(a) * back, pz = w.z + Math.sin(a) * back;
+        const eye = Math.max(top, column(S.seed, Math.floor(px), Math.floor(pz)).h) + up;
+        let blocked = 0;
+        for (let t = 0.1; t < 0.85; t += 0.05) { const c = column(S.seed, Math.floor(px + (w.x - px) * t), Math.floor(pz + (w.z - pz) * t)); if (c.h >= eye + (w.y + 1 - eye) * t) blocked++; }
+        if (!best || blocked < best.blocked || (blocked === best.blocked && eye < best.eye)) best = { px, pz, eye, blocked };
+      }
+      const { px, pz, eye } = best;
+      Object.assign(P, { x: px, z: pz, y: eye, vx: 0, vy: 0, vz: 0, flying: true, frozen: false,
+        yaw: Math.atan2(-(w.x - px), -(w.z - pz)), pitch: -Math.atan2(eye - w.y - 1, back) });
+      return [w.x, w.y, w.z];
+    }
+    return null;
+  },
+  // Over the nearest land of a kind, on a grid out to `far` blocks (big and rare kinds: a volcano, a crater),
+  // looking down at it from `up` above. Returns where, or null.
+  goToKind(name, up = 30, far = 4000) {
+    const kind = LAND_KINDS.findIndex((k) => k.name === name), P = S.player;
+    for (let r = 0; r <= far; r += 32) for (let a = 0, n = Math.max(1, Math.round(r / 24)); a < n; a++) {
+      const x = Math.round(P.x + Math.cos(a / n * 6.283) * r), z = Math.round(P.z + Math.sin(a / n * 6.283) * r);
+      if (column(S.seed, x, z).kind !== kind) continue;
+      // the middle of it: walk up the slope (a volcano's peak) or down (a crater's bowl) a little way
+      let bx = x, bz = z, bh = column(S.seed, x, z).h;
+      const better = kind === 30 ? (h) => h > bh : (h) => h < bh;
+      for (let i = 0; i < 40; i++) {
+        let moved = false;
+        for (const [dx, dz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) { const c = column(S.seed, bx + dx, bz + dz); if (c.kind === kind && better(c.h)) { bx += dx; bz += dz; bh = c.h; moved = true; break; } }
+        if (!moved) break;
+      }
+      const back = up * 1.2;
+      Object.assign(P, { x: bx - back + 0.5, z: bz + 0.5, y: bh + up, vx: 0, vy: 0, vz: 0, flying: true, frozen: false, yaw: Math.atan2(-back, 0), pitch: -Math.atan2(up, back) });
+      return [bx, bh, bz];
+    }
+    return null;
+  },
+  goToCave(kind) {
+    const want = { lush: [B.glowvine], drip: [B.stalactite], crystal: [B.crystalbud], tube: [B.basalt], lavapool: [B.lava], cavelake: [B.water] }[kind];
+    const P = S.player, pcx = Math.floor(P.x / CHUNK), pcz = Math.floor(P.z / CHUNK);
+    for (let r = 0; r < 40; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r || (r > 4 && (dx + dz) % 3)) continue;
+      const cx = pcx + dx, cz = pcz + dz, ch = generateChunk(S.seed, cx, cz), b = ch.blocks;
+      const at = (x, y, z) => (x < 0 || z < 0 || x > 15 || z > 15 || y < 1 || y > 126 ? -1 : b[x + z * 16 + y * 256]);
+      for (let y = 5; y < 60; y++) for (let z = 2; z < 14; z++) for (let x = 2; x < 14; x++) {
+        if (!want.includes(at(x, y, z))) continue;
+        if (kind === 'tube' && !(y > 13 && y < 35 && at(x, y + 1, z) === 0 && at(x, y + 2, z) === 0 && at(x, y + 3, z) === 0)) continue;
+        if (kind === 'lavapool' && (y > 12 || at(x, y + 1, z) !== 0)) continue;
+        if (kind === 'cavelake' && (y > 30 || at(x, y + 1, z) !== 0 || at(x, y + 2, z) !== 0)) continue;
+        // a spot in the open nearby, a few blocks off, to look from
+        for (const [ox, oz] of [[5, 0], [-5, 0], [0, 5], [0, -5], [4, 3], [-4, -3], [3, -4], [-3, 4], [3, 0], [-3, 0], [0, 3], [0, -3]]) for (const oy of [1, 2, 0, 3, -1]) {
+          const X = x + ox, Y = y + oy, Z = z + oz;
+          if (at(X, Y, Z) !== 0 || at(X, Y + 1, Z) !== 0) continue;
+          // a clear line from the eye to it
+          let clear = true;
+          for (let t = 0.15; t < 0.85 && clear; t += 0.1) { const q = at(Math.round(X + (x - X) * t), Math.round(Y + 1.6 + (y - Y - 1.1) * t), Math.round(Z + (z - Z) * t)); if (q !== 0 && q !== B.water && !want.includes(q)) clear = false; }
+          if (!clear) continue;
+          const wx = cx * 16 + X, wz = cz * 16 + Z;
+          Object.assign(P, { x: wx + 0.5, y: Y, z: wz + 0.5, vx: 0, vy: 0, vz: 0, flying: true, frozen: false,
+            yaw: Math.atan2(ox, oz), pitch: -Math.atan2(oy + 1.1, Math.hypot(ox, oz)) });
+          P.fx = { ...(P.fx || {}), sight: 600 };          // Glowsight, to see the cave
+          return [cx * 16 + x, y, cz * 16 + z];
+        }
+      }
+    }
+    return null;
+  },
+  wonderAt: (cx, cz) => wonderAt(S.seed, cx, cz),
   get S() { return S; },
   get world() { return world; },
   get R() { return R; },
@@ -521,7 +602,7 @@ export const _debug = {
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   tradeWith, setDisplay, guestDisplay, holdSeat, displayBits, offersOf,
   // collecting (bugs.js, beach.js, museum.js, daily.js, book.js)
-  tickBook, cleanBook, noteFound, checkSets, setCount, foundCount, tickBugs, addBug, bugList, clearBugs, swingNet, bugInReach,
+  tickBook, cleanBook, noteFound, checkSets, setCount, foundCount, tickGeysers, noteWonder, wondersNear, geyserPhase, tickBugs, addBug, bugList, clearBugs, swingNet, bugInReach,
   tradeRows, museumRows, tickShore, openBottle, rollShell, dugGround, useCase, donate, donateAll, identify, museumAt, casesOf, shownCount, museumCases, museumWay, tickMuseums,
   daily, shakeTree, rateHome, announceRating, greet, birthday, sellerOffers, sellerDay, tickTraveller, tickRating, modelOf, slotName,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),

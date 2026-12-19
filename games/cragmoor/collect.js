@@ -31,6 +31,8 @@ export const BUGS = [
   { key: 'rainmoth', name: 'Rain Moth', home: 'any', when: 'rain', shape: 'moth', body: '#5a5a66', wing: '#9a9aaa', spot: '#c8c8d8', rare: true },
   { key: 'dawnsylph', name: 'Dawn Sylph', home: 'flowers', when: 'dawn', shape: 'butterfly', body: '#4a2a3a', wing: '#f0a0c8', spot: '#fff0f8', rare: true },
   { key: 'dunescarab', name: 'Dune Scarab', home: 'sand', when: 'day', shape: 'beetle', body: '#e0b030', wing: '#f0d060', biome: ['Desert'] },
+  // the wild lands' (kinds: land2.js K, swamps and mangroves); not in the Bugs set, so the museums stay as they are
+  { key: 'bogfirefly', name: 'Bog Firefly', home: 'marsh', when: 'night', shape: 'firefly', body: '#2a3020', wing: '#5a6a40', glow: '#f8e86a', kinds: [15, 16], wild: true },
 ];
 
 // Shells on the beach (beach.js). w: how often (out of the total); look for the icon painter.
@@ -117,6 +119,13 @@ export const CURIOS = [
   { key: 'orrery', name: 'Brass Orrery', block: 'decor', parts: [
     box(5, 0, 5, 11, 1, 11, 'gilt'), box(7.5, 1, 7.5, 8.5, 9, 8.5, 'gilt'), box(6, 8, 6, 10, 12, 10, 'sunore'),
     box(0, 9, 7.5, 7, 10, 8.5, 'gilt'), box(0, 10, 7, 2, 12, 9, 'globe'), box(9, 9.5, 7.5, 16, 10.5, 8.5, 'gilt'), box(14, 10.5, 7, 16, 12.5, 9, 'starlantern')] },
+  // the Lands and Wonders sets' rewards
+  { key: 'cairn', name: 'Wayfarer’s Cairn', block: 'decor', parts: [
+    box(2, 0, 2, 14, 3, 14, 'stone'), box(3.5, 3, 3, 12, 6, 12.5, 'basalt'), box(4.5, 6, 5, 11, 8.5, 11, 'sandstone'),
+    box(5.5, 8.5, 5.5, 10, 11, 10, 'stone'), box(6.5, 11, 6.5, 9.5, 13, 9.5, 'saltcrust'), box(7.3, 13, 7.3, 8.7, 15.5, 8.7, 'skyironore')] },
+  { key: 'geodelamp', name: 'Geode Lamp', block: 'decorlit', parts: [
+    box(3, 0, 3, 13, 2, 13, 'basalt'), box(2, 2, 2, 14, 9, 14, 'geode'), box(4, 9, 4, 12, 11, 12, 'geode'),
+    box(4.5, 3, 1.5, 11.5, 8, 2, 'crystal'), box(5, 9, 5, 11, 14, 11, 'crystal', { cross: true }), box(2, 9, 7, 14, 13, 9, 'crystalbud', { cross: true })] },
 ];
 // Brews (item 252, explore.js's witch huts, the hermit, the Cooking Pot): drunk like food (hold X), each with its
 // effect (brews.js). Only ever add to the end.
@@ -133,20 +142,38 @@ export const RARE_CURIOS = [6, 7, 8, 9];          // what the travelling seller 
 export const HERMIT_CURIOS = [12, 14];       // the island hermit's own (the crystal, the orrery)
 export const QUEST_CURIOS = [6, 7, 8, 9, 10, 11, 13];   // what villagers give for a finished task
 
+// The kinds of land (land2.js KINDS: keep in step) and the wonders the book's Lands and Wonders sets count
+// (geysers.js notices them). Only ever add to the end.
+export const LAND_KINDS = 32;
+export const WONDERS = {
+  volcano: 'Volcano', crater: 'Star crater', geyser: 'Geyser', vent: 'Hot vent', sinkhole: 'Sinkhole', cenote: 'Cenote',
+  arch: 'Natural arch', bridge: 'Stone bridge', stack: 'Sea stack', seaarch: 'Sea arch', falls: 'Waterfall',
+  boulder: 'Glacial boulder', log: 'Fallen log',
+  lush: 'Lush cave', drip: 'Dripstone cave', crystal: 'Crystal cavern', tube: 'Lava tube', cavelake: 'Underground lake', lavapool: 'Deep lava pool',
+};
+// A wonder's picture in the book: a block that says it.
+export const WONDER_ICON = { volcano: 'obsidian', crater: 'skyironore', geyser: 'sinter', vent: 'magma', sinkhole: 'dirt', cenote: 'vine', arch: 'sandstone',
+  bridge: 'stonebrick', stack: 'stone', seaarch: 'coral', falls: 'packedice', boulder: 'granite', log: 'pinelog',
+  lush: 'glowvine', drip: 'stalagmite', crystal: 'crystalbud', tube: 'basalt', cavelake: 'clay', lavapool: 'magma' };
+
 // The collection book's sets: each entry is an item (and its dmg). Fish and flowers are ordinary items.
 const FISH_IDS = [189, 190, 191, 192, 193];
 const FLOWER_IDS = [32, 33, 98, 34, 114, 36];
 export const SETS = [
   { key: 'fish', name: 'Fish', reward: 0, entries: FISH_IDS.map((id) => ({ id, dmg: 0 })) },
-  { key: 'bugs', name: 'Bugs', reward: 1, entries: BUGS.map((_, i) => ({ id: SPECIMEN, dmg: i })) },
+  { key: 'bugs', name: 'Bugs', reward: 1, entries: BUGS.flatMap((b, i) => (b.wild ? [] : [{ id: SPECIMEN, dmg: i }])) },
   { key: 'shells', name: 'Shells', reward: 2, entries: SHELLS.map((_, i) => ({ id: SPECIMEN, dmg: SHELL0 + i })) },
   { key: 'fossils', name: 'Fossils', reward: 3, entries: FOSSILS.map((_, i) => ({ id: SPECIMEN, dmg: FOSSIL0 + i })) },
   { key: 'flowers', name: 'Flowers', reward: 4, entries: FLOWER_IDS.map((id) => ({ id, dmg: 0 })) },
+  // places, not things: every kind of land you've walked into (S.biomesSeen, land2.js KINDS) and every wonder of
+  // nature and kind of cave you've found (S.wondersSeen, geysers.js); book.js reads them, not your bag
+  { key: 'lands', name: 'Lands', reward: 15, seen: 'lands', entries: Array.from({ length: LAND_KINDS }, (_, i) => ({ id: 0, dmg: i, land: i })) },
+  { key: 'wonders', name: 'Wonders', reward: 16, seen: 'wonders', entries: Object.keys(WONDERS).map((w, i) => ({ id: 0, dmg: i, wonder: w })) },
 ];
 export const ALL_SETS_REWARD = 5;
 export const entryKey = (id, dmg = 0) => `${id}:${dmg || 0}`;
 // The set a stack belongs to, or null.
 const SET_OF = new Map();
-SETS.forEach((s) => s.entries.forEach((e, i) => SET_OF.set(entryKey(e.id, e.dmg), { set: s, i })));
+SETS.forEach((s) => { if (!s.seen) s.entries.forEach((e, i) => SET_OF.set(entryKey(e.id, e.dmg), { set: s, i })); });
 export const bookEntry = (slot) => (slot ? SET_OF.get(entryKey(slot.id, slot.dmg)) || null : null);
-export const ENTRY_COUNT = SETS.reduce((n, s) => n + s.entries.length, 0);
+export const ENTRY_COUNT = SETS.reduce((n, s) => n + (s.seen ? 0 : s.entries.length), 0);   // things to collect (Lands and Wonders aren't things)

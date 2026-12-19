@@ -203,6 +203,57 @@ P.melon_top = (t) => { t.fill(hex('#5a9a2e'), 0.05); t.blob(7.5, 7.5, 2, hex('#3
 P.woodcap = (t) => { t.clear(); for (const [x, y, r] of [[5, 9, 3], [11, 11, 2.2]]) { for (let k = Math.round(y); k < 16; k++) t.set(x, k, hex('#e8dcc4')); t.blob(x, y, r, hex('#9a6a3e'), 0.1); t.set(x - 1, y - 1, hex('#c89a6a')); } };
 P.melonslice = (t) => { t.clear(); for (let y = 4; y < 14; y++) for (let x = 2; x < 14; x++) { const d = Math.hypot(x - 8, y - 4); if (y >= 4 && d < 9.5) t.set(x, y, hex(d > 8.3 ? '#3a7a24' : d > 7.4 ? '#d8f0b0' : '#e84a4a')); } for (const [x, y] of [[6, 7], [9, 8], [7, 10], [10, 6]]) t.set(x, y, hex('#2a1a1a')); t.outline(hex('#1e3a14')); };
 P.woodcapstew = (t) => { t.clear().rect(3, 8, 10, 4, hex('#8a6038'), 0.05); t.rect(4, 12, 8, 2, hex('#6b4a2e'), 0.05); t.rect(4, 7, 8, 2, hex('#a8784a'), 0.1); t.set(6, 7, hex('#e8dcc4')); t.set(9, 7, hex('#c89a6a')); t.outline(hex('#3e2614')); };
+// ---- land 3: volcanoes, geysers, salt flats, star craters, the caves
+P.basalt = (t) => { t.fill(hex('#4a4a52'), 0.06); for (const x of [0, 5, 10, 15]) for (let y = 0; y < T; y++) t.set(x, y, shade(hex('#34343a'), (t.r() - 0.5) * 0.1)); for (let y = 0; y < T; y += 6) for (let x = 0; x < T; x++) if (t.r() < 0.5) t.set(x, y + Math.floor(t.r() * 2), hex('#3c3c44')); t.speckle(hex('#5c5c66'), 0.06); };
+P.basalt_top = (t) => {
+  t.fill(hex('#505058'), 0.05);
+  // six-sided column tops
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const u = (x + (Math.floor(y / 5) % 2) * 3) % 6, v = y % 5; if (u === 0 || v === 0) t.set(x, y, shade(hex('#34343c'), (t.r() - 0.5) * 0.1)); }
+  t.speckle(hex('#62626c'), 0.05);
+};
+P.obsidian = (t) => { t.fill(hex('#1e1626'), 0.12).speckle(hex('#3a2a4e'), 0.12); for (let i = 0; i < 4; i++) { const x = Math.floor(t.r() * 13), y = Math.floor(t.r() * 13); t.set(x, y, hex('#8a6ab8')); t.set(x + 1, y + 1, hex('#5a4280')); } };
+P.lava = (t) => {
+  t.fill(hex('#e85a12'), 0.08);
+  for (let i = 0; i < 6; i++) { let x = t.r() * 16, y = t.r() * 16; for (let k = 0; k < 10; k++) { t.set(Math.floor(x), Math.floor(y), hex(k % 3 ? '#ffb030' : '#fff070')); x += t.r() * 2 - 1; y += t.r() * 1.4 - 0.7; } }
+  for (let i = 0; i < 5; i++) t.blob(t.r() * 16, t.r() * 16, 1, hex('#a8300c'), 0.1);
+};
+P.sinter = (t) => { t.fill(hex('#d8c8a8'), 0.05); for (let y = 0; y < T; y++) if (y % 4 === 3) for (let x = 0; x < T; x++) t.set(x, y, shade(hex('#c89a62'), (t.r() - 0.5) * 0.15)); t.speckle(hex('#e8a050'), 0.06); };
+P.sinter_top = (t) => { t.fill(hex('#e6dcc4'), 0.05).speckle(hex('#d6c8a6'), 0.2).speckle(hex('#f2ecdc'), 0.12); for (let i = 0; i < 3; i++) t.blob(t.r() * 16, t.r() * 16, 1.4, hex('#d8b07a'), 0.12); t.speckle(hex('#b8d0c4'), 0.03); };   // pale mineral crust, a few rusty stains
+P.saltcrust = (t) => {
+  t.fill(hex('#f2eee6'), 0.03);
+  // cracked into tiles by the sun
+  const pts = [[2, 3], [9, 1], [14, 6], [6, 9], [12, 13], [3, 14]];
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    const d = pts.map(([a, b]) => Math.min(Math.hypot(x - a, y - b), Math.hypot(x - a - 16, y - b), Math.hypot(x - a, y - b - 16), Math.hypot(x - a + 16, y - b), Math.hypot(x - a, y - b + 16))).sort((p, q) => p - q);
+    if (d[1] - d[0] < 0.9) t.set(x, y, hex('#d4ccbc'));
+  }
+  t.speckle(hex('#ffffff'), 0.08);
+};
+P.saltcrust_side = (t) => { P.sand(t); for (let x = 0; x < T; x++) { const d = 2 + Math.floor(t.r() * 2); for (let y = 0; y < d; y++) t.set(x, y, shade(hex('#f2eee6'), -(t.r() * 0.06))); } };
+P.skyironore = (t) => { t.fill(hex('#3a3440'), 0.1).speckle(hex('#2a2430'), 0.1); for (let i = 0; i < 6; i++) { const x = 2 + t.r() * 12, y = 2 + t.r() * 12; t.blob(x, y, 1.1, hex('#7ab4e8'), 0.1); t.set(Math.floor(x), Math.floor(y), hex('#e0f4ff')); } };
+P.starrock = (t) => { t.fill(hex('#4a3e38'), 0.12).speckle(hex('#2e2622'), 0.15); for (let i = 0; i < 7; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex('#b8c8d8')); for (let i = 0; i < 3; i++) t.blob(t.r() * 16, t.r() * 16, 1.2, hex('#6a4a3a'), 0.1); };
+P.dripstone = (t) => { t.fill(hex('#8c7a66'), 0.07).speckle(hex('#a89480'), 0.14).speckle(hex('#6e604f'), 0.12); for (let y = 2; y < T; y += 5) for (let x = 0; x < T; x++) if (t.r() < 0.7) t.set(x, y + (t.r() < 0.3 ? 1 : 0), shade(hex('#7a6856'), (t.r() - 0.5) * 0.1)); };   // banded stone, not grain
+function spike(t, down) {
+  t.clear();
+  for (let y = 0; y < T; y++) {
+    const k = down ? 15 - y : y, w = Math.max(0, Math.round((k + 1) / 16 * 6));
+    for (let x = 8 - w; x < 8 + w; x++) t.set(x, y, shade(hex('#9a7e62'), (x < 8 ? 0.12 : -0.12) + (t.r() - 0.5) * 0.1 + (x === 8 - w ? 0.1 : 0)));
+  }
+  t.set(7, down ? 15 : 0, hex('#c8b090'));
+}
+P.stalagmite = (t) => spike(t, false);
+P.stalactite = (t) => spike(t, true);
+P.glowvine = (t) => {
+  t.clear();
+  for (const x0 of [4, 10]) { let x = x0; for (let y = 0; y < T; y++) { if (t.r() < 0.2) x += t.r() < 0.5 ? -1 : 1; t.set(x, y, hex('#3e6a2a')); if (t.r() < 0.3) t.set(x + 1, y, hex('#5a8a3a')); if (y % 5 === 3) { t.set(x + 1, y + 1, hex('#ffb83a')); t.set(x + 2, y + 1, hex('#ffe07a')); t.set(x + 1, y + 2, hex('#ff9a2a')); } } }
+};
+P.roots = (t) => { t.clear(); for (let s = 0; s < 6; s++) { let x = 1 + s * 2.5 + t.r(); const len = 6 + Math.floor(t.r() * 10); for (let y = 0; y < len; y++) { x += (t.r() - 0.5) * 0.8; t.set(Math.floor(x), y, shade(hex('#8a6a4a'), (t.r() - 0.5) * 0.2)); } } };
+P.crystalbud = (t) => {
+  t.clear();
+  for (const [x0, h, c] of [[3, 7, '#c8a0ff'], [7, 11, '#a8e0ff'], [11, 6, '#e0b0ff']]) for (let y = 16 - h; y < 16; y++) { const w = y < 16 - h + 2 ? 1 : 2; for (let x = x0; x < x0 + w; x++) t.set(x, y, shade(hex(c), (x === x0 ? 0.3 : 0) + (t.r() - 0.5) * 0.1)); }
+};
+P.skyiron = (t) => { t.clear(); t.sprite(['   aaaa   ', '  abbbba  ', ' abccbbba ', 'abcbbbbbba', 'abbbbbbbba', ' abbbbbba ', '  aaaaaa  '], pal({ a: '#2a4a6a', b: '#7ab4e8', c: '#e8f6ff' }), 3, 5); };
+P.glowberries = (t) => { t.clear(); for (const [x, y] of [[6, 8], [9, 7], [8, 10], [5, 11], [10, 10]]) { t.blob(x, y, 1.6, hex('#ffa830'), 0.1); t.set(x - 1, y - 1, hex('#fff0a0')); } t.line([[8, 3], [8, 4], [7, 5], [9, 5]], hex('#3e6a2a')); };
 P.cactus = (t) => { t.fill(hex('#4f8a3a'), 0.06); for (const x of [1, 5, 10, 14]) for (let y = 0; y < T; y++) t.set(x, y, hex('#3a6b2a')); for (let i = 0; i < 10; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex('#e8e2b0')); };
 P.cactus_top = (t) => { t.fill(hex('#5c9a44'), 0.06); for (let i = 0; i < 6; i++) t.set(2 + Math.floor(t.r() * 12), 2 + Math.floor(t.r() * 12), hex('#e8e2b0')); };
 
@@ -585,6 +636,7 @@ P.mudcat = fishIcon('#7a6a48', '#b8a478', '#4e4430');
 P.moortrout = fishIcon('#6a8a5a', '#e0b8a0', '#4a6a3e');
 P.frostperch = fishIcon('#8ab8e0', '#e8f4ff', '#5a88b8');
 P.glowgill = fishIcon('#3a4a6a', '#5a6a8a', '#2a3450', '#8affd8');
+P.reefdarter = fishIcon('#f0a032', '#ffd06a', '#3a7ab8');
 P.grilledfish = (t) => { fishIcon('#a8682e', '#d89a58', '#6e3e1a')(t); t.line([[4, 6], [5, 8], [6, 10]], hex('#5a3010')); t.line([[8, 6], [9, 8], [10, 10]], hex('#5a3010')); };
 P.rod = (t) => {
   t.clear();
@@ -616,14 +668,14 @@ P.door = (t) => { t.clear(); t.rect(4, 1, 8, 14, hex('#b0814b'), 0.06); t.rect(5
 P.stew = (t) => { t.clear().rect(3, 8, 10, 4, hex('#8a6038'), 0.05); t.rect(4, 12, 8, 2, hex('#6b4a2e'), 0.05); t.rect(4, 7, 8, 2, hex('#b8304a'), 0.1); t.set(6, 7, hex('#ff8a9a')); t.outline(hex('#3e2614')); };
 
 // Tools: a handle plus a head in the tier's colour.
-const TIER_COL = { wood: '#b38550', stone: '#8f949b', copper: '#d77b42', iron: '#dfe3e8', sunstone: '#ffd23a' };
+const TIER_COL = { wood: '#b38550', stone: '#8f949b', copper: '#d77b42', iron: '#dfe3e8', sunstone: '#ffd23a', skyiron: '#7ab4e8' };
 const HEADS = {
   pick: ['  hhhhhh  ', ' h      h ', 'h        h'],
   axe: ['  hh', ' hhh', 'hhhh', ' hhh'],
   shovel: [' hh ', 'hhhh', 'hhhh', ' hh '],
 };
 function handle(t, n = 9, x0 = 3, y0 = 13) { for (let i = 0; i < n; i++) { t.set(x0 + i, y0 - i, hex('#7a5232')); t.set(x0 + i + 1, y0 - i, hex('#4f3520')); } }
-for (const tier of TIERS.slice(1)) {
+for (const tier of [...TIERS.slice(1), 'skyiron']) {      // (skyiron: land 3's tools, defs.js SKYIRON)
   const c = hex(TIER_COL[tier]);
   P[`${tier}_pick`] = (t) => { t.clear(); handle(t, 10, 3, 13); const rows = ['   xxxxx   ', ' xx     xx ', 'x         x'];
     for (let i = 0; i < 6; i++) { t.set(8 + i, 1 + Math.floor(i / 2) - 0, shade(c, 0.15)); }

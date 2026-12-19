@@ -40,7 +40,7 @@ export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartogr
 export const OFFERS = {
   farmer: [[I.grain, 12, C, 1], [I.sweetroot, 12, C, 1], [C, 1, I.bread, 3], [C, 2, I.pie, 2], [C, 1, I.seeds, 8], [C, 3, I.hoe, 1], [C, 2, B.hay, 1]],
   smith: [[I.coal, 10, C, 1], [I.iron, 3, C, 1], [C, 5, toolId('pick', 3), 1], [C, 6, toolId('sword', 3), 1], [C, 4, I.shield, 1], [C, 9, ITEMS.findIndex((it) => it?.key === 'iron_coat'), 1], [C, 1, B.lantern, 2]],
-  fisher: [[I.silverfin, 6, C, 1], [I.moortrout, 4, C, 1], [C, 2, I.rod, 1], [C, 2, I.grilledfish, 4], [C, 4, I.boat, 1], [C, 1, B.barrel, 1]],
+  fisher: [[I.silverfin, 6, C, 1], [I.moortrout, 4, C, 1], [C, 2, I.rod, 1], [C, 2, I.grilledfish, 4], [C, 4, I.boat, 1], [C, 1, B.barrel, 1], [I.reefdarter, 5, C, 1]],
   shepherd: [[WOOL0, 8, C, 1], [C, 2, I.shears, 1], [C, 1, I.dye_red, 3], [C, 1, I.dye_blue, 3], [C, 1, I.dye_yellow, 3], [C, 3, BED0 + 4, 1]],
   cartographer: [[I.feather, 8, C, 1], [I.shard, 2, C, 1], [C, 3, I.compass, 1], [C, 4, I.map, 1], [C, 7, I.tmap, 1], [C, 1, B.rail, 8], [C, 4, I.minecart, 1]],
   // the island hermit: rare curios, treasure maps, enchanted tools ([..., kind, enchantment])
@@ -53,7 +53,7 @@ export const OFFERS = {
   // Deephollow's crystal trader, and Emberhold's quartermaster and steward once the Crown is mended
   festival: [[I.grain, 10, C, 1], [I.apple, 6, C, 1], [C, 1, I.pie, 2], [C, 1, I.honeycake, 2], [C, 2, B.lantern, 3], [C, 1, I.dye_yellow, 3]],
   monk: [[I.honey, 2, C, 1], [C, 3, I.brew, 1, 0], [C, 3, I.brew, 1, 1], [C, 2, I.book, 1, 1007]],
-  crystal: [[I.iron, 3, C, 1], [C, 2, I.shard, 1], [C, 3, B.glowcap, 4], [C, 9, I.sunstone, 1], [C, 12, toolId('pick', 4), 1, 0, 'keen']],
+  crystal: [[I.iron, 3, C, 1], [C, 2, I.shard, 1], [C, 3, B.glowcap, 4], [C, 9, I.sunstone, 1], [C, 12, toolId('pick', 4), 1, 0, 'keen'], [I.skyiron, 1, C, 5]],
   quartermaster: [[I.coal, 8, C, 1], [C, 1, I.arrow, 8], [C, 3, I.bow, 1], [C, 4, I.shield, 1], [C, 9, ITEMS.findIndex((it) => it?.key === 'iron_coat'), 1]],
   steward: [[I.bread, 4, C, 1], [C, 1, B.lantern, 2], [C, 2, WOOL0 + 9, 4], [C, 3, BED0 + 9, 1], [C, 2, I.book, 1, 1017]],
 };

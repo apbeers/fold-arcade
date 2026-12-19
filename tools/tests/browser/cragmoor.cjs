@@ -41,7 +41,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const at = (gx, gy) => ({ x: scr.x + gx * scr.s, y: scr.y + gy * scr.s });
   await p.keyboard.press('v'); await p.waitForTimeout(150);
   const onLand = await dbg('return d.home.page');
-  const row = 58 + 4 * 19 + 9;                                  // Villages and people: right column, fifth row
+  const row = 57 + 4 * 16.5 + 8;                                 // Villages and people: right column, fifth row
   await finger('touchStart', [at(172, row)]); await p.waitForTimeout(60);
   for (let x = 180; x <= 300; x += 20) { await finger('touchMove', [at(x, row)]); await p.waitForTimeout(40); }
   await finger('touchEnd', []); await p.waitForTimeout(150);

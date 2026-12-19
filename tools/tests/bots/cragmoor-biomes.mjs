@@ -56,7 +56,9 @@ const hashOf = (...parts) => { const h = createHash('sha256'); for (const p of p
 // and colours must never change (a change is a new land version: AGENTS.md, Lands). Hashes taken from
 // land 2 as it first shipped, for the default settings, presets and settings changed by hand.
 {
-  const GENS = { d: 2, i: presetGen('islands'), m: presetGen('mountains'), c: presetGen('compact'), w: cleanGen({ ...DEFAULT_GEN, rivers: 1.7, lakes: 2.5, trees: 1.6, caves: 0.4, biomes: { jungle: 0, taiga: 2.5, reef: 3 } }) };
+  // (land 2 worlds keep v: 2 in their settings; the presets' numbers are the same for both lands)
+  const two = (g) => ({ ...g, v: 2 });
+  const GENS = { d: 2, i: two(presetGen('islands')), m: two(presetGen('mountains')), c: two(presetGen('compact')), w: two(cleanGen({ ...DEFAULT_GEN, rivers: 1.7, lakes: 2.5, trees: 1.6, caves: 0.4, biomes: { jungle: 0, taiga: 2.5, reef: 3 } })) };
   const BEFORE = { 'd:12345:0,0': '0e23a02e5009f078', 'd:12345:3,-2': '00d0f6cd4bbd6048', 'd:12345:-40,17': 'ca7a015fb609a983', 'd:12345:5,5': '7064b3d4120ca715',
     'd:777:62,-21': '165adee80dc41798', 'd:99:-5,60': '248a3204565b43bf', 'd:31337:300,-200': '0a6a00c9d693f75c', 'd:4242:-11,-27': '2e345bd7238009c0',
     'i:5150:2,3': '046b5be8a1648764', 'i:5150:-30,44': '8993a498bcc311e7', 'm:2024:30,-30': '44444c852edd0201', 'm:2024:-7,9': '6ccb9d0a2fb5448a',
@@ -81,7 +83,7 @@ const hashOf = (...parts) => { const h = createHash('sha256'); for (const p of p
 // ---------------------------------------------------------------- land 2: every biome, rivers to the sea
 const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
 {
-  const want = KINDS.map((k, i) => i).filter((i) => i >= 7 || i === 0 || i === 1 || i === 5);   // the families land 2 still uses, and every new kind
+  const want = KINDS.map((k, i) => i).filter((i) => (i >= 7 && i < K.SALT) || i === 0 || i === 1 || i === 5);   // the families land 2 still uses, and every kind it added (land 3's: cragmoor-geology.mjs)
   const missing = [];
   for (const seed of [12345, 99, 2024]) {
     setGen(seed, 2);
@@ -235,7 +237,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
   g.tap('a'); g.tap('a');
   run(g, 0.5);
-  check('a new world is land 2, and saves its settings', d.S.phase === 'play' && d.landOf(SEED) === 2 && g.game.save(g.k).gen?.v === 2);
+  check('a new world is land 3, and saves its settings', d.S.phase === 'play' && d.landOf(SEED) === 3 && g.game.save(g.k).gen?.v === 3);
   // walk into a jungle: its name shows once
   setGen(SEED, 2);
   const P = d.S.player;
@@ -280,7 +282,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   g.tap('y');                                              // Y: Customise land
   check('Create New World → Y opens Customise land, starting from the Default land', d.home.page === 'land' && !d.home.custom);
   // drag the Villages slider (right column, fifth row) by touch from its left end to its right
-  const S0 = d.S, row = 58 + 4 * 19 + 9;
+  const S0 = d.S, row = 57 + 4 * 16.5 + 8;
   ptr(172, row, true, true);
   const atStart = d.home.custom?.villages;
   for (let x = 172; x <= 300; x += 8) ptr(x, row, true);
@@ -325,7 +327,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   const host = await startCopy(5150, islands), guest = await startCopy(6160, 1);
   const ok = await joinCopies(host, guest);
   check('a guest joins a land 2 world', ok);
-  check('…and builds the host\'s land, not its own', JSON.stringify(guest.debug.S.gen) === JSON.stringify(islands) && guest.debug.landOf(5150) === 2 && guest.debug.genOf(5150).ocean === islands.ocean);
+  check('…and builds the host\'s land, not its own', JSON.stringify(guest.debug.S.gen) === JSON.stringify(islands) && guest.debug.landOf(5150) === 3 && guest.debug.genOf(5150).ocean === islands.ocean);
   const hx = Math.floor(host.debug.S.player.x), hz = Math.floor(host.debug.S.player.z);
   let same = true;
   for (let dx = -20; dx <= 20; dx += 5) for (let dz = -20; dz <= 20; dz += 5) { const a = host.debug.world.surface(hx + dx, hz + dz), b = guest.debug.world.surface(hx + dx, hz + dz); if (a >= 0 && b >= 0 && a !== b) same = false; }
@@ -333,7 +335,10 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   const saved = guest.game.save(guest.k);
   check('the guest\'s copy keeps the host\'s land', JSON.stringify(saved.gen) === JSON.stringify(islands));
   const { welcomeWf, realWf, LAND_WF } = await import('../../../games/cragmoor/together.js');
-  check('a phone from before lands is told to update for a land 2 world (land 1 worlds still welcome it)', welcomeWf(islands) > 2 && welcomeWf(1) === 2 && realWf(welcomeWf(islands)) === 2 && realWf(undefined) === 1 && LAND_WF === 100);
+  check('a phone from before lands is told to update for a land 2 world (land 1 worlds still welcome it)', welcomeWf({ ...islands, v: 2 }) === 102 && welcomeWf(1) === 2 && realWf(welcomeWf(islands)) === 2 && realWf(undefined) === 1 && LAND_WF === 100);
+  // a phone with land 2 but not land 3 reads 2 + 100 from a land 3 host's 2 + 200: "the host has a newer Cragmoor"
+  const land2Phone = (wf) => ((wf ?? 1) >= 100 ? wf - 100 : wf ?? 1);
+  check('…and a phone with land 2 but not land 3 is told to update for a land 3 world', welcomeWf(islands) === 202 && land2Phone(welcomeWf(islands)) > 2 && land2Phone(welcomeWf({ ...islands, v: 2 })) === 2);
 }
 
 done();

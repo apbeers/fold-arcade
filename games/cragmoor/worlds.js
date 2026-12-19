@@ -13,12 +13,12 @@ import { clearMonsters, modeOf, MODES, MODE_NAMES } from './title.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
-import { cleanGen, presetGen } from './worldgen.js';
+import { cleanGen, presetGen, landDefaults } from './worldgen.js';
 
 // The world's land settings (worldgen.js), fixed when it's made: its chunks were built with them. A save
 // from before lands has none: land 1 (1 here, so it's written back as 1 and never becomes land 2). A new
 // world gets the Create page's choice (title.js), else the defaults.
-export const landField = (v) => (v === 2 ? presetGen('default') : v == null || v === 1 || typeof v !== 'object' || Array.isArray(v) ? 1 : cleanGen(v));
+export const landField = (v) => (typeof v === 'number' && v >= 2 ? landDefaults(Math.floor(v)) : v == null || v === 1 || typeof v !== 'object' || Array.isArray(v) ? 1 : cleanGen(v));
 saved('gen', { fresh: () => presetGen('default'), clean: (v) => landField(v) });
 
 // ---------------------------------------------------------------- world setup

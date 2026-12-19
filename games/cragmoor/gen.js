@@ -12,8 +12,9 @@ import { CHUNK, HEIGHT, SEA, B, PLANT_GROUND } from './defs.js';
 import { buildStructures, hamletRoll, ruinRoll } from './structures.js';
 import { buildSites, siteClear } from './sites.js';
 import { column2, K, KINDS, biomeTints } from './land2.js';
-import { cleanGen, DEFAULT_GEN, setGen, genOf, landOf, genMap } from './worldgen.js';
+import { landDefaults, setGen, genOf, landOf, genMap } from './worldgen.js';
 import { TREES, TREE_REACH } from './trees.js';
+import { generateLand3 } from './gen3.js';
 
 export const BIOMES = ['Meadow', 'Forest', 'Desert', 'Tundra', 'Highlands', 'Shore', 'Lake'];
 const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
@@ -26,7 +27,7 @@ const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE 
 // the map, the spawn) goes through column(seed, ...), which reads the seed's settings here: setGen() when
 // a world opens (worlds.js), and in the world worker with every chunk it makes (each message carries them).
 export { setGen, genOf, landOf, onGenChange } from './worldgen.js';
-const DEFAULT_LAND2 = cleanGen(DEFAULT_GEN);
+const DEFAULT_LANDS = [null, null, landDefaults(2), landDefaults(3)];
 // A biome's own name (land 2 has many more kinds than the seven families).
 export const biomeName = (c) => (c.kind != null && KINDS[c.kind] ? KINDS[c.kind].name : BIOMES[c.biome]);
 
@@ -42,9 +43,9 @@ export function noiseFor(seed) {
 }
 
 // Ground height (the y of the top solid block) and biome of a world column. g: the seed's own settings
-// (genOf) unless given; 1 for land 1, 2 for land 2's defaults.
+// (genOf) unless given; 1 for land 1, 2 or 3 for that land's defaults.
 export function column(seed, x, z, g = genMap.get(seed)) {
-  if (g && g !== 1) return column2(seed, x, z, g === 2 ? DEFAULT_LAND2 : g);
+  if (g && g !== 1) return column2(seed, x, z, typeof g === 'number' ? DEFAULT_LANDS[g] : g);
   const N = noiseFor(seed);
   const cont = N.a.fbm2(x / 700, z / 700, 3);
   const hills = N.b.fbm2(x / 110, z / 110, 4);
@@ -68,12 +69,12 @@ export function column(seed, x, z, g = genMap.get(seed)) {
   return { h, biome, kind: biome, temp, wet };
 }
 
-const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
+export const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
 
 // Cave density on a coarse grid, interpolated: carving every block with 3D noise
 // directly would be several times slower.
 const CS = 4, CY = 4;
-function caveField(seed, cx, cz) {
+export function caveField(seed, cx, cz) {
   const N = noiseFor(seed);
   const nx = CHUNK / CS + 1, ny = HEIGHT / CY + 1;
   const f = new Float32Array(nx * nx * ny);
@@ -102,7 +103,7 @@ function caveField(seed, cx, cz) {
 }
 
 // The same field as caveField's sampler, a column at a time from y0 to y1, into out[y] (land 2's faster loop).
-function caveColumn(grid, x, z, y0, y1, out) {
+export function caveColumn(grid, x, z, y0, y1, out) {
   const { f, nx } = grid, L = nx * nx;
   const fx = x / CS, fz = z / CS, xa = Math.floor(fx), za = Math.floor(fz), tx = fx - xa, tz = fz - za;
   const xb = Math.min(xa + 1, nx - 1), zb = Math.min(za + 1, nx - 1);
@@ -130,7 +131,9 @@ export function chunkTints(seed, cx, cz, gen) {
 
 export function generateChunk(seed, cx, cz, gen) {
   if (gen !== undefined) setGen(seed, gen);
-  if (landOf(seed) >= 2) return generateLand2(seed, cx, cz, genOf(seed));
+  const land = landOf(seed);
+  if (land >= 3) return generateLand3(seed, cx, cz, genOf(seed));
+  if (land === 2) return generateLand2(seed, cx, cz, genOf(seed));
   const S = CHUNK * CHUNK;
   const blocks = new Uint16Array(S * HEIGHT);    // block ids (defs.js: up to 4095)
   const meta = new Uint8Array(S * HEIGHT);
@@ -268,7 +271,7 @@ export function generateChunk(seed, cx, cz, gen) {
   return { blocks, meta };
 }
 
-function setIn(blocks, x0, z0, wx, y, wz, id, onlyAir) {
+export function setIn(blocks, x0, z0, wx, y, wz, id, onlyAir) {
   const x = wx - x0, z = wz - z0;
   if (x < 0 || x >= CHUNK || z < 0 || z >= CHUNK || y < 0 || y >= HEIGHT) return;
   const i = IDX(x, y, z);
@@ -302,7 +305,7 @@ function tree(blocks, x0, z0, tx, ty, tz, height, pine, v) {
   setIn(blocks, x0, z0, tx, ty - 1, tz, B.dirt, false);
 }
 
-function ruin(blocks, meta, h, r) {
+export function ruin(blocks, meta, h, r) {
   const y0 = h + 1;
   for (let z = 4; z <= 12; z++) for (let x = 4; x <= 12; x++) {
     const edge = x === 4 || x === 12 || z === 4 || z === 12;
@@ -322,7 +325,7 @@ function ruin(blocks, meta, h, r) {
 // the new biomes' ground, plants and trees (trees.js) on top, all as the world's settings (G) say.
 const bandCache = new Map();
 // The badlands' coloured layers: banded clay's look (meta 0-3) by height, the same everywhere in a world.
-function bandsFor(seed) {
+export function bandsFor(seed) {
   let b = bandCache.get(seed);
   if (!b) {
     if (bandCache.size > 8) bandCache.clear();
@@ -333,10 +336,10 @@ function bandsFor(seed) {
   }
   return b;
 }
-const FROZEN = new Set([K.TUNDRA, K.SNOWY, K.SPIKES, K.GLACIER]);
-const GRASSY = new Set([K.MEADOW, K.FOREST, K.BIRCH, K.GLOAM, K.TAIGA, K.CHERRY, K.JUNGLE, K.SAVANNA, K.SWAMP, K.MOOR, K.FLOWERS, K.TUNDRA, K.SNOWY, K.HIGH, K.MANGROVE]);
+export const FROZEN = new Set([K.TUNDRA, K.SNOWY, K.SPIKES, K.GLACIER]);
+export const GRASSY = new Set([K.MEADOW, K.FOREST, K.BIRCH, K.GLOAM, K.TAIGA, K.CHERRY, K.JUNGLE, K.SAVANNA, K.SWAMP, K.MOOR, K.FLOWERS, K.TUNDRA, K.SNOWY, K.HIGH, K.MANGROVE]);
 // Trees by biome: [chance per 5 x 5 cell, (v) -> kind (trees.js)]
-const TREE_MIX = {
+export const TREE_MIX = {
   [K.MEADOW]: [0.08, () => 'ash'], [K.FLOWERS]: [0.04, (v) => (v < 0.5 ? 'ash' : 'birch')],
   [K.FOREST]: [0.75, (v) => (v < 0.25 ? 'pine' : 'ash')], [K.BIRCH]: [0.7, (v) => (v < 0.1 ? 'ash' : 'birch')],
   [K.GLOAM]: [0.85, (v) => (v < 0.22 ? 'giantdark' : v < 0.26 ? 'toadstool' : 'dark')],
@@ -346,10 +349,10 @@ const TREE_MIX = {
   [K.TUNDRA]: [0.28, () => 'pine'], [K.SNOWY]: [0.03, () => 'pine'], [K.SPIKES]: [0.16, () => 'icespike'],
   [K.MOOR]: [0.06, (v) => (v < 0.65 ? 'tor' : 'ash')], [K.HIGH]: [0.1, () => 'pine'],
 };
-const NOT_TREES = new Set(['tor', 'icespike']);
+export const NOT_TREES = new Set(['tor', 'icespike']);
 // How far each kind reaches from its trunk (gen.js skips the far cells' small trees).
-const TREE_SIZE = { ash: 3, pine: 3, spruce: 4, birch: 2, dark: 4, giantdark: 6, toadstool: 3, cherry: 6, jungle: 5, giantjungle: 7, shrub: 2, acacia: 7, swamp: 5, mangrove: 5, tor: 2, icespike: 3 };
-const hamletNear = (seed, x, z) => hamletRoll(seed, Math.floor((x - 2) / CHUNK), Math.floor((z - 2) / CHUNK)) || hamletRoll(seed, Math.floor((x + 2) / CHUNK), Math.floor((z - 2) / CHUNK))
+export const TREE_SIZE = { ash: 3, pine: 3, spruce: 4, birch: 2, dark: 4, giantdark: 6, toadstool: 3, cherry: 6, jungle: 5, giantjungle: 7, shrub: 2, acacia: 7, swamp: 5, mangrove: 5, tor: 2, icespike: 3 };
+export const hamletNear = (seed, x, z) => hamletRoll(seed, Math.floor((x - 2) / CHUNK), Math.floor((z - 2) / CHUNK)) || hamletRoll(seed, Math.floor((x + 2) / CHUNK), Math.floor((z - 2) / CHUNK))
   || hamletRoll(seed, Math.floor((x - 2) / CHUNK), Math.floor((z + 2) / CHUNK)) || hamletRoll(seed, Math.floor((x + 2) / CHUNK), Math.floor((z + 2) / CHUNK));   // (not thinned by the trees setting, and no dirt under them)
 
 export function generateLand2(seed, cx, cz, G) {

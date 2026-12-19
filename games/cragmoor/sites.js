@@ -509,6 +509,7 @@ function fenceRing(w, x0, z0, x1, z1, y, door, keep = () => true) {
 // Build every place's part in chunk (cx, cz). cols: the chunk's 256 columns ({ h, biome }).
 export function buildSites(seed, cx, cz, blocks, meta, cols) {
   const w = writer(cx, cz, blocks, meta);
+  w.v3 = (genOf(seed)?.v || 1) >= 3;                // land 3's fixes (stilts to the ground)
   const colAt = (x, z) => (w.inside(x, z) ? cols[(x - w.X0) + (z - w.Z0) * CHUNK] : col(seed, x, z));
   for (const [a, b] of roadsNear(seed, cx, cz)) road(w, a, b, colAt);
   for (const s of bigSitesTouching(seed, cx, cz, true)) {
@@ -729,11 +730,13 @@ export function house(w, p, st, r, v = 'plain') {
   if (st.snowy) { w.set(ox + sx * 2, y + 1, oz + sz * 2, B.fence); w.set(ox + sx * 2, y + 2, oz + sz * 2, B.lantern); }
 }
 // A house over water: four log posts down to the bottom, the floor above the water.
+// (Land 3, w.v3: the posts go on down through ice, lily pads, coral and water plants to the ground.)
+const STILT_THROUGH = new Set([0, B.water, B.ice, B.lilypad, B.coral, B.tuft, B.tallgrass, B.cane, B.vine]);
 function stilts(w, p) {
   const { x0, z0, x1, z1, y } = p;
   for (let x = x0 - 1; x <= x1 + 1; x++) for (let z = z0 - 1; z <= z1 + 1; z++) for (let yy = y + 1; yy <= y + 9; yy++) w.set(x, yy, z, 0);
   for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) >> 1, z0], [(x0 + x1) >> 1, z1]]) {
-    for (let yy = y - 1; yy > 1; yy--) { const b = w.get(x, yy, z); if (b !== 0 && b !== B.water) break; w.set(x, yy, z, B.pinelog); }
+    for (let yy = y - 1; yy > 1; yy--) { const b = w.get(x, yy, z); if (w.v3 ? !STILT_THROUGH.has(b) : b !== 0 && b !== B.water) break; w.set(x, yy, z, B.pinelog); }
   }
 }
 

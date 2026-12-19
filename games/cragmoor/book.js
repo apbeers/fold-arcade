@@ -7,8 +7,9 @@
 // rewards: { setKey: 1 } }. Old saves have none: it starts empty.
 
 import { S, kk, toast, give } from './state.js';
-import { SETS, ALL_SETS_REWARD, CURIO, CURIO_KINDS, entryKey, bookEntry, ENTRY_COUNT, BUGS, SHELLS } from './collect.js';
-import { slotName, kindOf } from './defs.js';
+import { SETS, ALL_SETS_REWARD, CURIO, CURIO_KINDS, entryKey, bookEntry, ENTRY_COUNT, BUGS, SHELLS, WONDERS, WONDER_ICON } from './collect.js';
+import { slotName, kindOf, B } from './defs.js';
+import { KINDS } from './land2.js';
 import { text, drawItem } from './screens.js';
 import { questText, questReady, questIcon, questCount, MAX_QUESTS } from './quests.js';
 import { saved } from './saved.js';
@@ -29,16 +30,21 @@ export function cleanBook(b) {
 }
 const book = () => (S.book ||= newBook());
 
-export const setCount = (set) => set.entries.filter((e) => book().got[entryKey(e.id, e.dmg)]).length;
-export const foundCount = () => SETS.reduce((n, s) => n + setCount(s), 0);
+// Has the player got (or, for Lands and Wonders, seen) this entry?
+export const hasEntry = (set, e) => set.seen === 'lands' ? !!S.biomesSeen?.includes(e.land) : set.seen === 'wonders' ? !!S.wondersSeen?.includes(e.wonder) : !!book().got[entryKey(e.id, e.dmg)];
+export const setCount = (set) => set.entries.filter((e) => hasEntry(set, e)).length;
+export const foundCount = () => SETS.reduce((n, s) => n + (s.seen ? 0 : setCount(s)), 0);    // things found (as ENTRY_COUNT)
 export const donatedCount = () => Object.keys(book().donated).length;
 
-let scanT = 0;
+let scanT = 0, lastSeen = -1;
 // Twice a second: anything in the bag the book hasn't seen goes in it.
 export function tickBook(dt) {
   if ((scanT -= dt) > 0) return;
   scanT = 0.5;
   for (const s of S.player.inv) if (s) noteFound(s);
+  // lands walked into and wonders found (places.js, geysers.js): a finished set wins its curio too
+  const seen = (S.biomesSeen?.length || 0) * 1000 + (S.wondersSeen?.length || 0);
+  if (seen !== lastSeen) { if (lastSeen >= 0) checkSets(); lastSeen = seen; }
 }
 
 // A stack you have: into the book if it's new. Returns true if it was.
@@ -81,8 +87,10 @@ function reward(title, curio) {
 
 // ---------------------------------------------------------------- the Book tab
 export const BOOK_BOX = { x: 10, y: 57, w: 300, h: 152 };
-const SET_ROW = (i) => 66 + i * 17;                          // the sets down the left: x 12..96
-const CELL = (j) => ({ x: 108 + (j % 6) * 26, y: 64 + Math.floor(j / 6) * 26, s: 22 });
+const SET_ROW = (i) => 66 + i * 13;                          // the sets down the left: x 12..96
+// an entry's cell: six to a row, or eight smaller ones for the big sets (Lands, Wonders)
+const CELL = (j, n = 0) => (n > 18 ? { x: 108 + (j % 8) * 25, y: 63 + Math.floor(j / 8) * 20, s: 18 } : { x: 108 + (j % 6) * 26, y: 64 + Math.floor(j / 6) * 26, s: 22 });
+const cellsHigh = (n) => (n > 18 ? Math.ceil(n / 8) * 20 : Math.ceil(n / 6) * 26);
 
 // Controller: up / down a set, left / right an entry (ui.cursor: the set, ui.pick: the entry).
 // The row after the sets is the Quests page (quests.js).
@@ -95,10 +103,10 @@ export function updateBook(ui, dir) {
 // Touch: a set on the left, an entry on the right. Returns true if it hit something.
 export function touchBook(ui, at) {
   const inBox = (b) => at.x >= b.x && at.x < b.x + b.w && at.y >= b.y && at.y < b.y + b.h;
-  for (let i = 0; i <= SETS.length; i++) if (inBox({ x: 12, y: SET_ROW(i) - 7, w: 86, h: 15 })) { ui.cursor = i; ui.pick = 0; return true; }
+  for (let i = 0; i <= SETS.length; i++) if (inBox({ x: 12, y: SET_ROW(i) - 6, w: 86, h: 13 })) { ui.cursor = i; ui.pick = 0; return true; }
   if (ui.cursor === QUESTS) return false;
   const set = SETS[ui.cursor];
-  for (let j = 0; j < set.entries.length; j++) { const c = CELL(j); if (inBox({ x: c.x, y: c.y, w: c.s, h: c.s })) { ui.pick = j; return true; } }
+  for (let j = 0; j < set.entries.length; j++) { const c = CELL(j, set.entries.length); if (inBox({ x: c.x, y: c.y, w: c.s, h: c.s })) { ui.pick = j; return true; } }
   return false;
 }
 
@@ -108,13 +116,13 @@ export function drawBook(ctx, icons, panel) {
   ui.cursor = Math.min(ui.cursor || 0, QUESTS);
   SETS.forEach((set, i) => {
     const y = SET_ROW(i), on = i === ui.cursor, n = setCount(set), done = n === set.entries.length;
-    if (on) { ctx.fillStyle = '#2b3550'; ctx.fillRect(12, y - 7, 86, 15); }
+    if (on) { ctx.fillStyle = '#2b3550'; ctx.fillRect(12, y - 6, 86, 13); }
     text(ctx, set.name, 16, y, { size: 7.5, color: on ? '#ffe28a' : '#b8c0d0' });
     text(ctx, done ? '✓' : `${n}/${set.entries.length}`, 94, y, { size: 6.5, align: 'right', color: done ? '#8ff0a0' : '#7d879a' });
   });
   {
     const y = SET_ROW(QUESTS), on = ui.cursor === QUESTS, n = questCount();
-    if (on) { ctx.fillStyle = '#2b3550'; ctx.fillRect(12, y - 7, 86, 15); }
+    if (on) { ctx.fillStyle = '#2b3550'; ctx.fillRect(12, y - 6, 86, 13); }
     text(ctx, 'Quests', 16, y, { size: 7.5, color: on ? '#ffe28a' : '#c8b0ff' });
     text(ctx, n ? String(n) : '', 94, y, { size: 6.5, align: 'right', color: '#7d879a' });
   }
@@ -125,18 +133,22 @@ export function drawBook(ctx, icons, panel) {
   if (ui.cursor === QUESTS) { drawQuests(ctx, icons); return; }
   // the set's page
   const set = SETS[ui.cursor], pick = Math.min(ui.pick || 0, set.entries.length - 1);
+  const n = set.entries.length;
   set.entries.forEach((e, j) => {
-    const c = CELL(j), key = entryKey(e.id, e.dmg), have = b.got[key], on = j === pick;
+    const c = CELL(j, n), key = entryKey(e.id, e.dmg), have = hasEntry(set, e), on = j === pick;
     ctx.fillStyle = on ? '#ffffff30' : have ? '#ffffff16' : '#0006';
     ctx.fillRect(c.x, c.y, c.s, c.s);
     if (on) { ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 1.2; ctx.strokeRect(c.x + 0.6, c.y + 0.6, c.s - 1.2, c.s - 1.2); }
-    if (have) drawItem(ctx, icons, { id: e.id, n: 1, dmg: e.dmg }, c.x + 2, c.y + 2, 18);
-    else text(ctx, '?', c.x + c.s / 2, c.y + c.s / 2 + 0.5, { size: 10, align: 'center', color: '#5a6378' });
-    if (b.donated[key]) { ctx.fillStyle = '#ffd23a'; ctx.fillRect(c.x + c.s - 5, c.y + 1, 4, 4); }
+    if (have && set.seen === 'lands') { ctx.fillStyle = KINDS[e.land]?.map || '#888'; ctx.fillRect(c.x + 3, c.y + 3, c.s - 6, c.s - 6); }
+    else if (have && set.seen === 'wonders') drawItem(ctx, icons, { id: B[WONDER_ICON[e.wonder]] || B.stone, n: 1 }, c.x + 2, c.y + 2, c.s - 4);
+    else if (have) drawItem(ctx, icons, { id: e.id, n: 1, dmg: e.dmg }, c.x + 2, c.y + 2, c.s - 4);
+    else text(ctx, '?', c.x + c.s / 2, c.y + c.s / 2 + 0.5, { size: n > 18 ? 8 : 10, align: 'center', color: '#5a6378' });
+    if (b.donated[key] && !set.seen) { ctx.fillStyle = '#ffd23a'; ctx.fillRect(c.x + c.s - 5, c.y + 1, 4, 4); }
   });
-  const e = set.entries[pick], key = entryKey(e.id, e.dmg), have = b.got[key];
-  const y0 = 64 + Math.ceil(set.entries.length / 6) * 26 + 6;
-  text(ctx, have ? slotName({ id: e.id, dmg: e.dmg }) : 'Not found yet', 108, y0, { size: 8, color: have ? '#ffe28a' : '#7d879a' });
+  const e = set.entries[pick], key = entryKey(e.id, e.dmg), have = hasEntry(set, e);
+  const y0 = 64 + cellsHigh(n) + 6;
+  const name = set.seen === 'lands' ? KINDS[e.land]?.name : set.seen === 'wonders' ? WONDERS[e.wonder] : slotName({ id: e.id, dmg: e.dmg });
+  text(ctx, have ? name : 'Not found yet', 108, y0, { size: 8, color: have ? '#ffe28a' : '#7d879a' });
   text(ctx, have ? (b.donated[key] ? 'On show in a museum ■' : hintFor(set, e, true)) : hintFor(set, e, false), 108, y0 + 11, { size: 6.5, color: '#9aa3b5' });
   const prize = CURIO_KINDS[set.reward].name;
   text(ctx, b.rewards[set.key] ? `Set complete: you won the ${prize}` : `Find them all for a ${prize}`, 108, 196, { size: 6.5, color: b.rewards[set.key] ? '#8ff0a0' : '#c8b0ff' });
@@ -164,8 +176,12 @@ function drawQuests(ctx, icons) {
   text(ctx, '▲▼ page · rewards: Moorcoins, curios, furniture', 160, 214, { size: 6, align: 'center', color: '#6a7388' });
 }
 
+const CAVE_HINT = { lush: 'Go down into the caves', drip: 'Go down into the caves', crystal: 'Deep caves, low down', tube: 'Underground, near the middle depths',
+  cavelake: 'Deep under the land', lavapool: 'At the very bottom of the world', volcano: 'In the volcanic lands', crater: 'A rare crater out in the wilds' };
 // A hint for an entry: where to look, or what to do with it.
 function hintFor(set, e, have) {
+  if (set.seen === 'lands') return have ? KINDS[e.land]?.about || '' : 'Explore: walk into every kind of land';
+  if (set.seen === 'wonders') return have ? 'Found on your travels' : e.wonder in CAVE_HINT ? CAVE_HINT[e.wonder] : 'Explore the land and the coasts to find it';
   if (have) return set.key === 'fossils' || set.key === 'bugs' || set.key === 'shells' ? 'A museum would love it' : 'Yours to keep, or give to a museum';
   if (set.key === 'fish') return 'Fish with a rod: lakes, rivers, the sea, by night too';
   if (set.key === 'flowers') return 'Pick plants as you explore every land';

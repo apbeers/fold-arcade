@@ -8,15 +8,17 @@
 // set when a world opens (worlds.js), carried by every message to the world worker and in the host's
 // welcome to guests (together.js), so every phone builds the same ground.
 //
-// The defaults are land 2 as it first shipped: a world with them is the same as one made before the
-// settings existed. To add a setting: a default here, its range in RANGE, read it where it matters, and a
-// line in the Guide's "Lands and biomes" topic. To add a preset: an entry in PRESETS (only what differs).
+// The defaults are the newest land (`v`) as designed. A land never changes once shipped: land 2 worlds are
+// land 2 with these numbers (setGen(seed, 2) is land 2's defaults), and the settings land 3 added (volcanic,
+// wonders, underground) are read only by land 3. To add a setting: a default here, its range in RANGE, read it
+// where it matters (only in a new land version, if it would change an older land's ground), and a line in the
+// Guide's "Lands and biomes" topic. To add a preset: an entry in PRESETS (only what differs).
 
-export const GEN_VERSION = 2;            // the newest land: `v` of a new world
+export const GEN_VERSION = 3;            // the newest land: `v` of a new world
 
 // Every setting, its default and what it does. Numbers are multipliers unless said: 1 is as designed.
 export const DEFAULT_GEN = {
-  v: 2,             // the land version (generator): 2 = land2.js
+  v: 3,             // the land version (generator): 2 = land2.js, 3 = land2.js's land 3 shape and gen3.js
   size: 1,          // how big everything is: continents, mountain ranges, rivers and biomes (0.5 compact, 2 vast)
   variety: 1,       // how fast one biome gives way to the next, apart from size (2: twice as many, smaller)
   ocean: 1,         // how much of the world is sea (0 nearly none, 2 islands in open sea)
@@ -30,6 +32,11 @@ export const DEFAULT_GEN = {
   places: 1,        // places to find: camps, towers, temples, castles, deep places (0 none, 2 twice as many)
   villages: 1,      // villages, and the people in them (0 none, 2 about half as many again)
   structures: 1,    // the old things: ruined hamlets, ruins, cave dungeons, sunken vaults (0 none)
+  volcanic: 1,      // land 3: volcanoes, geysers and hot vents (0 none, 2 twice as many)
+  wonders: 1,       // land 3: the rest of nature's wonders: arches, stone bridges, sinkholes and cenotes, sea stacks
+                    // and arches, basalt coasts, star craters, salt flats, waterfalls, boulders, fallen logs (0 none)
+  underground: 1,   // land 3: the kinds of cave: lush caves, dripstone, crystal caverns, lava tubes, underground lakes
+                    // and lava pools deep down (0 plain caves only)
   story: true,      // the story's places stay even where places or villages are thinned out (STORY_KINDS);
                     // with story false and places 0 there is no Emberhold either
   biomes: {},       // a biome's key (BIOME_KEYS) -> weight: 0 off (its neighbours take its ground),
@@ -40,21 +47,24 @@ export const DEFAULT_GEN = {
 export const RANGE = {
   size: [0.4, 2.5], variety: [0.25, 3], ocean: [0, 2], mountains: [0, 2], rivers: [0, 2], lakes: [0, 3],
   trees: [0, 2], plants: [0, 2], caves: [0, 2], ores: [0, 3], places: [0, 3], villages: [0, 3], structures: [0, 3],
+  volcanic: [0, 3], wonders: [0, 3], underground: [0, 2],
 };
 // Biome keys for `biomes`, by kind number (land2.js KINDS). Rivers, lakes and the open sea go by their own
 // settings, not here.
 export const BIOME_KEYS = ['meadow', 'forest', 'desert', 'tundra', 'highlands', 'shore', null, 'birch', 'gloamwood', 'taiga', 'blossom',
   'jungle', 'savanna', 'badlands', 'dunes', 'swamp', 'mangrove', 'moor', 'flowers', 'snowy', 'icespikes', 'glacier', 'deepocean',
-  'reef', 'stonyshore', null, null, null];
+  'reef', 'stonyshore', null, null, null, 'saltflats', 'basalt', null, null];
+// (28 Salt Flats and 29 Basalt Coast are land 3's; 30 Volcano and 31 Star Crater go by the volcanic and wonders
+// settings)
 
 // Ready-made worlds for the Create New World screen. Each is DEFAULT_GEN with these changes.
 export const PRESETS = [
   { key: 'default', name: 'Default', about: 'Every land and every place, as designed.', gen: {} },
-  { key: 'empty', name: 'Empty', about: 'Just the land: no places, villages, ruins or story.', gen: { places: 0, villages: 0, structures: 0, story: false } },
-  { key: 'wild', name: 'Wild', about: 'No villages or people; more trees, plants, rivers and lakes.', gen: { villages: 0, story: false, trees: 1.5, plants: 1.6, rivers: 1.5, lakes: 1.8, places: 0.6 } },
+  { key: 'empty', name: 'Empty', about: 'Just the land and its wonders: no places, villages, ruins or story.', gen: { places: 0, villages: 0, structures: 0, story: false } },
+  { key: 'wild', name: 'Wild', about: 'No villages or people; more trees, rivers, lakes, volcanoes and wonders.', gen: { villages: 0, story: false, trees: 1.5, plants: 1.6, rivers: 1.5, lakes: 1.8, places: 0.6, volcanic: 1.8, wonders: 1.8, underground: 1.5 } },
   { key: 'bustling', name: 'Bustling', about: 'More villages and more places to find.', gen: { villages: 2.2, places: 2, structures: 1.5 } },
-  { key: 'islands', name: 'Islands', about: 'Islands scattered over warm seas.', gen: { ocean: 1.9, size: 0.8, mountains: 0.6, biomes: { reef: 2 } } },
-  { key: 'mountains', name: 'Mountains', about: 'High ranges, cliffs and glaciers, lakes in the hills.', gen: { mountains: 2, lakes: 1.6, ocean: 0.6, biomes: { glacier: 2, taiga: 2 } } },
+  { key: 'islands', name: 'Islands', about: 'Islands scattered over warm seas, and the odd volcano.', gen: { ocean: 1.9, size: 0.8, mountains: 0.6, volcanic: 1.5, biomes: { reef: 2 } } },
+  { key: 'mountains', name: 'Mountains', about: 'High ranges, cliffs and glaciers, lakes and falls in the hills.', gen: { mountains: 2, lakes: 1.6, ocean: 0.6, volcanic: 1.3, wonders: 1.3, biomes: { glacier: 2, taiga: 2 } } },
   { key: 'compact', name: 'Compact', about: 'Smaller lands, closer together: many biomes in a short walk.', gen: { size: 0.55, variety: 2 } },
 ];
 
@@ -65,7 +75,7 @@ const num = (v, d, [lo, hi]) => (typeof v === 'number' && Number.isFinite(v) ? M
 export function cleanGen(g) {
   if (g == null) return null;
   if (typeof g !== 'object' || Array.isArray(g)) return { ...DEFAULT_GEN, biomes: {} };
-  const out = { v: Number.isInteger(g.v) && g.v >= 2 ? Math.min(g.v, GEN_VERSION) : GEN_VERSION };
+  const out = { v: Number.isInteger(g.v) && g.v >= 2 ? Math.min(g.v, GEN_VERSION) : GEN_VERSION };   // (an old land stays its own)
   for (const [k, r] of Object.entries(RANGE)) out[k] = num(g[k], DEFAULT_GEN[k], r);
   out.story = g.story !== false;
   out.biomes = {};
@@ -77,11 +87,12 @@ export function presetGen(key) {
   const p = PRESETS.find((q) => q.key === key) || PRESETS[0];
   return cleanGen({ ...DEFAULT_GEN, ...p.gen, biomes: { ...(p.gen.biomes || {}) } });
 }
-// Which preset these settings are, or null (changed by hand).
+// Which preset these settings are, or null (changed by hand). (Any land version: a land 2 world made with a
+// preset is still that preset.)
 export function presetOf(g) {
   if (!g) return null;
-  const s = JSON.stringify(cleanGen(g));
-  return PRESETS.find((p) => JSON.stringify(presetGen(p.key)) === s)?.key || null;
+  const s = JSON.stringify({ ...cleanGen(g), v: 0 });
+  return PRESETS.find((p) => JSON.stringify({ ...presetGen(p.key), v: 0 }) === s)?.key || null;
 }
 // Settings in a short stable string (caches compare worlds by it).
 export const genKey = (g) => (g ? JSON.stringify(g) : 'land1');
@@ -104,9 +115,10 @@ export const STORY_RANGE = 1700;
 export const genMap = new Map();          // seed -> settings (null: land 1)
 const genKeys = new Map();
 const genWatch = [];
-// g: settings (cleaned here), null or 1 for land 1, 2 for land 2's defaults.
+// g: settings (cleaned here), null or 1 for land 1, a land version (2, 3) for that land's defaults.
+export const landDefaults = (v) => cleanGen({ ...DEFAULT_GEN, v });
 export function setGen(seed, g) {
-  g = g === 1 || g == null ? null : g === 2 ? cleanGen(DEFAULT_GEN) : cleanGen(g);
+  g = g === 1 || g == null ? null : typeof g === 'number' ? landDefaults(g) : cleanGen(g);
   const key = genKey(g), was = genKeys.get(seed);
   if (was === key) return;
   genMap.set(seed, g); genKeys.set(seed, key);

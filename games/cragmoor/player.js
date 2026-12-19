@@ -249,6 +249,8 @@ export function updatePlayer(dt, k) {
   if (P.onGround && !wasGround && P.fallPeak != null) {
     const h = P.fallPeak - P.y;
     if (h > 3.3) hurtPlayer(Math.floor(h - 3), null, k, { armor: false });
+    // landing on a stalagmite's point hurts from any real height
+    if (h > 1.4 && world.get(Math.floor(P.x), Math.floor(P.y + 0.1), Math.floor(P.z)) === B.stalagmite) hurtPlayer(Math.floor(h) + 2, null, k, { armor: false });
   }
   if (P.onGround || P.inWater || P.climbing) P.fallPeak = null;
   // walking costs a little food, and makes footsteps
@@ -407,7 +409,7 @@ export function updateSurvival(dt, k) {
   } else { P.drownT = 0; P.air = Math.min(10, P.air + dt * 5); }
   // magma and spines
   P.burnT = Math.max(0, P.burnT - dt);
-  if (P.inMagma && P.burnT <= 0) { P.burnT = 0.5; hurtPlayer(3, null, k, { armor: false }); }
+  if (P.inMagma && P.burnT <= 0) { P.burnT = 0.5; hurtPlayer(P.inLava ? 4 : 3, null, k, { armor: false }); }
   if (P.onCactus && P.burnT <= 0) { P.burnT = 0.6; hurtPlayer(1, null, k); }
   if (P.y < -20) hurtPlayer(4, null, k, { armor: false });
 }

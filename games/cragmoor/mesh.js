@@ -12,8 +12,9 @@
 // most of what makes block worlds look right. Day and night, torch colour and sun
 // shadows are applied later in the shader, so time of day never needs a remesh.
 
-import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND, RAIL_TILES, railLook, ATLAS_ROWS, tile, PAINTING_TILES, TINT, LEAVES } from './defs.js';
+import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND, RAIL_TILES, railLook, ATLAS_ROWS, tile, PAINTING_TILES, TINT, LEAVES, LOGS } from './defs.js';
 import { decorKind, turnPoint } from './furniture.js';
+const LOG_AXIS = new Uint8Array(OPAQUE.length); for (const id of LOGS) LOG_AXIS[id] = 1;
 const S_RAIL = SHAPES.indexOf('rail'), S_DECOR = SHAPES.indexOf('decor');
 
 const R = CHUNK * 3;             // region width
@@ -218,7 +219,9 @@ export function meshChunk(chunks, meta, tints = null) {
         if (shape === S_CUTOUT && nb === id) continue;
         const front = pos[1] >= HEIGHT ? c : at(pos[0], pos[1], pos[2]);
         const V = def.variants ? def.variants[m & 3] || def : def;   // a look picked by meta (charred wood)
-        const t = f.d === 1 ? (f.s > 0 ? (id === B.farmland && (m & 1) ? WET_FARMLAND : V.top) : V.bottom) : V.side;
+        // a log lying on its side (meta 1 along x, 2 along z: fallen logs) shows its rings at the ends
+        const t = LOG_AXIS[id] && m && m < 3 ? (f.d === (m === 1 ? 0 : 2) ? V.top : V.side)
+          : f.d === 1 ? (f.s > 0 ? (id === B.farmland && (m & 1) ? WET_FARMLAND : V.top) : V.bottom) : V.side;
         const du = stride[f.u], dv = stride[f.v];
         const aos = [0, 0, 0, 0];
         solid.ensure();

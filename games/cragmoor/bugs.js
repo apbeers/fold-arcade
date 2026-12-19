@@ -39,8 +39,10 @@ const LOG_OF = { ash: B.ashlog, pine: B.pinelog };
 function habitat(b, x, z, top, y) {
   const above = world.get(x, y + 1, z);
   if (b.home === 'water') return top === B.water && above === 0 ? { x: x + 0.5, y: y + 1.4, z: z + 0.5 } : null;
+  if (b.home === 'marsh' && top === B.water) return above === 0 ? { x: x + 0.5, y: y + 1.5, z: z + 0.5 } : null;
   if (top === B.water || top < 0) return null;
   if (b.home === 'sand') return top === B.sand && above === 0 ? { x: x + 0.5, y: y + 1.03, z: z + 0.5, ground: true } : null;
+  if (b.home === 'marsh') return (top === B.turf || top === B.mud || top === B.lilypad || top === B.water) && (above === 0 || above === B.tuft) ? { x: x + 0.5, y: y + 1.5, z: z + 0.5 } : null;
   if (b.home === 'grass') return (top === B.turf) && (above === 0 || above === B.tuft) ? { x: x + 0.5, y: y + 1.2, z: z + 0.5 } : null;
   if (b.home === 'any') return above === 0 || BLOCKS[above]?.shape === 'cross' ? { x: x + 0.5, y: y + 1.5, z: z + 0.5 } : null;
   if (b.home === 'flowers') {
@@ -69,13 +71,13 @@ function trySpawn() {
   const x = Math.floor(P.x + Math.cos(a) * r), z = Math.floor(P.z + Math.sin(a) * r);
   const y = world.surface(x, z);
   if (y <= 0) return null;
-  const top = world.get(x, y, z), biome = BIOMES[column(S.seed, x, z).biome];
+  const c = column(S.seed, x, z), top = world.get(x, y, z), biome = BIOMES[c.biome];
   const options = [];
   BUGS.forEach((b, i) => {
-    if (!bugTime(b.when) || (b.biome && !b.biome.includes(biome))) return;
+    if (!bugTime(b.when) || (b.biome && !b.biome.includes(biome)) || (b.kinds && !b.kinds.includes(c.kind))) return;
     if (b.when === 'rain' && biome === 'Tundra') return;
     if (b.home === 'trunk' && !(top === B.ashleaves || top === B.pineleaves || top === LOG_OF[b.tree])) return;
-    options.push([i, b.rare ? 0.22 : 1]);
+    options.push([i, b.rare ? 0.22 : b.kinds ? 4 : 1]);      // in its own land, a land's bug is the common one
   });
   if (!options.length) return null;
   let roll = Math.random() * options.reduce((n, [, w]) => n + w, 0), kind = options[0][0];

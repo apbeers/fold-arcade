@@ -47,14 +47,14 @@ stand(); await run(0.3);
 // ---- what there is, in few ids
 check('a bug net, a specimen and a curio: three item ids (249-251)', ITEMS[NET]?.key === 'net' && ITEMS[SPECIMEN]?.key === 'specimen' && ITEMS[CURIO]?.key === 'curio');
 check('two new blocks: a dig spot and a museum case', BLOCKS[122]?.key === 'digspot' && BLOCKS[CASE_BLOCK]?.key === 'museumcase');
-check('twelve kinds of bug, seven shells, ten fossils, all kinds of one item', BUGS.length === 12 && SHELLS.length === 7 && FOSSILS.length === 10 && ITEMS[SPECIMEN].kinds.filter(Boolean).length === 12 + 7 + 1 + 1 + 10);
-check('each kind has its own name and icon', ITEMS[SPECIMEN].kinds.every((k, dmg) => !k || (k.name && iconCell({ id: SPECIMEN, dmg }) === 256 + dmg)) && new Set(ITEMS[SPECIMEN].kinds.filter(Boolean).map((k) => k.name)).size === 31);
+check('thirteen kinds of bug (twelve in the Bugs set, and the wild lands\' Bog Firefly), seven shells, ten fossils, all kinds of one item', BUGS.length === 13 && BUGS.filter((b) => !b.wild).length === 12 && SHELLS.length === 7 && FOSSILS.length === 10 && ITEMS[SPECIMEN].kinds.filter(Boolean).length === 13 + 7 + 1 + 1 + 10);
+check('each kind has its own name and icon', ITEMS[SPECIMEN].kinds.every((k, dmg) => !k || (k.name && iconCell({ id: SPECIMEN, dmg }) === 256 + dmg)) && new Set(ITEMS[SPECIMEN].kinds.filter(Boolean).map((k) => k.name)).size === 32);
 check('and its own model', modelOf(SPECIMEN, 3) !== modelOf(SPECIMEN, 4) && modelOf(I.apple) === I.apple);
 const bag = new Array(4).fill(null);
 addItem(bag, SPECIMEN, 1, 0); addItem(bag, SPECIMEN, 1, 1); addItem(bag, SPECIMEN, 1, 0);
 check('stacks of different kinds never merge', bag[0].n === 2 && bag[1].dmg === 1 && bag[1].n === 1, JSON.stringify(bag));
 check('a stack says what it is', slotName({ id: SPECIMEN, dmg: 0 }) === 'Meadow Flutterwing' && slotName({ id: SPECIMEN, dmg: SHELL0 + 6 }) === 'Pearl Moonshell');
-check('the book has five sets', SETS.map((s) => s.key).join() === 'fish,bugs,shells,fossils,flowers' && ENTRY_COUNT === 5 + 12 + 7 + 10 + 6);
+check('the book has five sets of things, and Lands and Wonders', SETS.map((s) => s.key).join() === 'fish,bugs,shells,fossils,flowers,lands,wonders' && ENTRY_COUNT === 5 + 12 + 7 + 10 + 6);
 
 // ---- bugs: they come out near you, and a net catches them
 d.clearBugs();

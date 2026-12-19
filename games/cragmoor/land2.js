@@ -25,6 +25,7 @@ export const K = {
   BIRCH: 7, GLOAM: 8, TAIGA: 9, CHERRY: 10, JUNGLE: 11, SAVANNA: 12, BADLANDS: 13, DUNES: 14, SWAMP: 15,
   MANGROVE: 16, MOOR: 17, FLOWERS: 18, SNOWY: 19, SPIKES: 20, GLACIER: 21, DEEP: 22, REEF: 23, STONY: 24,
   RIVER: 25, SEA: 26, OASIS: 27,
+  SALT: 28, BASALT: 29, VOLCANO: 30, CRATER: 31,       // land 3's
 };
 // name, family, map colour, grass tint, leaf tint, water tint ([r, g, b] multipliers), fog [colour, amount],
 // and a line for the Guide.
@@ -59,6 +60,11 @@ export const KINDS = [
   k('River', 6, '#4a90c8', ONE, ONE, [0.85, 1.05, 1.05], null, 'Rivers wind from the hills down to the sea.'),
   k('Sea', 6, '#3e6ea8', ONE, ONE, ONE, null, 'Open water along the coasts.'),
   k('Oasis', 6, '#4ab0a0', ONE, ONE, [0.7, 1.15, 1.15], null, 'A pool of water in the dunes, ringed with grass and canes.'),
+  // land 3
+  k('Salt Flats', 2, '#ece6da', [1.3, 1.12, 0.75], ONE, [0.8, 1.1, 1.12], ['#f4eee2', 0.25], 'A white crust of salt as flat as a table, cracked into tiles by the sun.'),
+  k('Basalt Coast', 5, '#4a4a54', [0.9, 1, 0.9], ONE, [0.8, 0.95, 1.05], ['#9aa0a8', 0.2], 'Dark stone in tall many-sided columns, stepping down into the sea.'),
+  k('Volcano', 4, '#6a3a30', [0.95, 0.85, 0.7], [0.9, 0.85, 0.72], ONE, ['#8a7a74', 0.3], 'A cone of basalt and ash with a lake of lava in its crater; lava creeps down its sides.'),
+  k('Star Crater', 6, '#9a8c74', [1.05, 0.98, 0.85], ONE, ONE, null, 'A bowl blasted out by a falling star long ago: skyiron lies at its heart.'),
 ];
 const FAM = KINDS.map((d) => d.fam);
 
@@ -72,13 +78,13 @@ function noise2(seed, g) {
   if (!N) {
     if (noiseCache.size > 8) noiseCache.clear();
     const n = (o) => makeNoise(seed + o);
-    N = { cont: n(1101), hills: n(1102), mount: n(1103), ridge: n(1104), plat: n(1105), river: n(1106), temp: n(1107), wet: n(1108), vary: n(1109), dune: n(1110), lakes: new Map(), g: null };
+    N = { cont: n(1101), hills: n(1102), mount: n(1103), ridge: n(1104), plat: n(1105), river: n(1106), temp: n(1107), wet: n(1108), vary: n(1109), dune: n(1110), lakes: new Map(), vol: new Map(), crat: new Map(), g: null };
     noiseCache.set(seed, N);
   }
   if (N.g !== g) {
     // other settings for this seed: the lakes worked out for the old ones don't hold
     const key = genKey(g);
-    if (N.gk !== key) { N.lakes.clear(); N.gk = key; }
+    if (N.gk !== key) { N.lakes.clear(); N.vol.clear(); N.crat.clear(); N.gk = key; }
     N.g = g;
   }
   return N;
@@ -120,19 +126,24 @@ function shape(N, x, z) {
   }
   // rivers: where a winding noise crosses zero, a valley down to the water, fading out in the mountains
   // (where they start) and in the sea (where they end)
-  let river = false;
+  let river = false, pool = false;
   if (g.rivers > 0) {
     const f = Math.sqrt(g.rivers), wide = 0.75 + 0.25 * g.rivers;
-    const rv = Math.abs(N.river.fbm2(sx * f / RIVER_SCALE + hills * 0.12, sz * f / RIVER_SCALE - hills * 0.12, 2)) / wide;
+    let rv = Math.abs(N.river.fbm2(sx * f / RIVER_SCALE + hills * 0.12, sz * f / RIVER_SCALE - hills * 0.12, 2)) / wide;
+    // land 3: toward the mountains a river widens into a pool at its head, under a steep valley end, so every
+    // river runs from a lake to the sea (land 2's just thinned out into the hills)
+    const head = g.v >= 3 ? sm(0.15, 0.27, range) : 0;
+    if (head > 0) rv /= 1 + 1.6 * head;
     if (rv < 0.09) {
-      const rs = (1 - sm(0.12, 0.42, range)) * sm(-0.34, -0.2, cont);
-      const tgt = SEA - 3.6 + 11 * sm(0, 0.08, rv);
+      const rs = (g.v >= 3 ? 1 - sm(0.28, 0.32, range) : 1 - sm(0.12, 0.42, range)) * sm(-0.34, -0.2, cont);
+      const tgt = SEA - 3.6 + 11 * sm(0, 0.08, rv) - head * 1.5;
       const kk = rs * (1 - sm(0.04, 0.09, rv));
       if (h > tgt && kk > 0) h = mix(h, tgt, kk);
       river = rv < 0.07 && rs > 0.25;           // the water and its banks below the water line
+      pool = river && head > 0.45;
     }
   }
-  return { h, cont, inl, range, river, detail };
+  return { h, cont, inl, range, river, detail, pool };
 }
 
 // The climate and the kind of land, before the biomes' own shapes (mesas, dunes, swamps).
@@ -188,10 +199,72 @@ function biomeShape(N, x, z, h, c, s) {
       const d = 1 - Math.abs(N.dune.n2(x / 38 + N.dune.n2(z / 90, x / 90) * 0.8, z / 70));
       h += d * d * 7 * hot * dun * (1 - bad) * sm(SEA + 1, SEA + 4, h);
     }
+    // land 3: salt flats, the driest hollows of the hot lands pressed flat
+    const sf = g.v >= 3 ? saltOf(g, c) * hot : 0;
+    if (sf > 0) h = mix(h, SEA + 2.6 + N.dune.n2(x / 60, z / 60) * 0.4, Math.min(1, sf * 1.15));
   }
   const swamp = (biomeWeight(g, K.SWAMP) > 0 ? 1 : 0) * sm(0.28, 0.4, c.W) * sm(-0.22, -0.1, c.T0) * (1 - sm(0.32, 0.42, c.T0)) * (1 - sm(SEA + 4, SEA + 10, h)) * sm(-0.16, -0.08, c.cont) * (1 - s.range);
   if (swamp > 0) h = mix(h, SEA - 1 + N.dune.n2(x / 9, z / 9) * 1.9, swamp * 0.92);
   return h;
+}
+
+// Land 3's salt flats: how much of a salt flat the climate c makes here (0..1).
+function saltOf(g, c) {
+  const w = biomeWeight(g, K.SALT);
+  if (!w) return 0;
+  return sm(-0.24, -0.32, c.W) * (1 - sm(0.06 * w, 0.06 * w + 0.06, Math.abs(c.V + 0.03)));
+}
+
+// ---------------------------------------------------------------- land 3: volcanoes and star craters
+// One may stand in each cell of the world (VC and CC blocks, times its size), well inside it, so a column only
+// asks its own cell. Their heights reshape the ground (so places, the map and everything else see them);
+// gen3.js builds their stone, lava and skyiron.
+const VC = 640, CC = 700;
+function volcanoOf(seed, N, gx, gz) {
+  const key = gx * 65536 + gz;
+  let V = N.vol.get(key);
+  if (V !== undefined) return V;
+  V = null;
+  const g = N.g, vc = Math.round(VC * g.size);
+  if (g.volcanic > 0 && hash2(seed + 1301, gx, gz) < 0.2 * g.volcanic) {
+    const R = Math.round((34 + hash2(seed + 1302, gx, gz) * 22) * Math.min(1.3, Math.max(0.7, g.size)));
+    const m = R + 12, span = vc - 2 * m;
+    if (span > 4) {
+      const cx = gx * vc + m + Math.floor(hash2(seed + 1303, gx, gz) * span), cz = gz * vc + m + Math.floor(hash2(seed + 1304, gx, gz) * span);
+      const base = shape(N, cx, cz);
+      if (base.range < 0.45 && base.h > SEA - 24) {
+        const peak = Math.min(HEIGHT - 18, Math.max(base.h, SEA + 2) + 30 + Math.floor(hash2(seed + 1305, gx, gz) * 18));
+        const cr = 6 + Math.floor(hash2(seed + 1306, gx, gz) * 3);
+        V = { cx, cz, R, peak, cr, lava: peak - 5, flow: hash2(seed + 1307, gx, gz) * Math.PI * 2, flow2: hash2(seed + 1308, gx, gz) < 0.5 ? hash2(seed + 1309, gx, gz) * Math.PI * 2 : null };
+      }
+    }
+  }
+  if (N.vol.size > 2000) N.vol.clear();
+  N.vol.set(key, V);
+  return V;
+}
+function craterOf(seed, N, gx, gz) {
+  const key = gx * 65536 + gz;
+  let C = N.crat.get(key);
+  if (C !== undefined) return C;
+  C = null;
+  const g = N.g, cc = Math.round(CC * g.size);
+  if (g.wonders > 0 && hash2(seed + 1311, gx, gz) < 0.5 * g.wonders) {
+    const R = 11 + Math.floor(hash2(seed + 1312, gx, gz) * 7), m = R * 2 + 8, span = cc - 2 * m;
+    const cx = gx * cc + m + Math.floor(hash2(seed + 1313, gx, gz) * span), cz = gz * cc + m + Math.floor(hash2(seed + 1314, gx, gz) * span);
+    const b = baseAt(N, cx, cz);
+    if (!b.river && b.h > SEA + 4 && b.h < HEIGHT - 30 && b.range < 0.25) C = { cx, cz, R, base: Math.round(b.h), depth: Math.round(R * 0.5) };
+  }
+  if (N.crat.size > 2000) N.crat.clear();
+  N.crat.set(key, C);
+  return C;
+}
+// A volcano's height at d from its middle (its crater a bowl below the rim), or -Infinity outside it.
+function coneAt(V, d) {
+  if (d >= V.R) return -Infinity;
+  if (d < V.cr) return V.peak - 3 - Math.round((1 - d / V.cr) * 6);
+  const t = 1 - (d - V.cr) / (V.R - V.cr);
+  return SEA - 8 + (V.peak - (SEA - 8)) * Math.pow(t, 1.5);
 }
 
 export function column2(seed, x, z, g = DEFAULT_GEN) {
@@ -212,10 +285,41 @@ export function column2(seed, x, z, g = DEFAULT_GEN) {
       wl = L.level;
     } else if (L.oasis && d < L.r + 4) lake = L;     // the oasis's grassy ring
   }
+  // land 3: a volcano rises over the ground, a star crater is blasted into it
+  let feat = null;
+  if (g.v >= 3) {
+    if (g.volcanic > 0) {
+      const vc = Math.round(VC * g.size), V = volcanoOf(seed, N, Math.floor(x / vc), Math.floor(z / vc));
+      if (V) {
+        const dx = x - V.cx, dz = z - V.cz, d = Math.sqrt(dx * dx + dz * dz), ch = coneAt(V, d);
+        if (ch > h) {
+          h = ch; lake = null; wl = SEA - 1;
+          // lava flows: a narrow streak down the slope from the rim, one or two
+          let flow = false;
+          if (d > V.cr && d < V.R * 0.8) for (const fa of [V.flow, V.flow2]) if (fa != null) {
+            const a = Math.atan2(dz, dx) + Math.sin(d * 0.21 + fa * 3) * 0.12;
+            let da = Math.abs(a - fa) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da;
+            if (da * d < 1.3) flow = true;
+          }
+          feat = { type: 'volcano', d, V, flow, lava: d < V.cr ? V.lava : 0 };
+        }
+      }
+    }
+    if (g.wonders > 0 && !feat) {
+      const cc = Math.round(CC * g.size), C = craterOf(seed, N, Math.floor(x / cc), Math.floor(z / cc));
+      if (C) {
+        const d = Math.hypot(x - C.cx, z - C.cz);
+        if (d < C.R) { h = Math.min(h, C.base + 1 - C.depth * (1 - (d / C.R) ** 2)); lake = null; wl = SEA - 1; feat = { type: 'crater', d, C }; }
+        else if (d < C.R * 1.6) { const u = 1 - (d - C.R) / (C.R * 0.6); h = Math.max(h, C.base) + 3.5 * u * u; }      // the raised rim
+      }
+    }
+  }
   h = Math.max(6, Math.min(HEIGHT - 10, Math.round(h)));
   const { T, T0, W, V } = c;
   let kind;
-  if (lake && h < wl) kind = lake.oasis ? K.OASIS : K.LAKE;
+  if (feat) kind = feat.type === 'volcano' ? (feat.d < feat.V.R * 0.8 || h > SEA + 6 ? K.VOLCANO : h < SEA ? K.SEA : K.STONY) : K.CRATER;
+  else if (lake && h < wl) kind = lake.oasis ? K.OASIS : K.LAKE;
+  else if (s.pool && h < wl) kind = K.LAKE;          // (land 3) the pool at a river's head
   else if (h < SEA) {
     if (s.river && h >= SEA - 5 && h < wl) kind = K.RIVER;
     else if (s.cont < -0.36) kind = K.DEEP;
@@ -253,8 +357,20 @@ export function column2(seed, x, z, g = DEFAULT_GEN) {
   } else if (W < -0.05) kind = V > 0.18 ? K.BADLANDS : V < -0.24 ? K.DESERT : K.DUNES;
   else if (W < 0.22) kind = K.SAVANNA;
   else kind = K.JUNGLE;
+  if (g.v >= 3 && !feat) {
+    // land 3: salt flats in the flattest of the dry hollows; basalt columns on some rocky coasts
+    if ((kind === K.DUNES || kind === K.DESERT || kind === K.BADLANDS || kind === K.SAVANNA) && h <= SEA + 5 && saltOf(g, c) > 0.5 && sm(0.33, 0.43, T0) > 0.5) kind = K.SALT;
+    else if (kind === K.STONY && V < -0.12 + 0.08 * (biomeWeight(g, K.BASALT) - 1) && T0 > -0.25 && biomeWeight(g, K.BASALT) > 0) {
+      kind = K.BASALT;
+      // the columns: cells of two or three blocks, each its own height, stepping down into the sea
+      const ci = Math.floor((x + (Math.floor(z / 2) & 1)) / 2), cj = Math.floor(z / 2);
+      h = Math.max(h - 1, SEA - 3 + Math.floor(hash2(seed + 1321, ci, cj) * 4) + (s.cont > -0.02 ? 2 : 0));
+    }
+  }
   if (g.biomes && kind !== K.RIVER && kind !== K.LAKE && kind !== K.OASIS && kind !== K.SEA) for (const key in g.biomes) { kind = reweigh(N, g, kind, x, z); break; }
-  return { h, biome: FAM[kind], kind, temp: T, wet: W, wl: h < wl ? wl : SEA - 1, river: kind === K.RIVER, lake: !!lake, oasis: !!lake?.oasis && kind === K.DUNES };
+  const out = { h, biome: FAM[kind], kind, temp: T, wet: W, wl: h < wl ? wl : SEA - 1, river: kind === K.RIVER, lake: !!lake, oasis: !!lake?.oasis && kind === K.DUNES };
+  if (feat) out.feat = feat;
+  return out;
 }
 
 // Biome weights (worldgen.js `biomes`): a biome that's off gives its ground to its neighbours in the same

@@ -11,8 +11,8 @@ import { wetness } from './weather.js';
 
 const BITE_WINDOW = 0.9;
 
-// Where the float landed decides the odds. place: { biome, deep, boat, night }
-export function catchTable({ biome, deep, boat, night }) {
+// Where the float landed decides the odds. place: { biome, deep, boat, night, kind (land 2's, land2.js K) }
+export function catchTable({ biome, deep, boat, night, kind }) {
   const b = BIOMES[biome];
   const t = [
     [I.silverfin, 40],
@@ -20,6 +20,7 @@ export function catchTable({ biome, deep, boat, night }) {
     [I.moortrout, (b === 'Forest' || b === 'Highlands' ? 22 : 8) + (deep ? 14 : 0)],
     [I.frostperch, b === 'Tundra' ? 34 : 2],
     [I.glowgill, night ? 12 + (deep ? 6 : 0) : 0],
+    [I.reefdarter, kind === 23 ? 34 : 0],              // over a reef (land2.js K.REEF)
     ['junk', 8],
     ['treasure', deep || boat ? 10 : 3],
   ];
@@ -99,7 +100,8 @@ export function updateFishing(dt, k) {
         f.y = y + 0.9; f.state = 'wait';
         const deep = depthAt(f.x, y, f.z) >= 3;
         const night = S.daylight < 0.35;
-        f.place = { biome: column(S.seed, Math.floor(f.x), Math.floor(f.z)).biome, deep, boat: !!P.riding, night };
+        const col = column(S.seed, Math.floor(f.x), Math.floor(f.z));
+        f.place = { biome: col.biome, kind: col.kind, deep, boat: !!P.riding, night };
         f.wait = (4 + Math.random() * 10) * (P.riding ? 0.7 : 1);
         snd.splash(k);
         R?.burst(f.x, f.y, f.z, BLOCKS[B.water].side, 6, 1.5);

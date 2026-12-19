@@ -4,11 +4,11 @@ import { B, BLOCKS, SEA } from '../../../games/cragmoor/defs.js';
 import { setGen } from '../../../games/cragmoor/gen.js';
 
 export const SEED = 12345;
-// The land the bots' worlds are made with (games/cragmoor/worldgen.js): 2, the land every new world gets,
-// with its default settings. Land 1 (worlds made before lands) is checked by bots/cragmoor-biomes.mjs (its
-// ground, byte for byte) and bots/cragmoor-land1.mjs (the story, places and exploring bots again on land 1).
-// CRAG_LAND=1 runs every bot on land 1 (docs/testing.md).
-export const LAND = process.env.CRAG_LAND ? Number(process.env.CRAG_LAND) : 2;
+// The land the bots' worlds are made with (games/cragmoor/worldgen.js): 3, the land every new world gets,
+// with its default settings. Land 1 (worlds made before lands) and land 2 are checked by bots/cragmoor-biomes.mjs
+// (their ground, byte for byte), and bots/cragmoor-land1.mjs and cragmoor-land2.mjs run the story, places and
+// exploring bots again on them. CRAG_LAND=1 (or 2) runs every bot on that land (docs/testing.md).
+export const LAND = process.env.CRAG_LAND ? Number(process.env.CRAG_LAND) : 3;
 // A game loaded by loadGame has modules of its own (lib/kit-stub.mjs), so the bot's own imports of
 // gen.js, sites.js and the rest don't know the world's land: they're told here, as the game's World is.
 setGen(SEED, LAND);

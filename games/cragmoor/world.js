@@ -668,7 +668,7 @@ export class World {
     let face = [0, 0, 0], t = 0;
     while (t <= max) {
       const b = this.get(x, y, z);
-      if (b > 0 && (b !== B.water || hitWater)) {
+      if (b > 0 && ((b !== B.water && b !== B.lava) || hitWater)) {
         // Small shapes: test the ray against their boxes.
         const shape = BLOCKS[b].shape;
         if (shape === 'cube' || shape === 'cutout' || shape === 'liquid') return { x, y, z, id: b, face, t };

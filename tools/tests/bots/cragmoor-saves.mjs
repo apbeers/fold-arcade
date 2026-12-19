@@ -113,7 +113,7 @@ function oldRle(a) {
     digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5 },
     vaults: { '3,4': { dead: true } }, found: { 'village:1,2': { n: 'Amber Vale', x: 10, z: 20 } },
     trades: { 'v1#2': { 0: 2 } }, penned: { v1: 1 }, rebuilt: { v2: 1 }, villageGone: { v3: 1 },
-    goalHints: true, from: { kind: 'nearby', host: 'Amber Fox' }, gen: 1, biomesSeen: [7, 12, 25],
+    goalHints: true, from: { kind: 'nearby', host: 'Amber Fox' }, gen: 1, biomesSeen: [7, 12, 25], wondersSeen: ['geyser', 'lush'],
     pmode: base.creative ? 'creative' : base.peaceful ? 'peaceful' : 'survival', guestCreative: true,
     story: { id: 'moor', off: false, on: true, done: false, step: 'c1.light', flags: { shard: 'monks' }, choices: [{ id: 'shard', opt: 'monks', by: 'Sam', day: 4 }], learned: ['p.wren', 'c1.read'],
       places: { home: { key: 'cottage:1,2', kind: 'cottage', n: 'Amber Cottage', x: 10, y: 60, z: 20, r: 7 } }, inked: { home: { n: 'Amber Cottage', k: 'cottage', x: 10, z: 20 } }, given: { 'c1.vol2': 1 }, v: 1 },
@@ -123,7 +123,7 @@ function oldRle(a) {
   const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
   db.m.set(`save:${id}`, structuredClone(old));
   check('every saved feature field is in this check', same(d.savedFields().map(([k]) => k).sort(), Object.keys(FEATURES).sort()), d.savedFields().map(([k]) => k).join(' '));
-  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['biomesSeen', 'book', 'pmode', 'quests', 'reading']));
+  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['biomesSeen', 'book', 'pmode', 'quests', 'reading', 'wondersSeen']));
 
   await d.switchWorld(id);
   const loaded = g.game.save(g.k);                     // straight after loading, before any play
@@ -177,7 +177,7 @@ function oldRle(a) {
   const placed = P.hand >= 0 && P.hand < 9 && d.place({ x, y, z, id: d.world.get(x, y, z), face: [0, 1, 0] }, g.k);
   check('the high block is placed from the bag', placed && d.world.get(x, y + 1, z) === HB, `hand ${P.hand} got ${d.world.get(x, y + 1, z)}`);
   // a block id this version doesn't have (a newer phone's, in a shared world): kept, drawn, not mineable
-  const NEWER = 300;
+  const NEWER = 2900;                                   // (an id no block has yet)
   d.world.set(x, y + 1, z + 2, NEWER, 0);
   check('a block from a newer version stands in as an unknown block', defs.BLOCKS[NEWER]?.name === 'Unknown Block' && defs.breakInfo(NEWER, null).time === Infinity && !defs.isKnownBlock(NEWER) && defs.isKnownBlock(HB));
   await play(0.5);
@@ -346,13 +346,28 @@ function oldRle(a) {
   const wild = presetGen('wild');
   const { id } = await newWorld(wild);
   const saved = g.game.save(g.k);
-  check('a new world saves its land settings', same(saved.gen, wild) && saved.gen.v === 2, JSON.stringify(saved.gen));
+  check('a new world saves its land settings (land 3)', same(saved.gen, wild) && saved.gen.v === 3, JSON.stringify(saved.gen));
   await d.stashWorld();
   await newWorld(1);
   check('…and another world with land 1 sets the seed back to land 1', d.landOf(SEED) === 1 && d.genOf(SEED) === null);
   await d.switchWorld(id);
   await untilOpen();
-  check('opening it again brings its land back', same(d.S.gen, wild) && d.landOf(SEED) === 2 && d.genOf(SEED).trees === wild.trees, JSON.stringify(d.S.gen));
+  check('opening it again brings its land back', same(d.S.gen, wild) && d.landOf(SEED) === 3 && d.genOf(SEED).trees === wild.trees, JSON.stringify(d.S.gen));
+  // a land 2 world (made before land 3) stays land 2 through a save and back
+  {
+    const two = { ...wild, v: 2 };
+    const { id: id2 } = await newWorld(two);
+    const saved2 = g.game.save(g.k);
+    await d.stashWorld();
+    await d.switchWorld(id);
+    await untilOpen();
+    await d.switchWorld(id2);
+    await untilOpen();
+    check('a land 2 world saves and opens again as land 2', saved2.gen.v === 2 && d.landOf(SEED) === 2 && d.S.gen.v === 2, JSON.stringify(d.S.gen));
+    await d.stashWorld();
+    await d.switchWorld(id);
+    await untilOpen();
+  }
   // a save from before lands (no gen) is land 1, and is written back as land 1
   const old = structuredClone(g.game.save(g.k));
   delete old.gen;

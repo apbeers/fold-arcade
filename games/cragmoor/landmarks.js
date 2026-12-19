@@ -21,6 +21,7 @@ import { hash2, rng } from './noise.js';
 import { CHUNK, HEIGHT, SEA, B, DIRS, CARPET0, BED0, WOOL0, MEMORIAL, LEAVES } from './defs.js';
 import { KINDS } from './furniture.js';
 import { col, flatEnough, placeName, groundUnder, house, villageName, VILLAGE_KINDS } from './sites.js';
+import { genOf } from './worldgen.js';
 
 const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
 export const LANDMARKS = ['castle', 'monastery', 'watchpost'];
@@ -593,7 +594,23 @@ export function smallLandmark(seed, cx, cz, h, roll, site) {
   for (let dz = -6; dz <= 6; dz += 4) for (let dx = -6; dx <= 6; dx += 4) { const c = col(seed, x + dx, z + dz); if (!top || c.h > top.h) top = { x: x + dx, z: z + dz, h: c.h }; }
   if (top.h < SEA + 68) return null;
   for (let a = 0; a < 8; a++) if (col(seed, top.x + Math.round(Math.cos(a * Math.PI / 4) * 9), top.z + Math.round(Math.sin(a * Math.PI / 4) * 9)).h > top.h) return null;
+  // land 3: two chunks can find the same peak (a glacier's flat top): only the highest top near it, or the
+  // first chunk of a tie, builds, so shrines never stand in each other
+  if ((genOf(seed)?.v || 1) >= 3) {
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dz) continue;
+      const o = peakOf(seed, cx + dx, cz + dz);
+      if (o && Math.hypot(o.x - top.x, o.z - top.z) < 13 && (o.h > top.h || (o.h === top.h && (dx < 0 || (dx === 0 && dz < 0))))) return null;
+    }
+  }
   return { ...site('shrine', { r: 6 }), x: top.x, z: top.z, y: Math.min(top.h - 1, HEIGHT - 8) };
+}
+// The highest point a chunk's shrine would stand on, as above (whatever its roll), or null.
+function peakOf(seed, cx, cz) {
+  const x = cx * CHUNK + 8, z = cz * CHUNK + 8;
+  let top = null;
+  for (let dz = -6; dz <= 6; dz += 4) for (let dx = -6; dx <= 6; dx += 4) { const c = col(seed, x + dx, z + dz); if (!top || c.h > top.h) top = { x: x + dx, z: z + dz, h: c.h }; }
+  return top.h >= SEA + 68 ? top : null;
 }
 
 export const SMALL_MORE = {
