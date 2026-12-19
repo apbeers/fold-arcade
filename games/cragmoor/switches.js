@@ -7,9 +7,12 @@
 // runs the timers and plates, looking around each player a few times a second.
 // A castle's levers (sites.js plans where) also work its drawbridge: while any of them is on, the bridge
 // lies across the moat; when they are all off, it stands raised against the gatehouse.
+// An ancient temple's levers (explore.js plans them) work its vault door: it opens while every lever is set
+// as the carvings say (on under a sun, off under a moon) and shuts again otherwise; it can't be pushed open
+// by hand, and the vault's chests stay sealed until then.
 
 import { B, CHUNK } from './defs.js';
-import { S, world, toast } from './state.js';
+import { S, world, toast, kk } from './state.js';
 import { snd } from './sounds.js';
 import { sitesNear } from './sites.js';
 
@@ -28,7 +31,38 @@ export function useSwitch(x, y, z, id, k) {
   click(k, !(m & 8));
   if (id === B.button) timers.set(`${x},${y},${z}`, BUTTON_TIME);
   doorsNear(x, y, z, k);
-  if (id === B.lever) drawbridge(x, y, z, k);
+  if (id === B.lever && !drawbridge(x, y, z, k)) templeDoor(x, y, z, k);
+  return true;
+}
+
+// The temple whose lever is at (x, y, z), or whose vault door or vault chest is there (what: 'lever', 'door'
+// or 'vault'), or null.
+export function templeAt(x, y, z, what = 'lever') {
+  return sitesNear(S.seed, Math.floor(x / CHUNK), Math.floor(z / CHUNK), 1).find((s) => s.kind === 'temple' && (
+    what === 'lever' ? s.levers.some(([lx, ly, lz]) => lx === x && ly === y && lz === z)
+      : what === 'door' ? s.door[0] === x && s.door[2] === z && (y === s.door[1] || y === s.door[1] + 1)
+        : x >= s.vault.x0 && x <= s.vault.x1 && z >= s.vault.z0 && z <= s.vault.z1 && y >= s.vault.y0 && y <= s.vault.y1)) || null;
+}
+// Are a temple's levers all set right?
+export function templeSolved(t) {
+  return t.levers.every(([lx, ly, lz], i) => world.get(lx, ly, lz) === B.lever && !!(world.getMeta(lx, ly, lz) & 8) === !!t.pattern[i]);
+}
+// A temple lever moved: open or shut its vault door to match.
+export function templeDoor(x, y, z, k) {
+  const t = templeAt(x, y, z);
+  if (!t) return false;
+  const open = templeSolved(t), [dx, dy, dz] = t.door;
+  if (world.get(dx, dy, dz) !== B.doorlo) return true;
+  const m = world.getMeta(dx, dy, dz);
+  if (!!(m & 4) === open) return true;
+  world.set(dx, dy, dz, B.doorlo, m ^ 4);
+  world.set(dx, dy + 1, dz, B.doorhi, m ^ 4);
+  if (k) { snd.door(k, open); k.sound.tone({ freq: 70, to: open ? 110 : 50, dur: 0.8, type: 'sawtooth', vol: 0.06 }); }
+  if (open) {
+    toast('Stone grinds on stone: the vault door opens!', '#ffe6a0');
+    S.stats.temples = (S.stats.temples || 0) + 1;
+    (k || kk)?.achieve?.('puzzler');
+  } else toast('The vault door grinds shut');
   return true;
 }
 

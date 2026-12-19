@@ -6,6 +6,7 @@
 
 import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS, I, iconCell, slotName } from './defs.js';
 import { tradeRows, tradeTitle } from './villagers.js';
+import { fxLine } from './brews.js';
 import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR, sameKind } from './inventory.js';
 import { drawBook, updateBook, touchBook, BOOK_BOX } from './book.js';
 import { MOBS } from './mobs.js';
@@ -36,6 +37,12 @@ export function text(ctx, s, x, y, { size = 8, color = '#e8ecf2', align = 'left'
 export function drawItem(ctx, icons, slot, x, y, size = 16) {
   if (!slot) return;
   if (icons) { const c = iconCell(slot); ctx.drawImage(icons, (c % 16) * 32, Math.floor(c / 16) * 32, 32, 32, x, y, size, size); }
+  if (slot.ench) {
+    // an enchanted thing shimmers: a violet glow and a glint sweeping across
+    const t = ((typeof performance !== 'undefined' ? performance.now() : 0) / 900) % 1.6;
+    ctx.fillStyle = '#b070ff30'; ctx.fillRect(x, y, size, size);
+    if (t < 1) { ctx.fillStyle = '#f0d8ff90'; const gx = x + t * size; ctx.fillRect(gx, y + 1, Math.max(1, size / 10), size - 2); }
+  }
   if (slot.n > 1) text(ctx, String(slot.n), x + size + 0.5, y + size - 2, { size: 6.5, align: 'right' });
   const d = durability(slot);
   if (d != null && d < 1) {
@@ -138,6 +145,8 @@ export function drawHUD(ctx, S, icons, k) {
   const goal = !S.creative && S.opts.goalHints !== false && !S.ui && nextGoal();
   if (goal) text(ctx, `Goal: ${goal[1]}`, 6, S.opts.debug ? 88 : 48, { size: 7, color: '#c8f0a0' });
   if (S.creative) text(ctx, P.flying ? 'Creative · flying' : 'Creative', k.hudRight - 6, S.opts.debug ? 58 : 48, { size: 7, align: 'right', color: '#9fc3ff' });
+  const fx = fxLine();
+  if (fx) text(ctx, fx, k.hudRight - 6, (S.opts.debug ? 58 : 48) + (S.creative ? 10 : 0) + (S.fast > 1 ? 10 : 0), { size: 7, align: 'right', color: '#d8b8ff' });
   if (S.fast > 1) text(ctx, `▶▶ ${S.fast}×`, k.hudRight - 6, (S.opts.debug ? 58 : 48) + (S.creative ? 10 : 0), { size: 7, align: 'right', color: '#ffe28a' });
   if (S.opts.debug) {
     let ty = 48;
@@ -211,7 +220,7 @@ const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y
 // Close, putting back anything held.
 export function closeScreen(S) {
   const ui = S.ui;
-  if (ui?.held) { const left = addItem(S.player.inv, ui.held.id, ui.held.n, ui.held.dmg); if (left) S.toast = { text: 'Bag full: dropped', t: 1.5 }; }
+  if (ui?.held) { const left = addItem(S.player.inv, ui.held.id, ui.held.n, ui.held.dmg, ui.held.ench); if (left) S.toast = { text: 'Bag full: dropped', t: 1.5 }; }
   S.ui = null;
 }
 
@@ -294,8 +303,8 @@ export function updateScreen(S, k, dt, ctx) {
       k.sound.play('select');
     } else if (inp.pressed('select') && cur && !ui.held) {
       // quick move between chest and bag, or equip armor
-      if (c.kind === 'chest') { const left = addItem(S.player.inv, cur.id, cur.n, cur.dmg); if (left) cur.n = left; else c.slots[c.i] = null; }
-      else if (ui.screen === 'chest') { const left = addItem(ui.chest.slots, cur.id, cur.n, cur.dmg); if (left) cur.n = left; else c.slots[c.i] = null; }
+      if (c.kind === 'chest') { const left = addItem(S.player.inv, cur.id, cur.n, cur.dmg, cur.ench); if (left) cur.n = left; else c.slots[c.i] = null; }
+      else if (ui.screen === 'chest') { const left = addItem(ui.chest.slots, cur.id, cur.n, cur.dmg, cur.ench); if (left) cur.n = left; else c.slots[c.i] = null; }
       else if (ITEMS[cur.id]?.armor && c.kind === 'bag') {
         const s = ITEMS[cur.id].armor.slot;
         const old = S.player.armor[s];
@@ -496,7 +505,7 @@ export function dropDrag(cells, a, b) {
 
 function closeHeld(S) {
   const h = S.ui.held;
-  if (h) addItem(S.player.inv, h.id, h.n, h.dmg);
+  if (h) addItem(S.player.inv, h.id, h.n, h.dmg, h.ench);
   S.ui.held = null;
 }
 
@@ -593,7 +602,7 @@ export function drawScreen(ctx, S, icons) {
     const on = t === ui.screen, tx = tabX(tabs.length, i);
     ctx.fillStyle = on ? '#2b3550' : '#161b26';
     ctx.fillRect(tx, 42, tw, 13);
-    text(ctx, TABS[t], tx + tw / 2, 48.5, { size: 7.5, align: 'center', color: on ? '#ffe28a' : '#9aa3b5' });
+    text(ctx, t === 'trade' && ui.trader?.table ? 'Enchant' : TABS[t], tx + tw / 2, 48.5, { size: 7.5, align: 'center', color: on ? '#ffe28a' : '#9aa3b5' });
   });
   ctx.fillStyle = '#3a2228'; ctx.fillRect(CLOSE.x, CLOSE.y + 1, CLOSE.w, CLOSE.h - 2);
   text(ctx, '✕ B', CLOSE.x + CLOSE.w / 2, CLOSE.y + 7.5, { size: 7, align: 'center', color: '#ffb0b0' });
@@ -667,8 +676,8 @@ export function drawScreen(ctx, S, icons) {
       const on = ui.scroll + r === ui.cursor;
       if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(16, y, 156, 17); }
       ctx.globalAlpha = e.here && e.have ? 1 : e.here ? 0.6 : 0.35;
-      drawItem(ctx, icons, { id: e.r.out, n: 1 }, 19, y + 1, 15);
-      text(ctx, `${itemName(e.r.out)}${e.r.n > 1 ? ` ×${e.r.n}` : ''}`, 38, y + 8.5, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
+      drawItem(ctx, icons, { id: e.r.out, n: 1, dmg: e.r.dmg || 0 }, 19, y + 1, 15);
+      text(ctx, `${slotName({ id: e.r.out, dmg: e.r.dmg || 0 })}${e.r.n > 1 ? ` ×${e.r.n}` : ''}`, 38, y + 8.5, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
       ctx.globalAlpha = 1;
     }
     if (list.length > 7) {
@@ -678,8 +687,8 @@ export function drawScreen(ctx, S, icons) {
     const sel = list[ui.cursor];
     if (sel) {
       const r = sel.r;
-      drawItem(ctx, icons, { id: r.out, n: r.n }, 184, 62, 20);
-      text(ctx, itemName(r.out), 210, 72, { size: 8, color: '#ffe28a' });
+      drawItem(ctx, icons, { id: r.out, n: r.n, dmg: r.dmg || 0 }, 184, 62, 20);
+      text(ctx, slotName({ id: r.out, dmg: r.dmg || 0 }), 210, 72, { size: 8, color: '#ffe28a' });
       text(ctx, r.at ? `at a ${STATIONS[r.at]}${sel.here ? '' : ' (none near)'}` : 'by hand', 184, 92, { size: 6.5, color: sel.here ? '#8fd18f' : '#e88a7a' });
       r.ins.forEach(([w, n], i) => {
         const y = 104 + i * 18;
@@ -724,7 +733,7 @@ export function drawScreen(ctx, S, icons) {
         if (row.icon) drawItem(ctx, icons, { id: row.icon[0], n: 1, dmg: row.icon[1] }, 72, y - 5, 10);
         text(ctx, row.text, row.icon ? 86 : 70, y + 2, { size: 6.5, color: '#e8ecf2' });
       } else {
-        const gv = { id: row.give[0], n: row.give[1], dmg: row.give[2] || 0 }, gt = { id: row.get[0], n: row.get[1], dmg: row.get[2] || 0 };
+        const gv = { id: row.give[0], n: row.give[1], dmg: row.give[2] || 0 }, gt = { id: row.get[0], n: row.get[1], dmg: row.get[2] || 0, ...(row.get[3] ? { ench: row.get[3] } : {}) };
         drawItem(ctx, icons, gv, 72, y - 5, 10);
         text(ctx, `${row.give[1]} ${slotName(gv)}`.slice(0, 15), 86, y + 2, { size: 6.5, color: '#e8ecf2' });
         text(ctx, '→', 150, y + 2, { size: 7, align: 'center', color: '#9aa3b5' });
@@ -734,7 +743,7 @@ export function drawScreen(ctx, S, icons) {
       ctx.globalAlpha = 1;
       text(ctx, row.value, 254, y + 2, { size: 6.5, align: 'right', color: row.dim ? '#7d879a' : on ? '#ffe28a' : '#9fc3ff' });
     });
-    text(ctx, `You have ${countItem(S.player.inv, I.coin)} Moorcoins  ·  A or tap: trade`, 160, 203, { size: 6.5, align: 'center', color: '#7d879a' });
+    text(ctx, S.ui.trader?.table ? `You have ${countItem(S.player.inv, I.coin)} Moorcoins, ${countItem(S.player.inv, I.shard)} Crystal Shards  ·  A or tap` : `You have ${countItem(S.player.inv, I.coin)} Moorcoins  ·  A or tap: trade`, 160, 203, { size: 6.5, align: 'center', color: '#7d879a' });
   } else if (ui.screen === 'together' || ui.screen === 'online') {
     panel(ctx, 60, 57, 200, 150);
     const rows = rowsOf(S, ui.screen);

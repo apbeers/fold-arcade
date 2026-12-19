@@ -14,6 +14,8 @@ export const KIND_COLOR = {
   village: '#ffd23a', mine: '#c89a62', camp: '#e07a28', stones: '#b8c0d0', tower: '#a8acb2', dock: '#7ac8ff',
   lighthouse: '#ff6a5a', wreck: '#4ab0c8', geode: '#c08aff', grove: '#e05a8a', treasure: '#ffe28a',
   castle: '#e8e0ff', monastery: '#9ae0ff', watchpost: '#d0b48a', hillfort: '#a8702a', icecave: '#8ad8ff', shrine: '#ffffff', museum: '#f0d8a8',
+  temple: '#6ad87a', witch: '#b07ad8', spring: '#ff9ab0', hermit: '#5ae0c8', skyisle: '#c8f0ff', falls: '#4a8aff', wizard: '#9a6aff',
+  city: '#7affff', caverns: '#3ad8b0',
 };
 
 // How near counts as being there.
@@ -22,6 +24,9 @@ function reached(s, P) {
   if (s.kind === 'treasure') return false;
   if (s.kind === 'geode') return d < 7 && Math.abs(P.y - s.y) < 6;
   if (s.kind === 'icecave') return d < 9 && Math.abs(P.y - s.y) < 6;
+  if (s.kind === 'city' || s.kind === 'caverns') return d < s.r + 2 && Math.abs(P.y - s.y) < 8;
+  if (s.kind === 'skyisle') return d < 9 && P.y > s.y - 2 && P.y < s.y + 8;
+  if (s.kind === 'falls') return d < 5 && Math.abs(P.y - s.y) < 3;
   if (s.kind === 'mine') return d < 10 || (d < 50 && Math.abs(P.y - s.floor - 1) < 3 && d < 45);
   return d < (s.r || 8) + 8 && Math.abs(P.y - s.y) < 24;
 }
@@ -38,6 +43,8 @@ export function found(s) {
   if (s.kind === 'village') kk?.achieve?.('villages');
   if (s.kind === 'castle') kk?.achieve?.('castle');
   if (s.kind === 'shrine') kk?.achieve?.('summit');
+  if (s.kind === 'city') kk?.achieve?.('deep_city');
+  if (s.kind === 'skyisle') kk?.achieve?.('sky_high');
   return true;
 }
 

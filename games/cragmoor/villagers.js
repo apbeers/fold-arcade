@@ -12,7 +12,7 @@
 import { S, world, kk, T, toast } from './state.js';
 import { sitesNear } from './sites.js';
 import { spawnMob } from './mobs.js';
-import { B, I, CHUNK, WOOL0, BED0, toolId, ITEMS, CHARRED, DIRS } from './defs.js';
+import { B, I, CHUNK, SEA, WOOL0, BED0, toolId, ITEMS, CHARRED, DIRS } from './defs.js';
 import { addItem, removeItem, countItem } from './inventory.js';
 import { openScreen } from './screens.js';
 import { snd } from './sounds.js';
@@ -23,18 +23,21 @@ import { NET } from './collect.js';
 // The parts of talking to a villager that live elsewhere (museum.js, daily.js), set by game.js so this file
 // doesn't import them: a greeting first (a birthday or a gift), the travelling seller's offers, more rows on
 // the trade screen, and a note for its title.
-export const talk = { greet: () => false, offers: () => [], rows: () => [], note: () => '' };
+// enchant: the Enchanting Table's rows (enchant.js), which uses this screen too.
+export const talk = { greet: () => false, offers: () => [], rows: () => [], note: () => '', enchant: () => [] };
 
 // [what you give, how many, what you get, how many]; I.coin is a Moorcoin
 const C = I.coin;
-export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator', survivor: 'Survivor', curator: 'Curator', traveller: 'Travelling seller' };
-export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11, survivor: 3, curator: 8, traveller: 5 };   // defs COLORS
+export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator', survivor: 'Survivor', curator: 'Curator', traveller: 'Travelling seller', hermit: 'Island hermit' };
+export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11, survivor: 3, curator: 8, traveller: 5, hermit: 7 };   // defs COLORS
 export const OFFERS = {
   farmer: [[I.grain, 12, C, 1], [I.sweetroot, 12, C, 1], [C, 1, I.bread, 3], [C, 2, I.pie, 2], [C, 1, I.seeds, 8], [C, 3, I.hoe, 1], [C, 2, B.hay, 1]],
   smith: [[I.coal, 10, C, 1], [I.iron, 3, C, 1], [C, 5, toolId('pick', 3), 1], [C, 6, toolId('sword', 3), 1], [C, 4, I.shield, 1], [C, 9, ITEMS.findIndex((it) => it?.key === 'iron_coat'), 1], [C, 1, B.lantern, 2]],
   fisher: [[I.silverfin, 6, C, 1], [I.moortrout, 4, C, 1], [C, 2, I.rod, 1], [C, 2, I.grilledfish, 4], [C, 4, I.boat, 1], [C, 1, B.barrel, 1]],
   shepherd: [[WOOL0, 8, C, 1], [C, 2, I.shears, 1], [C, 1, I.dye_red, 3], [C, 1, I.dye_blue, 3], [C, 1, I.dye_yellow, 3], [C, 3, BED0 + 4, 1]],
   cartographer: [[I.feather, 8, C, 1], [I.shard, 2, C, 1], [C, 3, I.compass, 1], [C, 4, I.map, 1], [C, 7, I.tmap, 1], [C, 1, B.rail, 8], [C, 4, I.minecart, 1]],
+  // the island hermit: rare curios, treasure maps, enchanted tools ([..., kind, enchantment])
+  hermit: [[I.moortrout, 3, C, 2], [I.silverfin, 4, C, 1], [C, 7, I.tmap, 1], [C, 9, I.curio, 1, 12], [C, 12, I.curio, 1, 14], [C, 14, toolId('pick', 4), 1, 0, 'keen'], [C, 14, toolId('sword', 4), 1, 0, 'sharp'], [C, 4, I.brew, 1, 0], [I.shard, 3, C, 2]],
   cook: [[I.honey, 2, C, 1], [I.egg, 8, C, 1], [I.berries, 12, C, 1], [C, 2, I.honeycake, 2], [C, 2, I.fishstew, 2], [C, 1, I.stew, 1]],
 };
 // The decorator (a village's seventh house) sells furniture: a few pieces a day, different each morning
@@ -79,7 +82,30 @@ export function tickVillagers(dt) {
       seen.add(site.key);
       populate(site);
     }
+    // an island hermit at home, a witch's cat by the cauldron (sitesNear with rad 1: the chunks round)
+    for (const site of sitesNear(S.seed, cx, cz, 1)) {
+      if ((site.kind !== 'hermit' && site.kind !== 'witch') || seen.has(site.key)) continue;
+      seen.add(site.key);
+      populateLoner(site);
+    }
   }
+}
+function populateLoner(site) {
+  S.penned ||= {};
+  if (site.kind === 'witch') {
+    if (S.penned[site.key]) return;
+    const [dx, dz] = DIRS[site.dir], at = [site.x + dx * 5, SEA + 3, site.z + dz * 5];
+    if (!loaded(...at)) return;
+    S.penned[site.key] = 1;
+    S.mobs.push(spawnMob('cat', at[0] + 0.5, at[1], at[2] + 0.5, { kept: true }));
+    return;
+  }
+  if (S.mobs.some((m) => m.village === site.key)) return;
+  const at = [site.x, SEA + 3, site.z];
+  if (!loaded(...at) || world.get(...at) !== 0) return;
+  const m = spawnMob('villager', at[0] + 0.5, at[1], at[2] + 0.5);
+  Object.assign(m, { village: site.key, house: 0, prof: 'hermit', color: PROF_COLOR.hermit, home: at, square: [site.x + 0.5, site.z + 0.5], name: villagerName(site, 7) });
+  S.mobs.push(m);
 }
 
 function loaded(x, y, z) { return world.get(x, y, z) >= 0; }
@@ -196,11 +222,12 @@ export function tradeWith(m, k) {
 export function tradeRows() {
   const m = S.ui?.trader;
   if (!m) return [];
+  if (m.table) return talk.enchant();
   const st = stockOf(m);
-  return [...offersOf(m).map(([gid, gn, wid, wn, wd], i) => {
+  return [...offersOf(m).map(([gid, gn, wid, wn, wd, we], i) => {
     const left = PER_DAY - (st.used[i] || 0), have = countItem(S.player.inv, gid) >= gn;
     return {
-      give: [gid, gn], get: [wid, wn, wd || 0],
+      give: [gid, gn], get: [wid, wn, wd || 0, we || null],
       label: '', value: left <= 0 ? 'Sold out' : have ? `Trade (${left})` : `Need ${gn}`,
       dim: left <= 0 || !have,
       change: () => trade(m, i),
@@ -211,15 +238,15 @@ export function tradeRows() {
 function trade(m, i) {
   const o = offersOf(m)[i];
   if (!o) return;
-  const [gid, gn, wid, wn, wd] = o;
+  const [gid, gn, wid, wn, wd, we] = o;
   const st = stockOf(m), P = S.player;
   if ((st.used[i] || 0) >= PER_DAY) { toast('Sold out until tomorrow'); return; }
   if (countItem(P.inv, gid) < gn) { toast(`You need ${gn} ${ITEMS[gid]?.name || 'of those'}`); return; }
   removeItem(P.inv, gid, gn);
   // a treasure map leads to the nearest buried chest not yet dug up
   const dmg = wid === I.tmap ? treasureSpot(m.x, m.z) ?? 0 : wd || 0;
-  const left = addItem(P.inv, wid, wn, dmg);
-  if (left) dropLoose(wid, P.x, P.y + 0.5, P.z, left, { dmg });
+  const left = addItem(P.inv, wid, wn, dmg, we || null);
+  if (left) dropLoose(wid, P.x, P.y + 0.5, P.z, left, { dmg, ench: we || undefined });
   st.used[i] = (st.used[i] || 0) + 1;
   S.stats.trades = (S.stats.trades || 0) + 1;
   kk?.achieve?.('trader');
@@ -228,6 +255,7 @@ function trade(m, i) {
 }
 export function tradeTitle() {
   const m = S.ui?.trader;
+  if (m?.table) return 'Enchanting Table';
   const bd = m && talk.note(m);
   return m ? `${m.name || 'Villager'}, ${PROF_NAMES[m.prof] || 'villager'}${bd ? ` · ${bd}` : ''}` : '';
 }

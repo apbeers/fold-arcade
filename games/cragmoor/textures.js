@@ -345,6 +345,33 @@ P.geode = (t) => { t.fill(hex('#a8a0b0'), 0.08); for (let i = 0; i < 7; i++) t.b
 P.mushstem = (t) => { for (let x = 0; x < T; x++) { const c = shade(hex('#e6dcc4'), (x % 5 === 0 ? -0.1 : 0)); for (let y = 0; y < T; y++) t.set(x, y, shade(c, (t.r() - 0.5) * 0.08)); } };
 P.mushstem_top = (t) => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const d = Math.hypot(x - 7.5, y - 7.5); t.set(x, y, shade(hex('#d8ccb0'), Math.floor(d) % 3 === 0 ? -0.12 : 0)); } };
 P.mushcap = (t) => { t.fill(hex('#b8302a'), 0.08); for (let i = 0; i < 5; i++) t.blob(1.5 + t.r() * 13, 1.5 + t.r() * 13, 1.3, hex('#f0e8d8'), 0.05); };
+// the fourth batch: the Enchanting Table, glowcaps and lamp stones, carved stone
+P.ench_side = (t) => { bricks(t, hex('#3a3448'), hex('#241f30'), 8, 8); t.rect(0, 0, 16, 3, hex('#7a2a3a'), 0.08); for (let x = 1; x < 16; x += 3) t.set(x, 3, hex('#d8b040')); };
+P.ench_top = (t) => {
+  t.fill(hex('#7a2a3a'), 0.06);
+  for (let i = 0; i < 16; i++) { t.set(i, 0, hex('#d8b040')); t.set(i, 15, hex('#d8b040')); t.set(0, i, hex('#d8b040')); t.set(15, i, hex('#d8b040')); }
+  t.rect(3, 4, 10, 8, hex('#f0e4c4'), 0.03); for (let y = 4; y < 12; y++) t.set(8, y, hex('#b8a888'));
+  for (const y of [5, 7, 9]) { t.rect(4, y, 3, 1, hex('#6a5aa8'), 0.2); t.rect(9, y, 3, 1, hex('#6a5aa8'), 0.2); }
+  for (const [x, y] of [[2, 2], [13, 2], [2, 13], [13, 13]]) t.set(x, y, hex('#9ae8ff'));
+};
+P.glowcap = (t) => { t.fill(hex('#2a7a8a'), 0.08); for (let i = 0; i < 7; i++) t.blob(1.5 + t.r() * 13, 1.5 + t.r() * 13, 1.2 + t.r() * 0.8, hex('#8affe8'), 0.08); t.speckle(hex('#e8fff8'), 0.04, 0); };
+P.lampstone = (t) => { bricks(t, hex('#8f949b'), hex('#5c6067'), 8, 8); t.rect(4, 4, 8, 8, hex('#bfeeff'), 0.06); t.rect(6, 6, 4, 4, hex('#f4ffff'), 0.02); for (const [x, y] of [[4, 4], [11, 4], [4, 11], [11, 11]]) t.set(x, y, hex('#5c6067')); };
+P.lampstone_top = (t) => { t.fill(hex('#8f949b'), 0.05); t.blob(7.5, 7.5, 5, hex('#bfeeff'), 0.05); t.blob(7.5, 7.5, 2.5, hex('#f4ffff'), 0.02); };
+const carving = (t, base, dark, sun) => {
+  t.fill(base, 0.05);
+  for (let i = 0; i < 16; i++) { t.set(i, 0, dark); t.set(i, 15, dark); t.set(0, i, dark); t.set(15, i, dark); }
+  if (sun) {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d > 2 && d < 3.3) t.set(x, y, dark); }
+    for (let a = 0; a < 8; a++) { const c = Math.cos(a * Math.PI / 4), s = Math.sin(a * Math.PI / 4); for (let r = 4.5; r < 6.5; r++) t.set(Math.round(7.5 + c * r), Math.round(7.5 + s * r), dark); }
+    t.set(7, 7, shade(base, 0.2)); t.set(8, 8, shade(base, 0.2));
+  } else {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const a = Math.hypot(x - 7.5, y - 7.5), b = Math.hypot(x - 10, y - 6); if (a < 5.2 && a > 4 && b > 4.6) t.set(x, y, dark); if (a < 4 && b > 4.6) t.set(x, y, shade(dark, 0.25)); }
+  }
+};
+P.carve_sun = (t) => carving(t, hex('#8f949b'), hex('#4c5057'), true);
+P.carve_moon = (t) => carving(t, hex('#8f949b'), hex('#4c5057'), false);
+P.carve_sandsun = (t) => carving(t, hex('#d6bd7e'), hex('#8a6a34'), true);
+P.carve_sandmoon = (t) => carving(t, hex('#d6bd7e'), hex('#8a6a34'), false);
 P.oldplanks = (t) => { planks(t, hex('#8a7c68')); for (let i = 0; i < 5; i++) { const x = Math.floor(t.r() * 14), y = Math.floor(t.r() * 16); t.set(x, y, hex('#5a5044')); t.set(x + 1, y, hex('#5a5044')); } };
 // charred wood (burned villages): blackened planks with glowing-ember cracks, a burnt log, ash, scorched stone
 P.charred = (t) => { planks(t, hex('#3a2f28')); for (let i = 0; i < 6; i++) { const x = Math.floor(t.r() * 15), y = Math.floor(t.r() * 16); t.set(x, y, hex('#1a1512')); t.set(x + 1, y, hex('#211a16')); } for (let i = 0; i < 3; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex('#8a4a22')); };

@@ -193,10 +193,11 @@ export function updateEggs(dt) {
 // They pop out, fall and settle; walk close and they slide to you and into your bag. They vanish after
 // 20 minutes, except what you dropped dying (keep), which waits for you. Saved with the world.
 const LOOSE_MAX = 400;
-export function dropLoose(item, x, y, z, n = 1, { dmg = 0, keep = false, pop = false, spread = 0 } = {}) {
+export function dropLoose(item, x, y, z, n = 1, { dmg = 0, keep = false, pop = false, spread = 0, ench = null } = {}) {
   if (S.loose.length >= LOOSE_MAX) { const i = S.loose.findIndex((l) => !l.keep); S.loose.splice(i < 0 ? 0 : i, 1); }
   const a = Math.random() * Math.PI * 2, sp = pop ? 1 + spread : spread;
   const l = { id: Math.random(), item, n, x, y: y + 0.2, z, age: 0, dmg, keep };
+  if (ench) l.ench = ench;
   if (sp) { l.vx = Math.sin(a) * sp * (0.5 + Math.random() * 0.5); l.vz = Math.cos(a) * sp * (0.5 + Math.random() * 0.5); l.vy = 3 + Math.random() * 1.5; }
   S.loose.push(l);
   return l;
@@ -205,12 +206,12 @@ export function dropLoose(item, x, y, z, n = 1, { dmg = 0, keep = false, pop = f
 // Dying in Survival: your bag and armor scatter where you fell.
 export function dropEverything() {
   const P = S.player, items = [];
-  P.inv.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0]); P.inv[i] = null; });
-  P.armor.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0]); P.armor[i] = null; });
+  P.inv.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0, s.ench || 0]); P.inv[i] = null; });
+  P.armor.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0, s.ench || 0]); P.armor[i] = null; });
   if (!items.length) return 0;
   const at = { x: P.x, y: Math.max(1, P.y), z: P.z };
   if (T?.guest) T.s.send('drops', { ...at, items }, 0);
-  else for (const [id, n, dmg] of items) dropLoose(id, at.x, at.y, at.z, n, { dmg, keep: true, spread: 2.2 });
+  else for (const [id, n, dmg, ench] of items) dropLoose(id, at.x, at.y, at.z, n, { dmg, keep: true, spread: 2.2, ench: ench || null });
   return items.length;
 }
 
@@ -244,10 +245,10 @@ export function updateLoose(dt, k) {
     const near = (o, r) => !o.dead && Math.abs(o.x - l.x) < r && Math.abs(o.z - l.z) < r && l.y > o.y - 1 && l.y < o.y + 2;
     if (S.phase === 'play' && !l.wait) {
       if (near(P, 1.2)) {
-        const left = give(l.item, l.n, l.dmg || 0);
+        const left = give(l.item, l.n, l.dmg || 0, l.ench);
         if (left === l.n) { l.wait = 2; return true; }          // bag full
         snd.pickup(k);
-        toast(`+${l.n - left} ${slotName({ id: l.item, dmg: l.dmg })}`, '#c8f0a0');
+        toast(`+${l.n - left} ${slotName({ id: l.item, dmg: l.dmg, ench: l.ench })}`, '#c8f0a0');
         if (left) { l.n = left; l.wait = 2; return true; }
         return false;
       }
@@ -258,7 +259,7 @@ export function updateLoose(dt, k) {
         if (P.y > l.y + 0.3 && !world.isSolid(l.x, l.y + 0.5, l.z)) l.y += Math.min(P.y - l.y, 4 * dt);
       }
     }
-    for (const o of S.others || []) if (near(o, 1.2)) { T.giveTo(o.id, [[l.item, l.n, l.dmg || 0]]); return false; }
+    for (const o of S.others || []) if (near(o, 1.2)) { T.giveTo(o.id, [[l.item, l.n, l.dmg || 0, l.ench || 0]]); return false; }
     return true;
   });
 }

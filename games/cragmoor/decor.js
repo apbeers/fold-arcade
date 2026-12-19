@@ -112,7 +112,7 @@ function useDisplay(x, y, z, k) {
     if (k) snd.place(k);
     return true;
   }
-  if (shown) { give(shown.id, shown.n, shown.dmg || 0); setDisplay(key, null); }
+  if (shown) { give(shown.id, shown.n, shown.dmg || 0, shown.ench); setDisplay(key, null); }
   else {
     const one = takeOne(P.inv, P.hand);
     setDisplay(key, one);
@@ -137,12 +137,13 @@ export function guestDisplay(d) {
   if (d.take) {
     if (!cur || world.get(...d.k.split(',').map(Number)) === CASE_BLOCK) return [];   // a museum keeps what it's given
     setDisplay(d.k, null);
-    return [[cur.id, cur.n || 1, cur.dmg || 0]];
+    return [[cur.id, cur.n || 1, cur.dmg || 0, cur.ench || 0]];
   }
   const p = d.put;
   if (!p || !ITEMS[p.id]) return [];
   const one = { id: p.id, n: 1, dmg: +p.dmg || 0 };
-  if (cur) return [[one.id, 1, one.dmg]];          // someone was quicker: it goes back
+  if (typeof p.ench === 'string') one.ench = p.ench;
+  if (cur) return [[one.id, 1, one.dmg, one.ench || 0]];          // someone was quicker: it goes back
   setDisplay(d.k, one);
   return [];
 }

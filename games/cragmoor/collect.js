@@ -103,9 +103,35 @@ export const CURIOS = [
     box(3, 0, 4, 13, 5, 12, { side: 'ashplanks', top: 'gilt', bottom: 'ashplanks', front: 'ashplanks' }), box(3, 5, 11, 13, 12, 12, 'gilt'), box(7, 5, 7, 9, 7, 9, 'wool_pink')] },
   { key: 'starlantern', name: 'Star Lantern', block: 'decorlit', parts: [
     box(6, 0, 6, 10, 1, 10, 'gilt'), box(4, 1, 4, 12, 9, 12, { side: 'starlantern', top: 'starlantern', bottom: 'starlantern' }), box(6, 9, 6, 10, 10, 10, 'gilt'), box(7.5, 10, 7.5, 8.5, 12, 8.5, 'gilt')] },
+  // the places of the fourth batch (explore.js): a witch's hut, the wizard's tower, the island hermit's and quest rewards
+  { key: 'cauldron', name: 'Bubbling Cauldron', block: 'decorlit', parts: [
+    box(2, 2, 2, 14, 11, 14, { side: 'cauldron', top: 'brewbubble', bottom: 'cauldron' }), box(1, 10, 1, 15, 12, 15, 'cauldron'),
+    box(3, 0, 3, 5, 2, 5, 'cauldron'), box(11, 0, 3, 13, 2, 5, 'cauldron'), box(3, 0, 11, 5, 2, 13, 'cauldron'), box(11, 0, 11, 13, 2, 13, 'cauldron')] },
+  { key: 'herbs', name: 'Hanging Herbs', block: 'decorsoft', wall: true, parts: [
+    box(0, 14, 0, 16, 15, 2, PINE), box(1, 6, 1, 6, 14, 4, 'herbbunch', { cross: true }), box(6, 5, 1, 11, 14, 4, 'herbbunch', { cross: true }), box(11, 7, 1, 16, 14, 4, 'herbbunch', { cross: true })] },
+  { key: 'crystalball', name: 'Seeing Crystal', block: 'decorlit', parts: [
+    box(4, 0, 4, 12, 2, 12, 'gilt'), box(6, 2, 6, 10, 4, 10, 'gilt'), box(4, 4, 4, 12, 12, 12, { side: 'seeingglass', top: 'seeingglass', bottom: 'seeingglass' })] },
+  { key: 'catbasket', name: 'Cat Basket', block: 'decor', parts: [
+    box(1, 0, 2, 15, 1, 14, 'hay_top'), box(1, 1, 2, 15, 5, 3, 'hay_side'), box(1, 1, 13, 15, 5, 14, 'hay_side'), box(1, 1, 3, 2, 5, 13, 'hay_side'), box(14, 1, 3, 15, 5, 13, 'hay_side'),
+    box(2, 1, 3, 14, 2.5, 13, 'wool_purple')] },
+  { key: 'orrery', name: 'Brass Orrery', block: 'decor', parts: [
+    box(5, 0, 5, 11, 1, 11, 'gilt'), box(7.5, 1, 7.5, 8.5, 9, 8.5, 'gilt'), box(6, 8, 6, 10, 12, 10, 'sunore'),
+    box(0, 9, 7.5, 7, 10, 8.5, 'gilt'), box(0, 10, 7, 2, 12, 9, 'globe'), box(9, 9.5, 7.5, 16, 10.5, 8.5, 'gilt'), box(14, 10.5, 7, 16, 12.5, 9, 'starlantern')] },
 ];
+// Brews (item 252, explore.js's witch huts, the hermit, the Cooking Pot): drunk like food (hold X), each with its
+// effect (brews.js). Only ever add to the end.
+export const BREW = 252;
+export const BREWS = [
+  { key: 'mend', name: 'Mending Brew', col: '#e8506a', what: 'heals 8 health at once' },
+  { key: 'sight', name: 'Glowsight Brew', col: '#7ae0ff', what: 'lets you see in the dark for 3 minutes' },
+  { key: 'swift', name: 'Swiftfoot Brew', col: '#a8f05a', what: 'makes you quicker for 2 minutes' },
+  { key: 'warm', name: 'Hearthwarm Brew', col: '#ff9a3a', what: 'keeps you warm and slows hunger for 5 minutes' },
+];
+export const BREW_KINDS = BREWS.map((b, i) => ({ key: 'brew_' + b.key, name: b.name, tile: 'brew_' + b.key, family: 'brew', i }));
 export const CURIO_KINDS = CURIOS.map((c, i) => ({ key: 'curio_' + c.key, name: c.name, decor: c, family: 'curio', i }));
 export const RARE_CURIOS = [6, 7, 8, 9];          // what the travelling seller and a five-star home give
+export const HERMIT_CURIOS = [12, 14];       // the island hermit's own (the crystal, the orrery)
+export const QUEST_CURIOS = [6, 7, 8, 9, 10, 11, 13];   // what villagers give for a finished task
 
 // The collection book's sets: each entry is an item (and its dmg). Fish and flowers are ordinary items.
 const FISH_IDS = [189, 190, 191, 192, 193];

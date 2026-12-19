@@ -164,4 +164,30 @@ export function paintCollect(P, { hex, shade, mix }) {
   P.bone = (t) => { t.fill(H('#e8dcc0'), 0.06).speckle(H('#c8b890'), 0.12); };
   P.globe = (t) => { t.fill(H('#3a6ab8'), 0.05); for (let i = 0; i < 4; i++) t.blob(t.r() * 16, t.r() * 16, 2 + t.r() * 2, H('#5a9a4a'), 0.1); for (let x = 0; x < 16; x++) t.set(x, 8, H('#d8c070')); };
   P.starlantern = (t) => { t.fill(H('#2a2a5a'), 0.05); for (const [x, y] of [[3, 3], [11, 4], [7, 9], [2, 12], [13, 12], [8, 2]]) { t.set(x, y, H('#fff8c0')); t.set(x + 1, y, H('#ffd860')); t.set(x, y + 1, H('#ffd860')); } };
+
+  // ---- the witch's and the wizard's curios
+  P.cauldron = (t) => { t.fill(H('#3a3a40'), 0.06).speckle(H('#55555e'), 0.15); for (let x = 0; x < 16; x++) t.set(x, 1, H('#6a6a74')); };
+  P.brewbubble = (t) => { t.fill(H('#4ad06a'), 0.08); for (let i = 0; i < 6; i++) { const x = 1 + t.r() * 13, y = 1 + t.r() * 13; t.blob(x, y, 1.2, H('#a8ff9a'), 0.05); t.set(Math.floor(x), Math.floor(y), H('#e8ffe0')); } };
+  P.herbbunch = (t) => {
+    t.clear();
+    t.rect(2, 1, 12, 1, H('#7a5232'), 0);
+    for (const [x, c] of [[3, '#5a8a3a'], [6, '#8a6aa8'], [9, '#7aa04a'], [12, '#c8a040']]) {
+      t.set(x, 2, H('#c8b080')); t.set(x, 3, H('#c8b080'));
+      for (let y = 4; y < 13; y++) { const w = y < 6 ? 0 : y < 11 ? 1 : 0; for (let dx = -w; dx <= w; dx++) t.set(x + dx, y, shade(H(c), (t.r() - 0.5) * 0.25)); }
+    }
+  };
+  P.seeingglass = (t) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 6, y - 6) / 14; t.set(x, y, mix(H('#e8f8ff'), H('#6a5ad8'), Math.min(1, d + t.r() * 0.08))); } t.blob(5, 5, 1.5, H('#ffffff'), 0); for (const [x, y] of [[10, 11], [12, 8], [8, 12]]) t.set(x, y, H('#d8c8ff')); };
+  // ---- brews: a round flask of colour, a cork
+  const flask = (c) => (t) => {
+    t.clear();
+    const glass = H('#d8eef0'), col = H(c);
+    t.blob(7.5, 10, 4.6, glass, 0); t.rect(6, 2, 4, 4, glass, 0); t.rect(6, 1, 4, 2, H('#a87448'), 0.05);
+    for (let y = 8; y < 15; y++) for (let x = 3; x < 13; x++) if (Math.hypot(x - 7.5, y - 10) < 4) t.set(x, y, shade(col, (y - 10) * -0.04 + (t.r() - 0.5) * 0.08));
+    t.set(5, 8, H('#ffffff')); t.set(5, 9, H('#ffffff')); t.set(9, 11, shade(col, 0.5));
+    t.outline(H('#2a3a44'));
+  };
+  P.brew_mend = flask('#e8506a');
+  P.brew_sight = flask('#7ae0ff');
+  P.brew_swift = flask('#a8f05a');
+  P.brew_warm = flask('#ff9a3a');
 }

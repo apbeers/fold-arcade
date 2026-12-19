@@ -13,7 +13,9 @@ for (let cz = -4; cz < 4; cz++) for (let cx = -4; cx < 4; cx++) hives += generat
 check('wild beehives hang on trees', hives >= 2, `${hives} in 64 chunks`);
 check('a glass jar, a hive and a cooking pot can be made', [I.jar, B.hive, B.pot].every((id) => RECIPES.some((r) => r.out === id)));
 const potFoods = RECIPES.filter((r) => r.at === 'pot').map((r) => r.out);
-check('the Cooking Pot makes four dishes', [I.honeycake, I.fishstew, I.rootstew, I.glazed].every((id) => potFoods.includes(id)) && potFoods.every((id) => ITEMS[id].food >= 10));
+// (it brews too since the fourth batch of places: brews are drinks, not dishes, so they're left out here)
+check('the Cooking Pot makes four dishes', [I.honeycake, I.fishstew, I.rootstew, I.glazed].every((id) => potFoods.includes(id)) && potFoods.filter((id) => !ITEMS[id].brew).every((id) => ITEMS[id].food >= 10));
+check('and brews', potFoods.includes(I.brew));
 
 const g = await startGame();
 const d = g.debug, S = d.S, P = S.player, w = d.world;

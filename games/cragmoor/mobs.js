@@ -645,7 +645,7 @@ function villagerGoal(S, m) {
   if (night) return { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 0.6, stay: true, fast: S.bellT?.[m.village] > 0 };
   if (m.trading > 0) return { x: m.x, z: m.z, near: 1, stay: true };
   const sq = m.square;
-  if (sq && Math.hypot(sq[0] - m.x, sq[1] - m.z) > 26) return { x: sq[0], z: sq[1], near: 4 };
+  if (sq && Math.hypot(sq[0] - m.x, sq[1] - m.z) > (m.prof === 'hermit' ? 4 : 26)) return { x: sq[0], z: sq[1], near: m.prof === 'hermit' ? 2 : 4 };
   return null;
 }
 

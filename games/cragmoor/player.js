@@ -2,7 +2,7 @@
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
-import { BLOCKS, ITEMS, B, I, breakInfo, SOLID, slotName } from './defs.js';
+import { BLOCKS, ITEMS, B, I, breakInfo, SOLID, slotName, ENCH } from './defs.js';
 import { MOBS, damageMob, alertPets } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
 import { openScreen, closeScreen } from './screens.js';
@@ -173,6 +173,7 @@ export function updatePlayer(dt, k) {
   if (P.inWater) speed = 2.4;
   if (P.flying) speed = P.sprintOn && fwd ? 16 : 9;
   if (P.mine) speed *= 0.85;
+  if (P.fx?.swift > 0 && !P.flying) speed *= 1.3;        // a Swiftfoot Brew
   if (P.blocking || P.draw > 0) speed *= 0.45;      // a raised shield or a drawn bow slows you down
   const accel = P.flying ? 8 : P.onGround ? 14 : P.inWater ? 6 : 3.5;
   P.vx += (wx * speed - P.vx) * Math.min(1, accel * dt);
@@ -258,7 +259,7 @@ export function updatePlayer(dt, k) {
     if (P.attackT <= 0) {
       const held = heldSlot();
       const tool = held && ITEMS[held.id].tool;
-      const dmg = tool ? tool.dmg : 1;
+      const dmg = (tool ? tool.dmg : 1) + (ENCH[held?.ench]?.dmg || 0);    // a Sharp sword
       if (T.guest) { T.s.send('hit', { id: mob.id, dmg, x: P.x, z: P.z }, 0); mob.hurtT = 0.35; snd.mob(k, 'mobhurt', mob); }
       else { mob.lastHit = null; damageMob(S, mob, dmg, P, mobHooks(k)); alertPets(S, mob); }
       if (held && tool && wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
@@ -270,7 +271,7 @@ export function updatePlayer(dt, k) {
     }
   } else if (hit && mining && !P.foe) {
     const held = heldSlot();
-    const time = S.creative ? 0.16 : breakInfo(hit.id, held?.id ?? null).time;
+    const time = S.creative ? 0.16 : breakInfo(hit.id, held?.id ?? null, held?.ench).time;
     if (!P.mine || P.mine.x !== hit.x || P.mine.y !== hit.y || P.mine.z !== hit.z || P.mine.id !== hit.id) P.mine = { x: hit.x, y: hit.y, z: hit.z, id: hit.id, t: 0, tick: 0 };
     P.mine.t += dt;
     P.mine.tick -= dt;
@@ -326,7 +327,7 @@ export function updatePlayer(dt, k) {
 // luring with food in hand never eats it by mistake). Letting go stops.
 function startEating(slot) {
   const P = S.player;
-  if (P.food >= 20) { toast('You’re full'); return; }
+  if (P.food >= 20 && !ITEMS[slot.id].brew) { toast('You’re full'); return; }
   P.eating = { id: slot.id, t: 0, crumb: 0 };
 }
 export function updateEating(dt, k, holding) {
@@ -346,7 +347,7 @@ export function updateEating(dt, k, holding) {
     eat(slot, k);
     P.eating = null;
     const next = heldSlot();
-    if (next && next.id === e.id && P.food < 20) P.eating = { id: e.id, t: 0, crumb: 0.1 };   // keep holding: the next bite
+    if (next && next.id === e.id && P.food < 20 && !ITEMS[e.id].brew) P.eating = { id: e.id, t: 0, crumb: 0.1 };   // keep holding: the next bite
   }
 }
 

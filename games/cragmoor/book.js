@@ -10,6 +10,7 @@ import { S, kk, toast, give } from './state.js';
 import { SETS, ALL_SETS_REWARD, CURIO, CURIO_KINDS, entryKey, bookEntry, ENTRY_COUNT, BUGS, SHELLS } from './collect.js';
 import { slotName, kindOf } from './defs.js';
 import { text, drawItem } from './screens.js';
+import { questText, questReady, questIcon, questCount, MAX_QUESTS } from './quests.js';
 
 export const newBook = () => ({ got: {}, donated: {}, rewards: {} });
 // A book from a save, keeping only what makes sense.
@@ -80,15 +81,18 @@ const SET_ROW = (i) => 66 + i * 17;                          // the sets down th
 const CELL = (j) => ({ x: 108 + (j % 6) * 26, y: 64 + Math.floor(j / 6) * 26, s: 22 });
 
 // Controller: up / down a set, left / right an entry (ui.cursor: the set, ui.pick: the entry).
+// The row after the sets is the Quests page (quests.js).
+const QUESTS = SETS.length;
 export function updateBook(ui, dir) {
   if (!dir) return;
-  if (dir[1]) { ui.cursor = (ui.cursor + dir[1] + SETS.length) % SETS.length; ui.pick = 0; }
-  if (dir[0]) { const n = SETS[ui.cursor].entries.length; ui.pick = ((ui.pick || 0) + dir[0] + n) % n; }
+  if (dir[1]) { ui.cursor = (ui.cursor + dir[1] + SETS.length + 1) % (SETS.length + 1); ui.pick = 0; }
+  if (dir[0] && ui.cursor < QUESTS) { const n = SETS[ui.cursor].entries.length; ui.pick = ((ui.pick || 0) + dir[0] + n) % n; }
 }
 // Touch: a set on the left, an entry on the right. Returns true if it hit something.
 export function touchBook(ui, at) {
   const inBox = (b) => at.x >= b.x && at.x < b.x + b.w && at.y >= b.y && at.y < b.y + b.h;
-  for (let i = 0; i < SETS.length; i++) if (inBox({ x: 12, y: SET_ROW(i) - 7, w: 86, h: 15 })) { ui.cursor = i; ui.pick = 0; return true; }
+  for (let i = 0; i <= SETS.length; i++) if (inBox({ x: 12, y: SET_ROW(i) - 7, w: 86, h: 15 })) { ui.cursor = i; ui.pick = 0; return true; }
+  if (ui.cursor === QUESTS) return false;
   const set = SETS[ui.cursor];
   for (let j = 0; j < set.entries.length; j++) { const c = CELL(j); if (inBox({ x: c.x, y: c.y, w: c.s, h: c.s })) { ui.pick = j; return true; } }
   return false;
@@ -97,17 +101,24 @@ export function touchBook(ui, at) {
 export function drawBook(ctx, icons, panel) {
   const ui = S.ui, b = book(), B2 = BOOK_BOX;
   panel(ctx, B2.x, B2.y, B2.w, B2.h);
-  ui.cursor = Math.min(ui.cursor || 0, SETS.length - 1);
+  ui.cursor = Math.min(ui.cursor || 0, QUESTS);
   SETS.forEach((set, i) => {
     const y = SET_ROW(i), on = i === ui.cursor, n = setCount(set), done = n === set.entries.length;
     if (on) { ctx.fillStyle = '#2b3550'; ctx.fillRect(12, y - 7, 86, 15); }
     text(ctx, set.name, 16, y, { size: 7.5, color: on ? '#ffe28a' : '#b8c0d0' });
     text(ctx, done ? '✓' : `${n}/${set.entries.length}`, 94, y, { size: 6.5, align: 'right', color: done ? '#8ff0a0' : '#7d879a' });
   });
+  {
+    const y = SET_ROW(QUESTS), on = ui.cursor === QUESTS, n = questCount();
+    if (on) { ctx.fillStyle = '#2b3550'; ctx.fillRect(12, y - 7, 86, 15); }
+    text(ctx, 'Quests', 16, y, { size: 7.5, color: on ? '#ffe28a' : '#c8b0ff' });
+    text(ctx, n ? String(n) : '', 94, y, { size: 6.5, align: 'right', color: '#7d879a' });
+  }
   ctx.fillStyle = '#ffffff14'; ctx.fillRect(101, 60, 0.8, B2.h - 6);
-  text(ctx, `${foundCount()} of ${ENTRY_COUNT} found`, 16, 158, { size: 6.5, color: '#9aa3b5' });
-  text(ctx, `${donatedCount()} in a museum`, 16, 168, { size: 6.5, color: '#9aa3b5' });
-  if (S.rating) text(ctx, `Home: ${'★'.repeat(S.rating.stars)}${'☆'.repeat(5 - S.rating.stars)}`, 16, 178, { size: 6.5, color: '#ffd860' });
+  text(ctx, `${foundCount()} of ${ENTRY_COUNT} found`, 16, 170, { size: 6.5, color: '#9aa3b5' });
+  text(ctx, `${donatedCount()} in a museum`, 16, 180, { size: 6.5, color: '#9aa3b5' });
+  if (S.rating) text(ctx, `Home: ${'★'.repeat(S.rating.stars)}${'☆'.repeat(5 - S.rating.stars)}`, 16, 190, { size: 6.5, color: '#ffd860' });
+  if (ui.cursor === QUESTS) { drawQuests(ctx, icons); return; }
   // the set's page
   const set = SETS[ui.cursor], pick = Math.min(ui.pick || 0, set.entries.length - 1);
   set.entries.forEach((e, j) => {
@@ -126,6 +137,27 @@ export function drawBook(ctx, icons, panel) {
   const prize = CURIO_KINDS[set.reward].name;
   text(ctx, b.rewards[set.key] ? `Set complete: you won the ${prize}` : `Find them all for a ${prize}`, 108, 196, { size: 6.5, color: b.rewards[set.key] ? '#8ff0a0' : '#c8b0ff' });
   text(ctx, '▲▼ set · ◀ ▶ entry · ■ given to a museum', 160, 214, { size: 6, align: 'center', color: '#6a7388' });
+}
+
+// The Quests page: the tasks villagers gave you, and whether each is ready to hand in.
+function drawQuests(ctx, icons) {
+  const q = S.quests || { list: [], done: 0 };
+  text(ctx, `Tasks from villagers (${q.list.length} of ${MAX_QUESTS})`, 108, 68, { size: 7.5, color: '#ffe28a' });
+  if (!q.list.length) {
+    text(ctx, 'None yet. Talk to villagers: some days', 108, 86, { size: 6.5, color: '#9aa3b5' });
+    text(ctx, 'they have a task for you (Ask for a task).', 108, 96, { size: 6.5, color: '#9aa3b5' });
+  }
+  q.list.forEach((t, i) => {
+    const y = 78 + i * 22, ready = questReady(t);
+    ctx.fillStyle = '#ffffff10'; ctx.fillRect(106, y, 200, 20);
+    const [id, dmg] = questIcon(t);
+    drawItem(ctx, icons, { id, n: 1, dmg }, 109, y + 2, 16);
+    text(ctx, questText(t).slice(0, 40), 129, y + 8, { size: 6.5, color: '#e8ecf2' });
+    const where = t.kind === 'find' ? `${t.place}, near ${t.x}, ${t.z}` : '';
+    text(ctx, ready ? `Ready: talk to ${t.who}` : where || `For ${t.who}`, 129, y + 17, { size: 6, color: ready ? '#8ff0a0' : '#9aa3b5' });
+  });
+  text(ctx, `${q.done || 0} finished · five earn Helping Hand`, 108, 196, { size: 6.5, color: '#c8b0ff' });
+  text(ctx, '▲▼ page · rewards: Moorcoins, curios, furniture', 160, 214, { size: 6, align: 'center', color: '#6a7388' });
 }
 
 // A hint for an entry: where to look, or what to do with it.

@@ -48,8 +48,8 @@ export function newPlayer() {
   };
 }
 
-export function give(id, n, dmg = 0) {
-  const left = addItem(S.player.inv, id, n, dmg);
+export function give(id, n, dmg = 0, ench = null) {
+  const left = addItem(S.player.inv, id, n, dmg, ench);
   if (left) toast('Bag full', '#ff9a8a');
   return left;
 }

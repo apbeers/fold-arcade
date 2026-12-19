@@ -6,7 +6,7 @@
 // atlas; textures.js paints them.
 
 import { KINDS, PAINTINGS, decorKind, decorBounds, CASE_KIND } from './furniture.js';
-import { NET, SPECIMEN, CURIO, SPECIMEN_KINDS, CURIO_KINDS, CURIOS, UNKNOWN_FOSSIL } from './collect.js';
+import { NET, SPECIMEN, CURIO, SPECIMEN_KINDS, CURIO_KINDS, CURIOS, UNKNOWN_FOSSIL, BREW, BREW_KINDS } from './collect.js';
 
 export const CHUNK = 16;            // chunk width and depth, in blocks
 export const HEIGHT = 128;          // world height
@@ -196,6 +196,20 @@ block(122, 'digspot', 'Dig Spot', { tex: { top: 'digspot', side: 'turf_side', bo
   drop: (r) => [[SPECIMEN, 1, UNKNOWN_FOSSIL], r() < 0.25 ? [224, 1] : null] });
 block(123, 'museumcase', 'Museum Case', { shape: 'decor', tex: 'stonebrick', opaque: false, filter: 0, hardness: Infinity, place: false, drop: null });
 void CASE_KIND;
+
+// the fourth batch of places (explore.js): the wizard's Enchanting Table (enchant.js), glowing things for the
+// places under ground (meta & 3: 0 a glowcap, the glowing fungus of the mushroom caverns; 1 a lamp stone of the
+// buried city), and carved stone with a sun or a moon on it, the temples' hints (meta & 3: 0 sun, 1 moon, on
+// stone brick; 2 sun, 3 moon, on sandstone). Block 127 is still free.
+block(124, 'enchanter', 'Enchanting Table', { tex: { top: 'ench_top', side: 'ench_side', bottom: 'stonebrick' }, light: 7, hardness: 3, tool: 'pick', tier: 1 });
+export const GLOW = { cap: 0, lamp: 1 };
+block(125, 'glowcap', 'Glowcap', { tex: 'glowcap', light: 13, hardness: 0.6, tool: 'axe',
+  variants: ['glowcap', { side: 'lampstone', top: 'lampstone_top' }],
+  drop: (r, m) => ((m & 3) === GLOW.lamp ? [[38, 1], [139, 1]] : [125, 1]) });
+export const CARVING = { sun: 0, moon: 1, sandSun: 2, sandMoon: 3 };
+block(126, 'carving', 'Carved Stone', { tex: 'carve_sun', hardness: 2, tool: 'pick', tier: 1, place: false,
+  variants: ['carve_sun', 'carve_moon', { side: 'carve_sandsun', top: 'sandstone_top' }, { side: 'carve_sandmoon', top: 'sandstone_top' }],
+  drop: (r, m) => [(m & 3) < 2 ? 38 : 46, 1] });
 
 // Rails look: which picture a rail with these joins (bit d for DIRS[d]: 1 north, 2 east, 4 south, 8 west) shows.
 export const RAIL_TILES = ['rail_ns', 'rail_ew', 'rail_ne', 'rail_nw', 'rail_se', 'rail_sw'].map(tile);
@@ -405,7 +419,9 @@ KINDS.forEach((k, i) => item(227 + i, k.key, k.name, { stack: 16, places: 'decor
 item(NET, 'net', 'Bug Net', { stack: 1, net: true, tool: { kind: 'net', tier: 0, speed: 1, dur: 96, dmg: 1 } });
 item(SPECIMEN, 'specimen', 'Specimen', { stack: 16, icon: 'bug_flutterwing', kinds: SPECIMEN_KINDS, kindBase: 0 });
 item(CURIO, 'curio', 'Curio', { stack: 16, icon: 'gilt', places: 'decor', kinds: CURIO_KINDS, kindBase: 64 });
-for (const k of SPECIMEN_KINDS) if (k) k.t = tile(k.tile);
+// Brews (collect.js BREWS, brews.js): drunk like food, the kind in dmg
+item(BREW, 'brew', 'Brew', { stack: 8, food: 1, brew: true, icon: 'brew_mend', kinds: BREW_KINDS, kindBase: 112 });
+for (const k of [...SPECIMEN_KINDS, ...BREW_KINDS]) if (k) k.t = tile(k.tile);
 
 // every tile a piece is made of, and the paintings
 for (const k of [...KINDS, ...CURIOS, CASE_KIND]) for (const p of k.parts) for (const t of typeof p.t === 'string' ? [p.t] : Object.values(p.t)) tile(t);
@@ -449,8 +465,15 @@ export const armorId = (slot, mat) => 168 + ARMOR_SLOTS.indexOf(slot) * 4 + ARMO
 export const itemName = (id) => ITEMS[id]?.name || '?';
 // A stack's own kind (specimens, curios), or null.
 export const kindOf = (slot) => (slot && ITEMS[slot.id]?.kinds?.[slot.dmg || 0]) || null;
-// What a stack is called: its kind's name for specimens and curios.
-export const slotName = (slot) => (slot ? kindOf(slot)?.name || itemName(slot.id) : '');
+// Enchantments (enchant.js): one per tool, weapon or armor piece, in the stack's ench. Its name goes first.
+export const ENCH = {
+  keen: { name: 'Keen', what: 'mines faster', speed: 1.6 },
+  sturdy: { name: 'Sturdy', what: 'lasts twice as long', dur: 2 },
+  sharp: { name: 'Sharp', what: '3 more damage', dmg: 3 },
+  warded: { name: 'Warded', what: '2 more armor', armor: 2 },
+};
+// What a stack is called: its kind's name for specimens and curios, an enchantment's before it.
+export const slotName = (slot) => (slot ? (ENCH[slot.ench] ? ENCH[slot.ench].name + ' ' : '') + (kindOf(slot)?.name || itemName(slot.id)) : '');
 // Where its icon is in the icon sheet (textures.js paintIcons): by item id, kinds from 256 on.
 export const iconCell = (slot) => { const it = slot && ITEMS[slot.id]; return it?.kinds?.[slot.dmg || 0] ? 256 + it.kindBase + (slot.dmg || 0) : slot?.id ?? 0; };
 export const ICON_CELLS = 256 + 128;
@@ -476,7 +499,7 @@ export const TAG_NAMES = { log: 'Any Log', planks: 'Any Planks', fuel: 'Fuel', f
 
 export const STATIONS = { bench: 'Workbench', forge: 'Forge', pot: 'Cooking Pot' };
 export const RECIPES = [];
-function recipe(out, n, ins, at = null) { RECIPES.push({ out, n, ins, at }); }
+function recipe(out, n, ins, at = null, dmg = 0) { RECIPES.push({ out, n, ins, at, dmg }); }
 
 // By hand
 recipe(12, 4, [[8, 1]]);
@@ -606,19 +629,25 @@ FUR('painting', 1, [[128, 4], ['wool', 1], ['dye', 1]]);
 FUR('itemframe', 1, [[128, 4], [137, 1]], null);
 FUR('stand', 1, [[39, 2], [128, 1]]);
 FUR('pedestal', 1, [[38, 2], [40, 1]]);
+// the Enchanting Table: a bookshelf, crystal and stone brick; brews in the Cooking Pot, each in a glass jar
+recipe(124, 1, [[I.bookshelf, 1], [226, 4], [38, 4]], 'bench');
+recipe(BREW, 1, [[216, 1], [135, 3], [217, 1]], 'pot', 0);      // mending: berries and honey
+recipe(BREW, 1, [[216, 1], [193, 1], [139, 2]], 'pot', 1);      // glowsight: a glowgill and glowgel
+recipe(BREW, 1, [[216, 1], [165, 2], [210, 1]], 'pot', 2);      // swiftfoot: sweetroot and a feather
+recipe(BREW, 1, [[216, 1], [32, 2], [129, 1]], 'pot', 3);       // hearthwarm: ember blooms and coal
 
 // ---------------------------------------------------------------- mining
 
 // Seconds to break block `id` holding item `held` (null = bare hands), and whether
 // it drops anything.
-export function breakInfo(id, held) {
+export function breakInfo(id, held, ench = null) {
   const b = BLOCKS[id];
   if (!Number.isFinite(b.hardness)) return { time: Infinity, drops: false };
   const tool = held != null ? ITEMS[held]?.tool : null;
   const right = tool && b.tool && tool.kind === b.tool;
   const drops = !b.tier || (right && tool.tier >= b.tier);
   let time = b.hardness * (drops ? 1.5 : 5);
-  if (right) time /= tool.speed;
+  if (right) time /= tool.speed * (ENCH[ench]?.speed || 1);     // a Keen tool
   if (b.hardness === 0) time = 0.05;
   return { time, drops };
 }

@@ -24,6 +24,7 @@ import { CHUNK, HEIGHT, SEA, B, BED0, WOOL0, CARPET0, DIRS, CHARRED } from './de
 import { SETS } from './collect.js';
 import { column } from './gen.js';
 import { planCastle, planFishing, planMountain, buildCastle, buildFishing, buildMountain, LANDMARKS, SMALL_MORE, smallLandmark, landmarkClear } from './landmarks.js';
+import { planDeep, buildDeep, smallExplore, SMALL_EXPLORE, EXPLORE_SMALL, exploreChestKind, exploreClear } from './explore.js';
 
 const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
 const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
@@ -53,6 +54,16 @@ export function placeName(seed, kind, x, z) {
     case 'watchpost': return `${name} Post`;
     case 'hillfort': return `${name} Fort`;
     case 'icecave': return 'Ice cave';
+    case 'jungle': return `Temple of ${name}`;
+    case 'pyramid': return `Pyramid of ${name}`;
+    case 'witch': return `${name} Hut`;
+    case 'spring': return `${name} Springs`;
+    case 'hermit': return `${name} Isle`;
+    case 'skyisle': return `${name} Sky Isle`;
+    case 'falls': return `${name} Falls`;
+    case 'wizard': return `${name} Spire`;
+    case 'city': return `Lost city of ${name}`;
+    case 'caverns': return `${name} Caverns`;
     case 'shrine': return 'Frozen shrine';
     case 'museum': return `${name} Museum`;
     default: return name;
@@ -62,7 +73,8 @@ export const KIND_NAMES = {
   village: 'Village', mine: 'Abandoned mine', camp: 'Camp', stones: 'Standing stones', tower: 'Watchtower', dock: 'Fishing dock',
   lighthouse: 'Lighthouse', wreck: 'Shipwreck', geode: 'Geode', grove: 'Toadstool grove', treasure: 'Buried treasure',
   castle: 'Castle', monastery: 'Mountain monastery', watchpost: 'Mountain watch post', hillfort: 'Hill fort', icecave: 'Ice cave', shrine: 'Frozen shrine',
-  museum: 'Museum',
+  museum: 'Museum', temple: 'Ancient temple', witch: 'Witch hut', spring: 'Hot spring', hermit: "Hermit's isle", skyisle: 'Sky island',
+  falls: 'Hidden falls', wizard: "Wizard's tower", city: 'Buried city', caverns: 'Mushroom caverns',
 };
 // The kinds of village (s.variant), as the banner and the Places list say them.
 export const VILLAGE_KINDS = { plain: 'Village', desert: 'Desert village', snowy: 'Snowy village', ruined: 'Ruined village', burned: 'Burned village', fishing: 'Fishing village' };
@@ -108,18 +120,21 @@ export function bigSite(seed, rx, rz) {
     const order = roll < 0.85 ? [planCastle, planMountain] : roll < 0.92 ? [planFishing, planCastle] : [planMountain, planFishing];
     for (const plan of order) if (!site) site = plan(seed, rx, rz, REGION);
   }
+  // regions still empty: a buried city or mushroom caverns deep under ground (nothing above them moves)
+  if (!site) site = planDeep(seed, rx, rz, REGION);
   c.set(key, site);
   return site;
 }
 const regionOf = (cx) => Math.floor(cx / REGION);
 
-// Big places whose ground reaches chunk (cx, cz).
-function bigSitesTouching(seed, cx, cz) {
+// Big places whose ground reaches chunk (cx, cz); deep ones (under ground) only with deep, so the small
+// places over them stay where they were.
+function bigSitesTouching(seed, cx, cz, deep = false) {
   const out = [];
   const rx = regionOf(cx), rz = regionOf(cz);
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
     const s = bigSite(seed, rx + dx, rz + dz);
-    if (s && cx * CHUNK + 15 >= s.x0 && cx * CHUNK <= s.x1 && cz * CHUNK + 15 >= s.z0 && cz * CHUNK <= s.z1) out.push(s);
+    if (s && (deep || !s.deep) && cx * CHUNK + 15 >= s.x0 && cx * CHUNK <= s.x1 && cz * CHUNK + 15 >= s.z0 && cz * CHUNK <= s.z1) out.push(s);
   }
   return out;
 }
@@ -261,6 +276,8 @@ function planSmall(seed, cx, cz) {
   const x = cx * CHUNK + 8, z = cz * CHUNK + 8, h = col(seed, x, z), roll = hash2(seed + 311, cx, cz);
   const site = (kind, o = {}) => ({ kind, key: `${kind}:${cx},${cz}`, name: placeName(seed, kind, x, z), x, z, y: h.h, cx, cz, r: 10, ...o });
   const pick = hash2(seed + 312, cx, cz);
+  // the fourth batch (explore.js) has the rolls from 0.75 up, which no older place used
+  if (roll >= 0.75) return smallExplore(seed, cx, cz, h, roll, site);
   // the shore: docks, lighthouses, wrecks
   if (h.biome === SHORE || (h.h >= SEA && h.h <= SEA + 3)) {
     const wet = DIRS.findIndex(([dx, dz]) => col(seed, x + dx * 7, z + dz * 7).h < SEA - 2);
@@ -327,7 +344,9 @@ export function siteClear(seed, x, z) {
   const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
   const s = smallSite(seed, cx, cz);
   if (s && ['camp', 'stones', 'tower', 'dock', 'lighthouse', 'hillfort', 'shrine', 'museum'].includes(s.kind)) return true;
-  for (const b of bigSitesTouching(seed, cx, cz)) {
+  if (s && EXPLORE_SMALL.includes(s.kind) && exploreClear(s, x, z)) return true;
+  for (const b of bigSitesTouching(seed, cx, cz, true)) {
+    if (b.deep) { if (exploreClear(b, x, z)) return true; continue; }
     if (b.kind === 'village' && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return true;
     if (b.kind === 'mine' && Math.abs(x - b.x) <= 4 && Math.abs(z - b.z) <= 4) return true;
     if (LANDMARKS.includes(b.kind) && landmarkClear(b, x, z)) return true;
@@ -339,12 +358,14 @@ export function siteClear(seed, x, z) {
 export function siteChestKind(seed, x, y, z) {
   const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
   const s = smallSite(seed, cx, cz);
-  if (s) {
+  if (s && EXPLORE_SMALL.includes(s.kind)) { const k = exploreChestKind(s, x, y, z); if (k) return k; }
+  else if (s) {
     if (s.kind === 'treasure' && y === s.y) return 'treasure';
     if (s.kind === 'geode' && Math.abs(y - s.y) < 6) return 'geode';
     if (s.kind !== 'treasure' && s.kind !== 'geode' && Math.abs(y - s.y) < 14) return s.kind;
   }
-  for (const b of bigSitesTouching(seed, cx, cz)) {
+  for (const b of bigSitesTouching(seed, cx, cz, true)) {
+    if (b.deep) { const k = exploreChestKind(b, x, y, z); if (k) return k; continue; }
     if (b.kind === 'mine' && Math.abs(y - b.floor) < 5) return 'mine';
     if (b.kind === 'village') {
       const h = b.parts.find((p) => p.type === 'house' && x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1);
@@ -405,8 +426,9 @@ export function buildSites(seed, cx, cz, blocks, meta, cols) {
   const w = writer(cx, cz, blocks, meta);
   const colAt = (x, z) => (w.inside(x, z) ? cols[(x - w.X0) + (z - w.Z0) * CHUNK] : col(seed, x, z));
   for (const [a, b] of roadsNear(seed, cx, cz)) road(w, a, b, colAt);
-  for (const s of bigSitesTouching(seed, cx, cz)) {
-    if (s.kind === 'village') { if (s.variant === 'fishing') buildFishing(w, s, colAt, seed); else village(w, s, colAt, seed); }
+  for (const s of bigSitesTouching(seed, cx, cz, true)) {
+    if (s.deep) buildDeep(w, s);
+    else if (s.kind === 'village') { if (s.variant === 'fishing') buildFishing(w, s, colAt, seed); else village(w, s, colAt, seed); }
     else if (s.kind === 'mine') mine(w, s, colAt, seed);
     else if (s.kind === 'castle') buildCastle(w, s, colAt);
     else buildMountain(w, s, colAt);
@@ -416,7 +438,7 @@ export function buildSites(seed, cx, cz, blocks, meta, cols) {
     const s = smallSite(seed, cx + dx, cz + dz);
     if (!s) continue;
     const r = rng((seed ^ Math.imul(s.cx, 1931) ^ Math.imul(s.cz, 7717) ^ 0x51e) | 0);
-    (SMALL[s.kind] || SMALL_MORE[s.kind])?.(w, s, r, colAt);
+    (SMALL[s.kind] || SMALL_MORE[s.kind] || SMALL_EXPLORE[s.kind])?.(w, s, r, colAt);
   }
 }
 

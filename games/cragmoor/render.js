@@ -872,11 +872,23 @@ export class Renderer {
     }
   }
 
+  // Steam rising off a hot spring, and the sparkle of an enchantment: pale specks that float up (g < 0)
+  // and pass through blocks.
+  steam(x, y, z, n = 1, rgb = [0.92, 0.95, 1], up = 0.9) {
+    for (let i = 0; i < n; i++) {
+      if (this.parts.list.length >= this.parts.max) this.parts.list.shift();
+      this.parts.list.push({ x: x + Math.random() - 0.5, y, z: z + Math.random() - 0.5, vx: (Math.random() - 0.5) * 0.3, vy: up * (0.6 + Math.random() * 0.6), vz: (Math.random() - 0.5) * 0.3,
+        life: 1.2 + Math.random() * 1.2, g: -0.3, float: true, r: rgb[0], g2: rgb[1], b: rgb[2], glow: true });
+    }
+  }
+  sparkle(x, y, z) { for (let i = 0; i < 24; i++) this.steam(x + (Math.random() - 0.5), y - 0.5 + Math.random(), z + (Math.random() - 0.5), 1, Math.random() < 0.5 ? [0.8, 0.55, 1] : [1, 0.9, 1], 1.6); }
+
   // ------------------------------------------------------------ every frame
   // v: { player, eye, yaw, pitch, time (0..1), daylight, sunDir, mobs, spits, target, crack, hand, handTorch, underwater, viewDist, bob, fov, dt }
   frame(v, world) {
     const T = this.T, cam = this.camera, U = this.U;
     U.uTime.value += v.dt;
+    U.uMinLight.value += ((v.nightSight ? 0.32 : 0.025) - U.uMinLight.value) * Math.min(1, v.dt * 3);   // a Glowsight Brew
     cam.position.set(v.eye.x, v.eye.y, v.eye.z);
     cam.rotation.set(v.pitch, v.yaw, v.roll || 0);
     if (Math.abs(cam.fov - v.fov) > 0.1) { cam.fov += (v.fov - cam.fov) * Math.min(1, v.dt * 10); cam.updateProjectionMatrix(); }
@@ -1102,9 +1114,10 @@ export class Renderer {
     const P = this.parts, pos = P.geo.attributes.position.array, col = P.geo.attributes.color.array;
     P.list = P.list.filter((p) => (p.life -= v.dt) > 0);
     P.list.forEach((p, i) => {
-      p.vy -= 18 * v.dt; p.x += p.vx * v.dt; p.y += p.vy * v.dt; p.z += p.vz * v.dt;
-      if (world.isSolid(p.x, p.y, p.z)) { p.y = Math.floor(p.y) + 1.01; p.vy = 0; p.vx *= 0.5; p.vz *= 0.5; }
+      p.vy -= (p.float ? p.g : 18) * v.dt; p.x += p.vx * v.dt; p.y += p.vy * v.dt; p.z += p.vz * v.dt;
+      if (!p.float && world.isSolid(p.x, p.y, p.z)) { p.y = Math.floor(p.y) + 1.01; p.vy = 0; p.vx *= 0.5; p.vz *= 0.5; }
       pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
+      if (p.float) { const k = Math.max(0.35, day) * Math.min(1, p.life); col[i * 3] = p.r * k; col[i * 3 + 1] = p.g2 * k; col[i * 3 + 2] = p.b * k; return; }
       const L = world.light(p.x, p.y, p.z), k = Math.max(0.08, Math.max((L.sky / 15) ** 2 * day, (L.blk / 15) ** 1.7));
       col[i * 3] = p.r * k; col[i * 3 + 1] = p.g * k; col[i * 3 + 2] = p.b * k;
     });

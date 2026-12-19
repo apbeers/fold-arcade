@@ -324,7 +324,7 @@ export function createTogether(G) {
         if ([d.x, d.y, d.z].every(Number.isFinite)) { const b = spawnMob(d.type === 'cart' ? 'cart' : 'boat', d.x, d.y, d.z, { kept: true }); b.yaw = d.yaw || 0; S.mobs.push(b); }
       } else if (type === 'drops') {
         // a guest fell: everything they carried lies where they fell (the host keeps loose items)
-        if ([d.x, d.y, d.z].every(Number.isFinite) && Array.isArray(d.items)) for (const [id, n, dmg] of d.items) if (ITEMS[id] && n > 0) G.dropLoose(id, d.x, d.y, d.z, n, { dmg: dmg || 0, keep: true, spread: 2.2 });
+        if ([d.x, d.y, d.z].every(Number.isFinite) && Array.isArray(d.items)) for (const [id, n, dmg, ench] of d.items) if (ITEMS[id] && n > 0) G.dropLoose(id, d.x, d.y, d.z, n, { dmg: dmg || 0, keep: true, spread: 2.2, ench: typeof ench === 'string' ? ench : null });
       } else if (type === 'display') {
         // a guest puts something on show or takes it (decor.js); what comes back goes to them
         const back = G.guestDisplay(d);
@@ -396,10 +396,10 @@ export function createTogether(G) {
     } else if (type === 'hurt') {
       G.hurtPlayer(d.dmg, { x: d.x, z: d.z });
     } else if (type === 'displayback') {
-      if (Array.isArray(d)) for (const [id, n, dmg] of d) if (ITEMS[id] && n > 0) G.give(id, n, dmg);
+      if (Array.isArray(d)) for (const [id, n, dmg, ench] of d) if (ITEMS[id] && n > 0) G.give(id, n, dmg, typeof ench === 'string' ? ench : null);
     } else if (type === 'give') {
       S.stats.kills++;
-      for (const [id, n, dmg] of d) { G.give(id, n, dmg); G.toast(`+${n} ${slotName({ id, dmg })}`, '#c8f0a0'); }
+      for (const [id, n, dmg, ench] of d) { const e = typeof ench === 'string' ? ench : null; G.give(id, n, dmg, e); G.toast(`+${n} ${slotName({ id, dmg, ench: e })}`, '#c8f0a0'); }
     } else if (type === 'mode') {
       G.applyMode(d);
     } else if (type === 'morning') {

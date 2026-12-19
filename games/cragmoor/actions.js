@@ -6,7 +6,7 @@ import { BLOCKS, ITEMS, B, I, HEIGHT, DIRS, breakInfo, SOLID, dropsOf, kindOf } 
 import { column } from './gen.js';
 import { chestKind, chestLoot } from './structures.js';
 import { vaultLocked } from './vault.js';
-import { useSwitch } from './switches.js';
+import { useSwitch, templeAt, templeSolved } from './switches.js';
 import { useHive } from './bees.js';
 import { ringBell } from './villagers.js';
 import { treasureOpened } from './places.js';
@@ -20,6 +20,8 @@ import { nearStations } from './player.js';
 import { plantGrower, logGone, dropLoose, soilWet, moisten } from './farm.js';
 import { isDecor, CASE_BLOCK } from './furniture.js';
 import { useCase } from './museum.js';
+import { drinkBrew } from './brews.js';
+import { openEnchanting } from './enchant.js';
 import { shakeTree } from './daily.js';
 import { dugGround } from './beach.js';
 import { decorPlacement, placedDecor, useDecor } from './decor.js';
@@ -33,15 +35,15 @@ export function popDrop(x, y, z, id, meta = 0, held = null) {
   const P = S.player;
   if (Math.hypot(x - P.x, y - P.y, z - P.z) > 8) return;
   dropOrGive(dropsOf(id, Math.random, meta), x + 0.5, y + 0.3, z + 0.5);
-  if (held) dropOrGive(held.filter(Boolean).map((s) => [s.id, s.n, s.dmg]), x + 0.5, y + 0.3, z + 0.5);
+  if (held) dropOrGive(held.filter(Boolean).map((s) => [s.id, s.n, s.dmg, s.ench]), x + 0.5, y + 0.3, z + 0.5);
   R?.burst(x + 0.5, y + 0.5, z + 0.5, BLOCKS[id].side, 6);
 }
 // What you mine or pick pops out as little 3D items to walk over and pick up (farm.js
 // updateLoose). A guest gets it straight away: loose items belong to the host's world.
 export function dropOrGive(list, x, y, z) {
-  for (const [gid, n, dmg] of list) {
-    if (T.guest) give(gid, n, dmg || 0);
-    else dropLoose(gid, x, y, z, n, { dmg: dmg || 0, pop: true });
+  for (const [gid, n, dmg, ench] of list) {
+    if (T.guest) give(gid, n, dmg || 0, ench);
+    else dropLoose(gid, x, y, z, n, { dmg: dmg || 0, pop: true, ench });
   }
 }
 // ---------------------------------------------------------------- actions
@@ -65,7 +67,7 @@ export function breakBlock(t, k) {
   if (held && ITEMS[held.id].tool && def.hardness > 0) if (wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
   if (t.id === B.chest || t.id === B.barrel || t.id === B.display) {
     const key = `${t.x},${t.y},${t.z}`;
-    dropOrGive((S.chests[key] || []).filter(Boolean).map((s) => [s.id, s.n, s.dmg]), t.x + 0.5, t.y + 0.25, t.z + 0.5);
+    dropOrGive((S.chests[key] || []).filter(Boolean).map((s) => [s.id, s.n, s.dmg, s.ench]), t.x + 0.5, t.y + 0.25, t.z + 0.5);
     delete S.chests[key];
     markChest(key);
   }
@@ -85,6 +87,7 @@ export function interact(t, k) {
   const { id, x, y, z } = t;
   if (id === B.doorlo || id === B.doorhi) {
     const by = id === B.doorlo ? y : y - 1;
+    if (templeAt(x, by, z, 'door')) { toast('It won’t budge. Perhaps the levers…', '#ffd08a'); snd.door?.(k); return true; }
     const m = world.getMeta(x, by, z) ^ 4;
     world.set(x, by, z, B.doorlo, m);
     world.set(x, by + 1, z, B.doorhi, m);
@@ -119,12 +122,17 @@ export function interact(t, k) {
     // Chests you build start empty (see place); the ones in ruins hold something.
     const kind = chestKind(S.seed, x, y, z, column(S.seed, x, z).h);
     if (!S.chests[key] && kind === 'vault' && vaultLocked(x, z)) { toast('Sealed shut. Something guards this vault.'); snd.door?.(k); return true; }
+    if (!S.chests[key] && kind === 'temple_vault') {
+      const t = templeAt(x, y, z, 'vault');
+      if (t && !templeSolved(t)) { toast('Sealed by old magic. Solve the temple’s puzzle first.', '#ffd08a'); snd.door?.(k); return true; }
+    }
     if (!S.chests[key]) { S.chests[key] = chestLoot(S.seed, x, y, z, kind); if (kind === 'treasure') treasureOpened(x, y, z); }
     const json = JSON.stringify(S.chests[key]);
     openScreen(S, 'chest', { chest: { slots: S.chests[key], title: id === B.barrel ? 'Barrel' : 'Chest', key, base: json, orig: json } });
     snd.chest(k);
     return true;
   }
+  if (id === B.enchanter) { openEnchanting(); return true; }
   if (id === B.workbench || id === B.forge) {
     S.stations = nearStations(P);
     openScreen(S, 'craft');
@@ -152,6 +160,7 @@ export function interact(t, k) {
 
 export function eat(slot, k) {
   const P = S.player;
+  if (ITEMS[slot.id].brew) return drinkBrew(slot, k);
   const food = ITEMS[slot.id].food;
   if (P.food >= 20) { toast('You’re full'); return false; }
   P.food = Math.min(20, P.food + food);
