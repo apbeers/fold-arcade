@@ -164,7 +164,7 @@ export const game = {
   renderer: 'three',
   mouseLook: true,
   music: true,                  // k.music, chosen by ambient.js
-  resumePlaying: true,          // reopening the app drops you back into the world
+  resumePlaying: true,          // no pause menu: opening the app shows the main menu (load, how.opening), switching back keeps playing
   background: '#0b0f18',
   // Saves that survive updates: formats.js holds the version and every conversion (see AGENTS.md → Saves)
   saveVersion: F.save,
@@ -390,7 +390,7 @@ export const game = {
     return { id: S.worldId, prefixes: [`${S.worldId}:`, `save:${S.worldId}`] };
   },
 
-  load(d, k) {
+  load(d, k, how) {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
     stopWorld();
     const opts = S.opts;
@@ -431,6 +431,8 @@ export const game = {
     S.phase = d.dead ? 'dead' : 'play';
     S.deadT = 2;
     startWorld(k);
+    // opening the app: the main menu first (Continue is its top button), not straight into the world
+    if (how?.opening) { G.toTitle(); homePage('main'); }
   },
 };
 export default game;

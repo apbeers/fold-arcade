@@ -706,7 +706,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const saved = game.load && k.save.read();
   if (saved) {
     try {
-      game.load(saved.data, k);
+      game.load(saved.data, k, { opening: true });   // the app has just opened (a game may show its own title first)
       if (!game.resumePlaying) openMenu('Game restored');
     } catch (e) {
       // keep it (a later update can fix and load it), then start fresh

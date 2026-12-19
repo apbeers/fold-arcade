@@ -105,8 +105,14 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
       return w.db.get(w.worldId + ':' + key).then((r) => !!r)`, spot);
   }
   check('pausing writes the changed ground to the phone at once', stored);
+  const wid = await dbg('return d.S.worldId');
   await p.reload(); await p.waitForTimeout(1500);
-  check('reopening goes straight back to playing, not the pause menu', !/Resume/.test(await menu(p)) && await dbg('return d.S.phase') === 'play');
+  const opened = await dbg('return [d.S.phase, d.home.page, d.savedWorlds()[0]?.id]');
+  check('reopening shows the main menu with Continue for that world, not the pause menu', !/Resume/.test(await menu(p)) && opened[0] === 'title' && opened[1] === 'main' && opened[2] === wid, `${opened} (world ${wid})`);
+  await dbg('return d.switchWorld(a)', wid);
+  let back = null;
+  for (let i = 0; i < 20 && back !== 'play'; i++) { await p.waitForTimeout(250); back = await dbg('return d.S.phase'); }
+  check('Continue goes back into it', back === 'play' && await dbg('return d.S.worldId') === wid);
   let got = -1;
   for (let i = 0; i < 30 && got !== spot[3]; i++) { await p.waitForTimeout(500); got = await dbg('return d.world.get(a[0], a[1], a[2])', spot); }
   check('a changed block survives a reload (IndexedDB)', got === spot[3] && spot[3] > 0, `wanted ${spot[3]}, got ${got}`);
