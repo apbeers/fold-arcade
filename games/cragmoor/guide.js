@@ -66,10 +66,29 @@ export const GUIDE = [
     'Beat it for its Maw Heart. At a Forge, the heart, 2 sunstone and a stick make the Heartblade, the strongest sword there is.'],
   ['Places to discover',
     'The land is full of places to find. Come near one and its name shows across the screen, and it goes on your map.\n' +
-    'Villages: houses round a well and a bell, with fields, animal pens and lamp posts, joined to nearby villages by roads.\n' +
+    'Villages: houses round a well and a bell, with fields, animal pens and lamp posts, joined to nearby villages by roads. Desert villages are sandstone with striped awnings; snowy villages have pine houses with snow on the roofs and lanterns by the doors.\n' +
+    'Fishing villages stand on the shore: houses on stilts over the water, a boardwalk, piers with lanterns and boats tied up, and mostly fishers living there.\n' +
+    'Ruined villages are overgrown and empty: walls fallen in, grass over the paths, cobwebs, but their chests were never emptied and hold better things. Burned villages are charred and covered in ash; see Burned villages.\n' +
     'Abandoned mines: a wooden headframe over a ladder shaft, down to timbered tunnels with rails, cobwebs and storerooms. Bring torches and a sword.\n' +
+    'Castles on hilltops, monasteries and watch posts on mountain peaks, hill forts, ice caves and frozen shrines: see Castles and Mountains.\n' +
     'On the shore: fishing docks, red and white lighthouses and shipwrecks. On the land: camps, standing stones, broken watchtowers and giant toadstool groves. Underground: crystal geodes that glow.\n' +
     'Most places have a chest or a barrel: open it to see what was left behind. Moorcoins are the coins villagers trade in.'],
+  ['Castles',
+    'Castles stand on hilltops: stone curtain walls with a walk along the top, four corner towers with ladders, a moat of water all round and a gatehouse.\n' +
+    'The drawbridge: pull the lever on the far bank of the moat (X) to lower the bridge, and pull it again to raise it. Inside, a lever over the gates opens them and works the bridge too. While any of its levers is on, the bridge stays down.\n' +
+    'The keep in the middle has the throne room, the quarters above with a chest, and a roof to look out from. A ladder in its front corner goes down to the dungeon: cells behind bars, and at the end of the corridor a door to the treasure vault with the best chests in the castle.\n' +
+    'Some castles are ruined: crumbling, overgrown walls and a rotten bridge already down.\n' +
+    'At night monsters gather inside castles, in the courtyard, the towers and the dark dungeon (not in Peaceful). Bring light and a sword.'],
+  ['Burned villages',
+    'Some villages have burned down: charred walls, ash on the ground and roofs fallen in. Only one survivor is left, waiting by the well.\n' +
+    'Use the survivor (X) to talk. They ask you to help rebuild: bring 20 planks (any wood) and 10 stone (rubble, stone or stone brick), and use them again to hand them over.\n' +
+    'Each delivery rebuilds one house, with fresh walls, a door, a roof and a bed, and the family who lived there comes home. Keep going until every house stands again; the villagers trade like any others.\n' +
+    'Playing together, the host takes the deliveries.'],
+  ['Mountains',
+    'On high peaks you may find a monastery: a cloister with a chapel, a bell tower and a garden, at the top of a winding stone stair cut round the mountain. On lower peaks a stone watch post stands instead, with a signal fire on its roof. Follow the stair up from its foot.\n' +
+    'Ice caves lie under snowy mountains and in the tundra: a hollow lined with ice, snow and glowing crystal, with a tunnel climbing down into it and a chest inside.\n' +
+    'On the very tallest peaks there are frozen shrines: ice pillars topped with crystal round an altar, and a chest of rare things on it.\n' +
+    'Hill forts sit on the tops of hills: a log palisade with a gate, a lookout tower with a ladder, a campfire and a supply chest.'],
   ['Villagers and trading',
     'Each village house has a villager, and their robe shows their trade: farmer (yellow), smith (charcoal), fisher (blue), shepherd (white), cartographer (purple) and cook (red).\n' +
     'By day they wander the village; at dusk they go home. Ringing the bell (X on it) sends everyone home at once.\n' +

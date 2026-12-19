@@ -22,11 +22,12 @@ d.setTime(0.3); S.timeLock = true;
 run(g, 1);
 
 // ---- the places themselves
+// (a plain village: the other kinds have their own test, cragmoor-places2.mjs)
 const nearest = (kind, rad = 6) => {
   let best = null;
   for (let rz = -rad; rz <= rad; rz++) for (let rx = -rad; rx <= rad; rx++) {
     const s = bigSite(SEED, rx, rz);
-    if (s?.kind === kind && (!best || Math.hypot(s.x, s.z) < Math.hypot(best.x, best.z))) best = s;
+    if (s?.kind === kind && (kind !== 'village' || s.variant === 'plain') && (!best || Math.hypot(s.x, s.z) < Math.hypot(best.x, best.z))) best = s;
   }
   return best;
 };
@@ -116,6 +117,7 @@ check('stick forward rolls the cart along the rails', cart.x > X0 + 1.5 && cart.
 run(g, 1); g.ctl.y = 0; run(g, 4);
 check('it turns the corner and stops at the end of the line', Math.abs(cart.x - (X0 + 6.5)) < 0.01 && cart.z > Z0 + 4 && cart.z < Z0 + 5 && cart.v === 0);
 check('it keeps to the rails', cart.y === Y);
+P.hand = P.inv.findIndex((x, i) => i < 9 && !x);     // empty-handed (a fishing rod bought above would cast instead)
 g.tap('x'); run(g, 0.2);
 check('X gets out', !P.riding);
 

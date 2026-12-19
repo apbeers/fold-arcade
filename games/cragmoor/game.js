@@ -354,7 +354,7 @@ export const game = {
       sprout: Object.keys(S.sprout || {}).slice(0, 5000),
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
       goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
-      weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], found: S.found || {}, trades: S.trades || {}, penned: S.penned || {}, villageGone: S.villageGone || {}, dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
+      weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], found: S.found || {}, trades: S.trades || {}, penned: S.penned || {}, rebuilt: S.rebuilt || {}, villageGone: S.villageGone || {}, dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
       savedAt: Date.now(), sv: F.save,
     };
     // a copy with the world's other data too, once it has opened: if the kit's copy ever can't be
@@ -386,7 +386,7 @@ export const game = {
     S.seenVaults = Array.isArray(d.seenVaults) ? d.seenVaults.filter((v) => typeof v === 'string') : [];
     const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
     S.found = Object.fromEntries(Object.entries(obj(d.found)).filter(([, f]) => f && typeof f.n === 'string' && Number.isFinite(f.x) && Number.isFinite(f.z)));
-    S.trades = obj(d.trades); S.penned = obj(d.penned); S.villageGone = obj(d.villageGone);
+    S.trades = obj(d.trades); S.penned = obj(d.penned); S.rebuilt = obj(d.rebuilt); S.villageGone = obj(d.villageGone);
     S.vaults = d.vaults && typeof d.vaults === 'object' ? { ...d.vaults } : {};
     S.weather = d.weather && typeof d.weather.kind === 'string' ? { kind: d.weather.kind, t: +d.weather.t || 300, amt: +d.weather.amt || 0 } : newWeather();
     S.mobs = unpackAnimals(d.animals);

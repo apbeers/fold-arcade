@@ -5,10 +5,13 @@
 //   - a pressure plate is on while a player or a creature stands on it
 // The on/off state lives in the block's meta (bit 8), so it is saved and shared like any block. The host
 // runs the timers and plates, looking around each player a few times a second.
+// A castle's levers (sites.js plans where) also work its drawbridge: while any of them is on, the bridge
+// lies across the moat; when they are all off, it stands raised against the gatehouse.
 
-import { B } from './defs.js';
-import { S, world } from './state.js';
+import { B, CHUNK } from './defs.js';
+import { S, world, toast } from './state.js';
 import { snd } from './sounds.js';
+import { sitesNear } from './sites.js';
 
 const REACH = 2, LOOK = 10, BUTTON_TIME = 1.5;
 const timers = new Map();       // 'x,y,z' -> seconds left for a pressed button (host)
@@ -25,6 +28,29 @@ export function useSwitch(x, y, z, id, k) {
   click(k, !(m & 8));
   if (id === B.button) timers.set(`${x},${y},${z}`, BUTTON_TIME);
   doorsNear(x, y, z, k);
+  if (id === B.lever) drawbridge(x, y, z, k);
+  return true;
+}
+
+// The castle whose lever is at (x, y, z), if any.
+export function castleOfLever(x, y, z) {
+  return sitesNear(S.seed, Math.floor(x / CHUNK), Math.floor(z / CHUNK), 0)
+    .find((s) => s.kind === 'castle' && s.levers.some(([lx, ly, lz]) => lx === x && ly === y && lz === z)) || null;
+}
+// Lower or raise a castle's drawbridge to match its levers. The bridge's planks move between the two
+// places; any a player broke stay broken, and nothing is built over a block someone put there.
+export function drawbridge(x, y, z, k) {
+  const c = castleOfLever(x, y, z);
+  if (!c) return false;
+  const down = c.levers.some(([lx, ly, lz]) => world.get(lx, ly, lz) === B.lever && world.getMeta(lx, ly, lz) & 8);
+  const [from, to] = down ? [c.bridgeUp, c.bridgeDown] : [c.bridgeDown, c.bridgeUp];
+  // the hinge row is in both; the planks that move are the rest (none if it's already that way)
+  const hinge = new Set(to.map((c) => c.join()));
+  let n = 0;
+  for (const [bx, by, bz] of from) if (!hinge.has(`${bx},${by},${bz}`) && world.get(bx, by, bz) === B.pineplanks) { world.set(bx, by, bz, 0); n++; }
+  for (const [bx, by, bz] of to) if (n > 0 && world.get(bx, by, bz) === 0) { world.set(bx, by, bz, B.pineplanks); n--; }
+  if (k) { snd.door(k, down); k.sound.tone({ freq: 90, to: 60, dur: 0.6, type: 'sawtooth', vol: 0.05 }); }
+  toast(down ? 'The drawbridge comes down' : 'The drawbridge goes up');
   return true;
 }
 

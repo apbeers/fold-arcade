@@ -6,7 +6,7 @@
 // Runs in the world worker (gen.js) and in the game (where a structure is, what a chest holds).
 
 import { hash2, rng } from './noise.js';
-import { CHUNK, HEIGHT, B, I, toolId, WOOL0 } from './defs.js';
+import { CHUNK, HEIGHT, B, I, toolId, armorId, WOOL0 } from './defs.js';
 import { siteChestKind, nearestTreasure, packSpot } from './sites.js';
 
 const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
@@ -167,13 +167,27 @@ const LOOT = {
   village_shepherd: [[WOOL0, 2, 6], [I.shears, 1, 1], [I.dye_red ?? I.coin, 1, 3], [I.dye_blue ?? I.coin, 1, 3], [I.coin, 1, 4], [I.bread, 1, 3], [I.rug, 1, 2], [I.curtains, 1, 1]],
   village_cartographer: [[I.map, 1, 1], [I.compass, 1, 1], [I.tmap, 1, 1], [I.coin, 2, 6], [I.feather, 2, 5], [I.painting, 1, 1], [I.clock, 1, 1]],
   village_cook: [[I.bread, 2, 6], [I.pie, 1, 3], [I.stew, 1, 2], [I.honeycake, 1, 2], [I.honey, 1, 3], [I.coin, 1, 4], [I.vase, 1, 1], [I.potbloom, 1, 1]],
+  // villages that are no longer lived in: a ruined one's chests were never found, a burned one's are sooty
+  village_ruined: [[I.coin, 4, 12], [I.iron, 2, 5], [I.sunstone, 1, 2], [I.tmap, 1, 1], [toolId('pick', 4), 1, 1], [toolId('sword', 4), 1, 1], [armorId('helm', 'iron'), 1, 1], [I.saddle, 1, 1], [I.painting, 1, 1], [I.compass, 1, 1], [I.shard, 1, 3], [I.bread, 1, 3]],
+  village_burned: [[I.coal, 4, 12], [I.coin, 2, 6], [I.iron, 1, 3], [I.copper, 2, 5], [I.bread, 1, 3], [I.roast, 1, 2], [toolId('axe', 3), 1, 1], [I.shears, 1, 1], [I.seeds, 2, 6]],
+  // castles: the quarters, the dungeon's cells, and the vault with the best of everything
+  castle: [[I.coin, 4, 10], [I.iron, 2, 6], [I.arrow, 6, 16], [I.bow, 1, 1], [I.shield, 1, 1], [toolId('sword', 4), 1, 1], [armorId('coat', 'iron'), 1, 1], [armorId('helm', 'iron'), 1, 1], [I.bread, 2, 4], [I.glazed, 1, 2], [I.painting, 1, 1], [I.clock, 1, 1], [I.map, 1, 1]],
+  castle_dungeon: [[I.coin, 2, 6], [I.iron, 1, 4], [I.silk, 2, 6], [I.arrow, 4, 10], [I.bow, 1, 1], [I.roast, 1, 3], [I.gel, 1, 3], [I.tmap, 1, 1], [I.feather, 2, 5], [I.saddle, 1, 1]],
+  castle_vault: [[I.coin, 16, 40], [I.sunstone, 3, 7], [I.iron, 4, 10], [toolId('sword', 5), 1, 1], [toolId('pick', 5), 1, 1], [armorId('coat', 'sunstone'), 1, 1], [armorId('helm', 'sunstone'), 1, 1], [armorId('legs', 'sunstone'), 1, 1], [armorId('boots', 'sunstone'), 1, 1], [I.shard, 3, 8], [I.saddle, 1, 1], [I.honeycake, 2, 4]],
+  // the mountains
+  monastery: [[I.honey, 1, 3], [I.honeycake, 1, 2], [I.bread, 2, 5], [I.coin, 3, 8], [I.compass, 1, 1], [I.map, 1, 1], [I.tmap, 1, 1], [I.shard, 1, 3], [I.bookshelf, 1, 1], [I.clock, 1, 1], [I.potfern, 1, 1], [I.sunstone, 1, 2]],
+  watchpost: [[I.arrow, 6, 14], [I.bow, 1, 1], [I.roast, 1, 3], [B.torch, 4, 10], [I.coin, 2, 6], [I.map, 1, 1], [I.compass, 1, 1], [I.shield, 1, 1], [B.lantern, 1, 2]],
+  shrine: [[I.shard, 4, 10], [I.sunstone, 3, 6], [I.coin, 10, 24], [toolId('pick', 5), 1, 1], [toolId('axe', 5), 1, 1], [toolId('sword', 5), 1, 1], [armorId('helm', 'sunstone'), 1, 1], [armorId('boots', 'sunstone'), 1, 1], [I.honeycake, 1, 3], [B.crystal, 2, 4]],
+  icecave: [[I.shard, 2, 6], [I.frostperch, 2, 5], [I.coin, 2, 8], [I.sunstone, 1, 2], [I.iron, 1, 4], [toolId('pick', 4), 1, 1], [I.compass, 1, 1], [B.crystal, 1, 3]],
+  hillfort: [[I.arrow, 6, 16], [I.bow, 1, 1], [I.roast, 1, 4], [I.bread, 1, 3], [B.torch, 4, 10], [I.coin, 2, 6], [I.shield, 1, 1], [toolId('sword', 3), 1, 1], [I.tmap, 1, 1], [I.hide, 2, 5]],
   vault: [[I.sunstone, 2, 6], [I.iron, 4, 10], [I.gel, 3, 8], [I.arrow, 8, 16], [I.saddle, 1, 1], [toolId('pick', 5), 1, 1], [toolId('sword', 5), 1, 1], [I.shield, 1, 1]],
 };
+const RICHEST = ['vault', 'treasure', 'castle_vault', 'shrine'], RICH = ['dungeon', 'wreck', 'village_ruined', 'castle', 'monastery'];
 export function chestLoot(seed, x, y, z, kind) {
   const r = rng((seed ^ Math.imul(x, 7919) ^ Math.imul(y, 104729) ^ Math.imul(z, 1299709)) | 0);
   const pool = LOOT[kind] || LOOT.ruin;
   const slots = new Array(27).fill(null);
-  const n = (kind === 'vault' || kind === 'treasure' ? 6 : kind === 'dungeon' || kind === 'wreck' ? 4 : 3) + Math.floor(r() * 4);
+  const n = (RICHEST.includes(kind) ? 6 : RICH.includes(kind) ? 4 : 3) + Math.floor(r() * 4);
   for (let i = 0; i < n; i++) {
     const [id, lo, hi] = pool[Math.floor(r() * pool.length)];
     if (id === I.sunstone && kind === 'ruin' && r() < 0.6) continue;

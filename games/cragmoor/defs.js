@@ -58,6 +58,8 @@ function block(id, key, name, o = {}) {
     place: o.place ?? true,        // can be carried and placed
     icon: o.icon ? tile(o.icon) : null,   // inventory picture, when the block's faces don't make one
     crop: o.crop || null,          // { next: id of the next stage | null when ripe }
+    // looks picked by meta & 3 (a cube only): [{ top, side, bottom }] tiles, like the def's own
+    variants: o.variants ? o.variants.map((v) => { const f = typeof v === 'string' ? { side: v } : v; return { top: tile(f.top || f.side), bottom: tile(f.bottom || f.top || f.side), side: tile(f.side) }; }) : null,
   };
   BLOCKS[id] = def;
   B[key] = id;
@@ -178,6 +180,13 @@ block(117, 'decorlit', 'Lamp', { shape: 'decor', tex: 'ashplanks', opaque: false
 block(118, 'decorsoft', 'Furnishing', { shape: 'decor', tex: 'rug', opaque: false, filter: 0, solid: false, hardness: 0.4, needsSupport: true, place: false, drop: decorDrop(118) });
 block(119, 'painting', 'Painting', { shape: 'decor', tex: 'gilt', opaque: false, filter: 0, solid: false, hardness: 0.4, needsSupport: true, place: false, drop: decorDrop(119) });
 block(120, 'display', 'Display', { shape: 'decor', tex: 'ashplanks', opaque: false, filter: 0, hardness: 0.8, tool: 'axe', needsSupport: true, place: false, drop: decorDrop(120) });
+
+// burned places (sites.js: burned villages): one block, four looks by meta & 3: 0 charred planks, 1 a charred
+// log, 2 ash on the ground, 3 scorched stone. Placed by hand it is always charred planks.
+export const CHARRED = { planks: 0, log: 1, ash: 2, stone: 3 };
+block(121, 'charred', 'Charred Wood', { tex: 'charred', hardness: 1.2, tool: 'axe',
+  variants: ['charred', { side: 'charred_log', top: 'charred_log_top' }, 'ash', 'scorched'],
+  drop: (r, m) => [[121, 1], [129, 1], r() < 0.3 ? [129, 1] : null, [14, 1]][m & 3] });
 
 // Rails look: which picture a rail with these joins (bit d for DIRS[d]: 1 north, 2 east, 4 south, 8 west) shows.
 export const RAIL_TILES = ['rail_ns', 'rail_ew', 'rail_ne', 'rail_nw', 'rail_se', 'rail_sw'].map(tile);

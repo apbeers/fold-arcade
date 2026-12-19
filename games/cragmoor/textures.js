@@ -345,6 +345,12 @@ P.mushstem = (t) => { for (let x = 0; x < T; x++) { const c = shade(hex('#e6dcc4
 P.mushstem_top = (t) => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const d = Math.hypot(x - 7.5, y - 7.5); t.set(x, y, shade(hex('#d8ccb0'), Math.floor(d) % 3 === 0 ? -0.12 : 0)); } };
 P.mushcap = (t) => { t.fill(hex('#b8302a'), 0.08); for (let i = 0; i < 5; i++) t.blob(1.5 + t.r() * 13, 1.5 + t.r() * 13, 1.3, hex('#f0e8d8'), 0.05); };
 P.oldplanks = (t) => { planks(t, hex('#8a7c68')); for (let i = 0; i < 5; i++) { const x = Math.floor(t.r() * 14), y = Math.floor(t.r() * 16); t.set(x, y, hex('#5a5044')); t.set(x + 1, y, hex('#5a5044')); } };
+// charred wood (burned villages): blackened planks with glowing-ember cracks, a burnt log, ash, scorched stone
+P.charred = (t) => { planks(t, hex('#3a2f28')); for (let i = 0; i < 6; i++) { const x = Math.floor(t.r() * 15), y = Math.floor(t.r() * 16); t.set(x, y, hex('#1a1512')); t.set(x + 1, y, hex('#211a16')); } for (let i = 0; i < 3; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex('#8a4a22')); };
+P.charred_log = (t) => { bark(t, hex('#2e2620'), hex('#141110')); for (let i = 0; i < 4; i++) { const x = Math.floor(t.r() * 16), y = Math.floor(t.r() * 14); t.set(x, y, hex('#6a5a4e')); t.set(x, y + 1, hex('#58493e')); } };
+P.charred_log_top = (t) => rings(t, hex('#1c1714'), hex('#4a3a30'), hex('#2a211c'));
+P.ash = (t) => { t.fill(hex('#7c7874'), 0.08).speckle(hex('#5e5a57'), 0.18).speckle(hex('#a29d97'), 0.1); for (let i = 0; i < 3; i++) t.blob(t.r() * 16, t.r() * 16, 1.2, hex('#3e3a37'), 0.1); };
+P.scorched = (t) => { P.stone(t); for (let i = 0; i < 7; i++) t.blob(t.r() * 16, t.r() * 16, 2 + t.r() * 2, hex('#3a3836'), 0.12); for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) if (t.r() < 0.5) t.set(x, y, shade(t.get(x, y), -0.35)); };
 P.minecart = (t) => {
   t.clear();
   t.rect(2, 5, 12, 6, hex('#7a8088'), 0.06); t.rect(2, 5, 12, 1, hex('#a8b0b8'), 0); t.rect(3, 6, 10, 2, hex('#4a4f56'), 0.05);

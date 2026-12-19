@@ -21,13 +21,14 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `fishing.js` | Fishing: casting, the float, bites, what you catch where (`catchTable`) |
 | `combat.js` | The bow (drawing, arrows flying, hitting, sticking) and the shield (blocking hits from in front) |
 | `structures.js` | Structures built by `gen.js` (ruined hamlets, cave dungeons, sunken vaults), where they are (`vaultAt`, `nearestStructure`), what every chest holds, `sites.js` places' too (`chestKind`, `chestLoot`) |
-| `sites.js` | Places to discover, from the seed alone (pure; runs in the world worker too): big places per region of 8 × 8 chunks planned whole (villages with houses by trade, fields, pens, lamps; abandoned mines with rail tunnels and a ladder shaft), roads between villages, and small places per chunk (camps, standing stones, watchtowers, fishing docks, lighthouses, shipwrecks, geodes, toadstool groves, buried treasure); `buildSites` builds each chunk's slice; `siteChestKind` for loot; names |
+| `sites.js` | Places to discover, from the seed alone (pure; runs in the world worker too): big places per region of 8 × 8 chunks planned whole (villages with houses by trade, fields, pens, lamps, in kinds by seed and biome: plain, desert, snowy, ruined, burned, fishing on stilts (`VILLAGE_KINDS`, the kind in the name); abandoned mines with rail tunnels and a ladder shaft; castles and mountain places from `landmarks.js`), roads between villages, and small places per chunk (camps, standing stones, watchtowers, fishing docks, lighthouses, shipwrecks, geodes, toadstool groves, buried treasure, and `landmarks.js`'s hill forts, ice caves, frozen shrines); `buildSites` builds each chunk's slice; `siteChestKind` for loot; names (`KIND_NAMES`) |
+| `landmarks.js` | The second batch of places (pure, like `sites.js`): castles on hilltops (moat, curtain walls, corner towers, gatehouse with levers and a drawbridge (`bridgeUp`/`bridgeDown`, moved by `switches.js`), keep with throne room, dungeon cells, vault; intact or ruined), fishing villages on stilts, mountain monasteries and watch posts with a winding stair, hill forts, ice caves, frozen shrines; built in a rotated local frame (`frame`) |
 | `places.js` | Discovering places (`S.found`, the banner), treasure maps (`treasureSpot`, `mapTarget`), the Places list data |
-| `villagers.js` | Villagers (spawned by the host near villages, doors, the bell), trading (`OFFERS` by trade, stock per day in `S.trades`, the Trade screen's rows) and pen animals |
+| `villagers.js` | Villagers (spawned by the host near villages, doors, the bell), trading (`OFFERS` by trade, stock per day in `S.trades`, the Trade screen's rows) and pen animals; fishing villages' boats; a burned village's survivor and rebuilding (`S.rebuilt`, host only) |
 | `carts.js` | Minecarts rolling along rails (`cartStep`); rails join up in `world.js` (`railLinks`, meta = sides joined, `railLook` in `defs.js`) |
 | `vault.js` | The Cragmaw mini-boss: waking it in its vault, its ground slam, sealed chests until it falls, the boss bar |
 | `mapview.js` | The compass dial and the map (small while held, big with X), vaults you've seen, places you've found (Y: the Places list), a held treasure map |
-| `switches.js` | Levers, buttons and pressure plates opening doors and gates near them (state in the block's meta bit 8) |
+| `switches.js` | Levers, buttons and pressure plates opening doors and gates near them (state in the block's meta bit 8); castle levers also lower the drawbridge (`drawbridge`) |
 | `bees.js` | Beehives filling with honey near flowers, bees coming and going, harvesting with a jar or shears (the Cooking Pot is a station in `defs.js`) |
 | `weather.js` | Rain, thunderstorms and snow: when they come (host), lightning and the rain sound, what `render.js` draws (`weatherView`); `wetness()` for the rest of the game |
 | `furniture.js` | Furniture and decor data (pure): the pieces (`KINDS`: box parts, seats, wall or floor, light), the five shared decor blocks 116–120 (meta = kind × 4 + facing), the paintings' names (`PAINTINGS`), `turnBox`, `decorBounds` |
@@ -54,7 +55,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 
 - **A block:** `block(id, key, name, {...})` in `defs.js` with an unused id below 128, a texture painter
   `P.<key>` in `textures.js`, and a recipe if it's craftable. Special behaviour goes in `world.js` (rules) or
-  `actions.js` (`interact`, `place`).
+  `actions.js` (`interact`, `place`). One block can have up to four looks chosen by `meta & 3` with
+  `variants: [tile or { top, side, bottom }, ...]` (like `charred`, 121: charred planks, charred log, ash, scorched stone).
 - **An item:** `item(id, key, name, {...})` in `defs.js` with an unused id from 128 up (check the list), an icon
   painter in `textures.js`, a recipe. Item flags the game already understands: `food`, `fuel`, `tool`, `armor`,
   `plants`, `throws`, `places`, `vehicle`.

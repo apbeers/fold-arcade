@@ -13,6 +13,7 @@ let scanT = 0;
 export const KIND_COLOR = {
   village: '#ffd23a', mine: '#c89a62', camp: '#e07a28', stones: '#b8c0d0', tower: '#a8acb2', dock: '#7ac8ff',
   lighthouse: '#ff6a5a', wreck: '#4ab0c8', geode: '#c08aff', grove: '#e05a8a', treasure: '#ffe28a',
+  castle: '#e8e0ff', monastery: '#9ae0ff', watchpost: '#d0b48a', hillfort: '#a8702a', icecave: '#8ad8ff', shrine: '#ffffff',
 };
 
 // How near counts as being there.
@@ -20,6 +21,7 @@ function reached(s, P) {
   const d = Math.hypot(s.x - P.x, s.z - P.z);
   if (s.kind === 'treasure') return false;
   if (s.kind === 'geode') return d < 7 && Math.abs(P.y - s.y) < 6;
+  if (s.kind === 'icecave') return d < 9 && Math.abs(P.y - s.y) < 6;
   if (s.kind === 'mine') return d < 10 || (d < 50 && Math.abs(P.y - s.floor - 1) < 3 && d < 45);
   return d < (s.r || 8) + 8 && Math.abs(P.y - s.y) < 24;
 }
@@ -28,12 +30,14 @@ export function found(s) {
   S.found ||= {};
   if (S.found[s.key]) return false;
   S.found[s.key] = { n: s.name, k: s.kind, x: Math.round(s.x), z: Math.round(s.z) };
-  S.banner = { title: s.kind === 'treasure' ? 'Treasure found!' : 'Discovered', name: s.kind === 'treasure' ? 'Buried treasure' : s.name, kind: KIND_NAMES[s.kind] || '', t: 4 };
+  S.banner = { title: s.kind === 'treasure' ? 'Treasure found!' : 'Discovered', name: s.kind === 'treasure' ? 'Buried treasure' : s.name, kind: s.kindName || KIND_NAMES[s.kind] || '', t: 4 };
   if (kk) snd.discover(kk);
   const n = Object.keys(S.found).length;
   kk?.achieve?.('explorer');
   if (n >= 10) kk?.achieve?.('wanderer');
   if (s.kind === 'village') kk?.achieve?.('villages');
+  if (s.kind === 'castle') kk?.achieve?.('castle');
+  if (s.kind === 'shrine') kk?.achieve?.('summit');
   return true;
 }
 
@@ -79,7 +83,7 @@ export function drawBanner(ctx) {
   ctx.fillStyle = '#ffd23a'; ctx.fillRect(40, 62, 240, 1); ctx.fillRect(40, 99, 240, 1);
   text(ctx, b.title, 160, 72, { size: 7, align: 'center', color: '#c8d0dc' });
   text(ctx, b.name, 160, 85, { size: 11, align: 'center', color: '#ffe28a' });
-  if (b.kind && b.kind !== b.name) text(ctx, b.kind, 160, 95, { size: 6.5, align: 'center', color: '#9aa3b5' });
+  if (b.kind && !b.name.toLowerCase().includes(b.kind.toLowerCase())) text(ctx, b.kind, 160, 95, { size: 6.5, align: 'center', color: '#9aa3b5' });
   ctx.globalAlpha = 1;
 }
 

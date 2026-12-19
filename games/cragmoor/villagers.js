@@ -4,11 +4,14 @@
 // sell what they make; each offer can be taken a few times a day (stock refills every morning).
 // The host spawns villagers (and a village's pen animals, once) near players; trading is each player's own,
 // with stock kept in S.trades (saved).
+// Ruined villages are empty. A burned village has one survivor by the well, who asks for planks and stone
+// to rebuild: each delivery rebuilds a house (S.rebuilt[village] = how many, saved) and its villager comes
+// home. Fishing villages have boats tied up at their piers (spawned once, kept like pen animals).
 
 import { S, world, kk, T, toast } from './state.js';
 import { sitesNear } from './sites.js';
 import { spawnMob } from './mobs.js';
-import { B, I, CHUNK, WOOL0, BED0, toolId, ITEMS } from './defs.js';
+import { B, I, CHUNK, WOOL0, BED0, toolId, ITEMS, CHARRED, DIRS } from './defs.js';
 import { addItem, removeItem, countItem } from './inventory.js';
 import { openScreen } from './screens.js';
 import { snd } from './sounds.js';
@@ -17,8 +20,8 @@ import { treasureSpot } from './places.js';
 
 // [what you give, how many, what you get, how many]; I.coin is a Moorcoin
 const C = I.coin;
-export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator' };
-export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11 };   // defs COLORS
+export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator', survivor: 'Survivor' };
+export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11, survivor: 3 };   // defs COLORS
 export const OFFERS = {
   farmer: [[I.grain, 12, C, 1], [I.sweetroot, 12, C, 1], [C, 1, I.bread, 3], [C, 2, I.pie, 2], [C, 1, I.seeds, 8], [C, 3, I.hoe, 1], [C, 2, B.hay, 1]],
   smith: [[I.coal, 10, C, 1], [I.iron, 3, C, 1], [C, 5, toolId('pick', 3), 1], [C, 6, toolId('sword', 3), 1], [C, 4, I.shield, 1], [C, 9, ITEMS.findIndex((it) => it?.key === 'iron_coat'), 1], [C, 1, B.lantern, 2]],
@@ -72,9 +75,20 @@ export function tickVillagers(dt) {
 function loaded(x, y, z) { return world.get(x, y, z) >= 0; }
 
 function populate(site) {
+  if (site.variant === 'ruined') return;                  // nobody lives here any more
   const here = S.mobs.filter((m) => m.village === site.key);
+  const burned = site.variant === 'burned';
+  if (burned && !here.some((m) => m.prof === 'survivor')) {
+    const at = [site.x + 2, site.y + 1, site.z];
+    if (loaded(...at) && world.get(...at) === 0) {
+      const m = spawnMob('villager', at[0] + 0.5, at[1], at[2] + 0.5);
+      Object.assign(m, { village: site.key, house: -1, prof: 'survivor', color: PROF_COLOR.survivor, home: at, square: [site.x + 0.5, site.z + 0.5], name: villagerName(site, 99) });
+      S.mobs.push(m);
+    }
+  }
   site.houses.forEach((h, i) => {
     if (here.some((m) => m.house === i)) return;
+    if (burned && i >= (S.rebuilt?.[site.key] || 0)) return;       // not rebuilt yet
     const [hx, hz] = [(h.x0 + h.x1) >> 1, (h.z0 + h.z1) >> 1];
     if (!loaded(hx, h.y + 1, hz) || world.get(hx, h.y + 1, hz) !== 0 && world.get(hx, h.y + 1, hz) !== B.torch) return;
     const gone = S.villageGone?.[`${site.key}#${i}`];
@@ -85,8 +99,16 @@ function populate(site) {
     m.name = villagerName(site, i);
     S.mobs.push(m);
   });
-  // the pens' animals, once per village
+  // the pens' animals (or a fishing village's boats), once per village
   S.penned ||= {};
+  if (burned) return;
+  if (site.boats && !S.penned[site.key]) {
+    if (site.boats.every(([x, y, z]) => loaded(Math.floor(x), y, Math.floor(z)))) {
+      S.penned[site.key] = 1;
+      for (const [x, y, z] of site.boats) S.mobs.push(spawnMob('boat', x, y, z, { kept: true }));
+    }
+    return;
+  }
   if (!S.penned[site.key]) {
     const pens = site.parts.filter((p) => p.type === 'pen');
     if (pens.every((p) => loaded((p.x0 + p.x1) >> 1, p.y + 1, (p.z0 + p.z1) >> 1))) {
@@ -152,6 +174,7 @@ function stockOf(m) {
   return st;
 }
 export function tradeWith(m, k) {
+  if (m.prof === 'survivor') return talkSurvivor(m, k);
   m.trading = 20;
   m.yaw = Math.atan2(S.player.x - m.x, S.player.z - m.z);
   openScreen(S, 'trade', { only: true, trader: m });
@@ -195,4 +218,60 @@ function trade(m, i) {
 export function tradeTitle() {
   const m = S.ui?.trader;
   return m ? `${m.name || 'Villager'}, ${PROF_NAMES[m.prof] || 'villager'}` : '';
+}
+
+// ---------------------------------------------------------------- rebuilding a burned village
+// What the survivor asks for each house: planks (any wood) and stone (rubble, stone or stone brick).
+export const REBUILD = { planks: 20, stone: 10 };
+const PLANKS = [B.ashplanks, B.pineplanks], STONES = [B.rubble, B.stone, B.stonebrick];
+const countAny = (inv, ids) => ids.reduce((n, id) => n + countItem(inv, id), 0);
+function takeAny(inv, ids, n) { for (const id of ids) { const k = Math.min(n, countItem(inv, id)); if (k) removeItem(inv, id, k); n -= k; } }
+
+// Using the survivor: they ask for help, or take what you brought and rebuild a house. What they say shows
+// across the screen like a discovery banner.
+export function talkSurvivor(m, k) {
+  const site = sitesNear(S.seed, Math.floor(m.x / CHUNK), Math.floor(m.z / CHUNK), 1).find((s) => s.key === m.village);
+  m.yaw = Math.atan2(S.player.x - m.x, S.player.z - m.z);
+  m.trading = 6;
+  snd.villager?.(k);
+  if (!site) return true;
+  const done = S.rebuilt?.[site.key] || 0, total = site.houses.length;
+  const say = (name, kind) => { S.banner = { title: `${m.name || 'Villager'}, survivor`, name, kind, t: 4.5 }; };
+  if (done >= total) { say('Our village is whole again!', 'Thank you, friend'); return true; }
+  const inv = S.player.inv;
+  if (countAny(inv, PLANKS) < REBUILD.planks || countAny(inv, STONES) < REBUILD.stone) {
+    say('Help us rebuild!', `Bring ${REBUILD.planks} planks and ${REBUILD.stone} stone · ${done} of ${total} houses rebuilt`);
+    return true;
+  }
+  if (T?.guest) { say('Thank you!', 'The host has to bring them to me'); return true; }
+  takeAny(inv, PLANKS, REBUILD.planks); takeAny(inv, STONES, REBUILD.stone);
+  rebuildHouse(site, done);
+  kk?.achieve?.('rebuilder');
+  if (k) k.sound.play('coin');
+  say('Thank you!', done + 1 >= total ? 'Every house stands again' : `A house is rebuilt and its family comes home · ${done + 1} of ${total}`);
+  return true;
+}
+
+// The host rebuilds house i of a burned village: charred walls and ash give way to fresh wood, gaps are
+// filled, a door and a roof go on, and the villager who lives there comes back (populate).
+export function rebuildHouse(site, i) {
+  (S.rebuilt ||= {})[site.key] = Math.max(S.rebuilt[site.key] || 0, i + 1);
+  const p = site.houses[i], st = site.style;
+  if (!p || world.get(p.x0, p.y, p.z0) < 0) return;            // not loaded: just the villager comes back
+  const [ddx, ddz] = DIRS[p.door];
+  const mx = (p.x0 + p.x1) >> 1, mz = (p.z0 + p.z1) >> 1;
+  const doorX = ddx ? (ddx > 0 ? p.x1 : p.x0) : mx, doorZ = ddz ? (ddz > 0 ? p.z1 : p.z0) : mz;
+  for (let x = p.x0 - 1; x <= p.x1 + 1; x++) for (let z = p.z0 - 1; z <= p.z1 + 1; z++) for (let y = p.y; y <= p.y + 9; y++) {
+    const id = world.get(x, y, z), meta = world.getMeta(x, y, z);
+    const inside = x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1;
+    const edge = x === p.x0 || x === p.x1 || z === p.z0 || z === p.z1;
+    // burned rubble inside the room is cleared; walls and floor get fresh wood
+    if (id === B.charred) world.set(x, y, z, y === p.y ? st.floor : y > p.y + 3 || (inside && !edge) ? 0 : (meta & 3) === CHARRED.log ? st.post : st.wall, 0);
+    if (!inside) continue;
+    if (edge && y > p.y && y <= p.y + 3 && !(x === doorX && z === doorZ && y <= p.y + 2) && world.get(x, y, z) === 0) world.set(x, y, z, y === p.y + 2 && !((x === p.x0 || x === p.x1) && (z === p.z0 || z === p.z1)) ? B.glass : st.wall);
+    if (y === p.y + 4 && world.get(x, y, z) === 0) world.set(x, y, z, B.plankslab);
+  }
+  if (world.get(doorX, p.y + 1, doorZ) === 0) { world.set(doorX, p.y + 1, doorZ, B.doorlo, p.door); world.set(doorX, p.y + 2, doorZ, B.doorhi, p.door); }
+  const [bx, bz] = [mx - ddx * 2 + (ddz ? -2 : 0), mz - ddz * 2 + (ddx ? -2 : 0)];
+  if (world.get(bx, p.y + 1, bz) === 0) world.set(bx, p.y + 1, bz, BED0 + (p.color % 12));
 }

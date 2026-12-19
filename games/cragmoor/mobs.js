@@ -19,7 +19,8 @@
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
 import { cartStep } from './carts.js';
-import { B, I, SOLID, HEIGHT } from './defs.js';
+import { B, I, SOLID, HEIGHT, CHUNK } from './defs.js';
+import { sitesNear } from './sites.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
 
@@ -639,6 +640,7 @@ function farmGoal(S, m, t, players) {
 // Where a villager wants to be (m.home: its bed, m.square: the village's well), or null to wander.
 function villagerGoal(S, m) {
   if (!m.home) return null;
+  if (m.prof === 'survivor') return { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 1.5, stay: true };   // waits by the well
   const night = S.daylight < 0.35 || (S.bellT?.[m.village] > 0);
   if (night) return { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 0.6, stay: true, fast: S.bellT?.[m.village] > 0 };
   if (m.trading > 0) return { x: m.x, z: m.z, near: 1, stay: true };
@@ -672,15 +674,26 @@ export function damageMob(S, m, dmg, from, hooks) {
 }
 
 // Try to spawn creatures near a player (you, unless given). Called about once a second.
+function castleNear(S, P) {
+  return sitesNear(S.seed, Math.floor(P.x / CHUNK), Math.floor(P.z / CHUNK), 0).find((s) => s.kind === 'castle' && Math.hypot(s.x - P.x, s.z - P.z) < 48) || null;
+}
 export function trySpawn(S, world, P = S.player) {
   const hostiles = S.mobs.filter((m) => MOBS[m.type].hostile).length;
   // kept animals don't count: a farm doesn't stop wild ones turning up
   const passives = S.mobs.filter((m) => !MOBS[m.type].hostile && !m.kept && dist2(m, P) < 64 * 64).length;
+  // a castle near the player at night: monsters gather inside it (its courtyard, towers and dungeon)
+  const keep = !S.peaceful && S.daylight < 0.4 && hostiles < 10 ? castleNear(S, P) : null;
   for (let attempt = 0; attempt < 6; attempt++) {
     const a = Math.random() * Math.PI * 2, r = 18 + Math.random() * 26;
-    const x = Math.floor(P.x + Math.sin(a) * r) + 0.5, z = Math.floor(P.z + Math.cos(a) * r) + 0.5;
+    let x = Math.floor(P.x + Math.sin(a) * r) + 0.5, z = Math.floor(P.z + Math.cos(a) * r) + 0.5;
+    let yTop = Math.min(HEIGHT - 3, Math.floor(P.y) + 20), yBot = Math.max(2, Math.floor(P.y) - 24);
+    if (keep && attempt < 3) {
+      x = keep.x + Math.floor(Math.random() * 27) - 13 + 0.5; z = keep.z + Math.floor(Math.random() * 27) - 13 + 0.5;
+      if (Math.hypot(x - P.x, z - P.z) < 8) continue;
+      if (Math.random() < 0.35) { yTop = keep.y - 4; yBot = keep.y - 9; } else { yTop = keep.y + 13; yBot = keep.y; }   // the dungeon, or above ground
+    }
     // Look for open floor in the column around the player's height.
-    for (let y = Math.min(HEIGHT - 3, Math.floor(P.y) + 20); y > Math.max(2, Math.floor(P.y) - 24); y--) {
+    for (let y = yTop; y > yBot; y--) {
       const below = world.get(x, y - 1, z);
       if (below < 0) break;
       if (!SOLID[below] || below === B.ashleaves || below === B.pineleaves || below === B.water) continue;

@@ -208,7 +208,8 @@ export function meshChunk(chunks, meta) {
         if (OPAQUE[nb]) continue;
         if (shape === S_CUTOUT && nb === id) continue;
         const front = pos[1] >= HEIGHT ? c : at(pos[0], pos[1], pos[2]);
-        const t = f.d === 1 ? (f.s > 0 ? (id === B.farmland && (m & 1) ? WET_FARMLAND : def.top) : def.bottom) : def.side;
+        const V = def.variants ? def.variants[m & 3] || def : def;   // a look picked by meta (charred wood)
+        const t = f.d === 1 ? (f.s > 0 ? (id === B.farmland && (m & 1) ? WET_FARMLAND : V.top) : V.bottom) : V.side;
         const du = stride[f.u], dv = stride[f.v];
         const aos = [0, 0, 0, 0];
         solid.ensure();
