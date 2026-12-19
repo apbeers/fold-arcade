@@ -1,12 +1,11 @@
 // Cragmoor: Worlds on this phone: starting and stopping one, the list of worlds, shared worlds (copies on every phone, merged when they meet).
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
+import { spawnPoint } from './libraries.js';
 import './book.js';      // (declare the player's own saved fields: the book, quests)
 import './quests.js';
 import { SAVED, saved, saveFields, loadFields } from './saved.js';
 import { World } from './world.js';
-import { SEA } from './defs.js';
-import { column } from './gen.js';
 import { viewRadius, S, world, R, kk, T, quietDrops, newState, toast, setS, setWorld, setQuietDrops } from './state.js';
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
@@ -17,16 +16,9 @@ import { rle, decodeChunk } from './world.js';
 
 // ---------------------------------------------------------------- world setup
 
-export function findSpawn(seed) {
-  for (let r = 0; r < 4000; r += 16) {
-    for (let a = 0; a < 8; a++) {
-      const x = Math.round(Math.cos(a * 0.785) * r), z = Math.round(Math.sin(a * 0.785) * r);
-      const c = column(seed, x, z);
-      if (c.h > SEA + 1 && c.h < SEA + 30 && (c.biome === 0 || c.biome === 1)) return [x + 0.5, c.h + 1, z + 0.5];
-    }
-  }
-  return [0.5, 90, 0.5];
-}
+// Where a new world's player begins: the same spot every time for a seed (libraries.js, so world generation
+// can build the story's cottage near it).
+export function findSpawn(seed) { return spawnPoint(seed).slice(); }
 export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges: a copy just merged
   if (world) stopWorld();
   S.name ||= worldName(S.seed);

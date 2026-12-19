@@ -53,7 +53,7 @@ export const FILTER = new Uint8Array(BLOCK_ID_MAX);
 export const EMIT = new Uint8Array(BLOCK_ID_MAX);
 export const SOLID = new Uint8Array(BLOCK_ID_MAX);
 export const SHAPE = new Uint8Array(BLOCK_ID_MAX);   // index into SHAPES
-export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot', 'rail', 'campfire', 'decor'];
+export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot', 'rail', 'campfire', 'decor', 'sign'];
 
 function block(id, key, name, o = {}) {
   if (!isBlock(id)) throw new Error(`block ${key}: ${id} is not a block id (1-127 or 256-${BLOCK_ID_MAX - 1})`);
@@ -248,6 +248,14 @@ block(126, 'carving', 'Carved Stone', { tex: 'carve_sun', hardness: 2, tool: 'pi
   variants: ['carve_sun', 'carve_moon', { side: 'carve_sandsun', top: 'sandstone_top' }, { side: 'carve_sandmoon', top: 'sandstone_top' }],
   drop: (r, m) => [(m & 3) < 2 ? 38 : 46, 1] });
 
+// The story's blocks (story.js, stories/): a wooden sign on a post (meta & 3: the way its board faces;
+// meta & 4: a signpost by a road, whose words name the villages at either end, sites.js; a player's sign
+// keeps what they wrote in S.signs) and a memorial stone (meta: which kind of place it stands at,
+// libraries.js MEMORIAL_AT; its words come from the story, or the land's own if none).
+block(256, 'sign', 'Sign', { shape: 'sign', tex: 'sign', icon: 'sign_item', solid: false, opaque: false, filter: 0, hardness: 0.8, tool: 'axe', drop: 256 });
+export const MEMORIAL = { lighthouse: 0, burned: 1, shrine: 2, city: 3, caverns: 4, cottage: 5, greatlib: 6, wreck: 7 };
+block(257, 'memorial', 'Memorial Stone', { tex: { side: 'memorial', top: 'memorial_top' }, hardness: Infinity, place: false, drop: null });
+
 // Rails look: which picture a rail with these joins (bit d for DIRS[d]: 1 north, 2 east, 4 south, 8 west) shows.
 export const RAIL_TILES = ['rail_ns', 'rail_ew', 'rail_ne', 'rail_nw', 'rail_se', 'rail_sw'].map(tile);
 export function railLook(m) {
@@ -279,6 +287,11 @@ export function blockBoxes(id, meta = 0) {
   const p = 1 / 16;
   switch (s) {
     case 'decor': return decorBounds(id, meta);
+    case 'sign': {
+      // a post and a board across it, the board's face toward meta & 3
+      const alongX = (meta & 1) === 0;
+      return [[7 * p, 0, 7 * p, 9 * p, 10 * p, 9 * p], alongX ? [p, 7 * p, 7 * p, 15 * p, 15 * p, 9 * p] : [7 * p, 7 * p, p, 9 * p, 15 * p, 15 * p]];
+    }
     case 'fence': {
       const out = [[6 * p, 0, 6 * p, 10 * p, 1, 10 * p]];
       for (let d = 0; d < 4; d++) if (meta & (1 << d)) {
@@ -440,6 +453,13 @@ item(224, 'coin', 'Moorcoin');                                  // what villager
 item(225, 'tmap', 'Treasure Map', { stack: 1 });                // slot.dmg: where (sites.js packSpot)
 item(226, 'shard', 'Crystal Shard');
 
+// The story's items (story.js): a book (its title by the book's number in dmg: books.js; books never stack),
+// the Wayfarer's Journal, the Chronicle Map (a map the story inks places on) and the heart-shard.
+item(4096, 'book', 'Book', { stack: 1 });
+item(4097, 'journal', 'Wayfarer\u2019s Journal', { stack: 1 });
+item(4098, 'chronmap', 'Chronicle Map', { stack: 1 });
+item(4099, 'heartshard', 'Heart-shard', { stack: 1 });
+
 // Furniture (furniture.js): one item per piece, placed as its decor block facing you.
 KINDS.forEach((k, i) => item(227 + i, k.key, k.name, { stack: 16, places: 'decor', decor: k, icon: k.parts[0].t.front || k.parts[0].t.side || k.parts[0].t }));
 // Collecting (collect.js): the bug net, and two items whose kind is the stack's dmg: specimens (bugs, shells,
@@ -501,7 +521,7 @@ export const ENCH = {
   warded: { name: 'Warded', what: '2 more armor', armor: 2 },
 };
 // What a stack is called: its kind's name for specimens and curios, an enchantment's before it.
-export const slotName = (slot) => (slot ? (ENCH[slot.ench] ? ENCH[slot.ench].name + ' ' : '') + (kindOf(slot)?.name || itemName(slot.id)) : '');
+export const slotName = (slot) => (slot ? (ENCH[slot.ench] ? ENCH[slot.ench].name + ' ' : '') + (kindOf(slot)?.name || ITEMS[slot.id]?.nameOf?.(slot) || itemName(slot.id)) : '');
 // Where its icon is in the icon sheet (textures.js paintIcons): ids below 256 by id, the kinds of
 // specimens, curios and brews from cell 256 on (128 cells), then every id from 256 up in the order made.
 export const iconCell = (slot) => {
@@ -669,6 +689,7 @@ FUR('stand', 1, [[39, 2], [128, 1]]);
 FUR('pedestal', 1, [[38, 2], [40, 1]]);
 // the Enchanting Table: a bookshelf, crystal and stone brick; brews in the Cooking Pot, each in a glass jar
 recipe(124, 1, [[I.bookshelf, 1], [226, 4], [38, 4]], 'bench');
+recipe(256, 3, [['planks', 3], [128, 1]], 'bench');                // signs
 recipe(BREW, 1, [[216, 1], [135, 3], [217, 1]], 'pot', 0);      // mending: berries and honey
 recipe(BREW, 1, [[216, 1], [193, 1], [139, 2]], 'pot', 1);      // glowsight: a glowgill and glowgel
 recipe(BREW, 1, [[216, 1], [165, 2], [210, 1]], 'pot', 2);      // swiftfoot: sweetroot and a feather

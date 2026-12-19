@@ -18,7 +18,7 @@
 // a village's shore can face any way with one plan.
 
 import { hash2, rng } from './noise.js';
-import { CHUNK, HEIGHT, SEA, B, DIRS, CARPET0, BED0, WOOL0 } from './defs.js';
+import { CHUNK, HEIGHT, SEA, B, DIRS, CARPET0, BED0, WOOL0, MEMORIAL } from './defs.js';
 import { KINDS } from './furniture.js';
 import { col, flatEnough, placeName, groundUnder, house, villageName, VILLAGE_KINDS } from './sites.js';
 
@@ -681,6 +681,7 @@ export const SMALL_MORE = {
     w.set(x, y + 1, z, B.stonebrick);
     w.set(x, y + 2, z, B.chest);
     w.set(x + 1, y + 1, z, B.stoneslab); w.set(x - 1, y + 1, z, B.stoneslab);
+    w.set(x, y + 1, z + 2, B.memorial, MEMORIAL.shrine);
     void r;
   },
 };

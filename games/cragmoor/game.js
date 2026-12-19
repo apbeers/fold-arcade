@@ -57,10 +57,14 @@ import { questRows, cleanQuests, makeQuest, finishQuest, questReady, questText }
 import { enchantRows, enchant, canEnchant, openEnchanting } from './enchant.js';
 import { tickBrews, drinkBrew, springAt, fxLine } from './brews.js';
 import { templeAt, templeSolved, templeDoor } from './switches.js';
+import { tickStory, storyRows, talkStory, storyMessages, storyNewWorld, storyDebug, ST } from './story.js';
+import { updateReader, drawReader } from './reader.js';
+import { BOOKS, bookByN } from './books.js';
+import { STORIES } from './stories/index.js';
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 
 // Villagers' talk from the museum and the daily things (villagers.js doesn't import them).
-Object.assign(talk, { greet, offers: (m) => sellerOffers(m.day ?? S.day), rows: (m) => [...museumRows(m), ...decoratorRows(m), ...questRows(m)], note: birthdayText, enchant: enchantRows });
+Object.assign(talk, { greet, offers: (m) => sellerOffers(m.day ?? S.day), rows: (m) => [...storyRows(m), ...museumRows(m), ...decoratorRows(m), ...questRows(m)], note: birthdayText, enchant: enchantRows, story: talkStory });
 
 // What together.js gets to use.
 const G = {
@@ -141,7 +145,7 @@ function reset(k, seed) {
     setR(new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false }));
     k.three.render = () => R.render();
   }
-  if (!T) setT(createTogether(G));
+  if (!T) { setT(createTogether(G)); storyMessages(T); }
   setS(newState(seed));
   wire();
   const stored = k.store.get('opts', {}) || {};
@@ -213,7 +217,7 @@ export const game = {
         else if (go) { switchWorld(go); return; }
       }
     }
-    k.mouseLook = !S.ui && !S.mapView;
+    k.mouseLook = !S.ui && !S.mapView && !S.reader;
 
     // Wait for the ground under the player before letting physics run.
     const c = world.chunkAt(P.x, P.z);
@@ -239,6 +243,7 @@ export const game = {
         k.sound.play('start');
         if (S.creative) toast('Creative: Y → Items for anything · double-tap A to fly');
         else { give(I.apple, 3); toast('Punch a tree for wood (hold B)'); }
+        storyNewWorld();             // a story's first letter in your pocket (story.js)
       }
       return;
     }
@@ -264,7 +269,11 @@ export const game = {
     // a chest you closed with something moved: a change to share with the other copies
     if (openChest && S.ui?.chest !== openChest) { if (JSON.stringify(openChest.slots) !== openChest.orig) markChest(openChest.key); openChest = null; }
     if (S.ui?.chest?.key) openChest = S.ui.chest;
-    if (S.mapView && !S.ui) {
+    if (S.reader && !S.ui) {
+      updateReader(k, dt);           // a book, the journal, a sign, someone talking (reader.js)
+      P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
+      if (!holdSeat()) step(world, P, dt);
+    } else if (S.mapView && !S.ui) {
       updateMap(k, dt);
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
       if (!holdSeat()) step(world, P, dt);
@@ -284,6 +293,7 @@ export const game = {
     updateArrows(dt, k);
     updateWeatherFx(dt, k);
     tickPlaces(dt);
+    tickStory(dt);                   // the story: its steps, places and characters (story.js)
     if (!T.dedicated) { tickBook(dt); tickBugs(dt); tickRating(dt); tickBrews(dt, k); }   // your collection, the bugs near you, your home
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
@@ -358,6 +368,7 @@ export const game = {
       return;
     }
     if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
+    else if (S.reader) k.ui.fitMenu(ctx, () => drawReader(ctx));
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
     else { T.drawNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(0, 0, 320, 225); }
@@ -396,7 +407,7 @@ export const game = {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
     stopWorld();
     const opts = S.opts;
-    if (!T) setT(createTogether(G));
+    if (!T) { setT(createTogether(G)); storyMessages(T); }
     setS(newState(d.seed));
     wire();
     S.opts = opts;
@@ -461,5 +472,7 @@ export const _debug = {
   savedFields: () => [...SAVED.values()].map((f) => [f.key, f.scope]),
   // each player's own mode (title.js, mobs.js, player.js)
   harmPlayer: (p, dmg, source) => harmPlayer(p, dmg, source, kk), playerMode: (p) => playerMode(S, p), everyonePeaceful: () => everyonePeaceful(S, T?.dedicated), trySpawn: (p) => trySpawn(S, world, p), creativeAllowed, playerState,
+  // the story (story.js, books.js, stories/)
+  story: storyDebug, get ST() { return ST(); }, BOOKS, bookByN, STORIES,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

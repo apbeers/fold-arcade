@@ -23,7 +23,7 @@ export const KIND_COLOR = {
 };
 
 // How near counts as being there.
-function reached(s, P) {
+export function reached(s, P) {
   const d = Math.hypot(s.x - P.x, s.z - P.z);
   if (s.kind === 'treasure') return false;
   if (s.kind === 'geode') return d < 7 && Math.abs(P.y - s.y) < 6;

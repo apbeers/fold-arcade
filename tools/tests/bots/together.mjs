@@ -72,7 +72,7 @@ async function until(h, g, cond, secs = 10) {
 const host = await startGame(4242);
 const guest = await startGame(777);
 // a block at a high id (defs.js: 256 up), the same on both phones, to see it travel
-const HB = 256;
+const HB = 4000;                  // a free one (256 up holds the game's own now)
 for (const p of [host, guest]) p.debug.addBlock(HB, 'testhigh', 'Test Block', { tex: 'stonebrick' });
 const H = () => host.debug.S, Gs = () => guest.debug.S;
 const HP = () => H().player, GP = () => Gs().player;

@@ -114,11 +114,14 @@ function oldRle(a) {
     trades: { 'v1#2': { 0: 2 } }, penned: { v1: 1 }, rebuilt: { v2: 1 }, villageGone: { v3: 1 },
     goalHints: true, from: { kind: 'nearby', host: 'Amber Fox' },
     pmode: base.creative ? 'creative' : base.peaceful ? 'peaceful' : 'survival', guestCreative: true,
+    story: { id: 'moor', off: false, on: true, done: false, step: 'c1.light', flags: { shard: 'monks' }, choices: [{ id: 'shard', opt: 'monks', by: 'Sam', day: 4 }], learned: ['p.wren', 'c1.read'],
+      places: { home: { key: 'cottage:1,2', kind: 'cottage', n: 'Amber Cottage', x: 10, y: 60, z: 20, r: 7 } }, inked: { home: { n: 'Amber Cottage', k: 'cottage', x: 10, z: 20 } }, given: { 'c1.vol2': 1 }, v: 1 },
+    shelves: { '1,2,3': 1 }, signs: { '4,5,6': 'Turnips for sale' }, reading: [1002, 3],
   };
   const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
   db.m.set(`save:${id}`, structuredClone(old));
   check('every saved feature field is in this check', same(d.savedFields().map(([k]) => k).sort(), Object.keys(FEATURES).sort()), d.savedFields().map(([k]) => k).join(' '));
-  check('the book, quests and your mode are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['book', 'pmode', 'quests']));
+  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['book', 'pmode', 'quests', 'reading']));
 
   await d.switchWorld(id);
   const loaded = g.game.save(g.k);                     // straight after loading, before any play
@@ -152,7 +155,7 @@ function oldRle(a) {
 
 // ---------------------------------------------------------------- 0b. a block and an item with high ids
 {
-  const HB = 256, HI = 4096;
+  const HB = 4000, HI = 60000;            // free ids (256 up and 4096 up hold the game's own now)
   check('id ranges: blocks 1-127 and 256-4095, items 128-255 and 4096 up', defs.isBlock(1) && defs.isBlock(127) && !defs.isBlock(128) && !defs.isBlock(255) && defs.isBlock(256) && defs.isBlock(4095) && !defs.isBlock(4096)
     && defs.isItemOnly(128) && defs.isItemOnly(255) && defs.isItemOnly(4096) && !defs.isItemOnly(256) && !defs.isItemOnly(1));
   let refused = 0;

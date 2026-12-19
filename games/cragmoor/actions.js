@@ -25,6 +25,7 @@ import { openEnchanting } from './enchant.js';
 import { shakeTree } from './daily.js';
 import { dugGround } from './beach.js';
 import { decorPlacement, placedDecor, useDecor } from './decor.js';
+import { isShelf, useShelf, useSign, signGone, writeSign } from './story.js';
 
 export const EAT_TIME = 1.6;      // seconds of holding X to eat something
 
@@ -54,6 +55,7 @@ export function breakBlock(t, k) {
   const { drops } = breakInfo(t.id, held?.id ?? null);
   const def = BLOCKS[t.id];
   const meta = world.getMeta(t.x, t.y, t.z);
+  if (t.id === B.sign) signGone(t.x, t.y, t.z);
   if (S.creative) {
     if (t.id === B.chest || t.id === B.barrel || t.id === B.display || t.id === CASE_BLOCK) { delete S.chests[`${t.x},${t.y},${t.z}`]; markChest(`${t.x},${t.y},${t.z}`); }
     if (t.id === B.doorlo || t.id === B.doorhi) world.set(t.x, t.id === B.doorlo ? t.y + 1 : t.y - 1, t.z, 0, 0);
@@ -97,6 +99,8 @@ export function interact(t, k) {
   if (id === B.lever || id === B.button) return useSwitch(x, y, z, id, k);
   if (id === CASE_BLOCK) return useCase(x, y, z, k);
   if (isDecor(id) && useDecor(x, y, z, id, k)) return true;
+  if (isDecor(id) && isShelf(id, world.getMeta(x, y, z)) && useShelf(x, y, z)) return true;   // a library's shelf: its book (story.js)
+  if (id === B.sign || id === B.memorial) return useSign(x, y, z, id);
   if ((id === B.ashlog || id === B.pinelog) && shakeTree(x, y, z, id, k)) return true;
   if (id === B.hive) return useHive(x, y, z, k);
   if (id === B.bell) return ringBell(x, y, z, k);
@@ -200,6 +204,7 @@ export function place(t, k) {
     if (t.id !== B.farmland || t.face[1] !== 1) return false;
   } else if (id == null) return false;
   if (id === B.gate) meta = yawDir % 2 ? 1 : 0;    // across the way you're facing
+  if (id === B.sign) meta = (yawDir + 2) % 4;       // its board faces you
   const def = BLOCKS[id];
   if (id === B.torch || id === B.ladder || id === B.lever || id === B.button) {
     if (t.face[1] === -1) return false;
@@ -223,6 +228,7 @@ export function place(t, k) {
     if (!soilWet(x, y - 1, z)) toast('This soil is dry: crops need water within 4 blocks', '#ffd08a');
   }
   if (it.places === 'decor') placedDecor();
+  if (id === B.sign) { signGone(x, y, z); writeSign(x, y, z); }     // a new sign: what to write on it
   if (!S.creative) takeOne(P.inv, P.hand);
   S.stats.placed++;
   (S.placedKinds ||= {})[id] = 1;

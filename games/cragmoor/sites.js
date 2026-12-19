@@ -20,11 +20,12 @@
 // Pure: no game state. Plans are cached per seed.
 
 import { hash2, rng } from './noise.js';
-import { CHUNK, HEIGHT, SEA, B, BED0, WOOL0, CARPET0, DIRS, CHARRED } from './defs.js';
+import { CHUNK, HEIGHT, SEA, B, BED0, WOOL0, CARPET0, DIRS, CHARRED, MEMORIAL } from './defs.js';
 import { SETS } from './collect.js';
 import { column } from './gen.js';
 import { planCastle, planFishing, planMountain, buildCastle, buildFishing, buildMountain, LANDMARKS, SMALL_MORE, smallLandmark, landmarkClear } from './landmarks.js';
 import { planDeep, buildDeep, smallExplore, SMALL_EXPLORE, EXPLORE_SMALL, exploreChestKind, exploreClear } from './explore.js';
+import { homeChunk, homeSite, buildCottage, planGreatLibrary, buildGreatLibrary, greatLibraryClear, libraryInside } from './libraries.js';
 
 const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
 const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
@@ -66,6 +67,8 @@ export function placeName(seed, kind, x, z) {
     case 'caverns': return `${name} Caverns`;
     case 'shrine': return 'Frozen shrine';
     case 'museum': return `${name} Museum`;
+    case 'cottage': return `${name} Cottage`;
+    case 'greatlib': return `Great Library of ${name}`;
     default: return name;
   }
 }
@@ -75,6 +78,7 @@ export const KIND_NAMES = {
   castle: 'Castle', monastery: 'Mountain monastery', watchpost: 'Mountain watch post', hillfort: 'Hill fort', icecave: 'Ice cave', shrine: 'Frozen shrine',
   museum: 'Museum', temple: 'Ancient temple', witch: 'Witch hut', spring: 'Hot spring', hermit: "Hermit's isle", skyisle: 'Sky island',
   falls: 'Hidden falls', wizard: "Wizard's tower", city: 'Buried city', caverns: 'Mushroom caverns',
+  cottage: 'Cottage', greatlib: 'Great Library',
 };
 // The kinds of village (s.variant), as the banner and the Places list say them.
 export const VILLAGE_KINDS = { plain: 'Village', desert: 'Desert village', snowy: 'Snowy village', ruined: 'Ruined village', burned: 'Burned village', fishing: 'Fishing village' };
@@ -122,6 +126,8 @@ export function bigSite(seed, rx, rz) {
   }
   // regions still empty: a buried city or mushroom caverns deep under ground (nothing above them moves)
   if (!site) site = planDeep(seed, rx, rz, REGION);
+  // and some of the regions left after that: a Great Library (libraries.js)
+  if (!site) site = planGreatLibrary(seed, rx, rz);
   c.set(key, site);
   return site;
 }
@@ -129,7 +135,7 @@ const regionOf = (cx) => Math.floor(cx / REGION);
 
 // Big places whose ground reaches chunk (cx, cz); deep ones (under ground) only with deep, so the small
 // places over them stay where they were.
-function bigSitesTouching(seed, cx, cz, deep = false) {
+export function bigSitesTouching(seed, cx, cz, deep = false) {
   const out = [];
   const rx = regionOf(cx), rz = regionOf(cz);
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -182,6 +188,8 @@ function planVillage(seed, rx, rz, x, z, here) {
   }
   const houses = parts.filter((p) => p.type === 'house');
   if (houses.length < 4) return null;
+  // some villages keep a library in one of their first six houses (its own roll, so nothing else moves)
+  if (variant !== 'burned' && houses.length >= 5 && hash2(seed + 307, rx, rz) < 0.5) houses[Math.floor(hash2(seed + 308, rx, rz) * Math.min(6, houses.length))].library = true;
   // lamp posts along the paths
   const lamps = [];
   for (const a of arms) for (let t = 6; t <= a.len; t += 8) lamps.push([x + a.dx * t + (a.dz ? 2 : 0), z + a.dz * t + (a.dx ? 2 : 0)]);
@@ -270,6 +278,16 @@ export function smallSite(seed, cx, cz) {
   return s;
 }
 function planSmall(seed, cx, cz) {
+  // the cottage near where you begin (libraries.js) takes a chunk no other place uses
+  const home = homeChunk(seed);
+  if (home.cx === cx && home.cz === cz) {
+    const x = cx * CHUNK + 8, z = cz * CHUNK + 8, h = col(seed, x, z);
+    return homeSite(seed, cx, cz, (kind, o = {}) => ({ kind, key: `${kind}:${cx},${cz}`, name: placeName(seed, kind, x, z), x, z, y: h.h, cx, cz, r: 10, ...o }));
+  }
+  return planSmallBase(seed, cx, cz);
+}
+// The small place a chunk would have without the cottage.
+export function planSmallBase(seed, cx, cz) {
   // the older places keep their chunks (structures.js: hamlets, vaults; gen.js: the odd ruin)
   if (hash2(seed + 43, cx, cz) < 0.03 || hash2(seed + 41, cx, cz) < 0.012 || hash2(seed + 21, cx, cz) < 0.05) return null;
   if (bigSitesTouching(seed, cx, cz).length) return null;
@@ -343,13 +361,14 @@ export const unpackSpot = (n) => [Math.floor(n / 65536) - 32768, (n % 65536) - 3
 export function siteClear(seed, x, z) {
   const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
   const s = smallSite(seed, cx, cz);
-  if (s && ['camp', 'stones', 'tower', 'dock', 'lighthouse', 'hillfort', 'shrine', 'museum'].includes(s.kind)) return true;
+  if (s && ['camp', 'stones', 'tower', 'dock', 'lighthouse', 'hillfort', 'shrine', 'museum', 'cottage'].includes(s.kind)) return true;
   if (s && EXPLORE_SMALL.includes(s.kind) && exploreClear(s, x, z)) return true;
   for (const b of bigSitesTouching(seed, cx, cz, true)) {
     if (b.deep) { if (exploreClear(b, x, z)) return true; continue; }
     if (b.kind === 'village' && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return true;
     if (b.kind === 'mine' && Math.abs(x - b.x) <= 4 && Math.abs(z - b.z) <= 4) return true;
     if (LANDMARKS.includes(b.kind) && landmarkClear(b, x, z)) return true;
+    if (b.kind === 'greatlib' && greatLibraryClear(b, x, z)) return true;
   }
   return false;
 }
@@ -376,6 +395,7 @@ export function siteChestKind(seed, x, y, z) {
       if (y < b.y - 1) return x >= v.x0 && x <= v.x1 && z >= v.z0 && z <= v.z1 ? 'castle_vault' : 'castle_dungeon';
       return 'castle';
     }
+    if (b.kind === 'greatlib' && greatLibraryClear(b, x, z) && Math.abs(y - b.y) < 8) return 'greatlib';
     if ((b.kind === 'monastery' || b.kind === 'watchpost') && Math.abs(x - b.x) <= 9 && Math.abs(z - b.z) <= 9 && Math.abs(y - b.y) < 14) return b.kind;
   }
   return null;
@@ -431,6 +451,7 @@ export function buildSites(seed, cx, cz, blocks, meta, cols) {
     else if (s.kind === 'village') { if (s.variant === 'fishing') buildFishing(w, s, colAt, seed); else village(w, s, colAt, seed); }
     else if (s.kind === 'mine') mine(w, s, colAt, seed);
     else if (s.kind === 'castle') buildCastle(w, s, colAt);
+    else if (s.kind === 'greatlib') buildGreatLibrary(w, s);
     else buildMountain(w, s, colAt);
   }
   // small places reach a few blocks past their own chunk (a pier), so neighbours' are built too
@@ -463,6 +484,32 @@ function road(w, a, b, colAt) {
       }
     }
   }
+  // a signpost beside the road near each end, naming the villages it joins (roadSignAt)
+  for (const sg of roadSigns(a, b)) {
+    if (!w.inside(sg.x, sg.z)) continue;
+    const c = colAt(sg.x, sg.z);
+    if (c.h < SEA) continue;
+    w.set(sg.x, c.h + 1, sg.z, B.sign, sg.face | 4);
+    if (w.get(sg.x, c.h + 2, sg.z) > 0) w.set(sg.x, c.h + 2, sg.z, 0);
+  }
+}
+// Where a road's two signposts stand: 25 blocks out from each village, three blocks to the side, facing
+// back toward the village they stand near (so you read them on your way out).
+function roadSigns(a, b) {
+  const len = Math.hypot(b.x - a.x, b.z - a.z) || 1, ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+  const out = [];
+  for (const [from, to, s] of [[a, b, 1], [b, a, -1]]) {
+    const x = Math.round(from.x + ux * s * 25 - uz * 3), z = Math.round(from.z + uz * s * 25 + ux * 3);
+    const face = DIRS.reduce((best, [dx, dz], i) => (dx * (from.x - x) + dz * (from.z - z) > DIRS[best][0] * (from.x - x) + DIRS[best][1] * (from.z - z) ? i : best), 0);
+    out.push({ x, z, face, from, to });
+  }
+  return out;
+}
+// The signpost by a road at (x, z): { from, to } (the village it stands near and the one the road leads
+// to), or null when there's none there.
+export function roadSignAt(seed, x, z) {
+  for (const [a, b] of roadsNear(seed, Math.floor(x / CHUNK), Math.floor(z / CHUNK))) for (const sg of roadSigns(a, b)) if (sg.x === x && sg.z === z) return sg;
+  return null;
 }
 
 // ---- a village
@@ -501,6 +548,7 @@ function village(w, s, colAt, seed) {
     }
     for (const [x, z] of [[s.x - 1, s.z - 1], [s.x + 1, s.z - 1], [s.x - 1, s.z + 1], [s.x + 1, s.z + 1]]) if (!burned) w.set(x, y + 2, z, B.fence);
     w.set(s.x + 3, y + 1, s.z + 3, ...brick(s.x + 3, y + 1, s.z + 3)); w.set(s.x + 3, y + 2, s.z + 3, B.bell);
+    if (burned) w.set(s.x - 3, y + 1, s.z + 3, B.memorial, MEMORIAL.burned);
   }
   for (const p of s.parts) {
     if (p.type === 'square' || !w.touches(p.x0 - 2, p.z0 - 2, p.x1 + 2, p.z1 + 2)) continue;
@@ -586,9 +634,10 @@ export function house(w, p, st, r, v = 'plain') {
     return;
   }
   const [bx, bz] = side(2, -2); if (!ruined || r() < 0.4) w.set(bx, y + 1, bz, BED0 + (p.color % 12));
+  if (p.library) libraryInside(w, p, side, door);
   const [tx, tz] = far(2);
   const tool = { farmer: B.hay, smith: B.forge, fisher: B.barrel, shepherd: WOOL0 + (p.color % 12), cartographer: B.workbench, cook: B.pot }[p.prof];
-  w.set(tx, y + 1, tz, tool);
+  if (!p.library) w.set(tx, y + 1, tz, tool);
   const [lx, lz] = side(0, 2);
   const [cx2, cz2] = side(0, -1);
   if (ruined) {
@@ -809,6 +858,7 @@ const SMALL = {
     w.set(x, top + 1, z - 1, B.ladder, 0); w.set(x, top + 1, z, 0); w.set(x, top + 2, z, 0);
     w.box(x - 1, top + 5, z - 1, x + 1, top + 5, z + 1, B.stoneslab);
     w.set(x + 1, y + 1, z + 1, B.chest);
+    w.set(x + 2, y + 1, z + 3, B.memorial, MEMORIAL.lighthouse);
     void r;
   },
   wreck(w, s, r, colAt) {
@@ -857,6 +907,7 @@ const SMALL = {
   treasure(w, s) {
     w.set(s.x, s.y, s.z, B.chest);
   },
+  cottage(w, s) { buildCottage(w, s); },
   // a museum: a stone hall with tall windows and a portico, glowgel lights in the ceiling, and a glass case for
   // every entry of the collection book (museumCases), the door to the south
   museum(w, s) {

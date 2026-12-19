@@ -13,6 +13,7 @@ import { column } from './gen.js';
 import { KIND_COLOR, foundList, mapTarget } from './places.js';
 import { KIND_NAMES } from './sites.js';
 import { saved } from './saved.js';
+import { inkedList } from './story.js';
 
 // Saved with the world (saved.js): vaults you've seen
 saved('seenVaults', { fresh: () => [], clean: (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []) });
@@ -93,6 +94,7 @@ function overlay(ctx, x0, y0, size, n, big) {
       ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(at[0], at[1], 3.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = KIND_COLOR[f.k] || '#fff'; ctx.beginPath(); ctx.arc(at[0], at[1], 2.3, 0, Math.PI * 2); ctx.fill();
     }
+    if (chronicle()) inkMarks(ctx, x0, y0, size, n);
     // treasure maps in your bag: an X where each leads
     for (const s of S.player.inv) {
       const t = mapTarget(s);
@@ -101,6 +103,27 @@ function overlay(ctx, x0, y0, size, n, big) {
   }
   you(ctx, [x0 + size / 2, y0 + size / 2], S.player.yaw);
 }
+// The Chronicle Map's inked places (story.js): a quill mark where each is, or, past the edge of the map, a
+// mark on the edge pointing its way with its name and how far.
+function inkMarks(ctx, x0, y0, size, n) {
+  for (const f of inkedList()) {
+    const at = toMap(f.x, f.z, x0, y0, size, n);
+    if (at) { ring(ctx, at, '#8a2a1a'); label(ctx, f.n, at[0], at[1] - 7); continue; }
+    // on the edge, toward it from the middle (you)
+    const c = [x0 + size / 2, y0 + size / 2], dx = Math.sin(f.a), dz = -Math.cos(f.a);
+    const t = (size / 2 - 5) / Math.max(Math.abs(dx), Math.abs(dz));
+    const e = [c[0] + dx * t, c[1] + dz * t];
+    ring(ctx, e, '#8a2a1a', 2.2);
+    // the label inside the map, beside the mark: to its right on the left half, to its left on the right
+    const left = e[0] < c[0], ly = Math.max(y0 + 7, Math.min(y0 + size - 7, e[1] + (e[1] < y0 + 12 ? 7 : e[1] > y0 + size - 12 ? -7 : 0)));
+    text(ctx, `${f.n.length > 17 ? f.n.slice(0, 16) + '…' : f.n} · ${Math.round(f.d)}`, e[0] + (left ? 5 : -5), ly, { size: 5.5, align: left ? 'left' : 'right', color: '#ffe8b0' });
+  }
+}
+function ring(ctx, at, col, r = 2.8) {
+  ctx.fillStyle = '#f0e4c0'; ctx.beginPath(); ctx.arc(at[0], at[1], r + 1.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = col; ctx.beginPath(); ctx.arc(at[0], at[1], r, 0, Math.PI * 2); ctx.fill();
+}
+function label(ctx, s, x, y) { text(ctx, s.length > 26 ? s.slice(0, 25) + '…' : s, x, y, { size: 5.5, align: 'center', color: '#ffe8b0' }); }
 function cross(ctx, at, r) {
   if (!at) return;
   ctx.lineCap = 'round';
@@ -122,7 +145,8 @@ export function noteVaults(dt) {
   }
 }
 
-const held = (id) => { const s = S.player.inv[S.player.hand]; return s && s.id === id; };
+const held = (id) => { const s = S.player.inv[S.player.hand]; return s && (s.id === id || (id === I.map && s.id === I.chronmap)); };   // the Chronicle Map is a map too
+const chronicle = () => S.player.inv[S.player.hand]?.id === I.chronmap;
 
 // ---------------------------------------------------------------- the big map, open
 export function openMap() { S.mapView = { zoom: 1 }; cache.key = ''; }
@@ -130,7 +154,7 @@ export function updateMap(k, dt) {
   const inp = k.input, mv = S.mapView;
   if (inp.pressed('b') || inp.pressed('x') || !held(I.map)) { S.mapView = null; return; }
   if (inp.pressed('y')) mv.list = !mv.list;
-  const d = inp.dir?.(), list = mv.list ? foundList() : null;
+  const d = inp.dir?.(), list = mv.list ? placeList() : null;
   mv.scrollT = Math.max(0, (mv.scrollT || 0) - dt);
   const dy = inp.pressed('down') ? 1 : inp.pressed('up') ? -1 : d && Math.abs(d.y) > 0.6 && mv.scrollT <= 0 ? Math.sign(d.y) : 0;
   if (list && dy) { mv.top = Math.max(0, Math.min(Math.max(0, list.length - LIST_ROWS), (mv.top || 0) + dy)); mv.scrollT = 0.18; }
@@ -155,10 +179,18 @@ export function drawMap(ctx) {
   text(ctx, '✕', x0 + BIG - 7, y0 + 10.5, { size: 9, align: 'center' });
   text(ctx, 'N', x0 + BIG / 2, y0 + 9, { size: 8, align: 'center', color: '#ffd0a0' });
   if (S.mapView.list) drawPlaces(ctx, x0, y0);
-  const n2 = Object.keys(S.found || {}).length;
+  const n2 = placeList().length;
   text(ctx, S.mapView.list ? 'Y: back to the map' : `Y: Places (${n2})  ·  A zoom ${S.mapView.zoom}×  ·  ${Math.round(S.player.x)}, ${Math.round(S.player.z)}`, 160, y0 + BIG + 11, { size: 7, align: 'center', color: '#c8d0dc' });
 }
 
+// The places on the list: those you've found and, on the Chronicle Map, those inked on it but not found yet
+// (marked as inked), nearest first.
+function placeList() {
+  const found = foundList();
+  if (!chronicle()) return found;
+  const more = inkedList().filter((f) => !found.some((g) => Math.abs(g.x - f.x) < 3 && Math.abs(g.z - f.z) < 3)).map((f) => ({ ...f, inked: true }));
+  return [...found, ...more].sort((a, b) => a.d - b.d);
+}
 // The Places list over the map: what you've found, nearest first, with how far and which way.
 const LIST_ROWS = 11;
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -167,12 +199,12 @@ function drawPlaces(ctx, x0, y0) {
   ctx.fillStyle = '#0b0e14e8'; ctx.fillRect(x0, y0, BIG, BIG);
   text(ctx, 'Places', x0 + 6, y0 + 10, { size: 8, color: '#ffe28a' });
   text(ctx, '✕', x0 + BIG - 7, y0 + 10.5, { size: 9, align: 'center' });
-  const list = foundList(), top = Math.min(S.mapView.top || 0, Math.max(0, list.length - LIST_ROWS));
+  const list = placeList(), top = Math.min(S.mapView.top || 0, Math.max(0, list.length - LIST_ROWS));
   if (!list.length) text(ctx, 'Nowhere yet: go exploring!', x0 + BIG / 2, y0 + 70, { size: 7, align: 'center', color: '#9aa3b5' });
   list.slice(top, top + LIST_ROWS).forEach((f, i) => {
     const y = y0 + 22 + i * 11.5;
-    ctx.fillStyle = KIND_COLOR[f.k] || '#fff'; ctx.fillRect(x0 + 6, y - 3, 4, 4);
-    text(ctx, f.n.length > 20 ? f.n.slice(0, 19) + '…' : f.n, x0 + 14, y + 1, { size: 6.5, color: '#e8ecf2' });
+    ctx.fillStyle = f.inked ? '#8a2a1a' : KIND_COLOR[f.k] || '#fff'; ctx.fillRect(x0 + 6, y - 3, 4, 4);
+    text(ctx, f.n.length > 20 ? f.n.slice(0, 19) + '…' : f.n, x0 + 14, y + 1, { size: 6.5, color: f.inked ? '#f0c8a0' : '#e8ecf2' });
     text(ctx, f.d < 12 ? 'here' : `${Math.round(f.d)} ${bearing(f.a).replace('north', 'N').replace('south', 'S').replace('east', 'E').replace('west', 'W').replace('-', '')}`, x0 + BIG - 6, y + 1, { size: 6.5, align: 'right', color: '#9aa3b5' });
   });
   if (list.length > LIST_ROWS) text(ctx, `▲▼ ${top + 1}–${Math.min(list.length, top + LIST_ROWS)} of ${list.length}`, x0 + BIG / 2, y0 + BIG - 4, { size: 6, align: 'center', color: '#6a7388' });

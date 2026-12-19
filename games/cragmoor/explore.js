@@ -23,7 +23,7 @@
 // Small places are built in a turned frame (landmarks.js frame()) where they have a front.
 
 import { hash2, rng } from './noise.js';
-import { CHUNK, HEIGHT, SEA, B, DIRS, GLOW, CARVING, BED0 } from './defs.js';
+import { CHUNK, HEIGHT, SEA, B, DIRS, GLOW, CARVING, BED0, MEMORIAL } from './defs.js';
 import { KINDS } from './furniture.js';
 import { CURIOS } from './collect.js';
 import { col, flatEnough, placeName, groundUnder } from './sites.js';
@@ -167,6 +167,7 @@ export function buildCity(w, s) {
     }
     for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) if (Math.max(Math.abs(dx), Math.abs(dz)) === 2) w.set(X + dx, y0 + 1, Z + dz, B.stoneslab);
     for (const [dx, dz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) { w.set(X + dx, y0 + 1, Z + dz, B.stonebrick); w.set(X + dx, y0 + 2, Z + dz, B.stonebrick); w.set(X + dx, y0 + 3, Z + dz, B.glowcap, GLOW.lamp); }
+    w.set(X, y0 + 1, Z + 3, B.memorial, MEMORIAL.city);
   }
   // ruined houses: broken walls, a doorway to the street, a lamp and sometimes a chest
   for (const h of s.houses) {
@@ -318,6 +319,7 @@ export function buildCaverns(w, s) {
     const c = s.camp;
     for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) { w.set(c.x + dx, y0, c.z + dz, B.oldplanks); for (let y = y0 + 1; y <= y0 + 3; y++) w.set(c.x + dx, y, c.z + dz, 0); }
     w.set(c.x - 1, y0 + 1, c.z, B.bedroll); w.set(c.x + 1, y0 + 1, c.z - 1, B.chest); w.set(c.x + 1, y0 + 1, c.z + 1, B.barrel); w.set(c.x, y0 + 1, c.z + 1, B.lantern);
+    w.set(c.x + 2, y0 + 1, c.z, B.memorial, MEMORIAL.caverns);
   }
   // the tunnel up
   for (const [px, py, pz] of s.tunnel) {

@@ -427,6 +427,54 @@ P.lantern = (t) => { t.clear(); t.rect(5, 6, 6, 9, hex('#ffd46a'), 0.1); for (le
 P.lantern_top = (t) => { t.fill(hex('#3b3f46'), 0.05); t.rect(6, 6, 4, 4, hex('#ffd46a'), 0.1); };
 P.glowgel = (t) => { t.fill(hex('#6fe8c4'), 0.08); for (let i = 0; i < 6; i++) t.blob(t.r() * 16, t.r() * 16, 1.5, hex('#c8fff0'), 0.05); };
 
+// ---------------------------------------------------------------- the story (story.js): books, the journal, the Chronicle Map, signs, memorials
+P.book = (t) => {
+  t.clear();
+  t.rect(3, 2, 10, 12, hex('#7a3a2a'), 0.06);                 // the cover
+  for (let y = 3; y < 13; y++) t.set(12, y, hex('#e8dcc0'));     // the pages' edge
+  for (let y = 2; y < 14; y++) t.set(3, y, hex('#4a2018'));      // the spine
+  t.rect(6, 5, 4, 2, hex('#d8b048'), 0.04); t.set(7, 9, hex('#d8b048')); t.set(8, 9, hex('#d8b048'));
+  t.outline(hex('#2a1008'));
+};
+P.journal = (t) => {
+  t.clear();
+  t.rect(3, 2, 10, 12, hex('#5a4a2e'), 0.08);
+  for (let y = 3; y < 13; y++) t.set(12, y, hex('#efe4c8'));
+  for (let x = 3; x < 13; x++) t.set(x, 8, hex('#a07a3a'));       // the strap
+  t.set(11, 8, hex('#d8b048')); t.set(11, 9, hex('#d8b048'));
+  t.blob(7, 5, 1.2, hex('#c8c0a8'), 0.05);                        // a moon on the cover
+  t.outline(hex('#2a2010'));
+};
+P.chronmap = (t) => {
+  t.clear();
+  t.rect(2, 3, 12, 10, hex('#e0cc9a'), 0.06);
+  for (const [x, y] of [[4, 5], [5, 6], [6, 6], [7, 7], [8, 7], [9, 8], [10, 9]]) t.set(x, y, hex('#5a4030'));   // an inked road
+  t.blob(11, 5, 1.1, hex('#3a2a6a'), 0.05); t.blob(4.5, 10.5, 1.1, hex('#3a2a6a'), 0.05);
+  for (const x of [2, 13]) for (let y = 3; y < 13; y++) t.set(x, y, hex('#a08050'));   // rolled edges
+  t.outline(hex('#4a3018'));
+};
+P.heartshard = (t) => {
+  t.clear();
+  for (let y = 2; y < 15; y++) { const w = y < 7 ? (y - 1) * 0.8 : (15 - y) * 0.55; for (let x = Math.round(8 - w); x <= Math.round(7 + w); x++) t.set(x, y, shade(hex('#ff9a5a'), (x < 8 ? 0.3 : -0.05) + (t.r() - 0.5) * 0.1)); }
+  t.line([[8, 4], [7, 7], [8, 10], [7, 12]], hex('#fff0c0'));
+  t.outline(hex('#6a2a10'));
+};
+P.sign = (t) => { planks(t, hex('#a8824e')); for (const y of [5, 8, 11]) for (let x = 3; x < 13; x++) if (t.r() < 0.7) t.set(x, y, hex('#5a4020')); };
+P.sign_item = (t) => {
+  t.clear();
+  t.rect(2, 3, 12, 7, hex('#a8824e'), 0.06);
+  for (const y of [5, 7]) for (let x = 4; x < 12; x++) if (t.r() < 0.75) t.set(x, y, hex('#5a4020'));
+  for (let y = 10; y < 15; y++) { t.set(7, y, hex('#6b4a2e')); t.set(8, y, hex('#5a3a22')); }
+  t.outline(hex('#3a2410'));
+};
+P.memorial = (t) => {
+  t.fill(hex('#8a8c90'), 0.07);
+  for (let x = 0; x < 16; x++) { t.set(x, 0, hex('#6a6c70')); t.set(x, 15, hex('#5a5c60')); }
+  t.blob(8, 4, 1.8, hex('#c8ccd4'), 0.02); t.blob(8.8, 3.6, 1.3, hex('#8a8c90'), 0.02);   // a crescent moon
+  for (const y of [8, 10, 12]) for (let x = 3; x < 13; x++) if (t.r() < 0.7) t.set(x, y, hex('#4a4c50'));   // worn words
+};
+P.memorial_top = (t) => { t.fill(hex('#8a8c90'), 0.07); t.speckle(hex('#6a7a5a'), 0.08); };
+
 // ---------------------------------------------------------------- farming
 // tilled soil: dry is a pale, dusty brown; watered is dark and rich
 function furrows(t, base, k) {

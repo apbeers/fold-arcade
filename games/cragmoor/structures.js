@@ -191,9 +191,15 @@ const LOOT = {
   city: [[I.coin, 4, 12], [I.iron, 2, 6], [I.shard, 2, 5], [I.sunstone, 1, 3], [B.glowcap, 2, 4], [I.painting, 1, 1], [toolId('sword', 4), 1, 1], [armorId('helm', 'iron'), 1, 1], [I.tmap, 1, 1], [I.vase, 1, 1], [I.clock, 1, 1]],
   city_vault: [[I.coin, 20, 48], [I.sunstone, 4, 8], [I.shard, 5, 10], [toolId('sword', 5), 1, 1, 0, 'sharp'], [toolId('pick', 5), 1, 1, 0, 'keen'], [armorId('coat', 'sunstone'), 1, 1, 0, 'warded'], [armorId('legs', 'sunstone'), 1, 1], [I.curio, 1, 1, 14], [I.curio, 1, 1, 12], [B.crystal, 2, 4], [I.honeycake, 2, 4]],
   caverns: [[B.glowcap, 2, 6], [B.mushcap, 2, 5], [B.mushstem, 2, 5], [I.stew, 1, 2], [I.coin, 2, 6], [I.brew, 1, 2, 1], [I.shard, 1, 3], [B.torch, 4, 10], [I.bread, 1, 3], [I.tmap, 1, 1]],
+  // the story's places (libraries.js): the cottage near where you begin, a Great Library's chests
+  cottage: [[I.bread, 1, 3], [I.honey, 1, 2], [I.apple, 2, 5], [B.torch, 4, 8], [I.compass, 1, 1], [I.coin, 1, 4], [I.potfern, 1, 1]],
+  greatlib: [[I.coin, 6, 14], [I.map, 1, 1], [I.compass, 1, 1], [I.tmap, 1, 1], [I.shard, 1, 4], [I.bookshelf, 1, 2], [I.clock, 1, 1], [I.lamp, 1, 1], [I.sunstone, 1, 2], [I.brew, 1, 1, 1]],
   vault: [[I.sunstone, 2, 6], [I.iron, 4, 10], [I.gel, 3, 8], [I.arrow, 8, 16], [I.saddle, 1, 1], [toolId('pick', 5), 1, 1], [toolId('sword', 5), 1, 1], [I.shield, 1, 1]],
 };
-const RICHEST = ['vault', 'treasure', 'castle_vault', 'shrine', 'temple_vault', 'city_vault', 'skyisle'], RICH = ['dungeon', 'wreck', 'village_ruined', 'castle', 'monastery', 'falls', 'wizard', 'city', 'witch'];
+const RICHEST = ['vault', 'treasure', 'castle_vault', 'shrine', 'temple_vault', 'city_vault', 'skyisle'], RICH = ['dungeon', 'wreck', 'village_ruined', 'castle', 'monastery', 'falls', 'wizard', 'city', 'witch', 'greatlib'];
+// More things a chest may hold, added after its own (a story's books: story.js). Each: (kind, r, at) =>
+// a slot or null, r a random number source of its own (so a chest's own things never change).
+export const LOOT_EXTRA = [];
 export function chestLoot(seed, x, y, z, kind) {
   const r = rng((seed ^ Math.imul(x, 7919) ^ Math.imul(y, 104729) ^ Math.imul(z, 1299709)) | 0);
   const pool = LOOT[kind] || LOOT.ruin;
@@ -212,6 +218,14 @@ export function chestLoot(seed, x, y, z, kind) {
       slot.dmg = packSpot(t.cx, t.cz);
     }
     slots[Math.floor(r() * 27)] = slot;
+  }
+  if (LOOT_EXTRA.length) {
+    const r2 = rng((seed ^ Math.imul(x, 4111) ^ Math.imul(y, 7907) ^ Math.imul(z, 6151) ^ 0xb00c) | 0);
+    for (const f of LOOT_EXTRA) {
+      const slot = f(kind, r2, { seed, x, y, z });
+      const free = slots.findIndex((v) => !v);
+      if (slot && free >= 0) slots[free] = slot;
+    }
   }
   return slots;
 }

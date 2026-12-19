@@ -54,6 +54,7 @@ export function createTogether(G) {
     inviting: false,                        // the host's pairing screen is up
     waitT: 0, quietT: 0,                    // a guest: waiting for the welcome; since the host last spoke
     welcomeLimit: 25, quietLimit: 45,       // seconds before giving up on either (tests shorten them)
+    extra: {},                              // type -> (data, from): messages a feature handles itself (story.js)
     get host() { return T.role === 'host'; },
     get guest() { return T.role === 'guest'; },
     // Really playing with someone: the session is open and its links are up (kit/session.js
@@ -316,6 +317,8 @@ export function createTogether(G) {
       T.smooth.push(from, d);
       return;
     }
+    // a feature's own messages (story.js storyMessages): handler(data, from)
+    if (T.extra[type]) { T.extra[type](d, from); return; }
     if (type === 'chest') {
       const open = S.ui?.chest?.key === d.k ? S.ui.chest : null;
       if (open) { open.slots.splice(0, open.slots.length, ...d.slots); open.base = JSON.stringify(open.slots); }

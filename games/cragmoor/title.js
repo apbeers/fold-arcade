@@ -21,6 +21,8 @@ import { S, T, kk, toast } from './state.js';
 import { worldName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, NAME_A, NAME_B } from './worlds.js';
 import { openScreen } from './screens.js';
 import { createServer, joinServer } from './online.js';
+import { freshStory, cleanStory } from './story.js';
+import { STORY_CHOICES, DEFAULT_STORY } from './stories/index.js';
 
 // Your mode: Survival, Peaceful (no monsters or hunger) or Creative. It's each player's own: S.creative
 // and S.peaceful are this phone's player's (in your own world, also the world's, as saved with it).
@@ -54,7 +56,7 @@ export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].ho
 
 // ---------------------------------------------------------------- the menu's own state
 let pendingHost = false;     // Host for nearby phones: invite once the picked world is open
-const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, target: null, edit: null, confirm: null, back: null, info: null });
+const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, target: null, edit: null, confirm: null, back: null, info: null });
 const H = { page: 'main', ...fresh() };
 export function homePage(page = 'main', extra = {}) {
   pendingHost = false;
@@ -138,6 +140,7 @@ function create() {
   if (T) T.clearStale();
   S.name = H.name || worldName(S.seed);
   S.goalHints = !!H.hints; S.from = null;
+  S.story = freshStory(H.story || DEFAULT_STORY);      // the story this world tells, or 'none' (story.js)
   startNew();
 }
 const allNames = () => { const all = []; for (const b of NAME_B) for (const a of NAME_A) all.push(`${a} ${b}`); return all; };
@@ -146,10 +149,10 @@ function cycleName(cur, d) {
   return i < 0 ? all[Math.floor(Math.random() * all.length)] : all[(i + d * (1 + Math.floor(Math.random() * 20)) + all.length * 40) % all.length];
 }
 function setSeed(seed) {
-  const mode = modeOf(), name = H.name, hints = H.hints;
+  const mode = modeOf(), name = H.name, hints = H.hints, story = H.story;
   reseed?.(seed);
   setMode(mode);
-  Object.assign(H, { name, hints });
+  Object.assign(H, { name, hints, story });
 }
 // Typing (a name or a seed): the kit's text box over the game, where there is one.
 const canType = () => !!kk?.online?.ui?.askName;
@@ -170,7 +173,7 @@ function openEdit(w) {
   if (w.kept) { toast('That world needs an update before it can be changed', '#ffd08a'); return; }
   homePage('edit', { target: w.id, edit: { name: w.name, mode: w.mode || 'survival', hints: false, gc: false, loaded: false } });
   const e = H.edit;
-  vault.get(`save:${w.id}`).then((d) => { if (H.edit === e) { e.hints = d?.goalHints === true; e.mode = modeFrom(d); e.gc = typeof d?.guestCreative === 'boolean' ? d.guestCreative : !!d?.creative; e.loaded = true; } })
+  vault.get(`save:${w.id}`).then((d) => { if (H.edit === e) { e.story = cleanStory(d?.story); e.storyId = e.story.id === 'none' ? DEFAULT_STORY : e.story.id; e.storyOn = e.story.id !== 'none' && !e.story.off; e.hints = d?.goalHints === true; e.mode = modeFrom(d); e.gc = typeof d?.guestCreative === 'boolean' ? d.guestCreative : !!d?.creative; e.loaded = true; } })
     .catch(() => { if (H.edit === e) e.loaded = true; });
 }
 async function saveEdit() {
@@ -233,6 +236,9 @@ function rowOf(y, items, x0 = 16, width = 288) {
   const gap = 4, w = (width - gap * (items.length - 1)) / items.length;
   return items.map((o, i) => ({ ...o, b: box(x0 + i * (w + gap), y, w, 16) }));
 }
+// The stories a new world can tell (stories/index.js), and 'none'.
+const storyName = (id) => STORY_CHOICES.find(([s]) => s === id)?.[1] || 'None';
+const nextStory = (id, d) => { const i = STORY_CHOICES.findIndex(([s]) => s === id); return STORY_CHOICES[(i + (d || 1) + STORY_CHOICES.length) % STORY_CHOICES.length][0]; };
 const settingRow = (y, label, value, change, more = {}) => ({ label, value, change, b: box(50, y, 220, 17), row: true, ...more });
 
 function pageOf() {
@@ -272,13 +278,14 @@ function pageOf() {
       items: [
         settingRow(60, 'Name', H.name || worldName(S.seed), (d) => { H.name = cycleName(H.name || worldName(S.seed), d); },
           { type: () => typeText({ title: 'World name', value: H.name || worldName(S.seed), help: 'What this world is called on your phone.', placeholder: 'World name' }, (v) => { H.name = v; }) }),
-        settingRow(80, 'Game mode', MODE_NAMES[mode], (d) => { const i = MODES.indexOf(modeOf()); setMode(MODES[(i + d + MODES.length) % MODES.length]); }, { color: MODE_COLOR[mode] }),
-        settingRow(110, 'Seed', String(S.seed), () => setSeed(Math.floor(Math.random() * 2 ** 31)),
+        settingRow(79, 'Game mode', MODE_NAMES[mode], (d) => { const i = MODES.indexOf(modeOf()); setMode(MODES[(i + d + MODES.length) % MODES.length]); }, { color: MODE_COLOR[mode] }),
+        settingRow(104, 'Seed', String(S.seed), () => setSeed(Math.floor(Math.random() * 2 ** 31)),
           { type: () => typeText({ title: 'Seed', value: String(S.seed), help: 'The same seed makes the same land. A number, or any word.', placeholder: 'Seed', inputMode: 'text' }, (v) => setSeed(seedOf(v))) }),
-        settingRow(130, 'Goal hints', H.hints ? 'On' : 'Off', () => { H.hints = !H.hints; }),
+        settingRow(122, 'Goal hints', H.hints ? 'On' : 'Off', () => { H.hints = !H.hints; }),
+        settingRow(140, 'Story', storyName(H.story), (d) => { H.story = nextStory(H.story, d); }),
         ...rowOf(ROW1 + 6, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
       ],
-      notes: [[MODE_HELP[mode], 100.5], [H.hints ? 'Shows your next goal at the top of the screen' : 'Goal hints: the next goal at the top of the screen', 150.5], [canType() ? '◀▶ change · X or tap the middle to type a name or seed' : '◀▶ or tap to change · a new seed: look behind', 160]],
+      notes: [[MODE_HELP[mode], 99.5], [H.story === 'none' ? 'Free play: no story, just the land' : 'An old woman near where you begin has a story to tell', 162], [canType() ? '◀▶ change · X or tap the middle to type a name or seed' : '◀▶ or tap to change · a new seed: look behind', 170.5]],
       keys: { a: create, b: back },
       hint: 'A create · B cancel',
       panel: box(36, 44, 248, 162),
@@ -293,12 +300,13 @@ function pageOf() {
         settingRow(58, 'Name', e.name, (d) => { e.name = cycleName(e.name, d); },
           { type: () => typeText({ title: 'Rename world', value: e.name, help: 'A new name for this world.', placeholder: 'World name' }, (v) => { e.name = v; }) }),
         settingRow(77, 'Game mode', MODE_NAMES[e.mode] || 'Survival', (d) => { const i = MODES.indexOf(e.mode); e.mode = MODES[(i + d + MODES.length * 2) % MODES.length]; }, { color: MODE_COLOR[e.mode] }),
-        settingRow(104, 'Goal hints', !e.loaded ? '…' : e.hints ? 'On' : 'Off', () => { if (e.loaded) e.hints = !e.hints; }),
-        settingRow(123, 'Creative for guests', !e.loaded ? '…' : e.gc ? 'Allowed' : 'Off', () => { if (e.loaded) e.gc = !e.gc; }),
-        { label: 'Host for nearby phones', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 145, 220, 17), off: !e.loaded },
+        settingRow(101, 'Goal hints', !e.loaded ? '…' : e.hints ? 'On' : 'Off', () => { if (e.loaded) e.hints = !e.hints; }),
+        settingRow(119, 'Creative for guests', !e.loaded ? '…' : e.gc ? 'Allowed' : 'Off', () => { if (e.loaded) e.gc = !e.gc; }),
+        settingRow(137, 'Story', !e.loaded ? '…' : e.storyOn ? storyName(e.storyId) : 'Off', () => { if (e.loaded) e.storyOn = !e.storyOn; }),
+        { label: 'Host for nearby phones', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 156, 220, 17), off: !e.loaded },
         ...rowOf(ROW1 + 6, [{ label: 'Save', go: saveEdit, main: true, off: !e.loaded }, { label: 'Cancel', go: back }], 46, 228),
       ],
-      notes: [[MODE_HELP[e.mode] || '', 97], ['Opens it and shows a code for others to scan', 169]],
+      notes: [[MODE_HELP[e.mode] || '', 96]],
       keys: { a: saveEdit, b: back },
       hint: 'A save · B cancel',
       panel: box(36, 44, 248, 162),
@@ -374,7 +382,8 @@ async function saveEditQuiet() {
 }
 // What Edit World changes in a world's save (its mode is also your mode there: pmode)
 function editChange(e) {
-  return { name: e.name, creative: e.mode === 'creative', peaceful: e.mode === 'peaceful', pmode: e.mode, goalHints: !!e.hints, guestCreative: !!e.gc };
+  const story = e.story ? { ...e.story, id: e.storyOn && e.story.id === 'none' ? e.storyId : e.story.id, off: !e.storyOn } : undefined;
+  return { name: e.name, creative: e.mode === 'creative', peaceful: e.mode === 'peaceful', pmode: e.mode, goalHints: !!e.hints, guestCreative: !!e.gc, ...(story ? { story } : {}) };
 }
 
 // The nearest item from `cur` in a direction (by the boxes' centres).

@@ -59,6 +59,11 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `saved.js` | The features' saved data: each feature declares its fields (`saved(key, { fresh, clean, scope })`) in its own file; `game.js`'s save/load and shared worlds walk the list (`saveFields`, `loadFields`); keys from a newer version are kept (`keepUnknown`) |
 | `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
 | `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds. `T.active` only while really connected (`s.connected`); a host whose guests all left, a guest whose link died or went quiet (`quietLimit`) or was never welcomed (`welcomeLimit`) ends; `T.clearStale()` ends a leftover session |
+| `story.js` | The story engine (`stories/README.md`): a world's story (`S.story`, shared by everyone, the host runs it; guests send `storyact`, the host sends `storyst`, `storygive`, `storysay` through `T.extra`), steps by type (`STEP_TYPES`), story places found per world (`placeOf`, `findPlace`), characters (villagers with `prof: 'story'`), the Wayfarer's Journal's pages, the Chronicle Map's ink (`ink`, `inkedList`), rumours and the librarian's inking (`storyRows`), library shelves (`useShelf`, `S.shelves`), signs and memorial stones (`useSign`, `S.signs`), story books in chests (`LOOT_EXTRA`), each player's reading (`S.reading`) |
+| `stories/` | Story data (`moor.js`, the Moor Chronicle), the land's own books (`library.js`), the list (`index.js`) and **`README.md`: how stories work and how to write one** |
+| `reader.js` | The reader over the game (`S.reader`): a book's pages, the journal (Now, Known, Lore, Choices), a sign or stone, someone talking with options, the "Are you sure? This changes the story" before a choice |
+| `books.js` | Every book by number (`BOOKS`, `registerBooks`, `shelfPool`): the Book item (4096) keeps its number in `dmg` and is named by its title |
+| `libraries.js` | Story generation (pure, like `sites.js`): where you begin (`spawnPoint`), the cottage near it (`homeChunk`, `buildCottage`), Great Libraries (`planGreatLibrary`, a big site in regions nothing else took, 250+ blocks out), village libraries (`libraryInside`), what kind of library a shelf is in (`shelfKind`), the nearest place of some kinds (`nearestPlace`) |
 | `inventory.js` | Bags, stacks, crafting, wear |
 | `online.js` | Online servers (`docs/online.md`): creating (`createServer`) and joining (`joinServer`) used by the title's Multiplayer, and the screen of rows over the game (the Worlds tab's Online servers; on a server: who's here, its code, leaving); uses `k.online` |
 | `dedicated.js` | The online server's headless host (run by `server/world/cragmoor.mjs`): `startDedicated`, `tickDedicated`, `saveDedicated`; with `T.dedicated` in `together.js` (no host player sent or drawn, creatures and spawning around guests only, chunks loaded and lit around guests) |
@@ -71,8 +76,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 |---|---|---|
 | 1–127 | blocks (the first ones) | full except 127 |
 | 128–255 | items only (the first ones) | full except 253–255 |
-| 256–4095 | blocks | free: new blocks go here, from 256 up |
-| 4096–65535 | items only | free: new items go here, from 4096 up |
+| 256–4095 | blocks | 256 Sign, 257 Memorial Stone; new blocks go here, from 258 up |
+| 4096–65535 | items only | 4096 Book, 4097 Wayfarer’s Journal, 4098 Chronicle Map, 4099 Heart-shard; new items from 4100 up |
 
 Chunks keep block ids in 16 bits (world format 2), so every block id fits in the world, saves and messages.
 Test with `isBlock(id)` / `isItemOnly(id)` (`defs.js`), never `id < 128`. `block()` and `item()` refuse an id
@@ -109,6 +114,9 @@ is still the way for many looks of one thing; meta is a byte per block (8 bits o
   saved per phone, not per world; a world's own setting (like Goal hints, `S.goalHints`) is a saved field
   (`saved.js`) with its row in `optionRows()` hidden on the main menu.
 
+- **A story, or more of one:** data in `stories/` (`stories/README.md` has the format, the step types, the
+  engine's API and how to add a place kind); the engine (`story.js`) shouldn't need to know what it's about.
+  A book is an entry in a story's `books` (or `stories/library.js`) with a number that never changes.
 - **A feature:** put it in the file of its area above, or a new file for a new area (fishing, weather, ...),
   and call it from `game.js`'s loop. Don't grow `game.js`.
 - **A feature's saved data:** declare it in the feature's own file, not in `game.js`:

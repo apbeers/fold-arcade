@@ -14,6 +14,7 @@ import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './cr
 import { useRod } from './fishing.js';
 import { openMap } from './mapview.js';
 import { tradeWith } from './villagers.js';
+import { useStoryItem } from './story.js';
 import { updateHeldGear, shieldBlocks } from './combat.js';
 import { seatTick } from './decor.js';
 import { swingNet } from './bugs.js';
@@ -317,12 +318,13 @@ export function updatePlayer(dt, k) {
     if (it?.rod && usePress) done = useRod(k);           // fishing works from a boat too
     if (!done && it?.net && usePress) done = swingNet(k, !!(hit || mob));   // a bug in front of you, or a swing
     if (!done && usePress && slot && ITEMS[slot.id].kinds?.[slot.dmg]?.family === 'bottle') done = openBottle(k);
-    if (!done && slot?.id === I.map && usePress) { openMap(); done = true; }
+    if (!done && (slot?.id === I.map || slot?.id === I.chronmap) && usePress) { openMap(); done = true; }
     if (!done && P.riding && usePress) { dismount(); done = true; }
     if (!done && mob && usePress && MOBS[mob.type].villager) done = tradeWith(mob, k);
     if (!done && mob && slot && usePress) done = feedAnimal(mob, slot, k);
     if (!done && mob && usePress && (MOBS[mob.type].vehicle || (mob.tame && mob.saddled))) done = mount(mob);
     if (!done && hit && usePress) done = interact(hit, k);
+    if (!done && usePress) done = useStoryItem(slot);     // a book, the journal (story.js)
     if (!done && hit && it?.tool?.kind === 'hoe' && usePress) done = till(hit, k);
     if (!done && hit && it?.plants != null && hit.id === B.farmland) { done = place(hit, k); P.placedLast = done; P.useT = 0.22; }
     if (!done && it?.throws && usePress) done = throwEgg(k);

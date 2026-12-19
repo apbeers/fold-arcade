@@ -670,11 +670,13 @@ function farmGoal(S, m, t, players) {
 function villagerGoal(S, m) {
   if (!m.home) return null;
   if (m.prof === 'survivor') return { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 1.5, stay: true };   // waits by the well
+  if (m.prof === 'story') return m.trading > 0 ? { x: m.x, z: m.z, near: 1, stay: true } : { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 2.5, stay: true };   // a story's character stays at home
   const night = S.daylight < 0.35 || (S.bellT?.[m.village] > 0);
   if (night) return { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 0.6, stay: true, fast: S.bellT?.[m.village] > 0 };
   if (m.trading > 0) return { x: m.x, z: m.z, near: 1, stay: true };
   const sq = m.square;
-  if (sq && Math.hypot(sq[0] - m.x, sq[1] - m.z) > (m.prof === 'hermit' ? 4 : 26)) return { x: sq[0], z: sq[1], near: m.prof === 'hermit' ? 2 : 4 };
+  const roam = m.roam || (m.prof === 'hermit' ? 4 : 26);
+  if (sq && Math.hypot(sq[0] - m.x, sq[1] - m.z) > roam) return { x: sq[0], z: sq[1], near: roam < 10 ? 2 : 4 };
   return null;
 }
 
@@ -684,7 +686,7 @@ function groundBelow(world, m) {
 }
 
 export function damageMob(S, m, dmg, from, hooks) {
-  if (m.hp <= 0 || dmg <= 0) return false;
+  if (m.hp <= 0 || dmg <= 0 || m.prof === 'story') return false;     // a story's characters are never harmed
   m.hp -= dmg;
   m.hurtT = 0.35;
   if (from) {

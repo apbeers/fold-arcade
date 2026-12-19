@@ -135,6 +135,25 @@ export const GUIDE = [
     'Treasure maps turn up in chests (shipwrecks have the most) and cartographers sell them.\n' +
     'Hold one to see a scrap of map with a red X, how far it is and which way. The big map marks it too.\n' +
     'The treasure is a chest buried three blocks down under the X. Dig straight down when the map says “Dig here!”: it is full of Moorcoins, sunstone and sometimes the best tools.'],
+  ['The Moor Chronicle',
+    'A new world tells a story, the Moor Chronicle, unless you picked Story: None when you made it. You begin with a letter from Old Wren, who lives in a cottage on a hill a little way from where you start: go and see her. In an older world, the story begins when you find her cottage and talk to her.\n' +
+    'The story leads you across the land: to a lighthouse on the coast, a library, a mountain monastery, a wizard\'s tower, the frozen shrine on the tallest peak and deep under the ground. Nothing points the way but the people you meet, the books you read and the map you carry.\n' +
+    'Edit World turns the story off (or back on) for a world. Playing together, the story belongs to the world and everyone in it shares it.'],
+  ['Wayfarer\'s Journal',
+    'Old Wren gives you the Wayfarer\'s Journal. Hold it and use it (X) to read it. Now says what you mean to do next, in your own words; Known is what you\'ve learned so far; Lore lists the history in order, with gaps for the books you haven\'t found; Choices records the big decisions and who made them.\n' +
+    'L / R or tapping a tab turns between them, up and down scroll, and B or the ✕ closes it. When someone else moves the story on, your journal gets a new page too.'],
+  ['Chronicle Map',
+    'Wren also gives you the Chronicle Map. It works like a map (hold it for the small map, X for the big one), and places you learn of are inked on it in red: a mark where each is, or, further away, a mark at the edge of the map pointing its way with how far it is. Inked places are on its Places list (Y) too.\n' +
+    'A librarian will ink a place on it for 3 Moorcoins: the next place the story needs, or somewhere notable nobody has found yet.'],
+  ['Books and libraries',
+    'Books turn up on library shelves, in chests and for sale from librarians. Hold a book and use it (X) to read it: ◀▶, L / R or a tap on either side turns the page, B closes it. Books never stack, so each keeps its own title.\n' +
+    'Some villages have a library, with a librarian, and every wizard\'s tower has shelves. Far from where you begin, a Great Library stands in ruins under a broken dome: reading rooms, a map room, and the rarest books. Use a shelf in a library to take its book: each shelf has one, and once it\'s taken it\'s gone for everyone.\n' +
+    'Read 20 different books for the Bookworm award.'],
+  ['Signs and memorial stones',
+    'Signposts stand beside the roads between villages: use one to read where the road leads and how far. Memorial stones stand at old places (lighthouses, burned villages, the frozen shrine) and say what happened there.\n' +
+    'Make your own signs at a Workbench (3 planks and a stick): place one and, where your phone can type, write a few words on it. Use it again to read it or write something new.'],
+  ['Story choices',
+    'Now and then the story asks you to choose, like who to give the heart-shard to: the wizards, or the monks. Before it counts you\'re asked "Are you sure? This changes the story", because it does: for everyone in the world, and the story goes a different way from there. Your journal\'s Choices page records who chose what.'],
   ['Map and compass',
     'A Compass (4 copper and a coal at a Workbench) shows which way you face, and its red needle points home: to your bedroll, or where you began. It tells you how far, too.\n' +
     'A Map (2 hide, a coal and a compass at a Workbench) shows the land around you in the corner while you hold it.\n' +

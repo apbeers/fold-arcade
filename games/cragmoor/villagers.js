@@ -18,6 +18,7 @@ import { openScreen } from './screens.js';
 import { snd } from './sounds.js';
 import { dropLoose } from './farm.js';
 import { treasureSpot } from './places.js';
+import { greatLibrarianSpot } from './libraries.js';
 import { NET } from './collect.js';
 import { saved } from './saved.js';
 
@@ -28,12 +29,13 @@ for (const key of ['trades', 'penned', 'rebuilt', 'villageGone']) saved(key, { f
 // doesn't import them: a greeting first (a birthday or a gift), the travelling seller's offers, more rows on
 // the trade screen, and a note for its title.
 // enchant: the Enchanting Table's rows (enchant.js), which uses this screen too.
-export const talk = { greet: () => false, offers: () => [], rows: () => [], note: () => '', enchant: () => [] };
+// story: talking to a story's character (story.js talkStory).
+export const talk = { greet: () => false, offers: () => [], rows: () => [], note: () => '', enchant: () => [], story: () => false };
 
 // [what you give, how many, what you get, how many]; I.coin is a Moorcoin
 const C = I.coin;
-export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator', survivor: 'Survivor', curator: 'Curator', traveller: 'Travelling seller', hermit: 'Island hermit' };
-export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11, survivor: 3, curator: 8, traveller: 5, hermit: 7 };   // defs COLORS
+export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator', survivor: 'Survivor', curator: 'Curator', traveller: 'Travelling seller', hermit: 'Island hermit', librarian: 'Librarian' };
+export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11, survivor: 3, curator: 8, traveller: 5, hermit: 7, librarian: 8 };   // defs COLORS
 export const OFFERS = {
   farmer: [[I.grain, 12, C, 1], [I.sweetroot, 12, C, 1], [C, 1, I.bread, 3], [C, 2, I.pie, 2], [C, 1, I.seeds, 8], [C, 3, I.hoe, 1], [C, 2, B.hay, 1]],
   smith: [[I.coal, 10, C, 1], [I.iron, 3, C, 1], [C, 5, toolId('pick', 3), 1], [C, 6, toolId('sword', 3), 1], [C, 4, I.shield, 1], [C, 9, ITEMS.findIndex((it) => it?.key === 'iron_coat'), 1], [C, 1, B.lantern, 2]],
@@ -42,6 +44,9 @@ export const OFFERS = {
   cartographer: [[I.feather, 8, C, 1], [I.shard, 2, C, 1], [C, 3, I.compass, 1], [C, 4, I.map, 1], [C, 7, I.tmap, 1], [C, 1, B.rail, 8], [C, 4, I.minecart, 1]],
   // the island hermit: rare curios, treasure maps, enchanted tools ([..., kind, enchantment])
   hermit: [[I.moortrout, 3, C, 2], [I.silverfin, 4, C, 1], [C, 7, I.tmap, 1], [C, 9, I.curio, 1, 12], [C, 12, I.curio, 1, 14], [C, 14, toolId('pick', 4), 1, 0, 'keen'], [C, 14, toolId('sword', 4), 1, 0, 'sharp'], [C, 4, I.brew, 1, 0], [I.shard, 3, C, 2]],
+  // a library's librarian: the land's books (numbers from stories/library.js) and paper things; inking
+  // places on a Chronicle Map is a row of its own (story.js storyRows)
+  librarian: [[I.feather, 6, C, 1], [C, 2, I.book, 1, 1], [C, 2, I.book, 1, 8], [C, 2, I.book, 1, 13], [C, 3, I.book, 1, 11], [C, 3, I.compass, 1], [C, 4, I.map, 1]],
   cook: [[I.honey, 2, C, 1], [I.egg, 8, C, 1], [I.berries, 12, C, 1], [C, 2, I.honeycake, 2], [C, 2, I.fishstew, 2], [C, 1, I.stew, 1]],
 };
 // The decorator (a village's seventh house) sells furniture: a few pieces a day, different each morning
@@ -88,7 +93,7 @@ export function tickVillagers(dt) {
     }
     // an island hermit at home, a witch's cat by the cauldron (sitesNear with rad 1: the chunks round)
     for (const site of sitesNear(S.seed, cx, cz, 1)) {
-      if ((site.kind !== 'hermit' && site.kind !== 'witch') || seen.has(site.key)) continue;
+      if ((site.kind !== 'hermit' && site.kind !== 'witch' && site.kind !== 'greatlib') || seen.has(site.key)) continue;
       seen.add(site.key);
       populateLoner(site);
     }
@@ -105,6 +110,15 @@ function populateLoner(site) {
     return;
   }
   if (S.mobs.some((m) => m.village === site.key)) return;
+  if (site.kind === 'greatlib') {
+    // the Great Library's librarian, among the shelves (libraries.js)
+    const at = greatLibrarianSpot(site);
+    if (!loaded(...at) || world.get(...at) !== 0) return;
+    const m = spawnMob('villager', at[0] + 0.5, at[1], at[2] + 0.5);
+    Object.assign(m, { village: site.key, house: 0, prof: 'librarian', color: PROF_COLOR.librarian, home: at, square: [at[0] + 0.5, at[2] + 0.5], roam: 8, name: villagerName(site, 5) });
+    S.mobs.push(m);
+    return;
+  }
   const at = [site.x, SEA + 3, site.z];
   if (!loaded(...at) || world.get(...at) !== 0) return;
   const m = spawnMob('villager', at[0] + 0.5, at[1], at[2] + 0.5);
@@ -134,7 +148,7 @@ function populate(site) {
     const gone = S.villageGone?.[`${site.key}#${i}`];
     if (gone != null && gone >= S.day) return;       // back the next morning
     const m = spawnMob('villager', hx + 0.5, h.y + 1, hz + 0.5);
-    m.village = site.key; m.house = i; m.prof = i === DECORATOR_HOUSE ? 'decorator' : h.prof; m.color = PROF_COLOR[m.prof];
+    m.village = site.key; m.house = i; m.prof = i === DECORATOR_HOUSE ? 'decorator' : h.library ? 'librarian' : h.prof; m.color = PROF_COLOR[m.prof];
     m.home = [hx, h.y + 1, hz]; m.square = [site.x + 0.5, site.z + 0.5];
     m.name = villagerName(site, i);
     S.mobs.push(m);
@@ -215,6 +229,7 @@ function stockOf(m) {
 }
 export function tradeWith(m, k) {
   if (m.prof === 'survivor') return talkSurvivor(m, k);
+  if (m.prof === 'story') return talk.story(m, k);
   m.trading = 20;
   m.yaw = Math.atan2(S.player.x - m.x, S.player.z - m.z);
   if (talk.greet(m, k)) return true;                     // a birthday or a gift first (daily.js); talk again to trade
