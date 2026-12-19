@@ -12,8 +12,9 @@
 // most of what makes block worlds look right. Day and night, torch colour and sun
 // shadows are applied later in the shader, so time of day never needs a remesh.
 
-import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND, RAIL_TILES, railLook } from './defs.js';
-const S_RAIL = SHAPES.indexOf('rail');
+import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND, RAIL_TILES, railLook, ATLAS_ROWS, tile, PAINTING_TILES } from './defs.js';
+import { decorKind, turnPoint } from './furniture.js';
+const S_RAIL = SHAPES.indexOf('rail'), S_DECOR = SHAPES.indexOf('decor');
 
 const R = CHUNK * 3;             // region width
 const LAYER = R * R;
@@ -144,7 +145,7 @@ class Buf {
 const TILE = 1 / 16, EPS = 0.02 / 256;
 // Atlas uv for tile t at (u, v) in 0..1 of the tile, v up.
 function tu(t, u) { return ((t & 15) + EPS * 256 + u * (1 - 2 * EPS * 256)) * TILE; }
-function tv(t, v) { return 1 - ((t >> 4) + EPS * 256 + (1 - v) * (1 - 2 * EPS * 256)) * TILE; }
+function tv(t, v) { return 1 - ((t >> 4) + EPS * 256 + (1 - v) * (1 - 2 * EPS * 256)) / ATLAS_ROWS; }
 
 // Six faces: axis (0 x, 1 y, 2 z), sign, and tangent axes.
 const FACES = [];
@@ -284,6 +285,22 @@ export function meshChunk(chunks, meta) {
           solid.quad(false);
         }
       }
+    } else if (shape === S_DECOR) {
+      const ls = sky[c] * 17, lb = blk[c] * 17;
+      decorFaces(id, m, (pts, uvs, n, t, edge, sway) => {
+        let fl = ls, fb = lb;
+        if (edge) {
+          const pos = [x + n[0], y + n[1], z + n[2]];
+          if (pos[1] >= 0 && pos[1] < HEIGHT) {
+            const n2 = at(pos[0], pos[1], pos[2]);
+            if (OPAQUE[rb[n2]]) return;
+            fl = Math.max(ls, sky[n2] * 17); fb = Math.max(lb, blk[n2] * 17);
+          }
+        }
+        solid.ensure();
+        for (let k = 0; k < 4; k++) solid.vert(lx + pts[k][0], y + pts[k][1], lz + pts[k][2], tu(t, uvs[k][0]), tv(t, uvs[k][1]), fl, fb, 255, sway, n[0] * 127, n[1] * 127, n[2] * 127);
+        solid.quad(false);
+      });
     } else if (shape === S_TORCH) {
       torchStick(solid, flames, lx, y, lz, m, def, sky[c] * 17, blk[c] * 17);
     } else if (shape !== S_NONE) {
@@ -375,4 +392,56 @@ function torchStick(buf, flames, lx, y, lz, meta, def, ls, lb) {
   }
   const f = _v(top, u, 0.5 * p);
   flames.push(lx + f[0], y + f[1], lz + f[2]);
+}
+
+// ---------------------------------------------------------------- furniture (furniture.js)
+// Every face of a decor piece, turned the way it faces: emit(pts (4 corners in the cell), uvs, normal,
+// tile, edge (the face lies on the cell's side, so a solid neighbour hides it), sway). Used for the
+// chunk mesh and by render.js for little models of the pieces.
+const tileCache = new Map();
+const tileOf = (name) => { let t = tileCache.get(name); if (t == null) { t = tile(name); tileCache.set(name, t); } return t; };
+export function decorFaces(id, meta, emit) {
+  const k = decorKind(id, meta);
+  if (!k) return;
+  const facing = meta & 3, q = 1 / 16;
+  const turnN = (n) => { const [a, b] = turnPoint(n[0] + 0.5, n[2] + 0.5, facing); return [Math.round(a - 0.5), n[1], Math.round(b - 0.5)]; };
+  for (const p of k.parts) {
+    const spec = typeof p.t === 'string' ? { top: p.t, side: p.t, bottom: p.t, front: p.t } : p.t;
+    const [x0, y0, z0, x1, y1, z1] = p.b.map((v) => v * q);
+    if (p.cross) {
+      // a plant: two crossed planes, seen from both sides
+      const t = tileOf(spec.side);
+      for (const [ax, az, bx, bz] of [[x0, z0, x1, z1], [x1, z0, x0, z1]]) for (const side of [0, 1]) {
+        const a = turnPoint(ax, az, facing), b = turnPoint(bx, bz, facing);
+        const e = side ? [b, a] : [a, b];
+        emit([[e[0][0], y0, e[0][1]], [e[1][0], y0, e[1][1]], [e[1][0], y1, e[1][1]], [e[0][0], y1, e[0][1]]],
+          side ? [[1, 0], [0, 0], [0, 1], [1, 1]] : [[0, 0], [1, 0], [1, 1], [0, 1]], [0, 1, 0], t, false, 0);
+      }
+      continue;
+    }
+    const lo = [x0, y0, z0], hi = [x1, y1, z1];
+    for (const f of FACES) {
+      const name = f.d === 1 ? (f.s > 0 ? 'top' : 'bottom') : f.d === 2 && f.s > 0 ? 'front' : 'side';
+      let tn = spec[name] || spec.side;
+      if (p.picture && name === 'front') tn = null;
+      const t = tn ? tileOf(tn) : PAINTING_TILES[(meta >> 2) % PAINTING_TILES.length];
+      const fit = p.fit?.includes(name);
+      const pts = [], uvs = [];
+      const n = turnN(f.n), wf = FACES.find((F) => F.n[0] === n[0] && F.n[1] === n[1] && F.n[2] === n[2]);
+      for (let c = 0; c < 4; c++) {
+        const [cu, cv] = f.corners[c];
+        const cell = [0, 0, 0];
+        cell[f.d] = f.s > 0 ? hi[f.d] : lo[f.d];
+        cell[f.u] = cu ? hi[f.u] : lo[f.u];
+        cell[f.v] = cv ? hi[f.v] : lo[f.v];
+        const [wx, wz] = turnPoint(cell[0], cell[2], facing);
+        pts.push([wx, cell[1], wz]);
+        if (fit && name === 'front') uvs.push([(cell[0] - x0) / (x1 - x0), (cell[1] - y0) / (y1 - y0)]);
+        else if (fit && name === 'top') uvs.push([(cell[0] - x0) / (x1 - x0), 1 - (cell[2] - z0) / (z1 - z0)]);
+        else uvs.push(faceUV(wf, [wx, cell[1], wz].map((v) => Math.min(1, Math.max(0, v)))));
+      }
+      const edge = f.d === 1 ? (f.s > 0 ? y1 >= 1 : y0 <= 0) : (() => { const P = pts[0]; return n[0] ? (n[0] > 0 ? P[0] >= 1 : P[0] <= 0) : (n[2] > 0 ? P[2] >= 1 : P[2] <= 0); })();
+      emit(pts, uvs, n, t, edge, 0);
+    }
+  }
 }

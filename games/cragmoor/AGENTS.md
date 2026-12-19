@@ -30,6 +30,9 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `switches.js` | Levers, buttons and pressure plates opening doors and gates near them (state in the block's meta bit 8) |
 | `bees.js` | Beehives filling with honey near flowers, bees coming and going, harvesting with a jar or shears (the Cooking Pot is a station in `defs.js`) |
 | `weather.js` | Rain, thunderstorms and snow: when they come (host), lightning and the rain sound, what `render.js` draws (`weatherView`); `wetness()` for the rest of the game |
+| `furniture.js` | Furniture and decor data (pure): the pieces (`KINDS`: box parts, seats, wall or floor, light), the five shared decor blocks 116–120 (meta = kind × 4 + facing), the paintings' names (`PAINTINGS`), `turnBox`, `decorBounds` |
+| `decor.js` | Decorating: placing pieces facing you, cycling paintings, sitting (`P.seat`), item frames, stands and pedestals (contents in `S.chests`, guests send `display`), what's on show (`displayBits`) |
+| `decorart.js` | Decor tiles and the 20 paintings drawn in code (`paintDecor`), furniture icons (`drawDecorIcon`) |
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
 | `worlds.js` | Starting a world, the list of worlds on the phone, switching and deleting, merging shared worlds |
@@ -58,6 +61,9 @@ playing together. The biggest game in the arcade, so read this map before changi
 - **A creature:** an entry in `MOBS` (`mobs.js`) with its box model (parts tagged `leg`, `arm`, `saddle`),
   food (`eats`), taming (`tames`, `tameAfter`, `pet`, `rideable`), drops, and add it to the spawn mix in
   `trySpawn`. Saved automatically once kept or tamed.
+- **A piece of furniture:** an entry in `KINDS` (`furniture.js`) with its box parts and block (`decor`, `decorlit`,
+  `decorsoft`, `painting`, `display`); its item (ids 227 up, in `KINDS` order: add new kinds at the end), icon and model come from the parts. No new block id needed
+  (up to 64 kinds per block). New tiles go in `paintDecor` (`decorart.js`). A painting: a name in `PAINTINGS` and a painter.
 - **An option:** a row in `optionRows()` (`screens.js`) and a default in `DEFAULT_OPTS` (`state.js`). Options are
   saved per phone, not per world.
 

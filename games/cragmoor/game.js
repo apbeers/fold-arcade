@@ -30,7 +30,7 @@ import { tickWool } from './wool.js';
 import { tickVaults, bossInView } from './vault.js';
 import { tickSwitches } from './switches.js';
 import { tickBees } from './bees.js';
-import { tickVillagers, tradeWith } from './villagers.js';
+import { tickVillagers, tradeWith, offersOf } from './villagers.js';
 import { tickPlaces, drawBanner } from './places.js';
 import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
@@ -44,6 +44,7 @@ import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput, homePage,
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
 import { tickDedicated } from './dedicated.js';
+import { holdSeat, displayBits, setDisplay, guestDisplay } from './decor.js';
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 
 // What together.js gets to use.
@@ -60,6 +61,7 @@ const G = {
   toTitle: () => { closeScreen(S); kk.newGameMode = null; game.init(kk); homePage('single'); },   // the world stays on the phone
   openOnline: () => openOnline(), mobHooks: () => mobHooks(kk),
   plantGrower: (x, y, z) => plantGrower(x, y, z), hearts: (m) => hearts(m), logGone: (x, y, z) => logGone(x, y, z),
+  guestDisplay: (d) => guestDisplay(d),
   set quietDrops(v) { setQuietDrops(v); },
 };
 
@@ -248,14 +250,14 @@ export const game = {
     if (S.mapView && !S.ui) {
       updateMap(k, dt);
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
-      step(world, P, dt);
+      if (!holdSeat()) step(world, P, dt);
     } else if (S.ui) {
       if (S.ui.screen === 'craft' || S.ui.screen === 'bag') { S.stationT = (S.stationT || 0) - dt; if (S.stationT <= 0) { S.stationT = 0.5; S.stations = nearStations(P); } }
       updateScreen(S, k, dt);
       if (S.optsChanged) { S.optsChanged = false; applyOpts(k); }
       // the world keeps going while the bag is open
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
-      step(world, P, dt);
+      if (!holdSeat()) step(world, P, dt);
     } else if (T.dedicated) tickDedicated();     // an online server's host: no player of its own
     else updatePlayer(dt, k);
     if (!T.dedicated) {
@@ -308,7 +310,7 @@ export const game = {
       r.frame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
-        bits: [...S.loose.map((l) => ({ id: l.id, item: l.item, x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 }))],
+        bits: [...S.loose.map((l) => ({ id: l.id, item: l.item, x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 })), ...displayBits(1 / 60, kk.time)],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
         fish: fishView(), arrows: arrowsView(), ...weatherView(),
@@ -412,7 +414,7 @@ export const _debug = {
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
-  tradeWith,
+  tradeWith, setDisplay, guestDisplay, holdSeat, displayBits, offersOf,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

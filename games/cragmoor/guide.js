@@ -109,6 +109,13 @@ export const GUIDE = [
     'In Survival, if you fall, everything in your bag and your armor drops where you fell. Go back for it: walk over your things to pick them up. They wait there, even if you leave the world.\n' +
     'In Peaceful and Creative you keep everything.\n' +
     'Whatever you mine, and what animals and monsters drop, pops out as a little block or item: walk close and it comes to you.'],
+  ['Decorating your home',
+    'Make your home cozy with furniture, crafted at a Workbench: chairs, tables, stools, a sofa, a garden bench, a cupboard, a bookshelf, wall shelves, lamps and paper lanterns, rugs, curtains, a wall clock, flower boxes, vases and potted plants. Some small things (pots, vases, rugs, curtains) you can make by hand.\n' +
+    'Furniture turns to face you as you put it down, so stand where you want its front to look. Wall pieces (paintings, item frames, shelves, curtains, the clock) go on the side of a block. Lamps and paper lanterns light a room like torches, and rugs lie flat to walk on.\n' +
+    'Sit down: use (X) a chair, sofa, stool or bench. Move the stick or jump (A) to stand up again.\n' +
+    'Paintings: hang a painting (sticks, wool and a dye) on a wall and use it to change the picture. There are twenty, from the moor at sunset to a ginger cat.\n' +
+    'Show things off: put an item frame on a wall, or a display stand or pedestal on the floor, hold anything and use it (X) to put one on show. Use it again to take it back. Breaking it drops what was on show.\n' +
+    'In villages, the Decorator sells furniture for Moorcoins, different pieces every day, and the cook usually has one piece too. Village chests sometimes hold a painting or furniture.'],
   ['Building and light',
     'Hold a block and press X to place it against what you look at; hold X to keep placing. Doors, ladders, fences, glass and torches all place the same way.\n' +
     'Light spreads from the sky and from torches, glowgel and lanterns. Monsters only appear in the dark, so light up your home and your mines.\n' +

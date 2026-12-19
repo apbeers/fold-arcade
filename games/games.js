@@ -52,6 +52,8 @@ export const GAMES = [
     ['railway', 'Rail Rider', 'Ride a minecart 100 blocks'],
     ['treasure', 'X Marks the Spot', 'Dig up buried treasure'],
     ['wanderer', 'Wanderer', 'Discover ten places'],
+    ['homemaker', 'Homemaker', 'Place ten pieces of furniture'],
+    ['curator', 'Curator', 'Put something on show'],
     ['t60', 'Moorlander', 'Play for an hour', { minutes: 60 }],
   ] },
   { id: 'rivet', title: 'Rivet Raid', blurb: 'Run, gun and free the captives. Ride the Strider.', color: '#e0703a',

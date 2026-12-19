@@ -1,12 +1,14 @@
-// Cragmoor's art, painted in code: a 256 x 256 atlas of 16 x 16 tiles for blocks and
+// Cragmoor's art, painted in code: a 256 x (16 * ATLAS_ROWS) atlas of 16 x 16 tiles for blocks and
 // items, and an icon sheet (blocks as little 3D cubes) for the inventory. Every tile is
 // drawn from a seeded random generator, so it looks the same on every launch. The texture
 // packs (Options → Textures) are built from the same painters: PACKS below.
 
-import { TILES, tile, BLOCKS, ITEMS, TIERS, ARMOR_MATS, ARMOR_SLOTS, COLORS } from './defs.js';
+import { TILES, tile, BLOCKS, ITEMS, TIERS, ARMOR_MATS, ARMOR_SLOTS, COLORS, ATLAS_ROWS } from './defs.js';
+import { paintDecor, drawDecorIcon } from './decorart.js';
 import { rng } from './noise.js';
 
 const T = 16;
+const AH = 16 * ATLAS_ROWS;          // the atlas's height in pixels
 
 // ---------------------------------------------------------------- colour helpers
 function hex(c) {
@@ -524,6 +526,9 @@ for (let s = 0; s < 8; s++) {
   };
 }
 
+// furniture, decorations and paintings (decorart.js)
+paintDecor(P, { hex, shade, mix, planks });
+
 // ---------------------------------------------------------------- texture packs
 // Options → Textures. Every pack paints the same TILES in the same places (16 per row), so a
 // pack swaps in without touching a mesh:
@@ -714,9 +719,9 @@ function upscale(src) {
 // One pack's atlas canvas (and for Relief its height map). classic: paintAtlas()'s result.
 export function paintPack(name, classic) {
   if (name === 'detailed') {
-    const c = newCanvas(N * 16, N * 16), g = c.getContext('2d');
-    const img = g.createImageData(N * 16, N * 16);
-    const src = classic.canvas.getContext('2d').getImageData(0, 0, 256, 256).data;
+    const c = newCanvas(N * 16, N * ATLAS_ROWS), g = c.getContext('2d');
+    const img = g.createImageData(N * 16, N * ATLAS_ROWS);
+    const src = classic.canvas.getContext('2d').getImageData(0, 0, 256, AH).data;
     TILES.forEach((tname, i) => {
       let px;
       if (D[tname]) { const t = new Tile(5000 + i * 7919, N); D[tname](t); px = t.d; }
@@ -739,10 +744,10 @@ export function paintPack(name, classic) {
 // proud, darker sinks: mortar, cracks, the gaps between pebbles), stretched so every tile has
 // some depth. Grey (R = G = B), 0 low to 255 high; see-through pixels sit in the middle.
 export function paintHeights(atlasCanvas) {
-  const src = atlasCanvas.getContext('2d').getImageData(0, 0, 256, 256).data;
-  const c = newCanvas(256, 256), g = c.getContext('2d');
-  const img = g.createImageData(256, 256);
-  for (let ty = 0; ty < 16; ty++) for (let tx = 0; tx < 16; tx++) {
+  const src = atlasCanvas.getContext('2d').getImageData(0, 0, 256, AH).data;
+  const c = newCanvas(256, AH), g = c.getContext('2d');
+  const img = g.createImageData(256, AH);
+  for (let ty = 0; ty < ATLAS_ROWS; ty++) for (let tx = 0; tx < 16; tx++) {
     const L = [];
     let lo = 255, hi = 0, sum = 0, n = 0;
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
@@ -770,9 +775,9 @@ function newCanvas(w, h) {
 
 // The texture atlas: TILES laid out 16 per row.
 export function paintAtlas() {
-  const c = newCanvas(256, 256);
+  const c = newCanvas(256, AH);
   const g = c.getContext('2d');
-  const img = g.createImageData(256, 256);
+  const img = g.createImageData(256, AH);
   const avg = [];
   TILES.forEach((name, i) => {
     const t = new Tile(1000 + i * 7919);
@@ -797,6 +802,7 @@ export function paintIcons(atlas) {
   const g = c.getContext('2d');
   g.imageSmoothingEnabled = false;
   const tileAt = (t) => [(t % 16) * T, Math.floor(t / 16) * T];
+  const faceCache = new Map();
   for (const it of ITEMS) {
     if (!it) continue;
     const ox = (it.id % 16) * S, oy = Math.floor(it.id / 16) * S;
@@ -804,7 +810,19 @@ export function paintIcons(atlas) {
     g.beginPath(); g.rect(ox, oy, S, S); g.clip();
     g.translate(ox, oy);
     const b = it.block != null ? BLOCKS[it.block] : null;
-    if (b && ['cube', 'cutout', 'slab', 'cactus', 'bed', 'carpet'].includes(b.shape)) {
+    if (it.decor) drawDecorIcon(g, it.decor, (t, dark) => {
+      const key = t * 8 + Math.round(dark * 5);
+      let f = faceCache.get(key);
+      if (!f) {
+        const [sx, sy] = tileAt(t);
+        f = newCanvas(16, 16); const og = f.getContext('2d');
+        og.drawImage(atlas, sx, sy, 16, 16, 0, 0, 16, 16);
+        if (dark) { og.globalCompositeOperation = 'source-atop'; og.fillStyle = `rgba(0,0,0,${dark})`; og.fillRect(0, 0, 16, 16); }
+        faceCache.set(key, f);
+      }
+      return f;
+    });
+    else if (b && ['cube', 'cutout', 'slab', 'cactus', 'bed', 'carpet'].includes(b.shape)) {
       // three faces of a cube: top, left, right (isometric, in a 32 x 32 cell)
       const hgt = b.shape === 'slab' ? 0.5 : b.shape === 'bed' ? 0.4 : b.shape === 'carpet' ? 0.12 : 1;
       const drop = 14 * (1 - hgt);

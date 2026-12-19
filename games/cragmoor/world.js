@@ -9,6 +9,7 @@ import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE, joinsFence } from './def
 import { generateChunk } from './gen.js';
 import { meshChunk } from './mesh.js';
 import { prepareWorld, confirmWorld } from './formats.js';
+import { decorKind, isDecor } from './furniture.js';
 
 const S = CHUNK * CHUNK;
 const IDX = (x, y, z) => x + z * CHUNK + y * S;
@@ -192,7 +193,7 @@ export class World {
     c.edited = true;
     this.pendingWrites.add(c.key);
     this.dirty(x, y, z, old, id);
-    if ((old === B.chest || old === B.barrel) && id !== old) delete this.chests[`${x},${y},${z}`];
+    if ((old === B.chest || old === B.barrel || old === B.display) && id !== old) delete this.chests[`${x},${y},${z}`];
     if (this.track && !remote) { this.changes.set(`${x},${y},${z}`, [id, meta]); this.changesDirty = true; }
     this.onSet?.(x, y, z, id, meta, !this.depth, remote);
     this.onChange?.(x, y, z, id, old);
@@ -250,7 +251,7 @@ export class World {
       for (let d = 0; d < 4; d++) {
         const [dx, dz] = DIRS[d];
         const n = this.get(x + dx, y, z + dz);
-        if ((n === B.torch || n === B.ladder || n === B.lever || n === B.button) && !this.hasSupport(x + dx, y, z + dz, n)) this.pop(x + dx, y, z + dz, n);
+        if ((n === B.torch || n === B.ladder || n === B.lever || n === B.button || isDecor(n)) && !this.hasSupport(x + dx, y, z + dz, n)) this.pop(x + dx, y, z + dz, n);
       }
     }
     // Fences join what's beside them.
@@ -312,6 +313,13 @@ export class World {
       const [dx, dz] = DIRS[wall - 1];
       return !!OPAQUE[this.get(x + dx, y, z + dz)];
     }
+    if (isDecor(id)) {
+      // furniture stands on something solid; a wall piece hangs on the solid block behind it
+      const k = decorKind(id, meta);
+      if (!k?.wall) return below > 0 && !!SOLID[below];
+      const [dx, dz] = DIRS[((meta & 3) + 2) % 4];
+      return !!SOLID[this.get(x + dx, y, z + dz)];
+    }
     if (id === B.cactus) return below === B.sand || below === B.cactus;
     if (BLOCKS[id].crop) return below === B.farmland;
     if (BLOCKS[id].shape === 'cross') return [B.turf, B.dirt, B.snowturf, B.sand].includes(below);
@@ -341,8 +349,9 @@ export class World {
   }
 
   pop(x, y, z, id) {
+    const meta = this.getMeta(x, y, z), held = id === B.display ? this.chests[`${x},${y},${z}`] : null;   // what was on show falls too
     this.set(x, y, z, 0, 0);
-    this.onPop(x, y, z, id);
+    this.onPop(x, y, z, id, meta, held);
   }
 
   // ---------------------------------------------------------------- water

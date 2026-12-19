@@ -18,16 +18,19 @@ import { snd } from './sounds.js';
 import { markChest } from './worlds.js';
 import { nearStations } from './player.js';
 import { plantGrower, logGone, dropLoose, soilWet, moisten } from './farm.js';
+import { isDecor } from './furniture.js';
+import { decorPlacement, placedDecor, useDecor } from './decor.js';
 
 export const EAT_TIME = 1.6;      // seconds of holding X to eat something
 
 // A block that fell off (its support went): give it back if it's near.
 // A block that fell off (its support went): what it drops lands where it was.
-export function popDrop(x, y, z, id) {
+export function popDrop(x, y, z, id, meta = 0, held = null) {
   if (quietDrops) return;
   const P = S.player;
   if (Math.hypot(x - P.x, y - P.y, z - P.z) > 8) return;
-  dropOrGive(dropsOf(id), x + 0.5, y + 0.3, z + 0.5);
+  dropOrGive(dropsOf(id, Math.random, meta), x + 0.5, y + 0.3, z + 0.5);
+  if (held) dropOrGive(held.filter(Boolean).map((s) => [s.id, s.n, s.dmg]), x + 0.5, y + 0.3, z + 0.5);
   R?.burst(x + 0.5, y + 0.5, z + 0.5, BLOCKS[id].side, 6);
 }
 // What you mine or pick pops out as little 3D items to walk over and pick up (farm.js
@@ -45,8 +48,9 @@ export function breakBlock(t, k) {
   const held = heldSlot();
   const { drops } = breakInfo(t.id, held?.id ?? null);
   const def = BLOCKS[t.id];
+  const meta = world.getMeta(t.x, t.y, t.z);
   if (S.creative) {
-    if (t.id === B.chest || t.id === B.barrel) { delete S.chests[`${t.x},${t.y},${t.z}`]; markChest(`${t.x},${t.y},${t.z}`); }
+    if (t.id === B.chest || t.id === B.barrel || t.id === B.display) { delete S.chests[`${t.x},${t.y},${t.z}`]; markChest(`${t.x},${t.y},${t.z}`); }
     if (t.id === B.doorlo || t.id === B.doorhi) world.set(t.x, t.id === B.doorlo ? t.y + 1 : t.y - 1, t.z, 0, 0);
     world.set(t.x, t.y, t.z, 0, 0);
     if (t.id === B.ashlog || t.id === B.pinelog) logGone(t.x, t.y, t.z);
@@ -54,9 +58,9 @@ export function breakBlock(t, k) {
     snd.break(k);
     return;
   }
-  if (drops) dropOrGive(dropsOf(t.id), t.x + 0.5, t.y + 0.25, t.z + 0.5);
+  if (drops) dropOrGive(dropsOf(t.id, Math.random, meta), t.x + 0.5, t.y + 0.25, t.z + 0.5);
   if (held && ITEMS[held.id].tool && def.hardness > 0) if (wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
-  if (t.id === B.chest || t.id === B.barrel) {
+  if (t.id === B.chest || t.id === B.barrel || t.id === B.display) {
     const key = `${t.x},${t.y},${t.z}`;
     dropOrGive((S.chests[key] || []).filter(Boolean).map((s) => [s.id, s.n, s.dmg]), t.x + 0.5, t.y + 0.25, t.z + 0.5);
     delete S.chests[key];
@@ -83,6 +87,7 @@ export function interact(t, k) {
     return true;
   }
   if (id === B.lever || id === B.button) return useSwitch(x, y, z, id, k);
+  if (isDecor(id) && useDecor(x, y, z, id, k)) return true;
   if (id === B.hive) return useHive(x, y, z, k);
   if (id === B.bell) return ringBell(x, y, z, k);
   if (id === B.gate) {
@@ -169,6 +174,10 @@ export function place(t, k) {
     id = B.doorlo;
     meta = (yawDir + 2) % 4;
     if (world.get(x, y + 1, z) !== 0 || !SOLID[world.get(x, y - 1, z)]) return false;
+  } else if (it.places === 'decor') {
+    const d = decorPlacement(it, t, P.yaw);
+    if (!d) return false;
+    ({ id, meta } = d);
   } else if (it.plants != null) {
     id = it.plants;
     if (t.id !== B.farmland || t.face[1] !== 1) return false;
@@ -196,6 +205,7 @@ export function place(t, k) {
     S.stats.planted = (S.stats.planted || 0) + 1;
     if (!soilWet(x, y - 1, z)) toast('This soil is dry: crops need water within 4 blocks', '#ffd08a');
   }
+  if (it.places === 'decor') placedDecor();
   if (!S.creative) removeItem(P.inv, slot.id, 1);
   S.stats.placed++;
   (S.placedKinds ||= {})[id] = 1;

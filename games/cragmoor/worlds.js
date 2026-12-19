@@ -32,7 +32,7 @@ export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges
     chests: S.chests, growers: S.growers,
     onMesh: (c, data) => R?.setChunk(c, data),
     onUnload: (c) => R?.removeChunk(c),
-    onPop: (x, y, z, id) => popDrop(x, y, z, id),
+    onPop: (x, y, z, id, meta, held) => popDrop(x, y, z, id, meta, held),
     onChange: (x, y, z, id, old) => noteChange(x, y, z, id, old),
     onBad: () => { if (!S.badNoted) { S.badNoted = true; toast('A piece of this world couldn’t be read: it’s kept safe, made fresh for now', '#ffd08a'); } },
   }));

@@ -17,8 +17,8 @@ import { treasureSpot } from './places.js';
 
 // [what you give, how many, what you get, how many]; I.coin is a Moorcoin
 const C = I.coin;
-export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook' };
-export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4 };   // defs COLORS
+export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator' };
+export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11 };   // defs COLORS
 export const OFFERS = {
   farmer: [[I.grain, 12, C, 1], [I.sweetroot, 12, C, 1], [C, 1, I.bread, 3], [C, 2, I.pie, 2], [C, 1, I.seeds, 8], [C, 3, I.hoe, 1], [C, 2, B.hay, 1]],
   smith: [[I.coal, 10, C, 1], [I.iron, 3, C, 1], [C, 5, toolId('pick', 3), 1], [C, 6, toolId('sword', 3), 1], [C, 4, I.shield, 1], [C, 9, ITEMS.findIndex((it) => it?.key === 'iron_coat'), 1], [C, 1, B.lantern, 2]],
@@ -27,6 +27,27 @@ export const OFFERS = {
   cartographer: [[I.feather, 8, C, 1], [I.shard, 2, C, 1], [C, 3, I.compass, 1], [C, 4, I.map, 1], [C, 7, I.tmap, 1], [C, 1, B.rail, 8], [C, 4, I.minecart, 1]],
   cook: [[I.honey, 2, C, 1], [I.egg, 8, C, 1], [I.berries, 12, C, 1], [C, 2, I.honeycake, 2], [C, 2, I.fishstew, 2], [C, 1, I.stew, 1]],
 };
+// The decorator (a village's seventh house) sells furniture: a few pieces a day, different each morning
+// (the cook keeps one piece for sale too, for villages too small for a decorator). [item, price in coins]
+export const FURNITURE_STOCK = [['chair', 2], ['table', 3], ['shelf', 2], ['bookshelf', 4], ['sofa', 5], ['stool', 1], ['cupboard', 4],
+  ['gardenbench', 3], ['flowerbox', 2], ['vase', 2], ['potfern', 1], ['potbloom', 1], ['potcactus', 1], ['lamp', 3], ['paperlantern', 2],
+  ['rug', 2], ['curtains', 2], ['clock', 4], ['painting', 3], ['itemframe', 2], ['stand', 3], ['pedestal', 4]];
+OFFERS.decorator = [[WOOL0, 6, C, 1], [I.dye_red, 4, C, 1]];      // what the decorator buys; the furniture follows
+const DECORATOR_HOUSE = 6;
+function dayPick(m, n) {
+  let h = (today() + 1) * 2654435761;
+  for (const ch of String(m.village)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const left = FURNITURE_STOCK.slice(), out = [];
+  for (let i = 0; i < n && left.length; i++) { h = Math.imul(h ^ (h >>> 13), 1274126177) ^ i; out.push(left.splice(Math.abs(h) % left.length, 1)[0]); }
+  return out;
+}
+// Everything a villager offers today, in order (stock is counted by position, and resets each morning).
+export function offersOf(m) {
+  const base = OFFERS[m.prof] || [];
+  const sale = m.prof === 'decorator' ? dayPick(m, 5) : m.prof === 'cook' ? dayPick(m, 1) : [];
+  return [...base, ...sale.map(([key, price]) => [C, price, I[key], 1])];
+}
+
 const PER_DAY = 4;             // times each offer can be taken a day
 const LOOK = 3;                // chunks round each player
 let scanT = 0;
@@ -59,7 +80,7 @@ function populate(site) {
     const gone = S.villageGone?.[`${site.key}#${i}`];
     if (gone != null && gone >= S.day) return;       // back the next morning
     const m = spawnMob('villager', hx + 0.5, h.y + 1, hz + 0.5);
-    m.village = site.key; m.house = i; m.prof = h.prof; m.color = PROF_COLOR[h.prof];
+    m.village = site.key; m.house = i; m.prof = i === DECORATOR_HOUSE ? 'decorator' : h.prof; m.color = PROF_COLOR[m.prof];
     m.home = [hx, h.y + 1, hz]; m.square = [site.x + 0.5, site.z + 0.5];
     m.name = villagerName(site, i);
     S.mobs.push(m);
@@ -142,7 +163,7 @@ export function tradeRows() {
   const m = S.ui?.trader;
   if (!m) return [];
   const st = stockOf(m);
-  return (OFFERS[m.prof] || []).map(([gid, gn, wid, wn], i) => {
+  return offersOf(m).map(([gid, gn, wid, wn], i) => {
     const left = PER_DAY - (st.used[i] || 0), have = countItem(S.player.inv, gid) >= gn;
     return {
       give: [gid, gn], get: [wid, wn],
@@ -154,7 +175,9 @@ export function tradeRows() {
   });
 }
 function trade(m, i) {
-  const [gid, gn, wid, wn] = OFFERS[m.prof][i];
+  const o = offersOf(m)[i];
+  if (!o) return;
+  const [gid, gn, wid, wn] = o;
   const st = stockOf(m), P = S.player;
   if ((st.used[i] || 0) >= PER_DAY) { toast('Sold out until tomorrow'); return; }
   if (countItem(P.inv, gid) < gn) { toast(`You need ${gn} ${ITEMS[gid]?.name || 'of those'}`); return; }

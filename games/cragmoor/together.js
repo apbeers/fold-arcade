@@ -11,7 +11,8 @@
 //
 // Messages (type: data):
 //   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
-//                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items } (they fell)
+//                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items } (they fell) ·
+//                  display: { k, put: slot } or { k, take } (decor.js; answered with chest, displayback)
 //   host -> guest  welcome: { worldId, name, seed, wf (world format), at } · merged: time, chests, mode, … ·
 //                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
 //                  chunk: { k, d } · mobs: creatures, spit, time · hurt · give · mode · morning
@@ -324,6 +325,11 @@ export function createTogether(G) {
       } else if (type === 'drops') {
         // a guest fell: everything they carried lies where they fell (the host keeps loose items)
         if ([d.x, d.y, d.z].every(Number.isFinite) && Array.isArray(d.items)) for (const [id, n, dmg] of d.items) if (ITEMS[id] && n > 0) G.dropLoose(id, d.x, d.y, d.z, n, { dmg: dmg || 0, keep: true, spread: 2.2 });
+      } else if (type === 'display') {
+        // a guest puts something on show or takes it (decor.js); what comes back goes to them
+        const back = G.guestDisplay(d);
+        if (back.length) T.s.send('displayback', back, from);
+        if (typeof d?.k === 'string') T.s.send('chest', { k: d.k, slots: [S.chests[d.k]?.[0] || null] }, from);
       } else if (type === 'throw') {
         if ([d.x, d.y, d.z, d.vx, d.vy, d.vz].every(Number.isFinite)) S.eggs.push({ id: Math.random(), x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz, life: 4 });
       } else if (type === 'me') {
@@ -389,6 +395,8 @@ export function createTogether(G) {
       if (Array.isArray(d.va)) S.vaults = Object.fromEntries(d.va.map((v) => [v, true]));
     } else if (type === 'hurt') {
       G.hurtPlayer(d.dmg, { x: d.x, z: d.z });
+    } else if (type === 'displayback') {
+      if (Array.isArray(d)) for (const [id, n, dmg] of d) if (ITEMS[id] && n > 0) G.give(id, n, dmg);
     } else if (type === 'give') {
       S.stats.kills++;
       for (const [id, n, dmg] of d) { G.give(id, n, dmg); G.toast(`+${n} ${ITEMS[id].name}`, '#c8f0a0'); }

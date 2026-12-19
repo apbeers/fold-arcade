@@ -15,6 +15,7 @@ import { useRod } from './fishing.js';
 import { openMap } from './mapview.js';
 import { tradeWith } from './villagers.js';
 import { updateHeldGear, shieldBlocks } from './combat.js';
+import { seatTick } from './decor.js';
 
 // The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
 export function openYaw(P) {
@@ -57,6 +58,7 @@ export function die(k) {
   // Survival: everything you carry falls where you fell, to go back for
   if (!S.creative && !S.peaceful) dropEverything();
   S.player.eating = null;
+  S.player.seat = null;
   S.phase = 'dead';
   S.player.dead = true;
   S.deadT = 0;
@@ -151,6 +153,7 @@ export function updatePlayer(dt, k) {
   const d = inp.dir();
   const mag = Math.min(1, Math.hypot(d.x, d.y));
   if (P.riding) rideTick(dt, k);
+  else if (seatTick(k)) { /* sitting: the seat holds you */ }
   else {
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
   let wx = fx * -d.y + rx2 * d.x, wz = fz * -d.y + rz2 * d.x;

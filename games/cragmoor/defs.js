@@ -5,6 +5,8 @@
 // you can carry and place), 128..255 are items only. Textures are named tiles in one
 // atlas; textures.js paints them.
 
+import { KINDS, PAINTINGS, decorKind, decorBounds } from './furniture.js';
+
 export const CHUNK = 16;            // chunk width and depth, in blocks
 export const HEIGHT = 128;          // world height
 export const SEA = 40;              // sea level: water fills up to this y (exclusive)
@@ -12,6 +14,8 @@ export const MAX_LIGHT = 15;
 
 // ---------------------------------------------------------------- tiles
 
+// The atlas: 16 tiles a row, ATLAS_ROWS rows (textures.js paints it; mesh.js and render.js map into it).
+export const ATLAS_ROWS = 32;
 export const TILES = [];
 const tileIndex = new Map();
 export function tile(name) {
@@ -166,6 +170,14 @@ block(112, 'geode', 'Geode Shell', { hardness: 2.5, tool: 'pick', tier: 1 });
 block(113, 'mushstem', 'Toadstool Stem', { tex: { top: 'mushstem_top', side: 'mushstem' }, hardness: 0.8, tool: 'axe' });
 block(114, 'mushcap', 'Toadstool Cap', { hardness: 0.4, tool: 'axe', drop: chance(0.3, 114) });
 block(115, 'oldplanks', 'Weathered Planks', { hardness: 1.8, tool: 'axe' });
+// furniture and decorations (furniture.js): five blocks shared by every piece, meta = kind << 2 | facing.
+// What each drops is the piece's own item (DECOR_ITEM), so the drop reads the meta.
+const decorDrop = (id) => (r, m) => { const k = decorKind(id, m); return k ? [I[k.key], 1] : null; };
+block(116, 'decor', 'Furniture', { shape: 'decor', tex: 'ashplanks', opaque: false, filter: 0, hardness: 0.8, tool: 'axe', needsSupport: true, place: false, drop: decorDrop(116) });
+block(117, 'decorlit', 'Lamp', { shape: 'decor', tex: 'ashplanks', opaque: false, filter: 0, light: 14, hardness: 0.6, tool: 'axe', needsSupport: true, place: false, drop: decorDrop(117) });
+block(118, 'decorsoft', 'Furnishing', { shape: 'decor', tex: 'rug', opaque: false, filter: 0, solid: false, hardness: 0.4, needsSupport: true, place: false, drop: decorDrop(118) });
+block(119, 'painting', 'Painting', { shape: 'decor', tex: 'gilt', opaque: false, filter: 0, solid: false, hardness: 0.4, needsSupport: true, place: false, drop: decorDrop(119) });
+block(120, 'display', 'Display', { shape: 'decor', tex: 'ashplanks', opaque: false, filter: 0, hardness: 0.8, tool: 'axe', needsSupport: true, place: false, drop: decorDrop(120) });
 
 // Rails look: which picture a rail with these joins (bit d for DIRS[d]: 1 north, 2 east, 4 south, 8 west) shows.
 export const RAIL_TILES = ['rail_ns', 'rail_ew', 'rail_ne', 'rail_nw', 'rail_se', 'rail_sw'].map(tile);
@@ -184,7 +196,7 @@ export const FILTER = new Uint8Array(256);
 export const EMIT = new Uint8Array(256);
 export const SOLID = new Uint8Array(256);
 export const SHAPE = new Uint8Array(256);   // index into SHAPES
-export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot', 'rail', 'campfire'];
+export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot', 'rail', 'campfire', 'decor'];
 for (const b of BLOCKS) {
   OPAQUE[b.id] = b.opaque ? 1 : 0;
   FILTER[b.id] = b.filter;
@@ -204,6 +216,7 @@ export function blockBoxes(id, meta = 0) {
   const s = BLOCKS[id].shape;
   const p = 1 / 16;
   switch (s) {
+    case 'decor': return decorBounds(id, meta);
     case 'fence': {
       const out = [[6 * p, 0, 6 * p, 10 * p, 1, 10 * p]];
       for (let d = 0; d < 4; d++) if (meta & (1 << d)) {
@@ -281,9 +294,9 @@ export function collisionBoxes(id, meta = 0) {
 // 0..3 for the four looks of a crop.
 export function cropStage(id) { let n = 3; for (let b = BLOCKS[id]; b.crop.next != null; b = BLOCKS[b.crop.next]) n--; return n; }
 // What a block drops: a list of [item, n].
-export function dropsOf(id, r = Math.random) {
+export function dropsOf(id, r = Math.random, meta = 0) {
   const d = BLOCKS[id]?.drop;
-  const got = typeof d === 'function' ? d(r) : d != null ? [d, 1] : null;
+  const got = typeof d === 'function' ? d(r, meta) : d != null ? [d, 1] : null;
   if (!got) return [];
   return (Array.isArray(got[0]) ? got : [got]).filter((g) => g && g[1] > 0);
 }
@@ -367,6 +380,13 @@ item(224, 'coin', 'Moorcoin');                                  // what villager
 item(225, 'tmap', 'Treasure Map', { stack: 1 });                // slot.dmg: where (sites.js packSpot)
 item(226, 'shard', 'Crystal Shard');
 
+// Furniture (furniture.js): one item per piece, placed as its decor block facing you.
+KINDS.forEach((k, i) => item(227 + i, k.key, k.name, { stack: 16, places: 'decor', decor: k, icon: k.parts[0].t.front || k.parts[0].t.side || k.parts[0].t }));
+// every tile a piece is made of, and the paintings
+for (const k of KINDS) for (const p of k.parts) for (const t of typeof p.t === 'string' ? [p.t] : Object.values(p.t)) tile(t);
+export const PAINTING_TILES = PAINTINGS.map((_, i) => tile('painting' + i));
+if (TILES.length > 16 * ATLAS_ROWS) throw new Error('the texture atlas is full');
+
 export const TIERS = ['', 'wood', 'stone', 'copper', 'iron', 'sunstone'];
 export const TIER_NAMES = ['', 'Wooden', 'Stone', 'Copper', 'Iron', 'Sunstone'];
 const TIER_DUR = [0, 60, 130, 220, 400, 1500];
@@ -415,9 +435,10 @@ export const TAGS = {
   meat: [133],
   fish: [189, 190, 191, 192, 193],
   wool: Array.from({ length: 12 }, (_, c) => 62 + c),
+  dye: Array.from({ length: 12 }, (_, c) => 195 + c),
 };
 export const matches = (want, id) => (typeof want === 'number' ? want === id : TAGS[want].includes(id));
-export const TAG_NAMES = { log: 'Any Log', planks: 'Any Planks', fuel: 'Fuel', fish: 'Any Fish', wool: 'Any Wool' };
+export const TAG_NAMES = { log: 'Any Log', planks: 'Any Planks', fuel: 'Fuel', fish: 'Any Fish', wool: 'Any Wool', dye: 'Any Dye' };
 
 export const STATIONS = { bench: 'Workbench', forge: 'Forge', pot: 'Cooking Pot' };
 export const RECIPES = [];
@@ -524,6 +545,31 @@ for (const [mi, mat] of [[1, 130], [2, 131], [3, 132]]) {
   recipe(armorId('legs', m), 1, [[mat, 7]], 'forge');
   recipe(armorId('boots', m), 1, [[mat, 4]], 'forge');
 }
+
+// furniture and decorations, at the Workbench
+const FUR = (key, n, ins, at = 'bench') => recipe(I[key], n, ins, at);
+FUR('chair', 1, [['planks', 4], [128, 2]]);
+FUR('table', 1, [[39, 3], [128, 4]]);
+FUR('shelf', 2, [[39, 2], [128, 1]]);
+FUR('bookshelf', 1, [['planks', 6], [137, 3]]);
+FUR('sofa', 1, [['wool', 4], ['planks', 2]]);
+FUR('stool', 2, [['planks', 2], [128, 2]]);
+FUR('cupboard', 1, [['planks', 7]]);
+FUR('gardenbench', 1, [[39, 3], [128, 2]]);
+FUR('flowerbox', 1, [['planks', 3], [2, 2], [32, 1], [33, 1]]);
+FUR('vase', 1, [[19, 1], [33, 1]], null);
+FUR('potfern', 1, [[23, 1], [45, 1]], null);
+FUR('potbloom', 1, [[23, 1], [32, 1]], null);
+FUR('potcactus', 1, [[23, 1], [36, 1]], null);
+FUR('lamp', 1, [[20, 1], ['wool', 1], [128, 1]]);
+FUR('paperlantern', 1, [[20, 1], [138, 2]], null);
+FUR('rug', 2, [['wool', 3]], null);
+FUR('curtains', 1, [['wool', 2], [128, 1]], null);
+FUR('clock', 1, [[130, 2], [19, 1], ['planks', 1]]);
+FUR('painting', 1, [[128, 4], ['wool', 1], ['dye', 1]]);
+FUR('itemframe', 1, [[128, 4], [137, 1]], null);
+FUR('stand', 1, [[39, 2], [128, 1]]);
+FUR('pedestal', 1, [[38, 2], [40, 1]]);
 
 // ---------------------------------------------------------------- mining
 

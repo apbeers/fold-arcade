@@ -8,7 +8,8 @@
 //  - water with waves, sun glints and depth tint; leaves and plants sway in the wind
 // Day and night only change shader uniforms: nothing is rebuilt as time passes.
 
-import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS } from './defs.js';
+import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS, ATLAS_ROWS } from './defs.js';
+import { decorFaces } from './mesh.js';
 import { MOBS, babyLook, HEAD_PARTS } from './mobs.js';
 import { paintAtlas, paintIcons, tilePixels, paintPack, PACKS } from './textures.js';
 import { ATMOS_GLSL, atmos, sunTransmit, NIGHT_SKY } from './atmos.js';
@@ -35,17 +36,18 @@ vec3 skyCol(vec3 d, vec3 s) {
 // doesn't shimmer. Gives rN (the raised normal, world space), rG (the face's own), rH (height),
 // rK (how much relief shows); the sun lights rN through three's normal, the rest in litMaterial.
 const RELIEF_GLSL = `
+  #define ATLAS_H ${(ATLAS_ROWS * 16).toFixed(1)}
   vec3 rG = normalize(vWN), rN = rG;
   float rH = 0.5, rK = 0.0;
   if (uRelief > 0.5) {
-    vec2 uvp = vMapUv * 256.0;
+    vec2 uvp = vMapUv * vec2(256.0, ATLAS_H);
     vec2 d1 = dFdx(uvp), d2 = dFdy(uvp);
     rK = 1.0 - smoothstep(0.35, 0.9, max(length(d1), length(d2)));
     if (rK > 0.0) {
-      vec2 tileO = floor(vMapUv * 16.0);
+      vec2 tileO = floor(vMapUv * vec2(16.0, ATLAS_H / 16.0));
       vec2 tx = clamp(floor(uvp - tileO * 16.0), 0.0, 15.0);
       vec2 f = clamp(uvp - tileO * 16.0 - tx, 0.0, 1.0);
-      #define RH(o) textureLod(uHeight, (tileO * 16.0 + mod(tx + (o), 16.0) + 0.5) / 256.0, 0.0).r
+      #define RH(o) textureLod(uHeight, (tileO * 16.0 + mod(tx + (o), 16.0) + 0.5) / vec2(256.0, ATLAS_H), 0.0).r
       rH = RH(vec2(0.0));
       float hR = RH(vec2(1.0, 0.0)), hL = RH(vec2(-1.0, 0.0)), hU = RH(vec2(0.0, 1.0)), hD = RH(vec2(0.0, -1.0));
       const float BW = 0.26;
@@ -276,7 +278,7 @@ export class Renderer {
 
   makeWaterMaterial() {
     const T = this.T;
-    const tu = (WATER_TILE % 16) / 16, tv = 1 - (Math.floor(WATER_TILE / 16) + 1) / 16;
+    const tu = (WATER_TILE % 16) / 16, tv = 1 - (Math.floor(WATER_TILE / 16) + 1) / ATLAS_ROWS;
     this.waterU = { uRefl: { value: null }, uReflOn: { value: 0 }, uReflVP: { value: new T.Matrix4() }, uPlaneY: { value: WATER_PLANE } };
     return new T.ShaderMaterial({
       transparent: true, depthWrite: false, side: T.DoubleSide,
@@ -314,7 +316,7 @@ export class Renderer {
         }
         void main() {
           vec2 p = abs(vN.y) > 0.5 ? vWorldP.xz : vec2(vWorldP.x + vWorldP.z, vWorldP.y);
-          vec2 uv = uTile + fract(p * 0.25 + vec2(uTime * 0.03, uTime * 0.017)) / 16.0;
+          vec2 uv = uTile + fract(p * 0.25 + vec2(uTime * 0.03, uTime * 0.017)) / vec2(16.0, ${ATLAS_ROWS.toFixed(1)});
           vec3 base = texture2D(map, uv).rgb;
           float sky = vLight.x, blk = vLight.y;
           vec3 light = uSkyAmb * sky * sky * 1.4 + uTorch * pow(blk, 1.7) + vec3(uMinLight) + uSunCol * 0.25 * sky;
@@ -696,9 +698,27 @@ export class Renderer {
       const tiles = [b.side, b.side, b.top, b.bottom, b.side, b.side];
       for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
         const i = f * 4 + k, t = tiles[f];
-        uv.setXY(i, ((t % 16) + uv.getX(i)) / 16, 1 - (Math.floor(t / 16) + 1 - uv.getY(i)) / 16);
+        uv.setXY(i, ((t % 16) + uv.getX(i)) / 16, 1 - (Math.floor(t / 16) + 1 - uv.getY(i)) / ATLAS_ROWS);
       }
       geo.userData.atlas = true;
+      return geo;
+    }
+    const dk = ITEMS[id]?.decor;
+    if (dk) {
+      // furniture: a little model of the piece itself, facing you
+      const pos = [], uvs = [], nor = [], idx = [], s = 0.3, at = (t, u, v) => [((t % 16) + u) / 16, 1 - (Math.floor(t / 16) + 1 - v) / ATLAS_ROWS];
+      decorFaces(dk.blockId, (dk.index << 2) | 2, (pts, uv, n, t) => {
+        const b = pos.length / 3;
+        for (let k = 0; k < 4; k++) { pos.push((pts[k][0] - 0.5) * s, (pts[k][1] - 0.5) * s, (pts[k][2] - 0.5) * s); uvs.push(...at(t, uv[k][0], uv[k][1])); nor.push(...n); }
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      });
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+      geo.setIndex(idx);
+      geo.userData.atlas = true;
+      geo.userData.decor = true;
       return geo;
     }
     const t = b ? b.icon ?? b.side : ITEMS[id].icon;
@@ -737,7 +757,7 @@ export class Renderer {
     // Drawn last, over a cleared depth buffer, so the hand never sinks into walls.
     for (const m of this.handMats) m.transparent = true;
     const b = id >= 0 && id < 128 ? BLOCKS[id] : null;
-    const cube = b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape);
+    const cube = (b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape)) || !!ITEMS[id]?.decor;
     if (id < 0 || id == null) {
       // a bare arm
       const geo = new T.BoxGeometry(0.14, 0.14, 0.5);
@@ -749,6 +769,7 @@ export class Renderer {
       mesh.rotation.set(0.25, -0.2, 0);
     } else if (cube) {
       mesh = new T.Mesh(this.itemGeo(id), mat);
+      if (ITEMS[id]?.decor) mesh.scale.setScalar(0.6);     // a piece of furniture: its little model
       mesh.position.set(0.3, -0.26, -0.45);
       mesh.rotation.set(0.15, 0.7, 0);
     } else {
@@ -869,7 +890,7 @@ export class Renderer {
       if (stage !== this.crackStage) {
         this.crackStage = stage;
         const t = tile(`crack${stage}`), uv = this.crack.geometry.attributes.uv;
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, ((t % 16) + this.crackUV0[i * 2]) / 16, 1 - (Math.floor(t / 16) + 1 - this.crackUV0[i * 2 + 1]) / 16);
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, ((t % 16) + this.crackUV0[i * 2]) / 16, 1 - (Math.floor(t / 16) + 1 - this.crackUV0[i * 2 + 1]) / ATLAS_ROWS);
         uv.needsUpdate = true;
       }
       const bx = blockBoxes(tg.id, tg.meta)[0];
@@ -927,8 +948,8 @@ export class Renderer {
         if (!geo) { geo = this.itemGeo(b.item); this.itemGeos.set(b.item, geo); }
         mesh = new T.Mesh(geo, geo.userData.atlas ? this.bitAtlasMat : this.bitMat);
         mesh.castShadow = true;
-        mesh.scale.setScalar(geo.userData.atlas ? 1.4 : b.egg ? 0.9 : 1.35);
-        mesh.userData.lift = geo.userData.atlas ? 0.12 : 0.15;
+        mesh.scale.setScalar((b.scale || 1) * (geo.userData.decor ? 1.1 : geo.userData.atlas ? 1.4 : b.egg ? 0.9 : 1.35));
+        mesh.userData.lift = b.fixed ? 0 : geo.userData.atlas ? 0.12 : 0.15;
         this.scene.add(mesh); this.bitMeshes.set(b.id, mesh);
       }
       mesh.position.set(b.x, b.y + mesh.userData.lift, b.z);
