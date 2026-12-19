@@ -303,8 +303,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "b8dc3d810c61",
-   "size": 1206301,
+   "hash": "b9306ca7a464",
+   "size": 1206553,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -538,8 +538,8 @@
     ],
     [
      "games/cragmoor/reader.js",
-     14205,
-     "58aa157f66a8"
+     14457,
+     "5f84edeeb653"
     ],
     [
      "games/cragmoor/render.js",

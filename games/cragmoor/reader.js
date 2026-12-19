@@ -80,7 +80,7 @@ export function updateReader(k) {
       if (inp.pressed('up')) r.sel = Math.max(0, (r.sel || 0) - 1);
       const pick = (j) => { if (j >= opts.length) { close(); return; } const o = opts[j]; if (o.off) { r.why = o.why; return; } o.go(); };
       if (inp.pressed('a')) { pick(r.sel || 0); return; }
-      if (tap.pressed) opts.concat([{}]).forEach((o, j) => { if (inside(tap, X0 + 24, optY(j, opts.length + 1), W - 48, 14)) pick(j); });
+      if (tap.pressed) opts.concat([{}]).forEach((o, j) => { if (inside(tap, X0 + 24, optY(j, opts.length + 1, r), W - 48, 14)) pick(j); });
       return;
     }
     if (inp.pressed('a') || tap.pressed) { if (last) close(); else { r.i++; k.sound.play('select'); } }
@@ -91,7 +91,8 @@ export function updateReader(k) {
     if (tap.pressed && inside(tap, X1 - 130, Y1 - 52, 110, 18)) S.reader = r.back || null;
   }
 }
-const optY = (j, n) => Y1 - 14 - (n - j) * 16;
+// Options sit just under the text (r.optTop, set when drawn), never lower than the bottom of the page.
+const optY = (j, n, r) => (r?.optTop ?? Y1 - 14 - n * 16) + j * 16;
 
 // ---------------------------------------------------------------- drawing
 function paper(ctx, x = X0, y = Y0, w = W, h = H, fill = PAPER) {
@@ -215,11 +216,13 @@ function drawTalk(ctx, r) {
   const i = Math.min(r.i || 0, r.lines.length - 1), last = i >= r.lines.length - 1;
   const opts = last && r.options?.length ? r.options : null;
   const lines = wrap(ctx, r.lines[i] || '', W - 36, 7.5);
-  lines.slice(0, opts ? 8 : 14).forEach((l, j) => ink(ctx, l, X0 + 18, Y0 + 32 + j * 9.8, { size: 7.5 }));
+  const shown = lines.slice(0, opts ? 8 : 14);
+  shown.forEach((l, j) => ink(ctx, l, X0 + 18, Y0 + 32 + j * 9.8, { size: 7.5 }));
   if (opts) {
     const all = [...opts, { label: 'Not yet' }];
+    r.optTop = Math.round(Math.min(Y0 + 32 + shown.length * 9.8 + 8, Y1 - 14 - all.length * 16));
     all.forEach((o, j) => {
-      const y = optY(j, all.length), sel = (r.sel || 0) === j;
+      const y = optY(j, all.length, r), sel = (r.sel || 0) === j;
       ctx.fillStyle = sel ? '#c8a86a' : '#d8c49a'; ctx.fillRect(X0 + 24, y, W - 48, 14);
       ink(ctx, o.label, 160, y + 7, { align: 'center', color: o.off ? '#a89070' : INK });
     });
