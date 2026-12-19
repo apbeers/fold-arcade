@@ -482,6 +482,31 @@ P.carve_moon = (t) => carving(t, hex('#8f949b'), hex('#4c5057'), false);
 P.carve_sandsun = (t) => carving(t, hex('#d6bd7e'), hex('#8a6a34'), true);
 P.carve_sandmoon = (t) => carving(t, hex('#d6bd7e'), hex('#8a6a34'), false);
 P.oldplanks = (t) => { planks(t, hex('#8a7c68')); for (let i = 0; i < 5; i++) { const x = Math.floor(t.r() * 14), y = Math.floor(t.r() * 16); t.set(x, y, hex('#5a5044')); t.set(x + 1, y, hex('#5a5044')); } };
+// fire (fire.js): tongues of flame, red at the edges, orange, then yellow and a pale core low down; drawn on
+// four planes like a crop, with flickering flame cubes on top (mesh.js, render.js)
+P.fire = (t) => {
+  t.clear();
+  const tongues = [[2, 9], [5, 14], [8, 11], [11, 15], [14, 8]];        // x, height
+  for (let x = 0; x < 16; x++) {
+    let h = 3 + Math.floor(t.r() * 2);
+    for (const [tx, th] of tongues) h = Math.max(h, Math.round(th - Math.abs(x - tx) * (2.2 + t.r() * 0.6)));
+    for (let y = 0; y < h; y++) {
+      const k = y / h, edge = h - y <= 1;
+      const c = edge ? '#c8321a' : k > 0.7 ? '#ff6a1a' : k > 0.4 ? '#ff9a2a' : k > 0.18 ? '#ffc840' : '#fff0a8';
+      t.set(x, 15 - y, shade(hex(c), (t.r() - 0.5) * 0.12));
+    }
+  }
+  for (let i = 0; i < 4; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 5), hex('#ff8a2a'));   // sparks above
+};
+P.flint = (t) => { t.clear().sprite(['   aa   ', '  abba  ', ' abbbba ', 'abbcbbba', 'abbbbcba', ' abbbbba', '  abbba ', '   aaa  '], pal({ a: '#26262c', b: '#4a4a54', c: '#8a8a98' }), 4, 4); };
+P.flintsteel = (t) => {
+  t.clear();
+  t.sprite(['  aaaaa ', ' a     a', 'a       ', 'a       ', 'a       ', ' a     a', '  aaaaa '], pal({ a: '#c8ccd4' }), 1, 2);   // the steel striker, a C
+  t.sprite(['  aa ', ' abba', 'abbba', ' abba', '  aa '], pal({ a: '#26262c', b: '#555560' }), 9, 8);                        // the flint
+  t.set(8, 7, hex('#ffd04a')); t.set(9, 6, hex('#ff9a2a')); t.set(7, 6, hex('#fff0a0'));                                     // a spark
+};
+P.firecharge = (t) => { t.clear().blob(7.5, 8, 4.6, hex('#3a2a22'), 0.2); for (const [x, y] of [[6, 6], [9, 7], [7, 10], [10, 10], [5, 9]]) t.set(x, y, hex(x % 2 ? '#ff8a1f' : '#ffd04a')); t.set(8, 8, hex('#fff0a0')); t.outline(hex('#1a120e')); };
+
 // charred wood (burned villages): blackened planks with glowing-ember cracks, a burnt log, ash, scorched stone
 P.charred = (t) => { planks(t, hex('#3a2f28')); for (let i = 0; i < 6; i++) { const x = Math.floor(t.r() * 15), y = Math.floor(t.r() * 16); t.set(x, y, hex('#1a1512')); t.set(x + 1, y, hex('#211a16')); } for (let i = 0; i < 3; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex('#8a4a22')); };
 P.charred_log = (t) => { bark(t, hex('#2e2620'), hex('#141110')); for (let i = 0; i < 4; i++) { const x = Math.floor(t.r() * 16), y = Math.floor(t.r() * 14); t.set(x, y, hex('#6a5a4e')); t.set(x, y + 1, hex('#58493e')); } };

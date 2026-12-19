@@ -96,6 +96,7 @@ export function step(world, e, dt, { stepUp = 0.6 } = {}) {
   e.headWater = eye === B.water || eye === B.lava;
   e.climbing = world.get(e.x, e.y + 0.2, e.z) === B.ladder || world.get(e.x, e.y + 1.2, e.z) === B.ladder;
   e.inMagma = world.get(e.x, e.y - 0.05, e.z) === B.magma || feet === B.magma || e.inLava;
+  e.inFire = feet === B.fire || mid === B.fire;      // fire.js: it burns, and sets you alight
   e.onCactus = touching(world, e, B.cactus);
 }
 

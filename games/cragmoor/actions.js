@@ -65,6 +65,7 @@ export function breakBlock(t, k) {
     snd.break(k);
     return;
   }
+  if (t.id === B.fire) { world.set(t.x, t.y, t.z, 0, 0); S.stats.doused = (S.stats.doused || 0) + 1; snd.fizz(k); R?.steam(t.x + 0.5, t.y + 0.5, t.z + 0.5, 3, [0.3, 0.29, 0.28], 1); return; }   // hit out (fire.js)
   if (drops) dropOrGive(dropsOf(t.id, Math.random, meta), t.x + 0.5, t.y + 0.25, t.z + 0.5);
   if (held && ITEMS[held.id].tool && def.hardness > 0) if (wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
   if (t.id === B.chest || t.id === B.barrel || t.id === B.display) {

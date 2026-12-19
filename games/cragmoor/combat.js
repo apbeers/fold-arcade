@@ -7,6 +7,7 @@ import { B, I, ITEMS, BLOCKS } from './defs.js';
 import { MOBS, damageMob, alertPets } from './mobs.js';
 import { countItem, removeItem, wear } from './inventory.js';
 import { mobHooks } from './creatures.js';
+import { arrowFire } from './fire.js';
 
 const FULL_DRAW = 0.9;      // seconds to draw the bow all the way
 let nextId = 1;
@@ -67,9 +68,12 @@ export function updateArrows(dt, k) {
         }
       }
       const id = world.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z));
+      if (id === B.fire || id === B.lava) a.lit = true;        // through fire: a burning arrow (fire.js)
+      if (a.lit && R && Math.random() < 0.3) R.steam(a.x, a.y, a.z, 1, [1, 0.6, 0.15], 0.3);
       if (id > 0 && BLOCKS[id].solid) {
         a.x -= a.vx * dt / n * 0.5; a.y -= a.vy * dt / n * 0.5; a.z -= a.vz * dt / n * 0.5;
         a.stuck = true; a.life = 30;
+        if (a.lit) { a.lit = false; arrowFire(a); }
         k.sound.tone({ freq: 300, to: 200, dur: 0.05, type: 'triangle', vol: 0.06 });
         return true;
       }
@@ -81,7 +85,7 @@ export function updateArrows(dt, k) {
 function hitMob(m, a, k) {
   const P = S.player;
   if (T.guest) { T.s.send('hit', { id: m.id, dmg: a.dmg, x: a.x - a.vx * 0.05, z: a.z - a.vz * 0.05 }, 0); m.hurtT = 0.35; }
-  else { m.lastHit = null; damageMob(S, m, a.dmg, { x: a.x - a.vx, z: a.z - a.vz }, mobHooks(k)); alertPets(S, m); }
+  else { m.lastHit = null; damageMob(S, m, a.dmg, { x: a.x - a.vx, z: a.z - a.vz }, mobHooks(k)); alertPets(S, m); if (a.lit) m.burnT = 4; }
   if (MOBS[m.type].neutral && !m.tame) { m.angry = 20; m.foe = P; }
   R?.burst(a.x, a.y, a.z, BLOCKS[B.redbloom].side, 5, 1.5);
   k.sound.play('hit');

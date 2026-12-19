@@ -25,6 +25,9 @@ export function tickWeather(dt) {
   w.amt += Math.sign(want - w.amt) * Math.min(Math.abs(want - w.amt), dt / 25);
 }
 
+// Lightning striking the ground near you (fire.js, which strikes now and then in a storm): a flash and a crack.
+export function strikeNear() { W.flash = 1; W.thunder.push({ t: 0.15, vol: 0.16 }); }
+
 export function setWeather(kind, { now = false } = {}) {
   const w = S.weather ||= newWeather();
   w.kind = kind;

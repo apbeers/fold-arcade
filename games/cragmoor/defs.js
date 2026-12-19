@@ -111,7 +111,7 @@ block(1, 'stone', 'Stone', { hardness: 1.5, tool: 'pick', tier: 1, drop: 14 });
 block(2, 'dirt', 'Dirt', { hardness: 0.5, tool: 'shovel' });
 block(3, 'turf', 'Turf', { tex: { top: 'turf_top', side: 'turf_side', bottom: 'dirt' }, hardness: 0.6, tool: 'shovel', drop: 2 });
 block(4, 'sand', 'Sand', { hardness: 0.5, tool: 'shovel', gravity: true });
-block(5, 'gravel', 'Gravel', { hardness: 0.6, tool: 'shovel', gravity: true });
+block(5, 'gravel', 'Gravel', { hardness: 0.6, tool: 'shovel', gravity: true, drop: (r) => [r() < 0.12 ? 4109 : 5, 1] });   // now and then a flint (fire.js)
 block(6, 'mantle', 'Mantle Rock', { hardness: Infinity, drop: null, place: false });
 block(7, 'water', 'Water', { shape: 'liquid', opaque: false, filter: 2, hardness: Infinity, replace: true, drop: null, place: false });
 block(8, 'ashlog', 'Ashwood Log', { tex: { top: 'ashlog_top', side: 'ashlog' }, hardness: 2, tool: 'axe' });
@@ -307,6 +307,8 @@ block(304, 'stalactite', 'Stalactite', { shape: 'cross', hardness: 0.8, tool: 'p
 block(305, 'glowvine', 'Glowberry Vine', { shape: 'cross', hardness: 0.2, climb: true, solid: false, light: 11, drop: (r) => [4103, 1 + (r() < 0.5 ? 1 : 0)] });
 block(306, 'roots', 'Hanging Roots', { shape: 'cross', hardness: 0.1, solid: false, replace: true, drop: (r) => (r() < 0.3 ? [128, 1] : null) });
 block(307, 'crystalbud', 'Crystal Bud', { shape: 'cross', hardness: 0.6, tool: 'pick', light: 7, drop: [226, 1] });
+// fire (fire.js): a flickering flame on whatever burns. Not carried: flint and steel or a fire charge lights it.
+block(308, 'fire', 'Fire', { shape: 'cross', solid: false, light: 15, hardness: 0, replace: true, drop: null, place: false });
 export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
 export const LEAVES = new Set([9, 11, ...WOODS.map((w) => w.leaves)]);
 export const SAPLINGS = new Set([44, 45, ...WOODS.map((w) => w.sapling)]);
@@ -530,6 +532,10 @@ item(4101, 'woodcapstew', 'Woodcap Stew', { food: 8, stack: 1 });
 item(4102, 'skyiron', 'Skyiron');
 item(4103, 'glowberries', 'Glow Berries', { food: 3 });
 item(4108, 'reefdarter', 'Reef Darter', { food: 2 });
+// fire (fire.js): flint from gravel, flint and steel to light fires (it wears out), fire charges (one fire each)
+item(4109, 'flint', 'Flint');
+item(4110, 'flintsteel', 'Flint and Steel', { stack: 1, lights: true, tool: { kind: 'lighter', tier: 0, speed: 1, dur: 64, dmg: 1 } });
+item(4111, 'firecharge', 'Fire Charge', { stack: 16, lights: true });
 
 // Furniture (furniture.js): one item per piece, placed as its decor block facing you.
 KINDS.forEach((k, i) => item(227 + i, k.key, k.name, { stack: 16, places: 'decor', decor: k, icon: k.parts[0].t.front || k.parts[0].t.side || k.parts[0].t }));
@@ -791,6 +797,32 @@ recipe(BREW, 1, [[216, 1], [135, 3], [217, 1]], 'pot', 0);      // mending: berr
 recipe(BREW, 1, [[216, 1], [193, 1], [139, 2]], 'pot', 1);      // glowsight: a glowgill and glowgel
 recipe(BREW, 1, [[216, 1], [165, 2], [210, 1]], 'pot', 2);      // swiftfoot: sweetroot and a feather
 recipe(BREW, 1, [[216, 1], [32, 2], [129, 1]], 'pot', 3);       // hearthwarm: ember blooms and coal
+
+// fire: flint and steel (flint and an iron ingot), fire charges (coal and flint)
+recipe(4110, 1, [[4109, 1], [131, 1]]);
+recipe(4111, 2, [[4109, 1], [129, 1]]);
+
+// ---------------------------------------------------------------- burning (fire.js)
+// What burns: block.burn = { catch, last }. catch (0..1): how readily fire beside it spreads onto it;
+// last: about how many seconds it burns before it's gone. Anything without burn never burns (stone, brick,
+// glass, metal, sand, dirt, water, ice, chests and the like: what's kept in them is never lost to a fire).
+// char: what a burned block may leave (CHARRED's look), else it's gone.
+export const BURNS = [];
+const burns = (ids, burn) => { for (const id of ids) { BLOCKS[id].burn = burn; BURNS.push(id); } };
+const PLANKS = [12, 13, 115, ...WOODS.map((w) => w.planks)];
+burns([...LOGS, 113], { catch: 0.12, last: 28, char: CHARRED.log });                                  // logs, toadstool stems
+// planks of every wood, plank slabs, the workbench, doors, ladders, fences and gates, levers, buttons and plates
+burns([...PLANKS, 39, 25, 28, 29, 30, 60, 61, 99, 100, 101], { catch: 0.3, last: 14, char: CHARRED.planks });
+burns([...LEAVES, 114], { catch: 0.6, last: 4 });                                                     // leaves, toadstool caps
+burns([108, 50], { catch: 0.75, last: 5 });                                                           // hay, thatch
+burns([...COLORS.map((_, c) => WOOL0 + c)], { catch: 0.5, last: 6 });
+burns([...COLORS.map((_, c) => CARPET0 + c), ...COLORS.map((_, c) => BED0 + c), 41, 286], { catch: 0.6, last: 3 });
+burns([116, 117, 118, 102], { catch: 0.35, last: 8 });                                                // furniture, lamps, rugs and curtains, hives
+burns([119], { catch: 0.6, last: 3 });                                                                // paintings
+burns([31, 32, 33, 34, 35, 44, 45, 48, 98, 285, 288, 289, 291, 293, 306, ...WOODS.map((w) => w.sapling), 52, 53, 54, 55, 56, 57, 58, 59],
+  { catch: 0.9, last: 1.5 });                                                                          // grass, flowers, bushes, vines, canes, crops
+export const BURN_CATCH = new Float32Array(BLOCK_ID_MAX);
+for (const id of BURNS) BURN_CATCH[id] = BLOCKS[id].burn.catch;
 
 // ---------------------------------------------------------------- mining
 

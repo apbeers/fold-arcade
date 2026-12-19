@@ -265,6 +265,24 @@ export function meshChunk(chunks, meta, tints = null) {
         }
         water.quad(false);
       }
+    } else if (id === B.fire) {
+      // Fire: four planes in a # (both sides, swaying at the top), and two flickering flame cubes (render.js)
+      const ls = sky[c] * 17, lb = blk[c] * 17;
+      const t = def.side;
+      for (const [ax, az, bx, bz] of [[0.2, 0, 0.2, 1], [0.8, 0, 0.8, 1], [0, 0.2, 1, 0.2], [0, 0.8, 1, 0.8]]) {
+        for (const side of [0, 1]) {
+          solid.ensure();
+          const p = side ? [[bx, bz, 0], [ax, az, 0], [ax, az, 1], [bx, bz, 1]] : [[ax, az, 0], [bx, bz, 0], [bx, bz, 1], [ax, az, 1]];
+          const us = side ? [1, 0, 0, 1] : [0, 1, 1, 0];
+          for (let k = 0; k < 4; k++) {
+            const [px, pz, py] = p[k];
+            solid.vert(lx + px, y + py, lz + pz, tu(t, us[k]), tv(t, py), ls, lb, 255, py ? 255 : 0, 0, 127, 0);
+          }
+          solid.quad(false);
+        }
+      }
+      const j = ((lx * 7 + lz * 13 + y * 3) % 5) * 0.06;
+      flames.push(lx + 0.35 + j, y + 0.05, lz + 0.6 - j, lx + 0.65 - j, y + 0.25, lz + 0.35 + j);
     } else if (shape === S_CROSS) {
       const ls = sky[c] * 17, lb = blk[c] * 17;
       const t = def.side;

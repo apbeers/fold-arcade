@@ -14,7 +14,7 @@ export default {
     "wonders": { "geyser": 0.5, "vent": 0 }
   },
   "creatures": { "hostile": false, "animals": 1.6, "spawns": { "cow": 2, "sheep": 2, "hen": 2, "pig": 1.5, "cat": 1.5, "dog": 1.5, "hopper": 1.5, "tusker": 0.5 } },
-  "rules": { "dayLength": 1.5, "keepInventory": true, "goalHints": true, "startKit": [["bread", 4], ["seeds", 8], ["hoe", 1], ["ashplanks", 16], ["torch", 8]] },
+  "rules": { "dayLength": 1.5, "keepInventory": true, "goalHints": true, "fireSpread": false, "startKit": [["bread", 4], ["seeds", 8], ["hoe", 1], ["ashplanks", 16], ["torch", 8]] },
   "story": "none",
   "theme": { "fog": "#f2dcb4", "haze": 0.12 }
 };

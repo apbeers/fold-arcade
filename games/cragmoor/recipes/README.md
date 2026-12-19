@@ -42,7 +42,7 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
                  "palette": { "wall": "pineplanks", "post": "pinelog", "floor": "", "roof": "darkplanks", "shape": "gable" } },
   "creatures": { "hostile": true, "animals": 1, "monsters": 1, "spawns": { "fox": 2, "goat": 2, "turtle": 0 } },
   "rules":     { "mode": "survival", "dayLength": 1, "startKit": [["apple", 3], ["torch", 4]],
-                 "guestCreative": false, "keepInventory": false, "goalHints": false },
+                 "guestCreative": false, "keepInventory": false, "goalHints": false, "fireSpread": true },
   "story": "moor",
   "theme":     { "fog": "#c8dcf0", "haze": 0.3 }
 }
@@ -61,7 +61,9 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   are at once; `spawns` weighs each kind (0 never, up to 3).
 - **rules**: the game mode new players start in, how long a day lasts (2 is twice as long), what you start
   with (not in Creative; `book:<id>` for one of the recipe's own story's books, `pick:iron:keen` for an
-  enchanted tool), Creative for guests, keeping your things when you die, goal hints.
+  enchanted tool), Creative for guests, keeping your things when you die, goal hints, and whether fire spreads
+  (`fireSpread`, on unless set false: off, fire burns only where it's lit and never burns anything away; the
+  world's Options → Fire spreads changes it later, `fire.js`).
 - **story**: `"moor"` (the Moor Chronicle), `"none"` (free play), or a story written as data (below).
 - **theme**: the colour of the air (`fog`, `#rrggbb`) and how thick it is (`haze`, 0 to 1).
 

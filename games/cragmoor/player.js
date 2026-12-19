@@ -19,6 +19,7 @@ import { updateHeldGear, shieldBlocks } from './combat.js';
 import { seatTick } from './decor.js';
 import { swingNet } from './bugs.js';
 import { openBottle } from './beach.js';
+import { useLighter } from './fire.js';
 
 // The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
 export function openYaw(P) {
@@ -69,7 +70,7 @@ export function hurtPlayer(dmg, from, k, { armor = true, gentle = false } = {}) 
   P.hurtT = 0.5;
   if (from?.type && !T.guest) alertPets(S, from);      // your dog or cat goes for it
   P.exhaust += 0.1;
-  if (from) {
+  if (from && from.x != null) {      // (fire and the like hurt without a push)
     const dx = P.x - from.x, dz = P.z - from.z, d = Math.hypot(dx, dz) || 1;
     P.vx += dx / d * 6; P.vz += dz / d * 6; P.vy = Math.max(P.vy, 4.5);
   }
@@ -329,6 +330,7 @@ export function updatePlayer(dt, k) {
     if (!done && hit && usePress) done = interact(hit, k);
     if (!done && usePress) done = useStoryItem(slot);     // a book, the journal (story.js)
     if (!done && hit && it?.tool?.kind === 'hoe' && usePress) done = till(hit, k);
+    if (!done && hit && it?.lights && usePress) done = useLighter(hit, slot, k);   // flint and steel, a fire charge (fire.js)
     if (!done && hit && it?.plants != null && hit.id === B.farmland) { done = place(hit, k); P.placedLast = done; P.useT = 0.22; }
     if (!done && it?.throws && usePress) done = throwEgg(k);
     if (!done && it?.vehicle && usePress) done = placeBoat(k);

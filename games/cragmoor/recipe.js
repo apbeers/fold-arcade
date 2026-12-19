@@ -92,7 +92,7 @@ export const DEFAULT_RECIPE = Object.freeze({
   land: { ...Object.fromEntries(LAND_KEYS.map((k) => [k, DEFAULT_GEN[k]])), biomes: {} },
   places: { places: 1, villages: 1, structures: 1, storyPlaces: true, kinds: {}, wonders: {}, names: { first: [], second: [] }, palette: { wall: '', post: '', floor: '', roof: '', shape: '' } },
   creatures: { hostile: true, animals: 1, monsters: 1, spawns: {} },
-  rules: { mode: 'survival', dayLength: 1, startKit: [['apple', 3]], guestCreative: false, keepInventory: false, goalHints: false },
+  rules: { mode: 'survival', dayLength: 1, startKit: [['apple', 3]], guestCreative: false, keepInventory: false, goalHints: false, fireSpread: true },
   story: 'moor',
   theme: { fog: '', haze: 0 },
 });
@@ -178,6 +178,7 @@ function buildSchema() {
       rules: { type: 'object', additionalProperties: false, properties: {
         mode: { enum: MODES }, dayLength: num(0.25, 4, 'how long a day lasts (2: twice as long)'), startKit: kit('what you start with (not in Creative)'),
         guestCreative: { type: 'boolean', description: 'guests may play Creative' }, keepInventory: { type: 'boolean', description: 'keep your things when you die' }, goalHints: { type: 'boolean', description: 'hints for new players' },
+        fireSpread: { type: 'boolean', description: 'fire spreads and burns things away (off: it only burns where lit)' },
       } },
       story: { description: 'a built-in story, none, or a story written here', oneOf: [{ enum: STORY_KEYS }, storySchema()] },
       theme: { type: 'object', additionalProperties: false, properties: { fog: { type: 'string', pattern: '^(#[0-9a-fA-F]{6})?$', description: 'the colour of the air, #rrggbb (empty: as the land has it)' }, haze: num(0, 1, 'how thick that air is') } },
@@ -291,7 +292,7 @@ const HOME = {
   ...Object.fromEntries(LAND_KEYS.map((k) => [k, 'land'])), biomes: 'land',
   ...Object.fromEntries(PLACE_NUMS.map((k) => [k, 'places'])), storyPlaces: 'places', kinds: 'places', wonderKinds: 'places', names: 'places', palette: 'places',
   hostile: 'creatures', monsters: 'creatures', animals: 'creatures', spawns: 'creatures',
-  mode: 'rules', dayLength: 'rules', startKit: 'rules', guestCreative: 'rules', keepInventory: 'rules', goalHints: 'rules',
+  mode: 'rules', dayLength: 'rules', startKit: 'rules', guestCreative: 'rules', keepInventory: 'rules', goalHints: 'rules', fireSpread: 'rules',
   fog: 'theme', haze: 'theme', intro: 'world', seed: 'world',
 };
 // ('wonders' is both: land.wonders, how many, a number; places.wonders, which ones, a list)
@@ -382,8 +383,8 @@ export function repairRecipe(input) {
   if (R.mode !== undefined) { const m = matchKey(String(R.mode), MODES); if (m) out.rules.mode = m; else notes.push(`rules.mode is survival, peaceful or creative: survival`); }
   out.rules.dayLength = numberIn(R.dayLength, 1, NUM_RANGE.dayLength, 'rules.dayLength', notes);
   if (R.startKit !== undefined) out.rules.startKit = kitList(R.startKit, 'rules.startKit', notes, books);
-  for (const k of ['guestCreative', 'keepInventory', 'goalHints']) out.rules[k] = boolOf(R[k], D.rules[k], `rules.${k}`, notes);
-  for (const k of Object.keys(R)) if (!['mode', 'dayLength', 'startKit', 'guestCreative', 'keepInventory', 'goalHints'].includes(k)) notes.push(`rules.${k} isn't a rule, so it was left out`);
+  for (const k of ['guestCreative', 'keepInventory', 'goalHints', 'fireSpread']) out.rules[k] = boolOf(R[k], D.rules[k], `rules.${k}`, notes);
+  for (const k of Object.keys(R)) if (!['mode', 'dayLength', 'startKit', 'guestCreative', 'keepInventory', 'goalHints', 'fireSpread'].includes(k)) notes.push(`rules.${k} isn't a rule, so it was left out`);
 
   // theme
   const Th = sec.theme;
@@ -645,7 +646,7 @@ export function recipeCatalog({ compact = false } = {}) {
   out.push('', `## places.palette blocks: ${BUILD_BLOCKS.join(', ')}; shape: gable, flat`, '## places.names: { first: [...], second: [...] } halves joined into place names');
   out.push('', '## creatures: hostile true/false, animals 0-3, monsters 0-3', '## creatures.spawns (0 never, 1 normal, 3 lots)');
   for (const k of SPAWNABLE) line(k, `${MOBS[k]?.name || k}${SPAWNS.monsters[k] != null ? ' (monster, at night)' : SPAWNS.wild.includes(k) ? ' (wild lands only)' : ''}`);
-  out.push('', '## rules: mode survival|peaceful|creative, dayLength 0.25-4, startKit [[item, count]], guestCreative, keepInventory, goalHints (true/false)');
+  out.push('', '## rules: mode survival|peaceful|creative, dayLength 0.25-4, startKit [[item, count]], guestCreative, keepInventory, goalHints, fireSpread (true/false)');
   out.push(`## items: ${(compact ? COMMON_ITEMS : ITEM_KEYS).join(', ')}`);
   out.push('', `## story: ${STORY_KEYS.map((k) => (k === 'none' ? 'none (free play)' : `${k} (${STORIES[k]?.title})`)).join(', ')}, or a story written as data`);
   out.push('## theme: fog #rrggbb, haze 0-1', '## world: name, intro (text shown at the start), seed');

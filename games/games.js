@@ -84,6 +84,8 @@ export const GAMES = [
     ['spelunker', 'Spelunker', 'Find three kinds of cave'],
     ['geyser_ride', 'Up She Goes', 'Ride a geyser'],
     ['star_forged', 'Star-Forged', 'Forge a skyiron tool'],
+    ['firestarter', 'Firestarter', 'Light a fire with flint and steel'],
+    ['firefighter', 'Doused', 'Put out a fire'],
     ['t60', 'Moorlander', 'Play for an hour', { minutes: 60 }],
   ] },
   { id: 'rivet', title: 'Rivet Raid', blurb: 'Run, gun and free the captives. Ride the Strider.', color: '#e0703a',

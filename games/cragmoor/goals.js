@@ -68,6 +68,8 @@ const FEATS = [
   ['spelunker', () => caves() >= 3],
   ['fire_mountain', () => !!S.wondersSeen?.includes('volcano')],
   ['star_forged', () => has(4104, 4105, 4106, 4107)],
+  ['firestarter', () => (S.stats.fires || 0) > 0],            // (fire.js)
+  ['firefighter', () => (S.stats.doused || 0) > 0],
 ];
 export const nextGoal = () => GOALS.find(([id, , , , applies]) => !S.goals?.[id] && (!applies || applies()));
 export const goalsDone = () => GOALS.filter(([id]) => S.goals?.[id] === 1).length;

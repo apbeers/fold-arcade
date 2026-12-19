@@ -110,7 +110,7 @@ function oldRle(a) {
     goals: { wood: 1, bench: 1 }, seen: { 1: 1, 14: 1 }, placedKinds: { chair: 1 },
     seenVaults: ['3,4'], daily: { day: base.day, shaken: { '1,2,3': 1 }, gifts: { 'v1#2': 1 }, talked: { a: 1 } },
     friends: { 'v1#2': 3 }, bdays: { 'v1#2': 5 }, rating: { stars: 3, day: 7 },
-    digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5 },
+    digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5 }, fires: { '1,40,2': 12.5 }, fireSpread: false,
     vaults: { '3,4': { dead: true } }, found: { 'village:1,2': { n: 'Amber Vale', x: 10, z: 20 } },
     trades: { 'v1#2': { 0: 2 } }, penned: { v1: 1 }, rebuilt: { v2: 1 }, villageGone: { v3: 1 },
     goalHints: true, from: { kind: 'nearby', host: 'Amber Fox' }, gen: 1, biomesSeen: [7, 12, 25], wondersSeen: ['geyser', 'lush'],

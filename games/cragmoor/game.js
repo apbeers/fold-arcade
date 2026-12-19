@@ -40,6 +40,7 @@ import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.
 import { nearestStructure } from './structures.js';
 import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather } from './weather.js';
 import { updateArrows, arrowsView } from './combat.js';
+import { tickFire, updateFireFx, updateBurning, drawBurning, fireDebug, fireSpreads, fireCount } from './fire.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
@@ -328,10 +329,12 @@ export const game = {
     else updatePlayer(dt, k);
     if (!T.dedicated) {
       updateSurvival(dt, k);
+      updateBurning(dt, k, harmPlayer);   // alight from fire or lava (fire.js)
       for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
     }
     updateArrows(dt, k);
     updateWeatherFx(dt, k);
+    updateFireFx(dt, k);             // smoke and the crackle of fires near you (fire.js)
     tickPlaces(dt);
     tickStory(dt);                   // the story: its steps, places and characters (story.js)
     guestBolts(dt);                  // a guest's view of the siege's arrows
@@ -345,6 +348,7 @@ export const game = {
       updateLoose(dt, k);
       tickWool(dt);
       tickWeather(dt);
+      tickFire(dt, mobHooks(k));       // fire burning and spreading, creatures alight (fire.js)
       tickVaults(dt);
       tickSiege(dt, k, mobHooks(k));   // Emberhold's garrison and the siege (siege.js)
       tickAftermath(dt);               // what the story's ending changed (aftermath.js)
@@ -405,6 +409,7 @@ export const game = {
     if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(0, 0, 320, 225); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
     // underwater tint and hurt flash
     if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(0, 0, 320, 225); }
+    drawBurning(ctx, k);
     if (P.hurtT > 0.3) { ctx.fillStyle = `rgba(200,20,30,${(P.hurtT - 0.3) * 1.2})`; ctx.fillRect(0, 0, 320, 225); }
     if (S.phase === 'dead') {
       ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(0, 0, 320, 225);
@@ -617,6 +622,7 @@ export const _debug = {
   // the fourth batch of places (explore.js): temples, enchanting, brews and springs, quests
   questRows, cleanQuests, makeQuest, finishQuest, questReady, questText, enchantRows, enchant, canEnchant, openEnchanting,
   tickBrews, drinkBrew, springAt, fxLine, templeAt, templeSolved, templeDoor, cleanFx,
+  fire: fireDebug, fireSpreads, fireCount,   // fire (fire.js)
   addBlock, addItem,       // tests: a block or item at a high id (defs.js ids)
   savedFields: () => [...SAVED.values()].map((f) => [f.key, f.scope]),
   // each player's own mode (title.js, mobs.js, player.js)

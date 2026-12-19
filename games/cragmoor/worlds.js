@@ -9,6 +9,7 @@ import { World } from './world.js';
 import { viewRadius, S, world, R, kk, T, quietDrops, newState, toast, setS, setWorld, setQuietDrops } from './state.js';
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
+import { noteFire } from './fire.js';
 import { clearMonsters, modeOf, MODES, MODE_NAMES } from './title.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
@@ -37,7 +38,7 @@ export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges
     onMesh: (c, data) => R?.setChunk(c, data),
     onUnload: (c) => R?.removeChunk(c),
     onPop: (x, y, z, id, meta, held) => popDrop(x, y, z, id, meta, held),
-    onChange: (x, y, z, id, old) => noteChange(x, y, z, id, old),
+    onChange: (x, y, z, id, old) => { noteChange(x, y, z, id, old); noteFire(x, y, z, id, old); },
     onBad: () => { if (!S.badNoted) { S.badNoted = true; toast('A piece of this world couldn’t be read: it’s kept safe, made fresh for now', '#ffd08a'); } },
   }));
   if (!S.spawn) S.spawn = findSpawn(S.seed);

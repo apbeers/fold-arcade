@@ -23,6 +23,10 @@ export const snd = {
   bell: (k) => { for (const [f, d] of [[784, 0], [784, 0.6]]) { k.sound.tone({ freq: f, dur: 1.2, type: 'sine', vol: 0.09, delay: d }); k.sound.tone({ freq: f * 2.76, dur: 0.6, type: 'sine', vol: 0.03, delay: d }); } },
   villager: (k) => { const f = 180 + Math.random() * 60; k.sound.tone({ freq: f, to: f * 1.3, dur: 0.12, type: 'triangle', vol: 0.06 }); k.sound.tone({ freq: f * 1.2, to: f * 0.9, dur: 0.16, type: 'triangle', vol: 0.05, delay: 0.12 }); },
   discover: (k) => [523, 659, 784, 1047].forEach((f, i) => k.sound.tone({ freq: f, dur: 0.22, type: 'sine', vol: 0.06, delay: i * 0.11 })),
+  // fire (fire.js): a snap of the crackle (v: how near and how big), water hissing on it, striking a light
+  crackle: (k, v = 1) => { k.sound.noise({ dur: 0.02 + Math.random() * 0.03, vol: 0.03 * v }); if (Math.random() < 0.3) k.sound.tone({ freq: 1800 + Math.random() * 1600, to: 600, dur: 0.02, type: 'square', vol: 0.008 * v, delay: 0.02 }); },
+  fizz: (k) => { k.sound.noise({ dur: 0.45, vol: 0.05 }); k.sound.tone({ freq: 2600, to: 1400, dur: 0.35, type: 'sawtooth', vol: 0.006 }); },
+  ignite: (k) => { k.sound.tone({ freq: 2400, to: 900, dur: 0.04, type: 'square', vol: 0.03 }); k.sound.noise({ dur: 0.25, vol: 0.05, delay: 0.04 }); },
   rails: (k, v) => k.sound.tone({ freq: 70 + v * 6, dur: 0.06, type: 'square', vol: 0.012 + v * 0.002 }),
   // creatures' own voices, quieter with distance (d in blocks)
   call: (k, type, d = 0) => {

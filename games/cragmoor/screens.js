@@ -19,6 +19,7 @@ const GUIDE_ROWS = 12;
 const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.cursor - GUIDE_ROWS + 2));
 import { cycleWeather } from './weather.js';
 import { VIEW_NAMES } from './state.js';
+import { fireSpreads } from './fire.js';
 import { PACKS, PACK_NAMES } from './textures.js';
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
@@ -541,6 +542,8 @@ function optionRows(S) {
   return [
     // this world's setting (goals.js), not the phone's: not on the main menu, where no world is open
     ...(S.phase === 'title' ? [] : [{ label: 'Goal hints (Goal: …)', value: S.goalHints ? 'On' : 'Off', change: () => { S.goalHints = !S.goalHints; } }]),
+    // this world's setting (fire.js; unset: as its recipe says), the host's to change
+    ...(S.phase === 'title' || S.isGuest?.() ? [] : [{ label: 'Fire spreads', value: fireSpreads() ? 'On' : 'Off', change: () => { S.fireSpread = !fireSpreads(); } }]),
     { label: 'Shaders', value: o.shaders ? 'On' : 'Off', change: () => { o.shaders = !o.shaders; } },
     { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
