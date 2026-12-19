@@ -8,13 +8,16 @@ export const BAG = 36, HOTBAR = 9;
 
 export function newBag() { return new Array(BAG).fill(null); }
 
+// Two stacks that can go together: the same item, and the same kind (specimens and curios keep theirs in dmg).
+export const sameKind = (a, b) => !!a && !!b && a.id === b.id && (a.dmg || 0) === (b.dmg || 0);
+
 // Put n of id into slots (hotbar first). Returns how many didn't fit.
 export function addItem(slots, id, n = 1, dmg = 0) {
   const max = stackSize(id);
   if (max > 1) {
     for (const s of slots) {
       if (n <= 0) break;
-      if (s && s.id === id && s.n < max) { const k = Math.min(n, max - s.n); s.n += k; n -= k; }
+      if (s && s.id === id && (s.dmg || 0) === (dmg || 0) && s.n < max) { const k = Math.min(n, max - s.n); s.n += k; n -= k; }
     }
   }
   for (let i = 0; i < slots.length && n > 0; i++) {
@@ -41,6 +44,14 @@ export function removeItem(slots, want, n) {
     if (!s.n) slots[i] = null;
   }
   return true;
+}
+
+// Take one from slot i (the one in your hand, say). Returns what it was, or null.
+export function takeOne(slots, i) {
+  const s = slots[i];
+  if (!s) return null;
+  if (!--s.n) slots[i] = null;
+  return { id: s.id, n: 1, dmg: s.dmg || 0 };
 }
 
 // Recipes, with whether you can make each right now. stations: Set of 'bench' / 'forge'.

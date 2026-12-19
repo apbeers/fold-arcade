@@ -2,7 +2,7 @@
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
-import { BLOCKS, ITEMS, B, I, breakInfo, SOLID } from './defs.js';
+import { BLOCKS, ITEMS, B, I, breakInfo, SOLID, slotName } from './defs.js';
 import { MOBS, damageMob, alertPets } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
 import { openScreen, closeScreen } from './screens.js';
@@ -16,6 +16,8 @@ import { openMap } from './mapview.js';
 import { tradeWith } from './villagers.js';
 import { updateHeldGear, shieldBlocks } from './combat.js';
 import { seatTick } from './decor.js';
+import { swingNet } from './bugs.js';
+import { openBottle } from './beach.js';
 
 // The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
 export function openYaw(P) {
@@ -291,6 +293,8 @@ export function updatePlayer(dt, k) {
     const it = slot && ITEMS[slot.id];
     let done = false;
     if (it?.rod && usePress) done = useRod(k);           // fishing works from a boat too
+    if (!done && it?.net && usePress) done = swingNet(k, !!(hit || mob));   // a bug in front of you, or a swing
+    if (!done && usePress && slot && ITEMS[slot.id].kinds?.[slot.dmg]?.family === 'bottle') done = openBottle(k);
     if (!done && slot?.id === I.map && usePress) { openMap(); done = true; }
     if (!done && P.riding && usePress) { dismount(); done = true; }
     if (!done && mob && usePress && MOBS[mob.type].villager) done = tradeWith(mob, k);
@@ -350,7 +354,7 @@ export function canAutoJump(P, wx, wz) { return canHop(world, P, wx, wz); }
 
 export function announceHand() {
   const s = heldSlot();
-  toast(s ? ITEMS[s.id].name : 'Empty hand');
+  toast(s ? slotName(s) : 'Empty hand');
 }
 
 // ---------------------------------------------------------------- survival

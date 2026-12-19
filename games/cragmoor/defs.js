@@ -5,7 +5,8 @@
 // you can carry and place), 128..255 are items only. Textures are named tiles in one
 // atlas; textures.js paints them.
 
-import { KINDS, PAINTINGS, decorKind, decorBounds } from './furniture.js';
+import { KINDS, PAINTINGS, decorKind, decorBounds, CASE_KIND } from './furniture.js';
+import { NET, SPECIMEN, CURIO, SPECIMEN_KINDS, CURIO_KINDS, CURIOS, UNKNOWN_FOSSIL } from './collect.js';
 
 export const CHUNK = 16;            // chunk width and depth, in blocks
 export const HEIGHT = 128;          // world height
@@ -174,7 +175,7 @@ block(114, 'mushcap', 'Toadstool Cap', { hardness: 0.4, tool: 'axe', drop: chanc
 block(115, 'oldplanks', 'Weathered Planks', { hardness: 1.8, tool: 'axe' });
 // furniture and decorations (furniture.js): five blocks shared by every piece, meta = kind << 2 | facing.
 // What each drops is the piece's own item (DECOR_ITEM), so the drop reads the meta.
-const decorDrop = (id) => (r, m) => { const k = decorKind(id, m); return k ? [I[k.key], 1] : null; };
+const decorDrop = (id) => (r, m) => { const k = decorKind(id, m); return !k ? null : k.curio != null ? [CURIO, 1, k.curio] : [I[k.key], 1]; };
 block(116, 'decor', 'Furniture', { shape: 'decor', tex: 'ashplanks', opaque: false, filter: 0, hardness: 0.8, tool: 'axe', needsSupport: true, place: false, drop: decorDrop(116) });
 block(117, 'decorlit', 'Lamp', { shape: 'decor', tex: 'ashplanks', opaque: false, filter: 0, light: 14, hardness: 0.6, tool: 'axe', needsSupport: true, place: false, drop: decorDrop(117) });
 block(118, 'decorsoft', 'Furnishing', { shape: 'decor', tex: 'rug', opaque: false, filter: 0, solid: false, hardness: 0.4, needsSupport: true, place: false, drop: decorDrop(118) });
@@ -187,6 +188,14 @@ export const CHARRED = { planks: 0, log: 1, ash: 2, stone: 3 };
 block(121, 'charred', 'Charred Wood', { tex: 'charred', hardness: 1.2, tool: 'axe',
   variants: ['charred', { side: 'charred_log', top: 'charred_log_top' }, 'ash', 'scorched'],
   drop: (r, m) => [[121, 1], [129, 1], r() < 0.3 ? [129, 1] : null, [14, 1]][m & 3] });
+
+// collecting (collect.js): a dig spot, cracked earth with a fossil under it (beach.js puts them down each
+// morning; meta & 3: 0 on grass, 1 on sand, 2 on snow), and the museum's glass case (museum.js).
+block(122, 'digspot', 'Dig Spot', { tex: { top: 'digspot', side: 'turf_side', bottom: 'dirt' }, hardness: 0.5, tool: 'shovel', place: false,
+  variants: [{ top: 'digspot', side: 'turf_side', bottom: 'dirt' }, { top: 'digspot_sand', side: 'sand' }, { top: 'digspot_snow', side: 'snowturf_side', bottom: 'dirt' }],
+  drop: (r) => [[SPECIMEN, 1, UNKNOWN_FOSSIL], r() < 0.25 ? [224, 1] : null] });
+block(123, 'museumcase', 'Museum Case', { shape: 'decor', tex: 'stonebrick', opaque: false, filter: 0, hardness: Infinity, place: false, drop: null });
+void CASE_KIND;
 
 // Rails look: which picture a rail with these joins (bit d for DIRS[d]: 1 north, 2 east, 4 south, 8 west) shows.
 export const RAIL_TILES = ['rail_ns', 'rail_ew', 'rail_ne', 'rail_nw', 'rail_se', 'rail_sw'].map(tile);
@@ -391,8 +400,15 @@ item(226, 'shard', 'Crystal Shard');
 
 // Furniture (furniture.js): one item per piece, placed as its decor block facing you.
 KINDS.forEach((k, i) => item(227 + i, k.key, k.name, { stack: 16, places: 'decor', decor: k, icon: k.parts[0].t.front || k.parts[0].t.side || k.parts[0].t }));
+// Collecting (collect.js): the bug net, and two items whose kind is the stack's dmg: specimens (bugs, shells,
+// a message bottle, fossils) and curios (special furniture). kinds[dmg]: { name, tile or decor }.
+item(NET, 'net', 'Bug Net', { stack: 1, net: true, tool: { kind: 'net', tier: 0, speed: 1, dur: 96, dmg: 1 } });
+item(SPECIMEN, 'specimen', 'Specimen', { stack: 16, icon: 'bug_flutterwing', kinds: SPECIMEN_KINDS, kindBase: 0 });
+item(CURIO, 'curio', 'Curio', { stack: 16, icon: 'gilt', places: 'decor', kinds: CURIO_KINDS, kindBase: 64 });
+for (const k of SPECIMEN_KINDS) if (k) k.t = tile(k.tile);
+
 // every tile a piece is made of, and the paintings
-for (const k of KINDS) for (const p of k.parts) for (const t of typeof p.t === 'string' ? [p.t] : Object.values(p.t)) tile(t);
+for (const k of [...KINDS, ...CURIOS, CASE_KIND]) for (const p of k.parts) for (const t of typeof p.t === 'string' ? [p.t] : Object.values(p.t)) tile(t);
 export const PAINTING_TILES = PAINTINGS.map((_, i) => tile('painting' + i));
 if (TILES.length > 16 * ATLAS_ROWS) throw new Error('the texture atlas is full');
 
@@ -431,6 +447,15 @@ ARMOR_SLOTS.forEach((slot, si) => {
 export const armorId = (slot, mat) => 168 + ARMOR_SLOTS.indexOf(slot) * 4 + ARMOR_MATS.indexOf(mat);
 
 export const itemName = (id) => ITEMS[id]?.name || '?';
+// A stack's own kind (specimens, curios), or null.
+export const kindOf = (slot) => (slot && ITEMS[slot.id]?.kinds?.[slot.dmg || 0]) || null;
+// What a stack is called: its kind's name for specimens and curios.
+export const slotName = (slot) => (slot ? kindOf(slot)?.name || itemName(slot.id) : '');
+// Where its icon is in the icon sheet (textures.js paintIcons): by item id, kinds from 256 on.
+export const iconCell = (slot) => { const it = slot && ITEMS[slot.id]; return it?.kinds?.[slot.dmg || 0] ? 256 + it.kindBase + (slot.dmg || 0) : slot?.id ?? 0; };
+export const ICON_CELLS = 256 + 128;
+// A model to draw for a stack (render.js): the item id, or for a kind, id + 256 * (dmg + 1).
+export const modelOf = (id, dmg = 0) => (ITEMS[id]?.kinds?.[dmg || 0] ? id + 256 * ((dmg || 0) + 1) : id);
 export const stackSize = (id) => ITEMS[id]?.stack || 64;
 export const isFuel = (id) => !!ITEMS[id]?.fuel || [8, 10, 12, 13, 50].includes(id);
 
@@ -510,6 +535,8 @@ recipe(130, 1, [[16, 1], ['fuel', 1]], 'forge');
 recipe(131, 1, [[17, 1], ['fuel', 1]], 'forge');
 recipe(194, 1, [['fish', 1], ['fuel', 1]], 'forge');
 recipe(188, 1, [[128, 3], [138, 2]]);
+recipe(NET, 1, [[128, 3], [138, 3]]);                          // bug net: sticks and silk
+recipe(NET, 1, [[128, 3], ['wool', 1]]);                       // or sticks and a bit of wool
 recipe(19, 1, [[4, 1], ['fuel', 1]], 'forge');
 recipe(1, 1, [[14, 1], ['fuel', 1]], 'forge');
 recipe(24, 1, [[23, 1], ['fuel', 1]], 'forge');

@@ -26,7 +26,7 @@
 
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
 import { F } from './formats.js';
-import { B, ITEMS, BLOCKS, COLORS } from './defs.js';
+import { B, ITEMS, BLOCKS, COLORS, slotName } from './defs.js';
 import { shear } from './wool.js';
 
 const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
@@ -205,7 +205,7 @@ export function createTogether(G) {
         s.send('mobs', {
           m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0), m.color || 0, m.village ? [m.village, m.house, m.prof, m.name] : 0]),
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
-          lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z)]),
+          lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z), l.dmg || 0]),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
           t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100] : null, va: Object.keys(S.vaults || {}),
         });
@@ -387,7 +387,7 @@ export function createTogether(G) {
       }
       for (const id of T.mobs.keys()) if (!live.has(id)) { T.mobs.delete(id); T.mobSmooth.remove(id); }
       S.spits = d.sp.map(([id, x, y, z]) => ({ id, x, y, z }));
-      S.loose = (d.lo || []).map(([id, item, x, y, z]) => ({ id, item, n: 1, x, y, z, age: 0 }));
+      S.loose = (d.lo || []).map(([id, item, x, y, z, dmg]) => ({ id, item, n: 1, x, y, z, age: 0, dmg: dmg || 0 }));
       S.eggs = (d.eg || []).map(([id, x, y, z]) => ({ id, x, y, z, life: 1 }));
       if (Math.abs(S.time - d.t) > 0.002) S.time = d.t;
       S.day = d.d;
@@ -399,7 +399,7 @@ export function createTogether(G) {
       if (Array.isArray(d)) for (const [id, n, dmg] of d) if (ITEMS[id] && n > 0) G.give(id, n, dmg);
     } else if (type === 'give') {
       S.stats.kills++;
-      for (const [id, n, dmg] of d) { G.give(id, n, dmg); G.toast(`+${n} ${ITEMS[id].name}`, '#c8f0a0'); }
+      for (const [id, n, dmg] of d) { G.give(id, n, dmg); G.toast(`+${n} ${slotName({ id, dmg })}`, '#c8f0a0'); }
     } else if (type === 'mode') {
       G.applyMode(d);
     } else if (type === 'morning') {

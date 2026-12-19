@@ -13,7 +13,7 @@ let scanT = 0;
 export const KIND_COLOR = {
   village: '#ffd23a', mine: '#c89a62', camp: '#e07a28', stones: '#b8c0d0', tower: '#a8acb2', dock: '#7ac8ff',
   lighthouse: '#ff6a5a', wreck: '#4ab0c8', geode: '#c08aff', grove: '#e05a8a', treasure: '#ffe28a',
-  castle: '#e8e0ff', monastery: '#9ae0ff', watchpost: '#d0b48a', hillfort: '#a8702a', icecave: '#8ad8ff', shrine: '#ffffff',
+  castle: '#e8e0ff', monastery: '#9ae0ff', watchpost: '#d0b48a', hillfort: '#a8702a', icecave: '#8ad8ff', shrine: '#ffffff', museum: '#f0d8a8',
 };
 
 // How near counts as being there.

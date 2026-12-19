@@ -23,6 +23,7 @@ export const GOALS = [
   ['map', 'Make a map', 'A compass and hide at a Workbench. Explore and find ruins.', () => has(I.map)],
   ['village', 'Find a village', 'Explore: villages have houses round a well and a bell. Trade with the villagers.', () => Object.values(S.found || {}).some((f) => f.k === 'village')],
   ['home', 'Make your home cozy', 'Craft furniture at a Workbench (a chair, a table, a lamp) and put it in your home.', () => (S.stats.decor || 0) > 0],
+  ['bug', 'Catch a bug', 'Make a Bug Net (3 sticks, 3 silk) and swing it (X) at a butterfly by the flowers. See it in the Book tab.', () => (S.stats.bugs || 0) > 0],
   ['heart', 'Beat the Cragmaw', 'Find a sunken vault and beat its guardian. Its heart makes the Heartblade.', () => has(I.mawheart, I.heartblade) || (S.peaceful && S.seenVaults?.length > 0)],
 ];
 

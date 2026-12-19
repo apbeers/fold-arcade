@@ -30,7 +30,7 @@ import { tickWool } from './wool.js';
 import { tickVaults, bossInView } from './vault.js';
 import { tickSwitches } from './switches.js';
 import { tickBees } from './bees.js';
-import { tickVillagers, tradeWith, offersOf } from './villagers.js';
+import { tickVillagers, tradeWith, offersOf, tradeRows, talk } from './villagers.js';
 import { tickPlaces, drawBanner } from './places.js';
 import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
@@ -45,7 +45,17 @@ import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
 import { tickDedicated } from './dedicated.js';
 import { holdSeat, displayBits, setDisplay, guestDisplay } from './decor.js';
+import { modelOf, slotName } from './defs.js';
+import { tickBook, cleanBook, noteFound, checkSets, setCount, foundCount } from './book.js';
+import { tickBugs, bugsView, addBug, bugList, clearBugs, swingNet, bugInReach } from './bugs.js';
+import { tickShore, openBottle, rollShell, dugGround } from './beach.js';
+import { useCase, donate, donateAll, identify, museumAt, casesOf, shownCount, tickMuseums, museumWay, museumRows } from './museum.js';
+import { daily, shakeTree, rateHome, announceRating, greet, birthday, birthdayText, sellerOffers, sellerDay, tickTraveller, tickRating, decoratorRows } from './daily.js';
+import { museumCases } from './sites.js';
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
+
+// Villagers' talk from the museum and the daily things (villagers.js doesn't import them).
+Object.assign(talk, { greet, offers: (m) => sellerOffers(m.day ?? S.day), rows: (m) => [...museumRows(m), ...decoratorRows(m)], note: birthdayText });
 
 // What together.js gets to use.
 const G = {
@@ -267,6 +277,7 @@ export const game = {
     updateArrows(dt, k);
     updateWeatherFx(dt, k);
     tickPlaces(dt);
+    if (!T.dedicated) { tickBook(dt); tickBugs(dt); tickRating(dt); }   // your collection, the bugs near you, your home
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
     if (!T.guest) for (let i = fastBy(); i > 0; i--) {
@@ -280,6 +291,9 @@ export const game = {
       tickSwitches(dt, k);
       tickBees(dt);
       tickVillagers(dt);
+      tickMuseums(dt);
+      tickTraveller(dt);
+      tickShore(dt);                                   // shells, bottles and dig spots each morning
       noteVaults(dt);
       tickGrowers(dt * (1 + wetness() * 0.6));        // rain helps the crops along
       tickSoil(dt);                                    // grass creeping back over bare dirt
@@ -310,10 +324,10 @@ export const game = {
       r.frame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
-        bits: [...S.loose.map((l) => ({ id: l.id, item: l.item, x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 })), ...displayBits(1 / 60, kk.time)],
+        bits: [...S.loose.map((l) => ({ id: l.id, item: modelOf(l.item, l.dmg), x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 })), ...displayBits(1 / 60, kk.time)],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
-        hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
-        fish: fishView(), arrows: arrowsView(), ...weatherView(),
+        hand: S.phase === 'play' ? (held ? modelOf(held.id, held.dmg) : -1) : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
+        fish: fishView(), arrows: arrowsView(), bugs: bugsView(), ...weatherView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
         viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }, world);
@@ -354,6 +368,7 @@ export const game = {
       sprout: Object.keys(S.sprout || {}).slice(0, 5000),
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
       goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
+      book: S.book || cleanBook(), daily: S.daily || null, friends: S.friends || {}, bdays: S.bdays || {}, rating: S.rating || null, digSpots: S.digSpots || [],
       weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], found: S.found || {}, trades: S.trades || {}, penned: S.penned || {}, rebuilt: S.rebuilt || {}, villageGone: S.villageGone || {}, dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
       savedAt: Date.now(), sv: F.save,
     };
@@ -384,6 +399,14 @@ export const game = {
     S.seen = d.seen && typeof d.seen === 'object' ? { ...d.seen } : {};
     S.placedKinds = d.placedKinds && typeof d.placedKinds === 'object' ? { ...d.placedKinds } : {};
     S.seenVaults = Array.isArray(d.seenVaults) ? d.seenVaults.filter((v) => typeof v === 'string') : [];
+    // collecting (older saves have none of it)
+    S.book = cleanBook(d.book);
+    S.daily = d.daily && typeof d.daily === 'object' && d.daily.day === d.day ? { shaken: {}, gifts: {}, talked: {}, ...d.daily } : null;
+    S.friends = d.friends && typeof d.friends === 'object' ? { ...d.friends } : {};
+    S.bdays = d.bdays && typeof d.bdays === 'object' ? { ...d.bdays } : {};
+    S.rating = d.rating && typeof d.rating === 'object' && Number.isFinite(d.rating.stars) ? { ...d.rating } : null;
+    S.digSpots = (Array.isArray(d.digSpots) ? d.digSpots : []).filter((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)).slice(-12);
+    clearBugs();
     const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
     S.found = Object.fromEntries(Object.entries(obj(d.found)).filter(([, f]) => f && typeof f.n === 'string' && Number.isFinite(f.x) && Number.isFinite(f.z)));
     S.trades = obj(d.trades); S.penned = obj(d.penned); S.rebuilt = obj(d.rebuilt); S.villageGone = obj(d.villageGone);
@@ -415,6 +438,10 @@ export const _debug = {
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   tradeWith, setDisplay, guestDisplay, holdSeat, displayBits, offersOf,
+  // collecting (bugs.js, beach.js, museum.js, daily.js, book.js)
+  tickBook, cleanBook, noteFound, checkSets, setCount, foundCount, tickBugs, addBug, bugList, clearBugs, swingNet, bugInReach,
+  tradeRows, museumRows, tickShore, openBottle, rollShell, dugGround, useCase, donate, donateAll, identify, museumAt, casesOf, shownCount, museumCases, museumWay, tickMuseums,
+  daily, shakeTree, rateHome, announceRating, greet, birthday, sellerOffers, sellerDay, tickTraveller, tickRating, modelOf, slotName,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

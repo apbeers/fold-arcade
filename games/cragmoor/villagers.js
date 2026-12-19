@@ -1,4 +1,5 @@
-// Villagers: the people of the villages sites.js builds. Each house has one, with a trade (farmer, smith,
+// Villagers: the people of the villages sites.js builds (and a museum's curator, museum.js, and the travelling
+// seller some days, daily.js; a villager you talk to on their birthday, or a friend, has a gift: daily.js). Each house has one, with a trade (farmer, smith,
 // fisher, shepherd, cartographer, cook): they come out by day, wander the village, open doors, and go home
 // at dusk or when someone rings the bell. Use a villager to trade: they buy what they need for Moorcoins and
 // sell what they make; each offer can be taken a few times a day (stock refills every morning).
@@ -17,11 +18,17 @@ import { openScreen } from './screens.js';
 import { snd } from './sounds.js';
 import { dropLoose } from './farm.js';
 import { treasureSpot } from './places.js';
+import { NET } from './collect.js';
+
+// The parts of talking to a villager that live elsewhere (museum.js, daily.js), set by game.js so this file
+// doesn't import them: a greeting first (a birthday or a gift), the travelling seller's offers, more rows on
+// the trade screen, and a note for its title.
+export const talk = { greet: () => false, offers: () => [], rows: () => [], note: () => '' };
 
 // [what you give, how many, what you get, how many]; I.coin is a Moorcoin
 const C = I.coin;
-export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator', survivor: 'Survivor' };
-export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11, survivor: 3 };   // defs COLORS
+export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator', survivor: 'Survivor', curator: 'Curator', traveller: 'Travelling seller' };
+export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11, survivor: 3, curator: 8, traveller: 5 };   // defs COLORS
 export const OFFERS = {
   farmer: [[I.grain, 12, C, 1], [I.sweetroot, 12, C, 1], [C, 1, I.bread, 3], [C, 2, I.pie, 2], [C, 1, I.seeds, 8], [C, 3, I.hoe, 1], [C, 2, B.hay, 1]],
   smith: [[I.coal, 10, C, 1], [I.iron, 3, C, 1], [C, 5, toolId('pick', 3), 1], [C, 6, toolId('sword', 3), 1], [C, 4, I.shield, 1], [C, 9, ITEMS.findIndex((it) => it?.key === 'iron_coat'), 1], [C, 1, B.lantern, 2]],
@@ -45,7 +52,10 @@ function dayPick(m, n) {
   return out;
 }
 // Everything a villager offers today, in order (stock is counted by position, and resets each morning).
+// An offer is [what you give, how many, what you get, how many, its kind (dmg) if it has one].
 export function offersOf(m) {
+  if (m.prof === 'traveller') return talk.offers(m);                       // daily.js: rare curios, furniture
+  if (m.prof === 'curator') return [[C, 3, NET, 1]];                       // and museum.js's rows below
   const base = OFFERS[m.prof] || [];
   const sale = m.prof === 'decorator' ? dayPick(m, 5) : m.prof === 'cook' ? dayPick(m, 1) : [];
   return [...base, ...sale.map(([key, price]) => [C, price, I[key], 1])];
@@ -177,6 +187,7 @@ export function tradeWith(m, k) {
   if (m.prof === 'survivor') return talkSurvivor(m, k);
   m.trading = 20;
   m.yaw = Math.atan2(S.player.x - m.x, S.player.z - m.z);
+  if (talk.greet(m, k)) return true;                     // a birthday or a gift first (daily.js); talk again to trade
   openScreen(S, 'trade', { only: true, trader: m });
   snd.villager?.(k);
   return true;
@@ -186,27 +197,27 @@ export function tradeRows() {
   const m = S.ui?.trader;
   if (!m) return [];
   const st = stockOf(m);
-  return offersOf(m).map(([gid, gn, wid, wn], i) => {
+  return [...offersOf(m).map(([gid, gn, wid, wn, wd], i) => {
     const left = PER_DAY - (st.used[i] || 0), have = countItem(S.player.inv, gid) >= gn;
     return {
-      give: [gid, gn], get: [wid, wn],
+      give: [gid, gn], get: [wid, wn, wd || 0],
       label: '', value: left <= 0 ? 'Sold out' : have ? `Trade (${left})` : `Need ${gn}`,
       dim: left <= 0 || !have,
       change: () => trade(m, i),
       action: true,
     };
-  });
+  }), ...talk.rows(m)];
 }
 function trade(m, i) {
   const o = offersOf(m)[i];
   if (!o) return;
-  const [gid, gn, wid, wn] = o;
+  const [gid, gn, wid, wn, wd] = o;
   const st = stockOf(m), P = S.player;
   if ((st.used[i] || 0) >= PER_DAY) { toast('Sold out until tomorrow'); return; }
   if (countItem(P.inv, gid) < gn) { toast(`You need ${gn} ${ITEMS[gid]?.name || 'of those'}`); return; }
   removeItem(P.inv, gid, gn);
   // a treasure map leads to the nearest buried chest not yet dug up
-  const dmg = wid === I.tmap ? treasureSpot(m.x, m.z) ?? 0 : 0;
+  const dmg = wid === I.tmap ? treasureSpot(m.x, m.z) ?? 0 : wd || 0;
   const left = addItem(P.inv, wid, wn, dmg);
   if (left) dropLoose(wid, P.x, P.y + 0.5, P.z, left, { dmg });
   st.used[i] = (st.used[i] || 0) + 1;
@@ -217,7 +228,8 @@ function trade(m, i) {
 }
 export function tradeTitle() {
   const m = S.ui?.trader;
-  return m ? `${m.name || 'Villager'}, ${PROF_NAMES[m.prof] || 'villager'}` : '';
+  const bd = m && talk.note(m);
+  return m ? `${m.name || 'Villager'}, ${PROF_NAMES[m.prof] || 'villager'}${bd ? ` · ${bd}` : ''}` : '';
 }
 
 // ---------------------------------------------------------------- rebuilding a burned village

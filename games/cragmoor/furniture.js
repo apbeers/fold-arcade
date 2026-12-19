@@ -1,4 +1,4 @@
-// Cragmoor: furniture and decorations, as small box models. Pure data (no imports), read by defs.js
+// Cragmoor: furniture and decorations, as small box models. Pure data (only collect.js imported), read by defs.js
 // (blocks, items, recipes), mesh.js (the chunk mesh, in the worker) and render.js (little models of
 // them to hold, drop and show off). decor.js does what they do in play: sitting, paintings, displays.
 //
@@ -13,12 +13,17 @@
 //   118 decorsoft furniture you walk through (rugs, curtains, a wall clock)
 //   119 painting a picture frame on a wall: kind is the painting shown (PAINTINGS)
 //   120 display  item frames, display stands and pedestals: what's on show is in S.chests (one slot)
+//   123 case     the museum's glass case (CASE_KIND; museum.js), what's on show in S.chests too
+//
+// Curios (collect.js) are pieces too, at kind CURIO_SLOT + their number in their block's list.
 //
 // A piece is drawn facing south (its front toward +z, its back on z = 0) and turned to face the
 // player who placed it. Parts are boxes in sixteenths of a block: { b: [x0, y0, z0, x1, y1, z1],
 // t: tile or { top, side, bottom, front }, fit: the faces ('front', 'top') the tile is stretched
 // across instead of laid by position, cross: a crossed plant (two see-through planes) }.
 // wall: hangs on the wall behind it; seat: how high you sit (in blocks).
+
+import { CURIOS } from './collect.js';
 
 export const DECOR_BLOCKS = { decor: 116, decorlit: 117, decorsoft: 118, painting: 119, display: 120 };
 
@@ -78,6 +83,24 @@ export const KINDS = [
 // The pieces of each decor block, in meta order (kind = meta >> 2). Only ever add to the end of a list.
 export const DECOR = {};
 for (const k of KINDS) { (DECOR[DECOR_BLOCKS[k.block]] ||= []).push(k); k.blockId = DECOR_BLOCKS[k.block]; k.index = DECOR[k.blockId].length - 1; }
+// Curios (collect.js: the collection book's rewards, the travelling seller's rare pieces) sit at fixed places
+// in their block's list, from CURIO_SLOT on (curio i at CURIO_SLOT + i), so new KINDS above never move them.
+// Keep every block's KINDS below CURIO_SLOT.
+export const CURIO_SLOT = 32;
+CURIOS.forEach((c, i) => { c.blockId = DECOR_BLOCKS[c.block]; c.index = CURIO_SLOT + i; c.curio = i; DECOR[c.blockId][c.index] = c; });
+if (KINDS.some((k) => k.index >= CURIO_SLOT)) throw new Error('too many furniture kinds for one block');
+
+// The museum's glass case (block 123, museum.js): a plinth with a glass box; what it shows is in S.chests.
+export const CASE_BLOCK = 123;
+// A stone plinth with a red cushion, a glass box on it and a gilt frame (open to look down into).
+export const CASE_KIND = { key: 'museumcase', name: 'Museum Case', block: 'case', shows: { x: 8, y: 6.5, z: 8 }, parts: [
+  box(1, 0, 1, 15, 6, 15, { side: 'stonebrick', top: 'stoneslab_top', bottom: 'stonebrick' }), box(2, 6, 2, 14, 6.5, 14, 'wool_red'),
+  box(2, 6.5, 2, 14, 14, 14, 'caseglass'),
+  ...[[1.5, 1.5], [13.5, 1.5], [1.5, 13.5], [13.5, 13.5]].map(([x, z]) => box(x, 6, z, x + 1, 14.5, z + 1, 'gilt')),
+  box(2.5, 14, 1.5, 13.5, 14.5, 2.5, 'gilt'), box(2.5, 14, 13.5, 13.5, 14.5, 14.5, 'gilt'),
+  box(1.5, 14, 2.5, 2.5, 14.5, 13.5, 'gilt'), box(13.5, 14, 2.5, 14.5, 14.5, 13.5, 'gilt')] };
+DECOR[CASE_BLOCK] = [CASE_KIND];
+CASE_KIND.blockId = CASE_BLOCK; CASE_KIND.index = 0;
 
 // Paintings: original pictures painted in code (textures.js), each a tile 'painting<n>'. A painting's
 // meta kind is its number. Only ever add to the end.
@@ -88,6 +111,8 @@ export const PAINTINGS = [
 ];
 
 export const decorKind = (id, meta) => (id === DECOR_BLOCKS.painting ? DECOR[id][0] : DECOR[id]?.[(meta >> 2) % DECOR[id].length]);
+// Is this the museum's case (or any decor-shaped block with things on show)?
+export const showsThings = (id) => id === DECOR_BLOCKS.display || id === 123;
 export const isDecor = (id) => id >= 116 && id <= 120;
 
 // Turn a canonical box (front facing south, +z) to face `facing` (DIRS index), in block units.

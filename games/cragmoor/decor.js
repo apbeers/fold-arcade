@@ -6,10 +6,10 @@
 // with the world). A guest asks the host ('display': { k, put } or { k, take }); the host applies it,
 // tells everyone ('chest') and hands the guest back what they took ('displayback').
 
-import { B, DIRS, ITEMS } from './defs.js';
-import { decorKind, isDecor, PAINTINGS } from './furniture.js';
+import { B, DIRS, ITEMS, slotName, modelOf } from './defs.js';
+import { decorKind, isDecor, PAINTINGS, CASE_BLOCK, showsThings } from './furniture.js';
 import { S, world, T, kk, EYE, toast, give, heldSlot } from './state.js';
-import { removeItem } from './inventory.js';
+import { takeOne } from './inventory.js';
 import { markChest } from './worlds.js';
 import { snd } from './sounds.js';
 
@@ -105,8 +105,7 @@ function useDisplay(x, y, z, k) {
   if (T?.guest) {
     if (shown) T.s.send('display', { k: key, take: 1 }, 0);
     else {
-      const one = { id: slot.id, n: 1, dmg: slot.dmg || 0 };
-      removeItem(P.inv, slot.id, 1);
+      const one = takeOne(P.inv, P.hand);
       S.chests[key] = [one];           // shown straight away; the host's answer settles it
       T.s.send('display', { k: key, put: one }, 0);
     }
@@ -115,10 +114,9 @@ function useDisplay(x, y, z, k) {
   }
   if (shown) { give(shown.id, shown.n, shown.dmg || 0); setDisplay(key, null); }
   else {
-    const one = { id: slot.id, n: 1, dmg: slot.dmg || 0 };
-    removeItem(P.inv, slot.id, 1);
+    const one = takeOne(P.inv, P.hand);
     setDisplay(key, one);
-    toast(`${ITEMS[one.id].name} on show`);
+    toast(`${slotName(one)} on show`);
     kk?.achieve?.('curator');
   }
   if (k) snd.place(k);
@@ -137,7 +135,7 @@ export function guestDisplay(d) {
   if (!d || typeof d.k !== 'string' || !KEY.test(d.k)) return [];
   const cur = shownAt(d.k);
   if (d.take) {
-    if (!cur) return [];
+    if (!cur || world.get(...d.k.split(',').map(Number)) === CASE_BLOCK) return [];   // a museum keeps what it's given
     setDisplay(d.k, null);
     return [[cur.id, cur.n || 1, cur.dmg || 0]];
   }
@@ -161,15 +159,15 @@ export function displayBits(dt, time) {
       const sl = S.chests[key];
       if (!Array.isArray(sl) || sl.length !== 1 || !sl[0] || !ITEMS[sl[0].id]) continue;
       const [x, y, z] = key.split(',').map(Number);
-      if (Math.abs(x - P.x) > 48 || Math.abs(z - P.z) > 48 || world.get(x, y, z) !== B.display) continue;
-      const meta = world.getMeta(x, y, z), kind = decorKind(B.display, meta), sh = kind?.shows;
+      if (Math.abs(x - P.x) > 48 || Math.abs(z - P.z) > 48 || !showsThings(world.get(x, y, z))) continue;
+      const id = world.get(x, y, z), meta = world.getMeta(x, y, z), kind = decorKind(id, meta), sh = kind?.shows;
       if (!sh) continue;
       const f = meta & 3, [dx, dz] = DIRS[f];
       // the canonical spot (front to the south), turned the way it faces
       let px = sh.x / 16, pz = sh.z / 16;
       for (let s = 0; s < ((f - 2) % 4 + 4) % 4; s++) [px, pz] = [1 - pz, px];
       const flat = !!sh.flat;
-      cache.push({ key, item: sl[0].id, x: x + px, y: y + sh.y / 16 + (flat ? 0 : 0.2), z: z + pz, flat, face: Math.atan2(dx, dz) });
+      cache.push({ key, item: modelOf(sl[0].id, sl[0].dmg), x: x + px, y: y + sh.y / 16 + (flat ? 0 : 0.2), z: z + pz, flat, face: Math.atan2(dx, dz) });
     }
   }
   return cache.map((c, i) => ({ id: `d${c.key}:${c.item}`, item: c.item, x: c.x, y: c.y + (c.flat ? 0 : Math.sin(time * 1.5 + i) * 0.03), z: c.z,

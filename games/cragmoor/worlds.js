@@ -1,6 +1,7 @@
 // Cragmoor: Worlds on this phone: starting and stopping one, the list of worlds, shared worlds (copies on every phone, merged when they meet).
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
+import { cleanBook } from './book.js';
 import { World } from './world.js';
 import { SEA } from './defs.js';
 import { column } from './gen.js';
@@ -213,6 +214,7 @@ export function enterShared(w, m, copy) {
   if (mine) { const { bed, ...rest } = mine; Object.assign(P, rest); }
   S.bed = copy?.save ? copy.save.bed || null : m.you?.bed || null;
   if (copy?.save?.stats) S.stats = copy.save.stats;
+  S.book = cleanBook(copy?.save?.book || m.you?.book);          // your collection comes with you
   [P.x, P.y, P.z] = w.at;
   Object.assign(P, { frozen: true, vx: 0, vy: 0, vz: 0, flying: false });
   S.phase = 'play';
@@ -223,7 +225,7 @@ export function enterShared(w, m, copy) {
 // What a guest's host keeps for them.
 export function playerState() {
   const P = S.player;
-  return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand, bed: S.bed || null };
+  return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand, bed: S.bed || null, book: S.book || null };
 }
 
 export function applyMode(m) {

@@ -4,9 +4,10 @@
 // stick moves a cursor, A takes / puts / crafts, X takes or puts one, L / R change tab,
 // B or Y closes.
 
-import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS, I } from './defs.js';
+import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS, I, iconCell, slotName } from './defs.js';
 import { tradeRows, tradeTitle } from './villagers.js';
-import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
+import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR, sameKind } from './inventory.js';
+import { drawBook, updateBook, touchBook, BOOK_BOX } from './book.js';
 import { MOBS } from './mobs.js';
 import { GUIDE as BASE_GUIDE, wrapGuide } from './guide.js';
 import { goalsText, nextGoal } from './goals.js';
@@ -34,7 +35,7 @@ export function text(ctx, s, x, y, { size = 8, color = '#e8ecf2', align = 'left'
 // ---------------------------------------------------------------- icons
 export function drawItem(ctx, icons, slot, x, y, size = 16) {
   if (!slot) return;
-  if (icons) ctx.drawImage(icons, (slot.id % 16) * 32, Math.floor(slot.id / 16) * 32, 32, 32, x, y, size, size);
+  if (icons) { const c = iconCell(slot); ctx.drawImage(icons, (c % 16) * 32, Math.floor(c / 16) * 32, 32, 32, x, y, size, size); }
   if (slot.n > 1) text(ctx, String(slot.n), x + size + 0.5, y + size - 2, { size: 6.5, align: 'right' });
   const d = durability(slot);
   if (d != null && d < 1) {
@@ -157,7 +158,7 @@ export function clock(t) {
 
 // ---------------------------------------------------------------- screens
 
-const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Players', guide: 'Guide', online: 'Online servers', trade: 'Trade' };
+const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Players', guide: 'Guide', book: 'Book', online: 'Online servers', trade: 'Trade' };
 
 // Creative's Items tab: every item in the game, 9 to a row.
 const ALL_ITEMS = () => ITEMS.filter(Boolean).map((it) => it.id);
@@ -172,7 +173,7 @@ export function openScreen(S, screen, extra = {}) {
 function tabsFor(ui, S) {
   if (ui.only || ui.screen === 'online') return [ui.screen];     // a screen of its own (Online servers)
   // worlds, servers and other phones live in the main menu; while playing together, a Players tab
-  const t = ui.chest ? ['chest', 'bag', 'craft', 'options', 'guide'] : ['bag', 'craft', 'options', 'guide'];
+  const t = ui.chest ? ['chest', 'bag', 'craft', 'book', 'options', 'guide'] : ['bag', 'craft', 'book', 'options', 'guide'];
   if (S?.playingTogether?.() || ui.screen === 'together') t.splice(t.indexOf('guide'), 0, 'together');
   if (S?.creative) t.splice(t.indexOf('bag') + 1, 0, 'items');
   return t;
@@ -197,6 +198,7 @@ function panelsFor(ui, tabs) {
     : ui.screen === 'craft' ? { x: 14, y: 57, w: 292, h: 128 }
     : ui.screen === 'items' ? { x: 44, y: 57, w: 232, h: 150 }
     : ui.screen === 'guide' ? GUIDE_BOX
+    : ui.screen === 'book' ? BOOK_BOX
     : { x: 60, y: 57, w: 200, h: 150 };
   return ui.screen === 'options' && !ui.only ? [tabsBox, main, QUIT] : [tabsBox, main];
 }
@@ -282,7 +284,7 @@ export function updateScreen(S, k, dt, ctx) {
         const half = Math.ceil(cur.n / 2);
         ui.held = { ...cur, n: half }; cur.n -= half;
         if (!cur.n) c.slots[c.i] = null;
-      } else if (ui.held && slotAccepts(c, ui.held) && (!cur || (cur.id === ui.held.id && cur.n < stackSize(cur.id)))) {
+      } else if (ui.held && slotAccepts(c, ui.held) && (!cur || (sameKind(cur, ui.held) && cur.n < stackSize(cur.id)))) {
         if (cur) cur.n++; else c.slots[c.i] = { ...ui.held, n: 1 };
         ui.held.n--;
         if (!ui.held.n) ui.held = null;
@@ -327,6 +329,8 @@ export function updateScreen(S, k, dt, ctx) {
     if (dir && dir[1]) { ui.cursor = (ui.cursor + dir[1] + GUIDE.length) % GUIDE.length; ui.scroll = 0; }
     if (dir && dir[0]) ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, ui.scroll + dir[0] * (GUIDE_TEXT.lines - 2)));
     if (inp.pressed('a')) ui.scroll = ui.scroll >= (ui.guideMax || 0) ? 0 : Math.min(ui.guideMax || 0, ui.scroll + GUIDE_TEXT.lines - 2);
+  } else if (ui.screen === 'book') {
+    updateBook(ui, dir);
   } else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'online' || ui.screen === 'trade') {
     const rows = rowsOf(S, ui.screen);
     if (dir && dir[1]) ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length;
@@ -341,7 +345,7 @@ function takePut(ui, c) {
   const cur = c.slots[c.i];
   if (!ui.held) { if (cur) { ui.held = cur; c.slots[c.i] = null; } }
   else if (slotAccepts(c, ui.held)) {
-    if (cur && cur.id === ui.held.id && stackSize(cur.id) > 1) {
+    if (cur && sameKind(cur, ui.held) && stackSize(cur.id) > 1) {
       const k2 = Math.min(ui.held.n, stackSize(cur.id) - cur.n);
       cur.n += k2; ui.held.n -= k2;
       if (!ui.held.n) ui.held = null;
@@ -457,6 +461,8 @@ function touchScreen(S, k, dt, tabs) {
   } else if (ui.screen === 'guide') {
     const top = guideTop(ui);
     GUIDE.forEach((g, i) => { if (i - top >= 0 && i - top < GUIDE_ROWS && inBox(at, { x: 12, y: GUIDE_ROW(i - top) - 1, w: 84, h: 12 }) && ui.cursor !== i) { ui.cursor = i; ui.scroll = 0; k.sound.play('select'); } });
+  } else if (ui.screen === 'book') {
+    if (touchBook(ui, at)) k.sound.play('select');
   } else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'online' || ui.screen === 'trade') {
     const rows = rowsOf(S, ui.screen), n = ui.screen === 'options' ? rows.length : 0, half = OPT_STEP(n) / 2;
     rows.forEach((row, i) => {
@@ -477,7 +483,7 @@ export function dropDrag(cells, a, b) {
   if (b < 0 || a === b) return false;
   const A = cells[a], Bc = cells[b], x = A.slots[A.i], y = Bc.slots[Bc.i];
   if (!x) return false;
-  if (y && y.id === x.id && stackSize(x.id) > 1) {           // same thing: stack it up
+  if (y && sameKind(x, y) && stackSize(x.id) > 1) {           // same thing: stack it up
     const n = Math.min(x.n, stackSize(x.id) - y.n);
     y.n += n; x.n -= n;
     if (!x.n) A.slots[A.i] = null;
@@ -569,7 +575,7 @@ function slotBox(ctx, x, y, s, on) {
 function describe(slot) {
   if (!slot) return '';
   const it = ITEMS[slot.id];
-  const bits = [it.name];
+  const bits = [slotName(slot)];
   if (it.food) bits.push(`food +${it.food}`);
   if (it.tool) bits.push(it.tool.kind === 'sword' ? `damage ${it.tool.dmg}` : `tier ${it.tool.tier}`);
   if (it.armor) bits.push(`armor ${it.armor.points}`);
@@ -593,7 +599,8 @@ export function drawScreen(ctx, S, icons) {
   text(ctx, '✕ B', CLOSE.x + CLOSE.w / 2, CLOSE.y + 7.5, { size: 7, align: 'center', color: '#ffb0b0' });
   if (tabs.length > 1) text(ctx, 'L / R', tabX(tabs.length, 0) - 4, 48.5, { size: 6, align: 'right', color: '#6a7388' });
 
-  if (ui.screen === 'guide') {
+  if (ui.screen === 'book') drawBook(ctx, icons, panel);
+  else if (ui.screen === 'guide') {
     const B2 = GUIDE_BOX, G = GUIDE_TEXT;
     panel(ctx, B2.x, B2.y, B2.w, B2.h);
     guideTopics();
@@ -712,11 +719,18 @@ export function drawScreen(ctx, S, icons) {
       const y = OPT_ROW(i) + 10, on = i === ui.cursor;
       if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - 5.5, 196, 11); }
       ctx.globalAlpha = row.dim ? 0.5 : 1;
-      drawItem(ctx, icons, { id: row.give[0], n: row.give[1] }, 72, y - 5, 10);
-      text(ctx, `${row.give[1]} ${itemName(row.give[0])}`, 86, y + 2, { size: 6.5, color: '#e8ecf2' });
-      text(ctx, '→', 150, y + 2, { size: 7, align: 'center', color: '#9aa3b5' });
-      drawItem(ctx, icons, { id: row.get[0], n: row.get[1] }, 158, y - 5, 10);
-      text(ctx, `${row.get[1]} ${itemName(row.get[0])}`.slice(0, 15), 172, y + 2, { size: 6.5, color: '#e8ecf2' });
+      // a row is an offer (give → get, each [id, n, dmg]), or a line of its own (row.text) with an icon
+      if (row.text) {
+        if (row.icon) drawItem(ctx, icons, { id: row.icon[0], n: 1, dmg: row.icon[1] }, 72, y - 5, 10);
+        text(ctx, row.text, row.icon ? 86 : 70, y + 2, { size: 6.5, color: '#e8ecf2' });
+      } else {
+        const gv = { id: row.give[0], n: row.give[1], dmg: row.give[2] || 0 }, gt = { id: row.get[0], n: row.get[1], dmg: row.get[2] || 0 };
+        drawItem(ctx, icons, gv, 72, y - 5, 10);
+        text(ctx, `${row.give[1]} ${slotName(gv)}`.slice(0, 15), 86, y + 2, { size: 6.5, color: '#e8ecf2' });
+        text(ctx, '→', 150, y + 2, { size: 7, align: 'center', color: '#9aa3b5' });
+        drawItem(ctx, icons, gt, 158, y - 5, 10);
+        text(ctx, `${row.get[1]} ${slotName(gt)}`.slice(0, 15), 172, y + 2, { size: 6.5, color: '#e8ecf2' });
+      }
       ctx.globalAlpha = 1;
       text(ctx, row.value, 254, y + 2, { size: 6.5, align: 'right', color: row.dim ? '#7d879a' : on ? '#ffe28a' : '#9fc3ff' });
     });

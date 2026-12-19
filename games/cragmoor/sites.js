@@ -13,13 +13,15 @@
 //   Roads join villages in neighbouring regions (bridges over water).
 //   Small places, one chunk each: camps, standing stones, broken watchtowers, fishing docks,
 //   lighthouses, shipwrecks, crystal geodes, toadstool groves and buried treasure; and (landmarks.js)
-//   hill forts, ice caves under snowy mountains and frozen shrines on the very tallest peaks.
+//   hill forts, ice caves under snowy mountains and frozen shrines on the very tallest peaks; and small
+//   museums on flat grassland, with a glass case for everything in the collection book (museum.js).
 //
 // Runs in the world worker (gen.js) and in the game (where places are, what a chest holds, names).
 // Pure: no game state. Plans are cached per seed.
 
 import { hash2, rng } from './noise.js';
 import { CHUNK, HEIGHT, SEA, B, BED0, WOOL0, CARPET0, DIRS, CHARRED } from './defs.js';
+import { SETS } from './collect.js';
 import { column } from './gen.js';
 import { planCastle, planFishing, planMountain, buildCastle, buildFishing, buildMountain, LANDMARKS, SMALL_MORE, smallLandmark, landmarkClear } from './landmarks.js';
 
@@ -52,6 +54,7 @@ export function placeName(seed, kind, x, z) {
     case 'hillfort': return `${name} Fort`;
     case 'icecave': return 'Ice cave';
     case 'shrine': return 'Frozen shrine';
+    case 'museum': return `${name} Museum`;
     default: return name;
   }
 }
@@ -59,6 +62,7 @@ export const KIND_NAMES = {
   village: 'Village', mine: 'Abandoned mine', camp: 'Camp', stones: 'Standing stones', tower: 'Watchtower', dock: 'Fishing dock',
   lighthouse: 'Lighthouse', wreck: 'Shipwreck', geode: 'Geode', grove: 'Toadstool grove', treasure: 'Buried treasure',
   castle: 'Castle', monastery: 'Mountain monastery', watchpost: 'Mountain watch post', hillfort: 'Hill fort', icecave: 'Ice cave', shrine: 'Frozen shrine',
+  museum: 'Museum',
 };
 // The kinds of village (s.variant), as the banner and the Places list say them.
 export const VILLAGE_KINDS = { plain: 'Village', desert: 'Desert village', snowy: 'Snowy village', ruined: 'Ruined village', burned: 'Burned village', fishing: 'Fishing village' };
@@ -275,6 +279,9 @@ function planSmall(seed, cx, cz) {
   if (roll < 0.09 && h.biome === FOREST && pick < 0.7) return site('grove', { r: 12 });
   if (roll >= 0.09 && roll < 0.096) return site('treasure', { y: h.h - 3, r: 0 });
   if (roll >= 0.096 && roll < 0.115) return geodeSite(seed, cx, cz, site);
+  // a museum (rolls 0.2 to 0.24 on low flat grassland: the shrines there need the tallest peaks, so no
+  // place that was there before moves); it fits in its own chunk, so it's always built whole
+  if (roll >= 0.2 && roll < 0.24 && (h.biome === MEADOW || h.biome === FOREST) && h.h > SEA + 1 && h.h < SEA + 30 && flatEnough(seed, x - 6, z - 5, x + 6, z + 5, 3)) return site('museum', { r: 9 });
   return smallLandmark(seed, cx, cz, h, roll, site);     // hill forts, ice caves, frozen shrines (rolls 0.115 up)
 }
 function geodeSite(seed, cx, cz, site) {
@@ -319,7 +326,7 @@ export const unpackSpot = (n) => [Math.floor(n / 65536) - 32768, (n % 65536) - 3
 export function siteClear(seed, x, z) {
   const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
   const s = smallSite(seed, cx, cz);
-  if (s && ['camp', 'stones', 'tower', 'dock', 'lighthouse', 'hillfort', 'shrine'].includes(s.kind)) return true;
+  if (s && ['camp', 'stones', 'tower', 'dock', 'lighthouse', 'hillfort', 'shrine', 'museum'].includes(s.kind)) return true;
   for (const b of bigSitesTouching(seed, cx, cz)) {
     if (b.kind === 'village' && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return true;
     if (b.kind === 'mine' && Math.abs(x - b.x) <= 4 && Math.abs(z - b.z) <= 4) return true;
@@ -828,4 +835,47 @@ const SMALL = {
   treasure(w, s) {
     w.set(s.x, s.y, s.z, B.chest);
   },
+  // a museum: a stone hall with tall windows and a portico, glowgel lights in the ceiling, and a glass case for
+  // every entry of the collection book (museumCases), the door to the south
+  museum(w, s) {
+    const { x, z, y } = s;
+    groundUnder(w, x - 7, z - 6, x + 7, z + 7, y, B.path, 8);
+    w.box(x - 6, y, z - 5, x + 6, y, z + 5, B.stonebrick);
+    for (let dx = -5; dx <= 5; dx++) for (let dz = -4; dz <= 4; dz++) if ((dx + dz) % 2 === 0) w.set(x + dx, y, z + dz, B.sandstone);
+    for (let dx = -6; dx <= 6; dx++) for (let dz = -5; dz <= 5; dz++) {
+      const edge = Math.abs(dx) === 6 || Math.abs(dz) === 5, corner = Math.abs(dx) === 6 && Math.abs(dz) === 5;
+      for (let yy = y + 1; yy <= y + 5; yy++) {
+        if (!edge) { w.set(x + dx, yy, z + dz, 0); continue; }
+        if (dz === 5 && dx === 0 && yy <= y + 2) continue;                        // the doorway
+        const win = !corner && (yy === y + 2 || yy === y + 3) && (Math.abs(dz) === 5 ? Math.abs(dx) % 3 === 2 : Math.abs(dz) % 3 === 1);
+        w.set(x + dx, yy, z + dz, corner ? B.sandstone : win ? B.glass : B.stonebrick);
+      }
+      w.set(x + dx, y + 6, z + dz, edge ? B.stonebrick : (Math.abs(dx) === 3 && Math.abs(dz) === 2) || (dx === 0 && dz === 0) ? B.glowgel : B.stoneslab);
+      if (edge && (dx + dz) % 2 === 0) w.set(x + dx, y + 7, z + dz, B.stoneslab);
+    }
+    w.set(x, y + 1, z + 5, B.doorlo, 2); w.set(x, y + 2, z + 5, B.doorhi, 2);
+    // the portico: steps, two columns and a roof over the door
+    for (let dx = -2; dx <= 2; dx++) { w.set(x + dx, y, z + 6, B.stonebrick); w.set(x + dx, y, z + 7, B.stonebrick); w.set(x + dx, y + 4, z + 6, B.stoneslab); w.set(x + dx, y + 4, z + 7, B.stoneslab); }
+    for (const dx of [-2, 2]) for (let yy = y + 1; yy <= y + 3; yy++) w.set(x + dx, yy, z + 7, B.sandstone);
+    w.set(x - 1, y + 3, z + 6, B.lantern); w.set(x + 1, y + 3, z + 6, B.lantern);
+    for (const c of museumCases(s)) w.set(c.x, c.y, c.z, 123, 2);
+  },
 };
+
+// Where a museum's glass cases are, and what each one is for (collect.js SETS: c.set, c.entry): along the back
+// wall the fish and the flowers, round the walls the fossils and the shells, and two rows in the middle for bugs.
+export function museumCases(s) {
+  const { x, z, y } = s, spots = [];
+  for (let dx = -5; dx <= 5; dx++) spots.push([dx, -4]);                                         // back wall: 11
+  for (let dz = -3; dz <= 4; dz++) spots.push([-5, dz]); spots.push([-4, 4], [-3, 4]);         // west wall and by the door: 10
+  for (const dz of [-1, 0]) for (const dx of [-3, -2, -1, 1, 2, 3]) spots.push([dx, dz]);       // the middle: 12
+  for (let dz = -3; dz <= 3; dz++) spots.push([5, dz]);                                          // east wall: 7
+  const order = ['fish', 'flowers', 'fossils', 'bugs', 'shells'];
+  const out = [];
+  let k = 0;
+  for (const key of order) {
+    const si = SETS.findIndex((st) => st.key === key);
+    SETS[si].entries.forEach((_, ei) => { const [dx, dz] = spots[k++]; out.push({ x: x + dx, y: y + 1, z: z + dz, set: si, entry: ei }); });
+  }
+  return out;
+}

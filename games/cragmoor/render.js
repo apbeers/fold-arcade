@@ -14,6 +14,7 @@ import { MOBS, babyLook, HEAD_PARTS } from './mobs.js';
 import { paintAtlas, paintIcons, tilePixels, paintPack, PACKS } from './textures.js';
 import { ATMOS_GLSL, atmos, sunTransmit, NIGHT_SKY } from './atmos.js';
 import { Post } from './post.js';
+import { BUGS } from './collect.js';
 
 const WATER_TILE = BLOCKS[B.water].side;
 export const WATER_PLANE = SEA - 0.17;     // sea surface: top of a source block (0.88) less the wave offset
@@ -688,8 +689,10 @@ export class Renderer {
   // ------------------------------------------------------------ item models
   // A block item is a little textured cube (atlas material); any other item is its picture
   // given depth, one little box per opaque pixel (vertex colours). New geometry each call.
-  itemGeo(id) {
+  itemGeo(code) {
     const T = this.T;
+    // a specimen or curio comes as id + 256 * (kind + 1) (defs.js modelOf): its own picture or model
+    const id = code >= 256 ? code % 256 : code, kind = code >= 256 ? ITEMS[id]?.kinds?.[Math.floor(code / 256) - 1] : null;
     const b = id >= 0 && id < 128 ? BLOCKS[id] : null;
     if (b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape)) {
       const geo = new T.BoxGeometry(0.17, 0.17, 0.17);
@@ -703,7 +706,7 @@ export class Renderer {
       geo.userData.atlas = true;
       return geo;
     }
-    const dk = ITEMS[id]?.decor;
+    const dk = kind ? kind.decor : ITEMS[id]?.decor;
     if (dk) {
       // furniture: a little model of the piece itself, facing you
       const pos = [], uvs = [], nor = [], idx = [], s = 0.3, at = (t, u, v) => [((t % 16) + u) / 16, 1 - (Math.floor(t / 16) + 1 - v) / ATLAS_ROWS];
@@ -721,7 +724,7 @@ export class Renderer {
       geo.userData.decor = true;
       return geo;
     }
-    const t = b ? b.icon ?? b.side : ITEMS[id].icon;
+    const t = b ? b.icon ?? b.side : kind?.t ?? ITEMS[id].icon;
     const px = tilePixels(this.atlasCanvas, t);
     const pos = [], cols = [], idx = [];
     const s = 0.0135;
@@ -744,6 +747,80 @@ export class Renderer {
     return geo;
   }
 
+  // ------------------------------------------------------------ bugs (bugs.js)
+  // Each bug: a body and two wings that flap (a dragonfly two pairs), from its colours in collect.js; fireflies'
+  // tails glow (unlit, blinking). A few small meshes each, made once per kind and reused.
+  bugGeos(b) {
+    const T = this.T;
+    const geo = (boxes) => {
+      const pos = [], cols = [], nor = [], idx = [];
+      for (const [w, h, d, x, y, z, col] of boxes) {
+        const bx = new T.BoxGeometry(w, h, d), c = new T.Color(col), p = bx.attributes.position, n = bx.attributes.normal, base = pos.length / 3;
+        for (let i = 0; i < p.count; i++) { pos.push(p.getX(i) + x, p.getY(i) + y, p.getZ(i) + z); nor.push(n.getX(i), n.getY(i), n.getZ(i)); cols.push(c.r, c.g, c.b); }
+        for (const k of bx.index.array) idx.push(base + k);
+        bx.dispose();
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+      g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
+      g.setIndex(idx);
+      return g;
+    };
+    const s = b.shape, spot = b.spot || b.wing;
+    if (s === 'butterfly' || s === 'moth') {
+      const k = s === 'moth' ? 0.85 : 1;
+      return {
+        body: geo([[0.03, 0.03, 0.15, 0, 0, 0, b.body], [0.01, 0.01, 0.05, 0.015, 0.02, -0.09, b.body], [0.01, 0.01, 0.05, -0.015, 0.02, -0.09, b.body]]),
+        // a wing from the body out along +x (the other is mirrored)
+        wing: geo([[0.13 * k, 0.006, 0.1 * k, 0.065 * k, 0, -0.03, b.wing], [0.1 * k, 0.006, 0.08 * k, 0.05 * k, 0, 0.055, b.wing], [0.04, 0.008, 0.035, 0.09 * k, 0.001, -0.04, spot]]),
+      };
+    }
+    if (s === 'dragonfly') return {
+      body: geo([[0.03, 0.03, 0.3, 0, 0, 0.04, b.body], [0.05, 0.04, 0.05, 0, 0.005, -0.13, b.body]]),
+      wing: geo([[0.17, 0.004, 0.04, 0.085, 0.01, -0.07, b.wing], [0.15, 0.004, 0.035, 0.075, 0.01, -0.02, b.wing]]),
+    };
+    const dark = '#1a1410';
+    return {
+      body: geo([[0.09, 0.05, 0.12, 0, 0, 0.01, b.body], [0.06, 0.04, 0.04, 0, 0, -0.07, dark],
+        ...[-1, 1].flatMap((sd) => [-0.03, 0.01, 0.05].map((zz) => [0.04, 0.01, 0.01, sd * 0.06, -0.02, zz, dark])),
+        ...(b.horns ? [[0.012, 0.012, 0.06, -0.02, 0.01, -0.11, b.body], [0.012, 0.012, 0.06, 0.02, 0.01, -0.11, b.body]] : [])]),
+      wing: geo([[0.045, 0.004, 0.11, 0.023, 0, 0.015, b.wing]]),
+      glow: b.glow ? geo([[0.09, 0.08, 0.1, 0, -0.01, 0.08, b.glow]]) : null,
+    };
+  }
+  drawBugs(list, world, player) {
+    const T = this.T;
+    if (!this.bugMeshes) {
+      this.bugMeshes = new Map();
+      this.bugMat = this.litMaterial(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
+      this.bugGlowMat = new T.MeshBasicMaterial({ vertexColors: true });
+      this.bugKinds = [];
+    }
+    const live = new Set();
+    for (const b of list) {
+      live.add(b.id);
+      let m = this.bugMeshes.get(b.id);
+      if (!m) {
+        const g = (this.bugKinds[b.kind] ||= this.bugGeos(BUGS[b.kind]));
+        const group = new T.Group();
+        const body = new T.Mesh(g.body, this.bugMat), wl = new T.Mesh(g.wing, this.bugMat), wr = new T.Mesh(g.wing, this.bugMat);
+        wr.scale.x = -1;
+        group.add(body, wl, wr);
+        let glow = null;
+        if (g.glow) { glow = new T.Mesh(g.glow, this.bugGlowMat); group.add(glow); }
+        m = { group, wl, wr, glow };
+        this.scene.add(group); this.bugMeshes.set(b.id, m);
+      }
+      m.group.position.set(b.x, b.y, b.z);
+      m.group.rotation.set(b.pitch || 0, b.yaw || 0, 0, 'YXZ');
+      m.wl.rotation.z = b.flap || 0; m.wr.rotation.z = -(b.flap || 0);
+      if (m.glow) m.glow.visible = b.glow > 0.5;
+    }
+    if (live.size) { const L = world.light(player.x, player.y + 1, player.z); this.bugMat.userData.uLight.value.set(L.sky / 15, L.blk / 15, 1, 0); }
+    for (const [id, m] of this.bugMeshes) if (!live.has(id)) { this.scene.remove(m.group); this.bugMeshes.delete(id); }
+  }
+
   // ------------------------------------------------------------ held item
   setHandItem(id) {
     if (id === this.handItem) return;
@@ -757,7 +834,8 @@ export class Renderer {
     // Drawn last, over a cleared depth buffer, so the hand never sinks into walls.
     for (const m of this.handMats) m.transparent = true;
     const b = id >= 0 && id < 128 ? BLOCKS[id] : null;
-    const cube = (b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape)) || !!ITEMS[id]?.decor;
+    const decor = !!(id >= 256 ? ITEMS[id % 256]?.kinds?.[Math.floor(id / 256) - 1]?.decor : ITEMS[id]?.decor);
+    const cube = (b && ['cube', 'cutout', 'slab', 'cactus', 'bed'].includes(b.shape)) || decor;
     if (id < 0 || id == null) {
       // a bare arm
       const geo = new T.BoxGeometry(0.14, 0.14, 0.5);
@@ -769,7 +847,7 @@ export class Renderer {
       mesh.rotation.set(0.25, -0.2, 0);
     } else if (cube) {
       mesh = new T.Mesh(this.itemGeo(id), mat);
-      if (ITEMS[id]?.decor) mesh.scale.setScalar(0.6);     // a piece of furniture: its little model
+      if (decor) mesh.scale.setScalar(0.6);     // a piece of furniture: its little model
       mesh.position.set(0.3, -0.26, -0.45);
       mesh.rotation.set(0.15, 0.7, 0);
     } else {
@@ -961,6 +1039,8 @@ export class Renderer {
       this.bitAtlasMat.userData.uLight.value.set(L.sky / 15, L.blk / 15, 1, 0);
     }
     for (const [id, mesh] of this.bitMeshes) if (!bits.has(id)) { this.scene.remove(mesh); this.bitMeshes.delete(id); }
+
+    this.drawBugs(v.bugs || [], world, v.player);
 
     // ---- arrows: a thin shaft with a light tip, pointing where they fly
     if (!this.arrowMeshes) {

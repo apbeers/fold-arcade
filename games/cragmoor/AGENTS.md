@@ -31,16 +31,23 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `switches.js` | Levers, buttons and pressure plates opening doors and gates near them (state in the block's meta bit 8); castle levers also lower the drawbridge (`drawbridge`) |
 | `bees.js` | Beehives filling with honey near flowers, bees coming and going, harvesting with a jar or shears (the Cooking Pot is a station in `defs.js`) |
 | `weather.js` | Rain, thunderstorms and snow: when they come (host), lightning and the rain sound, what `render.js` draws (`weatherView`); `wetness()` for the rest of the game |
-| `furniture.js` | Furniture and decor data (pure): the pieces (`KINDS`: box parts, seats, wall or floor, light), the five shared decor blocks 116–120 (meta = kind × 4 + facing), the paintings' names (`PAINTINGS`), `turnBox`, `decorBounds` |
+| `furniture.js` | Furniture and decor data (pure): the pieces (`KINDS`: box parts, seats, wall or floor, light), the five shared decor blocks 116–120 (meta = kind × 4 + facing), curios at kind `CURIO_SLOT` (32) and up, the museum case (block 123, `CASE_KIND`), the paintings' names (`PAINTINGS`), `turnBox`, `decorBounds` |
 | `decor.js` | Decorating: placing pieces facing you, cycling paintings, sitting (`P.seat`), item frames, stands and pedestals (contents in `S.chests`, guests send `display`), what's on show (`displayBits`) |
 | `decorart.js` | Decor tiles and the 20 paintings drawn in code (`paintDecor`), furniture icons (`drawDecorIcon`) |
+| `collect.js` | Collecting data (pure): the Bug Net (item 249), specimens (item 250: bugs, shells, the message bottle, unknown and identified fossils, the kind in the stack's `dmg`, `SPECIMEN_KINDS`), curios (item 251: special furniture, `CURIOS`, kind in `dmg`), the collection book's sets (`SETS`: fish, bugs, shells, fossils, flowers, each with its curio reward), `bookEntry` |
+| `collectart.js` | Bug, shell, fossil, bottle, net, dig spot and curio tiles drawn in code (`paintCollect`) |
+| `book.js` | The collection book (`S.book`: `got`, `donated`, `rewards`, saved with the player and carried into shared worlds): noting what you carry, set rewards, the Book tab |
+| `bugs.js` | Bugs: a small pool (8 at most) round the player, on each phone (not synced or saved), where each kind lives and when, flight, the net (`swingNet`) |
+| `beach.js` | The host each morning: shells and a message bottle washing up on beaches near players (loose items), dig spots (block 122, meta 0 grass, 1 sand, 2 snow; `S.digSpots`); opening a bottle |
+| `museum.js` | Museums (a `sites.js` small place) and their glass cases (block 123, contents in `S.chests` like a display's; guests send `display`): giving things, the curator (spawned by the host), identifying fossils |
+| `daily.js` | Things that come round each day (`S.daily`): shaking trees, villager gifts and birthdays (`S.friends`, `S.bdays`, a 28-day year), the travelling seller, the weekly home rating (`S.rating`, and the decorator's Rate my home) |
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
 | `worlds.js` | Starting a world, the list of worlds on the phone, switching and deleting, merging shared worlds |
 | `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu over the turning world: main (Continue, Singleplayer, Multiplayer, Options, Guide), the worlds list (play, create, delete), Create a new world (name, mode, seed), Multiplayer (online, nearby phones); its state is `H`, not `S` |
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
-| `screens.js` | HUD and the touch menus: Bag, Craft, Items (Creative), Options, Worlds, Guide; what's under the crosshair |
+| `screens.js` | HUD and the touch menus: Bag, Craft, Book (`book.js`), Items (Creative), Options, Worlds, Guide; what's under the crosshair |
 | `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
@@ -52,6 +59,9 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `dedicated.js` | The online server's headless host (run by `server/world/cragmoor.mjs`): `startDedicated`, `tickDedicated`, `saveDedicated`; with `T.dedicated` in `together.js` (no host player sent or drawn, creatures and spawning around guests only, chunks loaded and lit around guests) |
 
 ## How to add things
+
+Ids are nearly all used: free today are blocks 124–127 and items 252–255. Before taking one, see whether a kind
+in `dmg` (like the Specimen and Curio items) or in a block's meta (like decor) will do.
 
 - **A block:** `block(id, key, name, {...})` in `defs.js` with an unused id below 128, a texture painter
   `P.<key>` in `textures.js`, and a recipe if it's craftable. Special behaviour goes in `world.js` (rules) or
@@ -66,6 +76,14 @@ playing together. The biggest game in the arcade, so read this map before changi
 - **A piece of furniture:** an entry in `KINDS` (`furniture.js`) with its box parts and block (`decor`, `decorlit`,
   `decorsoft`, `painting`, `display`); its item (ids 227 up, in `KINDS` order: add new kinds at the end), icon and model come from the parts. No new block id needed
   (up to 64 kinds per block). New tiles go in `paintDecor` (`decorart.js`). A painting: a name in `PAINTINGS` and a painter.
+- **A collectible** (a bug, shell or fossil): an entry at the end of `BUGS`, `SHELLS` or `FOSSILS` in `collect.js`
+  (original name and look; a bug also says where it lives, `home`, and when, `when`), drawn by `collectart.js`.
+  It's a kind of the one Specimen item (its number in `dmg`, `SPECIMEN_KINDS`), not a new id: keep each family
+  in its own range of `dmg` (bugs 0–15, shells 16–29, the bottle 30, fossils 32 up) so saved stacks never change
+  kind. The book's set, the museum's cases (`museumCases` in `sites.js`, one per entry) and the hints follow
+  from `SETS`; give a museum room for a new case there. A new set needs a curio reward (`CURIOS`, added at the
+  end). Stacks of different kinds never merge (`sameKind`), and names, icons and models go by kind
+  (`slotName`, `iconCell`, `modelOf` in `defs.js`).
 - **An option:** a row in `optionRows()` (`screens.js`) and a default in `DEFAULT_OPTS` (`state.js`). Options are
   saved per phone, not per world.
 

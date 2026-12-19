@@ -2,7 +2,7 @@
 // tilled soil getting wet or drying out, trampling, and grass spreading back over bare dirt.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { BLOCKS, ITEMS, B, I, dropsOf, OPAQUE } from './defs.js';
+import { BLOCKS, ITEMS, B, I, dropsOf, OPAQUE, slotName } from './defs.js';
 import { spawnMob } from './mobs.js';
 import { removeItem } from './inventory.js';
 import { EYE, S, world, R, T, kk, give, toast, lookDir } from './state.js';
@@ -247,7 +247,7 @@ export function updateLoose(dt, k) {
         const left = give(l.item, l.n, l.dmg || 0);
         if (left === l.n) { l.wait = 2; return true; }          // bag full
         snd.pickup(k);
-        toast(`+${l.n - left} ${ITEMS[l.item].name}`, '#c8f0a0');
+        toast(`+${l.n - left} ${slotName({ id: l.item, dmg: l.dmg })}`, '#c8f0a0');
         if (left) { l.n = left; l.wait = 2; return true; }
         return false;
       }

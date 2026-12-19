@@ -3,8 +3,9 @@
 // drawn from a seeded random generator, so it looks the same on every launch. The texture
 // packs (Options → Textures) are built from the same painters: PACKS below.
 
-import { TILES, tile, BLOCKS, ITEMS, TIERS, ARMOR_MATS, ARMOR_SLOTS, COLORS, ATLAS_ROWS } from './defs.js';
+import { TILES, tile, BLOCKS, ITEMS, TIERS, ARMOR_MATS, ARMOR_SLOTS, COLORS, ATLAS_ROWS, ICON_CELLS } from './defs.js';
 import { paintDecor, drawDecorIcon } from './decorart.js';
+import { paintCollect } from './collectart.js';
 import { rng } from './noise.js';
 
 const T = 16;
@@ -534,6 +535,7 @@ for (let s = 0; s < 8; s++) {
 
 // furniture, decorations and paintings (decorart.js)
 paintDecor(P, { hex, shade, mix, planks });
+paintCollect(P, { hex, shade, mix });
 
 // ---------------------------------------------------------------- texture packs
 // Options → Textures. Every pack paints the same TILES in the same places (16 per row), so a
@@ -804,14 +806,20 @@ export function paintAtlas() {
 // Icons for the inventory, 32 x 32 each, by item id: blocks as small cubes, the rest flat.
 export function paintIcons(atlas) {
   const S = 32;
-  const c = newCanvas(S * 16, S * 16);
+  const c = newCanvas(S * 16, S * ICON_CELLS / 16);
   const g = c.getContext('2d');
   g.imageSmoothingEnabled = false;
   const tileAt = (t) => [(t % 16) * T, Math.floor(t / 16) * T];
   const faceCache = new Map();
+  // every item by its id, then the kinds of specimens and curios from cell 256 on (defs.js iconCell)
+  const cells = [];
   for (const it of ITEMS) {
     if (!it) continue;
-    const ox = (it.id % 16) * S, oy = Math.floor(it.id / 16) * S;
+    cells.push([it.id, it]);
+    if (it.kinds) it.kinds.forEach((k, d) => { if (k) cells.push([256 + it.kindBase + d, k.decor ? { decor: k.decor } : { icon: k.t }]); });
+  }
+  for (const [cell, it] of cells) {
+    const ox = (cell % 16) * S, oy = Math.floor(cell / 16) * S;
     g.save();
     g.beginPath(); g.rect(ox, oy, S, S); g.clip();
     g.translate(ox, oy);
