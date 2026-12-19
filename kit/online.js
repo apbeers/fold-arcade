@@ -351,7 +351,7 @@ export function connectPlay(serverId, device, onStatus = () => {}) {
         try { ws.send(JSON.stringify({ m })); return true; } catch { this._close(); return false; }
       },
       receive() { const q = this.queue; this.queue = []; return q; },
-      close() { this._close(); try { ws.close(); } catch { /* gone */ } },
+      close() { this._close(); unwatch(); try { ws.close(); } catch { /* gone */ } },
       _close() { if (this.closed) return; this.open = false; this.closed = true; },
       get buffered() { return ws.bufferedAmount || 0; },
     };
@@ -374,7 +374,13 @@ export function connectPlay(serverId, device, onStatus = () => {}) {
       }
     };
     ws.onerror = () => fail(new Error('Couldn’t reach the Fold Arcade server'));
-    ws.onclose = () => { link._close(); fail(new Error(link.reason ? closedText(link.reason) : 'The server closed the connection')); };
+    ws.onclose = () => { unwatch(); link._close(); fail(new Error(link.reason ? closedText(link.reason) : 'The server closed the connection')); };
+    // Back from the background (or the back-forward cache), iOS may have dropped the socket without
+    // a close event: a socket that isn't open any more closes the link, so the session ends.
+    const look = () => { if (typeof document !== 'undefined' && document.hidden) return; if (ws.readyState > 1) { unwatch(); link._close(); fail(new Error('The connection to the server was lost')); } };
+    const unwatch = () => { if (typeof removeEventListener === 'function') { removeEventListener('pageshow', look); removeEventListener('focus', look); } if (typeof document !== 'undefined') document.removeEventListener?.('visibilitychange', look); };
+    if (typeof addEventListener === 'function') { addEventListener('pageshow', look); addEventListener('focus', look); }
+    if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', look);
   });
 }
 export function closedText(reason) {
@@ -456,10 +462,11 @@ export function createOnlineUI({ parent, placeOver, onOpenChange = () => {} }) {
   const btn = (label, fn, cls = '') => h('button', { textContent: label, className: cls, onclick: fn });
 
   // Ask for a server's name. Resolves to the name, or null if closed.
-  function askName({ title = 'New server', value = '', help = 'Give it a name everyone will know.' } = {}) {
+  // Games use it for any short name too (button, placeholder: optional; inputMode 'numeric' for a number).
+  function askName({ title = 'New server', value = '', help = 'Give it a name everyone will know.', button = 'Create', placeholder = 'Server name', inputMode = 'text' } = {}) {
     return open((ui) => {
-      const input = h('input', { className: 'fa-online-input', value, maxLength: 40, placeholder: 'Server name', autocomplete: 'off' });
-      const go = btn('Create', () => ui.finish(input.value.trim() || value || 'My server'));
+      const input = h('input', { className: 'fa-online-input', value, maxLength: 40, placeholder, autocomplete: 'off', inputMode });
+      const go = btn(button, () => ui.finish(input.value.trim() || value || 'My server'));
       ui.primary = go;
       setTimeout(() => input.focus(), 50);
       return [h('div', { className: 'fa-net-title', textContent: title }), h('div', { className: 'fa-net-help', textContent: help }), input, h('div', { className: 'fa-net-row' }, go, btn('Cancel', () => ui.finish(null)))];

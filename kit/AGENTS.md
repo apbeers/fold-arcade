@@ -21,7 +21,7 @@ The game API (every field a game module can set) is documented at the top of `ki
 | Button remapping, left-handed controller | automatic, from Settings → Controls (`input.remap`, `createPad({ lefty, remap })`); games need do nothing | `input.js`, `pad.js` |
 | Backup and restore of every save and world | automatic, Settings → Backup (one JSON file; typed arrays as base64) | `backup.js` |
 | Small settings and stats | `k.store.get(key, fallback)`, `k.store.set(key, value)` | `storage.js` |
-| Big data (worlds, levels) | `k.db.get/set/del/keys(prefix)` (IndexedDB, async; `null` where missing) | `db.js` |
+| Big data (worlds, levels) | `k.db.get/set/del/keys(prefix)` (IndexedDB, async; `null` where missing). A connection iOS closed under the page (back from the background or the back-forward cache) is opened again and the call retried once | `db.js` |
 | Text, HUD, title and game-over panels, menus beside the status bar | `k.ui.text`, `hud`, `panel`, `blink`, `fitMenu`, `menuPoint` | `ui.js` |
 | Particles and floating text | `k.fx.burst(x, y, color)`, `k.fx.text(x, y, '+50')` | `fx.js` |
 | Sound effects without audio files | `k.sound.play('coin' \| 'hit' \| 'jump' \| 'shoot' \| 'explode' \| 'power' \| 'die' \| 'clear' \| 'start' \| 'select' \| 'bump')`, `tone()`, `noise()`, `loop()` | `sound.js` |
@@ -32,7 +32,7 @@ The game API (every field a game module can set) is documented at the top of `ki
 | 3D | `renderer: 'three'` → `k.three = { THREE, scene, camera, renderer }`; set `k.three.render` to draw the frame yourself | `vendor/three.min.js` |
 | Rhythm games (guitar-style) | `pad: 'frets'`: four coloured fret buttons in a row (`a b x y`, green red yellow blue; hold several for chords) and a strum zone: touching it presses `down`, each swipe back the other way presses `up` or `down` (the keyboard's arrows and a controller's d-pad strum the same way); L / R on top | `pad.js` |
 | First-person controls | `pad: 'fps'` + `mouseLook: true`: stick, look pad (`k.input.look()`), hold = `zr`, tap = `zl`, drag on a held button keeps it held and looks | `pad.js`, `input.js` |
-| Two or more phones | `k.net.host()/join()`, `k.net.Lockstep`, `k.net.session()`, `k.net.Smooth` | `net.js`, `lockstep.js`, `session.js`, `docs/multiplayer.md` |
+| Two or more phones | `k.net.host()/join()`, `k.net.Lockstep`, `k.net.session()` (`s.connected`: open and someone still linked; a host whose guests all left, or a guest whose link died, isn't), `k.net.Smooth` | `net.js`, `lockstep.js`, `session.js`, `docs/multiplayer.md` |
 | Online: an account per phone, cloud saves, always-on game servers | `k.online.account()`, `name`, `createServer(name)`, `myServers()`, `serverInfo(id)`, `session(serverId, opts)` (a `Session` to join as a guest), `ui.create()` / `ui.show(server)` / `ui.join()` (name a server, show its QR and id, scan or type one), `takeJoin()`; the game's save slot goes to the cloud by itself, and `cloudWorld(k)` adds a world kept in `k.db`. See "Online" below and `docs/online.md` | `online.js` |
 | Updates, offline play, diagnostics | automatic: see "Offline and updates" below; Settings → Copy report | `offline.js`, `updates.js`, `diagnostics.js`, `../sw.js` |
 | Stats overlay (fps, frame time, memory, GPU) | automatic: Settings → Show stats, or each game's pause menu → Stats | `stats.js` |
@@ -62,11 +62,16 @@ An extra on top of offline play: nothing needs it, and every call fails gently w
   `k.db` entries go up as slot `world:<id>` (typed arrays as base64, `backup.js` `encode`) at most every 5 minutes,
   or on leaving, and only when changed; over 5 MB they are skipped with a console note. `restoreSaves()` brings
   slots back when newer and worlds the phone doesn't have.
+- **Text boxes.** `k.online.ui.askName({ title, value, help, button, placeholder, inputMode })` shows a text box
+  over the game and resolves to the text (or null if closed); games use it for any short name (Cragmoor: world
+  names and seeds). `button` and `placeholder` default to a server's ('Create', 'Server name').
 - **Servers.** `k.online.ui.create()` asks a name, makes the server (`POST /api/servers`) and shows its QR code
   (a link to `play.html?g=<game>&join=<id>`) and the id as text with Copy. `ui.join()` scans a QR or takes a typed
   id. `k.online.session(id, opts)` is a `Session` whose `pair(false)` opens `/ws/play/<id>/?device=<account>` and
-  resolves once the server's world speaks (`{ m }` frames; `{ sys: 'waiting' }` while it opens). Joined servers
-  are remembered on the phone too (`fold-arcade.online-servers`).
+  resolves once the server's world speaks (`{ m }` frames; `{ sys: 'waiting' }` while it opens). Its link closes
+  when the socket does, and also when the page comes back (shown again, focused, or restored from the
+  back-forward cache) to find the socket no longer open, as iOS can drop it without a close event: the
+  `Session` then ends for the guest. Joined servers are remembered on the phone too (`fold-arcade.online-servers`).
 - **The server** lives at `ONLINE_URL` (`online.js`); `localStorage['fold-arcade.online-url']` or `?online=<url>`
   override it. Browser tests never reach the real one (`tools/tests/lib/browser.cjs` blocks it);
   `browser/online.cjs` uses a pretend server, `bots/online.mjs` the world worker, `online-e2e.sh` the real thing.

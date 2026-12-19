@@ -51,11 +51,16 @@
 //   k.util      clamp, lerp, collisions, timers (util.js)
 //   k.achieve(id)  unlock one of the game's achievements (listed in games/games.js; score, play time
 //               and play-count ones unlock by themselves). k.achieved(id) says if it's unlocked.
-//   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable
+//   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable. A connection iOS
+//               dropped (back from the background) is opened again by itself
 //   k.online    the phone's online account and always-on game servers (online.js, docs/online.md):
 //               account(), name, createServer(name), myServers(), session(serverId, opts) (a Session
 //               to join as a guest), ui.create() / ui.show(server) / ui.join() (screens over the game),
-//               takeJoin() (a server id the game was opened with). Fails gently offline.
+//               ui.askName({ title, value, help, button, placeholder, inputMode }) (a text box over the
+//               game, for any short name; resolves to the text or null), takeJoin() (a server id the
+//               game was opened with). Fails gently offline.
+//   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
+//               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //   k.cover     what the phone draws over the game, in game pixels ({ x, y, w, h }), or null:
 //               on the outer screen, the status bar pill in the top-right corner. Keep text

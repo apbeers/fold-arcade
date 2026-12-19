@@ -13,25 +13,45 @@ const NAME = 'fold-arcade';
 const STORE = 'kv';
 let opening = null;
 
+// The connection is opened once and kept. iOS can close it under the page (after the app was in the
+// background, or restored from the back-forward cache): then the next call opens a fresh one, so
+// k.db never stays broken for the rest of the session.
 function open() {
   opening ||= new Promise((resolve, reject) => {
     const req = indexedDB.open(NAME, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const drop = () => { if (opening === mine) opening = null; };
+      db.onclose = drop;
+      db.onversionchange = () => { drop(); try { db.close(); } catch { /* gone */ } };
+      resolve(db);
+    };
+    req.onerror = () => { if (opening === mine) opening = null; reject(req.error); };
   });
+  const mine = opening;
   return opening;
 }
 
-async function run(mode, fn) {
-  const db = await open();
+function once(db, mode, fn) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
+    const tx = db.transaction(STORE, mode);      // throws (InvalidStateError) if the connection closed
     const req = fn(tx.objectStore(STORE));
     tx.oncomplete = () => resolve(req?.result);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
+}
+
+async function run(mode, fn) {
+  const db = await open();
+  try { return await once(db, mode, fn); } catch (e) {
+    // a lost connection ("Connection to Indexed Database server lost", InvalidStateError): open
+    // a fresh one and try once more
+    if (!/InvalidState|UnknownError|lost|closing|closed/i.test(`${e?.name} ${e?.message}`)) throw e;
+    if (opening) { const was = await opening.catch(() => null); if (was === db) opening = null; }
+    return once(await open(), mode, fn);
+  }
 }
 
 const range = (prefix) => IDBKeyRange.bound(prefix, prefix + '\uffff');

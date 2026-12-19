@@ -13,6 +13,8 @@
 //                                // the host goes
 //   s.isHost, s.me (0 = host), s.peers (Map id -> info), s.count (players, you included)
 //   s.open (false once it's over), s.close()
+//   s.connected                  // really playing with someone: open, and a guest's link to the host
+//                                // is up, or a host still has a guest (a dedicated host: always)
 //   s.accept(link)               // host: take a link that came by itself (online servers, tests)
 //   new Session(null, { dedicated: true, max: 32 })   // an always-on host with no player of its own
 //
@@ -33,6 +35,16 @@ export class Session {
   }
 
   get count() { return this.peers.size + (this.open && !this.dedicated ? 1 : 0); }
+
+  // Open and someone to play with: a guest whose link to the host hasn't closed, or a host with at
+  // least one guest still linked (an always-on dedicated host counts as connected while open).
+  // A host whose guests have all gone stays open (it may invite again) but isn't connected.
+  get connected() {
+    if (!this.open) return false;
+    if (this.isHost) return this.dedicated || [...this.links.values()].some((l) => !l.closed);
+    const l = this.links.get(0);
+    return !!l && !l.closed;
+  }
 
   // Host: bring in one more phone. The first call makes you the host.
   async invite() {
