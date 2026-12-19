@@ -18,6 +18,7 @@
 // same physics as the player. Models (boxes) are drawn by render.js from MOBS[type].model.
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
+import { cartStep } from './carts.js';
 import { B, I, SOLID, HEIGHT } from './defs.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
@@ -202,8 +203,41 @@ export const MOBS = {
       ['leg', 0.08, 0.28, 0.08, 0.09, 0.14, -0.28, '#8a8a92', 'leg'],
     ],
   },
+  cart: {
+    name: 'Minecart', hostile: false, hp: 4, w: 0.45, h: 0.7, speed: 0, cart: true, vehicle: true, rideable: true,
+    drops: [[223, 1, 1]],
+    model: [
+      ['floor', 0.9, 0.08, 1.1, 0, 0.16, 0, '#4a4a52'],
+      ['side', 0.08, 0.5, 1.1, -0.45, 0.42, 0, '#7a7a84'],
+      ['side', 0.08, 0.5, 1.1, 0.45, 0.42, 0, '#7a7a84'],
+      ['end', 0.9, 0.5, 0.08, 0, 0.42, 0.55, '#6a6a74'],
+      ['end', 0.9, 0.5, 0.08, 0, 0.42, -0.55, '#6a6a74'],
+      ['rim', 0.98, 0.06, 1.18, 0, 0.69, 0, '#9a8a6a'],
+      ['wheel', 0.1, 0.22, 0.22, -0.4, 0.11, 0.35, '#2a2a2e'],
+      ['wheel', 0.1, 0.22, 0.22, 0.4, 0.11, 0.35, '#2a2a2e'],
+      ['wheel', 0.1, 0.22, 0.22, -0.4, 0.11, -0.35, '#2a2a2e'],
+      ['wheel', 0.1, 0.22, 0.22, 0.4, 0.11, -0.35, '#2a2a2e'],
+    ],
+  },
+  // Villagers live in villages (villagers.js): their robe is the colour of their trade.
+  villager: {
+    name: 'Villager', hostile: false, villager: true, hp: 20, w: 0.3, h: 1.8, speed: 1.6, drops: [],
+    model: [
+      ['leg', 0.22, 0.7, 0.24, -0.13, 0.35, 0, '#4a3a2a', 'leg'],
+      ['leg', 0.22, 0.7, 0.24, 0.13, 0.35, 0, '#4a3a2a', 'leg2'],
+      ['robe', 0.56, 0.78, 0.34, 0, 1.08, 0, '#7a6a5a', 'wool'],
+      ['hem', 0.58, 0.18, 0.36, 0, 0.62, 0, '#5a4a3a'],
+      ['arms', 0.62, 0.2, 0.22, 0, 1.2, 0.2, '#7a6a5a', 'wool'],
+      ['head', 0.44, 0.46, 0.44, 0, 1.7, 0, '#d8a87a'],
+      ['nose', 0.1, 0.18, 0.1, 0, 1.62, 0.26, '#c8946a'],
+      ['brow', 0.46, 0.06, 0.04, 0, 1.8, 0.225, '#5a3a22'],
+      ['eyeL', 0.07, 0.06, 0.02, -0.1, 1.73, 0.225, '#1a2a1a'],
+      ['eyeR', 0.07, 0.06, 0.02, 0.1, 1.73, 0.225, '#1a2a1a'],
+      ['hat', 0.5, 0.1, 0.5, 0, 1.97, 0, '#6a5030'],
+    ],
+  },
   boat: {
-    name: 'Boat', hostile: false, hp: 4, w: 0.6, h: 0.55, speed: 0, boat: true, rideable: true,
+    name: 'Boat', hostile: false, hp: 4, w: 0.6, h: 0.55, speed: 0, boat: true, vehicle: true, rideable: true,
     drops: [[187, 1, 1]],
     model: [
       ['hull', 1.1, 0.12, 1.6, 0, 0.06, 0, '#9a6a3e'],
@@ -422,6 +456,7 @@ export function updateMobs(S, world, dt, hooks) {
     m.think -= dt;
     m.angry = Math.max(0, m.angry - dt);
     // Ridden: go where the rider steers.
+    if (t.cart) { cartStep(world, m, dt, m.ride); continue; }
     if (m.ride) { rideStep(world, m, t, m.ride, dt); continue; }
     if (t.boat) { floatStep(world, m, dt); continue; }
     // Someone it's after: a player who hit it (wild dogs and cats), or for a pet, a
@@ -483,6 +518,11 @@ export function updateMobs(S, world, dt, hooks) {
           }
         } else m.kissT = 0;
       }
+    } else if (t.villager && (goal = villagerGoal(S, m))) {
+      // a villager: home at night or when the bell rings, else back toward the square
+      const gx = goal.x - m.x, gz = goal.z - m.z, gd = Math.hypot(gx, gz);
+      if (gd > goal.near) { tx = gx / gd; tz = gz / gd; speed *= goal.fast ? 1.3 : 0.8; m.yaw = Math.atan2(gx, gz); }
+      else if (goal.stay) { tx = tz = 0; }
     } else {
       if (m.think <= 0) {
         m.think = 2 + Math.random() * 4;
@@ -596,6 +636,17 @@ function farmGoal(S, m, t, players) {
   return null;
 }
 
+// Where a villager wants to be (m.home: its bed, m.square: the village's well), or null to wander.
+function villagerGoal(S, m) {
+  if (!m.home) return null;
+  const night = S.daylight < 0.35 || (S.bellT?.[m.village] > 0);
+  if (night) return { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 0.6, stay: true, fast: S.bellT?.[m.village] > 0 };
+  if (m.trading > 0) return { x: m.x, z: m.z, near: 1, stay: true };
+  const sq = m.square;
+  if (sq && Math.hypot(sq[0] - m.x, sq[1] - m.z) > 26) return { x: sq[0], z: sq[1], near: 4 };
+  return null;
+}
+
 function groundBelow(world, m) {
   for (let y = Math.floor(m.y); y > Math.floor(m.y) - 12 && y > 0; y--) if (world.isSolid(m.x, y - 1, m.z) || world.get(m.x, y - 1, m.z) === B.water) return y;
   return m.y - 12;
@@ -608,12 +659,12 @@ export function damageMob(S, m, dmg, from, hooks) {
   if (from) {
     const dx = m.x - from.x, dz = m.z - from.z, d = Math.hypot(dx, dz) || 1;
     const t = MOBS[m.type];
-    const k = t.boat ? 0.3 : 1;
+    const k = t.vehicle ? (t.cart ? 0 : 0.3) : 1;
     m.vx = dx / d * 7 * k; m.vz = dz / d * 7 * k; m.vy = t.flies ? 2 : 4.5 * k;
     // wild dogs and cats bite back; other animals run (a pet just takes it)
     const byPlayer = !from.type || MOBS[from.type]?.figure;
     if (t.neutral && !m.tame && byPlayer) { m.angry = 20; m.foe = from; }
-    else if (!t.hostile && !m.tame && !t.boat) m.fleeT = 5;
+    else if (!t.hostile && !m.tame && !t.vehicle) m.fleeT = 5;
   }
   hooks.sound?.(m.hp <= 0 ? 'mobdie' : 'mobhurt', m);
   if (m.hp <= 0) hooks.died?.(m);

@@ -20,9 +20,13 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `farm.js` | Crops and growers, wet and dry tilled soil (`soilWet`, `moisten`), trampling, grass spreading back (`tickSoil`, `S.sprout`), saplings and trees, leaves withering, eggs and loose items on the ground (`dropLoose`: what you mine, mob drops, your things when you die) |
 | `fishing.js` | Fishing: casting, the float, bites, what you catch where (`catchTable`) |
 | `combat.js` | The bow (drawing, arrows flying, hitting, sticking) and the shield (blocking hits from in front) |
-| `structures.js` | Structures built by `gen.js` (ruined hamlets, cave dungeons, sunken vaults), where they are (`vaultAt`, `nearestStructure`), what their chests hold (`chestLoot`) |
+| `structures.js` | Structures built by `gen.js` (ruined hamlets, cave dungeons, sunken vaults), where they are (`vaultAt`, `nearestStructure`), what every chest holds, `sites.js` places' too (`chestKind`, `chestLoot`) |
+| `sites.js` | Places to discover, from the seed alone (pure; runs in the world worker too): big places per region of 8 × 8 chunks planned whole (villages with houses by trade, fields, pens, lamps; abandoned mines with rail tunnels and a ladder shaft), roads between villages, and small places per chunk (camps, standing stones, watchtowers, fishing docks, lighthouses, shipwrecks, geodes, toadstool groves, buried treasure); `buildSites` builds each chunk's slice; `siteChestKind` for loot; names |
+| `places.js` | Discovering places (`S.found`, the banner), treasure maps (`treasureSpot`, `mapTarget`), the Places list data |
+| `villagers.js` | Villagers (spawned by the host near villages, doors, the bell), trading (`OFFERS` by trade, stock per day in `S.trades`, the Trade screen's rows) and pen animals |
+| `carts.js` | Minecarts rolling along rails (`cartStep`); rails join up in `world.js` (`railLinks`, meta = sides joined, `railLook` in `defs.js`) |
 | `vault.js` | The Cragmaw mini-boss: waking it in its vault, its ground slam, sealed chests until it falls, the boss bar |
-| `mapview.js` | The compass dial and the map (small while held, big with X), vaults you've seen |
+| `mapview.js` | The compass dial and the map (small while held, big with X), vaults you've seen, places you've found (Y: the Places list), a held treasure map |
 | `switches.js` | Levers, buttons and pressure plates opening doors and gates near them (state in the block's meta bit 8) |
 | `bees.js` | Beehives filling with honey near flowers, bees coming and going, harvesting with a jar or shears (the Cooking Pot is a station in `defs.js`) |
 | `weather.js` | Rain, thunderstorms and snow: when they come (host), lightning and the rain sound, what `render.js` draws (`weatherView`); `wetness()` for the rest of the game |

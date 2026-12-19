@@ -152,6 +152,28 @@ block(100, 'button', 'Button', { shape: 'button', tex: 'ashplanks', icon: 'butto
 block(102, 'hive', 'Beehive', { tex: { top: 'hive_top', side: 'hive_side', bottom: 'hive_top' }, hardness: 0.8, tool: 'axe' });
 block(103, 'pot', 'Cooking Pot', { shape: 'pot', tex: { side: 'pot_side', top: 'pot_top', bottom: 'pot_side' }, opaque: false, filter: 0, hardness: 2, tool: 'pick', light: 6 });
 block(101, 'plate', 'Pressure Plate', { shape: 'plate', tex: 'ashplanks', icon: 'plate', opaque: false, filter: 0, solid: false, hardness: 0.3, needsSupport: true });
+// places (sites.js): villages, mines, camps, docks, geodes, mushroom groves
+block(104, 'barrel', 'Barrel', { tex: { top: 'barrel_top', side: 'barrel_side' }, hardness: 2.5, tool: 'axe' });   // holds things, like a chest
+block(105, 'cobweb', 'Cobweb', { shape: 'cross', solid: false, hardness: 1.2, tool: 'sword', drop: chance(0.6, 138) });   // slows you down
+block(106, 'bell', 'Village Bell', { shape: 'lantern', tex: { side: 'bell', top: 'bell_top' }, hardness: 3, tool: 'pick', needsSupport: true });
+// rails (carts.js): meta = which sides it joins (bit d for DIRS[d]), set as rails are laid
+block(107, 'rail', 'Rail', { shape: 'rail', tex: 'rail_ns', icon: 'rail_ns', opaque: false, filter: 0, solid: false, hardness: 0.7, tool: 'pick', needsSupport: true });
+block(108, 'hay', 'Hay Bale', { tex: { top: 'hay_top', side: 'hay_side' }, hardness: 0.5 });
+block(109, 'path', 'Trodden Path', { tex: { top: 'path_top', side: 'dirt' }, hardness: 0.6, tool: 'shovel', drop: 2 });
+block(110, 'campfire', 'Campfire', { shape: 'campfire', tex: { side: 'campfire', top: 'campfire_top' }, icon: 'campfire', opaque: false, filter: 0, solid: false, light: 14, hardness: 0.6, tool: 'axe', needsSupport: true });
+block(111, 'crystal', 'Moor Crystal', { shape: 'cutout', light: 9, hardness: 1, tool: 'pick', drop: (r) => [226, 1 + (r() < 0.4 ? 1 : 0)] });
+block(112, 'geode', 'Geode Shell', { hardness: 2.5, tool: 'pick', tier: 1 });
+block(113, 'mushstem', 'Toadstool Stem', { tex: { top: 'mushstem_top', side: 'mushstem' }, hardness: 0.8, tool: 'axe' });
+block(114, 'mushcap', 'Toadstool Cap', { hardness: 0.4, tool: 'axe', drop: chance(0.3, 114) });
+block(115, 'oldplanks', 'Weathered Planks', { hardness: 1.8, tool: 'axe' });
+
+// Rails look: which picture a rail with these joins (bit d for DIRS[d]: 1 north, 2 east, 4 south, 8 west) shows.
+export const RAIL_TILES = ['rail_ns', 'rail_ew', 'rail_ne', 'rail_nw', 'rail_se', 'rail_sw'].map(tile);
+export function railLook(m) {
+  const ns = m & 5, ew = m & 10;
+  if (ns && ew) return (m & 1) ? ((m & 2) ? 2 : 3) : ((m & 2) ? 4 : 5);
+  return ew && !ns ? 1 : 0;
+}
 
 export const NUM_BLOCKS = BLOCKS.length;
 for (let i = 0; i < NUM_BLOCKS; i++) if (!BLOCKS[i]) throw new Error(`block id ${i} missing`);
@@ -162,7 +184,7 @@ export const FILTER = new Uint8Array(256);
 export const EMIT = new Uint8Array(256);
 export const SOLID = new Uint8Array(256);
 export const SHAPE = new Uint8Array(256);   // index into SHAPES
-export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot'];
+export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot', 'rail', 'campfire'];
 for (const b of BLOCKS) {
   OPAQUE[b.id] = b.opaque ? 1 : 0;
   FILTER[b.id] = b.filter;
@@ -209,6 +231,8 @@ export function blockBoxes(id, meta = 0) {
     case 'slab': return meta & 1 ? [[0, 0.5, 0, 1, 1, 1]] : [[0, 0, 0, 1, 0.5, 1]];
     case 'bed': return [[0, 0, 0, 1, 6 * p, 1]];
     case 'carpet': return [[0, 0, 0, 1, p, 1]];
+    case 'rail': return [[0, 0, 0, 1, p, 1]];          // drawn by mesh.js from meta (which way it runs)
+    case 'campfire': return [[2 * p, 0, 3 * p, 14 * p, 3 * p, 13 * p], [3 * p, 0, 2 * p, 13 * p, 3 * p, 14 * p], [5 * p, 3 * p, 5 * p, 11 * p, 5 * p, 11 * p]];
     case 'pot': return [[2 * p, 0, 2 * p, 14 * p, 10 * p, 14 * p]];
     case 'plate': return [[p, 0, p, 15 * p, meta & 8 ? 0.5 * p : p, 15 * p]];
     case 'button': case 'lever': {
@@ -338,6 +362,10 @@ item(209, 'arrow', 'Arrow');
 item(210, 'feather', 'Feather');
 item(211, 'shield', 'Shield', { stack: 1, shield: true, tool: { kind: 'shield', tier: 0, speed: 1, dur: 180, dmg: 1 } });
 item(207, 'shears', 'Shears', { stack: 1, tool: { kind: 'shears', tier: 0, speed: 1, dur: 120, dmg: 1 } });
+item(223, 'minecart', 'Minecart', { stack: 1, vehicle: 'cart' });
+item(224, 'coin', 'Moorcoin');                                  // what villagers trade in
+item(225, 'tmap', 'Treasure Map', { stack: 1 });                // slot.dmg: where (sites.js packSpot)
+item(226, 'shard', 'Crystal Shard');
 
 export const TIERS = ['', 'wood', 'stone', 'copper', 'iron', 'sunstone'];
 export const TIER_NAMES = ['', 'Wooden', 'Stone', 'Copper', 'Iron', 'Sunstone'];
@@ -421,6 +449,13 @@ for (const [tier, mat] of mats) {
   recipe(toolId('sword', tier), 1, [[mat, 2], [128, 1]], at);
 }
 recipe(27, 1, [['planks', 8]], 'bench');
+recipe(104, 1, [['planks', 6], [39, 2]], 'bench');
+recipe(107, 16, [[131, 6], [128, 1]], 'forge');
+recipe(223, 1, [[131, 5]], 'forge');
+recipe(108, 1, [[164, 9]]);
+recipe(164, 9, [[108, 1]]);
+recipe(110, 1, [['log', 3], [128, 3], [129, 1]]);
+recipe(42, 2, [[226, 1], [131, 1]], 'forge');
 recipe(140, 1, [['planks', 6]], 'bench');
 recipe(30, 3, [[128, 7]], 'bench');
 recipe(39, 6, [['planks', 3]], 'bench');

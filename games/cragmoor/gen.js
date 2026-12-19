@@ -10,6 +10,7 @@
 import { makeNoise, hash2, hash3, rng } from './noise.js';
 import { CHUNK, HEIGHT, SEA, B } from './defs.js';
 import { buildStructures, hamletRoll } from './structures.js';
+import { buildSites, siteClear } from './sites.js';
 
 export const BIOMES = ['Meadow', 'Forest', 'Desert', 'Tundra', 'Highlands', 'Shore', 'Lake'];
 const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
@@ -195,7 +196,7 @@ export function generateChunk(seed, cx, cz) {
       const hamlet = [[-2, -2], [2, -2], [-2, 2], [2, 2]].some(([ox, oz]) => hamletRoll(seed, Math.floor((tx + ox) / CHUNK), Math.floor((tz + oz) / CHUNK)));   // a hamlet's clearing
       const col = column(seed, tx, tz);
       const density = { [MEADOW]: 0.1, [FOREST]: 0.75, [TUNDRA]: 0.35, [HIGH]: 0.12, [DESERT]: 0, [SHORE]: 0, [LAKE]: 0 }[col.biome];
-      if (roll >= density || hamlet || col.h <= SEA || col.h > HEIGHT - 14) continue;
+      if (roll >= density || hamlet || siteClear(seed, tx, tz) || col.h <= SEA || col.h > HEIGHT - 14) continue;
       const pine = col.biome === TUNDRA || col.biome === HIGH || (col.biome === FOREST && hash2(seed + 14, gx, gz) < 0.25);
       const height = (pine ? 6 : 4) + Math.floor(hash2(seed + 15, gx, gz) * 3);
       tree(blocks, x0, z0, tx, col.h + 1, tz, height, pine, hash2(seed + 16, gx, gz));
@@ -214,6 +215,8 @@ export function generateChunk(seed, cx, cz) {
   }
   // ---- hamlets, dungeons and vaults (structures.js)
   buildStructures(seed, cx, cz, blocks, meta, cols, { MEADOW, FOREST, DESERT, TUNDRA });
+  // ---- villages, mines, roads and the small places (sites.js)
+  buildSites(seed, cx, cz, blocks, meta, cols);
   return { blocks, meta };
 }
 

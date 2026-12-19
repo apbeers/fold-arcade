@@ -202,7 +202,7 @@ export function createTogether(G) {
       if (!T.dedicated) s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1 });
       if (T.host) {
         s.send('mobs', {
-          m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0), m.color || 0]),
+          m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0), m.color || 0, m.village ? [m.village, m.house, m.prof, m.name] : 0]),
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
           lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z)]),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
@@ -302,7 +302,7 @@ export function createTogether(G) {
           if (id === B.ashsapling || id === B.pinesapling) S.growers[key] ??= 120 + Math.random() * 240;
           if (id === B.bush) S.growers[key] ??= 60 + Math.random() * 120;
           if (BLOCKS[id]?.crop?.next != null && S.growers[key] == null) G.plantGrower(x, y, z);
-          if (id === B.chest && !S.chests[key]) S.chests[key] = new Array(27).fill(null);
+          if ((id === B.chest || id === B.barrel) && !S.chests[key]) S.chests[key] = new Array(27).fill(null);
         }
       } else if (type === 'hit') {
         const m = S.mobs.find((x) => x.id === d.id);
@@ -317,8 +317,10 @@ export function createTogether(G) {
         const m = S.mobs.find((x) => x.id === d.id);
         if (m && d.op === 'shear') shear(m);
         else if (m && d.op === 'dye' && COLORS[d.color]) { m.color = d.color; m.kept = true; }
+      } else if (type === 'bell') {
+        if (typeof d.k === 'string') (S.bellT ||= {})[d.k] = 60;
       } else if (type === 'boat') {
-        if ([d.x, d.y, d.z].every(Number.isFinite)) { const b = spawnMob('boat', d.x, d.y, d.z, { kept: true }); b.yaw = d.yaw || 0; S.mobs.push(b); }
+        if ([d.x, d.y, d.z].every(Number.isFinite)) { const b = spawnMob(d.type === 'cart' ? 'cart' : 'boat', d.x, d.y, d.z, { kept: true }); b.yaw = d.yaw || 0; S.mobs.push(b); }
       } else if (type === 'drops') {
         // a guest fell: everything they carried lies where they fell (the host keeps loose items)
         if ([d.x, d.y, d.z].every(Number.isFinite) && Array.isArray(d.items)) for (const [id, n, dmg] of d.items) if (ITEMS[id] && n > 0) G.dropLoose(id, d.x, d.y, d.z, n, { dmg: dmg || 0, keep: true, spread: 2.2 });
@@ -366,7 +368,7 @@ export function createTogether(G) {
       G.world?.flush();
     } else if (type === 'mobs') {
       const live = new Set();
-      for (const [id, mt, x, y, z, yaw, vx, vz, hurt, baby, kept, fl, color] of d.m) {
+      for (const [id, mt, x, y, z, yaw, vx, vz, hurt, baby, kept, fl, color, vil] of d.m) {
         live.add(id);
         const t = MOBS[mt];
         if (!t) continue;
@@ -374,6 +376,7 @@ export function createTogether(G) {
         // babies are half size; kept animals go into this phone's copy of the world too
         const m = T.mobs.get(id), k = baby ? 0.5 : 1;
         Object.assign(m, { baby: baby || 0, kept: !!kept, w: t.w * k, h: t.h * k, tame: !!(fl & 1), saddled: !!(fl & 2), angry: fl & 4 ? 1 : 0, shorn: !!(fl & 8), love: fl & 16 ? 1 : 0, kissT: fl & 32 ? 1 : 0, color: color || 0 });
+        if (Array.isArray(vil)) [m.village, m.house, m.prof, m.name] = vil;   // a villager: who it is, for trading
         T.mobSmooth.push(id, { x, y, z, yaw, vx, vz, hurt });
       }
       for (const id of T.mobs.keys()) if (!live.has(id)) { T.mobs.delete(id); T.mobSmooth.remove(id); }

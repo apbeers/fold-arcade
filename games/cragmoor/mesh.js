@@ -12,7 +12,8 @@
 // most of what makes block worlds look right. Day and night, torch colour and sun
 // shadows are applied later in the shader, so time of day never needs a remesh.
 
-import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND } from './defs.js';
+import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND, RAIL_TILES, railLook } from './defs.js';
+const S_RAIL = SHAPES.indexOf('rail');
 
 const R = CHUNK * 3;             // region width
 const LAYER = R * R;
@@ -288,9 +289,12 @@ export function meshChunk(chunks, meta) {
     } else if (shape !== S_NONE) {
       // Small shapes: torch, slab, door, ladder, bed, cactus, lantern.
       const ls = sky[c] * 17, lb = blk[c] * 17;
+      const railT = shape === S_RAIL ? RAIL_TILES[railLook(m)] : -1;   // rails: one flat picture, turned by meta
+      if (id === B.campfire) flames.push(lx + 0.5, y + 0.3, lz + 0.5);
       for (const bx of blockBoxes(id, m)) {
         for (let fi = 0; fi < 6; fi++) {
           const f = FACES[fi];
+          if (railT >= 0 && !(f.d === 1 && f.s > 0)) continue;
           const lo = bx[f.d], hi = bx[f.d + 3];
           const onEdge = f.s > 0 ? hi >= 1 : lo <= 0;
           let fl = ls, fb = lb;
@@ -303,7 +307,7 @@ export function meshChunk(chunks, meta) {
               fl = Math.max(ls, sky[n2] * 17); fb = Math.max(lb, blk[n2] * 17);
             }
           }
-          const t = f.d === 1 ? (f.s > 0 ? def.top : def.bottom) : def.side;
+          const t = railT >= 0 ? railT : f.d === 1 ? (f.s > 0 ? def.top : def.bottom) : def.side;
           solid.ensure();
           for (let k = 0; k < 4; k++) {
             const [cu, cv] = f.corners[k];

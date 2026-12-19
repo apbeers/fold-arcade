@@ -282,6 +282,82 @@ P.map = (t) => {
   t.set(5, 10, hex('#c8302a')); t.set(6, 11, hex('#c8302a')); t.set(6, 10, hex('#c8302a')); t.set(5, 11, hex('#c8302a'));
   t.outline(hex('#5a4020'));
 };
+// ---------------------------------------------------------------- places (sites.js)
+const IRON = hex('#8f969e'), TIE = hex('#7a5232');
+function railTile(t, look) {
+  t.clear();
+  if (look < 2) {                                   // straight: bars along the run, ties across it
+    const ns = look === 0;
+    for (const a of [1, 5, 9, 13]) for (let b = 1; b < 15; b++) { const c = shade(TIE, (t.r() - 0.5) * 0.15 + (b === 1 || b === 14 ? -0.2 : 0)); ns ? t.set(b, a, c) : t.set(a, b, c); ns ? t.set(b, a + 1, shade(c, -0.15)) : t.set(a + 1, b, shade(c, -0.15)); }
+    for (let a = 0; a < 16; a++) for (const b of [3, 12]) { ns ? t.set(b, a, IRON) : t.set(a, b, IRON); ns ? t.set(b + 1, a, shade(IRON, -0.3)) : t.set(a, b + 1, shade(IRON, -0.3)); }
+    return;
+  }
+  const [cx, cy] = [[16, 0], [0, 0], [16, 16], [0, 16]][look - 2];   // ne, nw, se, sw: the corner it bends round
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.hypot(dx, dy);
+    const ang = Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI;
+    if (d > 2 && d < 15 && ang % 22.5 < 7) t.set(x, y, shade(TIE, (t.r() - 0.5) * 0.15));
+    if (Math.abs(d - 4) < 0.8 || Math.abs(d - 12) < 0.8) t.set(x, y, IRON);
+    else if (Math.abs(d - 4.9) < 0.45 || Math.abs(d - 12.9) < 0.45) t.set(x, y, shade(IRON, -0.3));
+  }
+}
+['rail_ns', 'rail_ew', 'rail_ne', 'rail_nw', 'rail_se', 'rail_sw'].forEach((n, i) => { P[n] = (t) => railTile(t, i); });
+P.barrel_side = (t) => {
+  for (let x = 0; x < T; x++) { const c = shade(hex('#9a6a3a'), (x % 4 === 0 ? -0.25 : 0) + (t.r() - 0.5) * 0.06); for (let y = 0; y < T; y++) t.set(x, y, shade(c, (t.r() - 0.5) * 0.05)); }
+  for (const y of [2, 3, 12, 13]) for (let x = 0; x < T; x++) t.set(x, y, shade(hex('#4a4d52'), y % 2 ? -0.2 : 0));
+};
+P.barrel_top = (t) => {
+  planks(t, hex('#a8743e'));
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d > 6.5) t.set(x, y, hex('#4a4d52')); }
+};
+P.cobweb = (t) => {
+  t.clear();
+  const c = hex('#e8eaee');
+  for (let i = 0; i < 16; i++) { t.set(i, i, c, 200); t.set(15 - i, i, c, 200); t.set(i, 8, c, 170); t.set(8, i, c, 170); }
+  for (const r of [3, 6]) for (let a = 0; a < 32; a++) { const x = Math.round(8 + Math.cos(a / 5.1) * r), y = Math.round(8 + Math.sin(a / 5.1) * r); t.set(x, y, c, 180); }
+};
+P.bell = (t) => {
+  t.clear();
+  for (let y = 7; y < 16; y++) { const w = y < 9 ? 2 : y < 14 ? 3 : 3; for (let x = 8 - w; x < 8 + w; x++) t.set(x, y, shade(hex('#e0b040'), (x < 8 ? 0.15 : -0.15) + (y === 14 ? -0.3 : 0))); }
+  t.rect(5, 15, 6, 1, hex('#a07820'), 0); t.rect(7, 5, 2, 2, hex('#4a4d52'), 0);
+};
+P.bell_top = (t) => { t.fill(hex('#c89a30'), 0.06); t.rect(6, 6, 4, 4, hex('#4a4d52'), 0); };
+const STRAW = hex('#d8b850');
+P.hay_side = (t) => { for (let x = 0; x < T; x++) for (let y = 0; y < T; y++) t.set(x, y, shade(STRAW, ((x * 7 + y * 3) % 5 === 0 ? -0.18 : 0) + (t.r() - 0.5) * 0.12)); for (const y of [3, 12]) for (let x = 0; x < T; x++) t.set(x, y, hex('#8a5a2a')); };
+P.hay_top = (t) => { t.fill(STRAW, 0.15); for (let i = 0; i < 40; i++) { const a = t.r() * 6.28, r = t.r() * 7; t.set(Math.round(8 + Math.cos(a) * r), Math.round(8 + Math.sin(a) * r), shade(STRAW, -0.2)); } };
+P.path_top = (t) => { t.fill(mix(DIRT, hex('#b89a6a'), 0.45), 0.08); for (let i = 0; i < 10; i++) t.blob(t.r() * 16, t.r() * 16, 0.8, hex('#9a8a78'), 0.1); };
+P.campfire = (t) => { t.clear(); for (const y of [12, 13, 14]) for (let x = 2; x < 14; x++) t.set(x, y, shade(hex('#6b4a2e'), y === 12 ? 0.1 : -0.1)); t.rect(4, 10, 8, 2, hex('#2a2420'), 0.1); };
+P.campfire_top = (t) => {
+  t.clear();
+  for (let i = 2; i < 14; i++) { t.set(i, 7, hex('#6b4a2e')); t.set(i, 8, hex('#4f3520')); t.set(7, i, hex('#7a5232')); t.set(8, i, hex('#5a3d22')); }
+  t.blob(7.5, 7.5, 2.5, hex('#ff8a2a'), 0.25); t.blob(7.5, 7.5, 1.2, hex('#ffe07a'), 0.1);
+};
+P.crystal = (t) => {
+  t.clear();
+  for (const [x0, h, c] of [[2, 10, '#b78cf0'], [6, 14, '#9ad8f0'], [10, 9, '#c8a8ff'], [12, 6, '#8ac8e8']]) {
+    for (let y = 16 - h; y < 16; y++) { const w = y < 16 - h + 2 ? 1 : 2; for (let x = x0; x < x0 + w; x++) t.set(x, y, shade(hex(c), (x === x0 ? 0.25 : -0.05) + (t.r() - 0.5) * 0.1)); }
+  }
+};
+P.geode = (t) => { t.fill(hex('#a8a0b0'), 0.08); for (let i = 0; i < 7; i++) t.blob(t.r() * 16, t.r() * 16, 1, hex('#8a8094'), 0.08); for (let i = 0; i < 4; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex('#d8c8f0')); };
+P.mushstem = (t) => { for (let x = 0; x < T; x++) { const c = shade(hex('#e6dcc4'), (x % 5 === 0 ? -0.1 : 0)); for (let y = 0; y < T; y++) t.set(x, y, shade(c, (t.r() - 0.5) * 0.08)); } };
+P.mushstem_top = (t) => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const d = Math.hypot(x - 7.5, y - 7.5); t.set(x, y, shade(hex('#d8ccb0'), Math.floor(d) % 3 === 0 ? -0.12 : 0)); } };
+P.mushcap = (t) => { t.fill(hex('#b8302a'), 0.08); for (let i = 0; i < 5; i++) t.blob(1.5 + t.r() * 13, 1.5 + t.r() * 13, 1.3, hex('#f0e8d8'), 0.05); };
+P.oldplanks = (t) => { planks(t, hex('#8a7c68')); for (let i = 0; i < 5; i++) { const x = Math.floor(t.r() * 14), y = Math.floor(t.r() * 16); t.set(x, y, hex('#5a5044')); t.set(x + 1, y, hex('#5a5044')); } };
+P.minecart = (t) => {
+  t.clear();
+  t.rect(2, 5, 12, 6, hex('#7a8088'), 0.06); t.rect(2, 5, 12, 1, hex('#a8b0b8'), 0); t.rect(3, 6, 10, 2, hex('#4a4f56'), 0.05);
+  for (const x of [4, 10]) { t.blob(x + 0.5, 12, 1.6, hex('#2a2c30'), 0); t.set(x, 12, hex('#8f969e')); }
+  t.outline(hex('#26282c'));
+};
+P.coin = (t) => { t.clear(); t.blob(7.5, 7.5, 5.2, hex('#e0b848'), 0.05); t.blob(7.5, 7.5, 3.6, hex('#f0cc60'), 0.05); t.line([[6, 5], [6, 10], [7, 7], [8, 8], [9, 7], [9, 10]], hex('#a07820')); t.outline(hex('#6a4a10')); };
+P.tmap = (t) => {
+  t.clear();
+  t.rect(2, 3, 12, 10, hex('#d8bf88'), 0.06);
+  for (const [x, y] of [[4, 11], [5, 10], [6, 10], [7, 9], [8, 8], [9, 8]]) t.set(x, y, hex('#7a5a30'));
+  t.line([[10, 5], [12, 7], [11, 6], [12, 5], [10, 7]], hex('#c8302a'));
+  t.outline(hex('#5a4020'));
+};
+P.shard = (t) => { t.clear(); for (let y = 3; y < 14; y++) { const w = y < 6 ? y - 2 : y > 10 ? 14 - y : 3; for (let x = 8 - w; x <= 7 + w; x++) t.set(x, y, shade(hex('#b78cf0'), (x < 8 ? 0.25 : -0.1) + (t.r() - 0.5) * 0.08)); } t.outline(hex('#4a2a7a')); };
 P.mawheart = (t) => {
   t.clear();
   t.blob(5.5, 6, 3.2, hex('#6e6a63'), 0.08); t.blob(10.5, 6, 3.2, hex('#6e6a63'), 0.08);

@@ -6,7 +6,8 @@
 // Runs in the world worker (gen.js) and in the game (where a structure is, what a chest holds).
 
 import { hash2, rng } from './noise.js';
-import { CHUNK, HEIGHT, B, I, toolId } from './defs.js';
+import { CHUNK, HEIGHT, B, I, toolId, WOOL0 } from './defs.js';
+import { siteChestKind, nearestTreasure, packSpot } from './sites.js';
 
 const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
 const VAULT_FLOOR = 6, VAULT_TOP = 13;
@@ -137,6 +138,8 @@ function vault(blocks, meta, cols, r) {
 // Which kind of structure a chest at (x, y, z) belongs to (the chest was put there by gen).
 export function chestKind(seed, x, y, z, h) {
   const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+  const site = siteChestKind(seed, x, y, z);
+  if (site) return site;
   if (vaultAt(seed, cx, cz) && y <= VAULT_TOP) return 'vault';
   const d = dungeonAt(seed, cx, cz);
   if (d && y > d.y && y < d.y + 5) return 'dungeon';
@@ -148,17 +151,40 @@ const LOOT = {
   ruin: [[B.torch, 4, 12], [I.iron, 1, 4], [I.copper, 2, 6], [I.coal, 3, 9], [I.roast, 1, 4], [I.apple, 2, 5], [I.gel, 1, 4], [I.sunstone, 1, 2], [I.hide, 2, 5], [B.bedroll, 1, 1]],
   hamlet: [[I.bread, 1, 4], [I.seeds, 2, 6], [I.apple, 1, 4], [I.grain, 2, 5], [I.sweetroot, 1, 4], [I.copper, 1, 4], [B.torch, 2, 8], [I.egg, 1, 3], [I.hoe, 1, 1], [I.rod, 1, 1], [I.saddle, 1, 1], [I.shears, 1, 1]],
   dungeon: [[I.iron, 2, 6], [I.coal, 3, 10], [I.gel, 2, 5], [I.silk, 2, 6], [I.arrow, 4, 12], [I.roast, 2, 4], [I.saddle, 1, 1], [I.bow, 1, 1], [I.sunstone, 1, 3], [I.feather, 2, 6]],
+  // the places in sites.js
+  camp: [[I.roast, 1, 3], [I.bread, 1, 3], [I.apple, 1, 4], [B.torch, 4, 10], [I.coin, 2, 6], [I.rod, 1, 1], [I.arrow, 3, 9], [B.bedroll, 1, 1], [I.tmap, 1, 1]],
+  stones: [[I.coin, 4, 10], [I.sunstone, 1, 2], [I.gel, 2, 5], [I.shard, 1, 3], [I.tmap, 1, 1], [I.compass, 1, 1]],
+  tower: [[I.arrow, 6, 16], [I.bow, 1, 1], [I.shield, 1, 1], [I.coin, 3, 8], [I.iron, 1, 4], [toolId('sword', 3), 1, 1], [I.tmap, 1, 1], [I.map, 1, 1]],
+  dock: [[I.silverfin, 2, 5], [I.moortrout, 1, 4], [I.rod, 1, 1], [I.coin, 2, 6], [I.boat, 1, 1], [I.silk, 2, 5], [I.grilledfish, 1, 3]],
+  lighthouse: [[I.coin, 3, 8], [I.glowgel ?? B.glowgel, 1, 3], [I.compass, 1, 1], [I.map, 1, 1], [I.tmap, 1, 1], [I.fishstew, 1, 2]],
+  wreck: [[I.coin, 6, 16], [I.tmap, 1, 1], [I.tmap, 1, 1], [I.iron, 2, 5], [I.sunstone, 1, 2], [I.compass, 1, 1], [I.grilledfish, 1, 3], [B.barrel, 1, 1]],
+  treasure: [[I.coin, 12, 30], [I.sunstone, 2, 5], [I.iron, 4, 9], [I.shard, 2, 6], [toolId('sword', 5), 1, 1], [toolId('pick', 5), 1, 1], [I.saddle, 1, 1], [I.honeycake, 1, 3]],
+  geode: [[I.shard, 3, 8], [I.sunstone, 1, 3], [I.coin, 2, 5]],
+  mine: [[I.coal, 4, 12], [I.iron, 2, 6], [I.copper, 3, 8], [B.rail, 6, 16], [I.minecart, 1, 1], [B.torch, 4, 12], [I.coin, 2, 6], [toolId('pick', 3), 1, 1], [I.bread, 1, 3], [I.tmap, 1, 1]],
+  village_farmer: [[I.bread, 2, 5], [I.seeds, 3, 8], [I.grain, 3, 8], [I.sweetroot, 2, 6], [I.egg, 1, 4], [I.coin, 1, 4], [I.hoe, 1, 1]],
+  village_smith: [[I.iron, 2, 5], [I.coal, 4, 10], [I.copper, 2, 6], [I.coin, 2, 6], [toolId('axe', 3), 1, 1], [toolId('sword', 3), 1, 1], [I.shield, 1, 1]],
+  village_fisher: [[I.silverfin, 2, 6], [I.moortrout, 1, 4], [I.rod, 1, 1], [I.coin, 1, 4], [I.grilledfish, 1, 4], [I.boat, 1, 1]],
+  village_shepherd: [[WOOL0, 2, 6], [I.shears, 1, 1], [I.dye_red ?? I.coin, 1, 3], [I.dye_blue ?? I.coin, 1, 3], [I.coin, 1, 4], [I.bread, 1, 3]],
+  village_cartographer: [[I.map, 1, 1], [I.compass, 1, 1], [I.tmap, 1, 1], [I.coin, 2, 6], [I.feather, 2, 5]],
+  village_cook: [[I.bread, 2, 6], [I.pie, 1, 3], [I.stew, 1, 2], [I.honeycake, 1, 2], [I.honey, 1, 3], [I.coin, 1, 4]],
   vault: [[I.sunstone, 2, 6], [I.iron, 4, 10], [I.gel, 3, 8], [I.arrow, 8, 16], [I.saddle, 1, 1], [toolId('pick', 5), 1, 1], [toolId('sword', 5), 1, 1], [I.shield, 1, 1]],
 };
 export function chestLoot(seed, x, y, z, kind) {
   const r = rng((seed ^ Math.imul(x, 7919) ^ Math.imul(y, 104729) ^ Math.imul(z, 1299709)) | 0);
   const pool = LOOT[kind] || LOOT.ruin;
   const slots = new Array(27).fill(null);
-  const n = (kind === 'vault' ? 6 : kind === 'dungeon' ? 4 : 3) + Math.floor(r() * 4);
+  const n = (kind === 'vault' || kind === 'treasure' ? 6 : kind === 'dungeon' || kind === 'wreck' ? 4 : 3) + Math.floor(r() * 4);
   for (let i = 0; i < n; i++) {
     const [id, lo, hi] = pool[Math.floor(r() * pool.length)];
     if (id === I.sunstone && kind === 'ruin' && r() < 0.6) continue;
-    slots[Math.floor(r() * 27)] = { id, n: lo + Math.floor(r() * (hi - lo + 1)) };
+    const slot = { id, n: lo + Math.floor(r() * (hi - lo + 1)) };
+    if (id === I.tmap) {
+      // a treasure map leads to the nearest buried chest (none near: something else instead)
+      const t = nearestTreasure(seed, x, z, 24);
+      if (!t) continue;
+      slot.dmg = packSpot(t.cx, t.cz);
+    }
+    slots[Math.floor(r() * 27)] = slot;
   }
   return slots;
 }

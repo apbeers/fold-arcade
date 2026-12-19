@@ -192,7 +192,7 @@ export class World {
     c.edited = true;
     this.pendingWrites.add(c.key);
     this.dirty(x, y, z, old, id);
-    if (old === B.chest && id !== B.chest) delete this.chests[`${x},${y},${z}`];
+    if ((old === B.chest || old === B.barrel) && id !== old) delete this.chests[`${x},${y},${z}`];
     if (this.track && !remote) { this.changes.set(`${x},${y},${z}`, [id, meta]); this.changesDirty = true; }
     this.onSet?.(x, y, z, id, meta, !this.depth, remote);
     this.onChange?.(x, y, z, id, old);
@@ -261,6 +261,16 @@ export class World {
       const m = this.fenceLinks(x + dx, y, z + dz);
       if (m !== this.getMeta(x + dx, y, z + dz)) this.set(x + dx, y, z + dz, B.fence, m, { quiet: true });
     }
+    // Rails join the rails beside them (carts.js).
+    if (id === B.rail) { const m = this.railLinks(x, y, z); if (m !== this.getMeta(x, y, z)) this.set(x, y, z, id, m, { quiet: true }); }
+    if (id === B.rail || old === B.rail) for (let d = 0; d < 4; d++) {
+      const [dx, dz] = DIRS[d];
+      for (const dy of [0, -1, 1]) {
+        if (this.get(x + dx, y + dy, z + dz) !== B.rail) continue;
+        const m = this.railLinks(x + dx, y + dy, z + dz);
+        if (m !== this.getMeta(x + dx, y + dy, z + dz)) this.set(x + dx, y + dy, z + dz, B.rail, m, { quiet: true });
+      }
+    }
     // Doors come in pairs.
     if (old === B.doorlo && id !== B.doorlo && this.get(x, y + 1, z) === B.doorhi) this.set(x, y + 1, z, 0, 0, { quiet: true });
     if (old === B.doorhi && id !== B.doorhi && this.get(x, y - 1, z) === B.doorlo) { this.set(x, y - 1, z, 0, 0, { quiet: true }); this.onPop(x, y - 1, z, B.doorlo); }
@@ -313,6 +323,21 @@ export class World {
     let m = 0;
     for (let d = 0; d < 4; d++) { const [dx, dz] = DIRS[d]; if (joinsFence(this.get(x + dx, y, z + dz))) m |= 1 << d; }
     return m;
+  }
+
+  // Which sides a rail joins: rails beside it, level or a step up or down. A rail joins at most two;
+  // one already joined to two others is left to them.
+  railLinks(x, y, z) {
+    const near = [];
+    for (let d = 0; d < 4; d++) {
+      const [dx, dz] = DIRS[d];
+      if ([0, -1, 1].some((dy) => this.get(x + dx, y + dy, z + dz) === B.rail)) near.push(d);
+    }
+    if (near.length <= 2) return near.reduce((m, d) => m | (1 << d), 0);
+    // more than two: prefer a straight line, else the first corner
+    if (near.includes(0) && near.includes(2)) return 5;
+    if (near.includes(1) && near.includes(3)) return 10;
+    return (1 << near[0]) | (1 << near[1]);
   }
 
   pop(x, y, z, id) {

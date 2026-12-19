@@ -30,6 +30,8 @@ import { tickWool } from './wool.js';
 import { tickVaults, bossInView } from './vault.js';
 import { tickSwitches } from './switches.js';
 import { tickBees } from './bees.js';
+import { tickVillagers, tradeWith } from './villagers.js';
+import { tickPlaces, drawBanner } from './places.js';
 import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
 import { nearestStructure } from './structures.js';
@@ -260,6 +262,7 @@ export const game = {
     }
     updateArrows(dt, k);
     updateWeatherFx(dt, k);
+    tickPlaces(dt);
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
     if (!T.guest) for (let i = fastBy(); i > 0; i--) {
@@ -272,6 +275,7 @@ export const game = {
       tickVaults(dt);
       tickSwitches(dt, k);
       tickBees(dt);
+      tickVillagers(dt);
       noteVaults(dt);
       tickGrowers(dt * (1 + wetness() * 0.6));        // rain helps the crops along
       tickSoil(dt);                                    // grass creeping back over bare dirt
@@ -329,7 +333,7 @@ export const game = {
     }
     if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
-    else { T.drawNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); }
+    else { T.drawNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(0, 0, 320, 225); }
   },
 
@@ -346,7 +350,7 @@ export const game = {
       sprout: Object.keys(S.sprout || {}).slice(0, 5000),
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
       goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
-      weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
+      weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], found: S.found || {}, trades: S.trades || {}, penned: S.penned || {}, villageGone: S.villageGone || {}, dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
       savedAt: Date.now(), sv: F.save,
     };
     // a copy with the world's other data too, once it has opened: if the kit's copy ever can't be
@@ -376,6 +380,9 @@ export const game = {
     S.seen = d.seen && typeof d.seen === 'object' ? { ...d.seen } : {};
     S.placedKinds = d.placedKinds && typeof d.placedKinds === 'object' ? { ...d.placedKinds } : {};
     S.seenVaults = Array.isArray(d.seenVaults) ? d.seenVaults.filter((v) => typeof v === 'string') : [];
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+    S.found = Object.fromEntries(Object.entries(obj(d.found)).filter(([, f]) => f && typeof f.n === 'string' && Number.isFinite(f.x) && Number.isFinite(f.z)));
+    S.trades = obj(d.trades); S.penned = obj(d.penned); S.villageGone = obj(d.villageGone);
     S.vaults = d.vaults && typeof d.vaults === 'object' ? { ...d.vaults } : {};
     S.weather = d.weather && typeof d.weather.kind === 'string' ? { kind: d.weather.kind, t: +d.weather.t || 300, amt: +d.weather.amt || 0 } : newWeather();
     S.mobs = unpackAnimals(d.animals);
@@ -403,6 +410,7 @@ export const _debug = {
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
+  tradeWith,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

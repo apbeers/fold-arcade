@@ -4,7 +4,8 @@
 // stick moves a cursor, A takes / puts / crafts, X takes or puts one, L / R change tab,
 // B or Y closes.
 
-import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from './defs.js';
+import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS, I } from './defs.js';
+import { tradeRows, tradeTitle } from './villagers.js';
 import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
 import { MOBS } from './mobs.js';
 import { GUIDE as BASE_GUIDE, wrapGuide } from './guide.js';
@@ -156,7 +157,7 @@ export function clock(t) {
 
 // ---------------------------------------------------------------- screens
 
-const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Worlds', guide: 'Guide', online: 'Online servers' };
+const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Worlds', guide: 'Guide', online: 'Online servers', trade: 'Trade' };
 
 // Creative's Items tab: every item in the game, 9 to a row.
 const ALL_ITEMS = () => ITEMS.filter(Boolean).map((it) => it.id);
@@ -321,7 +322,7 @@ export function updateScreen(S, k, dt, ctx) {
     if (dir && dir[1]) { ui.cursor = (ui.cursor + dir[1] + GUIDE.length) % GUIDE.length; ui.scroll = 0; }
     if (dir && dir[0]) ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, ui.scroll + dir[0] * (GUIDE_TEXT.lines - 2)));
     if (inp.pressed('a')) ui.scroll = ui.scroll >= (ui.guideMax || 0) ? 0 : Math.min(ui.guideMax || 0, ui.scroll + GUIDE_TEXT.lines - 2);
-  } else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'online') {
+  } else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'online' || ui.screen === 'trade') {
     const rows = rowsOf(S, ui.screen);
     if (dir && dir[1]) ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length;
     const row = rows[ui.cursor];
@@ -450,10 +451,10 @@ function touchScreen(S, k, dt, tabs) {
   } else if (ui.screen === 'guide') {
     const top = guideTop(ui);
     GUIDE.forEach((g, i) => { if (i - top >= 0 && i - top < GUIDE_ROWS && inBox(at, { x: 12, y: GUIDE_ROW(i - top) - 1, w: 84, h: 12 }) && ui.cursor !== i) { ui.cursor = i; ui.scroll = 0; k.sound.play('select'); } });
-  } else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'online') {
+  } else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'online' || ui.screen === 'trade') {
     const rows = rowsOf(S, ui.screen), n = ui.screen === 'options' ? rows.length : 0, half = OPT_STEP(n) / 2;
     rows.forEach((row, i) => {
-      const y = OPT_ROW(i, n);
+      const y = OPT_ROW(i, n) + (ui.screen === 'trade' ? 10 : 0);
       if (at.y >= y - half && at.y < y + half && at.x >= 62 && at.x < 258) {
         if (!row.change) return;
         ui.cursor = i;
@@ -506,7 +507,7 @@ function sortedRecipes(S) {
 
 // The Together tab's rows come from the game (S.togetherRows): { label, value, change?, action? }.
 // Online servers' rows likewise (S.onlineRows, online.js).
-function rowsOf(S, screen) { return screen === 'together' ? (S.togetherRows?.() || []) : screen === 'online' ? (S.onlineRows?.() || []) : optionRows(S); }
+function rowsOf(S, screen) { return screen === 'together' ? (S.togetherRows?.() || []) : screen === 'online' ? (S.onlineRows?.() || []) : screen === 'trade' ? tradeRows() : optionRows(S); }
 
 // The y of an Options row by the start of its label (for tests and tools).
 export function optionY(S, label) {
@@ -698,6 +699,23 @@ export function drawScreen(ctx, S, icons) {
     const sel = all[ui.cursor];
     text(ctx, sel != null ? itemName(sel) : '', 160, 182, { size: 7.5, align: 'center', color: '#ffe28a' });
     text(ctx, 'Tap or A: a stack in your hand   X: to the bag   drag: scroll', 160, 195, { size: 6.5, align: 'center', color: '#6a7388' });
+  } else if (ui.screen === 'trade') {
+    panel(ctx, 60, 57, 200, 150);
+    text(ctx, tradeTitle(), 160, 66, { size: 7.5, align: 'center', color: '#ffe28a' });
+    const rows = rowsOf(S, ui.screen);
+    rows.forEach((row, i) => {
+      const y = OPT_ROW(i) + 10, on = i === ui.cursor;
+      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - 5.5, 196, 11); }
+      ctx.globalAlpha = row.dim ? 0.5 : 1;
+      drawItem(ctx, icons, { id: row.give[0], n: row.give[1] }, 72, y - 5, 10);
+      text(ctx, `${row.give[1]} ${itemName(row.give[0])}`, 86, y + 2, { size: 6.5, color: '#e8ecf2' });
+      text(ctx, '→', 150, y + 2, { size: 7, align: 'center', color: '#9aa3b5' });
+      drawItem(ctx, icons, { id: row.get[0], n: row.get[1] }, 158, y - 5, 10);
+      text(ctx, `${row.get[1]} ${itemName(row.get[0])}`.slice(0, 15), 172, y + 2, { size: 6.5, color: '#e8ecf2' });
+      ctx.globalAlpha = 1;
+      text(ctx, row.value, 254, y + 2, { size: 6.5, align: 'right', color: row.dim ? '#7d879a' : on ? '#ffe28a' : '#9fc3ff' });
+    });
+    text(ctx, `You have ${countItem(S.player.inv, I.coin)} Moorcoins  ·  A or tap: trade`, 160, 203, { size: 6.5, align: 'center', color: '#7d879a' });
   } else if (ui.screen === 'together' || ui.screen === 'online') {
     panel(ctx, 60, 57, 200, 150);
     const rows = rowsOf(S, ui.screen);

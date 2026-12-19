@@ -1,0 +1,90 @@
+// Discovering places: when you come near a place sites.js made (a village, a mine, a lighthouse...), its
+// name shows across the screen and it goes on your map (S.found, saved). Buried treasure isn't found by
+// walking past: it's found by digging up its chest, usually with a treasure map (held: a scrap of map
+// round the X, with how far and which way; the big map marks it too).
+
+import { S, kk } from './state.js';
+import { sitesNear, smallSite, nearestTreasure, packSpot, unpackSpot, KIND_NAMES } from './sites.js';
+import { CHUNK, I } from './defs.js';
+import { text } from './screens.js';
+import { snd } from './sounds.js';
+
+let scanT = 0;
+export const KIND_COLOR = {
+  village: '#ffd23a', mine: '#c89a62', camp: '#e07a28', stones: '#b8c0d0', tower: '#a8acb2', dock: '#7ac8ff',
+  lighthouse: '#ff6a5a', wreck: '#4ab0c8', geode: '#c08aff', grove: '#e05a8a', treasure: '#ffe28a',
+};
+
+// How near counts as being there.
+function reached(s, P) {
+  const d = Math.hypot(s.x - P.x, s.z - P.z);
+  if (s.kind === 'treasure') return false;
+  if (s.kind === 'geode') return d < 7 && Math.abs(P.y - s.y) < 6;
+  if (s.kind === 'mine') return d < 10 || (d < 50 && Math.abs(P.y - s.floor - 1) < 3 && d < 45);
+  return d < (s.r || 8) + 8 && Math.abs(P.y - s.y) < 24;
+}
+
+export function found(s) {
+  S.found ||= {};
+  if (S.found[s.key]) return false;
+  S.found[s.key] = { n: s.name, k: s.kind, x: Math.round(s.x), z: Math.round(s.z) };
+  S.banner = { title: s.kind === 'treasure' ? 'Treasure found!' : 'Discovered', name: s.kind === 'treasure' ? 'Buried treasure' : s.name, kind: KIND_NAMES[s.kind] || '', t: 4 };
+  if (kk) snd.discover(kk);
+  const n = Object.keys(S.found).length;
+  kk?.achieve?.('explorer');
+  if (n >= 10) kk?.achieve?.('wanderer');
+  if (s.kind === 'village') kk?.achieve?.('villages');
+  return true;
+}
+
+export function tickPlaces(dt) {
+  if (S.banner && (S.banner.t -= dt) <= 0) S.banner = null;
+  if ((scanT -= dt) > 0) return;
+  scanT = 1;
+  const P = S.player, cx = Math.floor(P.x / CHUNK), cz = Math.floor(P.z / CHUNK);
+  for (const s of sitesNear(S.seed, cx, cz, 2)) if (!S.found?.[s.key] && reached(s, P)) { found(s); break; }
+}
+
+// A buried treasure's chest was opened.
+export function treasureOpened(x, y, z) {
+  const s = smallSite(S.seed, Math.floor(x / CHUNK), Math.floor(z / CHUNK));
+  if (s?.kind !== 'treasure' || y !== s.y) return;
+  if (found(s)) kk?.achieve?.('treasure');
+  S.stats.treasure = (S.stats.treasure || 0) + 1;
+}
+
+// A treasure map's spot: the nearest buried treasure to (x, z) you haven't dug up.
+export function treasureSpot(x, z) {
+  for (let r = 24; r <= 48; r += 24) {
+    const t = nearestTreasure(S.seed, x, z, r);
+    if (t && !S.found?.[t.key]) return packSpot(t.cx, t.cz);
+  }
+  return null;
+}
+// Where a treasure map points: { x, z, key } (the middle of its chunk), or null for a blank map.
+export function mapTarget(slot) {
+  if (!slot || slot.id !== I.tmap || !slot.dmg) return null;
+  const [cx, cz] = unpackSpot(slot.dmg);
+  const s = smallSite(S.seed, cx, cz);
+  return s?.kind === 'treasure' ? { x: s.x, z: s.z, key: s.key, dug: !!S.found?.[s.key] } : null;
+}
+
+// The banner across the screen when you find somewhere.
+export function drawBanner(ctx) {
+  const b = S.banner;
+  if (!b) return;
+  const a = Math.min(1, b.t / 0.6, (4 - b.t) / 0.4);
+  ctx.globalAlpha = Math.max(0, a);
+  ctx.fillStyle = '#0b0e14b0'; ctx.fillRect(40, 62, 240, 38);
+  ctx.fillStyle = '#ffd23a'; ctx.fillRect(40, 62, 240, 1); ctx.fillRect(40, 99, 240, 1);
+  text(ctx, b.title, 160, 72, { size: 7, align: 'center', color: '#c8d0dc' });
+  text(ctx, b.name, 160, 85, { size: 11, align: 'center', color: '#ffe28a' });
+  if (b.kind && b.kind !== b.name) text(ctx, b.kind, 160, 95, { size: 6.5, align: 'center', color: '#9aa3b5' });
+  ctx.globalAlpha = 1;
+}
+
+// The places you've found, nearest first, for the map's list.
+export function foundList() {
+  const P = S.player;
+  return Object.entries(S.found || {}).map(([key, f]) => ({ key, ...f, d: Math.hypot(f.x - P.x, f.z - P.z), a: Math.atan2(f.x - P.x, -(f.z - P.z)) })).sort((a, b) => a.d - b.d);
+}

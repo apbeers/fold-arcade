@@ -21,6 +21,7 @@ export const GOALS = [
   ['animal', 'Keep an animal', 'Feed an animal the food it likes. Tame a dog or cat with meat.', () => S.mobs.some((m) => m.kept || m.tame)],
   ['fish', 'Catch a fish', 'Make a rod (3 sticks, 2 silk) and fish in water.', () => (S.stats.fish || 0) > 0],
   ['map', 'Make a map', 'A compass and hide at a Workbench. Explore and find ruins.', () => has(I.map)],
+  ['village', 'Find a village', 'Explore: villages have houses round a well and a bell. Trade with the villagers.', () => Object.values(S.found || {}).some((f) => f.k === 'village')],
   ['heart', 'Beat the Cragmaw', 'Find a sunken vault and beat its guardian. Its heart makes the Heartblade.', () => has(I.mawheart, I.heartblade) || (S.peaceful && S.seenVaults?.length > 0)],
 ];
 

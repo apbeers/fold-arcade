@@ -5,10 +5,13 @@
 //     players, and vaults you've been near. A zooms, B / X / a tap outside closes.
 // Colours come from each block's top texture (textures.js makes them), sampled lazily and cached.
 
-import { BLOCKS, ITEMS, I, B, CHUNK } from './defs.js';
+import { BLOCKS, ITEMS, I, B, CHUNK, SEA } from './defs.js';
 import { S, world, R } from './state.js';
 import { text } from './screens.js';
 import { vaultAt } from './structures.js';
+import { column } from './gen.js';
+import { KIND_COLOR, foundList, mapTarget } from './places.js';
+import { KIND_NAMES } from './sites.js';
 
 const MINI = 56, BIG = 150;
 const cache = { key: '', t: 0, cols: null, n: 0, scale: 1 };
@@ -79,7 +82,28 @@ function overlay(ctx, x0, y0, size, n, big) {
     const [cx, cz] = key.split(',').map(Number);
     marker(ctx, toMap(cx * CHUNK + 8, cz * CHUNK + 8, x0, y0, size, n), S.vaults?.[key] ? '#8a8f98' : '#ff6a3a', 2.5);
   }
+  if (big) {
+    for (const f of Object.values(S.found || {})) {
+      const at = toMap(f.x, f.z, x0, y0, size, n);
+      if (!at) continue;
+      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(at[0], at[1], 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = KIND_COLOR[f.k] || '#fff'; ctx.beginPath(); ctx.arc(at[0], at[1], 2.3, 0, Math.PI * 2); ctx.fill();
+    }
+    // treasure maps in your bag: an X where each leads
+    for (const s of S.player.inv) {
+      const t = mapTarget(s);
+      if (t && !t.dug) cross(ctx, toMap(t.x, t.z, x0, y0, size, n), 3);
+    }
+  }
   you(ctx, [x0 + size / 2, y0 + size / 2], S.player.yaw);
+}
+function cross(ctx, at, r) {
+  if (!at) return;
+  ctx.lineCap = 'round';
+  for (const [w, c] of [[3, '#000'], [1.6, '#e0302a']]) {
+    ctx.strokeStyle = c; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(at[0] - r, at[1] - r); ctx.lineTo(at[0] + r, at[1] + r); ctx.moveTo(at[0] + r, at[1] - r); ctx.lineTo(at[0] - r, at[1] + r); ctx.stroke();
+  }
 }
 
 // Remember vaults you've passed near (their marker shows on the surface), for the big map.
@@ -100,12 +124,19 @@ const held = (id) => { const s = S.player.inv[S.player.hand]; return s && s.id =
 export function openMap() { S.mapView = { zoom: 1 }; cache.key = ''; }
 export function updateMap(k, dt) {
   const inp = k.input, mv = S.mapView;
-  if (inp.pressed('b') || inp.pressed('x') || inp.pressed('y') || !held(I.map)) { S.mapView = null; return; }
-  if (inp.pressed('a')) { mv.zoom = mv.zoom === 1 ? 2 : mv.zoom === 2 ? 4 : 1; cache.key = ''; }
+  if (inp.pressed('b') || inp.pressed('x') || !held(I.map)) { S.mapView = null; return; }
+  if (inp.pressed('y')) mv.list = !mv.list;
+  const d = inp.dir?.(), list = mv.list ? foundList() : null;
+  mv.scrollT = Math.max(0, (mv.scrollT || 0) - dt);
+  const dy = inp.pressed('down') ? 1 : inp.pressed('up') ? -1 : d && Math.abs(d.y) > 0.6 && mv.scrollT <= 0 ? Math.sign(d.y) : 0;
+  if (list && dy) { mv.top = Math.max(0, Math.min(Math.max(0, list.length - LIST_ROWS), (mv.top || 0) + dy)); mv.scrollT = 0.18; }
+  if (inp.pressed('a') && !mv.list) { mv.zoom = mv.zoom === 1 ? 2 : mv.zoom === 2 ? 4 : 1; cache.key = ''; }
   const tap = inp.pointer?.();
   if (tap && tap.pressed) {
     const x0 = 160 - BIG / 2, y0 = 48;
-    if (tap.x < x0 || tap.x > x0 + BIG || tap.y < y0 || tap.y > y0 + BIG) S.mapView = null;
+    if (tap.y >= y0 + BIG + 3 && tap.y < y0 + BIG + 15 && Math.abs(tap.x - 160) < 60) mv.list = !mv.list;   // the Places button
+    else if (tap.x < x0 || tap.x > x0 + BIG || tap.y < y0 || tap.y > y0 + BIG) S.mapView = null;
+    else if (mv.list) { if (tap.x > x0 + BIG - 16 && tap.y < y0 + 16) S.mapView = null; }
     else if (tap.x > x0 + BIG - 16 && tap.y < y0 + 16) S.mapView = null;
     else { mv.zoom = mv.zoom === 1 ? 2 : mv.zoom === 2 ? 4 : 1; cache.key = ''; }
   }
@@ -119,7 +150,60 @@ export function drawMap(ctx) {
   ctx.fillStyle = '#0b0e14'; ctx.fillRect(x0 + BIG - 14, y0, 14, 14);
   text(ctx, '✕', x0 + BIG - 7, y0 + 10.5, { size: 9, align: 'center' });
   text(ctx, 'N', x0 + BIG / 2, y0 + 9, { size: 8, align: 'center', color: '#ffd0a0' });
-  text(ctx, `${Math.round(S.player.x)}, ${Math.round(S.player.z)}  ·  ${S.mapView.zoom}× · A zoom`, 160, y0 + BIG + 11, { size: 7, align: 'center', color: '#c8d0dc' });
+  if (S.mapView.list) drawPlaces(ctx, x0, y0);
+  const n2 = Object.keys(S.found || {}).length;
+  text(ctx, S.mapView.list ? 'Y: back to the map' : `Y: Places (${n2})  ·  A zoom ${S.mapView.zoom}×  ·  ${Math.round(S.player.x)}, ${Math.round(S.player.z)}`, 160, y0 + BIG + 11, { size: 7, align: 'center', color: '#c8d0dc' });
+}
+
+// The Places list over the map: what you've found, nearest first, with how far and which way.
+const LIST_ROWS = 11;
+const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+export const bearing = (a) => COMPASS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+function drawPlaces(ctx, x0, y0) {
+  ctx.fillStyle = '#0b0e14e8'; ctx.fillRect(x0, y0, BIG, BIG);
+  text(ctx, 'Places', x0 + 6, y0 + 10, { size: 8, color: '#ffe28a' });
+  text(ctx, '✕', x0 + BIG - 7, y0 + 10.5, { size: 9, align: 'center' });
+  const list = foundList(), top = Math.min(S.mapView.top || 0, Math.max(0, list.length - LIST_ROWS));
+  if (!list.length) text(ctx, 'Nowhere yet: go exploring!', x0 + BIG / 2, y0 + 70, { size: 7, align: 'center', color: '#9aa3b5' });
+  list.slice(top, top + LIST_ROWS).forEach((f, i) => {
+    const y = y0 + 22 + i * 11.5;
+    ctx.fillStyle = KIND_COLOR[f.k] || '#fff'; ctx.fillRect(x0 + 6, y - 3, 4, 4);
+    text(ctx, f.n.length > 20 ? f.n.slice(0, 19) + '…' : f.n, x0 + 14, y + 1, { size: 6.5, color: '#e8ecf2' });
+    text(ctx, f.d < 12 ? 'here' : `${Math.round(f.d)} ${bearing(f.a).replace('north', 'N').replace('south', 'S').replace('east', 'E').replace('west', 'W').replace('-', '')}`, x0 + BIG - 6, y + 1, { size: 6.5, align: 'right', color: '#9aa3b5' });
+  });
+  if (list.length > LIST_ROWS) text(ctx, `▲▼ ${top + 1}–${Math.min(list.length, top + LIST_ROWS)} of ${list.length}`, x0 + BIG / 2, y0 + BIG - 4, { size: 6, align: 'center', color: '#6a7388' });
+}
+
+// A treasure map held: a scrap of parchment round the X, drawn from the seed (it needn't be loaded).
+const scrap = { key: '', img: null };
+function drawTreasureMap(ctx, slot) {
+  const t = mapTarget(slot), P = S.player;
+  const x0 = 8, y0 = S.opts.debug ? 98 : 58, size = 64, n = 32, step = 3;
+  ctx.fillStyle = '#5a4020'; ctx.fillRect(x0 - 2, y0 - 2, size + 4, size + 4);
+  if (!t) {
+    ctx.fillStyle = '#d8c49a'; ctx.fillRect(x0, y0, size, size);
+    text(ctx, 'Blank', x0 + size / 2, y0 + size / 2 + 2, { size: 7, align: 'center', color: '#6a5030', shadow: false });
+    return;
+  }
+  if (scrap.key !== t.key) {
+    scrap.key = t.key; scrap.cols = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const c = column(S.seed, t.x + (i - n / 2) * step, t.z + (j - n / 2) * step);
+      const base = c.h < SEA ? [96, 120, 132] : c.biome === 2 || c.biome === 5 ? [214, 190, 140] : c.biome === 3 ? [226, 222, 206] : c.h > 70 ? [150, 140, 120] : c.biome === 1 ? [120, 140, 90] : [160, 170, 110];
+      const lift = c.h < SEA ? 0 : Math.max(-0.15, Math.min(0.2, (c.h - 50) / 80));
+      // faded, like ink on old paper
+      scrap.cols.push(`rgb(${base.map((v, k) => Math.round(((v * (1 + lift)) * 0.55 + [216, 196, 154][k] * 0.45))).join(',')})`);
+    }
+  }
+  const px = size / n;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { ctx.fillStyle = scrap.cols[i + j * n]; ctx.fillRect(x0 + i * px, y0 + j * px, px + 0.05, px + 0.05); }
+  if (!t.dug) cross(ctx, [x0 + size / 2, y0 + size / 2], 4);
+  else text(ctx, 'Dug up', x0 + size / 2, y0 + size / 2 + 2, { size: 7, align: 'center', color: '#4a3010', shadow: false });
+  const ix = (P.x - t.x) / step + n / 2, iz = (P.z - t.z) / step + n / 2;
+  if (ix >= 0 && iz >= 0 && ix < n && iz < n) you(ctx, [x0 + ix * px, y0 + iz * px], P.yaw);
+  const dist = Math.round(Math.hypot(t.x - P.x, t.z - P.z));
+  const hint = dist < 4 ? 'Dig here!' : `X: ${dist} ${bearing(Math.atan2(t.x - P.x, -(t.z - P.z)))}`;
+  text(ctx, hint, x0 + size / 2, y0 + size + 9, { size: 6, align: 'center', color: '#ffe28a' });
 }
 
 // ---------------------------------------------------------------- held: the HUD
@@ -132,6 +216,7 @@ export function drawHeldMap(ctx, k, dt) {
     overlay(ctx, x0, y0, MINI, MINI / 2, false);
     text(ctx, 'X: open map', x0 + MINI / 2, y0 + MINI + 9, { size: 6, align: 'center', color: '#c8d0dc' });
   }
+  if (held(I.tmap)) drawTreasureMap(ctx, P.inv[P.hand]);
   if (held(I.compass)) {
     const cx = 30, cy = (S.opts.debug ? 122 : 82), r = 18;
     ctx.fillStyle = '#0b0e14c0'; ctx.beginPath(); ctx.arc(cx, cy, r + 2, 0, Math.PI * 2); ctx.fill();

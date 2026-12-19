@@ -1,0 +1,709 @@
+// Places to discover, made by world generation from the seed alone, so every phone (and the online
+// server) builds the same ones and every chunk can still be made on its own:
+//
+//   Big places, at most one per region of 8 x 8 chunks, planned whole and built a chunk-slice at a time:
+//     - villages: houses along paths round a well and bell, fields, animal pens, lamp posts; each
+//       house has a trade (villagers.js lives in them)
+//     - abandoned mines: a headframe and ladder shaft down to timbered tunnels with rails, cobwebs,
+//       storerooms with chests
+//   Roads join villages in neighbouring regions (bridges over water).
+//   Small places, one chunk each: camps, standing stones, broken watchtowers, fishing docks,
+//   lighthouses, shipwrecks, crystal geodes, toadstool groves and buried treasure.
+//
+// Runs in the world worker (gen.js) and in the game (where places are, what a chest holds, names).
+// Pure: no game state. Plans are cached per seed.
+
+import { hash2, rng } from './noise.js';
+import { CHUNK, HEIGHT, SEA, B, BED0, WOOL0, CARPET0, DIRS } from './defs.js';
+import { column } from './gen.js';
+
+const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
+const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
+export const REGION = 8;                 // chunks per region side
+
+// ---------------------------------------------------------------- names
+const NA = ['Amber', 'Mossy', 'Frost', 'Hollow', 'Copper', 'Misty', 'Sunken', 'Bramble', 'Ember', 'Silver', 'Windy', 'Quiet', 'Heather', 'Rook', 'Thistle', 'Old'];
+const NB = ['moor', 'vale', 'reach', 'fen', 'crag', 'glen', 'down', 'barrow', 'heath', 'tor', 'mere', 'ford', 'stead', 'wick', 'thorpe', 'brook'];
+const SHIPS = ['Gull', 'Merrow', 'Lantern', 'Heron', 'Brackish Kate', 'Wren', 'Saltpenny', 'Otter', 'Grey Maid', 'Swift'];
+function placeName(seed, kind, x, z) {
+  const r = rng((seed ^ Math.imul(x, 92821) ^ Math.imul(z, 68917) ^ kind.length * 7) | 0);
+  const word = NA[Math.floor(r() * NA.length)] + NB[Math.floor(r() * NB.length)];
+  const name = word[0] + word.slice(1).toLowerCase();
+  switch (kind) {
+    case 'village': return name;
+    case 'mine': return `${name} Delvings`;
+    case 'camp': return 'Abandoned camp';
+    case 'stones': return `Stones of ${name}`;
+    case 'tower': return `${name} Watch`;
+    case 'dock': return `${name} Landing`;
+    case 'lighthouse': return `${name} Light`;
+    case 'wreck': return `Wreck of the ${SHIPS[Math.floor(r() * SHIPS.length)]}`;
+    case 'geode': return 'Crystal hollow';
+    case 'grove': return 'Toadstool grove';
+    default: return name;
+  }
+}
+export const KIND_NAMES = {
+  village: 'Village', mine: 'Abandoned mine', camp: 'Camp', stones: 'Standing stones', tower: 'Watchtower', dock: 'Fishing dock',
+  lighthouse: 'Lighthouse', wreck: 'Shipwreck', geode: 'Geode', grove: 'Toadstool grove', treasure: 'Buried treasure',
+};
+
+// ---------------------------------------------------------------- caches
+const caches = new Map();
+function cache(seed) {
+  let c = caches.get(seed);
+  if (!c) { if (caches.size > 4) caches.clear(); c = { big: new Map(), small: new Map(), cols: new Map() }; caches.set(seed, c); }
+  return c;
+}
+function col(seed, x, z) {
+  const c = cache(seed).cols, k = x * 65536 + z;
+  let v = c.get(k);
+  if (!v) { if (c.size > 60000) c.clear(); v = column(seed, x, z); c.set(k, v); }
+  return v;
+}
+const flatEnough = (seed, x0, z0, x1, z1, max = 3) => {
+  const hs = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) >> 1, (z0 + z1) >> 1]].map(([x, z]) => col(seed, x, z));
+  if (hs.some((c) => c.h <= SEA || c.biome === LAKE)) return false;
+  const h = hs.map((c) => c.h);
+  return Math.max(...h) - Math.min(...h) <= max;
+};
+
+// ---------------------------------------------------------------- big places
+// The big place of region (rx, rz), or null.
+export function bigSite(seed, rx, rz) {
+  const c = cache(seed).big, key = `${rx},${rz}`;
+  if (c.has(key)) return c.get(key);
+  let site = null;
+  const roll = hash2(seed + 301, rx, rz);
+  // a few places in the region to try, so hilly regions still get a village on a flat bit
+  for (let t = 0; t < 4 && !site; t++) {
+    const cx = rx * REGION + 2 + Math.floor(hash2(seed + 302 + t * 7, rx, rz) * 4), cz = rz * REGION + 2 + Math.floor(hash2(seed + 303 + t * 7, rx, rz) * 4);
+    const x = cx * CHUNK + 8, z = cz * CHUNK + 8, here = col(seed, x, z);
+    if (roll < 0.5 && [MEADOW, FOREST, DESERT, TUNDRA].includes(here.biome) && here.h > SEA + 1 && here.h < HEIGHT - 24 && flatEnough(seed, x - 10, z - 10, x + 10, z + 10, 4)) site = planVillage(seed, rx, rz, x, z, here);
+    if (!site && t === 0 && roll >= 0.35 && roll < 0.75 && here.biome !== LAKE && here.biome !== SHORE && here.h > 34 && here.h < HEIGHT - 20) site = planMine(seed, rx, rz, x, z, here);
+  }
+  c.set(key, site);
+  return site;
+}
+const regionOf = (cx) => Math.floor(cx / REGION);
+
+// Big places whose ground reaches chunk (cx, cz).
+function bigSitesTouching(seed, cx, cz) {
+  const out = [];
+  const rx = regionOf(cx), rz = regionOf(cz);
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const s = bigSite(seed, rx + dx, rz + dz);
+    if (s && cx * CHUNK + 15 >= s.x0 && cx * CHUNK <= s.x1 && cz * CHUNK + 15 >= s.z0 && cz * CHUNK <= s.z1) out.push(s);
+  }
+  return out;
+}
+
+// ---- a village
+const PROFS = ['farmer', 'smith', 'fisher', 'shepherd', 'cartographer', 'cook'];
+function planVillage(seed, rx, rz, x, z, here) {
+  const r = rng((seed ^ Math.imul(rx, 7349) ^ Math.imul(rz, 9157) ^ 0x5eed) | 0);
+  const biome = here.biome;
+  const style = biome === DESERT ? { wall: B.sandstone, post: B.sandstone, floor: B.sandstone, roof: 'flat', roofId: B.stoneslab }
+    : biome === TUNDRA ? { wall: B.pineplanks, post: B.pinelog, floor: B.pineplanks, roof: 'gable', roofId: B.pineplanks }
+    : biome === FOREST ? { wall: B.pineplanks, post: B.ashlog, floor: B.ashplanks, roof: 'gable', roofId: B.thatch }
+    : { wall: B.ashplanks, post: B.ashlog, floor: B.ashplanks, roof: 'gable', roofId: B.thatch };
+  const parts = [], arms = [];
+  parts.push({ type: 'square', x0: x - 4, z0: z - 4, x1: x + 4, z1: z + 4, y: here.h });
+  let houseN = 0;
+  for (let d = 0; d < 4; d++) {
+    const [dx, dz] = DIRS[d];
+    const len = 20 + Math.floor(r() * 12);
+    arms.push({ dx, dz, len });
+    for (const along of [9, 19, 29]) {
+      if (along + 3 > len + 4) break;
+      for (const side of [-1, 1]) {
+        if (r() < 0.12) continue;
+        // a 7 x 7 plot beside the path, its door facing it
+        const sx = -dz * side, sz = dx * side;             // sideways
+        const cxp = x + dx * along + sx * 6, czp = z + dz * along + sz * 6;
+        const x0 = cxp - 3, z0 = czp - 3, x1 = cxp + 3, z1 = czp + 3;
+        if (!flatEnough(seed, x0, z0, x1, z1)) continue;
+        const ground = col(seed, cxp, czp).h;
+        if (ground <= SEA || ground > HEIGHT - 16) continue;
+        const door = DIRS.findIndex(([ex, ez]) => ex === -sx && ez === -sz);   // toward the path
+        const pick = r();
+        if (houseN >= 3 && pick < 0.22) parts.push({ type: 'farm', x0, z0, x1, z1, y: ground, door });
+        else if (houseN >= 3 && pick < 0.36) parts.push({ type: 'pen', x0, z0, x1, z1, y: ground, door, animal: ['cow', 'hen', 'sheep', 'pig'][Math.floor(r() * 4)] });
+        else parts.push({ type: 'house', x0, z0, x1, z1, y: ground, door, prof: PROFS[houseN++ % PROFS.length], color: Math.floor(r() * 12) });
+      }
+    }
+  }
+  const houses = parts.filter((p) => p.type === 'house');
+  if (houses.length < 4) return null;
+  // lamp posts along the paths
+  const lamps = [];
+  for (const a of arms) for (let t = 6; t <= a.len; t += 8) lamps.push([x + a.dx * t + (a.dz ? 2 : 0), z + a.dz * t + (a.dx ? 2 : 0)]);
+  let x0 = x - 4, z0 = z - 4, x1 = x + 4, z1 = z + 4;
+  for (const p of parts) { x0 = Math.min(x0, p.x0 - 1); z0 = Math.min(z0, p.z0 - 1); x1 = Math.max(x1, p.x1 + 1); z1 = Math.max(z1, p.z1 + 1); }
+  for (const a of arms) { x0 = Math.min(x0, x + a.dx * a.len - 2); x1 = Math.max(x1, x + a.dx * a.len + 2); z0 = Math.min(z0, z + a.dz * a.len - 2); z1 = Math.max(z1, z + a.dz * a.len + 2); }
+  return {
+    kind: 'village', key: `village:${rx},${rz}`, name: placeName(seed, 'village', x, z), x, z, y: here.h, r: 30,
+    x0, z0, x1, z1, biome, style, parts, arms, lamps, houses,
+  };
+}
+
+// ---- an abandoned mine
+function planMine(seed, rx, rz, x, z, here) {
+  const r = rng((seed ^ Math.imul(rx, 5651) ^ Math.imul(rz, 3989) ^ 0x3a17) | 0);
+  const y0 = Math.max(14, Math.min(here.h - 14, here.h - 20 - Math.floor(r() * 10)));   // the tunnel floor
+  if (here.h - y0 < 10) return null;
+  const segs = [], rooms = [], rails = new Map();
+  const addSeg = (ax, az, bx, bz, railed) => {
+    segs.push({ x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz), alongX: az === bz });
+    if (!railed) return;
+    const n = Math.max(Math.abs(bx - ax), Math.abs(bz - az)), sx = Math.sign(bx - ax), sz = Math.sign(bz - az);
+    for (let i = 0; i <= n; i++) if (r() > 0.04 || i === 0) rails.set(`${ax + sx * i},${az + sz * i}`, 1);
+  };
+  for (let d = 0; d < 4; d++) {
+    const [dx, dz] = DIRS[d];
+    const len = 18 + Math.floor(r() * 22);
+    addSeg(x + dx * 2, z + dz * 2, x + dx * len, z + dz * len, true);
+    for (let t = 8 + Math.floor(r() * 4); t < len - 3; t += 9 + Math.floor(r() * 6)) {
+      if (r() < 0.35) continue;
+      const side = r() < 0.5 ? -1 : 1, sx = -dz * side, sz = dx * side;
+      const bl = 7 + Math.floor(r() * 14);
+      const ax = x + dx * t, az = z + dz * t, bx = ax + sx * bl, bz = az + sz * bl;
+      addSeg(ax, az, bx, bz, r() < 0.7);
+      if (r() < 0.5) rooms.push({ x: bx + sx * 3, z: bz + sz * 3, chest: true });
+      else if (r() < 0.5) rooms.push({ x: bx, z: bz, cave: true });   // fallen in
+    }
+    if (r() < 0.6) rooms.push({ x: x + dx * (len + 3), z: z + dz * (len + 3), chest: r() < 0.7 });
+  }
+  // which way each rail joins its neighbours
+  const railMeta = new Map();
+  for (const k of rails.keys()) {
+    const [rx2, rz2] = k.split(',').map(Number);
+    let m = 0;
+    for (let d = 0; d < 4; d++) if (rails.has(`${rx2 + DIRS[d][0]},${rz2 + DIRS[d][1]}`)) m |= 1 << d;
+    railMeta.set(k, m || 5);
+  }
+  let x0 = x - 3, z0 = z - 3, x1 = x + 3, z1 = z + 3;
+  for (const s of segs) { x0 = Math.min(x0, s.x0 - 2); z0 = Math.min(z0, s.z0 - 2); x1 = Math.max(x1, s.x1 + 2); z1 = Math.max(z1, s.z1 + 2); }
+  for (const m of rooms) { x0 = Math.min(x0, m.x - 4); z0 = Math.min(z0, m.z - 4); x1 = Math.max(x1, m.x + 4); z1 = Math.max(z1, m.z + 4); }
+  return {
+    kind: 'mine', key: `mine:${rx},${rz}`, name: placeName(seed, 'mine', x, z), x, z, y: here.h, floor: y0, r: 14,
+    x0, z0, x1, z1, segs, rooms, rails: railMeta, seed2: Math.floor(r() * 1e9),
+  };
+}
+
+// ---------------------------------------------------------------- roads between villages
+function roadsNear(seed, cx, cz) {
+  const out = [], rx = regionOf(cx), rz = regionOf(cz);
+  for (let dz = -2; dz <= 1; dz++) for (let dx = -2; dx <= 1; dx++) {
+    const a = bigSite(seed, rx + dx, rz + dz);
+    if (a?.kind !== 'village') continue;
+    for (const [ox, oz] of [[1, 0], [0, 1]]) {
+      const b = bigSite(seed, rx + dx + ox, rz + dz + oz);
+      if (b?.kind !== 'village' || Math.hypot(b.x - a.x, b.z - a.z) > 260) continue;
+      const bx0 = Math.min(a.x, b.x) - 2, bx1 = Math.max(a.x, b.x) + 2, bz0 = Math.min(a.z, b.z) - 2, bz1 = Math.max(a.z, b.z) + 2;
+      if (cx * CHUNK + 15 < bx0 || cx * CHUNK > bx1 || cz * CHUNK + 15 < bz0 || cz * CHUNK > bz1) continue;
+      out.push([a, b]);
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- small places
+// The small place in chunk (cx, cz), or null.
+export function smallSite(seed, cx, cz) {
+  const c = cache(seed).small, key = cx * 65536 + cz;
+  if (c.has(key)) return c.get(key);
+  if (c.size > 20000) c.clear();
+  const s = planSmall(seed, cx, cz);
+  c.set(key, s);
+  return s;
+}
+function planSmall(seed, cx, cz) {
+  // the older places keep their chunks (structures.js: hamlets, vaults; gen.js: the odd ruin)
+  if (hash2(seed + 43, cx, cz) < 0.03 || hash2(seed + 41, cx, cz) < 0.012 || hash2(seed + 21, cx, cz) < 0.05) return null;
+  if (bigSitesTouching(seed, cx, cz).length) return null;
+  const x = cx * CHUNK + 8, z = cz * CHUNK + 8, h = col(seed, x, z), roll = hash2(seed + 311, cx, cz);
+  const site = (kind, o = {}) => ({ kind, key: `${kind}:${cx},${cz}`, name: placeName(seed, kind, x, z), x, z, y: h.h, cx, cz, r: 10, ...o });
+  const pick = hash2(seed + 312, cx, cz);
+  // the shore: docks, lighthouses, wrecks
+  if (h.biome === SHORE || (h.h >= SEA && h.h <= SEA + 3)) {
+    const wet = DIRS.findIndex(([dx, dz]) => col(seed, x + dx * 7, z + dz * 7).h < SEA - 2);
+    if (wet >= 0 && h.h >= SEA && h.h <= SEA + 3) {
+      if (roll < 0.2) return site('dock', { dir: wet });
+      if (roll < 0.27) return site('lighthouse', { dir: wet });
+    }
+  }
+  if (h.biome === LAKE && h.h >= SEA - 9 && h.h <= SEA - 3 && roll < 0.02) return site('wreck', { r: 12 });
+  if (h.biome === SHORE && h.h >= SEA && roll < 0.015) return site('wreck', { r: 12, beached: true });
+  if (h.h <= SEA) return roll < 0.03 ? geodeSite(seed, cx, cz, site) : null;
+  // the land
+  if (roll < 0.012 && h.biome !== DESERT && flatEnough(seed, x - 4, z - 4, x + 4, z + 4, 2)) return site('camp');
+  if (roll < 0.024 && (h.biome === MEADOW || h.biome === HIGH || h.biome === TUNDRA) && flatEnough(seed, x - 5, z - 5, x + 5, z + 5, 3)) return site('stones', { r: 12 });
+  if (roll < 0.036 && flatEnough(seed, x - 3, z - 3, x + 3, z + 3, 3)) return site('tower', { r: 12 });
+  if (roll < 0.09 && h.biome === FOREST && pick < 0.7) return site('grove', { r: 12 });
+  if (roll >= 0.09 && roll < 0.096) return site('treasure', { y: h.h - 3, r: 0 });
+  if (roll >= 0.096 && roll < 0.115) return geodeSite(seed, cx, cz, site);
+  return null;
+}
+function geodeSite(seed, cx, cz, site) {
+  const y = 16 + Math.floor(hash2(seed + 313, cx, cz) * 18);
+  const top = col(seed, cx * CHUNK + 8, cz * CHUNK + 8).h;
+  if (top < y + 10) return null;
+  return site('geode', { y, r: 7, deep: true });
+}
+
+// Places near chunk (cx, cz), within rad chunks: for discovering them and the map.
+export function sitesNear(seed, cx, cz, rad = 2) {
+  const out = [], seen = new Set();
+  for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
+    const s = smallSite(seed, cx + dx, cz + dz);
+    if (s) out.push(s);
+  }
+  const rx = regionOf(cx), rz = regionOf(cz);
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const s = bigSite(seed, rx + dx, rz + dz);
+    if (s && !seen.has(s.key)) { seen.add(s.key); out.push(s); }
+  }
+  return out;
+}
+// The nearest buried treasure to block (x, z), searching rad chunks round; for treasure maps.
+export function nearestTreasure(seed, x, z, rad = 20) {
+  const cx0 = Math.floor(x / CHUNK), cz0 = Math.floor(z / CHUNK);
+  let best = null;
+  for (let r = 3; r <= rad && !best; r++) {
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      const s = smallSite(seed, cx0 + dx, cz0 + dz);
+      if (s?.kind === 'treasure' && (!best || Math.hypot(s.x - x, s.z - z) < Math.hypot(best.x - x, best.z - z))) best = s;
+    }
+  }
+  return best;
+}
+// A treasure map's slot.dmg holds its chunk: packed and unpacked here.
+export const packSpot = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
+export const unpackSpot = (n) => [Math.floor(n / 65536) - 32768, (n % 65536) - 32768];
+
+// Trees and plants stay out of places.
+export function siteClear(seed, x, z) {
+  const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+  const s = smallSite(seed, cx, cz);
+  if (s && ['camp', 'stones', 'tower', 'dock', 'lighthouse'].includes(s.kind)) return true;
+  for (const b of bigSitesTouching(seed, cx, cz)) {
+    if (b.kind === 'village' && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return true;
+    if (b.kind === 'mine' && Math.abs(x - b.x) <= 4 && Math.abs(z - b.z) <= 4) return true;
+  }
+  return false;
+}
+
+// What kind of chest is at (x, y, z), if a place put one there: village houses by trade, 'mine', 'dock', ...
+export function siteChestKind(seed, x, y, z) {
+  const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+  const s = smallSite(seed, cx, cz);
+  if (s) {
+    if (s.kind === 'treasure' && y === s.y) return 'treasure';
+    if (s.kind === 'geode' && Math.abs(y - s.y) < 6) return 'geode';
+    if (s.kind !== 'treasure' && s.kind !== 'geode' && Math.abs(y - s.y) < 14) return s.kind;
+  }
+  for (const b of bigSitesTouching(seed, cx, cz)) {
+    if (b.kind === 'mine' && Math.abs(y - b.floor) < 5) return 'mine';
+    if (b.kind === 'village') {
+      const h = b.parts.find((p) => p.type === 'house' && x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1);
+      if (h && Math.abs(y - h.y) < 6) return `village_${h.prof}`;
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- building
+// A writer for one chunk: world coordinates in, everything outside the chunk ignored.
+function writer(cx, cz, blocks, meta) {
+  const X0 = cx * CHUNK, Z0 = cz * CHUNK;
+  const inside = (x, z) => x >= X0 && x < X0 + CHUNK && z >= Z0 && z < Z0 + CHUNK;
+  return {
+    X0, Z0, inside,
+    set(x, y, z, id, m = 0) { if (!inside(x, z) || y < 1 || y >= HEIGHT) return; const i = IDX(x - X0, y, z - Z0); blocks[i] = id; meta[i] = m; },
+    get(x, y, z) { return inside(x, z) && y >= 0 && y < HEIGHT ? blocks[IDX(x - X0, y, z - Z0)] : -1; },
+    box(x0, y0, z0, x1, y1, z1, id, m = 0) {
+      for (let x = Math.max(x0, X0); x <= Math.min(x1, X0 + 15); x++) for (let z = Math.max(z0, Z0); z <= Math.min(z1, Z0 + 15); z++) for (let y = y0; y <= y1; y++) this.set(x, y, z, id, m);
+    },
+    touches(x0, z0, x1, z1) { return x1 >= X0 && x0 <= X0 + 15 && z1 >= Z0 && z0 <= Z0 + 15; },
+  };
+}
+// Solid ground under a footprint: fill any gap below with dirt (stone deeper), clear above.
+function groundUnder(w, x0, z0, x1, z1, y, top, clear = 7) {
+  for (let x = Math.max(x0, w.X0); x <= Math.min(x1, w.X0 + 15); x++) for (let z = Math.max(z0, w.Z0); z <= Math.min(z1, w.Z0 + 15); z++) {
+    for (let yy = y + 1; yy <= y + clear; yy++) w.set(x, yy, z, 0);
+    w.set(x, y, z, top);
+    for (let yy = y - 1; yy > y - 6 && yy > 1; yy--) { const b = w.get(x, yy, z); if (b === 0 || b === B.water || b === B.tuft) w.set(x, yy, z, yy > y - 3 ? B.dirt : B.stone); }
+  }
+}
+// A fence ring round a rectangle, joined, with a gate on side `door`.
+function fenceRing(w, x0, z0, x1, z1, y, door) {
+  const ring = new Set();
+  for (let x = x0; x <= x1; x++) { ring.add(`${x},${z0}`); ring.add(`${x},${z1}`); }
+  for (let z = z0; z <= z1; z++) { ring.add(`${x0},${z}`); ring.add(`${x1},${z}`); }
+  const [gx, gz] = door === 0 ? [(x0 + x1) >> 1, z0] : door === 2 ? [(x0 + x1) >> 1, z1] : door === 1 ? [x1, (z0 + z1) >> 1] : [x0, (z0 + z1) >> 1];
+  for (const k of ring) {
+    const [x, z] = k.split(',').map(Number);
+    if (x === gx && z === gz) { w.set(x, y, z, B.gate, door === 0 || door === 2 ? 0 : 1); continue; }
+    let m = 0;
+    for (let d = 0; d < 4; d++) if (ring.has(`${x + DIRS[d][0]},${z + DIRS[d][1]}`)) m |= 1 << d;
+    w.set(x, y, z, B.fence, m);
+  }
+}
+
+// Build every place's part in chunk (cx, cz). cols: the chunk's 256 columns ({ h, biome }).
+export function buildSites(seed, cx, cz, blocks, meta, cols) {
+  const w = writer(cx, cz, blocks, meta);
+  const colAt = (x, z) => (w.inside(x, z) ? cols[(x - w.X0) + (z - w.Z0) * CHUNK] : col(seed, x, z));
+  for (const [a, b] of roadsNear(seed, cx, cz)) road(w, a, b, colAt);
+  for (const s of bigSitesTouching(seed, cx, cz)) {
+    if (s.kind === 'village') village(w, s, colAt, seed);
+    else mine(w, s, colAt, seed);
+  }
+  // small places reach a few blocks past their own chunk (a pier), so neighbours' are built too
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const s = smallSite(seed, cx + dx, cz + dz);
+    if (!s) continue;
+    const r = rng((seed ^ Math.imul(s.cx, 1931) ^ Math.imul(s.cz, 7717) ^ 0x51e) | 0);
+    SMALL[s.kind]?.(w, s, r, colAt);
+  }
+}
+
+// ---- roads: a trodden path three wide between two villages, plank bridges over water
+function road(w, a, b, colAt) {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z));
+  const done = new Set();
+  for (let i = 0; i <= n; i++) {
+    const px = Math.round(a.x + (b.x - a.x) * i / n), pz = Math.round(a.z + (b.z - a.z) * i / n);
+    if (Math.hypot(px - a.x, pz - a.z) < 24 || Math.hypot(px - b.x, pz - b.z) < 24) continue;   // the villages have their own paths
+    for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
+      const x = px + ox, z = pz + oz;
+      if (!w.inside(x, z) || done.has(x * 65536 + z)) continue;
+      done.add(x * 65536 + z);
+      const c = colAt(x, z);
+      if (c.h < SEA) { w.set(x, SEA, z, B.plankslab); continue; }   // a bridge over the water
+      const top = w.get(x, c.h, z);
+      if ([B.turf, B.dirt, B.sand, B.snowturf, B.gravel, B.stone, B.snow].includes(top)) {
+        w.set(x, c.h, z, B.path);
+        const up = w.get(x, c.h + 1, z);
+        if (up === B.tuft || up === B.redbloom || up === B.goldbloom || up === B.frostbell || up === B.deadbush) w.set(x, c.h + 1, z, 0);
+      }
+    }
+  }
+}
+
+// ---- a village
+function village(w, s, colAt, seed) {
+  const st = s.style;
+  // paths: from the square out along each arm, three wide
+  for (const a of s.arms) for (let t = 4; t <= a.len; t++) for (let o = -1; o <= 1; o++) {
+    const x = s.x + a.dx * t + (a.dz ? o : 0), z = s.z + a.dz * t + (a.dx ? o : 0);
+    if (!w.inside(x, z)) continue;
+    const c = colAt(x, z);
+    if (c.h < SEA) { w.set(x, SEA, z, B.plankslab); continue; }
+    w.set(x, c.h, z, st.floor === B.sandstone ? B.sandstone : B.path);
+    for (let y = c.h + 1; y <= c.h + 4; y++) { const b = w.get(x, y, z); if (b > 0 && b !== B.water) w.set(x, y, z, 0); }
+  }
+  // the square: paved, a well in the middle, the bell beside it
+  const sq = s.parts[0], y = sq.y;
+  if (w.touches(sq.x0, sq.z0, sq.x1, sq.z1)) {
+    groundUnder(w, sq.x0, sq.z0, sq.x1, sq.z1, y, B.path, 6);
+    for (let x = sq.x0; x <= sq.x1; x++) for (let z = sq.z0; z <= sq.z1; z++) if ((x + z) % 3 === 0) w.set(x, y, z, B.stonebrick);
+    for (let x = s.x - 1; x <= s.x + 1; x++) for (let z = s.z - 1; z <= s.z + 1; z++) {
+      const mid = x === s.x && z === s.z;
+      for (let yy = y - 3; yy <= y; yy++) w.set(x, yy, z, mid ? (yy === y - 3 ? B.clay : B.water) : B.stonebrick);
+      if (!mid) w.set(x, y + 1, z, (x !== s.x && z !== s.z) ? B.fence : 0);
+      w.set(x, y + 3, z, B.plankslab);
+    }
+    for (const [x, z] of [[s.x - 1, s.z - 1], [s.x + 1, s.z - 1], [s.x - 1, s.z + 1], [s.x + 1, s.z + 1]]) w.set(x, y + 2, z, B.fence);
+    w.set(s.x + 3, y + 1, s.z + 3, B.stonebrick); w.set(s.x + 3, y + 2, s.z + 3, B.bell);
+  }
+  for (const p of s.parts) {
+    if (p.type === 'square' || !w.touches(p.x0 - 1, p.z0 - 1, p.x1 + 1, p.z1 + 1)) continue;
+    const r = rng((seed ^ Math.imul(p.x0, 31) ^ Math.imul(p.z0, 17)) | 0);
+    if (p.type === 'house') house(w, p, st, r);
+    else if (p.type === 'farm') farm(w, p, r);
+    else pen(w, p);
+  }
+  for (const [x, z] of s.lamps) {
+    if (!w.inside(x, z)) continue;
+    const c = colAt(x, z);
+    if (c.h < SEA) continue;
+    w.set(x, c.h + 1, z, B.fence); w.set(x, c.h + 2, z, B.fence); w.set(x, c.h + 3, z, B.lantern);
+  }
+}
+
+function house(w, p, st, r) {
+  const { x0, z0, x1, z1, y, door } = p;
+  groundUnder(w, x0 - 1, z0 - 1, x1 + 1, z1 + 1, y, B.path, 9);
+  w.box(x0, y, z0, x1, y, z1, st.floor);
+  const [ddx, ddz] = DIRS[door];
+  const mx = (x0 + x1) >> 1, mz = (z0 + z1) >> 1;
+  const doorX = ddx ? (ddx > 0 ? x1 : x0) : mx, doorZ = ddz ? (ddz > 0 ? z1 : z0) : mz;
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const edgeX = x === x0 || x === x1, edgeZ = z === z0 || z === z1;
+    if (!edgeX && !edgeZ) continue;
+    for (let yy = y + 1; yy <= y + 3; yy++) {
+      if (x === doorX && z === doorZ && yy <= y + 2) continue;
+      const corner = edgeX && edgeZ;
+      const win = !corner && yy === y + 2 && ((edgeX && Math.abs(z - mz) === 1) || (edgeZ && Math.abs(x - mx) === 1));
+      w.set(x, yy, z, corner ? st.post : win ? B.glass : st.wall);
+    }
+  }
+  w.set(doorX, y + 1, doorZ, B.doorlo, door); w.set(doorX, y + 2, doorZ, B.doorhi, door);
+  // the roof
+  if (st.roof === 'flat') {
+    w.box(x0, y + 4, z0, x1, y + 4, z1, st.wall);
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (x === x0 || x === x1 || z === z0 || z === z1) w.set(x, y + 5, z, (x + z) % 2 ? B.stoneslab : 0);
+  } else {
+    const alongX = r() < 0.5;
+    for (let i = 0; i <= 4; i++) {
+      const yy = y + 4 + i;
+      if (alongX) { if (z0 - 1 + i > z1 + 1 - i) break; w.box(x0 - 1, yy, z0 - 1 + i, x1 + 1, yy, z0 - 1 + i, st.roofId); w.box(x0 - 1, yy, z1 + 1 - i, x1 + 1, yy, z1 + 1 - i, st.roofId); for (const xx of [x0, x1]) for (let zz = z0 + i; zz <= z1 - i; zz++) w.set(xx, yy, zz, st.wall); }
+      else { if (x0 - 1 + i > x1 + 1 - i) break; w.box(x0 - 1 + i, yy, z0 - 1, x0 - 1 + i, yy, z1 + 1, st.roofId); w.box(x1 + 1 - i, yy, z0 - 1, x1 + 1 - i, yy, z1 + 1, st.roofId); for (const zz of [z0, z1]) for (let xx = x0 + i; xx <= x1 - i; xx++) w.set(xx, yy, zz, st.wall); }
+    }
+  }
+  // inside: a bed, a chest, a light and the tools of the trade (away from the door)
+  const far = (k) => [mx - ddx * k, mz - ddz * k];
+  const side = (k, s2) => [mx - ddx * k + (ddz ? s2 : 0), mz - ddz * k + (ddx ? s2 : 0)];
+  const [bx, bz] = side(2, -2); w.set(bx, y + 1, bz, BED0 + (p.color % 12));
+  const [kx, kz] = side(2, 2); w.set(kx, y + 1, kz, p.prof === 'fisher' ? B.barrel : B.chest);
+  const [tx, tz] = far(2);
+  const tool = { farmer: B.hay, smith: B.forge, fisher: B.barrel, shepherd: WOOL0 + (p.color % 12), cartographer: B.workbench, cook: B.pot }[p.prof];
+  w.set(tx, y + 1, tz, tool);
+  const [lx, lz] = side(0, 2); w.set(lx, y + 1, lz, B.torch);
+  const [cx2, cz2] = side(0, -1); w.set(cx2, y + 1, cz2, CARPET0 + ((p.color + 5) % 12));
+  void r;
+}
+
+function farm(w, p, r) {
+  const { x0, z0, x1, z1, y, door } = p;
+  groundUnder(w, x0, z0, x1, z1, y, B.dirt, 5);
+  const alongX = door === 1 || door === 3;
+  for (let x = x0 + 1; x <= x1 - 1; x++) for (let z = z0 + 1; z <= z1 - 1; z++) {
+    const mid = alongX ? z === ((z0 + z1) >> 1) : x === ((x0 + x1) >> 1);
+    if (mid) { w.set(x, y, z, B.water); w.set(x, y - 1, z, B.clay); continue; }
+    w.set(x, y, z, B.farmland);
+    const kind = r() < 0.55 ? [B.grain3, B.grain2, B.grain1] : [B.root3, B.root2, B.root1];
+    w.set(x, y + 1, z, kind[Math.floor(r() * 3)]);
+  }
+  fenceRing(w, x0, z0, x1, z1, y + 1, door);
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (x === x0 || x === x1 || z === z0 || z === z1) w.set(x, y, z, B.dirt);
+}
+
+function pen(w, p) {
+  const { x0, z0, x1, z1, y, door } = p;
+  groundUnder(w, x0, z0, x1, z1, y, B.turf, 5);
+  fenceRing(w, x0, z0, x1, z1, y + 1, door);
+  w.set(x0 + 1, y + 1, z0 + 1, B.hay); w.set(x0 + 1, y + 1, z0 + 2, B.hay);
+  w.set(x1 - 1, y + 1, z1 - 1, B.water);
+}
+
+// ---- an abandoned mine
+function mine(w, s, colAt, seed) {
+  const y0 = s.floor;
+  const r = (x, z, k = 0) => hash2(s.seed2 + k, x, z);
+  for (const g of s.segs) {
+    if (!w.touches(g.x0 - 1, g.z0 - 1, g.x1 + 1, g.z1 + 1)) continue;
+    for (let x = g.x0 - (g.alongX ? 0 : 1); x <= g.x1 + (g.alongX ? 0 : 1); x++) for (let z = g.z0 - (g.alongX ? 1 : 0); z <= g.z1 + (g.alongX ? 1 : 0); z++) {
+      if (!w.inside(x, z)) continue;
+      const along = g.alongX ? x : z, edge = g.alongX ? z !== g.z0 : x !== g.x0;
+      const floorB = w.get(x, y0, z);
+      if (floorB === 0 || floorB === B.water || floorB === B.magma) w.set(x, y0, z, B.oldplanks);
+      for (let yy = y0 + 1; yy <= y0 + 3; yy++) w.set(x, yy, z, 0);
+      const support = ((along % 4) + 4) % 4 === 0;
+      if (support) {
+        if (edge) { w.set(x, y0 + 1, z, B.fence); w.set(x, y0 + 2, z, B.fence); }
+        w.set(x, y0 + 3, z, B.oldplanks);
+      } else if (edge && r(x, z, 1) < 0.07) w.set(x, y0 + 3, z, B.cobweb);
+      else if (edge && r(x, z, 2) < 0.02) w.set(x, y0 + 1, z, B.torch);
+      else if (edge && r(x, z, 3) < 0.03) w.set(x, y0 + 1, z, B.gravel);
+      const rm = s.rails.get(`${x},${z}`);
+      if (rm != null && w.get(x, y0 + 1, z) === 0) w.set(x, y0 + 1, z, B.rail, rm);
+    }
+  }
+  for (const m of s.rooms) {
+    if (!w.touches(m.x - 3, m.z - 3, m.x + 3, m.z + 3)) continue;
+    for (let x = m.x - 2; x <= m.x + 2; x++) for (let z = m.z - 2; z <= m.z + 2; z++) {
+      if (!w.inside(x, z)) continue;
+      if (m.cave) { for (let yy = y0 + 1; yy <= y0 + 2; yy++) if (r(x, z, yy) < 0.5) w.set(x, yy, z, B.gravel); continue; }
+      const fb = w.get(x, y0, z);
+      if (fb === 0 || fb === B.water || fb === B.magma) w.set(x, y0, z, B.oldplanks);
+      for (let yy = y0 + 1; yy <= y0 + 3; yy++) w.set(x, yy, z, 0);
+      if ((x === m.x - 2 || x === m.x + 2) && (z === m.z - 2 || z === m.z + 2)) for (let yy = y0 + 1; yy <= y0 + 3; yy++) w.set(x, yy, z, B.oldplanks);
+    }
+    if (m.chest) { w.set(m.x, y0 + 1, m.z + 1, B.chest); w.set(m.x - 1, y0 + 1, m.z + 1, B.barrel); w.set(m.x + 1, y0 + 1, m.z - 1, B.torch); }
+    if (r(m.x, m.z, 9) < 0.5) w.set(m.x - 1, y0 + 3, m.z - 1, B.cobweb);
+  }
+  // the shaft: a ladder up to the headframe
+  const top = colAt(s.x, s.z).h;
+  if (w.touches(s.x - 3, s.z - 3, s.x + 3, s.z + 3)) {
+    for (let x = s.x - 2; x <= s.x + 2; x++) for (let z = s.z - 2; z <= s.z + 2; z++) {
+      if (!w.inside(x, z)) continue;
+      const fb = w.get(x, y0, z); if (fb === 0 || fb === B.water) w.set(x, y0, z, B.oldplanks);
+      for (let yy = y0 + 1; yy <= y0 + 3; yy++) w.set(x, yy, z, 0);
+    }
+    // a one-block shaft lined with old planks, the ladder on its north wall
+    for (let yy = y0 + 4; yy <= top; yy++) {
+      for (let x = s.x - 1; x <= s.x + 1; x++) for (let z = s.z - 1; z <= s.z + 1; z++) if (x !== s.x || z !== s.z) w.set(x, yy, z, B.oldplanks);
+    }
+    w.set(s.x, y0 + 1, s.z - 1, B.oldplanks); w.set(s.x, y0 + 2, s.z - 1, B.oldplanks); w.set(s.x, y0 + 3, s.z - 1, B.oldplanks);
+    for (let yy = y0 + 1; yy <= top; yy++) w.set(s.x, yy, s.z, B.ladder, 0);
+    // the headframe: a plank floor, four posts and a beam, a lantern
+    for (let x = s.x - 2; x <= s.x + 2; x++) for (let z = s.z - 2; z <= s.z + 2; z++) {
+      if (Math.abs(x - s.x) <= 1 && Math.abs(z - s.z) <= 1) { if (!(x === s.x && z === s.z + 1) && !(x === s.x && z === s.z)) w.set(x, top, z, B.oldplanks); continue; }
+      w.set(x, top, z, B.oldplanks);
+      for (let yy = top + 1; yy <= top + 5; yy++) w.set(x, yy, z, 0);
+    }
+    for (const [x, z] of [[s.x - 2, s.z - 2], [s.x + 2, s.z - 2], [s.x - 2, s.z + 2], [s.x + 2, s.z + 2]]) for (let yy = top + 1; yy <= top + 4; yy++) w.set(x, yy, z, B.pinelog);
+    w.box(s.x - 2, top + 5, s.z, s.x + 2, top + 5, s.z, B.pinelog);
+    w.set(s.x + 2, top + 1, s.z, B.lantern);
+    w.set(s.x - 2, top + 1, s.z, B.barrel);
+  }
+  void seed;
+}
+
+// ---- the small places
+const SMALL = {
+  camp(w, s, r) {
+    const { x, z, y } = s;
+    groundUnder(w, x - 4, z - 4, x + 4, z + 4, y, B.turf, 5);
+    // a tent: a ridge of wool over a bedroll
+    const wool = WOOL0 + [0, 3, 7, 4][Math.floor(r() * 4)];
+    for (let i = -1; i <= 1; i++) {
+      w.set(x - 2, y + 1, z + i, wool); w.set(x + 0, y + 1, z + i, wool);
+      w.set(x - 1, y + 2, z + i, wool);
+    }
+    w.set(x - 1, y + 1, z + 1, wool); w.set(x - 1, y + 1, z, B.bedroll);
+    w.set(x + 2, y + 1, z + 2, B.campfire);
+    for (const [dx, dz] of [[1, 1], [3, 1], [1, 3], [3, 3]]) w.set(x + dx, y + 1, z + dz, r() < 0.6 ? B.stoneslab : 0);
+    w.set(x + 2, y + 1, z - 2, B.chest);
+    w.set(x + 3, y + 1, z - 2, B.barrel);
+  },
+  stones(w, s, r) {
+    const { x, z } = s;
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * Math.PI * 2, sx = Math.round(x + Math.cos(a) * 5), sz = Math.round(z + Math.sin(a) * 5);
+      const h = s.y + 0;
+      if (r() < 0.2) continue;
+      const tall = 2 + Math.floor(r() * 3);
+      for (let k = 1; k <= tall; k++) w.set(sx, h + k, sz, r() < 0.3 ? B.mossrubble : B.stonebrick);
+      if (r() < 0.4 && i % 2 === 0) { const nx = Math.round(x + Math.cos(a + 0.31) * 5), nz = Math.round(z + Math.sin(a + 0.31) * 5); w.set(nx, h + tall, nz, B.stoneslab); }
+    }
+    w.set(x, s.y + 1, z, B.stoneslab); w.set(x, s.y + 2, z, B.chest);
+    w.set(x + 1, s.y + 1, z, B.mossrubble); w.set(x - 1, s.y + 1, z, B.mossrubble);
+  },
+  tower(w, s, r) {
+    const { x, z, y } = s;
+    groundUnder(w, x - 2, z - 2, x + 2, z + 2, y, B.stonebrick, 3);
+    const top = y + 9 + Math.floor(r() * 4);
+    for (let yy = y + 1; yy <= top; yy++) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+      const edge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+      if (!edge) { w.set(x + dx, yy, z + dz, 0); continue; }
+      if (yy > top - 3 && r() < (yy - (top - 3)) * 0.3) continue;   // broken at the top
+      if (dx === 0 && dz === 2 && yy <= y + 2) { w.set(x + dx, yy, z + dz, 0); continue; }   // the doorway
+      w.set(x + dx, yy, z + dz, r() < 0.25 ? B.mossrubble : B.stonebrick);
+    }
+    for (let yy = y + 1; yy < top - 2; yy++) w.set(x, yy, z - 1, B.ladder, 0);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (!(dx === 0 && dz === -1)) w.set(x + dx, top - 2, z + dz, B.plankslab);
+    w.set(x + 1, top - 1, z + 1, B.chest);
+    w.set(x - 1, top - 1, z + 1, B.torch);
+  },
+  dock(w, s, r, colAt) {
+    const [dx, dz] = DIRS[s.dir];
+    const y = SEA;                                   // the deck sits just above the water
+    // a hut on the shore behind it
+    const hx = s.x - dx * 4, hz = s.z - dz * 4;
+    const hy = Math.max(SEA, colAt(hx, hz).h);
+    groundUnder(w, hx - 2, hz - 2, hx + 2, hz + 2, hy, B.oldplanks, 6);
+    for (let ex = -2; ex <= 2; ex++) for (let ez = -2; ez <= 2; ez++) {
+      if (Math.abs(ex) < 2 && Math.abs(ez) < 2) continue;
+      for (let yy = hy + 1; yy <= hy + 3; yy++) {
+        if (ex === dx * 2 && ez === dz * 2 && yy <= hy + 2) continue;   // the door, toward the water
+        w.set(hx + ex, yy, hz + ez, (Math.abs(ex) === 2 && Math.abs(ez) === 2) ? B.pinelog : yy === hy + 2 && r() < 0.3 ? B.glass : B.oldplanks);
+      }
+    }
+    w.box(hx - 2, hy + 4, hz - 2, hx + 2, hy + 4, hz + 2, B.plankslab);
+    w.set(hx - dx, hy + 1, hz - dz, B.barrel); w.set(hx - dx + dz, hy + 1, hz - dz + dx, B.chest);
+    // the pier: planks on posts, out over the water
+    for (let t = -2; t <= 12; t++) for (let o = -1; o <= 1; o++) {
+      const px = s.x + dx * t + (dz ? o : 0), pz = s.z + dz * t + (dx ? o : 0);
+      if (!w.inside(px, pz)) continue;
+      const c = colAt(px, pz);
+      w.set(px, y, pz, B.oldplanks);
+      for (let yy = y + 1; yy <= y + 3; yy++) w.set(px, yy, pz, 0);
+      if (o !== 0 && t % 4 === 0) { for (let yy = Math.min(c.h, y - 1); yy < y; yy++) w.set(px, yy, pz, B.pinelog); w.set(px, y + 1, pz, B.fence); }
+    }
+    w.set(s.x + dx * 12, y + 1, s.z + dz * 12, B.lantern);
+    w.set(s.x + dx * 11 + dz, y + 1, s.z + dz * 11 + dx, B.barrel);
+  },
+  lighthouse(w, s, r) {
+    const { x, z, y } = s;
+    groundUnder(w, x - 3, z - 3, x + 3, z + 3, y, B.stonebrick, 3);
+    const top = y + 16;
+    for (let yy = y + 1; yy <= top; yy++) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+      if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+      const edge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+      if (!edge) { w.set(x + dx, yy, z + dz, 0); continue; }
+      if (dx === 0 && dz === 2 && yy <= y + 2) { w.set(x + dx, yy, z + dz, 0); continue; }
+      w.set(x + dx, yy, z + dz, Math.floor((yy - y) / 3) % 2 ? WOOL0 + 4 : WOOL0);   // red and white bands
+    }
+    for (let yy = y + 1; yy <= top; yy++) w.set(x, yy, z - 1, B.ladder, 0);
+    // the lamp room
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) w.set(x + dx, top + 1, z + dz, B.stonebrick);
+    for (let yy = top + 2; yy <= top + 4; yy++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      w.set(x + dx, yy, z + dz, (dx === 0 && dz === 0) ? (yy === top + 3 ? B.glowgel : 0) : (Math.abs(dx) + Math.abs(dz) === 2 ? B.stonebrick : B.glass));
+    }
+    w.set(x, top + 1, z - 1, B.ladder, 0); w.set(x, top + 1, z, 0); w.set(x, top + 2, z, 0);
+    w.box(x - 1, top + 5, z - 1, x + 1, top + 5, z + 1, B.stoneslab);
+    w.set(x + 1, y + 1, z + 1, B.chest);
+    void r;
+  },
+  wreck(w, s, r, colAt) {
+    const { x, z } = s;
+    const y = s.beached ? colAt(x, z).h + 1 : colAt(x, z).h + 1;
+    const alongX = r() < 0.5, L = 6, tilt = r() < 0.5 ? 1 : 0;
+    for (let t = -L; t <= L; t++) {
+      const half = Math.max(0, 2 - Math.floor(Math.abs(t) / 3));
+      for (let o = -half; o <= half; o++) {
+        const px = x + (alongX ? t : o), pz = z + (alongX ? o : t);
+        const broken = r() < 0.18;
+        if (!broken) w.set(px, y, pz, B.oldplanks);
+        if (Math.abs(o) === half && !broken) { w.set(px, y + 1, pz, B.oldplanks); if (r() < 0.7) w.set(px, y + 2 - (o < 0 ? tilt : 0), pz, B.oldplanks); }
+        else if (Math.abs(o) < half) for (let yy = y + 1; yy <= y + 3; yy++) if (w.get(px, yy, pz) !== B.water || yy > SEA) w.set(px, yy, pz, yy < SEA ? B.water : 0);
+      }
+    }
+    for (let yy = y + 1; yy <= y + 6; yy++) if (r() < 0.85) w.set(x, yy, z, B.pinelog);   // what's left of the mast
+    w.set(x + (alongX ? -4 : 0), y + 1, z + (alongX ? 0 : -4), B.chest);
+    if (r() < 0.6) w.set(x + (alongX ? 3 : 0), y + 1, z + (alongX ? 0 : 3), B.barrel);
+  },
+  geode(w, s, r) {
+    const { x, z, y } = s;
+    const R = 4.6;
+    for (let dx = -5; dx <= 5; dx++) for (let dy = -5; dy <= 5; dy++) for (let dz = -5; dz <= 5; dz++) {
+      const d = Math.hypot(dx, dy * 1.1, dz);
+      if (d > R + 0.6) continue;
+      const id = d > R - 0.4 ? B.geode : d > R - 1.3 ? (r() < 0.45 ? B.crystal : B.geode) : 0;
+      w.set(x + dx, y + dy, z + dz, id);
+    }
+    w.set(x, y - 3, z, B.crystal);
+  },
+  grove(w, s, r, colAt) {
+    for (let n = 0; n < 3; n++) {
+      const mx = s.x - 4 + Math.floor(r() * 9), mz = s.z - 4 + Math.floor(r() * 9);
+      const g = colAt(mx, mz).h;
+      if (g <= SEA) continue;
+      const h = 5 + Math.floor(r() * 4), rad = 2 + (r() < 0.5 ? 1 : 0);
+      for (let yy = g + 1; yy <= g + h; yy++) w.set(mx, yy, mz, B.mushstem);
+      for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+        if (Math.abs(dx) === rad && Math.abs(dz) === rad) continue;
+        w.set(mx + dx, g + h + 1, mz + dz, B.mushcap);
+        if (Math.abs(dx) === rad || Math.abs(dz) === rad) w.set(mx + dx, g + h, mz + dz, B.mushcap);
+      }
+    }
+  },
+  treasure(w, s) {
+    w.set(s.x, s.y, s.z, B.chest);
+  },
+};

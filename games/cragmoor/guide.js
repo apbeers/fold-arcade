@@ -64,11 +64,31 @@ export const GUIDE = [
     'Rarest of all are sunken vaults. Look for a ring of mossy stone with lanterns on the surface, and climb down its ladder shaft to a great brick hall near the bottom of the world.\n' +
     'The Cragmaw guards each vault: huge, slow and hard-hitting, and it leaps and slams the ground, so keep your distance when it jumps. Its chests stay sealed until it falls.\n' +
     'Beat it for its Maw Heart. At a Forge, the heart, 2 sunstone and a stick make the Heartblade, the strongest sword there is.'],
+  ['Places to discover',
+    'The land is full of places to find. Come near one and its name shows across the screen, and it goes on your map.\n' +
+    'Villages: houses round a well and a bell, with fields, animal pens and lamp posts, joined to nearby villages by roads.\n' +
+    'Abandoned mines: a wooden headframe over a ladder shaft, down to timbered tunnels with rails, cobwebs and storerooms. Bring torches and a sword.\n' +
+    'On the shore: fishing docks, red and white lighthouses and shipwrecks. On the land: camps, standing stones, broken watchtowers and giant toadstool groves. Underground: crystal geodes that glow.\n' +
+    'Most places have a chest or a barrel: open it to see what was left behind. Moorcoins are the coins villagers trade in.'],
+  ['Villagers and trading',
+    'Each village house has a villager, and their robe shows their trade: farmer (yellow), smith (charcoal), fisher (blue), shepherd (white), cartographer (purple) and cook (red).\n' +
+    'By day they wander the village; at dusk they go home. Ringing the bell (X on it) sends everyone home at once.\n' +
+    'Press X on a villager to trade. They buy what they need for Moorcoins (12 grain, 10 coal, 6 fish...) and sell what they make: bread, tools, rods, dyes, maps, rails and minecarts.\n' +
+    'Each trade can be made 4 times a day; stock comes back every morning.'],
+  ['Rails and minecarts',
+    'Rails (6 iron and a stick at a Forge make 16) join up by themselves: lay them in a line, and turn a corner by laying them round it. They can step up or down one block.\n' +
+    'Put a Minecart (5 iron at a Forge) on a rail with X, then press X on it to get in. Push the stick forward to roll the way you are looking along the track; pull back to slow down and go the other way.\n' +
+    'A cart turns at corners and stops where the rails end. X gets you out. Old mines are full of rails, and their chests often hold more.'],
+  ['Treasure maps',
+    'Treasure maps turn up in chests (shipwrecks have the most) and cartographers sell them.\n' +
+    'Hold one to see a scrap of map with a red X, how far it is and which way. The big map marks it too.\n' +
+    'The treasure is a chest buried three blocks down under the X. Dig straight down when the map says “Dig here!”: it is full of Moorcoins, sunstone and sometimes the best tools.'],
   ['Map and compass',
     'A Compass (4 copper and a coal at a Workbench) shows which way you face, and its red needle points home: to your bedroll, or where you began. It tells you how far, too.\n' +
     'A Map (2 hide, a coal and a compass at a Workbench) shows the land around you in the corner while you hold it.\n' +
     'Press X with the map to open the big map: you are the white arrow, home is gold, friends are blue. A zooms out; B or a tap outside closes it.\n' +
-    'Sunken vaults you have passed near are marked in orange, and turn grey once their Cragmaw is beaten.'],
+    'Sunken vaults you have passed near are marked in orange, and turn grey once their Cragmaw is beaten. Places you have found are coloured dots.\n' +
+    'Press Y on the big map for your Places: everywhere you have found, nearest first, with how far and which way.'],
   ['Levers and plates',
     'Levers, buttons and pressure plates open every door and fence gate within 2 blocks of them.\n' +
     'A Lever (a stick and rubble) flips on and off with X, and the doors stay open until you flip it back.\n' +

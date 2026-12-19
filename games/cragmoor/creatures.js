@@ -6,7 +6,7 @@ import { BLOCKS, ITEMS, B, I, SOLID, WOOL0 } from './defs.js';
 import { useOnSheep } from './wool.js';
 import { MOBS, spawnMob, feed, wants } from './mobs.js';
 import { removeItem } from './inventory.js';
-import { EYE, REACH, S, world, R, T, give, toast, lookDir } from './state.js';
+import { EYE, REACH, S, world, R, T, kk, give, toast, lookDir, heldSlot } from './state.js';
 import { snd } from './sounds.js';
 import { hurtPlayer } from './player.js';
 import { dropLoose, trample } from './farm.js';
@@ -50,7 +50,7 @@ export function mount(m) {
   if (m.rider) return false;
   P.riding = m; m.rider = P; P.flying = false;
   m.ride = { x: 0, z: 0, jump: false, yaw: m.yaw };
-  toast(t.boat ? 'Stick rows · X gets out' : 'Stick rides · A jumps · X gets off');
+  toast(t.cart ? 'Stick forward rolls the way you look · X gets out' : t.boat ? 'Stick rows · X gets out' : 'Stick rides · A jumps · X gets off');
   return true;
 }
 export function dismount() {
@@ -72,22 +72,34 @@ export function rideTick(dt, k) {
   let wx = fx * -d.y + rx * d.x, wz = fz * -d.y + rz * d.x;
   const wl = Math.hypot(wx, wz);
   if (wl > 1) { wx /= wl; wz /= wl; }
-  m.ride = { x: wx, z: wz, jump: inp.pressed('a') || (inp.held('a') && m.onGround), yaw: wl > 0.15 ? Math.atan2(wx, wz) : m.yaw };
-  const seat = MOBS[m.type].boat ? 0.15 : 1.05;
+  m.ride = { x: wx, z: wz, jump: inp.pressed('a') || (inp.held('a') && m.onGround), yaw: wl > 0.15 ? Math.atan2(wx, wz) : m.yaw, fwd: -d.y, look: P.yaw };
+  const seat = MOBS[m.type].cart ? 0.35 : MOBS[m.type].boat ? 0.15 : 1.05;
+  if (MOBS[m.type].cart) { S.stats.railed = (S.stats.railed || 0) + (m.v || 0) * dt; if (S.stats.railed > 100) kk?.achieve?.('railway'); if ((m.v || 0) > 1 && Math.random() < dt * m.v * 1.5) snd.rails(k, m.v); }
   P.x = m.x; P.z = m.z; P.y = m.y + seat;
   P.vx = m.vx; P.vz = m.vz; P.vy = 0;
   P.onGround = true; P.inWater = false; P.fallPeak = null; P.sprinting = false;
-  P.bob += Math.hypot(m.vx, m.vz) * dt * (MOBS[m.type].boat ? 0.5 : 1.6);
+  P.bob += Math.hypot(m.vx, m.vz) * dt * (MOBS[m.type].vehicle ? 0.5 : 1.6);
 }
 
 // Put a boat down: on the water you're looking at, or on the ground.
 export function placeBoat(k) {
-  const P = S.player;
+  const P = S.player, cart = ITEMS[heldSlot()?.id]?.vehicle === 'cart';
   const [dx, dy, dz] = lookDir(P);
   for (let t = 0.5; t < REACH; t += 0.2) {
     const x = P.x + dx * t, y = P.y + EYE + dy * t, z = P.z + dz * t;
     const id = world.get(x, y, z);
     if (id < 0) return false;
+    if (cart) {
+      // a minecart goes on a rail
+      if (id !== B.rail && !SOLID[id]) continue;
+      if (id !== B.rail) { toast('Put a minecart on a rail'); return true; }
+      const at = { x: Math.floor(x) + 0.5, y: Math.floor(y), z: Math.floor(z) + 0.5, yaw: P.yaw + Math.PI, type: 'cart' };
+      if (T.guest) T.s.send('boat', at, 0);
+      else { const c = spawnMob('cart', at.x, at.y, at.z, { kept: true }); c.yaw = at.yaw; S.mobs.push(c); }
+      if (!S.creative) removeItem(P.inv, I.minecart, 1);
+      snd.place(k);
+      return true;
+    }
     if (id !== B.water && !SOLID[id]) continue;
     let fy = Math.floor(y);
     if (id === B.water) { while (world.get(x, fy + 1, z) === B.water) fy++; fy += 0.6; }
@@ -122,6 +134,7 @@ export function mobHooks(k) {
     landed: (m) => trample(Math.floor(m.x), Math.floor(m.y - 0.05), Math.floor(m.z)),
     died: (m) => {
       bossDied(m);
+      if (m.type === 'villager') (S.villageGone ||= {})[`${m.village}#${m.house}`] = S.day || 0;   // someone new moves in tomorrow
       const t0 = MOBS[m.type];
       const t = t0.woolly && !m.shorn ? { ...t0, drops: [...t0.drops, [WOOL0 + (m.color || 0), 1, 1]] } : t0;   // a woolly sheep gives its wool
       if (m.lastHit != null && T.host) {
