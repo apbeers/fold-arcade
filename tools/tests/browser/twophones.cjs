@@ -66,9 +66,11 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   check('both phones play the same match (state hashes agree, no desync)', ha[0] > 200 && common.length >= 4 && agree && ha[2] == null && hb[2] == null, `frames ${ha[0]} / ${hb[0]}, ${common.length} hashes compared, agree ${agree}`);
   let dmg = await dbg(A, 'return d.s.match.fighters.map((f) => Math.round(f.dmg))');
   // whether those first swings land depends on spacing: keep closing in and swinging for a while
-  for (let i = 0; i < 30 && !dmg.some((v) => v > 0); i++) {
+  // (by time, not a count of tries: on a busy machine each try moves them less; far apart, they walk longer first)
+  for (const end = Date.now() + 25000; Date.now() < end && !dmg.some((v) => v > 0);) {
     const [ax, bx] = await dbg(A, 'return d.s.match.fighters.map((f) => f.x)');
     await A.p.keyboard.down(ax < bx ? 'ArrowRight' : 'ArrowLeft'); await B.p.keyboard.down(ax < bx ? 'ArrowLeft' : 'ArrowRight');
+    if (Math.abs(ax - bx) > 30) await A.p.waitForTimeout(250);
     await key(A, 'z'); await key(B, 'z');
     await A.p.keyboard.up('ArrowRight'); await A.p.keyboard.up('ArrowLeft'); await B.p.keyboard.up('ArrowLeft'); await B.p.keyboard.up('ArrowRight');
     await A.p.waitForTimeout(150);

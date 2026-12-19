@@ -26,6 +26,7 @@ import { column } from './gen.js';
 import { planCastle, planFishing, planMountain, buildCastle, buildFishing, buildMountain, LANDMARKS, SMALL_MORE, smallLandmark, landmarkClear } from './landmarks.js';
 import { planDeep, buildDeep, smallExplore, SMALL_EXPLORE, EXPLORE_SMALL, exploreChestKind, exploreClear } from './explore.js';
 import { homeChunk, homeSite, buildCottage, planGreatLibrary, buildGreatLibrary, greatLibraryClear, libraryInside } from './libraries.js';
+import { emberholdIn, emberholdPlan, buildEmberhold, emberholdClear, emberholdChestKind } from './emberhold.js';
 
 const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
 const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
@@ -69,6 +70,7 @@ export function placeName(seed, kind, x, z) {
     case 'museum': return `${name} Museum`;
     case 'cottage': return `${name} Cottage`;
     case 'greatlib': return `Great Library of ${name}`;
+    case 'emberhold': return 'Emberhold';
     default: return name;
   }
 }
@@ -78,7 +80,7 @@ export const KIND_NAMES = {
   castle: 'Castle', monastery: 'Mountain monastery', watchpost: 'Mountain watch post', hillfort: 'Hill fort', icecave: 'Ice cave', shrine: 'Frozen shrine',
   museum: 'Museum', temple: 'Ancient temple', witch: 'Witch hut', spring: 'Hot spring', hermit: "Hermit's isle", skyisle: 'Sky island',
   falls: 'Hidden falls', wizard: "Wizard's tower", city: 'Buried city', caverns: 'Mushroom caverns',
-  cottage: 'Cottage', greatlib: 'Great Library',
+  cottage: 'Cottage', greatlib: 'Great Library', emberhold: 'Fortress', warcamp: 'Camp',
 };
 // The kinds of village (s.variant), as the banner and the Places list say them.
 export const VILLAGE_KINDS = { plain: 'Village', desert: 'Desert village', snowy: 'Snowy village', ruined: 'Ruined village', burned: 'Burned village', fishing: 'Fishing village' };
@@ -87,7 +89,7 @@ export const VILLAGE_KINDS = { plain: 'Village', desert: 'Desert village', snowy
 const caches = new Map();
 function cache(seed) {
   let c = caches.get(seed);
-  if (!c) { if (caches.size > 4) caches.clear(); c = { big: new Map(), small: new Map(), cols: new Map() }; caches.set(seed, c); }
+  if (!c) { if (caches.size > 4) caches.clear(); c = { big: new Map(), base: new Map(), small: new Map(), cols: new Map() }; caches.set(seed, c); }
   return c;
 }
 export function col(seed, x, z) {
@@ -104,9 +106,18 @@ export const flatEnough = (seed, x0, z0, x1, z1, max = 3) => {
 };
 
 // ---------------------------------------------------------------- big places
-// The big place of region (rx, rz), or null.
+// The big place of region (rx, rz), or null: the world's one Emberhold (emberhold.js) where it stands, else
+// the region's own.
 export function bigSite(seed, rx, rz) {
   const c = cache(seed).big, key = `${rx},${rz}`;
+  if (c.has(key)) return c.get(key);
+  const site = emberholdIn(seed, rx, rz) || bigSiteBase(seed, rx, rz);
+  c.set(key, site);
+  return site;
+}
+// A region's own big place, as it was before Emberhold (emberhold.js chooses where to stand by these).
+export function bigSiteBase(seed, rx, rz) {
+  const c = cache(seed).base, key = `${rx},${rz}`;
   if (c.has(key)) return c.get(key);
   let site = null;
   const roll = hash2(seed + 301, rx, rz);
@@ -128,8 +139,18 @@ export function bigSite(seed, rx, rz) {
   if (!site) site = planDeep(seed, rx, rz, REGION);
   // and some of the regions left after that: a Great Library (libraries.js)
   if (!site) site = planGreatLibrary(seed, rx, rz);
+  if (c.size > 4000) c.clear();
   c.set(key, site);
   return site;
+}
+// The world's places there is only one of, by kind: 'emberhold' (and its camp, part 'camp').
+export function oneSite(seed, kind, part) {
+  if (kind !== 'emberhold') return null;
+  const s = emberholdPlan(seed);
+  if (!s || !part) return s;
+  if (part === 'camp') return { kind: 'warcamp', key: `warcamp:${s.rx},${s.rz}`, name: 'Hollin’s Camp', x: s.camp.x, y: s.camp.y, z: s.camp.z, r: 9 };
+  if (part === 'keep') { const [x, y, z] = s.throne; return { kind: 'keep', key: `keep:${s.rx},${s.rz}`, name: 'the keep of Emberhold', x, y, z, r: 6 }; }
+  return null;
 }
 const regionOf = (cx) => Math.floor(cx / REGION);
 
@@ -369,6 +390,7 @@ export function siteClear(seed, x, z) {
     if (b.kind === 'mine' && Math.abs(x - b.x) <= 4 && Math.abs(z - b.z) <= 4) return true;
     if (LANDMARKS.includes(b.kind) && landmarkClear(b, x, z)) return true;
     if (b.kind === 'greatlib' && greatLibraryClear(b, x, z)) return true;
+    if (b.kind === 'emberhold' && emberholdClear(b, x, z)) return true;
   }
   return false;
 }
@@ -396,6 +418,7 @@ export function siteChestKind(seed, x, y, z) {
       return 'castle';
     }
     if (b.kind === 'greatlib' && greatLibraryClear(b, x, z) && Math.abs(y - b.y) < 8) return 'greatlib';
+    if (b.kind === 'emberhold') { const k = emberholdChestKind(b, x, y, z); if (k) return k; }
     if ((b.kind === 'monastery' || b.kind === 'watchpost') && Math.abs(x - b.x) <= 9 && Math.abs(z - b.z) <= 9 && Math.abs(y - b.y) < 14) return b.kind;
   }
   return null;
@@ -452,6 +475,7 @@ export function buildSites(seed, cx, cz, blocks, meta, cols) {
     else if (s.kind === 'mine') mine(w, s, colAt, seed);
     else if (s.kind === 'castle') buildCastle(w, s, colAt);
     else if (s.kind === 'greatlib') buildGreatLibrary(w, s);
+    else if (s.kind === 'emberhold') buildEmberhold(w, s, colAt);
     else buildMountain(w, s, colAt);
   }
   // small places reach a few blocks past their own chunk (a pier), so neighbours' are built too

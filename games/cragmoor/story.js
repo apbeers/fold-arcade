@@ -10,8 +10,11 @@
 // taking a book off a shelf, writing a sign) go to the host as 'storyact' messages; the host sends the
 // story back ('storyst') whenever it changes, and what a guest earned ('storygive').
 //
-// Step types are a table (STEP_TYPES): a type says which events complete it. Act 2's 'rebuild', 'rally'
-// and 'win' are stubs that a later part fills in (see stories/README.md).
+// Step types are a table (STEP_TYPES): a type says which events complete it: talking, reading, visiting,
+// bringing, choosing, rebuilding a house in a burned village, rallying allies (enough of them, counted from
+// what the world's players did: stories' `allies`), and winning (an event a feature sends, like siege.js's
+// gate, Regent and beast). A choice can be offered by a place rather than a person (`at`), with options
+// that need flags, steps done, or stand in when nothing else fits (`fallback`).
 
 import { S, world, kk, T, give, toast } from './state.js';
 import { saved } from './saved.js';
@@ -19,7 +22,7 @@ import { I, B, ITEMS, CHUNK, MEMORIAL, toolId, armorId } from './defs.js';
 import { bookById, bookByN, shelfPool, BOOKS } from './books.js';
 import { STORIES, DEFAULT_STORY } from './stories/index.js';
 import { homeChunk, spawnPoint, shelfKind, nearestPlace } from './libraries.js';
-import { smallSite, roadSignAt, KIND_NAMES } from './sites.js';
+import { smallSite, roadSignAt, KIND_NAMES, oneSite } from './sites.js';
 import { reached } from './places.js';
 import { addItem, countItem, removeItem } from './inventory.js';
 import { spawnMob } from './mobs.js';
@@ -71,6 +74,8 @@ export function currentStep() {
   const data = storyData(), st = ST();
   if (!data || st.done) return null;
   const all = stepsOf(data);
+  // a step a newer version took away (act 1's 'c4.todo'): the story's `moved` names the one in its place
+  if (st.step && data.moved?.[st.step] && !all.some((s) => s.id === st.step)) st.step = data.moved[st.step];
   return (st.step && all.find((s) => s.id === st.step)) || all[0] || null;
 }
 const flagsMatch = (req) => !req || Object.entries(req).every(([k, v]) => ST().flags[k] === v);
@@ -83,11 +88,33 @@ export const STEP_TYPES = {
   visit: { match: (s, e) => e.type === 'visit' && e.place === s.place },
   bring: { match: (s, e) => e.type === 'bring' && e.who === s.who },
   choose: { match: (s, e) => e.type === 'choose' && e.choice === s.choice && !!s.options?.[e.opt] },
-  todo: { match: () => false },
-  rebuild: { match: () => false },      // TODO act 2
-  rally: { match: () => false },        // TODO act 2
-  win: { match: () => false },          // TODO act 2
+  todo: { match: () => false },                                            // the end of what's written so far
+  // a house rebuilt in any burned village; if the world has none near enough, reaching the place it found
+  rebuild: { match: (s, e) => e.type === 'rebuild' || (e.type === 'visit' && e.place === s.place && !burnedPlace(s.place)) },
+  rally: { match: (s, e) => e.type === 'rally' && e.who === s.who && allyCount().n >= (s.need || 0) },
+  win: { match: (s, e) => e.type === 'win' && e.goal === s.goal },          // sent by a feature (siege.js)
 };
+
+const burnedPlace = (id) => /burned/i.test(`${ST().places[id]?.v || ''} ${ST().places[id]?.key || ''}`);
+
+// ---------------------------------------------------------------- allies
+// How many would fight beside the players, from the story's `allies`: a base, a number for flags (a choice
+// made), and for each house rebuilt in a burned village (S.rebuilt) and villager task done (each player's
+// S.quests, guests' from what they last sent), times `trust` when its flag is set. The host counts; guests
+// read st.allies.
+export function allyCount() {
+  const a = storyData()?.allies, st = ST();
+  if (!a) return { n: 0, houses: 0, tasks: 0 };
+  if (T?.guest) return { n: st.allies || 0, houses: 0, tasks: 0 };
+  const houses = Object.values(S.rebuilt || {}).reduce((n, v) => n + (Number.isFinite(v) ? v : 0), 0);
+  let tasks = S.quests?.done || 0;
+  for (const g of Object.values(S.guests || {})) tasks += Number.isFinite(g?.quests?.done) ? g.quests.done : 0;
+  tasks = Math.min(a.tasks ?? 99, tasks);
+  const times = a.trust && st.flags[a.trust.flag] === a.trust.is ? a.trust.by : 1;
+  let n = (a.base || 0) + (houses * (a.house || 0) + tasks * (a.task || 0)) * times;
+  for (const [flag, by] of Object.entries(a.flags || {})) n += by[st.flags[flag]] || 0;
+  return { n, houses, tasks };
+}
 
 // ---------------------------------------------------------------- text
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -101,13 +128,14 @@ export function fill(text) {
   const data = storyData(), st = ST();
   const home = st.places.home, spawn = S.spawn || [0, 0, 0];
   return String(text || '').replace(/\{(\w+):(\w+)\}/g, (all, what, id) => {
-    const p = st.places[id];
+    const p = st.places[id] || (['place', 'dir', 'dist'].includes(what) ? placeOf(id) : null);
     const from = id === 'home' || !home ? { x: spawn[0], z: spawn[2] } : home;
     if (what === 'place') return p?.n || 'a place I haven’t found yet';
     if (what === 'dir') return p ? compass(p.x - from.x, p.z - from.z) : 'somewhere';
     if (what === 'dist') return p ? roundDist(Math.hypot(p.x - from.x, p.z - from.z)) : 'some way off';
     if (what === 'who') return data?.characters?.[id]?.name || id;
     if (what === 'by') { const c = st.choices.find((x) => x.id === id); return c ? whoDid(c.by) : 'I'; }
+    if (what === 'count' && id === 'allies') return String(allyCount().n);
     return all;
   });
 }
@@ -123,13 +151,14 @@ export function placeOf(id) {
   if (T?.guest) return null;
   const s = findPlace(S.seed, def, S.spawn);
   if (!s) return null;
-  st.places[id] = { key: s.key, kind: s.kind, n: s.name, x: Math.round(s.x), y: s.y, z: Math.round(s.z), r: s.r || 8, ...(Number.isFinite(s.floor) ? { floor: s.floor } : {}) };
+  st.places[id] = { key: s.key, kind: s.kind, n: s.name, x: Math.round(s.x), y: s.y, z: Math.round(s.z), r: s.r || 8, ...(Number.isFinite(s.floor) ? { floor: s.floor } : {}), ...(s.variant ? { v: s.variant } : {}) };
   dirty = true;
   return st.places[id];
 }
 // Pure (the tests call it): the site a place definition picks for a seed.
 export function findPlace(seed, def, spawn) {
   if (def.home) { const h = homeChunk(seed); return smallSite(seed, h.cx, h.cz); }
+  if (def.one) return oneSite(seed, def.one, def.part) || findPlace(seed, { kinds: ['castle'], then: FALLBACK, max: 2600 }, spawn);
   const [sx, , sz] = spawn || spawnPoint(seed), max = def.max || 1200;
   return nearestPlace(seed, sx, sz, def.kinds, max, smallSite)
     || (def.then && nearestPlace(seed, sx, sz, def.then, max, smallSite))
@@ -231,6 +260,26 @@ function complete(step, ev) {
   if (kk) kk.sound.play('coin');
 }
 
+// Back to an earlier step (a lost battle to fight again): the steps from it on are forgotten, choices too.
+export function rewind(id) {
+  const st = ST(), all = stepsOf(storyData()), i = all.findIndex((s) => s.id === id);
+  if (i < 0 || T?.guest) return false;
+  const later = new Set(all.slice(i).map((s) => s.id));
+  st.learned = st.learned.filter((x) => !later.has(x));
+  st.step = id; st.done = false;
+  dirty = true;
+  return true;
+}
+// Which of a choice step's options can be taken now: those whose flags (`requires`) and steps done
+// (`after`) fit; if none, those marked `fallback`; if none of those either, all of them.
+export function optionsOpen(step) {
+  const st = ST(), all = Object.entries(step?.options || {});
+  const ok = all.filter(([, o]) => flagsMatch(o.requires) && (o.after || []).every((id) => st.learned.includes(id)));
+  if (ok.length) return ok;
+  const fb = all.filter(([, o]) => o.fallback);
+  return fb.length ? fb : all;
+}
+
 // ---------------------------------------------------------------- the host, every second
 let tickT = 0, syncT = 0, dirty = false, charT = 0, lastSeen = '';
 export function tickStory(dt) {
@@ -238,16 +287,20 @@ export function tickStory(dt) {
   if ((tickT -= dt) > 0) return;
   tickT = 1;
   achievements();
+  offerAtPlace();
   if (T?.guest) return;
   const data = storyData();
   if (!data) return;
   const st = ST(), step = currentStep();
+  if (data.allies) { const n = allyCount().n; if (n !== st.allies) { st.allies = n; dirty = true; } }
+  if (step && storyOn() && step.at) placeOf(step.at);               // a choice a place offers: found, for everyone
+  if (step && storyOn() && step.type === 'rebuild' && allyCount().houses > 0) applyEvent({ type: 'rebuild', by: null });   // done already
   // a visit step's place goes on the map, and the host watches for anyone reaching it
-  if (step && storyOn() && step.type === 'visit') {
+  if (step && storyOn() && (step.type === 'visit' || (step.type === 'rebuild' && step.place))) {
     const p = placeOf(step.place);
     ink(step.place, p);
     if (p) {
-      for (const [who, pos] of players()) if (reached(p, pos)) { applyEvent({ type: 'visit', place: step.place, by: who }); break; }
+      for (const [who, pos] of players()) if (reached(p, pos) && (step.type === 'visit' || !burnedPlace(step.place))) { applyEvent({ type: 'visit', place: step.place, by: who }); break; }
     }
   }
   if ((charT -= 1) <= 0) { charT = 3; bringCharacters(); }
@@ -279,6 +332,8 @@ function achievements() {
     const c = data.chapters.find((x) => x.id === cid);
     if (c && c.steps.every((s) => st.learned.includes(s.id))) kk.achieve(ach);
   }
+  for (const [flag, ach] of Object.entries(a.flags || {})) { const [f, v] = flag.split(':'); if (st.flags[f] === v) kk.achieve(ach); }
+  for (const [sid, ach] of Object.entries(a.steps || {})) if (st.learned.includes(sid)) kk.achieve(ach);
   if ((S.reading || []).length >= 20) kk.achieve('bookworm');
 }
 
@@ -290,10 +345,11 @@ function bringCharacters() {
   const data = storyData(), st = ST();
   if (!data || st.id === 'none') return;
   for (const [cid, c] of Object.entries(data.characters || {})) {
-    if (c.from && !(st.done || st.learned.includes(c.from) || stepIndex(currentStep()?.id) >= stepIndex(c.from))) continue;
+    const here = S.mobs.find((m) => m.prof === 'story' && m.house === cid);
+    if (!present(c)) { if (here) S.mobs = S.mobs.filter((m) => m !== here); continue; }   // gone from the story now
     const p = placeOf(c.at);
     if (!p) continue;
-    if (S.mobs.some((m) => m.prof === 'story' && m.house === cid)) continue;
+    if (here) continue;
     if (!players().some(([, pos]) => Math.hypot(pos.x - p.x, pos.z - p.z) < NEAR)) continue;
     const at = standSpot(p, c.at === 'home' || storyData().places[c.at]?.home);
     if (!at) continue;
@@ -301,6 +357,15 @@ function bringCharacters() {
     Object.assign(m, { village: `story:${st.id}`, house: cid, prof: 'story', color: c.color ?? 1, home: at, square: [at[0] + 0.5, at[2] + 0.5], name: c.name });
     S.mobs.push(m);
   }
+}
+// Is a character in the story now: from their step on, while their flags fit (`requires`: all must be set
+// so; `gone`: any one set so takes them away).
+function present(c) {
+  const st = ST();
+  if (c.from && !(st.done || st.learned.includes(c.from) || stepIndex(currentStep()?.id) >= stepIndex(c.from))) return false;
+  if (c.requires && !flagsMatch(c.requires)) return false;
+  if (c.gone && Object.entries(c.gone).some(([k, v]) => st.flags[k] === v)) return false;
+  return true;
 }
 // Where a character stands at their place: inside the cottage for the first one, otherwise on open ground
 // just outside the place, at about its height. Null until that ground is loaded.
@@ -342,8 +407,14 @@ export function talkStory(m, k) {
     } else openTalk({ ...head, lines: (step.need || ['Have you brought it?']).map(fill) });
     return true;
   }
-  if (step?.type === 'choose') {
-    const mine = Object.entries(step.options || {}).filter(([, o]) => o.who === cid);
+  if (step?.type === 'rally' && step.who === cid) {
+    const n = allyCount().n;
+    if (n >= (step.need || 0)) { openTalk({ ...head, lines: step.say || ['Then we march.'] }); storyEvent({ type: 'rally', who: cid }); }
+    else openTalk({ ...head, lines: (step.need_say || [`{count:allies} would march with us. We need ${step.need}.`]).map(fill) });
+    return true;
+  }
+  if (step?.type === 'choose' && !step.at) {
+    const mine = optionsOpen(step).filter(([, o]) => o.who === cid);
     if (mine.length) {
       const options = mine.map(([opt, o]) => {
         const it = o.item ? itemOf(o.item) : null, has = !it || countItem(inv, it.id) > 0;
@@ -369,6 +440,30 @@ function chatter(c) {
   let lines = null;
   data.chapters.forEach((ch, i) => { if (i <= ci && c.talk?.[ch.id]) lines = c.talk[ch.id]; });
   return (lines || ['Hello again.']).map(fill);
+}
+// A choice offered by a place (a step's `at`), not a person: on each phone, when its player stands there
+// and nothing else is open, the options come up (again after a while, if closed without choosing).
+let offeredT = 0;
+function offerAtPlace() {
+  offeredT = Math.max(0, offeredT - 1);
+  if (!storyOn() || S.reader || S.ui || S.phase !== 'play' || T?.dedicated) return;
+  const step = currentStep();
+  if (step?.type !== 'choose' || !step.at || offeredT > 0) return;
+  const p = ST().places[step.at];
+  if (!p || !reached(p, S.player)) return;
+  if (step.when && !step.when()) return;
+  offeredT = 25;
+  offerChoice(step);
+}
+export function offerChoice(step = currentStep()) {
+  if (step?.type !== 'choose') return false;
+  const inv = S.player.inv;
+  const options = optionsOpen(step).map(([opt, o]) => {
+    const it = o.item ? itemOf(o.item) : null, has = !it || countItem(inv, it.id) > 0;
+    return { label: o.label, off: !has, why: has ? '' : `You need the ${ITEMS[it.id]?.name || 'item'}`, go: () => confirmChoice(step, opt, o, it) };
+  });
+  openTalk({ title: step.title || 'A choice', sub: step.sub || '', lines: (step.ask || ['What will you do?']).map(fill), options });
+  return true;
 }
 function confirmChoice(step, opt, o, it) {
   S.reader = {
@@ -597,5 +692,5 @@ export function storyMessages(T) {
 }
 
 // For the tests and _debug.
-export const storyDebug = { freshStory, cleanStory, currentStep, stepsOf, storyEvent, placeOf, findPlace, fill, journalNow, journalKnown, journalLore, journalChoices, itemOf, talkStory, readBook, useShelf, takeShelf, useSign, inkFor, storyRows, rumourFrom, tickStory, storyNewWorld, setSign, openTalk, openJournal, KIND_NAMES,
+export const storyDebug = { allyCount, rewind, optionsOpen, offerChoice, freshStory, cleanStory, currentStep, stepsOf, storyEvent, placeOf, findPlace, fill, journalNow, journalKnown, journalLore, journalChoices, itemOf, talkStory, readBook, useShelf, takeShelf, useSign, inkFor, storyRows, rumourFrom, tickStory, storyNewWorld, setSign, openTalk, openJournal, KIND_NAMES,
   setDirty: () => { dirty = true; }, resetTimers: () => { tickT = 0; syncT = 0; charT = 0; lastSeen = ''; } };

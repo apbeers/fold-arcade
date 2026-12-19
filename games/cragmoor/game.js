@@ -15,7 +15,7 @@
 import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
 import { column, BIOMES, generateChunk } from './gen.js';
-import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode } from './mobs.js';
+import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
@@ -57,14 +57,18 @@ import { questRows, cleanQuests, makeQuest, finishQuest, questReady, questText }
 import { enchantRows, enchant, canEnchant, openEnchanting } from './enchant.js';
 import { tickBrews, drinkBrew, springAt, fxLine } from './brews.js';
 import { templeAt, templeSolved, templeDoor } from './switches.js';
-import { tickStory, storyRows, talkStory, storyMessages, storyNewWorld, storyDebug, ST } from './story.js';
+import { tickStory, storyRows, talkStory, storyMessages, storyNewWorld, storyDebug, storyEvent, ST } from './story.js';
+import { tickSiege, siegeMessages, guestBolts, wakeAt, warBell, siegeDebug } from './siege.js';
+import { tickAftermath, aftermathDebug } from './aftermath.js';
+import { emberholdPlan, emberholdNear, EMBER } from './emberhold.js';
 import { updateReader, drawReader } from './reader.js';
 import { BOOKS, bookByN } from './books.js';
 import { STORIES } from './stories/index.js';
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 
 // Villagers' talk from the museum and the daily things (villagers.js doesn't import them).
-Object.assign(talk, { greet, offers: (m) => sellerOffers(m.day ?? S.day), rows: (m) => [...storyRows(m), ...museumRows(m), ...decoratorRows(m), ...questRows(m)], note: birthdayText, enchant: enchantRows, story: talkStory });
+Object.assign(talk, { greet, offers: (m) => sellerOffers(m.day ?? S.day), rows: (m) => [...storyRows(m), ...museumRows(m), ...decoratorRows(m), ...questRows(m)], note: birthdayText, enchant: enchantRows, story: talkStory,
+  rebuilt: () => storyEvent({ type: 'rebuild' }), warBell });
 
 // What together.js gets to use.
 const G = {
@@ -89,6 +93,7 @@ export function wire() {
   S.setMode = setMode;
   S.creativeAllowed = creativeAllowed;
   S.isGuest = () => !!T?.guest;
+  S.wakeAt = wakeAt;                  // during the siege of Emberhold you wake at the camp (siege.js)
   S.isHosting = () => !!T?.host;
   S.togetherRows = () => T.rows();
   S.togetherHelp = () => T.help();
@@ -145,7 +150,7 @@ function reset(k, seed) {
     setR(new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false }));
     k.three.render = () => R.render();
   }
-  if (!T) { setT(createTogether(G)); storyMessages(T); }
+  if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); }
   setS(newState(seed));
   wire();
   const stored = k.store.get('opts', {}) || {};
@@ -294,6 +299,7 @@ export const game = {
     updateWeatherFx(dt, k);
     tickPlaces(dt);
     tickStory(dt);                   // the story: its steps, places and characters (story.js)
+    guestBolts(dt);                  // a guest's view of the siege's arrows
     if (!T.dedicated) { tickBook(dt); tickBugs(dt); tickRating(dt); tickBrews(dt, k); }   // your collection, the bugs near you, your home
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
@@ -305,6 +311,8 @@ export const game = {
       tickWool(dt);
       tickWeather(dt);
       tickVaults(dt);
+      tickSiege(dt, k, mobHooks(k));   // Emberhold's garrison and the siege (siege.js)
+      tickAftermath(dt);               // what the story's ending changed (aftermath.js)
       tickSwitches(dt, k);
       tickBees(dt);
       tickVillagers(dt);
@@ -407,7 +415,7 @@ export const game = {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
     stopWorld();
     const opts = S.opts;
-    if (!T) { setT(createTogether(G)); storyMessages(T); }
+    if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); }
     setS(newState(d.seed));
     wire();
     S.opts = opts;
@@ -474,5 +482,6 @@ export const _debug = {
   harmPlayer: (p, dmg, source) => harmPlayer(p, dmg, source, kk), playerMode: (p) => playerMode(S, p), everyonePeaceful: () => everyonePeaceful(S, T?.dedicated), trySpawn: (p) => trySpawn(S, world, p), creativeAllowed, playerState,
   // the story (story.js, books.js, stories/)
   story: storyDebug, get ST() { return ST(); }, BOOKS, bookByN, STORIES,
+  siege: siegeDebug, hitMob: (m, dmg, from = S.player) => damageMob(S, m, dmg, from, mobHooks(kk)), aftermath: aftermathDebug, emberholdPlan: () => emberholdPlan(S.seed), emberholdNear, EMBER, tickSiege: (dt) => tickSiege(dt, kk, mobHooks(kk)), tickAftermath,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

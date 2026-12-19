@@ -9,7 +9,7 @@
 
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { startGame, run } from '../lib/cragmoor.mjs';
-import { Session, Smooth } from '../../../kit/session.js';
+import { startCopy, both, until } from '../lib/twocopies.mjs';
 import { I, B, CHUNK } from '../../../games/cragmoor/defs.js';
 import { generateChunk } from '../../../games/cragmoor/gen.js';
 import { smallSite, roadSignAt } from '../../../games/cragmoor/sites.js';
@@ -17,6 +17,7 @@ import { homeChunk, spawnPoint, nearestPlace, shelfKind } from '../../../games/c
 import { KINDS } from '../../../games/cragmoor/furniture.js';
 import { BOOKS } from '../../../games/cragmoor/books.js';
 import { STORIES } from '../../../games/cragmoor/stories/index.js';
+import { findPlace } from '../../../games/cragmoor/story.js';
 
 const SHELF = KINDS.find((k) => k.key === 'bookshelf');
 const isShelf = (id, meta) => id === SHELF.blockId && meta >> 2 === SHELF.index;
@@ -45,12 +46,11 @@ for (const seed of SEEDS.slice(0, 4)) {
   const sp = spawnPoint(seed);
   for (const id of STORY_PLACES) {
     const def = moor.places[id];
-    const s = nearestPlace(seed, sp[0], sp[2], def.kinds, def.max || 1200, smallSite) || (def.then && nearestPlace(seed, sp[0], sp[2], def.then, def.max || 1200, smallSite))
-      || nearestPlace(seed, sp[0], sp[2], [...def.kinds, ...(def.then || [])], 2600, smallSite);
+    const s = findPlace(seed, def, sp);          // the engine's own search (act 2's one-of-a-kind places too)
     if (!s) missing.push(`${seed}:${id}`); else farthest = Math.max(farthest, Math.hypot(s.x - sp[0], s.z - sp[2]));
   }
 }
-check('every act 1 place is found for every seed', !missing.length, missing.join(' '));
+check('every story place is found for every seed', !missing.length, missing.join(' '));
 check('…within a long walk of where you begin', farthest < 2600, `farthest ${Math.round(farthest)}`);
 check('…quickly enough for the host to look them up', (performance.now() - t0) / 4 < 1500, `${Math.round((performance.now() - t0) / 4)} ms a seed`);
 
@@ -195,7 +195,7 @@ S().reader.go();
 check('the choice is made: the flag is set, the shard given, the reward got', st().flags.shard === 'wizards' && !has(I.heartshard) && has(I.book, bookN('relighting')) && st().step === 'c3.home');
 check('the journal records who chose', st().choices[0]?.id === 'shard' && story.journalChoices()[0].text.startsWith('I gave the heart-shard to the wizards'));
 story.talkStory(wren, g.k);
-check('back at Wren’s: act 1 ends pointing north, to Emberhold', st().step === 'c4.todo' && /Emberhold/.test(story.journalNow().lines[0]));
+check('back at Wren’s: act 1 ends pointing to Emberhold, and act 2 begins with her', st().step === 'c4.wren' && /Emberhold/.test(story.journalNow().lines[0]));
 check('the Known page has what I learned, in order', story.journalKnown().length >= 15 && /Deephollow/.test(story.journalKnown()[1]));
 const lore = story.journalLore();
 check('the Lore page lists the chronicle in order, with what I’ve read', lore.length >= 10 && lore[0].title.includes('Lamplit') && lore.filter((b) => b.read).length >= 6 && lore.some((b) => !b.read));
@@ -228,8 +228,12 @@ S().reader = null;
 const saved = JSON.parse(JSON.stringify(g.game.save(g.k)));
 const readN = S().reading.length;
 g.game.load(saved, g.k);
-check('the story survives saving and loading', st().step === 'c4.todo' && st().flags.shard === 'wizards' && st().choices.length === 1 && Object.keys(st().inked).length === inked + 1);
+check('the story survives saving and loading', st().step === 'c4.wren' && st().flags.shard === 'wizards' && st().choices.length === 1 && Object.keys(st().inked).length === inked + 1);
 check('…and so does what you’ve read', S().reading.length === readN && readN >= 6, `${S().reading.length} of ${readN}`);
+// a world saved at the end of act 1 (before act 2 was written) goes on into act 2
+const atTodo = JSON.parse(JSON.stringify(saved)); atTodo.story.step = 'c4.todo';
+g.game.load(atTodo, g.k);
+check('a world left on act 1’s last page goes on into act 2', story.currentStep()?.id === 'c4.wren' && st().step === 'c4.wren');
 // an older save, from before the story: it starts fresh, waiting for Wren
 const old = { ...saved }; delete old.story; delete old.reading; delete old.shelves; delete old.signs;
 g.game.load(old, g.k);
@@ -246,39 +250,8 @@ run(g, 1.2);
 check('…no Wren quest: no places, nothing to do', !Object.keys(st().places).length && !story.currentStep() && /Nothing/.test(story.journalNow().lines[0]));
 
 // ---------------------------------------------------------------- playing together: the story is shared
-class FakeLink {
-  constructor() { this.queue = []; this.open = true; this.closed = false; this.ready = Promise.resolve(this); }
-  send(m) { if (!this.open) return false; this.peer.queue.push(JSON.parse(JSON.stringify(m))); return true; }
-  receive() { const q = this.queue; this.queue = []; return q; }
-  close() { if (this.closed) return; this.open = false; this.closed = true; this.peer.close(); }
-  get buffered() { return 0; }
-}
-const waiting = { host: [], guest: [] };
-function fakeNet() {
-  const net = { pairing: false, pair: (asHost) => new Promise((resolve) => {
-    const other = waiting[asHost ? 'guest' : 'host'].shift();
-    if (!other) { waiting[asHost ? 'host' : 'guest'].push(resolve); return; }
-    const a = new FakeLink(), b = new FakeLink(); a.peer = b; b.peer = a; resolve(a); other(b);
-  }) };
-  net.session = (opts) => new Session(net, opts);
-  net.Smooth = Smooth;
-  return net;
-}
-const sleep = () => new Promise((r) => setTimeout(r, 0));
-function fakeDb() { const m = new Map(); return { get: async (k) => structuredClone(m.get(k)), set: async (k, v) => { m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); }, keys: async (p = '') => [...m.keys()].filter((k) => k.startsWith(p)) }; }
-async function startTogether(s) {
-  const p = await loadGame('cragmoor');
-  p.k.net = fakeNet(); p.k.db = fakeDb();
-  p.debug.reset(p.k, s);
-  for (let i = 0; i < 10; i++) { p.game.update(1 / 60, p.k); await sleep(); }
-  p.tap('a'); p.tap('a');
-  for (let i = 0; i < 40; i++) { p.game.update(1 / 60, p.k); if (i % 5 === 0) await sleep(); }
-  return p;
-}
-async function both(h, gg, secs) { for (let i = 0; i < secs * 60; i++) { h.game.update(1 / 60, h.k); gg.game.update(1 / 60, gg.k); if (i % 6 === 0) await sleep(); } }
-async function until(h, gg, cond, secs = 10) { for (let t = 0; t < secs && !cond(); t += 0.1) await both(h, gg, 0.1); return cond(); }
 
-const host = await startTogether(4242), guest = await startTogether(777);
+const host = await startCopy(4242), guest = await startCopy(777);
 const hd = host.debug, gd = guest.debug;
 const inviting = hd.T.invite(); await both(host, guest, 0.3);
 const joining = gd.T.join(); await both(host, guest, 0.3);

@@ -30,12 +30,13 @@ for (const key of ['trades', 'penned', 'rebuilt', 'villageGone']) saved(key, { f
 // the trade screen, and a note for its title.
 // enchant: the Enchanting Table's rows (enchant.js), which uses this screen too.
 // story: talking to a story's character (story.js talkStory).
-export const talk = { greet: () => false, offers: () => [], rows: () => [], note: () => '', enchant: () => [], story: () => false };
+export const talk = { greet: () => false, offers: () => [], rows: () => [], note: () => '', enchant: () => [], story: () => false, rebuilt: () => {}, warBell: () => false };
 
 // [what you give, how many, what you get, how many]; I.coin is a Moorcoin
 const C = I.coin;
-export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator', survivor: 'Survivor', curator: 'Curator', traveller: 'Travelling seller', hermit: 'Island hermit', librarian: 'Librarian' };
-export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11, survivor: 3, curator: 8, traveller: 5, hermit: 7, librarian: 8 };   // defs COLORS
+export const PROF_NAMES = { farmer: 'Farmer', smith: 'Smith', fisher: 'Fisher', shepherd: 'Shepherd', cartographer: 'Cartographer', cook: 'Cook', decorator: 'Decorator', survivor: 'Survivor', curator: 'Curator', traveller: 'Travelling seller', hermit: 'Island hermit', librarian: 'Librarian',
+  festival: 'Festival trader', monk: 'Visiting monk', crystal: 'Crystal trader', quartermaster: 'Quartermaster', steward: 'Steward' };
+export const PROF_COLOR = { farmer: 6, smith: 2, fisher: 9, shepherd: 0, cartographer: 10, cook: 4, decorator: 11, survivor: 3, curator: 8, traveller: 5, hermit: 7, librarian: 8, festival: 4, monk: 7, crystal: 10, quartermaster: 9, steward: 11 };   // defs COLORS
 export const OFFERS = {
   farmer: [[I.grain, 12, C, 1], [I.sweetroot, 12, C, 1], [C, 1, I.bread, 3], [C, 2, I.pie, 2], [C, 1, I.seeds, 8], [C, 3, I.hoe, 1], [C, 2, B.hay, 1]],
   smith: [[I.coal, 10, C, 1], [I.iron, 3, C, 1], [C, 5, toolId('pick', 3), 1], [C, 6, toolId('sword', 3), 1], [C, 4, I.shield, 1], [C, 9, ITEMS.findIndex((it) => it?.key === 'iron_coat'), 1], [C, 1, B.lantern, 2]],
@@ -48,6 +49,13 @@ export const OFFERS = {
   // places on a Chronicle Map is a row of its own (story.js storyRows)
   librarian: [[I.feather, 6, C, 1], [C, 2, I.book, 1, 1], [C, 2, I.book, 1, 8], [C, 2, I.book, 1, 13], [C, 3, I.book, 1, 11], [C, 3, I.compass, 1], [C, 4, I.map, 1]],
   cook: [[I.honey, 2, C, 1], [I.egg, 8, C, 1], [I.berries, 12, C, 1], [C, 2, I.honeycake, 2], [C, 2, I.fishstew, 2], [C, 1, I.stew, 1]],
+  // after the Moor Chronicle's endings (aftermath.js): the harvest festival's trader and the visiting monk,
+  // Deephollow's crystal trader, and Emberhold's quartermaster and steward once the Crown is mended
+  festival: [[I.grain, 10, C, 1], [I.apple, 6, C, 1], [C, 1, I.pie, 2], [C, 1, I.honeycake, 2], [C, 2, B.lantern, 3], [C, 1, I.dye_yellow, 3]],
+  monk: [[I.honey, 2, C, 1], [C, 3, I.brew, 1, 0], [C, 3, I.brew, 1, 1], [C, 2, I.book, 1, 1007]],
+  crystal: [[I.iron, 3, C, 1], [C, 2, I.shard, 1], [C, 3, B.glowcap, 4], [C, 9, I.sunstone, 1], [C, 12, toolId('pick', 4), 1, 0, 'keen']],
+  quartermaster: [[I.coal, 8, C, 1], [C, 1, I.arrow, 8], [C, 3, I.bow, 1], [C, 4, I.shield, 1], [C, 9, ITEMS.findIndex((it) => it?.key === 'iron_coat'), 1]],
+  steward: [[I.bread, 4, C, 1], [C, 1, B.lantern, 2], [C, 2, WOOL0 + 9, 4], [C, 3, BED0 + 9, 1], [C, 2, I.book, 1, 1017]],
 };
 // The decorator (a village's seventh house) sells furniture: a few pieces a day, different each morning
 // (the cook keeps one piece for sale too, for villages too small for a decorator). [item, price in coins]
@@ -210,6 +218,7 @@ function setDoor(x, y, z, meta) {
 
 // Ringing a village's bell (use it): everyone goes home for a minute.
 export function ringBell(x, y, z, k) {
+  if (talk.warBell(x, y, z, k)) return true;          // a story's war bell (siege.js)
   const near = sitesNear(S.seed, Math.floor(x / CHUNK), Math.floor(z / CHUNK), 0).find((s) => s.kind === 'village' && Math.hypot(s.x - x, s.z - z) < 12);
   k.sound.play('coin');
   snd.bell?.(k);
@@ -315,6 +324,7 @@ export function talkSurvivor(m, k) {
 // filled, a door and a roof go on, and the villager who lives there comes back (populate).
 export function rebuildHouse(site, i) {
   (S.rebuilt ||= {})[site.key] = Math.max(S.rebuilt[site.key] || 0, i + 1);
+  talk.rebuilt(site);
   const p = site.houses[i], st = site.style;
   if (!p || world.get(p.x0, p.y, p.z0) < 0) return;            // not loaded: just the villager comes back
   const [ddx, ddz] = DIRS[p.door];

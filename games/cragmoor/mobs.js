@@ -335,6 +335,70 @@ export const MOBS = {
   },
 };
 
+// Soldiers (siege.js): the players' allies in blue and green, the Ashen Regent's guards in ash grey and ember
+// red, swordsmen and archers. Not night monsters (Peaceful players take gentle hits from them, harmPlayer),
+// not saved; they fight each other by `side`. The Regent and the young Cragmaw are bosses with a bar; both
+// `yield` (kneel at their last hit point) rather than die, so the story can decide what becomes of them.
+function soldierModel(tunic, tabard, helm, crest, skin, bow) {
+  return [
+    ['body', 0.5, 0.7, 0.3, 0, 1.05, 0, tunic],
+    ['tabard', 0.3, 0.62, 0.02, 0, 1.0, 0.16, tabard],
+    ['belt', 0.52, 0.08, 0.32, 0, 0.74, 0, '#3a2a1a'],
+    ['head', 0.42, 0.42, 0.42, 0, 1.62, 0, skin],
+    ['helm', 0.48, 0.2, 0.48, 0, 1.86, 0, helm],
+    ['crest', 0.08, 0.14, 0.4, 0, 2.0, -0.02, crest],
+    ['eyeL', 0.06, 0.05, 0.02, -0.1, 1.64, 0.215, '#1a1210'],
+    ['eyeR', 0.06, 0.05, 0.02, 0.1, 1.64, 0.215, '#1a1210'],
+    ['arm', 0.15, 0.66, 0.16, 0.33, 1.06, 0, tunic, 'arm'],
+    bow ? ['bow', 0.05, 1.0, 0.06, 0.33, 0.9, 0.14, '#6b4a2a', 'arm'] : ['sword', 0.05, 1.15, 0.09, 0.33, 0.84, 0.14, '#c9ced4', 'arm'],
+    ['arm', 0.15, 0.66, 0.16, -0.33, 1.06, 0, tunic, 'arm2'],
+    ['leg', 0.2, 0.7, 0.22, -0.12, 0.35, 0, '#3a3448', 'leg'],
+    ['leg', 0.2, 0.7, 0.22, 0.12, 0.35, 0, '#3a3448', 'leg2'],
+  ];
+}
+Object.assign(MOBS, {
+  ally: { name: 'Ally', soldier: true, side: 'ally', hp: 22, w: 0.3, h: 1.9, speed: 3.6, dmg: 4, reach: 1.9, drops: [],
+    model: soldierModel('#3a5fa0', '#4f8a3a', '#9aa4ae', '#4f8a3a', '#d8a77a') },
+  allyarcher: { name: 'Ally archer', soldier: true, side: 'ally', archer: true, hp: 14, w: 0.3, h: 1.9, speed: 3.6, dmg: 3, reach: 1.9, drops: [],
+    model: soldierModel('#3f7a44', '#3a5fa0', '#3f7a44', '#3a5fa0', '#c89670', true) },
+  guard: { name: 'Ember Guard', soldier: true, side: 'regent', hp: 16, w: 0.3, h: 1.9, speed: 3.4, dmg: 3, reach: 1.9, drops: [[I.coin, 0, 2], [I.iron, 0, 1]],
+    model: soldierModel('#6a6660', '#b0362a', '#4a4642', '#b0362a', '#d0a27c') },
+  archer: { name: 'Ember Archer', soldier: true, side: 'regent', archer: true, hp: 12, w: 0.3, h: 1.9, speed: 3.4, dmg: 3, reach: 1.9, drops: [[I.arrow, 1, 3], [I.coin, 0, 1]],
+    model: soldierModel('#5e5a55', '#b0362a', '#8a2a22', '#3a3632', '#c89670', true) },
+  regent: { name: 'The Ashen Regent', soldier: true, side: 'regent', boss: true, yields: true, hp: 150, w: 0.35, h: 2.1, speed: 3.2, dmg: 5, reach: 2.3, drops: [],
+    model: [
+      ['robe', 0.62, 1.0, 0.4, 0, 0.62, 0, '#5a5650'],
+      ['body', 0.56, 0.62, 0.34, 0, 1.38, 0, '#6e6a64'],
+      ['mantle', 0.72, 0.22, 0.44, 0, 1.68, -0.02, '#a8321f'],
+      ['cape', 0.6, 1.3, 0.04, 0, 1.0, -0.22, '#8a2a1c'],
+      ['head', 0.42, 0.44, 0.42, 0, 1.98, 0, '#e2c8b0'],
+      ['hair', 0.44, 0.14, 0.44, 0, 2.18, -0.02, '#c8c4bc'],
+      ['crown', 0.46, 0.12, 0.46, 0, 2.29, 0, '#b89a4a'],
+      ['gem', 0.1, 0.08, 0.02, 0, 2.3, 0.235, '#ff7a2a', 'eye'],
+      ['eyeL', 0.06, 0.05, 0.02, -0.1, 2.0, 0.215, '#ff9a4a', 'eye'],
+      ['eyeR', 0.06, 0.05, 0.02, 0.1, 2.0, 0.215, '#ff9a4a', 'eye'],
+      ['arm', 0.16, 0.7, 0.18, 0.38, 1.38, 0, '#6e6a64', 'arm'],
+      ['sword', 0.06, 1.35, 0.1, 0.38, 1.1, 0.16, '#3a3632', 'arm'],
+      ['edge', 0.02, 1.0, 0.11, 0.38, 0.95, 0.16, '#ff7a2a', 'eye'],
+      ['arm', 0.16, 0.7, 0.18, -0.38, 1.38, 0, '#6e6a64', 'arm2'],
+    ] },
+  youngmaw: { name: 'Young Cragmaw', soldier: true, side: 'beast', boss: true, yields: true, slams: true, hp: 130, w: 0.6, h: 2.1, speed: 2.6, dmg: 5, reach: 2.1, drops: [],
+    model: [
+      ['body', 1.0, 0.85, 0.75, 0, 1.25, 0, '#4a4642'],
+      ['crack', 0.7, 0.1, 0.02, 0, 1.35, 0.385, '#ff6a1a', 'eye'],
+      ['crack', 0.1, 0.5, 0.02, -0.2, 1.15, 0.385, '#ff6a1a', 'eye'],
+      ['ember', 1.04, 0.16, 0.8, 0, 1.7, 0, '#7a3a24'],
+      ['head', 0.6, 0.48, 0.56, 0, 1.92, 0.22, '#55514c'],
+      ['jaw', 0.56, 0.14, 0.32, 0, 1.64, 0.38, '#3a3734'],
+      ['eyeL', 0.14, 0.08, 0.02, -0.14, 1.98, 0.505, '#ffb03a', 'eye'],
+      ['eyeR', 0.14, 0.08, 0.02, 0.14, 1.98, 0.505, '#ffb03a', 'eye'],
+      ['arm', 0.34, 1.15, 0.34, -0.68, 1.1, 0.05, '#4a4642', 'arm'],
+      ['arm', 0.34, 1.15, 0.34, 0.68, 1.1, 0.05, '#4a4642', 'arm2'],
+      ['leg', 0.36, 0.85, 0.36, -0.26, 0.42, 0, '#3a3734', 'leg'],
+      ['leg', 0.36, 0.85, 0.36, 0.26, 0.42, 0, '#3a3734', 'leg2'],
+    ] },
+});
+
 // Other players, when playing together: drawn like creatures, never spawned. One tunic
 // colour per player number.
 const TUNICS = ['#3a6ea8', '#b0503a', '#3f8a4a', '#8a5ab0'];
@@ -497,7 +561,11 @@ export function updateMobs(S, world, dt, hooks) {
     let tx = 0, tz = 0, speed = t.speed, goal = null;
     const chase = (t.hostile && !P.dead && d < (t.ranged ? 20 : 18) && Math.abs(P.y - m.y) < 12) || !!m.foe;
 
-    if (chase && m.foe) {
+    if (t.soldier) {
+      // a soldier (siege.js) picks its own fight: whom to go for, where to stand, when to strike or shoot
+      const g = m.yielded || !hooks.soldier ? null : hooks.soldier(m, t, dt, hooks);
+      if (g) { tx = g.tx; tz = g.tz; speed *= g.speed ?? 1; if (g.yaw != null) m.yaw = g.yaw; }
+    } else if (chase && m.foe) {
       tx = dx / (d || 1); tz = dz / (d || 1);
       if (d < (t.reach || 1.5) && Math.abs(P.y - m.y) < 1.6 && m.attackT <= 0) {
         m.attackT = 1;
@@ -686,7 +754,19 @@ function groundBelow(world, m) {
 }
 
 export function damageMob(S, m, dmg, from, hooks) {
-  if (m.hp <= 0 || dmg <= 0 || m.prof === 'story') return false;     // a story's characters are never harmed
+  if (m.hp <= 0 || dmg <= 0 || m.prof === 'story' || m.yielded) return false;     // a story's characters are never harmed
+  const t0 = MOBS[m.type];
+  // your own side's soldiers shrug off your stray blows and arrows
+  if (t0.side === 'ally' && from && (!from.type || MOBS[from.type]?.figure)) return false;
+  // a soldier struck by a player goes for them, Peaceful or not (siege.js)
+  if (t0.soldier && from && (from === S.player || MOBS[from.type]?.figure)) { m.foe = from; m.angry = 30; hooks.provoked?.(from === S.player ? null : from); }
+  if (from && from.type && t0.side && MOBS[from.type]?.side === t0.side) return false;
+  // one that yields kneels at its last hit point (the Regent, the young Cragmaw, a guard who gives up)
+  if ((t0.yields || m.surrenders) && m.hp - dmg < 1) {
+    m.hp = 1; m.hurtT = 0.35; m.yielded = true; m.vx = m.vz = 0;
+    hooks.yielded?.(m);
+    return false;
+  }
   m.hp -= dmg;
   m.hurtT = 0.35;
   if (from) {

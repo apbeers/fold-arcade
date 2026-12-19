@@ -19,7 +19,7 @@ export const KIND_COLOR = {
   lighthouse: '#ff6a5a', wreck: '#4ab0c8', geode: '#c08aff', grove: '#e05a8a', treasure: '#ffe28a',
   castle: '#e8e0ff', monastery: '#9ae0ff', watchpost: '#d0b48a', hillfort: '#a8702a', icecave: '#8ad8ff', shrine: '#ffffff', museum: '#f0d8a8',
   temple: '#6ad87a', witch: '#b07ad8', spring: '#ff9ab0', hermit: '#5ae0c8', skyisle: '#c8f0ff', falls: '#4a8aff', wizard: '#9a6aff',
-  city: '#7affff', caverns: '#3ad8b0',
+  city: '#7affff', caverns: '#3ad8b0', emberhold: '#ff6a3a', warcamp: '#6a9aff', keep: '#ff6a3a',
 };
 
 // How near counts as being there.

@@ -103,5 +103,7 @@ export function shieldBlocks(from, k) {
 
 // For the renderer.
 export function arrowsView() {
-  return S.arrows.map((a) => ({ id: a.id, x: a.x, y: a.y, z: a.z, yaw: Math.atan2(a.vx, a.vz), pitch: Math.atan2(a.vy, Math.hypot(a.vx, a.vz)), stuck: a.stuck }));
+  const view = (a, id) => ({ id, x: a.x, y: a.y, z: a.z, yaw: Math.atan2(a.vx, a.vz), pitch: Math.atan2(a.vy, Math.hypot(a.vx, a.vz)), stuck: a.stuck });
+  // the siege's soldiers' arrows too (siege.js S.bolts), numbered apart from yours
+  return [...S.arrows.map((a) => view(a, a.id)), ...(S.bolts || []).map((a) => view(a, 'b' + a.id))];
 }

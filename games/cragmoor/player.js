@@ -92,7 +92,7 @@ export function die(k) {
 
 export function respawn() {
   const P = S.player;
-  const [x, y, z] = S.bed || S.spawn;
+  const [x, y, z] = S.wakeAt?.() || S.bed || S.spawn;      // wakeAt: the siege's camp, while it's on (siege.js)
   Object.assign(P, { x, y, z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, exhaust: 0, air: 10, fallPeak: null, frozen: true, hurtT: 0, mine: null, dead: false });
   S.phase = 'play';
 }

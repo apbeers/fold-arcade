@@ -1,6 +1,8 @@
 // Cragmoor: "The Moor Chronicle", the first story. Everything here is data for the story engine (story.js);
-// stories/README.md explains each part. Act 1 (the prologue and chapters 1 to 3) is written; act 2
-// (chapters 4 on) is a stub for the next part: its steps say TODO.
+// stories/README.md explains each part. Act 1: the prologue and chapters 1 to 3 (Wren, the lighthouse, the
+// monks and the wizards, the heart-shard). Act 2: chapters 4 to 6 (the long road to Emberhold, the
+// Deserters, gathering allies, the siege, the Regent and the young Cragmaw, three endings) and the
+// epilogue. siege.js runs the fighting at Emberhold; aftermath.js what each ending changes in the world.
 //
 // Text in the journal is written in the player's own voice. In any text:
 //   {place:id}  the name of a story place, as found in this world (Amberfen Light)
@@ -80,6 +82,57 @@ const BOOKS = [
     `Notes, made the night the shard came to the tower:\n\nThe shard is warm and it hums. Held near a lamp-stone, the lamp-stone brightens. Held near an Enchanting Table, the table hums back.\n\nIf we could set it at the bottom of Deephollow, the whole city might light again, street by street, for the first time in a thousand years.`,
     `Of course, the Cragmaw's heart is still there, under the ice, and the shard is its other half. Waking one may wake the other.\n\nWe will be careful. We are always careful now. That is what a thousand years of being sorry teaches you.`,
   ] },
+
+  // ---------------------------------------------------------------- act 2
+  { n: 16, id: 'vol6', chronicle: 8.5, title: 'The Moor Chronicle VI: The Queen of Embers', author: 'The Moonkeepers', where: { shelves: ['great'] }, pages: [
+    `Aldreth was the last queen of the Moor Crown. She came to the throne at nineteen, with an empty treasury, a leaking castle, and three villages already burning their own furniture to get through the winter.\n\nShe was not cruel. We want that written down. She was cold, and her people were cold, and she was clever enough to read old books.`,
+    `She wrote to us twice. The first letter asked, very politely, what lay under the castle doors. We told her: nothing that would help her.\n\nThe second letter asked why, if there was nothing, we had kept watch on it for six hundred years.\n\nWe did not answer the second letter. That was our mistake, and it was a large one.`,
+    `When the doors were opened and the fire came up, the queen stayed in the castle until the last cart was out of the gate. Then she sent her children north on the fleet with her captain, and went back in.\n\nNobody saw her again. The ballads say she went down the stair with a lamp to say sorry. The ballads are not always wrong.`,
+  ] },
+  { n: 17, id: 'letters', chronicle: 13, title: 'Letters Never Sent', author: 'Ismay Corvane, the Ashen Regent', pages: [
+    `Mother,\n\nThe harbour froze again last night. We broke it with poles so the boats could get out, and the children cheered every time the ice cracked, as if it were a game.\n\nI keep thinking: there is enough warmth under the moor to keep every hearth in the north alight for a hundred years. And the monks sit on it like a hen on a stone egg.`,
+    `To the Abbess of the high monastery (not sent: I tore up the first four):\n\nI am not asking for the crystal. I am asking for a little of its warmth, carried up the way your Sunwardens once carried it, and I am asking you to teach us how.\n\nYou wrote back to my grandmother "No" and nothing else. Please write me something else.`,
+    `Corin,\n\nYou asked why I wear grey when the old queens wore gold. Because we are what is left after a fire, little one. Ash is honest.\n\nIf I am wrong about the deep, and it wakes, I will be standing on the seal when it does. I would not ask anyone else to stand there. Keep your scarf on.`,
+    `Note, in the same hand, smaller:\n\nMaudry ran tonight, with eleven of the gate watch. I let the archers miss. Let her go where it is warmer. Let someone, at least, be warm.`,
+  ] },
+  { n: 18, id: 'vol7', chronicle: 9.5, title: 'The Moor Chronicle VII: The Fleet\u2019s Return', author: 'The Moonkeepers', where: { shelves: ['great'] }, pages: [
+    `The fleet did come back.\n\nNot in the spring Captain Ysolde promised, and not to the lighthouses. Storms drove the forty ships north and then further north, and when at last they turned for home, eleven were left, and the coast they found was the cold one, far from any lamp.`,
+    `They landed among the ruins of a castle that had burned in the Ember Year. They were tired and ashamed: they had run while the moor burned. They did not want to be seen.\n\nSo they built on the ruins instead, wall upon wall, and kept their own counsel, and called the place Emberhold.`,
+    `The queen's children grew up there. Their children called themselves Regents, holding the Crown "in trust" for a queen who never came back up the stair.\n\nThe keepers at the lighthouses never knew. Somebody should tell them. Somebody should tell them the light was not for nothing.`,
+  ] },
+  { n: 19, id: 'lastrecord', chronicle: 14, title: 'The Last Record of the Moonkeepers', author: 'Kept at the high monastery', where: { shelves: ['great'], chests: ['monastery', 'emberhold_vault'], chance: 0.45 }, pages: [
+    `This is the last book of the Chronicle. After it there are only the monasteries' daybooks, which are mostly about bees.\n\nWe record that a letter came from Emberhold, from a Regent called Corvane, asking for help in a hard winter. We record that we answered "No". We record that it was the wrong answer.`,
+    `We record also a thing the Sunwardens knew and we did not like to write: the young of the Cragmaw were born from the heart's warmth, and they answer to the warmth of the one who woke them.\n\nThe queen's line opened the door. A child of that line, singing the old song, might close it more gently than any of us. Or it might not. We do not know. We have stopped pretending to know.`,
+  ] },
+  { n: 20, id: 'plan', title: 'A Plan of Emberhold', author: 'Drawn by Marshal Hollin, from what the deserters said', where: { chests: ['warcamp'], chance: 0.6 }, pages: [
+    `Two rings of wall, and a moat round the outer. The great gate faces this camp. It is shut with planks the height of two men: a lever inside the gatehouse raises it, and another up on the wall walk beside it.\n\nIf nobody can reach a lever, we break it. Bring the strongest. Bring axes.`,
+    `Archers on every tower. Keep moving; they're slow to turn. Guards in the wards and at the inner gate. The barracks are on the left as you go in, the armoury and stables on the right, the great hall straight ahead.\n\nBehind the hall stands the keep. The Regent sits there, over a stone in the floor carved with a moon.`,
+    `When you're ready, ring the war bell by my tent. Everyone who will fight will come.\n\nIf it goes badly, fall back to the camp. Nobody is ashamed of living to try again. Not here.`,
+  ] },
+  { n: 21, id: 'quiet1', title: 'The Long Quiet', author: 'Written at the monastery', pages: [
+    `The traveller sang the second verse in the broken keep, and the young beast listened.\n\nIt was not a battle song. It was the song a keeper sings walking home late, to keep their own feet steady. The beast lay down on the stair like a tired dog, and the stone closed over it, and the moon carved in the seal shone silver for a moment, as if someone had breathed on it.`,
+    `The Regent was taken north to the monastery, to learn the song properly, and to keep bees, and to be bored, which Sister Ide says is the beginning of all wisdom.\n\nThe ice at the shrine is thick again. You can see your own face in it.`,
+  ] },
+  { n: 22, id: 'quiet2', title: 'A Harvest Song', author: 'Sister Ide', pages: [
+    `The villages have decided there should be a festival, and nobody asked us, which is how the best festivals begin.\n\nOn the day after the seal was mended, and on that same day every year, there will be lanterns round every well, and pie, and the monks will come down from the mountain and sit in the squares and be given too much to eat.`,
+    `I have agreed to go. I have also agreed to sing. Wren says she will come and laugh at me.\n\nLet her. A long quiet is a good thing to have earned. Let it be a noisy one, now and then.`,
+  ] },
+  { n: 23, id: 'relight1', title: 'The Relighting', author: 'Magister Orrel', pages: [
+    `It is done, and I am still shaking.\n\nThe young beast fell in the keep, and the heart-shard, set at the bottom of Deephollow by my own clumsy hands, woke every lamp-stone it could reach. Street by street. We heard the old city hum like a hive.\n\nThe great Cragmaw sleeps on, under its ice, alone now. It does not seem to mind.`,
+    `The Regent was led away and will stand trial in the villages. I asked that it be a fair one. I know something about being sorry.\n\nThere is light in the deep for the first time in a thousand years. Go and see. Bring a basket: someone has already set up a stall.`,
+  ] },
+  { n: 24, id: 'relight2', title: 'A Guide to Lit Deephollow', author: 'Quill Ambergast, crystal trader', pages: [
+    `Visitors are welcome in the buried cities now that the lamps are burning. Please keep to the streets. Please do not lick the lamp-stones (you know who you are).\n\nThe pillars have been stood back up where they fell. The ring street is lit all the way round. On a quiet evening you can hear the fountain from the stair.`,
+    `My stall is by the fountain. Shards, lamp-stones, and a very good pickaxe, if you've the coin.\n\nPrices are fair. The old Sunwardens would be proud. Or embarrassed. One of the two.`,
+  ] },
+  { n: 25, id: 'crown1', title: 'The Crown Mended', author: 'Ismay Corvane', pages: [
+    `I will write this plainly, since I have been wrong in fancy words for long enough.\n\nThey beat me in my own keep. Then they let me get up. Then they let me kneel beside the thing I woke and hum it the song my mother hummed to me, which it turns out is the same song, near enough, that the monks sing. The beast lay down and slept. It is sleeping still.`,
+    `Emberhold's gate stands open now. The banners are blue, which was the Crown's colour before it was anyone's grief.\n\nThere is no queen. There will not be one. There will be a town on a cold shore that trades with its neighbours and sends its children south to see the lighthouses, and tell the keepers: we came home. We did come home.`,
+  ] },
+  { n: 26, id: 'crown2', title: 'Letters, Sent', author: 'Ismay Corvane', pages: [
+    `To the Abbess:\n\nThank you for your reply. It was very long and mostly about bees. I enjoyed it enormously.\n\nTo Keeper Tamsin at the light:\n\nForgive us for keeping you waiting four hundred years. The kettle is on, if you are ever north.`,
+    `To Sergeant Maudry:\n\nCome home. Bring the others. There are beds, and I am told I am much less frightening without the crown.\n\nTo the traveller who came over the moor:\n\nYou could have finished me. You didn't. I am trying to deserve it.`,
+  ] },
 ];
 
 // ---------------------------------------------------------------- memorial stones
@@ -92,6 +145,7 @@ const STONES = {
   caverns: ['The way up.', 'We came this way, in the dark,', 'and found the sun.'],
   cottage: ['W.', 'Moonkeeper, retired.', 'Knock loudly. Kettle usually on.'],
   greatlib: ['Every book here was saved by someone.', 'Read them gently.'],
+  emberhold: ['From this camp they marched.', 'May every one of them', 'come home to supper.'],
 };
 
 // ---------------------------------------------------------------- places
@@ -109,6 +163,13 @@ const PLACES = {
   shrine: { kinds: ['shrine'], then: ['icecave'], max: 1200 },
   tower: { kinds: ['wizard'], max: 1200 },
   deep: { kinds: ['caverns', 'city'], max: 1200 },
+  // act 2: one: a place there is only one of in a world (sites.js oneSite), part: a piece of it
+  greatlib: { kinds: ['greatlib'], then: ['library'], max: 1600 },
+  deserters: { kinds: ['village:ruined'], then: ['village:burned', 'hillfort', 'camp'], max: 1300 },
+  burned: { kinds: ['village:burned'], then: ['village'], max: 1500 },
+  emberhold: { one: 'emberhold' },
+  camp: { one: 'emberhold', part: 'camp' },
+  keep: { one: 'emberhold', part: 'keep' },
 };
 
 // ---------------------------------------------------------------- characters
@@ -121,22 +182,43 @@ const CHARACTERS = {
     c1: ['Off to the coast, then? Take a scarf. The wind off the sea has teeth.', 'And read that book. Properly. Not just the pictures.'],
     c2: ['The monks and I don\u2019t always agree, but they\u2019re good people. Give Ide my love. She\u2019ll pretend not to want it.'],
     c3: ['A shard of the great crystal. Oh, my dear. Be careful who you tell.'],
-    c4: ['Rest. Eat something. You\u2019ve done a great deal, and there\u2019s more to come.'],
+    c4: ['Rest. Eat something. You\u2019ve done a great deal, and there\u2019s more to come.', 'The Great Library first. Then we\u2019ll talk about roads.'],
+    c5: ['Every house you raise back up is a family that will stand beside you. That\u2019s how it has always worked, here.'],
+    c6: ['I can\u2019t march any more. But I\u2019ll keep the kettle on until you\u2019re home. That\u2019s my part.'],
+    ep: ['Sit. Tell me everything. Slowly, mind: I want all of it.'],
   } },
   keeper: { name: 'Keeper Tamsin', title: 'Lighthouse keeper', at: 'light', color: 9, from: 'c1.light', talk: {
     c1: ['Lamp\u2019s still lit, thanks to you.'],
     c2: ['Still no sails. I look every evening, all the same.'],
     c3: ['If you find that fleet, you tell them we kept the light. You tell them that.'],
+    c5: ['The fleet came home? North? Then the light wasn\u2019t for nothing. Oh, I need to sit down.'],
+    ep: ['I\u2019m keeping the light lit anyway. You never know who\u2019s still out there.'],
   } },
   ide: { name: 'Sister Ide', title: 'Moonkeeper', at: 'monastery', color: 2, from: 'c2.mon', talk: {
     c2: ['The climb to the shrine is hard on old knees. That\u2019s why I sent yours.'],
     c3: ['If you bring it here, we will keep it safe. That is all we have ever done.'],
     c4: ['The song is yours now, if you need it. Use it well.'],
+    ep: ['We are going down to the villages for the festival. Every one of us. Even Brother Calloway, who hates pie.'],
   } },
   orrel: { name: 'Magister Orrel', title: 'Wizard', at: 'tower', color: 10, from: 'c2.tower', talk: {
     c2: ['Mind the stairs. They\u2019re older than they look, and they look very old.'],
     c3: ['If you bring it here, I swear we will use it gently. We have learned. I hope we have learned.'],
     c4: ['The table hums louder every night. Something below is listening.'],
+    ep: ['Have you been down to see the lamps? Go and see the lamps. I\u2019ll wait. I\u2019ve waited a thousand years, I can wait an afternoon.'],
+  } },
+  maudry: { name: 'Sergeant Maudry', title: 'Deserter', at: 'deserters', color: 3, from: 'c4.find', gone: { deserters: 'turnedin' }, talk: {
+    c4: ['Keep your voice down. Half of us haven\u2019t slept a whole night since we left.'],
+    c5: ['When you march on Emberhold, we march with you. We know every stair in that place.'],
+    c6: ['The north gate sticks in the cold. Hit it low. Trust me.'],
+    ep: ['A letter came, with a blue seal. She says come home. I think we might.'],
+  } },
+  hollin: { name: 'Marshal Hollin', title: 'Marshal of the villages\u2019 muster', at: 'camp', color: 9, from: 'c5.camp', talk: {
+    c5: ['Mind the tent ropes. And the tents. And me, I\u2019m right here.'],
+    c6: ['When you\u2019re ready, ring the bell. Not before: they only come once a bell\u2019s rung, and they don\u2019t like being rung for nothing.', 'If it goes badly, fall back here. I\u2019ll have soup on.'],
+    ep: ['Packing up. Most of them want to be home by harvest. Can\u2019t blame them.'],
+  } },
+  regent: { name: 'Ismay Corvane', title: 'Once the Ashen Regent', at: 'keep', color: 3, requires: { seal: 'crown' }, talk: {
+    ep: ['The beast sleeps under the stair. I go down and hum to it, evenings. I think it likes the company.', 'You may call me Ismay. Nobody has, for years.'],
   } },
 };
 
@@ -276,22 +358,166 @@ const CHAPTERS = [
       say: [
         'So. The Ashen Regent. I knew the old queen had an heir. I\u2019d hoped they\u2019d be the forgetting kind.',
         'You did well with the shard. Whatever you chose, you chose it with your eyes open, and that\u2019s all anyone can ask.',
-        'Now listen. The Regent\u2019s people were seen on the old north road, heading for a fortress called Emberhold. Far from here: farther than you have been. They are gathering. When the ice breaks, they mean to be first through.',
+        'Now listen. The Regent\u2019s people were seen on the old roads, heading {dir:emberhold} for a fortress called Emberhold. Far from here: farther than you have been. They are gathering. When the ice breaks, they mean to be first through.',
         'Rest. Mend your boots. Then we\u2019ll see.',
       ],
-      learned: 'Wren says the Regent\u2019s people were seen on the old north road, heading for a fortress called Emberhold, far away. They mean to be first through when the ice breaks.' },
+      learned: 'Wren says the Regent\u2019s people were seen on the old roads, heading {dir:emberhold} for a fortress called Emberhold, far away. They mean to be first through when the ice breaks.' },
   ] },
-  // ---------------------------------------------------------------- act 2: a stub for the next part
-  // TODO (act 2): the Deserters choice (spare or turn in the Regent's deserters, flag 'deserters'), gathering
-  // allies (rally), the Great Library's deeper volumes, rebuilding (rebuild), the march on Emberhold (place it
-  // 1,500 to 2,500 blocks from spawn), the siege (win), the Regent, a young Cragmaw bursting up, and the
-  // three endings by the 'seal' choice: The Long Quiet (re-seal), The Relighting (slay and relight),
-  // The Crown Mended (spare the Regent).
-  { id: 'c4', title: 'The Road North', act: 2, steps: [
-    { id: 'c4.todo', type: 'todo',
-      journal: 'Wren said the Regent\u2019s people were seen on the old north road, heading for a fortress called Emberhold. I should rest, and ready myself. Whatever comes next, it will come from the north.\n\n(The story continues in a later update.)',
-      rumours: ['Folk on the north road say soldiers in red have been passing at night. Lots of them.', 'Emberhold? That\u2019s just a story to scare children. Isn\u2019t it?'],
+  // ---------------------------------------------------------------- act 2
+  { id: 'c4', title: 'The Long Road', act: 2, steps: [
+    { id: 'c4.wren', type: 'talk', who: 'wren',
+      journal: 'I\u2019ve slept, and eaten, and mended my boots. Wren will want to talk about Emberhold before I go anywhere near it.',
+      rumours: ['Folk on the far roads say soldiers in grey and red have been passing at night. Lots of them.', 'Emberhold? That\u2019s just a story to scare children. Isn\u2019t it?'],
+      say: [
+        'Better. You look like a person again, instead of a coat with mud in it.',
+        'Emberhold lies {dir:emberhold} of here, {dist:emberhold}. A long road. Don\u2019t go yet.',
+        'The Chronicle has more volumes than I ever kept: the deeper ones, about the queen, and the fleet. They\u2019re at the Great Library, {place:greatlib}. I\u2019ve inked it. Read what happened before you go knocking on the Regent\u2019s door.',
+      ],
+      ink: ['greatlib'],
+      learned: 'Wren says Emberhold lies {dir:emberhold} of the cottage, {dist:emberhold}. She sent me to the Great Library at {place:greatlib} first, for the Chronicle\u2019s deeper volumes.' },
+    { id: 'c4.lib', type: 'visit', place: 'greatlib',
+      journal: 'The Great Library is at {place:greatlib}, {dir:greatlib} of the cottage, {dist:greatlib}. Wren says the deeper volumes of the Chronicle are there.',
+      rumours: ['The Great Library has more books than there are sheep on the moor. I counted the sheep. Not the books.', 'They say the Great Library\u2019s librarian has read every book in it twice. Once forwards.'],
+      learned: 'I reached the Great Library at {place:greatlib}.' },
+    { id: 'c4.vol6', type: 'read', book: 'vol6', shelf: true,
+      journal: 'Somewhere on these shelves is the Chronicle\u2019s sixth volume, about the last queen. I\u2019ll look along the shelves. (Use a bookshelf.)',
+      rumours: ['The old queen went down the stair with a lamp. That\u2019s what my nan sang, anyway.'],
+      learned: 'The last queen, Aldreth, opened the castle doors because her people were cold. When the fire came, she sent her children away with the fleet and went back down the stair.' },
+    { id: 'c4.find', type: 'visit', place: 'deserters',
+      journal: 'A reader at the Library swore she\u2019d seen soldiers in grey cloaks hiding in the ruins at {place:deserters}, {dir:deserters} of the cottage, {dist:deserters}. Not marching: hiding. I want to know why.',
+      rumours: ['There\u2019s smoke over the old ruins at {place:deserters} some mornings. Nobody lives there. Nobody\u2019s supposed to.', 'My lad swears he saw a soldier in grey stealing turnips. Gave him a turnip back, he says. Odd sort of thief.'],
+      arrive: ['Smoke from a cookfire, stamped out quickly. Someone in a grey cloak is watching from a broken doorway.'],
+      learned: 'At {place:deserters}, soldiers in grey are hiding in the ruins.' },
+    { id: 'c4.maudry', type: 'talk', who: 'maudry',
+      journal: 'Someone in grey is watching me from the ruins at {place:deserters}. I\u2019ll keep my hands where they can see them and talk to them.',
+      say: [
+        'That\u2019s close enough. You\u2019re not one of hers. You\u2019re the one the villages keep talking about.',
+        'Sergeant Maudry, of the gate watch at Emberhold. Was. Twelve of us walked out one night and kept walking. We wouldn\u2019t dig any deeper for her. Not under that stone.',
+        'So. Now you know where we are. What are you going to do about it?',
+      ],
+      learned: 'Sergeant Maudry and eleven of the gate watch deserted Emberhold rather than dig under the sealed stone. They\u2019ve been hiding ever since.' },
+    { id: 'c4.choose', type: 'choose', choice: 'deserters',
+      journal: 'The deserters are hiding at {place:deserters}. I could keep their secret, or tell the villages, who\u2019ve been robbed and frightened by the Regent\u2019s soldiers for months. Maudry is waiting for my answer.',
+      rumours: ['If I found the Regent\u2019s soldiers I\u2019d march them straight to the reeve. Or give them soup. One of those.'],
+      options: {
+        spared: { who: 'maudry', label: 'Keep their secret, and ask them to stand with you',
+          confirm: 'The deserters will fight beside you at Emberhold. The villages may never know.',
+          say: ['You\u2019d trust us? After what we wore?', 'Then when you march, we march. All twelve of us.', 'And take these. She wrote them and never sent them. I took them off her desk the night we ran. I don\u2019t know why. I think I wanted someone to read them.'],
+          give: [['book:letters', 1]], done: 'kept the deserters\u2019 secret',
+          learned: '{by:deserters} kept the deserters\u2019 secret. Maudry\u2019s band will fight beside us at Emberhold, and she gave me the Regent\u2019s own letters.' },
+        turnedin: { who: 'maudry', label: 'Tell them you\u2019ll take them to the villages',
+          confirm: 'The villages will trust you more, and send more fighters. The deserters will be taken away.',
+          say: ['Fair. I\u2019d have done the same, once.', 'We\u2019ll go quietly. Tell the reeve we can dig ditches, at least. We\u2019re good at ditches.'],
+          give: [['coin', 15], ['shield', 1]], done: 'took the deserters to the villages',
+          learned: '{by:deserters} took the deserters to the villages. Word went round fast: the villages trust us now, and will send more to fight.' },
+      },
       learned: '' },
+    { id: 'c4.letters', type: 'read', book: 'letters', requires: { deserters: 'spared' },
+      journal: 'Maudry gave me a bundle of letters the Regent wrote and never sent. It feels like reading someone\u2019s diary. I should read them anyway.',
+      rumours: ['They say the Regent has a little brother up north. Or a son. Nobody\u2019s ever seen him.'],
+      learned: 'The Regent, Ismay Corvane, wanted the deep\u2019s warmth for her people\u2019s cold hearths. She\u2019d stand on the seal herself if it broke. She let Maudry go.' },
+  ] },
+  { id: 'c5', title: 'Gathering', act: 2, steps: [
+    { id: 'c5.wren', type: 'talk', who: 'wren',
+      journal: 'I know more about the Regent now than I expected to. I should go home and tell Wren, and ask her how anyone takes a fortress.',
+      rumours: ['Wren up on the hill has been writing letters all week. Dozens. My cousin carries them.'],
+      say: [
+        'So that\u2019s the Regent. Not a monster. A frightened person with a lot of soldiers. Those are worse, sometimes.',
+        'You can\u2019t take Emberhold alone, and you shouldn\u2019t try. The villages owe you more than they know, and they\u2019ll stand with you if you stand with them first. Rebuild what burned. Help where you\u2019re asked.',
+        'Marshal Hollin is gathering a camp within sight of Emberhold\u2019s walls. I\u2019ve written to her. And take this: the seventh volume. My mother\u2019s copy. Read it before you look at those walls.',
+      ],
+      give: [['book:vol7', 1]], ink: ['burned'],
+      learned: 'Wren says the villages will stand with me if I stand with them first: rebuild what burned, help where I\u2019m asked. Marshal Hollin is gathering a camp outside Emberhold.' },
+    { id: 'c5.vol7', type: 'read', book: 'vol7',
+      journal: 'Wren gave me the Chronicle\u2019s seventh volume, her mother\u2019s copy. "Read it before you look at those walls," she said.',
+      rumours: ['Blue sailcloth! My gran had a scrap of it in her sewing box. Said it came off a ship that never came home.'],
+      learned: 'The fleet did come home: eleven ships of forty, to the cold north shore. They built Emberhold on a burned castle, and their leaders became the Regents. The keepers at the lighthouses never knew.' },
+    { id: 'c5.rebuild', type: 'rebuild', place: 'burned',
+      journal: 'Wren says start with the villages. {place:burned}, {dir:burned} of the cottage, {dist:burned}, still has families waiting to come home. The survivor by the well knows what\u2019s needed: planks and stone. (Every house I help rebuild, and every task I do for villagers, means more will march.)',
+      rumours: ['Folk from the burned villages would come home if they had roofs. Wood and stone, that\u2019s all it takes. And a lot of both.', 'Help a villager with a task and they\u2019ll remember it. Ask them to fight and they might.'],
+      learned: 'I helped rebuild a house in a village that burned in the Ember Year. A family came home to it.' },
+    { id: 'c5.camp', type: 'visit', place: 'camp', ink: ['emberhold'],
+      journal: 'Time to go. Marshal Hollin\u2019s camp is within sight of Emberhold, {dir:camp} of the cottage, {dist:camp}. A long road. I\u2019ll pack food, torches, and everything I can carry, and keep my eyes open on the way: Wren says the old roads are full of things worth finding.',
+      rumours: ['There\u2019s a camp out by Emberhold, they say. Blue and green tents. Folk from every village.', 'My brother went to join the muster. Took his best boots and my second-best pan.'],
+      arrive: ['Tents in blue and green, a cookfire, a bell on a post. Beyond them, across the moat, the walls of Emberhold go up and up.'],
+      learned: 'I reached the muster\u2019s camp outside Emberhold. The fortress is huge: two rings of wall, towers everywhere, and a keep behind them.' },
+    { id: 'c5.hollin', type: 'talk', who: 'hollin',
+      journal: 'I\u2019m at the camp outside Emberhold. Marshal Hollin is expecting me.',
+      say: [
+        'Wren\u2019s traveller. Good. You look smaller than she said. Everyone does.',
+        'Here: the plan of the place, as best we know it. Two walls, a great gate with levers, archers on every tower, the Regent in the keep at the back.',
+        'Now: how many will march? Talk to me again when you\u2019ve had a look round. I\u2019ll count heads.',
+      ],
+      give: [['book:plan', 1]],
+      learned: 'Marshal Hollin gave me a plan of Emberhold: two walls, a great gate opened by levers (or broken), archers on the towers, and the Regent in the keep.' },
+    { id: 'c5.rally', type: 'rally', who: 'hollin', need: 10,
+      journal: 'Hollin is counting who will march: {count:allies} so far, and she wants at least 10. Every house rebuilt in a burned village and every task done for villagers brings more. When there are enough, I should tell her.',
+      rumours: ['They\u2019re saying anyone who helped rebuild should go to the muster. I helped carry a door once. Does that count?'],
+      say: ['{count:allies}. That\u2019s enough to take a gate.', 'Rest tonight. When you\u2019re ready, ring the war bell, and we march.'],
+      need_say: ['{count:allies} would march today. I want 10 at least before I send anyone at those walls.', 'Rebuild a house in a burned village. Do a task or two for villagers. Word gets round.'],
+      learned: 'Enough people will march: {count:allies} of them. When I ring the war bell at the camp, they come.' },
+  ] },
+  { id: 'c6', title: 'The Siege of Emberhold', act: 2, steps: [
+    { id: 'c6.bell', type: 'win', goal: 'bell',
+      journal: 'The war bell hangs by Hollin\u2019s tents. When I\u2019m ready (armour on, food in my bag, a bed set down at the camp if I\u2019m wise) I ring it, and everyone who will fight comes.',
+      rumours: ['They say if you listen, you can hear the bell from Emberhold all the way to the sea. I\u2019ve never heard it. Hope I don\u2019t have to.'],
+      learned: 'I rang the war bell, and they came.' },
+    { id: 'c6.gate', type: 'win', goal: 'gate',
+      journal: 'The great gate is shut. A lever in the gatehouse raises it, another up on the wall walk; or my allies can break it down, if I lead them to it. Archers on the towers: keep moving.',
+      learned: 'The great gate of Emberhold is open.' },
+    { id: 'c6.regent', type: 'win', goal: 'regent',
+      journal: 'Through the gate, through the wards, past the great hall: the Regent waits in the keep at the back. Whatever happens, I mustn\u2019t let them break the seal.',
+      learned: 'I faced the Ashen Regent in the keep, and beat them. But the seal was broken: something came up the stair.' },
+    { id: 'c6.beast', type: 'win', goal: 'beast',
+      journal: 'A young Cragmaw has climbed out of the shaft under the seal. It has to be stopped, here, before it gets out into the moor.',
+      learned: 'The young Cragmaw is beaten. It lies on the broken seal, breathing slowly, like a coal under snow.' },
+    { id: 'c6.seal', type: 'choose', choice: 'seal', at: 'keep', title: 'The broken seal', sub: 'The keep of Emberhold',
+      ask: ['The young Cragmaw lies by the broken seal, beaten. The Regent kneels nearby, watching me. What now?'],
+      journal: 'The beast is beaten and the Regent kneels. Standing in the keep by the broken seal, I have to decide what happens now.',
+      options: {
+        quiet: { label: 'Sing the beast back to sleep, and seal the stair', requires: { shard: 'monks' }, fallback: true,
+          confirm: 'The Long Quiet: the song closes the seal for good. The Regent will go to the monks.',
+          give: [['book:quiet1', 1]], done: 'sang the beast back to sleep',
+          learned: '{by:seal} sang the second verse over the broken seal. The young Cragmaw slept, and the stone closed over the stair.' },
+        relight: { label: 'Slay the beast, and relight Deephollow', requires: { shard: 'wizards' },
+          confirm: 'The Relighting: the beast dies, and the heart-shard lights the buried city again.',
+          give: [['book:relight1', 1], ['sunstone', 3]], done: 'slew the beast and relit Deephollow',
+          learned: '{by:seal} ended the young Cragmaw. Far below, the heart-shard woke the old lamps of Deephollow.' },
+        crown: { label: 'Spare the Regent, and let them calm the beast', requires: { deserters: 'spared' }, after: ['c4.letters'],
+          confirm: 'The Crown Mended: the Regent, humbled, hums the old song. Emberhold becomes a friend.',
+          give: [['book:crown1', 1]], done: 'spared the Regent',
+          learned: '{by:seal} let the Regent up. Ismay knelt by the beast and hummed the old song, and it slept.' },
+      },
+      learned: '' },
+  ] },
+  { id: 'ep', title: 'Afterwards', act: 2, steps: [
+    { id: 'ep.quiet', type: 'talk', who: 'ide', requires: { seal: 'quiet' },
+      journal: 'It\u2019s over. The stair is sealed and the beast is asleep. Sister Ide will want to hear it from me, at {place:monastery}.',
+      rumours: ['There\u2019s to be a festival! Lanterns round the well and the monks coming down. I\u2019m making three pies. Possibly four.'],
+      say: ['You sang it. I could feel it from here: the whole mountain went still, like a held breath let out.', 'There is a festival in the villages tomorrow. I am told I am going. Here: I wrote it down, for the Chronicle.'],
+      give: [['book:quiet2', 1]],
+      learned: 'Sister Ide felt the seal close from the monastery. The villages will hold a harvest festival, the day after, and every year.' },
+    { id: 'ep.relight', type: 'talk', who: 'orrel', requires: { seal: 'relight' },
+      journal: 'It\u2019s over. Deephollow is lit again. Magister Orrel will want to hear everything, at {place:tower}.',
+      rumours: ['They say there\u2019s light in the old cities under the moor now. Real light! My uncle went down to see and came back with a lamp-stone and a very sore head.'],
+      say: ['You did it. I set the shard at the bottom of the city, and the lamps came on one street at a time. I wept. I am not ashamed.', 'Someone has already opened a stall down there. Take this: a guide, of sorts.'],
+      give: [['book:relight2', 1]],
+      learned: 'Magister Orrel set the heart-shard deep in the buried city, and its lamps came back on. A crystal trader keeps a stall by the fountain.' },
+    { id: 'ep.crown', type: 'talk', who: 'regent', requires: { seal: 'crown' },
+      journal: 'It\u2019s over. The beast sleeps, and Ismay Corvane, who was the Ashen Regent, is still in the keep at Emberhold. I should talk to her before I go home.',
+      rumours: ['Emberhold\u2019s flying blue banners now! Blue! Who\u2019d have thought.'],
+      say: ['You let me up. I keep thinking about that.', 'The banners are coming down. Blue ones going up: the Crown\u2019s colour before it was anyone\u2019s grief. I\u2019ve been writing letters. Real ones, this time. Here are copies.'],
+      give: [['book:crown2', 1]],
+      learned: 'Ismay Corvane opened Emberhold\u2019s gates to the moor. Its banners are blue now, and its people trade with their neighbours.' },
+    { id: 'ep.home', type: 'talk', who: 'wren',
+      journal: 'Time to go home. Wren will have the kettle on.',
+      rumours: ['Did you hear? It\u2019s over, up at Emberhold. I don\u2019t know what "it" was, but I\u2019m glad it\u2019s over.'],
+      say: [
+        'There you are. I wondered when the moor would send you back.',
+        'Sit down. Tea first. Then you can tell me everything, and I\u2019ll write it in the Chronicle, in my own hand, and it will be the first new page in a very long time.',
+        'Whatever you chose, you chose it with your eyes open. That\u2019s all the Moonkeepers ever asked of anyone. Welcome home.',
+      ],
+      learned: 'I went home, and Wren wrote it all in the Chronicle. The moor carries on, and so do I.' },
   ] },
 ];
 
@@ -308,9 +534,19 @@ export default {
   chapters: CHAPTERS,
   choices: {
     shard: { title: 'The Shard', flag: 'shard' },
-    // act 2: deserters, seal
+    deserters: { title: 'The Deserters', flag: 'deserters' },
+    seal: { title: 'The Broken Seal', flag: 'seal' },
   },
+  // act 1 ended on a placeholder step; a world still on it goes on from here
+  moved: { 'c4.todo': 'c4.wren' },
+  // who would march on Emberhold (story.js allyCount): a few from the start, each house rebuilt in a burned
+  // village, each villager task done (up to 8), the deserters if spared; turning them in sends fewer of
+  // their own but the villages trust you twice as much
+  allies: { base: 4, house: 2, task: 1, tasks: 8, flags: { deserters: { spared: 6, turnedin: 3 } }, trust: { flag: 'deserters', is: 'turnedin', by: 2 } },
+  // the siege of Emberhold (siege.js): its ending is the choice 'seal'
+  siege: { ends: 'seal' },
   // achievements (games/games.js) at moments of the story
-  achievements: { start: 'chronicle_begun', choose: 'shard_choice', chapter: { c1: 'chronicle_c1', c3: 'chronicle_act1' } },
+  achievements: { start: 'chronicle_begun', choose: 'shard_choice', chapter: { c1: 'chronicle_c1', c3: 'chronicle_act1', c6: 'siege_won' },
+    flags: { 'seal:quiet': 'ending_quiet', 'seal:relight': 'ending_relight', 'seal:crown': 'ending_crown' } },
   // the rarest books turn up a little more often while the story is on (books' own where.chance)
 };

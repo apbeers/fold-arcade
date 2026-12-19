@@ -154,6 +154,20 @@ export const GUIDE = [
     'Make your own signs at a Workbench (3 planks and a stick): place one and, where your phone can type, write a few words on it. Use it again to read it or write something new.'],
   ['Story choices',
     'Now and then the story asks you to choose, like who to give the heart-shard to: the wizards, or the monks. Before it counts you\'re asked "Are you sure? This changes the story", because it does: for everyone in the world, and the story goes a different way from there. Your journal\'s Choices page records who chose what.'],
+  ['The road to Emberhold',
+    'Later in the Moor Chronicle the story leads far from home: Emberhold, the Ashen Regent\'s fortress, stands 1,500 to 2,500 blocks from where you begin, a long road with plenty to find on the way. Your journal says what to do next; Old Wren, the books and the people you meet say where. The Chronicle Map inks Emberhold once you\'re heading for the camp outside its walls.\n' +
+    'Take food, torches, a good weapon and armor, and a bedroll to set down at the camp.'],
+  ['Allies',
+    'You can\'t take a fortress alone. Marshal Hollin, at the camp outside Emberhold, counts how many will march with you: a few from the start, and more for every house you help rebuild in a burned village and every task you finish for villagers. What you decide about the deserters counts too. When there are enough, tell her.\n' +
+    'Allies wear blue and green. They follow the nearest player, fight the Regent\'s soldiers, and can fall; your blows and arrows never hurt them.'],
+  ['The siege of Emberhold',
+    'Ring the war bell at the camp (use it, X) and your allies march out around you. The Regent\'s guards (ash grey and ember red) hold the wards, and archers stand on the towers: keep moving. A beaten guard sometimes kneels and gives up.\n' +
+    'The great gate is shut with planks: a lever in the gatehouse or one on the wall walk beside it raises it, or lead your allies to it and they break it down (you can break it too). The Ashen Regent waits in the keep, behind the great hall.\n' +
+    'If everyone near the fortress falls, or leaves, the siege is lost for now: the fighters go home, you wake at the camp, and you can ring the bell again when you\'re ready. A siege left half way when the game closes starts again from the bell.\n' +
+    'The Regent\'s soldiers fight Peaceful players too once the siege is on, but gently, like anything you\'ve provoked. Playing together, the host runs the siege and everyone fights.'],
+  ['Endings',
+    'At the end of the Moor Chronicle you make one last choice, in the keep of Emberhold. What you can choose depends on what you chose before: who you gave the heart-shard to, and what you did about the deserters. There are three endings.\n' +
+    'Each ending changes the world a little, for good, and has its own books to read afterwards. The world carries on after the story: keep playing.'],
   ['Map and compass',
     'A Compass (4 copper and a coal at a Workbench) shows which way you face, and its red needle points home: to your bedroll, or where you began. It tells you how far, too.\n' +
     'A Map (2 hide, a coal and a compass at a Workbench) shows the land around you in the corner while you hold it.\n' +

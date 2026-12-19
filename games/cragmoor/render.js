@@ -1004,6 +1004,9 @@ export class Renderer {
       if (g.userData.gear) { const on = !!m.saddled || (!!m.tame && !!MOBS[m.type].pet); for (const p of g.userData.gear) p.visible = on; }
       const sw = Math.sin(m.walk) * Math.min(1, Math.hypot(m.vx, m.vz) / 1.5);
       for (const [pivot, sign, arm] of g.userData.limbs) pivot.rotation.x = arm ? -0.4 + sw * 0.5 * sign : sw * 0.7 * sign;
+      // a soldier's blow (the sword arm comes down), or one who has yielded, kneeling (siege.js)
+      if (m.swingT > 0) { m.swingT -= v.dt || 0.016; for (const [pivot, sign, arm] of g.userData.limbs) if (arm && sign > 0) pivot.rotation.x = -1.9 + (0.3 - m.swingT) * 6; }
+      if (m.yielded) { g.position.y -= 0.42 * look.body; for (const [pivot, , arm] of g.userData.limbs) pivot.rotation.x = arm ? 0.25 : -1.45; }
       const L = world.light(m.x, m.y + m.h * 0.6, m.z);
       g.userData.mat.userData.uLight.value.set(L.sky / 15, L.blk / 15, 1, 0);
       g.userData.mat.userData.uFlash.value = m.hurtT > 0 ? 0.8 : 0;

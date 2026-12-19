@@ -2,8 +2,10 @@
 
 A story is one data file in this folder. The engine (`../story.js`) runs it and has no story text of its
 own, so a new story needs a data file and a line in `index.js`, not a code change. The first story is
-**The Moor Chronicle** (`moor.js`). Act 1 (the prologue and chapters 1 to 3) is written; act 2 is a stub
-(see "What's left for act 2" below).
+**The Moor Chronicle** (`moor.js`), in two acts: act 1 (the prologue and chapters 1 to 3: Wren, the
+lighthouse, the monks and the wizards, the heart-shard) and act 2 (chapters 4 to 6 and an epilogue: the long
+road to Emberhold, the Deserters, gathering allies, the siege, the Regent and the young Cragmaw, three
+endings). See "The Moor Chronicle's act 2" below for the parts outside the data file.
 
 | File | What it is |
 |---|---|
@@ -14,6 +16,9 @@ own, so a new story needs a data file and a line in `index.js`, not a code chang
 | `../reader.js` | The reader over the game: books, the journal, signs, people talking, the "Are you sure?" choice. |
 | `../books.js` | Every book by number. A Book item (`I.book`, 4096) keeps its book's number in `dmg`. |
 | `../libraries.js` | Generation (pure): where you begin, the cottage near it, Great Libraries, village libraries, shelf kinds, `nearestPlace`. |
+| `../emberhold.js` | Generation (pure): Emberhold, the one fortress in each world, and its camp; the plan's lists (gate, levers, seal, posts, banners, traders). |
+| `../siege.js` | The siege of Emberhold: the garrison, the war bell, allies, archers, the gate, the Regent, the young Cragmaw, losing. |
+| `../aftermath.js` | What each ending changes in the world afterwards (festival, relit lamps, Emberhold at peace). |
 
 ## How it plays
 
@@ -39,7 +44,11 @@ export default {
   start: { letter: 'wren_letter' },  // a book id given to a new world's player
   books: [ … ], stones: { … }, places: { … }, characters: { … }, chapters: [ … ],
   choices: { shard: { title: 'The Shard', flag: 'shard' } },
-  achievements: { start: 'chronicle_begun', choose: 'shard_choice', chapter: { c1: 'chronicle_c1' } },
+  achievements: { start: 'chronicle_begun', choose: 'shard_choice', chapter: { c1: 'chronicle_c1' },
+    flags: { 'seal:quiet': 'ending_quiet' }, steps: { stepId: 'achievement' } },   // also on a flag's value, a step done
+  moved: { 'c4.todo': 'c4.wren' },   // a step id a newer version took away -> the step in its place
+  allies: { base, house, task, tasks, flags: { flag: { value: n } }, trust: { flag, is, by } },   // rally steps
+  siege: { ends: 'seal' },           // siege.js: the choice that ends it (the garrison stands until then)
 };
 ```
 
@@ -68,7 +77,7 @@ MEMORIAL.kind)` where that place is built.
 
 ### Places
 
-`places: { id: { kinds, then, max } | { home: true } }`
+`places: { id: { kinds, then, max } | { home: true } | { one, part } }`
 
 The host finds each place the first time the story needs it: the nearest site of any of `kinds` to where
 everyone began (the world's spawn), within `max` blocks (default 1200); then any of `then`; then either
@@ -80,6 +89,8 @@ within 2600 blocks; then the nearest of a fixed list of notable kinds. The resul
   `'library'` (a village with a library house).
 - `{ home: true }`: the cottage near where you begin (`libraries.js` homeChunk: always 4 to 12 chunks from
   spawn, on land no other place uses).
+- `{ one: 'emberhold', part }`: a place there's only one of in a world (`sites.js` `oneSite`): the fortress
+  itself, or a part of it (`'camp'`, `'keep'`) with its own name, spot and size.
 - **A new kind of place**: plan it in `sites.js` (a big site in `bigSite`, one a region, or a small one in
   `planSmallBase`, one a chunk), give it a name in `placeName` and `KIND_NAMES`, build it in `buildSites`
   (big) or `SMALL` (small), and keep it pure (from the seed alone: the world worker runs it). Add it to
@@ -88,12 +99,15 @@ within 2600 blocks; then the nearest of a fixed list of notable kinds. The resul
 
 ### Characters
 
-`characters: { id: { name, title, at, color, from, talk: { chapterId: [lines] } } }`
+`characters: { id: { name, title, at, color, from, requires, gone, talk: { chapterId: [lines] } } }`
 
 - `at`: the story place they live at. The first place-`home` character stands inside the cottage; others
   stand on open ground just outside their place.
 - `from`: the step from which they're there (null: always). The host brings them in (a villager with
   `prof: 'story'`, `house: id`) when a player is within 72 blocks. They can't be hurt.
+- `requires: { flag: value }`: only there while the flags are so (Ismay, after The Crown Mended); `gone:
+  { flag: value }`: gone once any is so (Maudry, once the deserters are turned in). The host takes them
+  away when it stops fitting.
 - `talk`: what they say when no step wants them: the latest chapter at or before the story's.
 - Talking to them (using them, like any villager) does `talk` and `bring` steps that name them, and
   offers a `choose` step's options that name them.
@@ -122,9 +136,11 @@ The step types (`STEP_TYPES` in `story.js`; each says which event completes it):
 | `read` | `book`, `shelf` | someone reads that book. `shelf: true`: the first library shelf anyone tries holds it |
 | `visit` | `place`, `arrive: [lines]` | someone reaches the place (its place is inked when the step starts) |
 | `bring` | `who`, `items: [[spec, n]]`, `need: [lines]`, `say` | someone brings the items to that character (`need` is said until they have them) |
-| `choose` | `choice`, `options: { opt: { who, label, item, confirm, say, give, learned, done } }` | someone picks an option, talking to its `who`, after "Are you sure? This changes the story" (`confirm` adds a line). `item`: what they must hand over. Sets the flag `choices[choice].flag` to the option id, and records who chose |
+| `choose` | `choice`, `options: { opt: { who, label, item, confirm, say, give, learned, done, requires, after, fallback } }`, `at`, `title`, `sub`, `ask` | someone picks an option, talking to its `who`, after "Are you sure? This changes the story" (`confirm` adds a line). `item`: what they must hand over. Sets the flag `choices[choice].flag` to the option id, and records who chose. `at: place`: offered by the place instead, to whoever stands there (the options come up on their phone, `ask` as the question, again after a while if closed). Only options whose `requires` flags fit and whose `after` steps are done are offered; if none, those marked `fallback`; never none (`optionsOpen`) |
+| `rebuild` | `place` | someone rebuilds a house in any burned village (villagers.js, through `talk.rebuilt`); already done when any house has been rebuilt. If the world's `place` isn't a burned village, reaching it does it |
+| `rally` | `who`, `need`, `say`, `need_say` | talking to `who` with `need` allies or more (`allyCount`, from the story's `allies`); `need_say` (with `{count:allies}`) until then |
+| `win` | `goal` | a feature sends `{ type: 'win', goal }` (siege.js: `bell`, `gate`, `regent`, `beast`) |
 | `todo` | | never: a placeholder (the end of what's written) |
-| `rebuild`, `rally`, `win` | | stubs for act 2: they never complete yet |
 
 ### Text templates
 
@@ -135,6 +151,7 @@ In any journal, learned, rumour or book text:
 - `{dist:id}`: about how far (`about 550 blocks`)
 - `{who:id}`: a character's name
 - `{by:choice}`: who made a choice: `I` on that player's phone, their name on everyone else's
+- `{count:allies}`: how many would march now (`allyCount`)
 
 ### Choices and flags
 
@@ -162,18 +179,29 @@ item given back.
   something (the reader's talk page; `options: [{ label, go, off, why }]`).
 - `readBook(n)`, `useShelf(x, y, z)`, `useSign(x, y, z, id)`, `setSign(key, text)`.
 - `journalNow()`, `journalKnown()`, `journalLore()`, `journalChoices()`: the journal's pages.
+- `allyCount()`: `{ n, houses, tasks }` (host; guests read the host's `S.story.allies`).
+- `rewind(id)`: back to an earlier step, forgetting what was learned from it on (a lost siege).
+- `optionsOpen(step)`, `offerChoice(step)`: a choice's options as they stand; show them now.
 - `storyMessages(T)`: the multiplayer messages, set up once (game.js).
-- `_debug.story` has these for tests; `tools/tests/bots/cragmoor-story.mjs` walks act 1.
+- `_debug.story` has these for tests; `tools/tests/bots/cragmoor-story.mjs` walks act 1,
+  `cragmoor-siege.mjs` act 2.
 
 ## Ids
 
 - Blocks: 256 Sign (meta & 3 facing, & 4 a road's signpost), 257 Memorial Stone (meta: `MEMORIAL` index).
 - Items: 4096 Book (dmg: book number), 4097 Wayfarer's Journal, 4098 Chronicle Map, 4099 Heart-shard.
-  Next free: block 258, item 4100.
+  Next free: block 258, item 4100. Act 2 added no block or item ids: Emberhold is built of existing blocks
+  (its seal is the Carving block with the moon, its stone at the camp `MEMORIAL.emberhold`, 8).
 - Book numbers: 1 to 999 the land's books (`library.js`, 1 to 15 used); 1001 up the Moor Chronicle's
-  (1001 to 1015 used). A new story takes the next free thousand.
-- Saved fields (`saved.js`): `story`, `shelves`, `signs` (world), `reading` (player).
-- Achievements: `chronicle_begun`, `chronicle_c1`, `shard_choice`, `chronicle_act1`, `bookworm`.
+  (1001 to 1026 used: act 2's are 1016 to 1026). A new story takes the next free thousand.
+- Saved fields (`saved.js`): `story`, `shelves`, `signs`, `aftermath` (world), `reading` (player). The siege
+  itself isn't saved (`S.siege`): a siege left half way starts again from the bell.
+- Creatures (`mobs.js`, `soldier: true`, `side`): `ally`, `allyarcher` (yours), `guard`, `archer`, `regent`
+  (the Regent's), `youngmaw` (side `beast`). Villager trades: `festival`, `monk`, `crystal`,
+  `quartermaster`, `steward`.
+- Step ids are kept: act 1's `c4.todo` is moved to `c4.wren` (`moved`).
+- Achievements: `chronicle_begun`, `chronicle_c1`, `shard_choice`, `chronicle_act1`, `bookworm`,
+  `siege_won`, `ending_quiet`, `ending_relight`, `ending_crown`.
 
 ## Writing a new story
 
@@ -185,21 +213,30 @@ item given back.
 5. Add achievements to `games/games.js` and name them in the story's `achievements`.
 6. Test it: copy the walkthrough part of `tools/tests/bots/cragmoor-story.mjs`.
 
-## What's left for act 2 (The Moor Chronicle)
+## The Moor Chronicle's act 2
 
-Act 1 ends at step `c3.home`: Wren tells of the old north road and the fortress **Emberhold**. The step
-after it is `c4.todo`, a placeholder whose journal says the story continues in a later update. Act 2, to be
-written in `moor.js` and the engine:
+The data is in `moor.js` (chapters `c4` The Long Road, `c5` Gathering, `c6` The Siege of Emberhold, `ep`
+Afterwards). Three parts of the game serve it, and know nothing of its text:
 
-- **Emberhold**: a new big place kind (a great fortress), placed 1,500 to 2,500 blocks from spawn
-  (one per world, found by the story, not stumbled on). Not placed yet. Add it to `places` as `emberhold`.
-- **The Deserters choice** (`choices.deserters`): the Regent's deserters, spared or turned in (flag
-  `deserters`).
-- Gathering allies (`rally` steps), the Great Library's deeper volumes (new books with
-  `where.shelves: ['great']` and `chronicle` numbers after 12), rebuilding (`rebuild`), the march on
-  Emberhold and the siege, with many AI fighters who can die (`win`), the Ashen Regent, a young Cragmaw
-  bursting up.
-- **The Seal choice** (`choices.seal`) and three endings: The Long Quiet (re-seal; easier with the monks'
-  song, flag `shard: 'monks'`), The Relighting (slay and relight; the wizards' help, `shard: 'wizards'`),
-  The Crown Mended (spare the Regent).
-- Fill in `STEP_TYPES.rally`, `rebuild` and `win` in `story.js`, and remove the `todo` step.
+- **Emberhold** (`emberhold.js`): one per world, 1,500 to 2,500 blocks from spawn, chosen from the seed on
+  the flattest dry land of up to 72 candidates (a region a big site already uses only if nothing better).
+  A square fortress 93 blocks across with a moat, outer and inner curtain walls, 25 towers, a gatehouse with
+  a plank gate and two levers, barracks, armoury, stables, a training yard, a great hall, and the keep with
+  the throne and the moon seal over a shaft down to the young Cragmaw's crystal chamber; the camp with the
+  war bell outside, on the road from the gate. Built a chunk at a time like every big site (`sites.js`
+  `bigSite` asks `emberholdIn` first; regions outside its ring never work its plan out). Its plan lists what
+  the rest uses: `levers`, `gateShut`/`gateUp`, `seal`, `posts` (archers on towers, guards in the wards and
+  keep), `banners`, `traders`, `camp.bell`, `camp.wake`.
+- **The siege** (`siege.js`): the garrison while the ending is to come; the war bell (when the step is `win`
+  `bell`) brings the rallied allies (14 at once, the rest as reinforcements); soldiers' AI is
+  `soldierStep`, called by `mobs.js` for `soldier` creatures; arrows are `S.bolts`. Sends `win` events for
+  `gate` (open by lever, by hand or by ram), `regent` and `beast` (both `yields`: they kneel at 1 HP). Nobody
+  alive near the fortress: `loseSiege` (fighters gone, seal mended, `rewind` to the bell, wake at the camp).
+  Every hit on a player goes through `harmPlayer` (soldiers aren't monsters: Peaceful players get a gentle
+  hit, and the garrison only goes for them once the siege is on or they've struck one).
+- **The endings** (`aftermath.js`): the choice at the keep (`c6.seal`, offered `at: 'keep'`) sets
+  `flags.seal`: `quiet` (needs the monks' shard; the fallback), `relight` (the wizards'), `crown` (the
+  deserters spared and their letters read). Each has two epilogue books and a lasting change, carried out
+  by the host near players as the ground loads.
+
+To change the fight's size, see `SIEGE` in `siege.js` (allies at once, garrison at once, total cap).

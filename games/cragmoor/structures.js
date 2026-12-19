@@ -194,9 +194,13 @@ const LOOT = {
   // the story's places (libraries.js): the cottage near where you begin, a Great Library's chests
   cottage: [[I.bread, 1, 3], [I.honey, 1, 2], [I.apple, 2, 5], [B.torch, 4, 8], [I.compass, 1, 1], [I.coin, 1, 4], [I.potfern, 1, 1]],
   greatlib: [[I.coin, 6, 14], [I.map, 1, 1], [I.compass, 1, 1], [I.tmap, 1, 1], [I.shard, 1, 4], [I.bookshelf, 1, 2], [I.clock, 1, 1], [I.lamp, 1, 1], [I.sunstone, 1, 2], [I.brew, 1, 1, 1]],
+  // Emberhold (emberhold.js): the barracks and armoury, the Regent's treasury in the keep, the war camp's stores
+  emberhold: [[I.arrow, 6, 16], [I.bow, 1, 1], [I.shield, 1, 1], [I.iron, 2, 6], [I.coin, 3, 9], [I.bread, 2, 4], [I.roast, 1, 3], [toolId('sword', 4), 1, 1], [armorId('helm', 'iron'), 1, 1], [armorId('boots', 'iron'), 1, 1], [B.torch, 4, 10], [B.lantern, 1, 2]],
+  emberhold_vault: [[I.coin, 18, 40], [I.sunstone, 3, 7], [I.shard, 3, 8], [toolId('sword', 5), 1, 1, 0, 'sharp'], [armorId('coat', 'sunstone'), 1, 1, 0, 'warded'], [armorId('helm', 'sunstone'), 1, 1], [I.painting, 1, 1], [I.clock, 1, 1], [I.honeycake, 2, 4], [B.crystal, 1, 3]],
+  warcamp: [[I.bread, 2, 5], [I.roast, 2, 4], [I.arrow, 8, 16], [B.torch, 4, 10], [I.shield, 1, 1], [armorId('helm', 'iron'), 1, 1], [I.apple, 2, 5], [I.stew, 1, 2]],
   vault: [[I.sunstone, 2, 6], [I.iron, 4, 10], [I.gel, 3, 8], [I.arrow, 8, 16], [I.saddle, 1, 1], [toolId('pick', 5), 1, 1], [toolId('sword', 5), 1, 1], [I.shield, 1, 1]],
 };
-const RICHEST = ['vault', 'treasure', 'castle_vault', 'shrine', 'temple_vault', 'city_vault', 'skyisle'], RICH = ['dungeon', 'wreck', 'village_ruined', 'castle', 'monastery', 'falls', 'wizard', 'city', 'witch', 'greatlib'];
+const RICHEST = ['vault', 'treasure', 'castle_vault', 'emberhold_vault', 'shrine', 'temple_vault', 'city_vault', 'skyisle'], RICH = ['dungeon', 'wreck', 'emberhold', 'warcamp', 'village_ruined', 'castle', 'monastery', 'falls', 'wizard', 'city', 'witch', 'greatlib'];
 // More things a chest may hold, added after its own (a story's books: story.js). Each: (kind, r, at) =>
 // a slot or null, r a random number source of its own (so a chest's own things never change).
 export const LOOT_EXTRA = [];

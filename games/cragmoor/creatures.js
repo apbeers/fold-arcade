@@ -2,6 +2,7 @@
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
 import { slam, bossDied } from './vault.js';
+import { soldierStep, soldierDown, provoke } from './siege.js';
 import { BLOCKS, ITEMS, B, I, SOLID, WOOL0 } from './defs.js';
 import { useOnSheep } from './wool.js';
 import { MOBS, spawnMob, feed, wants, isMonster } from './mobs.js';
@@ -117,6 +118,9 @@ export function placeBoat(k) {
 export function mobHooks(k) {
   return {
     hurtPlayer: (dmg, m, who) => harmPlayer(who, dmg, m, k),       // each player's mode counts (player.js)
+    soldier: (m, t, dt, hooks) => soldierStep(m, t, dt, hooks),     // the siege's fighters (siege.js)
+    yielded: (m) => soldierDown(m),
+    provoked: (p) => provoke(p),
     spit: (m, P) => {
       const ex = P.x - m.x, ey = P.y + 1.3 - (m.y + 0.5), ez = P.z - m.z, d = Math.hypot(ex, ey, ez) || 1;
       S.spits.push({ id: Math.random(), monster: isMonster(m), x: m.x, y: m.y + 0.5, z: m.z, vx: ex / d * 11, vy: ey / d * 11 + 0.6, vz: ez / d * 11, life: 3 });
@@ -134,6 +138,7 @@ export function mobHooks(k) {
     landed: (m) => trample(Math.floor(m.x), Math.floor(m.y - 0.05), Math.floor(m.z)),
     died: (m) => {
       bossDied(m);
+      soldierDown(m);
       if (m.type === 'villager') (S.villageGone ||= {})[`${m.village}#${m.house}`] = S.day || 0;   // someone new moves in tomorrow
       const t0 = MOBS[m.type];
       const t = t0.woolly && !m.shorn ? { ...t0, drops: [...t0.drops, [WOOL0 + (m.color || 0), 1, 1]] } : t0;   // a woolly sheep gives its wool

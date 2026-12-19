@@ -253,7 +253,7 @@ block(126, 'carving', 'Carved Stone', { tex: 'carve_sun', hardness: 2, tool: 'pi
 // keeps what they wrote in S.signs) and a memorial stone (meta: which kind of place it stands at,
 // libraries.js MEMORIAL_AT; its words come from the story, or the land's own if none).
 block(256, 'sign', 'Sign', { shape: 'sign', tex: 'sign', icon: 'sign_item', solid: false, opaque: false, filter: 0, hardness: 0.8, tool: 'axe', drop: 256 });
-export const MEMORIAL = { lighthouse: 0, burned: 1, shrine: 2, city: 3, caverns: 4, cottage: 5, greatlib: 6, wreck: 7 };
+export const MEMORIAL = { lighthouse: 0, burned: 1, shrine: 2, city: 3, caverns: 4, cottage: 5, greatlib: 6, wreck: 7, emberhold: 8 };
 block(257, 'memorial', 'Memorial Stone', { tex: { side: 'memorial', top: 'memorial_top' }, hardness: Infinity, place: false, drop: null });
 
 // Rails look: which picture a rail with these joins (bit d for DIRS[d]: 1 north, 2 east, 4 south, 8 west) shows.

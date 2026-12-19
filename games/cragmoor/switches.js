@@ -15,6 +15,7 @@ import { B, CHUNK } from './defs.js';
 import { S, world, toast, kk } from './state.js';
 import { snd } from './sounds.js';
 import { sitesNear } from './sites.js';
+import { emberholdNear } from './emberhold.js';
 
 const REACH = 2, LOOK = 10, BUTTON_TIME = 1.5;
 const timers = new Map();       // 'x,y,z' -> seconds left for a pressed button (host)
@@ -31,7 +32,7 @@ export function useSwitch(x, y, z, id, k) {
   click(k, !(m & 8));
   if (id === B.button) timers.set(`${x},${y},${z}`, BUTTON_TIME);
   doorsNear(x, y, z, k);
-  if (id === B.lever && !drawbridge(x, y, z, k)) templeDoor(x, y, z, k);
+  if (id === B.lever && !drawbridge(x, y, z, k) && !emberGate(x, y, z, k)) templeDoor(x, y, z, k);
   return true;
 }
 
@@ -85,6 +86,22 @@ export function drawbridge(x, y, z, k) {
   for (const [bx, by, bz] of to) if (n > 0 && world.get(bx, by, bz) === 0) { world.set(bx, by, bz, B.pineplanks); n--; }
   if (k) { snd.door(k, down); k.sound.tone({ freq: 90, to: 60, dur: 0.6, type: 'sawtooth', vol: 0.05 }); }
   toast(down ? 'The drawbridge comes down' : 'The drawbridge goes up');
+  return true;
+}
+
+// Emberhold's great gate (emberhold.js): while either of its levers is on, the gate's planks are raised into
+// the arch above the gateway; both off, they come down again. A gate broken open stays open.
+export function emberGate(x, y, z, k) {
+  if (S?.seed == null) return false;
+  const e = emberholdNear(S.seed, x, z, 60);
+  if (!e || !e.levers.some(([lx, ly, lz]) => lx === x && ly === y && lz === z)) return false;
+  const up = e.levers.some(([lx, ly, lz]) => world.get(lx, ly, lz) === B.lever && world.getMeta(lx, ly, lz) & 8);
+  const [from, to] = up ? [e.gateShut, e.gateUp] : [e.gateUp, e.gateShut];
+  let n = 0;
+  for (const [bx, by, bz] of from) if (world.get(bx, by, bz) === B.pineplanks) { world.set(bx, by, bz, 0); n++; }
+  for (const [bx, by, bz] of to) if (n > 0 && world.get(bx, by, bz) === 0) { world.set(bx, by, bz, B.pineplanks); n--; }
+  if (k) { snd.door(k, up); k.sound.tone({ freq: 70, to: 45, dur: 0.9, type: 'sawtooth', vol: 0.06 }); }
+  toast(up ? 'The great gate grinds open' : 'The great gate comes down');
   return true;
 }
 
