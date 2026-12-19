@@ -444,7 +444,7 @@ export function createOnlineUI({ parent, placeOver, onOpenChange = () => {} }) {
       // keyboard and controllers: Escape / B close, Enter / A press the main button
       const key = (e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
-        else if (e.key === 'Enter' && ui.primary && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); e.stopPropagation(); ui.primary.click(); }
+        else if (e.key === 'Enter' && ui.primary && !['BUTTON', 'TEXTAREA'].includes(document.activeElement?.tagName)) { e.preventDefault(); e.stopPropagation(); ui.primary.click(); }
       };
       addEventListener('keydown', key, true);
       cleanups.push(() => removeEventListener('keydown', key, true));
@@ -454,7 +454,16 @@ export function createOnlineUI({ parent, placeOver, onOpenChange = () => {} }) {
         if (!gp) return;
         const now = gp.buttons.map((b) => b.pressed);
         if (now[1] && !padPrev[1]) finish(null);
-        else if (now[0] && !padPrev[0]) (document.activeElement?.tagName === 'BUTTON' ? document.activeElement : ui.primary)?.click();
+        else if (now[0] && !padPrev[0]) (['BUTTON', 'INPUT'].includes(document.activeElement?.tagName) && document.activeElement.type !== 'text' ? document.activeElement : ui.primary)?.click();
+        else {
+          // the d-pad moves between the buttons and tick boxes (askText's examples)
+          const step = (now[13] && !padPrev[13]) || (now[15] && !padPrev[15]) ? 1 : (now[12] && !padPrev[12]) || (now[14] && !padPrev[14]) ? -1 : 0;
+          if (step) {
+            const all = [...box.querySelectorAll('button, input[type=checkbox]')].filter((el) => el.offsetParent !== null);
+            const i = all.indexOf(document.activeElement);
+            all[(i < 0 ? (step > 0 ? 0 : all.length - 1) : i + step + all.length) % all.length]?.focus();
+          }
+        }
         padPrev = now;
       }, 80);
     });
@@ -471,6 +480,29 @@ export function createOnlineUI({ parent, placeOver, onOpenChange = () => {} }) {
       ui.primary = go;
       setTimeout(() => input.focus(), 50);
       return [h('div', { className: 'fa-net-title', textContent: title }), h('div', { className: 'fa-net-help', textContent: help }), input, h('div', { className: 'fa-net-row' }, go, btn('Cancel', () => ui.finish(null)))];
+    });
+  }
+
+  // A bigger text box, several lines (a description: Cragmoor's "Describe a world"). examples: chips that fill
+  // the box with a tap (useful with a controller); toggles: [{ id, label, on }] tick boxes. Resolves to
+  // { text, toggles: { id: true|false } }, or null if closed. Enter makes a new line; the button sends.
+  function askText({ title = 'Describe it', value = '', help = '', button = 'OK', placeholder = '', maxLength = 400, examples = [], toggles = [] } = {}) {
+    return open((ui) => {
+      const area = h('textarea', { className: 'fa-online-input fa-online-text', value, maxLength, placeholder, rows: 4, autocomplete: 'off', spellcheck: true });
+      const ticks = toggles.map((t) => {
+        const box = h('input', { type: 'checkbox', checked: !!t.on });
+        return { id: t.id, box, el: h('label', { className: 'fa-net-tick' }, box, h('span', { textContent: t.label })) };
+      });
+      const go = btn(button, () => {
+        const text = area.value.trim();
+        if (!text) { area.focus(); return; }
+        ui.finish({ text, toggles: Object.fromEntries(ticks.map((t) => [t.id, t.box.checked])) });
+      });
+      ui.primary = go;
+      const chips = examples.length ? h('div', { className: 'fa-net-chips' }, ...examples.map((ex) => btn(ex, () => { area.value = ex; go.focus(); }, 'fa-net-chip'))) : '';
+      setTimeout(() => area.focus(), 50);
+      return [h('div', { className: 'fa-net-title', textContent: title }), help ? h('div', { className: 'fa-net-help', textContent: help }) : '', area, chips,
+        ...(ticks.length ? [h('div', { className: 'fa-net-row' }, ...ticks.map((t) => t.el))] : []), h('div', { className: 'fa-net-row' }, go, btn('Cancel', () => ui.finish(null)))];
     });
   }
 
@@ -573,7 +605,7 @@ export function createOnlineUI({ parent, placeOver, onOpenChange = () => {} }) {
     return open((ui) => { const ok = btn('OK', () => ui.finish(true)); ui.primary = ok; return [h('div', { className: 'fa-net-title', textContent: title }), h('div', { className: 'fa-net-help', textContent: text }), h('div', { className: 'fa-net-row' }, ok)]; });
   }
 
-  return { askName, showServer, askServerId, tell, saveFile, openFile, get open() { return !!current; }, close: () => current?.finish(null) };
+  return { askName, askText, showServer, askServerId, tell, saveFile, openFile, get open() { return !!current; }, close: () => current?.finish(null) };
 }
 
 // k.online for a game (kit.js): the account, its servers, screens, and the game's cloud save.

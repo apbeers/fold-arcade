@@ -85,10 +85,10 @@
 
     <section id="helper-section">
       <h2>Game helper</h2>
-      <p class="sect-note">Every game has a Manual and an Ask helper in its pause menu. Ask answers questions about the game from its manual. With the helper's small language model on this phone it answers in its own words, offline; without it, it shows the matching part of the manual.</p>
+      <p class="sect-note">Every game has a Manual and an Ask helper in its pause menu. Ask answers questions about the game from its manual. With the helper's language model on this phone it answers in its own words, offline; without it, it shows the matching part of the manual. The same model writes new worlds and stories from your words in Cragmoor (Create New World → Describe…).</p>
       <div class="group">
         <div class="row"><span>Helper model<small id="helper-note">Checking…</small></span><span class="val" id="helper-state"></span></div>
-        <label class="row"><span>Download the helper<small>About 290 MB, in the background over any connection, once. Needs a phone with WebGPU.</small></span><span class="switch"><input type="checkbox" id="helper-on"><span></span></span></label>
+        <label class="row"><span>Download the helper<small id="helper-dl-note">About 900 MB, in the background over any connection, once. Needs a phone with WebGPU.</small></span><span class="switch"><input type="checkbox" id="helper-on"><span></span></span></label>
         <div class="row"><span>Delete the helper<small id="helper-size">Frees its space; the manuals still answer</small></span><button class="danger" id="helper-delete">Delete</button></div>
       </div>
     </section>
@@ -443,7 +443,7 @@
   </script>
   <!-- Game helper (kit/helper.js): its download switch, progress and size. -->
   <script type="module">
-    import { onHelperStatus, helperDownloadEnabled, setHelperDownloadEnabled, deleteHelper, refreshStatus, MODEL_LABEL } from './kit/helper.js';
+    import { onHelperStatus, helperDownloadEnabled, setHelperDownloadEnabled, deleteHelper, refreshStatus, MODEL_LABEL, MODELS, SMALL_MODELS } from './kit/helper.js';
     const $ = (id) => document.getElementById(id);
     const mb = (n) => `${Math.round((n || 0) / 1048576)} MB`;
     const on = $('helper-on');
@@ -458,17 +458,21 @@
     });
     onHelperStatus((s) => {
       const pct = `${Math.floor((s.progress || 0) * 100)}%`;
+      const label = s.model || MODEL_LABEL;
+      // the 0.5B from before still answers while the 1.5B downloads
+      const meanwhile = s.usable && s.state !== 'ready' ? ` Until then Ask uses the ${SMALL_MODELS.f16.label} already here (deleted once this is done).` : '';
       const text = {
-        ready: ['Downloaded', `${MODEL_LABEL}, ready to use offline`],
-        downloading: [pct, `Downloading ${MODEL_LABEL}: ${mb(s.bytes)} of ${mb(s.total)}`],
-        paused: [pct, s.error || `Paused at ${mb(s.bytes)} of ${mb(s.total)}; carries on next time`],
+        ready: ['Downloaded', s.fallback ? `${label}, ready to use offline. ${s.fallback}, so Ask uses this smaller one and Cragmoor's world maker picks from its ready-made worlds.` : `${label}, ready to use offline: answers questions and writes worlds`],
+        downloading: [pct, `Downloading ${label}: ${mb(s.bytes)} of ${mb(s.total)}.${meanwhile}`],
+        paused: [pct, `${s.error || `Paused at ${mb(s.bytes)} of ${mb(s.total)}; carries on next time.`}${meanwhile}`],
         off: ['Off', 'Not downloading. Ask still answers from the manuals.'],
         none: ['Not yet', 'Downloads in the background from the arcade\'s home screen'],
         unavailable: ['Not on this phone', `${s.error || ''} Ask still answers from the manuals.`.trim()],
       }[s.state] || ['…', 'Checking…'];
       $('helper-state').textContent = text[0];
       $('helper-note').textContent = text[1];
-      $('helper-size').textContent = s.bytes ? `Uses ${mb(s.bytes)} on this phone` : 'Nothing stored';
+      $('helper-size').textContent = s.bytes ? `Uses ${mb(s.bytes)} on this phone (${s.state === 'ready' ? 'all of it' : `${mb(s.total)} when whole`})` : 'Nothing stored';
+      $('helper-dl-note').textContent = `About ${s.fallback ? `${mb(SMALL_MODELS.f16.bytes)}` : `${(MODELS.f16.bytes / 1e9).toFixed(1)} GB`}, in the background over any connection, once. Needs a phone with WebGPU.`;
       $('helper-delete').disabled = !s.bytes;
     });
     refreshStatus();

@@ -39,12 +39,44 @@ The game API (every field a game module can set) is documented at the top of `ki
 | Bluetooth / USB controller | automatic: when one is connected the touch controller hides and the game fills the screen in any orientation, on either screen | `layout.js` (`controller` mode), `input.js` |
 | Saves that survive updates | `saveVersion` + `saveMigrations: { 2: (data) => newData }`; chained for old saves; a save that fails to convert or load is kept aside and retried after the next update | `storage.js` |
 | In-game manual (**every game must ship one**) | `games/<id>/manual.js`: `export const MANUAL = [{ title, body }, ...]`, plain text, short sections. The pause menu gets **Manual**: topics, pages and search, by touch or controller (d-pad, A open, B back, Y search, ✕). No manual.js: no Manual and no Ask. Cragmoor builds its manual from its Guide (`guide.js`): keep one text | `manual.js`, `manual-data.js`, `help.js`, `help.css` |
-| Game helper (ask how the game works) | automatic from the same `manual.js`: the pause menu's **Ask** (and Ask in the Manual) opens a chat that answers from the manual only. Full screen pauses the game; minimized it sits in a corner of the game screen (drag or ⇄) while the game runs. With the on-device model (Qwen2.5 0.5B via WebLLM, `vendor/web-llm/`, ~290 MB, downloaded in the background from the home screen, Settings → Game helper) it writes the answer; without it (no WebGPU, not downloaded) it shows the best-matching manual sections. Works offline either way. Retrieval is BM25 keyword ranking over the sections | `chat.js`, `helper.js`, `helper-worker.js`, `manual-data.js` |
+| Game helper (ask how the game works) | automatic from the same `manual.js`: the pause menu's **Ask** (and Ask in the Manual) opens a chat that answers from the manual only. Full screen pauses the game; minimized it sits in a corner of the game screen (drag or ⇄) while the game runs. With the on-device model (Qwen2.5 1.5B via WebLLM, `vendor/web-llm/`, ~0.9 GB, downloaded in the background from the home screen, Settings → Game helper) it writes the answer; without it (no WebGPU, not downloaded) it shows the best-matching manual sections. Works offline either way. Retrieval is BM25 keyword ranking over the sections | `chat.js`, `helper.js`, `helper-worker.js`, `manual-data.js` |
+| The helper's model writing JSON for the game (worlds, stories, levels) | `k.helper.status()` → `{ state: 'ready' \| 'downloading' \| 'unavailable' \| 'checking', progress, reason, model }`, `refresh()`, `onStatus(fn)`, `generate({ system, prompt, messages, schema, maxTokens, temperature, onProgress, signal })` → the parsed JSON, held to the JSON Schema as it's written; `parseJSON(text)`. See "The game helper's model" below | `helper.js` |
+| A bigger text box (a description) | `k.online.ui.askText({ title, value, help, button, placeholder, maxLength, examples, toggles })` → `{ text, toggles }` or null: several lines, example chips, tick boxes; by touch, keys and controller (d-pad moves, A, B) | `online.js` |
 
 3D notes: Three.js r187, bundled and minified from the npm package with esbuild into `vendor/three.min.js`;
 import it only through the kit. The kit renders after `draw()`, and the 2D `ctx` is a transparent HUD layer on
 top. Pixel ratio is capped at 2 for battery. Kart Rally 3D shares its race logic with Kart Rally
 (`games/karts/race.js`); Cragmoor draws its own frame with post-processing.
+
+## The game helper's model (`helper.js`)
+
+One on-device model does both jobs: Ask (`chat.js`) and writing JSON for games (`k.helper.generate`).
+
+- **The model.** Qwen2.5-1.5B-Instruct, 4-bit (`q4f16_1`, or `q4f32_1` on GPUs without shader-f16), the mlc-ai
+  builds on Hugging Face, with WebLLM 0.2.89's prebuilt libraries (`v0_2_87/base/Qwen2-1.5B-Instruct-*_cs1k-webgpu.wasm`).
+  About 0.9 GB (f16) or 1.0 GB (f32) to download (`MODELS[...].bytes` is an estimate until the model's
+  `tensor-cache.json` lists the shards), about 1.6 GB (f16) or 1.9 GB (f32) of GPU memory with a 4,096-token
+  context. Downloaded once, in the background, into WebLLM's own Cache Storage; works offline after.
+- **Phones that had the 0.5B** (`SMALL_MODELS`) keep using it for Ask while the 1.5B downloads (`status.usable`);
+  when the 1.5B is whole, the 0.5B's files are deleted. **A GPU that can't hold the 1.5B** (its load fails for
+  lack of memory) falls back to the 0.5B for Ask, recorded in `fold-arcade.helper.fallback` (`status.fallback`
+  says why); `k.helper.status()` is then `unavailable` with that reason, so games show their no-model path.
+  Settings → Game helper → Delete clears it (the next download tries the 1.5B again).
+- **`k.helper.generate(opts)`** runs in the helper's worker (`helper-worker.js`), so the game keeps its frame
+  rate. `schema` (a JSON Schema object) goes to WebLLM as `response_format: { type: 'json_object', schema }`:
+  xgrammar holds every token to it, so the answer always parses and follows the shape (a schema its compiler
+  can't take falls back to plain JSON mode). Properties are written in the schema's order: put what decides
+  the rest (a name, a theme) first. `messages` (system, user, assistant turns: worked examples as earlier turns
+  work well) or `system` + `prompt`; `maxTokens` (the prompt and the answer share 4,096 tokens: keep prompts
+  under about 3,000); `temperature` (0.7 default); `onProgress({ phase: 'loading', progress } | { phase:
+  'writing', tokens, text })`; `signal` (an AbortController's: Cancel). Rejects with `name` `'AbortError'`,
+  `'HelperUnavailable'` (`.reason`, in words for players) or `'HelperJSONError'` (`.text`, the raw answer). The
+  answer is read forgivingly (`parseJSON`: code fences, trailing commas, an answer cut off at `maxTokens` closed
+  at its last whole item); a game should still repair what it gets (Cragmoor: `repairRecipe`).
+- **Tests** stand in for the model: `window.__FA_HELPER_ENGINE__ = { chat(messages, opts), generate(messages,
+  { schema, maxTokens, signal, onToken }) }` returning text (canned JSON, or nonsense to test the fallbacks), or
+  `setEngineFactory(fn)`. With a stand-in, `status()` is `ready`. `browser/manual.cjs` (download, the 0.5B
+  handover), `browser/cragmoor-maker.cjs` (generate through a game's pages).
 
 ## Online (`online.js`, `docs/online.md`)
 
@@ -65,6 +97,10 @@ An extra on top of offline play: nothing needs it, and every call fails gently w
 - **Text boxes.** `k.online.ui.askName({ title, value, help, button, placeholder, inputMode })` shows a text box
   over the game and resolves to the text (or null if closed); games use it for any short name (Cragmoor: world
   names and seeds). `button` and `placeholder` default to a server's ('Create', 'Server name').
+  `k.online.ui.askText({ title, value, help, button, placeholder, maxLength, examples, toggles })` is the bigger
+  one: a several-line box (Enter makes a new line, the button sends), `examples` as chips that fill it (a
+  controller's d-pad moves between them, A picks), `toggles: [{ id, label, on }]` as tick boxes; resolves to
+  `{ text, toggles: { id: bool } }` or null (Cragmoor's Describe a world).
 - **Files.** `k.online.ui.saveFile({ title, help, name, text, type })` shows a Save button over the game that
   shares the file (the phone's share sheet) or downloads it; `k.online.ui.openFile({ title, help, accept })` a
   Choose file button, resolving to `{ name, text }` or null. Behind a button because phones only share, download

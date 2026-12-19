@@ -199,3 +199,9 @@ body[data-mode="overlay"] .pad > * { opacity: 0.55; }
 #fa-online .fa-net-qr { height: min(200px, 40vh); }
 .fa-online-input, .fa-online-id { width: min(300px, 86vw); font: 14px system-ui, sans-serif; color: #e6e9ef; background: #161b26; border: 1px solid #3a4766; border-radius: 8px; padding: 7px 9px; text-align: center; user-select: text; -webkit-user-select: text; }
 .fa-online-id { font: 13px ui-monospace, Menlo, monospace; }
+/* online.js askText: a several-line text box, example chips, tick boxes */
+#fa-online .fa-online-text { text-align: left; resize: none; min-height: 4.6em; max-height: 30vh; line-height: 1.35; }
+#fa-online .fa-net-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: min(340px, 92vw); max-height: 22vh; overflow-y: auto; }
+#fa-online button.fa-net-chip { font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 12px; border-width: 1px; background: #1c2436; color: #c8d4ea; }
+#fa-online .fa-net-tick { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+#fa-online .fa-net-tick input { width: 18px; height: 18px; }

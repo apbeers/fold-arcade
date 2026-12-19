@@ -37,6 +37,12 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
   for byte, every built-in recipe making a world that plays, a story written only as data played to its
   ending, and a recipe kept through saving, a guest joining and an online server (the world worker, as
   `bots/online.mjs`). Add a check there when a recipe gains a field.
+- **Cragmoor's world maker (Describe a world):** no real model runs in tests. `bots/cragmoor-maker.mjs` checks
+  each pass's prompt fits the token budget, the schemas (the story's allows only data-only steps), that the
+  worked examples follow them, turning good and broken answers into recipes that play (a written story played
+  to its ending), and the closest built-in recipe by keyword. `browser/cragmoor-maker.cjs` drives the pages with
+  a stand-in model (`window.__FA_HELPER_ENGINE__`): canned, slow and garbled answers, Cancel, Try again, Save,
+  Tweak, an online server, Create, and the no-model path.
 - **In an agent session, run one test file per command** so each finishes inside the 2-minute tool limit:
   `node tools/tests/bots/cragmoor-farm.mjs`, `node tools/tests/browser/layout.cjs`, and so on; or `run.sh`
   with names, which runs them in parallel within the limit.

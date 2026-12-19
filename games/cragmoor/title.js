@@ -4,7 +4,12 @@
 //   single   Select World: this phone's own worlds (not copies of other people's), newest first;
 //            Play Selected World, Create New World, Edit, Delete, Back. H.host: pick one to host nearby
 //   create   Create New World: name, game mode, seed, goal hints, story, Recipe (recipe.js: a built-in one,
-//            or one loaded from a file with Load recipe…; "Custom" once its land is changed) and Customise
+//            or one loaded from a file with Load recipe…; "Custom" once its land is changed), Customise and
+//            Describe… (a world written from your words)
+//   making   Describe a world (maker.js): the helper's model writing a recipe from the player's words, with
+//            its progress and Cancel
+//   made     what it wrote (or, without the model, the closest ready-made world): name, intro, land, places,
+//            life, story, what was fixed; Create, Tweak (the Customise pages), Try again, Save…, Online server
 //   land     Customise land: sliders for the land settings (worldgen.js RANGE), and on to
 //   biomes   each kind of land off, normal, more or lots, and
 //   kinds    each kind of place and wonder of nature off, few, on or more. From Edit World all three are
@@ -34,7 +39,8 @@ import { PRESETS, presetGen, cleanGen, RANGE, BIOME_KEYS, DEFAULT_GEN } from './
 import { KINDS as LAND_KINDS } from './land2.js';
 import { KIND_NAMES } from './sites.js';
 import { WONDER_NAMES, WONDER_ROLLS } from './wonders.js';
-import { BUILTIN_RECIPES, DEFAULT_RECIPE, repairRecipe, recipeField, recipeGen, recipeFromGen, recipeStory, recipeSeed, recipeFile, PLACE_KINDS, BIG_PLACES } from './recipe.js';
+import { BUILTIN_RECIPES, DEFAULT_RECIPE, repairRecipe, recipeField, recipeGen, recipeFromGen, recipeStory, recipeSeed, recipeFile, builtinRecipe, PLACE_KINDS, BIG_PLACES } from './recipe.js';
+import { makeWorld, closestRecipe, wantsStory, summarize, storySteps, THEMED } from './maker.js';
 
 // Your mode: Survival, Peaceful (no monsters or hunger) or Creative. It's each player's own: S.creative
 // and S.peaceful are this phone's player's (in your own world, also the world's, as saved with it).
@@ -70,7 +76,7 @@ export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].ho
 let pendingHost = false;     // Host for nearby phones: invite once the picked world is open
 // (land: the key of the recipe picked, recipeChoices(); custom: its land settings once changed, or null;
 // sc: Add Server's Creative for everyone)
-const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, land: 'default', custom: null, sc: false, view: null, from: null, slide: null, pending: 0, target: null, edit: null, confirm: null, back: null, info: null });
+const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, land: 'default', custom: null, sc: false, view: null, from: null, slide: null, pending: 0, target: null, edit: null, confirm: null, back: null, info: null, mk: null });
 const H = { page: 'main', ...fresh() };
 export function homePage(page = 'main', extra = {}) {
   pendingHost = false;
@@ -247,6 +253,101 @@ function makeServer() {
   const r = recipeOfKey(H.land);
   createServer({ seed: recipeSeed(r) ?? Math.floor(Math.random() * 2 ** 31), mode: H.sc ? 'creative' : 'survival', recipe: r });
   homePage('multi');
+}
+
+// ---------------------------------------------------------------- Describe a world (maker.js)
+// The player says what they'd like; the helper's model on the phone (k.helper) writes the recipe. Without it,
+// the ready-made world nearest their words. H.mk: { text, story, ctl, pass, of, phase, progress, tokens, tail,
+// t0 } while writing; then { text, story, result: { recipe, notes, storyNote, source: 'model' | 'match', key, reason } }.
+export const DESCRIBE_EXAMPLES = [
+  'Frozen islands with fishing villages and a ghost story', 'A cozy farming valley with no monsters and long days',
+  'Volcanic badlands full of ruins and buried treasure', 'A jungle of temples and wizard towers, with a mystery',
+  'A tiny world with every kind of land close together', 'Endless empty plains: just me, the sky and some horses',
+];
+const helperOf = () => kk?.helper || null;
+const helperState = () => helperOf()?.status?.() || { state: 'unavailable', reason: 'The game helper isn’t on this phone.' };
+function describeWorld(prefill = '') {
+  const ui = kk?.online?.ui;
+  if (!ui?.askText) { toast('Describing a world needs the app on a phone or computer', '#ffd08a'); return; }
+  const go = (st) => {
+    const ready = st.state === 'ready';
+    ui.askText({
+      title: 'Describe a world', value: prefill, maxLength: 400, examples: DESCRIBE_EXAMPLES,
+      help: ready ? 'The land, the places, the people, the mood: say what you’d like. The helper on your phone writes it, offline, in a minute or two.'
+        : `${st.reason || 'The helper isn’t ready.'} You’ll get the closest ready-made world for now.`,
+      placeholder: 'A misty coast of lighthouses and fishing villages…', button: ready ? 'Write it' : 'Find it',
+      toggles: [{ id: 'story', label: 'With a story', on: false }],
+    }).then((a) => { if (a?.text) startMaking(a.text, !!a.toggles?.story || wantsStory(a.text)); }).catch(() => {});
+  };
+  const h = helperOf();
+  if (h?.refresh) h.refresh().then(go, () => go(helperState())); else go(helperState());
+}
+const tailOf = (t) => String(t || '').replace(/\s+/g, ' ').slice(-120);
+function startMaking(text, story) {
+  const helper = helperOf(), st = helperState();
+  if (!helper?.generate || st.state !== 'ready') { showMatch(text, story, st.reason || 'The helper isn’t ready.'); return; }
+  const ctl = new AbortController();
+  const mk = { text, story, ctl, pass: 1, of: story ? 2 : 1, phase: 'loading', progress: 0, tokens: 0, tail: '', t0: Date.now() };
+  Object.assign(H, { page: 'making', focus: 0, mk });
+  makeWorld(helper, { text, story, signal: ctl.signal, onStep: (p) => {
+    if (H.mk !== mk) return;
+    Object.assign(mk, { pass: p.pass, of: p.of, phase: p.phase, progress: p.progress ?? mk.progress, tokens: p.tokens ?? mk.tokens, tail: p.text != null ? tailOf(p.text) : mk.tail });
+  } }).then((out) => {
+    if (H.mk !== mk) return;
+    Object.assign(H, { page: 'made', focus: 0, mk: { text, story, result: { ...out, source: 'model' } } });
+  }).catch((e) => {
+    if (H.mk !== mk) return;
+    if (e?.name === 'AbortError') { leaveMaker(); toast('Stopped writing'); return; }
+    console.warn('world maker: falling back to a ready-made world', e);
+    showMatch(text, story, e?.name === 'HelperJSONError' ? 'The helper’s answer came out garbled.' : e?.name === 'HelperUnavailable' ? e.reason : `The helper stopped (${e?.message || e}).`, true);
+  });
+}
+function cancelMaking() { H.mk?.ctl?.abort(); }
+// Without the model (or when it failed): the closest ready-made world, with plain wishes applied.
+function showMatch(text, story, reason, retry = false) {
+  const m = closestRecipe(text);
+  Object.assign(H, { page: 'made', focus: 0, mk: { text, story, result: { recipe: m.recipe, notes: m.notes, storyNote: '', source: 'match', key: m.key, reason, retry } } });
+}
+function leaveMaker() { Object.assign(H, { page: 'create', focus: 0, mk: null }); }
+// The made page's recipe into Create New World: picked (a built-in one as it is), or kept on this phone.
+function takeMade() {
+  const r = H.mk?.result;
+  if (!r) return false;
+  const back = H.back;
+  homePage('create', { back });
+  if (r.source === 'match' && !r.notes.length) pickRecipe(r.key);
+  else addRecipe(r.recipe);
+  return true;
+}
+function createMade() { if (takeMade()) create(); }
+function tweakMade() { if (takeMade()) openLand(); }
+function saveMade() {
+  const r = H.mk?.result?.recipe, ui = kk?.online?.ui;
+  if (!r) return;
+  if (!ui?.saveFile) { toast('Saving a recipe needs the app on a phone or computer', '#ffd08a'); return; }
+  const f = recipeFile(r);
+  ui.saveFile({ title: `Save the recipe of ${r.name}`, help: 'Load it in Create New World (Load recipe…) to make this world on any phone, or share it.', name: f.name, text: f.text, type: 'application/json' })
+    .then((how) => { if (how) toast('Recipe saved'); }).catch(() => {});
+}
+function serverMade() {
+  const r = H.mk?.result?.recipe;
+  if (!r || !kk?.online) return;
+  createServer({ seed: recipeSeed(r) ?? Math.floor(Math.random() * 2 ** 31), mode: r.rules.mode === 'creative' ? 'creative' : 'survival', recipe: r }, r.world.name || r.name);
+  homePage('multi');
+}
+function retryMade() {
+  const mk = H.mk;
+  if (!mk) return;
+  if (mk.result?.source === 'match' && helperState().state !== 'ready') describeWorld(mk.text);
+  else startMaking(mk.text, mk.story);
+}
+// The ready-made worlds to pick from without the model (◀▶ on the made page).
+function nextMatch(d) {
+  const r = H.mk?.result;
+  if (!r) return;
+  const i = Math.max(0, THEMED.indexOf(r.key));
+  const key = THEMED[(i + d + THEMED.length * 2) % THEMED.length];
+  Object.assign(r, { key, recipe: builtinRecipe(key), notes: [] });
 }
 
 // The world behind the menu is the one you'll play: a new seed or recipe remakes it.
@@ -462,8 +563,9 @@ function pageOf() {
         settingRow(122, 'Goal hints', H.hints ? 'On' : 'Off', () => { H.hints = !H.hints; }),
         settingRow(140, 'Story', storyName(H.story), (d) => { const st = nextStory(H.story, d); if (JSON.stringify(genFor(H.land, st)) !== JSON.stringify(genFor(H.land, H.story))) setSeed(S.seed, H.land, st); else H.story = st; }),
         settingRow(158, 'Recipe', H.custom ? 'Custom' : recipeOfKey(H.land).name, (d) => pickRecipe(nextRecipe(H.land, d || 1)), { land: true }),
-        { label: 'Customise…', go: () => openLand(), b: box(50, 177, 108, 13), small: true },
-        { label: 'Load recipe…', go: loadRecipe, b: box(162, 177, 108, 13), small: true },
+        { label: 'Customise…', go: () => openLand(), b: box(50, 177, 71, 13), small: true },
+        { label: 'Load recipe…', go: loadRecipe, b: box(199, 177, 71, 13), small: true },
+        { label: 'Describe…', go: () => describeWorld(), b: box(124.5, 177, 71, 13), small: true, accent: true },
         ...rowOf(193, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
     ];
     return {
@@ -475,6 +577,35 @@ function pageOf() {
       hint: items[H.focus]?.land ? (H.custom ? `Your own settings, from ${recipeOfKey(H.land).name}: Customise (Y) to see or change them` : recipeOfKey(H.land).about || recipeOfKey(H.land).name)
         : canType() ? 'A create · B cancel · ◀▶ change · X type a name or seed · Y land' : 'A create · B cancel · ◀▶ change · Y customise land',
       panel: box(36, 44, 248, 168),
+    };
+  }
+  if (p === 'making') {
+    const mk = H.mk || {};
+    return {
+      title: 'Writing your world…',
+      items: [{ label: 'Cancel', go: cancelMaking, b: box(120, 160, 80, 16) }],
+      keys: { b: cancelMaking },
+      hint: 'B cancel · the helper writes on your phone, offline',
+      panel: box(26, 56, 268, 128),
+      draw: (ctx) => drawMaking(ctx, mk),
+    };
+  }
+  if (p === 'made') {
+    const mk = H.mk || {}, r = mk.result;
+    if (!r) { leaveMaker(); return pageOf(); }
+    const match = r.source === 'match', on = !!kk?.online;
+    const items = [
+      ...(match ? [settingRow(66, 'Ready-made', r.recipe.name, (d) => nextMatch(d || 1), { land: true })] : []),
+      ...rowOf(172, [{ label: 'Create', go: createMade, main: true }, { label: 'Tweak…', go: tweakMade }, { label: match && !r.retry ? 'Describe again' : 'Try again', go: retryMade }, { label: 'Save…', go: saveMade }], 14, 292),
+      ...rowOf(191, [{ label: 'Create online server', off: !on, go: serverMade }, { label: 'Back', go: leaveMaker }], 14, 292),
+    ];
+    return {
+      title: r.recipe.name,
+      items,
+      keys: { a: createMade, b: leaveMaker, y: tweakMade, x: retryMade },
+      hint: match ? (items[H.focus]?.land ? r.recipe.about || '◀▶ another ready-made world' : 'A create · Y tweak · X describe again · ◀▶ another · B back') : 'A create · Y tweak · X try again · B back',
+      panel: box(8, 42, 304, 168),
+      draw: (ctx) => drawMade(ctx, r, match),
     };
   }
   if (p === 'edit') {
@@ -879,6 +1010,63 @@ function drawList(ctx, pg) {
   }
 }
 
+// Text in lines that fit a width (at most max lines, the last cut with …).
+function wrap(ctx, s, w, size, max = 3, weight = 'normal') {
+  ctx.font = `${weight} ${size}px ui-rounded, system-ui, sans-serif`;
+  const lines = [''];
+  for (const word of String(s || '').split(/\s+/).filter(Boolean)) {
+    const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word;
+    if (ctx.measureText(t).width > w && lines[lines.length - 1]) lines.push(word); else lines[lines.length - 1] = t;
+  }
+  if (lines.length > max) { lines.length = max; lines[max - 1] = fit(ctx, `${lines[max - 1]}…`, w, size, weight); }
+  return lines.filter(Boolean);
+}
+// The making page: which pass, a spinner, the helper starting (a bar) or writing (the words so far).
+function drawMaking(ctx, mk) {
+  const t = (Date.now() - (mk.t0 || Date.now())) / 1000;
+  const what = mk.of > 1 ? `Part ${mk.pass} of ${mk.of}: ${mk.pass === 1 ? 'the land, its places and people' : 'the story'}` : 'The land, its places and people';
+  text(ctx, what, 160, 82, { size: 7.5, align: 'center', color: '#e8ecf2' });
+  // a ring of dots turning
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + t * 3;
+    ctx.fillStyle = `rgba(255,226,138,${(0.15 + 0.85 * (i + 1) / 8).toFixed(2)})`;
+    ctx.fillRect(160 + Math.cos(a) * 9 - 1.5, 104 + Math.sin(a) * 9 - 1.5, 3, 3);
+  }
+  if (mk.phase === 'loading') {
+    text(ctx, `Starting the helper… ${Math.floor((mk.progress || 0) * 100)}%`, 160, 126, { size: 7, align: 'center', color: '#9aa3b5' });
+    ctx.fillStyle = '#00000070'; ctx.fillRect(70, 133, 180, 3);
+    ctx.fillStyle = '#7fb0e8'; ctx.fillRect(70, 133, 180 * Math.min(1, mk.progress || 0), 3);
+  } else {
+    text(ctx, `${mk.tokens || 0} pieces written · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, 160, 126, { size: 7, align: 'center', color: '#9aa3b5' });
+    // the end of what it's writing, so you can see it work
+    ctx.font = 'normal 6px ui-monospace, Menlo, monospace';
+    let tail = mk.tail || '';
+    while (tail.length > 1 && ctx.measureText(tail).width > 236) tail = tail.slice(1);
+    text(ctx, tail, 160, 140, { size: 6, align: 'center', color: '#7f8aa0', weight: 'normal' });
+  }
+}
+// The made page: what the world is, in plain lines, and what was fixed.
+function drawMade(ctx, r, match) {
+  const rec = r.recipe, sum = summarize(rec);
+  let y = 61;
+  if (match) {
+    text(ctx, fit(ctx, r.reason ? `${r.reason} The closest ready-made world:` : 'The closest ready-made world to your words:', 288, 6, 'normal'), 160, 59, { size: 6, align: 'center', color: '#ffd08a', weight: 'normal' });
+    y = 92;
+  }
+  for (const l of wrap(ctx, rec.world.intro || rec.about, 284, 6.5, match ? 2 : 3)) { text(ctx, l, 160, y, { size: 6.5, align: 'center', color: '#c8cede' }); y += 8; }
+  y += 3;
+  for (const [label, v] of [['Land', sum.land], ['Places', sum.places], ['Life', sum.life], ['Story', sum.story]]) {
+    text(ctx, label, 16, y, { size: 6.5, color: '#ffe28a' });
+    text(ctx, fit(ctx, v, 250, 6.5, 'normal'), 48, y, { size: 6.5, color: '#e8ecf2', weight: 'normal' });
+    y += 9;
+  }
+  const fixed = [r.storyNote, ...(r.notes || [])].filter(Boolean);
+  if (fixed.length && y < 166) {
+    const first = r.storyNote || (match ? r.notes.join(' ') : `Fixed to fit: ${r.notes.slice(0, 2).join('; ')}${r.notes.length > 2 ? ` (and ${r.notes.length - 2} more)` : ''}`);
+    for (const l of wrap(ctx, first, 288, 6, Math.max(1, Math.min(2, Math.floor((168 - y) / 7.5))))) { text(ctx, l, 160, y, { size: 6, align: 'center', color: '#e8c890', weight: 'normal' }); y += 7.5; }
+  }
+}
+
 function drawPage(ctx) {
   const pg = pageOf();
   if (H.page === 'main') {
@@ -888,11 +1076,12 @@ function drawPage(ctx) {
   else panel(ctx, 8, 43, 304, 180);
   if (pg.title) text(ctx, fit(ctx, pg.title, 250, 9.5), 160, pg.panel ? pg.panel.y + 9 : 50.5, { size: 9.5, align: 'center', color: '#ffe28a' });
   if (pg.list) drawList(ctx, pg);
+  pg.draw?.(ctx);
   for (const [t, y] of pg.notes || []) text(ctx, fit(ctx, t, 236, 6.5, 'normal'), 160, y, { size: 6.5, align: 'center', color: '#9aa3b5' });
   const g = pg.linear ? shownGen() : null;
   pg.items.forEach((o, i) => (o.slider ? sliderButton(ctx, o, i === H.focus, g, pg.ro) : o.biome ? biomeButton(ctx, o, i === H.focus, g)
     : o.row || o.view ? settingButton(ctx, o, i === H.focus)
-      : button(ctx, o, i === H.focus, { size: o.main ? 8.5 : o.small ? 7 : 7.5, color: o.small && i !== H.focus ? '#e8d090' : undefined })));
+      : button(ctx, o, i === H.focus, { size: o.main ? 8.5 : o.small ? 7 : 7.5, color: o.small && i !== H.focus ? (o.accent ? '#a8e4ff' : '#e8d090') : undefined })));
   // the line at the bottom: keys, or a join under way (with Cancel)
   if (joining()) {
     ctx.fillStyle = '#1c2a3ae8'; ctx.fillRect(20, 208, 280, 15);

@@ -58,10 +58,20 @@
 //               Session to join as a guest), ui.create(defaultName, settings) / ui.show(server) / ui.join()
 //               (screens over the game), ui.askName({ title, value, help, button, placeholder, inputMode })
 //               (a text box over the game, for any short name; resolves to the text or null),
+//               ui.askText({ title, value, help, button, placeholder, maxLength, examples, toggles }) (a bigger,
+//               several-line text box with example chips and tick boxes; resolves to { text, toggles } or null),
 //               ui.saveFile({ title, help, name, text, type }) (share or download a file the game made,
 //               behind a Save button) and ui.openFile({ title, help, accept }) (pick a file: resolves to
 //               { name, text } or null), takeJoin() (a server id the game was opened with). Fails gently
 //               offline (the files work offline too).
+//   k.helper    the on-device language model (helper.js; Qwen2.5 1.5B through WebLLM, in a worker, offline once
+//               downloaded) writing JSON for the game: status() -> { state: 'ready' | 'downloading' |
+//               'unavailable' | 'checking', progress, reason, model }; refresh() (a Promise of the same, checked
+//               now); onStatus(fn); generate({ system, prompt, messages, schema, maxTokens, temperature,
+//               onProgress, signal }) -> Promise of the parsed JSON, held to the JSON Schema while it's written
+//               (rejects with name 'AbortError', 'HelperUnavailable' (.reason) or 'HelperJSONError' (.text));
+//               parseJSON(text) (forgiving: fences, trailing commas, a cut-off answer). The context is 4,096
+//               tokens (contextTokens): prompt and answer together. Cragmoor's world maker uses it (maker.js).
 //   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
 //               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
@@ -103,6 +113,7 @@ import { createTracker } from './achievements.js';
 import { createStats } from './stats.js';
 import { loadManual } from './manual-data.js';
 import { createHelp } from './help.js';
+import { helperApi } from './helper.js';
 
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
@@ -225,6 +236,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     },
     onOpenChange: (open) => { input.reset(); pad.releaseAll?.(); if (open && document.pointerLockElement) document.exitPointerLock?.(); },
   });
+  // The helper's model writing JSON for the game (helper.js): k.helper.status(), generate({ ... }).
+  k.helper = helperApi;
   sound.setMuted(!settings.get('sound'));
   requestPersistence();
 

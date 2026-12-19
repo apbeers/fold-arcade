@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "d84ad110eea7",
-  "size": 8490545,
+  "hash": "87a7fd5f82c5",
+  "size": 8506840,
   "files": [
    [
     "index.html",
@@ -15,8 +15,8 @@
    ],
    [
     "settings.html",
-    27418,
-    "c4ee94d19633"
+    28330,
+    "b88a3bb55a11"
    ],
    [
     "site.css",
@@ -60,8 +60,8 @@
    ],
    [
     "kit/chat.js",
-    13595,
-    "292a6a710769"
+    13932,
+    "3160426118e0"
    ],
    [
     "kit/db.js",
@@ -95,8 +95,8 @@
    ],
    [
     "kit/helper.js",
-    13256,
-    "54484e4f7c52"
+    23950,
+    "531807e8218b"
    ],
    [
     "kit/input.js",
@@ -105,13 +105,13 @@
    ],
    [
     "kit/kit.css",
-    10340,
-    "024b6843f86b"
+    11012,
+    "2535672424ac"
    ],
    [
     "kit/kit.js",
-    36579,
-    "8ae17943f38b"
+    37855,
+    "42612f69d98a"
    ],
    [
     "kit/layout.js",
@@ -150,8 +150,8 @@
    ],
    [
     "kit/online.js",
-    32889,
-    "7f09ff2cf575"
+    35293,
+    "18d725edfe82"
    ],
    [
     "kit/pad.js",
@@ -231,7 +231,7 @@
    [
     "kit/version.js",
     562,
-    "7d1e96b22224"
+    "0820ded7037a"
    ],
    [
     "games/games.js",
@@ -303,8 +303,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "3306937313cc",
-   "size": 1494370,
+   "hash": "e093bd6b6864",
+   "size": 1543842,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -468,8 +468,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     43127,
-     "96561524c8f0"
+     44487,
+     "00435e9a225a"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -490,6 +490,11 @@
      "games/cragmoor/libraries.js",
      17843,
      "b2fc7f9849ad"
+    ],
+    [
+     "games/cragmoor/maker.js",
+     36605,
+     "e082e927a153"
     ],
     [
      "games/cragmoor/manual.js",
@@ -523,8 +528,8 @@
     ],
     [
      "games/cragmoor/online.js",
-     4015,
-     "158c578b0a77"
+     4036,
+     "b49cc8e70341"
     ],
     [
      "games/cragmoor/physics.js",
@@ -698,8 +703,8 @@
     ],
     [
      "games/cragmoor/title.js",
-     58941,
-     "a7815a30eb2c"
+     70427,
+     "20b27b158063"
     ],
     [
      "games/cragmoor/together.js",

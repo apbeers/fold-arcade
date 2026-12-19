@@ -36,11 +36,25 @@ async function download(b) {
     return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: Buffer.alloc(url.includes('shard') ? 50000 : 1000) });
   });
   await p.goto(BASE);   // the home screen starts it 4 s after opening
+  // a phone that has the 0.5B from before: its files are already in WebLLM's cache
+  const OLD = 'https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC/resolve/main/';
+  await p.evaluate(async (old) => {
+    const put = async (scope, url, body) => (await caches.open(scope)).put(url, new Response(body));
+    await put('webllm/config', old + 'mlc-chat-config.json', JSON.stringify({ tokenizer_files: ['tokenizer.json'] }));
+    await put('webllm/model', old + 'tensor-cache.json', JSON.stringify({ records: [{ dataPath: 'params_shard_0.bin', nbytes: 1000 }] }));
+    await put('webllm/model', old + 'tokenizer.json', '{}');
+    await put('webllm/model', old + 'params_shard_0.bin', 'x'.repeat(1000));
+    const { SMALL_MODELS } = await import('./kit/helper.js');
+    await put('webllm/wasm', SMALL_MODELS.f16.lib, 'wasm');
+  }, OLD);
   const status = () => p.evaluate(async () => (await import('./kit/helper.js')).helperStatus());
   await until(async () => (await status()).state === 'paused', 15000, 250);
   const st1 = await p.evaluate(async () => (await import('./kit/helper.js')).helperStatus());
   check('home screen starts the helper download in the background', got.includes('mlc-chat-config.json') && got.includes('params_shard_0.bin'), got.join(','));
   check('a failed file pauses the download (it carries on next time)', st1.state === 'paused' && st1.progress > 0 && st1.progress < 1, JSON.stringify(st1));
+  check('it downloads the 1.5B, and the 0.5B from before answers until it\'s whole', st1.model === 'Qwen2.5 1.5B' && st1.usable === true && got.some((u) => u === 'Qwen2-1.5B-Instruct-q4f16_1_cs1k-webgpu.wasm'), JSON.stringify(st1));
+  const gen1 = await p.evaluate(async () => (await import('./kit/helper.js')).helperApi.status());
+  check('…while the world maker waits for the 1.5B (k.helper.status says it\'s downloading)', gen1.state === 'downloading' && gen1.progress > 0, JSON.stringify(gen1));
   failShard = false;
   const before = got.length;
   await p.goto(BASE + 'settings.html'); await p.waitForTimeout(400);
@@ -50,8 +64,12 @@ async function download(b) {
   check('it resumes without fetching what it already has', again.includes('params_shard_1.bin') && !again.includes('params_shard_0.bin'), again.join(','));
   const state = await text(p, '#helper-state'), size = await text(p, '#helper-size');
   check('Settings shows the helper downloaded, with its size', state === 'Downloaded' && /Uses \d+ MB/.test(size), `${state} · ${size}`);
-  const cachedOk = await p.evaluate(async () => !!(await (await caches.open('webllm/model')).match('https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC/resolve/main/params_shard_2.bin')));
+  const cachedOk = await p.evaluate(async () => !!(await (await caches.open('webllm/model')).match('https://huggingface.co/mlc-ai/Qwen2.5-1.5B-Instruct-q4f16_1-MLC/resolve/main/params_shard_2.bin')));
   check('files are stored where WebLLM looks for them', cachedOk);
+  const oldGone = await p.evaluate(async (old) => !(await (await caches.open('webllm/model')).match(old + 'params_shard_0.bin')) && !(await (await caches.open('webllm/config')).match(old + 'mlc-chat-config.json')), OLD);
+  check('once the 1.5B is whole, the 0.5B from before is deleted to free its space', oldGone);
+  const gen2 = await p.evaluate(async () => (await import('./kit/helper.js')).helperApi.status());
+  check('…and k.helper.status() is ready', gen2.state === 'ready', JSON.stringify(gen2));
   p.on('dialog', (d) => d.accept());
   await p.click('#helper-delete');
   await until(async () => (await text(p, '#helper-state')) === 'Off' && /Nothing stored/.test(await text(p, '#helper-size')), 8000);

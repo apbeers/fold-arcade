@@ -18,7 +18,7 @@
 
 import { h, ownTouches } from './manual.js';
 import { contextFor, systemPrompt, manualAnswer, rankSections, terms } from './manual-data.js';
-import { helperStatus, onHelperStatus, getEngine, refreshStatus, MODEL_LABEL } from './helper.js';
+import { helperStatus, onHelperStatus, getEngine, refreshStatus, MODEL_LABEL, SMALL_MODELS } from './helper.js';
 export { startHelperDownload } from './helper.js';
 
 const CORNERS = ['br', 'bl', 'tl', 'tr'];
@@ -57,10 +57,12 @@ export function createChat({ parent, title, manual, onClose, onMinimize, onExpan
     if (modelNote) return modelNote;
     if (fake()) return `${MODEL_LABEL} ready (test engine)`;
     const pct = `${Math.floor((s.progress || 0) * 100)}%`;
+    // the 0.5B from before answers while the 1.5B downloads (helper.js)
+    const using = s.usable && s.state !== 'ready' ? `${SMALL_MODELS.f16.label} ready` : '';
     switch (s.state) {
-      case 'ready': return `${MODEL_LABEL} ready · works offline`;
-      case 'downloading': return `Helper downloading ${pct} · manual answers until then`;
-      case 'paused': return `Helper download paused at ${pct} · manual answers`;
+      case 'ready': return `${s.model || MODEL_LABEL} ready · works offline`;
+      case 'downloading': return using ? `${using} · ${s.model} downloading ${pct}` : `Helper downloading ${pct} · manual answers until then`;
+      case 'paused': return using ? `${using} · ${s.model} paused at ${pct}` : `Helper download paused at ${pct} · manual answers`;
       case 'off': return 'Helper download is off (Settings) · manual answers';
       case 'none': return 'Helper not downloaded yet · manual answers';
       case 'unavailable': return 'This phone can\'t run the helper · manual answers';
@@ -69,7 +71,7 @@ export function createChat({ parent, title, manual, onClose, onMinimize, onExpan
   }
   const showStatus = (s) => {
     status.textContent = statusText(s);
-    root.dataset.model = fake() ? 'ready' : modelNote ? 'loading' : (s || helperStatus()).state;
+    root.dataset.model = fake() ? 'ready' : modelNote ? 'loading' : (s || helperStatus()).usable ? 'ready' : (s || helperStatus()).state;
   };
   const unsubscribe = onHelperStatus(showStatus);
 

@@ -6,8 +6,10 @@ the story (a built-in one, none, or one written right in the recipe), and the co
 is still made by the game's own generators: a recipe only picks and weighs the parts they already have.
 
 People pick recipes in **Create New World → Recipe**, load them from a file (**Load recipe…**), and save
-one from any world (**Edit World → Save recipe…**). **Add Server** makes an online server from one. The
-game's helper (later) will write recipes from a description.
+one from any world (**Edit World → Save recipe…**). **Add Server** makes an online server from one.
+**Describe…** has the game helper's model write one from a player's words (`../maker.js`): the world against
+`compactSchema()` without the story, then, if asked, a story with only data-only steps; both go through
+`repairRecipe`, so whatever the model writes makes a world that plays.
 
 | File | What it is |
 |---|---|
@@ -16,6 +18,7 @@ game's helper (later) will write recipes from a description.
 | `default.js` … `compact.js` | The land presets that were there before recipes (Default, Empty, Wild, Bustling, Islands, Mountains, Compact): they make exactly the land they always did |
 | `frozen.js`, `volcanic.js`, `cozy.js`, `lantern.js` | Themed worlds: Frozen Isles, Volcanic Wastes, Cozy Village Life (no story, no monsters, you keep your things), Lantern Coast (a story of its own, written as data) |
 | `../stories/steps.js` | The kinds of story step, which work in a story written as data, and their fields |
+| `../maker.js` | Describe a world: the prompts, the schemas the model writes to, turning its story into chapters, the closest built-in recipe without the model |
 | `tools/tests/bots/cragmoor-recipes.mjs` | The test: the format, repair, every built-in recipe, a data-only story played to its end, saving, a guest, a server |
 
 ## The format
