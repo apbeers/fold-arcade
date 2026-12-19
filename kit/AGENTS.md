@@ -33,7 +33,7 @@ The game API (every field a game module can set) is documented at the top of `ki
 | Rhythm games (guitar-style) | `pad: 'frets'`: four coloured fret buttons in a row (`a b x y`, green red yellow blue; hold several for chords) and a strum zone: touching it presses `down`, each swipe back the other way presses `up` or `down` (the keyboard's arrows and a controller's d-pad strum the same way); L / R on top | `pad.js` |
 | First-person controls | `pad: 'fps'` + `mouseLook: true`: stick, look pad (`k.input.look()`), hold = `zr`, tap = `zl`, drag on a held button keeps it held and looks | `pad.js`, `input.js` |
 | Two or more phones | `k.net.host()/join()`, `k.net.Lockstep`, `k.net.session()` (`s.connected`: open and someone still linked; a host whose guests all left, or a guest whose link died, isn't), `k.net.Smooth` | `net.js`, `lockstep.js`, `session.js`, `docs/multiplayer.md` |
-| Online: an account per phone, cloud saves, always-on game servers | `k.online.account()`, `name`, `createServer(name)`, `myServers()`, `serverInfo(id)`, `session(serverId, opts)` (a `Session` to join as a guest), `ui.create()` / `ui.show(server)` / `ui.join()` (name a server, show its QR and id, scan or type one), `takeJoin()`; the game's save slot goes to the cloud by itself, and `cloudWorld(k)` adds a world kept in `k.db`. See "Online" below and `docs/online.md` | `online.js` |
+| Online: an account per phone, cloud saves, always-on game servers | `k.online.account()`, `name`, `createServer(name, settings)`, `myServers()`, `serverInfo(id)`, `session(serverId, opts)` (a `Session` to join as a guest), `ui.create()` / `ui.show(server)` / `ui.join()` (name a server, show its QR and id, scan or type one), `ui.saveFile()` / `ui.openFile()` (a file out of or into the game), `takeJoin()`; the game's save slot goes to the cloud by itself, and `cloudWorld(k)` adds a world kept in `k.db`. See "Online" below and `docs/online.md` | `online.js` |
 | Updates, offline play, diagnostics | automatic: see "Offline and updates" below; Settings → Copy report | `offline.js`, `updates.js`, `diagnostics.js`, `../sw.js` |
 | Stats overlay (fps, frame time, memory, GPU) | automatic: Settings → Show stats, or each game's pause menu → Stats | `stats.js` |
 | Bluetooth / USB controller | automatic: when one is connected the touch controller hides and the game fills the screen in any orientation, on either screen | `layout.js` (`controller` mode), `input.js` |
@@ -65,7 +65,12 @@ An extra on top of offline play: nothing needs it, and every call fails gently w
 - **Text boxes.** `k.online.ui.askName({ title, value, help, button, placeholder, inputMode })` shows a text box
   over the game and resolves to the text (or null if closed); games use it for any short name (Cragmoor: world
   names and seeds). `button` and `placeholder` default to a server's ('Create', 'Server name').
-- **Servers.** `k.online.ui.create()` asks a name, makes the server (`POST /api/servers`) and shows its QR code
+- **Files.** `k.online.ui.saveFile({ title, help, name, text, type })` shows a Save button over the game that
+  shares the file (the phone's share sheet) or downloads it; `k.online.ui.openFile({ title, help, accept })` a
+  Choose file button, resolving to `{ name, text }` or null. Behind a button because phones only share, download
+  or open the file picker on a tap. Work offline. Cragmoor saves and loads world recipes with them.
+- **Servers.** `k.online.ui.create(defaultName, settings)` asks a name, makes the server (`POST /api/servers`, with
+  the game's own `settings` if given: Cragmoor sends `{ seed, mode, recipe }`, checked by `server/games/<id>.py`) and shows its QR code
   (a link to `play.html?g=<game>&join=<id>`) and the id as text with Copy. `ui.join()` scans a QR or takes a typed
   id. `k.online.session(id, opts)` is a `Session` whose `pair(false)` opens `/ws/play/<id>/?device=<account>` and
   resolves once the server's world speaks (`{ m }` frames; `{ sys: 'waiting' }` while it opens). Its link closes

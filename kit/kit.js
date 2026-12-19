@@ -54,11 +54,14 @@
 //   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable. A connection iOS
 //               dropped (back from the background) is opened again by itself
 //   k.online    the phone's online account and always-on game servers (online.js, docs/online.md):
-//               account(), name, createServer(name), myServers(), session(serverId, opts) (a Session
-//               to join as a guest), ui.create() / ui.show(server) / ui.join() (screens over the game),
-//               ui.askName({ title, value, help, button, placeholder, inputMode }) (a text box over the
-//               game, for any short name; resolves to the text or null), takeJoin() (a server id the
-//               game was opened with). Fails gently offline.
+//               account(), name, createServer(name, settings), myServers(), session(serverId, opts) (a
+//               Session to join as a guest), ui.create(defaultName, settings) / ui.show(server) / ui.join()
+//               (screens over the game), ui.askName({ title, value, help, button, placeholder, inputMode })
+//               (a text box over the game, for any short name; resolves to the text or null),
+//               ui.saveFile({ title, help, name, text, type }) (share or download a file the game made,
+//               behind a Save button) and ui.openFile({ title, help, accept }) (pick a file: resolves to
+//               { name, text } or null), takeJoin() (a server id the game was opened with). Fails gently
+//               offline (the files work offline too).
 //   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
 //               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)

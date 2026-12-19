@@ -48,6 +48,8 @@ export function newPlayer() {
   };
 }
 
+// How long a day lasts here, in seconds: DAY, or longer or shorter by the world's recipe (recipe.js rules.dayLength).
+export const dayLength = () => DAY * (S?.recipe?.rules?.dayLength || 1);
 export function give(id, n, dmg = 0, ench = null) {
   const left = addItem(S.player.inv, id, n, dmg, ench);
   if (left) toast('Bag full', '#ff9a8a');

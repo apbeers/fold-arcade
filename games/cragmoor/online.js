@@ -40,9 +40,11 @@ function unhide(id) {
   if (h.includes(id)) kk.store.set('hiddenServers', h.filter((x) => x !== id));
 }
 
-export const createServer = () => once(async () => {
+// settings: { seed, mode, recipe } for a server made from a world recipe (title.js Add Server; recipe.js),
+// or none (a world as designed).
+export const createServer = (settings = null) => once(async () => {
   if (!canGo()) return;
-  const s = await kk.online.ui.create(`${kk.online.name || 'Our'}’s world`);
+  const s = await kk.online.ui.create(`${kk.online.name || 'Our'}’s world`, settings || undefined);
   if (!s) return;
   unhide(s.id);
   refresh();

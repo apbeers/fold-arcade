@@ -19,6 +19,7 @@ endings). See "The Moor Chronicle's act 2" below for the parts outside the data 
 | `../emberhold.js` | Generation (pure): Emberhold, the one fortress in each world, and its camp; the plan's lists (gate, levers, seal, posts, banners, traders). |
 | `../siege.js` | The siege of Emberhold: the garrison, the war bell, allies, archers, the gate, the Regent, the young Cragmaw, losing. |
 | `../aftermath.js` | What each ending changes in the world afterwards (festival, relit lamps, Emberhold at peace). |
+| `steps.js` | The kinds of step in words, the fields each uses, and which work in a story that is only data (a world recipe's). |
 
 ## How it plays
 
@@ -202,6 +203,24 @@ item given back.
 - Step ids are kept: act 1's `c4.todo` is moved to `c4.wren` (`moved`).
 - Achievements: `chronicle_begun`, `chronicle_c1`, `shard_choice`, `chronicle_act1`, `bookworm`,
   `siege_won`, `ending_quiet`, `ending_relight`, `ending_crown`.
+
+## A story written into a world recipe
+
+A world recipe (`../recipes/README.md`) may carry a whole story as data, in this format, with no code and no
+line in `index.js`: `recipes/lantern.js` is one. `repairRecipe` checks and mends it; the engine runs it as
+the story `custom` (`CUSTOM_STORY`), from the world's saved recipe (`S.recipe.story`, `inlineStory()`), and
+registers its books from 9001 (`CUSTOM_BASE` + `n`). Its `id` and `bookBase` are always those.
+
+- **Step types that work as data** (`steps.js`, `DATA_STEPS`): `talk`, `read`, `visit`, `bring`, `choose`,
+  `rebuild`, `rally`. `win` is reported by code written for one story (`siege.js`) and `todo` never
+  finishes: a recipe's story can't use them.
+- **Endings:** `endings: [{ requires: { choiceId: optionId }, text }]`: the first that fits is said when the
+  last step is done and stays on the journal's Now page (`endText`); `end` when none fits. Built-in
+  stories can use them too.
+- Places are by kind (any `STORY_PLACE_KINDS`), characters stand at those places, books can be in chests or
+  on shelves of the kinds named in `where`, and `give` may hand over `book:<id>` for the story's own books.
+- Not for a recipe's story: `achievements`, Emberhold's `one` place parts beyond finding it, and anything
+  act 2 of the Moor Chronicle does in code.
 
 ## Writing a new story
 

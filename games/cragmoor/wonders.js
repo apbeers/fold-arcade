@@ -27,6 +27,8 @@ import { K } from './land2.js';
 // kind, the setting it goes by, the chance in a chunk (at 1)
 const ROLLS = [['geyser', 'volcanic', 0.008], ['vent', 'volcanic', 0.01], ['sinkhole', 'wonders', 0.012], ['arch', 'wonders', 0.012],
   ['bridge', 'wonders', 0.035], ['stack', 'wonders', 0.035], ['falls', 'wonders', 0.035], ['boulder', 'wonders', 0.03], ['log', 'wonders', 0.045]];
+// The kinds a chunk's roll picks (a recipe weighs each: worldgen.js wkinds; cenotes and sea arches go with sinkholes and stacks).
+export const WONDER_ROLLS = ROLLS.map(([k]) => k);
 export const WONDER_NAMES = { geyser: 'Geyser', vent: 'Hot vent', sinkhole: 'Sinkhole', cenote: 'Cenote', arch: 'Natural arch', bridge: 'Stone bridge',
   stack: 'Sea stack', seaarch: 'Sea arch', falls: 'Waterfall', boulder: 'Glacial boulder', log: 'Fallen log' };
 const W = Object.fromEntries(WOODS.map((w) => [w.key, w]));
@@ -60,7 +62,7 @@ function planWonder(seed, cx, cz) {
   if (!G || G.v < 3) return null;
   const roll = hash2(seed + 1401, cx, cz);
   let kind = null, acc = 0;
-  for (const [k, set, p] of ROLLS) { acc += p * (G[set] ?? 1); if (roll < acc) { kind = k; break; } }
+  for (const [k, set, p] of ROLLS) { acc += p * (G[set] ?? 1) * (G.wkinds?.[k] ?? 1); if (roll < acc) { kind = k; break; } }   // (wkinds: a recipe's weights)
   if (!kind) return null;
   if (smallSite(seed, cx, cz) || bigSitesTouching(seed, cx, cz, true).length || hamletRoll(seed, cx, cz) || ruinRoll(seed, cx, cz) || vaultAt(seed, cx, cz)) return null;
   const pick = hash2(seed + 1402, cx, cz), pick2 = hash2(seed + 1403, cx, cz);

@@ -13,7 +13,7 @@
 //   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
 //                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items } (they fell) ·
 //                  display: { k, put: slot } or { k, take } (decor.js; answered with chest, displayback)
-//   host -> guest  welcome: { worldId, name, seed, wf (world format; + LAND_WF for land 2), gen (land settings), at } · merged: time, chests, mode, … ·
+//   host -> guest  welcome: { worldId, name, seed, wf (world format; + LAND_WF for land 2), gen (land settings), recipe (the world's recipe, recipe.js; none: today's rules), at } · merged: time, chests, mode, … ·
 //                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
 //                  chunk: { k, d } · mobs: creatures, spit, time · hurt: { dmg, x, z, g (gentle: weighed for a
 //                  Peaceful player), mo (a monster's) } · give · mode: the host's mode and, pp, the world's
@@ -31,6 +31,7 @@
 
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
 import { F } from './formats.js';
+import { genExtras } from './worldgen.js';
 import { B, ITEMS, BLOCKS, COLORS, slotName, isBlock } from './defs.js';
 import { shear } from './wool.js';
 
@@ -42,8 +43,12 @@ const r2 = (v) => Math.round(v * 100) / 100;
 // as "the host has a newer Cragmoor" (a phone from before lands sees format + 100 for land 2, a land 2 phone
 // format + 200 for land 3). A phone that knows the land takes the settings from the welcome's `gen` (1: land 1).
 export const LAND_WF = 100;
-export const welcomeWf = (gen) => (gen && gen !== 1 ? F.world + LAND_WF * ((gen.v || 2) - 1) : F.world);
-export const realWf = (wf) => ((wf ?? 1) >= LAND_WF ? wf % LAND_WF : wf ?? 1);
+// A world whose settings have a recipe's extras (worldgen.js genExtras: places weighed by kind, their own
+// names) adds RECIPE_WF too: a phone from before recipes reads the format as newer than its own and is told
+// to update, rather than making other places for it.
+export const RECIPE_WF = 50;
+export const welcomeWf = (gen) => (gen && gen !== 1 ? F.world + LAND_WF * ((gen.v || 2) - 1) + (genExtras(gen) ? RECIPE_WF : 0) : F.world);
+export const realWf = (wf) => { if ((wf ?? 1) < LAND_WF) return wf ?? 1; const r = wf % LAND_WF; return r >= RECIPE_WF ? r - RECIPE_WF : r; };
 
 // G: what the game lends us (see G in game.js).
 export function createTogether(G) {
@@ -306,7 +311,7 @@ export function createTogether(G) {
       // an online server: back where they left, or at the world's spawn
       const was = T.dedicated ? (S.guests || {})[d?.pid] : null;
       const at = !T.dedicated ? [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)] : was && [was.x, was.y, was.z].every(Number.isFinite) ? [r2(was.x), r2(was.y), r2(was.z)] : S.spawn.map(r2);
-      s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, wf: welcomeWf(S.gen), gen: S.gen ?? 1, at, id: from, dedicated: T.dedicated || undefined }, from);
+      s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, wf: welcomeWf(S.gen), gen: S.gen ?? 1, recipe: S.recipe || undefined, at, id: from, dedicated: T.dedicated || undefined }, from);
       T.players.get(from).pid = d?.pid;
       G.toast(`${name(from)} joined`, '#c8f0a0');
       return;

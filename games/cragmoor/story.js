@@ -19,7 +19,8 @@
 import { S, world, kk, T, give, toast } from './state.js';
 import { saved } from './saved.js';
 import { I, B, ITEMS, CHUNK, MEMORIAL, toolId, armorId } from './defs.js';
-import { bookById, bookByN, shelfPool, BOOKS } from './books.js';
+import { bookById, bookByN, shelfPool, BOOKS, registerBooks, unregisterBooks } from './books.js';
+import { STEP_DOCS, CUSTOM_STORY, CUSTOM_BASE } from './stories/steps.js';
 import { STORIES, DEFAULT_STORY } from './stories/index.js';
 import { homeChunk, spawnPoint, shelfKind, nearestPlace } from './libraries.js';
 import { smallSite, roadSignAt, KIND_NAMES, oneSite } from './sites.js';
@@ -60,14 +61,34 @@ saved('reading', { fresh: () => [], clean: (v) => (Array.isArray(v) ? v.filter(N
 
 // ---------------------------------------------------------------- the story and its steps
 export const ST = () => (S.story ||= freshStory());
-export const storyData = () => STORIES[ST().id] || null;
+// A world's own story, written as data in its recipe (recipe.js: S.recipe.story, checked by repairRecipe, in
+// this same format): its id is always CUSTOM_STORY, and its books are numbers CUSTOM_BASE + n, registered
+// when the world first asks for it (in place of another world's own story's).
+export { CUSTOM_STORY, CUSTOM_BASE };
+let inline = null;
+export function inlineStory() {
+  const d = S?.recipe?.story;
+  if (!d || typeof d !== 'object' || d.id !== CUSTOM_STORY) return null;
+  if (d !== inline) {
+    unregisterBooks(CUSTOM_STORY);
+    try { registerBooks(d.books || [], { base: CUSTOM_BASE, story: CUSTOM_STORY }); } catch (e) { console.warn('Cragmoor: the recipe\'s books', e); }
+    inline = d;
+  }
+  return d;
+}
+export const storyData = () => STORIES[ST().id] || (ST().id === CUSTOM_STORY ? inlineStory() : null);
 export const storyOn = () => !!storyData() && !ST().off;
 // Every step of a story, in order, with its chapter.
-const flatCache = new Map();
+const flatCache = new WeakMap();
 export function stepsOf(data) {
   if (!data) return [];
-  if (!flatCache.has(data.id)) flatCache.set(data.id, data.chapters.flatMap((c, ci) => c.steps.map((s) => ({ ...s, chapter: c, ci }))));
-  return flatCache.get(data.id);
+  if (!flatCache.has(data)) flatCache.set(data, data.chapters.flatMap((c, ci) => c.steps.map((s) => ({ ...s, chapter: c, ci }))));
+  return flatCache.get(data);
+}
+// How the story ended: the first of its `endings` whose flags fit, else its `end` (text), or null.
+export function endText(data = storyData()) {
+  const e = (data?.endings || []).find((x) => flagsMatch(x.requires));
+  return e?.text || data?.end || null;
 }
 const stepIndex = (id) => stepsOf(storyData()).findIndex((s) => s.id === id);
 export function currentStep() {
@@ -94,6 +115,8 @@ export const STEP_TYPES = {
   rally: { match: (s, e) => e.type === 'rally' && e.who === s.who && allyCount().n >= (s.need || 0) },
   win: { match: (s, e) => e.type === 'win' && e.goal === s.goal },          // sent by a feature (siege.js)
 };
+// (stories/steps.js describes every type, and which work in a story that is only data)
+for (const t of Object.keys(STEP_TYPES)) if (!STEP_DOCS[t]) throw new Error(`story step ${t} isn't in stories/steps.js`);
 
 const burnedPlace = (id) => /burned/i.test(`${ST().places[id]?.v || ''} ${ST().places[id]?.key || ''}`);
 
@@ -236,16 +259,16 @@ function refuse(ev) {
 function complete(step, ev) {
   const st = ST(), data = storyData(), by = ev.by;
   const name = by == null ? myName() : T?.nameOf?.(by) || '';
-  let learned = step.learned, gives = step.give;
+  let learned = step.learned, gives = step.give, say = null;
   if (step.type === 'choose') {
     const opt = step.options[ev.opt];
     const ch = data.choices?.[step.choice] || {};
     st.flags[ch.flag || step.choice] = ev.opt;
     st.choices.push({ id: step.choice, opt: ev.opt, by: name, day: S.day || 0 });
     learned = opt.learned; gives = opt.give;
-    if (opt.say) sayTo(by, { title: data.characters?.[opt.who]?.name || '', sub: data.characters?.[opt.who]?.title || '', lines: opt.say });
+    if (opt.say) say = { title: data.characters?.[opt.who]?.name || '', sub: data.characters?.[opt.who]?.title || '', lines: opt.say };
   }
-  if (step.type === 'visit' && step.arrive) sayTo(by, { title: st.places[step.place]?.n || '', sub: 'Discovered', lines: step.arrive });
+  if (step.type === 'visit' && step.arrive) say = { title: st.places[step.place]?.n || '', sub: 'Discovered', lines: step.arrive };
   st.learned.push(step.id);              // every step done is kept, in order (one without text shows nothing)
   giveTo(by, itemsOf(gives));
   for (const id of step.ink || []) ink(id, placeOf(id));     // what they told you of goes on the map
@@ -255,7 +278,13 @@ function complete(step, ev) {
   const all = stepsOf(data);
   let i = all.findIndex((s) => s.id === step.id) + 1;
   while (i < all.length && !flagsMatch(all[i].requires)) i++;
-  if (i >= all.length) { st.done = true; st.step = null; } else st.step = all[i].id;
+  if (i >= all.length) {
+    st.done = true; st.step = null;
+    // the end: what the story says of it (its `endings` by the choices made, or `end`), after the last words
+    const end = endText(data);
+    if (end) say = say ? { ...say, lines: [...say.lines, end] } : { title: data.title || '', sub: 'The end', lines: [end] };
+  } else st.step = all[i].id;
+  if (say) sayTo(by, say);
   dirty = true;
   if (kk) kk.sound.play('coin');
 }
@@ -286,6 +315,7 @@ export function tickStory(dt) {
   if (!S || !world) return;
   if ((tickT -= dt) > 0) return;
   tickT = 1;
+  inlineStory();                 // a recipe's own story: its books ready (also on guests)
   achievements();
   offerAtPlace();
   if (T?.guest) return;
@@ -620,6 +650,17 @@ export function useStoryItem(slot) {
 }
 export function openJournal(tab = 'now') { S.reader = { mode: 'journal', tab, top: 0 }; if (kk) kk.sound.play('select'); }
 
+// A new world's start from its recipe (recipe.js): what you carry (rules.startKit; a world without a recipe
+// gets 3 apples, as always), and the recipe's words for the beginning (world.intro).
+export function startKit() {
+  const kit = S.recipe ? S.recipe.rules?.startKit || [] : [['apple', 3]];
+  for (const [spec, n] of kit) { const it = itemOf(spec); if (it) give(it.id, n, it.dmg, it.ench); }
+}
+export function recipeIntro() {
+  const t = S.recipe?.world?.intro;
+  if (t) openTalk({ title: S.name || 'A new world', sub: S.recipe.name || '', lines: [t] });
+}
+
 // A new world with a story: the first letter is in your pocket.
 export function storyNewWorld() {
   const data = storyData();
@@ -633,7 +674,7 @@ export function journalNow() {
   const data = storyData(), st = ST();
   if (!data) return { title: 'My journal', lines: ['Nothing to write about yet. Plenty of empty pages.'] };
   if (st.off) return { title: 'My journal', lines: ['I’ve put the old story aside, for now. The moor is big enough to wander for its own sake.'] };
-  if (st.done) return { title: data.title, lines: ['The story is told, as far as anyone knows it.'] };
+  if (st.done) return { title: data.title, lines: [fill(endText(data) || 'The story is told, as far as anyone knows it.')] };
   const step = currentStep();
   return { title: `${step.chapter.title}`, chapter: data.chapters.indexOf(step.chapter), lines: [fill(step.journal || '')] };
 }
@@ -692,5 +733,5 @@ export function storyMessages(T) {
 }
 
 // For the tests and _debug.
-export const storyDebug = { allyCount, rewind, optionsOpen, offerChoice, freshStory, cleanStory, currentStep, stepsOf, storyEvent, placeOf, findPlace, fill, journalNow, journalKnown, journalLore, journalChoices, itemOf, talkStory, readBook, useShelf, takeShelf, useSign, inkFor, storyRows, rumourFrom, tickStory, storyNewWorld, setSign, openTalk, openJournal, KIND_NAMES,
+export const storyDebug = { inlineStory, endText, allyCount, rewind, optionsOpen, offerChoice, freshStory, cleanStory, currentStep, stepsOf, storyEvent, placeOf, findPlace, fill, journalNow, journalKnown, journalLore, journalChoices, itemOf, talkStory, readBook, useShelf, takeShelf, useSign, inkFor, storyRows, rumourFrom, tickStory, storyNewWorld, setSign, openTalk, openJournal, KIND_NAMES,
   setDirty: () => { dirty = true; }, resetTimers: () => { tickT = 0; syncT = 0; charT = 0; lastSeen = ''; } };

@@ -7,7 +7,8 @@
 //   w.send = (player, m) => …        // set by the caller: a message to one player
 //   w.kick = (player, reason) => …   // close one player's connection
 //
-// Storage (the room's k.db): `server:meta` (world id, seed, mode, gen: the land; none = land 1, a server from before lands), `server:save` (the game's save JSON),
+// Storage (the room's k.db): `server:meta` (world id, seed, mode, gen: the land; none = land 1, a server from before lands;
+// recipe: the world recipe it was made from, games/cragmoor/recipe.js, if any), `server:save` (the game's save JSON),
 // the world's chunks as the game keeps them (`<worldId>:<cx>,<cz>`, …), and `store:<key>`.
 
 import { loadGame, gameRoot } from './kit-node.mjs';
@@ -20,16 +21,20 @@ export async function openWorld({ room, name, settings = {}, db, root = gameRoot
   let meta = await db.get('server:meta');
   const save = await db.get('server:save');
   if (!meta || typeof meta !== 'object') {
+    // a server made from a world recipe (the PWA's Add Server sends one): its land, story and rules
+    const recipe = settings.recipe && typeof settings.recipe === 'object' ? mod.recipes.repairRecipe(settings.recipe).recipe : null;
+    const rseed = recipe ? mod.recipes.recipeSeed(recipe) : null;
     meta = {
       worldId: 's' + String(room).replace(/[^a-z0-9]/gi, '').slice(0, 16).toLowerCase(),
-      seed: Number.isFinite(+settings.seed) ? Math.floor(+settings.seed) : Math.floor(Math.random() * 2 ** 31),
-      mode: ['survival', 'peaceful', 'creative'].includes(settings.mode) ? settings.mode : 'survival',
-      gen: settings.gen && typeof settings.gen === 'object' ? settings.gen : 2,     // the land (games/cragmoor/worldgen.js): 2 = its defaults
+      seed: Number.isFinite(+settings.seed) ? Math.floor(+settings.seed) : rseed ?? Math.floor(Math.random() * 2 ** 31),
+      mode: ['survival', 'peaceful', 'creative'].includes(settings.mode) ? settings.mode : recipe?.rules.mode || 'survival',
+      gen: recipe ? mod.recipes.recipeGen(recipe) : settings.gen && typeof settings.gen === 'object' ? settings.gen : 2,     // the land (games/cragmoor/worldgen.js): 2 = its defaults
+      ...(recipe ? { recipe } : {}),
       created: new Date().toISOString(),
     };
     await db.set('server:meta', meta);
   }
-  const world = ded.startDedicated(k, { worldId: meta.worldId, name: name || meta.name || 'Server', seed: meta.seed, mode: meta.mode, gen: meta.gen ?? 1, save: save && typeof save === 'object' && save.seed != null ? save : null, max });
+  const world = ded.startDedicated(k, { worldId: meta.worldId, name: name || meta.name || 'Server', seed: meta.seed, mode: meta.mode, gen: meta.gen ?? 1, recipe: meta.recipe || null, save: save && typeof save === 'object' && save.seed != null ? save : null, max });
   await world.opened?.catch?.(() => {});
   if (world.failed) throw new Error(`the world needs a newer game to open (${world.failed.message || world.failed})`);
   const T = ded.T;

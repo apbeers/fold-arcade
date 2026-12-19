@@ -21,7 +21,7 @@ import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, every
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
-import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
+import { DAY, dayLength, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault, adoptWorlds } from './worlds.js';
 import { F } from './formats.js';
 import { SAVED, saveFields, loadFields, keepUnknown } from './saved.js';
@@ -43,7 +43,7 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, creativeAllowed, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows, landLabel } from './title.js';
+import { MODES, modeOf, setMode, creativeAllowed, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows, landLabel, createFromRecipe, addRecipe } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
 import { tickDedicated } from './dedicated.js';
@@ -61,7 +61,8 @@ import { questRows, cleanQuests, makeQuest, finishQuest, questReady, questText }
 import { enchantRows, enchant, canEnchant, openEnchanting } from './enchant.js';
 import { tickBrews, drinkBrew, springAt, fxLine } from './brews.js';
 import { templeAt, templeSolved, templeDoor } from './switches.js';
-import { tickStory, storyRows, talkStory, storyMessages, storyNewWorld, storyDebug, storyEvent, ST } from './story.js';
+import { tickStory, storyRows, talkStory, storyMessages, storyNewWorld, storyDebug, storyEvent, ST, startKit, recipeIntro } from './story.js';
+import * as recipes from './recipe.js';
 import { tickSiege, siegeMessages, guestBolts, wakeAt, warBell, siegeDebug } from './siege.js';
 import { tickAftermath, aftermathDebug } from './aftermath.js';
 import { emberholdPlan, emberholdNear, EMBER } from './emberhold.js';
@@ -69,6 +70,7 @@ import { updateReader, drawReader } from './reader.js';
 import { BOOKS, bookByN } from './books.js';
 import { STORIES } from './stories/index.js';
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
+export * as recipes from './recipe.js';       // world recipes (recipe.js): the server makes worlds from them too
 
 // Villagers' talk from the museum and the daily things (villagers.js doesn't import them).
 Object.assign(talk, { greet, offers: (m) => sellerOffers(m.day ?? S.day), rows: (m) => [...storyRows(m), ...museumRows(m), ...decoratorRows(m), ...questRows(m)], note: birthdayText, enchant: enchantRows, story: talkStory,
@@ -279,8 +281,9 @@ export const game = {
         P.yaw = openYaw(P);
         k.sound.play('start');
         if (S.creative) toast('Creative: Y → Items for anything · double-tap A to fly');
-        else { give(I.apple, 3); toast('Punch a tree for wood (hold B)'); }
+        else { startKit(); toast('Punch a tree for wood (hold B)'); }
         storyNewWorld();             // a story's first letter in your pocket (story.js)
+        recipeIntro();               // the recipe's words for a new world (recipe.js world.intro)
       }
       return;
     }
@@ -297,7 +300,7 @@ export const game = {
       if (S.sleepT > 1.6) { S.time = 0.02; S.day++; S.sleepT = 0; toast('Good morning'); if (T.host) T.morning(); S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); }
     } else {
       const before = S.time;
-      if (!(S.creative && S.timeLock)) S.time = (S.time + dt * fastBy() / DAY) % 1;
+      if (!(S.creative && S.timeLock)) S.time = (S.time + dt * fastBy() / dayLength()) % 1;
       if (S.time < before) S.day++;
     }
     const sd = sunDir(S.time);
@@ -391,7 +394,7 @@ export const game = {
         fish: fishView(), arrows: arrowsView(), bugs: bugsView(), ...weatherView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
         nightSight: (P.fx?.sight || 0) > 0,
-        biomeFog: landOf(S.seed) >= 2 ? LAND_KINDS[S.biomeKind]?.fog || null : null,
+        biomeFog: S.recipe?.theme?.fog && S.recipe.theme.haze > 0 ? [S.recipe.theme.fog, S.recipe.theme.haze] : landOf(S.seed) >= 2 ? LAND_KINDS[S.biomeKind]?.fog || null : null,   // (a recipe's own air: recipe.js theme)
         viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }, world);
       r.hand.visible = S.phase === 'play';
@@ -498,6 +501,11 @@ export function cleanFx(fx) {
 
 export const _debug = {
   genOf, landOf, setGen, landLabel,        // the land settings of a seed (worldgen.js)
+  get k() { return kk; },                  // the kit's k (its online.ui's files, for the browser tests)
+  recipes, addRecipe, dayLength, DAY,                      // world recipes (recipe.js; title.js: one kept on the phone)
+  // a new world from a recipe, as Create New World makes it (bots load the game without init: the menu's
+  // world behind is remade by reset here)
+  createFromRecipe(r, opts) { setReseed((seed, gen) => reset(kk, seed, gen)); return createFromRecipe(r, opts); },
   column,
   // Stand somewhere of a kind of land (land2.js KINDS name, e.g. 'Jungle'), for screenshots: high above it
   // looking down (up > 0) or on the ground looking out. Returns where, or null.

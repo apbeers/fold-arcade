@@ -26,6 +26,10 @@ export function registerBooks(list, { base = 0, story = null } = {}) {
     BOOKS.set(n, { ...b, n, story, where: b.where || {} });
   }
 }
+// Take a story's books away again (a world's own story, from its recipe: another world's takes its place).
+export function unregisterBooks(story) {
+  for (const [n, b] of BOOKS) if (b.story === story) BOOKS.delete(n);
+}
 export const bookByN = (n) => BOOKS.get(n) || null;
 export function bookById(id, story = undefined) {
   for (const b of BOOKS.values()) if (b.id === id && (story === undefined || b.story === story)) return b;

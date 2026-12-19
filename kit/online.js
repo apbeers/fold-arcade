@@ -16,7 +16,7 @@
 //   await restoreSaves()         bring the account's cloud saves onto this phone
 //
 // Game servers (a game asks through k.online, made by createOnline() in kit.js):
-//   await createServer(game, name)  -> { id, game, name, ... }   (remembered on this phone)
+//   await createServer(game, name, settings)  -> { id, game, name, ... }   (remembered on this phone; settings: the game's own, optional)
 //   await serverInfo(id)            -> { id, game, name, owner_name, online: [names] }
 //   await myServers(game)           -> servers this account joined (and ones remembered here)
 //   onlineNet(serverId)             a net for Session: pair(false) -> a link over a websocket
@@ -300,9 +300,10 @@ export function rememberServer(s) {
 }
 export function forgetServer(id) { write(SERVERS, localServers().filter((x) => x.id !== id)); }
 
-export async function createServer(game, name) {
+// settings: optional, the game's own (Cragmoor: { seed, mode, recipe }); the server checks them.
+export async function createServer(game, name, settings) {
   const a = await ensureAccount();
-  const s = await api('/api/servers', { method: 'POST', body: { device: a.id, game, name: String(name || '').trim().slice(0, 40) || undefined } });
+  const s = await api('/api/servers', { method: 'POST', body: { device: a.id, game, name: String(name || '').trim().slice(0, 40) || undefined, ...(settings && typeof settings === 'object' ? { settings } : {}) } });
   if (!s?.id) throw new Error('The server didn’t make one');
   rememberServer({ ...s, owner_name: a.name });
   return s;
@@ -529,12 +530,50 @@ export function createOnlineUI({ parent, placeOver, onOpenChange = () => {} }) {
     });
   }
 
+  // Save a file the game made (a world recipe, say): the phone's share sheet where there is one, else a
+  // download. Behind a button, as phones only share or download on a tap. Resolves 'shared', 'saved' or null.
+  function saveFile({ title = 'Save a file', help = '', name = 'file.json', text = '', type = 'application/json', button = 'Save' } = {}) {
+    return open((ui) => {
+      const note = h('div', { className: 'fa-net-help', textContent: help || name });
+      const go = btn(button, async () => {
+        const file = new File([text], name, { type });
+        if (navigator.canShare?.({ files: [file] })) {
+          try { await navigator.share({ files: [file], title: name }); ui.finish('shared'); return; } catch (e) { if (e.name === 'AbortError') return; }
+        }
+        const el = document.createElement('a');
+        el.href = URL.createObjectURL(file); el.download = name; el.click();
+        setTimeout(() => URL.revokeObjectURL(el.href), 5000);
+        ui.finish('saved');
+      });
+      ui.primary = go;
+      return [h('div', { className: 'fa-net-title', textContent: title }), note, h('div', { className: 'fa-net-row' }, go, btn('Cancel', () => ui.finish(null)))];
+    });
+  }
+
+  // Open a file into the game (a world recipe): the phone's file picker, behind a button. Resolves to
+  // { name, text } or null (closed). accept: the picker's filter; maxBytes: bigger files are refused.
+  function openFile({ title = 'Open a file', help = '', accept = '.json,application/json,text/plain', button = 'Choose file', maxBytes = 1024 * 1024 } = {}) {
+    return open((ui) => {
+      const note = h('div', { className: 'fa-net-help', textContent: help });
+      const input = h('input', { type: 'file', accept, hidden: true });
+      input.onchange = async () => {
+        const f = input.files?.[0];
+        if (!f) return;
+        if (f.size > maxBytes) { note.textContent = `That file is too big (${Math.round(f.size / 1024)} KB).`; return; }
+        try { ui.finish({ name: f.name, text: await f.text() }); } catch { note.textContent = 'That file couldn’t be read.'; }
+      };
+      const go = btn(button, () => input.click());
+      ui.primary = go;
+      return [h('div', { className: 'fa-net-title', textContent: title }), note, input, h('div', { className: 'fa-net-row' }, go, btn('Cancel', () => ui.finish(null)))];
+    });
+  }
+
   // A short message with OK (errors from the server, mostly).
   function tell(title, text) {
     return open((ui) => { const ok = btn('OK', () => ui.finish(true)); ui.primary = ok; return [h('div', { className: 'fa-net-title', textContent: title }), h('div', { className: 'fa-net-help', textContent: text }), h('div', { className: 'fa-net-row' }, ok)]; });
   }
 
-  return { askName, showServer, askServerId, tell, get open() { return !!current; }, close: () => current?.finish(null) };
+  return { askName, showServer, askServerId, tell, saveFile, openFile, get open() { return !!current; }, close: () => current?.finish(null) };
 }
 
 // k.online for a game (kit.js): the account, its servers, screens, and the game's cloud save.
@@ -547,7 +586,7 @@ export function createOnline({ game, parent, placeOver, onOpenChange }) {
     get url() { return onlineUrl(); },
     account, ensureAccount, rename,
     get name() { return account()?.name || null; },
-    createServer: (name) => createServer(game, name),
+    createServer: (name, settings) => createServer(game, name, settings),
     serverInfo, myServers: () => myServers(game), remember: (s) => rememberServer({ game, ...s }), forget: forgetServer,
     // A Session (kit/session.js) on an online server: await s.join() as a guest.
     session: (serverId, opts) => new Session(onlineNet(serverId, { onStatus: (st) => { o.status = st; } }), opts),
@@ -558,10 +597,10 @@ export function createOnline({ game, parent, placeOver, onOpenChange }) {
     ui: ui && {
       ...ui,
       // Name a new server, make it and show its code. Resolves to the server, or null.
-      async create(defaultName) {
+      async create(defaultName, settings) {
         const name = await ui.askName({ value: defaultName || `${account()?.name || 'My'}’s world` });
         if (name == null) return null;
-        try { const s = await createServer(game, name); await ui.showServer(s, { title: `${s.name || name} is ready` }); return s; } catch (e) { await ui.tell('Couldn’t make a server', e.message); return null; }
+        try { const s = await createServer(game, name, settings); await ui.showServer(s, { title: `${s.name || name} is ready` }); return s; } catch (e) { await ui.tell('Couldn’t make a server', e.message); return null; }
       },
       show: (server) => ui.showServer({ game, ...server }),
       join: () => ui.askServerId(),

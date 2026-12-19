@@ -80,7 +80,55 @@ export function cleanGen(g) {
   out.story = g.story !== false;
   out.biomes = {};
   if (g.biomes && typeof g.biomes === 'object') for (const [k, w] of Object.entries(g.biomes)) if (BIOME_KEYS.includes(k) && typeof w === 'number' && Number.isFinite(w)) out.biomes[k] = Math.max(0, Math.min(3, w));
+  cleanExtras(g, out);
   return out;
+}
+
+// ---------------------------------------------------------------- a recipe's extras (recipe.js)
+// Settings only a recipe sets. Each is left out entirely unless set, so settings without them (every world
+// made before recipes, and the Default recipe) are exactly what they were: same key, same ground, same
+// places. They change only which places are made and what they're called, never the land's shape, so any
+// land version reads them (sites.js, wonders.js). A phone from before them can't build such a world:
+// together.js adds RECIPE_WF to the welcome's world format for it (genExtras).
+//   kinds    a place kind (sites.js KIND_NAMES; 'village:<kind of village>') -> 0 none .. 1 as designed .. 2 more
+//            (more only for small places, one a chunk: a big place is one a region, as designed at most)
+//   wkinds   a wonder of nature (wonders.js) -> 0 none .. 1 as designed .. 3
+//   names    { a: [...], b: [...] }: the two halves place names are made of (sites.js placeName)
+//   palette  { wall, post, floor, roof, shape }: block keys (defs.js B) villages' houses are built of, and
+//            their roofs' shape ('gable' or 'flat')
+//   keep     place kinds a world's own story needs, kept like STORY_KINDS where places are thinned out
+export const GEN_EXTRAS = ['kinds', 'wkinds', 'names', 'palette', 'keep'];
+const word = (v, n = 24) => typeof v === 'string' && /^[\p{L}\p{N} '’:_-]+$/u.test(v) && v.length <= n;
+function weights(v, hi) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const [k, w] of Object.entries(v)) if (word(k) && typeof w === 'number' && Number.isFinite(w)) out[k] = Math.round(Math.max(0, Math.min(hi, w)) * 100) / 100;
+  for (const k of Object.keys(out)) if (out[k] === 1) delete out[k];          // 1 is as designed: not worth keeping
+  return Object.keys(out).length ? out : null;
+}
+function cleanExtras(g, out) {
+  const kinds = weights(g.kinds, 2), wkinds = weights(g.wkinds, 3);
+  if (kinds) out.kinds = kinds;
+  if (wkinds) out.wkinds = wkinds;
+  const half = (l) => (Array.isArray(l) ? [...new Set(l.filter((x) => word(x, 12)))].slice(0, 32) : []);
+  if (g.names && typeof g.names === 'object') { const a = half(g.names.a), b = half(g.names.b); if (a.length >= 2 && b.length >= 2) out.names = { a, b }; }
+  if (g.palette && typeof g.palette === 'object') {
+    const p = {};
+    for (const k of ['wall', 'post', 'floor', 'roof']) if (word(g.palette[k])) p[k] = g.palette[k];
+    if (g.palette.shape === 'gable' || g.palette.shape === 'flat') p.shape = g.palette.shape;
+    if (Object.keys(p).length) out.palette = p;
+  }
+  if (Array.isArray(g.keep)) { const keep = [...new Set(g.keep.filter((k) => word(k)))].slice(0, 32).sort(); if (keep.length) out.keep = keep; }
+}
+// Do these settings have any of a recipe's extras?
+export const genExtras = (g) => !!g && typeof g === 'object' && GEN_EXTRAS.some((k) => g[k] != null);
+// A place kind's weight (kinds; a village's kind of village too), 1 when not set.
+export function kindWeight(g, s) {
+  const k = g?.kinds;
+  if (!k || !s) return 1;
+  let w = k[s.kind] ?? 1;
+  if (s.kind === 'village' && s.variant) w *= k[`village:${s.variant}`] ?? 1;
+  return w;
 }
 // A preset's settings, whole.
 export function presetGen(key) {

@@ -6,7 +6,7 @@
 // Cheap: the wonders near you are looked up once a second (wonderAt is cached), and only the few within
 // sight make steam; the cave check samples the blocks round you once a second, underground only.
 
-import { S, world, R, DAY } from './state.js';
+import { S, world, R, dayLength } from './state.js';
 import { CHUNK, B } from './defs.js';
 import { wonderAt } from './wonders.js';
 import { K } from './land2.js';
@@ -41,7 +41,7 @@ export function geyserPhase(s, t = clock()) {
   const p = ((t + s.phase) % s.period + s.period) % s.period;
   return p < ERUPT ? p / ERUPT : -1;
 }
-const clock = () => ((S.day || 0) + (S.time || 0)) * DAY;
+const clock = () => ((S.day || 0) + (S.time || 0)) * dayLength();
 export const wondersNear = () => near;
 
 export function tickGeysers(dt, k) {

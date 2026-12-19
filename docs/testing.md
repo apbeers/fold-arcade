@@ -32,6 +32,11 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
   runs every Cragmoor bot on that land: do that when you change
   something a bot finds by the land (places, spawning, the story's places). Bots ask the game where things are
   (`spawnPoint`, `emberholdPlan`, `flatSpot`, ...) rather than keep fixed spots, so they pass on any land.
+- **Cragmoor's world recipes:** `bots/cragmoor-recipes.mjs` checks the recipe format (`games/cragmoor/recipes/README.md`):
+  the schema against every built-in recipe, repair of junk input, the default recipe making plain land 3 byte
+  for byte, every built-in recipe making a world that plays, a story written only as data played to its
+  ending, and a recipe kept through saving, a guest joining and an online server (the world worker, as
+  `bots/online.mjs`). Add a check there when a recipe gains a field.
 - **In an agent session, run one test file per command** so each finishes inside the 2-minute tool limit:
   `node tools/tests/bots/cragmoor-farm.mjs`, `node tools/tests/browser/layout.cjs`, and so on; or `run.sh`
   with names, which runs them in parallel within the limit.

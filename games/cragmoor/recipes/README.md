@@ -1,0 +1,127 @@
+# Cragmoor world recipes
+
+A **recipe** is a small JSON file that says what a new world is made of: its land, which places and wonders
+are in it and how many, what the villages are called and built from, which creatures live there, the rules,
+the story (a built-in one, none, or one written right in the recipe), and the colour of the air. The world
+is still made by the game's own generators: a recipe only picks and weighs the parts they already have.
+
+People pick recipes in **Create New World → Recipe**, load them from a file (**Load recipe…**), and save
+one from any world (**Edit World → Save recipe…**). **Add Server** makes an online server from one. The
+game's helper (later) will write recipes from a description.
+
+| File | What it is |
+|---|---|
+| `../recipe.js` | The format: `RECIPE_SCHEMA`, `DEFAULT_RECIPE`, `repairRecipe`, `recipeCatalog`, `recipeGen` and the rest. Pure: loads in Node |
+| `index.js` | The built-in recipes, in the order Create New World shows them (`BUILTIN`, `{ key, recipe }`; a key never changes once shipped) |
+| `default.js` … `compact.js` | The land presets that were there before recipes (Default, Empty, Wild, Bustling, Islands, Mountains, Compact): they make exactly the land they always did |
+| `frozen.js`, `volcanic.js`, `cozy.js`, `lantern.js` | Themed worlds: Frozen Isles, Volcanic Wastes, Cozy Village Life (no story, no monsters, you keep your things), Lantern Coast (a story of its own, written as data) |
+| `../stories/steps.js` | The kinds of story step, which work in a story written as data, and their fields |
+| `tools/tests/bots/cragmoor-recipes.mjs` | The test: the format, repair, every built-in recipe, a data-only story played to its end, saving, a guest, a server |
+
+## The format
+
+Every field is optional. Anything left out is as designed, so `{}` is the default world. Numbers that are
+amounts are 1 for "as designed", 0 for "none", and more for more.
+
+```json
+{
+  "format": 1,
+  "name": "Frozen Isles",
+  "about": "One line for the menu.",
+  "world":     { "name": "", "intro": "Shown when the world begins.", "seed": "a number or any word" },
+  "land":      { "size": 1, "variety": 1, "ocean": 1.7, "mountains": 1.3, "rivers": 1, "lakes": 1, "trees": 0.6,
+                 "plants": 1, "caves": 1, "ores": 1, "volcanic": 0.3, "wonders": 1, "underground": 1,
+                 "biomes": { "glacier": 2, "icespikes": 3, "jungle": 0 } },
+  "places":    { "places": 1, "villages": 1, "structures": 1, "storyPlaces": true,
+                 "kinds": { "icecave": 2, "village:snowy": 2, "temple": 0 },
+                 "wonders": { "boulder": 3, "geyser": 0 },
+                 "names": { "first": ["Frost", "Rime"], "second": ["holm", "fell"] },
+                 "palette": { "wall": "pineplanks", "post": "pinelog", "floor": "", "roof": "darkplanks", "shape": "gable" } },
+  "creatures": { "hostile": true, "animals": 1, "monsters": 1, "spawns": { "fox": 2, "goat": 2, "turtle": 0 } },
+  "rules":     { "mode": "survival", "dayLength": 1, "startKit": [["apple", 3], ["torch", 4]],
+                 "guestCreative": false, "keepInventory": false, "goalHints": false },
+  "story": "moor",
+  "theme":     { "fog": "#c8dcf0", "haze": 0.3 }
+}
+```
+
+- **land** is the world's land settings (`worldgen.js` `DEFAULT_GEN` and `RANGE`): the same numbers as the
+  Customise sliders. `biomes` weighs each kind of land: 0 off, 1 normal, 2 more, 3 lots.
+- **places**: `places`, `villages` and `structures` are how many of each family (the sliders). `kinds` turns
+  each kind of place off (0), down (0.4), as designed (1) or up (to 2); one-of-a-kind big places (castles,
+  cities, Emberhold…) go no higher than 1. `village:<kind>` weighs one kind of village (`village:fishing`).
+  `wonders` weighs each wonder of nature (0 to 3). `storyPlaces` keeps a story's places even where places are
+  thinned out (on by itself when the recipe has a story). `names` gives place names their own halves
+  (Frost + holm = Frostholm; at least two of each). `palette` builds villages' houses of other blocks
+  (empty: as their land has it).
+- **creatures**: `hostile: false` means no monsters at night; `animals` and `monsters` scale how many there
+  are at once; `spawns` weighs each kind (0 never, up to 3).
+- **rules**: the game mode new players start in, how long a day lasts (2 is twice as long), what you start
+  with (not in Creative; `book:<id>` for one of the recipe's own story's books, `pick:iron:keen` for an
+  enchanted tool), Creative for guests, keeping your things when you die, goal hints.
+- **story**: `"moor"` (the Moor Chronicle), `"none"` (free play), or a story written as data (below).
+- **theme**: the colour of the air (`fog`, `#rrggbb`) and how thick it is (`haze`, 0 to 1).
+
+## Writing a story into a recipe
+
+`story` may be a whole story in the `stories/` format (`../stories/README.md`), with no code: its own
+books, places chosen by kind, characters, chapters of steps, choices and endings. `recipes/lantern.js`
+uses every part. The engine runs it as the story `custom`; its books are numbered from 9001.
+
+- **Steps that work as data:** `talk`, `read`, `visit`, `bring`, `choose` (by a person, or `at` a place),
+  `rebuild` and `rally` (`../stories/steps.js`, `DATA_STEPS`). `win` needs code written for one story (the
+  siege of Emberhold) and is left out of a recipe's story, as is `todo`.
+- **Places** are found by kind: `{ "kinds": ["lighthouse"], "then": ["dock"] }` is the nearest lighthouse to
+  where the world begins, or failing that the nearest dock. `{ "home": true }` is the cottage near where the
+  world begins. Kinds a story names are kept in its world even where those places are turned down.
+- **Endings:** `endings` is a list of `{ "requires": { "choiceId": "optionId" }, "text": "…" }`; the first
+  that fits the choices made is said when the story ends, and stays on the journal's Now page. `end` is said
+  when none fits.
+- Not in a recipe's story: achievements, memorial-stone texts beyond `stones`, and anything the Moor
+  Chronicle's act 2 does with code (Emberhold's siege, the aftermath).
+
+## Repair, never refuse
+
+`repairRecipe(anything)` returns `{ recipe, notes }`: a recipe that works, and what it changed in plain
+words. It parses JSON text; moves a field put in the wrong section (`"trees": 2` at the top goes to
+`land`); reads numbers from text and words (`"lots"`, `"none"`, `"50%"`, `"twice"`); brings numbers into
+range; matches names loosely (`"Snowy Peaks"`, `"castles"`); leaves out what the game doesn't have; and
+mends a story (a character with nowhere to be goes home; a step that names nobody talks to the first
+character; a step type the game can't run as data, or a book that isn't there, is left out; a story with
+no steps left is no story). Repairing a repaired recipe changes nothing.
+
+## Using recipes from code
+
+```js
+import { RECIPE_SCHEMA, compactSchema, recipeCatalog, repairRecipe, recipeGen } from './recipe.js';
+const { recipe, notes } = repairRecipe(modelOutput);   // anything in, a recipe out
+addRecipe(recipe);                                      // title.js: kept on the phone, picked in Create New World
+createFromRecipe(recipe, { name, seed, mode });         // title.js: a new world from it, started at once
+k.online.createServer(name, { seed, mode, recipe });   // an online server made from it
+```
+
+- `RECIPE_SCHEMA` is a JSON Schema (2020-12) built from the game's registries, so new kinds of land, place,
+  creature, item and story step appear in it by themselves. `compactSchema()` is the same shape without
+  descriptions, with the common items only and no story insides, for a small model's prompt.
+- `recipeCatalog({ compact })` is a plain-text list of every part a recipe can name, a line each.
+  `roughTokens(text)` estimates its size.
+- `recipeGen(recipe)` is the world's land settings (`gen`) from a recipe; `recipeFromGen(gen, base)` the
+  other way. `recipeFile(recipe)` is `{ name, text }` for saving it as `<name>.cragmoor-recipe.json`.
+
+## How a recipe reaches a world
+
+- A world keeps its recipe whole as the saved field `recipe` (world scope); the land itself is still `gen`,
+  the source of truth for the ground. A world from before recipes has no recipe and plays by today's rules.
+- The recipe's extras that change where places are (`kinds`, `wonders`, `names`, `palette`, `keep`) go into
+  `gen` only when set, so the default recipe makes exactly plain land 3, byte for byte. A world with any of
+  them is welcomed with a world format `RECIPE_WF` (50) higher, so a phone from before recipes is told to
+  update rather than making other places for it.
+- A guest gets the recipe in the host's welcome; an online server keeps it in `server:meta` (the app's Add
+  Server sends `{ seed, mode, recipe }`, checked by `server/games/cragmoor.py`, up to 64 KB).
+
+## Adding a built-in recipe
+
+1. Write `recipes/<key>.js` (`export default { … }`, plain JSON inside), original names and text.
+2. Add it to `index.js`. It appears in Create New World and Add Server.
+3. Run `node tools/tests/bots/cragmoor-recipes.mjs`: every built-in recipe must be valid, need no repair,
+   and make a world that plays.

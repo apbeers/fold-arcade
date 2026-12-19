@@ -23,7 +23,7 @@ import { hash2, rng } from './noise.js';
 import { CHUNK, HEIGHT, SEA, B, BED0, WOOL0, CARPET0, DIRS, CHARRED, MEMORIAL } from './defs.js';
 import { SETS } from './collect.js';
 import { column } from './gen.js';
-import { genOf, onGenChange, STORY_KINDS, STORY_RANGE } from './worldgen.js';
+import { genOf, onGenChange, STORY_KINDS, STORY_RANGE, kindWeight } from './worldgen.js';
 import { K } from './land2.js';
 import { vaultAt, hamletRoll, ruinRoll } from './structures.js';
 import { planCastle, planFishing, planMountain, buildCastle, buildFishing, buildMountain, LANDMARKS, SMALL_MORE, smallLandmark, landmarkClear } from './landmarks.js';
@@ -41,7 +41,8 @@ const NB = ['moor', 'vale', 'reach', 'fen', 'crag', 'glen', 'down', 'barrow', 'h
 const SHIPS = ['Gull', 'Merrow', 'Lantern', 'Heron', 'Brackish Kate', 'Wren', 'Saltpenny', 'Otter', 'Grey Maid', 'Swift'];
 export function placeName(seed, kind, x, z) {
   const r = rng((seed ^ Math.imul(x, 92821) ^ Math.imul(z, 68917) ^ kind.length * 7) | 0);
-  const word = NA[Math.floor(r() * NA.length)] + NB[Math.floor(r() * NB.length)];
+  const own = genOf(seed)?.names, A = own?.a || NA, Z = own?.b || NB;     // a recipe's own halves (worldgen.js names)
+  const word = A[Math.floor(r() * A.length)] + Z[Math.floor(r() * Z.length)];
   const name = word[0] + word.slice(1).toLowerCase();
   switch (kind) {
     case 'village': return name;
@@ -112,10 +113,15 @@ export const flatEnough = (seed, x0, z0, x1, z1, max = 3) => {
 
 // The world's settings (worldgen.js) thin places out: density 0 none, 1 all as designed (a place's own roll,
 // salt, against it). With the story on, the places it sends you to (STORY_KINDS) near the middle stay.
+// A recipe may also weigh each kind of place (worldgen.js kinds): 0 turns a kind off, even one the story
+// would keep (its search finds another place), unless the world's own story needs it (keep).
 function kept(seed, G, density, salt, a, b, s) {
-  if (!G || density >= 1 || !s) return true;
-  if (G.story && STORY_KINDS.has(s.kind) && Math.hypot(s.x, s.z) < STORY_RANGE) return true;
-  return hash2(seed + salt, a, b) < density;
+  if (!G || !s) return true;
+  const w = kindWeight(G, s);
+  if (density >= 1 && w >= 1) return true;
+  const story = G.story && (STORY_KINDS.has(s.kind) || G.keep?.includes(s.kind)) && Math.hypot(s.x, s.z) < STORY_RANGE;
+  if (story && (w > 0 || G.keep?.includes(s.kind))) return true;
+  return hash2(seed + salt, a, b) < density * Math.min(1, w);
 }
 // Land 2's villages look like their land (the kind in the name, as 'desert' and 'snowy' are).
 const VILLAGE_LOOKS = {
@@ -138,7 +144,7 @@ export function bigSite(seed, rx, rz) {
   const c = cache(seed).big, key = `${rx},${rz}`;
   if (c.has(key)) return c.get(key);
   const G = genOf(seed);
-  const site = (!G || G.story || G.places > 0 ? emberholdIn(seed, rx, rz) : null) || bigSiteBase(seed, rx, rz);
+  const site = ((!G || G.story || G.places > 0) && (G?.kinds?.emberhold ?? 1) > 0 ? emberholdIn(seed, rx, rz) : null) || bigSiteBase(seed, rx, rz);
   c.set(key, site);
   return site;
 }
@@ -211,9 +217,14 @@ function planVillage(seed, rx, rz, x, z, here) {
   const vr = hash2(seed + 305, rx, rz);
   const look = here.kind > 6 ? VILLAGE_LOOKS[here.kind] : null;     // land 2's own looks
   if (look?.style) Object.assign(style, look.style);
+  const pal = genOf(seed)?.palette;          // a recipe's own building blocks (worldgen.js palette)
   const variant = vr < 0.16 ? 'ruined' : vr < 0.3 ? 'burned' : look ? look.variant : biome === DESERT ? 'desert' : biome === TUNDRA ? 'snowy' : 'plain';
   if (variant === 'desert') style.awning = true;
   if (variant === 'snowy' && !look?.style) { style.snowy = true; style.wall = B.pineplanks; style.post = B.pinelog; style.floor = B.pineplanks; style.roofId = B.pineplanks; }
+  if (pal) {
+    for (const [k, f] of [['wall', 'wall'], ['post', 'post'], ['floor', 'floor'], ['roof', 'roofId']]) if (B[pal[k]] > 0) style[f] = B[pal[k]];
+    if (pal.shape) style.roof = pal.shape;
+  }
   const parts = [], arms = [];
   parts.push({ type: 'square', x0: x - 4, z0: z - 4, x1: x + 4, z1: z + 4, y: here.h });
   let houseN = 0;
@@ -347,6 +358,13 @@ export function planSmallBase(seed, cx, cz) {
   let s = planSmallRoll(seed, cx, cz, 311);
   if (!G) return s;
   if (!s && G.places > 1 && hash2(seed + 317, cx, cz) < (G.places - 1) * 0.5) s = planSmallRoll(seed, cx, cz, 319);
+  // a recipe that wants more of some kinds (worldgen.js kinds above 1): an empty chunk tries again for one
+  if (!s && G.kinds && Object.values(G.kinds).some((w) => w > 1)) {
+    for (const salt of [321, 325]) {
+      const t = planSmallRoll(seed, cx, cz, salt), w = t ? kindWeight(G, t) : 0;
+      if (w > 1 && hash2(seed + salt + 2, cx, cz) < w - 1) { s = t; break; }
+    }
+  }
   if (s && !kept(seed, G, G.places, 313, cx, cz, s)) s = null;
   return s;
 }

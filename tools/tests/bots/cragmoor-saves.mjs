@@ -119,6 +119,7 @@ function oldRle(a) {
       places: { home: { key: 'cottage:1,2', kind: 'cottage', n: 'Amber Cottage', x: 10, y: 60, z: 20, r: 7 } }, inked: { home: { n: 'Amber Cottage', k: 'cottage', x: 10, z: 20 } }, given: { 'c1.vol2': 1 }, v: 1 },
     shelves: { '1,2,3': 1 }, signs: { '4,5,6': 'Turnips for sale' }, reading: [1002, 3],
     aftermath: { done: 'quiet', day: 9, lanterns: { v1: [[1, 60, 2]] }, relit: { '3,4': 1 }, banners: false },
+    recipe: d.recipes.builtinRecipe('default'),
   };
   const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
   db.m.set(`save:${id}`, structuredClone(old));

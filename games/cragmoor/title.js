@@ -3,11 +3,15 @@
 //   main     Singleplayer, Multiplayer, Options, Guide (and a small Continue line for the newest world)
 //   single   Select World: this phone's own worlds (not copies of other people's), newest first;
 //            Play Selected World, Create New World, Edit, Delete, Back. H.host: pick one to host nearby
-//   create   Create New World: name, game mode, seed, goal hints, story, Land (a preset) and Customise land
+//   create   Create New World: name, game mode, seed, goal hints, story, Recipe (recipe.js: a built-in one,
+//            or one loaded from a file with Load recipe…; "Custom" once its land is changed) and Customise
 //   land     Customise land: sliders for the land settings (worldgen.js RANGE), and on to
-//   biomes   each kind of land off, normal, more or lots. From Edit World both are read-only (H.view):
-//            a world's land never changes once it's made
-//   edit     Edit World: rename, game mode, goal hints, Creative for guests, its Land (to look at), Host for nearby phones
+//   biomes   each kind of land off, normal, more or lots, and
+//   kinds    each kind of place and wonder of nature off, few, on or more. From Edit World all three are
+//            read-only (H.view): a world's land never changes once it's made
+//   edit     Edit World: rename, game mode, goal hints, Creative for guests, its Recipe (to look at), Host
+//            for nearby phones, Save recipe… (a file to make another world like it)
+//   server   Add Server: the recipe a new online server is made from, and whether its players may use Creative
 //   confirm  Are you sure? (deleting)
 //   multi    Play Multiplayer: online servers and copies of nearby phones' worlds; Join, Direct Connect,
 //            Add Server, Host Nearby, Delete, Refresh, Back
@@ -24,10 +28,13 @@ import { S, T, kk, toast } from './state.js';
 import { worldName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, landField, NAME_A, NAME_B } from './worlds.js';
 import { openScreen } from './screens.js';
 import { createServer, joinServer } from './online.js';
-import { freshStory, cleanStory } from './story.js';
+import { freshStory, cleanStory, CUSTOM_STORY } from './story.js';
 import { STORY_CHOICES, DEFAULT_STORY } from './stories/index.js';
 import { PRESETS, presetGen, cleanGen, RANGE, BIOME_KEYS, DEFAULT_GEN } from './worldgen.js';
 import { KINDS as LAND_KINDS } from './land2.js';
+import { KIND_NAMES } from './sites.js';
+import { WONDER_NAMES, WONDER_ROLLS } from './wonders.js';
+import { BUILTIN_RECIPES, DEFAULT_RECIPE, repairRecipe, recipeField, recipeGen, recipeFromGen, recipeStory, recipeSeed, recipeFile, PLACE_KINDS, BIG_PLACES } from './recipe.js';
 
 // Your mode: Survival, Peaceful (no monsters or hunger) or Creative. It's each player's own: S.creative
 // and S.peaceful are this phone's player's (in your own world, also the world's, as saved with it).
@@ -61,7 +68,9 @@ export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].ho
 
 // ---------------------------------------------------------------- the menu's own state
 let pendingHost = false;     // Host for nearby phones: invite once the picked world is open
-const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, land: 'default', custom: null, view: null, from: null, slide: null, pending: 0, target: null, edit: null, confirm: null, back: null, info: null });
+// (land: the key of the recipe picked, recipeChoices(); custom: its land settings once changed, or null;
+// sc: Add Server's Creative for everyone)
+const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, land: 'default', custom: null, sc: false, view: null, from: null, slide: null, pending: 0, target: null, edit: null, confirm: null, back: null, info: null });
 const H = { page: 'main', ...fresh() };
 export function homePage(page = 'main', extra = {}) {
   pendingHost = false;
@@ -146,6 +155,8 @@ function create() {
   if (H.pending) remake();                             // sliders just moved: the world to play is made with them
   S.name = H.name || worldName(S.seed);
   S.goalHints = !!H.hints; S.from = null;
+  S.recipe = repairRecipe(worldRecipe()).recipe;       // what it's made of, kept with it (recipe.js)
+  S.guestCreative = !!S.recipe.rules.guestCreative;
   S.story = freshStory(H.story || DEFAULT_STORY);      // the story this world tells, or 'none' (story.js)
   startNew();
 }
@@ -154,11 +165,96 @@ function cycleName(cur, d) {
   const all = allNames(), i = all.indexOf(cur);
   return i < 0 ? all[Math.floor(Math.random() * all.length)] : all[(i + d * (1 + Math.floor(Math.random() * 20)) + all.length * 40) % all.length];
 }
-// The world behind the menu is the one you'll play: a new seed or land remakes it.
-// A land without the story's places (Empty, Wild) keeps them after all when a story is picked.
-// H.land is the preset picked; H.custom the settings once changed on the Customise page (null: the preset's).
-const currentGen = (land = H.land, custom = H.custom) => (custom ? cleanGen(custom) : presetGen(land));
-function genFor(land, story, custom = H.custom) { const g = currentGen(land, custom); if (story !== 'none') g.story = true; return g; }
+// ---------------------------------------------------------------- recipes (recipe.js)
+// The recipes a new world can be made from: the built-in ones, then ones loaded from files (kept on this
+// phone in k.store 'recipes', newest first, up to 12).
+const LOADED = 'recipes';
+function recipeChoices() {
+  const mine = (kk?.store?.get(LOADED, []) || []).map((r, i) => ({ key: `file:${i}`, recipe: recipeField(r) })).filter((c) => c.recipe);
+  return [...BUILTIN_RECIPES, ...mine];
+}
+const recipeOfKey = (key) => (recipeChoices().find((c) => c.key === key) || BUILTIN_RECIPES[0]).recipe;
+const nextRecipe = (key, d) => { const l = recipeChoices(), i = Math.max(0, l.findIndex((c) => c.key === key)); return l[(i + d + l.length * 2) % l.length].key; };
+// The recipe the new world is made from: the one picked, its land as changed on the Customise pages, and the
+// story picked (a built-in one, none, or the recipe's own).
+function worldRecipe(land = H.land, story = H.story, custom = land === H.land ? H.custom : null) {
+  const base = recipeOfKey(land);
+  const r = custom ? recipeFromGen(custom, base) : JSON.parse(JSON.stringify(base));
+  if (custom) { r.name = 'Custom'; r.about = `Your own settings, from ${base.name}`; }
+  r.story = story === CUSTOM_STORY ? (typeof base.story === 'object' ? base.story : 'none') : story || 'none';
+  return r;
+}
+// Pick a recipe: the world behind is remade with it, and the page takes its story, game mode, goal hints,
+// name and seed (when it has them).
+function pickRecipe(key) {
+  const r = recipeOfKey(key);
+  setSeed(recipeSeed(r) ?? S.seed, key, recipeStory(r), null);
+  setMode(r.rules.mode);
+  H.hints = !!r.rules.goalHints;
+  H.name = r.world.name || null;
+}
+// A recipe from a file or anywhere else (phase 2: one written for you): repaired, kept on this phone, and
+// picked on Create New World. Returns { recipe, notes } (notes: what had to be fixed, in plain words).
+export function addRecipe(input, { pick = true } = {}) {
+  const { recipe, notes } = repairRecipe(input);
+  const same = JSON.stringify(recipe);
+  const list = (kk?.store?.get(LOADED, []) || []).filter((x) => JSON.stringify(recipeField(x)) !== same);
+  list.unshift(recipe);
+  kk?.store?.set(LOADED, list.slice(0, 12));
+  if (pick && H.page === 'create') pickRecipe('file:0'); else if (pick) { H.land = 'file:0'; H.sc = recipe.rules.mode === 'creative'; }
+  return { recipe, notes };
+}
+function loadRecipe() {
+  const ui = kk?.online?.ui;
+  if (!ui?.openFile) { toast('Loading a recipe needs the app on a phone or computer', '#ffd08a'); return; }
+  ui.openFile({ title: 'Load a world recipe', help: 'A .cragmoor-recipe.json file: a world someone made, or one you saved from Edit World.', accept: '.json,application/json,text/plain', button: 'Choose file' })
+    .then((f) => {
+      if (!f) return;
+      const { recipe, notes } = addRecipe(f.text);
+      toast(notes.length ? `${recipe.name} loaded: ${notes.length} thing${notes.length > 1 ? 's' : ''} fixed to fit` : `${recipe.name} loaded`, notes.length ? '#ffd08a' : '#c8f0a0');
+    }).catch(() => {});
+}
+// Make a new world from a recipe straight away and play it (phase 2's "Describe a world", and the tests):
+// name, seed and mode override the recipe's. Returns { recipe, notes }.
+export function createFromRecipe(input, { name = null, seed = null, mode = null } = {}) {
+  homePage('create');
+  const out = addRecipe(input);
+  if (Number.isFinite(seed)) setSeed(seed);
+  if (mode) setMode(mode);
+  if (name) H.name = String(name).slice(0, 32);
+  create();
+  return out;
+}
+// The recipe of a world on this phone (Edit World → Save recipe…): the one it was made from, or one made
+// from its land and story (a world from before recipes), with its name and seed, to make another like it.
+function recipeOfWorld(e) {
+  const r = e.recipe ? JSON.parse(JSON.stringify(e.recipe)) : recipeFromGen(e.gen && typeof e.gen === 'object' ? e.gen : {}, DEFAULT_RECIPE);
+  if (!e.recipe) { r.name = e.name; r.about = `Made from the world ${e.name}`; r.story = e.story?.id && e.story.id !== CUSTOM_STORY ? e.story.id : 'none'; }
+  r.world = { ...r.world, name: e.name, seed: Number.isFinite(e.seed) ? String(e.seed) : r.world.seed };
+  return repairRecipe(r).recipe;
+}
+function saveRecipe(e) {
+  if (!e?.loaded) return;
+  const ui = kk?.online?.ui;
+  if (!ui?.saveFile) { toast('Saving a recipe needs the app on a phone or computer', '#ffd08a'); return; }
+  const r = recipeOfWorld(e), f = recipeFile(r);
+  const old = !e.gen || typeof e.gen !== 'object' ? ' This world was made before lands: the recipe makes one like it on today’s land.' : '';
+  ui.saveFile({ title: `Save the recipe of ${e.name}`, help: `Load it in Create New World (Load recipe…) to make a world like this one, on any phone.${old}`, name: f.name, text: f.text, type: 'application/json' })
+    .then((how) => { if (how) toast('Recipe saved'); }).catch(() => {});
+}
+// Add Server: a new online server made from the recipe picked.
+function makeServer() {
+  const r = recipeOfKey(H.land);
+  createServer({ seed: recipeSeed(r) ?? Math.floor(Math.random() * 2 ** 31), mode: H.sc ? 'creative' : 'survival', recipe: r });
+  homePage('multi');
+}
+
+// The world behind the menu is the one you'll play: a new seed or recipe remakes it.
+// A land without the story's places (Empty, Wild) keeps them after all when a story is picked (recipeGen).
+// H.land is the recipe picked; H.custom its land settings once changed on the Customise pages (null: the recipe's).
+const currentGen = (land = H.land, custom = H.custom) => (custom ? cleanGen(custom) : genFor(land, H.story, null));
+function genFor(land, story, custom = land === H.land ? H.custom : null) { return recipeGen(worldRecipe(land, story, custom)); }
+
 function setSeed(seed, land = H.land, story = H.story, custom = land === H.land ? H.custom : null) {
   const mode = modeOf(), name = H.name, hints = H.hints;
   reseed?.(seed, genFor(land, story, custom));
@@ -213,6 +309,15 @@ function setSlider(key, v) {
 }
 function setBiome(key, w) { changeGen((g) => { g.biomes = { ...(g.biomes || {}) }; if (w === 1) delete g.biomes[key]; else g.biomes[key] = w; }); }
 const biomeW = (g, key) => Math.round(g?.biomes?.[key] ?? 1);
+// Kinds of place (gen.kinds) and wonders of nature (gen.wkinds): Off, Few, On (as designed), More.
+const KIND_WORDS = ['Off', 'Few', 'On', 'More'];
+const kindLevels = (wonder, key) => (wonder ? [0, 0.4, 1, 2.5] : BIG_PLACES.has(key) ? [0, 0.4, 1] : [0, 0.4, 1, 2]);
+const levelOf = (levels, v) => levels.reduce((best, l, i) => (Math.abs(l - v) < Math.abs(levels[best] - v) ? i : best), 0);
+export const KIND_LIST = [
+  ...PLACE_KINDS.map((key) => ({ key, field: 'kinds', name: KIND_NAMES[key] || key })),
+  ...WONDER_ROLLS.map((key) => ({ key, field: 'wkinds', name: WONDER_NAMES[key] || key })),
+];
+function setKind(field, key, v) { changeGen((g) => { g[field] = { ...(g[field] || {}) }; if (v === 1) delete g[field][key]; else g[field][key] = v; }); }
 // Opening and leaving the pages: back where you came from, the world remade if anything changed.
 function openLand(view = null) { Object.assign(H, { from: { page: H.page, focus: H.focus }, page: 'land', focus: 0, view }); }
 function leaveLand() {
@@ -221,8 +326,6 @@ function leaveLand() {
   Object.assign(H, { page: f.page, focus: f.focus, from: null, view: f.page === 'edit' ? null : H.view, slide: null });
 }
 const SL = { x: [14, 164], w: 142, y: 57, h: 16.5 };
-const nextLand = (key, d) => { const i = PRESETS.findIndex((p) => p.key === key); return PRESETS[(i + d + PRESETS.length) % PRESETS.length].key; };
-const landOfKey = (key) => PRESETS.find((p) => p.key === key) || PRESETS[0];
 // Typing (a name or a seed): the kit's text box over the game, where there is one.
 const canType = () => !!kk?.online?.ui?.askName;
 function typeText({ title, value, help, placeholder, inputMode }, done) {
@@ -242,7 +345,7 @@ function openEdit(w) {
   if (w.kept) { toast('That world needs an update before it can be changed', '#ffd08a'); return; }
   homePage('edit', { target: w.id, edit: { name: w.name, mode: w.mode || 'survival', hints: false, gc: false, loaded: false } });
   const e = H.edit;
-  vault.get(`save:${w.id}`).then((d) => { if (H.edit === e) { e.story = cleanStory(d?.story); e.storyId = e.story.id === 'none' ? DEFAULT_STORY : e.story.id; e.storyOn = e.story.id !== 'none' && !e.story.off; e.hints = d?.goalHints === true; e.mode = modeFrom(d); e.gc = typeof d?.guestCreative === 'boolean' ? d.guestCreative : !!d?.creative; e.gen = landField(d?.gen); e.loaded = true; } })
+  vault.get(`save:${w.id}`).then((d) => { if (H.edit === e) { e.recipe = recipeField(d?.recipe); e.seed = d?.seed; e.story = cleanStory(d?.story); e.storyId = e.story.id === 'none' ? DEFAULT_STORY : e.story.id; e.storyOn = e.story.id !== 'none' && !e.story.off; e.hints = d?.goalHints === true; e.mode = modeFrom(d); e.gc = typeof d?.guestCreative === 'boolean' ? d.guestCreative : !!d?.creative; e.gen = landField(d?.gen); e.loaded = true; } })
     .catch(() => { if (H.edit === e) e.loaded = true; });
 }
 // Edit World → Land: the world's own settings, read-only (a land 1 world has none to show).
@@ -312,8 +415,10 @@ function rowOf(y, items, x0 = 16, width = 288) {
   return items.map((o, i) => ({ ...o, b: box(x0 + i * (w + gap), y, w, 16) }));
 }
 // The stories a new world can tell (stories/index.js), and 'none'.
-const storyName = (id) => STORY_CHOICES.find(([s]) => s === id)?.[1] || 'None';
-const nextStory = (id, d) => { const i = STORY_CHOICES.findIndex(([s]) => s === id); return STORY_CHOICES[(i + (d || 1) + STORY_CHOICES.length) % STORY_CHOICES.length][0]; };
+// (and the picked recipe's own story, when it has one)
+const storyChoices = () => { const r = recipeOfKey(H.land); return typeof r.story === 'object' ? [[CUSTOM_STORY, r.story.title], ...STORY_CHOICES] : STORY_CHOICES; };
+const storyName = (id) => storyChoices().find(([s]) => s === id)?.[1] || 'None';
+const nextStory = (id, d) => { const l = storyChoices(), i = Math.max(0, l.findIndex(([s]) => s === id)); return l[(i + (d || 1) + l.length * 2) % l.length][0]; };
 const settingRow = (y, label, value, change, more = {}) => ({ label, value, change, b: box(50, y, 220, 17), row: true, ...more });
 
 function pageOf() {
@@ -355,9 +460,10 @@ function pageOf() {
         settingRow(104, 'Seed', String(S.seed), () => setSeed(Math.floor(Math.random() * 2 ** 31)),
           { type: () => typeText({ title: 'Seed', value: String(S.seed), help: 'The same seed makes the same land. A number, or any word.', placeholder: 'Seed', inputMode: 'text' }, (v) => setSeed(seedOf(v))) }),
         settingRow(122, 'Goal hints', H.hints ? 'On' : 'Off', () => { H.hints = !H.hints; }),
-        settingRow(140, 'Story', storyName(H.story), (d) => { const st = nextStory(H.story, d); if (!currentGen().story) setSeed(S.seed, H.land, st); else H.story = st; }),
-        settingRow(158, 'Land', H.custom ? landLabel(H.custom) : landOfKey(H.land).name, (d) => { const l = nextLand(H.land, d || 1); setSeed(S.seed, l, presetGen(l).story ? H.story : 'none', null); }, { land: true }),
-        { label: 'Customise land…', go: () => openLand(), b: box(50, 177, 220, 13), small: true },
+        settingRow(140, 'Story', storyName(H.story), (d) => { const st = nextStory(H.story, d); if (JSON.stringify(genFor(H.land, st)) !== JSON.stringify(genFor(H.land, H.story))) setSeed(S.seed, H.land, st); else H.story = st; }),
+        settingRow(158, 'Recipe', H.custom ? 'Custom' : recipeOfKey(H.land).name, (d) => pickRecipe(nextRecipe(H.land, d || 1)), { land: true }),
+        { label: 'Customise…', go: () => openLand(), b: box(50, 177, 108, 13), small: true },
+        { label: 'Load recipe…', go: loadRecipe, b: box(162, 177, 108, 13), small: true },
         ...rowOf(193, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
     ];
     return {
@@ -366,7 +472,7 @@ function pageOf() {
       notes: [[MODE_HELP[mode], 99.5]],
       keys: { a: create, b: back, y: () => openLand() },
       // on the Land row, what the land is like
-      hint: items[H.focus]?.land ? (H.custom ? 'Your own settings: Customise land (Y) to see or change them' : landOfKey(H.land).about)
+      hint: items[H.focus]?.land ? (H.custom ? `Your own settings, from ${recipeOfKey(H.land).name}: Customise (Y) to see or change them` : recipeOfKey(H.land).about || recipeOfKey(H.land).name)
         : canType() ? 'A create · B cancel · ◀▶ change · X type a name or seed · Y land' : 'A create · B cancel · ◀▶ change · Y customise land',
       panel: box(36, 44, 248, 168),
     };
@@ -382,10 +488,11 @@ function pageOf() {
         settingRow(75, 'Game mode', MODE_NAMES[e.mode] || 'Survival', (d) => { const i = MODES.indexOf(e.mode); e.mode = MODES[(i + d + MODES.length * 2) % MODES.length]; }, { color: MODE_COLOR[e.mode] }),
         settingRow(100, 'Goal hints', !e.loaded ? '…' : e.hints ? 'On' : 'Off', () => { if (e.loaded) e.hints = !e.hints; }),
         settingRow(117, 'Creative for guests', !e.loaded ? '…' : e.gc ? 'Allowed' : 'Off', () => { if (e.loaded) e.gc = !e.gc; }),
-        settingRow(134, 'Story', !e.loaded ? '…' : e.storyOn ? storyName(e.storyId) : 'Off', () => { if (e.loaded) e.storyOn = !e.storyOn; }),
-        // its land, to look at: it never changes once a world is made
-        { label: 'Land', value: !e.loaded ? '…' : landLabel(e.gen), view: true, go: () => viewLand(e), b: box(50, 151, 220, 17) },
-        { label: 'Host for nearby phones', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 171, 220, 14), off: !e.loaded },
+        settingRow(134, 'Story', !e.loaded ? '…' : !e.storyOn ? 'Off' : e.storyId === CUSTOM_STORY ? e.recipe?.story?.title || 'Its own' : storyName(e.storyId), () => { if (e.loaded) e.storyOn = !e.storyOn; }),
+        // its recipe and land, to look at: they never change once a world is made
+        { label: 'Recipe', value: !e.loaded ? '…' : e.recipe ? e.recipe.name : landLabel(e.gen), view: true, go: () => viewLand(e), b: box(50, 151, 220, 17) },
+        { label: 'Host nearby', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 171, 108, 14), off: !e.loaded },
+        { label: 'Save recipe…', go: () => saveRecipe(e), b: box(162, 171, 108, 14), off: !e.loaded },
         ...rowOf(189, [{ label: 'Save', go: saveEdit, main: true, off: !e.loaded }, { label: 'Cancel', go: back }], 46, 228),
       ],
       notes: [[MODE_HELP[e.mode] || '', 96]],
@@ -394,8 +501,10 @@ function pageOf() {
       panel: box(36, 41, 248, 168),
     };
   }
-  if (p === 'land' || p === 'biomes') {
-    const g = shownGen(), ro = !!H.view, done = () => (p === 'land' ? leaveLand() : Object.assign(H, { page: 'land', focus: SLIDERS.length + (H.view ? 0 : 1) }));
+  if (p === 'land' || p === 'biomes' || p === 'kinds') {
+    const g = shownGen(), ro = !!H.view, done = () => (p === 'land' ? leaveLand()
+      : p === 'kinds' ? Object.assign(H, { page: 'biomes', focus: BIOME_LIST.length + (H.view ? 0 : 1) })
+        : Object.assign(H, { page: 'land', focus: SLIDERS.length + (H.view ? 0 : 1) }));
     const title = ro ? `The land of ${H.view.name}` : `Customise land: ${landLabel(g)}`;
     if (p === 'land') {
       // two columns of sliders, read down the first then the second (▲▼ go through them in that order)
@@ -408,14 +517,47 @@ function pageOf() {
         hint: ro ? 'A world’s land is set when it’s made · B back' : 'Drag a slider · ▲▼ pick · ◀▶ change · Y kinds of land · B done',
       };
     }
+    if (p === 'kinds') {
+      // each kind of place and wonder of nature: Off, Few, On, More (worldgen.js kinds, wkinds)
+      const items = KIND_LIST.map((kd, i) => {
+        const levels = kindLevels(kd.field === 'wkinds', kd.key), wOf = (q) => levelOf(levels, q?.[kd.field]?.[kd.key] ?? 1), set = (w) => setKind(kd.field, kd.key, levels[w]);
+        return { biome: kd, label: kd.name, words: KIND_WORDS.slice(0, levels.length), norm: 2, wOf, set, size: 5.5,
+          b: box(10 + Math.floor(i / 10) * 75.5, 57 + (i % 10) * 13, 74, 12), change: (d) => set(Math.max(0, Math.min(levels.length - 1, wOf(g) + d))) };
+      });
+      items.push(...rowOf(ROW2 + 3, ro ? [{ label: 'Back', go: done }] : [{ label: 'All on', go: () => changeGen((q) => { delete q.kinds; delete q.wkinds; }) }, { label: 'Done', go: done, main: true }], 60, 200));
+      return {
+        title: ro ? title : 'Kinds of place', items, linear: true, ro,
+        keys: { b: done },
+        hint: ro ? 'A world’s land is set when it’s made · B back' : '▲▼ pick · ◀▶ or tap: off, few, on, more · B done',
+      };
+    }
     // each kind of land: Off, Normal, More, Lots (its weight, worldgen.js biomes)
-    const items = BIOME_LIST.map((bm, i) => ({ biome: bm, label: bm.name, b: box(14 + Math.floor(i / 9) * 98, 58 + (i % 9) * 14.5, 96, 13.5),
+    const items = BIOME_LIST.map((bm, i) => ({ biome: bm, label: bm.name, words: BIOME_WORDS, norm: 1, wOf: (q) => biomeW(q, bm.key), set: (w) => setBiome(bm.key, w),
+      b: box(14 + Math.floor(i / 9) * 98, 58 + (i % 9) * 14.5, 96, 13.5),
       change: (d) => setBiome(bm.key, Math.max(0, Math.min(3, biomeW(g, bm.key) + d))) }));
-    items.push(...rowOf(ROW2, ro ? [{ label: 'Back', go: done }] : [{ label: 'All normal', go: () => changeGen((q) => { q.biomes = {}; }) }, { label: 'Done', go: done, main: true }], 60, 200));
+    // and on to the kinds of place (Y)
+    const places = { label: 'Places…', go: () => Object.assign(H, { page: 'kinds', focus: 0 }) };
+    items.push(...rowOf(ROW2, ro ? [places, { label: 'Back', go: done }] : [{ label: 'All normal', go: () => changeGen((q) => { q.biomes = {}; }) }, places, { label: 'Done', go: done, main: true }], 40, 240));
     return {
       title: ro ? title : 'Kinds of land', items, linear: true, ro,
-      keys: { b: done },
-      hint: ro ? 'A world’s land is set when it’s made · B back' : '▲▼ pick · ◀▶ or tap: off, normal, more, lots · B done',
+      keys: { b: done, y: () => Object.assign(H, { page: 'kinds', focus: 0 }) },
+      hint: ro ? 'A world’s land is set when it’s made · Y places · B back' : '▲▼ pick · ◀▶ or tap: off, normal, more, lots · Y places · B done',
+    };
+  }
+  if (p === 'server') {
+    const r = recipeOfKey(H.land), back = () => homePage('multi', { sel: H.back?.sel || 0 });
+    const items = [
+      settingRow(80, 'Recipe', r.name, (d) => { H.land = nextRecipe(H.land, d || 1); H.sc = recipeOfKey(H.land).rules.mode === 'creative'; }, { land: true }),
+      settingRow(100, 'Creative for everyone', H.sc ? 'On' : 'Off', () => { H.sc = !H.sc; }),
+      { label: 'Load recipe…', go: loadRecipe, b: box(110, 122, 100, 13), small: true },
+      ...rowOf(146, [{ label: 'Create Server', go: makeServer, main: true }, { label: 'Cancel', go: back }], 46, 228),
+    ];
+    return {
+      title: 'Add Server', items,
+      notes: [['An online world that’s always there, for anyone with its code', 64]],
+      keys: { a: makeServer, b: back },
+      hint: items[H.focus]?.land ? r.about || r.name : 'A create · B cancel · ◀▶ change',
+      panel: box(36, 44, 248, 126),
     };
   }
   if (p === 'confirm') {
@@ -439,7 +581,7 @@ function pageOf() {
         ...rowOf(ROW1, [
           { label: 'Join', off: !has || (r.kind === 'online' && (!on || !r.id)), go: () => joinRow(r) },
           { label: 'Direct Connect', go: () => Object.assign(H, { page: 'direct', focus: 0, back: { page: 'multi', sel: H.sel } }) },
-          { label: 'Add Server', off: !on, go: () => createServer() },
+          { label: 'Add Server', off: !on, go: () => homePage('server', { back: { page: 'multi', sel: H.sel } }) },
           { label: 'Host Nearby', go: () => homePage('single', { host: true }) },
         ]),
         ...rowOf(ROW2, [{ label: 'Delete', off: !has, danger: true, go: () => deleteMulti(r) }, { label: 'Refresh', off: !on, go: () => { refreshServers(); toast('Checking the servers…'); } }, { label: 'Back', go: () => homePage('main') }]),
@@ -560,7 +702,7 @@ export function titleInput(k) {
       H.focus = items.indexOf(it);
       if (it.off) return null;
       if (it.slider) changeGen(() => {});           // (read-only: says why)
-      else if (it.biome) run(() => setBiome(it.biome.key, (biomeW(shownGen(), it.biome.key) + 1) % 4));
+      else if (it.biome) run(() => it.set((it.wOf(shownGen()) + 1) % it.words.length));
       else if (it.row) {
         const third = it.b.w / 3, x = tap.x - it.b.x;
         if (x < third) run(() => it.change(-1));
@@ -584,7 +726,7 @@ export function titleInput(k) {
       else if (lr && f.biome) run(() => f.change(lr));
       else if (lr) { const i = nearest(items, H.focus, lr, 0); if (i >= 0) { H.focus = i; click(); } }
       else if (inp.pressed('a') || inp.pressed('zl')) {
-        if (f.biome) run(() => setBiome(f.biome.key, (biomeW(shownGen(), f.biome.key) + 1) % 4));
+        if (f.biome) run(() => f.set((f.wOf(shownGen()) + 1) % f.words.length));
         else if (f.go && !f.off) run(f.go);
       }
     } else if (f) {
@@ -653,12 +795,12 @@ function sliderButton(ctx, o, on, g, ro) {
   ctx.fillStyle = '#ffffff60'; ctx.fillRect(x0 + w * t1 - 0.5, y - 1.5, 1, 5.5);       // as designed
   ctx.fillStyle = ro ? '#9aa3b5' : on ? '#ffe28a' : '#e8ecf2'; ctx.fillRect(x0 + w * t - 2, y - 2.5, 4, 7.5);
 }
-// A kind of land: its name, and Off, Normal, More or Lots.
+// A kind of land or place: its name, and how much of it (Off, Normal, More, Lots; Off, Few, On, More).
 function biomeButton(ctx, o, on, g) {
-  const b = o.b, w = biomeW(g, o.biome.key);
+  const b = o.b, w = o.wOf(g), size = o.size || 6.5;
   button(ctx, { ...o, label: '' }, on);
-  text(ctx, fit(ctx, o.label, b.w - 34, 6.5), b.x + 4, b.y + b.h / 2 + 0.5, { size: 6.5, color: w ? '#e8ecf2' : '#6a7385' });
-  text(ctx, BIOME_WORDS[w], b.x + b.w - 4, b.y + b.h / 2 + 0.5, { size: 6.5, align: 'right', color: w === 0 ? '#ff9a8a' : w === 1 ? '#9aa3b5' : '#ffd070' });
+  text(ctx, fit(ctx, o.label, b.w - 26, size), b.x + 3, b.y + b.h / 2 + 0.5, { size, color: w ? '#e8ecf2' : '#6a7385' });
+  text(ctx, o.words[w], b.x + b.w - 3, b.y + b.h / 2 + 0.5, { size, align: 'right', color: w === 0 ? '#ff9a8a' : w === o.norm ? '#9aa3b5' : w < o.norm ? '#e8d090' : '#ffd070' });
 }
 function fit(ctx, s, w, size, weight = 'bold') {
   s = String(s ?? '');

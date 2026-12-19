@@ -50,6 +50,7 @@ function mockServer() {
     }
     if ((r = p.match(/^\/api\/devices\/([^/]+)\/servers$/))) return json([{ id: OLD, game: 'cragmoor', name: 'Old Quarry', owner_name: 'Amber Fox', last_joined: '2026-12-10T00:00:00Z' }]);
     if (m === 'POST' && p === '/api/servers') {
+      s.settings = body.settings || null;
       const sv = { id: SERVER, game: body.game, name: body.name, owner: body.device, created: new Date().toISOString(), ws: `/ws/play/${SERVER}/` };
       s.servers[SERVER] = { ...sv, owner_name: 'Mossy Wren' };
       return json(sv, 201);
@@ -151,16 +152,20 @@ function pageSetup(mock) {
     check('Multiplayer lists the servers this account joined, as online servers', labels?.some((l) => l === 'Old Quarry · online'), (labels || []).join(' | '));
     check('…and asks each how it is', mock.asked.includes(`GET /api/servers/${OLD}`));
 
-    // Add Server: name it, then its QR code and id
+    // Add Server: its recipe (the page opens on Default), then name it, then its QR code and id
     await press(p, 'ArrowDown');            // from the list to Join, then along to Add Server
     await press(p, 'ArrowRight', 2);
     await press(p, 'z');
+    check('Add Server opens a page to pick its recipe', (await dbg('return d.home.page')) === 'server');
+    await press(p, 'ArrowRight');           // the next recipe: Empty
+    await press(p, 'z');                    // A: Create Server
     await p.waitForSelector('#fa-online:not([hidden]) input', { timeout: 5000 }).catch(() => {});
     await p.fill('#fa-online input', 'Test Hill');
     await p.click('#fa-online button:has-text("Create")');
     await p.waitForSelector('#fa-online canvas.fa-net-qr', { timeout: 5000 }).catch(() => {});
     const shown = await p.evaluate(() => ({ qr: !!document.querySelector('#fa-online canvas.fa-net-qr'), id: document.querySelector('#fa-online .fa-online-id')?.value, copy: !!document.evaluate('//div[@id="fa-online"]//button[text()="Copy id"]', document, null, 9).singleNodeValue }));
     check('Create makes a server and shows its QR code', shown.qr && mock.asked.includes('POST /api/servers'));
+    check('…from the recipe picked, sent with its settings', mock.settings?.recipe?.name === 'Empty' && Number.isFinite(mock.settings.seed) && mock.settings.mode === 'survival', JSON.stringify(mock.settings)?.slice(0, 120));
     check('and its id as text, with Copy', shown.id === SERVER && shown.copy, shown.id);
     await p.screenshot({ path: path.join(OUT, 'online-cragmoor-create.png'), clip: { x: 0, y: 0, width: 669, height: 471 } });
     await p.click('#fa-online button:has-text("Done")');
@@ -194,6 +199,26 @@ function pageSetup(mock) {
     await until('return ["Test Hill", "Typed Tor", "Old Quarry"].every((n) => d.multiRows().some((r) => r.name === n))');
     const labels2 = await names();
     check('servers joined are remembered on the phone', ['Test Hill', 'Typed Tor', 'Old Quarry'].every((n) => labels2?.some((l) => l.startsWith(n))), (labels2 || []).join(' | '));
+    // Create New World → Load recipe…: a file from the phone, fixed to fit, kept and picked
+    await dbg('d.homePage("create"); d.home.focus = 7');
+    const loadLabel = await dbg('return d.home.page');
+    await press(p, 'z');                    // A on Load recipe…
+    await p.waitForSelector('#fa-online:not([hidden]) input[type=file]', { state: 'attached', timeout: 5000 }).catch(() => {});
+    await p.setInputFiles('#fa-online input[type=file]', { name: 'misty-fens.cragmoor-recipe.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ name: 'Misty Fens', land: { biomes: { swamp: 3 }, trees: 'lots' }, theme: { fog: '#a0b0a8', haze: 0.5 }, nonsense: 1 })) });
+    await until('return d.home.land === "file:0"', 5);
+    const loaded = await dbg('return [d.home.page, d.home.land, d.S.gen.trees, d.S.gen.biomes.swamp]');
+    check('Load recipe… opens a recipe file, fixes it to fit and picks it', loadLabel === 'create' && loaded?.[0] === 'create' && loaded[1] === 'file:0' && loaded[2] > 1 && loaded[3] === 3, JSON.stringify(loaded));
+    check('…and keeps it on the phone', await p.evaluate(() => JSON.parse(localStorage.getItem('fold-arcade.cragmoor.recipes') || '[]')[0]?.name === 'Misty Fens'));
+    // and a recipe file saved out of the game (Edit World → Save recipe… uses this)
+    const saving = dbg('return d.k.online.ui.saveFile({ title: "Save", name: "misty-fens.cragmoor-recipe.json", text: JSON.stringify({ name: "Misty Fens" }) })');
+    await p.waitForSelector('#fa-online:not([hidden]) button:has-text("Save")', { timeout: 5000 }).catch(() => {});
+    const [saved] = await Promise.all([p.waitForEvent('download', { timeout: 5000 }).catch(() => null), p.click('#fa-online button:has-text("Save")')]);
+    await saving;
+    let savedText = null;
+    if (saved) { const f = await saved.path(); savedText = f && fs.readFileSync(f, 'utf8'); }
+    check('a recipe file saves out of the game', saved?.suggestedFilename() === 'misty-fens.cragmoor-recipe.json' && JSON.parse(savedText || '{}').name === 'Misty Fens');
+    await dbg('d.homePage("main")');
     // a hanging join, then a world from Singleplayer: the join is ended and the world opens
     await dbg('d.homePage("multi"); d.home.sel = d.multiRows().findIndex((r) => r.name === "Old Quarry")');
     await press(p, 'z');                    // Join

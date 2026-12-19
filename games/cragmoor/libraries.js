@@ -257,7 +257,7 @@ export function shelfKind(seed, x, y, z, smallSite) {
 // ('lighthouse'), a kind of village ('village:fishing'), or 'library' (a village with a library house).
 // Big places are one a region; small ones one a chunk, searched ring by ring outward, so a near find
 // stops early. Pure, from the seed: the host calls it once a story place is first needed (story.js).
-const BIG_KINDS = new Set(['village', 'mine', 'castle', 'city', 'caverns', 'greatlib', 'monastery', 'watchpost']);
+export const BIG_KINDS = new Set(['village', 'mine', 'castle', 'city', 'caverns', 'greatlib', 'monastery', 'watchpost']);
 export function nearestPlace(seed, x, z, kinds, max = 1200, smallSite) {
   const want = (s) => kinds.some((k) => {
     if (k === 'library') return s.kind === 'village' && s.variant !== 'ruined' && s.variant !== 'burned' && s.houses.some((h) => h.library);

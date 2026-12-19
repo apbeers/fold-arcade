@@ -921,9 +921,42 @@ const WILD_GROUND = {
   turtle: (b) => b === B.sand,
   parrot: (b) => b === B.turf || isLeaves(b) || b === B.mud,
 };
+// The creatures that turn up by themselves, with their share as designed: animals on grass by day, monsters
+// in the dark, and the wild lands' own (WILD, and reef fish). A world's recipe (recipe.js creatures) can
+// weigh each (S.recipe.creatures.spawns: 0 never, 1 as designed, up to 3), scale how many animals and
+// monsters there are at once (animals, monsters) and turn monsters off (hostile false). No recipe, or
+// none of these set: exactly as before.
+export const SPAWNS = {
+  animals: { tusker: 0.17, hopper: 0.13, cow: 0.12, sheep: 0.12, hen: 0.12, pig: 0.12, horse: 0.09, dog: 0.07, cat: 0.06 },
+  monsters: { shambler: 0.5, skitter: 0.3, spitter: 0.2 },
+  wild: ['frog', 'fox', 'goat', 'turtle', 'parrot', 'reeffish'],
+};
+export const SPAWNABLE = [...Object.keys(SPAWNS.animals), ...Object.keys(SPAWNS.monsters), ...SPAWNS.wild];
+const spawnRules = (S) => {
+  const C = S.recipe?.creatures;
+  return C && (C.hostile === false || (C.animals ?? 1) !== 1 || (C.monsters ?? 1) !== 1 || Object.keys(C.spawns || {}).length) ? C : null;
+};
+const spawnWeight = (S, type) => { const w = spawnRules(S)?.spawns?.[type]; return Number.isFinite(w) ? w : 1; };
+// One of a table's kinds, by its share times the recipe's weight (null: all weighed out).
+function pickSpawn(S, table) {
+  const own = spawnRules(S)?.spawns;
+  const ws = Object.entries(table).map(([k, p]) => [k, p * (own && Number.isFinite(own[k]) ? own[k] : 1)]);
+  let r = Math.random() * ws.reduce((a, [, w]) => a + w, 0);
+  if (r <= 0) return null;
+  for (const [k, w] of ws) if ((r -= w) < 0) return k;
+  return ws.filter(([, w]) => w > 0).pop()?.[0] || null;
+}
+// A wild creature's own chance and group size, by its weight.
+function wildRoll(S, type, n) {
+  const w = spawnWeight(S, type);
+  if (w <= 0 || (w < 1 && Math.random() > w)) return 0;
+  return 1 + Math.floor(Math.random() * n * Math.max(1, w));
+}
+
 // Reef fish: a school in the water over a reef (by day), a few blocks down.
 function fishSpawn(S, world, x, z) {
   if (!S.seed || (genOf(S.seed)?.v || 1) < 2 || S.daylight < 0.3 || Math.random() > 0.5) return null;
+  if (spawnRules(S) && !wildRoll(S, 'reeffish', 1)) return null;
   if (world.get(x, SEA - 1, z) !== B.water || column(S.seed, Math.floor(x), Math.floor(z)).kind !== K.REEF) return null;
   if (S.mobs.filter((m) => m.type === 'reeffish').length >= 9) return null;
   const yy = SEA - 2 - Math.floor(Math.random() * 4);
@@ -938,18 +971,21 @@ function wildSpawn(S, world, x, y, z, below) {
   if (!w || S.daylight < 0.4 && w[0] !== 'frog') return null;
   const [type, n] = w;
   if (!(WILD_GROUND[type] || (() => false))(below)) return null;
-  for (let i = 0; i < 1 + Math.floor(Math.random() * n); i++) S.mobs.push(spawnMob(type, x + (i % 2), y + (type === 'parrot' ? 1 : 0), z + (i >> 1)));
+  const count = spawnRules(S) ? wildRoll(S, type, n) : 1 + Math.floor(Math.random() * n);
+  for (let i = 0; i < count; i++) S.mobs.push(spawnMob(type, x + (i % 2), y + (type === 'parrot' ? 1 : 0), z + (i >> 1)));
   return type;
 }
 
 export function trySpawn(S, world, P = S.player) {
+  const C = spawnRules(S);
+  const maxHostile = C ? Math.round(10 * (C.monsters ?? 1)) : 10, maxPassive = C ? Math.round(6 * (C.animals ?? 1)) : 6;
   const hostiles = S.mobs.filter((m) => MOBS[m.type].hostile).length;
   // kept animals don't count: a farm doesn't stop wild ones turning up
   const passives = S.mobs.filter((m) => !MOBS[m.type].hostile && !m.kept && dist2(m, P) < 64 * 64).length;
   // a castle near the player at night: monsters gather inside it (its courtyard, towers and dungeon)
   // monsters only near a Survival (or Creative) player: none come for a Peaceful one
-  const monsters = !isPeaceful(S, P);
-  const keep = monsters && S.daylight < 0.4 && hostiles < 10 ? castleNear(S, P) : null;
+  const monsters = !isPeaceful(S, P) && C?.hostile !== false;
+  const keep = monsters && S.daylight < 0.4 && hostiles < maxHostile ? castleNear(S, P) : null;
   for (let attempt = 0; attempt < 6; attempt++) {
     const a = Math.random() * Math.PI * 2, r = 18 + Math.random() * 26;
     let x = Math.floor(P.x + Math.sin(a) * r) + 0.5, z = Math.floor(P.z + Math.cos(a) * r) + 0.5;
@@ -959,7 +995,7 @@ export function trySpawn(S, world, P = S.player) {
       if (Math.hypot(x - P.x, z - P.z) < 8) continue;
       if (Math.random() < 0.35) { yTop = keep.y - 4; yBot = keep.y - 9; } else { yTop = keep.y + 13; yBot = keep.y; }   // the dungeon, or above ground
     }
-    if (passives < 6 && !(keep && attempt < 3)) { const f = fishSpawn(S, world, x, z); if (f) return f; }
+    if (passives < maxPassive && !(keep && attempt < 3)) { const f = fishSpawn(S, world, x, z); if (f) return f; }
     // Look for open floor in the column around the player's height.
     for (let y = yTop; y > yBot; y--) {
       const below = world.get(x, y - 1, z);
@@ -968,18 +1004,20 @@ export function trySpawn(S, world, P = S.player) {
       if (world.get(x, y, z) !== 0 || world.get(x, y + 1, z) !== 0) continue;
       const L = world.light(x, y, z);
       const sun = L.sky * S.daylight * (1 - storminess(S));   // thunderstorms are dark enough for monsters
-      if (hostiles < 10 && L.blk <= 3 && sun <= 5 && monsters) {
+      if (hostiles < maxHostile && L.blk <= 3 && sun <= 5 && monsters) {
         const roll = Math.random();
-        const type = roll < 0.5 ? 'shambler' : roll < 0.8 ? 'skitter' : 'spitter';
+        const type = C ? pickSpawn(S, SPAWNS.monsters) : roll < 0.5 ? 'shambler' : roll < 0.8 ? 'skitter' : 'spitter';
+        if (!type) break;
         S.mobs.push(spawnMob(type, x, y, z));
         return type;
       }
       // the wild lands' own creatures (land 2 and 3: by the kind of land)
-      const wild = passives < 6 && L.sky >= 12 ? wildSpawn(S, world, x, y, z, below) : null;
+      const wild = passives < maxPassive && L.sky >= 12 ? wildSpawn(S, world, x, y, z, below) : null;
       if (wild) return wild;
-      if (passives < 6 && L.sky >= 14 && S.daylight > 0.5 && below === B.turf) {
+      if (passives < maxPassive && L.sky >= 14 && S.daylight > 0.5 && below === B.turf) {
         const roll = Math.random();
-        const type = roll < 0.17 ? 'tusker' : roll < 0.3 ? 'hopper' : roll < 0.42 ? 'cow' : roll < 0.54 ? 'sheep' : roll < 0.66 ? 'hen' : roll < 0.78 ? 'pig' : roll < 0.87 ? 'horse' : roll < 0.94 ? 'dog' : 'cat';
+        const type = C ? pickSpawn(S, SPAWNS.animals) : roll < 0.17 ? 'tusker' : roll < 0.3 ? 'hopper' : roll < 0.42 ? 'cow' : roll < 0.54 ? 'sheep' : roll < 0.66 ? 'hen' : roll < 0.78 ? 'pig' : roll < 0.87 ? 'horse' : roll < 0.94 ? 'dog' : 'cat';
+        if (!type) break;
         S.mobs.push(spawnMob(type, x, y, z));
         if (Math.random() < (type === 'cat' ? 0.2 : 0.7)) S.mobs.push(spawnMob(type, x + 1, y, z));
         if (type === 'hen' && Math.random() < 0.6) S.mobs.push(spawnMob(type, x, y, z + 1));

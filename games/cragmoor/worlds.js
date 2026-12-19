@@ -14,6 +14,7 @@ import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
 import { cleanGen, presetGen, landDefaults } from './worldgen.js';
+import { recipeField } from './recipe.js';
 
 // The world's land settings (worldgen.js), fixed when it's made: its chunks were built with them. A save
 // from before lands has none: land 1 (1 here, so it's written back as 1 and never becomes land 2). A new
@@ -266,6 +267,7 @@ export function enterShared(w, m, copy, from = null) {
   Object.assign(S, { worldId: w.worldId, name: w.name, shared: true, time: m.time, day: m.day, spawn: m.spawn, chests: m.chests || {}, growers: m.growers || {}, chestChanged: {} });
   S.from = from;
   S.gen = landField(w.gen);                          // the host's land (an older host sends none: land 1)
+  S.recipe = recipeField(w.recipe);                  // and its recipe (none: a world from before recipes, today's rules)
   S.goalHints = copy?.save?.goalHints === true;     // this phone's choice for this world
   applyMode(m.mode, { joining: true });
   const P = S.player;

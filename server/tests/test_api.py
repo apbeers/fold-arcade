@@ -148,7 +148,14 @@ def test_server_default_name_and_settings(client, device):
              {"device": str(device.id), "game": "cragmoor", "settings": {"seed": 42, "mode": "creative"}})
     assert r.status_code == 201 and r.json()["name"] == "Mossy Wren's world"
     assert GameServer.objects.get(id=r.json()["id"]).settings == {"seed": 42, "mode": "creative"}
-    for bad in ({"seed": -1}, {"seed": "x"}, {"mode": "hard"}, {"cheats": True}, [1]):
+    # a world recipe (games/cragmoor/recipe.js) is kept as it came, for the world host to make the world from
+    recipe = {"name": "Frozen Isles", "land": {"ocean": 1.7}, "story": "none"}
+    r = call(client, "post", "/api/servers",
+             {"device": str(device.id), "game": "cragmoor", "settings": {"seed": 7, "mode": "survival", "recipe": recipe}})
+    assert r.status_code == 201
+    assert GameServer.objects.get(id=r.json()["id"]).settings == {"seed": 7, "mode": "survival", "recipe": recipe}
+    for bad in ({"seed": -1}, {"seed": "x"}, {"mode": "hard"}, {"cheats": True}, [1], {"recipe": [1]}, {"recipe": "x"},
+                {"recipe": {"about": "x" * 70000}}):
         r = call(client, "post", "/api/servers", {"device": str(device.id), "game": "cragmoor", "settings": bad})
         assert r.status_code == 400, bad
 

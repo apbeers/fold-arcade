@@ -153,7 +153,7 @@ export function chestKind(seed, x, y, z, h) {
   return 'ruin';
 }
 
-const LOOT = {
+export const LOOT = {
   ruin: [[B.torch, 4, 12], [I.iron, 1, 4], [I.copper, 2, 6], [I.coal, 3, 9], [I.roast, 1, 4], [I.apple, 2, 5], [I.gel, 1, 4], [I.sunstone, 1, 2], [I.hide, 2, 5], [B.bedroll, 1, 1]],
   hamlet: [[I.bread, 1, 4], [I.seeds, 2, 6], [I.apple, 1, 4], [I.grain, 2, 5], [I.sweetroot, 1, 4], [I.copper, 1, 4], [B.torch, 2, 8], [I.egg, 1, 3], [I.hoe, 1, 1], [I.rod, 1, 1], [I.saddle, 1, 1], [I.shears, 1, 1], [I.painting, 1, 1], [I.stool, 1, 2]],
   dungeon: [[I.iron, 2, 6], [I.coal, 3, 10], [I.gel, 2, 5], [I.silk, 2, 6], [I.arrow, 4, 12], [I.roast, 2, 4], [I.saddle, 1, 1], [I.bow, 1, 1], [I.sunstone, 1, 3], [I.feather, 2, 6]],
