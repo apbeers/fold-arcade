@@ -4,19 +4,20 @@ Automated checks for the kit and the games. Run them before pushing anything tha
 touches `kit/` or a game.
 
 ```sh
-npm test                           # everything, in parallel: about 70 s (bots alone: about 20 s)
+npm test                           # everything, in parallel, slowest files first
 tools/tests/run.sh bots            # game bots only: plain Node, no browser
 tools/tests/run.sh browser         # browser tests only
 tools/tests/run.sh cragmoor        # every file whose name contains "cragmoor"
 tools/tests/run.sh rivet layout    # several at once
 JOBS=2 tools/tests/run.sh          # fewer at once (default: one per CPU)
 VERBOSE=1 tools/tests/run.sh karts # print every PASS line too
+REPEAT=5 tools/tests/run.sh siege  # each file 5 times at once: hunting a flaky check
+TEST_SEED=random tools/tests/run.sh bots   # bots with other random numbers (default: the same every run)
 ```
 
 Run only what your change touches: a game's own files (`run.sh <id>`), plus `run.sh browser` for kit changes.
 
-`run.sh` starts and stops the local server (`tools/test-server.sh`) when a browser
-test needs it. Each file prints `PASS`/`FAIL` lines and finishes in under 2 minutes, so
+`run.sh` starts and stops a server of its own (on a free port) when a browser test needs it. Each file prints `PASS`/`FAIL` lines and finishes in under 2 minutes, so
 an agent can also run them one per command: `node tools/tests/browser/layout.cjs`
 (with the server started).
 

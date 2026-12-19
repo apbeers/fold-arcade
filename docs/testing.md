@@ -4,9 +4,24 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 
 ## Running tests
 
-- `npm test` runs everything in parallel (about 70 s; it starts and stops the test server itself).
-  `tools/tests/run.sh <name>` runs every test file whose name contains `<name>` (`cragmoor`, `rivet`,
-  `layout`, `bots`, `browser`); it prints only failures and a one-line summary per file.
+- `npm test` runs everything in parallel (`tools/tests/run.sh`). `tools/tests/run.sh <name>` runs every test
+  file whose name contains `<name>` (`cragmoor`, `rivet`, `layout`, `bots`, `browser`); it prints only failures
+  and a one-line summary per file, with its time. The slowest files start first (by the times of the last
+  run, kept in `tools/tests/out/times.txt`), one at a time per CPU (`JOBS=n` to change).
+- `run.sh` starts a test server of its own on a free port for the browser tests and stops it (by its pid)
+  when it ends, so two runs at once never share a server or stop each other's (`FOLD_BASE=<url>` to use
+  another). `tools/test-server.sh` (port 8765) is for running one browser test by hand.
+- **Flaky checks:** `REPEAT=5 tools/tests/run.sh <name>` runs each file 5 times at once. Bots get the same
+  random numbers every run (`Math.random` is seeded in `lib/kit-stub.mjs`), so a failure repeats; a failing
+  bot prints its `TEST_SEED`. `TEST_SEED=random` (or a number) tries other sequences: a check that fails for
+  some of them is a bug in the check or the game, to fix, never to re-run until green.
+- **Waiting in tests:** never a fixed `waitForTimeout` before a check: a busy machine or software WebGL can
+  outlast it. Poll for the condition (`until(fn, ms)`), let a pressed key reach the game with `press(p, key)`
+  (waits for the next frames), both in `lib/browser.cjs`. Speed checks in bots time CPU (`cpuMs()` in
+  `lib/kit-stub.mjs`), not the clock, so other tests running alongside don't fail them.
+- **Cragmoor in the browser is slow** (software WebGL). `page(..., { fast3d: true })` starts it with Shaders
+  and Shadows off and draws at 1x: each frame about 8 times faster. Use it unless the test is about those looks
+  (`browser/cragmoor.cjs` checks Shaders, and `screens.cjs` keeps the default look).
 - **In an agent session, run one test file per command** so each finishes inside the 2-minute tool limit:
   `node tools/tests/bots/cragmoor-farm.mjs`, `node tools/tests/browser/layout.cjs`, and so on; or `run.sh`
   with names, which runs them in parallel within the limit.

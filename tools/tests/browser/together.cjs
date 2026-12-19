@@ -6,21 +6,21 @@
 //   node tools/tests/browser/together.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
 (async () => {
   const b = await launch({ gl: true, args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
-  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
+  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
   const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/cragmoor/game.js'))._debug), src);
   for (const P of [A, B]) {
     await P.p.goto(BASE + 'play.html?g=cragmoor');
-    await P.p.waitForTimeout(1500);
+    await until(() => dbg(P, 'return !!d.S && !!d.world'), 15000);
     await dbg(P, 'd.S.opts.shaders = false; d.S.opts.shadows = false; d.S.opts.view = 0;');
-    await P.p.keyboard.press('z'); await P.p.waitForTimeout(150);   // Singleplayer → Create New World
-    await P.p.keyboard.press('z');                                  // Create
+    await press(P.p, 'z');                                          // Singleplayer → Create New World
+    await press(P.p, 'z');                                          // Create
   }
   let ready = false;
   for (let i = 0; i < 60 && !ready; i++) {
@@ -63,7 +63,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await dbg(A, `d.world.set(${blockAt.join(',')}, 14, 0); return 1`);
   const gBlock = [Math.floor(gpos[0]) - 1, Math.floor(gpos[1]) + 2, Math.floor(gpos[2]) - 2];
   await dbg(B, `d.world.set(${gBlock.join(',')}, 14, 0); return 1`);
-  await A.p.waitForTimeout(2500);
+  await until(async () => await dbg(B, `return d.world.get(${blockAt.join(',')})`) === 14 && await dbg(A, `return d.world.get(${gBlock.join(',')})`) === 14
+    && await dbg(B, `const o = d.S.others; return o.length === 1 && Math.hypot(o[0].x - ${gpos[0]}, o[0].z - ${gpos[2] - 4}) < 1`), 10000, 250);
   check('the guest sees the host’s block', await dbg(B, `return d.world.get(${blockAt.join(',')})`) === 14);
   check('the host sees the guest’s block', await dbg(A, `return d.world.get(${gBlock.join(',')})`) === 14);
   const seen = await dbg(B, 'return d.S.others.map((o) => [o.x, o.z])');
@@ -84,7 +85,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
   // the guest leaves: they play on in the shared world, which their phone has saved
   await dbg(B, 'd.T.end("bye"); return 1');
-  await B.p.waitForTimeout(2500);
+  await until(async () => !(await dbg(B, 'return !!d.T.s')) && (await dbg(B, 'return d.S.phase')) === 'play', 10000, 250);
   check('the guest plays on in the shared world', await dbg(B, 'return d.S.seed') === seeds[0] && !(await dbg(B, 'return !!d.T.s')));
   const wid = await dbg(B, 'return d.S.worldId');
   const saved = await B.p.evaluate(async (wid) => (await (await import('/kit/db.js')).makeDB('cragmoor').keys(wid + ':')).length, wid);
@@ -104,8 +105,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   // the host goes to the main menu and opens a world from Singleplayer: it opens (it used to do nothing)
   const hostWorld = await dbg(A, 'return d.S.worldId');
   await dbg(A, 'd.S.toTitle(); return 1');
-  await A.p.waitForTimeout(300);
-  await A.p.keyboard.press('z');                     // Play Selected World (Select World is shown)
+  await until(async () => (await dbg(A, 'return d.S.phase')) === 'title', 5000);
+  await press(A.p, 'z');                    // Play Selected World (Select World is shown)
   let reopened = null;
   for (let i = 0; i < 30 && reopened !== 'play'; i++) { await A.p.waitForTimeout(250); reopened = await dbg(A, 'return d.S.phase === "play" && !d.S.player.frozen ? "play" : d.S.phase'); }
   check('after hosting, the host’s main menu opens their world again', reopened === 'play' && await dbg(A, 'return d.S.worldId') === hostWorld, `${reopened}`);

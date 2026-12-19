@@ -8,7 +8,7 @@
 //
 //   node tools/tests/bots/cragmoor-explore.mjs
 
-import { check, done } from '../lib/kit-stub.mjs';
+import { check, done, cpuMs } from '../lib/kit-stub.mjs';
 import { B, I, CHUNK, SEA, BLOCKS, ITEMS, GLOW, CARVING, breakInfo, toolId, armorId } from '../../../games/cragmoor/defs.js';
 import { generateChunk } from '../../../games/cragmoor/gen.js';
 import { bigSite, smallSite, siteChestKind } from '../../../games/cragmoor/sites.js';
@@ -162,10 +162,10 @@ check('the vaults hold enchanted things', lootOf('temple_vault').some((s) => s.e
 check('witches keep brews', lootOf('witch').some((s) => s.id === I.brew));
 
 // ---- generation stays quick round the new places
-const t0 = performance.now();
+const t0 = cpuMs();
 let n = 0;
 for (const [seed, s] of Object.values(at)) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { generateChunk(seed, Math.floor(s.x / CHUNK) + dx, Math.floor(s.z / CHUNK) + dz); n++; }
-const per = (performance.now() - t0) / n;
+const per = (cpuMs() - t0) / n;
 check('chunks round the new places still generate quickly', per < 25, `${per.toFixed(1)} ms a chunk`);
 
 // ================================================================ in the game

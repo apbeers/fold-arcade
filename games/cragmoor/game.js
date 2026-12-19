@@ -232,6 +232,11 @@ export const game = {
         // stand on the first free spot at or above where we are
         let y = Math.max(1, Math.floor(P.y));
         while (y < HEIGHT - 2 && (world.isSolid(P.x, y, P.z) || world.isSolid(P.x, y + 1, P.z))) y++;
+        // and never arrive over a drop that hurts (a new world's spawn can sit over a hole carved after it
+        // was picked): down through open air to whatever is below
+        let g = y;
+        while (g > 1 && world.get(P.x, g - 1, P.z) === 0) g--;
+        if (y - g > 3) y = g;
         P.y = y;
         P.frozen = false;
       } else return;

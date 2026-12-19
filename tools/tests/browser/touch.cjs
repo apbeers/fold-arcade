@@ -4,12 +4,12 @@
 //
 //   node tools/tests/browser/touch.cjs       (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, check, done } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, gameReady } = require('../lib/browser.cjs');
 
 (async () => {
   const b = await launch();
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
-  await p.goto(BASE + 'play.html?g=trucks'); await p.waitForTimeout(600);
+  await p.goto(BASE + 'play.html?g=trucks'); await gameReady(p); await p.waitForTimeout(600);
   const truck = () => p.evaluate(async () => { const s = (await import('/games/trucks/game.js'))._debug.state; return { state: s.state, x: s.truck ? s.truck.x : 0 }; });
   const cdp = await ctx.newCDPSession(p);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });

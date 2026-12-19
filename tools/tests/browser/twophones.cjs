@@ -5,7 +5,7 @@
 //   node tools/tests/browser/twophones.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
@@ -14,9 +14,10 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const b = await launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
   const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
-  for (const P of [A, B]) { await P.p.goto(BASE + 'play.html?g=knockabout'); await P.p.waitForTimeout(800); }
   const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/knockabout/game.js'))._debug), src);
-  const key = async (P, k, n = 1) => { for (let i = 0; i < n; i++) { await P.p.keyboard.press(k); await P.p.waitForTimeout(70); } };
+  for (const P of [A, B]) { await P.p.goto(BASE + 'play.html?g=knockabout'); await until(() => dbg(P, 'return !!d.s')); }
+  // each press seen by the game before the next (a fixed pause can be outlasted by a slow frame)
+  const key = (P, k, n = 1) => press(P.p, k, n);
 
   // title → menu → Two phones → Host / Join
   await key(A, 'z'); await key(A, 'ArrowDown', 2); await key(A, 'z'); await key(A, 'z');
@@ -44,11 +45,11 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
   // guest picks Fern and says ready; host starts
   await key(B, 'ArrowRight', 3); await key(B, 'ArrowDown'); await key(B, 'z');
-  await A.p.waitForTimeout(500);
+  await until(() => dbg(A, 'return d.s.net.otherFighter === 3 && d.s.net.otherReady === true'), 8000);
   const seen = await dbg(A, 'return [d.s.net.otherFighter, d.s.net.otherReady]');
   check('the host sees the other phone’s fighter and Ready', seen[0] === 3 && seen[1] === true, JSON.stringify(seen));
   await key(A, 'ArrowDown', 4); await key(A, 'z');
-  await A.p.waitForTimeout(600);
+  await until(async () => (await dbg(A, 'return d.s.screen')) === 'match' && (await dbg(B, 'return d.s.screen')) === 'match', 8000);
   const inMatch = [await dbg(A, 'return d.s.screen'), await dbg(B, 'return d.s.screen')];
   check('Fight! starts the match on both phones', inMatch.join() === 'match,match', inMatch.join());
 
@@ -56,23 +57,40 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await A.p.keyboard.down('ArrowRight'); await B.p.keyboard.down('ArrowLeft');
   for (let i = 0; i < 12; i++) { await key(A, i % 3 ? 'z' : 'x'); await key(B, i % 2 ? 'z' : 'c'); }
   await A.p.keyboard.up('ArrowRight'); await B.p.keyboard.up('ArrowLeft');
-  await A.p.waitForTimeout(1500);
-  // compare at the same frame: each page records its hash history
+  // compare at the same frame: each page records its hash history (play on until both have
+  // 200 frames and four hashes in common: on a busy machine that takes longer)
   const hist = (P) => dbg(P, 'const ls = d.s.net.ls; return [d.s.match.frame, [...ls.hashes.entries()], ls.desync]');
-  const [ha, hb] = [await hist(A), await hist(B)];
-  const mb = new Map(hb[1]);
-  const common = ha[1].filter(([f]) => mb.has(f));
+  let ha, hb, mb, common;
+  await until(async () => {
+    [ha, hb] = [await hist(A), await hist(B)];
+    mb = new Map(hb[1]);
+    common = ha[1].filter(([f]) => mb.has(f));
+    return ha[0] > 200 && common.length >= 4;
+  }, 15000, 250);
   const agree = common.length > 0 && common.every(([f, h]) => mb.get(f) === h);
   check('both phones play the same match (state hashes agree, no desync)', ha[0] > 200 && common.length >= 4 && agree && ha[2] == null && hb[2] == null, `frames ${ha[0]} / ${hb[0]}, ${common.length} hashes compared, agree ${agree}`);
   let dmg = await dbg(A, 'return d.s.match.fighters.map((f) => Math.round(f.dmg))');
-  // whether those first swings land depends on spacing: keep closing in and swinging for a while
-  // (by time, not a count of tries: on a busy machine each try moves them less; far apart, they walk longer first)
-  for (const end = Date.now() + 25000; Date.now() < end && !dmg.some((v) => v > 0);) {
-    const [ax, bx] = await dbg(A, 'return d.s.match.fighters.map((f) => f.x)');
-    await A.p.keyboard.down(ax < bx ? 'ArrowRight' : 'ArrowLeft'); await B.p.keyboard.down(ax < bx ? 'ArrowLeft' : 'ArrowRight');
-    if (Math.abs(ax - bx) > 30) await A.p.waitForTimeout(250);
+  // whether those first swings land depends on spacing: keep closing in and swinging for a while.
+  // Both down on the main floor (off a thin platform: down drops through), walk together watching
+  // the gap (by position, not for a fixed time: on a busy machine a fixed hold carries them past
+  // each other), turn to face, then both swing.
+  const xs = () => dbg(A, 'return d.s.match.fighters.map((f) => f.x)');
+  for (const end = Date.now() + 30000; Date.now() < end && !dmg.some((v) => v > 0);) {
+    const plats = await dbg(A, 'return d.s.match.fighters.map((f) => f.plat >= 0)');
+    if (plats[0]) await key(A, 'ArrowDown');
+    if (plats[1]) await key(B, 'ArrowDown');
+    if (plats.some(Boolean)) await until(() => dbg(A, 'return d.s.match.fighters.every((f) => f.ground && f.plat < 0)'), 2000);
+    let [ax, bx] = await xs();
+    const right = ax < bx;
+    if (Math.abs(ax - bx) > 24) {
+      const ka = right ? 'ArrowRight' : 'ArrowLeft', kb = right ? 'ArrowLeft' : 'ArrowRight';
+      await A.p.keyboard.down(ka); await B.p.keyboard.down(kb);
+      for (const t = Date.now() + 3000; Date.now() < t && Math.abs(ax - bx) > 24 && (ax < bx) === right;) [ax, bx] = await xs();
+      await A.p.keyboard.up(ka); await B.p.keyboard.up(kb);
+    }
+    [ax, bx] = await xs();
+    await key(A, ax < bx ? 'ArrowRight' : 'ArrowLeft'); await key(B, ax < bx ? 'ArrowLeft' : 'ArrowRight');
     await key(A, 'z'); await key(B, 'z');
-    await A.p.keyboard.up('ArrowRight'); await A.p.keyboard.up('ArrowLeft'); await B.p.keyboard.up('ArrowLeft'); await B.p.keyboard.up('ArrowRight');
     await A.p.waitForTimeout(150);
     dmg = await dbg(A, 'return d.s.match.fighters.map((f) => Math.round(f.dmg))');
   }

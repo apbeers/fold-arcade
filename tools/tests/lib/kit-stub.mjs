@@ -9,6 +9,18 @@ import * as nodeModule from 'node:module';
 import { join, dirname } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+
+// Bots are repeatable: Math.random is a seeded generator, so a run that fails fails the same way
+// again. TEST_SEED=<n> picks another sequence, TEST_SEED=random a new one each run (to hunt for
+// checks that only pass by luck); a failing run prints its seed.
+export const TEST_SEED = process.env.TEST_SEED === 'random' ? (Math.random() * 2 ** 32) >>> 0
+  : process.env.TEST_SEED ? Number(process.env.TEST_SEED) >>> 0 : 1;
+Math.random = ((a) => () => {          // mulberry32
+  a = (a + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+})(TEST_SEED);
 globalThis.Path2D ||= class { moveTo() {} lineTo() {} closePath() {} };
 
 // Every loadGame gets its own copy of the game's modules: a resolve hook passes the entry's ?inst= query on
@@ -54,6 +66,10 @@ export async function loadGame(id, file = 'game.js') {
   return { game: mod.default, debug: mod._debug, k, ctl, store, tap };
 }
 
+// Milliseconds of this process's CPU time: speed checks time with it, not the clock, so a machine
+// busy with other tests (in parallel) doesn't make the game look slow. Same work, same time.
+export const cpuMs = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
+
 // Tiny test reporting: check() records, done() prints a summary and sets the exit code.
 const results = [];
 export function check(name, ok, detail = '') {
@@ -62,6 +78,7 @@ export function check(name, ok, detail = '') {
 }
 export function done() {
   const failed = results.filter((r) => !r.ok).length;
+  if (failed) console.log(`\n(random numbers from TEST_SEED=${TEST_SEED}: run again with it to repeat this run)`);
   console.log(`\n${results.length - failed}/${results.length} passed`);
   process.exitCode = failed ? 1 : 0;
 }

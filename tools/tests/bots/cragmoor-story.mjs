@@ -7,7 +7,7 @@
 //
 //   node tools/tests/bots/cragmoor-story.mjs
 
-import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { loadGame, check, done, cpuMs } from '../lib/kit-stub.mjs';
 import { startGame, run } from '../lib/cragmoor.mjs';
 import { startCopy, both, until } from '../lib/twocopies.mjs';
 import { I, B, CHUNK } from '../../../games/cragmoor/defs.js';
@@ -29,8 +29,8 @@ let worst = 0, genMs = 0, genN = 0, allMemorial = true, allShelves = true;
 for (const seed of SEEDS) {
   const h = homeChunk(seed), s = smallSite(seed, h.cx, h.cz), [sx, , sz] = spawnPoint(seed);
   worst = Math.max(worst, s?.kind === 'cottage' ? Math.hypot(s.x - sx, s.z - sz) : Infinity);
-  const t0 = performance.now(), c = generateChunk(seed, h.cx, h.cz);
-  genMs += performance.now() - t0; genN++;
+  const t0 = cpuMs(), c = generateChunk(seed, h.cx, h.cz);
+  genMs += cpuMs() - t0; genN++;
   if (!c.blocks.includes(B.memorial)) allMemorial = false;
   let shelves = 0;
   for (let i = 0; i < c.blocks.length; i++) if (isShelf(c.blocks[i], c.meta?.[i] ?? 0)) shelves++;
@@ -41,7 +41,7 @@ check('…built with its memorial stone and bookshelves', allMemorial && allShel
 
 // every story place resolves for every seed, not too far
 const STORY_PLACES = Object.keys(moor.places).filter((id) => !moor.places[id].home);
-let farthest = 0, missing = [], t0 = performance.now();
+let farthest = 0, missing = [], t0 = cpuMs();
 for (const seed of SEEDS.slice(0, 4)) {
   const sp = spawnPoint(seed);
   for (const id of STORY_PLACES) {
@@ -52,7 +52,7 @@ for (const seed of SEEDS.slice(0, 4)) {
 }
 check('every story place is found for every seed', !missing.length, missing.join(' '));
 check('…within a long walk of where you begin', farthest < 2600, `farthest ${Math.round(farthest)}`);
-check('…quickly enough for the host to look them up', (performance.now() - t0) / 4 < 1500, `${Math.round((performance.now() - t0) / 4)} ms a seed`);
+check('…quickly enough for the host to look them up', (cpuMs() - t0) / 4 < 1500, `${Math.round((cpuMs() - t0) / 4)} ms a seed`);
 
 // a Great Library and a village library, generated, with shelves that are libraries'
 const seed = 12345, sp = spawnPoint(seed);
@@ -62,8 +62,8 @@ function shelvesOf(site, kind, sd = seed) {
   const out = [];
   for (let cz = Math.floor((site.z0 ?? site.z - 16) / CHUNK); cz <= Math.floor((site.z1 ?? site.z + 16) / CHUNK); cz++)
     for (let cx = Math.floor((site.x0 ?? site.x - 16) / CHUNK); cx <= Math.floor((site.x1 ?? site.x + 16) / CHUNK); cx++) {
-      const t = performance.now(), c = generateChunk(sd, cx, cz);
-      genMs += performance.now() - t; genN++;
+      const t = cpuMs(), c = generateChunk(sd, cx, cz);
+      genMs += cpuMs() - t; genN++;
       for (let i = 0; i < c.blocks.length; i++) if (isShelf(c.blocks[i], c.meta?.[i] ?? 0)) {
         const lx = i & 15, lz = (i >> 4) & 15, y = i >> 8;
         const at = [cx * CHUNK + lx, y, cz * CHUNK + lz];

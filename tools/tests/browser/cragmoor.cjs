@@ -13,7 +13,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
 (async () => {
   const b = await launch({ gl: true });
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  // Shadows off (nothing here looks at them), Shaders on by default and checked below
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: { shadows: false } });
   const dbg = (fn, arg) => p.evaluate(async ([src, a]) => {
     const m = await import('/games/cragmoor/game.js');
     try { return new Function('d', 'a', src)(m._debug, a); } catch { return null; }   // the world may not be up yet
@@ -23,6 +24,11 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   for (let i = 0; i < 40 && loaded < 9; i++) { await p.waitForTimeout(500); loaded = await dbg('return d.world.chunks.size'); }
   check('the world loads chunks behind the title', loaded >= 9, `${loaded} chunks`);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-title.png'), clip: TOP });
+  // Shaders (on by default) draws through its own passes, the title's world too: check it's really
+  // in use, then turn it off for the rest, since software WebGL here is far too slow for it.
+  const rich = await dbg('return d.S.opts.shaders === true && !!(d.R && d.R.rich && d.R.post && d.R.post.rt)');
+  check('Shaders mode renders through post-processing', rich);
+  await dbg('d.S.opts.shaders = false; d.S.optsChanged = true;');
 
   await p.keyboard.press('z'); await p.waitForTimeout(150);   // Singleplayer: no worlds yet, so Create New World
   await p.screenshot({ path: path.join(OUT, 'cragmoor-create.png'), clip: TOP });
@@ -33,12 +39,6 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const music = await p.evaluate(async () => (await import('/kit/music.js')).playing());
   check('calm music is playing', music === true);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-play.png'), clip: TOP });
-  // Shaders (on by default) draws through its own passes: check it's really in use, then turn
-  // it off for the rest, since software WebGL here is far too slow for it.
-  const rich = await dbg('return !!(d.R && d.R.rich && d.R.post && d.R.post.rt)');
-  check('Shaders mode renders through post-processing', rich);
-  await dbg('d.S.opts.shaders = false; d.S.optsChanged = true;');
-  await p.waitForTimeout(800);
 
   const cdp = await ctx.newCDPSession(p);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });

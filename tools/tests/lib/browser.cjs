@@ -18,7 +18,12 @@ async function launch({ gl = false, args = [] } = {}) {
   return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []), ...args] });
 }
 
-// o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers), ua (user agent), dpr }
+// o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers), ua (user agent), dpr,
+//      fast3d (Cragmoor starts with Shaders and Shadows off, as a player can set in Options: software
+//      WebGL draws a frame in about 1 s instead of 4, so waiting on the game takes a quarter of the time;
+//      at 1x resolution, under half a second; and only every third frame is drawn.
+//      Only for tests that don't check those looks; it never overrides options the game saved.
+//      An object instead of true sets just those options, e.g. { shadows: false }) }
 async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   const ctx = await browser.newContext({
     viewport, hasTouch: !o.desktop, isMobile: !o.desktop, deviceScaleFactor: o.dpr || 1,
@@ -33,6 +38,24 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     }
     if (o.standalone) Object.defineProperty(navigator, 'standalone', { get: () => true });
     if (o.inner) Object.defineProperty(window, 'innerHeight', { get: () => o.inner });
+    try {
+      const key = 'fold-arcade.cragmoor.opts';
+      if (o.fast3d && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: 4, ...(o.fast3d === true ? { shaders: false, shadows: false } : o.fast3d) }));
+    } catch {}   // (no storage on about:blank)
+    // and draws the 3D world at 1x instead of the kit's 2x (half the time again; the kit sets 2x back
+    // whenever the layout changes, so keep at it)
+    if (o.fast3d && /[?&]g=cragmoor\b/.test(location.search)) setInterval(async () => {
+      if (!document.querySelector('canvas.fa-gl')) return;   // the game's module is loaded by now
+      const R = (await import('/games/cragmoor/game.js'))._debug?.R;
+      if (R?.renderer && R.renderer.getPixelRatio() > 1) R.renderer.setPixelRatio(1);
+      // fast3d: true also draws every third frame only (the game still runs every frame): each drawn
+      // frame costs a CPU core most of a second here, and the tests run side by side
+      if (R && o.fast3d === true && !R.thinned) {
+        const draw = R.render; let n = 0;
+        R.render = function (...a) { if (n++ % 3 === 0) return draw.apply(this, a); };
+        R.thinned = true;
+      }
+    }, 250);
   }, o);
   // The real online server (kit/online.js) is never reached from tests: no accounts made by test runs.
   // Tests of online play route the API themselves (browser/online.cjs).
@@ -45,6 +68,26 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     if (m.type() === 'error' && !/build\.json|404/.test(m.text()) && !ONLINE.test(m.location()?.url || '')) p.errors.push('console: ' + m.text());
   });
   return { ctx, p };
+}
+
+// Wait until the page has drawn two more frames: the kit runs the game's steps in each frame, so a
+// key pressed before this has been seen by the game. Better than a fixed wait, which a slow (busy or
+// software-WebGL) frame can outlast.
+const frame = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+// Press a key (n times), each press seen by the game before the next.
+async function press(p, key, n = 1) { for (let i = 0; i < n; i++) { await p.keyboard.press(key); await frame(p); } }
+// After opening play.html: wait until the game is running. The kit makes #fa-game once the game's code
+// has loaded, and starts the game in the same go; a frame later it has stepped (keys reach it from then).
+async function gameReady(p, ms = 20000) {
+  await until(() => p.evaluate(() => !!document.querySelector('#fa-game canvas') || !!document.getElementById('fa-block')?.textContent), ms);
+  await frame(p);
+}
+// Poll fn (async, truthy when done) until it is, or ms pass; returns its last value.
+async function until(fn, ms = 10000, every = 100) {
+  const end = Date.now() + ms;
+  let v;
+  while (!(v = await fn().catch(() => null)) && Date.now() < end) await new Promise((r) => setTimeout(r, every));
+  return v;
 }
 
 // The pause menu's text, or 'closed'.
@@ -64,4 +107,4 @@ function done() {
   process.exitCode = failed ? 1 : 0;
 }
 
-module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done };
+module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, frame, press, until, gameReady };

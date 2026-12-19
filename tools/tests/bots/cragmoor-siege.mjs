@@ -8,7 +8,7 @@
 //
 //   node tools/tests/bots/cragmoor-siege.mjs
 
-import { check, done } from '../lib/kit-stub.mjs';
+import { check, done, cpuMs } from '../lib/kit-stub.mjs';
 import { startGame, run } from '../lib/cragmoor.mjs';
 import { startCopy, joinCopies, until } from '../lib/twocopies.mjs';
 import { I, B, CHUNK, WOOL0, CARVING } from '../../../games/cragmoor/defs.js';
@@ -40,7 +40,7 @@ const chunks = new Map();
 let genMs = 0, genN = 0, genWorst = 0;
 const chunkAt = (x, z) => {
   const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
-  if (!chunks.has(key)) { const t = performance.now(), c = generateChunk(seed, Math.floor(x / CHUNK), Math.floor(z / CHUNK)); const ms = performance.now() - t; genMs += ms; genN++; genWorst = Math.max(genWorst, ms); chunks.set(key, c); }
+  if (!chunks.has(key)) { const t = cpuMs(), c = generateChunk(seed, Math.floor(x / CHUNK), Math.floor(z / CHUNK)); const ms = cpuMs() - t; genMs += ms; genN++; genWorst = Math.max(genWorst, ms); chunks.set(key, c); }
   return chunks.get(key);
 };
 const blockAt = (x, y, z) => { const c = chunkAt(x, z), lx = ((x % CHUNK) + CHUNK) % CHUNK, lz = ((z % CHUNK) + CHUNK) % CHUNK; return [c.blocks[y * 256 + lz * 16 + lx], c.meta[y * 256 + lz * 16 + lx]]; };
@@ -51,7 +51,7 @@ for (let cz = cz0; cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) chunkAt(
 const emberAvg = genMs / genN, emberWorst = genWorst;
 // ordinary chunks nearby, for comparison
 let plainMs = 0;
-for (let i = 0; i < 12; i++) { const t = performance.now(); generateChunk(seed, cx1 + 6 + (i % 4), cz0 + Math.floor(i / 4)); plainMs += performance.now() - t; }
+for (let i = 0; i < 12; i++) { const t = cpuMs(); generateChunk(seed, cx1 + 6 + (i % 4), cz0 + Math.floor(i / 4)); plainMs += cpuMs() - t; }
 const plainAvg = plainMs / 12;
 check('the gate is shut with planks, and has its two levers', e.gateShut.every(([x, y, z]) => blockAt(x, y, z)[0] === B.pineplanks) && e.levers.every(([x, y, z]) => blockAt(x, y, z)[0] === B.lever));
 check('the moon-carved seal lies in the keep’s floor, over a shaft', e.seal.every(([x, y, z]) => blockAt(x, y, z)[0] === B.carving && blockAt(x, y, z)[1] === CARVING.moon) && blockAt(e.seal[4][0], e.seal[4][1] - 3, e.seal[4][2])[0] === 0);
@@ -169,17 +169,32 @@ check('…and the step after the gate is the Regent', st().step === 'c6.regent')
 // inside: allies and guards fight; some are hurt, some fall
 go(e.courtyard[0], e.courtyard[1] + 1, e.courtyard[2]);
 for (const m of allies()) Object.assign(m, { x: e.gateIn[0] + 0.5 + (m.id % 5) - 2, z: e.gateIn[2] + 0.5, y: e.gateIn[1] + 0.2 });
-const allyHp0 = allies().reduce((n, m) => n + m.hp, 0), allyN0 = allies().length;
-const guardsHurt = new Set();
-for (let i = 0; i < 40; i++) { run(g, 0.5); P().hp = 20; for (const m of S().mobs) if (MOBS[m.type].side === 'regent' && m.hp < MOBS[m.type].hp) guardsHurt.add(m.id); }
-const allyHp1 = allies().reduce((n, m) => n + m.hp, 0) + (allyN0 - allies().length) * 22;
-check('allies and the garrison fight: both sides take hurt', allyHp1 < allyHp0 + 0.01 && (allyHp1 < allyHp0 || allies().length < allyN0) && guardsHurt.size >= 2, `allies ${allyHp0}→${allies().reduce((n, m) => n + m.hp, 0)} (${allies().length} of ${allyN0}), guards hurt ${guardsHurt.size}`);
+const allyN0 = allies().length;
+// each side's hurt by name: an ally who lost health or fell (an archer has less to lose than a
+// swordsman, and reinforcements come up at full health), and guards below full health. 20 s of
+// fighting, longer (to 40 s) while either side is still untouched: who meets whom first is chance,
+// and the allies can win the first clash unhurt; then they're brought to the next guard at its post
+const guardsHurt = new Set(), alliesHurt = new Set(), allyHp = new Map(allies().map((m) => [m.id, m.hp]));
+for (let i = 0; i < 80 && (i < 40 || !alliesHurt.size || guardsHurt.size < 2); i++) {
+  if (i >= 40 && i % 10 === 0) {
+    const gd = S().mobs.find((m) => m.type === 'guard' && !m.yielded && m.hp > 0);
+    if (gd) for (const m of allies()) Object.assign(m, { x: gd.x + (m.id % 3) - 1, z: gd.z + 1.5, y: gd.y, vx: 0, vy: 0, vz: 0 });
+  }
+  run(g, 0.5); P().hp = 20;
+  for (const m of S().mobs) if (MOBS[m.type].side === 'regent' && m.hp < MOBS[m.type].hp) guardsHurt.add(m.id);
+  for (const [id, hp] of allyHp) {
+    const m = allies().find((a) => a.id === id);
+    if (!m || m.hp < hp) alliesHurt.add(id);
+    if (m) allyHp.set(id, m.hp);
+  }
+}
+check('allies and the garrison fight: both sides take hurt', alliesHurt.size > 0 && guardsHurt.size >= 2, `allies hurt ${alliesHurt.size} (${allies().length} of ${allyN0} standing), guards hurt ${guardsHurt.size}`);
 check('…and fighters fall (or kneel)', Object.keys(siege.SG().fallen).length > 0 || allies().length < allyN0, `${Object.keys(siege.SG().fallen).length} posts fallen, ${allyN0 - allies().length} allies down`);
 check('still within the cap, with reinforcements coming up', siege.soldiers() <= siege.SIEGE.total);
 // a Peaceful player near the fighting: guards hit gently
 S().peaceful = true;
 const guard = S().mobs.find((m) => m.type === 'guard' && !m.yielded);
-P().hp = 20;
+P().hp = 20; P().hurtT = 0;   // (just hit in the fight above: a moment of no further hurt)
 d.harmPlayer(S().player, 3, guard);
 const gentle = 20 - P().hp;
 S().peaceful = false; P().hp = 20; P().hurtT = 0;
