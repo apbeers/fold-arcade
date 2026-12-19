@@ -303,8 +303,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "9a47d1ca8eb3",
-   "size": 946143,
+   "hash": "c22c4248d709",
+   "size": 957358,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -368,8 +368,8 @@
     ],
     [
      "games/cragmoor/creatures.js",
-     8598,
-     "a96f2184b3b6"
+     8630,
+     "f368fd6b66df"
     ],
     [
      "games/cragmoor/daily.js",
@@ -388,8 +388,8 @@
     ],
     [
      "games/cragmoor/dedicated.js",
-     2851,
-     "c72e4bf142cc"
+     2978,
+     "170a7b5806c3"
     ],
     [
      "games/cragmoor/defs.js",
@@ -428,8 +428,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     26555,
-     "3e7623a37ae2"
+     27086,
+     "247adada7de6"
     ],
     [
      "games/cragmoor/gen.js",
@@ -443,8 +443,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     30107,
-     "02b61e863e1e"
+     30889,
+     "e986556dfc40"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -473,8 +473,8 @@
     ],
     [
      "games/cragmoor/mobs.js",
-     38618,
-     "1f84ad4ba0b7"
+     40329,
+     "4e025193647a"
     ],
     [
      "games/cragmoor/museum.js",
@@ -503,8 +503,8 @@
     ],
     [
      "games/cragmoor/player.js",
-     17914,
-     "0a943e0d4f78"
+     19179,
+     "86cf8c65222c"
     ],
     [
      "games/cragmoor/post.js",
@@ -528,8 +528,8 @@
     ],
     [
      "games/cragmoor/screens.js",
-     42755,
-     "bb45064dfb6f"
+     43260,
+     "0f9be5711e55"
     ],
     [
      "games/cragmoor/sites.js",
@@ -563,18 +563,18 @@
     ],
     [
      "games/cragmoor/title.js",
-     33780,
-     "fea393993f6f"
+     35794,
+     "2e5152d8008b"
     ],
     [
      "games/cragmoor/together.js",
-     30769,
-     "cda355279d11"
+     33045,
+     "a9b43f88f3cd"
     ],
     [
      "games/cragmoor/vault.js",
-     2959,
-     "89f59341f154"
+     3115,
+     "752044d05d87"
     ],
     [
      "games/cragmoor/villagers.js",
@@ -603,8 +603,8 @@
     ],
     [
      "games/cragmoor/worlds.js",
-     15339,
-     "329a4dd6dc42"
+     17155,
+     "6e1aa3930a01"
     ]
    ]
   },

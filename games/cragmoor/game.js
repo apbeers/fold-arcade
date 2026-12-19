@@ -15,7 +15,7 @@
 import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
 import { column, BIOMES, generateChunk } from './gen.js';
-import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
+import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
@@ -23,7 +23,7 @@ import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, set
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault, adoptWorlds } from './worlds.js';
 import { F } from './formats.js';
 import { SAVED, saveFields, loadFields, keepUnknown } from './saved.js';
-import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
+import { openYaw, hurtPlayer, harmPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
 import { updateFishing, fishView } from './fishing.js';
 import { updateAmbient } from './ambient.js';
@@ -41,7 +41,7 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows } from './title.js';
+import { MODES, modeOf, setMode, creativeAllowed, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
 import { tickDedicated } from './dedicated.js';
@@ -67,7 +67,7 @@ const G = {
   get S() { return S; }, get world() { return world; }, get k() { return kk; }, get R() { return R; },
   give: (id, n, dmg, ench) => give(id, n, dmg || 0, ench || null), toast: (t, c) => toast(t, c),
   dropLoose: (id, x, y, z, n, o) => dropLoose(id, x, y, z, n, o),
-  hurtPlayer: (dmg, from) => hurtPlayer(dmg, from, kk),
+  hurtPlayer: (dmg, from, o) => hurtPlayer(dmg, from, kk, o),
   copyOf: (id) => copyOf(id), enterShared: (w, m, copy, from) => enterShared(w, m, copy, from), applyMerge: (m) => applyMerge(m),
   markChest: (key) => markChest(key), listWorld: () => listWorld(),
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
@@ -83,7 +83,9 @@ const G = {
 // Hooks the screens use, set on every new S.
 export function wire() {
   S.setMode = setMode;
+  S.creativeAllowed = creativeAllowed;
   S.isGuest = () => !!T?.guest;
+  S.isHosting = () => !!T?.host;
   S.togetherRows = () => T.rows();
   S.togetherHelp = () => T.help();
   S.playingTogether = () => !!T?.s;
@@ -302,9 +304,9 @@ export const game = {
       noteVaults(dt);
       tickGrowers(dt * (1 + wetness() * 0.6));        // rain helps the crops along
       tickSoil(dt);                                    // grass creeping back over bare dirt
-      if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
+      if (S.mobs.some((m) => MOBS[m.type].hostile) && everyonePeaceful(S, T.dedicated)) clearMonsters();   // every player Peaceful: no monsters
       spawnT -= dt;
-      if (spawnT <= 0) { spawnT = 1; const at = T.spawnAround(); if (at) trySpawn(S, world, at); }
+      if (spawnT <= 0) { spawnT = 1; const at = T.spawnAround(); if (at) trySpawn(S, world, at); }   // monsters only near Survival players
       if (P.riding) rideTick(0, k);        // stay on your mount between the extra steps
     }
     S.biome = BIOMES[column(S.seed, Math.floor(P.x), Math.floor(P.z)).biome];
@@ -457,5 +459,7 @@ export const _debug = {
   tickBrews, drinkBrew, springAt, fxLine, templeAt, templeSolved, templeDoor, cleanFx,
   addBlock, addItem,       // tests: a block or item at a high id (defs.js ids)
   savedFields: () => [...SAVED.values()].map((f) => [f.key, f.scope]),
+  // each player's own mode (title.js, mobs.js, player.js)
+  harmPlayer: (p, dmg, source) => harmPlayer(p, dmg, source, kk), playerMode: (p) => playerMode(S, p), everyonePeaceful: () => everyonePeaceful(S, T?.dedicated), trySpawn: (p) => trySpawn(S, world, p), creativeAllowed, playerState,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

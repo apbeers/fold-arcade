@@ -165,7 +165,9 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   hold(I.grain, 1);
   check('a parent isn’t hungry again straight away', d.feedAnimal(cow, slot(), g.k) && cow.love === 0);
 
-  // eggs: a hen lays one, and walking over it picks it up
+  // eggs: a hen lays one, and walking over it picks it up (eggs she laid in the pen earlier are cleared
+  // first: one lying beside the new one was picked up with it now and then, two eggs instead of one)
+  S.loose = S.loose.filter((l) => l.item !== I.egg);
   hen.layT = 0.05;
   run(g, 0.2);
   const egg = S.loose.find((l) => l.item === I.egg);

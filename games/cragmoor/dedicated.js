@@ -29,6 +29,7 @@ export function startDedicated(k, { worldId, name = 'Server', seed, mode = 'surv
     S.name = name;
     S.spawn = findSpawn(S.seed);
     setMode(mode);
+    S.guestCreative = mode === 'creative';     // a Creative server: its players may play Creative (each picks their own mode)
     S.phase = 'play';
     startWorld(k);
   }

@@ -48,7 +48,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
 | `worlds.js` | Starting a world, the list of worlds on the phone (`worldList`; `ownWorlds` for Singleplayer, `copiedWorlds` for Multiplayer, by each world's origin `from`, saved with it: `originOf`), switching (`switchWorld`: ends a session left over from before, never fails silently), editing (`editWorld`) and deleting, merging shared worlds |
-| `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu over the turning world, laid out like the classic block-game menus: main (Singleplayer, Multiplayer, Options, Guide, a Continue line), Select World (this phone's own worlds; Play, Create, Edit, Delete with a confirmation, Back), Create New World (name, mode, seed, goal hints; names and seeds can be typed with `k.online.ui.askName`), Edit World (rename, mode, goal hints, Host for nearby phones), Play Multiplayer (online servers and copies of nearby phones' worlds, `multiRows`; Join, Direct Connect, Add Server, Host Nearby, Delete, Refresh), Direct Connect, joining a nearby world again; a join under way shows with Cancel. Pages are `pageOf()`'s items, by touch (through `k.ui.fitMenu`/`menuPoint`) and controller; its state is `H`, not `S` |
+| `title.js` | Game modes (Survival, Creative, Peaceful: each player's own, `S.pmode` saved with the player; `S.guestCreative`, the world's Creative for guests; `setMode`, `creativeAllowed`) and the main menu over the turning world, laid out like the classic block-game menus: main (Singleplayer, Multiplayer, Options, Guide, a Continue line), Select World (this phone's own worlds; Play, Create, Edit, Delete with a confirmation, Back), Create New World (name, mode, seed, goal hints; names and seeds can be typed with `k.online.ui.askName`), Edit World (rename, mode, goal hints, Creative for guests, Host for nearby phones), Play Multiplayer (online servers and copies of nearby phones' worlds, `multiRows`; Join, Direct Connect, Add Server, Host Nearby, Delete, Refresh), Direct Connect, joining a nearby world again; a join under way shows with Cancel. Pages are `pageOf()`'s items, by touch (through `k.ui.fitMenu`/`menuPoint`) and controller; its state is `H`, not `S` |
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
 | `screens.js` | HUD and the touch menus: Bag, Craft, Book (`book.js`), Items (Creative), Options, Worlds, Guide; what's under the crosshair |
@@ -129,6 +129,14 @@ is still the way for many looks of one thing; meta is a byte per block (8 bits o
 - Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
 - To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)
   writes `tools/tests/out/shot-<name>.png`, e.g. `"d.openScreen(d.S, 'guide')"`.
+- Modes are per player (Survival, Peaceful, Creative; `title.js`). `S.creative`/`S.peaceful` are this phone's
+  player's mode; another player's figure carries `mode` (sent in their `p` messages). Anything the host's
+  creatures decide about a player goes by `playerMode(S, p)` / `isPeaceful(S, p)` (`mobs.js`): night
+  monsters (`isMonster`: hostile, not a boss, or `source.monster`) don't target, spawn near or hurt Peaceful
+  players, and with everyone Peaceful there are none. **Every hit a creature lands on a player goes through
+  `harmPlayer(p, amount, source, k)` (`player.js`)**: you or a guest, it skips monsters for a Peaceful
+  player and makes anything else gentle for them (a quarter, at least 0.5, never the last heart in one hit).
+  A new attacker (a story's soldiers) calls it too; mark a monster-like source with `monster: true`.
 - Online servers: the world worker runs this game's own code headless (`server/world/`), so `game.js` and
   everything it imports must load in Node (no DOM at import time). Test with `bots/online.mjs` and `browser/online.cjs`.
 - Test with `tools/tests/run.sh cragmoor` (the `bots/cragmoor-*.mjs` files, split by area, plus the browser test), `bots/together.mjs`

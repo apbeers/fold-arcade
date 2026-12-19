@@ -3,10 +3,10 @@
 // S.vaults: { 'cx,cz': true } for the vaults whose Cragmaw is beaten (saved with the world).
 
 import { CHUNK, I, B, BLOCKS } from './defs.js';
-import { MOBS, spawnMob } from './mobs.js';
+import { MOBS, spawnMob, isPeaceful } from './mobs.js';
 import { vaultAt } from './structures.js';
-import { S, world, R, T, toast } from './state.js';
-import { hurtPlayer } from './player.js';
+import { S, world, R, toast } from './state.js';
+import { harmPlayer } from './player.js';
 import { saved } from './saved.js';
 
 // Saved with the world (saved.js): each vault's state
@@ -21,13 +21,15 @@ export function vaultLocked(x, z) {
   return !!v && !S.vaults?.[v.key] && !S.peaceful;
 }
 
-// Host, every frame: wake the Cragmaw when someone is in its hall.
+// Host, every frame: wake the Cragmaw when a Survival (or Creative) player is in its hall. A Peaceful
+// player doesn't wake it (in a Peaceful world it never wakes); once awake it fights everyone near,
+// gently with Peaceful players (harmPlayer).
 export function tickVaults(dt) {
-  if ((checkT -= dt) > 0 || S.peaceful) return;
+  if ((checkT -= dt) > 0) return;
   checkT = 1;
   S.vaults ||= {};
   for (const p of [S.player, ...(S.others || [])]) {
-    if (p.dead) continue;
+    if (p.dead || isPeaceful(S, p)) continue;
     const cx = Math.floor(p.x / CHUNK), cz = Math.floor(p.z / CHUNK);
     const v = vaultAt(S.seed, cx, cz);
     if (!v || S.vaults[v.key] || p.y > v.y + 6) continue;
@@ -48,10 +50,7 @@ export function slam(m, k) {
   for (const p of [S.player, ...(S.others || [])]) {
     const d = Math.hypot(p.x - m.x, p.z - m.z);
     if (p.dead || d > 4.5 || Math.abs(p.y - m.y) > 2) continue;
-    if (p === S.player) {
-      hurtPlayer(4, m, k);
-      p.vx += (p.x - m.x) / (d || 1) * 8; p.vz += (p.z - m.z) / (d || 1) * 8; p.vy = 6;
-    } else T.hurtGuest?.(p, 4, m);
+    if (harmPlayer(p, 4, m, k) && p === S.player) { p.vx += (p.x - m.x) / (d || 1) * 8; p.vz += (p.z - m.z) / (d || 1) * 8; p.vy = 6; }
   }
 }
 

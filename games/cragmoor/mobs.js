@@ -432,15 +432,44 @@ export function feed(m, item) {
 
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
+// Each player's own mode (Survival, Peaceful or Creative): you (S.creative, S.peaceful), or another
+// player's figure (p.mode, which their phone sends with where they are; until it has, or from a
+// phone too old to send it, the host's own mode, which such a phone takes).
+export function playerMode(S, p) {
+  const own = S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival';
+  return !p || p === S.player ? own : p.mode || own;
+}
+export const isPeaceful = (S, p) => (!p || p === S.player || !p.mode ? !!S.peaceful : p.mode === 'peaceful');
+// A night monster (or its spit): leaves Peaceful players alone. A boss isn't one: it fights whoever
+// is in its hall, gently with Peaceful players (player.js harmPlayer).
+export function isMonster(from) {
+  if (!from) return false;
+  if (typeof from.monster === 'boolean') return from.monster;
+  const t = MOBS[from.type];
+  return !!t?.hostile && !t.boss;
+}
+// Everyone playing is Peaceful: no monsters at all (an online server's host isn't a player).
+export function everyonePeaceful(S, dedicated = false) {
+  const all = [...(dedicated ? [] : [S.player]), ...(S.others || [])];
+  return all.every((p) => isPeaceful(S, p));
+}
+
 // One step for every mob. hooks: { hurtPlayer(dmg, from, who), spit(m, who), sound(name, mob),
 // lay(hen), born(type, x, y, z) }. They go for the nearest player: you, or one of S.others
 // when playing together. A player's `held` is the item in their hand (for luring animals).
 export function updateMobs(S, world, dt, hooks) {
   const all = [S.player, ...(S.others || [])];
   for (const m of S.mobs) {
-    let P = S.player, best = Infinity;
-    for (const o of all) { const d = dist2(o, m); if (d < best && !o.dead) { best = d; P = o; } }
     const t = MOBS[m.type];
+    // night monsters go for the nearest Survival (or Creative) player; Peaceful ones they leave be
+    const picky = t.hostile && !t.boss;
+    let P = null, best = Infinity;
+    for (const o of all) {
+      if (o.dead) continue;
+      const d = dist2(o, m);
+      if (d < best && !(picky && isPeaceful(S, o))) { best = d; P = o; }
+    }
+    if (!P) P = picky ? { x: m.x, y: m.y, z: m.z, dead: true } : S.player;    // nobody to go for: it wanders
     // A kept animal far away, or on ground that isn't loaded, waits where it is.
     if (m.kept && (best > 64 * 64 || world.get(m.x, m.y, m.z) < 0 || world.get(m.x, m.y - 1, m.z) < 0)) { m.vx = m.vy = m.vz = 0; continue; }
     m.age += dt;
@@ -462,7 +491,7 @@ export function updateMobs(S, world, dt, hooks) {
     if (t.boat) { floatStep(world, m, dt); continue; }
     // Someone it's after: a player who hit it (wild dogs and cats), or for a pet, a
     // creature that hurt you or that you hit.
-    if (m.foe && (m.foe.hp <= 0 || m.foe.dead || dist2(m.foe, m) > 24 * 24 || (!m.tame && m.angry <= 0) || (m.foe.type && !S.mobs.includes(m.foe)))) m.foe = null;
+    if (m.foe && (m.foe.hp <= 0 || m.foe.dead || dist2(m.foe, m) > 24 * 24 || (!m.tame && m.angry <= 0) || (m.foe.type && !(MOBS[m.foe.type]?.figure ? S.others || [] : S.mobs).includes(m.foe)))) m.foe = null;   // (gone: a creature, or another player's figure)
     if (m.foe) P = m.foe;
     const dx = P.x - m.x, dz = P.z - m.z, d = Math.hypot(dx, dz);
     let tx = 0, tz = 0, speed = t.speed, goal = null;
@@ -682,7 +711,9 @@ export function trySpawn(S, world, P = S.player) {
   // kept animals don't count: a farm doesn't stop wild ones turning up
   const passives = S.mobs.filter((m) => !MOBS[m.type].hostile && !m.kept && dist2(m, P) < 64 * 64).length;
   // a castle near the player at night: monsters gather inside it (its courtyard, towers and dungeon)
-  const keep = !S.peaceful && S.daylight < 0.4 && hostiles < 10 ? castleNear(S, P) : null;
+  // monsters only near a Survival (or Creative) player: none come for a Peaceful one
+  const monsters = !isPeaceful(S, P);
+  const keep = monsters && S.daylight < 0.4 && hostiles < 10 ? castleNear(S, P) : null;
   for (let attempt = 0; attempt < 6; attempt++) {
     const a = Math.random() * Math.PI * 2, r = 18 + Math.random() * 26;
     let x = Math.floor(P.x + Math.sin(a) * r) + 0.5, z = Math.floor(P.z + Math.cos(a) * r) + 0.5;
@@ -700,7 +731,7 @@ export function trySpawn(S, world, P = S.player) {
       if (world.get(x, y, z) !== 0 || world.get(x, y + 1, z) !== 0) continue;
       const L = world.light(x, y, z);
       const sun = L.sky * S.daylight * (1 - storminess(S));   // thunderstorms are dark enough for monsters
-      if (hostiles < 10 && L.blk <= 3 && sun <= 5 && !S.peaceful) {
+      if (hostiles < 10 && L.blk <= 3 && sun <= 5 && monsters) {
         const roll = Math.random();
         const type = roll < 0.5 ? 'shambler' : roll < 0.8 ? 'skitter' : 'spitter';
         S.mobs.push(spawnMob(type, x, y, z));

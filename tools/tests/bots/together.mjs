@@ -174,14 +174,95 @@ await both(host, guest, 0.6);
 check('what the guest puts in a chest is in it for the host', H().chests[`${cx},${cy},${cz}`]?.[0]?.id === I.apple);
 Gs().ui = null;
 
-// the host's mode
+// ---------------------------------------------------------------- each player's own mode
+// Survival or Peaceful is each player's: the host's monsters leave a Peaceful player alone (and don't
+// spawn round them); other creatures they provoke hurt them gently. Creative only if the host allows it.
+check('the guest keeps their own mode in the host’s world (Survival, as they last played)', !Gs().creative && !Gs().peaceful && guest.debug.playerMode() === 'survival');
 host.debug.S.setMode('creative');
 await both(host, guest, 0.3);
-check('the host’s game mode reaches the guest', Gs().creative === true);
-Gs().setMode('survival');
-check('only the host changes the mode', Gs().creative === true);
+check('the host’s mode is the host’s own: the guest keeps theirs', H().creative && !Gs().creative && !Gs().peaceful);
 host.debug.S.setMode('survival');
+check('a guest can’t play Creative the host hasn’t allowed', Gs().setMode('creative') === false && !Gs().creative && !guest.debug.creativeAllowed());
+H().guestCreative = true;
 await both(host, guest, 0.3);
+check('…and can once the host allows it (Options → Creative for guests)', guest.debug.creativeAllowed() && Gs().setMode('creative') === true && Gs().creative);
+H().guestCreative = false;
+await both(host, guest, 0.3);
+check('…and plays Peaceful when the host turns it off again', !Gs().creative && Gs().peaceful, `creative ${Gs().creative}, peaceful ${Gs().peaceful}`);
+const gfig = () => H().others.find((f) => f.id === guest.debug.T.s.me);
+check('the host knows the guest is Peaceful', await until(host, guest, () => host.debug.playerMode(gfig()) === 'peaceful', 2) && host.debug.playerMode(HP()) === 'survival');
+check('the Players tab shows each player’s mode', host.debug.T.rows().some((r) => /^Peaceful · \d+ m$/.test(r.value)) && host.debug.T.rows().some((r) => /^You/.test(r.label) && r.value === 'Survival')
+  && guest.debug.T.rows().some((r) => /^You/.test(r.label) && r.value === 'Peaceful'), JSON.stringify(host.debug.T.rows().map((r) => r.value)));
+// a monster next to the Peaceful guest goes for the Survival host instead
+{
+  const wasT = H().time;
+  const moveHost = (dx) => { HP().x = GP().x + dx; HP().z = GP().z; HP().y = host.debug.world.surface(Math.floor(HP().x), Math.floor(HP().z)) + 1; HP().vx = HP().vz = 0; };
+  host.debug.setTime(0.75);
+  moveHost(5); HP().hp = 20; HP().hurtT = 0;
+  GP().hp = 20;
+  const ghurt = [], orig = host.debug.T.hurtGuest;
+  host.debug.T.hurtGuest = (...a) => { ghurt.push(a); return orig(...a); };
+  const m = host.debug.spawnMob('shambler', GP().x + 1, GP().y, GP().z);
+  H().mobs.push(m);
+  const hostHurt = await until(host, guest, () => HP().hp < 20, 6);
+  check('a monster beside a Peaceful guest leaves them be and goes for the Survival host', hostHurt && !ghurt.length && GP().hp === 20, `host hp ${HP().hp}, guest hp ${GP().hp}, hits on the guest ${ghurt.length}`);
+  // spit doesn't hurt them either
+  check('a monster’s spit passes a Peaceful player by', host.debug.harmPlayer(gfig(), 3, { x: GP().x, z: GP().z, monster: true }) === false && !ghurt.length);
+  H().mobs = H().mobs.filter((x) => x !== m);
+  // monsters spawn only near Survival players: around the Peaceful guest none come, around the host they do
+  let byGuest = 0, byHost = 0;
+  for (let i = 0; i < 60; i++) {
+    const n0 = H().mobs.length;
+    const t = host.debug.trySpawn(gfig());
+    if (['shambler', 'skitter', 'spitter'].includes(t)) byGuest++;
+    H().mobs.length = n0;
+  }
+  for (let i = 0; i < 60 && !byHost; i++) {
+    const n0 = H().mobs.length;
+    const t = host.debug.trySpawn(HP());
+    if (['shambler', 'skitter', 'spitter'].includes(t)) byHost++;
+    H().mobs.length = n0;
+  }
+  check('at night monsters spawn near the Survival host, never round the Peaceful guest', byGuest === 0 && byHost > 0, `guest ${byGuest}, host ${byHost}`);
+  // everyone Peaceful: no monsters at all
+  H().mobs.push(host.debug.spawnMob('skitter', HP().x + 3, HP().y, HP().z));
+  host.debug.S.setMode('peaceful');
+  await both(host, guest, 0.2);
+  check('with every player Peaceful there are no monsters at all', host.debug.everyonePeaceful() && !H().mobs.some((x) => x.type === 'skitter'));
+  host.debug.S.setMode('survival');
+  // a provoked wild dog bites the Peaceful guest, a quarter as hard
+  ghurt.length = 0;
+  moveHost(30);
+  const dog = host.debug.spawnMob('dog', GP().x + 1, GP().y, GP().z);
+  H().mobs.push(dog);
+  await both(host, guest, 0.3);
+  GP().hp = 10; GP().regenT = -1e9;                       // (no health creeping back while we look)
+  guest.debug.T.s.send('hit', { id: dog.id, dmg: 1, x: GP().x, z: GP().z }, 0);
+  const bitten = await until(host, guest, () => GP().hp < 10, 5);
+  const bite = 10 - GP().hp;
+  check('a creature the Peaceful guest provoked bites back, gently (a quarter, at least half a point)', bitten && Math.abs(bite - 0.75) < 0.01 && ghurt[0]?.[3]?.gentle, `lost ${bite}, ${ghurt.length} hits on them`);
+  H().mobs = H().mobs.filter((x) => x !== dog);
+  // one hit never takes a Peaceful player's last heart
+  await both(host, guest, 0.6);
+  GP().hp = 3; GP().hurtT = 0;
+  host.debug.harmPlayer(gfig(), 40, dog);
+  await both(host, guest, 0.3);
+  check('one hit never takes a Peaceful player’s last heart', GP().hp === 2 && Gs().phase === 'play', `hp ${GP().hp}`);
+  HP().hp = 3; HP().hurtT = 0;
+  host.debug.S.setMode('peaceful');
+  host.debug.harmPlayer(HP(), 40, dog);
+  check('…the host’s own either (one helper for every player: harmPlayer)', HP().hp === 2 && H().phase === 'play', `hp ${HP().hp}`);
+  host.debug.S.setMode('survival');
+  HP().hp = 20; GP().hp = 20; GP().regenT = 0;
+  host.debug.T.hurtGuest = orig;
+  moveHost(1.5);
+  host.debug.setTime(wasT);
+}
+// the guest's mode is saved with them: in their copy, and what the host keeps for them
+guest.debug.T.s.send('me', guest.debug.playerState(), 0);
+await both(host, guest, 0.2);
+check('the guest’s mode is saved with them (their copy, and the host’s note of them)', guest.game.save(guest.k).pmode === 'peaceful' && guest.game.save(guest.k).peaceful === true
+  && Object.values(H().guests || {}).some((v) => v.pmode === 'peaceful'));
 
 // the guest's copy catches up with everything the host had changed
 await until(host, guest, () => !host.debug.T.streams.size, 10);
@@ -234,6 +315,7 @@ await until(host, guest, () => !host.debug.T.streams.size, 10);
 await both(host, guest, 0.5);
 const hw = host.debug.world, gw = guest.debug.world;
 check('back together: the guest is in the shared world again', Gs().worldId === sharedId && countItem(GP().inv, I.torch) >= 5);
+check('…still Peaceful, as they played there last (their own world, in between, is Survival)', Gs().peaceful && !Gs().creative);
 check('what only the guest changed is in the host’s world now', hw.get(...Z) === B.rubble);
 check('where both changed the same block, the host’s copy wins', hw.get(...X) === B.ashplanks && gw.get(...X) === B.ashplanks, `host ${hw.get(...X)}, guest ${gw.get(...X)}`);
 check('what only the host changed reaches the guest', gw.get(...Y) === B.ashplanks && gw.get(...Z) === B.rubble);
@@ -242,6 +324,7 @@ check('the guest’s chest change is merged too', H().chests[`${cx},${cy},${cz}`
 // the other way round: the guest hosts the shared world, and their copy wins
 host.debug.T.end('done');
 await both(host, guest, 0.3);
+host.debug.S.setMode('creative');                       // the joining phone was in Creative here; the other doesn't allow it
 const W = spot(-10);
 host.debug.world.set(...W, B.ashplanks, 0);
 guest.debug.world.set(...W, B.rubble, 0);
@@ -254,6 +337,7 @@ await Promise.all([inv3, join3]);
 await until(host, guest, () => host.debug.T.welcomed && !HP().frozen, 15);
 await both(host, guest, 0.5);
 check('either phone can host the shared world: then its copy wins', host.debug.T.guest && guest.debug.T.host && H().worldId === sharedId && host.debug.world.get(...W) === B.rubble, `${host.debug.world.get(...W)}`);
+check('joining in Creative where it isn’t allowed: Peaceful instead, and told so', !H().creative && H().peaceful && await until(host, guest, () => /allowed Creative/.test(H().toast?.text || ''), 3), H().toast?.text);
 
 // the guest ending it: the other phone plays on in the world
 guest.debug.T.end('done');

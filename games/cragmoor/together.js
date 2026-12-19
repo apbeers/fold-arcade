@@ -15,8 +15,13 @@
 //                  display: { k, put: slot } or { k, take } (decor.js; answered with chest, displayback)
 //   host -> guest  welcome: { worldId, name, seed, wf (world format), at } · merged: time, chests, mode, … ·
 //                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
-//                  chunk: { k, d } · mobs: creatures, spit, time · hurt · give · mode · morning
-//   everyone       p: where you are · chest: { k, slots }
+//                  chunk: { k, d } · mobs: creatures, spit, time · hurt: { dmg, x, z, g (gentle: weighed for a
+//                  Peaceful player), mo (a monster's) } · give · mode: the host's mode and, pp, the world's
+//                  rules (timeLock, gc: Creative for guests) · morning
+//   everyone       p: where you are, m: your own mode (0 Survival, 1 Peaceful, 2 Creative) · chest: { k, slots }
+//
+// Each player has their own mode (title.js): the host's creatures treat each by theirs (mobs.js
+// playerMode, player.js harmPlayer). A guest from before that takes the host's mode, as it always did.
 //
 // Online servers (online.js, docs/online.md): the host is a headless copy of the game on the server
 // (T.dedicated, started by dedicated.js): it has no player anyone sees, creatures go for the guests
@@ -41,6 +46,7 @@ export function createTogether(G) {
     smooth: null, mobSmooth: null, mobs: new Map(),
     sets: [], want: new Map(),
     t: 0, meT: 0, staleT: 0, modeKey: '', chestT: 0, lastChest: null, welcomed: false,
+    rules: null,                            // a guest: the host's world rules ({ guestCreative }, worlds.js applyMode)
     streams: new Map(),                     // host: guest id -> the changed chunks still to send them
     welcome: null, copy: null, deleting: false, confirm: null,
     dedicated: false,                       // an always-on server's headless host (dedicated.js)
@@ -159,11 +165,11 @@ export function createTogether(G) {
   // Leave (guest) or end the game for everyone (host).
   // Either way you stay in the world: it's yours to play alone now.
   T.end = (why) => {
-    if (!T.s) { T.online = null; T.role = null; T.welcomed = false; return; }
+    if (!T.s) { T.online = null; T.role = null; T.welcomed = false; T.rules = null; return; }
     const wasHost = T.host;
     if (T.guest && T.s.open) T.s.send('me', G.playerState(), 0);
     T.s.close();
-    T.s = null; T.role = null; T.welcomed = false; T.welcome = null; T.copy = null; T.online = null;
+    T.s = null; T.role = null; T.welcomed = false; T.welcome = null; T.copy = null; T.online = null; T.rules = null;
     T.players.clear(); T.mobs.clear(); T.sets = []; T.streams.clear();
     const want = [...T.want.values()];
     T.want.clear();
@@ -234,7 +240,8 @@ export function createTogether(G) {
       T.t = 0;
       const P = S.player;
       const held = P.inv[P.hand];
-      if (!T.dedicated) s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1 });
+      // m: your own mode (0 Survival, 1 Peaceful, 2 Creative): the host's creatures treat you by it
+      if (!T.dedicated) s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1, m: S.creative ? 2 : S.peaceful ? 1 : 0 });
       if (T.host) {
         s.send('mobs', {
           m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0), m.color || 0, m.village ? [m.village, m.house, m.prof, m.name] : 0]),
@@ -243,11 +250,12 @@ export function createTogether(G) {
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
           t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100] : null, va: Object.keys(S.vaults || {}),
         });
-        const key = `${S.creative}${S.peaceful}${S.timeLock}`;
+        const key = `${S.creative}${S.peaceful}${S.timeLock}${!!S.guestCreative}`;
         if (key !== T.modeKey) { T.modeKey = key; s.send('mode', modeOf(S)); }
       }
     }
     if (T.guest) { T.meT += dt; if (T.meT > ME_EVERY) { T.meT = 0; s.send('me', G.playerState(), 0); } }
+    if (S.modeNote && !(S.toast?.t > 0.3)) { G.toast(S.modeNote, '#c8f0a0'); S.modeNote = null; }   // after the welcome: your mode
 
     // a chest you have open: share what changes in it (and once more when you close it)
     const chest = S.ui?.chest;
@@ -303,6 +311,8 @@ export function createTogether(G) {
     if (type === 'end') return;              // handled in update (s.open goes false)
     if (type === 'p') {
       if (!T.players.has(from)) T.addPlayer(from);
+      const f = T.players.get(from);
+      if (f && MODE_OF[d?.m]) f.mode = MODE_OF[d.m];       // their own mode (an older phone sends none)
       T.smooth.push(from, d);
       return;
     }
@@ -368,8 +378,9 @@ export function createTogether(G) {
       } else if (type === 'throw') {
         if ([d.x, d.y, d.z, d.vx, d.vy, d.vz].every(Number.isFinite)) S.eggs.push({ id: Math.random(), x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz, life: 4 });
       } else if (type === 'me') {
-        const pidOf = T.players.get(from)?.pid;
+        const f = T.players.get(from), pidOf = f?.pid;
         if (pidOf) (S.guests ||= {})[pidOf] = d;
+        if (f && MODE_OF.includes(d?.pmode)) f.mode = d.pmode;
       }
       return;
     }
@@ -434,7 +445,11 @@ export function createTogether(G) {
       if (Array.isArray(d.we)) S.weather = { kind: d.we[0], amt: +d.we[1] || 0, t: 999 };
       if (Array.isArray(d.va)) S.vaults = Object.fromEntries(d.va.map((v) => [v, true]));
     } else if (type === 'hurt') {
-      G.hurtPlayer(d.dmg, { x: d.x, z: d.z });
+      // the host weighs each hit by our mode (player.js harmPlayer: g, gentle; mo, a monster's); if it
+      // didn't know we're Peaceful (an older host, or we just changed), we do it here
+      if (S.peaceful && d.mo) return;
+      const dmg = S.peaceful && !d.g ? Math.max(0.5, d.dmg / 4) : d.dmg;
+      G.hurtPlayer(dmg, { x: d.x, z: d.z }, { gentle: !!d.g || !!S.peaceful });
     } else if (type === 'displayback') {
       if (Array.isArray(d)) for (const [id, n, dmg, ench] of d) if (ITEMS[id] && n > 0) G.give(id, n, dmg, typeof ench === 'string' ? ench : null);
     } else if (type === 'give') {
@@ -462,8 +477,8 @@ export function createTogether(G) {
   T.onlineRows = () => {
     const S = G.S, P = S.player;
     const rows = [{ label: T.welcomed ? `On ${T.online.name}` : `Joining ${T.online.name}…`, value: `${T.s.peers.size} playing` }];
-    rows.push({ label: `You (${name(T.s.me)})`, value: '' });
-    for (const [id, f] of T.players) rows.push({ label: name(id), value: f.y > -50 ? `${Math.round(Math.hypot(f.x - P.x, f.z - P.z))} m away` : '…' });
+    rows.push({ label: `You (${name(T.s.me)})`, value: MODE_NAMES[modeName(S)] });
+    for (const [id, f] of T.players) rows.push({ label: name(id), value: whereIs(f, P) });
     rows.push({ label: 'Show its code (invite others)', value: 'QR ›', action: true, change: () => G.k.online?.ui?.show({ id: T.online.id, name: T.online.name }) });
     rows.push({ label: 'Leave the server', value: '✕', action: true, change: () => { G.closeMenu(); T.end('Left the server: on your own copy now'); } });
     return rows;
@@ -496,7 +511,8 @@ export function createTogether(G) {
 
   // ---------------------------------------------------------------- the host's side of things
   // A creature of the host's hurts a guest.
-  T.hurtGuest = (who, dmg, from) => T.s?.send('hurt', { dmg, x: r2(from.x), z: r2(from.z) }, who.id);
+  // (player.js harmPlayer weighs it by their mode first: gentle for a Peaceful player, monster's or not)
+  T.hurtGuest = (who, dmg, from, { gentle = false, monster = false } = {}) => T.s?.send('hurt', { dmg, x: r2(from.x), z: r2(from.z), ...(gentle ? { g: 1 } : {}), ...(monster ? { mo: 1 } : {}) }, who.id);
   // A guest killed something: its drops go to them.
   T.giveTo = (id, items) => { if (items.length) T.s?.send('give', items, id); };
   T.morning = () => T.s?.send('morning', 1);
@@ -537,11 +553,8 @@ export function createTogether(G) {
     }
     if (T.online) return T.onlineRows();
     const rows = [{ label: T.host ? `Hosting ${S.name}` : T.welcomed ? `In ${S.name}` : 'Joining…', value: `${T.s.count} playing` }];
-    rows.push({ label: `You (${name(T.s.me ?? 0)})`, value: '' });
-    for (const id of T.players.keys()) {
-      const f = T.players.get(id), P = S.player;
-      rows.push({ label: name(id), value: f.y > -50 ? `${Math.round(Math.hypot(f.x - P.x, f.z - P.z))} m away` : '…' });
-    }
+    rows.push({ label: `You (${name(T.s.me ?? 0)})`, value: MODE_NAMES[modeName(S)] });
+    for (const [id, f] of T.players) rows.push({ label: name(id), value: whereIs(f, S.player) });   // their mode, how far
     if (T.host && T.s.count < 4) rows.push({ label: 'Invite another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } });
     rows.push({ label: T.host ? 'Stop playing together' : 'Leave', value: '✕', action: true, change: () => { G.closeMenu(); T.end(T.host ? 'Just you again' : 'On your own copy now'); } });
     return rows;
@@ -555,11 +568,18 @@ export function createTogether(G) {
     'Your world, your creatures, your time of day.',
     'Everyone here takes a copy of it home.',
   ] : [
-    'The host picks the game mode and rests for everyone.',
+    'Your mode is your own (Options). The host picks when to rest.',
     'This world is saved on your phone too: Leave to play on alone.',
   ]);
 
   return T;
 }
 
-export function modeOf(S) { return { creative: !!S.creative, peaceful: !!S.peaceful, timeLock: !!S.timeLock }; }
+// The host's mode message: its own mode (an older guest takes it, as everyone did before), and for a
+// guest that keeps its own (pp: each player's own mode), the world's rules: the clock, Creative for guests.
+export function modeOf(S) { return { creative: !!S.creative, peaceful: !!S.peaceful, timeLock: !!S.timeLock, pp: 1, gc: !!S.guestCreative }; }
+const MODE_OF = ['survival', 'peaceful', 'creative'];
+const MODE_NAMES = { survival: 'Survival', peaceful: 'Peaceful', creative: 'Creative' };
+const modeName = (S) => (S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival');
+// Another player's row: their mode (once their phone has said) and how far away they are.
+const whereIs = (f, P) => [f.mode ? MODE_NAMES[f.mode] : '', f.y > -50 ? `${Math.round(Math.hypot(f.x - P.x, f.z - P.z))} m` : '…'].filter(Boolean).join(' · ');

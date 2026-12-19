@@ -4,7 +4,7 @@
 //   single   Select World: this phone's own worlds (not copies of other people's), newest first;
 //            Play Selected World, Create New World, Edit, Delete, Back. H.host: pick one to host nearby
 //   create   Create New World: name, game mode, seed, goal hints
-//   edit     Edit World: rename, game mode, goal hints, Host for nearby phones
+//   edit     Edit World: rename, game mode, goal hints, Creative for guests, Host for nearby phones
 //   confirm  Are you sure? (deleting)
 //   multi    Play Multiplayer: online servers and copies of nearby phones' worlds; Join, Direct Connect,
 //            Add Server, Host Nearby, Delete, Refresh, Back
@@ -14,23 +14,41 @@
 // the d-pad moves (▲▼ in a list, then on to the buttons), ◀▶ change a setting, A picks, B goes back,
 // X and Y are shortcuts shown on each page. The menu's state is `H`, not `S` (it lives through a new seed).
 
-import { MOBS } from './mobs.js';
+import { MOBS, everyonePeaceful } from './mobs.js';
+import { saved } from './saved.js';
 import { text } from './screens.js';
 import { S, T, kk, toast } from './state.js';
 import { worldName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, NAME_A, NAME_B } from './worlds.js';
 import { openScreen } from './screens.js';
 import { createServer, joinServer } from './online.js';
 
-// A world's mode: Survival, Peaceful (no monsters or hunger) or Creative.
+// Your mode: Survival, Peaceful (no monsters or hunger) or Creative. It's each player's own: S.creative
+// and S.peaceful are this phone's player's (in your own world, also the world's, as saved with it).
+// Playing together each player keeps theirs (sent with where they are, together.js), and the host's
+// creatures treat each by theirs (mobs.js playerMode, player.js harmPlayer). Creative in someone
+// else's world only if its owner allows it (S.guestCreative, Edit World → Creative for guests).
 export const MODES = ['survival', 'peaceful', 'creative'];
 export const MODE_NAMES = { survival: 'Survival', peaceful: 'Peaceful', creative: 'Creative' };
 export const MODE_HELP = { survival: 'Health, hunger and monsters at night', peaceful: 'Build and explore: no monsters, no hunger', creative: 'Any item, flying, no harm, set the time' };
 export function modeOf() { return S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival'; }
+const modeFrom = (d) => (d?.creative ? 'creative' : d?.peaceful ? 'peaceful' : 'survival');
+// Saved with the player (saved.js scope 'player'), so it goes with them into shared worlds: always
+// written as the mode they play (out); older saves take the world's mode, as they played it.
+saved('pmode', { fresh: () => 'survival', clean: (v, save) => (MODES.includes(v) ? v : modeFrom(save)), out: () => modeOf(), scope: 'player' });
+// The world's owner lets guests play Creative here (off for new worlds; worlds from before it
+// existed allow it if they were Creative, as everyone there was then).
+saved('guestCreative', { fresh: () => false, clean: (v, save) => (typeof v === 'boolean' ? v : !!save?.creative) });
+// Creative is allowed for you here: your own world, or the host allows it.
+export const creativeAllowed = () => !T?.guest || !!T.rules?.guestCreative;
+// Set your mode. A guest asking for Creative the host doesn't allow is refused (false).
 export function setMode(mode) {
-  if (T?.guest) { toast('The host picks the game mode'); return; }
+  if (!MODES.includes(mode)) return false;
+  if (mode === 'creative' && !creativeAllowed()) { toast('The host hasn’t allowed Creative here', '#ffd08a'); return false; }
   S.creative = mode === 'creative'; S.peaceful = mode === 'peaceful';
-  if (!S.creative) { S.player.flying = false; S.timeLock = false; }
-  if (S.peaceful) clearMonsters();
+  if (!S.creative) { S.player.flying = false; if (!T?.guest) S.timeLock = false; }
+  if (S.peaceful && !T?.guest && everyonePeaceful(S, T?.dedicated)) clearMonsters();
+  if (S.phase === 'play' && !T?.dedicated) kk?.store?.set('lastMode', mode);   // a world you join next starts in it
+  return true;
 }
 export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); S.spits = []; }
 
@@ -150,15 +168,15 @@ function seedOf(v) {
 function openEdit(w) {
   if (!w) return;
   if (w.kept) { toast('That world needs an update before it can be changed', '#ffd08a'); return; }
-  homePage('edit', { target: w.id, edit: { name: w.name, mode: w.mode || 'survival', hints: false, loaded: false } });
+  homePage('edit', { target: w.id, edit: { name: w.name, mode: w.mode || 'survival', hints: false, gc: false, loaded: false } });
   const e = H.edit;
-  vault.get(`save:${w.id}`).then((d) => { if (H.edit === e) { e.hints = d?.goalHints === true; e.mode = d?.creative ? 'creative' : d?.peaceful ? 'peaceful' : 'survival'; e.loaded = true; } })
+  vault.get(`save:${w.id}`).then((d) => { if (H.edit === e) { e.hints = d?.goalHints === true; e.mode = modeFrom(d); e.gc = typeof d?.guestCreative === 'boolean' ? d.guestCreative : !!d?.creative; e.loaded = true; } })
     .catch(() => { if (H.edit === e) e.loaded = true; });
 }
 async function saveEdit() {
   const e = H.edit, id = H.target;
   if (!e?.loaded) return;
-  const ok = await editWorld(id, { name: e.name, creative: e.mode === 'creative', peaceful: e.mode === 'peaceful', goalHints: !!e.hints });
+  const ok = await editWorld(id, editChange(e));
   if (ok) { toast(`${e.name} saved`); homePage('single'); H.sel = Math.max(0, savedWorlds().findIndex((w) => w.id === id)); }
 }
 function askDelete(title, what, go, back) {
@@ -272,14 +290,15 @@ function pageOf() {
     return {
       title: 'Edit World',
       items: [
-        settingRow(62, 'Name', e.name, (d) => { e.name = cycleName(e.name, d); },
+        settingRow(58, 'Name', e.name, (d) => { e.name = cycleName(e.name, d); },
           { type: () => typeText({ title: 'Rename world', value: e.name, help: 'A new name for this world.', placeholder: 'World name' }, (v) => { e.name = v; }) }),
-        settingRow(82, 'Game mode', MODE_NAMES[e.mode] || 'Survival', (d) => { const i = MODES.indexOf(e.mode); e.mode = MODES[(i + d + MODES.length * 2) % MODES.length]; }, { color: MODE_COLOR[e.mode] }),
-        settingRow(112, 'Goal hints', !e.loaded ? '…' : e.hints ? 'On' : 'Off', () => { if (e.loaded) e.hints = !e.hints; }),
-        { label: 'Host for nearby phones', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 138, 220, 17), off: !e.loaded },
+        settingRow(77, 'Game mode', MODE_NAMES[e.mode] || 'Survival', (d) => { const i = MODES.indexOf(e.mode); e.mode = MODES[(i + d + MODES.length * 2) % MODES.length]; }, { color: MODE_COLOR[e.mode] }),
+        settingRow(104, 'Goal hints', !e.loaded ? '…' : e.hints ? 'On' : 'Off', () => { if (e.loaded) e.hints = !e.hints; }),
+        settingRow(123, 'Creative for guests', !e.loaded ? '…' : e.gc ? 'Allowed' : 'Off', () => { if (e.loaded) e.gc = !e.gc; }),
+        { label: 'Host for nearby phones', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 145, 220, 17), off: !e.loaded },
         ...rowOf(ROW1 + 6, [{ label: 'Save', go: saveEdit, main: true, off: !e.loaded }, { label: 'Cancel', go: back }], 46, 228),
       ],
-      notes: [[MODE_HELP[e.mode] || '', 102.5], ['Opens it and shows a code for others to scan', 160]],
+      notes: [[MODE_HELP[e.mode] || '', 97], ['Opens it and shows a code for others to scan', 169]],
       keys: { a: saveEdit, b: back },
       hint: 'A save · B cancel',
       panel: box(36, 44, 248, 162),
@@ -351,7 +370,11 @@ function pageOf() {
 }
 async function saveEditQuiet() {
   const e = H.edit;
-  if (e?.loaded) await editWorld(H.target, { name: e.name, creative: e.mode === 'creative', peaceful: e.mode === 'peaceful', goalHints: !!e.hints });
+  if (e?.loaded) await editWorld(H.target, editChange(e));
+}
+// What Edit World changes in a world's save (its mode is also your mode there: pmode)
+function editChange(e) {
+  return { name: e.name, creative: e.mode === 'creative', peaceful: e.mode === 'peaceful', pmode: e.mode, goalHints: !!e.hints, guestCreative: !!e.gc };
 }
 
 // The nearest item from `cur` in a direction (by the boxes' centres).

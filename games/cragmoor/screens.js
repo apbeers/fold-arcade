@@ -556,12 +556,15 @@ function optionRows(S) {
       const f = [1, 4, 16], i = f.indexOf(S.fast || 1);
       S.fast = f[(i + (d < 0 ? 2 : 1)) % 3];
     } },
-    { label: 'Game mode', value: S.creative ? 'Creative' : S.peaceful ? 'Peaceful' : 'Survival', change: (d) => {
-      const modes = ['survival', 'peaceful', 'creative'];
-      const i = modes.indexOf(S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival');
-      S.setMode(modes[(i + (d < 0 ? 2 : 1)) % 3]);
+    // your own mode (each player has theirs: title.js); Creative in someone else's world only if they allow it
+    { label: 'Your mode', value: S.creative ? 'Creative' : S.peaceful ? 'Peaceful' : 'Survival', change: (d) => {
+      const modes = S.creativeAllowed?.() === false ? ['survival', 'peaceful'] : ['survival', 'peaceful', 'creative'];
+      const i = Math.max(0, modes.indexOf(S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival'));
+      S.setMode(modes[(i + (d < 0 ? modes.length - 1 : 1)) % modes.length]);
     } },
-    ...(S.creative ? [
+    // the host: whether guests may play Creative here (a world's setting, saved with it; also Edit World)
+    ...(!S.isHosting?.() ? [] : [{ label: 'Creative for guests', value: S.guestCreative ? 'Allowed' : 'Off', change: () => { S.guestCreative = !S.guestCreative; } }]),
+    ...(S.creative && !S.isGuest?.() ? [
       { label: 'Time', value: clock(S.time), change: (d) => { S.time = ((S.time + d / 24) % 1 + 1) % 1; } },
       { label: 'Day cycle', value: S.timeLock ? 'Stopped' : 'Runs', change: () => { S.timeLock = !S.timeLock; } },
       { label: 'Weather', value: { clear: 'Clear', rain: 'Rain', storm: 'Storm' }[S.weather?.kind || 'clear'], change: (d) => cycleWeather(d) },

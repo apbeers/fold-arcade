@@ -148,6 +148,32 @@ check('the server’s host never dies or hungers', W.S.phase === 'play' && W.S.p
 const sawMobs = await until([a, b], () => a.debug.S.mobs.length > 0, 5);
 check('guests see the server’s creatures', sawMobs);
 
+// ---------------------------------------------------------------- each guest's own mode, on the server
+// Guest a plays Peaceful, b Survival: the server's monsters leave a be and go for b; none spawn round a.
+check('a guest may not play Creative on a Survival server', a.debug.S.setMode('creative') === false && !a.debug.S.creative);
+a.debug.S.setMode('peaceful');
+const figOf = (g) => W.S.others.find((f) => f.id === g.debug.T.s.me);
+check('the server knows each guest’s own mode', await until([a, b], () => W.debug.playerMode(figOf(a)) === 'peaceful', 5) && W.debug.playerMode(figOf(b)) === 'survival');
+{
+  const hurts = [], orig = W.T.hurtGuest;
+  W.T.hurtGuest = (who, ...r) => { hurts.push(who.id); return orig(who, ...r); };
+  const ap = a.debug.S.player, bp = b.debug.S.player;
+  const sham = W.debug.spawnMob('shambler', ap.x + 1, ap.y, ap.z);
+  W.S.mobs.push(sham);
+  const wentForB = await until([a, b], () => hurts.includes(b.debug.T.s.me), 15);
+  check('a server’s monster beside a Peaceful guest goes for the Survival one instead', wentForB && !hurts.includes(a.debug.T.s.me), `hits ${hurts.join(',')}; a ${a.debug.T.s.me}, b ${b.debug.T.s.me}; b ${Math.hypot(bp.x - ap.x, bp.z - ap.z).toFixed(1)} m away`);
+  W.T.hurtGuest = orig;
+  W.S.mobs = W.S.mobs.filter((m) => m !== sham);
+  let byA = 0;
+  for (let i = 0; i < 40; i++) { const n0 = W.S.mobs.length; if (['shambler', 'skitter', 'spitter'].includes(W.debug.trySpawn(figOf(a)))) byA++; W.S.mobs.length = n0; }
+  check('no monsters spawn round a Peaceful guest on the server', byA === 0, `${byA}`);
+  b.debug.S.setMode('peaceful');
+  await until([a, b], () => W.debug.everyonePeaceful(), 5);
+  await run([a, b], 0.2);
+  check('with every guest Peaceful the server has no monsters', W.debug.everyonePeaceful() && !W.S.mobs.some((m) => ['shambler', 'skitter', 'spitter'].includes(m.type)));
+  b.debug.S.setMode('survival');
+}
+
 // ---------------------------------------------------------------- closed and opened again: the world is kept
 a.debug.T.end('bye'); b.debug.T.end('bye');
 await run([a, b], 0.3);

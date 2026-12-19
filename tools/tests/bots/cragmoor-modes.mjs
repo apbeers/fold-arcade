@@ -94,7 +94,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   // time of day: set and stopped
   S.ui = null; g.tap('y');
   touch(tx(3), 48);
-  const rows = ['Shaders', 'Shadows', 'View', 'Look', 'Invert', 'Auto', 'Face', 'Debug', 'Grow', 'Fast', 'Game mode', 'Time', 'Day cycle'];
+  const rows = ['Shaders', 'Shadows', 'View', 'Look', 'Invert', 'Auto', 'Face', 'Debug', 'Grow', 'Fast', 'Your mode', 'Time', 'Day cycle'];
   S.time = 0.25;
   touch(150, d.optionY('Time'));
   const t1 = S.time;
@@ -102,8 +102,8 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const t2 = S.time;
   run(g, 3);
   check('Creative: Time steps an hour and the day cycle stops', Math.abs(t1 - (0.25 + 1 / 24)) < 1e-3 && S.timeLock && S.time === t2, `time ${t1.toFixed(4)}, then ${t2.toFixed(4)} → ${S.time.toFixed(4)}`);
-  touch(150, d.optionY('Game mode'));
-  check('Game mode back to Survival', S.creative === false && !P.flying && !S.timeLock && rows.length === 13);
+  touch(150, d.optionY('Your mode'));
+  check('Your mode back to Survival', S.creative === false && !P.flying && !S.timeLock && rows.length === 13);
   // saved with the world
   S.creative = true; S.timeLock = true;
   const data = g.game.save();
@@ -111,6 +111,12 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g2.debug.reset(g2.k, SEED);
   g2.game.load(data, g2.k);
   check('Creative mode and the stopped clock are saved with the world', g2.debug.S.creative === true && g2.debug.S.timeLock === true);
+  // your own mode is saved with you; saves from before it take the world's mode, as you played it
+  check('your mode is saved with you (carried into shared worlds), Creative for guests off for a new world', data.pmode === 'creative' && data.guestCreative === false);
+  const older = (more) => { const o = { ...structuredClone(data), creative: false, peaceful: false, ...more }; delete o.pmode; delete o.guestCreative; g2.game.load(o, g2.k); return g2.game.save(); };
+  const wasPeaceful = older({ peaceful: true }), wasCreative = older({ creative: true }), wasSurvival = older({});
+  check('older saves: your mode is the world’s, and a Creative world still lets guests play Creative', wasPeaceful.pmode === 'peaceful' && g2.debug.S.pmode === 'survival' && wasCreative.pmode === 'creative' && wasCreative.guestCreative === true
+    && wasPeaceful.guestCreative === false && wasSurvival.pmode === 'survival', `${wasPeaceful.pmode} ${wasCreative.pmode}/${wasCreative.guestCreative} ${wasSurvival.pmode}`);
 }
 
 

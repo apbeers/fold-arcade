@@ -37,6 +37,7 @@ export async function openWorld({ room, name, settings = {}, db, root = gameRoot
   const links = new Map();        // player -> link
   const w = {
     k, game, T, meta,
+    debug: mod._debug,              // the game's test helpers (tools/tests/bots/online.mjs)
     send: () => {}, kick: () => {},
     get S() { return ded.S; },
     get world() { return ded.world; },

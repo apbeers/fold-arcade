@@ -10,7 +10,7 @@ import { column } from './gen.js';
 import { viewRadius, S, world, R, kk, T, quietDrops, newState, toast, setS, setWorld, setQuietDrops } from './state.js';
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
-import { clearMonsters, modeOf } from './title.js';
+import { clearMonsters, modeOf, MODES, MODE_NAMES } from './title.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
@@ -109,6 +109,7 @@ export async function adoptWorlds() {
 export function listWorld() {
   if (!S || S.phase === 'title') return;
   const list = worldList().filter((w) => w.id !== S.worldId);
+  if (!T?.dedicated) kk.store.set('lastMode', modeOf());      // a world you join next starts in the mode you last played
   list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared, mode: modeOf(), day: (S.day || 0) + 1, at: Date.now(), ...(S.from ? { from: S.from } : {}) });
   kk.store.set('worlds', list);
 }
@@ -265,7 +266,7 @@ export function enterShared(w, m, copy, from = null) {
   Object.assign(S, { worldId: w.worldId, name: w.name, shared: true, time: m.time, day: m.day, spawn: m.spawn, chests: m.chests || {}, growers: m.growers || {}, chestChanged: {} });
   S.from = from;
   S.goalHints = copy?.save?.goalHints === true;     // this phone's choice for this world
-  applyMode(m.mode);
+  applyMode(m.mode, { joining: true });
   const P = S.player;
   const mine = copy?.save?.player || m.you;
   if (mine) { const { bed, ...rest } = mine; Object.assign(P, rest); }
@@ -276,10 +277,25 @@ export function enterShared(w, m, copy, from = null) {
   const own = {};
   for (const f of SAVED.values()) if (f.scope === 'player') own[f.key] = copy?.save?.[f.key] || m.you?.[f.key];
   loadFields(S, own, 'player');
+  if (m.mode?.pp) guestMode(copy?.save, m.you);
   [P.x, P.y, P.z] = w.at;
   Object.assign(P, { frozen: true, vx: 0, vy: 0, vz: 0, flying: false });
   S.phase = 'play';
   startWorld(kk, { freshChanges: true });
+}
+
+// A guest's own mode in a shared world (a host that has each player's own mode, together.js): the one
+// they played there last (our copy, or what the host kept for us), else the one they last played on
+// this phone. Creative only if the host allows it (else Peaceful). S.modeNote: what to tell them.
+function guestMode(save, you) {
+  const pick = (d) => (d ? SAVED.get('pmode').clean(d.pmode, d) : null);
+  let mode = (save && pick(save)) || (you && MODES.includes(you.pmode) && you.pmode) || kk.store.get('lastMode', 'survival');
+  if (!MODES.includes(mode)) mode = 'survival';
+  const refused = mode === 'creative' && !T?.rules?.guestCreative;
+  if (refused) mode = 'peaceful';
+  S.creative = mode === 'creative'; S.peaceful = mode === 'peaceful';
+  if (!S.creative) S.player.flying = false;
+  S.modeNote = refused ? 'The host hasn’t allowed Creative: you’re playing Peaceful' : `You’re playing ${MODE_NAMES[mode]}`;
 }
 
 // ---------------------------------------------------------------- playing together
@@ -289,10 +305,24 @@ export function playerState() {
   return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand, bed: S.bed || null, fx: P.fx || {}, ...saveFields(S, 'player') };
 }
 
-export function applyMode(m) {
-  S.creative = !!m.creative; S.peaceful = !!m.peaceful; S.timeLock = !!m.timeLock;
-  if (!S.creative) S.player.flying = false;
-  if (S.peaceful) clearMonsters();
+// A guest: the host's mode message. A host with each player's own mode (pp) sends only its world's
+// rules: the clock, and whether guests may play Creative (a guest in Creative it no longer allows
+// plays Peaceful). An older host's mode is everyone's, as it always was.
+export function applyMode(m, { joining = false } = {}) {
+  if (!m) return;
+  if (!m.pp) {
+    if (T) T.rules = { guestCreative: !!m.creative };
+    S.creative = !!m.creative; S.peaceful = !!m.peaceful; S.timeLock = !!m.timeLock;
+    if (!S.creative) S.player.flying = false;
+    if (S.peaceful) clearMonsters();
+    return;
+  }
+  if (T) T.rules = { guestCreative: !!m.gc };
+  S.timeLock = !!m.timeLock;
+  if (S.creative && !m.gc && !joining) {
+    S.creative = false; S.peaceful = true; S.player.flying = false;
+    toast('The host turned Creative off: you’re playing Peaceful', '#ffd08a');
+  }
 }
 
 export function stopWorld() {
