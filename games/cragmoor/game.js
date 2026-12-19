@@ -13,7 +13,7 @@
 // render.js (Three.js view), textures.js (art), screens.js (HUD and menus).
 
 import { step, GRAVITY } from './physics.js';
-import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
+import { ITEMS, B, I, HEIGHT, CHUNK, isLog, isLeaves } from './defs.js';
 import { column, BIOMES, generateChunk, biomeName, landOf, setGen, genOf } from './gen.js';
 import { KINDS as LAND_KINDS } from './land2.js';
 import { presetGen } from './worldgen.js';
@@ -43,7 +43,7 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, creativeAllowed, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows } from './title.js';
+import { MODES, modeOf, setMode, creativeAllowed, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows, landLabel } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
 import { tickDedicated } from './dedicated.js';
@@ -108,6 +108,22 @@ export function wire() {
 // Rendered frames per second (draw() runs once per frame the browser paints), averaged over
 // half a second, plus the slowest frame in that window.
 const fpsMeter = { last: 0, n: 0, t0: 0, worst: 0 };
+// The nearest open ground within a few blocks of a tree that someone arrived inside: free for two blocks,
+// on something solid that isn't the tree or water, about as high as where they were.
+function besideTree(x0, y0, z0, tree) {
+  for (let r = 1; r <= 6; r++) {
+    for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      const x = x0 + dx, z = z0 + dz;
+      for (const dy of [0, 1, -1, 2, -2, 3, -3]) {
+        const y = y0 + dy, below = world.get(x, y - 1, z);
+        if (y > 1 && world.get(x, y, z) === 0 && world.get(x, y + 1, z) === 0 && world.isSolid(x, y - 1, z) && !tree(below) && below !== B.water) return [x, y, z];
+      }
+    }
+  }
+  return null;
+}
+
 function countFrame() {
   const now = performance.now(), m = fpsMeter;
   if (now - m.last > 1000) { m.n = 0; m.t0 = 0; m.worst = 0; }   // back from the pause menu
@@ -235,6 +251,12 @@ export const game = {
         // stand on the first free spot at or above where we are
         let y = Math.max(1, Math.floor(P.y));
         while (y < HEIGHT - 2 && (world.isSolid(P.x, y, P.z) || world.isSolid(P.x, y + 1, P.z))) y++;
+        // not up a tree, though (a spawn or a guest's arrival inside a trunk or a crown): the ground beside it
+        const y0 = Math.max(1, Math.floor(P.y)), tree = (id) => isLog(id) || isLeaves(id);
+        if (y - y0 > 1 && (tree(world.get(P.x, y0, P.z)) || tree(world.get(P.x, y0 + 1, P.z)))) {
+          const at = besideTree(Math.floor(P.x), y0, Math.floor(P.z), tree);
+          if (at) { P.x = at[0] + 0.5; P.z = at[2] + 0.5; y = at[1]; }
+        }
         // and never arrive over a drop that hurts (a new world's spawn can sit over a hole carved after it
         // was picked): down through open air to whatever is below
         let g = y;
@@ -472,7 +494,7 @@ export function cleanFx(fx) {
 }
 
 export const _debug = {
-  genOf, landOf, setGen,         // the land settings of a seed (worldgen.js)
+  genOf, landOf, setGen, landLabel,        // the land settings of a seed (worldgen.js)
   column,
   // Stand somewhere of a kind of land (land2.js KINDS name, e.g. 'Jungle'), for screenshots: high above it
   // looking down (up > 0) or on the ground looking out. Returns where, or null.

@@ -9,7 +9,7 @@ import { BLOCKS, ITEMS, I, B, CHUNK, SEA, TINT } from './defs.js';
 import { S, world, R } from './state.js';
 import { text } from './screens.js';
 import { vaultAt } from './structures.js';
-import { column, landOf } from './gen.js';
+import { column, landOf, onGenChange } from './gen.js';
 import { KINDS as LAND_KINDS } from './land2.js';
 import { KIND_COLOR, foundList, mapTarget } from './places.js';
 import { KIND_NAMES } from './sites.js';
@@ -36,6 +36,7 @@ function colourOf(id) {
 // the kind looked up every 8 blocks and kept.
 const kindAt = new Map();
 let kindSeed = null;
+onGenChange((seed) => { if (seed === kindSeed) kindAt.clear(); });     // the same seed with other land settings
 function landTint(x, z, id) {
   const t = TINT[id];
   if (!t || landOf(S.seed) < 2) return null;

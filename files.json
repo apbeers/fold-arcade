@@ -303,8 +303,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "663411bd07ce",
-   "size": 1291535,
+   "hash": "0e70ae514c2e",
+   "size": 1304457,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -443,8 +443,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     30920,
-     "4f8edee5c706"
+     32167,
+     "9210595bc595"
     ],
     [
      "games/cragmoor/gen.js",
@@ -458,8 +458,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     37954,
-     "ae8835158433"
+     38455,
+     "67f79a860ad7"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -488,8 +488,8 @@
     ],
     [
      "games/cragmoor/mapview.js",
-     17124,
-     "248e32bb8f01"
+     17250,
+     "beb6299a68d5"
     ],
     [
      "games/cragmoor/mesh.js",
@@ -618,8 +618,8 @@
     ],
     [
      "games/cragmoor/title.js",
-     37663,
-     "d44b1924cb04"
+     48711,
+     "9588e624c39b"
     ],
     [
      "games/cragmoor/together.js",

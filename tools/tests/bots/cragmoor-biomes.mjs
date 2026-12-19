@@ -11,7 +11,7 @@ import { K, KINDS } from '../../../games/cragmoor/land2.js';
 import { PRESETS, presetGen, cleanGen, DEFAULT_GEN } from '../../../games/cragmoor/worldgen.js';
 import { bigSite, smallSite } from '../../../games/cragmoor/sites.js';
 import { emberholdPlan } from '../../../games/cragmoor/emberhold.js';
-import { spawnPoint } from '../../../games/cragmoor/libraries.js';
+import { spawnPoint, homeChunk } from '../../../games/cragmoor/libraries.js';
 import { vaultAt } from '../../../games/cragmoor/structures.js';
 import { meshChunk } from '../../../games/cragmoor/mesh.js';
 import { B, I, CHUNK, HEIGHT, SEA, RECIPES, WOODS, TINT, BLOCKS } from '../../../games/cragmoor/defs.js';
@@ -49,6 +49,33 @@ const hashOf = (...parts) => { const h = createHash('sha256'); for (const p of p
   }
   check('land 1 places, Emberhold and spawns are where they were', h.digest('hex').slice(0, 16) === '6bcfbc68e1e70fb6');
   check('a world with no land setting is land 1; 2 is land 2\'s defaults', (setGen(5, null), landOf(5) === 1 && genOf(5) === null) && (setGen(5, 2), landOf(5) === 2 && genOf(5).trees === 1));
+}
+
+// ---------------------------------------------------------------- land 2: exactly as it first shipped
+// Land 2 worlds are built fresh from the seed wherever they haven't been edited, so their ground, places
+// and colours must never change (a change is a new land version: AGENTS.md, Lands). Hashes taken from
+// land 2 as it first shipped, for the default settings, presets and settings changed by hand.
+{
+  const GENS = { d: 2, i: presetGen('islands'), m: presetGen('mountains'), c: presetGen('compact'), w: cleanGen({ ...DEFAULT_GEN, rivers: 1.7, lakes: 2.5, trees: 1.6, caves: 0.4, biomes: { jungle: 0, taiga: 2.5, reef: 3 } }) };
+  const BEFORE = { 'd:12345:0,0': '0e23a02e5009f078', 'd:12345:3,-2': '00d0f6cd4bbd6048', 'd:12345:-40,17': 'ca7a015fb609a983', 'd:12345:5,5': '7064b3d4120ca715',
+    'd:777:62,-21': '165adee80dc41798', 'd:99:-5,60': '248a3204565b43bf', 'd:31337:300,-200': '0a6a00c9d693f75c', 'd:4242:-11,-27': '2e345bd7238009c0',
+    'i:5150:2,3': '046b5be8a1648764', 'i:5150:-30,44': '8993a498bcc311e7', 'm:2024:30,-30': '44444c852edd0201', 'm:2024:-7,9': '6ccb9d0a2fb5448a',
+    'c:424242:-120,8': 'cc0e66ae5effd726', 'c:424242:4,4': '9f6bad260aca5584', 'w:808:10,-10': '301d1aa326b87fb5', 'w:808:-60,25': '2f4c7848b55147ef' };
+  const changed = Object.keys(BEFORE).filter((key) => {
+    const [g, s, c] = key.split(':'), [cx, cz] = c.split(',').map(Number), ch = generateChunk(+s, cx, cz, GENS[g]);
+    return hashOf(ch.blocks, ch.meta) !== BEFORE[key];
+  });
+  check('land 2 chunks are byte for byte what they were when it shipped', !changed.length, changed.join(' '));
+  const h = createHash('sha256');
+  for (const [g, seed] of [['d', 12345], ['d', 99], ['i', 5150], ['w', 808]]) {
+    setGen(seed, GENS[g]);
+    for (let x = -2000; x < 2000; x += 53) for (let z = -2000; z < 2000; z += 59) { const c = column(seed, x, z); h.update(`${c.h},${c.kind},${c.wl};`); }
+    h.update(JSON.stringify(emberholdPlan(seed))); h.update(JSON.stringify(spawnPoint(seed))); h.update(JSON.stringify(homeChunk(seed)));
+    for (let rx = -3; rx <= 3; rx++) for (let rz = -3; rz <= 3; rz++) h.update(JSON.stringify(bigSite(seed, rx, rz)) || 'null');
+    for (let cx = -20; cx <= 20; cx += 1) for (let cz = -20; cz <= 20; cz += 3) h.update(JSON.stringify(smallSite(seed, cx, cz)) || 'null');
+    for (const [cx, cz] of [[0, 0], [7, -3], [-12, 20]]) h.update(chunkTints(seed, cx, cz));
+  }
+  check('land 2 heights, biomes, places, spawns and colours are as it shipped', h.digest('hex').slice(0, 16) === '0f84b11ecb8bc7c2');
 }
 
 // ---------------------------------------------------------------- land 2: every biome, rivers to the sea
@@ -241,6 +268,55 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   d.growTree(x, y + 1, z, WOODS[0].sapling);
   check('a Silverbirch sapling grows into a birch', d.world.get(x, y + 1, z) === WOODS[0].log && d.world.get(x, y + 4, z) === WOODS[0].log);
   check('melons give slices; woodcap stew feeds well', BLOCKS[B.melon].drop(() => 0.5)[0] === 4100 && RECIPES.some((r) => r.out === 4101));
+}
+
+// ---------------------------------------------------------------- Create New World → Customise land: sliders
+{
+  const g = await loadGame('cragmoor');
+  const d = g.debug, step = (n = 1) => { for (let i = 0; i < n; i++) g.game.update(1 / 60, g.k); };
+  const ptr = (x, y, down, pressed = false, released = false) => { g.ctl.ptr = { x, y, down, pressed, released }; step(); };
+  g.game.init(g.k); d.reset(g.k, SEED); step(10);         // as the app opens (init: the title remakes its world), on this seed
+  g.tap('a');                                              // Singleplayer: no worlds yet, so Create New World
+  g.tap('y');                                              // Y: Customise land
+  check('Create New World → Y opens Customise land, starting from the Default land', d.home.page === 'land' && !d.home.custom);
+  // drag the Villages slider (right column, fifth row) by touch from its left end to its right
+  const S0 = d.S, row = 58 + 4 * 19 + 9;
+  ptr(172, row, true, true);
+  const atStart = d.home.custom?.villages;
+  for (let x = 172; x <= 300; x += 8) ptr(x, row, true);
+  ptr(300, row, false, false, true); g.ctl.ptr = null;
+  check('dragging a slider by touch sets it (none at its left end, the most at its right)', atStart === 0 && d.home.custom?.villages === 3, `${atStart} → ${d.home.custom?.villages}`);
+  check('…and the world behind isn\'t remade on every step of the drag', d.S === S0);
+  step(70);
+  check('…but after a moment\'s pause it is, with the new settings', d.S !== S0 && d.genOf(d.S.seed)?.villages === 3);
+  // the controller: ▲ four rows up from Villages is Trees; ◀ three times takes it down
+  for (let i = 0; i < 4; i++) g.tap('up');
+  for (let i = 0; i < 3; i++) g.tap('left');
+  check('the controller picks a row with ▲▼ and changes it with ◀▶', d.home.custom?.trees === 0.7, `trees ${d.home.custom?.trees}`);
+  // kinds of land: the first (Meadow) off, Jungle (the eleventh: second column, second row) to More by a tap
+  g.tap('y'); g.tap('left');
+  ptr(112 + 50, 58 + 14.5 + 6, true, true); ptr(112 + 50, 58 + 14.5 + 6, false, false, true); g.ctl.ptr = null;
+  check('Kinds of land: ◀ turns one off, a tap gives one more', d.home.page === 'biomes' && d.home.custom?.biomes?.meadow === 0 && d.home.custom?.biomes?.jungle === 2, JSON.stringify(d.home.custom?.biomes));
+  g.tap('b'); g.tap('b');                                  // back to Customise, back to Create
+  step(2);
+  const want = { ...d.home.custom };
+  check('back on Create New World, the Land says Custom', d.home.page === 'create' && d.landLabel(want) === 'Custom');
+  g.tap('a'); step(40);
+  const saved = g.game.save(g.k)?.gen;
+  check('the world made has those settings, saved with it', d.S.phase === 'play' && saved?.villages === 3 && saved.trees === 0.7 && saved.biomes?.meadow === 0 && saved.biomes?.jungle === 2 && d.genOf(d.S.seed)?.villages === 3,
+    JSON.stringify(saved));
+  // Edit World shows the land, read-only
+  d.toTitle(); step(10);
+  d.homePage('single'); step(2);
+  g.tap('x'); for (let i = 0; i < 20 && !d.home.edit?.loaded; i++) await new Promise((r) => setTimeout(r, 0)), step();
+  check('Edit World shows the world\'s land', d.home.page === 'edit' && d.home.edit?.gen?.villages === 3);
+  ptr(160, 157, true, true); ptr(160, 157, false, false, true); g.ctl.ptr = null;
+  const viewing = d.home.page === 'land' && !!d.home.view;
+  ptr(300, row, true, true); ptr(172, row, true); ptr(172, row, false, false, true); g.ctl.ptr = null;
+  g.tap('left');
+  check('…read-only: its sliders don\'t move, by touch or controller', viewing && d.home.view.gen.villages === 3 && !d.home.custom && /can’t change/.test(d.S.toast?.text || ''), d.S.toast?.text);
+  g.tap('b');
+  check('…and B goes back to Edit World', d.home.page === 'edit');
 }
 
 // ---------------------------------------------------------------- playing together: the guest builds the host's land

@@ -67,11 +67,17 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('a 12-block fall hurts', P.hp < 20 && P.hp > 5, `health ${P.hp} / 20`);
 
   // hunger: sprint for a while
+  const home = flatSpot(d);
   P.hp = 20; P.food = 20; P.exhaust = 0;
-  g.ctl.y = -1; g.ctl.x = 0;
+  g.ctl.y = -1; g.ctl.x = 0; g.ctl.held = new Set(['select']);    // sprint (select held, or a double flick)
   const f0 = P.food;
-  for (let i = 0; i < 20; i++) { run(g, 1); if (Math.abs(P.vx) + Math.abs(P.vz) < 0.5) P.yaw += 1; }
-  g.ctl.y = 0;
+  // (on land: a run into a lake or the sea goes back to the flat spot, so the swim doesn't drown the test)
+  for (let i = 0; i < 20; i++) {
+    run(g, 1);
+    if (Math.abs(P.vx) + Math.abs(P.vz) < 0.5) P.yaw += 1;
+    if (P.inWater && home) { Object.assign(P, { x: home[0] + 0.5, y: home[1] + 1, z: home[2] + 0.5, vx: 0, vy: 0, vz: 0, fallPeak: null, air: 10 }); P.yaw += 2; }
+  }
+  g.ctl.y = 0; g.ctl.held = new Set();
   check('sprinting makes you hungry', P.food < f0, `food ${f0} → ${P.food}`);
   // eating
   P.food = 10;
@@ -209,7 +215,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   w.set(sx, y + 1, sz, 0);
   check('sand falls when the block under it goes', w.get(sx, y + 1, sz) === B.sand && w.get(sx, y + 2, sz) === 0);
   // a torch on a wall drops when the wall goes
-  w.set(x - 2, y + 1, z, B.stone);
+  w.set(x - 2, y + 1, z, B.stone); w.set(x - 1, y + 1, z, 0);     // (a bush there can't be built into)
   P.hand = 0; P.inv[0] = { id: B.torch, n: 4 };
   const ok = d.place({ x: x - 2, y: y + 1, z, id: B.stone, face: [1, 0, 0], hitY: 0.5 }, g.k);
   const tm = w.getMeta(x - 1, y + 1, z);

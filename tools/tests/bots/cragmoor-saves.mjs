@@ -173,6 +173,7 @@ function oldRle(a) {
   const P = d.S.player;
   d.give(HB, 3); d.give(HI, 2);
   P.hand = P.inv.findIndex((sl) => sl?.id === HB);
+  if (d.world.get(x, y + 1, z) > 0 && defs.BLOCKS[d.world.get(x, y + 1, z)].shape === 'cross') d.world.set(x, y + 1, z, 0);   // (a flower or bush there)
   const placed = P.hand >= 0 && P.hand < 9 && d.place({ x, y, z, id: d.world.get(x, y, z), face: [0, 1, 0] }, g.k);
   check('the high block is placed from the bag', placed && d.world.get(x, y + 1, z) === HB, `hand ${P.hand} got ${d.world.get(x, y + 1, z)}`);
   // a block id this version doesn't have (a newer phone's, in a shared world): kept, drawn, not mineable

@@ -32,6 +32,29 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
   await p.keyboard.press('z'); await p.waitForTimeout(150);   // Singleplayer: no worlds yet, so Create New World
   await p.screenshot({ path: path.join(OUT, 'cragmoor-create.png'), clip: TOP });
+
+  // Customise land (Y): drag the Villages slider with a real finger on the game screen, then look at the
+  // kinds of land, then Reset (the rest of this test plays the default land)
+  const cdp0 = await ctx.newCDPSession(p);
+  const finger = (type, pts) => cdp0.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+  const scr = await p.evaluate(() => { const r = document.querySelector('#fa-game canvas:not(.fa-gl)').getBoundingClientRect(); return { x: r.x, y: r.y, s: r.width / 320 }; });
+  const at = (gx, gy) => ({ x: scr.x + gx * scr.s, y: scr.y + gy * scr.s });
+  await p.keyboard.press('v'); await p.waitForTimeout(150);
+  const onLand = await dbg('return d.home.page');
+  const row = 58 + 4 * 19 + 9;                                  // Villages and people: right column, fifth row
+  await finger('touchStart', [at(172, row)]); await p.waitForTimeout(60);
+  for (let x = 180; x <= 300; x += 20) { await finger('touchMove', [at(x, row)]); await p.waitForTimeout(40); }
+  await finger('touchEnd', []); await p.waitForTimeout(150);
+  const vill = await dbg('return d.home.custom && d.home.custom.villages');
+  await p.screenshot({ path: path.join(OUT, 'cragmoor-land.png'), clip: TOP });
+  check('Create New World → Y: Customise land, and a finger drags a slider', onLand === 'land' && vill === 3, `${onLand}, villages ${vill}`);
+  await p.keyboard.press('v'); await p.waitForTimeout(150);
+  await p.screenshot({ path: path.join(OUT, 'cragmoor-biomes.png'), clip: TOP });
+  await p.keyboard.press('x'); await p.waitForTimeout(100);   // B: back to the sliders
+  await finger('touchStart', [at(100, 199)]); await p.waitForTimeout(60); await finger('touchEnd', []); await p.waitForTimeout(150);   // Reset
+  await p.keyboard.press('x'); await p.waitForTimeout(300);   // B: back to Create New World, the world behind remade
+  const reset = await dbg('return [d.home.page, d.home.custom, d.landLabel(d.S.gen)]');
+  check('…Reset and back: the Default land again', reset && reset[0] === 'create' && reset[1] === null && reset[2] === 'Default', JSON.stringify(reset));
   await p.keyboard.press('z');                                  // Create
   let ph = '';
   for (let i = 0; i < 20 && ph !== 'play'; i++) { await p.waitForTimeout(500); ph = await dbg('return d.S.player.frozen ? \'frozen\' : d.S.phase'); }

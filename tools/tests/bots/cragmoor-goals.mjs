@@ -35,7 +35,7 @@ check('and the hint moves on', draw(g).includes('Goal: Make planks'));
 d.give(B.ashplanks, 4); d.give(toolId('pick', 1), 1); run(g, 1);
 check('planks and a pickaxe count', S.goals.planks && S.goals.pick && !S.goals.bench);
 // building: the workbench goal counts what you put down
-const [x, y, z] = flatSpot(d);
+const [x, y, z] = flatSpot(d, { clear: 8 });
 d.give(B.workbench, 1);
 P.hand = P.inv.findIndex((s) => s?.id === B.workbench);
 d.place({ id: B.turf, x: x + 2, y, z, face: [0, 1, 0] }, g.k);

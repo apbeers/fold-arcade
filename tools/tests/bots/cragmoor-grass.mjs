@@ -19,6 +19,7 @@ run(g, 0.5);
 const px = fx + 6, pz = fz - 6, N = 9;
 for (let dz = -6; dz <= N + 5; dz++) for (let dx = -6; dx <= N + 5; dx++) {
   w.set(px + dx, fy, pz + dz, dx >= 0 && dx < N && dz >= 0 && dz < N ? B.dirt : B.turf, 0);
+  w.set(px + dx, fy - 1, pz + dz, B.dirt, 0);      // dirt under it (where the land dips, not more turf touching it from below)
   for (let h = 1; h <= 3; h++) w.set(px + dx, fy + h, pz + dz, 0, 0);
 }
 // and one lone dirt block on a stone pad, with no turf anywhere near it

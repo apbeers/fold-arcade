@@ -8,7 +8,7 @@
 //   node tools/tests/bots/together.mjs
 
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
-import { LAND } from '../lib/cragmoor.mjs';
+import { LAND, flatSpot, levelGround } from '../lib/cragmoor.mjs';
 import { Session, Smooth } from '../../../kit/session.js';
 import { B, I } from '../../../games/cragmoor/defs.js';
 import { countItem } from '../../../games/cragmoor/inventory.js';
@@ -197,6 +197,13 @@ check('the Players tab shows each player’s mode', host.debug.T.rows().some((r)
 // a monster next to the Peaceful guest goes for the Survival host instead
 {
   const wasT = H().time;
+  // on level open ground, so the monster can walk to either of them (the land round a spawn can be steep)
+  const gx0 = Math.floor(GP().x), gz0 = Math.floor(GP().z);
+  const spot = flatSpot(host.debug) ?? [gx0, host.debug.world.surface(gx0, gz0), gz0], [fx, fy, fz] = spot;
+  levelGround(host.debug, spot);
+  await both(host, guest, 0.5);
+  Object.assign(GP(), { x: fx + 0.5, y: fy + 1, z: fz + 0.5, vx: 0, vy: 0, vz: 0, fallPeak: null });
+  await both(host, guest, 0.3);
   const moveHost = (dx) => { HP().x = GP().x + dx; HP().z = GP().z; HP().y = host.debug.world.surface(Math.floor(HP().x), Math.floor(HP().z)) + 1; HP().vx = HP().vz = 0; };
   host.debug.setTime(0.75);
   moveHost(5); HP().hp = 20; HP().hurtT = 0;

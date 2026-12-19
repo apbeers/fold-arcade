@@ -36,7 +36,7 @@ let S = d.S, P = S.player, w = d.world;
 const got = new Set();
 g.k.achieve = (id) => got.add(id);
 d.setTime(0.3); S.timeLock = true; S.peaceful = true; S.mobs = [];
-const [x, y, z] = flatSpot(d);
+const [x, y, z] = flatSpot(d, { clear: 8 });
 const Y = y + 1;
 const count = (id, dmg) => P.inv.reduce((s, q) => s + (q?.id === id && (dmg == null || (q.dmg || 0) === dmg) ? q.n : 0), 0);
 const hold = (id, n = 1, dmg = 0) => { P.inv.fill(null); P.inv[0] = { id, n, dmg }; P.hand = 0; };

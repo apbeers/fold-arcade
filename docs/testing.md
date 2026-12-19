@@ -22,6 +22,14 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 - **Cragmoor in the browser is slow** (software WebGL). `page(..., { fast3d: true })` starts it with Shaders
   and Shadows off and draws at 1x: each frame about 8 times faster. Use it unless the test is about those looks
   (`browser/cragmoor.cjs` checks Shaders, and `screens.cjs` keeps the default look).
+- **Cragmoor's lands:** the Cragmoor bots make their worlds with land 2 (`LAND` in `lib/cragmoor.mjs`), the
+  land every new world gets, since that is what players start today. Land 1 (every world made before lands)
+  must keep working too, without running the whole suite twice: `bots/cragmoor-biomes.mjs` checks land 1's
+  ground, places and spawns byte for byte (and land 2's, as it first shipped), and `bots/cragmoor-land1.mjs`
+  runs the bots whose places depend most on the land (story and Emberhold, places, exploring) again on land 1.
+  `CRAG_LAND=1 tools/tests/run.sh cragmoor together` runs every Cragmoor bot on land 1: do that when you change
+  something a bot finds by the land (places, spawning, the story's places). Bots ask the game where things are
+  (`spawnPoint`, `emberholdPlan`, `flatSpot`, ...) rather than keep fixed spots, so they pass on either land.
 - **In an agent session, run one test file per command** so each finishes inside the 2-minute tool limit:
   `node tools/tests/bots/cragmoor-farm.mjs`, `node tools/tests/browser/layout.cjs`, and so on; or `run.sh`
   with names, which runs them in parallel within the limit.

@@ -12,7 +12,7 @@ import { KINDS, PAINTINGS, decorKind, DECOR } from '../../../games/cragmoor/furn
 import { meshChunk, decorFaces } from '../../../games/cragmoor/mesh.js';
 import { FURNITURE_STOCK } from '../../../games/cragmoor/villagers.js';
 import { EYE } from '../../../games/cragmoor/state.js';
-import { flatSpot, SEED, LAND } from '../lib/cragmoor.mjs';
+import { flatSpot, levelGround, SEED, LAND } from '../lib/cragmoor.mjs';
 
 // k.db in memory (as IndexedDB keeps it), so the world really saves and loads
 function fakeDB() {
@@ -37,6 +37,7 @@ const got = new Set();
 g.k.achieve = (id) => got.add(id);
 d.setTime(0.3); S.timeLock = true; S.peaceful = true; S.mobs = [];
 const [x, y, z] = flatSpot(d);
+levelGround(d, [x, y, z]);          // the room the tests below use, level in any land
 const Y = y + 1;
 const count = (id) => P.inv.reduce((s, q) => s + (q?.id === id ? q.n : 0), 0);
 const stand = () => { Object.assign(P, { x: x - 2.5, y: Y, z: z + 0.5, vx: 0, vy: 0, vz: 0, seat: null }); };

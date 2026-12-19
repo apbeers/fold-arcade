@@ -8,10 +8,10 @@
 //   node tools/tests/bots/cragmoor-story.mjs
 
 import { loadGame, check, done, cpuMs } from '../lib/kit-stub.mjs';
-import { startGame, run } from '../lib/cragmoor.mjs';
+import { startGame, run, LAND } from '../lib/cragmoor.mjs';
 import { startCopy, both, until } from '../lib/twocopies.mjs';
 import { I, B, CHUNK } from '../../../games/cragmoor/defs.js';
-import { generateChunk } from '../../../games/cragmoor/gen.js';
+import { generateChunk, setGen } from '../../../games/cragmoor/gen.js';
 import { smallSite, roadSignAt } from '../../../games/cragmoor/sites.js';
 import { homeChunk, spawnPoint, nearestPlace, shelfKind } from '../../../games/cragmoor/libraries.js';
 import { KINDS } from '../../../games/cragmoor/furniture.js';
@@ -25,6 +25,7 @@ const moor = STORIES.moor;
 
 // ---------------------------------------------------------------- the land: cottages and libraries, from seeds
 const SEEDS = [12345, 777, 4242, 99, 31337, 1, 2, 3];
+for (const seed of SEEDS) setGen(seed, LAND);    // the bots' land (lib/cragmoor.mjs), as the world will have it
 let worst = 0, genMs = 0, genN = 0, allMemorial = true, allShelves = true;
 for (const seed of SEEDS) {
   const h = homeChunk(seed), s = smallSite(seed, h.cx, h.cz), [sx, , sz] = spawnPoint(seed);
@@ -153,7 +154,7 @@ check('reaching the library does the visit', st().step === 'c1.vol2');
 // a shelf in the library has the volume the story wants
 const lib = st().places.library;
 const libShelves = shelvesOf({ x: lib.x, z: lib.z, x0: lib.x - 30, x1: lib.x + 30, z0: lib.z - 30, z1: lib.z + 30 }, lib.kind === 'wizard' ? 'wizard' : lib.kind === 'greatlib' ? 'great' : 'library');
-check('the library has shelves', libShelves.length > 0, `${libShelves.length}`);
+check('the library has shelves', libShelves.length > 0, `${libShelves.length} (${lib.kind} ${lib.n} at ${lib.x},${lib.z})`);
 story.takeShelf(null, ...libShelves[0]);
 check('the first shelf tried has the Chronicle’s second volume', has(I.book, bookN('vol2')));
 S().reader = null;

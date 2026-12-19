@@ -8,15 +8,16 @@
 
 import { check, done, cpuMs } from '../lib/kit-stub.mjs';
 import { B, I, CHUNK, BLOCKS, CHARRED, dropsOf, SEA } from '../../../games/cragmoor/defs.js';
-import { generateChunk } from '../../../games/cragmoor/gen.js';
+import { generateChunk, setGen } from '../../../games/cragmoor/gen.js';
 import { bigSite, smallSite, VILLAGE_KINDS } from '../../../games/cragmoor/sites.js';
 import { frame } from '../../../games/cragmoor/landmarks.js';
 import { chestLoot, chestKind } from '../../../games/cragmoor/structures.js';
 import { trySpawn, MOBS } from '../../../games/cragmoor/mobs.js';
-import { startGame, run, SEED } from '../lib/cragmoor.mjs';
+import { startGame, run, SEED, LAND } from '../lib/cragmoor.mjs';
 
 // ---- where things are, for a seed
 const SEEDS = [SEED, 777, 4242, 99, 31337];
+for (const seed of SEEDS) setGen(seed, LAND);      // the bots' land (lib/cragmoor.mjs)
 function findBig(seed, test, rad = 7) {
   let best = null;
   for (let rz = -rad; rz <= rad; rz++) for (let rx = -rad; rx <= rad; rx++) {
@@ -25,11 +26,14 @@ function findBig(seed, test, rad = 7) {
   }
   return best;
 }
+// (land 2's flat glacier tops can give two neighbouring chunks a shrine a few blocks apart, the later one
+// built over the first: such a pair is one shrine to a player, so the first isn't the one to look at)
+const overbuilt = (seed, s) => [[1, 0], [-1, 1], [0, 1], [1, 1]].some(([dx, dz]) => { const o = smallSite(seed, s.cx + dx, s.cz + dz); return o?.kind === s.kind && Math.hypot(o.x - s.x, o.z - s.z) < 2 * s.r; });
 function findSmall(seed, kind, rad = 60) {
   for (let r = 0; r <= rad; r++) for (let cz = -r; cz <= r; cz++) for (let cx = -r; cx <= r; cx++) {
     if (Math.max(Math.abs(cx), Math.abs(cz)) !== r) continue;
     const s = smallSite(seed, cx, cz);
-    if (s?.kind === kind) return s;
+    if (s?.kind === kind && !overbuilt(seed, s)) return s;
   }
   return null;
 }
@@ -117,7 +121,8 @@ if (ruined) {
 const [fs, fishing] = at['fishing village'] || [];
 if (fishing) {
   const wet = fishing.houses.filter((p) => p.stilts);
-  check('a fishing village has houses on stilts over the water', wet.length >= 3 && wet.every((p) => blockAt(fs, p.x0, p.y - 1, p.z0)[0] === B.pinelog && blockAt(fs, p.x0, SEA - 1, p.z0)[0] === B.pinelog));
+  // (over a frozen river or sea, the posts stand on the ice)
+  check('a fishing village has houses on stilts over the water', wet.length >= 3 && wet.every((p) => blockAt(fs, p.x0, p.y - 1, p.z0)[0] === B.pinelog && [B.pinelog, B.ice].includes(blockAt(fs, p.x0, SEA - 1, p.z0)[0])));
   check('mostly fishers, and boats to tie up', fishing.houses.filter((p) => p.prof === 'fisher').length >= fishing.houses.length / 2 && fishing.boats.length >= 1);
 }
 const [ss, snowy] = at['snowy village'] || [];

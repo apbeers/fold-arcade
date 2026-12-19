@@ -29,15 +29,17 @@ S.mobs = [];
 let filled = false;
 for (let i = 0; i < 400 && !filled; i++) { run(g, 1); filled = w.getMeta(x + 3, Y + 2, z) >= 5; }
 check('a hive near flowers fills with honey', filled);
-for (let i = 0; i < 60 && !S.mobs.some((m) => m.type === 'bee'); i++) run(g, 1);   // each look around the hive has a 1 in 2 chance of a bee
-const bees = S.mobs.filter((m) => m.type === 'bee');
+// (this hive's bees: the land may have wild hives of its own nearby, in a flower meadow)
+const HIVE = `${x + 3},${Y + 2},${z}`, ours = (m) => m.type === 'bee' && m.home?.key === HIVE;
+for (let i = 0; i < 60 && !S.mobs.some(ours); i++) run(g, 1);   // each look around the hive has a 1 in 2 chance of a bee
+const bees = S.mobs.filter(ours);
 check('bees come out of it by day', bees.length > 0 && bees.every((b) => b.home));
 // watch every bee from the hive for 20 s (at one moment they may all be on flowers or back inside,
 // and the first ones out may go home before they rise)
 let far = false, flew = false;
 for (let i = 0; i < 80; i++) {
   run(g, 0.25);
-  for (const b of S.mobs) if (b.type === 'bee' && b.home) { far ||= Math.hypot(b.x - x - 3.5, b.z - z - 0.5) >= 12; flew ||= !b.onGround && w.get(b.x, b.y - 0.6, b.z) === 0; }   // off the ground, wherever it is
+  for (const b of S.mobs) if (ours(b)) { far ||= Math.hypot(b.x - x - 3.5, b.z - z - 0.5) >= 12; flew ||= !b.onGround && w.get(b.x, b.y - 0.6, b.z) === 0; }   // off the ground, wherever it is
 }
 check('and stay near their hive', !far);
 check('they fly', flew);

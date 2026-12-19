@@ -3,8 +3,11 @@
 //   main     Singleplayer, Multiplayer, Options, Guide (and a small Continue line for the newest world)
 //   single   Select World: this phone's own worlds (not copies of other people's), newest first;
 //            Play Selected World, Create New World, Edit, Delete, Back. H.host: pick one to host nearby
-//   create   Create New World: name, game mode, seed, goal hints
-//   edit     Edit World: rename, game mode, goal hints, Creative for guests, Host for nearby phones
+//   create   Create New World: name, game mode, seed, goal hints, story, Land (a preset) and Customise land
+//   land     Customise land: sliders for the land settings (worldgen.js RANGE), and on to
+//   biomes   each kind of land off, normal, more or lots. From Edit World both are read-only (H.view):
+//            a world's land never changes once it's made
+//   edit     Edit World: rename, game mode, goal hints, Creative for guests, its Land (to look at), Host for nearby phones
 //   confirm  Are you sure? (deleting)
 //   multi    Play Multiplayer: online servers and copies of nearby phones' worlds; Join, Direct Connect,
 //            Add Server, Host Nearby, Delete, Refresh, Back
@@ -18,12 +21,13 @@ import { MOBS, everyonePeaceful } from './mobs.js';
 import { saved } from './saved.js';
 import { text } from './screens.js';
 import { S, T, kk, toast } from './state.js';
-import { worldName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, NAME_A, NAME_B } from './worlds.js';
+import { worldName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, landField, NAME_A, NAME_B } from './worlds.js';
 import { openScreen } from './screens.js';
 import { createServer, joinServer } from './online.js';
 import { freshStory, cleanStory } from './story.js';
 import { STORY_CHOICES, DEFAULT_STORY } from './stories/index.js';
-import { PRESETS, presetGen } from './worldgen.js';
+import { PRESETS, presetGen, cleanGen, RANGE, BIOME_KEYS, DEFAULT_GEN } from './worldgen.js';
+import { KINDS as LAND_KINDS } from './land2.js';
 
 // Your mode: Survival, Peaceful (no monsters or hunger) or Creative. It's each player's own: S.creative
 // and S.peaceful are this phone's player's (in your own world, also the world's, as saved with it).
@@ -57,7 +61,7 @@ export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].ho
 
 // ---------------------------------------------------------------- the menu's own state
 let pendingHost = false;     // Host for nearby phones: invite once the picked world is open
-const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, land: 'default', target: null, edit: null, confirm: null, back: null, info: null });
+const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, land: 'default', custom: null, view: null, from: null, slide: null, pending: 0, target: null, edit: null, confirm: null, back: null, info: null });
 const H = { page: 'main', ...fresh() };
 export function homePage(page = 'main', extra = {}) {
   pendingHost = false;
@@ -139,6 +143,7 @@ function play(id, host = H.host) {
 function startNew() { S.name = H.name || S.name || worldName(S.seed); if (H.host) pendingHost = true; S.startQueued = true; }
 function create() {
   if (T) T.clearStale();
+  if (H.pending) remake();                             // sliders just moved: the world to play is made with them
   S.name = H.name || worldName(S.seed);
   S.goalHints = !!H.hints; S.from = null;
   S.story = freshStory(H.story || DEFAULT_STORY);      // the story this world tells, or 'none' (story.js)
@@ -151,13 +156,67 @@ function cycleName(cur, d) {
 }
 // The world behind the menu is the one you'll play: a new seed or land remakes it.
 // A land without the story's places (Empty, Wild) keeps them after all when a story is picked.
-function genFor(land, story) { const g = presetGen(land); if (story !== 'none') g.story = true; return g; }
-function setSeed(seed, land = H.land, story = H.story) {
+// H.land is the preset picked; H.custom the settings once changed on the Customise page (null: the preset's).
+const currentGen = (land = H.land, custom = H.custom) => (custom ? cleanGen(custom) : presetGen(land));
+function genFor(land, story, custom = H.custom) { const g = currentGen(land, custom); if (story !== 'none') g.story = true; return g; }
+function setSeed(seed, land = H.land, story = H.story, custom = land === H.land ? H.custom : null) {
   const mode = modeOf(), name = H.name, hints = H.hints;
-  reseed?.(seed, genFor(land, story));
+  reseed?.(seed, genFor(land, story, custom));
   setMode(mode);
-  Object.assign(H, { name, hints, story, land });
+  Object.assign(H, { name, hints, story, land, custom, pending: 0 });
 }
+const remake = () => setSeed(S.seed);
+// The preset these settings are (whatever the story's places), or 'Custom'; 'Classic' for land 1.
+export function landLabel(g) {
+  if (!g || typeof g !== 'object') return 'Classic';
+  const p = PRESETS.find((q) => { const pg = presetGen(q.key); return JSON.stringify(cleanGen({ ...g, story: pg.story })) === JSON.stringify(pg); });
+  return p ? p.name : 'Custom';
+}
+
+// ---------------------------------------------------------------- Customise land: the sliders
+// Each setting in plain words: what it is, and its value as a word (1 is as designed).
+const amount = (none) => (v) => (v === 0 ? none : v < 0.45 ? 'Very few' : v < 0.85 ? 'Fewer' : v <= 1.15 ? 'Normal' : v < 1.6 ? 'More' : v < 2.3 ? 'Lots' : 'Loads');
+export const SLIDERS = [
+  { key: 'size', label: 'Land size', word: (v) => (v < 0.6 ? 'Tiny' : v < 0.85 ? 'Small' : v <= 1.15 ? 'Normal' : v < 1.7 ? 'Big' : 'Vast'), step: 0.05 },
+  { key: 'variety', label: 'Variety', word: (v) => (v < 0.5 ? 'Wide lands' : v < 0.85 ? 'Less' : v <= 1.15 ? 'Normal' : v < 2 ? 'More' : 'Very varied'), step: 0.05 },
+  { key: 'ocean', label: 'Sea', word: (v) => (v === 0 ? 'Almost none' : v < 0.5 ? 'Little' : v < 0.85 ? 'Less' : v <= 1.15 ? 'Normal' : v < 1.6 ? 'More' : 'Islands') },
+  { key: 'mountains', label: 'Mountains', word: amount('Flat') },
+  { key: 'rivers', label: 'Rivers', word: amount('None') },
+  { key: 'lakes', label: 'Lakes', word: amount('None') },
+  { key: 'caves', label: 'Caves', word: amount('Solid') },
+  { key: 'trees', label: 'Trees', word: amount('None') },
+  { key: 'plants', label: 'Grass and flowers', word: amount('None') },
+  { key: 'ores', label: 'Ores', word: amount('None') },
+  { key: 'places', label: 'Places to find', word: amount('None') },
+  { key: 'villages', label: 'Villages and people', word: amount('None') },
+  { key: 'structures', label: 'Old ruins', word: amount('None') },
+];
+const BIOME_WORDS = ['Off', 'Normal', 'More', 'Lots'];
+export const BIOME_LIST = BIOME_KEYS.map((key, i) => key && { key, name: LAND_KINDS[i].name }).filter(Boolean);
+const snap = (v, step, [lo, hi]) => Math.max(lo, Math.min(hi, Math.round(Math.round(v / step) * step * 100) / 100));
+// The settings shown on the Customise pages: a world's own (Edit World, read-only) or the new world's.
+const shownGen = () => (H.view ? H.view.gen : currentGen());
+function changeGen(fn) {
+  if (H.view) { toast('A world’s land is set when it’s made: it can’t change', '#ffd08a'); return; }
+  const g = currentGen();
+  fn(g);
+  H.custom = cleanGen(g);
+  H.pending = 45;                    // the world behind remade after a moment's pause (or on leaving the page)
+}
+function setSlider(key, v) {
+  const sl = SLIDERS.find((q) => q.key === key);
+  changeGen((g) => { g[key] = snap(v, sl.step || 0.1, RANGE[key]); });
+}
+function setBiome(key, w) { changeGen((g) => { g.biomes = { ...(g.biomes || {}) }; if (w === 1) delete g.biomes[key]; else g.biomes[key] = w; }); }
+const biomeW = (g, key) => Math.round(g?.biomes?.[key] ?? 1);
+// Opening and leaving the pages: back where you came from, the world remade if anything changed.
+function openLand(view = null) { Object.assign(H, { from: { page: H.page, focus: H.focus }, page: 'land', focus: 0, view }); }
+function leaveLand() {
+  if (H.pending) remake();
+  const f = H.from || { page: 'create', focus: 0 };
+  Object.assign(H, { page: f.page, focus: f.focus, from: null, view: f.page === 'edit' ? null : H.view, slide: null });
+}
+const SL = { x: [14, 164], w: 142, y: 58, h: 19 };
 const nextLand = (key, d) => { const i = PRESETS.findIndex((p) => p.key === key); return PRESETS[(i + d + PRESETS.length) % PRESETS.length].key; };
 const landOfKey = (key) => PRESETS.find((p) => p.key === key) || PRESETS[0];
 // Typing (a name or a seed): the kit's text box over the game, where there is one.
@@ -179,8 +238,14 @@ function openEdit(w) {
   if (w.kept) { toast('That world needs an update before it can be changed', '#ffd08a'); return; }
   homePage('edit', { target: w.id, edit: { name: w.name, mode: w.mode || 'survival', hints: false, gc: false, loaded: false } });
   const e = H.edit;
-  vault.get(`save:${w.id}`).then((d) => { if (H.edit === e) { e.story = cleanStory(d?.story); e.storyId = e.story.id === 'none' ? DEFAULT_STORY : e.story.id; e.storyOn = e.story.id !== 'none' && !e.story.off; e.hints = d?.goalHints === true; e.mode = modeFrom(d); e.gc = typeof d?.guestCreative === 'boolean' ? d.guestCreative : !!d?.creative; e.loaded = true; } })
+  vault.get(`save:${w.id}`).then((d) => { if (H.edit === e) { e.story = cleanStory(d?.story); e.storyId = e.story.id === 'none' ? DEFAULT_STORY : e.story.id; e.storyOn = e.story.id !== 'none' && !e.story.off; e.hints = d?.goalHints === true; e.mode = modeFrom(d); e.gc = typeof d?.guestCreative === 'boolean' ? d.guestCreative : !!d?.creative; e.gen = landField(d?.gen); e.loaded = true; } })
     .catch(() => { if (H.edit === e) e.loaded = true; });
+}
+// Edit World → Land: the world's own settings, read-only (a land 1 world has none to show).
+function viewLand(e) {
+  if (!e.loaded) return;
+  if (!e.gen || typeof e.gen !== 'object') { toast('Made before lands: the original Cragmoor land, kept as it was'); return; }
+  openLand({ gen: e.gen, name: e.name });
 }
 async function saveEdit() {
   const e = H.edit, id = H.target;
@@ -279,23 +344,27 @@ function pageOf() {
   }
   if (p === 'create') {
     const mode = modeOf(), back = () => (H.back ? homePage(H.back.page, H.back) : homePage('main'));
-    return {
-      title: 'Create New World',
-      items: [
+    const items = [
         settingRow(60, 'Name', H.name || worldName(S.seed), (d) => { H.name = cycleName(H.name || worldName(S.seed), d); },
           { type: () => typeText({ title: 'World name', value: H.name || worldName(S.seed), help: 'What this world is called on your phone.', placeholder: 'World name' }, (v) => { H.name = v; }) }),
         settingRow(79, 'Game mode', MODE_NAMES[mode], (d) => { const i = MODES.indexOf(modeOf()); setMode(MODES[(i + d + MODES.length) % MODES.length]); }, { color: MODE_COLOR[mode] }),
         settingRow(104, 'Seed', String(S.seed), () => setSeed(Math.floor(Math.random() * 2 ** 31)),
           { type: () => typeText({ title: 'Seed', value: String(S.seed), help: 'The same seed makes the same land. A number, or any word.', placeholder: 'Seed', inputMode: 'text' }, (v) => setSeed(seedOf(v))) }),
         settingRow(122, 'Goal hints', H.hints ? 'On' : 'Off', () => { H.hints = !H.hints; }),
-        settingRow(140, 'Story', storyName(H.story), (d) => { const st = nextStory(H.story, d); if (!presetGen(H.land).story) setSeed(S.seed, H.land, st); else H.story = st; }),
-        settingRow(158, 'Land', landOfKey(H.land).name, (d) => { const l = nextLand(H.land, d || 1); setSeed(S.seed, l, presetGen(l).story ? H.story : 'none'); }),
-        ...rowOf(ROW1 + 14, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
-      ],
-      notes: [[MODE_HELP[mode], 99.5], [landOfKey(H.land).about, 182.5]],
-      keys: { a: create, b: back },
-      hint: canType() ? 'A create · B cancel · ◀▶ change · X type a name or seed' : 'A create · B cancel · ◀▶ change · a new seed or land: look behind',
-      panel: box(36, 44, 248, 162),
+        settingRow(140, 'Story', storyName(H.story), (d) => { const st = nextStory(H.story, d); if (!currentGen().story) setSeed(S.seed, H.land, st); else H.story = st; }),
+        settingRow(158, 'Land', H.custom ? landLabel(H.custom) : landOfKey(H.land).name, (d) => { const l = nextLand(H.land, d || 1); setSeed(S.seed, l, presetGen(l).story ? H.story : 'none', null); }, { land: true }),
+        { label: 'Customise land…', go: () => openLand(), b: box(50, 177, 220, 13), small: true },
+        ...rowOf(193, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
+    ];
+    return {
+      title: 'Create New World',
+      items,
+      notes: [[MODE_HELP[mode], 99.5]],
+      keys: { a: create, b: back, y: () => openLand() },
+      // on the Land row, what the land is like
+      hint: items[H.focus]?.land ? (H.custom ? 'Your own settings: Customise land (Y) to see or change them' : landOfKey(H.land).about)
+        : canType() ? 'A create · B cancel · ◀▶ change · X type a name or seed · Y land' : 'A create · B cancel · ◀▶ change · Y customise land',
+      panel: box(36, 44, 248, 168),
     };
   }
   if (p === 'edit') {
@@ -304,19 +373,45 @@ function pageOf() {
     return {
       title: 'Edit World',
       items: [
-        settingRow(58, 'Name', e.name, (d) => { e.name = cycleName(e.name, d); },
+        settingRow(57, 'Name', e.name, (d) => { e.name = cycleName(e.name, d); },
           { type: () => typeText({ title: 'Rename world', value: e.name, help: 'A new name for this world.', placeholder: 'World name' }, (v) => { e.name = v; }) }),
-        settingRow(77, 'Game mode', MODE_NAMES[e.mode] || 'Survival', (d) => { const i = MODES.indexOf(e.mode); e.mode = MODES[(i + d + MODES.length * 2) % MODES.length]; }, { color: MODE_COLOR[e.mode] }),
-        settingRow(101, 'Goal hints', !e.loaded ? '…' : e.hints ? 'On' : 'Off', () => { if (e.loaded) e.hints = !e.hints; }),
-        settingRow(119, 'Creative for guests', !e.loaded ? '…' : e.gc ? 'Allowed' : 'Off', () => { if (e.loaded) e.gc = !e.gc; }),
-        settingRow(137, 'Story', !e.loaded ? '…' : e.storyOn ? storyName(e.storyId) : 'Off', () => { if (e.loaded) e.storyOn = !e.storyOn; }),
-        { label: 'Host for nearby phones', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 156, 220, 17), off: !e.loaded },
-        ...rowOf(ROW1 + 6, [{ label: 'Save', go: saveEdit, main: true, off: !e.loaded }, { label: 'Cancel', go: back }], 46, 228),
+        settingRow(75, 'Game mode', MODE_NAMES[e.mode] || 'Survival', (d) => { const i = MODES.indexOf(e.mode); e.mode = MODES[(i + d + MODES.length * 2) % MODES.length]; }, { color: MODE_COLOR[e.mode] }),
+        settingRow(100, 'Goal hints', !e.loaded ? '…' : e.hints ? 'On' : 'Off', () => { if (e.loaded) e.hints = !e.hints; }),
+        settingRow(117, 'Creative for guests', !e.loaded ? '…' : e.gc ? 'Allowed' : 'Off', () => { if (e.loaded) e.gc = !e.gc; }),
+        settingRow(134, 'Story', !e.loaded ? '…' : e.storyOn ? storyName(e.storyId) : 'Off', () => { if (e.loaded) e.storyOn = !e.storyOn; }),
+        // its land, to look at: it never changes once a world is made
+        { label: 'Land', value: !e.loaded ? '…' : landLabel(e.gen), view: true, go: () => viewLand(e), b: box(50, 151, 220, 17) },
+        { label: 'Host for nearby phones', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 171, 220, 14), off: !e.loaded },
+        ...rowOf(189, [{ label: 'Save', go: saveEdit, main: true, off: !e.loaded }, { label: 'Cancel', go: back }], 46, 228),
       ],
       notes: [[MODE_HELP[e.mode] || '', 96]],
       keys: { a: saveEdit, b: back },
       hint: 'A save · B cancel',
-      panel: box(36, 44, 248, 162),
+      panel: box(36, 41, 248, 168),
+    };
+  }
+  if (p === 'land' || p === 'biomes') {
+    const g = shownGen(), ro = !!H.view, done = () => (p === 'land' ? leaveLand() : Object.assign(H, { page: 'land', focus: SLIDERS.length }));
+    const title = ro ? `The land of ${H.view.name}` : `Customise land: ${landLabel(g)}`;
+    if (p === 'land') {
+      // two columns of sliders, read down the first then the second (▲▼ go through them in that order)
+      const items = SLIDERS.map((sl, i) => ({ slider: sl, label: sl.label, b: box(SL.x[i >= 7 ? 1 : 0], SL.y + (i % 7) * SL.h, SL.w, SL.h - 1) }));
+      items.push({ label: 'Kinds of land…', go: () => Object.assign(H, { page: 'biomes', focus: 0 }), b: box(SL.x[1], SL.y + 6 * SL.h, SL.w, SL.h - 1) });
+      items.push(...rowOf(ROW2, ro ? [{ label: 'Back', go: done }] : [{ label: 'Reset', go: () => { H.custom = null; H.pending = 1; } }, { label: 'Done', go: done, main: true }], 60, 200));
+      return {
+        title, items, linear: true, sliders: true, ro,
+        keys: { b: done, y: () => Object.assign(H, { page: 'biomes', focus: 0 }) },
+        hint: ro ? 'A world’s land is set when it’s made · B back' : 'Drag a slider · ▲▼ pick · ◀▶ change · Y kinds of land · B done',
+      };
+    }
+    // each kind of land: Off, Normal, More, Lots (its weight, worldgen.js biomes)
+    const items = BIOME_LIST.map((bm, i) => ({ biome: bm, label: bm.name, b: box(14 + Math.floor(i / 9) * 98, 58 + (i % 9) * 14.5, 96, 13.5),
+      change: (d) => setBiome(bm.key, Math.max(0, Math.min(3, biomeW(g, bm.key) + d))) }));
+    items.push(...rowOf(ROW2, ro ? [{ label: 'Back', go: done }] : [{ label: 'All normal', go: () => changeGen((q) => { q.biomes = {}; }) }, { label: 'Done', go: done, main: true }], 60, 200));
+    return {
+      title: ro ? title : 'Kinds of land', items, linear: true, ro,
+      keys: { b: done },
+      hint: ro ? 'A world’s land is set when it’s made · B back' : '▲▼ pick · ◀▶ or tap: off, normal, more, lots · B done',
     };
   }
   if (p === 'confirm') {
@@ -419,6 +514,22 @@ export function titleInput(k) {
   const click = () => k.sound.play('select');
   const pg = pageOf(), items = pg.items, list = pg.list;
   const run = (fn) => { click(); fn?.(); };
+  // the world behind the menu follows the sliders after a moment's pause (not on every step of a drag)
+  if (H.pending > 0 && H.slide == null && --H.pending === 0 && !H.view) remake();
+
+  // sliders: press on one and drag along it (read-only from Edit World: a tap says why)
+  if (pg.sliders) {
+    if (ptr.pressed) {
+      const i = items.findIndex((o) => o.slider && inside(ptr, o.b));
+      if (i >= 0) { H.focus = i; if (!pg.ro) { H.slide = i; H.dragged = true; click(); } }
+    }
+    if (H.slide != null) {
+      const o = items[H.slide];
+      if (o?.slider && (ptr.down || ptr.released)) slideTo(o, ptr.x);
+      if (!ptr.down) H.slide = null;
+      return null;
+    }
+  }
 
   // a join under way: B or its Cancel stops it
   if (joining() && (inp.pressed('b') || (tap && inside(tap, CANCEL)))) { run(cancelJoin); return null; }
@@ -444,7 +555,9 @@ export function titleInput(k) {
     if (it) {
       H.focus = items.indexOf(it);
       if (it.off) return null;
-      if (it.row) {
+      if (it.slider) changeGen(() => {});           // (read-only: says why)
+      else if (it.biome) run(() => setBiome(it.biome.key, (biomeW(shownGen(), it.biome.key) + 1) % 4));
+      else if (it.row) {
         const third = it.b.w / 3, x = tap.x - it.b.x;
         if (x < third) run(() => it.change(-1));
         else if (x > third * 2 || !it.type || !canType()) run(() => it.change(1));
@@ -458,6 +571,18 @@ export function titleInput(k) {
       else if (inp.pressed('up') && H.sel > 0) { H.sel--; click(); }
       else if (inp.pressed('right') || inp.pressed('left')) { H.focus = 0; click(); }
       else if (inp.pressed('a') && list.rows.length) run(() => list.open(H.sel));
+    } else if (pg.linear && f) {
+      // the Customise pages: ▲▼ go through the rows in order, ◀▶ change the one picked
+      const lr = inp.pressed('left') ? -1 : inp.pressed('right') ? 1 : 0;
+      if (inp.pressed('up') && H.focus > 0) { H.focus--; click(); }
+      else if (inp.pressed('down') && H.focus < items.length - 1) { H.focus++; click(); }
+      else if (lr && f.slider) { if (pg.ro) changeGen(() => {}); else { setSlider(f.slider.key, shownGen()[f.slider.key] + lr * 0.1); click(); } }
+      else if (lr && f.biome) run(() => f.change(lr));
+      else if (lr) { const i = nearest(items, H.focus, lr, 0); if (i >= 0) { H.focus = i; click(); } }
+      else if (inp.pressed('a') || inp.pressed('zl')) {
+        if (f.biome) run(() => setBiome(f.biome.key, (biomeW(shownGen(), f.biome.key) + 1) % 4));
+        else if (f.go && !f.off) run(f.go);
+      }
     } else if (f) {
       const dir = inp.pressed('up') ? [0, -1] : inp.pressed('down') ? [0, 1] : inp.pressed('left') ? [-1, 0] : inp.pressed('right') ? [1, 0] : null;
       if (dir && f.row && dir[0]) run(() => f.change(dir[0]));
@@ -482,6 +607,13 @@ export function titleInput(k) {
   return S.startQueued ? 'start' : null;
 }
 
+// A slider set from where along its bar the finger is.
+function slideTo(o, x) {
+  const key = o.slider.key, [lo, hi] = RANGE[key], t = Math.max(0, Math.min(1, (x - o.b.x - 6) / (o.b.w - 12)));
+  const v = snap(lo + t * (hi - lo), o.slider.step || 0.1, RANGE[key]);
+  if (v !== shownGen()[key]) setSlider(key, v);
+}
+
 // ---------------------------------------------------------------- drawing
 const CANCEL = box(222, 209, 70, 13);
 function button(ctx, o, on, { size = 8, color } = {}) {
@@ -501,8 +633,28 @@ function settingButton(ctx, o, on) {
   button(ctx, { ...o, label: '' }, on);
   text(ctx, o.label, b.x + 16, b.y + b.h / 2 + 0.5, { size: 7.5, color: '#9aa3b5' });
   text(ctx, fit(ctx, o.value, b.w - 104, 8), b.x + b.w - 70, b.y + b.h / 2 + 0.5, { size: 8, align: 'center', color: o.color || (on ? '#ffe28a' : '#e8ecf2') });
-  text(ctx, '‹', b.x + 6, b.y + b.h / 2, { size: 9, align: 'center', color: '#ffffff80' });
+  if (!o.view) text(ctx, '‹', b.x + 6, b.y + b.h / 2, { size: 9, align: 'center', color: '#ffffff80' });    // (a row to look at only opens)
   text(ctx, '›', b.x + b.w - 6, b.y + b.h / 2, { size: 9, align: 'center', color: '#ffffff80' });
+}
+// A slider: its name and its value in words, the bar with a mark where the land is as designed.
+function sliderButton(ctx, o, on, g, ro) {
+  const b = o.b, sl = o.slider, [lo, hi] = RANGE[sl.key], v = g[sl.key] ?? DEFAULT_GEN[sl.key];
+  button(ctx, { ...o, label: '' }, on);
+  text(ctx, fit(ctx, sl.label, b.w - 60, 6.5), b.x + 5, b.y + 5.5, { size: 6.5, color: '#c8cede' });
+  const word = sl.word(v);
+  text(ctx, word, b.x + b.w - 5, b.y + 5.5, { size: 6.5, align: 'right', color: word === 'Normal' ? '#9aa3b5' : on ? '#ffe28a' : '#e8d090' });
+  const x0 = b.x + 6, w = b.w - 12, y = b.y + 12.5, t = (v - lo) / (hi - lo), t1 = (1 - lo) / (hi - lo);
+  ctx.fillStyle = '#00000070'; ctx.fillRect(x0, y, w, 2.5);
+  ctx.fillStyle = ro ? '#6a7385' : '#7fb0e8'; ctx.fillRect(x0, y, w * t, 2.5);
+  ctx.fillStyle = '#ffffff60'; ctx.fillRect(x0 + w * t1 - 0.5, y - 1.5, 1, 5.5);       // as designed
+  ctx.fillStyle = ro ? '#9aa3b5' : on ? '#ffe28a' : '#e8ecf2'; ctx.fillRect(x0 + w * t - 2, y - 2.5, 4, 7.5);
+}
+// A kind of land: its name, and Off, Normal, More or Lots.
+function biomeButton(ctx, o, on, g) {
+  const b = o.b, w = biomeW(g, o.biome.key);
+  button(ctx, { ...o, label: '' }, on);
+  text(ctx, fit(ctx, o.label, b.w - 34, 6.5), b.x + 4, b.y + b.h / 2 + 0.5, { size: 6.5, color: w ? '#e8ecf2' : '#6a7385' });
+  text(ctx, BIOME_WORDS[w], b.x + b.w - 4, b.y + b.h / 2 + 0.5, { size: 6.5, align: 'right', color: w === 0 ? '#ff9a8a' : w === 1 ? '#9aa3b5' : '#ffd070' });
 }
 function fit(ctx, s, w, size, weight = 'bold') {
   s = String(s ?? '');
@@ -591,7 +743,10 @@ function drawPage(ctx) {
   if (pg.title) text(ctx, fit(ctx, pg.title, 250, 9.5), 160, pg.panel ? pg.panel.y + 9 : 50.5, { size: 9.5, align: 'center', color: '#ffe28a' });
   if (pg.list) drawList(ctx, pg);
   for (const [t, y] of pg.notes || []) text(ctx, fit(ctx, t, 236, 6.5, 'normal'), 160, y, { size: 6.5, align: 'center', color: '#9aa3b5' });
-  pg.items.forEach((o, i) => (o.row ? settingButton(ctx, o, i === H.focus) : button(ctx, o, i === H.focus, { size: o.main ? 8.5 : o.small ? 7 : 7.5, color: o.small && i !== H.focus ? '#e8d090' : undefined })));
+  const g = pg.linear ? shownGen() : null;
+  pg.items.forEach((o, i) => (o.slider ? sliderButton(ctx, o, i === H.focus, g, pg.ro) : o.biome ? biomeButton(ctx, o, i === H.focus, g)
+    : o.row || o.view ? settingButton(ctx, o, i === H.focus)
+      : button(ctx, o, i === H.focus, { size: o.main ? 8.5 : o.small ? 7 : 7.5, color: o.small && i !== H.focus ? '#e8d090' : undefined })));
   // the line at the bottom: keys, or a join under way (with Cancel)
   if (joining()) {
     ctx.fillStyle = '#1c2a3ae8'; ctx.fillRect(20, 208, 280, 15);

@@ -9,10 +9,10 @@
 //   node tools/tests/bots/cragmoor-siege.mjs
 
 import { check, done, cpuMs } from '../lib/kit-stub.mjs';
-import { startGame, run } from '../lib/cragmoor.mjs';
+import { startGame, run, LAND } from '../lib/cragmoor.mjs';
 import { startCopy, joinCopies, until } from '../lib/twocopies.mjs';
 import { I, B, CHUNK, WOOL0, CARVING } from '../../../games/cragmoor/defs.js';
-import { generateChunk } from '../../../games/cragmoor/gen.js';
+import { generateChunk, setGen } from '../../../games/cragmoor/gen.js';
 import { oneSite, smallSite } from '../../../games/cragmoor/sites.js';
 import { spawnPoint, nearestPlace } from '../../../games/cragmoor/libraries.js';
 import { emberholdPlan, emberholdPlanned, EMBER } from '../../../games/cragmoor/emberhold.js';
@@ -26,6 +26,7 @@ const SEEDS = [12345, 777, 4242, 99, 31337];
 const dists = [];
 let parts = true;
 for (const seed of SEEDS) {
+  setGen(seed, LAND);                   // the bots' land (lib/cragmoor.mjs), as the world will have it
   const [sx, , sz] = spawnPoint(seed);
   const e = emberholdPlan(seed), camp = oneSite(seed, 'emberhold', 'camp'), keep = oneSite(seed, 'emberhold', 'keep');
   dists.push(e ? Math.round(Math.hypot(e.x - sx, e.z - sz)) : -1);
@@ -60,7 +61,9 @@ check('red banners hang on the gatehouse and the keep', e.banners.filter(([x, y,
 check('archers’ posts stand on tower tops, high above the courtyard', e.posts.filter((p) => p.kind === 'archer').every((p) => p.at[1] >= e.y + 15 && blockAt(p.at[0], p.at[1] - 1, p.at[2])[0] > 0));
 check('its chunks generate quickly: no slower than a few ordinary ones', emberAvg < Math.max(8, plainAvg * 4) && emberWorst < 60, `${genN} chunks: ${emberAvg.toFixed(1)} ms each (ordinary ${plainAvg.toFixed(1)} ms), worst ${emberWorst.toFixed(1)} ms`);
 // a new world's first chunks never work out where Emberhold is
-const fresh = 424242, [fx, , fz] = spawnPoint(fresh);
+const fresh = 424242;
+setGen(fresh, LAND);
+const [fx, , fz] = spawnPoint(fresh);
 for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) generateChunk(fresh, Math.floor(fx / CHUNK) + dx, Math.floor(fz / CHUNK) + dz);
 check('…and a new world’s first chunks never need its plan', !emberholdPlanned(fresh));
 

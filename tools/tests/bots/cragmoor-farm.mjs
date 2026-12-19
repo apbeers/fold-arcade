@@ -21,7 +21,7 @@ import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
   const d = g.debug, S = d.S, P = S.player, w = d.world;
   S.setMode('peaceful');         // farming runs for minutes: no monsters to end it at night
   const hold = (id, n = 1) => { d.give(id, n); P.hand = P.inv.findIndex((s) => s && s.id === id); run(g, 0.05); };
-  const [fx, fy, fz] = flatSpot(d);
+  const [fx, fy, fz] = flatSpot(d, { clear: 4 });
   run(g, 0.3);
   // till the ground underfoot's neighbour and plant it
   const tx = Math.floor(P.x), tz = Math.floor(P.z) - 2;
@@ -71,7 +71,7 @@ import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
   check('breaking the soil pops the crop off (its seed comes back)', soil && replanted && w.get(aim.x, aim.y + 1, aim.z) === 0 && countItem(P.inv, I.seeds) > seeds0);
   // trampling: jumping onto planted soil knocks the crop off and the soil goes back to dirt
   {
-    const [jx, jy, jz] = flatSpot(d);
+    const [jx, jy, jz] = flatSpot(d, { clear: 4 });
     run(g, 0.3);
     w.set(jx, jy, jz, B.farmland, 0); w.set(jx + 2, jy, jz, B.water, 0); w.set(jx, jy + 1, jz, B.grain1, 0);
     Object.assign(P, { x: jx + 0.5, y: jy + 1, z: jz + 0.5, vx: 0, vy: 0, vz: 0 });
