@@ -110,7 +110,7 @@ function oldRle(a) {
     goals: { wood: 1, bench: 1 }, seen: { 1: 1, 14: 1 }, placedKinds: { chair: 1 },
     seenVaults: ['3,4'], daily: { day: base.day, shaken: { '1,2,3': 1 }, gifts: { 'v1#2': 1 }, talked: { a: 1 } },
     friends: { 'v1#2': 3 }, bdays: { 'v1#2': 5 }, rating: { stars: 3, day: 7 },
-    digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5 }, fires: { '1,40,2': 12.5 }, fireSpread: false,
+    digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5, from: 'storm', wind: 0.4, windT: 0.6, dir: 1.5 }, snowed: { '1,41,2': 1 }, frozen: { '5,40,6': 1 }, fires: { '1,40,2': 12.5 }, fireSpread: false,
     vaults: { '3,4': { dead: true } }, found: { 'village:1,2': { n: 'Amber Vale', x: 10, z: 20 } },
     trades: { 'v1#2': { 0: 2 } }, penned: { v1: 1 }, rebuilt: { v2: 1 }, villageGone: { v3: 1 },
     goalHints: true, from: { kind: 'nearby', host: 'Amber Fox' }, gen: 1, biomesSeen: [7, 12, 25], wondersSeen: ['geyser', 'lush'],
@@ -129,6 +129,10 @@ function oldRle(a) {
   await d.switchWorld(id);
   const loaded = g.game.save(g.k);                     // straight after loading, before any play
   check('every feature field loads and saves back the same', Object.keys(FEATURES).every((k) => same(loaded[k], FEATURES[k])), Object.keys(FEATURES).filter((k) => !same(loaded[k], FEATURES[k])).join(' '));
+  // the weather as saves before winds and seasons had it (kind, t, amt) loads into today's shape
+  const { cleanWeather } = await import('../../../games/cragmoor/climate.js');
+  const was = cleanWeather({ kind: 'rain', t: 120, amt: 0.5 });
+  check('an older save\'s weather (no wind) loads, calm', was.kind === 'rain' && was.t === 120 && was.amt === 0.5 && was.wind === 0 && was.from === null && Number.isFinite(was.dir) && cleanWeather({ kind: 'frogs' }).kind === 'clear');
   check('keys from a newer version are kept, at the top and in the player', same(loaded.futureThing, { a: [1, 2] }) && loaded.player.futureStat === 9);
   const opened = await untilOpen();
   check('a format 1 world opens', opened && d.S.worldId === id);

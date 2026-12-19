@@ -57,6 +57,8 @@ export function updateArrows(dt, k) {
       return a.life > 0;
     }
     const n = 6;
+    const w = S.weather, ws = Math.max(0, Math.min(1, w?.wind || 0)) * 1.8;   // the wind carries an arrow a little
+    a.vx += Math.cos(w?.dir || 0) * ws * dt; a.vz += Math.sin(w?.dir || 0) * ws * dt;
     for (let i = 0; i < n; i++) {
       a.vy -= 14 * dt / n;
       a.x += a.vx * dt / n; a.y += a.vy * dt / n; a.z += a.vz * dt / n;

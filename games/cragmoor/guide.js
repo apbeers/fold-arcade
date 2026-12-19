@@ -220,10 +220,21 @@ export const GUIDE = [
     'Honeycomb and 6 planks at a Workbench make a hive of your own: put it by your flowers and bees will come.\n' +
     'A Cooking Pot (3 iron, 2 copper at a Forge) cooks big meals: Honey Cake (3 grain, honey, an egg), Fish Stew (a fish, sweetroot, grain), Harvest Stew (2 sweetroot, 2 berries, grain) and Glazed Roast (roast meat and honey). Stand near it and open Craft.'],
   ['Weather',
-    'Now and then the sky clouds over and it rains for a few minutes. Crops grow faster in the rain, and fish bite sooner.\n' +
-    'Sometimes it is a thunderstorm instead: dark skies, lightning and thunder. Monsters like the gloom, so stay near shelter.\n' +
-    'In the Tundra and high up in the mountains it snows instead of raining.\n' +
-    'A roof keeps the rain off. In Creative, Options -> Weather sets it.'],
+    'The sky changes on its own: sunny, partly cloudy or grey and overcast, with drizzle, rain and thunderstorms, morning mist in the valleys and sea fog on the coasts.\n' +
+    'Each land has its own climate. Deserts and badlands stay dry, with sandstorms that turn the air tan and hide the view. Jungles get heavy downpours. Glaciers and snowy lands get flurries, snow and blizzards, and in the cold it snows instead of raining.\n' +
+    'Hail and sleet fall now and then. Hail stings a little out in the open, but never takes you below a few hearts: stand under a roof.\n' +
+    'The wind blows from calm to a gale. Leaves, grass and flowers sway, rain and snow slant, and it pushes boats and arrows a little.\n' +
+    'Crops grow faster in the rain, and fish bite sooner. Thunderstorms bring lightning that can start fires, and monsters like the gloom. When the sun comes out after rain, look for a rainbow.\n' +
+    'When it snows in the cold, a thin layer of snow settles on the ground, and still ponds freeze over from their edges. Both melt when it warms up.\n' +
+    'Options -> Weather effects (Full, Light or Off) draws less rain, snow and fog on slow phones; the weather itself stays the same. In Creative, Options -> Weather picks it.\n' +
+    'A world\'s recipe can make any weather more or less common, set its wind and give it or one kind of land a climate (dry, wet, cold, stormy or calm).'],
+  ['Seasons',
+    'The year turns through four seasons, from the fresh green of the new year through summer, autumn and winter, a week of days each (the 28-day year). The time line shows the day and season, and a message tells you when it changes.\n' +
+    'Early in the year the leaves are fresh and the flowers bright. In autumn the leaves of oak, birch, cherry and other broadleaf trees turn red, orange and gold, and fall around you. In winter those trees go bare; pines, spruce and other evergreens stay green.\n' +
+    'In winter the temperate lands get snow on the ground and frozen ponds, which melt again as the year warms. Cold lands stay snowy all year, and deserts and jungles have no seasons at all.\n' +
+    'Crops grow fastest in summer, a little slower before and after it, and slowly in winter. A greenhouse of light and water still helps.\n' +
+    'The weather follows the season too: more rain in the wet seasons, storms in summer and snow in winter.\n' +
+    'A world\'s recipe can turn seasons off, make them longer or shorter, keep one season forever ("always winter") or pick the season a new world starts in.'],
   ['Dying and your things',
     'In Survival, if you fall, everything in your bag and your armor drops where you fell. Go back for it: walk over your things to pick them up. They wait there, even if you leave the world.\n' +
     'In Peaceful and Creative you keep everything.\n' +

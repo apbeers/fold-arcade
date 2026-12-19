@@ -309,8 +309,14 @@ block(306, 'roots', 'Hanging Roots', { shape: 'cross', hardness: 0.1, solid: fal
 block(307, 'crystalbud', 'Crystal Bud', { shape: 'cross', hardness: 0.6, tool: 'pick', light: 7, drop: [226, 1] });
 // fire (fire.js): a flickering flame on whatever burns. Not carried: flint and steel or a fire charge lights it.
 block(308, 'fire', 'Fire', { shape: 'cross', solid: false, light: 15, hardness: 0, replace: true, drop: null, place: false });
+// Snow lying on the ground in cold weather and winter (seasons.js: it settles while it snows, and melts in the
+// warmth); kicked away by hand, nothing to carry
+block(309, 'snowlayer', 'Snow Layer', { shape: 'carpet', tex: 'snow', opaque: false, filter: 0, solid: false, hardness: 0.1, tool: 'shovel', replace: true, needsSupport: true, drop: null, place: false });
 export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
 export const LEAVES = new Set([9, 11, ...WOODS.map((w) => w.leaves)]);
+// Broadleaf trees: their leaves turn in autumn and fall in winter (render.js, by a mark in the mesh: mesh.js).
+// Pine and mangrove stay green all year.
+export const DECIDUOUS = new Set([9, ...WOODS.filter((w) => w.key !== 'mangrove').map((w) => w.leaves)]);
 export const SAPLINGS = new Set([44, 45, ...WOODS.map((w) => w.sapling)]);
 export const isLog = (id) => LOGS.has(id);
 export const isLeaves = (id) => LEAVES.has(id);

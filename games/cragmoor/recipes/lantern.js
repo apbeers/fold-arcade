@@ -106,5 +106,7 @@ export default {
     ],
     "end": "The coast is lit again."
   },
+  "weather": { "climate": "wet", "wind": 1.5, "frequency": { "fog": 2.5, "rain": 1.5, "storm": 1.2 } },
+  "seasons": { "start": "autumn" },
   "theme": { "fog": "#c4ccd6", "haze": 0.35 }
 };

@@ -38,7 +38,8 @@ import { tickPlaces, drawBanner, noteBiome } from './places.js';
 import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
 import { nearestStructure } from './structures.js';
-import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather } from './weather.js';
+import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather, seasonNow, climateHere, weatherHere, weatherName, showRainbow, settleWeatherView, windNow, localClimate } from './weather.js';
+import { tickSeasons, updateSeasonFx, seasonView, cropSeason, seasonLabel, groundState, settleSeasonView } from './seasons.js';   // seasons: leaves, snow and ice (seasons.js)
 import { updateArrows, arrowsView } from './combat.js';
 import { tickFire, updateFireFx, updateBurning, drawBurning, fireDebug, fireSpreads, fireCount } from './fire.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
@@ -333,7 +334,8 @@ export const game = {
       for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
     }
     updateArrows(dt, k);
-    updateWeatherFx(dt, k);
+    updateWeatherFx(dt, k, (dmg, src) => harmPlayer(S.player, dmg, src, k));   // hail stings through harmPlayer
+    updateSeasonFx(dt, k);           // the season's look, its toast and autumn's falling leaves
     updateFireFx(dt, k);             // smoke and the crackle of fires near you (fire.js)
     tickPlaces(dt);
     tickStory(dt);                   // the story: its steps, places and characters (story.js)
@@ -348,6 +350,7 @@ export const game = {
       updateLoose(dt, k);
       tickWool(dt);
       tickWeather(dt);
+      tickSeasons(dt);                 // snow settling and melting, ponds freezing and thawing
       tickFire(dt, mobHooks(k));       // fire burning and spreading, creatures alight (fire.js)
       tickVaults(dt);
       tickSiege(dt, k, mobHooks(k));   // Emberhold's garrison and the siege (siege.js)
@@ -359,7 +362,7 @@ export const game = {
       tickTraveller(dt);
       tickShore(dt);                                   // shells, bottles and dig spots each morning
       noteVaults(dt);
-      tickGrowers(dt * (1 + wetness() * 0.6));        // rain helps the crops along
+      tickGrowers(dt * (1 + wetness() * 0.6) * cropSeason());   // rain helps the crops along, and summer most
       tickSoil(dt);                                    // grass creeping back over bare dirt
       if (S.mobs.some((m) => MOBS[m.type].hostile) && everyonePeaceful(S, T.dedicated)) clearMonsters();   // every player Peaceful: no monsters
       spawnT -= dt;
@@ -375,7 +378,7 @@ export const game = {
     tickGoals(dt);
     if (S.opts.debug) {
       const lv = world.light(Math.floor(P.x), Math.floor(P.y + 1.5), Math.floor(P.z));
-      S.debugInfo = `Light: sky ${lv.sky}, block ${lv.blk}  ${world.chunks.size} chunks  ${S.mobs.length} mobs${T.active ? `  ${T.s.count} players` : ''}`;
+      S.debugInfo = `Light: sky ${lv.sky}, block ${lv.blk}  ${world.chunks.size} chunks  ${S.mobs.length} mobs${T.active ? `  ${T.s.count} players` : ''}  ${weatherName()}, ${seasonLabel()} ${Math.round(localClimate()?.temp ?? 0)}°, wind ${windNow()[2].toFixed(1)}`;
     }
   },
 
@@ -395,7 +398,7 @@ export const game = {
         bits: [...S.loose.map((l) => ({ id: l.id, item: modelOf(l.item, l.dmg), x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 })), ...displayBits(1 / 60, kk.time)],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? (held ? modelOf(held.id, held.dmg) : -1) : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
-        fish: fishView(), arrows: arrowsView(), bugs: bugsView(), ...weatherView(),
+        fish: fishView(), arrows: arrowsView(), bugs: bugsView(), ...weatherView(), ...seasonView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
         nightSight: (P.fx?.sight || 0) > 0,
         biomeFog: S.recipe?.theme?.fog && S.recipe.theme.haze > 0 ? [S.recipe.theme.fog, S.recipe.theme.haze] : landOf(S.seed) >= 2 ? LAND_KINDS[S.biomeKind]?.fog || null : null,   // (a recipe's own air: recipe.js theme)
@@ -612,7 +615,7 @@ export const _debug = {
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, multiRows, homePage, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
-  cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
+  cycleWeather, setWeather, tickWeather, weatherView, wetness, seasonNow, climateHere, weatherHere, weatherName, showRainbow, settleWeatherView, windNow, localClimate, tickSeasons, seasonView, cropSeason, seasonLabel, groundState, settleSeasonView, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   tradeWith, setDisplay, guestDisplay, holdSeat, displayBits, offersOf,
   // collecting (bugs.js, beach.js, museum.js, daily.js, book.js)
   tickBook, cleanBook, noteFound, checkSets, setCount, foundCount, tickGeysers, noteWonder, wondersNear, geyserPhase, tickBugs, addBug, bugList, clearBugs, swingNet, bugInReach,

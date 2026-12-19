@@ -12,7 +12,7 @@
 // most of what makes block worlds look right. Day and night, torch colour and sun
 // shadows are applied later in the shader, so time of day never needs a remesh.
 
-import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND, RAIL_TILES, railLook, ATLAS_ROWS, tile, PAINTING_TILES, TINT, LEAVES, LOGS } from './defs.js';
+import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND, RAIL_TILES, railLook, ATLAS_ROWS, tile, PAINTING_TILES, TINT, LEAVES, LOGS, DECIDUOUS } from './defs.js';
 import { decorKind, turnPoint } from './furniture.js';
 const LOG_AXIS = new Uint8Array(OPAQUE.length); for (const id of LOGS) LOG_AXIS[id] = 1;
 const S_RAIL = SHAPES.indexOf('rail'), S_DECOR = SHAPES.indexOf('decor');
@@ -23,6 +23,11 @@ const N = LAYER * HEIGHT;
 const S_CUBE = SHAPES.indexOf('cube'), S_CUTOUT = SHAPES.indexOf('cutout'), S_LIQUID = SHAPES.indexOf('liquid'),
   S_CROSS = SHAPES.indexOf('cross'), S_NONE = SHAPES.indexOf('none'), S_CROP = SHAPES.indexOf('crop'), S_TORCH = SHAPES.indexOf('torch');
 const WATER = B.water;
+// The 4th light byte of a vertex (lightData.w in render.js): how far it sways in the wind (0..255), and, by its
+// exact value, what it is for the seasons: a broadleaf tree's leaves (they turn and fall), an evergreen's, a plant
+// (flowers bloom in spring; its foot is 1, which barely sways), a grass-coloured block (it whitens under snow;
+// 2, which doesn't sway at all). render.js reads the same numbers.
+export const MARK = { deciduous: 247, evergreen: 253, plant: 160, plantFoot: 1, grass: 2 };
 
 // Copy the 3x3 chunks into one region array. chunks[(dz + 1) * 3 + (dx + 1)].
 export function buildRegion(chunks) {
@@ -208,7 +213,8 @@ export function meshChunk(chunks, meta, tints = null) {
     water.tk = id === WATER ? 6 : -1;
 
     if (shape === S_CUBE || shape === S_CUTOUT) {
-      const sway = LEAVES.has(id) ? 1 : 0;
+      // the 4th light byte: how much it sways, and a mark render.js reads for the seasons (MARK)
+      const sway = DECIDUOUS.has(id) ? MARK.deciduous : LEAVES.has(id) ? MARK.evergreen : TINT[id] === 1 ? MARK.grass : 0;
       for (let fi = 0; fi < 6; fi++) {
         const f = FACES[fi];
         const pos = [x, y, z];
@@ -235,7 +241,7 @@ export function meshChunk(chunks, meta, tints = null) {
           aos[k] = ao;
           const [u, v] = faceUV(f, cell);
           solid.vert(lx + cell[0], y + cell[1], lz + cell[2], tu(t, u), tv(t, v),
-            vLight[0] * 17, vLight[1] * 17, ao * 85, sway * 255, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+            vLight[0] * 17, vLight[1] * 17, ao * 85, sway, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
         }
         solid.quad(aos[0] + aos[2] < aos[1] + aos[3]);
       }
@@ -295,7 +301,7 @@ export function meshChunk(chunks, meta, tints = null) {
           const us = side ? [1, 0, 0, 1] : [0, 1, 1, 0];
           for (let k = 0; k < 4; k++) {
             const [px, pz, py] = p[k];
-            solid.vert(lx + px, y + py * 0.95, lz + pz, tu(t, us[k]), tv(t, py), ls, lb, 255, py ? 160 : 0, 0, 127, 0);
+            solid.vert(lx + px, y + py * 0.95, lz + pz, tu(t, us[k]), tv(t, py), ls, lb, 255, py ? MARK.plant : MARK.plantFoot, 0, 127, 0);
           }
           solid.quad(false);
         }

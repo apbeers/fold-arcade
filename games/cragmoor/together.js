@@ -34,6 +34,7 @@ import { F } from './formats.js';
 import { genExtras } from './worldgen.js';
 import { B, ITEMS, BLOCKS, COLORS, slotName, isBlock } from './defs.js';
 import { shear } from './wool.js';
+import { cleanWeather } from './climate.js';
 
 const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
 const ME_EVERY = 5;           // a guest's state to the host, for keeping
@@ -261,7 +262,7 @@ export function createTogether(G) {
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
           lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z), l.dmg || 0]),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
-          t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100] : null, va: Object.keys(S.vaults || {}),
+          t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100, Math.round((S.weather.wind || 0) * 100) / 100, Math.round((S.weather.dir || 0) * 100) / 100, S.weather.from || 0] : null, va: Object.keys(S.vaults || {}),
         });
         const key = `${S.creative}${S.peaceful}${S.timeLock}${!!S.guestCreative}`;
         if (key !== T.modeKey) { T.modeKey = key; s.send('mode', modeOf(S)); }
@@ -460,7 +461,7 @@ export function createTogether(G) {
       S.eggs = (d.eg || []).map(([id, x, y, z]) => ({ id, x, y, z, life: 1 }));
       if (Math.abs(S.time - d.t) > 0.002) S.time = d.t;
       S.day = d.d;
-      if (Array.isArray(d.we)) S.weather = { kind: d.we[0], amt: +d.we[1] || 0, t: 999 };
+      if (Array.isArray(d.we)) S.weather = { ...cleanWeather({ kind: d.we[0], amt: d.we[1], wind: d.we[2], dir: d.we[3], from: d.we[4] || null }), t: 999 };   // the host's weather and wind
       if (Array.isArray(d.va)) S.vaults = Object.fromEntries(d.va.map((v) => [v, true]));
     } else if (type === 'hurt') {
       // the host weighs each hit by our mode (player.js harmPlayer: g, gentle; mo, a monster's); if it

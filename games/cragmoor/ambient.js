@@ -1,5 +1,5 @@
 // Cragmoor: The sound of the world. Music that follows the mood (title, day, night, caves; made by the kit's
-// k.music), wind that rises with height, water nearby, birds by day, crickets and owls at night, drips in
+// k.music), wind that rises with height and the weather's wind, water nearby, birds by day, crickets and owls at night, drips in
 // caves, and animals calling now and then.
 
 import { S, world, EYE } from './state.js';
@@ -46,11 +46,13 @@ export function updateAmbient(dt, k) {
   A.wind ||= k.sound.loop({ noise: true, filter: 380, vol: 0 });
   A.water ||= k.sound.loop({ noise: true, filter: 900, vol: 0 });
   const gust = 0.7 + 0.3 * Math.sin(k.time * 0.31) * Math.sin(k.time * 0.17 + 1);
-  A.wind.set({ vol: e.sky * (0.006 + e.high * 0.03) * gust, filter: 260 + e.high * 500 + gust * 120 });
+  // and with the weather's wind (weather.js: calm 0 to a gale 1), which also quietens the birds
+  const blow = Math.max(0, Math.min(1, S.weather?.wind || 0));
+  A.wind.set({ vol: e.sky * (0.006 + e.high * 0.03 + blow * blow * 0.05) * gust, filter: 260 + e.high * 500 + blow * 600 + gust * 120 });
   A.water.set({ vol: under ? 0.03 : e.water * 0.022, filter: under ? 300 : 1100 });
 
   // now and then: birds by day, crickets and owls at night, drips and rumbles in caves
-  if (!e.under && !e.night && e.sky > 0.5 && (A.birdT -= dt) <= 0) { A.birdT = 3 + Math.random() * 9; snd.bird(k); }
+  if (!e.under && !e.night && e.sky > 0.5 && blow < 0.7 && (S.weather?.amt || 0) * (S.weather?.kind === 'clear' || S.weather?.kind === 'partly' ? 0 : 1) < 0.5 && (A.birdT -= dt) <= 0) { A.birdT = 3 + Math.random() * 9; snd.bird(k); }
   if (!e.under && e.night && (A.nightT -= dt) <= 0) { A.nightT = 0.8 + Math.random() * 3; if (Math.random() < 0.06) snd.owl(k); else snd.cricket(k); }
   if (e.under && (A.dripT -= dt) <= 0) { A.dripT = 2 + Math.random() * 7; if (Math.random() < 0.08) snd.rumble(k); else snd.drip(k); }
 

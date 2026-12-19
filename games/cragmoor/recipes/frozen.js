@@ -19,5 +19,7 @@ export default {
   "creatures": { "spawns": { "fox": 2, "goat": 2, "turtle": 0, "parrot": 0, "frog": 0, "pig": 0.4, "horse": 0.5 } },
   "rules": { "startKit": [["bread", 3], ["torch", 6], ["rod", 1]] },
   "story": "moor",
+  "weather": { "climate": "cold", "wind": 2, "frequency": { "snow": 2, "blizzard": 2, "fog": 1.5, "sandstorm": 0 } },
+  "seasons": { "start": "winter" },
   "theme": { "fog": "#dde8f2", "haze": 0.3 }
 };

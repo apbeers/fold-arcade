@@ -20,5 +20,7 @@ export default {
   "creatures": { "monsters": 1.5, "animals": 0.6, "spawns": { "skitter": 2, "spitter": 2, "cow": 0.4, "sheep": 0.3, "hen": 0.5, "goat": 2 } },
   "rules": { "startKit": [["bread", 4], ["torch", 10], ["stone_sword", 1]] },
   "story": "none",
+  "weather": { "climate": "dry", "wind": 1.5, "frequency": { "sandstorm": 2, "storm": 1.5, "snow": 0, "blizzard": 0 } },
+  "seasons": { "fixed": "summer" },
   "theme": { "fog": "#a0583a", "haze": 0.45 }
 };

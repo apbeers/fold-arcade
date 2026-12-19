@@ -628,7 +628,10 @@ export function everyonePeaceful(S, dedicated = false) {
 // One step for every mob. hooks: { hurtPlayer(dmg, from, who), spit(m, who), sound(name, mob),
 // lay(hen), born(type, x, y, z) }. They go for the nearest player: you, or one of S.others
 // when playing together. A player's `held` is the item in their hand (for luring animals).
+// The weather's wind (weather.js S.weather: wind 0..1, dir): it pushes a boat on the water a little.
+let WIND = [0, 0];
 export function updateMobs(S, world, dt, hooks) {
+  { const w = S.weather, s = Math.max(0, Math.min(1, w?.wind || 0)); WIND = [Math.cos(w?.dir || 0) * s, Math.sin(w?.dir || 0) * s]; }
   const all = [S.player, ...(S.others || [])];
   for (const m of S.mobs) {
     const t = MOBS[m.type];
@@ -800,6 +803,7 @@ function rideStep(world, m, t, r, dt) {
   m.yaw = r.yaw;
   m.vx += (r.x * speed - m.vx) * Math.min(1, (boat ? 2.5 : 6) * dt);
   m.vz += (r.z * speed - m.vz) * Math.min(1, (boat ? 2.5 : 6) * dt);
+  if (boat && wet) { m.vx += WIND[0] * 1.6 * dt; m.vz += WIND[1] * 1.6 * dt; }   // a gale leans on a boat
   if (boat) floatStep(world, m, dt, true);
   else {
     m.vy -= GRAVITY * dt * (m.inWater ? 0.3 : 1);

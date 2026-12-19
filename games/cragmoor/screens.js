@@ -18,6 +18,8 @@ const guideTopics = () => (GUIDE = [['Goals', goalsText()], ...BASE_GUIDE]);
 const GUIDE_ROWS = 12;
 const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.cursor - GUIDE_ROWS + 2));
 import { cycleWeather } from './weather.js';
+import { WEATHER_NAMES } from './climate.js';
+import { seasonLabel } from './seasons.js';
 import { VIEW_NAMES } from './state.js';
 import { fireSpreads } from './fire.js';
 import { PACKS, PACK_NAMES } from './textures.js';
@@ -157,7 +159,7 @@ export function drawHUD(ctx, S, icons, k) {
     const yaw = ((P.yaw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
     line(`Facing ${DEBUG_DIR[Math.round(yaw / (Math.PI / 2)) % 4]}  ${S.biomeName || S.biome || ''}`);
     if (S.debugInfo) line(S.debugInfo);
-    text(ctx, `Day ${S.day + 1}  ${clock(S.time)}${S.creative && S.timeLock ? ' (stopped)' : ''}`, k.hudRight - 6, 48, { size: 7, align: 'right', color: '#dfe6f0' });
+    text(ctx, `Day ${S.day + 1}${seasonLabel() ? `, ${seasonLabel()}` : ''}  ${clock(S.time)}${S.creative && S.timeLock ? ' (stopped)' : ''}`, k.hudRight - 6, 48, { size: 7, align: 'right', color: '#dfe6f0' });
   }
 }
 
@@ -546,6 +548,8 @@ function optionRows(S) {
     ...(S.phase === 'title' || S.isGuest?.() ? [] : [{ label: 'Fire spreads', value: fireSpreads() ? 'On' : 'Off', change: () => { S.fireSpread = !fireSpreads(); } }]),
     { label: 'Shaders', value: o.shaders ? 'On' : 'Off', change: () => { o.shaders = !o.shaders; } },
     { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
+    // the phone's: how much rain, snow, fog and sky the weather draws (the weather itself is the same)
+    { label: 'Weather effects', value: { full: 'Full', light: 'Light', off: 'Off' }[o.weatherFx] || 'Full', change: (d) => { const f = ['full', 'light', 'off'], i = Math.max(0, f.indexOf(o.weatherFx)); o.weatherFx = f[(i + (d < 0 ? 2 : 1)) % 3]; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
     { label: 'View distance', value: VIEW_NAMES[o.view] || 'Normal', change: (d) => { const n = VIEW_NAMES.length; o.view = ((o.view || 0) + (d > 0 ? 1 : n - 1)) % n; } },
     { label: 'Look speed', value: String(o.sens), change: (d) => { o.sens = ((o.sens - 1 + (d < 0 ? 9 : 1)) % 10) + 1; } },
@@ -570,7 +574,7 @@ function optionRows(S) {
     ...(S.creative && !S.isGuest?.() ? [
       { label: 'Time', value: clock(S.time), change: (d) => { S.time = ((S.time + d / 24) % 1 + 1) % 1; } },
       { label: 'Day cycle', value: S.timeLock ? 'Stopped' : 'Runs', change: () => { S.timeLock = !S.timeLock; } },
-      { label: 'Weather', value: { clear: 'Clear', rain: 'Rain', storm: 'Storm' }[S.weather?.kind || 'clear'], change: (d) => cycleWeather(d) },
+      { label: 'Weather', value: WEATHER_NAMES[S.weather?.kind || 'clear'] || 'Clear skies', change: (d) => cycleWeather(d) },
     ] : []),
   ];
 }

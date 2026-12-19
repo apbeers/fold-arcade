@@ -16,7 +16,7 @@
 
 import {
   compactSchema, repairRecipe, roughTokens, BIOMES, PLACE_KINDS, VILLAGE_VARIANTS, BIG_PLACES, COMMON_ITEMS, BUILD_BLOCKS,
-  STORY_PLACE_KINDS, BUILTIN_RECIPES, builtinRecipe,
+  STORY_PLACE_KINDS, BUILTIN_RECIPES, builtinRecipe, WEATHER_KEYS, CLIMATES, SEASONS,
 } from './recipe.js';
 import { KIND_NAMES, VILLAGE_KINDS } from './sites.js';
 import { WONDER_ROLLS as WONDER_KINDS } from './wonders.js';
@@ -149,6 +149,8 @@ export function worldCatalog() {
     `creatures: hostile true/false, animals 0-3, monsters 0-3; spawns: ${SPAWNABLE.map(creature).join(', ')}`,
     `rules: mode survival/peaceful/creative, dayLength 0.25-4, startKit [[item, count]] from ${COMMON_ITEMS.filter((k) => !['journal', 'chronmap', 'sunstone', 'shard'].includes(k)).join(', ')}, keepInventory, goalHints`,
     'theme: fog #rrggbb (the colour of the air), haze 0-1',
+    `weather: climate ${CLIMATES.join('/')}, wind 0-3, frequency (0-3) of ${WEATHER_KEYS.join(', ')}; biomes { land: climate }`,
+    `seasons: on true/false, length (days each, 7), fixed null or ${SEASONS.join('/')} (always that season), start, winterCrops 0-1`,
   ].join('\n');
 }
 
@@ -160,7 +162,8 @@ How to write it:
 - A theme needs more than biomes: pick its places, wonders, animals, house blocks (palette) and the colour of the air (fog).
 - Invent everything: an original world name of 2 or 3 words, an intro of two vivid sentences spoken to the player ("You..."), and place-name halves that suit the theme (first halves like Frost, Gull, Ember; endings like holm, wick, ford), never names from books, films or other games.
 - "No monsters", "cozy" or "peaceful" means hostile false. Creative only if asked.
-- startKit: two to four things that suit the world.`;
+- startKit: two to four things that suit the world.
+- Weather and seasons only when the wish speaks of them ("always winter", "stormy coast", "no seasons").`;
 
 // A worked example (original, not a built-in): its wish and the recipe a good answer is.
 export const WORLD_EXAMPLE = {
@@ -174,6 +177,7 @@ export const WORLD_EXAMPLE = {
     creatures: { hostile: false, spawns: { goat: 2, horse: 2, sheep: 0.3, frog: 0 } },
     rules: { mode: 'survival', startKit: [['bread', 3], ['torch', 4], ['iron_pick', 1]] },
     theme: { fog: '#e8b98a', haze: 0.25 },
+    weather: { climate: 'dry', wind: 1.5, frequency: { sandstorm: 2, rain: 0.3 } },
   },
 };
 
@@ -189,6 +193,8 @@ export const WORLD_EXAMPLE2 = {
     creatures: { hostile: true, monsters: 0.5, spawns: { cat: 2, fox: 2, hopper: 2, spitter: 0 } },
     rules: { mode: 'creative', dayLength: 2, startKit: [['lantern', 2], ['honey', 2]] },
     theme: { fog: '#f2d4e6', haze: 0.35 },
+    weather: { climate: 'calm', wind: 0.5 },
+    seasons: { fixed: 'spring' },
   },
 };
 
@@ -438,6 +444,13 @@ export function closestRecipe(text) {
   if (/\bcreative\b/.test(t) && recipe.rules.mode !== 'creative') { recipe.rules.mode = 'creative'; notes.push('Creative mode, as you asked.'); }
   else if (/\bpeaceful\b/.test(t) && recipe.rules.mode === 'survival') { recipe.rules.mode = 'peaceful'; notes.push('Peaceful mode, as you asked.'); }
   if (/\b(no|without) (story|quest)\b|\bfree play\b/.test(t) && recipe.story !== 'none') { recipe.story = 'none'; notes.push('No story, as you asked.'); }
+  // the weather and the seasons, in plain words
+  const ever = t.match(/\b(?:always|endless|eternal|forever|everlasting|never-ending) (winter|summer|spring|autumn|fall)\b/);
+  if (ever) { recipe.seasons = { ...recipe.seasons, fixed: ever[1] === 'fall' ? 'autumn' : ever[1] }; notes.push(`Always ${recipe.seasons.fixed}, as you asked.`); }
+  else if (/\bno seasons\b|\bwithout seasons\b/.test(t)) { recipe.seasons = { ...recipe.seasons, on: false }; notes.push('No seasons, as you asked.'); }
+  if (/\b(always sunny|no rain|sunny|dry weather)\b/.test(t)) { recipe.weather = { ...recipe.weather, frequency: { ...recipe.weather?.frequency, clear: 2.5, rain: 0.2, storm: 0.2 } }; notes.push('Mostly sunny, as you asked.'); }
+  else if (/\b(stormy|storms|thunderstorms?|rainy|lots of rain)\b/.test(t)) { recipe.weather = { ...recipe.weather, frequency: { ...recipe.weather?.frequency, rain: 2, storm: 2 } }; notes.push('Plenty of rain and storms, as you asked.'); }
+  if (/\b(windy|gales?|blustery)\b/.test(t)) { recipe.weather = { ...recipe.weather, wind: 2.5 }; notes.push('Windy, as you asked.'); }
   if (/\bkeep (my|your) (things|stuff|items)\b/.test(t)) { recipe.rules.keepInventory = true; notes.push('You keep your things when you fall.'); }
   return { key: best.key, recipe: repairRecipe(recipe).recipe, score: best.score, notes };
 }
@@ -467,6 +480,10 @@ export function summarize(r) {
   life.push(r.rules.mode);
   if (r.rules.dayLength !== 1) life.push(r.rules.dayLength > 1 ? 'long days' : 'short days');
   if (r.rules.keepInventory) life.push('keep your things');
+  const we = r.weather || {}, se = r.seasons || {};
+  if (we.climate && we.climate !== 'normal') life.push(`${we.climate} weather`);
+  if (we.wind >= 2) life.push('windy'); else if (we.wind <= 0.3) life.push('still air');
+  if (se.on === false) life.push('no seasons'); else if (se.fixed) life.push(`always ${se.fixed}`);
   const story = typeof r.story === 'object' ? `${r.story.title} · ${storySteps(r)} steps${r.story.endings?.length ? ` · ${r.story.endings.length} endings` : ''}`
     : r.story === 'none' ? 'None (free play)' : r.story === 'moor' ? 'The Moor Chronicle' : String(r.story);
   return {

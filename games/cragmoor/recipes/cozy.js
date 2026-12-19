@@ -16,5 +16,7 @@ export default {
   "creatures": { "hostile": false, "animals": 1.6, "spawns": { "cow": 2, "sheep": 2, "hen": 2, "pig": 1.5, "cat": 1.5, "dog": 1.5, "hopper": 1.5, "tusker": 0.5 } },
   "rules": { "dayLength": 1.5, "keepInventory": true, "goalHints": true, "fireSpread": false, "startKit": [["bread", 4], ["seeds", 8], ["hoe", 1], ["ashplanks", 16], ["torch", 8]] },
   "story": "none",
+  "weather": { "climate": "calm", "wind": 0.5, "frequency": { "clear": 1.5, "storm": 0.3, "hail": 0, "blizzard": 0 } },
+  "seasons": { "start": "spring", "winterCrops": 0.6 },
   "theme": { "fog": "#f2dcb4", "haze": 0.12 }
 };

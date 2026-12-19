@@ -3,7 +3,8 @@
 //   bloom      bright things (the sun, torches, glints on water) glow softly, two blur sizes
 //   sun rays   the sun's own light, smeared toward it, so trees and hills cut shafts through it
 //   grade      soft tone shoulder, exposure, a warm or cool tint by time of day, a little extra
-//              colour, a soft vignette, and dither so sky gradients don't band
+//              colour, a soft vignette, and dither so sky gradients don't band; the heat's shimmer
+//              over hot deserts (a small wobble of the lower half of the view, by weather.js)
 // Everything runs in a few full-screen passes; bloom and rays work at a half / quarter size.
 
 const VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -61,10 +62,10 @@ export class Post {
       tex: { value: null }, bloomA: { value: null }, bloomB: { value: null }, rays: { value: null },
       exposure: { value: 1.0 }, bloom: { value: 0.28 }, rayAmt: { value: 0.6 }, rayCol: { value: new T.Color(1, 0.9, 0.7) },
       lift: { value: new T.Color(0, 0, 0) }, gain: { value: new T.Color(1, 1, 1) }, sat: { value: 1.12 },
-      vignette: { value: 0.28 }, frame: { value: 0 },
+      vignette: { value: 0.28 }, frame: { value: 0 }, shimmer: { value: 0 }, time: { value: 0 },
     }, `
       uniform sampler2D tex, bloomA, bloomB, rays;
-      uniform float exposure, bloom, rayAmt, sat, vignette, frame;
+      uniform float exposure, bloom, rayAmt, sat, vignette, frame, shimmer, time;
       uniform vec3 rayCol, lift, gain;
       varying vec2 vUv;
       // Brightness goes straight up to 0.7, then rolls off softly, keeping the colour (a bright
@@ -77,7 +78,13 @@ export class Post {
       }
       vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
       void main() {
-        vec3 c = texture2D(tex, vUv).rgb;
+        // heat shimmer over a hot desert (weather.js): the lower half of the view wavers a little
+        vec2 uv = vUv;
+        if (shimmer > 0.001) {
+          float k = shimmer * smoothstep(0.62, 0.35, vUv.y) * smoothstep(0.0, 0.2, vUv.y);
+          uv += vec2(sin(vUv.y * 140.0 + time * 7.0) + 0.5 * sin(vUv.y * 61.0 - time * 4.3), sin(vUv.x * 90.0 + time * 5.1) * 0.5) * 0.0011 * k;
+        }
+        vec3 c = texture2D(tex, uv).rgb;
         c += (texture2D(bloomA, vUv).rgb * 0.6 + texture2D(bloomB, vUv).rgb * 0.4) * bloom;
         c += texture2D(rays, vUv).rgb * rayCol * rayAmt;
         c *= exposure;
@@ -144,6 +151,7 @@ export class Post {
     u.tex.value = this.rt.texture; u.bloomA.value = this.q1.texture; u.bloomB.value = this.e1.texture; u.rays.value = this.raysRT.texture;
     u.exposure.value = g.exposure; u.bloom.value = g.bloom; u.rayAmt.value = g.sunUV ? g.rayAmt : 0; u.rayCol.value.copy(g.rayCol);
     u.lift.value.copy(g.lift); u.gain.value.copy(g.gain); u.sat.value = g.sat; u.frame.value = (u.frame.value + 1) % 64;
+    u.shimmer.value = g.shimmer || 0; u.time.value = g.time || 0;
     this.pass(this.grade, null);
     r.autoClear = auto;
   }

@@ -2,7 +2,8 @@
 // (worldgen.js settings, biome by biome), which places stand in it and how many (every kind of place, village
 // and wonder of nature the game can build), the creatures that turn up, the rules (mode, day length, what you
 // start with, keeping your things), its story (a built-in one, none, or one written right in the recipe as
-// data) and the colour of its air. The game's parts are fixed; a recipe recombines them into a theme world.
+// data), its weather (how often each kind comes, the wind, the climate: climate.js) and seasons (on or off, how
+// long, one that never changes), and the colour of its air. The game's parts are fixed; a recipe recombines them into a theme world.
 // recipes/README.md explains the format for people; this file is the format itself:
 //
 //   DEFAULT_RECIPE          every field, as designed (a recipe needs only what differs: the rest is filled in)
@@ -37,6 +38,7 @@ import { STORIES } from './stories/index.js';
 import { STEP_DOCS, DATA_STEPS, CUSTOM_STORY } from './stories/steps.js';
 import { saved } from './saved.js';
 import { BUILTIN } from './recipes/index.js';
+import { WEATHER_GROUPS, GROUP_WORDS, CLIMATES, CLIMATE_WORDS, SEASONS, DEFAULT_SEASONS } from './climate.js';
 
 export const RECIPE_FORMAT = 1;
 export const RECIPE_EXT = '.cragmoor-recipe.json';
@@ -81,7 +83,16 @@ export const CHEST_KINDS = Object.keys(LOOT);
 export const STORY_PLACE_KINDS = [...Object.keys(KIND_NAMES).filter((k) => k !== 'warcamp'), ...VILLAGE_VARIANTS, 'library'];
 export const STONE_KINDS = Object.keys(MEMORIAL);
 export const STORY_KEYS = ['moor', ...Object.keys(STORIES).filter((k) => k !== 'moor'), 'none'];
-export const NUM_RANGE = { ...RANGE, dayLength: [0.25, 4], animals: [0, 3], monsters: [0, 3], haze: [0, 1] };
+export const NUM_RANGE = { ...RANGE, dayLength: [0.25, 4], animals: [0, 3], monsters: [0, 3], haze: [0, 1], wind: [0, 3], seasonLength: [1, 56], winterCrops: [0, 1] };
+// Weather a recipe weighs (climate.js WEATHER_GROUPS), climates, seasons.
+export const WEATHER_KEYS = Object.keys(WEATHER_GROUPS);
+export { CLIMATES, SEASONS };
+const WEATHER_ALIAS = { sun: 'clear', sunny: 'clear', sunshine: 'clear', partly: 'clear', partlycloudy: 'clear', overcast: 'cloudy', clouds: 'cloudy', cloud: 'cloudy', grey: 'cloudy',
+  drizzle: 'rain', showers: 'rain', downpour: 'rain', downpours: 'rain', rains: 'rain', thunder: 'storm', thunderstorm: 'storm', thunderstorms: 'storm', storms: 'storm', lightning: 'storm',
+  flurries: 'snow', snowfall: 'snow', blizzards: 'blizzard', sleet: 'hail', mist: 'fog', mists: 'fog', seafog: 'fog', foggy: 'fog', dust: 'sandstorm', duststorm: 'sandstorm', sandstorms: 'sandstorm' };
+const CLIMATE_ALIAS = { arid: 'dry', desert: 'dry', parched: 'dry', rainy: 'wet', damp: 'wet', humid: 'wet', tropical: 'wet', frozen: 'cold', icy: 'cold', snowy: 'cold', arctic: 'cold', polar: 'cold', wintry: 'cold',
+  windy: 'stormy', wild: 'stormy', harsh: 'stormy', gentle: 'calm', mild: 'calm', peaceful: 'calm', cozy: 'calm', cosy: 'calm', default: 'normal', none: 'normal', auto: 'normal' };
+const SEASON_ALIAS = { fall: 'autumn', harvest: 'autumn', midsummer: 'summer', midwinter: 'winter', snow: 'winter', snowy: 'winter', spring: 'spring', bloom: 'spring' };
 
 // ---------------------------------------------------------------- the default
 export const DEFAULT_RECIPE = Object.freeze({
@@ -94,6 +105,8 @@ export const DEFAULT_RECIPE = Object.freeze({
   creatures: { hostile: true, animals: 1, monsters: 1, spawns: {} },
   rules: { mode: 'survival', dayLength: 1, startKit: [['apple', 3]], guestCreative: false, keepInventory: false, goalHints: false, fireSpread: true },
   story: 'moor',
+  weather: { frequency: {}, wind: 1, climate: 'normal', biomes: {} },
+  seasons: { ...DEFAULT_SEASONS },
   theme: { fog: '', haze: 0 },
 });
 const copy = (v) => JSON.parse(JSON.stringify(v));
@@ -181,6 +194,19 @@ function buildSchema() {
         fireSpread: { type: 'boolean', description: 'fire spreads and burns things away (off: it only burns where lit)' },
       } },
       story: { description: 'a built-in story, none, or a story written here', oneOf: [{ enum: STORY_KEYS }, storySchema()] },
+      weather: { type: 'object', additionalProperties: false, properties: {
+        frequency: weights(WEATHER_KEYS, 3, `kind of weather -> 0 never, 1 as designed, 3 lots: ${WEATHER_KEYS.map((k) => `${k} (${GROUP_WORDS[k]})`).join(', ')}`),
+        wind: num(0, 3, 'how windy: 0 calm, 1 as designed, 3 gales'),
+        climate: { enum: CLIMATES, description: `the whole world's climate: ${CLIMATES.map((k) => `${k} (${CLIMATE_WORDS[k]})`).join(', ')}` },
+        biomes: { type: 'object', additionalProperties: false, description: 'a kind of land -> its own climate (instead of the world\'s)', properties: Object.fromEntries(BIOME_KEYS.filter(Boolean).map((k) => [k, { enum: CLIMATES }])) },
+      } },
+      seasons: { type: 'object', additionalProperties: false, properties: {
+        on: { type: 'boolean', description: 'spring, summer, autumn and winter come round (off: no seasons)' },
+        length: { type: 'integer', minimum: 1, maximum: 56, description: 'days each season lasts (7: a 28-day year)' },
+        fixed: { enum: [null, ...SEASONS], description: 'always this season (null: they change)' },
+        start: { enum: SEASONS, description: 'the season a new world begins in' },
+        winterCrops: num(0, 1, 'how fast crops grow in winter (0.4 as designed; 0 they wait for spring)'),
+      } },
       theme: { type: 'object', additionalProperties: false, properties: { fog: { type: 'string', pattern: '^(#[0-9a-fA-F]{6})?$', description: 'the colour of the air, #rrggbb (empty: as the land has it)' }, haze: num(0, 1, 'how thick that air is') } },
     },
     additionalProperties: false,
@@ -294,10 +320,14 @@ const HOME = {
   hostile: 'creatures', monsters: 'creatures', animals: 'creatures', spawns: 'creatures',
   mode: 'rules', dayLength: 'rules', startKit: 'rules', guestCreative: 'rules', keepInventory: 'rules', goalHints: 'rules', fireSpread: 'rules',
   fog: 'theme', haze: 'theme', intro: 'world', seed: 'world',
+  frequency: 'weather', wind: 'weather', climate: 'weather', winterCrops: 'seasons', fixed: 'seasons', seasonLength: 'seasons',
 };
-// ('wonders' is both: land.wonders, how many, a number; places.wonders, which ones, a list)
-const homeOf = (k, v) => (k === 'wonders' ? (isObj(v) || Array.isArray(v) ? 'places' : 'land') : HOME[k]);
-const SECTIONS = ['world', 'land', 'places', 'creatures', 'rules', 'theme'];
+// ('wonders' is both: land.wonders, how many, a number; places.wonders, which ones, a list. 'biomes' too:
+// land.biomes weighs kinds of land with numbers, weather.biomes gives them climates by name)
+// biomes: land's weights (numbers), or weather's climates (words; an empty one stays where it is)
+const homeOf = (k, v, at) => (k === 'wonders' ? (isObj(v) || Array.isArray(v) ? 'places' : 'land')
+  : k === 'biomes' ? (isObj(v) && (Object.values(v).some((x) => typeof x === 'string' && toNum(x) == null) || (at && !Object.keys(v).length)) ? at && !Object.keys(v).length ? at : 'weather' : 'land') : HOME[k]);
+const SECTIONS = ['world', 'land', 'places', 'creatures', 'rules', 'weather', 'seasons', 'theme'];
 const TOP = new Set(['format', 'name', 'about', 'story', ...SECTIONS]);
 
 export function repairRecipe(input) {
@@ -306,6 +336,12 @@ export function repairRecipe(input) {
   if (typeof r === 'string') { try { r = JSON.parse(r); } catch { notes.push('That wasn\'t readable as a recipe: the default recipe instead'); r = {}; } }
   if (!isObj(r)) { if (r != null) notes.push('A recipe is an object of settings: the default recipe instead'); r = {}; }
   r = copy(r);
+  // seasons as a word or yes/no: "winter" (always winter), false (none)
+  if (r.seasons != null && !isObj(r.seasons)) {
+    const b = toBool(r.seasons);
+    r.seasons = b != null ? { on: b } : typeof r.seasons === 'string' ? { fixed: r.seasons } : r.seasons;
+  }
+  if (typeof r.weather === 'string') r.weather = { climate: r.weather };
   // fields at the top or in the wrong section: moved to their own
   const sec = {};
   for (const s of SECTIONS) sec[s] = isObj(r[s]) ? { ...r[s] } : {};
@@ -315,7 +351,7 @@ export function repairRecipe(input) {
     const h = homeOf(k, v);
     if (h) { sec[h][k] ??= v; notes.push(`${k} belongs in ${h}: moved there`); } else notes.push(`"${k}" isn't part of a recipe, so it was left out`);
   }
-  for (const s of SECTIONS) for (const [k, v] of Object.entries(sec[s])) { const h = homeOf(k, v); if (h && h !== s) { sec[h][k] ??= v; delete sec[s][k]; notes.push(`${s}.${k} belongs in ${h}: moved there`); } }
+  for (const s of SECTIONS) for (const [k, v] of Object.entries(sec[s])) { const h = homeOf(k, v, s); if (h && h !== s) { sec[h][k] ??= v; delete sec[s][k]; notes.push(`${s}.${k} belongs in ${h}: moved there`); } }
   const D = DEFAULT_RECIPE, out = defaultRecipe();
   out.name = text(r.name, 40).trim() || (input && isObj(input) && Object.keys(input).length ? 'Custom' : D.name);
   out.about = text(r.about, 160).trim() || (out.name === D.name ? D.about : '');
@@ -385,6 +421,46 @@ export function repairRecipe(input) {
   if (R.startKit !== undefined) out.rules.startKit = kitList(R.startKit, 'rules.startKit', notes, books);
   for (const k of ['guestCreative', 'keepInventory', 'goalHints', 'fireSpread']) out.rules[k] = boolOf(R[k], D.rules[k], `rules.${k}`, notes);
   for (const k of Object.keys(R)) if (!['mode', 'dayLength', 'startKit', 'guestCreative', 'keepInventory', 'goalHints', 'fireSpread'].includes(k)) notes.push(`rules.${k} isn't a rule, so it was left out`);
+
+  // weather
+  const Wt = sec.weather;
+  const freq = isObj(Wt.frequency) ? Object.fromEntries(Object.entries(Wt.frequency).map(([k, v]) => [WEATHER_ALIAS[squash(k)] || k, v])) : Wt.frequency;
+  out.weather.frequency = weighMap(freq, WEATHER_KEYS, {}, 3, 'weather.frequency', notes);
+  const WIND_WORDS = { none: 0, calm: 0, still: 0, light: 0.5, breezy: 0.7, breeze: 0.7, normal: 1, windy: 2, blustery: 2, strong: 2.2, gale: 3, gales: 3, gusty: 2, stormy: 2.5, hurricane: 3 };
+  const windWord = typeof Wt.wind === 'string' ? WIND_WORDS[squash(Wt.wind)] : undefined;
+  out.weather.wind = numberIn(windWord ?? Wt.wind, 1, NUM_RANGE.wind, 'weather.wind', notes);
+  const climateOf = (v, where) => {
+    const c = CLIMATES.includes(v) ? v : CLIMATE_ALIAS[squash(v)] || matchKey(String(v ?? ''), CLIMATES);
+    if (!c) notes.push(`${where} "${v}" isn't a climate (${CLIMATES.join(', ')}): normal`);
+    return c || 'normal';
+  };
+  if (Wt.climate != null && Wt.climate !== '') out.weather.climate = climateOf(Wt.climate, 'weather.climate');
+  if (Wt.biomes != null) {
+    if (!isObj(Wt.biomes)) notes.push('weather.biomes should be kinds of land and their climates: left as designed');
+    else for (const [k, v] of Object.entries(Wt.biomes)) {
+      const key = matchKey(k, BIOMES.map((b) => b.key), Object.fromEntries(BIOMES.map((b) => [b.key, b.name])));
+      if (!key) { notes.push(`weather.biomes: "${k}" isn't a kind of land the game has, so it was left out`); continue; }
+      const c = climateOf(v, `weather.biomes.${key}`);
+      if (c !== 'normal') out.weather.biomes[key] = c;
+    }
+  }
+  for (const k of Object.keys(Wt)) if (!['frequency', 'wind', 'climate', 'biomes'].includes(k)) notes.push(`weather.${k} isn't a weather setting, so it was left out`);
+
+  // seasons
+  const Se = sec.seasons, DS = D.seasons;
+  out.seasons.on = boolOf(Se.on, DS.on, 'seasons.on', notes);
+  out.seasons.length = Math.round(numberIn(Se.length ?? Se.seasonLength, DS.length, NUM_RANGE.seasonLength, 'seasons.length', notes));
+  const seasonOf = (v, where, dflt) => {
+    if (v == null || v === '' || v === false || ['none', 'no', 'off', 'null', 'changing', 'any'].includes(squash(v))) return dflt;
+    const words = String(v).toLowerCase().split(/[^a-z]+/);       // "always winter", "endless summer"
+    const x = SEASONS.includes(v) ? v : SEASON_ALIAS[squash(v)] || matchKey(String(v), SEASONS) || SEASONS.find((k) => words.includes(k)) || SEASON_ALIAS[words.find((w) => SEASON_ALIAS[w])];
+    if (!x) notes.push(`${where} "${v}" isn't a season (${SEASONS.join(', ')}): ${dflt ?? 'none'}`);
+    return x || dflt;
+  };
+  out.seasons.fixed = seasonOf(Se.fixed, 'seasons.fixed', null);
+  out.seasons.start = seasonOf(Se.start, 'seasons.start', DS.start);
+  out.seasons.winterCrops = numberIn(Se.winterCrops, DS.winterCrops, NUM_RANGE.winterCrops, 'seasons.winterCrops', notes);
+  for (const k of Object.keys(Se)) if (!['on', 'length', 'seasonLength', 'fixed', 'start', 'winterCrops'].includes(k)) notes.push(`seasons.${k} isn't a seasons setting, so it was left out`);
 
   // theme
   const Th = sec.theme;
@@ -649,6 +725,10 @@ export function recipeCatalog({ compact = false } = {}) {
   out.push('', '## rules: mode survival|peaceful|creative, dayLength 0.25-4, startKit [[item, count]], guestCreative, keepInventory, goalHints, fireSpread (true/false)');
   out.push(`## items: ${(compact ? COMMON_ITEMS : ITEM_KEYS).join(', ')}`);
   out.push('', `## story: ${STORY_KEYS.map((k) => (k === 'none' ? 'none (free play)' : `${k} (${STORIES[k]?.title})`)).join(', ')}, or a story written as data`);
+  out.push(`## weather: frequency { ${WEATHER_KEYS.join(', ')}: 0 never, 1 normal, 3 lots }, wind 0-3 (0 calm, 3 gales), climate ${CLIMATES.join('|')}, biomes { land: climate }`);
+  if (!compact) for (const k of WEATHER_KEYS) line(`weather.frequency.${k}`, GROUP_WORDS[k]);
+  if (!compact) for (const k of CLIMATES) line(`climate ${k}`, CLIMATE_WORDS[k]);
+  out.push(`## seasons: on true/false, length 1-56 (days each; 7 makes a 28-day year), fixed null|${SEASONS.join('|')} (always that season), start ${SEASONS.join('|')}, winterCrops 0-1 (crop growth in winter)`);
   out.push('## theme: fog #rrggbb, haze 0-1', '## world: name, intro (text shown at the start), seed');
   if (!compact) {
     out.push('', '## writing a story: { title, start: { letter: bookId }, books: [{ n, id, title, pages: [...] }], places: { id: { kinds: [...] } | { home: true } }, characters: { id: { name, at: placeId, talk: { chapterId: [...] } } }, chapters: [{ id, title, steps: [...] }], end }');
@@ -667,5 +747,6 @@ export function compactSchema() {
   strip(s);
   s.properties.story = { description: 'a built-in story or none', enum: STORY_KEYS };
   s.$defs.item = { enum: COMMON_ITEMS };      // (the common ones: any other item key is still repaired in)
+  s.properties.weather.properties.biomes = { type: 'object', additionalProperties: { enum: CLIMATES } };   // (a land kind's key, as land.biomes)
   return s;
 }

@@ -44,6 +44,8 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   "rules":     { "mode": "survival", "dayLength": 1, "startKit": [["apple", 3], ["torch", 4]],
                  "guestCreative": false, "keepInventory": false, "goalHints": false, "fireSpread": true },
   "story": "moor",
+  "weather":   { "climate": "cold", "wind": 2, "frequency": { "blizzard": 2, "sandstorm": 0 }, "biomes": { "taiga": "stormy" } },
+  "seasons":   { "on": true, "length": 7, "fixed": null, "start": "winter", "winterCrops": 0.4 },
   "theme":     { "fog": "#c8dcf0", "haze": 0.3 }
 }
 ```
@@ -65,6 +67,17 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   (`fireSpread`, on unless set false: off, fire burns only where it's lit and never burns anything away; the
   world's Options → Fire spreads changes it later, `fire.js`).
 - **story**: `"moor"` (the Moor Chronicle), `"none"` (free play), or a story written as data (below).
+- **weather** (`climate.js`, `weather.js`): `frequency` weighs each kind of weather, 0 never to 3 lots:
+  `clear` (sunny and partly cloudy), `cloudy` (overcast), `rain` (drizzle and rain), `storm` (thunderstorms),
+  `snow` (flurries and snow), `blizzard`, `hail` (hail and sleet), `fog` (also the morning mist) and
+  `sandstorm` (only over dry lands). `wind` is 0 calm, 1 as designed, 3 gales. `climate` changes every land's
+  own (each kind of land has one: deserts dry, jungles tropical, glaciers cold): `normal`, `dry`, `wet`,
+  `cold`, `stormy` or `calm`; `biomes` gives one kind of land its own (`{ "desert": "wet" }`). Rain still
+  falls as snow in the cold and a sandstorm still needs dry land: the climate sets how often, the place how.
+- **seasons** (`climate.js`, `seasons.js`): `on` (false: no seasons), `length` days each (7: a 28-day year,
+  1 to 56), `fixed` (one season always: `"winter"`; null: they change), `start` (a new world's first season)
+  and `winterCrops` (how fast crops grow in winter, 0 to 1: 0 they wait for spring). Words are repaired in:
+  `"seasons": "always winter"` keeps winter, `"seasons": false` turns them off, `"wind": "gale"` is 3.
 - **theme**: the colour of the air (`fog`, `#rrggbb`) and how thick it is (`haze`, 0 to 1).
 
 ## Writing a story into a recipe

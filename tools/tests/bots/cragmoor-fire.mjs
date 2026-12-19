@@ -55,8 +55,10 @@ P.hand = P.inv.findIndex((s) => s?.id === I.flintsteel);
 const lit = d.fire.useLighter({ x: hx + 2, y: Y, z: hz + 2, id: w().get(hx + 2, Y, hz + 2), face: [0, 1, 0] }, P.inv[P.hand], g.k);
 check('flint and steel lights a fire inside house A', lit && w().get(hx + 2, Y + 1, hz + 2) === B.fire && fires() === 1);
 check('…and wears a little', P.inv[P.hand]?.dmg === 1);
-// a fire beside the wall too, so it catches sooner
+// a fire beside the wall too, so it catches sooner, and one in a corner (two walls): a single fire against a
+// wall can, now and then, burn the plank it touches away to air and go out (seen on one random seed in ten)
 d.fire.setFire(hx + 1, Y + 1, hz + 2);
+d.fire.setFire(hx + 1, Y + 1, hz + 1);
 await play(20);
 check('the fire spreads through house A', fires() > 6, `${fires()} burning`);
 let maxFires = 0;
@@ -192,19 +194,21 @@ w().set(X, Y + 1, Z - 6, 0, 0);
     for (let h = 4; h <= 6; h++) w().set(cx + dx, Y + h, cz + dz, B.ashleaves, 0);
   }
   for (let i = 0; i < 40; i++) d.fire.setFire(cx + 2 + (i % 8) * 5, Y + 7, cz + 2 + Math.floor(i / 8) * 7);
-  const v0 = d.fire.stats.visits, s0 = d.fire.stats.steps, ms0 = d.fire.stats.ms, c0 = d.fire.stats.changes;
+  const v0 = d.fire.stats.visits, s0 = d.fire.stats.steps, ms0 = d.fire.stats.ms, c0 = d.fire.stats.changes, m0 = w().meshCount || 0;
   let most = 0;
   const t0 = performance.now();
   for (let i = 0; i < 30; i++) { await play(1); most = Math.max(most, fires()); }
   const real = performance.now() - t0;
   const visits = d.fire.stats.visits - v0, steps = d.fire.stats.steps - s0, ms = d.fire.stats.ms - ms0;
-  const changes = d.fire.stats.changes - c0;
+  const changes = d.fire.stats.changes - c0, meshes = (w().meshCount || 0) - m0;
+  console.log(`  big fire: ${(meshes / 30).toFixed(1)} chunk meshes a second for ${(changes / 30).toFixed(0)} blocks changed a second`);
   console.log(`  big fire: up to ${most} burning, ${visits} fire visits in 30 s (${(visits / 30).toFixed(0)}/s), ${(changes / 30).toFixed(0)} blocks changed a second, ${steps} steps, ${(ms / steps).toFixed(2)} ms a step, ${(ms / 30).toFixed(1)} ms of fire a second (the whole game, meshing inline in Node: ${(real / 30).toFixed(0)} ms a game second)`);
   check('a forest fire takes hold', most > 150, `${most}`);
   check('…but the fire visits no more than 240 a second, however big', visits / 30 <= 250, `${(visits / 30).toFixed(0)}/s`);
   check('…and costs little time a second', ms / 30 < 60, `${(ms / 30).toFixed(1)} ms/s`);
   check('…and changes few blocks a second (each one is meshed again)', changes / 30 <= 70, `${(changes / 30).toFixed(0)}/s`);
   check('…and never more than the cap at once', most <= 1500);
+  check('…and a burning block remeshes its own chunk, not all nine round it (98 a second before)', meshes / 30 < 65, `${(meshes / 30).toFixed(1)}/s`);
   // put it out for what follows
   for (const k of [...d.fire.queue()]) { const [x, y, z] = k.split(',').map(Number); if (w().get(x, y, z) === B.fire) w().set(x, y, z, 0, 0); }
   await play(1);

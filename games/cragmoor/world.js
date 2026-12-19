@@ -5,7 +5,7 @@
 // Generation and meshing run in workers (worker.js). In Node (tests) there are no
 // workers: the same functions run inline.
 
-import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE, joinsFence, isBlock, PLANT_GROUND } from './defs.js';
+import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE, FILTER, EMIT, joinsFence, isBlock, PLANT_GROUND } from './defs.js';
 import { generateChunk, setGen, chunkTints } from './gen.js';
 import { meshChunk } from './mesh.js';
 import { prepareWorld, confirmWorld } from './formats.js';
@@ -91,6 +91,7 @@ class Inline {
 // ---------------------------------------------------------------- world
 
 const WRITE_EVERY = 180;   // seconds between timed saves of changed ground
+const LIGHT_LAG = 0.4;     // seconds a chunk whose light alone changed waits before it's meshed again (dirty)
 
 export class World {
   // opts: { seed, worldId, db (k.db or null), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
@@ -233,17 +234,25 @@ export class World {
     return null;
   }
 
-  // Remesh the chunk with the change first, then the neighbours light may reach.
-  dirty(x, y, z) {
+  // Remesh the chunk with the change first, then the neighbours light may reach. A neighbour beside the block
+  // (it sits on their shared border) needs the new faces now. One further off only needs its light again, and
+  // only when the change moves light (a block that lets light through, or glows, differently) and the light can
+  // reach it (mesh.js: a level fades by one a block, so at most 14 blocks); that remesh waits a moment
+  // (LIGHT_LAG), so a burst of changes near it (a forest fire, snow settling) makes one remesh, not one each.
+  dirty(x, y, z, old = -1, id = -1) {
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
     const lx = x - cx * CHUNK, lz = z - cz * CHUNK;
+    const known = old >= 0 && id >= 0;
+    const reach = !known || FILTER[old] !== FILTER[id] ? 14 : Math.max(EMIT[old], EMIT[id]) - 1;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const c = this.chunks.get(ckey(cx + dx, cz + dz));
       if (!c) continue;
-      // Neighbours sharing the face need the new geometry now; the rest only light.
       const touches = (dx === 0 || (dx < 0 ? lx === 0 : lx === CHUNK - 1)) && (dz === 0 || (dz < 0 ? lz === 0 : lz === CHUNK - 1));
+      if (touches) { c.version++; c.urgent = true; continue; }
+      const far = (dx < 0 ? lx + 1 : dx > 0 ? CHUNK - lx : 0) + (dz < 0 ? lz + 1 : dz > 0 ? CHUNK - lz : 0);
+      if (far > reach) continue;
       c.version++;
-      c.urgent = c.urgent || touches || (dx === 0 && dz === 0);
+      if (!c.urgent && !c.lagT) c.lagT = (this.clock || 0) + LIGHT_LAG;
     }
   }
 
@@ -421,6 +430,7 @@ export class World {
   // Load chunks around (px, pz), mesh them, unload far ones. Call every step.
   update(px, pz, dt = 1 / 60) {
     if (!this.ready) return;
+    this.clock = (this.clock || 0) + dt;
     const pcx = Math.floor(px / CHUNK), pcz = Math.floor(pz / CHUNK);
     const R = this.radius;
     // 1. generate (or load) everything within R + 1
@@ -454,6 +464,7 @@ export class World {
       const d = dx * dx + dz * dz;
       if (d > (R + 0.5) * (R + 0.5) && !(this.meshExtra && this.nearExtra(c, 1))) continue;   // an online server: light around the guests too
       if (!this.neighboursReady(c)) continue;
+      if (c.lagT && !c.urgent && this.clock < c.lagT) continue;      // only its light changed: a moment later (dirty)
       meshable.push([c.urgent ? -1 : d, c]);
     }
     meshable.sort((a, b) => a[0] - b[0]);
@@ -523,11 +534,12 @@ export class World {
   }
 
   mesh(c) {
+    this.meshCount = (this.meshCount || 0) + 1;     // (the tests count remeshes: bots/cragmoor-fire.mjs)
     const chunks = [];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) chunks.push(this.chunks.get(ckey(c.cx + dx, c.cz + dz)).blocks.slice());
     const version = c.version;
     c.meshing = true;
-    c.urgent = false;
+    c.urgent = false; c.lagT = 0;
     const meta = c.meta.slice();
     this.backend.run({ op: 'mesh', chunks, meta, seed: this.seed, gen: this.gen, cx: c.cx, cz: c.cz }, [...chunks.map((b) => b.buffer), meta.buffer], (r) => {
       c.meshing = false;
