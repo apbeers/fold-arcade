@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "8160c6d31ae2",
-  "size": 8481620,
+  "hash": "e366d16974be",
+  "size": 8482042,
   "files": [
    [
     "index.html",
@@ -105,13 +105,13 @@
    ],
    [
     "kit/kit.css",
-    10192,
-    "44af9fdaf3d6"
+    10340,
+    "024b6843f86b"
    ],
    [
     "kit/kit.js",
-    35428,
-    "52ff01c0b76d"
+    35702,
+    "a9b21a96d857"
    ],
    [
     "kit/layout.js",
@@ -231,7 +231,7 @@
    [
     "kit/version.js",
     562,
-    "09ce58f48195"
+    "37bfb04afb3f"
    ],
    [
     "games/games.js",
@@ -303,8 +303,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "299d45338d1d",
-   "size": 612660,
+   "hash": "443c064317e5",
+   "size": 613905,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -368,8 +368,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     23012,
-     "5cac581447cf"
+     23111,
+     "ad034edf46b3"
     ],
     [
      "games/cragmoor/gen.js",
@@ -383,8 +383,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     16216,
-     "7235f763b907"
+     16239,
+     "f6e287e95e9c"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -448,8 +448,8 @@
     ],
     [
      "games/cragmoor/screens.js",
-     39706,
-     "c2461d4928a0"
+     40829,
+     "04b6fe49db9e"
     ],
     [
      "games/cragmoor/sites.js",

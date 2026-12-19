@@ -83,7 +83,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const ui = () => dbg('return d.S.ui ? d.S.ui.screen : null');
   await tapGame(70 + 0 * 20 + 10, 215);
   const bag = await ui();
-  await tapGame(160 - 5 * 21 + 2 * 42 + 20, 48);          // Bag, Craft, Options, Worlds, Guide
+  await tapGame(160 - 4 * 24 + 2 * 48 + 23, 48);          // Bag, Craft, Options, Guide
   const opts = await ui();
   const fps0 = await dbg('return d.S.opts.debug');
   await tapGame(150, await dbg("return d.optionY('Debug')"));

@@ -69,6 +69,8 @@ export function wire() {
   S.isGuest = () => !!T?.guest;
   S.togetherRows = () => T.rows();
   S.togetherHelp = () => T.help();
+  S.playingTogether = () => !!T?.s;
+  S.toTitle = () => { if (T?.s) T.end('Left'); G.toTitle(); };
   if (kk?.online) { S.onlineRows = onlineRows; S.onlineHelp = onlineHelp; S.openOnline = openOnline; }
 }
 

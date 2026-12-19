@@ -157,7 +157,7 @@ export function clock(t) {
 
 // ---------------------------------------------------------------- screens
 
-const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Worlds', guide: 'Guide', online: 'Online servers', trade: 'Trade' };
+const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Players', guide: 'Guide', online: 'Online servers', trade: 'Trade' };
 
 // Creative's Items tab: every item in the game, 9 to a row.
 const ALL_ITEMS = () => ITEMS.filter(Boolean).map((it) => it.id);
@@ -171,7 +171,9 @@ export function openScreen(S, screen, extra = {}) {
 
 function tabsFor(ui, S) {
   if (ui.only || ui.screen === 'online') return [ui.screen];     // a screen of its own (Online servers)
-  const t = ui.chest ? ['chest', 'bag', 'craft', 'options', 'together', 'guide'] : ['bag', 'craft', 'options', 'together', 'guide'];
+  // worlds, servers and other phones live in the main menu; while playing together, a Players tab
+  const t = ui.chest ? ['chest', 'bag', 'craft', 'options', 'guide'] : ['bag', 'craft', 'options', 'guide'];
+  if (S?.playingTogether?.() || ui.screen === 'together') t.splice(t.indexOf('guide'), 0, 'together');
   if (S?.creative) t.splice(t.indexOf('bag') + 1, 0, 'items');
   return t;
 }
@@ -183,7 +185,9 @@ const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // t
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
 // options rows (centre): x 62..258; closer together when there are many
-const OPT_STEP = (n = 0) => (n > 11 ? 10.2 : 11.5);
+const OPT_STEP = (n = 0) => (n > 15 ? 8.4 : n > 11 ? 10.2 : 11.5);
+// Options: the Main menu button, left of the panel
+const QUIT = { x: 4, y: 60, w: 52, h: 40 };
 const OPT_ROW = (i, n = 0) => 64 + i * OPT_STEP(n);
 // What counts as the screen: tapping anywhere else on the game closes it.
 function panelsFor(ui, tabs) {
@@ -194,7 +198,7 @@ function panelsFor(ui, tabs) {
     : ui.screen === 'items' ? { x: 44, y: 57, w: 232, h: 150 }
     : ui.screen === 'guide' ? GUIDE_BOX
     : { x: 60, y: 57, w: 200, h: 150 };
-  return [tabsBox, main];
+  return ui.screen === 'options' && !ui.only ? [tabsBox, main, QUIT] : [tabsBox, main];
 }
 // the Guide: topics down the left, the text on the right
 const GUIDE_BOX = { x: 10, y: 57, w: 300, h: 152 };
@@ -260,6 +264,7 @@ export function updateScreen(S, k, dt, ctx) {
     k.sound.play('select');
   }
   if (inp.pressed('b') || inp.pressed('y')) { closeScreen(S); return false; }
+  if (ui.screen === 'options' && !ui.only && inp.pressed('x')) { closeScreen(S); S.toTitle?.(); return false; }
   // auto-repeating d-pad
   const dir = dirPressed(ui, inp, dt);
 
@@ -421,6 +426,7 @@ function touchScreen(S, k, dt, tabs) {
   const at = { x: p.x, y: p.y };
 
   if (inBox(at, CLOSE) || !panelsFor(ui, tabs).some((b) => inBox(at, b))) { closeScreen(S); k.sound.play('select'); return false; }
+  if (ui.screen === 'options' && !ui.only && inBox(at, QUIT)) { k.sound.play('select'); closeScreen(S); S.toTitle?.(); return false; }
   for (let i = 0; i < tabs.length; i++) {
     if (inBox(at, { x: tabX(tabs.length, i), y: 42, w: TAB_W(tabs.length), h: 13 }) && tabs[i] !== ui.screen) {
       if (ui.held && tabs[i] !== 'bag' && tabs[i] !== 'chest') closeHeld(S);
@@ -518,6 +524,7 @@ export function optionY(S, label) {
 function optionRows(S) {
   const o = S.opts;
   return [
+    { label: 'Goal hints (Goal: …)', value: o.goalHints !== false ? 'On' : 'Off', change: () => { o.goalHints = o.goalHints === false; } },
     { label: 'Shaders', value: o.shaders ? 'On' : 'Off', change: () => { o.shaders = !o.shaders; } },
     { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
@@ -526,9 +533,7 @@ function optionRows(S) {
     { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
     { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
-    { label: 'Goal hints', value: o.goalHints !== false ? 'On' : 'Off', change: () => { o.goalHints = o.goalHints === false; } },
     { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
-    ...(S.onlineRows ? [{ label: 'Online servers', value: 'Open', action: true, change: () => S.openOnline?.() }] : []),
     { label: 'Grow while away', value: o.growAway ? 'On' : 'Off', change: () => { o.growAway = !o.growAway; } },
     { label: 'Fast forward', value: S.isGuest?.() ? 'Host only' : S.fast > 1 ? `${S.fast}×` : 'Off', change: (d) => {
       if (S.isGuest?.()) return;
@@ -729,6 +734,14 @@ export function drawScreen(ctx, S, icons) {
     const y0 = Math.max(160, OPT_ROW(rows.length - 1) + 12);
     ((ui.screen === 'online' ? S.onlineHelp?.() : S.togetherHelp?.()) || []).forEach((h, i) => { if (y0 + i * 9 < 206) text(ctx, h, 160, y0 + i * 9, { size: 6.5, align: 'center', color: '#7d879a' }); });
   } else if (ui.screen === 'options') {
+    if (!ui.only) {
+      // the way out: save and go to the main menu (worlds, multiplayer)
+      ctx.fillStyle = '#5a2a30'; ctx.fillRect(QUIT.x, QUIT.y, QUIT.w, QUIT.h);
+      ctx.fillStyle = '#ff9a8a'; ctx.fillRect(QUIT.x, QUIT.y, QUIT.w, 1); ctx.fillRect(QUIT.x, QUIT.y + QUIT.h - 1, QUIT.w, 1);
+      text(ctx, 'Main', QUIT.x + QUIT.w / 2, QUIT.y + 12, { size: 8, align: 'center', color: '#ffe0dc' });
+      text(ctx, 'menu', QUIT.x + QUIT.w / 2, QUIT.y + 21, { size: 8, align: 'center', color: '#ffe0dc' });
+      text(ctx, 'X · saves', QUIT.x + QUIT.w / 2, QUIT.y + 33, { size: 6, align: 'center', color: '#c89a94' });
+    }
     panel(ctx, 60, 57, 200, 150);
     const rows = optionRows(S), n = rows.length;
     rows.forEach((row, i) => {

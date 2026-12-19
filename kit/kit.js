@@ -187,13 +187,20 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.achieve = (id) => tracker.achieve(id);
   k.achieved = (id) => tracker.has(id);
   tracker.opened();
+  // Screens over the game (pairing, online): the game screen's box, and --fa-top (how far down the
+  // status bar reaches) so their ✕ and text stay below it.
+  function placeOverGame(el) {
+    const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
+    const top = L.mode === 'split' ? Math.max((L.safe?.top || 0) - r.y, r.h * GAME_INSET_TOP / GAME_H) : (L.safe?.top || 0);
+    Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, paddingTop: `${Math.round(top) + 4}px` });
+    el.style.setProperty('--fa-top', `${Math.round(top)}px`);
+  }
   // Two phones: k.net.host() / join() pair over QR codes (see net.js); k.net.Lockstep runs a
   // deterministic game on both (see lockstep.js). The pairing screen sits over the game screen.
   k.net = createNet({
     parent: document.body,
     placeOver: (el) => {
-      const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
-      Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+      placeOverGame(el);
     },
     onOpenChange: (open) => { input.reset(); pad.releaseAll?.(); if (open && document.pointerLockElement) document.exitPointerLock?.(); },
   });
@@ -206,8 +213,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.online = online.createOnline({
     game: entry.id, parent: document.body,
     placeOver: (el) => {
-      const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
-      Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+      placeOverGame(el);
     },
     onOpenChange: (open) => { input.reset(); pad.releaseAll?.(); if (open && document.pointerLockElement) document.exitPointerLock?.(); },
   });
