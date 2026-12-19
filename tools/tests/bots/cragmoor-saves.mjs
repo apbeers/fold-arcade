@@ -112,6 +112,7 @@ function oldRle(a) {
     digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5 },
     vaults: { '3,4': { dead: true } }, found: { 'village:1,2': { n: 'Amber Vale', x: 10, z: 20 } },
     trades: { 'v1#2': { 0: 2 } }, penned: { v1: 1 }, rebuilt: { v2: 1 }, villageGone: { v3: 1 },
+    goalHints: true, from: { kind: 'nearby', host: 'Amber Fox' },
   };
   const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
   db.m.set(`save:${id}`, structuredClone(old));

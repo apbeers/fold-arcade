@@ -142,7 +142,7 @@ export function drawHUD(ctx, S, icons, k) {
     text(ctx, S.toast.text, 160, y0 - (ap ? 26 : 18), { size: 8, align: 'center', color: S.toast.color || '#f4f6fa' });
     ctx.globalAlpha = 1;
   }
-  const goal = !S.creative && S.opts.goalHints !== false && !S.ui && nextGoal();
+  const goal = !S.creative && S.goalHints === true && !S.ui && nextGoal();
   if (goal) text(ctx, `Goal: ${goal[1]}`, 6, S.opts.debug ? 88 : 48, { size: 7, color: '#c8f0a0' });
   if (S.creative) text(ctx, P.flying ? 'Creative · flying' : 'Creative', k.hudRight - 6, S.opts.debug ? 58 : 48, { size: 7, align: 'right', color: '#9fc3ff' });
   const fx = fxLine();
@@ -539,7 +539,8 @@ export function optionY(S, label) {
 function optionRows(S) {
   const o = S.opts;
   return [
-    { label: 'Goal hints (Goal: …)', value: o.goalHints !== false ? 'On' : 'Off', change: () => { o.goalHints = o.goalHints === false; } },
+    // this world's setting (goals.js), not the phone's: not on the main menu, where no world is open
+    ...(S.phase === 'title' ? [] : [{ label: 'Goal hints (Goal: …)', value: S.goalHints ? 'On' : 'Off', change: () => { S.goalHints = !S.goalHints; } }]),
     { label: 'Shaders', value: o.shaders ? 'On' : 'Off', change: () => { o.shaders = !o.shaders; } },
     { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },

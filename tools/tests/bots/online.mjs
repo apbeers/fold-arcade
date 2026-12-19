@@ -83,7 +83,7 @@ async function guest(name, device, seed) {
   g.k.online = fakeOnline(name, device);
   g.debug.reset(g.k, seed);
   for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
-  g.tap('a');
+  g.tap('a'); g.tap('a');            // Singleplayer → Create New World → Create
   for (let i = 0; i < 30; i++) { g.game.update(1 / 60, g.k); if (i % 5 === 0) await sleep(); }
   return g;
 }
@@ -170,8 +170,47 @@ await until([c], () => c.debug.T.welcomed && !c.debug.S.player.frozen, 20);
 const sawKept = await until([c], () => c.debug.world.get(x, y, z) >= 0, 10) && c.debug.world.get(x, y, z) === B.ashplanks;
 check('what was built before is still there', sawKept && W2.world.get(x, y, z) === B.ashplanks, `${c.debug.world.get(x, y, z)}`);
 check('a world stored before world format 2 opens and records it', JSON.parse(kept.get(`${meta.worldId}:format`) || 'null')?.v === 2);
-c.debug.T.end('bye');
+
+// ---------------------------------------------------------------- a dropped connection, then the main menu
+// The link goes quiet without closing (a phone asleep, the network gone): the guest is told, plays on
+// alone, and the main menu works: it used to think it was still on the server and open nothing.
+const cs = () => c.debug.S;
+const linkOf = (g) => g.debug.T.s.links.get(0);
+for (const [n, l] of players) if (l === linkOf(c)) players.delete(n);   // the server's messages no longer arrive
+c.debug.T.quietLimit = 1;
+await until([c], () => !c.debug.T.s, 5);
+check('a connection that goes quiet ends, and says so', !c.debug.T.s && !c.debug.T.online && /Lost the connection/.test(cs().toast?.text || '') && cs().phase === 'play', cs().toast?.text);
+cs().toTitle();
+await run([c], 0.1);
+const onlineRow = c.debug.multiRows().find((r) => r.copy?.id === meta.worldId);
+check('the server’s world is listed in Multiplayer (an online server), not Singleplayer', onlineRow?.kind === 'online' && onlineRow.id === ROOM && !c.debug.savedWorlds().some((w) => w.id === meta.worldId), JSON.stringify(onlineRow && { kind: onlineRow.kind, id: onlineRow.id }));
+const ownC = c.debug.savedWorlds()[0]?.id;
+c.tap('a');
+await until([c], () => cs().phase === 'play' && cs().worldId === ownC, 5);
+check('from the main menu, Select World → A opens the phone’s own world', !!ownC && cs().worldId === ownC && cs().phase === 'play', `${cs().worldId} ${cs().phase}`);
+// Multiplayer → Join goes back to the server
+cs().toTitle(); await run([c], 0.1);
+c.debug.homePage('multi');
+c.debug.home.sel = c.debug.multiRows().findIndex((r) => r.id === ROOM);
+c.tap('a');
+const back = await until([c], () => c.debug.T.welcomed && !cs().player.frozen && cs().worldId === meta.worldId, 20);
+check('Multiplayer → Join rejoins the server', back);
+// the socket closes: the guest is told, and the menu opens worlds again
+linkOf(c).closed = true; linkOf(c).open = false;
 await run([c], 0.2);
+check('a closed connection ends at once', !c.debug.T.s && /Lost the connection/.test(cs().toast?.text || ''), cs().toast?.text);
+// reopening the app after it: the main menu, not "still on the server", and a world opens
+const data = c.game.save(c.k);
+const re = await loadGame('cragmoor');
+Object.assign(re.store, c.store);
+re.k.db = c.k.db; re.k.net = c.k.net; re.k.online = c.k.online;
+re.game.init(re.k);
+re.game.load(JSON.parse(JSON.stringify(data)), re.k, { opening: true });
+await run([re], 0.1);
+check('reopened: the main menu, not on a server', re.debug.S.phase === 'title' && re.debug.home.page === 'main' && !re.debug.T.s && !re.debug.T.online);
+re.tap('a'); re.tap('a');
+await until([re], () => re.debug.S.phase === 'play', 5);
+check('…and Singleplayer → A opens a world', re.debug.S.phase === 'play' && re.debug.S.worldId === ownC);
 await host.stopAll();
 done();
 process.exit(process.exitCode || 0);

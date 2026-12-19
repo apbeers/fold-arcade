@@ -47,20 +47,20 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `daily.js` | Things that come round each day (`S.daily`): shaking trees, villager gifts and birthdays (`S.friends`, `S.bdays`, a 28-day year), the travelling seller, the weekly home rating (`S.rating`, and the decorator's Rate my home) |
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
-| `worlds.js` | Starting a world, the list of worlds on the phone, switching and deleting, merging shared worlds |
-| `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu over the turning world: main (Continue, Singleplayer, Multiplayer, Options, Guide), the worlds list (play, create, delete), Create a new world (name, mode, seed), Multiplayer (online, nearby phones); its state is `H`, not `S` |
+| `worlds.js` | Starting a world, the list of worlds on the phone (`worldList`; `ownWorlds` for Singleplayer, `copiedWorlds` for Multiplayer, by each world's origin `from`, saved with it: `originOf`), switching (`switchWorld`: ends a session left over from before, never fails silently), editing (`editWorld`) and deleting, merging shared worlds |
+| `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu over the turning world, laid out like the classic block-game menus: main (Singleplayer, Multiplayer, Options, Guide, a Continue line), Select World (this phone's own worlds; Play, Create, Edit, Delete with a confirmation, Back), Create New World (name, mode, seed, goal hints; names and seeds can be typed with `k.online.ui.askName`), Edit World (rename, mode, goal hints, Host for nearby phones), Play Multiplayer (online servers and copies of nearby phones' worlds, `multiRows`; Join, Direct Connect, Add Server, Host Nearby, Delete, Refresh), Direct Connect, joining a nearby world again; a join under way shows with Cancel. Pages are `pageOf()`'s items, by touch (through `k.ui.fitMenu`/`menuPoint`) and controller; its state is `H`, not `S` |
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
 | `screens.js` | HUD and the touch menus: Bag, Craft, Book (`book.js`), Items (Creative), Options, Worlds, Guide; what's under the crosshair |
-| `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint and the Guide's Goals topic |
+| `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint (`S.goalHints`, a world's setting saved with it, off unless turned on) and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
 | `textures.js` | Every texture and icon, drawn in code into one atlas; the texture packs (`PACKS`, `paintPack`) |
 | `saved.js` | The features' saved data: each feature declares its fields (`saved(key, { fresh, clean, scope })`) in its own file; `game.js`'s save/load and shared worlds walk the list (`saveFields`, `loadFields`); keys from a newer version are kept (`keepUnknown`) |
 | `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
-| `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds |
+| `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds. `T.active` only while really connected (`s.connected`); a host whose guests all left, a guest whose link died or went quiet (`quietLimit`) or was never welcomed (`welcomeLimit`) ends; `T.clearStale()` ends a leftover session |
 | `inventory.js` | Bags, stacks, crafting, wear |
-| `online.js` | Online servers (`docs/online.md`): the screen of rows (create, join by QR or id, servers joined), opened from the title (Online, or Y), Worlds and Options; uses `k.online` |
+| `online.js` | Online servers (`docs/online.md`): creating (`createServer`) and joining (`joinServer`) used by the title's Multiplayer, and the screen of rows over the game (the Worlds tab's Online servers; on a server: who's here, its code, leaving); uses `k.online` |
 | `dedicated.js` | The online server's headless host (run by `server/world/cragmoor.mjs`): `startDedicated`, `tickDedicated`, `saveDedicated`; with `T.dedicated` in `together.js` (no host player sent or drawn, creatures and spawning around guests only, chunks loaded and lit around guests) |
 
 ## How to add things
@@ -106,7 +106,8 @@ is still the way for many looks of one thing; meta is a byte per block (8 bits o
   end). Stacks of different kinds never merge (`sameKind`), and names, icons and models go by kind
   (`slotName`, `iconCell`, `modelOf` in `defs.js`).
 - **An option:** a row in `optionRows()` (`screens.js`) and a default in `DEFAULT_OPTS` (`state.js`). Options are
-  saved per phone, not per world.
+  saved per phone, not per world; a world's own setting (like Goal hints, `S.goalHints`) is a saved field
+  (`saved.js`) with its row in `optionRows()` hidden on the main menu.
 
 - **A feature:** put it in the file of its area above, or a new file for a new area (fishing, weather, ...),
   and call it from `game.js`'s loop. Don't grow `game.js`.

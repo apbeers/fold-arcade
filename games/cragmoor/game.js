@@ -41,7 +41,7 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed } from './title.js';
+import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
 import { tickDedicated } from './dedicated.js';
@@ -68,7 +68,7 @@ const G = {
   give: (id, n, dmg, ench) => give(id, n, dmg || 0, ench || null), toast: (t, c) => toast(t, c),
   dropLoose: (id, x, y, z, n, o) => dropLoose(id, x, y, z, n, o),
   hurtPlayer: (dmg, from) => hurtPlayer(dmg, from, kk),
-  copyOf: (id) => copyOf(id), enterShared: (w, m, copy) => enterShared(w, m, copy), applyMerge: (m) => applyMerge(m),
+  copyOf: (id) => copyOf(id), enterShared: (w, m, copy, from) => enterShared(w, m, copy, from), applyMerge: (m) => applyMerge(m),
   markChest: (key) => markChest(key), listWorld: () => listWorld(),
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
@@ -444,7 +444,7 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
+  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, multiRows, homePage, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   tradeWith, setDisplay, guestDisplay, holdSeat, displayBits, offersOf,
   // collecting (bugs.js, beach.js, museum.js, daily.js, book.js)

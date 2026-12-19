@@ -39,7 +39,11 @@ const edgeOnly = () => {
 check('dug dirt next to turf is watched for grass', (!!S.sprout[`${px},${fy},${pz}`] || w.get(px, fy, pz) === B.turf) && !S.sprout[`${px + 4},${fy},${pz + 4}`] && !S.sprout[`${lx},${fy},${lz}`]);
 
 // time passes: call the soil tick once a second, as the game does (it runs only on the host)
-const tick = (secs) => { for (let i = 0; i < secs; i++) d.tickSoil(1); };
+// with a seeded random, so the odds come out the same every run (by pure chance, about one run in 200
+// would otherwise see no edge block turn in the first minute)
+let seed = 7;
+const rand = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const tick = (secs) => { const r = Math.random; Math.random = rand; try { for (let i = 0; i < secs; i++) d.tickSoil(1); } finally { Math.random = r; } };
 tick(60);
 const minute = green(), middleAfterMinute = edgeOnly();
 check('grass doesn’t take over at once: after a minute only a little of the edge is green', minute > 0 && minute < 0.25 && middleAfterMinute === 0, `${Math.round(minute * 100)}% green`);

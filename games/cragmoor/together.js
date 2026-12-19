@@ -45,9 +45,14 @@ export function createTogether(G) {
     welcome: null, copy: null, deleting: false, confirm: null,
     dedicated: false,                       // an always-on server's headless host (dedicated.js)
     online: null,                           // a guest on an online server: { id, name }
+    inviting: false,                        // the host's pairing screen is up
+    waitT: 0, quietT: 0,                    // a guest: waiting for the welcome; since the host last spoke
+    welcomeLimit: 25, quietLimit: 45,       // seconds before giving up on either (tests shorten them)
     get host() { return T.role === 'host'; },
     get guest() { return T.role === 'guest'; },
-    get active() { return !!T.s?.open && !!T.role; },
+    // Really playing with someone: the session is open and its links are up (kit/session.js
+    // connected). A host whose guests have all gone, or a guest whose link died, is not.
+    get active() { return !!T.role && !!T.s?.open && T.s.connected !== false; },
   };
   const pid = () => {
     let id = G.k.store.get('playerId', null);
@@ -66,54 +71,74 @@ export function createTogether(G) {
   }
 
   // ---------------------------------------------------------------- starting and stopping
+  // A session left over from before (its links gone, or a join that never finished): on the main
+  // menu, or when it isn't really connected any more, it's over. Returns false if a live game is on.
+  T.clearStale = () => {
+    if (!T.s && !T.online) return true;
+    if (G.S?.phase === 'title' || !T.active) { T.end(); return true; }
+    return false;
+  };
+
   T.invite = async () => {
     if (T.guest) return;
+    if (T.s && !T.host) T.clearStale();
     const fresh = !T.s;
-    if (fresh) T.s = newSession();
+    const s = fresh ? (T.s = newSession()) : T.s;
+    T.inviting = true;
     try {
-      await T.s.invite();
+      await s.invite();
+      if (T.s !== s) { s.close(); return; }       // ended while the code was up
       if (fresh) { G.S.shared = true; T.role = 'host'; T.attach(G.world); G.listWorld(); }
       G.toast('Connected: they’ll be here in a moment');
     } catch (e) {
-      if (fresh) T.s = null;
+      if (fresh && T.s === s) T.s = null;
       if (e.message !== 'cancelled') G.toast(String(e.message || e), '#ff9a8a');
-    }
+    } finally { T.inviting = false; }
   };
 
   T.join = async () => {
-    if (T.s) return;
-    T.s = newSession();
+    if (!T.clearStale()) { G.toast('Leave this game first'); return false; }
+    const s = (T.s = newSession());
+    T.online = null;
     try {
-      await T.s.join();
+      await s.join();
+      if (T.s !== s) { s.close(); return false; }  // cancelled meanwhile
       T.role = 'guest';
-      T.welcomed = false;
+      T.welcomed = false; T.waitT = 0; T.quietT = 0;
       G.toast('Joining…');
+      return true;
     } catch (e) {
-      T.s?.close(); T.s = null;
+      s.close();
+      if (T.s === s) T.s = null;
       if (e.message !== 'cancelled') G.toast(String(e.message || e), '#ff9a8a');
+      return false;
     }
   };
 
   // Join an online server ({ id, name }) as a guest: the same as joining a phone, over the internet.
   T.joinOnline = async (server) => {
     const o = G.k.online;
-    if (T.s || !o || !server?.id) return false;
+    if (!o || !server?.id) return false;
+    if (!T.clearStale()) { G.toast('Leave this game first'); return false; }
     T.smooth = new G.k.net.Smooth({ delay: 150, angles: ['yaw'] });
     T.mobSmooth = new G.k.net.Smooth({ delay: 150, angles: ['yaw'] });
-    T.online = { id: server.id, name: server.name || 'Online server' };
-    G.toast(`Connecting to ${T.online.name}…`);
+    const online = (T.online = { id: server.id, name: server.name || 'Online server' });
+    G.toast(`Connecting to ${online.name}…`);
+    // the session is ours from the start, so ending it (Cancel, or picking a world) can't be undone
+    // by this join finishing late
+    const s = (T.s = o.session(server.id, { max: 64, info: myInfo() }));
     try {
       await o.ensureAccount();
-      T.s = o.session(server.id, { max: 64, info: myInfo() });
-      await T.s.join();
+      await s.join();
+      if (T.s !== s) { s.close(); return false; }
       T.role = 'guest';
-      T.welcomed = false;
-      o.remember({ id: server.id, name: T.online.name, owner_name: server.owner_name });
+      T.welcomed = false; T.waitT = 0; T.quietT = 0;
+      o.remember({ id: server.id, name: online.name, owner_name: server.owner_name });
       G.toast('Joining…');
       return true;
     } catch (e) {
-      T.s?.close(); T.s = null; T.online = null;
-      G.toast(String(e.message || e), '#ff9a8a');
+      s.close();
+      if (T.s === s) { T.s = null; T.online = null; G.toast(String(e.message || e), '#ff9a8a'); }
       return false;
     }
   };
@@ -134,7 +159,7 @@ export function createTogether(G) {
   // Leave (guest) or end the game for everyone (host).
   // Either way you stay in the world: it's yours to play alone now.
   T.end = (why) => {
-    if (!T.s) return;
+    if (!T.s) { T.online = null; T.role = null; T.welcomed = false; return; }
     const wasHost = T.host;
     if (T.guest && T.s.open) T.s.send('me', G.playerState(), 0);
     T.s.close();
@@ -169,9 +194,18 @@ export function createTogether(G) {
   T.update = (dt) => {
     if (!T.s || !T.role) return;                       // still pairing
     const S = G.S, s = T.s;
-    for (const m of s.poll()) T.got(m);
+    const got = s.poll();
+    for (const m of got) T.got(m);
     if (!T.s) return;                                  // ended while reading
-    if (!s.open) { T.end(T.guest ? (T.online ? `Lost the connection to ${T.online.name}: rejoin it from Online servers` : 'The host ended the game') : null); return; }
+    if (!s.open) { T.end(T.guest ? (T.online ? `Lost the connection to ${T.online.name}: rejoin it from Multiplayer` : 'The host ended the game') : null); return; }
+    if (T.guest) {
+      // a link that died without closing (the phone slept, the network went): nothing comes any more
+      T.quietT = got.length ? 0 : T.quietT + dt;
+      if (!T.welcomed && (T.waitT += dt) > T.welcomeLimit) { T.end(`${T.online?.name || 'The host'} didn’t answer: try joining again`); return; }
+      if (T.welcomed && T.quietT > T.quietLimit) { T.end(`Lost the connection to ${T.online?.name || 'the host'}: on your own copy now`); return; }
+    }
+    // a host whose guests have all gone (and who isn't showing a code): just you again
+    if (T.host && !T.dedicated && !T.inviting && !s.connected) { T.end('Everyone left: just you again'); return; }
     if (T.guest && !T.welcomed) return;
 
     // host: bring each new guest's copy up to date, a few chunks at a time
@@ -353,7 +387,12 @@ export function createTogether(G) {
       });
     } else if (type === 'merged') {
       T.welcomed = true;
-      G.enterShared(T.welcome, d, T.copy);
+      // where this copy came from, for the menus (Multiplayer lists it, not Singleplayer); a copy
+      // that was already ours (we hosted it before) stays ours
+      const from = T.copy?.save ? T.copy.save.from ?? null
+        : T.online ? { kind: 'online', server: T.online.id, host: T.online.name }
+          : { kind: 'nearby', host: name(0) };
+      G.enterShared(T.welcome, d, T.copy, from);
       T.attach(G.world);
       T.modeKey = '';
       const n = d.n || {};

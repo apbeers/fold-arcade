@@ -141,16 +141,21 @@ function pageSetup(mock) {
     let loaded = 0;
     for (let i = 0; i < 40 && loaded < 9; i++) { await p.waitForTimeout(500); loaded = await dbg('return d.world.chunks.size'); }
     await dbg('d.S.opts.shaders = false; d.S.optsChanged = true;');
-    await p.keyboard.press('v');            // Y on the title: Online servers
-    await p.waitForTimeout(600);
-    check('Y on the title opens Online servers', (await dbg('return d.S.ui && d.S.ui.screen')) === 'online');
-    for (let i = 0; i < 20 && !(await dbg('return d.S.onlineRows().some((r) => r.label.startsWith("Old Quarry"))')); i++) await p.waitForTimeout(300);
+    const names = () => dbg('return d.multiRows().map((r) => r.name + " · " + r.kind)');
+    const until = async (src, secs = 6) => { for (let i = 0; i < secs * 5; i++) { if (await dbg(src)) return true; await p.waitForTimeout(200); } return false; };
+    await p.keyboard.press('v');            // Y on the main menu: Multiplayer
+    await p.waitForTimeout(400);
+    check('Y on the main menu opens Multiplayer', (await dbg('return d.home.page')) === 'multi');
+    await until('return d.multiRows().some((r) => r.name === "Old Quarry")');
+    await until('return d.multiRows().every((r) => !/Checking/.test(r.status || ""))', 2);
     await p.screenshot({ path: path.join(OUT, 'online-cragmoor-list.png'), clip: { x: 0, y: 0, width: 669, height: 471 } });
-    const labels = await dbg('return d.S.onlineRows().map((r) => r.label)');
-    check('the list shows servers this account joined', labels?.some((l) => l.startsWith('Old Quarry')), (labels || []).join(' | '));
+    const labels = await names();
+    check('Multiplayer lists the servers this account joined, as online servers', labels?.some((l) => l === 'Old Quarry · online'), (labels || []).join(' | '));
+    check('…and asks each how it is', mock.asked.includes(`GET /api/servers/${OLD}`));
 
-    // Create: name it, then its QR code and id
-    await p.keyboard.press('ArrowDown');
+    // Add Server: name it, then its QR code and id
+    await p.keyboard.press('ArrowDown');    // from the list to Join, then along to Add Server
+    await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowRight');
     await p.waitForTimeout(150);
     await p.keyboard.press('z');
     await p.waitForSelector('#fa-online:not([hidden]) input', { timeout: 5000 }).catch(() => {});
@@ -167,27 +172,42 @@ function pageSetup(mock) {
     check('then joins it over the server’s websocket', urls.some((u) => u.includes(`/ws/play/${SERVER}/?device=${ME}`)), urls.join(' '));
     const hi = await p.evaluate(() => window.__ws.at(-1)?.sent.find((f) => f.m?._s === 'hi')?.m);
     check('with the account’s name in its session info', hi?.info?.name === 'Mossy Wren' && hi?.info?.pid === ME, JSON.stringify(hi));
-    await dbg('d.T.end()');
+    // this pretend server never sends its world: the menu says it's joining, and B stops it
+    await p.screenshot({ path: path.join(OUT, 'online-cragmoor-joining.png'), clip: { x: 0, y: 0, width: 669, height: 471 } });
+    const joiningNow = await dbg('return !!d.T.s && !d.T.welcomed && d.S.phase === "title"');
+    await p.keyboard.press('x');            // B
     await p.waitForTimeout(300);
+    check('while a join is under way the menu says so, and B stops it', joiningNow && !(await dbg('return !!d.T.s || !!d.T.online')) && (await dbg('return d.home.page')) === 'multi');
 
-    // Join by typing an id
-    await p.keyboard.press('v');
-    await p.waitForTimeout(400);
-    await p.keyboard.press('ArrowDown'); await p.waitForTimeout(120);
-    await p.keyboard.press('ArrowDown'); await p.waitForTimeout(120);
+    // Direct Connect → An online server: type an id
+    await p.keyboard.press('v');            // Y: Direct Connect
+    await p.waitForTimeout(200);
+    check('Y in Multiplayer opens Direct Connect', (await dbg('return d.home.page')) === 'direct');
     await p.keyboard.press('z');
     await p.waitForSelector('#fa-online:not([hidden]) input.fa-online-input', { timeout: 5000 }).catch(() => {});
     await p.fill('#fa-online input.fa-online-input', `  ${TYPED} `);
     await p.click('#fa-online button:has-text("Join")');
-    await p.waitForTimeout(900);
+    await until(`return d.T.role === 'guest' && window.__ws.some((w) => w.url.includes('${TYPED}'))`, 5);
     urls = await p.evaluate(() => window.__ws.map((w) => w.url));
     check('joining by typing an id asks for that server', mock.asked.includes(`GET /api/servers/${TYPED}`));
     check('and connects to it', urls.some((u) => u.includes(`/ws/play/${TYPED}/`)), urls.join(' '));
-    await dbg('d.T.end()');
-    await p.keyboard.press('v');
-    await p.waitForTimeout(500);
-    const labels2 = await dbg('return d.S.onlineRows().map((r) => r.label)');
+    // the server's socket drops: the session ends, and the main menu opens a world again
+    await p.evaluate(() => window.__ws.at(-1).close());
+    await until('return !d.T.s && !d.T.online', 3);
+    check('when the server’s socket closes, the join is over', !(await dbg('return !!d.T.s || !!d.T.online')));
+    await dbg('d.homePage("multi")');
+    await until('return ["Test Hill", "Typed Tor", "Old Quarry"].every((n) => d.multiRows().some((r) => r.name === n))');
+    const labels2 = await names();
     check('servers joined are remembered on the phone', ['Test Hill', 'Typed Tor', 'Old Quarry'].every((n) => labels2?.some((l) => l.startsWith(n))), (labels2 || []).join(' | '));
+    // a hanging join, then a world from Singleplayer: the join is ended and the world opens
+    await dbg('d.homePage("multi"); d.home.sel = d.multiRows().findIndex((r) => r.name === "Old Quarry")');
+    await p.keyboard.press('z');            // Join
+    await until('return !!d.T.s', 3);
+    await dbg('d.homePage("main")');
+    await p.keyboard.press('z'); await p.waitForTimeout(200);   // Singleplayer: none yet, so Create New World
+    await p.keyboard.press('z');                                // Create
+    const opened = await until('return d.S.phase === "play" && !d.S.player.frozen', 15);
+    check('picking a world while a join hangs ends the join and opens the world', mock.asked.includes(`GET /api/servers/${OLD}`) && opened && !(await dbg('return !!d.T.s')));
     check('no errors in the game', !p.errors.length, p.errors.join('; '));
     await ctx.close();
   }

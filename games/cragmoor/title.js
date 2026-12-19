@@ -1,14 +1,25 @@
 // Cragmoor: World modes (Survival, Peaceful, Creative) and the main menu, drawn over the slowly turning
-// world behind it. Pages: main (Continue, Singleplayer, Multiplayer, Options, Guide), single (the worlds on
-// this phone: play, create, delete), create (a new world's name, mode and seed) and multi (online servers,
-// nearby phones). Works by tapping the screen and with the controller (▲▼ choose, ◀▶ change, A, B, X, Y).
+// world behind it. Laid out like the classic block-game menus, in Cragmoor's own look:
+//   main     Singleplayer, Multiplayer, Options, Guide (and a small Continue line for the newest world)
+//   single   Select World: this phone's own worlds (not copies of other people's), newest first;
+//            Play Selected World, Create New World, Edit, Delete, Back. H.host: pick one to host nearby
+//   create   Create New World: name, game mode, seed, goal hints
+//   edit     Edit World: rename, game mode, goal hints, Host for nearby phones
+//   confirm  Are you sure? (deleting)
+//   multi    Play Multiplayer: online servers and copies of nearby phones' worlds; Join, Direct Connect,
+//            Add Server, Host Nearby, Delete, Refresh, Back
+//   direct   Direct Connect: an online server's code or id, or a nearby phone's code
+//   nearby   Joining a nearby phone's world again: they host it, you scan (or play your copy alone)
+// Works by tapping the screen (drawn and read through k.ui.fitMenu / menuPoint) and with the controller:
+// the d-pad moves (▲▼ in a list, then on to the buttons), ◀▶ change a setting, A picks, B goes back,
+// X and Y are shortcuts shown on each page. The menu's state is `H`, not `S` (it lives through a new seed).
 
-import { World } from './world.js';
 import { MOBS } from './mobs.js';
 import { text } from './screens.js';
-import { S, world, T, kk, toast } from './state.js';
-import { worldList, worldName, switchWorld, deleteWorld, NAME_A, NAME_B } from './worlds.js';
+import { S, T, kk, toast } from './state.js';
+import { worldName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, NAME_A, NAME_B } from './worlds.js';
 import { openScreen } from './screens.js';
+import { createServer, joinServer } from './online.js';
 
 // A world's mode: Survival, Peaceful (no monsters or hunger) or Creative.
 export const MODES = ['survival', 'peaceful', 'creative'];
@@ -23,172 +34,420 @@ export function setMode(mode) {
 }
 export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); S.spits = []; }
 
-
-// The menu's own state: kept here, not in S, so it lives through a new seed (a fresh S).
-let pendingHost = false;     // Multiplayer → Host: invite nearby phones once the picked world is open
-const H = { page: 'main', sel: 0, scroll: 0, focus: 0, confirm: null, confirmT: 0, name: null, host: false, drag: null };
-export function homePage(page = 'main', extra = {}) { pendingHost = false; Object.assign(H, { page, sel: 0, scroll: 0, focus: 0, confirm: null, drag: null, host: false, name: null }, extra); }
+// ---------------------------------------------------------------- the menu's own state
+let pendingHost = false;     // Host for nearby phones: invite once the picked world is open
+const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, target: null, edit: null, confirm: null, back: null, info: null });
+const H = { page: 'main', ...fresh() };
+export function homePage(page = 'main', extra = {}) {
+  pendingHost = false;
+  Object.assign(H, fresh(), { page, focus: LIST_PAGES.has(page) ? -1 : 0 }, extra);
+  if (page === 'single' && !H.host && !ownWorlds().length) Object.assign(H, { page: 'create', focus: 0, back: { page: 'main' } });   // nothing to pick yet
+  if (page === 'multi') refreshServers();
+}
 export function homeState() { return H; }
 export function takePendingHost() { const p = pendingHost; pendingHost = false; return p; }
+const LIST_PAGES = new Set(['single', 'multi']);
 
 // game.js hands over a way to remake the world behind the menu from a new seed (create page).
 let reseed = null;
 export function setReseed(fn) { reseed = fn; }
 
-// Worlds on this phone, most recently played first.
-export function savedWorlds() {
-  return worldList().filter((w) => w.id !== S.worldId).sort((a, b) => (b.at || 0) - (a.at || 0));
+// This phone's own worlds, newest first (Select World). Copies of other people's are Multiplayer's.
+export function savedWorlds() { return ownWorlds().filter((w) => w.id !== S.worldId || S.phase === 'title'); }
+
+// ---------------------------------------------------------------- online servers (Multiplayer)
+const NET = { list: [], at: 0, status: {}, busy: false };
+const hiddenServers = () => new Set(kk?.store.get('hiddenServers', []) || []);
+export function refreshServers() {
+  const o = kk?.online;
+  if (!o) return;
+  NET.at = Date.now();
+  NET.asked = new Set();
+  o.myServers().then((l) => {
+    NET.list = Array.isArray(l) ? l : [];
+    for (const s of NET.list.slice(0, 8)) askStatus(s.id);
+  }).catch(() => {});
+  // no account yet (the first time online): make it, then ask again for the servers it joined
+  if (!o.account?.() && globalThis.navigator?.onLine !== false) o.ensureAccount?.().then((a) => { if (a) refreshServers(); }).catch(() => {});
+}
+// How a server is doing (once a refresh): online and how many are playing, closed, or out of reach.
+function askStatus(id) {
+  const o = kk?.online;
+  if (!o || !id || NET.asked?.has(id)) return;
+  (NET.asked ||= new Set()).add(id);
+  NET.status[id] ??= 'Checking…';
+  o.serverInfo(id).then((info) => {
+    const n = Array.isArray(info?.online) ? info.online.length : 0;
+    NET.status[id] = n ? `Online · ${n} playing` : 'Online · no one on';
+  }).catch((e) => { NET.status[id] = /closed|No server/i.test(e?.message || '') ? 'Closed' : 'Can’t reach it'; });
+}
+// Multiplayer's rows: online servers (joined or made here) and copies of nearby phones' worlds.
+export function multiRows() {
+  const hidden = hiddenServers(), copies = copiedWorlds(), used = new Set(), rows = [];
+  if (kk?.online) for (const s of NET.list) {
+    if (!s?.id || hidden.has(s.id)) continue;
+    const copy = copies.find((w) => w.id === onlineWorldId(s.id) || originOf(w).server === s.id);
+    if (copy) used.add(copy.id);
+    rows.push({ kind: 'online', id: s.id, server: s, name: s.name || copy?.name || 'Server', host: s.owner_name || copy?.from?.host || '', copy, at: Math.max(s.last || 0, copy?.at || 0) });
+  }
+  for (const w of copies) {
+    if (used.has(w.id)) continue;
+    const o = originOf(w);
+    if (o.kind === 'online') {
+      if (o.server && hidden.has(o.server)) continue;
+      rows.push({ kind: 'online', id: o.server || null, server: o.server ? { id: o.server, name: w.name } : null, name: w.name, host: o.host || '', copy: w, at: w.at || 0 });
+    } else rows.push({ kind: 'nearby', id: w.id, name: w.name, host: o.host || '', copy: w, at: w.at || 0 });
+  }
+  return rows.sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+function rowStatus(r) {
+  if (r.kind === 'nearby') return r.copy?.day ? `Your copy · day ${r.copy.day}` : 'Your copy';
+  if (!kk?.online) return 'Online play isn’t available here';
+  if (!r.id) return 'Saved copy';
+  if (globalThis.navigator?.onLine === false) return 'No connection';
+  askStatus(r.id);
+  return NET.status[r.id] || 'Checking…';
 }
 
-const BTN = { x: 90, w: 140, h: 17 };
+// ---------------------------------------------------------------- what the buttons do
+const joining = () => !!T?.s && !T.welcomed;             // a join under way (or one left hanging)
+function play(id, host = H.host) {
+  if (host) pendingHost = true;
+  switchWorld(id).then((ok) => { if (!ok) pendingHost = false; });
+}
+function startNew() { S.name = H.name || S.name || worldName(S.seed); if (H.host) pendingHost = true; S.startQueued = true; }
+function create() {
+  if (T) T.clearStale();
+  S.name = H.name || worldName(S.seed);
+  S.goalHints = !!H.hints; S.from = null;
+  startNew();
+}
+const allNames = () => { const all = []; for (const b of NAME_B) for (const a of NAME_A) all.push(`${a} ${b}`); return all; };
+function cycleName(cur, d) {
+  const all = allNames(), i = all.indexOf(cur);
+  return i < 0 ? all[Math.floor(Math.random() * all.length)] : all[(i + d * (1 + Math.floor(Math.random() * 20)) + all.length * 40) % all.length];
+}
+function setSeed(seed) {
+  const mode = modeOf(), name = H.name, hints = H.hints;
+  reseed?.(seed);
+  setMode(mode);
+  Object.assign(H, { name, hints });
+}
+// Typing (a name or a seed): the kit's text box over the game, where there is one.
+const canType = () => !!kk?.online?.ui?.askName;
+function typeText({ title, value, help, placeholder, inputMode }, done) {
+  if (!canType()) return false;
+  kk.online.ui.askName({ title, value, help, button: 'OK', placeholder, inputMode }).then((v) => { if (v != null && String(v).trim()) done(String(v).trim().slice(0, 32)); }).catch(() => {});
+  return true;
+}
+function seedOf(v) {
+  if (/^-?\d+$/.test(v)) return Math.abs(Number(v)) % 2 ** 31;
+  let h = 7;
+  for (const c of v) h = (h * 31 + c.codePointAt(0)) % 2 ** 31;
+  return h;
+}
+
+function openEdit(w) {
+  if (!w) return;
+  if (w.kept) { toast('That world needs an update before it can be changed', '#ffd08a'); return; }
+  homePage('edit', { target: w.id, edit: { name: w.name, mode: w.mode || 'survival', hints: false, loaded: false } });
+  const e = H.edit;
+  vault.get(`save:${w.id}`).then((d) => { if (H.edit === e) { e.hints = d?.goalHints === true; e.mode = d?.creative ? 'creative' : d?.peaceful ? 'peaceful' : 'survival'; e.loaded = true; } })
+    .catch(() => { if (H.edit === e) e.loaded = true; });
+}
+async function saveEdit() {
+  const e = H.edit, id = H.target;
+  if (!e?.loaded) return;
+  const ok = await editWorld(id, { name: e.name, creative: e.mode === 'creative', peaceful: e.mode === 'peaceful', goalHints: !!e.hints });
+  if (ok) { toast(`${e.name} saved`); homePage('single'); H.sel = Math.max(0, savedWorlds().findIndex((w) => w.id === id)); }
+}
+function askDelete(title, what, go, back) {
+  H.confirm = { title, text: what, go };
+  Object.assign(H, { page: 'confirm', focus: 1, back });
+}
+function deleteOwn(w) {
+  if (!w) return;
+  const page = { page: 'single', sel: H.sel };
+  askDelete(`Delete ${w.name}?`, ['It will be gone from this phone for good:', 'its land, its chests and everything you built.'], () => {
+    deleteWorld(w.id);
+    toast(`${w.name} deleted from this phone`);
+    homePage('single'); H.sel = Math.max(0, Math.min(page.sel, savedWorlds().length - 1));
+  }, page);
+}
+function deleteMulti(r) {
+  if (!r) return;
+  const what = r.kind === 'online'
+    ? [`Takes ${r.name} off this list${r.copy ? ' and deletes your copy of it' : ''}.`, 'The server stays on: join it again with its code.']
+    : [`Deletes your copy of ${r.name} from this phone.`, `${r.host || 'The host'} keeps theirs.`];
+  const sel = H.sel;
+  askDelete(r.kind === 'online' ? `Remove ${r.name}?` : `Delete your copy of ${r.name}?`, what, () => {
+    if (r.kind === 'online' && r.id) {
+      kk.store.set('hiddenServers', [...hiddenServers(), r.id]);
+      kk.online?.forget?.(r.id);
+    }
+    if (r.copy) deleteWorld(r.copy.id);
+    toast(`${r.name} removed`);
+    homePage('multi'); H.sel = Math.max(0, Math.min(sel, multiRows().length - 1));
+  }, { page: 'multi', sel });
+}
+function joinRow(r) {
+  if (!r) return;
+  if (r.kind === 'nearby') { Object.assign(H, { page: 'nearby', info: r, focus: 0, back: { page: 'multi', sel: H.sel } }); return; }
+  if (!kk?.online) { toast('Online play isn’t available here'); return; }
+  if (!r.id) { toast('This copy doesn’t know its server: join with the server’s code (Direct Connect)'); return; }
+  unhide(r.id);
+  joinServer(r.id);
+}
+function unhide(id) { const h = hiddenServers(); if (h.delete(id)) kk.store.set('hiddenServers', [...h]); }
+function directOnline() {
+  if (!kk?.online) { toast('Online play isn’t available here'); return; }
+  joinServer();
+}
+function cancelJoin() { if (T?.s) { T.end(T.online ? `Stopped joining ${T.online.name}` : 'Stopped joining'); } }
+
+// ---------------------------------------------------------------- the pages
 const box = (x, y, w, h) => ({ x, y, w, h });
 const inside = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
-const LIST = { x: 22, y: 60, w: 276, rowH: 22, rows: 5 };
-const BAR_Y = 184;
-const barButtons = (labels) => {           // the bottom row of buttons on the inner pages
-  const w = Math.min(66, Math.floor(276 / labels.length) - 4), gap = 4, total = labels.length * w + (labels.length - 1) * gap;
-  return labels.map((l, i) => ({ ...l, b: box(160 - total / 2 + i * (w + gap), BAR_Y, w, 16) }));
-};
+const LIST = { x: 14, y: 58, w: 292, rowH: 22, rows: 5 };
+const ROW1 = 172, ROW2 = 191;
+// a row of buttons across the page (or across a panel from x0, `width` wide)
+function rowOf(y, items, x0 = 16, width = 288) {
+  const gap = 4, w = (width - gap * (items.length - 1)) / items.length;
+  return items.map((o, i) => ({ ...o, b: box(x0 + i * (w + gap), y, w, 16) }));
+}
+const settingRow = (y, label, value, change, more = {}) => ({ label, value, change, b: box(50, y, 220, 17), row: true, ...more });
 
-function mainButtons() {
-  const last = savedWorlds().find((w) => !w.kept);
-  const out = [
-    { label: last ? `Continue: ${last.name}` : 'Play a new world', go: () => (last ? play(last.id) : startNew()), b: box(BTN.x - 20, 106, BTN.w + 40, 19), main: true },
-    { label: 'Singleplayer', go: () => homePage('single'), b: box(BTN.x, 130, BTN.w, BTN.h) },
-    { label: 'Multiplayer', go: () => homePage('multi'), b: box(BTN.x, 151, BTN.w, BTN.h) },
-    { label: 'Options', go: () => openScreen(S, 'options', { only: true }), b: box(BTN.x, 172, 68, BTN.h) },
-    { label: 'Guide', go: () => openScreen(S, 'guide', { only: true }), b: box(BTN.x + 72, 172, 68, BTN.h) },
-  ];
-  return out;
+function pageOf() {
+  const p = H.page;
+  if (p === 'main') {
+    const last = savedWorlds().find((w) => !w.kept);
+    return {
+      items: [
+        { label: 'Singleplayer', go: () => homePage('single'), b: box(85, 104, 150, 19), main: true },
+        { label: 'Multiplayer', go: () => homePage('multi'), b: box(85, 127, 150, 19), main: true },
+        { label: 'Options', go: () => openScreen(S, 'options', { only: true }), b: box(85, 150, 73, 17) },
+        { label: 'Guide', go: () => openScreen(S, 'guide', { only: true }), b: box(162, 150, 73, 17) },
+        ...(last ? [{ label: `▶ Continue: ${last.name}`, go: () => play(last.id, false), b: box(85, 172, 150, 14), small: true }] : []),
+      ],
+      keys: { y: () => homePage('multi') },
+      hint: `▲▼ choose · A select · Y multiplayer`,
+    };
+  }
+  if (p === 'single') {
+    const list = savedWorlds(), w = list[H.sel], has = !!w;
+    return {
+      title: H.host ? 'Host which world?' : 'Select World',
+      list: { rows: list, open: (i) => play(list[i].id) },
+      items: [
+        ...rowOf(ROW1, [{ label: H.host ? 'Host Selected World' : 'Play Selected World', off: !has, go: () => has && play(w.id) }, { label: 'Create New World', go: () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } }) }]),
+        ...rowOf(ROW2, [{ label: 'Edit', off: !has || w.kept, go: () => openEdit(w) }, { label: 'Delete', off: !has, danger: true, go: () => deleteOwn(w) }, { label: 'Back', go: () => homePage(H.host ? 'multi' : 'main') }]),
+      ],
+      keys: { y: () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } }), x: () => has && !w.kept && openEdit(w), b: () => homePage(H.host ? 'multi' : 'main') },
+      hint: H.host ? 'A host it · others scan its code · B back' : '▲▼ choose · A play · Y create · X edit · B back',
+      empty: ['No worlds of your own yet.', 'Create New World (Y) makes one.'],
+    };
+  }
+  if (p === 'create') {
+    const mode = modeOf(), back = () => (H.back ? homePage(H.back.page, H.back) : homePage('main'));
+    return {
+      title: 'Create New World',
+      items: [
+        settingRow(60, 'Name', H.name || worldName(S.seed), (d) => { H.name = cycleName(H.name || worldName(S.seed), d); },
+          { type: () => typeText({ title: 'World name', value: H.name || worldName(S.seed), help: 'What this world is called on your phone.', placeholder: 'World name' }, (v) => { H.name = v; }) }),
+        settingRow(80, 'Game mode', MODE_NAMES[mode], (d) => { const i = MODES.indexOf(modeOf()); setMode(MODES[(i + d + MODES.length) % MODES.length]); }, { color: MODE_COLOR[mode] }),
+        settingRow(110, 'Seed', String(S.seed), () => setSeed(Math.floor(Math.random() * 2 ** 31)),
+          { type: () => typeText({ title: 'Seed', value: String(S.seed), help: 'The same seed makes the same land. A number, or any word.', placeholder: 'Seed', inputMode: 'text' }, (v) => setSeed(seedOf(v))) }),
+        settingRow(130, 'Goal hints', H.hints ? 'On' : 'Off', () => { H.hints = !H.hints; }),
+        ...rowOf(ROW1 + 6, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
+      ],
+      notes: [[MODE_HELP[mode], 100.5], [H.hints ? 'Shows your next goal at the top of the screen' : 'Goal hints: the next goal at the top of the screen', 150.5], [canType() ? '◀▶ change · X or tap the middle to type a name or seed' : '◀▶ or tap to change · a new seed: look behind', 160]],
+      keys: { a: create, b: back },
+      hint: 'A create · B cancel',
+      panel: box(36, 44, 248, 162),
+    };
+  }
+  if (p === 'edit') {
+    const e = H.edit || {}, back = () => { homePage('single'); H.sel = Math.max(0, savedWorlds().findIndex((w) => w.id === H.target)); };
+    const id = H.target;
+    return {
+      title: 'Edit World',
+      items: [
+        settingRow(62, 'Name', e.name, (d) => { e.name = cycleName(e.name, d); },
+          { type: () => typeText({ title: 'Rename world', value: e.name, help: 'A new name for this world.', placeholder: 'World name' }, (v) => { e.name = v; }) }),
+        settingRow(82, 'Game mode', MODE_NAMES[e.mode] || 'Survival', (d) => { const i = MODES.indexOf(e.mode); e.mode = MODES[(i + d + MODES.length * 2) % MODES.length]; }, { color: MODE_COLOR[e.mode] }),
+        settingRow(112, 'Goal hints', !e.loaded ? '…' : e.hints ? 'On' : 'Off', () => { if (e.loaded) e.hints = !e.hints; }),
+        { label: 'Host for nearby phones', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 138, 220, 17), off: !e.loaded },
+        ...rowOf(ROW1 + 6, [{ label: 'Save', go: saveEdit, main: true, off: !e.loaded }, { label: 'Cancel', go: back }], 46, 228),
+      ],
+      notes: [[MODE_HELP[e.mode] || '', 102.5], ['Opens it and shows a code for others to scan', 160]],
+      keys: { a: saveEdit, b: back },
+      hint: 'A save · B cancel',
+      panel: box(36, 44, 248, 162),
+    };
+  }
+  if (p === 'confirm') {
+    const c = H.confirm || {}, back = () => { const b = H.back || { page: 'main' }; homePage(b.page, b); };
+    return {
+      title: c.title,
+      items: rowOf(ROW1 - 30, [{ label: 'Delete', danger: true, go: () => c.go?.() }, { label: 'Cancel', go: back }]).map((o) => ({ ...o, b: box(o.b.x + 40, o.b.y, o.b.w - 80, 18) })),
+      notes: (c.text || []).map((t, i) => [t, 96 + i * 11]),
+      keys: { b: back },
+      hint: 'B cancel',
+      panel: box(26, 60, 268, 110),
+    };
+  }
+  if (p === 'multi') {
+    if (kk?.online && Date.now() - NET.at > 20000) refreshServers();    // now and then while it's open
+    const rows = multiRows(), r = rows[H.sel], has = !!r, on = !!kk?.online;
+    return {
+      title: 'Play Multiplayer',
+      list: { rows, open: (i) => joinRow(rows[i]), multi: true },
+      items: [
+        ...rowOf(ROW1, [
+          { label: 'Join', off: !has || (r.kind === 'online' && (!on || !r.id)), go: () => joinRow(r) },
+          { label: 'Direct Connect', go: () => Object.assign(H, { page: 'direct', focus: 0, back: { page: 'multi', sel: H.sel } }) },
+          { label: 'Add Server', off: !on, go: () => createServer() },
+          { label: 'Host Nearby', go: () => homePage('single', { host: true }) },
+        ]),
+        ...rowOf(ROW2, [{ label: 'Delete', off: !has, danger: true, go: () => deleteMulti(r) }, { label: 'Refresh', off: !on, go: () => { refreshServers(); toast('Checking the servers…'); } }, { label: 'Back', go: () => homePage('main') }]),
+      ],
+      keys: { y: () => Object.assign(H, { page: 'direct', focus: 0, back: { page: 'multi', sel: H.sel } }), x: () => on && refreshServers(), b: () => homePage('main') },
+      hint: on ? `${kk.online.name ? `Online as ${kk.online.name} · ` : ''}A join · Y direct · X refresh · B back` : 'Online servers aren’t available here · A join · B back',
+      empty: ['No servers or shared worlds yet.', on ? 'Add Server makes one; Direct Connect joins by its code.' : 'Direct Connect joins a nearby phone by its code.'],
+    };
+  }
+  if (p === 'direct') {
+    const on = !!kk?.online, back = () => homePage('multi', { sel: H.back?.sel || 0 });
+    return {
+      title: 'Direct Connect',
+      items: [
+        { label: 'An online server: scan its code or type its id', off: !on, go: directOnline, b: box(40, 76, 240, 19) },
+        { label: 'A nearby phone: scan the code it shows', go: () => T?.join(), b: box(40, 114, 240, 19) },
+        ...rowOf(ROW1 + 6, [{ label: 'Back', go: back }]).map((o) => ({ ...o, b: box(110, o.b.y, 100, 16) })),
+      ],
+      notes: [[on ? 'Anywhere, over the internet' : 'Online play isn’t available here', 101.5], ['Same Wi-Fi or hotspot; the host picks Host Nearby', 139.5]],
+      keys: { b: back },
+      hint: 'A pick · B back',
+      panel: box(26, 44, 268, 162),
+    };
+  }
+  if (p === 'nearby') {
+    const r = H.info || {}, back = () => homePage('multi', { sel: H.back?.sel || 0 });
+    return {
+      title: `Join ${r.name || 'a shared world'}`,
+      items: [
+        { label: 'Scan their code', go: () => T?.join(), b: box(60, 120, 200, 19), main: true },
+        { label: 'Play my copy alone', go: () => r.copy && play(r.copy.id, false), b: box(60, 143, 200, 17), off: !r.copy },
+        ...rowOf(ROW1 + 6, [{ label: 'Back', go: back }]).map((o) => ({ ...o, b: box(110, o.b.y, 100, 16) })),
+      ],
+      notes: [[`${r.host || 'The host'}’s phone hosts this world: ask them to pick`, 66], ['Multiplayer → Host Nearby (or Edit World → Host for', 77], ['nearby phones), then scan the code their phone shows.', 88], ['Your copy merges with theirs when you meet.', 104]],
+      keys: { b: back },
+      hint: 'A pick · B back',
+      panel: box(26, 44, 268, 162),
+    };
+  }
+  homePage('main');
+  return pageOf();
 }
-function singleButtons() {
-  const list = savedWorlds(), has = list.length > 0;
-  return barButtons([
-    { label: 'A Play', key: 'a', off: !has, go: () => has && play(list[H.sel].id) },
-    { label: 'Y New world', key: 'y', go: () => homePage('create', { host: H.host }) },
-    { label: H.confirm && H.confirm === list[H.sel]?.id ? 'X Sure?' : 'X Delete', key: 'x', off: !has, danger: true, go: () => has && askDelete(list[H.sel]) },
-    { label: 'B Back', key: 'b', go: () => homePage(H.host ? 'multi' : 'main') },
-  ]);
+async function saveEditQuiet() {
+  const e = H.edit;
+  if (e?.loaded) await editWorld(H.target, { name: e.name, creative: e.mode === 'creative', peaceful: e.mode === 'peaceful', goalHints: !!e.hints });
 }
-function multiButtons() {
-  const out = [];
-  if (kk?.online) out.push({ label: 'Online servers', help: 'Worlds that stay on, on the internet', go: () => ({ online: true }) });
-  out.push({ label: 'Join a nearby phone', help: 'Scan the code another phone shows', go: () => { if (T) T.join(); } });
-  out.push({ label: 'Host a world for nearby phones', help: 'Pick a world, then others scan its code', go: () => homePage('single', { host: true }) });
-  return out.map((o, i) => ({ ...o, b: box(70, 64 + i * 30, 180, 18) }));
-}
-const createRows = () => [
-  { label: 'Name', b: box(60, 66, 200, 18) },
-  { label: 'Mode', b: box(60, 92, 200, 18) },
-  { label: 'Seed', b: box(60, 128, 200, 18) },
-];
-const createButtons = () => barButtons([{ label: 'A Create', key: 'a', go: () => create() }, { label: 'B Back', key: 'b', go: () => homePage(H.host ? 'single' : 'main', { host: H.host }) }]);
 
-function play(id) { if (H.host) pendingHost = true; switchWorld(id); }
-function startNew() { S.name = H.name || S.name || worldName(S.seed); if (H.host) pendingHost = true; S.startQueued = true; }
-function create() { S.name = H.name || worldName(S.seed); startNew(); }
-function askDelete(w) {
-  if (!w) return;
-  if (H.confirm !== w.id) { H.confirm = w.id; H.confirmT = 4; return; }
-  H.confirm = null;
-  deleteWorld(w.id);
-  toast(`${w.name} deleted from this phone`);
-  H.sel = Math.max(0, Math.min(H.sel, savedWorlds().length - 2));
-}
-function newName(d) {
-  const cur = H.name || worldName(S.seed);
-  const all = []; for (const b of NAME_B) for (const a of NAME_A) all.push(`${a} ${b}`);
-  const i = all.indexOf(cur);
-  H.name = i < 0 ? all[Math.floor(Math.random() * all.length)] : all[(i + d * (1 + Math.floor(Math.random() * 20)) + all.length * 40) % all.length];
-}
-function newSeed() {
-  const mode = modeOf(), name = H.name;
-  reseed?.(Math.floor(Math.random() * 2 ** 31));
-  setMode(mode);
-  H.name = name;
+// The nearest item from `cur` in a direction (by the boxes' centres).
+function nearest(items, cur, dx, dy) {
+  const c = (o) => [o.b.x + o.b.w / 2, o.b.y + o.b.h / 2];
+  const [ax, ay] = c(items[cur]);
+  let best = -1, bestD = Infinity;
+  items.forEach((o, i) => {
+    if (i === cur) return;
+    const [x, y] = c(o), vx = x - ax, vy = y - ay;
+    const along = vx * dx + vy * dy;
+    if (along <= 2) return;
+    const d = along + Math.abs(vx * dy - vy * dx) * 6;     // the same row (or column) first
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
 }
 
-// ◀ ▶ / ▲ ▼ / A / B / X / Y and taps. Returns 'start' (a new world), 'online', or null; playing a saved
-// world happens here (switchWorld).
+// ◀ ▶ / ▲ ▼ / A / B / X / Y and taps. Returns 'start' (a new world) or null; playing a saved world
+// happens here (switchWorld).
 export function titleInput(k) {
-  const inp = k.input, ptr = k.input.pointer();
-  const tap = ptr.released && !H.dragged ? ptr : null;
+  const inp = k.input, raw = k.input.pointer(), ptr = k.ui?.menuPoint ? k.ui.menuPoint(raw) : raw;
   if (ptr.pressed) { H.drag = { y: ptr.y, scroll: H.scroll }; H.dragged = false; }
+  const tap = ptr.released && !H.dragged ? ptr : null;
   if (!ptr.down && !ptr.released) H.drag = null;
-  if (H.confirm && (H.confirmT -= 1 / 60) <= 0) H.confirm = null;
   const click = () => k.sound.play('select');
-  let out = null;
-  const run = (o) => { click(); const r = o.go(); if (r?.online) out = 'online'; };
+  const pg = pageOf(), items = pg.items, list = pg.list;
+  const run = (fn) => { click(); fn?.(); };
 
-  if (H.page === 'main') {
-    const bs = mainButtons();
-    if (kk?.online && inp.pressed('y')) { click(); return 'online'; }
-    H.focus = Math.min(H.focus, bs.length - 1);
-    if (inp.pressed('down')) { H.focus = H.focus === 3 ? 3 : Math.min(bs.length - 1, H.focus + 1); click(); }
-    if (inp.pressed('up')) { H.focus = H.focus === 4 ? 2 : Math.max(0, H.focus - 1); click(); }
-    if (inp.pressed('right') && H.focus === 3) { H.focus = 4; click(); }
-    if (inp.pressed('left') && H.focus === 4) { H.focus = 3; click(); }
-    if (tap) { const i = bs.findIndex((o) => inside(tap, o.b)); if (i >= 0) { H.focus = i; run(bs[i]); } }
-    else if (inp.pressed('a') || inp.pressed('start') || inp.pressed('zl')) run(bs[H.focus]);
-  } else if (H.page === 'single') {
-    const list = savedWorlds(), bs = singleButtons();
-    H.sel = Math.max(0, Math.min(H.sel, list.length - 1));
-    if (inp.pressed('down') && H.sel < list.length - 1) { H.sel++; H.confirm = null; click(); }
-    if (inp.pressed('up') && H.sel > 0) { H.sel--; H.confirm = null; click(); }
+  // a join under way: B or its Cancel stops it
+  if (joining() && (inp.pressed('b') || (tap && inside(tap, CANCEL)))) { run(cancelJoin); return null; }
+
+  if (list) {
+    const n = list.rows.length;
+    H.sel = Math.max(0, Math.min(H.sel, n - 1));
     // drag the list to scroll it
-    if (H.drag && ptr.down && inside({ x: ptr.x, y: H.drag.y }, box(LIST.x, LIST.y, LIST.w, LIST.rowH * LIST.rows))) {
+    const area = box(LIST.x, LIST.y, LIST.w, LIST.rowH * LIST.rows);
+    if (H.drag && ptr.down && inside({ x: ptr.x, y: H.drag.y }, area)) {
       const dy = ptr.y - H.drag.y;
       if (Math.abs(dy) > 4) H.dragged = true;
-      if (H.dragged) H.scroll = Math.max(0, Math.min(Math.max(0, list.length - LIST.rows), Math.round(H.drag.scroll - dy / LIST.rowH)));
-    } else {
-      if (H.sel < H.scroll) H.scroll = H.sel;
-      if (H.sel >= H.scroll + LIST.rows) H.scroll = H.sel - LIST.rows + 1;
+      if (H.dragged) H.scroll = Math.max(0, Math.min(Math.max(0, n - LIST.rows), Math.round(H.drag.scroll - dy / LIST.rowH)));
     }
-    if (tap) {
-      const hit = bs.find((o) => inside(tap, o.b));
-      if (hit) { if (!hit.off) run(hit); }
-      else if (inside(tap, box(LIST.x, LIST.y, LIST.w, LIST.rowH * LIST.rows))) {
-        const i = H.scroll + Math.floor((tap.y - LIST.y) / LIST.rowH);
-        if (i < list.length) { if (i === H.sel) run(bs[0]); else { H.sel = i; H.confirm = null; click(); } }
-      }
-    } else for (const o of bs) if (inp.pressed(o.key) && !o.off) { run(o); break; }
-  } else if (H.page === 'create') {
-    const rows = createRows(), bs = createButtons();
-    const change = (row, d) => {
-      click();
-      if (row === 0) newName(d);
-      else if (row === 1) { const i = MODES.indexOf(modeOf()); setMode(MODES[(i + d + MODES.length) % MODES.length]); }
-      else newSeed();
-    };
-    if (inp.pressed('down')) { H.focus = Math.min(2, H.focus + 1); click(); }
-    if (inp.pressed('up')) { H.focus = Math.max(0, H.focus - 1); click(); }
-    if (inp.pressed('left') || inp.pressed('right')) change(H.focus, inp.pressed('left') ? -1 : 1);
-    if (tap) {
-      const r = rows.findIndex((o) => inside(tap, o.b));
-      const hit = bs.find((o) => inside(tap, o.b));
-      if (r >= 0) { H.focus = r; change(r, tap.x < rows[r].b.x + rows[r].b.w / 2 ? -1 : 1); }
-      else if (hit) run(hit);
-    } else for (const o of bs) if (inp.pressed(o.key)) { run(o); break; }
-    if (out === null && S.startQueued) out = 'start';
-  } else if (H.page === 'multi') {
-    const bs = multiButtons(), back = barButtons([{ label: 'B Back', key: 'b', go: () => homePage('main') }])[0];
-    H.focus = Math.min(H.focus, bs.length - 1);
-    if (inp.pressed('down')) { H.focus = Math.min(bs.length - 1, H.focus + 1); click(); }
-    if (inp.pressed('up')) { H.focus = Math.max(0, H.focus - 1); click(); }
-    if (tap) {
-      const i = bs.findIndex((o) => inside(tap, o.b));
-      if (i >= 0) { H.focus = i; run(bs[i]); } else if (inside(tap, back.b)) run(back);
-    } else if (inp.pressed('a')) run(bs[H.focus]);
-    else if (inp.pressed('b')) run(back);
+    if (tap && inside(tap, area)) {
+      const i = H.scroll + Math.floor((tap.y - LIST.y) / LIST.rowH);
+      if (i < n) { if (i === H.sel && H.focus === -1) run(() => list.open(i)); else { H.sel = i; H.focus = -1; click(); } }
+      return S.startQueued ? 'start' : null;
+    }
   }
-  if (S.startQueued) return 'start';
-  return out;
+  if (tap) {
+    const it = items.find((o) => inside(tap, o.b));
+    if (it) {
+      H.focus = items.indexOf(it);
+      if (it.off) return null;
+      if (it.row) {
+        const third = it.b.w / 3, x = tap.x - it.b.x;
+        if (x < third) run(() => it.change(-1));
+        else if (x > third * 2 || !it.type || !canType()) run(() => it.change(1));
+        else run(it.type);
+      } else run(it.go);
+    }
+  } else {
+    const f = items[H.focus];
+    if (list && H.focus === -1) {
+      if (inp.pressed('down')) { if (H.sel < list.rows.length - 1) H.sel++; else H.focus = 0; click(); }
+      else if (inp.pressed('up') && H.sel > 0) { H.sel--; click(); }
+      else if (inp.pressed('right') || inp.pressed('left')) { H.focus = 0; click(); }
+      else if (inp.pressed('a') && list.rows.length) run(() => list.open(H.sel));
+    } else if (f) {
+      const dir = inp.pressed('up') ? [0, -1] : inp.pressed('down') ? [0, 1] : inp.pressed('left') ? [-1, 0] : inp.pressed('right') ? [1, 0] : null;
+      if (dir && f.row && dir[0]) run(() => f.change(dir[0]));
+      else if (dir) {
+        const i = nearest(items, H.focus, dir[0], dir[1]);
+        if (i >= 0) { H.focus = i; click(); } else if (list && dir[1] < 0) { H.focus = -1; click(); }
+      } else if (inp.pressed('a') || inp.pressed('zl')) {
+        if (f.row && pg.keys?.a) run(pg.keys.a);
+        else if (f.row) run(() => f.change(1));
+        else if (!f.off) run(f.go);
+      } else if (inp.pressed('x') && f.row && f.type && canType()) run(f.type);
+    } else H.focus = list ? -1 : 0;
+    if (!inp.pressed('a')) for (const key of ['b', 'x', 'y']) {
+      if (inp.pressed(key) && pg.keys?.[key] && !(key === 'x' && f?.row && f.type && canType())) { run(pg.keys[key]); break; }
+    }
+  }
+  // keep the picked row in view (unless the list is being dragged)
+  if (LIST_PAGES.has(H.page) && !H.dragged) {
+    if (H.sel < H.scroll) H.scroll = H.sel;
+    if (H.sel >= H.scroll + LIST.rows) H.scroll = H.sel - LIST.rows + 1;
+  }
+  return S.startQueued ? 'start' : null;
 }
 
 // ---------------------------------------------------------------- drawing
-function button(ctx, o, on, { size = 8.5, color } = {}) {
+const CANCEL = box(222, 209, 70, 13);
+function button(ctx, o, on, { size = 8, color } = {}) {
   const b = o.b;
-  ctx.fillStyle = o.off ? '#1a1e28b0' : on ? '#3a4560e8' : o.main ? '#2d3a28e0' : '#1c2230d8';
+  ctx.fillStyle = o.off ? '#1a1e28b0' : on ? '#3a4560e8' : o.main ? '#2d3a28e0' : o.small ? '#141a24c0' : '#1c2230d8';
   ctx.fillRect(b.x, b.y, b.w, b.h);
   ctx.strokeStyle = on ? '#ffe28a' : '#ffffff38'; ctx.lineWidth = on ? 1.2 : 1;
   ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
@@ -196,9 +455,18 @@ function button(ctx, o, on, { size = 8.5, color } = {}) {
   ctx.fillStyle = '#ffffff14'; ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, 1.5);
   ctx.fillStyle = '#00000040'; ctx.fillRect(b.x + 1, b.y + b.h - 2.5, b.w - 2, 1.5);
   const label = fit(ctx, o.label, b.w - 8, size);
-  text(ctx, label, b.x + b.w / 2, b.y + b.h / 2 + 0.5, { size, align: 'center', color: o.off ? '#6a7385' : color || (o.danger && H.confirm ? '#ffb0a0' : on ? '#ffe28a' : '#e8ecf2') });
+  text(ctx, label, b.x + b.w / 2, b.y + b.h / 2 + 0.5, { size, align: 'center', color: o.off ? '#6a7385' : color || (o.danger ? '#ffb0a0' : on ? '#ffe28a' : '#e8ecf2') });
+}
+function settingButton(ctx, o, on) {
+  const b = o.b;
+  button(ctx, { ...o, label: '' }, on);
+  text(ctx, o.label, b.x + 16, b.y + b.h / 2 + 0.5, { size: 7.5, color: '#9aa3b5' });
+  text(ctx, fit(ctx, o.value, b.w - 104, 8), b.x + b.w - 70, b.y + b.h / 2 + 0.5, { size: 8, align: 'center', color: o.color || (on ? '#ffe28a' : '#e8ecf2') });
+  text(ctx, '‹', b.x + 6, b.y + b.h / 2, { size: 9, align: 'center', color: '#ffffff80' });
+  text(ctx, '›', b.x + b.w - 6, b.y + b.h / 2, { size: 9, align: 'center', color: '#ffffff80' });
 }
 function fit(ctx, s, w, size, weight = 'bold') {
+  s = String(s ?? '');
   ctx.font = `${weight} ${size}px ui-rounded, system-ui, sans-serif`;
   if (ctx.measureText(s).width <= w) return s;
   while (s.length > 2 && ctx.measureText(s + '…').width > w) s = s.slice(0, -1);
@@ -219,10 +487,79 @@ function logo(ctx, y, size) {
   ctx.restore();
 }
 const MODE_COLOR = { survival: '#c89a5a', peaceful: '#6ac27a', creative: '#6a9ae0' };
-function ago(t) {
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// When a world was last played: "Dec 19, 21:05" (with the year if it isn't this year).
+export function playedAt(t) {
   if (!t) return '';
-  const m = Math.round((Date.now() - t) / 60000);
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
+  const d = new Date(t), now = new Date();
+  const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}, ${hm}`;
+}
+// A little block for each row: grass tinted by the world's mode, or a server / a phone.
+function rowIcon(ctx, x, y, kind, mode) {
+  if (kind === 'online') {
+    ctx.fillStyle = '#3a4a6a'; ctx.fillRect(x, y, 14, 14);
+    ctx.fillStyle = '#9ac0ff'; for (let i = 0; i < 3; i++) ctx.fillRect(x + 2, y + 2 + i * 4, 10, 2);
+    ctx.fillStyle = '#8ff0a0'; ctx.fillRect(x + 10, y + 2, 2, 2);
+    return;
+  }
+  if (kind === 'nearby') {
+    ctx.fillStyle = '#2a2f3a'; ctx.fillRect(x + 3, y, 8, 14);
+    ctx.fillStyle = '#7ac0e0'; ctx.fillRect(x + 4, y + 1, 6, 10);
+    ctx.fillStyle = '#e8ecf2'; ctx.fillRect(x + 6, y + 12, 2, 1);
+    return;
+  }
+  ctx.fillStyle = '#6b4a2b'; ctx.fillRect(x, y, 14, 14);
+  ctx.fillStyle = MODE_COLOR[mode] || '#8a7a5a'; ctx.fillRect(x, y, 14, 5);
+  ctx.fillStyle = '#00000030'; ctx.fillRect(x, y + 5, 14, 1);
+}
+function drawList(ctx, pg) {
+  const list = pg.list, rows = list.rows;
+  ctx.fillStyle = '#05080cb0'; ctx.fillRect(LIST.x - 2, LIST.y - 2, LIST.w + 4, LIST.rowH * LIST.rows + 2);
+  if (!rows.length) (pg.empty || []).forEach((t, i) => text(ctx, t, 160, 100 + i * 13, { size: i ? 7 : 8.5, align: 'center', color: i ? '#9aa3b5' : '#e8ecf2' }));
+  for (let r = 0; r < LIST.rows; r++) {
+    const i = H.scroll + r, w = rows[i];
+    if (!w) break;
+    const y = LIST.y + r * LIST.rowH, on = i === H.sel;
+    ctx.fillStyle = on ? '#34405ae0' : '#ffffff0c'; ctx.fillRect(LIST.x, y, LIST.w, LIST.rowH - 2);
+    if (on) { ctx.strokeStyle = H.focus === -1 ? '#ffe28a' : '#ffe28a70'; ctx.lineWidth = 1; ctx.strokeRect(LIST.x + 0.5, y + 0.5, LIST.w - 1, LIST.rowH - 3); }
+    const multi = list.multi;
+    rowIcon(ctx, LIST.x + 4, y + 3, multi ? w.kind : 'world', w.mode);
+    const right = multi ? rowStatus(w) : playedAt(w.at);
+    const rw = right ? Math.min(110, (ctx.font = 'bold 6.5px system-ui, sans-serif', ctx.measureText(right).width) + 4) : 0;
+    text(ctx, fit(ctx, w.name, LIST.w - 34 - rw, 8.5), LIST.x + 24, y + 6.5, { size: 8.5, color: on ? '#ffe28a' : '#e8ecf2' });
+    if (right) text(ctx, fit(ctx, right, 110, 6.5), LIST.x + LIST.w - 5, y + 6.5, { size: 6.5, align: 'right', color: multi && /^Online ·/.test(right) ? '#8ff0a0' : '#9aa3b5' });
+    const sub = multi
+      ? [w.kind === 'online' ? 'Online server' : 'Nearby phone', w.host ? `hosted by ${w.host}` : '', w.kind === 'nearby' && w.at ? playedAt(w.at) : ''].filter(Boolean).join(' · ')
+      : w.kept ? 'Needs an update to open · kept safe'
+        : [MODE_NAMES[w.mode] || 'Saved world', w.day ? `Day ${w.day}` : '', w.shared ? 'shared with others' : ''].filter(Boolean).join(' · ');
+    text(ctx, fit(ctx, sub, LIST.w - 30, 6.5), LIST.x + 24, y + 15.5, { size: 6.5, color: w.kept ? '#ffd08a' : multi ? '#9aa3b5' : MODE_COLOR[w.mode] || '#9aa3b5' });
+  }
+  if (rows.length > LIST.rows) {
+    const frac = LIST.rows / rows.length, th = Math.max(10, LIST.rowH * LIST.rows * frac);
+    const ty = LIST.y + (LIST.rowH * LIST.rows - th) * (H.scroll / Math.max(1, rows.length - LIST.rows));
+    ctx.fillStyle = '#ffffff40'; ctx.fillRect(LIST.x + LIST.w + 1, ty, 2, th);
+  }
+}
+
+function drawPage(ctx) {
+  const pg = pageOf();
+  if (H.page === 'main') {
+    logo(ctx, 70, 34);
+    text(ctx, 'Dig deep. Build a home. Live through the night.', 160, 91, { size: 7.5, align: 'center', color: '#e8ecf2' });
+  } else if (pg.panel) panel(ctx, pg.panel.x, pg.panel.y, pg.panel.w, pg.panel.h);
+  else panel(ctx, 8, 43, 304, 180);
+  if (pg.title) text(ctx, fit(ctx, pg.title, 250, 9.5), 160, pg.panel ? pg.panel.y + 9 : 50.5, { size: 9.5, align: 'center', color: '#ffe28a' });
+  if (pg.list) drawList(ctx, pg);
+  for (const [t, y] of pg.notes || []) text(ctx, fit(ctx, t, 236, 6.5, 'normal'), 160, y, { size: 6.5, align: 'center', color: '#9aa3b5' });
+  pg.items.forEach((o, i) => (o.row ? settingButton(ctx, o, i === H.focus) : button(ctx, o, i === H.focus, { size: o.main ? 8.5 : o.small ? 7 : 7.5, color: o.small && i !== H.focus ? '#e8d090' : undefined })));
+  // the line at the bottom: keys, or a join under way (with Cancel)
+  if (joining()) {
+    ctx.fillStyle = '#1c2a3ae8'; ctx.fillRect(20, 208, 280, 15);
+    const who = T.online?.name || 'a nearby phone';
+    text(ctx, fit(ctx, `${T.role ? 'Joining' : 'Connecting to'} ${who}…`, 190, 7), 28, 215.5, { size: 7, color: '#c8e0ff' });
+    button(ctx, { label: 'Cancel (B)', b: CANCEL }, false, { size: 6.5 });
+  } else if (pg.hint) text(ctx, fit(ctx, pg.hint, 296, 6.5), 160, H.page === 'main' ? 200 : 215, { size: 6.5, align: 'center', color: '#8a93a8' });
 }
 
 export function drawTitle(ctx, k, covered = false) {   // covered: Options or Guide is open over it
@@ -230,67 +567,7 @@ export function drawTitle(ctx, k, covered = false) {   // covered: Options or Gu
   g.addColorStop(0, '#0b0f1800'); g.addColorStop(0.5, '#0b0f1850'); g.addColorStop(1, '#0b0f18e0');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 320, 225);
   if (covered) return;
-
-  if (H.page === 'main') {
-    logo(ctx, 72, 34);
-    text(ctx, 'Dig deep. Build a home. Live through the night.', 160, 93, { size: 7.5, align: 'center', color: '#e8ecf2' });
-    mainButtons().forEach((o, i) => button(ctx, o, i === H.focus, o.main ? { size: 9 } : {}));
-    const n = savedWorlds().length;
-    text(ctx, `${n ? `${n} world${n > 1 ? 's' : ''} on this phone · ` : ''}▲▼ choose · A select${kk?.online ? ' · Y online' : ''}`, 160, 205, { size: 6.5, align: 'center', color: '#8a93a8' });
-  } else if (H.page === 'single') {
-    panel(ctx, 14, 44, 292, 162);
-    text(ctx, H.host ? 'Host which world? Others will scan its code' : 'Your worlds', 160, 52, { size: 9, align: 'center', color: '#ffe28a' });
-    const list = savedWorlds();
-    if (!list.length) {
-      text(ctx, 'No saved worlds yet.', 160, 100, { size: 8.5, align: 'center' });
-      text(ctx, 'Create one with New world (Y).', 160, 114, { size: 7.5, align: 'center', color: '#9aa3b5' });
-    }
-    for (let r = 0; r < LIST.rows; r++) {
-      const i = H.scroll + r, w = list[i];
-      if (!w) break;
-      const y = LIST.y + r * LIST.rowH, on = i === H.sel;
-      ctx.fillStyle = on ? '#34405ae0' : '#ffffff0c'; ctx.fillRect(LIST.x, y, LIST.w, LIST.rowH - 2);
-      if (on) { ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 1; ctx.strokeRect(LIST.x + 0.5, y + 0.5, LIST.w - 1, LIST.rowH - 3); }
-      // a little grass block for each world, tinted by its mode
-      const c = MODE_COLOR[w.mode] || '#8a7a5a';
-      ctx.fillStyle = '#6b4a2b'; ctx.fillRect(LIST.x + 4, y + 3, 14, 14);
-      ctx.fillStyle = c; ctx.fillRect(LIST.x + 4, y + 3, 14, 5);
-      ctx.fillStyle = '#00000030'; ctx.fillRect(LIST.x + 4, y + 8, 14, 1);
-      text(ctx, fit(ctx, `${w.name}${w.shared ? ' · shared' : ''}`, 150, 8.5), LIST.x + 24, y + 6.5, { size: 8.5, color: on ? '#ffe28a' : '#e8ecf2' });
-      const sub = w.kept ? 'Needs an update to open · kept safe'
-        : [w.mode ? MODE_NAMES[w.mode] : 'Saved world', w.day ? `day ${w.day}` : '', ago(w.at)].filter(Boolean).join(' · ');
-      text(ctx, sub, LIST.x + 24, y + 15, { size: 6.5, color: w.kept ? '#ffd08a' : '#9aa3b5' });
-      if (on) text(ctx, 'tap to play', LIST.x + LIST.w - 6, y + 10, { size: 6.5, align: 'right', color: '#ffe28aa0' });
-    }
-    if (list.length > LIST.rows) {
-      const frac = LIST.rows / list.length, th = Math.max(10, LIST.rowH * LIST.rows * frac);
-      const ty = LIST.y + (LIST.rowH * LIST.rows - th) * (H.scroll / Math.max(1, list.length - LIST.rows));
-      ctx.fillStyle = '#ffffff30'; ctx.fillRect(LIST.x + LIST.w + 2, ty, 2, th);
-    }
-    singleButtons().forEach((o) => button(ctx, o, false, { size: 7.5 }));
-  } else if (H.page === 'create') {
-    panel(ctx, 40, 44, 240, 162);
-    text(ctx, 'Create a new world', 160, 54, { size: 9, align: 'center', color: '#ffe28a' });
-    const mode = modeOf();
-    const vals = [H.name || worldName(S.seed), MODE_NAMES[mode], String(S.seed)];
-    createRows().forEach((r, i) => {
-      const o = { label: `${r.label}:  ‹ ${vals[i]} ›`, b: r.b };
-      button(ctx, o, i === H.focus, { size: 8, color: i === 1 ? MODE_COLOR[mode] : undefined });
-    });
-    text(ctx, MODE_HELP[mode], 160, 117, { size: 6.5, align: 'center', color: '#9aa3b5' });
-    text(ctx, 'A new seed makes a different land: look behind', 160, 153, { size: 6.5, align: 'center', color: '#9aa3b5' });
-    text(ctx, '▲▼ choose · ◀▶ or tap to change', 160, 165, { size: 6.5, align: 'center', color: '#7d879a' });
-    createButtons().forEach((o) => button(ctx, o, false, { size: 7.5 }));
-  } else if (H.page === 'multi') {
-    panel(ctx, 40, 44, 240, 162);
-    text(ctx, 'Multiplayer', 160, 54, { size: 9, align: 'center', color: '#ffe28a' });
-    multiButtons().forEach((o, i) => {
-      button(ctx, o, i === H.focus);
-      text(ctx, o.help, 160, o.b.y + o.b.h + 5.5, { size: 6.5, align: 'center', color: '#9aa3b5' });
-    });
-    if (kk?.online?.name) text(ctx, `Online as ${kk.online.name}`, 160, 172, { size: 6.5, align: 'center', color: '#7d879a' });
-    barButtons([{ label: 'B Back' }]).forEach((o) => button(ctx, o, false, { size: 7.5 }));
-  }
+  if (k?.ui?.fitMenu) k.ui.fitMenu(ctx, () => drawPage(ctx)); else drawPage(ctx);
 
   // a world that couldn't be opened (worlds.js parkWorld): say so, and that it's kept
   if (S.notice) {

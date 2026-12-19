@@ -19,7 +19,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     await P.p.goto(BASE + 'play.html?g=cragmoor');
     await P.p.waitForTimeout(1500);
     await dbg(P, 'd.S.opts.shaders = false; d.S.opts.shadows = false; d.S.opts.view = 0;');
-    await P.p.keyboard.press('z');
+    await P.p.keyboard.press('z'); await P.p.waitForTimeout(150);   // Singleplayer → Create New World
+    await P.p.keyboard.press('z');                                  // Create
   }
   let ready = false;
   for (let i = 0; i < 60 && !ready; i++) {
@@ -98,8 +99,16 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   for (let i = 0; i < 20 && back !== ownSeed; i++) { await B.p.waitForTimeout(250); back = await dbg(B, 'return d.S.seed'); }
   check('the Worlds tab switches the guest back to their own world', own > 0 && back === ownSeed, `row ${own}, seed ${back}`);
   let count = 0;
-  for (let i = 0; i < 20; i++) { await A.p.waitForTimeout(250); count = await dbg(A, 'return d.T.s ? d.T.s.count : 0'); if (count === 1) break; }
-  check('the host sees them go', count === 1, `${count} playing`);
+  for (let i = 0; i < 20; i++) { await A.p.waitForTimeout(250); count = await dbg(A, 'return d.T.s ? d.T.s.count : 1'); if (count === 1) break; }
+  check('the host sees them go (with nobody left, just the host again)', count === 1 && !(await dbg(A, 'return d.T.active')), `${count} playing`);
+  // the host goes to the main menu and opens a world from Singleplayer: it opens (it used to do nothing)
+  const hostWorld = await dbg(A, 'return d.S.worldId');
+  await dbg(A, 'd.S.toTitle(); return 1');
+  await A.p.waitForTimeout(300);
+  await A.p.keyboard.press('z');                     // Play Selected World (Select World is shown)
+  let reopened = null;
+  for (let i = 0; i < 30 && reopened !== 'play'; i++) { await A.p.waitForTimeout(250); reopened = await dbg(A, 'return d.S.phase === "play" && !d.S.player.frozen ? "play" : d.S.phase'); }
+  check('after hosting, the host’s main menu opens their world again', reopened === 'play' && await dbg(A, 'return d.S.worldId') === hostWorld, `${reopened}`);
   check('no errors', !A.p.errors.length && !B.p.errors.length, [...A.p.errors, ...B.p.errors].join('; '));
   await b.close();
   done();

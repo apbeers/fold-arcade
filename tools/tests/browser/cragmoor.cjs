@@ -24,10 +24,12 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   check('the world loads chunks behind the title', loaded >= 9, `${loaded} chunks`);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-title.png'), clip: TOP });
 
-  await p.keyboard.press('z');
+  await p.keyboard.press('z'); await p.waitForTimeout(150);   // Singleplayer: no worlds yet, so Create New World
+  await p.screenshot({ path: path.join(OUT, 'cragmoor-create.png'), clip: TOP });
+  await p.keyboard.press('z');                                  // Create
   let ph = '';
   for (let i = 0; i < 20 && ph !== 'play'; i++) { await p.waitForTimeout(500); ph = await dbg('return d.S.player.frozen ? \'frozen\' : d.S.phase'); }
-  check('A starts the game', ph === 'play', ph);
+  check('Singleplayer → Create New World → A starts the game', ph === 'play', ph);
   const music = await p.evaluate(async () => (await import('/kit/music.js')).playing());
   check('calm music is playing', music === true);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-play.png'), clip: TOP });
@@ -108,11 +110,14 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const wid = await dbg('return d.S.worldId');
   await p.reload(); await p.waitForTimeout(1500);
   const opened = await dbg('return [d.S.phase, d.home.page, d.savedWorlds()[0]?.id]');
-  check('reopening shows the main menu with Continue for that world, not the pause menu', !/Resume/.test(await menu(p)) && opened[0] === 'title' && opened[1] === 'main' && opened[2] === wid, `${opened} (world ${wid})`);
-  await dbg('return d.switchWorld(a)', wid);
+  check('reopening shows the main menu, that world first in Singleplayer, not the pause menu', !/Resume/.test(await menu(p)) && opened[0] === 'title' && opened[1] === 'main' && opened[2] === wid, `${opened} (world ${wid})`);
+  await p.screenshot({ path: path.join(OUT, 'cragmoor-title-main.png'), clip: TOP });
+  await p.keyboard.press('z'); await p.waitForTimeout(200);    // Singleplayer: Select World, the newest picked
+  await p.screenshot({ path: path.join(OUT, 'cragmoor-select-world.png'), clip: TOP });
+  await p.keyboard.press('z');                                 // Play Selected World
   let back = null;
   for (let i = 0; i < 20 && back !== 'play'; i++) { await p.waitForTimeout(250); back = await dbg('return d.S.phase'); }
-  check('Continue goes back into it', back === 'play' && await dbg('return d.S.worldId') === wid);
+  check('Singleplayer → A goes back into it', back === 'play' && await dbg('return d.S.worldId') === wid);
   let got = -1;
   for (let i = 0; i < 30 && got !== spot[3]; i++) { await p.waitForTimeout(500); got = await dbg('return d.world.get(a[0], a[1], a[2])', spot); }
   check('a changed block survives a reload (IndexedDB)', got === spot[3] && spot[3] > 0, `wanted ${spot[3]}, got ${got}`);

@@ -29,7 +29,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
     g3.ctl.ptr = null;
   };
   const page0 = g3.debug.home.page;
-  tapAt(220, 100);                                         // Create a new world: the Mode row, right half
+  tapAt(250, 88);                                          // Create New World: the Game mode row, right side
   const c2 = g3.debug.S.creative;
   g3.tap('right');
   const p3 = g3.debug.S.peaceful && !g3.debug.S.creative;
@@ -151,57 +151,87 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const listed = d.savedWorlds();
   check('the world just left is listed, with its mode, day and when it was played', listed[0]?.id === first && listed[0].mode === 'survival' && listed[0].day >= 1 && Date.now() - listed[0].at < 60000, JSON.stringify(listed[0]));
   const wait = async (ok) => { for (let i = 0; i < 40 && !ok(); i++) { await new Promise((r) => setTimeout(r, 20)); g.game.update(1 / 60, g.k); } };
-  // Singleplayer → the list → A plays the picked world
-  g.tap('down'); g.tap('a');
-  check('Singleplayer opens the list of worlds', H.page === 'single');
+  // Singleplayer → Select World → A plays the picked (newest) world
+  g.tap('a');
+  check('Singleplayer opens Select World, the newest world picked', H.page === 'single' && H.sel === 0 && H.focus === -1);
   g.tap('a');
   await wait(() => d.S.worldId === first);
   check('A on a world goes back into it, bag and all', d.S.worldId === first && d.S.phase === 'play' && d.S.player.inv[20]?.id === I.rod, `${d.S.worldId} ${d.S.phase}`);
   check('its name is kept', d.S.name === firstName);
-  // Worlds tab → Save and go to the main menu: the Singleplayer list, the world kept
+  // Worlds tab → Save and go to the main menu: Select World, the world kept
   d.toTitle();
   for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
   check('Worlds → Save and go to the main menu shows your worlds', d.S.phase === 'title' && H.page === 'single' && d.savedWorlds()[0]?.id === first);
-  // Y: Create a new world, with a name, a mode and a seed
+  // Y: Create New World, with a name, a mode, a seed and goal hints (off unless turned on)
   g.tap('y');
-  check('Y on the list opens Create a new world', H.page === 'create');
+  check('Y on Select World opens Create New World', H.page === 'create');
+  check('goal hints start off', H.hints === false);
   const seed0 = d.S.seed;
   g.tap('down'); g.tap('down'); g.tap('right');           // Seed: a new one
   for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
-  g.tap('up'); g.tap('right');                            // Mode: Peaceful
+  g.tap('down'); g.tap('right');                          // Goal hints: on
+  g.tap('up'); g.tap('up'); g.tap('right');               // Mode: Peaceful
   g.tap('up'); g.tap('right');                            // Name: another
   const name = H.name, seed1 = d.S.seed;
-  check('the new world can get another seed, mode and name', seed1 !== seed0 && d.S.peaceful && !!name && name !== firstName, `${seed0}→${seed1} ${name}`);
+  check('the new world can get another seed, mode, name and goal hints', seed1 !== seed0 && d.S.peaceful && !!name && name !== firstName && H.hints === true, `${seed0}→${seed1} ${name} hints ${H.hints}`);
   g.tap('a');
   for (let i = 0; i < 40 && d.S.phase !== 'play'; i++) g.game.update(1 / 60, g.k);
   check('A creates it and starts playing', d.S.phase === 'play' && d.S.seed === seed1 && d.S.name === name && d.S.peaceful);
+  check('with goal hints on, saved with the world', d.S.goalHints === true && g.game.save(g.k).goalHints === true);
   const second = d.S.worldId;
-  // the main menu's first button continues the last world played
+  // the newest world is picked first: A, A from the main menu goes back into it
   d.toTitle();
   for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
   g.tap('b');
   check('B goes back to the main menu', H.page === 'main');
-  g.tap('a');
+  g.tap('a'); g.tap('a');
   await wait(() => d.S.worldId === second);
-  check('Continue opens the world played last', d.S.worldId === second && d.S.phase === 'play');
-  // deleting asks twice
-  d.toTitle();
-  for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
-  const n0 = d.savedWorlds().length;
-  g.tap('down'); g.tap('x');
-  const asked = d.savedWorlds().length === n0;
-  g.tap('x');
-  await wait(() => d.savedWorlds().length < n0);
-  check('X then X again deletes a world from this phone', asked && d.savedWorlds().length === n0 - 1 && !d.savedWorlds().some((w) => w.id === first), `${n0} → ${d.savedWorlds().length}`);
-  // taps work too: B Back, then Multiplayer
+  check('Singleplayer → A opens the world played last', d.S.worldId === second && d.S.phase === 'play');
+  // the main menu's Continue line does the same
+  d.toTitle(); for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  g.tap('b');
   const tapAt = (x, y) => {
     g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
     g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
     g.ctl.ptr = null;
   };
-  tapAt(262, 192);                                        // B Back (the last of four buttons)
-  tapAt(160, 159);                                        // Multiplayer
+  tapAt(160, 179);                                        // ▶ Continue: <newest>
+  await wait(() => d.S.phase === 'play');
+  check('the main menu’s Continue line opens the newest world', d.S.worldId === second && d.S.phase === 'play');
+  // Edit World: rename, mode, goal hints
+  d.toTitle(); for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  g.tap('down');                                          // the older world
+  g.tap('x');
+  await wait(() => H.edit?.loaded);
+  check('X opens Edit World for the picked world', H.page === 'edit' && H.target === first && H.edit.name === firstName && H.edit.hints === false);
+  g.tap('right');                                         // Name: another
+  const renamed = H.edit.name;
+  g.tap('down'); g.tap('down'); g.tap('right');           // Goal hints: on
+  g.tap('a');                                             // Save
+  await wait(() => H.page === 'single');
+  const entry = d.worldList().find((w) => w.id === first);
+  check('Edit World renames a world', renamed !== firstName && entry?.name === renamed && (await d.vault.get(`save:${first}`))?.name === renamed, `${firstName} → ${entry?.name}`);
+  g.tap('a');                                             // play it (the picked row stays picked)
+  await wait(() => d.S.worldId === first && d.S.phase === 'play');
+  check('…and it opens with its new name and goal hints on', d.S.worldId === first && d.S.name === renamed && d.S.goalHints === true, `${d.S.name} ${d.S.goalHints}`);
+  // deleting asks first
+  d.toTitle();
+  for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  const n0 = d.savedWorlds().length;
+  const victim = d.savedWorlds()[1].id;
+  g.tap('down');                                          // the older world
+  g.tap('down'); g.tap('down'); g.tap('right');           // Play → Edit → Delete
+  g.tap('a');
+  const asked = d.savedWorlds().length === n0 && H.page === 'confirm' && H.focus === 1;   // Cancel is picked first
+  g.tap('left'); g.tap('a');
+  await wait(() => d.savedWorlds().length < n0);
+  check('Delete asks, then deletes a world from this phone', asked && d.savedWorlds().length === n0 - 1 && !d.savedWorlds().some((w) => w.id === victim), `${n0} → ${d.savedWorlds().length}`);
+  // taps work too: Back (the last of the second row), then Multiplayer
+  tapAt(262, 198);
+  tapAt(160, 136);
   check('tapping works: Back, then Multiplayer', H.page === 'multi');
+  tapAt(262, 198);                                        // Back
+  check('Multiplayer’s Back goes to the main menu', H.page === 'main');
 }
 
 done();

@@ -1,5 +1,6 @@
 // Goals for new players: a short path through the game, from the first log to the Cragmaw. Shown as the
-// first Guide topic with ticks, a hint line on the HUD for the next one (Options -> Goal hints), and a toast
+// first Guide topic with ticks, a hint line on the HUD for the next one (Goal hints: a world's setting,
+// off unless turned on in Create New World, Edit World or Options), and a toast
 // when one is done. Progress is saved with the world (S.goals); what you've ever held is S.seen.
 
 import { B, I, toolId } from './defs.js';
@@ -8,6 +9,9 @@ import { saved } from './saved.js';
 
 // Saved with the world (saved.js): goals done, things seen, kinds of block placed
 for (const key of ['goals', 'seen', 'placedKinds']) saved(key, { fresh: () => ({}), clean: (v) => (v && typeof v === 'object' ? { ...v } : {}) });
+// The HUD's "Goal: …" line, per world: off unless turned on (Create New World, Edit World, Options),
+// for new worlds and for worlds from before it was a world's setting alike.
+saved('goalHints', { fresh: () => false, clean: (v) => v === true });
 
 const has = (...ids) => ids.some((id) => S.seen?.[id]);
 export const GOALS = [

@@ -18,6 +18,14 @@ d.setTime(0.3); S.timeLock = true;
 run(g, 1);
 check('there are goals, from the first log to the Cragmaw', GOALS.length >= 12 && GOALS[0][0] === 'wood' && GOALS.at(-1)[0] === 'heart');
 check('a new world starts with none done', Object.keys(S.goals || {}).length === 0);
+check('goal hints are off in a new world', S.goalHints === false && !draw(g).some((t) => t.startsWith('Goal:')));
+// Options → Goal hints turns them on for this world
+d.openScreen(S, 'options'); g.game.update(1 / 60, g.k);
+const hintRow = d.optionY('Goal hints');
+g.ctl.ptr = { x: 150, y: hintRow, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
+g.ctl.ptr = { x: 150, y: hintRow, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
+g.ctl.ptr = null; g.tap('b');
+check('Options → Goal hints turns them on for this world', hintRow != null && S.goalHints === true && S.opts.goalHints === undefined);
 check('the HUD shows the first goal', draw(g).includes('Goal: Get wood'));
 
 d.give(B.ashlog, 2); run(g, 1);
@@ -50,17 +58,18 @@ check('the topic list scrolls to reach every topic', S.ui.cursor === 15 && texts
 g.tap('b');
 
 // the hint can be turned off
-S.opts.goalHints = false;
+S.goalHints = false;
 check('Options can hide the goal hint', !draw(g).some((t) => t.startsWith('Goal:')));
-S.opts.goalHints = true;
+S.goalHints = true;
 
 // saved with the world
 const saved = JSON.parse(JSON.stringify(g.game.save(g.k)));
 g.game.load(saved, g.k);
 check('goals are saved with the world', d.S.goals.wood && d.S.goals.bench && d.S.seen[B.ashlog]);
-delete saved.goals; delete saved.seen; delete saved.placedKinds;
+check('goal hints are saved with the world', saved.goalHints === true && d.S.goalHints === true);
+delete saved.goals; delete saved.seen; delete saved.placedKinds; delete saved.goalHints;
 g.game.load(saved, g.k);
-check('older saves still load', d.S.goals && Object.keys(d.S.goals).length === 0);
+check('older saves still load, with goal hints off', d.S.goals && Object.keys(d.S.goals).length === 0 && d.S.goalHints === false);
 // creative has no goals
 d.S.creative = true; run(g, 1);
 check('Creative shows no goal hint', !draw(g).some((t) => t.startsWith('Goal:')));

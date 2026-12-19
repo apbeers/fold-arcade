@@ -3,7 +3,7 @@
 
 import './book.js';      // (declare the player's own saved fields: the book, quests)
 import './quests.js';
-import { SAVED, saveFields, loadFields } from './saved.js';
+import { SAVED, saved, saveFields, loadFields } from './saved.js';
 import { World } from './world.js';
 import { SEA } from './defs.js';
 import { column } from './gen.js';
@@ -59,6 +59,25 @@ export const vault = {
   del: (key) => (kk.db ? kk.db.del(key) : Promise.resolve(memVault.delete(key))),
 };
 export function worldList() { return kk?.store.get('worlds', []) || []; }
+
+// Where a world came from (saved with it, and in its list entry): null for your own worlds (also when
+// you host them for others), { kind: 'nearby', host } for a copy of a nearby phone's world you joined,
+// { kind: 'online', server, host } for an online server's. Own worlds are Singleplayer's; copies are
+// Multiplayer's (title.js).
+saved('from', { fresh: () => null, clean: (v) => (v && typeof v === 'object' && (v.kind === 'nearby' || v.kind === 'online')
+  ? { kind: v.kind, ...(typeof v.host === 'string' ? { host: v.host.slice(0, 40) } : {}), ...(typeof v.server === 'string' ? { server: v.server } : {}) } : null) });
+// An online server's world id (server/world/cragmoor.mjs makes it from the server id).
+export const onlineWorldId = (serverId) => 's' + String(serverId).replace(/[^a-z0-9]/gi, '').slice(0, 16).toLowerCase();
+// A list entry's origin; copies from before origins were kept: an online server's by its id's shape
+// (a nearby phone's copy can't be told from your own then, so it stays in Singleplayer).
+export function originOf(w) {
+  if (w?.from?.kind) return w.from;
+  if (w?.shared && /^s[0-9a-f]{16}$/.test(w.id)) return { kind: 'online' };
+  return null;
+}
+const newestFirst = (a, b) => (b.at || 0) - (a.at || 0);
+export const ownWorlds = () => worldList().filter((w) => !originOf(w)).sort(newestFirst);
+export const copiedWorlds = () => worldList().filter((w) => originOf(w)).sort(newestFirst);
 // What the player is told about a world that can't be opened yet.
 export function keptMessage(name, e) {
   return e?.newer ? `${name} was saved by a newer Cragmoor: update the game to open it. It’s kept safe.`
@@ -90,7 +109,7 @@ export async function adoptWorlds() {
 export function listWorld() {
   if (!S || S.phase === 'title') return;
   const list = worldList().filter((w) => w.id !== S.worldId);
-  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared, mode: modeOf(), day: (S.day || 0) + 1, at: Date.now() });
+  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared, mode: modeOf(), day: (S.day || 0) + 1, at: Date.now(), ...(S.from ? { from: S.from } : {}) });
   kk.store.set('worlds', list);
 }
 // Put the world being played away (it stays in the list).
@@ -100,10 +119,24 @@ export function stashWorld() {
   listWorld();
   return vault.set(`save:${S.worldId}`, d);
 }
-export async function switchWorld(id) {
-  if (T.active || id === S.worldId) return;
+// Open a world from the phone. Resolves true once it's open. Never fails silently: anything that
+// stops it says why (a toast). From the main menu a session left over from before is ended first
+// (you're on the menu, so it's over); while really playing together, leave first.
+let switching = null;
+export function switchWorld(id) {
+  if (switching) return switching;
+  switching = openWorld(id).catch((e) => {
+    console.warn('Cragmoor: world not opened', id, e);
+    toast(`Couldn’t open that world: ${e?.message || e}`, '#ff9a8a');
+    return false;
+  }).finally(() => { switching = null; });
+  return switching;
+}
+async function openWorld(id) {
+  if (T && !T.clearStale()) { toast('Stop playing together first (Players tab)', '#ffd08a'); return false; }
+  if (id === S.worldId && S.phase !== 'title') return true;         // it's the one you're in
   const raw = await vault.get(`save:${id}`);
-  if (!raw) { toast('That world isn’t on this phone any more', '#ff9a8a'); return; }
+  if (!raw) { toast('That world isn’t on this phone any more', '#ff9a8a'); return false; }
   // convert its save first; if that can't be done yet it stays as it is, for a later update
   let d;
   try {
@@ -116,7 +149,7 @@ export async function switchWorld(id) {
     console.warn('Cragmoor: world save kept safe', id, e);
     markKept(id, why);
     toast(why, '#ffd08a');
-    return;
+    return false;
   }
   if (d !== raw) await vault.set(`save:${id}.v${Number.isInteger(raw.sv) ? raw.sv : 1}`, raw);   // the original, until it's played
   await stashWorld();
@@ -128,9 +161,28 @@ export async function switchWorld(id) {
     game.init(kk);
     markKept(id, why);
     S.notice = { text: why, t: 12 };
-    return;
+    return false;
   }
   toast(S.name);
+  return true;
+}
+
+// Change a world on the phone that isn't open (Edit World): its name, mode or goal hints. Only those
+// top-level fields of its save change (they mean the same in every version), and its list entry.
+export async function editWorld(id, change) {
+  if (id === S.worldId && S.phase !== 'title') { Object.assign(S, change); listWorld(); return true; }
+  const raw = await vault.get(`save:${id}`);
+  if (!raw) { toast('That world isn’t on this phone any more', '#ff9a8a'); return false; }
+  const d = { ...raw, ...change };
+  await vault.set(`save:${id}`, d);
+  forgetSlot(id);
+  kk.store.set('worlds', worldList().map((w) => (w.id === id ? { ...w, ...(change.name ? { name: change.name } : {}), mode: d.creative ? 'creative' : d.peaceful ? 'peaceful' : 'survival' } : w)));
+  return true;
+}
+// The kit's resume slot still holding a world that was changed or deleted from the menu: let it go,
+// or reopening the app would bring the old one back (the world itself is in k.db).
+function forgetSlot(id) {
+  try { if (kk?.save?.read?.()?.data?.worldId === id) kk.save.clear(); } catch { /* nothing to forget */ }
 }
 
 // The world being opened couldn't be (its blocks need a conversion this version doesn't have,
@@ -150,7 +202,8 @@ export function parkWorld(e) {
   toast(why, '#ffd08a');
 }
 export async function deleteWorld(id) {
-  if (id === S.worldId) return;
+  if (id === S.worldId && S.phase !== 'title') return;
+  forgetSlot(id);
   kk.store.set('worlds', worldList().filter((w) => w.id !== id));
   await vault.del(`save:${id}`);
   world?.prune(worldList().map((w) => w.id));
@@ -202,7 +255,7 @@ export async function applyMerge(m) {
 
 // A guest: into the shared world, as the host has it. Our copy (if any) gives our bag; the
 // world it held is now merged and comes over from the host.
-export function enterShared(w, m, copy) {
+export function enterShared(w, m, copy, from = null) {
   if (S.worldId !== w.worldId) stashWorld();
   stopWorld();
   const opts = S.opts;
@@ -210,6 +263,8 @@ export function enterShared(w, m, copy) {
   wire();
   S.opts = opts;
   Object.assign(S, { worldId: w.worldId, name: w.name, shared: true, time: m.time, day: m.day, spawn: m.spawn, chests: m.chests || {}, growers: m.growers || {}, chestChanged: {} });
+  S.from = from;
+  S.goalHints = copy?.save?.goalHints === true;     // this phone's choice for this world
   applyMode(m.mode);
   const P = S.player;
   const mine = copy?.save?.player || m.you;
