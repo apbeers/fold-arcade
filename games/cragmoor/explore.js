@@ -23,11 +23,12 @@
 // Small places are built in a turned frame (landmarks.js frame()) where they have a front.
 
 import { hash2, rng } from './noise.js';
-import { CHUNK, HEIGHT, SEA, B, DIRS, GLOW, CARVING, BED0, MEMORIAL } from './defs.js';
+import { CHUNK, HEIGHT, SEA, B, DIRS, GLOW, CARVING, BED0, MEMORIAL, LEAVES } from './defs.js';
 import { KINDS } from './furniture.js';
 import { CURIOS } from './collect.js';
 import { col, flatEnough, placeName, groundUnder } from './sites.js';
 import { frame } from './landmarks.js';
+import { K } from './land2.js';
 
 const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
 export const EXPLORE_SMALL = ['temple', 'witch', 'spring', 'hermit', 'skyisle', 'falls', 'wizard'];
@@ -51,7 +52,7 @@ const boundsOf = (F, a0, b0, a1, b1) => {
 function foundation(w, x, y, z, id = B.stone, deep = 40) {
   for (let yy = y - 1; yy > 1 && yy > y - deep; yy--) {
     const b = w.get(x, yy, z);
-    if (b !== 0 && b !== B.water && b !== B.tuft && b !== B.ashleaves && b !== B.pineleaves && b !== B.snow) break;
+    if (b !== 0 && b !== B.water && b !== B.tuft && !LEAVES.has(b) && b !== B.snow) break;
     w.set(x, yy, z, id);
   }
 }
@@ -347,12 +348,12 @@ export function smallExplore(seed, cx, cz, h, roll, site) {
   const x = cx * CHUNK + 8, z = cz * CHUNK + 8;
   const d = Math.floor(hash2(seed + 341, cx, cz) * 4);
   if (roll < 0.79) {
-    if (h.biome === FOREST && h.h > SEA + 2 && h.h < HEIGHT - 30 && flatEnough(seed, x - 8, z - 8, x + 8, z + 8, 4)) return templePlan(seed, cx, cz, site('temple', { r: 10, variant: 'jungle', kindName: 'Jungle temple', name: placeName(seed, 'jungle', x, z) }), d, 'jungle');
+    if (h.biome === FOREST && (h.kind === FOREST || h.kind === K.JUNGLE || h.kind === K.GLOAM) && h.h > SEA + 2 && h.h < HEIGHT - 30 && flatEnough(seed, x - 8, z - 8, x + 8, z + 8, 4)) return templePlan(seed, cx, cz, site('temple', { r: 10, variant: 'jungle', kindName: 'Jungle temple', name: placeName(seed, 'jungle', x, z) }), d, 'jungle');
     if (h.biome === DESERT && h.h > SEA + 1 && h.h < HEIGHT - 30 && flatEnough(seed, x - 9, z - 9, x + 9, z + 9, 4)) return templePlan(seed, cx, cz, site('temple', { r: 11, variant: 'desert', kindName: 'Desert pyramid', name: placeName(seed, 'pyramid', x, z) }), d, 'desert');
     return null;
   }
   if (roll < 0.83) {
-    if (![MEADOW, FOREST, SHORE].includes(h.biome) || h.h < SEA || h.h > SEA + 4) return null;
+    if ((![MEADOW, FOREST, SHORE].includes(h.biome) && h.kind !== K.SWAMP) || h.h < SEA || h.h > SEA + 4) return null;
     const wet = DIRS.findIndex(([dx, dz]) => col(seed, x + dx * 7, z + dz * 7).h < SEA - 1 && col(seed, x + dx * 4, z + dz * 4).h < SEA + 2);
     if (wet < 0) return null;
     return site('witch', { dir: wet, r: 9 });
@@ -541,7 +542,7 @@ export const SMALL_EXPLORE = {
     w.set(x - ddz, Y + 1, z - ddx, B.chest);
     // the way up: an old pillar with a ladder, broken off short of the island
     const px = x + 8, pz = z;
-    const base = (() => { for (let yy = Y - 20; yy > 1; yy--) { const b = w.get(px, yy, pz); if (b > 0 && b !== B.water && b !== B.ashleaves && b !== B.pineleaves && b !== B.tuft) return yy; } return -1; })();
+    const base = (() => { for (let yy = Y - 20; yy > 1; yy--) { const b = w.get(px, yy, pz); if (b > 0 && b !== B.water && !LEAVES.has(b) && b !== B.tuft) return yy; } return -1; })();
     if (base > 0 && w.inside(px, pz)) {
       const top = Y - 7;
       for (let yy = base + 1; yy <= top; yy++) w.set(px, yy, pz, hash2(s.cx + 15, px, yy) < 0.3 ? B.mossrubble : B.stonebrick);

@@ -8,6 +8,7 @@
 //   node tools/tests/bots/together.mjs
 
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { LAND } from '../lib/cragmoor.mjs';
 import { Session, Smooth } from '../../../kit/session.js';
 import { B, I } from '../../../games/cragmoor/defs.js';
 import { countItem } from '../../../games/cragmoor/inventory.js';
@@ -50,7 +51,7 @@ async function startGame(seed) {
   const g = await loadGame('cragmoor');
   g.k.net = fakeNet();
   g.k.db = fakeDb();
-  g.debug.reset(g.k, seed);
+  g.debug.reset(g.k, seed, LAND);
   for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
   g.tap('a'); g.tap('a');            // Singleplayer → Create New World → Create
   for (let i = 0; i < 60; i++) { g.game.update(1 / 60, g.k); if (i % 5 === 0) await sleep(); }

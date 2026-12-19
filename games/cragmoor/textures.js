@@ -145,6 +145,64 @@ P.deadbush = (t) => { t.clear(); let pts = [[7, 15]]; for (let b = 0; b < 6; b++
 function sapling(t, c) { t.clear(); for (let y = 9; y < 16; y++) t.set(7, y, hex('#6b4a2e')); t.blob(7, 6, 3.2, c, 0.2); t.blob(5, 9, 1.6, c, 0.2); t.blob(9, 8, 1.6, c, 0.2); }
 P.ashsapling = (t) => sapling(t, hex('#6ea83c'));
 P.pinesapling = (t) => sapling(t, hex('#2e6b4e'));
+
+// ---- the lands' woods (land 2): birch, Gloamwood, Thornwood, Blossomwood, mangrove
+P.birchlog = (t) => { t.fill(hex('#e6e2d6'), 0.04); for (let i = 0; i < 9; i++) { const y = Math.floor(t.r() * 16), x = Math.floor(t.r() * 13), w = 2 + Math.floor(t.r() * 3); for (let k = 0; k < w; k++) t.set(x + k, y, shade(hex('#3a3632'), (t.r() - 0.5) * 0.2)); } t.speckle(hex('#c8c2b4'), 0.08); };
+P.birchlog_top = (t) => rings(t, hex('#e0dccf'), hex('#e8d6a8'), hex('#cdb88a'));
+P.birchplanks = (t) => planks(t, hex('#dcc896'));
+P.birchleaves = (t) => leaves(t, hex('#86b24a'));
+P.birchsapling = (t) => { t.clear(); for (let y = 8; y < 16; y++) t.set(7, y, y % 3 ? hex('#e6e2d6') : hex('#3a3632')); t.blob(7, 6, 3, hex('#86b24a'), 0.2); t.blob(9, 9, 1.5, hex('#86b24a'), 0.2); };
+P.darklog = (t) => bark(t, hex('#3e2e22'), hex('#261a12'));
+P.darklog_top = (t) => rings(t, hex('#2e2018'), hex('#6e4e34'), hex('#54382a'));
+P.darkplanks = (t) => planks(t, hex('#5a3e2a'));
+P.darkleaves = (t) => leaves(t, hex('#2f5a2a'));
+P.darksapling = (t) => sapling(t, hex('#2f5a2a'));
+P.acacialog = (t) => { bark(t, hex('#7a6e62'), hex('#5a5048')); for (let i = 0; i < 4; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex('#a8583a')); };
+P.acacialog_top = (t) => rings(t, hex('#6a5e52'), hex('#d0703e'), hex('#a8542e'));
+P.acaciaplanks = (t) => planks(t, hex('#c46a3a'));
+P.acacialeaves = (t) => leaves(t, hex('#7a9a34'));
+P.acaciasapling = (t) => { t.clear(); for (let y = 8; y < 16; y++) t.set(7 + (y < 11 ? 1 : 0), y, hex('#7a6e62')); t.rect(3, 5, 10, 2, hex('#7a9a34'), 0.15); t.rect(5, 4, 6, 1, hex('#7a9a34'), 0.15); };
+P.cherrylog = (t) => bark(t, hex('#4a2e30'), hex('#2e1a1e'));
+P.cherrylog_top = (t) => rings(t, hex('#3a2426'), hex('#d8a090'), hex('#b07a6e'));
+P.cherryplanks = (t) => planks(t, hex('#e0aaa0'));
+P.cherryleaves = (t) => { leaves(t, hex('#f0a8c8')); for (let i = 0; i < 12; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex(t.r() < 0.5 ? '#ffd8ea' : '#d8789e')); };
+P.cherrysapling = (t) => sapling(t, hex('#f0a8c8'));
+P.mangrovelog = (t) => bark(t, hex('#6a4a36'), hex('#4a3020'));
+P.mangrovelog_top = (t) => rings(t, hex('#5a3e2c'), hex('#a8604a'), hex('#84483a'));
+P.mangroveplanks = (t) => planks(t, hex('#8e4a3a'));
+P.mangroveleaves = (t) => leaves(t, hex('#4a8a3a'));
+P.mangrovesapling = (t) => { sapling(t, hex('#4a8a3a')); t.set(5, 15, hex('#6a4a36')); t.set(6, 14, hex('#6a4a36')); t.set(9, 15, hex('#6a4a36')); t.set(8, 14, hex('#6a4a36')); };
+
+// ---- the lands' ground and plants
+P.redsand = (t) => { t.fill(hex('#c4683a'), 0.06).speckle(hex('#a8502a'), 0.1).speckle(hex('#dc8a56'), 0.06); };
+const BANDS = [['#b8643e', '#a0502e'], ['#d8b07a', '#c49862'], ['#8a4a3a', '#743a2e'], ['#e0cdb4', '#c8b49a']];
+BANDS.forEach(([c, d], i) => { P['bandclay' + i] = (t) => { t.fill(hex(c), 0.04); for (let y = 0; y < T; y++) if (y % 5 === 2 || t.r() < 0.06) for (let x = 0; x < T; x++) if (t.r() < 0.85) t.set(x, y, shade(hex(d), (t.r() - 0.5) * 0.08)); }; });
+P.granite = (t) => { t.fill(hex('#9a8e8a'), 0.06).speckle(hex('#c8b8b0'), 0.12).speckle(hex('#5a5250'), 0.12).speckle(hex('#d89a8a'), 0.05); };
+P.mud = (t) => { t.fill(hex('#4a3a2e'), 0.08).speckle(hex('#3a2c22'), 0.15); for (let i = 0; i < 3; i++) t.blob(t.r() * 16, t.r() * 16, 1.2, hex('#5e4a3a'), 0.1); };
+P.packedice = (t) => { t.fill(hex('#a8c8ec'), 0.03); for (let i = 0; i < 6; i++) { const x = Math.floor(t.r() * 14), y = Math.floor(t.r() * 14); t.set(x, y, hex('#e4f0fc')); t.set(x + 1, y + 1, hex('#e4f0fc')); } t.speckle(hex('#8cb0dc'), 0.06); };
+P.blueice = (t) => { t.fill(hex('#5c94dc'), 0.04); for (let i = 0; i < 4; i++) { const x = Math.floor(t.r() * 12), y = Math.floor(t.r() * 12); for (let k = 0; k < 4; k++) t.set(x + k, y + (k >> 1), hex('#a8d0fc')); } };
+P.moss = (t) => { t.fill(hex('#4e8a34'), 0.12).speckle(hex('#6aa844'), 0.12).speckle(hex('#3a6a28'), 0.1); };
+P.moss_side = (t) => { P.dirt(t); for (let x = 0; x < T; x++) { const d = 3 + Math.floor(t.r() * 3); for (let y = 0; y < d; y++) t.set(x, y, shade(hex('#4e8a34'), (t.r() - 0.5) * 0.2)); } };
+P.heather = (t) => { t.clear(); for (let b = 0; b < 7; b++) { const x0 = 2 + Math.floor(t.r() * 12), h = 4 + Math.floor(t.r() * 7); for (let y = 0; y < h; y++) t.set(x0, 15 - y, hex(y > h - 4 ? (t.r() < 0.6 ? '#9a5ab0' : '#c88ad8') : '#4a5a32')); } };
+P.petals = (t) => { t.clear(); for (let i = 0; i < 26; i++) { const x = Math.floor(t.r() * 15), y = Math.floor(t.r() * 15); t.set(x, y, hex(t.r() < 0.5 ? '#f4b0d0' : '#e888b4')); if (t.r() < 0.4) t.set(x + 1, y, hex('#ffd8ea')); } };
+P.petals_side = (t) => { t.clear(); for (let x = 0; x < T; x++) if (t.r() < 0.5) t.set(x, 15, hex('#f4b0d0')); };
+P.lilypad = (t) => { t.clear(); t.blob(7.5, 7.5, 6, hex('#3e8a3a'), 0.12); for (let k = 0; k < 6; k++) t.set(8 + k, 8, 0); for (let k = 0; k < 6; k++) t.d[((8) * t.n + 8 + k) * 4 + 3] = 0; t.set(5, 5, hex('#5aa84e')); t.set(4, 9, hex('#f0e0f0')); t.set(5, 9, hex('#e8a8d0')); };
+P.lilypad_side = (t) => { t.clear(); for (let x = 2; x < 14; x++) t.set(x, 15, hex('#3e8a3a')); };
+P.vine = (t) => { t.clear(); for (let s = 0; s < 4; s++) { let x = 2 + s * 4 + Math.floor(t.r() * 2); for (let y = 0; y < T; y++) { if (t.r() < 0.25) x += t.r() < 0.5 ? -1 : 1; x = Math.max(0, Math.min(15, x)); t.set(x, y, hex('#3e7a2a')); if (t.r() < 0.3) t.set(Math.min(15, x + 1), y, hex('#5a9a3a')); } } };
+P.cane = (t) => { t.clear(); for (const x0 of [3, 8, 12]) for (let y = 0; y < T; y++) { t.set(x0, y, hex(y % 5 === 0 ? '#7a9a3e' : '#9ac85a')); t.set(x0 + 1, y, hex('#7aa848')); } t.set(2, 6, hex('#9ac85a')); t.set(10, 10, hex('#9ac85a')); };
+const CORALS = [['#e8586a', '#ff8a96'], ['#f0a032', '#ffd06a'], ['#a85ad8', '#d08af0'], ['#3ab0c8', '#7ae0f0']];
+CORALS.forEach(([c, l], i) => { P['coral' + i] = (t) => { t.fill(hex(c), 0.08); for (let n = 0; n < 14; n++) { const x = Math.floor(t.r() * 15), y = Math.floor(t.r() * 15); t.set(x, y, hex(l)); t.set(x + 1, y, shade(hex(c), -0.25)); } }; });
+P.tallgrass = (t) => plant(t, null, () => {
+  for (let b = 0; b < 12; b++) {
+    let x = 1 + t.r() * 14; const hgt = 9 + Math.floor(t.r() * 7); const lean = (t.r() - 0.5) * 0.5;
+    for (let y = 0; y < hgt; y++) { t.set(Math.max(0, Math.min(15, Math.floor(x))), 15 - y, shade(TURF, -0.1 + y * 0.025 + (t.r() - 0.5) * 0.1)); x += lean; }
+  }
+});
+P.melon = (t) => { t.fill(hex('#5a9a2e'), 0.05); for (const x of [1, 5, 9, 13]) for (let y = 0; y < T; y++) { t.set(x, y, hex('#3a6a1e')); t.set(x + 1, y, hex('#447a24')); } };
+P.melon_top = (t) => { t.fill(hex('#5a9a2e'), 0.05); t.blob(7.5, 7.5, 2, hex('#3a6a1e'), 0.05); t.set(7, 7, hex('#6b4a2e')); };
+P.woodcap = (t) => { t.clear(); for (const [x, y, r] of [[5, 9, 3], [11, 11, 2.2]]) { for (let k = Math.round(y); k < 16; k++) t.set(x, k, hex('#e8dcc4')); t.blob(x, y, r, hex('#9a6a3e'), 0.1); t.set(x - 1, y - 1, hex('#c89a6a')); } };
+P.melonslice = (t) => { t.clear(); for (let y = 4; y < 14; y++) for (let x = 2; x < 14; x++) { const d = Math.hypot(x - 8, y - 4); if (y >= 4 && d < 9.5) t.set(x, y, hex(d > 8.3 ? '#3a7a24' : d > 7.4 ? '#d8f0b0' : '#e84a4a')); } for (const [x, y] of [[6, 7], [9, 8], [7, 10], [10, 6]]) t.set(x, y, hex('#2a1a1a')); t.outline(hex('#1e3a14')); };
+P.woodcapstew = (t) => { t.clear().rect(3, 8, 10, 4, hex('#8a6038'), 0.05); t.rect(4, 12, 8, 2, hex('#6b4a2e'), 0.05); t.rect(4, 7, 8, 2, hex('#a8784a'), 0.1); t.set(6, 7, hex('#e8dcc4')); t.set(9, 7, hex('#c89a6a')); t.outline(hex('#3e2614')); };
 P.cactus = (t) => { t.fill(hex('#4f8a3a'), 0.06); for (const x of [1, 5, 10, 14]) for (let y = 0; y < T; y++) t.set(x, y, hex('#3a6b2a')); for (let i = 0; i < 10; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex('#e8e2b0')); };
 P.cactus_top = (t) => { t.fill(hex('#5c9a44'), 0.06); for (let i = 0; i < 6; i++) t.set(2 + Math.floor(t.r() * 12), 2 + Math.floor(t.r() * 12), hex('#e8e2b0')); };
 

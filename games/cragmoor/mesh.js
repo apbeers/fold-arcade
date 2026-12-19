@@ -12,7 +12,7 @@
 // most of what makes block worlds look right. Day and night, torch colour and sun
 // shadows are applied later in the shader, so time of day never needs a remesh.
 
-import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND, RAIL_TILES, railLook, ATLAS_ROWS, tile, PAINTING_TILES } from './defs.js';
+import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND, RAIL_TILES, railLook, ATLAS_ROWS, tile, PAINTING_TILES, TINT, LEAVES } from './defs.js';
 import { decorKind, turnPoint } from './furniture.js';
 const S_RAIL = SHAPES.indexOf('rail'), S_DECOR = SHAPES.indexOf('decor');
 
@@ -114,12 +114,14 @@ export function computeLight(rb) {
 // ---------------------------------------------------------------- geometry builder
 
 class Buf {
-  constructor() { this.pos = new Float32Array(4096 * 3); this.uv = new Float32Array(4096 * 2); this.lt = new Uint8Array(4096 * 4); this.nm = new Int8Array(4096 * 3); this.n = 0; this.idx = []; }
+  // tints: the chunk's biome colours (land2.js biomeTints: 17 x 17 corners x grass, leaf, water rgb,
+  // 128 = as painted) or null; tk: which of them the block being added takes (-1: none).
+  constructor(tints) { this.pos = new Float32Array(4096 * 3); this.uv = new Float32Array(4096 * 2); this.lt = new Uint8Array(4096 * 4); this.nm = new Int8Array(4096 * 3); this.tn = new Uint8Array(4096 * 3); this.n = 0; this.idx = []; this.tints = tints; this.tk = -1; }
   ensure() {
     if (this.n + 4 <= this.pos.length / 3) return;
     const cap = this.pos.length / 3 * 2;
     const g = (A, k) => { const b = new A.constructor(cap * k); b.set(A); return b; };
-    this.pos = g(this.pos, 3); this.uv = g(this.uv, 2); this.lt = g(this.lt, 4); this.nm = g(this.nm, 3);
+    this.pos = g(this.pos, 3); this.uv = g(this.uv, 2); this.lt = g(this.lt, 4); this.nm = g(this.nm, 3); this.tn = g(this.tn, 3);
   }
   vert(x, y, z, u, v, sky, blk, ao, w, nx, ny, nz) {
     const i = this.n++;
@@ -127,6 +129,10 @@ class Buf {
     this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
     this.lt[i * 4] = sky; this.lt[i * 4 + 1] = blk; this.lt[i * 4 + 2] = ao; this.lt[i * 4 + 3] = w;
     this.nm[i * 3] = nx; this.nm[i * 3 + 1] = ny; this.nm[i * 3 + 2] = nz;
+    if (this.tk < 0 || !this.tints) { this.tn[i * 3] = this.tn[i * 3 + 1] = this.tn[i * 3 + 2] = 128; return; }
+    const cx = x < 0 ? 0 : x > 16 ? 16 : Math.round(x), cz = z < 0 ? 0 : z > 16 ? 16 : Math.round(z);
+    const o = (cx + cz * 17) * 9 + this.tk;
+    this.tn[i * 3] = this.tints[o]; this.tn[i * 3 + 1] = this.tints[o + 1]; this.tn[i * 3 + 2] = this.tints[o + 2];
   }
   quad(flip) {
     const b = this.n - 4;
@@ -136,7 +142,7 @@ class Buf {
   out() {
     const n = this.n;
     return {
-      pos: this.pos.slice(0, n * 3), uv: this.uv.slice(0, n * 2), light: this.lt.slice(0, n * 4), normal: this.nm.slice(0, n * 3),
+      pos: this.pos.slice(0, n * 3), uv: this.uv.slice(0, n * 2), light: this.lt.slice(0, n * 4), normal: this.nm.slice(0, n * 3), tint: this.tn.slice(0, n * 3),
       index: n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx),
     };
   }
@@ -165,11 +171,12 @@ function faceUV(f, p) {
   return [f.s > 0 ? x : 1 - x, y];
 }
 
-// Build the mesh for the centre chunk. chunks: 3x3 block arrays; meta: the centre's.
-export function meshChunk(chunks, meta) {
+// Build the mesh for the centre chunk. chunks: 3x3 block arrays; meta: the centre's; tints: its
+// biome colours (land 2 worlds; null: everything as painted).
+export function meshChunk(chunks, meta, tints = null) {
   const rb = buildRegion(chunks);
   const { sky, blk } = computeLight(rb);
-  const solid = new Buf(), water = new Buf();
+  const solid = new Buf(tints), water = new Buf(tints);
   const flames = [];        // where torch flames burn (drawn and flickered by render.js)
   const at = (x, y, z) => x + z * R + y * LAYER;
 
@@ -196,9 +203,11 @@ export function meshChunk(chunks, meta) {
     const shape = SHAPE[id];
     const def = BLOCKS[id];
     const m = meta[lx + lz * CHUNK + y * CHUNK * CHUNK];
+    solid.tk = TINT[id] ? (TINT[id] - 1) * 3 : -1;
+    water.tk = id === WATER ? 6 : -1;
 
     if (shape === S_CUBE || shape === S_CUTOUT) {
-      const sway = (id === B.ashleaves || id === B.pineleaves) ? 1 : 0;
+      const sway = LEAVES.has(id) ? 1 : 0;
       for (let fi = 0; fi < 6; fi++) {
         const f = FACES[fi];
         const pos = [x, y, z];

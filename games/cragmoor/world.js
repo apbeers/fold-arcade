@@ -5,8 +5,8 @@
 // Generation and meshing run in workers (worker.js). In Node (tests) there are no
 // workers: the same functions run inline.
 
-import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE, joinsFence, isBlock } from './defs.js';
-import { generateChunk } from './gen.js';
+import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE, joinsFence, isBlock, PLANT_GROUND } from './defs.js';
+import { generateChunk, setGen, chunkTints } from './gen.js';
 import { meshChunk } from './mesh.js';
 import { prepareWorld, confirmWorld } from './formats.js';
 import { decorKind, isDecor } from './furniture.js';
@@ -82,8 +82,8 @@ class Pool {
 class Inline {
   get idle() { return 1; }
   run(msg, transfer, cb) {
-    if (msg.op === 'gen') cb(generateChunk(msg.seed, msg.cx, msg.cz));
-    else cb(meshChunk(msg.chunks, msg.meta));
+    if (msg.op === 'gen') cb(generateChunk(msg.seed, msg.cx, msg.cz, msg.gen));
+    else cb(meshChunk(msg.chunks, msg.meta, msg.cx === undefined ? null : chunkTints(msg.seed, msg.cx, msg.cz, msg.gen)));
   }
   stop() {}
 }
@@ -103,6 +103,8 @@ export class World {
   // last met is kept in `changes` ("x,y,z" -> [id, meta], saved with the world), for merging.
   constructor(opts) {
     Object.assign(this, { radius: 4, onMesh: () => {}, onUnload: () => {}, onPop: () => {} }, opts);
+    this.gen = opts.gen ?? null;      // the world's land settings (worldgen.js; null: land 1, as worlds were before lands)
+    setGen(this.seed, this.gen);
     this.chunks = new Map();
     this.backend = opts.workers && typeof Worker !== 'undefined'
       ? new Pool(Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)))
@@ -323,9 +325,11 @@ export class World {
       const [dx, dz] = DIRS[((meta & 3) + 2) % 4];
       return !!SOLID[this.get(x + dx, y, z + dz)];
     }
-    if (id === B.cactus) return below === B.sand || below === B.cactus;
+    if (id === B.cactus) return below === B.sand || below === B.cactus || below === B.redsand;
     if (BLOCKS[id].crop) return below === B.farmland;
-    if (BLOCKS[id].shape === 'cross') return [B.turf, B.dirt, B.snowturf, B.sand].includes(below);
+    if (id === B.lilypad) return below === B.water;
+    if (id === B.cane) return below === B.cane || PLANT_GROUND.has(below);
+    if (BLOCKS[id].shape === 'cross') return PLANT_GROUND.has(below);      // turf, dirt, snowy turf, sand; the lands' red sand, mud, moss
     return below > 0 && !!SOLID[below];
   }
 
@@ -496,14 +500,14 @@ export class World {
     if (this.remote) {
       this.remote(cx, cz).then((s) => {
         if (s) { done(decodeChunk(s)); c.edited = true; this.pendingWrites.add(key); }
-        else if (this.saved.has(key) || this.memSaved.has(key)) { this.forget(key); this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done); }
-        else this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
-      }).catch(() => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done));
+        else if (this.saved.has(key) || this.memSaved.has(key)) { this.forget(key); this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done); }
+        else this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done);
+      }).catch(() => this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done));
       return;
     }
     if (this.memSaved.has(key)) { const s = this.memSaved.get(key); done({ blocks: s.blocks.slice(), meta: s.meta.slice() }); c.edited = true; return; }
     if (this.saved.has(key) && this.db) {
-      const gen = () => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
+      const gen = () => this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done);
       this.db.get(`${this.worldId}:${key}`).then((s) => {
         if (s == null) { gen(); return; }
         let d;
@@ -515,7 +519,7 @@ export class World {
       });
       return;
     }
-    this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
+    this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done);
   }
 
   mesh(c) {
@@ -525,7 +529,7 @@ export class World {
     c.meshing = true;
     c.urgent = false;
     const meta = c.meta.slice();
-    this.backend.run({ op: 'mesh', chunks, meta }, [...chunks.map((b) => b.buffer), meta.buffer], (r) => {
+    this.backend.run({ op: 'mesh', chunks, meta, seed: this.seed, gen: this.gen, cx: c.cx, cz: c.cz }, [...chunks.map((b) => b.buffer), meta.buffer], (r) => {
       c.meshing = false;
       if (r.error) { console.error(r.error); c.meshed = version; return; }
       if (this.chunks.get(c.key) !== c) return;
@@ -616,7 +620,7 @@ export class World {
       else if (this.saved.has(key) && this.db && await this.db.get(`${this.worldId}:${key}`).then((d) => {
         try { ({ blocks, meta } = decodeChunk(d)); return true; } catch (e) { if (d != null) this.keepBad(key, d, e); return false; }
       })) { /* edited here before */ }
-      else ({ blocks, meta } = await new Promise((res) => (this.backend.stopped ? res(generateChunk(this.seed, cx, cz)) : this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], res))));
+      else ({ blocks, meta } = await new Promise((res) => (this.backend.stopped ? res(generateChunk(this.seed, cx, cz, this.gen)) : this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], res))));
       for (const [x, y, z, id, m] of sets) {
         if (y < 0 || y >= HEIGHT) continue;
         const i = IDX(x - cx * CHUNK, y, z - cz * CHUNK);

@@ -1,0 +1,263 @@
+// Cragmoor's lands (games/cragmoor/worldgen.js, land2.js): worlds from before lands keep exactly the ground
+// they had (land 1); new worlds get land 2's biomes, rivers and mountains, with settings that can thin
+// out or turn off places, villages and the rest; a world keeps its land through saves and sharing.
+//
+//   node tools/tests/bots/cragmoor-biomes.mjs
+
+import { createHash } from 'node:crypto';
+import { check, done, cpuMs } from '../lib/kit-stub.mjs';
+import { generateChunk, column, setGen, genOf, landOf, chunkTints } from '../../../games/cragmoor/gen.js';
+import { K, KINDS } from '../../../games/cragmoor/land2.js';
+import { PRESETS, presetGen, cleanGen, DEFAULT_GEN } from '../../../games/cragmoor/worldgen.js';
+import { bigSite, smallSite } from '../../../games/cragmoor/sites.js';
+import { emberholdPlan } from '../../../games/cragmoor/emberhold.js';
+import { spawnPoint } from '../../../games/cragmoor/libraries.js';
+import { vaultAt } from '../../../games/cragmoor/structures.js';
+import { meshChunk } from '../../../games/cragmoor/mesh.js';
+import { B, I, CHUNK, HEIGHT, SEA, RECIPES, WOODS, TINT, BLOCKS } from '../../../games/cragmoor/defs.js';
+import { craft, recipeList, newBag, addItem, countItem } from '../../../games/cragmoor/inventory.js';
+import { SEED, run } from '../lib/cragmoor.mjs';
+import { startCopy, joinCopies } from '../lib/twocopies.mjs';
+import { loadGame } from '../lib/kit-stub.mjs';
+
+const hashOf = (...parts) => { const h = createHash('sha256'); for (const p of parts) h.update(typeof p === 'string' ? p : Buffer.from(p.buffer, p.byteOffset, p.byteLength)); return h.digest('hex').slice(0, 16); };
+
+// ---------------------------------------------------------------- land 1: exactly as before lands
+// The hashes were taken from the generator before lands were added (the same chunks, places and spawns).
+{
+  const BEFORE = { '12345:0,0': 'a8627a42fcbfd313', '12345:3,-2': '19340e18e6f9f014', '12345:-40,17': '884e854d8ddf0585', '7:100,100': '123d0be0108ff19e',
+    '99:-5,60': 'c23cb72b241834f1', '2024:30,-30': 'f842f859af8eeaa4', '12345:90,95': '243ffea77ff37832', '424242:-120,8': 'ec0471bdae911bf3' };
+  const now = {};
+  for (const key of Object.keys(BEFORE)) {
+    const [s, c] = key.split(':'), [cx, cz] = c.split(',').map(Number);
+    const ch = generateChunk(+s, cx, cz, 1);
+    now[key] = hashOf(ch.blocks, ch.meta);
+  }
+  const changed = Object.keys(BEFORE).filter((k) => now[k] !== BEFORE[k]);
+  check('land 1 chunks are byte for byte what they were before lands', !changed.length, changed.join(' '));
+  setGen(12345, 1);
+  let cs = '';
+  for (let x = -300; x < 300; x += 37) for (let z = -300; z < 300; z += 41) { const c = column(12345, x, z); cs += c.h + ',' + c.biome + ';'; }
+  check('land 1 heights and biomes are as before', createHash('sha256').update(cs).digest('hex').slice(0, 16) === '452b5b95d220c277');
+  const h = createHash('sha256');
+  for (const seed of [12345, 99]) {
+    setGen(seed, 1);
+    h.update(JSON.stringify(emberholdPlan(seed)));
+    h.update(JSON.stringify(spawnPoint(seed)));
+    for (let rx = -3; rx <= 3; rx++) for (let rz = -3; rz <= 3; rz++) h.update(JSON.stringify(bigSite(seed, rx, rz)) || 'null');
+    for (let cx = -20; cx <= 20; cx += 1) for (let cz = -20; cz <= 20; cz += 3) h.update(JSON.stringify(smallSite(seed, cx, cz)) || 'null');
+  }
+  check('land 1 places, Emberhold and spawns are where they were', h.digest('hex').slice(0, 16) === '6bcfbc68e1e70fb6');
+  check('a world with no land setting is land 1; 2 is land 2\'s defaults', (setGen(5, null), landOf(5) === 1 && genOf(5) === null) && (setGen(5, 2), landOf(5) === 2 && genOf(5).trees === 1));
+}
+
+// ---------------------------------------------------------------- land 2: every biome, rivers to the sea
+const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
+{
+  const want = KINDS.map((k, i) => i).filter((i) => i >= 7 || i === 0 || i === 1 || i === 5);   // the families land 2 still uses, and every new kind
+  const missing = [];
+  for (const seed of [12345, 99, 2024]) {
+    setGen(seed, 2);
+    const seen = new Set();
+    for (let x = -4000; x <= 4000; x += 32) for (let z = -4000; z <= 4000; z += 32) seen.add(column(seed, x, z).kind);
+    const miss = want.filter((k) => !seen.has(k));
+    if (miss.length) missing.push(`${seed}: ${miss.map((k) => KINDS[k].name).join(', ')}`);
+  }
+  check('every biome appears within 4,000 blocks, on each of three seeds', !missing.length, missing.join('; '));
+  // rivers: from river water anywhere, follow the water: most of it reaches the sea, some from far inland
+  let rivers = 0, reach = 0, long = 0;
+  for (const seed of [12345, 99]) {
+    setGen(seed, 2);
+    const starts = [];
+    for (let x = -2000; x <= 2000 && starts.length < 16; x += 101) for (let z = -2000; z <= 2000 && starts.length < 16; z += 97) if (column(seed, x, z).kind === K.RIVER) starts.push([x, z]);
+    for (const [sx, sz] of starts) {
+      rivers++;
+      const seen = new Set([sx + ',' + sz]), stack = [[sx, sz]];
+      let n = 0, found = false;
+      while (stack.length && n < 300000) {
+        const [x, z] = stack.pop(); n++;
+        if (SEAS.has(column(seed, x, z).kind)) { found = true; break; }
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+          const X = x + dx, Z = z + dz, k = X + ',' + Z;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const c = column(seed, X, Z);
+          if (c.kind === K.RIVER || c.h < c.wl) stack.push([X, Z]);
+        }
+      }
+      if (found) reach++;
+      if (found && n > 1000) long++;
+    }
+  }
+  check('rivers wind through the land to the sea', rivers >= 24 && reach >= rivers * 0.6 && long >= 3, `${reach} of ${rivers} reach the sea, ${long} of them from far along the river`);
+  // mountains: high peaks, kept inside the world
+  setGen(SEED, 2);
+  let top = 0, low = 999;
+  for (let x = -3000; x <= 3000; x += 24) for (let z = -3000; z <= 3000; z += 24) { const c = column(SEED, x, z); top = Math.max(top, c.h); low = Math.min(low, c.h); }
+  check('mountain ranges rise high, and stay inside the world', top > SEA + 50 && top <= HEIGHT - 10 && low >= 1, `${low}..${top}`);
+  // the ground: the new blocks show up where their biomes are
+  const counts = new Map();
+  const spot = (kind) => { for (let r = 0; r < 4000; r += 16) for (let a = 0; a < 24; a++) { const x = Math.round(Math.cos(a / 3.8) * r), z = Math.round(Math.sin(a / 3.8) * r); if (column(SEED, x, z).kind === kind && column(SEED, x + 24, z).kind === kind && column(SEED, x, z + 24).kind === kind) return [x, z]; } return null; };
+  for (const kind of [K.BIRCH, K.GLOAM, K.CHERRY, K.JUNGLE, K.SAVANNA, K.BADLANDS, K.SWAMP, K.MOOR, K.REEF, K.GLACIER, K.MANGROVE]) {
+    const at = spot(kind);
+    if (!at) continue;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const ch = generateChunk(SEED, Math.floor(at[0] / CHUNK) + dx, Math.floor(at[1] / CHUNK) + dz);
+      for (const v of ch.blocks) if (v >= 258) counts.set(v, (counts.get(v) || 0) + 1);
+    }
+  }
+  const n = (id) => counts.get(id) || 0;
+  const woods = WOODS.filter((w) => n(w.log) > 0 && n(w.leaves) > 0).map((w) => w.key);
+  check('the new woods grow in their biomes', woods.length === WOODS.length, woods.join(' '));
+  const ground = ['redsand', 'bandclay', 'granite', 'mud', 'moss', 'heather', 'lilypad', 'vine', 'coral', 'tallgrass', 'packedice'].filter((k) => !n(B[k]));
+  check('red sand, banded clay, granite, mud, moss, heather, lily pads, vines, coral, tall grass and ice are in the land', !ground.length, `missing: ${ground.join(' ')}`);
+  // biome colours: a chunk's grass and water take its land's tint
+  const j = spot(K.JUNGLE), s = spot(K.SWAMP);
+  const tj = chunkTints(SEED, Math.floor(j[0] / CHUNK), Math.floor(j[1] / CHUNK)), ts = chunkTints(SEED, Math.floor(s[0] / CHUNK), Math.floor(s[1] / CHUNK));
+  check('jungle grass is greener than swamp grass, swamp water murkier', tj[1] > ts[1] && ts[8] < 128, `jungle g ${tj[1]}, swamp g ${ts[1]}, swamp water b ${ts[8]}`);
+  check('land 1 chunks take no tints', (setGen(77, 1), chunkTints(77, 0, 0) === null));
+  // the mesher carries them: grass in a land 2 chunk is tinted, everything else as painted
+  setGen(SEED, 2);
+  const cx = Math.floor(j[0] / CHUNK), cz = Math.floor(j[1] / CHUNK);
+  const nine = [];
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) nine.push(generateChunk(SEED, cx + dx, cz + dz).blocks);
+  const mid = generateChunk(SEED, cx, cz);
+  const m = meshChunk(nine, mid.meta, tj), m1 = meshChunk(nine, mid.meta, null);
+  check('meshes carry biome colours (and none without them)', m.solid.tint.length === m.solid.pos.length && m.solid.tint.some((v) => v !== 128) && m1.solid.tint.every((v) => v === 128));
+}
+
+// ---------------------------------------------------------------- places in the lands
+{
+  setGen(SEED, 2);
+  const WET = new Set([K.SEA, K.DEEP, K.REEF, K.SWAMP, K.RIVER, K.LAKE, K.MANGROVE]);
+  let villages = 0, wet = 0, dry = 0;
+  const kinds = new Map();
+  for (let rx = -8; rx <= 8; rx++) for (let rz = -8; rz <= 8; rz++) {
+    const s = bigSite(SEED, rx, rz);
+    if (s?.kind !== 'village') continue;
+    villages++;
+    const c = column(SEED, Math.floor(s.x), Math.floor(s.z));
+    if (WET.has(c.kind) && s.variant !== 'fishing') wet++;
+    if (c.kind === K.DUNES || c.kind === K.BADLANDS) dry++;
+    kinds.set(s.variant, (kinds.get(s.variant) || 0) + 1);
+  }
+  check('land 2 has villages, none of them in the sea or a swamp', villages >= 10 && !wet, `${villages} villages (${[...kinds].map(([k, n]) => `${k} ${n}`).join(', ')}), ${wet} in water`);
+  check('Emberhold and the spawn are found in land 2', !!emberholdPlan(SEED) && Array.isArray(spawnPoint(SEED)));
+}
+
+// ---------------------------------------------------------------- settings and presets
+{
+  const seed = 4040;
+  for (const p of PRESETS) {
+    const g = presetGen(p.key);
+    let ok = true;
+    try { for (const [cx, cz] of [[0, 0], [5, -3], [-20, 12]]) { const ch = generateChunk(seed, cx, cz, g); ok &&= ch.blocks.length === CHUNK * CHUNK * HEIGHT && ch.blocks.some((v) => v === B.stone); } } catch (e) { ok = false; console.log(e); }
+    check(`the ${p.name} land generates`, ok);
+  }
+  check('the default settings are land 2 as designed', JSON.stringify(presetGen('default')) === JSON.stringify(cleanGen(DEFAULT_GEN)));
+  // Empty: no places, villages, ruins or Emberhold at all
+  setGen(seed, presetGen('empty'));
+  let places = 0, structs = 0;
+  for (let rx = -8; rx <= 8; rx++) for (let rz = -8; rz <= 8; rz++) if (bigSite(seed, rx, rz)) places++;
+  for (let cx = -60; cx <= 60; cx += 1) for (let cz = -60; cz <= 60; cz += 2) { if (smallSite(seed, cx, cz)) places++; if (vaultAt(seed, cx, cz)) structs++; }
+  check('an Empty world has no places, villages or sunken vaults', places === 0 && structs === 0, `${places} places, ${structs} vaults`);
+  check('…and no Emberhold', emberholdPlan(seed) === null);
+  // Wild: no villages, but the other places stay
+  setGen(seed, presetGen('wild'));
+  let vil = 0, other = 0;
+  for (let rx = -8; rx <= 8; rx++) for (let rz = -8; rz <= 8; rz++) { const s = bigSite(seed, rx, rz); if (s?.kind === 'village') vil++; else if (s) other++; }
+  check('a Wild world has no villages, other places still', vil === 0 && other > 0, `${vil} villages, ${other} other`);
+  // Bustling has more villages than the default
+  const countVillages = (g) => { setGen(seed, g); let n = 0; for (let rx = -8; rx <= 8; rx++) for (let rz = -8; rz <= 8; rz++) if (bigSite(seed, rx, rz)?.kind === 'village') n++; return n; };
+  const def = countVillages(presetGen('default')), bus = countVillages(presetGen('bustling'));
+  check('a Bustling world has more villages than the default', bus > def, `${def} → ${bus}`);
+  // Islands have more sea, Mountains more height
+  const share = (g, f) => { setGen(seed, g); let n = 0, t = 0; for (let x = -3000; x <= 3000; x += 40) for (let z = -3000; z <= 3000; z += 40) { t++; if (f(column(seed, x, z))) n++; } return n / t; };
+  const sea = (c) => c.h < SEA - 1, high = (c) => c.h > SEA + 40;
+  check('Islands have more sea than the default', share(presetGen('islands'), sea) > share(presetGen('default'), sea) + 0.1);
+  check('Mountains have more high ground than the default', share(presetGen('mountains'), high) > share(presetGen('default'), high) * 1.5);
+  // a biome turned off isn't there
+  const noJungle = cleanGen({ ...DEFAULT_GEN, biomes: { jungle: 0, badlands: 0 } });
+  setGen(seed, noJungle);
+  let found = 0;
+  for (let x = -4000; x <= 4000; x += 40) for (let z = -4000; z <= 4000; z += 40) { const k = column(seed, x, z).kind; if (k === K.JUNGLE || k === K.BADLANDS) found++; }
+  check('a biome turned off doesn\'t appear', found === 0);
+  // with the story on, its places are kept even with places turned down
+  setGen(seed, cleanGen({ ...DEFAULT_GEN, places: 0, villages: 0, story: true }));
+  check('with the story on, Emberhold stays even with no other places', !!emberholdPlan(seed));
+}
+
+// ---------------------------------------------------------------- speed
+{
+  const t1 = [], t2 = [];
+  for (let i = 0; i < 48; i++) {
+    const cx = (i % 8) - 4 + 300, cz = Math.floor(i / 8) - 3 - 200;
+    let t = cpuMs(); generateChunk(31337, cx, cz, 1); t1.push(cpuMs() - t);
+    t = cpuMs(); generateChunk(31338, cx, cz, 2); t2.push(cpuMs() - t);
+  }
+  const avg = (a) => a.slice(8).reduce((s, v) => s + v, 0) / (a.length - 8);   // after warming up
+  const a1 = avg(t1), a2 = avg(t2);
+  check('land 2 chunks generate about as fast as land 1', a2 < a1 * 1.7 && a2 < 8, `land 1 ${a1.toFixed(2)} ms, land 2 ${a2.toFixed(2)} ms per chunk`);
+}
+
+// ---------------------------------------------------------------- playing land 2: new worlds, the banner, woods
+{
+  const g = await loadGame('cragmoor');
+  const d = g.debug;
+  d.reset(g.k, SEED);                                      // a new world, as the title makes it: land 2
+  for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
+  g.tap('a'); g.tap('a');
+  run(g, 0.5);
+  check('a new world is land 2, and saves its settings', d.S.phase === 'play' && d.landOf(SEED) === 2 && g.game.save(g.k).gen?.v === 2);
+  // walk into a jungle: its name shows once
+  setGen(SEED, 2);
+  const P = d.S.player;
+  let at = null;
+  for (let r = 100; r < 4000 && !at; r += 32) for (let a = 0; a < 24 && !at; a++) { const x = Math.round(Math.cos(a / 3.8) * r), z = Math.round(Math.sin(a / 3.8) * r); if (column(SEED, x, z).kind === K.JUNGLE && column(SEED, x + 8, z).kind === K.JUNGLE) at = [x, z]; }
+  d.S.phase = 'play'; d.S.ui = null; d.S.banner = null;
+  Object.assign(P, { x: at[0] + 0.5, z: at[1] + 0.5, y: column(SEED, at[0], at[1]).h + 2, frozen: false, flying: true, vx: 0, vy: 0, vz: 0 });
+  d.S.biomesSeen = (d.S.biomesSeen || []).filter((k) => k !== K.JUNGLE);
+  run(g, 3);
+  check('walking into a new kind of land shows its name', d.S.biomeName === 'Jungle' && d.S.biomesSeen.includes(K.JUNGLE) && (d.S.banner?.name === 'Jungle' || d.S.banner === null), `${d.S.biomeName} ${JSON.stringify(d.S.banner)}`);
+  const seenBanner = d.S.banner?.name;
+  d.S.banner = null;
+  run(g, 3);
+  check('…only the first time', seenBanner === 'Jungle' && !d.S.banner, `${seenBanner} then ${JSON.stringify(d.S.banner)}`);
+  check('the stats line knows the biome', d.S.biome === 'Forest' && d.S.biomeName === 'Jungle');
+  // the woods: planks from every log, and every planks works where planks are asked for
+  const inv = newBag();
+  for (const w of WOODS) addItem(inv, w.log, 1);
+  const make = (out) => { const e = recipeList(inv, new Set(['bench'])).find((x) => x.r.out === out && x.here && x.have); return !!e && craft(inv, e.r); };
+  check('every new log makes its planks', WOODS.every((w) => make(w.planks) && countItem(inv, w.planks) === 4));
+  const only = newBag(); addItem(only, WOODS[2].planks, 4);
+  const e = recipeList(only, new Set()).find((x) => x.r.out === B.workbench && x.have);
+  check('a workbench from Thornwood planks alone', !!e && craft(only, e.r) && countItem(only, B.workbench) === 1);
+  // a sapling grows into its tree
+  const x = Math.floor(P.x), z = Math.floor(P.z);
+  const y = d.world.surface(x, z);
+  for (let yy = y + 1; yy < y + 16; yy++) for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) d.world.set(x + dx, yy, z + dz, 0);
+  d.world.set(x, y, z, B.turf);
+  d.world.set(x, y + 1, z, WOODS[0].sapling);
+  d.growTree(x, y + 1, z, WOODS[0].sapling);
+  check('a Silverbirch sapling grows into a birch', d.world.get(x, y + 1, z) === WOODS[0].log && d.world.get(x, y + 4, z) === WOODS[0].log);
+  check('melons give slices; woodcap stew feeds well', BLOCKS[B.melon].drop(() => 0.5)[0] === 4100 && RECIPES.some((r) => r.out === 4101));
+}
+
+// ---------------------------------------------------------------- playing together: the guest builds the host's land
+{
+  const islands = presetGen('islands');
+  const host = await startCopy(5150, islands), guest = await startCopy(6160, 1);
+  const ok = await joinCopies(host, guest);
+  check('a guest joins a land 2 world', ok);
+  check('…and builds the host\'s land, not its own', JSON.stringify(guest.debug.S.gen) === JSON.stringify(islands) && guest.debug.landOf(5150) === 2 && guest.debug.genOf(5150).ocean === islands.ocean);
+  const hx = Math.floor(host.debug.S.player.x), hz = Math.floor(host.debug.S.player.z);
+  let same = true;
+  for (let dx = -20; dx <= 20; dx += 5) for (let dz = -20; dz <= 20; dz += 5) { const a = host.debug.world.surface(hx + dx, hz + dz), b = guest.debug.world.surface(hx + dx, hz + dz); if (a >= 0 && b >= 0 && a !== b) same = false; }
+  check('…the same ground on both phones', same);
+  const saved = guest.game.save(guest.k);
+  check('the guest\'s copy keeps the host\'s land', JSON.stringify(saved.gen) === JSON.stringify(islands));
+  const { welcomeWf, realWf, LAND_WF } = await import('../../../games/cragmoor/together.js');
+  check('a phone from before lands is told to update for a land 2 world (land 1 worlds still welcome it)', welcomeWf(islands) > 2 && welcomeWf(1) === 2 && realWf(welcomeWf(islands)) === 2 && realWf(undefined) === 1 && LAND_WF === 100);
+}
+
+done();

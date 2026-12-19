@@ -2,7 +2,8 @@
 // tilled soil getting wet or drying out, trampling, and grass spreading back over bare dirt.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { BLOCKS, ITEMS, B, I, dropsOf, OPAQUE, slotName } from './defs.js';
+import { BLOCKS, ITEMS, B, I, dropsOf, OPAQUE, slotName, isLeaves, isLog, HEIGHT } from './defs.js';
+import { TREES, SAPLING_TREE } from './trees.js';
 import { spawnMob } from './mobs.js';
 import { removeItem } from './inventory.js';
 import { EYE, S, world, R, T, kk, give, toast, lookDir } from './state.js';
@@ -19,7 +20,7 @@ export function tickGrowers(dt) {
     if (id < 0) { if (!S.opts.growAway) S.growers[key] = 5; continue; }
     const over = Math.max(-86400, S.growers[key]);
     delete S.growers[key];
-    if (id === B.ashleaves || id === B.pineleaves) {
+    if (isLeaves(id)) {
       if (nearLog(x, y, z)) continue;
       world.set(x, y, z, 0, 0);
       for (const [gid, n] of dropsOf(id)) dropLoose(gid, x + 0.5, y + 0.2, z + 0.5, n);
@@ -43,6 +44,7 @@ export function tickGrowers(dt) {
     }
     if (id === B.bush) world.set(x, y, z, B.berrybush, 0);
     else if (id === B.ashsapling || id === B.pinesapling) growTree(x, y, z, id === B.pinesapling);
+    else if (SAPLING_TREE[id]) growTree(x, y, z, id);                // the lands' woods (trees.js)
   }
 }
 
@@ -145,7 +147,7 @@ export function plantGrower(x, y, z) {
 export function logGone(x, y, z) {
   for (let dy = -4; dy <= 4; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
     const id = world.get(x + dx, y + dy, z + dz);
-    if (id !== B.ashleaves && id !== B.pineleaves) continue;
+    if (!isLeaves(id)) continue;
     const key = `${x + dx},${y + dy},${z + dz}`;
     if (S.growers[key] == null && !nearLog(x + dx, y + dy, z + dz)) S.growers[key] = 1.5 + Math.random() * 10;
   }
@@ -153,7 +155,7 @@ export function logGone(x, y, z) {
 export function nearLog(x, y, z) {
   for (let dy = -4; dy <= 4; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
     const id = world.get(x + dx, y + dy, z + dz);
-    if (id === B.ashlog || id === B.pinelog || id < 0) return true;      // not loaded: leave it be
+    if (isLog(id) || id < 0) return true;      // not loaded: leave it be
   }
   return false;
 }
@@ -264,7 +266,9 @@ export function updateLoose(dt, k) {
   });
 }
 
+// pine: true for a pine, false for an ash, or a sapling's id for the lands' woods (trees.js SAPLING_TREE).
 export function growTree(x, y, z, pine) {
+  if (typeof pine === 'number') return growWood(x, y, z, pine);
   const h = (pine ? 6 : 4) + Math.floor(Math.random() * 3);
   for (let i = 1; i <= h + 1; i++) if (world.get(x, y + i, z) !== 0 && i < h) return;
   const log = pine ? B.pinelog : B.ashlog, leaf = pine ? B.pineleaves : B.ashleaves;
@@ -276,4 +280,20 @@ export function growTree(x, y, z, pine) {
     for (let dy = -2; dy <= 1; dy++) { const rad = dy >= 0 ? 1.5 : 2.5; for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) if (Math.hypot(dx, dz) <= rad) put(x + dx, y + h + dy, z + dz); }
   }
   for (let i = 0; i < h; i++) world.set(x, y + i, z, log, 0, { quiet: i > 0 });
+}
+
+// A sapling of the lands' woods (birch, Gloamwood, Thornwood, Blossomwood, mangrove) grows into its tree
+// as gen.js builds them (trees.js), if there's room: logs only into air, plants or the sapling itself.
+function growWood(x, y, z, sapling) {
+  const kind = SAPLING_TREE[sapling];
+  if (!kind) return;
+  for (let i = 1; i <= 5; i++) if (world.get(x, y + i, z) !== 0) return;
+  const r = Math.random;
+  world.set(x, y, z, 0, 0, { quiet: true });
+  TREES[kind]((a, b, c, id, leafy) => {
+    const was = world.get(a, b, c);
+    if (was < 0 || b >= HEIGHT) return;
+    if (was === 0 || (!leafy && (BLOCKS[was].shape === 'cross' || BLOCKS[was].shape === 'none') && was !== B.water)) world.set(a, b, c, id, 0, { quiet: true });
+  }, x, y, z, r);
+  if (world.get(x, y, z) === 0) world.set(x, y, z, sapling, 0);     // no room after all: the sapling stays
 }

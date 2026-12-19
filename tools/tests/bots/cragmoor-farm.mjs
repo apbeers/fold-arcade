@@ -9,12 +9,12 @@ import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
 import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID, dropsOf } from '../../../games/cragmoor/defs.js';
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
-import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
+import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- farming
 {
   const g = await loadGame('cragmoor');
-  g.debug.reset(g.k, SEED);
+  g.debug.reset(g.k, SEED, LAND);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
   g.tap('a'); g.tap('a');     // Singleplayer → Create New World → Create
   run(g, 0.5);
@@ -194,7 +194,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const kept = S.mobs.filter((m) => m.kept).length, loose = S.loose.length;
   const data = g.game.save();
   const g2 = await loadGame('cragmoor');
-  g2.debug.reset(g2.k, SEED);
+  g2.debug.reset(g2.k, SEED, LAND);
   g2.game.load(JSON.parse(JSON.stringify(data)), g2.k);
   const S2 = g2.debug.S;
   check('kept animals (babies too) and eggs lying about are saved with the world',

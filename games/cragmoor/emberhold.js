@@ -19,11 +19,12 @@
 // where you began. siege.js and switches.js use the plan's lists (posts, levers, gate, seal, banners).
 
 import { hash2 } from './noise.js';
-import { CHUNK, HEIGHT, SEA, B, WOOL0, CARPET0, BED0, MEMORIAL, CARVING, GLOW } from './defs.js';
+import { CHUNK, HEIGHT, SEA, B, WOOL0, CARPET0, BED0, MEMORIAL, CARVING, GLOW, LEAVES, LOGS } from './defs.js';
 import { KINDS } from './furniture.js';
 import { col, REGION, bigSiteBase } from './sites.js';
 import { spawnPoint } from './libraries.js';
 import { frame } from './landmarks.js';
+import { genOf, onGenChange } from './worldgen.js';
 
 const LAKE = 6;
 const RED = WOOL0 + 4, BLUE = WOOL0 + 9, GREEN = WOOL0 + 7;
@@ -55,13 +56,15 @@ const inRect = (r, a, b) => a >= r.a0 && a <= r.a1 && b >= r.b0 && b <= r.b1;
 
 // ---------------------------------------------------------------- where it stands
 const plans = new Map();
+onGenChange((seed) => plans.delete(seed));
 // Has the plan been worked out for this seed yet? (The tests check a new world's first chunks never need it.)
 export const emberholdPlanned = (seed) => plans.has(seed);
 // The world's one Emberhold: its plan (with region rx, rz), or null if the land has nowhere at all.
 export function emberholdPlan(seed) {
   if (plans.has(seed)) return plans.get(seed);
   if (plans.size > 6) plans.clear();
-  const p = choose(seed);
+  const G = genOf(seed);
+  const p = G && !G.story && G.places <= 0 ? null : choose(seed);     // an empty world (worldgen.js) has none
   plans.set(seed, p);
   return p;
 }
@@ -276,7 +279,7 @@ function fortress(w, s, x, z, a, b, c, stone, hv) {
 function foundation(w, x, y, z, deep = 40) {
   for (let yy = y - 1; yy > 1 && yy > y - deep; yy--) {
     const id = w.get(x, yy, z);
-    if (id !== 0 && id !== B.water && id !== B.tuft && id !== B.ashleaves && id !== B.pineleaves && id !== B.snow && id !== B.ashlog && id !== B.pinelog) break;
+    if (id !== 0 && id !== B.water && id !== B.tuft && !LEAVES.has(id) && id !== B.snow && !LOGS.has(id)) break;
     w.set(x, yy, z, yy > y - 3 ? B.dirt : B.stone);
   }
 }

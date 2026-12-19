@@ -204,11 +204,11 @@ export class Renderer {
       Object.assign(sh.uniforms, U, own);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-          ${world ? 'attribute vec4 lightData;' : 'uniform vec4 uLight;'}
+          ${world ? 'attribute vec4 lightData; attribute vec3 tintData; varying vec3 vTint;' : 'uniform vec4 uLight;'}
           uniform float uTime;
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-          ${world ? `vLight = lightData;
+          ${world ? `vLight = lightData; vTint = tintData * (255.0 / 128.0);
           if (lightData.w > 0.0) {
             vec3 wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
             transformed.x += sin(uTime * 1.6 + wp0.x * 0.7 + wp0.z * 0.4) * 0.045 * lightData.w;
@@ -222,8 +222,12 @@ export class Renderer {
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;
           uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform vec4 uHand; uniform float uMinLight; uniform float uFlash;
           uniform float uRich; uniform float uUnder; uniform vec3 uSunDir; uniform vec3 uSunCol;
-          ${world ? 'uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight;' : ''}
+          ${world ? 'uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight; varying vec3 vTint;' : ''}
           ${SKY_GLSL}`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          ${world ? `// biome colours: only the green of grass and leaves takes them (dirt and bark stay as painted)
+          float greenM = smoothstep(0.0, 0.06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+          diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb * vTint, vec3(1.0)), greenM);` : ''}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           ${world ? RELIEF_GLSL : ''}`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -285,10 +289,11 @@ export class Renderer {
       transparent: true, depthWrite: false, side: T.DoubleSide,
       uniforms: { ...this.U, ...this.waterU, map: { value: this.atlas }, uTile: { value: new T.Vector2(tu, tv) } },
       vertexShader: `
-        attribute vec4 lightData;
+        attribute vec4 lightData; attribute vec3 tintData;
         uniform float uTime;
-        varying vec4 vLight; varying vec3 vWorldP; varying vec3 vN; varying float vDist;
+        varying vec4 vLight; varying vec3 vWorldP; varying vec3 vN; varying float vDist; varying vec3 vTint;
         void main() {
+          vTint = tintData * (255.0 / 128.0);
           vec4 wp = modelMatrix * vec4(position, 1.0);
           if (lightData.w > 0.0) wp.y += (sin(uTime * 1.8 + wp.x * 0.9) + cos(uTime * 1.4 + wp.z * 1.1)) * 0.025 - 0.05;
           vWorldP = wp.xyz; vLight = lightData; vN = normal;
@@ -301,7 +306,7 @@ export class Renderer {
         uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform float uMinLight; uniform vec3 uSunDir; uniform vec3 uSunCol;
         uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar;
         uniform float uRich; uniform float uUnder; uniform sampler2D uRefl; uniform float uReflOn; uniform mat4 uReflVP; uniform float uPlaneY;
-        varying vec4 vLight; varying vec3 vWorldP; varying vec3 vN; varying float vDist;
+        varying vec4 vLight; varying vec3 vWorldP; varying vec3 vN; varying float vDist; varying vec3 vTint;
         ${SKY_GLSL}
         vec3 waveN(vec2 p) {
           float t = uTime;
@@ -318,7 +323,7 @@ export class Renderer {
         void main() {
           vec2 p = abs(vN.y) > 0.5 ? vWorldP.xz : vec2(vWorldP.x + vWorldP.z, vWorldP.y);
           vec2 uv = uTile + fract(p * 0.25 + vec2(uTime * 0.03, uTime * 0.017)) / vec2(16.0, ${ATLAS_ROWS.toFixed(1)});
-          vec3 base = texture2D(map, uv).rgb;
+          vec3 base = min(texture2D(map, uv).rgb * vTint, vec3(1.0));   // the biome's water colour
           float sky = vLight.x, blk = vLight.y;
           vec3 light = uSkyAmb * sky * sky * 1.4 + uTorch * pow(blk, 1.7) + vec3(uMinLight) + uSunCol * 0.25 * sky;
           vec3 col = base * light;
@@ -593,6 +598,9 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ chunks
+  // A tint buffer that changes nothing (128 = as painted), for meshes made without one.
+  plainTint(n) { return new Uint8Array(n).fill(128); }
+
   setChunk(c, data) {
     const T = this.T;
     this.removeChunk(c);
@@ -604,6 +612,7 @@ export class Renderer {
       g.setAttribute('uv', new T.BufferAttribute(m.uv, 2));
       g.setAttribute('normal', new T.BufferAttribute(m.normal, 3, true));
       g.setAttribute('lightData', new T.BufferAttribute(m.light, 4, true));
+      g.setAttribute('tintData', new T.BufferAttribute(m.tint || this.plainTint(m.pos.length), 3, true));   // biome colours (mesh.js)
       g.setIndex(new T.BufferAttribute(m.index, 1));
       g.boundingSphere = this.chunkSphere;
       const mesh = new T.Mesh(g, mat);
@@ -934,6 +943,7 @@ export class Renderer {
 
     U.uUnder.value = v.underwater ? 1 : 0;
     if (this.rich) this.richLight(v, day, amb);
+    this.biomeFog(v, day);
     this.weatherLight(v);
 
     // ---- held torch lights the way
@@ -1183,6 +1193,23 @@ export class Renderer {
   // the air (gold, then orange and red as it sets), sky light takes the sky's hue, clouds
   // catch the sunset, and the grade warms at golden hour and cools into a blue night.
   // Rain and storms: a grey sky, dim sun, closer fog; lightning lights everything for a moment.
+  // A land's own air (land2.js KINDS fog: [colour, amount], v.biomeFog): misty swamps, dusty
+  // badlands. Eased over a few seconds as you walk from one to the next.
+  biomeFog(v, day) {
+    const T = this.T, U = this.U;
+    const want = v.biomeFog && !v.underwater ? v.biomeFog : null;
+    if (!this.bf) this.bf = { col: new T.Color(), amt: 0 };
+    const k = Math.min(1, (v.dt || 0) * 0.6);
+    if (want) this.bf.col.lerp(new T.Color(want[0]), this.bf.amt < 0.01 ? 1 : k);
+    this.bf.amt += ((want ? want[1] : 0) - this.bf.amt) * k;
+    if (this.bf.amt < 0.005 || v.underwater) return;
+    const f = this.scene.fog, a = this.bf.amt;
+    f.color.lerp(this.bf.col.clone().multiplyScalar(0.2 + 0.8 * day), a);
+    f.near *= 1 - a * 0.8;
+    U.uFogColor.value.copy(f.color); U.uFogNear.value = f.near;
+    this.renderer.setClearColor(f.color);
+  }
+
   weatherLight(v) {
     const T = this.T, U = this.U, wet = v.wet || 0, fl = v.flash || 0;
     U.uWet.value = wet; U.uBolt.value = fl;

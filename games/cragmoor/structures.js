@@ -8,20 +8,26 @@
 import { hash2, rng } from './noise.js';
 import { CHUNK, HEIGHT, B, I, toolId, armorId, WOOL0 } from './defs.js';
 import { siteChestKind, nearestTreasure, packSpot } from './sites.js';
+import { genOf } from './worldgen.js';
+
+// How many of the old things a world has (worldgen.js `structures`; 1 for land 1 and as designed).
+const much = (seed) => genOf(seed)?.structures ?? 1;
 
 const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
 const VAULT_FLOOR = 6, VAULT_TOP = 13;
 
 // Where things are, from the seed alone (no blocks needed).
 export function vaultAt(seed, cx, cz) {
-  if (hash2(seed + 41, cx, cz) >= 0.012) return null;
+  if (hash2(seed + 41, cx, cz) >= 0.012 * much(seed)) return null;
   return { x: cx * CHUNK + 8, y: VAULT_FLOOR + 1, z: cz * CHUNK + 8, key: `${cx},${cz}` };
 }
 export function dungeonAt(seed, cx, cz) {
-  if (hash2(seed + 47, cx, cz) >= 0.07 || vaultAt(seed, cx, cz)) return null;
+  if (hash2(seed + 47, cx, cz) >= 0.07 * much(seed) || vaultAt(seed, cx, cz)) return null;
   return { y: 14 + Math.floor(hash2(seed + 48, cx, cz) * 14) };   // its floor
 }
-export const hamletRoll = (seed, cx, cz) => hash2(seed + 43, cx, cz) < 0.03;
+export const hamletRoll = (seed, cx, cz) => hash2(seed + 43, cx, cz) < 0.03 * much(seed);
+// The odd ruin of gen.js (a chunk of its own).
+export const ruinRoll = (seed, cx, cz) => hash2(seed + 21, cx, cz) < 0.05 * much(seed);
 
 // Build what belongs in this chunk. cols: the 256 columns from gen.js ({h, biome}).
 export function buildStructures(seed, cx, cz, blocks, meta, cols, biomes) {

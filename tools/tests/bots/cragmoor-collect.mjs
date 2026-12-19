@@ -13,7 +13,7 @@ import { KINDS, CURIO_SLOT, decorKind, CASE_BLOCK } from '../../../games/cragmoo
 import { NET, SPECIMEN, CURIO, BUGS, SHELLS, FOSSILS, SHELL0, BOTTLE, UNKNOWN_FOSSIL, FOSSIL0, CURIOS, SETS, ENTRY_COUNT } from '../../../games/cragmoor/collect.js';
 import { addItem } from '../../../games/cragmoor/inventory.js';
 import { GUIDE } from '../../../games/cragmoor/guide.js';
-import { flatSpot, SEED } from '../lib/cragmoor.mjs';
+import { flatSpot, SEED, LAND } from '../lib/cragmoor.mjs';
 
 function fakeDB() {
   const m = new Map();
@@ -26,7 +26,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const g = await loadGame('cragmoor');
 g.k.db = fakeDB();
 const run = async (secs) => { for (let i = 0; i < secs * 60; i++) { g.game.update(1 / 60, g.k); if (i % 4 === 0) await tick(); } };
-g.debug.reset(g.k, SEED);
+g.debug.reset(g.k, SEED, LAND);
 for (let i = 0; i < 20; i++) { g.game.update(1 / 60, g.k); await tick(); }
 g.tap('a'); g.tap('a');     // Singleplayer → Create New World → Create
 for (let i = 0; i < 200 && (g.debug.S.player.frozen || !g.debug.world.ready); i++) { g.game.update(1 / 60, g.k); await tick(); }

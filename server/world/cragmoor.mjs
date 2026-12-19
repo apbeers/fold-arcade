@@ -7,7 +7,7 @@
 //   w.send = (player, m) => …        // set by the caller: a message to one player
 //   w.kick = (player, reason) => …   // close one player's connection
 //
-// Storage (the room's k.db): `server:meta` (world id, seed, mode), `server:save` (the game's save JSON),
+// Storage (the room's k.db): `server:meta` (world id, seed, mode, gen: the land; none = land 1, a server from before lands), `server:save` (the game's save JSON),
 // the world's chunks as the game keeps them (`<worldId>:<cx>,<cz>`, …), and `store:<key>`.
 
 import { loadGame, gameRoot } from './kit-node.mjs';
@@ -24,11 +24,12 @@ export async function openWorld({ room, name, settings = {}, db, root = gameRoot
       worldId: 's' + String(room).replace(/[^a-z0-9]/gi, '').slice(0, 16).toLowerCase(),
       seed: Number.isFinite(+settings.seed) ? Math.floor(+settings.seed) : Math.floor(Math.random() * 2 ** 31),
       mode: ['survival', 'peaceful', 'creative'].includes(settings.mode) ? settings.mode : 'survival',
+      gen: settings.gen && typeof settings.gen === 'object' ? settings.gen : 2,     // the land (games/cragmoor/worldgen.js): 2 = its defaults
       created: new Date().toISOString(),
     };
     await db.set('server:meta', meta);
   }
-  const world = ded.startDedicated(k, { worldId: meta.worldId, name: name || meta.name || 'Server', seed: meta.seed, mode: meta.mode, save: save && typeof save === 'object' && save.seed != null ? save : null, max });
+  const world = ded.startDedicated(k, { worldId: meta.worldId, name: name || meta.name || 'Server', seed: meta.seed, mode: meta.mode, gen: meta.gen ?? 1, save: save && typeof save === 'object' && save.seed != null ? save : null, max });
   await world.opened?.catch?.(() => {});
   if (world.failed) throw new Error(`the world needs a newer game to open (${world.failed.message || world.failed})`);
   const T = ded.T;

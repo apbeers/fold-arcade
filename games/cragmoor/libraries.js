@@ -19,6 +19,7 @@ import { KINDS } from './furniture.js';
 import { column } from './gen.js';
 import { col, flatEnough, placeName, groundUnder, bigSite, REGION, planSmallBase, bigSitesTouching } from './sites.js';
 import { frame } from './landmarks.js';
+import { onGenChange } from './worldgen.js';
 
 const MEADOW = 0, FOREST = 1, TUNDRA = 3, HIGH = 4, LAKE = 6;
 // A piece of furniture as [block, meta] facing world direction f (furniture.js: meta = kind << 2 | facing).
@@ -28,6 +29,7 @@ const local = (w, F) => ({ set(a, y, b, id, m = 0) { const [x, z] = F.R(a, b); w
 // ---------------------------------------------------------------- where you begin
 // A new world's first spot: searching out from the middle for low green land (worlds.js findSpawn).
 const spawns = new Map();
+onGenChange((seed) => { spawns.delete(seed); homes.delete(seed); });
 export function spawnPoint(seed) {
   if (spawns.has(seed)) return spawns.get(seed);
   if (spawns.size > 8) spawns.clear();

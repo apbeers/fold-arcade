@@ -154,7 +154,7 @@ export function drawHUD(ctx, S, icons, k) {
     if (S.fps) { const f = S.fps.fps; line(`${Math.round(f)} FPS  ${S.fps.worst.toFixed(0)} ms max`, f >= 55 ? '#8ff0a0' : f >= 30 ? '#ffd860' : '#ff7070'); }
     line(`${P.x.toFixed(1)} ${P.y.toFixed(1)} ${P.z.toFixed(1)}`);
     const yaw = ((P.yaw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    line(`Facing ${DEBUG_DIR[Math.round(yaw / (Math.PI / 2)) % 4]}  ${S.biome || ''}`);
+    line(`Facing ${DEBUG_DIR[Math.round(yaw / (Math.PI / 2)) % 4]}  ${S.biomeName || S.biome || ''}`);
     if (S.debugInfo) line(S.debugInfo);
     text(ctx, `Day ${S.day + 1}  ${clock(S.time)}${S.creative && S.timeLock ? ' (stopped)' : ''}`, k.hudRight - 6, 48, { size: 7, align: 'right', color: '#dfe6f0' });
   }

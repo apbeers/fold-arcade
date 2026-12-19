@@ -5,11 +5,12 @@
 //     players, and vaults you've been near. A zooms, B / X / a tap outside closes.
 // Colours come from each block's top texture (textures.js makes them), sampled lazily and cached.
 
-import { BLOCKS, ITEMS, I, B, CHUNK, SEA } from './defs.js';
+import { BLOCKS, ITEMS, I, B, CHUNK, SEA, TINT } from './defs.js';
 import { S, world, R } from './state.js';
 import { text } from './screens.js';
 import { vaultAt } from './structures.js';
-import { column } from './gen.js';
+import { column, landOf } from './gen.js';
+import { KINDS as LAND_KINDS } from './land2.js';
 import { KIND_COLOR, foundList, mapTarget } from './places.js';
 import { KIND_NAMES } from './sites.js';
 import { saved } from './saved.js';
@@ -31,6 +32,21 @@ function colourOf(id) {
   return blockCol[id];
 }
 
+// Land 2: grass, leaves and water take their land's colour on the map too (as render.js draws them),
+// the kind looked up every 8 blocks and kept.
+const kindAt = new Map();
+let kindSeed = null;
+function landTint(x, z, id) {
+  const t = TINT[id];
+  if (!t || landOf(S.seed) < 2) return null;
+  if (kindSeed !== S.seed || kindAt.size > 40000) { kindAt.clear(); kindSeed = S.seed; }
+  const key = (x >> 3) * 100000 + (z >> 3);
+  let k = kindAt.get(key);
+  if (k === undefined) { k = column(S.seed, (x >> 3) * 8 + 4, (z >> 3) * 8 + 4).kind; kindAt.set(key, k); }
+  const d = LAND_KINDS[k];
+  return d ? (t === 1 ? d.grass : t === 2 ? d.leaf : d.water) : null;
+}
+
 // Fill (or refresh) the grid of colours around the player: n x n cells, `scale` blocks per cell.
 function refresh(n, scale, dt) {
   const P = S.player, key = `${n},${scale}`;
@@ -44,7 +60,8 @@ function refresh(n, scale, dt) {
     const y = world.surface(x, z);
     if (y < 0) { cols[i + j * n] = null; continue; }
     const id = world.get(x, y, z);
-    const c = colourOf(id), lift = Math.max(-0.25, Math.min(0.25, (y - 48) / 60));   // higher is lighter
+    const tint = landTint(x, z, id);
+    const c = tint ? colourOf(id).map((v, k) => v * tint[k]) : colourOf(id), lift = Math.max(-0.25, Math.min(0.25, (y - 48) / 60));   // higher is lighter
     const top = world.get(x, y + 1, z), cover = top > 0 && BLOCKS[top].shape === 'cross' ? 0.9 : 1;
     cols[i + j * n] = `rgb(${c.map((v) => Math.round(Math.min(255, v * (1 + lift) * cover))).join(',')})`;
   }
@@ -212,6 +229,7 @@ function drawPlaces(ctx, x0, y0) {
 
 // A treasure map held: a scrap of parchment round the X, drawn from the seed (it needn't be loaded).
 const scrap = { key: '', img: null };
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 function drawTreasureMap(ctx, slot) {
   const t = mapTarget(slot), P = S.player;
   const x0 = 8, y0 = S.opts.debug ? 98 : 58, size = 64, n = 32, step = 3;
@@ -225,7 +243,8 @@ function drawTreasureMap(ctx, slot) {
     scrap.key = t.key; scrap.cols = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const c = column(S.seed, t.x + (i - n / 2) * step, t.z + (j - n / 2) * step);
-      const base = c.h < SEA ? [96, 120, 132] : c.biome === 2 || c.biome === 5 ? [214, 190, 140] : c.biome === 3 ? [226, 222, 206] : c.h > 70 ? [150, 140, 120] : c.biome === 1 ? [120, 140, 90] : [160, 170, 110];
+      const land = c.kind > 6 && LAND_KINDS[c.kind] ? hexRgb(LAND_KINDS[c.kind].map) : null;   // land 2's own kinds
+      const base = land || c.h < SEA ? land || [96, 120, 132] : c.biome === 2 || c.biome === 5 ? [214, 190, 140] : c.biome === 3 ? [226, 222, 206] : c.h > 70 ? [150, 140, 120] : c.biome === 1 ? [120, 140, 90] : [160, 170, 110];
       const lift = c.h < SEA ? 0 : Math.max(-0.15, Math.min(0.2, (c.h - 50) / 80));
       // faded, like ink on old paper
       scrap.cols.push(`rgb(${base.map((v, k) => Math.round(((v * (1 + lift)) * 0.55 + [216, 196, 154][k] * 0.45))).join(',')})`);

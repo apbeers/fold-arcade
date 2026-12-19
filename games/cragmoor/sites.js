@@ -23,6 +23,9 @@ import { hash2, rng } from './noise.js';
 import { CHUNK, HEIGHT, SEA, B, BED0, WOOL0, CARPET0, DIRS, CHARRED, MEMORIAL } from './defs.js';
 import { SETS } from './collect.js';
 import { column } from './gen.js';
+import { genOf, onGenChange, STORY_KINDS, STORY_RANGE } from './worldgen.js';
+import { K } from './land2.js';
+import { vaultAt, hamletRoll, ruinRoll } from './structures.js';
 import { planCastle, planFishing, planMountain, buildCastle, buildFishing, buildMountain, LANDMARKS, SMALL_MORE, smallLandmark, landmarkClear } from './landmarks.js';
 import { planDeep, buildDeep, smallExplore, SMALL_EXPLORE, EXPLORE_SMALL, exploreChestKind, exploreClear } from './explore.js';
 import { homeChunk, homeSite, buildCottage, planGreatLibrary, buildGreatLibrary, greatLibraryClear, libraryInside } from './libraries.js';
@@ -83,10 +86,12 @@ export const KIND_NAMES = {
   cottage: 'Cottage', greatlib: 'Great Library', emberhold: 'Fortress', warcamp: 'Camp',
 };
 // The kinds of village (s.variant), as the banner and the Places list say them.
-export const VILLAGE_KINDS = { plain: 'Village', desert: 'Desert village', snowy: 'Snowy village', ruined: 'Ruined village', burned: 'Burned village', fishing: 'Fishing village' };
+export const VILLAGE_KINDS = { plain: 'Village', desert: 'Desert village', snowy: 'Snowy village', ruined: 'Ruined village', burned: 'Burned village', fishing: 'Fishing village',
+  jungle: 'Jungle village', savanna: 'Savanna village', blossom: 'Blossom village', mesa: 'Mesa village', taiga: 'Taiga village', moor: 'Moor village' };
 
 // ---------------------------------------------------------------- caches
 const caches = new Map();
+onGenChange((seed) => caches.delete(seed));      // another land or other settings for this seed: plan again
 function cache(seed) {
   let c = caches.get(seed);
   if (!c) { if (caches.size > 4) caches.clear(); c = { big: new Map(), base: new Map(), small: new Map(), cols: new Map() }; caches.set(seed, c); }
@@ -105,13 +110,35 @@ export const flatEnough = (seed, x0, z0, x1, z1, max = 3) => {
   return Math.max(...h) - Math.min(...h) <= max;
 };
 
+// The world's settings (worldgen.js) thin places out: density 0 none, 1 all as designed (a place's own roll,
+// salt, against it). With the story on, the places it sends you to (STORY_KINDS) near the middle stay.
+function kept(seed, G, density, salt, a, b, s) {
+  if (!G || density >= 1 || !s) return true;
+  if (G.story && STORY_KINDS.has(s.kind) && Math.hypot(s.x, s.z) < STORY_RANGE) return true;
+  return hash2(seed + salt, a, b) < density;
+}
+// Land 2's villages look like their land (the kind in the name, as 'desert' and 'snowy' are).
+const VILLAGE_LOOKS = {
+  [K.JUNGLE]: { variant: 'jungle', style: { wall: B.ashplanks, post: B.ashlog, floor: B.ashplanks, roofId: B.ashleaves } },
+  [K.SAVANNA]: { variant: 'savanna', style: { wall: B.acaciaplanks, post: B.acacialog, floor: B.acaciaplanks, roofId: B.thatch } },
+  [K.CHERRY]: { variant: 'blossom', style: { wall: B.cherryplanks, post: B.darklog, floor: B.darkplanks, roofId: B.cherryleaves } },
+  [K.BADLANDS]: { variant: 'mesa', style: { wall: B.bandclay, post: B.acacialog, floor: B.acaciaplanks, roof: 'flat', roofId: B.stoneslab, awning: true } },
+  [K.DUNES]: { variant: 'desert' },
+  [K.TAIGA]: { variant: 'taiga', style: { wall: B.darkplanks, post: B.pinelog, floor: B.pineplanks, roofId: B.darkplanks } },
+  [K.SNOWY]: { variant: 'snowy' }, [K.SPIKES]: { variant: 'snowy' },
+  [K.MOOR]: { variant: 'moor', style: { wall: B.granite, post: B.darklog, floor: B.darkplanks, roofId: B.thatch } },
+  [K.BIRCH]: { variant: 'plain', style: { wall: B.birchplanks, post: B.birchlog, floor: B.birchplanks, roofId: B.darkplanks } },
+  [K.GLOAM]: { variant: 'plain', style: { wall: B.darkplanks, post: B.darklog, floor: B.darkplanks, roofId: B.mossrubble } },
+};
+
 // ---------------------------------------------------------------- big places
 // The big place of region (rx, rz), or null: the world's one Emberhold (emberhold.js) where it stands, else
 // the region's own.
 export function bigSite(seed, rx, rz) {
   const c = cache(seed).big, key = `${rx},${rz}`;
   if (c.has(key)) return c.get(key);
-  const site = emberholdIn(seed, rx, rz) || bigSiteBase(seed, rx, rz);
+  const G = genOf(seed);
+  const site = (!G || G.story || G.places > 0 ? emberholdIn(seed, rx, rz) : null) || bigSiteBase(seed, rx, rz);
   c.set(key, site);
   return site;
 }
@@ -120,12 +147,14 @@ export function bigSiteBase(seed, rx, rz) {
   const c = cache(seed).base, key = `${rx},${rz}`;
   if (c.has(key)) return c.get(key);
   let site = null;
-  const roll = hash2(seed + 301, rx, rz);
+  const roll = hash2(seed + 301, rx, rz), G = genOf(seed);
+  // (more villages: some regions that would have had a mine or a castle get one)
+  const vcut = G && G.villages > 1 ? Math.min(0.75, 0.5 * G.villages) : 0.5;
   // a few places in the region to try, so hilly regions still get a village on a flat bit
   for (let t = 0; t < 4 && !site; t++) {
     const cx = rx * REGION + 2 + Math.floor(hash2(seed + 302 + t * 7, rx, rz) * 4), cz = rz * REGION + 2 + Math.floor(hash2(seed + 303 + t * 7, rx, rz) * 4);
     const x = cx * CHUNK + 8, z = cz * CHUNK + 8, here = col(seed, x, z);
-    if (roll < 0.5 && [MEADOW, FOREST, DESERT, TUNDRA].includes(here.biome) && here.h > SEA + 1 && here.h < HEIGHT - 24 && flatEnough(seed, x - 10, z - 10, x + 10, z + 10, 4)) site = planVillage(seed, rx, rz, x, z, here);
+    if (roll < vcut && [MEADOW, FOREST, DESERT, TUNDRA].includes(here.biome) && here.h > SEA + 1 && here.h < HEIGHT - 24 && flatEnough(seed, x - 10, z - 10, x + 10, z + 10, 4)) site = planVillage(seed, rx, rz, x, z, here);
     if (!site && t === 0 && roll >= 0.35 && roll < 0.75 && here.biome !== LAKE && here.biome !== SHORE && here.h > 34 && here.h < HEIGHT - 20) site = planMine(seed, rx, rz, x, z, here);
   }
   // the regions left over (rolls 0.75 up, so older worlds keep their villages and mines): castles,
@@ -139,6 +168,8 @@ export function bigSiteBase(seed, rx, rz) {
   if (!site) site = planDeep(seed, rx, rz, REGION);
   // and some of the regions left after that: a Great Library (libraries.js)
   if (!site) site = planGreatLibrary(seed, rx, rz);
+  // the world's settings may thin them out (villages and fishing villages by villages, the rest by places)
+  if (site && G && !kept(seed, G, site.kind === 'village' ? G.villages : G.places, 309, rx, rz, site)) site = null;
   if (c.size > 4000) c.clear();
   c.set(key, site);
   return site;
@@ -178,9 +209,11 @@ function planVillage(seed, rx, rz, x, z, here) {
   // the kind of village: most are lived in, some ruined or burned (hash2 of its own, so the layout below
   // is the same whichever kind it is)
   const vr = hash2(seed + 305, rx, rz);
-  const variant = vr < 0.16 ? 'ruined' : vr < 0.3 ? 'burned' : biome === DESERT ? 'desert' : biome === TUNDRA ? 'snowy' : 'plain';
+  const look = here.kind > 6 ? VILLAGE_LOOKS[here.kind] : null;     // land 2's own looks
+  if (look?.style) Object.assign(style, look.style);
+  const variant = vr < 0.16 ? 'ruined' : vr < 0.3 ? 'burned' : look ? look.variant : biome === DESERT ? 'desert' : biome === TUNDRA ? 'snowy' : 'plain';
   if (variant === 'desert') style.awning = true;
-  if (variant === 'snowy') { style.snowy = true; style.wall = B.pineplanks; style.post = B.pinelog; style.floor = B.pineplanks; style.roofId = B.pineplanks; }
+  if (variant === 'snowy' && !look?.style) { style.snowy = true; style.wall = B.pineplanks; style.post = B.pinelog; style.floor = B.pineplanks; style.roofId = B.pineplanks; }
   const parts = [], arms = [];
   parts.push({ type: 'square', x0: x - 4, z0: z - 4, x1: x + 4, z1: z + 4, y: here.h });
   let houseN = 0;
@@ -300,21 +333,30 @@ export function smallSite(seed, cx, cz) {
 }
 function planSmall(seed, cx, cz) {
   // the cottage near where you begin (libraries.js) takes a chunk no other place uses
-  const home = homeChunk(seed);
-  if (home.cx === cx && home.cz === cz) {
+  const home = homeChunk(seed), G = genOf(seed);
+  if (home.cx === cx && home.cz === cz && (!G || G.story)) {
     const x = cx * CHUNK + 8, z = cz * CHUNK + 8, h = col(seed, x, z);
     return homeSite(seed, cx, cz, (kind, o = {}) => ({ kind, key: `${kind}:${cx},${cz}`, name: placeName(seed, kind, x, z), x, z, y: h.h, cx, cz, r: 10, ...o }));
   }
   return planSmallBase(seed, cx, cz);
 }
-// The small place a chunk would have without the cottage.
+// The small place a chunk would have without the cottage. The world's settings (worldgen.js `places`) thin
+// them out, or give an empty chunk a second roll.
 export function planSmallBase(seed, cx, cz) {
+  const G = genOf(seed);
+  let s = planSmallRoll(seed, cx, cz, 311);
+  if (!G) return s;
+  if (!s && G.places > 1 && hash2(seed + 317, cx, cz) < (G.places - 1) * 0.5) s = planSmallRoll(seed, cx, cz, 319);
+  if (s && !kept(seed, G, G.places, 313, cx, cz, s)) s = null;
+  return s;
+}
+function planSmallRoll(seed, cx, cz, salt) {
   // the older places keep their chunks (structures.js: hamlets, vaults; gen.js: the odd ruin)
-  if (hash2(seed + 43, cx, cz) < 0.03 || hash2(seed + 41, cx, cz) < 0.012 || hash2(seed + 21, cx, cz) < 0.05) return null;
+  if (hamletRoll(seed, cx, cz) || vaultAt(seed, cx, cz) || ruinRoll(seed, cx, cz)) return null;
   if (bigSitesTouching(seed, cx, cz).length) return null;
-  const x = cx * CHUNK + 8, z = cz * CHUNK + 8, h = col(seed, x, z), roll = hash2(seed + 311, cx, cz);
+  const x = cx * CHUNK + 8, z = cz * CHUNK + 8, h = col(seed, x, z), roll = hash2(seed + salt, cx, cz);
   const site = (kind, o = {}) => ({ kind, key: `${kind}:${cx},${cz}`, name: placeName(seed, kind, x, z), x, z, y: h.h, cx, cz, r: 10, ...o });
-  const pick = hash2(seed + 312, cx, cz);
+  const pick = hash2(seed + salt + 1, cx, cz);
   // the fourth batch (explore.js) has the rolls from 0.75 up, which no older place used
   if (roll >= 0.75) return smallExplore(seed, cx, cz, h, roll, site);
   // the shore: docks, lighthouses, wrecks

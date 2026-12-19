@@ -2,7 +2,7 @@
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
 import { blockHitsEntity } from './physics.js';
-import { BLOCKS, ITEMS, B, I, HEIGHT, DIRS, breakInfo, SOLID, dropsOf, kindOf } from './defs.js';
+import { BLOCKS, ITEMS, B, I, HEIGHT, DIRS, breakInfo, SOLID, dropsOf, kindOf, isLog, SAPLINGS } from './defs.js';
 import { column } from './gen.js';
 import { chestKind, chestLoot } from './structures.js';
 import { vaultLocked } from './vault.js';
@@ -60,7 +60,7 @@ export function breakBlock(t, k) {
     if (t.id === B.chest || t.id === B.barrel || t.id === B.display || t.id === CASE_BLOCK) { delete S.chests[`${t.x},${t.y},${t.z}`]; markChest(`${t.x},${t.y},${t.z}`); }
     if (t.id === B.doorlo || t.id === B.doorhi) world.set(t.x, t.id === B.doorlo ? t.y + 1 : t.y - 1, t.z, 0, 0);
     world.set(t.x, t.y, t.z, 0, 0);
-    if (t.id === B.ashlog || t.id === B.pinelog) logGone(t.x, t.y, t.z);
+    if (isLog(t.id)) logGone(t.x, t.y, t.z);
     R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
     snd.break(k);
     return;
@@ -76,7 +76,7 @@ export function breakBlock(t, k) {
   // a dig spot leaves a hole's worth of bare ground (beach.js), not a hole
   if (t.id === B.digspot) { world.set(t.x, t.y, t.z, dugGround(meta), 0); S.stats.dug = (S.stats.dug || 0) + 1; toast('You dig something up!', '#ffe6b0'); }
   else world.set(t.x, t.y, t.z, 0, 0);
-  if (t.id === B.ashlog || t.id === B.pinelog) logGone(t.x, t.y, t.z);
+  if (isLog(t.id)) logGone(t.x, t.y, t.z);
   P.exhaust += 0.005;
   S.stats.mined++;
   R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
@@ -221,7 +221,7 @@ export function place(t, k) {
   world.set(x, y, z, id, meta);
   if (it.places === 'door') world.set(x, y + 1, z, B.doorhi, meta);
   if (id === B.chest || id === B.barrel) { S.chests[`${x},${y},${z}`] = new Array(27).fill(null); markChest(`${x},${y},${z}`); }
-  if (id === B.ashsapling || id === B.pinesapling) S.growers[`${x},${y},${z}`] = 120 + Math.random() * 240;
+  if (SAPLINGS.has(id)) S.growers[`${x},${y},${z}`] = 120 + Math.random() * 240;
   if (def.crop) {
     plantGrower(x, y, z);
     S.stats.planted = (S.stats.planted || 0) + 1;

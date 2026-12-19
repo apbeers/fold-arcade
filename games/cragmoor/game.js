@@ -14,7 +14,9 @@
 
 import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
-import { column, BIOMES, generateChunk } from './gen.js';
+import { column, BIOMES, generateChunk, biomeName, landOf, setGen, genOf } from './gen.js';
+import { KINDS as LAND_KINDS } from './land2.js';
+import { presetGen } from './worldgen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
@@ -32,7 +34,7 @@ import { tickVaults, bossInView } from './vault.js';
 import { tickSwitches } from './switches.js';
 import { tickBees } from './bees.js';
 import { tickVillagers, tradeWith, offersOf, tradeRows, talk } from './villagers.js';
-import { tickPlaces, drawBanner } from './places.js';
+import { tickPlaces, drawBanner, noteBiome } from './places.js';
 import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
 import { nearestStructure } from './structures.js';
@@ -143,7 +145,7 @@ function applyOpts(k) {
   if (world) world.radius = viewRadius(S.opts);
 }
 
-function reset(k, seed) {
+function reset(k, seed, gen = null) {   // gen: a new world's land settings (worldgen.js; default: the defaults)
   setKk(k);
   stopWorld();
   if (k.three && !R) {
@@ -163,6 +165,7 @@ function reset(k, seed) {
   stored.v = 4;
   S.opts = { ...DEFAULT_OPTS, ...stored };
   lastOpts = '';
+  S.gen = gen || presetGen('default');
   startWorld(k);
   const P = S.player;
   [P.x, P.y, P.z] = S.spawn;
@@ -190,7 +193,7 @@ export const game = {
     reset(k, Math.floor(Math.random() * 2 ** 31));
     setMode(k.newGameMode || 'survival');
     homePage(k.newGameMode ? 'create' : 'main');   // menu → New game: straight to Create a new world
-    setReseed((seed) => reset(k, seed));
+    setReseed((seed, gen) => reset(k, seed, gen));
   },
 
   update(dt, k) {
@@ -332,7 +335,11 @@ export const game = {
       if (spawnT <= 0) { spawnT = 1; const at = T.spawnAround(); if (at) trySpawn(S, world, at); }   // monsters only near Survival players
       if (P.riding) rideTick(0, k);        // stay on your mount between the extra steps
     }
-    S.biome = BIOMES[column(S.seed, Math.floor(P.x), Math.floor(P.z)).biome];
+    const here = column(S.seed, Math.floor(P.x), Math.floor(P.z));
+    S.biome = BIOMES[here.biome];                    // the family (fishing, bugs... go by it)
+    S.biomeName = biomeName(here);                   // land 2's own kinds (land2.js)
+    S.biomeKind = here.kind;
+    if (landOf(S.seed) >= 2) noteBiome(here.kind, S.biomeName, dt);
     S.boss = bossInView();
     tickGoals(dt);
     if (S.opts.debug) {
@@ -360,6 +367,7 @@ export const game = {
         fish: fishView(), arrows: arrowsView(), bugs: bugsView(), ...weatherView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
         nightSight: (P.fx?.sight || 0) > 0,
+        biomeFog: landOf(S.seed) >= 2 ? LAND_KINDS[S.biomeKind]?.fog || null : null,
         viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }, world);
       r.hand.visible = S.phase === 'play';
@@ -464,6 +472,23 @@ export function cleanFx(fx) {
 }
 
 export const _debug = {
+  genOf, landOf, setGen,         // the land settings of a seed (worldgen.js)
+  column,
+  // Stand somewhere of a kind of land (land2.js KINDS name, e.g. 'Jungle'), for screenshots: high above it
+  // looking down (up > 0) or on the ground looking out. Returns where, or null.
+  goToLand(name, up = 0, from = 0) {
+    const kind = LAND_KINDS.findIndex((k) => k.name === name);
+    const P = S.player;
+    for (let r = from; r < 6000; r += 24) for (let a = 0; a < 32; a++) {
+      const x = Math.round(P.x + Math.cos(a * 0.196) * r), z = Math.round(P.z + Math.sin(a * 0.196) * r);
+      if ([[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20]].every(([dx, dz]) => column(S.seed, x + dx, z + dz).kind === kind)) {
+        const c = column(S.seed, x, z);
+        Object.assign(P, { x: x + 0.5, z: z + 0.5, y: Math.max(c.h, c.wl ?? 0) + 1 + up, vx: 0, vy: 0, vz: 0, flying: true, frozen: false, pitch: up > 0 ? -0.75 : -0.05 });
+        return [x, c.h, z];
+      }
+    }
+    return null;
+  },
   get S() { return S; },
   get world() { return world; },
   get R() { return R; },

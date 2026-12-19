@@ -11,7 +11,7 @@ import { MOBS, GROW_UP, LURE_SPEED, babyLook, spawnMob } from '../../../games/cr
 import { canHop } from '../../../games/cragmoor/physics.js';
 import { B, I, BLOCKS, toolId } from '../../../games/cragmoor/defs.js';
 import { countItem } from '../../../games/cragmoor/inventory.js';
-import { startGame, run, flatSpot } from '../lib/cragmoor.mjs';
+import { startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
 
 const g = await startGame();
 const d = g.debug, S = d.S, P = S.player, w = d.world;
@@ -168,7 +168,7 @@ const stand = (x, z) => { Object.assign(P, { x, y: fy + 1, z, vx: 0, vy: 0, vz: 
 // ground): you used to arrive in the air and lose 18 health in the fall.
 {
   const g = await loadGame('cragmoor');
-  g.debug.reset(g.k, 1148561195);
+  g.debug.reset(g.k, 1148561195, LAND);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
   g.tap('a'); g.tap('a');                                  // Singleplayer → Create New World → Create
   const P = g.debug.S.player;

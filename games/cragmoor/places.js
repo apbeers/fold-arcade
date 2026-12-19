@@ -13,7 +13,11 @@ import { saved } from './saved.js';
 // Saved with the world (saved.js): places found, with where they are
 saved('found', { fresh: () => ({}), clean: (v) => Object.fromEntries(Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).filter(([, f]) => f && typeof f.n === 'string' && Number.isFinite(f.x) && Number.isFinite(f.z))) });
 
+// The player's own (saved.js, scope player): the kinds of land (land2.js KINDS) they've walked into.
+saved('biomesSeen', { scope: 'player', fresh: () => [], clean: (v) => Array.isArray(v) ? [...new Set(v.filter((n) => Number.isInteger(n) && n >= 0 && n < 256))] : [] });
+
 let scanT = 0;
+let biomeHere = -1, biomeT = 0;
 export const KIND_COLOR = {
   village: '#ffd23a', mine: '#c89a62', camp: '#e07a28', stones: '#b8c0d0', tower: '#a8acb2', dock: '#7ac8ff',
   lighthouse: '#ff6a5a', wreck: '#4ab0c8', geode: '#c08aff', grove: '#e05a8a', treasure: '#ffe28a',
@@ -82,6 +86,17 @@ export function mapTarget(slot) {
   const [cx, cz] = unpackSpot(slot.dmg);
   const s = smallSite(S.seed, cx, cz);
   return s?.kind === 'treasure' ? { x: s.x, z: s.z, key: s.key, dug: !!S.found?.[s.key] } : null;
+}
+
+// The first time you walk into a new kind of land (land 2 worlds; you've been in it a couple of
+// seconds, so a river's edge doesn't count), its name shows in the banner. kind: land2.js K.
+export function noteBiome(kind, name, dt) {
+  if (kind !== biomeHere) { biomeHere = kind; biomeT = 0; return; }
+  if ((biomeT += dt) < 2 || S.banner) return;
+  S.biomesSeen ||= [];
+  if (S.biomesSeen.includes(kind)) return;
+  S.biomesSeen.push(kind);
+  S.banner = { title: 'You enter', name, kind: '', t: 4 };
 }
 
 // The banner across the screen when you find somewhere.

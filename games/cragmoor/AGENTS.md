@@ -8,7 +8,10 @@ playing together. The biggest game in the arcade, so read this map before changi
 | File | What's in it |
 |---|---|
 | `defs.js` | Every block and item, by id (ranges below, `isBlock`): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
-| `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins; then `structures.js` |
+| `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins; then `structures.js`. Land 1 (worlds from before lands) is the original code, untouched; land 2 is `generateLand2` with `land2.js`. `chunkTints` (biome colours for the mesher), `biomeName` |
+| `worldgen.js` | A world's land settings (pure, no imports): `DEFAULT_GEN` (every tunable: size, variety, ocean, mountains, rivers, lakes, trees, plants, caves, ores, places, villages, structures, story, biome weights), `RANGE`, `PRESETS` (Default, Empty, Wild, Bustling, Islands, Mountains, Compact), `cleanGen`, `presetGen`; the settings of each seed in play (`setGen`, `genOf`, `landOf`, `onGenChange`: caches in `sites.js` and the others forget a seed whose settings change) |
+| `land2.js` | Land 2's shape and biomes (pure): `K` and `KINDS` (25 kinds: name, family (one of land 1's seven, which the places and fishing go by), map colour, grass, leaf and water tints, fog, Guide line), `column2` (continents, hills, mountain ranges with cliffs and plateaus, rivers, mountain lakes and oases, climate, the kind), `biomeTints` (a chunk's colours, blended) |
+| `trees.js` | The trees of the lands (pure): `TREES` builders (ash, pine, spruce, birch, Gloamwood and giant 2 × 2 Gloamwood, Blossomwood, jungle and giant jungle, Thornwood, swamp, mangrove on roots, toadstool, granite tor, ice spike), `SAPLING_TREE` (a new wood's sapling to its tree, `farm.js`) |
 | `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to `k.db`, the change list for shared worlds |
 | `mesh.js`, `worker.js` | Light flood-fill and chunk meshes, in web workers (or inline in Node); torches as leaning sticks, with where their flames go (`flames`, drawn by `render.js`) |
 | `physics.js` | Moving boxes through blocks (`step`), collision shapes; `canHop` (what a walker may jump onto: never fences or gateways) and `gateNudge` |
@@ -24,7 +27,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `sites.js` | Places to discover, from the seed alone (pure; runs in the world worker too): big places per region of 8 × 8 chunks planned whole (villages with houses by trade, fields, pens, lamps, in kinds by seed and biome: plain, desert, snowy, ruined, burned, fishing on stilts (`VILLAGE_KINDS`, the kind in the name); abandoned mines with rail tunnels and a ladder shaft; castles and mountain places from `landmarks.js`), roads between villages, and small places per chunk (camps, standing stones, watchtowers, fishing docks, lighthouses, shipwrecks, geodes, toadstool groves, buried treasure, and `landmarks.js`'s hill forts, ice caves, frozen shrines; `explore.js`'s temples, deep places and the rest); `buildSites` builds each chunk's slice; `siteChestKind` for loot; names (`KIND_NAMES`) |
 | `landmarks.js` | The second batch of places (pure, like `sites.js`): castles on hilltops (moat, curtain walls, corner towers, gatehouse with levers and a drawbridge (`bridgeUp`/`bridgeDown`, moved by `switches.js`), keep with throne room, dungeon cells, vault; intact or ruined), fishing villages on stilts, mountain monasteries and watch posts with a winding stair, hill forts, ice caves, frozen shrines; built in a rotated local frame (`frame`) |
 | `explore.js` | The fourth batch of places (pure, like `sites.js`): deep places in regions nothing else took (`planDeep`: buried cities with streets, ruined houses, a plaza, a hall of records and a spiral stair up to a marked arch; mushroom caverns with giant toadstools, glowcaps, a camp and a tunnel up; `deep: true`, so the small places above them stay) and small places on rolls 0.75 up in even chunks (`smallExplore`: forest temples and desert pyramids with their puzzle (`levers`, `pattern`, `door`, `vault`), witch huts on stilts, hot springs, hermits' isles, sky islands, rooms behind waterfalls, wizards' towers); `exploreChestKind`, `exploreClear` |
-| `places.js` | Discovering places (`S.found`, the banner), treasure maps (`treasureSpot`, `mapTarget`), the Places list data |
+| `places.js` | Discovering places (`S.found`, the banner; a new kind of land's name the first time you walk into it, `noteBiome`, `S.biomesSeen`), treasure maps (`treasureSpot`, `mapTarget`), the Places list data |
 | `emberhold.js` | Emberhold (pure, like `sites.js`): the one great fortress in each world, 1,500 to 2,500 blocks from spawn on the flattest dry land the seed offers (`emberholdPlan`, worked out only for regions in its ring: `emberholdIn`, `emberholdNear`), and the camp outside it; built a chunk at a time (`buildEmberhold`); the plan's lists for the siege (gate, levers, seal, posts, banners, traders) |
 | `siege.js` | The siege of Emberhold (the host runs it): the garrison at its posts, the war bell (`warBell`, from `villagers.js` ringBell), allies, soldiers' AI (`soldierStep`, called by `mobs.js` for `soldier` creatures), their arrows (`S.bolts`), the gate (open by lever, hand or ram), the Regent and the young Cragmaw, losing and trying again (`loseSiege`, waking at the camp: `wakeAt`); 'siege' messages for guests. Not saved |
 | `aftermath.js` | What the story's ending changes in the world (`S.aftermath`): the harvest festival in villages, Deephollow's lamps relit, Emberhold at peace with blue banners and traders |
@@ -51,7 +54,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
 | `worlds.js` | Starting a world, the list of worlds on the phone (`worldList`; `ownWorlds` for Singleplayer, `copiedWorlds` for Multiplayer, by each world's origin `from`, saved with it: `originOf`), switching (`switchWorld`: ends a session left over from before, never fails silently), editing (`editWorld`) and deleting, merging shared worlds |
-| `title.js` | Game modes (Survival, Creative, Peaceful: each player's own, `S.pmode` saved with the player; `S.guestCreative`, the world's Creative for guests; `setMode`, `creativeAllowed`) and the main menu over the turning world, laid out like the classic block-game menus: main (Singleplayer, Multiplayer, Options, Guide, a Continue line), Select World (this phone's own worlds; Play, Create, Edit, Delete with a confirmation, Back), Create New World (name, mode, seed, goal hints; names and seeds can be typed with `k.online.ui.askName`), Edit World (rename, mode, goal hints, Creative for guests, Host for nearby phones), Play Multiplayer (online servers and copies of nearby phones' worlds, `multiRows`; Join, Direct Connect, Add Server, Host Nearby, Delete, Refresh), Direct Connect, joining a nearby world again; a join under way shows with Cancel. Pages are `pageOf()`'s items, by touch (through `k.ui.fitMenu`/`menuPoint`) and controller; its state is `H`, not `S` |
+| `title.js` | Game modes (Survival, Creative, Peaceful: each player's own, `S.pmode` saved with the player; `S.guestCreative`, the world's Creative for guests; `setMode`, `creativeAllowed`) and the main menu over the turning world, laid out like the classic block-game menus: main (Singleplayer, Multiplayer, Options, Guide, a Continue line), Select World (this phone's own worlds; Play, Create, Edit, Delete with a confirmation, Back), Create New World (name, mode, seed, goal hints, story, Land: a preset from `worldgen.js` PRESETS, the world behind remade to match; names and seeds can be typed with `k.online.ui.askName`), Edit World (rename, mode, goal hints, Creative for guests, Host for nearby phones), Play Multiplayer (online servers and copies of nearby phones' worlds, `multiRows`; Join, Direct Connect, Add Server, Host Nearby, Delete, Refresh), Direct Connect, joining a nearby world again; a join under way shows with Cancel. Pages are `pageOf()`'s items, by touch (through `k.ui.fitMenu`/`menuPoint`) and controller; its state is `H`, not `S` |
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
 | `screens.js` | HUD and the touch menus: Bag, Craft, Book (`book.js`), Items (Creative), Options, Worlds, Guide; what's under the crosshair |
@@ -79,8 +82,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 |---|---|---|
 | 1–127 | blocks (the first ones) | full except 127 |
 | 128–255 | items only (the first ones) | full except 253–255 |
-| 256–4095 | blocks | 256 Sign, 257 Memorial Stone; new blocks go here, from 258 up |
-| 4096–65535 | items only | 4096 Book (its book's number in `dmg`: 1–999 the land's, 1001–1026 the Moor Chronicle's), 4097 Wayfarer’s Journal, 4098 Chronicle Map, 4099 Heart-shard; new items from 4100 up |
+| 256–4095 | blocks | 256 Sign, 257 Memorial Stone; the lands' woods (`WOODS`, four each: log, planks, leaves, sapling): 258–261 Birch (Silverbirch), 262–265 Gloamwood, 266–269 Thornwood, 270–273 Blossomwood, 274–277 Mangrove; 278 Red Sand, 279 Banded Clay (4 colours by meta & 3), 280 Granite, 281 Mud, 282 Packed Ice, 283 Blue Ice, 284 Moss, 285 Heather, 286 Fallen Petals, 287 Lily Pad, 288 Vine, 289 Cane, 290 Coral (4 colours by meta & 3), 291 Tall Grass, 292 Melon, 293 Woodcap; new blocks from 294 up |
+| 4096–65535 | items only | 4096 Book (its book's number in `dmg`: 1–999 the land's, 1001–1026 the Moor Chronicle's), 4097 Wayfarer’s Journal, 4098 Chronicle Map, 4099 Heart-shard, 4100 Melon Slice, 4101 Woodcap Stew; new items from 4102 up |
 
 Chunks keep block ids in 16 bits (world format 2), so every block id fits in the world, saves and messages.
 Test with `isBlock(id)` / `isItemOnly(id)` (`defs.js`), never `id < 128`. `block()` and `item()` refuse an id
@@ -152,7 +155,8 @@ is still the way for many looks of one thing; meta is a byte per block (8 bits o
   garrison only goes for a Peaceful player once the siege is on or they've struck one.
 - Online servers: the world worker runs this game's own code headless (`server/world/`), so `game.js` and
   everything it imports must load in Node (no DOM at import time). Test with `bots/online.mjs` and `browser/online.cjs`.
-- Test with `tools/tests/run.sh cragmoor` (the `bots/cragmoor-*.mjs` files, split by area, plus the browser test), `bots/together.mjs`
+- Test with `tools/tests/run.sh cragmoor` (the `bots/cragmoor-*.mjs` files, split by area, plus the browser test; they play land 1,
+  the land they were written for, `LAND` in `tools/tests/lib/cragmoor.mjs`, and `bots/cragmoor-biomes.mjs` plays land 2), `bots/together.mjs`
   (two copies playing together), and `browser/cragmoor.cjs` and `browser/together.cjs`.
 
 ## Saves (they must survive every update)
@@ -202,6 +206,28 @@ What is saved, and where:
   database error while loading a chunk never makes it look like untouched ground.
 - Playing together: the host sends its world format in `welcome`; a guest with another format leaves with
   a message, and a guest whose own copy can't be converted yet doesn't share it (`copyOf` → `kept`).
+
+**Lands (the ground a world is made of) never change for a world.** Unedited chunks are made fresh from the
+seed every time, so a world must always be built by the generator it was made with, or seams appear at its
+saved chunks and its villages, Emberhold and story places move. Each world saves its land settings as `gen`
+(`worlds.js`, world scope; `worldgen.js`):
+
+- A save with no `gen` (every world made before lands) is **land 1**: `S.gen` is `1`, written back as `1`,
+  and `gen.js` uses its original code for it, byte for byte (`bots/cragmoor-biomes.mjs` checks chunk,
+  column and place hashes taken before lands were added). Never change land 1's code or anything it reads
+  (`column()`'s first half, `generateChunk`'s land 1 body, the places' choices for land 1 columns).
+- A new world gets `{ v: 2, ...settings }`: land 2 (`land2.js`). Its defaults (`DEFAULT_GEN`) are land 2 as
+  it first shipped, so changing a default or land 2's code changes every land 2 world already made: add a
+  new land version instead (`v: 3`, a `generateLand3`, the next `GEN_VERSION`), and keep land 2 as it is.
+- The settings reach everything that asks the seed about the ground through `setGen(seed, gen)`
+  (`World` calls it; the world worker gets `gen` with every message; the online server's `server:meta`
+  keeps `gen`, none = land 1). The host's welcome carries `gen`; a land 2 world's `wf` is the world format
+  plus `LAND_WF` (100, `together.js`), so phones from before lands are told to update instead of building
+  land 1 ground for it.
+- Story places: with `story` on (the default) the story's kinds (`STORY_KINDS`) within `STORY_RANGE` of the
+  middle are kept even when places or villages are thinned out or off. With `story: false` and `places: 0`
+  there is no Emberhold (the Empty preset); the Create page then picks no story, and picking a story there
+  turns `story` back on.
 - `world.prune()` removes every key of a world (chunks, format, copies) only when the world is deleted.
 
 ## Texture packs

@@ -112,6 +112,14 @@ export const GUIDE = [
     'Use the survivor (X) to talk. They ask you to help rebuild: bring 20 planks (any wood) and 10 stone (rubble, stone or stone brick), and use them again to hand them over.\n' +
     'Each delivery rebuilds one house, with fresh walls, a door, a roof and a bed, and the family who lived there comes home. Keep going until every house stands again; the villagers trade like any others.\n' +
     'Playing together, the host takes the deliveries.'],
+  ['Lands and biomes',
+    'New worlds have many kinds of land, each with its own trees, plants and colours. The first time you walk into a new kind, its name shows across the screen (Options → Debug info shows the land you\'re in all the time).\n' +
+    'Woods: Birch Woods (white Silverbirch), Gloamwood (dark old woods with giant trees, moss and woodcaps), Pine Taiga, Blossom Grove (pink Blossomwood, petals on the grass) and Jungle (huge trees hung with vines, melons and canes).\n' +
+    'Open land: Meadow, Flower Meadow, Savanna (tall grass, flat-topped Thornwood), Heather Moor (purple heather and granite tors), Snowy Plains, Ice Spikes and Glacier (packed and blue ice).\n' +
+    'Dry land: Dunes (with the odd oasis) and Badlands (red sand, banded clay cliffs and flat mesas).\n' +
+    'Water: rivers wind from the hills to the sea; Swamps (murky water, mud, lily pads), Mangrove Coast, Stony Shore, Warm Reef (coral) and Deep Ocean. Mountain ranges have cliffs, plateaus and lakes in the hills.\n' +
+    'Every new wood makes planks (any planks work in recipes), and its leaves drop its sapling. Melons give slices; three woodcaps and planks make Woodcap Stew at a bench; heather and petals make dyes; canes make sticks.\n' +
+    'Creating a world, pick its Land: Default, Empty (just the land, no places or people), Wild (no villages, more nature), Bustling (more villages and places), Islands, Mountains or Compact (many lands in a short walk). Worlds made before lands keep their old land.'],
   ['Mountains',
     'On high peaks you may find a monastery: a cloister with a chapel, a bell tower and a garden, at the top of a winding stone stair cut round the mountain. On lower peaks a stone watch post stands instead, with a signal fire on its roof. Follow the stair up from its foot.\n' +
     'Ice caves lie under snowy mountains and in the tundra: a hollow lined with ice, snow and glowing crystal, with a tunnel climbing down into it and a chest inside.\n' +

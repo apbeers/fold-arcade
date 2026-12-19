@@ -3,7 +3,7 @@
 // off unless turned on in Create New World, Edit World or Options), and a toast
 // when one is done. Progress is saved with the world (S.goals); what you've ever held is S.seen.
 
-import { B, I, toolId } from './defs.js';
+import { B, I, toolId, LOGS } from './defs.js';
 import { S, kk, toast } from './state.js';
 import { saved } from './saved.js';
 
@@ -15,7 +15,7 @@ saved('goalHints', { fresh: () => false, clean: (v) => v === true });
 
 const has = (...ids) => ids.some((id) => S.seen?.[id]);
 export const GOALS = [
-  ['wood', 'Get wood', 'Hold B on a tree trunk to chop it.', () => has(B.ashlog, B.pinelog)],
+  ['wood', 'Get wood', 'Hold B on a tree trunk to chop it.', () => has(...LOGS)],
   ['planks', 'Make planks', 'Open Craft (SELECT) and make planks from a log.', () => has(B.ashplanks, B.pineplanks)],
   ['bench', 'Build a Workbench', 'Craft one from 4 planks and put it down.', () => S.placedKinds?.[B.workbench]],
   ['pick', 'Make a wooden pickaxe', 'Stand by your Workbench and open Craft.', () => has(toolId('pick', 1), toolId('pick', 2), toolId('pick', 3), toolId('pick', 4), toolId('pick', 5))],

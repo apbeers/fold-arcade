@@ -18,7 +18,7 @@
 // a village's shore can face any way with one plan.
 
 import { hash2, rng } from './noise.js';
-import { CHUNK, HEIGHT, SEA, B, DIRS, CARPET0, BED0, WOOL0, MEMORIAL } from './defs.js';
+import { CHUNK, HEIGHT, SEA, B, DIRS, CARPET0, BED0, WOOL0, MEMORIAL, LEAVES } from './defs.js';
 import { KINDS } from './furniture.js';
 import { col, flatEnough, placeName, groundUnder, house, villageName, VILLAGE_KINDS } from './sites.js';
 
@@ -54,7 +54,7 @@ const boundsOf = (F, a0, b0, a1, b1) => {
 function foundation(w, x, y, z, id = B.stone, deep = 40) {
   for (let yy = y - 1; yy > 1 && yy > y - deep; yy--) {
     const b = w.get(x, yy, z);
-    if (b !== 0 && b !== B.water && b !== B.tuft && b !== B.ashleaves && b !== B.pineleaves && b !== B.snow) break;
+    if (b !== 0 && b !== B.water && b !== B.tuft && !LEAVES.has(b) && b !== B.snow) break;
     w.set(x, yy, z, id);
   }
 }

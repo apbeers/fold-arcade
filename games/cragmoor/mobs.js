@@ -19,7 +19,7 @@
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
 import { cartStep } from './carts.js';
-import { B, I, SOLID, HEIGHT, CHUNK } from './defs.js';
+import { B, I, SOLID, HEIGHT, CHUNK, isLeaves } from './defs.js';
 import { sitesNear } from './sites.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
@@ -809,7 +809,7 @@ export function trySpawn(S, world, P = S.player) {
     for (let y = yTop; y > yBot; y--) {
       const below = world.get(x, y - 1, z);
       if (below < 0) break;
-      if (!SOLID[below] || below === B.ashleaves || below === B.pineleaves || below === B.water) continue;
+      if (!SOLID[below] || isLeaves(below) || below === B.water) continue;
       if (world.get(x, y, z) !== 0 || world.get(x, y + 1, z) !== 0) continue;
       const L = world.light(x, y, z);
       const sun = L.sky * S.daylight * (1 - storminess(S));   // thunderstorms are dark enough for monsters

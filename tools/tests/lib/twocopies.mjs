@@ -5,6 +5,7 @@
 //   await joinCopies(host, guest);           // the guest is welcomed into the host's world
 //   await until(host, guest, () => cond, 6); // run both until cond() or 6 game seconds
 import { loadGame } from './kit-stub.mjs';
+import { LAND } from './cragmoor.mjs';
 import { Session, Smooth } from '../../../kit/session.js';
 
 class FakeLink {
@@ -28,10 +29,10 @@ export function fakeNet() {
 export const sleep = () => new Promise((r) => setTimeout(r, 0));
 export function fakeDb() { const m = new Map(); return { get: async (k) => structuredClone(m.get(k)), set: async (k, v) => { m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); }, keys: async (p = '') => [...m.keys()].filter((k) => k.startsWith(p)) }; }
 // A copy of the game in a new world from this seed, on the title screen's Create path, with a fake link.
-export async function startCopy(seed) {
+export async function startCopy(seed, land = LAND) {   // land: its land settings (worldgen.js)
   const p = await loadGame('cragmoor');
   p.k.net = fakeNet(); p.k.db = fakeDb();
-  p.debug.reset(p.k, seed);
+  p.debug.reset(p.k, seed, land);
   for (let i = 0; i < 10; i++) { p.game.update(1 / 60, p.k); await sleep(); }
   p.tap('a'); p.tap('a');
   for (let i = 0; i < 40; i++) { p.game.update(1 / 60, p.k); if (i % 5 === 0) await sleep(); }

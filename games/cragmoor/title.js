@@ -23,6 +23,7 @@ import { openScreen } from './screens.js';
 import { createServer, joinServer } from './online.js';
 import { freshStory, cleanStory } from './story.js';
 import { STORY_CHOICES, DEFAULT_STORY } from './stories/index.js';
+import { PRESETS, presetGen } from './worldgen.js';
 
 // Your mode: Survival, Peaceful (no monsters or hunger) or Creative. It's each player's own: S.creative
 // and S.peaceful are this phone's player's (in your own world, also the world's, as saved with it).
@@ -56,7 +57,7 @@ export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].ho
 
 // ---------------------------------------------------------------- the menu's own state
 let pendingHost = false;     // Host for nearby phones: invite once the picked world is open
-const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, target: null, edit: null, confirm: null, back: null, info: null });
+const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, land: 'default', target: null, edit: null, confirm: null, back: null, info: null });
 const H = { page: 'main', ...fresh() };
 export function homePage(page = 'main', extra = {}) {
   pendingHost = false;
@@ -148,12 +149,17 @@ function cycleName(cur, d) {
   const all = allNames(), i = all.indexOf(cur);
   return i < 0 ? all[Math.floor(Math.random() * all.length)] : all[(i + d * (1 + Math.floor(Math.random() * 20)) + all.length * 40) % all.length];
 }
-function setSeed(seed) {
-  const mode = modeOf(), name = H.name, hints = H.hints, story = H.story;
-  reseed?.(seed);
+// The world behind the menu is the one you'll play: a new seed or land remakes it.
+// A land without the story's places (Empty, Wild) keeps them after all when a story is picked.
+function genFor(land, story) { const g = presetGen(land); if (story !== 'none') g.story = true; return g; }
+function setSeed(seed, land = H.land, story = H.story) {
+  const mode = modeOf(), name = H.name, hints = H.hints;
+  reseed?.(seed, genFor(land, story));
   setMode(mode);
-  Object.assign(H, { name, hints, story });
+  Object.assign(H, { name, hints, story, land });
 }
+const nextLand = (key, d) => { const i = PRESETS.findIndex((p) => p.key === key); return PRESETS[(i + d + PRESETS.length) % PRESETS.length].key; };
+const landOfKey = (key) => PRESETS.find((p) => p.key === key) || PRESETS[0];
 // Typing (a name or a seed): the kit's text box over the game, where there is one.
 const canType = () => !!kk?.online?.ui?.askName;
 function typeText({ title, value, help, placeholder, inputMode }, done) {
@@ -282,12 +288,13 @@ function pageOf() {
         settingRow(104, 'Seed', String(S.seed), () => setSeed(Math.floor(Math.random() * 2 ** 31)),
           { type: () => typeText({ title: 'Seed', value: String(S.seed), help: 'The same seed makes the same land. A number, or any word.', placeholder: 'Seed', inputMode: 'text' }, (v) => setSeed(seedOf(v))) }),
         settingRow(122, 'Goal hints', H.hints ? 'On' : 'Off', () => { H.hints = !H.hints; }),
-        settingRow(140, 'Story', storyName(H.story), (d) => { H.story = nextStory(H.story, d); }),
-        ...rowOf(ROW1 + 6, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
+        settingRow(140, 'Story', storyName(H.story), (d) => { const st = nextStory(H.story, d); if (!presetGen(H.land).story) setSeed(S.seed, H.land, st); else H.story = st; }),
+        settingRow(158, 'Land', landOfKey(H.land).name, (d) => { const l = nextLand(H.land, d || 1); setSeed(S.seed, l, presetGen(l).story ? H.story : 'none'); }),
+        ...rowOf(ROW1 + 14, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
       ],
-      notes: [[MODE_HELP[mode], 99.5], [H.story === 'none' ? 'Free play: no story, just the land' : 'An old woman near where you begin has a story to tell', 162], [canType() ? '◀▶ change · X or tap the middle to type a name or seed' : '◀▶ or tap to change · a new seed: look behind', 170.5]],
+      notes: [[MODE_HELP[mode], 99.5], [landOfKey(H.land).about, 182.5]],
       keys: { a: create, b: back },
-      hint: 'A create · B cancel',
+      hint: canType() ? 'A create · B cancel · ◀▶ change · X type a name or seed' : 'A create · B cancel · ◀▶ change · a new seed or land: look behind',
       panel: box(36, 44, 248, 162),
     };
   }

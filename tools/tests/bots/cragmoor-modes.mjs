@@ -11,7 +11,7 @@ import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID }
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
 import { viewDistance, VIEW_NAMES } from '../../../games/cragmoor/state.js';
 const viewName = (S) => VIEW_NAMES[S.opts.view];
-import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
+import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- creative mode
 {
@@ -110,7 +110,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   S.creative = true; S.timeLock = true;
   const data = g.game.save();
   const g2 = await loadGame('cragmoor');
-  g2.debug.reset(g2.k, SEED);
+  g2.debug.reset(g2.k, SEED, LAND);
   g2.game.load(data, g2.k);
   check('Creative mode and the stopped clock are saved with the world', g2.debug.S.creative === true && g2.debug.S.timeLock === true);
   // your own mode is saved with you; saves from before it take the world's mode, as you played it
@@ -126,7 +126,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 {
   const g = await loadGame('cragmoor');
   g.store.opts = { invert: true, autoJump: false, sens: 7, coords: true, fps: true };        // saved by an older version
-  g.debug.reset(g.k, SEED);
+  g.debug.reset(g.k, SEED, LAND);
   const o = g.debug.S.opts;
   check('Invert look off, Auto jump on and Debug info off by default, even with older saved options', o.invert === false && o.autoJump === true && o.sens === 7 && o.shaders === true && o.debug === false && !('coords' in o) && !('fps' in o));
   // View distance: six steps, from Near out to Max, and the fog moves out with it

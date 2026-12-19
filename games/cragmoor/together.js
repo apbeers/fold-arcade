@@ -13,7 +13,7 @@
 //   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
 //                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items } (they fell) ·
 //                  display: { k, put: slot } or { k, take } (decor.js; answered with chest, displayback)
-//   host -> guest  welcome: { worldId, name, seed, wf (world format), at } · merged: time, chests, mode, … ·
+//   host -> guest  welcome: { worldId, name, seed, wf (world format; + LAND_WF for land 2), gen (land settings), at } · merged: time, chests, mode, … ·
 //                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
 //                  chunk: { k, d } · mobs: creatures, spit, time · hurt: { dmg, x, z, g (gentle: weighed for a
 //                  Peaceful player), mo (a monster's) } · give · mode: the host's mode and, pp, the world's
@@ -37,6 +37,12 @@ import { shear } from './wool.js';
 const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
 const ME_EVERY = 5;           // a guest's state to the host, for keeping
 const r2 = (v) => Math.round(v * 100) / 100;
+// The world format in the welcome. A land 2 world (worldgen.js) is sent as format + LAND_WF: a phone from
+// before lands would build its ground as land 1, and reads that as "the host has a newer Cragmoor".
+// A phone that knows lands takes the land settings from the welcome's `gen` (1: land 1).
+export const LAND_WF = 100;
+export const welcomeWf = (gen) => (gen && gen !== 1 ? F.world + LAND_WF : F.world);
+export const realWf = (wf) => ((wf ?? 1) >= LAND_WF ? wf - LAND_WF : wf ?? 1);
 
 // G: what the game lends us (see G in game.js).
 export function createTogether(G) {
@@ -299,7 +305,7 @@ export function createTogether(G) {
       // an online server: back where they left, or at the world's spawn
       const was = T.dedicated ? (S.guests || {})[d?.pid] : null;
       const at = !T.dedicated ? [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)] : was && [was.x, was.y, was.z].every(Number.isFinite) ? [r2(was.x), r2(was.y), r2(was.z)] : S.spawn.map(r2);
-      s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, wf: F.world, at, id: from, dedicated: T.dedicated || undefined }, from);
+      s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, wf: welcomeWf(S.gen), gen: S.gen ?? 1, at, id: from, dedicated: T.dedicated || undefined }, from);
       T.players.get(from).pid = d?.pid;
       G.toast(`${name(from)} joined`, '#c8f0a0');
       return;
@@ -393,7 +399,8 @@ export function createTogether(G) {
       // tell the host what our copy of this world changed since we last met (if we have one)
       T.welcome = d;
       // the same world format on both phones, or chunks from one would be stored in the other's old shape
-      if ((d.wf ?? 1) !== F.world) { T.end((d.wf ?? 1) > F.world ? 'The host has a newer Cragmoor: update this phone to play together' : 'The host needs the Cragmoor update to play together'); return; }
+      const wf = realWf(d.wf);
+      if (wf !== F.world) { T.end(wf > F.world ? 'The host has a newer Cragmoor: update this phone to play together' : 'The host needs the Cragmoor update to play together'); return; }
       G.copyOf(d.worldId).then((copy) => {
         if (copy?.kept) { T.end(copy.kept); return; }   // our copy can't be opened yet: it isn't touched
         T.copy = copy;

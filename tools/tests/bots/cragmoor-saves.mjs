@@ -18,7 +18,8 @@ const defs = await import('../../../games/cragmoor/defs.js');
 const { B, CHUNK, HEIGHT } = defs;
 const { decodeChunk } = await import('../../../games/cragmoor/world.js');
 const { meshChunk } = await import('../../../games/cragmoor/mesh.js');
-const { SEED, flatSpot } = await import('../lib/cragmoor.mjs');
+const { SEED, flatSpot, LAND } = await import('../lib/cragmoor.mjs');
+const { presetGen } = await import('../../../games/cragmoor/worldgen.js');
 
 // k.db in memory, with IndexedDB's async answers and copies
 function fakeDB() {
@@ -46,9 +47,9 @@ async function untilOpen(max = 10) {
   return false;
 }
 // A new world (same ground, its own id), started and standing on flat ground; returns its id and a spot.
-async function newWorld() {
+async function newWorld(land = LAND) {
   await d.stashWorld();
-  d.reset(g.k, SEED);
+  d.reset(g.k, SEED, land);
   for (let i = 0; i < 20; i++) { g.game.update(1 / 60, g.k); await tick(); }
   d.S.startQueued = true;                                 // a new world (A on the menu would continue the last one)
   await untilOpen();
@@ -60,7 +61,7 @@ const keyOf = (x, z) => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
 const blockIn = (rec, x, y, z) => { const { blocks } = decodeChunk(rec); return blocks[(x - Math.floor(x / CHUNK) * CHUNK) + (z - Math.floor(z / CHUNK) * CHUNK) * CHUNK + y * CHUNK * CHUNK]; };
 const snapshot = (id) => JSON.stringify([...db.m].filter(([k]) => k.startsWith(`${id}:`) || k.startsWith(`save:${id}`)).sort().map(([k, v]) => [k, v && v.b ? [Array.from(v.b), Array.from(v.m)] : v]));
 
-d.reset(g.k, SEED);
+d.reset(g.k, SEED, LAND);
 for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
 // The steps below are pretend updates after this version: world formats W + 1, W + 2, ...
 const W = F.world;
@@ -112,7 +113,7 @@ function oldRle(a) {
     digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5 },
     vaults: { '3,4': { dead: true } }, found: { 'village:1,2': { n: 'Amber Vale', x: 10, z: 20 } },
     trades: { 'v1#2': { 0: 2 } }, penned: { v1: 1 }, rebuilt: { v2: 1 }, villageGone: { v3: 1 },
-    goalHints: true, from: { kind: 'nearby', host: 'Amber Fox' },
+    goalHints: true, from: { kind: 'nearby', host: 'Amber Fox' }, gen: 1, biomesSeen: [7, 12, 25],
     pmode: base.creative ? 'creative' : base.peaceful ? 'peaceful' : 'survival', guestCreative: true,
     story: { id: 'moor', off: false, on: true, done: false, step: 'c1.light', flags: { shard: 'monks' }, choices: [{ id: 'shard', opt: 'monks', by: 'Sam', day: 4 }], learned: ['p.wren', 'c1.read'],
       places: { home: { key: 'cottage:1,2', kind: 'cottage', n: 'Amber Cottage', x: 10, y: 60, z: 20, r: 7 } }, inked: { home: { n: 'Amber Cottage', k: 'cottage', x: 10, z: 20 } }, given: { 'c1.vol2': 1 }, v: 1 },
@@ -122,7 +123,7 @@ function oldRle(a) {
   const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
   db.m.set(`save:${id}`, structuredClone(old));
   check('every saved feature field is in this check', same(d.savedFields().map(([k]) => k).sort(), Object.keys(FEATURES).sort()), d.savedFields().map(([k]) => k).join(' '));
-  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['book', 'pmode', 'quests', 'reading']));
+  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['biomesSeen', 'book', 'pmode', 'quests', 'reading']));
 
   await d.switchWorld(id);
   const loaded = g.game.save(g.k);                     // straight after loading, before any play
@@ -336,6 +337,42 @@ function oldRle(a) {
   await d.deleteWorld(id);
   await tick(); await tick(); await tick();
   check('deleting a world removes everything it kept', ![...db.m.keys()].some((k) => k.startsWith(`${id}:`) || k.startsWith(`save:${id}`)));
+}
+
+// ---------------------------------------------------------------- lands (worldgen.js): a world keeps its land
+{
+  // a new world with chosen land settings saves them, and opens with them again
+  const wild = presetGen('wild');
+  const { id } = await newWorld(wild);
+  const saved = g.game.save(g.k);
+  check('a new world saves its land settings', same(saved.gen, wild) && saved.gen.v === 2, JSON.stringify(saved.gen));
+  await d.stashWorld();
+  await newWorld(1);
+  check('…and another world with land 1 sets the seed back to land 1', d.landOf(SEED) === 1 && d.genOf(SEED) === null);
+  await d.switchWorld(id);
+  await untilOpen();
+  check('opening it again brings its land back', same(d.S.gen, wild) && d.landOf(SEED) === 2 && d.genOf(SEED).trees === wild.trees, JSON.stringify(d.S.gen));
+  // a save from before lands (no gen) is land 1, and is written back as land 1
+  const old = structuredClone(g.game.save(g.k));
+  delete old.gen;
+  const oldId = 'wbeforelands';
+  old.worldId = oldId; old.sv = 1;
+  db.m.set(`save:${oldId}`, old);
+  g.k.store.set('worlds', [...(g.k.store.get('worlds', []) || []), { id: oldId, name: 'Before Lands', seed: SEED, at: Date.now() }]);
+  await d.stashWorld();
+  await d.switchWorld(oldId);
+  await untilOpen();
+  const back = g.game.save(g.k);
+  check('a save from before lands opens as land 1', d.S.worldId === oldId && d.S.gen === 1 && d.landOf(SEED) === 1 && d.genOf(SEED) === null, `${d.S.worldId} ${JSON.stringify(d.S.gen)}`);
+  check('…and saves as land 1, never becoming land 2', back.gen === 1);
+  // a damaged land setting doesn't stop a world opening: numbers out of range are brought into it
+  const bad = { ...structuredClone(back), worldId: 'wbadland', gen: { v: 2, size: 99, trees: 'lots', biomes: { jungle: 7, nowhere: 2 } } };
+  db.m.set('save:wbadland', bad);
+  g.k.store.set('worlds', [...(g.k.store.get('worlds', []) || []), { id: 'wbadland', name: 'Bad Land', seed: SEED, at: Date.now() }]);
+  await d.stashWorld();
+  await d.switchWorld('wbadland');
+  await untilOpen();
+  check('damaged land settings are cleaned, not refused', d.S.worldId === 'wbadland' && d.S.gen.size === 2.5 && d.S.gen.trees === 1 && d.S.gen.biomes.jungle === 3 && !('nowhere' in d.S.gen.biomes), JSON.stringify(d.S.gen));
 }
 
 done();

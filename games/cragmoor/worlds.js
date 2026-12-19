@@ -13,6 +13,13 @@ import { clearMonsters, modeOf, MODES, MODE_NAMES } from './title.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
+import { cleanGen, presetGen } from './worldgen.js';
+
+// The world's land settings (worldgen.js), fixed when it's made: its chunks were built with them. A save
+// from before lands has none: land 1 (1 here, so it's written back as 1 and never becomes land 2). A new
+// world gets the Create page's choice (title.js), else the defaults.
+export const landField = (v) => (v === 2 ? presetGen('default') : v == null || v === 1 || typeof v !== 'object' || Array.isArray(v) ? 1 : cleanGen(v));
+saved('gen', { fresh: () => presetGen('default'), clean: (v) => landField(v) });
 
 // ---------------------------------------------------------------- world setup
 
@@ -22,8 +29,9 @@ export function findSpawn(seed) { return spawnPoint(seed).slice(); }
 export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges: a copy just merged
   if (world) stopWorld();
   S.name ||= worldName(S.seed);
+  if (S.gen === undefined) S.gen = presetGen('default');   // a world just made
   setWorld(new World({
-    seed: S.seed, worldId: S.worldId, db: k.db, freshChanges, radius: viewRadius(S.opts), workers: !!R,
+    seed: S.seed, gen: S.gen, worldId: S.worldId, db: k.db, freshChanges, radius: viewRadius(S.opts), workers: !!R,
     chests: S.chests, growers: S.growers,
     onMesh: (c, data) => R?.setChunk(c, data),
     onUnload: (c) => R?.removeChunk(c),
@@ -257,6 +265,7 @@ export function enterShared(w, m, copy, from = null) {
   S.opts = opts;
   Object.assign(S, { worldId: w.worldId, name: w.name, shared: true, time: m.time, day: m.day, spawn: m.spawn, chests: m.chests || {}, growers: m.growers || {}, chestChanged: {} });
   S.from = from;
+  S.gen = landField(w.gen);                          // the host's land (an older host sends none: land 1)
   S.goalHints = copy?.save?.goalHints === true;     // this phone's choice for this world
   applyMode(m.mode, { joining: true });
   const P = S.player;

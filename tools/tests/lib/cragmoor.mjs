@@ -3,10 +3,14 @@ import { loadGame } from './kit-stub.mjs';
 import { B, BLOCKS, SEA } from '../../../games/cragmoor/defs.js';
 
 export const SEED = 12345;
+// The land the bots' worlds are made with (games/cragmoor/worldgen.js): 1, the land every bot here was
+// written for (their spots, flat ground and places are this seed's in land 1, which every world made
+// before lands still uses). bots/cragmoor-biomes.mjs plays land 2. CRAG_LAND=2 runs them all on land 2.
+export const LAND = process.env.CRAG_LAND ? Number(process.env.CRAG_LAND) : 1;
 
 export async function startGame() {
   const g = await loadGame('cragmoor');
-  g.debug.reset(g.k, SEED);
+  g.debug.reset(g.k, SEED, LAND);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
   g.tap('a'); g.tap('a');                                  // Singleplayer (no worlds yet: Create New World), then Create
   for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);

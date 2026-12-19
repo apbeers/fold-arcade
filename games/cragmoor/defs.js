@@ -257,6 +257,51 @@ export const MEMORIAL = { lighthouse: 0, burned: 1, shrine: 2, city: 3, caverns:
 block(257, 'memorial', 'Memorial Stone', { tex: { side: 'memorial', top: 'memorial_top' }, hardness: Infinity, place: false, drop: null });
 
 // Rails look: which picture a rail with these joins (bit d for DIRS[d]: 1 north, 2 east, 4 south, 8 west) shows.
+// ---- the lands' blocks (land 2: land2.js, gen.js; trees.js builds the trees)
+// Five woods, each a log, planks, leaves and a sapling, in that order from WOODS[w].log.
+export const WOODS = [
+  ['birch', 'Birch', 'Silverbirch'], ['dark', 'Gloamwood', 'Gloamwood'], ['acacia', 'Thornwood', 'Thornwood'],
+  ['cherry', 'Blossomwood', 'Blossomwood'], ['mangrove', 'Mangrove', 'Mangrove'],
+].map(([key, name, tree], w) => {
+  const log = 258 + w * 4;
+  block(log, key + 'log', name + ' Log', { tex: { top: key + 'log_top', side: key + 'log' }, hardness: 2, tool: 'axe' });
+  block(log + 1, key + 'planks', name + ' Planks', { hardness: 2, tool: 'axe' });
+  block(log + 2, key + 'leaves', name + ' Leaves', { shape: 'cutout', filter: 1, hardness: 0.25, tool: 'axe', drop: chance(0.07, log + 3) });
+  block(log + 3, key + 'sapling', tree + ' Sapling', { shape: 'cross', hardness: 0, needsSupport: true });
+  return { key, log, planks: log + 1, leaves: log + 2, sapling: log + 3 };
+});
+block(278, 'redsand', 'Red Sand', { hardness: 0.5, tool: 'shovel', gravity: true });
+// banded clay: four colours by meta & 3 (the badlands' layers)
+block(279, 'bandclay', 'Banded Clay', { tex: 'bandclay0', hardness: 1.2, tool: 'pick', tier: 1, variants: ['bandclay0', 'bandclay1', 'bandclay2', 'bandclay3'], drop: [279, 1] });
+block(280, 'granite', 'Granite', { hardness: 2, tool: 'pick', tier: 1 });
+block(281, 'mud', 'Mud', { hardness: 0.5, tool: 'shovel' });
+block(282, 'packedice', 'Packed Ice', { hardness: 0.8, tool: 'pick' });
+block(283, 'blueice', 'Blue Ice', { hardness: 1, tool: 'pick' });
+block(284, 'moss', 'Moss', { tex: { top: 'moss', side: 'moss_side', bottom: 'dirt' }, hardness: 0.5, tool: 'shovel' });
+block(285, 'heather', 'Heather', { shape: 'cross', hardness: 0, replace: true, needsSupport: true });
+block(286, 'petals', 'Fallen Petals', { shape: 'carpet', tex: { top: 'petals', side: 'petals_side' }, icon: 'petals', opaque: false, filter: 0, solid: false, hardness: 0, replace: true, needsSupport: true });
+block(287, 'lilypad', 'Lily Pad', { shape: 'carpet', tex: { top: 'lilypad', side: 'lilypad_side' }, icon: 'lilypad', opaque: false, filter: 0, solid: false, hardness: 0, needsSupport: true });
+block(288, 'vine', 'Vine', { shape: 'cross', hardness: 0.2, climb: true, solid: false });
+block(289, 'cane', 'Cane', { shape: 'cross', hardness: 0, needsSupport: true });
+// coral: four colours by meta & 3 (warm reefs)
+block(290, 'coral', 'Coral', { tex: 'coral0', hardness: 0.6, tool: 'pick', variants: ['coral0', 'coral1', 'coral2', 'coral3'], drop: [290, 1] });
+block(291, 'tallgrass', 'Tall Grass', { shape: 'cross', hardness: 0, replace: true, needsSupport: true,
+  drop: (r) => { const x = r(); return x < 0.18 ? [143, 1] : null; } });
+block(292, 'melon', 'Melon', { tex: { top: 'melon_top', side: 'melon' }, hardness: 0.8, tool: 'axe', drop: (r) => [4100, 3 + Math.floor(r() * 4)] });
+block(293, 'woodcap', 'Woodcap', { shape: 'cross', hardness: 0, needsSupport: true });
+export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
+export const LEAVES = new Set([9, 11, ...WOODS.map((w) => w.leaves)]);
+export const SAPLINGS = new Set([44, 45, ...WOODS.map((w) => w.sapling)]);
+export const isLog = (id) => LOGS.has(id);
+export const isLeaves = (id) => LEAVES.has(id);
+// Ground a plant (a cross) can grow on.
+export const PLANT_GROUND = new Set([3, 2, 47, 4, 278, 281, 284]);
+// Grass and leaves take the colour of the land they're in (land 2; mesh.js, render.js): 1 grass, 2 leaves, 3 water.
+export const TINT = new Uint8Array(BLOCK_ID_MAX);
+for (const id of [3, 31, 291]) TINT[id] = 1;
+for (const id of [9, 11, 288, 284]) TINT[id] = 2;
+TINT[7] = 3;
+
 export const RAIL_TILES = ['rail_ns', 'rail_ew', 'rail_ne', 'rail_nw', 'rail_se', 'rail_sw'].map(tile);
 export function railLook(m) {
   const ns = m & 5, ew = m & 10;
@@ -459,6 +504,9 @@ item(4096, 'book', 'Book', { stack: 1 });
 item(4097, 'journal', 'Wayfarer\u2019s Journal', { stack: 1 });
 item(4098, 'chronmap', 'Chronicle Map', { stack: 1 });
 item(4099, 'heartshard', 'Heart-shard', { stack: 1 });
+// the lands' food (land2.js): melon slices from a jungle's melons, a stew of woodcaps from the Gloamwood
+item(4100, 'melonslice', 'Melon Slice', { food: 2 });
+item(4101, 'woodcapstew', 'Woodcap Stew', { food: 8, stack: 1 });
 
 // Furniture (furniture.js): one item per piece, placed as its decor block facing you.
 KINDS.forEach((k, i) => item(227 + i, k.key, k.name, { stack: 16, places: 'decor', decor: k, icon: k.parts[0].t.front || k.parts[0].t.side || k.parts[0].t }));
@@ -538,15 +586,15 @@ export const modelOf = (id, dmg = 0) => (ITEMS[id]?.kinds?.[dmg || 0] ? id + MOD
 export const modelId = (code) => (code >= MODEL_KIND ? code % MODEL_KIND : code);                  // its item id
 export const modelKind = (code) => (code >= MODEL_KIND ? ITEMS[code % MODEL_KIND]?.kinds?.[Math.floor(code / MODEL_KIND) - 1] || null : null);
 export const stackSize = (id) => ITEMS[id]?.stack || 64;
-export const isFuel = (id) => !!ITEMS[id]?.fuel || [8, 10, 12, 13, 50].includes(id);
+export const isFuel = (id) => !!ITEMS[id]?.fuel || [8, 10, 12, 13, 50].includes(id) || WOODS.some((w) => id === w.log || id === w.planks);
 
 // ---------------------------------------------------------------- recipes
 
 // Ingredients are [item, n] or [tag, n]. Tags: log, planks, fuel.
 export const TAGS = {
-  log: [8, 10],
-  planks: [12, 13],
-  fuel: [129, 128, 12, 13, 8, 10],
+  log: [8, 10, ...WOODS.map((w) => w.log)],
+  planks: [12, 13, ...WOODS.map((w) => w.planks)],
+  fuel: [129, 128, 12, 13, 8, 10, ...WOODS.flatMap((w) => [w.log, w.planks])],
   meat: [133],
   fish: [189, 190, 191, 192, 193],
   wool: Array.from({ length: 12 }, (_, c) => 62 + c),
@@ -562,6 +610,7 @@ function recipe(out, n, ins, at = null, dmg = 0) { RECIPES.push({ out, n, ins, a
 // By hand
 recipe(12, 4, [[8, 1]]);
 recipe(13, 4, [[10, 1]]);
+for (const w of WOODS) recipe(w.planks, 4, [[w.log, 1]]);
 recipe(128, 4, [['planks', 2]]);
 recipe(25, 1, [['planks', 4]]);
 recipe(20, 4, [[128, 1], [129, 1]]);
@@ -632,6 +681,15 @@ recipe(DY.charcoal, 2, [[129, 1]]); recipe(DY.white, 2, [[166, 1]]); recipe(DY.g
 recipe(DY.orange, 2, [[DY.red, 1], [DY.yellow, 1]]); recipe(DY.purple, 2, [[DY.red, 1], [DY.blue, 1]]);
 recipe(DY.pink, 2, [[DY.red, 1], [DY.white, 1]]); recipe(DY.teal, 2, [[DY.blue, 1], [DY.green, 1]]);
 recipe(DY.silver, 2, [[DY.charcoal, 1], [DY.white, 1]]); recipe(DY.brown, 2, [[DY.red, 1], [DY.green, 1]]);
+// the lands' plants and stone (land2.js)
+recipe(DY.purple, 2, [[B.heather, 1]]); recipe(DY.pink, 2, [[B.petals, 2]]);
+recipe(128, 2, [[B.cane, 2]]);                                     // canes: sticks
+recipe(B.mossrubble, 1, [[14, 1], [B.moss, 1]]);
+recipe(19, 1, [[B.redsand, 1], ['fuel', 1]], 'forge');
+recipe(B.melon, 1, [[4100, 9]]);
+recipe(4101, 1, [[B.woodcap, 3], ['planks', 1]], 'bench');
+recipe(B.packedice, 1, [[B.snow, 4]], 'bench');
+recipe(B.stonebrick, 4, [[B.granite, 4]], 'bench');
 COLORS.forEach((_, c) => {
   if (c) recipe(WOOL0 + c, 1, [[WOOL0, 1], [DYE0 + c, 1]]);
   recipe(CARPET0 + c, 3, [[WOOL0 + c, 2]]);
