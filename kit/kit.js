@@ -33,6 +33,9 @@
 //     music: true,                 // the game plays k.music: adds Music On/Off to the menu
 //     resumePlaying: true,         // reopening a saved game goes straight back to playing,
 //                                  // not to the pause menu (and so does coming back to the app)
+//     inMenu(k) {},                // true while the game shows its own menu (a title screen): the kit
+//                                  // then doesn't pause by itself (folding, turning, the mouse let go);
+//                                  // the player comes back to that menu. START still opens the kit's.
 //     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
 //                                  // set k.mouseLook = false while showing a screen to click on
 //     cloudWorld(k) {},            // a world kept in k.db to copy to the account's cloud saves too:
@@ -117,6 +120,7 @@ import { helperApi } from './helper.js';
 
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
+import { noteProblem } from './problems.js';
 export { KIT_VERSION };
 const AUTOSAVE_SECS = 180;   // while playing; also on pause, leaving and switching apps. Tests: play.html?g=<id>&autosave=2
 
@@ -204,6 +208,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const submitScore = k.scores.submit.bind(k.scores);
   k.scores.submit = (score, extra) => { const r = submitScore(score, extra); tracker.score(score); return r; };
   k.achieve = (id) => tracker.achieve(id);
+  k.problem = (text) => { console.warn(`${entry.id}:`, text); noteProblem(entry.id, text); };
   k.achieved = (id) => tracker.has(id);
   tracker.opened();
   // Screens over the game (pairing, online): the game screen's box, and --fa-top (how far down the
@@ -304,7 +309,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     gameBox.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockchange', () => {
       if (releasing) { releasing = false; return; }
-      if (!locked() && started && !menuOpen && L?.mode === 'desktop') openMenu();
+      if (!locked() && started && !menuOpen && L?.mode === 'desktop' && !ownMenu()) openMenu();
     });
   }
   input.onSystem = (what) => { if (what === 'menu') toggleMenu(); };
@@ -367,7 +372,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     // (inner screen to outer or back): save, and come back paused.
     if (started && (wasBlocked || (before && before !== L.screen))) {
       if (!wasBlocked) { autosave(); input.reset(); pad.releaseAll(); }
-      openMenu();
+      if (!ownMenu()) openMenu();          // (on the game's own menu: back to that menu)
     }
 
     const g = L.game;
@@ -522,6 +527,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   function highlightMenu() {
     menu.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === menuIndex));
   }
+
+  // The game is on its own menu (inMenu): nothing to pause.
+  function ownMenu() { try { return !!game.inMenu?.(k); } catch { return false; } }
 
   function openMenu(note = '') {
     if (menuOpen || !calib.hidden || blocked) return;
@@ -678,7 +686,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       sound.suspend();
       input.reset();
       pad.releaseAll();
-      if (!game.resumePlaying) openMenu();
+      if (!game.resumePlaying && !ownMenu()) openMenu();
     } else {
       last = performance.now();
       acc = 0;
