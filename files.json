@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "6e196e6afc57",
-   "size": 2220149,
+   "hash": "716fac8375ff",
+   "size": 2279822,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -588,8 +588,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     47024,
-     "6925e09e9c1c"
+     47186,
+     "d24dfd1d8140"
     ],
     [
      "games/cragmoor/gen/build.js",
@@ -1023,8 +1023,8 @@
     ],
     [
      "games/cragmoor/recipe/sections/index.js",
-     1132,
-     "03de7f66b684"
+     1182,
+     "d3400e54f42d"
     ],
     [
      "games/cragmoor/recipe/sections/land.js",
@@ -1060,6 +1060,11 @@
      "games/cragmoor/recipe/sections/story.js",
      4200,
      "6ad0f7be4aa8"
+    ],
+    [
+     "games/cragmoor/recipe/sections/talk.js",
+     5358,
+     "bf38142bcf81"
     ],
     [
      "games/cragmoor/recipe/sections/theme.js",
@@ -1315,6 +1320,56 @@
      "games/cragmoor/systems.js",
      7269,
      "6a2428fd3953"
+    ],
+    [
+     "games/cragmoor/talk/barks.js",
+     7651,
+     "c4315ee51f72"
+    ],
+    [
+     "games/cragmoor/talk/bonds.js",
+     3582,
+     "d2f9515a0c9c"
+    ],
+    [
+     "games/cragmoor/talk/events.js",
+     10248,
+     "23bb93f970a8"
+    ],
+    [
+     "games/cragmoor/talk/gossip.js",
+     7709,
+     "a4a6c64408b6"
+    ],
+    [
+     "games/cragmoor/talk/index.js",
+     3391,
+     "26cad26fe440"
+    ],
+    [
+     "games/cragmoor/talk/lines.js",
+     6103,
+     "206590f4be45"
+    ],
+    [
+     "games/cragmoor/talk/people.js",
+     5234,
+     "e4e5e24e935d"
+    ],
+    [
+     "games/cragmoor/talk/store.js",
+     6009,
+     "45302ea08983"
+    ],
+    [
+     "games/cragmoor/talk/sync.js",
+     2220,
+     "7a5c05e9238e"
+    ],
+    [
+     "games/cragmoor/talk/voice.js",
+     1956,
+     "47e3464fe1c4"
     ],
     [
      "games/cragmoor/textures.js",
