@@ -13,6 +13,7 @@
 //                                  the game's chances (a run with a fixed seed plays the same with them or without)
 
 import { hash2 } from '../noise.js';
+import BASE from '../recipes/base.js';
 
 let wxSeed = 0x2f6b9a1d;
 export function wxRandom() {
@@ -199,7 +200,7 @@ export function fieldRows(F, from, to) {
 // villagers; water: rivers swell, snow melts, icicles, lakes freeze; sea: storm waves; events: meteor showers,
 // special moons, eclipses, waterspouts (0 none, 3 often); redMoon: the rare red moon; winter: snowballs,
 // sledding, skating; microclimates: snowy peaks, misty valleys, dust devils, jungle afternoon downpours.
-export const DEFAULT_SKIES = Object.freeze({ clouds: 1, systems: 1, fronts: true, weatherMatters: true, life: true, water: true, sea: true, events: 1, redMoon: true, winter: true, microclimates: true, seasonal: true });
+export const DEFAULT_SKIES = Object.freeze({ ...BASE.skies });   // (the base game's: recipes/base.js)
 export function skiesOf(recipe) {
   const s = recipe?.skies || {}, D = DEFAULT_SKIES, out = {};
   for (const k of Object.keys(D)) out[k] = typeof D[k] === 'boolean' ? (typeof s[k] === 'boolean' ? s[k] : D[k]) : (Number.isFinite(s[k]) ? Math.max(0, Math.min(3, s[k])) : D[k]);

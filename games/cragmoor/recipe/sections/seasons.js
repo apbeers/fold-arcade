@@ -1,6 +1,6 @@
 // Recipe section 'seasons': spring, summer, autumn and winter: on or off, how long, one that never changes.
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { DEFAULT_SEASONS } from '../../climate.js';
@@ -11,7 +11,6 @@ export const key = 'seasons';
 export const order = 100;
 export const existing = 'live';      // seasons.js reads it as days go by
 export const homes = ['winterCrops', 'fixed', 'seasonLength'];
-export const defaults = () => ({ ...DEFAULT_SEASONS });
 // seasons as a word or yes/no: "winter" (always winter), false (none)
 export function before(r) {
   if (r.seasons != null && !isObj(r.seasons)) {
@@ -46,3 +45,7 @@ export function repair(out, ctx) {
 }
 export const catalog = () => [`## seasons: on true/false, length 1-56 (days each; 7 makes a 28-day year), fixed null|${SEASONS.join('|')} (always that season), start ${SEASONS.join('|')}, winterCrops 0-1 (crop growth in winter)`];
 export const makerLines = () => [`seasons: on true/false, length (days each, 7), fixed null or ${SEASONS.join('/')} (always that season), start, winterCrops 0-1`];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'season spring summer autumn fall winter year endless eternal';
+// Lines added to the maker's rules when this section is in its prompt.
+export const makerHints = () => ['Weather and seasons only when the wish speaks of them ("always winter", "stormy coast", "no seasons").'];

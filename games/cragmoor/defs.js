@@ -27,7 +27,7 @@ export const isItemOnly = (id) => Number.isInteger(id) && ((id >= 128 && id < 25
 // ---------------------------------------------------------------- tiles
 
 // The atlas: 16 tiles a row, ATLAS_ROWS rows (textures.js paints it; mesh.js and render.js map into it).
-export const ATLAS_ROWS = 32;
+export const ATLAS_ROWS = 64;
 export const TILES = [];
 const tileIndex = new Map();
 export function tile(name) {
@@ -286,7 +286,7 @@ block(289, 'cane', 'Cane', { shape: 'cross', hardness: 0, needsSupport: true });
 // coral: four colours by meta & 3 (warm reefs)
 block(290, 'coral', 'Coral', { tex: 'coral0', hardness: 0.6, tool: 'pick', variants: ['coral0', 'coral1', 'coral2', 'coral3'], drop: [290, 1] });
 block(291, 'tallgrass', 'Tall Grass', { shape: 'cross', hardness: 0, replace: true, needsSupport: true,
-  drop: (r) => { const x = r(); return x < 0.18 ? [143, 1] : null; } });
+  drop: (r) => { const x = r(); return x < 0.18 ? [143, 1] : x < 0.205 ? [4240, 1] : x < 0.23 ? [4241, 1] : x < 0.255 ? [4242, 1] : null; } });   // (wild garden plants: pastimes/)
 block(292, 'melon', 'Melon', { tex: { top: 'melon_top', side: 'melon' }, hardness: 0.8, tool: 'axe', drop: (r) => [4100, 3 + Math.floor(r() * 4)] });
 block(293, 'woodcap', 'Woodcap', { shape: 'cross', hardness: 0, needsSupport: true });
 // land 3's ground (gen3.js, wonders.js): volcanoes (basalt, ash, obsidian, lava: it glows, burns and can't be
@@ -349,6 +349,23 @@ block(337, 'sporeloam', 'Spore Loam', { tex: { top: 'sporeloam', side: 'sporeloa
 block(338, 'stormglass', 'Storm Glass', { shape: 'cutout', light: 4, hardness: 0.5, filter: 1 });
 block(339, 'lightningrod', 'Lightning Rod', { shape: 'torch', tex: { side: 'lightningrod', top: 'lightningrod_top' }, hardness: 1.5, tool: 'pick', needsSupport: true });
 block(340, 'weathervane', 'Weather Vane', { shape: 'torch', tex: { side: 'weathervane', top: 'weathervane_top' }, hardness: 1, tool: 'pick', needsSupport: true });
+// pastimes (pastimes/AGENTS.md; blocks 360-399, items 4240-4299): a waystone to travel between, a town's
+// noticeboard, a stove, three garden crops in four stages, fruit trees (a sapling, their leaves in leaf, in
+// blossom and in fruit: the kind of tree in meta & 3, 0 apple, 1 pear, 2 cherry, 3 plum)
+block(360, 'waystone', 'Waystone', { tex: { top: 'waystone_top', side: 'waystone', bottom: 'stonebrick' }, hardness: 3, tool: 'pick', tier: 1, light: 5 });
+block(361, 'noticeboard', 'Rumour Board', { tex: { top: 'ashplanks', side: 'noticeboard', bottom: 'ashplanks' }, hardness: 1.2, tool: 'axe' });
+block(362, 'stove', 'Stove', { tex: { top: 'stove_top', side: 'stove', bottom: 'stonebrick' }, hardness: 2.5, tool: 'pick', light: 7 });
+const garden = (id, key, name, ripeName, item) => [0, 1, 2, 3].forEach((n) => block(id + n, `${key}${n}`, n === 3 ? ripeName : name, { shape: 'crop', tex: `${key}${n}`, hardness: 0, needsSupport: true, place: false,
+  drop: n === 3 ? (r) => [item, 2 + Math.floor(r() * 3)] : [item, 1], crop: { next: n === 3 ? null : id + n + 1 } }));
+garden(363, 'tomato', 'Tomato Plant', 'Ripe Tomatoes', 4240);
+garden(367, 'onion', 'Onions', 'Ripe Onions', 4241);
+garden(371, 'herbs', 'Herbs', 'Herbs in Flower', 4242);
+block(375, 'fruitsapling', 'Fruit Sapling', { shape: 'cross', hardness: 0, needsSupport: true, drop: (r, meta) => [4247 + ((meta || 0) & 3), 1] });
+block(376, 'orchardleaves', 'Fruit Tree Leaves', { shape: 'cutout', filter: 1, hardness: 0.25, tool: 'axe', variants: ['orchardleaves', 'orchardleaves', 'orchardleaves', 'orchardleaves'],
+  drop: (r, meta) => (r() < 0.06 ? [4247 + ((meta || 0) & 3), 1] : null) });
+block(377, 'blossom', 'Blossom', { shape: 'cutout', filter: 1, hardness: 0.25, tool: 'axe', variants: ['blossom_white', 'blossom_white', 'blossom_pink', 'blossom_pink'], drop: null });
+block(378, 'fruitleaves', 'Fruiting Leaves', { shape: 'cutout', filter: 1, hardness: 0.25, tool: 'axe', variants: ['fruit_apple', 'fruit_pear', 'fruit_cherry', 'fruit_plum'],
+  drop: (r, meta) => [4243 + ((meta || 0) & 3), 1] });
 // pets (pets.js): a bed your cat or dog goes back to when told to (blocks 400 up: see AGENTS.md)
 block(400, 'petbed', 'Pet Bed', { shape: 'bed', tex: { top: 'petbed_top', side: 'petbed_side', bottom: 'ashplanks' }, opaque: false, filter: 0, hardness: 0.5, needsSupport: true });
 export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
@@ -592,6 +609,25 @@ item(4204, 'barometer', 'Barometer', { stack: 1, instrument: 'barometer' });
 item(4205, 'almanac', 'Sky Almanac', { stack: 1, instrument: 'almanac' });
 item(4230, 'charter', 'Town Charter', { stack: 1 });          // found your own town with it (community/owntown.js)
 
+// pastimes (pastimes/AGENTS.md): garden crops (plant them on tilled soil), orchard fruit, fruit saplings (their
+// kind in placeMeta: the sapling block's meta), and the dishes a Cooking Pot or Stove makes (pastimes/kitchen.js)
+item(4240, 'tomato', 'Tomato', { food: 2, plants: 363 });
+item(4241, 'onion', 'Onion', { food: 1, plants: 367 });
+item(4242, 'herbs', 'Garden Herbs', { food: 1, plants: 371 });
+item(4243, 'orchardapple', 'Apple', { food: 4 });
+item(4244, 'pear', 'Pear', { food: 4 });
+item(4245, 'cherries', 'Cherries', { food: 3 });
+item(4246, 'plum', 'Plum', { food: 3 });
+['Apple', 'Pear', 'Cherry', 'Plum'].forEach((n, i) => item(4247 + i, `sapling_${n.toLowerCase()}`, `${n} Sapling`, { block: 375, placeMeta: i, icon: 'fruitsapling_icon' }));
+item(4251, 'gardenstew', 'Garden Stew', { food: 14, stack: 8, dish: true });
+item(4252, 'tomatosoup', 'Tomato Soup', { food: 10, stack: 8, dish: true });
+item(4253, 'herbbread', 'Herb Bread', { food: 8, stack: 16, dish: true });
+item(4254, 'applepie', 'Apple Pie', { food: 12, stack: 8, dish: true });
+item(4255, 'cherrypie', 'Cherry Pie', { food: 12, stack: 8, dish: true });
+item(4256, 'plumjam', 'Plum Jam', { food: 8, stack: 16, dish: true });
+item(4257, 'peartart', 'Pear Tart', { food: 11, stack: 8, dish: true });
+item(4258, 'onionsoup', 'Onion Soup', { food: 9, stack: 8, dish: true });
+item(4259, 'fishchowder', 'Fish Chowder', { food: 12, stack: 8, dish: true });
 // Furniture (furniture.js): one item per piece, placed as its decor block facing you (the first 22: items
 // 227-248; the eras' pieces from 4112 up).
 KINDS.forEach((k, i) => item(i < 22 ? 227 + i : 4112 + i - 22, k.key, k.name, { stack: 16, places: 'decor', decor: k, icon: k.parts[0].t.front || k.parts[0].t.side || k.parts[0].t }));
@@ -884,6 +920,15 @@ FUR('lowtable', 1, [[39, 2], [128, 2]]);
 FUR('stonelantern', 1, [[40, 3], [20, 1]]);
 FUR('brazier', 1, [[I.iron, 2], [I.coal, 2]], 'forge');
 FUR('banner', 1, [['wool', 2], [128, 1]], null);
+// pastimes (pastimes/AGENTS.md): a waystone of your own, a noticeboard, a stove; fruit saplings from a sapling
+// and fruit (apple and pear: crabapples; cherry and plum: berries)
+recipe(360, 1, [[38, 6], [226, 2]], 'bench');
+recipe(361, 1, [['planks', 4], [128, 2]], 'bench');
+recipe(362, 1, [[38, 6], [131, 1], [129, 1]], 'bench');
+recipe(4247, 1, [[136, 3], [44, 1]]);
+recipe(4248, 1, [[136, 2], [164, 1], [44, 1]]);
+recipe(4249, 1, [[135, 4], [44, 1]]);
+recipe(4250, 1, [[135, 3], [136, 1], [44, 1]]);
 // the Enchanting Table: a bookshelf, crystal and stone brick; brews in the Cooking Pot, each in a glass jar
 recipe(124, 1, [[I.bookshelf, 1], [226, 4], [38, 4]], 'bench');
 recipe(256, 3, [['planks', 3], [128, 1]], 'bench');                // signs

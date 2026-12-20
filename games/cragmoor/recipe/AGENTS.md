@@ -19,8 +19,26 @@ with the on-phone model (`maker.js`, `chatmaker.js`); the online server takes on
   when the world was made: anything planned across chunks, with `lockedWhy` in player words).
   `existingClass(key, field)` reads it; `edit/` (Change this world, the Change world chat, `maker/patch.js`)
   uses it to change an existing world.
-- The model reads and writes 4,096 tokens at most: each pass's prompt stays under `PROMPT_BUDGET` (3,000;
-  `bots/cragmoor-maker.mjs` checks it). Keep catalog lines short.
+- **Prompts carry only the sections a request is about** (`maker/route.js`): the model reads and writes 4,096
+  tokens at most, too few for every section. A keyword router (no model pass) scores each section by its key,
+  its `words`, its maker line's words and its fields' names; Make a world and Change something always carry
+  the `makerRequired` sections, then the asked-for ones while the prompt fits `ROUTE_BUDGET` (2,400, under
+  `PROMPT_BUDGET` 3,000); Change world (`maker/patch.js`) only the asked-for ones. A section left out keeps its
+  defaults (Make) or stays as it is (Change), and the model's schema leaves it out too. So a new section
+  needs no maker code: give it `makerLines`, `words` (synonyms players use) and, for a rule the model must
+  follow when it's in, `makerHints`. `bots/cragmoor-maker.mjs` adds 30 made-up sections and checks every mode
+  still fits; `bots/cragmoor-recipes.mjs` keeps each section's own share small (maker lines ≤ 500 tokens,
+  compact schema ≤ 600).
+
+## The base game: one file
+
+`recipes/base.js` is the base game: every section's settings as designed, as plain data. **To change the base
+game, edit `recipes/base.js`** (nothing else: every world whose recipe leaves a setting out follows it; land
+fields change new worlds' land, and the land pins will say so). **To add a setting, add the field to its
+section (schema, repair, catalog) plus its default in `recipes/base.js`**. Sections never keep defaults;
+running code that needs one reads it from base (as `talk/store.js` `DEFAULTS` does). Built-in recipes in
+`recipes/` are only what they change on top of base. `bots/cragmoor-recipes.mjs` checks every field has a
+default there and none is left in a section.
 
 ## Rules
 
@@ -61,6 +79,7 @@ with the on-phone model (`maker.js`, `chatmaker.js`); the online server takes on
 | `sections/giants.js` | Recipe section 'giants': really big builds, from large to colossal (land 4 and later, gen/giants.js). |
 | `sections/index.js` | @registry each file is one section of the world recipe (recipe/sections/_example.js lists what it exports) The world recipe's sections, one file each; recipe.js orders… |
 | `sections/land.js` | Recipe section 'land': the shape of the ground (worldgen.js settings) and how much of each kind of land. |
+| `sections/pastimes.js` | Recipe section 'pastimes': travel between waystones (on or off, what it costs, roads' speed), towns' noticeboards and their bounties, how much fruit trees bear and… |
 | `sections/places.js` | Recipe section 'places': which places stand in the world and how many, wonders of nature, place names, what village houses are built of. |
 | `sections/realms.js` | Recipe section 'realms': the deep realms, towns in huge caverns far under ground (land 5 and later). |
 | `sections/rules.js` | Recipe section 'rules': the mode, the day's length, what you start with, keeping your things, fire, pets. |

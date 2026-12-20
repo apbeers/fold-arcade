@@ -14,7 +14,6 @@ export const existing = 'live';      // read as the game runs (community/store.j
 export const homes = ['charters', 'movers', 'projects', 'projectSize', 'roles', 'perks', 'addWorld', 'addPieces'];
 export const ADD_MODES = ['off', 'creative', 'on'];
 // (the same as community/store.js DEFAULTS: bots/cragmoor-community.mjs checks)
-export const defaults = () => ({ charters: true, movers: 1, projects: 1, projectSize: 1, roles: true, perks: 1, addWorld: 'on', addPieces: 8 });
 const NUMS = { movers: [0, 3], projects: [0, 3], projectSize: [0.5, 2], perks: [0, 2], addPieces: [1, 12] };
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'player towns, shared town projects, co-op roles, adding things to the world from the chat', properties: {
   charters: { type: 'boolean', description: 'players may found their own town with a town charter' },
@@ -50,3 +49,5 @@ export function repair(out, ctx) {
 }
 export const catalog = ({ compact }) => [`## community: charters, movers/projects 0-3, projectSize 0.5-2, roles, perks 0-2, addWorld off/creative/on, addPieces 1-12${compact ? '' : ' (true/false: charters, roles)'}${compact ? '' : ' (player towns, town projects, co-op roles, adding builds from the chat)'}`];
 export const makerLines = () => ['community: charters, movers 0-3, projects 0-3, roles, addWorld off/creative/on'];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'charter found founding together project role move neighbour';

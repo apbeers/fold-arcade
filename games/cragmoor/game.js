@@ -88,6 +88,7 @@ import { townsDebug } from './towns/index.js';   // living towns: villagers' day
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
 import * as edits from './edit/index.js';   // changing a world already made: the screen, the chat, playing together
+import * as pastimes from './pastimes/index.js';   // travel, noticeboards, cooking and orchards, skills (pastimes/)
 import * as community from './community/index.js';   // your own town, town projects, party roles, adding to the world (community/)
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 export * as recipes from './recipe.js';       // world recipes (recipe.js): the server makes worlds from them too
@@ -252,7 +253,7 @@ export const game = {
 
   // menu → New game asks Survival or Creative; the title screen can still switch it
   newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
-  menuItems: () => [...photoMenu(), ...edits.editMenu(), ...community.communityMenu(), ...(S?.phase === 'play' ? [['Performance report', () => sharePerfReport()]] : [])],   // pause menu: Photo mode, Photo album (photo.js), the Performance report (perfreport.js)
+  menuItems: () => [...photoMenu(), ...edits.editMenu(), ...community.communityMenu(), ...pastimes.pastimesMenu(), ...(S?.phase === 'play' ? [['Performance report', () => sharePerfReport()]] : [])],   // pause menu: Photo mode, Photo album (photo.js), the Performance report (perfreport.js)
   init(k) {
     T?.end();
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
@@ -454,7 +455,7 @@ export const game = {
     else if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.reader) k.ui.fitMenu(ctx, () => drawReader(ctx));
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
-    else if (!S.hideHud) { T.drawNames(ctx); pets.drawPetNames(ctx); talkMod.drawBarks(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }   // (F1 on a computer hides it)
+    else if (!S.hideHud) { T.drawNames(ctx); pets.drawPetNames(ctx); talkMod.drawBarks(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); pastimes.drawPastimes(ctx); }   // (F1 on a computer hides it)
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(-320, -225, 960, 675); }
   },
 
@@ -547,6 +548,7 @@ export const _debug = {
   photo,                                   // photo mode and the album (photo.js)
   share,                                   // world files and codes (share.js)
   edits,                                   // changing a made world (edit/: .parts for the tests)
+  pastimes: pastimes.debug,                // travel, boards, cooking, orchards, skills (pastimes/)
   pets,                                    // pets (pets.js)
   genOf, landOf, setGen, landLabel,        // the land settings of a seed (worldgen.js)
   get k() { return kk; },                  // the kit's k (its online.ui's files, for the browser tests)

@@ -1,5 +1,6 @@
-// Recipe section 'example': a template. Copy it to recipe/sections/<key>.js (no underscore), fill it in and run
-// node tools/precache.mjs: the recipe's defaults, JSON Schema, repair, catalog (the model's parts list), the
+// Recipe section 'example': a template. Copy it to recipe/sections/<key>.js (no underscore), fill it in, put
+// its defaults in recipes/base.js under its key (the base game: every default lives there, never in a
+// section), and run node tools/precache.mjs: the recipe's defaults, JSON Schema, repair, catalog (the model's parts list), the
 // world maker's prompt and the land settings all pick it up (recipe.js). recipes/README.md documents the
 // format for people: add your section there too, and a check in tools/tests/bots/cragmoor-recipes.mjs.
 //
@@ -21,7 +22,7 @@ export const order = 115;                 // where it sits (10 world ... 120 gia
 // export const lockedWhy = '…';   // why a locked part can't change, in a player's words (Change this world shows it)
 export const existing = 'live';
 export const homes = ['strength'];       // fields that belong here when someone writes them at the top or elsewhere
-export const defaults = () => ({ on: true, strength: 1 });
+// its defaults are in recipes/base.js:   example: { on: true, strength: 1 },
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'what it is, in a line', properties: {
   on: { type: 'boolean', description: 'whether it happens at all' },
   strength: num(0, 3, 'how much: 0 none, 1 as designed, 3 lots'),
@@ -41,6 +42,10 @@ export const catalog = ({ compact }) => [`## example: on true/false, strength 0-
 // export function compact(s) {}         // optional: make s.properties.example shorter for a small model's prompt
 // The world maker's one line (maker.js worldCatalog); `export const maker = false` keeps it out of the maker.
 export const makerLines = () => ['example: on true/false, strength 0-3'];
+// The maker's prompts carry only the sections a request is about (maker/route.js): the required ones, then
+// those whose words it uses: your key, the words of makerLines, your fields' names, and these (synonyms).
+export const words = 'example sample';
+// export const makerHints = () => ['…'];   // a rule for the model, added only when this section is in the prompt
 // export function makerSchema(p, s, full) {}   // optional: tighten the maker's schema (required fields...)
 // export const makerRequired = true;    // the maker must always write this section
 // export function gen(r, g, D) {}       // only if world generation reads it: copy it into the land settings

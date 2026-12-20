@@ -1,6 +1,6 @@
 // Recipe section 'world': the world's name, the words shown when it begins, and its seed.
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { str, text } from '../util.js';
@@ -11,7 +11,6 @@ export const orders = { catalog: 115 };
 export const existing = { name: 'live', intro: 'live', seed: 'locked' };
 export const lockedWhy = 'The seed makes the whole world: it can never change.';
 export const homes = ['intro', 'seed'];
-export const defaults = () => ({ name: '', intro: '', seed: '' });
 export const schema = () => ({ type: 'object', additionalProperties: false, properties: { name: str('the world\'s name (empty: one is made up)', 32), intro: str('shown when the world begins', 600), seed: str('a number or a word (empty: random)', 32) } });
 export function repair(out, ctx) {
   const { sec, notes } = ctx;

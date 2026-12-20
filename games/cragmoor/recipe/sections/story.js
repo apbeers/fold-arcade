@@ -1,6 +1,6 @@
 // Recipe section 'story': the story the world tells: a built-in one, none, or one written right in the recipe as data (recipe/story.js).
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { STORIES } from '../../stories/index.js';
@@ -17,7 +17,6 @@ export const orders = { repair: 65 };
 export const top = true;             // a value, not a group of settings: 'moor', 'none' or a story object
 export const existing = 'locked';    // a story under way keeps its own state (S.story)
 export const lockedWhy = 'A story under way keeps going as it began (its places were planned with the land).';
-export const defaults = () => 'moor';
 export const schema = () => ({ description: 'a built-in story, none, or a story written here', oneOf: [{ enum: STORY_KEYS }, storySchema()] });
 export function repair(out, ctx) {
   const { sec, notes, D, r } = ctx;

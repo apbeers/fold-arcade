@@ -11,7 +11,6 @@ export const key = 'skies';
 export const order = 95;
 export const existing = 'live';      // weather/ reads it each time it's needed: a change applies at once
 export const homes = ['weatherMatters', 'clouds', 'systems', 'fronts', 'microclimates', 'redMoon'];
-export const defaults = () => ({ ...DEFAULT_SKIES });
 const NUMS = ['clouds', 'systems', 'events'], BOOLS = Object.keys(DEFAULT_SKIES).filter((k) => typeof DEFAULT_SKIES[k] === 'boolean');
 const ABOUT = {
   clouds: 'how tall storm clouds tower: 0 flat decks, 1 as designed, 3 huge thunderheads',
@@ -47,3 +46,5 @@ export function catalog({ compact, line }) {
   return out;
 }
 export const makerLines = () => ['skies: clouds 0-3 (storm towers), systems 0-3 (storms crossing the map), events 0-3 (meteors, moons, eclipses), weatherMatters true/false (cold, wet, heat hurt in Survival), winter, life, water, sea, seasonal, microclimates true/false'];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'sky skies cloud cloudy meteor star stars moon eclipse aurora thunder lightning heat';

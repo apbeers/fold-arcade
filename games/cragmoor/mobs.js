@@ -18,6 +18,7 @@
 // A mob is plain data { type, x, y, z, vx, vy, vz, w, h, hp, yaw, ... } moved by the
 // same physics as the player. Models (boxes) are drawn by render.js from MOBS[type].model.
 
+import { PERK } from './pastimes/hooks.js';
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
 import { cartStep } from './carts.js';
 import { B, SOLID, HEIGHT, CHUNK, SEA, isLeaves, COLORS } from './defs.js';
@@ -118,7 +119,7 @@ export function feed(m, item) {
   if (t.tames && !m.tame) {
     m.fed++;
     m.angry = 0; m.foe = null;
-    if (m.fed >= t.tameAfter || Math.random() < 0.3) { m.tame = true; return 'tamed'; }
+    if (m.fed >= t.tameAfter || Math.random() < 0.3 + PERK.tame()) { m.tame = true; return 'tamed'; }   // (the taming skill: pastimes/)
     return 'more';
   }
   if (m.baby > 0) { m.baby *= 0.8; return 'grow'; }
@@ -345,7 +346,7 @@ function rideStep(world, m, t, r, dt) {
   const boat = t.boat;
   const wet = m.inWater || world.get(m.x, m.y - 0.1, m.z) === B.water;
   const down = boat && wet ? Math.max(0, r.x * WIND[0] + r.z * WIND[1]) * SAIL : 0;      // the wind behind you
-  const speed = boat ? (wet ? (t.sail || 7) * (1 + down * (t.sail ? 0.8 : 0.45)) : 1.5) : 9;
+  const speed = boat ? (wet ? (t.sail || 7) * (1 + down * (t.sail ? 0.8 : 0.45)) : 1.5) : 9 * PERK.ride(m);   // (a road under a horse: pastimes/)
   m.yaw = r.yaw;
   m.vx += (r.x * speed - m.vx) * Math.min(1, (boat ? 2.5 : 6) * dt);
   m.vz += (r.z * speed - m.vz) * Math.min(1, (boat ? 2.5 : 6) * dt);

@@ -1,6 +1,6 @@
 // Recipe section 'settlements': the eras' villages, towns and cities (land 4 and later).
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { DEFAULT_GEN, RANGE4 } from '../../worldgen.js';
@@ -13,7 +13,6 @@ export const order = 40;
 export const existing = 'locked';   // planned from the seed with the land
 export const lockedWhy = 'Towns and cities are planned across the whole world from the seed: changed, they would move in land already made.';
 export const homes = ['eras', 'era', ...Object.keys(RANGE4), 'crews', 'pirates'];
-export const defaults = () => ({ eras: {}, ...Object.fromEntries(Object.keys(RANGE4).map((k) => [k, DEFAULT_GEN[k]])), crews: 'friendly' });
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'villages, towns and cities of the eras (new worlds)', properties: {
   eras: weights(ERA_KEYS, 3, `era -> weight: which eras the settlements are built in (none: frontier, the classic villages): ${ERAS.map((e) => `${e.key} (${e.about})`).join('; ')}`),
   towns: num(...RANGE4.towns, 'walled market towns'), cities: num(...RANGE4.cities, 'great cities with districts, a centre, shops and walls'), citySize: num(...RANGE4.citySize, 'how big towns and cities are: 0.5 small, 1 normal, 2 vast, 3 huge, 4 colossal'),
@@ -55,3 +54,7 @@ export function fromGen(g, r) {
 }
 const ERA_WORDS = { frontier: 'classic timber villages', medieval: 'castles, walled towns, cathedrals', norse: 'Vikings: longhouses, longships', roman: 'Rome: forums, temples, aqueducts', egyptian: 'Egypt: pyramids, obelisks', samurai: 'Japan: castles, tea houses, blossom', aztec: 'stepped pyramids, lake cities', dynasty: 'China: pagodas, walled cities, canals', pirates: 'ports, forts, ships' };
 export const makerLines = () => [`settlements: eras { era: weight } from ${ERAS.map((e) => `${e.key} (${ERA_WORDS[e.key] || e.name})`).join(', ')}; towns 0-3, cities 0-3, citySize 0.5-4 (3 huge, 4 colossal), walls 0-2, ports 0-2 (harbours, ships), crews friendly/hostile (pirates)`];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'town city empire kingdom king knight viking pharaoh pirate people age ancient civilisation civilization harbour port ship castle';
+// Lines added to the maker's rules when this section is in its prompt.
+export const makerHints = () => ['A people or age (Romans, Vikings, knights, pirates, pharaohs...) goes in settlements.eras; towns and cities when the wish has them.', 'An enormous city: cities 1 or more and citySize 3 or 4.'];

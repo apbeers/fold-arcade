@@ -1,6 +1,6 @@
 // Recipe section 'rules': the mode, the day's length, what you start with, keeping your things, fire, pets.
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { kit, num, isObj, matchKey, numberIn, boolOf } from '../util.js';
@@ -10,7 +10,6 @@ export const key = 'rules';
 export const order = 70;
 export const existing = 'live';      // read as the game runs (mode is each player's own once in a world)
 export const homes = ['mode', 'dayLength', 'startKit', 'guestCreative', 'keepInventory', 'goalHints', 'fireSpread', 'pets', 'digging', 'digMinutes'];
-export const defaults = () => ({ mode: 'survival', dayLength: 1, startKit: [['apple', 3]], guestCreative: false, keepInventory: false, goalHints: false, fireSpread: true, pets: { digging: true, digMinutes: 6 } });
 export const schema = () => ({ type: 'object', additionalProperties: false, properties: {
   mode: { enum: MODES }, dayLength: num(0.25, 4, 'how long a day lasts (2: twice as long)'), startKit: kit('what you start with (not in Creative)'),
   guestCreative: { type: 'boolean', description: 'guests may play Creative' }, keepInventory: { type: 'boolean', description: 'keep your things when you die' }, goalHints: { type: 'boolean', description: 'hints for new players' },

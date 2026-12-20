@@ -2,7 +2,7 @@
 // how fast news travels, how plainly they hint at the story's next lead when you're stuck, how many tell
 // tales, voices, whether the on-phone model words their replies, and personalities written for anyone by name.
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, and `existing`.
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, and `existing`.
 // Nothing here touches world generation: a recipe without it plays exactly as before.
 
 import { num, numberIn, boolOf, isObj, text } from '../util.js';
@@ -12,7 +12,6 @@ export const order = 105;
 export const existing = 'live';      // read as the game runs (talk/store.js settings())
 export const homes = ['chattiness', 'gossip', 'hints', 'unreliable', 'voices'];
 // (the same as talk/store.js DEFAULTS: bots/cragmoor-talk.mjs checks)
-export const defaults = () => ({ chattiness: 1, gossip: 1, hints: 1, unreliable: 0.1, voices: false, model: true, people: {} });
 const PERSON = ['job', 'manner', 'quirk', 'likes', 'dislikes', 'secret', 'unreliable'];
 export const MAX_PEOPLE = 12;
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'how villagers talk', properties: {
@@ -59,3 +58,5 @@ export function repair(out, ctx) {
 }
 export const catalog = ({ compact }) => [`## talk: chattiness 0-2, gossip 0-3 (news speed), hints 0-3 (story hints when stuck), unreliable 0-1 (tale-tellers), voices true/false, model true/false${compact ? '' : ', people { "Name": { job, manner, quirk, likes [item keys], dislikes, secret, unreliable } }'}`];
 export const makerLines = () => ['talk: chattiness 0-2, gossip 0-3 (how fast news spreads), hints 0-3 (story hints), unreliable 0-1, voices'];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'talk talkative chat chatty gossip rumour rumor news speak voice hint tale liar villager';

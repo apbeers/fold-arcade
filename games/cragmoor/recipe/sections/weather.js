@@ -1,6 +1,6 @@
 // Recipe section 'weather': how often each kind of weather comes, the wind, the climate (climate.js).
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { BIOME_KEYS } from '../../worldgen.js';
@@ -12,7 +12,6 @@ export const key = 'weather';
 export const order = 90;
 export const existing = 'live';      // the host picks the weather from it as the game runs (weather.js)
 export const homes = ['frequency', 'wind', 'climate'];
-export const defaults = () => ({ frequency: {}, wind: 1, climate: 'normal', biomes: {} });
 export function before(r) { if (typeof r.weather === 'string') r.weather = { climate: r.weather }; }
 export const schema = () => ({ type: 'object', additionalProperties: false, properties: {
   frequency: weights(WEATHER_KEYS, 3, `kind of weather -> 0 never, 1 as designed, 3 lots: ${WEATHER_KEYS.map((k) => `${k} (${GROUP_WORDS[k]})`).join(', ')}`),
@@ -54,3 +53,7 @@ export function catalog({ compact, line }) {
 }
 export function compact(s) { s.properties.weather.properties.biomes = { type: 'object', additionalProperties: { enum: CLIMATES } }; }   // (a land kind's key, as land.biomes)
 export const makerLines = () => [`weather: climate ${CLIMATES.join('/')}, wind 0-3, frequency (0-3) of ${WEATHER_KEYS.join(', ')}; biomes { land: climate }`];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'weather rain rainy storm stormy snow snowy wind windy sunny fog foggy mist misty sandstorm blizzard hail dry wet cold climate drizzle';
+// Lines added to the maker's rules when this section is in its prompt.
+export const makerHints = () => ['Weather and seasons only when the wish speaks of them ("always winter", "stormy coast", "no seasons").'];
