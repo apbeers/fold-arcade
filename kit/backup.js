@@ -1,12 +1,17 @@
 // Back up and restore everything the arcade saved on this phone (Settings → Backup): the
 // localStorage keys (fold-arcade.*: saves, scores, stats, settings) and the IndexedDB data
-// (Cragmoor's worlds). One JSON file; typed arrays are stored as base64.
+// (Cragmoor's worlds). One JSON file; typed arrays are stored as base64. This is the version 1 file, kept so
+// old backups still open (and for online.js's encode/decode); Settings now writes archive.js's streaming files.
 //
 //   const text = await exportBackup()          a JSON string
 //   const r = await importBackup(text)         { keys, records } put back (overwrites the same keys)
 //   encode(value) / decode(json)               typed arrays <-> { $ta, d: base64 } (also used by online.js)
 
 import { dumpDB, putDB } from './db.js';
+import { restoreSave } from './saves.js';
+
+const SAVE_KEY = /^fold-arcade\.([\w-]+)\.save(\.(kept|backup)\.v\d+)?$/;
+const INTERNAL = /^fold-arcade\.[\w-]+\.(save\.idb|save\.moved|writer)$/;
 
 const ROOT = 'fold-arcade.';
 const MAGIC = 'fold-arcade-backup';
@@ -47,14 +52,16 @@ export async function importBackup(text) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('That file isn’t a Fold Arcade backup'); }
   if (data?.kind !== MAGIC || typeof data.local !== 'object') throw new Error('That file isn’t a Fold Arcade backup');
-  let keys = 0;
+  let keys = 0, saves = 0;
   for (const [k, v] of Object.entries(data.local)) {
-    if (!k.startsWith(ROOT) || typeof v !== 'string') continue;
-    localStorage.setItem(k, v); keys++;
+    if (!k.startsWith(ROOT) || typeof v !== 'string' || INTERNAL.test(k)) continue;
+    const m = SAVE_KEY.exec(k);
+    if (m) { await restoreSave(m[1], k, v); saves++; } else localStorage.setItem(k, v);    // saves go where the phone keeps them now (saves.js)
+    keys++;
   }
   const db = Array.isArray(data.db) ? decode(data.db).filter((e) => Array.isArray(e) && typeof e[0] === 'string') : [];
   await putDB(db);
-  return { keys, records: db.length };
+  return { keys, saves, records: db.length };
 }
 
 // What a backup holds, for the confirm question.

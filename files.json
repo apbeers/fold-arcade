@@ -1,12 +1,12 @@
 {
  "platform": {
-  "hash": "8c5a28d1e7f3",
-  "size": 8543309,
+  "hash": "4764f038f1ee",
+  "size": 8570497,
   "files": [
    [
     "index.html",
-    9095,
-    "847fd0cd959d"
+    10064,
+    "c060b8ec2887"
    ],
    [
     "play.html",
@@ -15,13 +15,13 @@
    ],
    [
     "settings.html",
-    28330,
-    "b88a3bb55a11"
+    34852,
+    "dd2a03190a67"
    ],
    [
     "site.css",
-    7316,
-    "4f00bc53a284"
+    7694,
+    "0bd0268b18c2"
    ],
    [
     "manifest.webmanifest",
@@ -54,9 +54,14 @@
     "8029e7fd2912"
    ],
    [
+    "kit/archive.js",
+    12589,
+    "2c71d241995e"
+   ],
+   [
     "kit/backup.js",
-    3118,
-    "46b002fcfbde"
+    3645,
+    "4809c81b27a1"
    ],
    [
     "kit/chat.js",
@@ -65,8 +70,8 @@
    ],
    [
     "kit/db.js",
-    8236,
-    "a512b4400aae"
+    9382,
+    "d4d4479b7052"
    ],
    [
     "kit/diagnostics.js",
@@ -115,8 +120,8 @@
    ],
    [
     "kit/kit.js",
-    40079,
-    "f33635033e24"
+    40239,
+    "c1922e612066"
    ],
    [
     "kit/layout.js",
@@ -175,8 +180,8 @@
    ],
    [
     "kit/saves.js",
-    11734,
-    "95fdc9f119da"
+    13048,
+    "a0aa79a05169"
    ],
    [
     "kit/session.js",
@@ -192,6 +197,11 @@
     "kit/stats.js",
     3085,
     "c3c8f9738b96"
+   ],
+   [
+    "kit/storage-info.js",
+    3583,
+    "eaa591d7a578"
    ],
    [
     "kit/storage.js",
