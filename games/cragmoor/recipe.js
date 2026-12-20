@@ -90,7 +90,7 @@ export const ROLE_KEYS = Object.keys(ERA_ROLES);
 const ERA_ALIAS = { classic: 'frontier', village: 'frontier', villages: 'frontier', western: 'frontier', castle: 'medieval', castles: 'medieval', knights: 'medieval', knight: 'medieval', viking: 'norse', vikings: 'norse', nordic: 'norse', rome: 'roman', romans: 'roman', egypt: 'egyptian', pharaoh: 'egyptian', pharaohs: 'egyptian', pyramids: 'egyptian', japan: 'samurai', japanese: 'samurai', shogun: 'samurai', shogunate: 'samurai', ninja: 'samurai', aztecs: 'aztec', mesoamerican: 'aztec', maya: 'aztec', mayan: 'aztec', china: 'dynasty', chinese: 'dynasty', imperial: 'dynasty', pirate: 'pirates', piracy: 'pirates', buccaneer: 'pirates', buccaneers: 'pirates', ships: 'pirates', corsairs: 'pirates' };
 export const STONE_KINDS = Object.keys(MEMORIAL);
 export const STORY_KEYS = ['moor', ...Object.keys(STORIES).filter((k) => k !== 'moor'), 'none'];
-export const NUM_RANGE = { ...RANGE, dayLength: [0.25, 4], animals: [0, 3], monsters: [0, 3], haze: [0, 1], wind: [0, 3], seasonLength: [1, 56], winterCrops: [0, 1] };
+export const NUM_RANGE = { ...RANGE, dayLength: [0.25, 4], animals: [0, 3], monsters: [0, 3], haze: [0, 1], wind: [0, 3], seasonLength: [1, 56], winterCrops: [0, 1], digMinutes: [1, 30] };
 // Weather a recipe weighs (climate.js WEATHER_GROUPS), climates, seasons.
 export const WEATHER_KEYS = Object.keys(WEATHER_GROUPS);
 export { CLIMATES, SEASONS };
@@ -111,7 +111,7 @@ export const DEFAULT_RECIPE = Object.freeze({
   places: { places: 1, villages: 1, structures: 1, storyPlaces: true, kinds: {}, wonders: {}, names: { first: [], second: [] }, palette: { wall: '', post: '', floor: '', roof: '', shape: '' } },
   settlements: { eras: {}, ...Object.fromEntries(Object.keys(RANGE4).map((k) => [k, DEFAULT_GEN[k]])), crews: 'friendly' },
   creatures: { hostile: true, animals: 1, monsters: 1, spawns: {} },
-  rules: { mode: 'survival', dayLength: 1, startKit: [['apple', 3]], guestCreative: false, keepInventory: false, goalHints: false, fireSpread: true },
+  rules: { mode: 'survival', dayLength: 1, startKit: [['apple', 3]], guestCreative: false, keepInventory: false, goalHints: false, fireSpread: true, pets: { digging: true, digMinutes: 6 } },
   story: 'moor',
   weather: { frequency: {}, wind: 1, climate: 'normal', biomes: {} },
   seasons: { ...DEFAULT_SEASONS },
@@ -207,6 +207,9 @@ function buildSchema() {
         mode: { enum: MODES }, dayLength: num(0.25, 4, 'how long a day lasts (2: twice as long)'), startKit: kit('what you start with (not in Creative)'),
         guestCreative: { type: 'boolean', description: 'guests may play Creative' }, keepInventory: { type: 'boolean', description: 'keep your things when you die' }, goalHints: { type: 'boolean', description: 'hints for new players' },
         fireSpread: { type: 'boolean', description: 'fire spreads and burns things away (off: it only burns where lit)' },
+        pets: { type: 'object', additionalProperties: false, description: 'tamed cats and dogs (pets.js)', properties: {
+          digging: { type: 'boolean', description: 'a pet following you digs up small finds now and then' }, digMinutes: num(1, 30, 'about how many minutes between finds'),
+        } },
       } },
       story: { description: 'a built-in story, none, or a story written here', oneOf: [{ enum: STORY_KEYS }, storySchema()] },
       weather: { type: 'object', additionalProperties: false, properties: {
@@ -338,7 +341,7 @@ const HOME = {
   ...Object.fromEntries(LAND_KEYS.map((k) => [k, 'land'])), biomes: 'land',
   ...Object.fromEntries(PLACE_NUMS.map((k) => [k, 'places'])), storyPlaces: 'places', kinds: 'places', wonderKinds: 'places', names: 'places', palette: 'places',
   hostile: 'creatures', monsters: 'creatures', animals: 'creatures', spawns: 'creatures',
-  mode: 'rules', dayLength: 'rules', startKit: 'rules', guestCreative: 'rules', keepInventory: 'rules', goalHints: 'rules', fireSpread: 'rules',
+  mode: 'rules', dayLength: 'rules', startKit: 'rules', guestCreative: 'rules', keepInventory: 'rules', goalHints: 'rules', fireSpread: 'rules', pets: 'rules', digging: 'rules', digMinutes: 'rules',
   fog: 'theme', haze: 'theme', intro: 'world', seed: 'world',
   eras: 'settlements', era: 'settlements', ...Object.fromEntries(Object.keys(RANGE4).map((k) => [k, 'settlements'])), crews: 'settlements', pirates: 'settlements',
   frequency: 'weather', wind: 'weather', climate: 'weather', winterCrops: 'seasons', fixed: 'seasons', seasonLength: 'seasons',
@@ -504,7 +507,13 @@ export function repairRecipe(input) {
   out.rules.dayLength = numberIn(R.dayLength, 1, NUM_RANGE.dayLength, 'rules.dayLength', notes);
   if (R.startKit !== undefined) out.rules.startKit = kitList(R.startKit, 'rules.startKit', notes, books);
   for (const k of ['guestCreative', 'keepInventory', 'goalHints', 'fireSpread']) out.rules[k] = boolOf(R[k], D.rules[k], `rules.${k}`, notes);
-  for (const k of Object.keys(R)) if (!['mode', 'dayLength', 'startKit', 'guestCreative', 'keepInventory', 'goalHints', 'fireSpread'].includes(k)) notes.push(`rules.${k} isn't a rule, so it was left out`);
+  // pets: an object, or just true / false for their digging; its fields at rules' top level find their way in
+  const PR = isObj(R.pets) ? { ...R.pets } : R.pets !== undefined ? { digging: R.pets } : {};
+  if (R.digging !== undefined) PR.digging ??= R.digging;
+  if (R.digMinutes !== undefined) PR.digMinutes ??= R.digMinutes;
+  out.rules.pets = { digging: boolOf(PR.digging, D.rules.pets.digging, 'rules.pets.digging', notes), digMinutes: numberIn(PR.digMinutes, D.rules.pets.digMinutes, NUM_RANGE.digMinutes, 'rules.pets.digMinutes', notes) };
+  for (const k of Object.keys(PR)) if (!['digging', 'digMinutes'].includes(k)) notes.push(`rules.pets.${k} isn't a pet rule, so it was left out`);
+  for (const k of Object.keys(R)) if (!['mode', 'dayLength', 'startKit', 'guestCreative', 'keepInventory', 'goalHints', 'fireSpread', 'pets', 'digging', 'digMinutes'].includes(k)) notes.push(`rules.${k} isn't a rule, so it was left out`);
 
   // weather
   const Wt = sec.weather;
@@ -822,7 +831,7 @@ export function recipeCatalog({ compact = false } = {}) {
   for (const e of ERAS) line(e.key, compact ? e.name : `${e.name}: ${e.about}`);
   out.push('', '## creatures: hostile true/false, animals 0-3, monsters 0-3', '## creatures.spawns (0 never, 1 normal, 3 lots)');
   for (const k of SPAWNABLE) line(k, `${MOBS[k]?.name || k}${SPAWNS.monsters[k] != null ? ' (monster, at night)' : SPAWNS.wild.includes(k) ? ' (wild lands only)' : ''}`);
-  out.push('', '## rules: mode survival|peaceful|creative, dayLength 0.25-4, startKit [[item, count]], guestCreative, keepInventory, goalHints, fireSpread (true/false)');
+  out.push('', '## rules: mode survival|peaceful|creative, dayLength 0.25-4, startKit [[item, count]], guestCreative, keepInventory, goalHints, fireSpread (true/false), pets { digging true/false, digMinutes 1-30 }');
   out.push(`## items: ${(compact ? COMMON_ITEMS : ITEM_KEYS).join(', ')}`);
   out.push('', `## story: ${STORY_KEYS.map((k) => (k === 'none' ? 'none (free play)' : `${k} (${STORIES[k]?.title})`)).join(', ')}, or a story written as data`);
   out.push(`## weather: frequency { ${WEATHER_KEYS.join(', ')}: 0 never, 1 normal, 3 lots }, wind 0-3 (0 calm, 3 gales), climate ${CLIMATES.join('|')}, biomes { land: climate }`);
@@ -855,5 +864,8 @@ export function compactSchema() {
   const byKey = (w) => ({ type: 'object', propertyNames: { enum: Object.keys(w.properties) }, additionalProperties: Object.values(w.properties)[0] });
   s.properties.land.properties.biomes = byKey(s.properties.land.properties.biomes);
   if (s.properties.giants) s.properties.giants.properties.kinds = { type: 'object', propertyNames: { enum: GIANT_KINDS }, additionalProperties: { type: 'number', minimum: 0, maximum: 3 } };
+  // the house blocks' list once, not four times (wall, post, floor, roof): room in the prompt for more
+  const pal = s.properties.places.properties.palette?.properties;
+  if (pal?.wall?.enum) { s.$defs.block = { enum: pal.wall.enum }; for (const k of ['wall', 'post', 'floor', 'roof']) if (JSON.stringify(pal[k]) === JSON.stringify(s.$defs.block)) pal[k] = { $ref: '#/$defs/block' }; }
   return s;
 }

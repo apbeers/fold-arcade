@@ -53,6 +53,8 @@ export function worldSchema() {
   const s = compactSchema();
   delete s.properties.story;
   delete s.properties.format;
+  const pal = s.properties.places?.properties?.palette?.properties;   // the house blocks' list, written out again for the grammar
+  if (pal && s.$defs?.block) for (const k of Object.keys(pal)) if (pal[k].$ref === '#/$defs/block') pal[k] = { ...s.$defs.block };
   delete s.$defs;
   const p = s.properties;
   delete p.world.properties.seed;
@@ -152,7 +154,7 @@ export function worldCatalog() {
     `places.palette (house blocks): wall, post, floor, roof from ${BUILD_BLOCKS.filter((b) => !/^wool_(silver|charcoal|brown|orange|yellow|green|teal|purple|pink)$/.test(b)).join(', ')}; shape gable or flat`,
     `settlements: eras { era: weight } from ${ERAS.map((e) => `${e.key} (${ERA_WORDS[e.key] || e.name})`).join(', ')}; towns 0-3, cities 0-3, citySize 0.5-4 (3 huge, 4 colossal), walls 0-2, ports 0-2 (harbours, ships), crews friendly/hostile (pirates)`,
     `creatures: hostile true/false, animals 0-3, monsters 0-3; spawns: ${SPAWNABLE.map(creature).join(', ')}`,
-    `rules: mode survival/peaceful/creative, dayLength 0.25-4, startKit [[item, count]] from ${COMMON_ITEMS.filter((k) => !['journal', 'chronmap', 'sunstone', 'shard'].includes(k)).join(', ')}, keepInventory, goalHints`,
+    `rules: mode survival/peaceful/creative, dayLength 0.25-4, startKit [[item, count]] from ${COMMON_ITEMS.filter((k) => !['journal', 'chronmap', 'sunstone', 'shard'].includes(k)).join(', ')}, keepInventory, goalHints, pets {digging, digMinutes 1-30}`,
     'theme: fog #rrggbb (the colour of the air), haze 0-1',
     `weather: climate ${CLIMATES.join('/')}, wind 0-3, frequency (0-3) of ${WEATHER_KEYS.join(', ')}; biomes { land: climate }`,
     `seasons: on true/false, length (days each, 7), fixed null or ${SEASONS.join('/')} (always that season), start, winterCrops 0-1`,

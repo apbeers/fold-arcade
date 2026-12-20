@@ -334,6 +334,8 @@ block(326, 'jade', 'Jade Stone', { hardness: 2, tool: 'pick', tier: 1 });
 block(327, 'relief', 'Carved Relief', { hardness: 1.8, tool: 'pick', tier: 1 });
 block(328, 'tatami', 'Woven Mat', { tex: { top: 'tatami', side: 'tatami_side' }, hardness: 0.6, tool: 'axe' });
 block(329, 'giltstone', 'Gilded Stone', { hardness: 2, tool: 'pick', tier: 1 });
+// pets (pets.js): a bed your cat or dog goes back to when told to (blocks 400 up: see AGENTS.md)
+block(400, 'petbed', 'Pet Bed', { shape: 'bed', tex: { top: 'petbed_top', side: 'petbed_side', bottom: 'ashplanks' }, opaque: false, filter: 0, hardness: 0.5, needsSupport: true });
 export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
 export const LEAVES = new Set([9, 11, ...WOODS.map((w) => w.leaves)]);
 // Broadleaf trees: their leaves turn in autumn and fall in winter (render.js, by a mark in the mesh: mesh.js).
@@ -790,6 +792,7 @@ COLORS.forEach((_, c) => {
   recipe(CARPET0 + c, 3, [[WOOL0 + c, 2]]);
   recipe(BED0 + c, 1, [[WOOL0 + c, 3], ['planks', 3]], 'bench');
 });
+recipe(400, 1, [[WOOL0, 2], ['planks', 1]], 'bench');   // a Pet Bed (pets.js)
 recipe(207, 1, [[131, 2]]);
 recipe(208, 1, [[128, 3], [138, 3]], 'bench');
 recipe(209, 4, [[128, 1], [210, 1], [14, 1]]);

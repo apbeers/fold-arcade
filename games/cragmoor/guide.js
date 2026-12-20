@@ -45,6 +45,10 @@ export const GUIDE = [
   ['Pets',
     'Wild dogs and cats leave you alone unless you hit them. Feed a dog meat, or a cat meat or eggs, a few times: hearts mean it likes you.\n' +
     'A tame pet follows you around and goes for anything that attacks you.'],
+  ['Your pet: commands, names, beds',
+    'A dog or cat you tame is yours. X on it with nothing it eats in hand opens its menu: Follow me, Sit (it waits right there), Stay here (it keeps near that spot), Go home to bed and Name…. Its name shows over its head.\n' +
+    'A dye in hand gives it a collar of that colour. A Pet Bed is made at a workbench from 2 wool and 1 planks; put one down within 32 blocks, tell your pet Go home to bed, and it stays round its home by day and sleeps on the bed at night.\n' +
+    'A dog or cat following you now and then digs up a little treasure: a shell, an unknown fossil, a few moorcoins, flint, and once in a while a rare curio (some worlds turn this off). A tame horse can be named and told to stay or roam too (take its saddle off first). In a shared world each pet follows only its owner.'],
   ['Horses and boats',
     'Feed a horse crabapples until it likes you, then put a Saddle on it (made at a Workbench from hide and iron). Tap it with X to ride; steer with the stick, A jumps, X gets off.\n' +
     'A Boat (5 planks at a Workbench) goes on water with X. Get in with X; hit a boat to pick it back up.'],
@@ -310,7 +314,8 @@ export const GUIDE = [
     'Game updates keep your worlds: an old world is brought up to date when you open it. If one can\'t be opened yet, it says it needs an update and is kept safe, untouched; open it again after the next update.'],
   ['Looks',
     'Options → Textures picks how blocks look. Classic: the original pixels. Detailed: finer, sharper textures in the same colours. Relief: the classic pixels, each one a little raised or sunk, so sunlight and torchlight pick out their edges, with Shaders on or off.\n' +
-    'Shaders turns on the richer light, sky and water; Shadows and View distance trade looks for speed on older phones.'],
+    'Shaders turns on the richer light, sky and water; Shadows and View distance trade looks for speed on older phones. ' +
+    'Distant land (Off, Near, Far or Very far: about half a kilometre, one or two) draws the land beyond the view distance simply, so mountains, seas and forests show on the horizon; turn it down or off if a phone runs slow.'],
   ['Playing together',
     'Up to four phones can share a world. On the main menu one phone picks Multiplayer → Host Nearby and a world (or Edit World → Host for nearby phones), and shows a code; the others pick Multiplayer → Direct Connect → A nearby phone and scan it. The phones talk directly, so be on the same Wi-Fi or a hotspot. While you play together, the menu has a Players tab: who is here, invite another phone, or leave. When everyone has left, the host just plays on.\n' +
     'Worlds you joined are listed in Multiplayer, not Singleplayer, with who hosts them. To play one together again, the host hosts it again and you pick it and Join, then scan their code; Play my copy alone opens your copy without them.\n' +
