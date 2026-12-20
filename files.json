@@ -308,8 +308,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "7503ca2bdeb1",
-   "size": 1913512,
+   "hash": "7b285a9c21f9",
+   "size": 1940387,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -497,9 +497,24 @@
      "142d8d8123ad"
     ],
     [
+     "games/cragmoor/farland.js",
+     13449,
+     "b737f3b8298e"
+    ],
+    [
      "games/cragmoor/farm.js",
      15401,
      "a2581d608fe1"
+    ],
+    [
+     "games/cragmoor/farsample.js",
+     11400,
+     "d5daf4e4dda6"
+    ],
+    [
+     "games/cragmoor/farworker.js",
+     1074,
+     "f08afd8bd0e6"
     ],
     [
      "games/cragmoor/fire.js",
@@ -523,8 +538,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     41620,
-     "1963791f19ad"
+     41737,
+     "9e0538493260"
     ],
     [
      "games/cragmoor/gen/build.js",
@@ -623,8 +638,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     53470,
-     "bcf964d49fac"
+     53699,
+     "e027d87d420b"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -833,8 +848,8 @@
     ],
     [
      "games/cragmoor/render.js",
-     87636,
-     "5d6e392113ba"
+     87942,
+     "ae114b12b808"
     ],
     [
      "games/cragmoor/saved.js",
@@ -843,8 +858,8 @@
     ],
     [
      "games/cragmoor/screens.js",
-     44043,
-     "e9456f20f305"
+     44331,
+     "bdbcf113d930"
     ],
     [
      "games/cragmoor/seasons.js",
@@ -873,8 +888,8 @@
     ],
     [
      "games/cragmoor/state.js",
-     3701,
-     "c3cedaa969b7"
+     3713,
+     "cd35d613287a"
     ],
     [
      "games/cragmoor/stories/index.js",
