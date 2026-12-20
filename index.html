@@ -30,6 +30,7 @@
       <div class="group" id="awards-list"></div>
     </section>
     <p class="install" id="install" hidden>To install: tap Share, then <b>Add to Home Screen</b>.</p>
+    <p class="install" id="install-desktop" hidden>Play it as an app on this computer: <button id="install-desk-now" hidden>Install</button> <span id="install-desk-text">use the install button in the address bar (Chrome or Edge), or File → Add to Dock (Safari).</span></p>
     <p class="install" id="install-android" hidden>To install: tap <b>⋮</b>, then <b>Add to Home screen</b> (or <b>Install app</b>). <button id="install-now" hidden>Install</button></p>
     <p class="build" id="build"></p>
   </main>
@@ -47,10 +48,17 @@
     const NOTICES = {
       rotate: 'Turn the phone upright: the game on top, the controller below.',
       unsupported: 'Fold Arcade needs a touch screen: open it on a phone.',
-      desktop: 'Computer preview: game screen only. Arrows to move, Z = A, X = B, Enter = START, Esc = menu.',
+      desktop: 'On a computer: WASD or the arrows move, the mouse looks around in 3D games, Esc pauses. Each game\'s pause menu → Controls lists its keys; F11 is full screen.',
     };
     const notice = document.getElementById('notice');
-    const showNotice = () => { const t = NOTICES[screenMode()]; notice.hidden = !t; notice.textContent = t || ''; };
+    const showNotice = () => {
+      const mode = screenMode(), t = NOTICES[mode]; notice.hidden = !t; notice.textContent = t || '';
+      // a computer: a wider page with bigger tiles, and the words for it
+      document.querySelector('main').classList.toggle('wide', mode === 'desktop');
+      document.querySelector('.sub').textContent = mode === 'desktop'
+        ? 'Games made for phones held like a handheld console, and playable here with a keyboard, mouse or controller.'
+        : 'For iPhone Duo. Unfold it and hold it upright: game on the top screen, controller on the bottom.';
+    };
     showNotice();
     addEventListener('resize', () => setTimeout(() => { showNotice(); showBuild(); }, 200));
     const summary = arcadeSummary();
@@ -149,8 +157,10 @@
     addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     const android = /Android/i.test(navigator.userAgent);
-    document.getElementById('install').hidden = standalone || android;
-    document.getElementById('install-android').hidden = standalone || !android;
+    const desk = screenMode() === 'desktop';
+    document.getElementById('install').hidden = standalone || android || desk;
+    document.getElementById('install-android').hidden = standalone || !android || desk;
+    document.getElementById('install-desktop').hidden = standalone || !desk;
     // Safari on iOS (not installed) wipes a site's data after 7 days unused: say so once, with a way to back up.
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     const tabWarn = document.getElementById('tab-warn');
@@ -158,8 +168,25 @@
     document.getElementById('tab-warn-x').onclick = () => { tabWarn.hidden = true; try { localStorage.setItem('fold-arcade.tab-warning', String(Date.now())); } catch { /* blocked */ } };
     // Android (Chrome): its own install prompt, behind a button.
     let installEvent = null;
-    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; document.getElementById('install-now').hidden = false; });
+    addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault(); installEvent = e;
+      document.getElementById('install-now').hidden = false;
+      document.getElementById('install-desk-now').hidden = false;
+      document.getElementById('install-desk-text').textContent = 'or the install button in the address bar.';
+    });
     document.getElementById('install-now').onclick = () => installEvent?.prompt();
+    document.getElementById('install-desk-now').onclick = () => installEvent?.prompt();
+    // Keyboard: the arrow keys move between the game tiles (Enter opens one)
+    addEventListener('keydown', (e) => {
+      if (!/^Arrow/.test(e.key) || e.target.closest?.('input, select, textarea, summary')) return;
+      const all = [...document.querySelectorAll('#games .game')];
+      const i = all.indexOf(document.activeElement);
+      if (i < 0) { if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { all[0]?.focus(); e.preventDefault(); } return; }
+      const cols = Math.max(1, Math.round(list.clientWidth / all[0].getBoundingClientRect().width));
+      const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
+      const j = i + d;
+      if (j >= 0 && j < all.length) { all[j].focus(); e.preventDefault(); }
+    });
     // Service worker, plus: reload into a newer deploy on launch (kit/updates.js).
     startApp({ home: true });
   </script>

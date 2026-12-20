@@ -8,6 +8,17 @@ export const GUIDE = [
     'A: jump (tap twice in Creative to fly). B: mine or attack. X: use, place, eat. Y: your bag. SELECT: crafting. ' +
     'L / R: change what you hold, or tap a slot along the bottom of the screen. START: the menu.\n' +
     'Every screen works by touch too: tap things, drag items, and tap outside a screen to close it.'],
+  ['Keyboard and mouse',
+    'On a computer the world fills the window. Click it to look around with the mouse; Esc lets the mouse go and pauses.\n' +
+    'W A S D: walk. Space: jump (twice in Creative to fly). Shift: sneak (slow, and you stop at edges; flying: down). ' +
+    'Ctrl, or tap W twice: sprint.\n' +
+    'Left click (hold): mine or attack. Right click (hold): use, place, eat. Middle click: pick the block you look at. ' +
+    'Mouse wheel or 1 to 9: what you hold. Q: drop one (Ctrl+Q: the stack).\n' +
+    'E: your bag. C: crafting. B: the book. M: the map (one in your hotbar). T or Enter: Ask. Tab: players, playing together. ' +
+    'F1: hide the HUD. F2: a photo into the album. F3: debug info. F11: full screen.\n' +
+    'In the bag: click to take and put, drag to move, right click to take half or put one, shift-click to move a stack ' +
+    'between the bag and the hotbar (or a chest), or to wear armor. Hover over a slot to see what it is.\n' +
+    'Change any key in the pause menu → Controls. Options → Resolution makes a big window faster.'],
   ['First day',
     'Punch a tree (hold B) to get logs. Open crafting (SELECT) and turn logs into planks, then planks into a Workbench and sticks.\n' +
     'Place the Workbench (X) and stand near it to craft wooden tools. A pickaxe lets you mine stone; stone tools are better.\n' +
