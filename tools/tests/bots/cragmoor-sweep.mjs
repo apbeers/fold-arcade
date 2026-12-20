@@ -43,5 +43,18 @@ const play = await playSweep(old, { secs: 12 });
 check(`villagers in a played Roman world move about, none stuck or fallen  (${old.places.settlements.length} settlements)`, old.places.settlements.length >= 1 && play.length === 0,
   play.slice(0, 3).map((it) => `${it.kind} ${it.at}: ${it.what}`).join('; '));
 
+// The deep realms (land 5, gen/realms.js) of a deep world: nothing they build floats or hangs on nothing, every
+// side cavern and the way down reach the heart, doors open, ladders don't end under a ceiling, and everyone can
+// walk out of their home (what the land 4 ground had already is left out: sweepRealm compares with it)
+const deep = sweepWorld({ recipe: 'deep', land: 5, seed: 9001, realms: 3 });
+const REALM_NEVER = [...NEVER, 'floating', 'floating-large', 'unsupported'];
+const made = deep.issues.filter((it) => it.type === 'realm' && REALM_NEVER.includes(it.kind));
+check(`deep realms: ${deep.counts.realms} swept (${deep.places.realms.map((r) => r.variant).join(', ')}), none with floating blocks, blocked doors, ladders into ceilings, unreachable caverns or stuck villagers`,
+  deep.counts.realms >= 3 && made.length === 0, made.slice(0, 4).map((it) => `${it.kind} ${it.place} ${it.at}: ${it.what}`).join('; '));
+const deepPlay = await playSweep(deep, { secs: 10 });
+const down = new Set(deep.places.realms.map((r) => `${r.name} (${r.kindName})`)), below = deepPlay.filter((it) => down.has(it.place));
+const watched = [...down].map((n) => deepPlay.watched?.[n] || 0);
+check(`…and their people, played for a while, move about, none stuck or fallen  (${watched.join(', ')} watched)`, below.length === 0 && watched.filter((n) => n > 0).length >= 2, below.slice(0, 3).map((it) => `${it.kind} ${it.place} ${it.at}: ${it.what}`).join('; '));
+
 check(`the quick sweep stays quick  (${((cpuMs() - t0) / 1000).toFixed(0)} s of CPU)`, cpuMs() - t0 < 150000);
 done();

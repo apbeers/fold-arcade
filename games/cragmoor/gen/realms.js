@@ -532,15 +532,18 @@ function home(s, c, th, k, j, K, ruined, r) {
   const O = s.ops, y = c.floor + 6 * k;
   const door = dirOf(-Math.cos(th), -Math.sin(th)), [ax, az] = DIRS[(door + 2) & 3], [lx, lz] = DIRS[(door + 1) & 3];
   const [qx, qz] = rim(c, th, 0);
-  // the facade: where the wall is nearest across the home's width
-  let F = 99;
+  // the facade: where the wall is furthest across the home's width (so no corner of it stands out over the
+  // ledge in front: the walkway along the wall stays open), with a recess cut back to it where the wall is nearer
+  let F = -99, Fmin = 99;
   for (let t = -3; t <= 3; t++) {
+    let hit = false;
     for (let d = -10; d < 10; d++) {
       const x = qx + lx * t + ax * d, z = qz + lz * t + az * d;
-      if (!insideCol(c, x, z)) { F = Math.min(F, d); break; }
+      if (!insideCol(c, x, z)) { F = Math.max(F, d); Fmin = Math.min(Fmin, d); hit = true; break; }
     }
+    if (!hit) return;
   }
-  if (F === 99) return;
+  if (F - Fmin > 4) return;
   const at = (t, d) => [qx + lx * t + ax * (F + d), qz + lz * t + az * (F + d)];
   const fx = Math.min(at(-3, 0)[0], at(3, 6)[0]), fz = Math.min(at(-3, 0)[1], at(3, 6)[1]), gx = Math.max(at(-3, 0)[0], at(3, 6)[0]), gz = Math.max(at(-3, 0)[1], at(3, 6)[1]);
   // stay clear of the tunnels (homes on the floor beside an exit) and the heart's square
@@ -551,6 +554,8 @@ function home(s, c, th, k, j, K, ruined, r) {
   O.box(FILL, Math.min(ix0, ix1), y, Math.min(iz0, iz1), Math.max(ix0, ix1), y, Math.max(iz0, iz1), s.look.floor[0], s.look.floor[1]);
   // the facade itself
   for (let t = -3; t <= 3; t++) for (let yy = y + 1; yy <= y + 4; yy++) { const [x, z] = at(t, 0); O.m(x, yy, z, Math.abs(t) === 3 || yy === y + 4 ? s.look.trim : s.look.wall); }
+  // the recess in front, back to the facade where the wall came nearer
+  for (let t = -3; t <= 3; t++) for (let d = Fmin - F; d < 0; d++) { const [x, z] = at(t, d); if (!insideCol(c, x, z)) { O.set(x, y, z, k ? B.cavebrick : c.floorId); O.box(FILL, x, y + 1, z, x, y + 4, z, 0); } }
   // the porch: a step of floor in front, cleared above (ledges have one already; this joins any gap)
   for (let t = -1; t <= 1; t++) for (const d of [-1, -2]) { const [x, z] = at(t, d); if (k >= 1) O.set(x, y, z, B.cavebrick); O.box(FILL, x, y + 1, z, x, y + 3, z, 0); }
   const [dx, dz] = at(0, 0);
@@ -566,6 +571,7 @@ function home(s, c, th, k, j, K, ruined, r) {
     return;
   }
   O.set(dx, y + 1, dz, B.doorlo, door); O.set(dx, y + 2, dz, B.doorhi, door);
+  (s.doors ||= []).push([dx, y + 1, dz]);
   for (const t of [-2, 2]) { const [x, z] = at(t, 0); O.set(x, y + 2, z, B.glass); }
   const tw = dirOf(ax, az) + 1;
   for (const t of [-1, 1]) { const [x, z] = at(t, -1); O.set(x, y + 3, z, B.torch, tw); }
@@ -601,7 +607,8 @@ function ledgeLights(s, c, keep, ruined, r) {
     const th = c.a + (j + 0.25) * TAU / n;
     if (keep.some(([a, w, lv]) => (lv < 0 || lv === k) && angDiff(a, th) < w + 2 / c.r)) continue;
     const y = c.floor + 6 * k;
-    if (!ruined) { const [x, z] = rim(c, th, 1.5); if (insideCol(c, x, z)) O.set(x, y + 1, z, B.lantern); }
+    // (never in a doorway or on its porch)
+    if (!ruined) { const [x, z] = rim(c, th, 1.5); if (insideCol(c, x, z) && !(s.doors || []).some(([qx, qy, qz]) => qy === y + 1 && Math.abs(qx - x) <= 2 && Math.abs(qz - z) <= 2)) O.set(x, y + 1, z, B.lantern); }
     // a post under the railing, down to the ledge (or the floor) below
     const [px, pz] = rim(c, th, 4.6);
     if (railAt(c, k, px, pz) && (!ruined || r() < 0.5)) O.box(FILL, px, k === 1 ? c.floor + 1 : c.floor + 6 * (k - 1) + 2, pz, px, y - 1, pz, B.fence);
@@ -664,11 +671,11 @@ function wayIn(seed, s, way, r) {
   }
   if (!spot) return;
   const [x, z, h] = spot;
+  const cx = Math.floor(s.foot.x), cz = Math.floor(s.foot.z);
   if (way === 'shaft') shaft(s, x, z, h);
-  else spiral(s, x, z, h, s.variant === 'ruined');
+  else spiral(s, x, z, h, s.variant === 'ruined', cx !== x ? (cx > x ? 1 : 3) : cz > z ? 2 : 0);
   s.gate = [x, h + 1, z];
   // its foot: a tunnel from the stairwell's edge to the cavern, along x then z
-  const cx = Math.floor(s.foot.x), cz = Math.floor(s.foot.z);
   const start = cx !== x ? [x + 2 * Math.sign(cx - x), z] : [x, z + 2 * Math.sign(cz - z)];
   tunnel(s, start, [cx, start[1]], s.floor, s.variant === 'ruined', r);
   tunnel(s, [cx, start[1]], [cx, cz], s.floor, s.variant === 'ruined', r);
@@ -686,34 +693,41 @@ function shaft(s, x, z, h) {
   O.set(x, h + 6, z, B.lantern);
   for (let t = -1; t <= 1; t++) { O.set(x + 2, h + 1, z + t, B.fence, t === -1 ? 4 : t === 1 ? 1 : 5); O.set(x + t, h + 1, z - 2, B.fence, 10); O.set(x + t, h + 1, z + 2, B.fence, 10); }
   // the foot: an opening from the shaft into its tunnel
+  (s.tubes ||= []).push([x - 1, z - 1, x + 1, z + 1, f]);
   O.box(FILL, x - 1, f + 1, z - 1, x + 1, f + 4, z + 1, 0);
   O.box(FILL, x - 1, f + 1, z, x - 1, f + 4, z, B.ladder, 3);
 }
 // A stairwell spiralling down round a pillar, in a ruin of old walls at the top.
 const RING = [[0, 0], [1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [3, 3], [2, 3], [1, 3], [0, 3], [0, 2], [0, 1]];
 const CORE_DIR = [2, 2, 2, 3, 3, 3, 0, 0, 0, 1, 1, 1];        // from each ring cell, the way to the pillar (or the wall)
-function spiral(s, x, z, h, ruined) {
+// The ring cell the stair ends on, beside the pillar, by the way the tunnel leaves (DIRS index): its last steps
+// are on the far side
+const SPIRAL_END = { 1: 1, 3: 7, 2: 4, 0: 10 };
+function spiral(s, x, z, h, ruined, side) {
   const O = s.ops, f = s.floor, x0 = x - 2, z0 = z - 2;
   O.box(SEAL, x0 - 2, f, z0 - 2, x0 + 5, h, z0 + 5);
   O.box(FILL, x0 - 1, f + 1, z0 - 1, x0 + 4, h, z0 + 4, s.look.lining[0], s.look.lining[1]);
   O.box(FILL, x0 - 1, h + 1, z0 - 1, x0 + 4, h + 6, z0 + 4, 0);
-  const N = 2 * (h - f);
+  // down to a ladder on the pillar at the bottom, on the side away from the tunnel in (side: the way it leaves,
+  // as DIRS), so the tunnel's mouth cuts none of the last steps
+  const N = 2 * (h - f - 3), L = SPIRAL_END[side], o = ((L - (N - 1)) % 12 + 12) % 12;
   for (let i = 0; i < N; i++) {
-    const [a, b] = RING[i % 12], X = x0 + a, Z = z0 + b;
+    const [a, b] = RING[(i + o) % 12], X = x0 + a, Z = z0 + b;
     const T = h + 1 - 0.5 * (i + 1);
     if (T % 1) O.set(X, Math.floor(T), Z, B.stoneslab, 0);
     O.box(FILL, X, Math.ceil(T), Z, X, Math.min(h + 6, Math.ceil(T) + 3), Z, 0);
-    if (!ruined && i % 8 === 4) {
-      // a torch on the outer wall, toward the outside of the ring
-      const ow = (CORE_DIR[i % 12] + 2) & 3;
+    if (!ruined && i % 8 === 4 && Math.ceil(T) + 2 < h) {
+      // a torch on the outer wall, toward the outside of the ring (below the ground: the wall is there)
+      const ow = (CORE_DIR[(i + o) % 12] + 2) & 3;
       O.set(X, Math.ceil(T) + 2, Z, B.torch, ow + 1);
     }
   }
-  // the bottom: open to the tunnel
+  // the bottom: a room round the pillar, open to the tunnel, and the ladder up to the last step
+  (s.tubes ||= []).push([x0, z0, x0 + 3, z0 + 3, f]);          // (a tunnel's shell never walls it off)
   O.box(FILL, x0, f + 1, z0, x0 + 3, f + 3, z0 + 3, 0);
   O.box(FILL, x0 + 1, f + 1, z0 + 1, x0 + 2, h, z0 + 2, B.cavebrick);
-  O.box(FILL, x0 + 1, f + 1, z0 + 1, x0 + 2, f + 3, z0 + 2, 0);
-  O.box(FILL, x0 + 1, f + 4, z0 + 1, x0 + 2, f + 4, z0 + 2, B.cavebrick);
+  const [la, lb] = RING[L];
+  O.box(FILL, x0 + la, f + 1, z0 + lb, x0 + la, f + 4, z0 + lb, B.ladder, CORE_DIR[L]);
   // the ruin round the top: broken walls, an arch
   for (let a = -3; a <= 6; a++) for (let b = -3; b <= 6; b++) {
     if (a > -3 && a < 6 && b > -3 && b < 6) continue;
@@ -723,6 +737,7 @@ function spiral(s, x, z, h, ruined) {
   }
   O.box(FILL, x0 + 1, h + 1, z0 - 3, x0 + 2, h + 3, z0 - 3, 0);
   O.box(FILL, x0 + 1, h + 4, z0 - 3, x0 + 2, h + 4, z0 - 3, B.stonebrick);
+  for (const a of [0, 3]) O.box(FILL, x0 + a, h + 1, z0 - 3, x0 + a, h + 4, z0 - 3, B.stonebrick);    // the arch's posts
   if (!ruined) { O.set(x0 - 3, h + 1, z0 - 3, B.campfire); }
 }
 // A gate cut into a hillside: a tunnel rising half a block a step from the cavern, out to daylight, with a
@@ -850,7 +865,7 @@ export function buildRealm(ctx, s) {
       const hh = hash2(seed + 961, x, z);
       if (hh < 0.012) {
         const i = ci + (top + 1) * LAYER;
-        if (ruined) { blocks[ci + top * LAYER] = B.cobweb; }
+        if (ruined) { if (OPAQUE[blocks[i]]) blocks[ci + top * LAYER] = B.cobweb; }
         else if (OPAQUE[blocks[i]]) blocks[i] = s.variant === 'crystal' ? B.crystal : s.variant === 'forge' ? B.magma : B.glowcap;
       }
       // the ledges round the wall, with railings on their open side
@@ -882,6 +897,8 @@ export function buildRealm(ctx, s) {
       if (t === SEAL) { if (b === B.water || b === B.lava) { blocks[k] = B.stone; meta[k] = 0; } continue; }
       if (t === REPL ? !OPAQUE[b] : t !== FILL && (OPAQUE[b] || (t === SHELL && (insideAt(s.caverns, x, y, z) || inTube(s, x, y, z))))) continue;
       blocks[k] = id; meta[k] = m;
+      // an old ladder (a mine's shaft) built over: the rest of it below goes too, rather than end under a ceiling
+      if (b === B.ladder && id !== B.ladder && OPAQUE[id]) for (let j = k - LAYER; j >= 0 && blocks[j] === B.ladder; j -= LAYER) { blocks[j] = 0; meta[j] = 0; }
       // a plant or crop on ground made into something else goes (a cave's grass over a tunnel's roof)
       const u = k + LAYER, up = y + 1 < HEIGHT ? blocks[u] : 0;
       if (up > 0 && ((BLOCKS[up].shape === 'cross' && !PLANT_GROUND.has(id)) || (BLOCKS[up].crop && id !== B.farmland))) { blocks[u] = 0; meta[u] = 0; }

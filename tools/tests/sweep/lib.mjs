@@ -15,6 +15,7 @@ import { FIXED_LAND } from '../../../games/cragmoor/eras/common.js';
 import { bigSite, smallSite, col, REGION, bigSitesTouching } from '../../../games/cragmoor/sites.js';
 import { wonderAt } from '../../../games/cragmoor/wonders.js';
 import { giantRegion } from '../../../games/cragmoor/gen/giants.js';
+import { realmAt, CELL as REALM_CELL } from '../../../games/cragmoor/gen/realms.js';
 import { spawnPoint } from '../../../games/cragmoor/libraries.js';
 import { World } from '../../../games/cragmoor/world.js';
 import { meshChunk } from '../../../games/cragmoor/mesh.js';
@@ -55,9 +56,9 @@ export function recipeOf(key) {
 }
 export function worldGen({ recipe = null, era = null, land = 4 } = {}) {
   let G;
-  if (era) G = { ...landDefaults(4), eras: { [era]: 1 }, towns: 2, cities: 1.5, story: false };
+  if (era) G = { ...landDefaults(Math.max(4, land)), eras: { [era]: 1 }, towns: 2, cities: 1.5, story: false };
   else G = recipeGen(recipeOf(recipe));
-  if (land !== 4 && land < (G.v || 4)) G = cleanGen({ ...G, v: land });
+  if (land < (G.v || 4)) G = cleanGen({ ...G, v: land });
   return G;
 }
 
@@ -109,7 +110,7 @@ export class Area {
 }
 
 // A box of the world copied out (x0..x1, z0..z1, every y), for the scans
-class Box {
+export class Box {
   constructor(area, x0, z0, x1, z1) {
     Object.assign(this, { x0, z0, x1, z1, W: x1 - x0 + 1, D: z1 - z0 + 1 });
     this.L = this.W * this.D;
@@ -144,7 +145,7 @@ class Box {
 
 // ---------------------------------------------------------------- the scans
 // Everything a walker can reach from the starts: the feet cells, as a set of box indices (Uint8Array)
-function walk(box, starts) {
+export function walk(box, starts) {
   const seen = new Uint8Array(box.b.length);
   const q = new Int32Array(box.b.length > 4e6 ? 4e6 : box.b.length);
   let h = 0, t = 0;
@@ -245,10 +246,10 @@ const WET_LOTS = new Set(['bath', 'park', 'pool', 'pond', 'chinampa', 'paddy', '
 
 // The places to sweep in a world: spawn, settlements, the other big places, small places and wonders near
 // spawn, nearest first, up to `n` of each kind of target.
-export function placesOf(area, { settlements = 3, big = 2, small = 3, wonders = 2, giants = 2, radius = 5, eraOnly = null } = {}) {
+export function placesOf(area, { settlements = 3, big = 2, small = 3, wonders = 2, giants = 2, realms = 2, radius = 5, eraOnly = null } = {}) {
   const { seed } = area, [sx, , sz] = spawnPoint(seed);
   const rx0 = Math.floor(sx / (REGION * CHUNK)), rz0 = Math.floor(sz / (REGION * CHUNK));
-  const out = { spawn: spawnPoint(seed), settlements: [], big: [], small: [], wonders: [], giants: [] };
+  const out = { spawn: spawnPoint(seed), settlements: [], big: [], small: [], wonders: [], giants: [], realms: [] };
   const regions = [];
   for (let dz = -radius; dz <= radius; dz++) for (let dx = -radius; dx <= radius; dx++) regions.push([rx0 + dx, rz0 + dz]);
   regions.sort((a, b) => Math.hypot(a[0] - rx0, a[1] - rz0) - Math.hypot(b[0] - rx0, b[1] - rz0));
@@ -268,6 +269,15 @@ export function placesOf(area, { settlements = 3, big = 2, small = 3, wonders = 
   if (area.G.giants) for (let dz = -(radius + 6); dz <= radius + 4; dz++) for (let dx = -(radius + 6); dx <= radius + 4; dx++) {
     const g = giantRegion(seed, rx0 + dx, rz0 + dz, area.G);
     if (g && out.giants.length < giants) out.giants.push(g);
+  }
+  // the deep realms (land 5, gen/realms.js): the nearest, a spread of kinds first
+  if (area.G.v >= 5 && realms > 0) {
+    const gx0 = Math.floor(sx / REALM_CELL), gz0 = Math.floor(sz / REALM_CELL), all = [];
+    for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const r = realmAt(seed, gx0 + dx, gz0 + dz, area.G); if (r) all.push(r); }
+    all.sort((a, b) => Math.hypot(a.x - sx, a.z - sz) - Math.hypot(b.x - sx, b.z - sz));
+    const kinds = new Set();
+    for (const r of all) if (out.realms.length < realms && !kinds.has(r.variant)) { kinds.add(r.variant); out.realms.push(r); }
+    for (const r of all) if (out.realms.length < realms && !out.realms.includes(r)) out.realms.push(r);
   }
   // fill up with whatever settlements there are
   if (out.settlements.length < settlements) for (const [rx, rz] of regions) {
@@ -424,6 +434,74 @@ function sweepSettlement(area, s, box, add) {
   void square;
 }
 
+// A deep realm (land 5, gen/realms.js): what any place is checked for (sweepPlace), and from its heart's floor:
+// every side cavern, home and the way up reached; doors clear; ladders that let you off; where each home's
+// villager spawns (villagers.js populate) free and with a way out; no water or lava in a home.
+// Only what the realm made counts: the same box of the world as land 4 makes it is the baseline (a cave's
+// stalactite or an old mine's lantern that was there before isn't the realm's).
+export function sweepRealm(area, s, out) {
+  const place = `${s.name} (${s.kindName})`;
+  const add = (kind, at, what, extra = {}) => out.push({ kind, place, type: 'realm', at, what, ...extra });
+  const [x0, z0, x1, z1] = boundsOf(s, 8);
+  const box = new Box(area, x0, z0, x1, z1);
+  const G5 = area.G, before = new Box(new Area(area.seed, cleanGen({ ...G5, v: 4 })), x0, z0, x1, z1);
+  setGen(area.seed, G5);
+  const changed = (x, y, z) => box.get(x, y, z) !== before.get(x, y, z) || box.getMeta(x, y, z) !== before.getMeta(x, y, z);
+  for (const f of floating(box)) {
+    const [a0, b0, c0, a1, b1, c1] = f.bounds;
+    let mine = false;
+    for (let y = b0; y <= b1 && !mine; y++) for (let z = c0; z <= c1 && !mine; z++) for (let x = a0; x <= a1 && !mine; x++) if (box.get(x, y, z) > 0 && changed(x, y, z)) mine = true;
+    if (mine) add(f.wet ? 'afloat' : 'floating', f.at, `${f.n} block${f.n > 1 ? 's' : ''} in the air: ${f.ids}`, { n: f.n });
+  }
+  // (with nothing to hang on: only where it had something in land 4, or is new)
+  const was = new Set(unsupported(before).map((u) => u.at.join(',')));
+  for (const u of unsupported(box)) if (!was.has(u.at.join(',')) || changed(...u.at)) add('unsupported', u.at, `${u.id} with nothing to stand or hang on`);
+  const heart = s.caverns[0], f = s.floor;
+  const starts = [];
+  for (let r = 0; r <= heart.r * 0.6; r += 3) for (let a = 0; a < 12; a++) {
+    const X = Math.floor(heart.x + Math.cos(a * Math.PI / 6) * r), Z = Math.floor(heart.z + Math.sin(a * Math.PI / 6) * r);
+    for (let y = f + 1; y <= f + 4; y++) if (box.ok(X, y, Z)) { starts.push([X, y, Z]); break; }
+  }
+  if (!starts.length) { add('no-entrance', [Math.floor(heart.x), f + 1, Math.floor(heart.z)], 'nowhere to stand on its heart’s floor'); return; }
+  const seen = walk(box, starts);
+  const reached = (x, y, z) => box.in(x, y, z) && !!seen[box.i(x, y, z)];
+  const near = (x, y, z, r, dy = 2) => { for (let Y = y - dy; Y <= y + dy; Y++) for (let Z = z - r; Z <= z + r; Z++) for (let X = x - r; X <= x + r; X++) if (reached(X, Y, Z)) return true; return false; };
+  for (const c of s.caverns.slice(1)) {
+    const X = Math.floor(c.x), Z = Math.floor(c.z);
+    if (!near(X, f + 2, Z, Math.floor(c.r * 0.5), 2)) add('no-entrance', [X, f + 1, Z], `its ${c.role} cavern can’t be reached from the heart`);
+  }
+  if (s.gate) { const [gx, gy, gz] = s.gate; if (!near(gx, gy, gz, 4, 4)) add('no-entrance', [gx, gy, gz], 'the way in from the surface doesn’t reach the heart'); }
+  for (const [i, h] of s.houses.entries()) {
+    const hname = `home #${i} (${h.prof})`, hx = (h.x0 + h.x1) >> 1, hz = (h.z0 + h.z1) >> 1, y = h.y + 1;
+    // its door, out in the way it faces
+    for (let X = h.x0 - 1; X <= h.x1 + 1; X++) for (let Z = h.z0 - 1; Z <= h.z1 + 1; Z++) if (box.get(X, y, Z) === B.doorlo) {
+      const [dx, dz] = DIRS[box.getMeta(X, y, Z) & 3], front = [X + dx, y, Z + dz], back = [X - dx, y, Z - dz];
+      const okAt = (p) => box.ok(...p) || box.ok(p[0], p[1] - 1, p[2]) || box.ok(p[0], p[1] + 1, p[2]);
+      if (!okAt(front) && !okAt(back)) add('door-blocked', [X, y, Z], `${hname}: its door is walled in on both sides`);
+      else if (!okAt(front) || !okAt(back)) add('door-blocked', [X, y, Z], `${hname}: something stands at its door (${name(box.get(...front))} / ${name(box.get(...back))})`);
+    }
+    // where its villager stands (villagers.js populate: the middle, else the nearest free floor inside)
+    const free = (x, z) => [0, B.torch].includes(box.get(x, y, z)) && box.get(x, y + 1, z) === 0;
+    let spot = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [-2, 0], [0, 2], [0, -2]].find(([a, b]) => free(hx + a, hz + b));
+    for (let X = h.x0 + 1; X < h.x1 && !spot; X++) for (let Z = h.z0 + 1; Z < h.z1 && !spot; Z++) if (free(X, Z)) spot = [X - hx, Z - hz];
+    if (s.variant === 'ruined') continue;
+    if (!spot) add('villager-stuck', [hx, y, hz], `${hname}: no free floor for its villager, so nobody lives there`);
+    else if (!reached(hx + spot[0], y, hz + spot[1])) add('villager-stuck', [hx + spot[0], y, hz + spot[1]], `${hname}: its villager spawns where they can’t walk out to the heart`);
+    let wet = 0, lava = 0;
+    for (let X = h.x0; X <= h.x1; X++) for (let Z = h.z0; Z <= h.z1; Z++) { const id = box.get(X, y, Z); if (id === B.water) wet++; if (id === B.lava || box.get(X, y + 1, Z) === B.lava) lava++; }
+    if (wet >= 2) add('water-inside', [hx, y, hz], `${hname}: water on ${wet} floor spots inside`);
+    if (lava) add('lava-inside', [hx, y, hz], `${hname}: lava inside`);
+  }
+  // ladders that let you off at the top (the ledges, the way up)
+  for (let i = 0; i < box.b.length; i++) {
+    if (box.b[i] !== B.ladder) continue;
+    const [X, y, Z] = box.xyz(i);
+    if (box.get(X, y + 1, Z) === B.ladder || y < f) continue;
+    const off = (q) => q.ok(X, y + 1, Z) || DIRS.some(([dx, dz]) => q.ok(X + dx, y + 1, Z + dz) || q.ok(X + dx, y, Z + dz));
+    if (!off(box) && (before.get(X, y, Z) !== B.ladder || before.get(X, y + 1, Z) === B.ladder || off(before))) add('ladder', [X, y, Z], 'a ladder that ends under a ceiling');
+  }
+}
+
 // Places cut off at chunk borders: chunks round a settlement that its builder would write to but that
 // bigSitesTouching doesn't hand it (sites.js): a building with a slice missing.
 export function borderCuts(area, s) {
@@ -477,13 +555,13 @@ export function slowSpots(area, factor = 5, floor = 40) {
 }
 
 // ---------------------------------------------------------------- one world
-export function sweepWorld({ recipe = null, era = null, land = 4, seed = 9001, deep = false, fix = false, log = () => {} } = {}) {
+export function sweepWorld({ recipe = null, era = null, land = 4, seed = 9001, deep = false, fix = false, realms = null, log = () => {} } = {}) {
   const G = worldGen({ recipe, era, land });
   const area = new Area(seed, G, { fix });
   const label = (era ? `era ${era}` : `recipe ${recipe}`) + (fix && LAND_MAX < FIXED_LAND ? ' (fixed)' : '');
   const issues = [];
-  const P = placesOf(area, deep ? { settlements: 9, big: 5, small: 8, wonders: 5, giants: 6, radius: 8, eraOnly: era } : { settlements: era ? 3 : 2, big: 1, small: 2, wonders: 1, radius: era ? 7 : 5, eraOnly: era });
-  const counts = { settlements: P.settlements.length, big: P.big.length, small: P.small.length, wonders: P.wonders.length, giants: P.giants.length };
+  const P = placesOf(area, deep ? { settlements: 9, big: 5, small: 8, wonders: 5, giants: 6, realms: 6, radius: 8, eraOnly: era } : { settlements: era ? 3 : 2, big: 1, small: 2, wonders: 1, realms: era ? 0 : 1, radius: era ? 7 : 5, eraOnly: era, ...(realms != null ? { realms } : {}) });
+  const counts = { settlements: P.settlements.length, big: P.big.length, small: P.small.length, wonders: P.wonders.length, giants: P.giants.length, realms: P.realms.length };
   sweepSpawn(area, issues);
   const meshMs = [];
   const tally = (t0, what) => log(`  ${what} ${(cpuMs() - t0).toFixed(0)} ms`);
@@ -496,6 +574,7 @@ export function sweepWorld({ recipe = null, era = null, land = 4, seed = 9001, d
   }
   for (const s of P.big) { const t0 = cpuMs(); sweepPlace(area, s, 'big', issues); meshMs.push(area.mesh(Math.floor(s.x / CHUNK), Math.floor(s.z / CHUNK))); tally(t0, `${s.name || s.kind} (${s.kind})`); }
   for (const s of P.giants) { const t0 = cpuMs(); sweepPlace(area, s, 'big', issues); meshMs.push(area.mesh(Math.floor((s.x0 + s.x1) / 2 / CHUNK), Math.floor((s.z0 + s.z1) / 2 / CHUNK))); tally(t0, `${s.name} (${s.kindName})`); }
+  for (const s of P.realms) { const t0 = cpuMs(); sweepRealm(area, s, issues); meshMs.push(area.mesh(Math.floor(s.x / CHUNK), Math.floor(s.z / CHUNK))); tally(t0, `${s.name} (${s.kindName})`); }
   for (const s of P.small) { sweepPlace(area, s, 'small', issues); meshMs.push(area.mesh(s.cx, s.cz)); }
   for (const s of P.wonders) { sweepPlace(area, s, 'wonder', issues); meshMs.push(area.mesh(s.cx, s.cz)); }
   issues.push(...slowSpots(area), ...area.errors);

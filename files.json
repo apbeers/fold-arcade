@@ -333,8 +333,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "0a728598aea0",
-   "size": 2132839,
+   "hash": "32907cfce067",
+   "size": 2134741,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -618,8 +618,8 @@
     ],
     [
      "games/cragmoor/gen/realms.js",
-     56353,
-     "80651bde009d"
+     58255,
+     "665007795758"
     ],
     [
      "games/cragmoor/gen/ruins.js",

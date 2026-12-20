@@ -12,6 +12,8 @@
 //   node tools/tests/sweep/run.mjs --play             also run the villagers and creatures a while (play.mjs)
 //   node tools/tests/sweep/run.mjs --only floating,no-entrance   report only these kinds
 //   node tools/tests/sweep/run.mjs --fix              land 4's worlds with the newest builders (eras/common.js FIXED_LAND)
+//   node tools/tests/sweep/run.mjs --realms           the deep realms (land 5): The Underhalls and the default world, every kind
+//   node tools/tests/sweep/run.mjs --land 5           land 5 (every new world: land 4's eras with the deep realms)
 
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +22,7 @@ import { sweepWorld, RECIPE_KEYS, ERA_KEYS } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k, d = null) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
-const deep = !!opt('deep'), land = Number(opt('land', 4)), play = !!opt('play'), fix = !!opt('fix');
+const deep = !!opt('deep'), land = Number(opt('land', args.includes('--realms') ? 5 : 4)), play = !!opt('play'), fix = !!opt('fix');
 const seeds = opt('seed') ? String(opt('seed')).split(',').map(Number) : deep ? [9001, 5150] : [9001];
 const only = opt('only') ? new Set(String(opt('only')).split(',')) : null;
 const LAND3 = ['default', 'wild', 'bustling', 'islands', 'mountains', 'compact'];
@@ -28,6 +30,8 @@ let jobs = [];
 if (opt('era')) jobs = String(opt('era')).split(',').map((era) => ({ era }));
 if (opt('recipe')) jobs.push(...String(opt('recipe')).split(',').map((recipe) => ({ recipe })));
 if (args.includes('--giants')) jobs.push(...['giants-1', 'giants-3'].map((recipe) => ({ recipe })));
+const realmsOnly = args.includes('--realms');
+if (realmsOnly) jobs.push({ recipe: 'deep', realms: deep ? 10 : 5 }, { recipe: 'default', realms: deep ? 5 : 2 });
 if (!jobs.length) jobs = land === 3 ? LAND3.map((recipe) => ({ recipe })) : [...RECIPE_KEYS.map((recipe) => ({ recipe })), ...ERA_KEYS.map((era) => ({ era })), { recipe: 'giants-1' }, { recipe: 'giants-3' }];
 
 const OUT = fileURLToPath(new URL('../out/', import.meta.url));
@@ -40,12 +44,12 @@ for (const seed of seeds) for (const j of jobs) {
   results.push(r);
   const by = {};
   for (const i of r.issues) by[i.kind] = (by[i.kind] || 0) + 1;
-  console.log(`${r.label} seed ${seed}: ${r.counts.settlements} settlements, ${r.counts.big} big places, ${r.counts.small} small, ${r.counts.wonders} wonders${r.counts.giants ? `, ${r.counts.giants} giant builds` : ""}; ${r.chunks} chunks (${(r.genMs / Math.max(1, r.chunks)).toFixed(1)} ms each), mesh ${r.meshMed.toFixed(0)}/${r.meshMax.toFixed(0)} ms; ${r.issues.length} issues ${JSON.stringify(by)}`);
+  console.log(`${r.label} seed ${seed}: ${r.counts.settlements} settlements, ${r.counts.big} big places, ${r.counts.small} small, ${r.counts.wonders} wonders${r.counts.giants ? `, ${r.counts.giants} giant builds` : ""}${r.counts.realms ? `, ${r.counts.realms} deep realms` : ''}; ${r.chunks} chunks (${(r.genMs / Math.max(1, r.chunks)).toFixed(1)} ms each), mesh ${r.meshMed.toFixed(0)}/${r.meshMax.toFixed(0)} ms; ${r.issues.length} issues ${JSON.stringify(by)}`);
 }
 if (play) {
   const { playSweep } = await import('./play.mjs');
   for (const r of results) {
-    if (r.land !== 4) continue;
+    if (r.land < 4) continue;
     const found = await playSweep(r, { secs: deep ? 40 : 20 });
     if (only) r.issues.push(...found.filter((i) => only.has(i.kind))); else r.issues.push(...found);
     console.log(`${r.label}: played, ${found.length} issues`);

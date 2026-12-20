@@ -39,16 +39,18 @@ export async function playSweep(r, { secs = 20 } = {}) {
     d.createFromRecipe(recipeFor(r), { seed: r.seed });
   } catch (e) { add('error', 'starting', [0, 0, 0], `starting the world: ${e.message}`); return out; }
   for (let i = 0; i < 600; i++) { if (!(await step(1))) return out; if (d.S.phase === 'play' && d.world?.ready && !d.S.player.frozen) break; }
-  for (const s of r.places.settlements) {
+  // the settlements, and the deep realms (land 5: hovering in the heart's cavern, not over the rock above it)
+  for (const s of [...r.places.settlements, ...(r.places.realms || [])]) {
     if (s.variant === 'ruined') continue;
-    const P = d.S.player;
+    const P = d.S.player, deep = s.kind === 'realm';
     d.S.time = 0.3;                                  // morning: villagers out and about
-    const hold = () => Object.assign(P, { x: s.x + 0.5, y: s.y + 30, z: s.z + 0.5, vx: 0, vy: 0, vz: 0, flying: true, hp: 20, food: 20 });
+    const hold = () => Object.assign(P, { x: s.x + 0.5, y: deep ? s.floor + 5 : s.y + 30, z: s.z + 0.5, vx: 0, vy: 0, vz: 0, flying: true, hp: 20, food: 20 });
     hold();
     // let the chunks load and the people spawn, then watch them
     for (let t = 0; t < 8 * 60; t += 30) { hold(); if (!(await step(30))) return out; }
-    const mine = () => d.S.mobs.filter((m) => m.village === s.key || Math.hypot(m.x - s.x, m.z - s.z) < (s.r || 40) + 10);
+    const mine = () => d.S.mobs.filter((m) => m.village === s.key || (!deep && Math.hypot(m.x - s.x, m.z - s.z) < (s.r || 40) + 10));
     const start = new Map(mine().map((m) => [m, { x: m.x, y: m.y, z: m.z, moved: 0 }]));
+    (out.watched ||= {})[`${s.name} (${s.kindName})`] = start.size;   // how many people were watched there
     for (let t = 0; t < secs * 60; t += 30) {
       hold(); if (!(await step(30))) return out;
       for (const [m, st] of start) { st.moved = Math.max(st.moved, Math.hypot(m.x - st.x, m.z - st.z)); }

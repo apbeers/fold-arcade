@@ -2,13 +2,16 @@
 
 Builds Cragmoor worlds headlessly and looks for what's broken in them: for every built-in recipe and every era,
 the land round spawn and a sample of its towns and cities, big places, small places, wonders and (in the
-`giants-1` and `giants-3` worlds, the default recipe with every giant build) the giant builds.
+`giants-1` and `giants-3` worlds, the default recipe with every giant build) the giant builds; on land 5, the
+nearest deep realms (`gen/realms.js`) too.
 
 ```
 node tools/tests/sweep/run.mjs                      # every recipe and era, land 4, seed 9001 (about a minute)
 node tools/tests/sweep/run.mjs --era roman          # one era (or --era roman,aztec; --recipe islands)
 node tools/tests/sweep/run.mjs --era roman --fix    # with the fixed builders (FIXED_LAND, eras/common.js)
 node tools/tests/sweep/run.mjs --land 3             # land 3 (no eras: the classic villages)
+node tools/tests/sweep/run.mjs --land 5             # land 5 (the deep realms under the land)
+node tools/tests/sweep/run.mjs --realms             # the deep realms: the deep and default recipes, land 5
 node tools/tests/sweep/run.mjs --giants             # the giant builds: worlds giants-1 (large) and giants-3 (colossal)
 node tools/tests/sweep/run.mjs --only floating,ladder
 flock /tmp/fold-arcade-suite.lock node tools/tests/sweep/run.mjs --deep    # more places, two seeds (minutes)
@@ -37,6 +40,13 @@ and adds any page or console error to the report.
 The walker steps up one block with room for its head, falls, swims and climbs ladders. Attics, open lots
 (farms, parks, markets, aqueducts) and burned or ruined towns' rooms are left out of the room checks.
 
+A deep realm (`sweepRealm`) is checked from its heart's floor: every side cavern and the way down from the
+surface must reach it (`no-entrance`), doors open (`door-blocked`), each home has a villager's spot that walks
+out (`villager-stuck`) and no water or lava inside, ladders don't end under a ceiling. Its floating and
+unsupported blocks and ladders are compared with the same ground on land 4, so only what the realm made (or
+cut) is reported, not the caves and old mines that were there already.
+
 `bots/cragmoor-sweep.mjs` (in the suite) is its quick part: the fixed builders must stay clean of the kinds
-the sweep found and fixed. Builders that have shipped can't change (their towns are in players' worlds), so
+the sweep found and fixed, and three deep realms of the `deep` recipe must have none of them, their people
+walking about when played. Builders that have shipped can't change (their towns are in players' worlds), so
 fixes go behind `C.fix` for the next land version (`games/cragmoor/eras/README.md`).
