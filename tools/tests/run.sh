@@ -35,15 +35,15 @@ all=("$DIR"/bots/*.mjs "$DIR"/browser/*.cjs)
 # Run an area while you work, the whole suite once before pushing. Keep the table in README.md in step.
 declare -A AREA=(
   [cragmoor-gen]="bots/cragmoor-biomes bots/cragmoor-geology bots/cragmoor-eras bots/cragmoor-giants bots/cragmoor-land* bots/cragmoor-world bots/cragmoor-places* bots/cragmoor-structures bots/cragmoor-explore bots/cragmoor-sweep bots/cragmoor-recipes bots/cragmoor-farland bots/cragmoor-realms bots/cragmoor-story bots/cragmoor-siege browser/cragmoor-farland browser/cragmoor-textures"
-  [cragmoor-play]="bots/cragmoor-perf bots/cragmoor-sim bots/cragmoor-talk bots/cragmoor-talk2 bots/cragmoor-animals bots/cragmoor-farm bots/cragmoor-bees bots/cragmoor-collect bots/cragmoor-combat bots/cragmoor-decor bots/cragmoor-fire bots/cragmoor-fishing bots/cragmoor-grass bots/cragmoor-goals bots/cragmoor-moves bots/cragmoor-pets bots/cragmoor-sheep bots/cragmoor-switches bots/cragmoor-weather bots/cragmoor-modes bots/cragmoor-play bots/cragmoor-photo bots/cragmoor-map bots/cragmoor-realms"
-  [cragmoor-ui]="browser/cragmoor-talk browser/cragmoor browser/desktop browser/cragmoor-chat browser/cragmoor-maker browser/cragmoor-photo browser/cragmoor-textures bots/cragmoor-maker bots/cragmoor-modes bots/cragmoor-goals bots/manual"
+  [cragmoor-play]="bots/cragmoor-perf bots/cragmoor-sim bots/cragmoor-talk bots/cragmoor-talk2 bots/cragmoor-towns browser/cragmoor-towns bots/cragmoor-animals bots/cragmoor-farm bots/cragmoor-bees bots/cragmoor-collect bots/cragmoor-combat bots/cragmoor-decor bots/cragmoor-fire bots/cragmoor-fishing bots/cragmoor-grass bots/cragmoor-goals bots/cragmoor-moves bots/cragmoor-pets bots/cragmoor-sheep bots/cragmoor-switches bots/cragmoor-weather bots/cragmoor-modes bots/cragmoor-play bots/cragmoor-photo bots/cragmoor-map bots/cragmoor-realms"
+  [cragmoor-ui]="browser/cragmoor-talk browser/cragmoor-towns browser/cragmoor browser/desktop browser/cragmoor-chat browser/cragmoor-maker browser/cragmoor-photo browser/cragmoor-textures bots/cragmoor-maker bots/cragmoor-modes bots/cragmoor-goals bots/manual"
   [cragmoor-saves]="bots/cragmoor-saves bots/cragmoor-share bots/cragmoor-moves bots/cragmoor-recipes bots/saves browser/cragmoor-share browser/cragmoor-rejoin browser/saves browser/backups browser/storage"
   [multiplayer]="bots/together bots/online bots/*twophones browser/together browser/twophones browser/rivet-twophones browser/online browser/cloudworld browser/cragmoor-rejoin"
   [kit]="browser/layout browser/desktop browser/touch browser/saves browser/updates browser/storage browser/backups browser/android browser/arcade browser/manual browser/screens bots/files bots/storage bots/saves bots/manual bots/monkey"
   [games]="bots/breakout bots/snake bots/karts bots/karts-twophones bots/knockabout bots/rivet bots/rivet-twophones bots/strumline bots/trucks bots/monkey bots/manual browser/screens browser/saves browser/arcade"
   [server]="bots/online browser/online browser/cloudworld"
   [docs]="bots/docs bots/files"
-  [perf]="bots/cragmoor-perf bots/cragmoor-sim bots/cragmoor-talk browser/cragmoor-sim browser/cragmoor-perf browser/cragmoor-farland bots/cragmoor-fire"
+  [perf]="bots/cragmoor-perf bots/cragmoor-sim bots/cragmoor-talk bots/cragmoor-towns browser/cragmoor-sim browser/cragmoor-perf browser/cragmoor-farland bots/cragmoor-fire"
 )
 in_area() { local rel=${1#"$DIR"/} p; rel=${rel%.*}; for p in ${AREA[$2]}; do [[ $rel == $p ]] && return 0; done; return 1; }
 if [ "${1:-}" = --area ] && [ "${2:-list}" = list ]; then

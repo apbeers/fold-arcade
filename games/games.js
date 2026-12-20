@@ -92,6 +92,8 @@ export const GAMES = [
     ['chatty', 'Small Talk', 'Have a chat with a villager'],
     ['friend', 'Friendly Face', 'Become friends with a villager'],
     ['rumour', 'Word of Mouth', 'Hear a lead about your story from a villager'],
+    ['commission', 'Master Builder', 'Have a villager build something for you'],
+    ['boomtown', 'Boomtown', 'See a town build something new'],
     ['t60', 'Moorlander', 'Play for an hour', { minutes: 60 }],
   ] },
   { id: 'rivet', title: 'Rivet Raid', blurb: 'Run, gun and free the captives. Ride the Strider.', color: '#e0703a',

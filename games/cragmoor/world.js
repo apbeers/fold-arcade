@@ -93,7 +93,7 @@ const LIGHT_LAG = 0.4;     // seconds a chunk whose light alone changed waits be
 
 export class World {
   // opts: { seed, worldId, db (k.db or null), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
-  // onChange(x, y, z, id, old) (every change: grass and soil watch it, farm.js) }
+  // onChange(x, y, z, id, old, oldMeta) (every change: grass and soil watch it, farm.js; towns their buildings) }
   // Playing together: onSet(x, y, z, id, meta, primary, remote) hears every change (primary:
   // made directly, not a knock-on like falling sand); remote(cx, cz) -> Promise<{ b, m } | null>
   // fetches a chunk from the host instead of the database (a guest's world, which also leaves
@@ -200,8 +200,8 @@ export class World {
     const c = this.chunkAt(x, z);
     if (!c || !c.blocks) return false;
     const i = IDX(x - c.cx * CHUNK, y, z - c.cz * CHUNK);
-    const old = c.blocks[i];
-    if (old === id && c.meta[i] === meta) return true;
+    const old = c.blocks[i], oldMeta = c.meta[i];
+    if (old === id && oldMeta === meta) return true;
     c.blocks[i] = id;
     c.meta[i] = meta;
     c.edited = true;
@@ -212,7 +212,7 @@ export class World {
     if ((old === B.chest || old === B.barrel || old === B.display) && id !== old) delete this.chests[`${x},${y},${z}`];
     if (this.track && !remote) { this.changes.set(`${x},${y},${z}`, [id, meta]); this.changesDirty = true; }
     this.onSet?.(x, y, z, id, meta, !this.depth, remote);
-    this.onChange?.(x, y, z, id, old);
+    this.onChange?.(x, y, z, id, old, oldMeta);
     if (!quiet) { this.depth++; try { this.after(x, y, z, old, id); } finally { this.depth--; } }
     return true;
   }

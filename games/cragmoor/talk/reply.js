@@ -13,6 +13,11 @@ import { greeting, farewell, newsLine } from './lines.js';
 import { placeLine } from './where.js';
 import { pick, now } from './store.js';
 
+// Other parts of the game add to the talk (towns/deals.js: commissions and chores):
+//   intent(text) -> an intent or null; suggest(m, sh, last) -> suggestions to add, { top: [...] } to show them second,
+//   or { only: [...] } to show just those (a menu); reply(m, sh, said, intent) -> a reply ({ say, suggestions, actions,
+//   final: true for the game's own words even when the model is on }) or null
+export const replyHooks = { intent: [], suggest: [], reply: [] };
 const WHERE = ['Where can I find iron?', 'Is there a smith nearby?', 'What\'s east of here?', 'Any lighthouse near?', 'Where\'s the nearest village?', 'What\'s to the north?'];
 export function gameSuggestions(m, sh, last = '') {
   const out = [];
@@ -20,6 +25,7 @@ export function gameSuggestions(m, sh, last = '') {
   if (sh.leads.length && last !== 'story') out.push({ label: 'Heard anything strange?', intent: 'story' });
   if (sh.news.length && last !== 'news') out.push({ label: 'What\'s the news?', intent: 'news' });
   if (sh.requests.length && last !== 'help') out.push({ label: 'Can I help with anything?', intent: 'help' });
+  for (const h of replyHooks.suggest) { const r = h(m, sh, last); if (r?.only) return r.only; if (r?.top) out.splice(1, 0, ...r.top); else if (r?.length) out.push(...r); }
   out.push({ label: pick(WHERE, m.name, Math.floor(now() * 6), last), intent: 'where' });
   if (held && ITEMS[held.id] && last !== 'gift') out.push({ label: `Here, have this ${ITEMS[held.id].name}`.slice(0, 40), intent: 'gift' });
   if (last !== 'about') out.push({ label: 'Tell me about yourself', intent: 'about' });
@@ -32,6 +38,7 @@ const dedupe = (list) => list.filter((s, i) => list.findIndex((x) => x.label ===
 // What the player's own words ask for (when they typed something)
 export function intentOf(text) {
   const t = String(text || '').toLowerCase();
+  for (const h of replyHooks.intent) { const i = h(t); if (i) return i; }
   if (/\b(bye|goodbye|farewell|see you|later)\b/.test(t)) return 'bye';
   if (/\b(trade|buy|sell|shop|wares)\b/.test(t)) return 'trade';
   if (/\b(work|task|job|help you|quest|errand)\b/.test(t)) return 'task';
@@ -46,6 +53,7 @@ export function gameReply(m, sh, said) {
   const p = sh.who, intent = said.intent || intentOf(said.text);
   const actions = [];
   let say;
+  if (!said.first) for (const h of replyHooks.reply) { const r = h(m, sh, said, intent); if (r) return r; }
   if (said.first) say = greeting(p, sh.bond, sh.name);
   else if (sh.answer) {
     say = `${sh.answer.text}${sh.answer.place ? ' I\'ll mark it on your map.' : ''}`;

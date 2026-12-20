@@ -9,6 +9,8 @@
 //   task    {}          give you a task (quests.js), at most one a day each, as the quests' own rules say
 //   give    { item }    give you one thing they sell, free: only a friend, once a day
 //   follow  {}          walk with you for a minute, never far from home
+//   build   { what }    build you something (towns/deals.js: a house, a well, a road… at a spot you show them)
+//   chore   { what }    do something for you (towns/deals.js: tend your crops, guard your house, …)
 //
 //   checkAction(m, a, sh)  -> { ok, why, run }      runAction(m, a, sh) -> words for the player, or ''
 
@@ -21,7 +23,9 @@ import { makeQuest, questText, MAX_QUESTS, cleanQuests } from '../quests.js';
 import { addMark } from './marks.js';
 import { TK, now, vkey, kit } from './store.js';
 
-export const ACTIONS = ['mark', 'way', 'trade', 'task', 'give', 'follow'];
+export const ACTIONS = ['mark', 'way', 'trade', 'task', 'give', 'follow', 'build', 'chore'];
+// Actions another part of the game checks and runs (towns/deals.js: build, chore): { check(m, a, sh) -> { ok, why }, run(m, a, sh, c) -> words }
+export const actionHooks = {};
 export const stats = { ok: 0, refused: 0, last: '' };
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 // A place named in the facts (by name, or loosely: "the lighthouse")
@@ -63,6 +67,7 @@ export function checkAction(m, a, sh) {
     if (T?.guest) return no('only the host\'s villagers walk with you yet');
     return { ok: true };
   }
+  if (actionHooks[a.type]) { const c = actionHooks[a.type].check(m, a, sh); return c.ok ? c : no(c.why || 'not now'); }
   return no('unknown');
 }
 
@@ -99,6 +104,7 @@ export function runAction(m, a, sh) {
       walkWith(m, 60);
       return '(they walk with you a while)';
     }
+    default: if (actionHooks[a.type]) return actionHooks[a.type].run(m, a, sh, c) || '';
   }
   return '';
 }
@@ -106,15 +112,15 @@ export function runAction(m, a, sh) {
 // more than 48 blocks from home; then back to their own square.
 const walking = new Set();
 export function walkWith(m, secs) {
-  if (!m.walk) m.walk = { sq: m.square, roam: m.roam };
-  m.walk.t = secs;
+  if (!m.walkWith) m.walkWith = { sq: m.square, roam: m.roam };
+  m.walkWith.t = secs;
   walking.add(m);
 }
 export function tickWalks(dt) {
   for (const m of walking) {
-    const w = m.walk;
+    const w = m.walkWith;
     if (!w || (w.t -= dt) <= 0 || m.hp <= 0 || !S.mobs.includes(m) || Math.hypot(m.home[0] - S.player.x, m.home[2] - S.player.z) > 48) {
-      if (w) { m.square = w.sq; if (w.roam == null) delete m.roam; else m.roam = w.roam; delete m.walk; }
+      if (w) { m.square = w.sq; if (w.roam == null) delete m.roam; else m.roam = w.roam; delete m.walkWith; }
       walking.delete(m);
       continue;
     }

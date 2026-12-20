@@ -26,6 +26,7 @@ generated: never edit it, run `node tools/precache.mjs`.
 |---|---|
 | `_example.js` | Creatures: (what your creature is, where it lives, what it does). |
 | `_soldier.js` | Creatures: the box model every soldier and corsair shares (body, tabard, helm with a crest, a sword or a bow), coloured per side. |
+| `bandit.js` | Creatures: bandits. Highwaymen who wait on the roads between towns in worlds whose recipe allows them (towns.bandits; towns/roads.js brings them out near players and… |
 | `bee.js` | Creatures: Bees: they fly about near their hive (bees.js) and sting back if you hit them or take their honey. |
 | `boat.js` | Creatures: The rowing boat: a "creature" that only floats, ridden with the stick (creatures.js). |
 | `cart.js` | Creatures: The minecart: a "creature" that rolls along rails (carts.js `cartStep`) and can be ridden. |
