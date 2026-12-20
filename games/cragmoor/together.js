@@ -31,7 +31,7 @@
 
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
 import { F } from './formats.js';
-import { genExtras } from './worldgen.js';
+import { genExtras, genBeyond } from './worldgen.js';
 import { B, ITEMS, BLOCKS, COLORS, slotName, isBlock } from './defs.js';
 import { shear } from './wool.js';
 import { cleanWeather } from './climate.js';
@@ -48,8 +48,11 @@ export const LAND_WF = 100;
 // names) adds RECIPE_WF too: a phone from before recipes reads the format as newer than its own and is told
 // to update, rather than making other places for it.
 export const RECIPE_WF = 50;
-export const welcomeWf = (gen) => (gen && gen !== 1 ? F.world + LAND_WF * ((gen.v || 2) - 1) + (genExtras(gen) ? RECIPE_WF : 0) : F.world);
-export const realWf = (wf) => { if ((wf ?? 1) < LAND_WF) return wf ?? 1; const r = wf % LAND_WF; return r >= RECIPE_WF ? r - RECIPE_WF : r; };
+// A world with giants or huge towns (worldgen.js genBeyond) adds GIANT_WF: a phone from before them is told
+// to update too.
+export const GIANT_WF = 25;
+export const welcomeWf = (gen) => (gen && gen !== 1 ? F.world + LAND_WF * ((gen.v || 2) - 1) + (genExtras(gen) ? RECIPE_WF : 0) + (genBeyond(gen) ? GIANT_WF : 0) : F.world);
+export const realWf = (wf) => { if ((wf ?? 1) < LAND_WF) return wf ?? 1; let r = wf % LAND_WF; if (r >= RECIPE_WF) r -= RECIPE_WF; return r >= GIANT_WF ? r - GIANT_WF : r; };
 
 // G: what the game lends us (see G in game.js).
 export function createTogether(G) {
