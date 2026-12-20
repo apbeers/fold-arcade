@@ -600,12 +600,66 @@ export function createOnlineUI({ parent, placeOver, onOpenChange = () => {} }) {
     });
   }
 
+  // A short code the game made (a world code, say): as text with Copy, and as a QR code another phone scans
+  // with scanCode. qr: what the QR holds (default the code). Resolves true when closed.
+  function showCode({ title = 'Code', help = '', code = '', qr = null } = {}) {
+    return open((ui) => {
+      const text = h('textarea', { className: 'fa-online-id', readOnly: true, value: code, rows: Math.min(3, Math.ceil(code.length / 34)) });
+      text.onclick = () => text.select();
+      const copy = btn('Copy', () => {
+        text.select();
+        navigator.clipboard?.writeText(code).then(() => { copy.textContent = 'Copied'; }).catch(() => { try { document.execCommand('copy'); copy.textContent = 'Copied'; } catch { /* select is enough */ } });
+      });
+      const close = btn('Done', () => ui.finish(true));
+      ui.primary = close;
+      let stage = [];
+      try { stage = [h('div', { className: 'fa-net-stage' }, qrCanvas(qr || code, 3))]; } catch { /* too long for a QR code: the text alone */ }
+      return [h('div', { className: 'fa-net-title', textContent: title }), ...stage, h('div', { className: 'fa-net-help', textContent: help }), text, h('div', { className: 'fa-net-row' }, copy, close)];
+    });
+  }
+
+  // Scan a QR code or type / paste a code (showCode's). check(text) returns what to keep (or null for not
+  // one); resolves to that, or null (closed).
+  function scanCode({ title = 'Enter a code', help = 'Point the camera at the code, or type or paste it.', placeholder = 'Code', button = 'OK', check = (t) => t.trim() || null } = {}) {
+    return open((ui) => {
+      let camera = null, timer = 0;
+      const note = h('div', { className: 'fa-net-help', textContent: help });
+      const video = h('video', { className: 'fa-net-video', playsInline: true, muted: true, autoplay: true });
+      const input = h('input', { className: 'fa-online-input', placeholder, autocomplete: 'off', spellcheck: false });
+      const take = (t) => { const v = check(String(t || '')); if (v != null) { ui.finish(v); return true; } return false; };
+      const go = btn(button, () => { if (!take(input.value)) note.textContent = 'That isn’t a code this game knows.'; });
+      ui.primary = go;
+      const stop = () => { clearTimeout(timer); camera?.getTracks().forEach((t) => t.stop()); camera = null; };
+      ui.onClose(stop);
+      if (navigator.mediaDevices?.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then((stream) => {
+          if (current?.finish !== ui.finish) { stream.getTracks().forEach((t) => t.stop()); return; }
+          camera = stream; video.srcObject = stream;
+          const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
+          const tick = () => {
+            if (!camera) return;
+            if (video.videoWidth) {
+              const s = Math.min(1, 640 / video.videoWidth);
+              cv.width = Math.round(video.videoWidth * s); cv.height = Math.round(video.videoHeight * s);
+              g.drawImage(video, 0, 0, cv.width, cv.height);
+              const hit = jsQR(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+              if (hit && take(hit.data)) { stop(); return; }
+            }
+            timer = setTimeout(tick, 120);
+          };
+          tick();
+        }).catch(() => { video.hidden = true; });
+      } else video.hidden = true;
+      return [h('div', { className: 'fa-net-title', textContent: title }), h('div', { className: 'fa-net-stage' }, video), note, input, h('div', { className: 'fa-net-row' }, go, btn('Cancel', () => ui.finish(null)))];
+    });
+  }
+
   // A short message with OK (errors from the server, mostly).
   function tell(title, text) {
     return open((ui) => { const ok = btn('OK', () => ui.finish(true)); ui.primary = ok; return [h('div', { className: 'fa-net-title', textContent: title }), h('div', { className: 'fa-net-help', textContent: text }), h('div', { className: 'fa-net-row' }, ok)]; });
   }
 
-  return { askName, askText, showServer, askServerId, tell, saveFile, openFile, get open() { return !!current; }, close: () => current?.finish(null) };
+  return { askName, askText, showServer, askServerId, showCode, scanCode, tell, saveFile, openFile, get open() { return !!current; }, close: () => current?.finish(null) };
 }
 
 // k.online for a game (kit.js): the account, its servers, screens, and the game's cloud save.

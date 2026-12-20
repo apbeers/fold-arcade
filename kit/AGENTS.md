@@ -14,7 +14,7 @@ The game API (every field a game module can set) is documented at the top of `ki
 | Touch controller on screen | `pad: 'dpad-ab' \| 'dpad-abxy' \| 'dpad' \| 'stick-ab' \| 'stick-abxy' \| 'dual-stick' \| 'fps' \| 'frets'`, `padLabels: { a: 'JUMP' }` | `pad.js` |
 | Buttons and sticks (touch, keyboard, Bluetooth controller) | `k.input.pressed('a')`, `held('b')`, `dir()`, `axis('rx')`, `look()` (fps pad), `pointer()` (finger or mouse on the game screen, in game pixels: `{ x, y, down, pressed, released }`) | `input.js` |
 | Every screen and phone laid out | automatic; `k.width` 320, `k.height` 225, `k.insetTop` 40, `k.cover`, `k.hudRight` | `layout.js`, `docs/devices.md` |
-| Pause menu (Resume, New game, Sound, Adjust split, Home) | automatic on START, Escape, or Android's Back gesture (which never leaves the game), and when the phone is turned or folded mid-game; `inMenu(k)` returning true (the game is on its own title menu) stops the automatic pauses, so the player comes back to that menu; `newGameModes: [['Survival', 'survival'], ...]` adds a mode choice, read as `k.newGameMode` in `init` | `kit.js` |
+| Pause menu (Resume, New game, Sound, Adjust split, Home) | automatic on START, Escape, or Android's Back gesture (which never leaves the game), and when the phone is turned or folded mid-game; `inMenu(k)` returning true (the game is on its own title menu) stops the automatic pauses, so the player comes back to that menu; `newGameModes: [['Survival', 'survival'], ...]` adds a mode choice, read as `k.newGameMode` in `init`; `menuItems(k)` → `[[label, fn], ...]` adds the game's own entries after New game (asked each time the menu opens; the menu closes before `fn` runs: Cragmoor's Photo mode and Photo album) | `kit.js` |
 | Resume where you left off | `save()` returns plain JSON, `load(data, k, how)` restores it (`how.opening` is true when the app has just opened, so a game may show its own title menu first instead of `resumePlaying`); `saveVersion`; `k.save.clear()` at game over. The kit saves every 3 minutes of play (`k.saveReason === 'auto'`: spread heavy writes over the next frames) and on pause, leaving or switching apps (`'now'`: write everything). `k.autosaveSecs` is the interval; tests shorten it with `play.html?g=<id>&autosave=2` (bots: set `k.autosaveSecs`) | `storage.js` |
 | High scores | `k.scores.submit(score)` → `{ rank, best }`, `k.scores.best` | `storage.js` |
 | Achievements and play stats (shown on the home screen) | list them in the game's `games.js` entry: `achievements: [[id, name, how, { score: N } \| { minutes: N } \| { plays: N }]]`; score, time and play-count ones unlock by themselves; for the rest call `k.achieve(id)` (safe to call every frame) | `achievements.js` |
@@ -103,8 +103,13 @@ An extra on top of offline play: nothing needs it, and every call fails gently w
   `{ text, toggles: { id: bool } }` or null (Cragmoor's Describe a world).
 - **Files.** `k.online.ui.saveFile({ title, help, name, text, type })` shows a Save button over the game that
   shares the file (the phone's share sheet) or downloads it; `k.online.ui.openFile({ title, help, accept })` a
-  Choose file button, resolving to `{ name, text }` or null. Behind a button because phones only share, download
-  or open the file picker on a tap. Work offline. Cragmoor saves and loads world recipes with them.
+  Choose file button, resolving to `{ name, text }` or null (`maxBytes`, default 1 MB). `text` may also be a
+  `Blob` (a picture: Cragmoor's photos). Behind a button because phones only share, download or open the file
+  picker on a tap. Work offline. Cragmoor saves and loads world recipes and shared worlds with them.
+- **Codes.** `k.online.ui.showCode({ title, help, code, qr })` shows a short code as text with Copy and as a QR
+  code (the kit's `qrCanvas`; a code too long for one shows as text only); `ui.scanCode({ title, help,
+  placeholder, button, check })` scans a QR code with the camera or takes a typed / pasted one, resolving to
+  `check(text)`'s answer (null: not a code, keep asking) or null when closed. Cragmoor's world codes.
 - **Servers.** `k.online.ui.create(defaultName, settings)` asks a name, makes the server (`POST /api/servers`, with
   the game's own `settings` if given: Cragmoor sends `{ seed, mode, recipe }`, checked by `server/games/<id>.py`) and shows its QR code
   (a link to `play.html?g=<game>&join=<id>`) and the id as text with Copy. `ui.join()` scans a QR or takes a typed

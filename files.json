@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "8ba94abdb5cd",
-  "size": 8509881,
+  "hash": "99edcfd933a2",
+  "size": 8514487,
   "files": [
    [
     "index.html",
@@ -105,13 +105,13 @@
    ],
    [
     "kit/kit.css",
-    11012,
-    "2535672424ac"
+    11093,
+    "ae72c6b5a453"
    ],
    [
     "kit/kit.js",
-    38554,
-    "701c9e593dad"
+    39344,
+    "9a59bbfb3c16"
    ],
    [
     "kit/layout.js",
@@ -150,8 +150,8 @@
    ],
    [
     "kit/online.js",
-    35293,
-    "18d725edfe82"
+    39028,
+    "effbc9bf7e90"
    ],
    [
     "kit/pad.js",
@@ -236,7 +236,7 @@
    [
     "kit/version.js",
     562,
-    "b22402f1d7f4"
+    "db8fcdab6f1e"
    ],
    [
     "games/games.js",
@@ -308,8 +308,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "88d5da248af2",
-   "size": 1875556,
+   "hash": "7503ca2bdeb1",
+   "size": 1913512,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -523,8 +523,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     40570,
-     "8feefb0b0745"
+     41620,
+     "1963791f19ad"
     ],
     [
      "games/cragmoor/gen/build.js",
@@ -623,8 +623,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     51465,
-     "2d33e501b27c"
+     53470,
+     "bcf964d49fac"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -687,6 +687,11 @@
      "b49cc8e70341"
     ],
     [
+     "games/cragmoor/photo.js",
+     17218,
+     "e42858cc3f5c"
+    ],
+    [
      "games/cragmoor/physics.js",
      7545,
      "ecbb74c91b48"
@@ -703,8 +708,8 @@
     ],
     [
      "games/cragmoor/post.js",
-     8947,
-     "8e2e93539830"
+     8986,
+     "dbc6c444c3b1"
     ],
     [
      "games/cragmoor/quests.js",
@@ -828,8 +833,8 @@
     ],
     [
      "games/cragmoor/render.js",
-     86504,
-     "5fc0f93d81ec"
+     87636,
+     "5d6e392113ba"
     ],
     [
      "games/cragmoor/saved.js",
@@ -845,6 +850,11 @@
      "games/cragmoor/seasons.js",
      8593,
      "66309e02c489"
+    ],
+    [
+     "games/cragmoor/share.js",
+     14063,
+     "0da07c2e86cc"
     ],
     [
      "games/cragmoor/siege.js",
@@ -908,8 +918,8 @@
     ],
     [
      "games/cragmoor/title.js",
-     74198,
-     "909b1804d981"
+     76647,
+     "9accaf5289a6"
     ],
     [
      "games/cragmoor/together.js",

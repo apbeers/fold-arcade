@@ -959,6 +959,7 @@ export class Renderer {
   frame(v, world) {
     const T = this.T, cam = this.camera, U = this.U;
     U.uTime.value += v.dt;
+    this.photoGrade = v.grade || null;      // photo mode's filter and vignette (photo.js), used by render()
     U.uMinLight.value += ((v.nightSight ? 0.32 : 0.025) - U.uMinLight.value) * Math.min(1, v.dt * 3);   // a Glowsight Brew
     cam.position.set(v.eye.x, v.eye.y, v.eye.z);
     cam.rotation.set(v.pitch, v.yaw, v.roll || 0);
@@ -1081,6 +1082,11 @@ export class Renderer {
       // a soldier's blow (the sword arm comes down), or one who has yielded, kneeling (siege.js)
       if (m.swingT > 0) { m.swingT -= v.dt || 0.016; for (const [pivot, sign, arm] of g.userData.limbs) if (arm && sign > 0) pivot.rotation.x = -1.9 + (0.3 - m.swingT) * 6; }
       if (m.yielded) { g.position.y -= 0.42 * look.body; for (const [pivot, , arm] of g.userData.limbs) pivot.rotation.x = arm ? 0.25 : -1.45; }
+      // a pose for photo mode (photo.js): waving, cheering or sitting
+      if (m.id === 'photo-me') for (const [pivot] of g.userData.limbs) pivot.rotation.z = 0;
+      if (m.pose === 'wave') for (const [pivot, sign, arm] of g.userData.limbs) { if (arm && sign > 0) { pivot.rotation.x = 0; pivot.rotation.z = -2.6 + Math.sin(U.uTime.value * 8) * 0.3; } }
+      if (m.pose === 'cheer') for (const [pivot, sign, arm] of g.userData.limbs) { if (arm) { pivot.rotation.x = 0; pivot.rotation.z = sign * -2.7; } }
+      if (m.pose === 'sit') { g.position.y -= 0.42; for (const [pivot, , arm] of g.userData.limbs) pivot.rotation.x = arm ? -0.3 : -1.5; }
       const L = world.light(m.x, m.y + m.h * 0.6, m.z);
       g.userData.mat.userData.uLight.value.set(L.sky / 15, L.blk / 15, 1, 0);
       g.userData.mat.userData.uFlash.value = m.hurtT > 0 ? 0.8 : 0;
@@ -1464,6 +1470,7 @@ export class Renderer {
   // Draw the frame (the kit calls this instead of its plain render when the game sets it).
   render() {
     const r = this.renderer, scene = this.scene, cam = this.camera;
+    this.drawn = (this.drawn || 0) + 1;     // frames really drawn (photo.js's shutter keeps one just drawn)
     if (!this.rich) { r.render(scene, cam); return; }
     // mirror image for still water at sea level, when you're above it and it's in view
     const W = this.waterU;
@@ -1507,7 +1514,10 @@ export class Renderer {
         W.uReflOn.value = 1;
       }
     }
-    this.post.render((target) => { r.setRenderTarget(target); r.render(scene, cam); }, this.grading);
+    // photo mode's look (photo.js): a filter's grade and the vignette, for this frame only
+    const v = this.photoGrade, T = this.T;
+    const G = v ? { ...this.grading, ...v, ...(v.gain ? { gain: new T.Color(...v.gain), lift: new T.Color(...v.lift) } : {}) } : this.grading;
+    this.post.render((target) => { r.setRenderTarget(target); r.render(scene, cam); }, G);
     r.shadowMap.autoUpdate = true;
   }
 }
