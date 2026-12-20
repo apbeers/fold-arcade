@@ -11,6 +11,7 @@ node tools/tests/sweep/run.mjs --era roman          # one era (or --era roman,az
 node tools/tests/sweep/run.mjs --era roman --fix    # with the fixed builders (FIXED_LAND, eras/common.js)
 node tools/tests/sweep/run.mjs --land 3             # land 3 (no eras: the classic villages)
 node tools/tests/sweep/run.mjs --land 5             # land 5 (the deep realms under the land)
+node tools/tests/sweep/run.mjs --land 6             # land 6 (new worlds: land 5 with the sweep's fixes)
 node tools/tests/sweep/run.mjs --realms             # the deep realms: the deep and default recipes, land 5
 node tools/tests/sweep/run.mjs --giants             # the giant builds: worlds giants-1 (large) and giants-3 (colossal)
 node tools/tests/sweep/run.mjs --only floating,ladder
@@ -49,4 +50,6 @@ so only what the realm made (or cut) is reported, not the caves, old mines and t
 `bots/cragmoor-sweep.mjs` (in the suite) is its quick part: the fixed builders must stay clean of the kinds
 the sweep found and fixed, and three deep realms of the `deep` recipe must have none of them, their people
 walking about when played. Builders that have shipped can't change (their towns are in players' worlds), so
-fixes go behind `C.fix` for the next land version (`games/cragmoor/eras/README.md`).
+fixes go behind `C.fix` for the next land version (`games/cragmoor/eras/README.md`). Land 6 is where the fixes of
+this sweep went (`C.fix6`, `gen/tidy.js`); the bot keeps four eras' land 6 worlds clean of everything but steep
+lots, and `bots/cragmoor-land6.mjs` checks each fix where land 5 shows the bug. The next fixes go behind land 7.

@@ -5,7 +5,7 @@
 
 import { rng, hash2 } from '../noise.js';
 import { CHUNK, SEA, B, DIRS, MEMORIAL, CHARRED, BLOCKS, LOGS } from '../defs.js';
-import { mat, put, fill, clear, piece, foundation, lampPost, ship, soft, AIR, FIXED_LAND } from '../eras/common.js';
+import { mat, put, fill, clear, piece, foundation, lampPost, ship, soft, AIR, FIXED_LAND, FIX6_LAND } from '../eras/common.js';
 import { BUILD, pick } from '../eras/buildings.js';
 import { eraOf, paletteFor } from '../eras/index.js';
 import { K } from '../land2.js';
@@ -39,7 +39,7 @@ function contextOf(s, seed, colAt, G) {
   let C = s._ctx;
   if (!C) {
     const E = eraOf(s.era);
-    C = { E, P: paletteFor(E, s.kind2 ?? s.landKind, s.coast), seed, site: s, detail: G?.detail ?? 1, crews: G?.crews || 'friendly', snow: SNOWY.has(s.landKind) || s.variant === 'snowy', ruined: s.variant === 'ruined', fix: (G?.v ?? 4) >= FIXED_LAND };
+    C = { E, P: paletteFor(E, s.kind2 ?? s.landKind, s.coast), seed, site: s, detail: G?.detail ?? 1, crews: G?.crews || 'friendly', snow: SNOWY.has(s.landKind) || s.variant === 'snowy', ruined: s.variant === 'ruined', fix: (G?.v ?? 4) >= FIXED_LAND, fix6: (G?.v ?? 4) >= FIX6_LAND };
     Object.defineProperty(s, '_ctx', { value: C, enumerable: false });
   }
   return { ...C, colAt };
@@ -238,10 +238,13 @@ function cityWall(w, W, C, s) {
     const tw = W.towers.find(([tx, tz]) => Math.abs(x - tx) <= 2 && Math.abs(z - tz) <= 2);
     const gate = W.gates.find(([gx, gz]) => Math.abs(x - gx) <= 2 && Math.abs(z - gz) <= 2);
     if (!tw && !onWall(x, z) && !(gate && (Math.abs(x - gate[0]) <= 3 && Math.abs(z - gate[1]) <= 3) && onWallNear(W, x, z))) continue;
-    const c = colAt(x, z), g = Math.max(c.h, Math.min(c.wl, base - 2));
+    const c = colAt(x, z);
+    // (land 6: a tower stands level, at its middle's ground; on a slope each column had its own floor and
+    // top, and its ladder could stand higher than the wall it leaned on)
+    const ct = C.fix6 && tw ? colAt(tw[0], tw[1]) : c, g = Math.max(ct.h, Math.min(ct.wl, base - 2));
     const top = Math.max(base + H, g + 3) + (tw ? 4 : 0) + (gate && !tw && (Math.abs(x - gate[0]) === 2 || Math.abs(z - gate[1]) === 2) ? 3 : 0);
     if (C.ruined && hash2(C.seed + 31, x, z) < 0.35) { for (let yy = g + 1; yy <= g + 2; yy++) put(w, x, yy, z, mat('mossrubble')); continue; }
-    for (let yy = c.h - 2; yy <= top; yy++) put(w, x, yy, z, yy === top && E.wallTop ? E.wallTop : wm);
+    for (let yy = Math.min(c.h, g) - 2; yy <= top; yy++) put(w, x, yy, z, yy === top && E.wallTop ? E.wallTop : wm);
     // the walk along the top, crenellations on the outside
     if (outerEdge(x, z) || tw) { if ((x + z) % 2 === 0) put(w, x, top + 1, z, P.crenel || wm); }
     // gates: an opening through, a lantern each side
@@ -253,7 +256,9 @@ function cityWall(w, W, C, s) {
     if (tw && Math.abs(x - tw[0]) <= 1 && Math.abs(z - tw[1]) <= 1) {
       // a room in the tower with a ladder up
       for (let yy = g + 1; yy < top; yy++) put(w, x, yy, z, AIR);
-      if (x === tw[0] && z === tw[1]) for (let yy = g + 1; yy <= top; yy++) w.set(x, yy, z, B.ladder, 0), w.set(x, yy, z - 1, wm[0], wm[1]);
+      // (land 6: against the tower's own wall, in one column: the block it leaned on was in the next column,
+      // which a chunk border could clear after it was set)
+      if (C.fix6) { if (x === tw[0] && z === tw[1] - 1) for (let yy = g + 1; yy <= top; yy++) w.set(x, yy, z, B.ladder, 0); } else if (x === tw[0] && z === tw[1]) for (let yy = g + 1; yy <= top; yy++) w.set(x, yy, z, B.ladder, 0), w.set(x, yy, z - 1, wm[0], wm[1]);
     }
   }
   // towers' roofs (the era's) over their top
@@ -314,7 +319,7 @@ function dock(w, d, C, s) {
     for (let i = 0; i < 4; i++) { const x = d.x0 + Math.floor(r() * (d.x1 - d.x0 + 1)), z = d.z0 + Math.floor(r() * (d.z1 - d.z0 + 1)); if (w.get(x, y + 1, z) === 0) put(w, x, y + 1, z, r() < 0.5 ? mat('barrel') : piece('crate')); }
   }
   const S = d.ship;
-  if (S && w.touches(S.x - S.len, S.z - S.len, S.x + S.len, S.z + S.len) && !C.ruined) ship(w, S.x, S.y, S.z, S.dir, { len: S.len, style: S.style, colors: S.colors, beam: E.ships?.beam }, rng((C.seed ^ S.x * 131 ^ S.z * 71) | 0));
+  if (S && w.touches(S.x - S.len, S.z - S.len, S.x + S.len, S.z + S.len) && !C.ruined) ship(w, S.x, S.y, S.z, S.dir, { len: S.len, style: S.style, colors: S.colors, beam: E.ships?.beam, fix6: C.fix6 }, rng((C.seed ^ S.x * 131 ^ S.z * 71) | 0));
   void s;
 }
 void pick; void BUILD;

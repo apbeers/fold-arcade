@@ -56,6 +56,9 @@ export const soft = (id) => SOFT.has(id) || id < 0;
 // they shipped (bots/cragmoor-eras.mjs PINNED): players walk in them. A builder asks `C.fix` (the build
 // context, gen/build.js contextOf) or is handed `fix` by one that does.
 export const FIXED_LAND = 5;
+// Land 6's fixes, the same way (`C.fix6`): shops always with their chest, doors never walled in or blocked, a
+// way up to every floor, burned villages' trees burned with them, nothing left hanging at a chunk's edge.
+export const FIX6_LAND = 6;
 // the natural ground a building's foundation cuts back round it (with fix; before: stone, dirt, turf, sand,
 // snowy turf and gravel)
 const GROUND = new Set(['stone', 'dirt', 'turf', 'sand', 'snowturf', 'gravel', 'sandstone', 'redsand', 'bandclay', 'granite', 'mud', 'moss',
@@ -93,6 +96,23 @@ export function doorStep(w, x, y, z, dir, P, n = 3) {
     if (stop) break;
     const g = w.get(X, y, Z);
     if (g === 0 || g === B.water || (g > 0 && soft(g))) put(w, X, y, Z, P.path || mat('path'));
+  }
+}
+// Land 6: past a door's step (doorStep, n long), steps down to the ground where it lies lower, so the door
+// can be walked up to (a house on a slope's edge had its door over a drop).
+export function stepsDown(w, x, y, z, dir, P, colAt, n = 3) {
+  const [dx, dz] = DIRS[dir];
+  let cur = y;                                       // the top of the last step
+  for (let j = 1; j <= 12; j++) {
+    const X = x + dx * (n + j), Z = z + dz * (n + j);
+    // the ground there as it is now (a road may have cut it), or as the land made it beyond this chunk
+    let t = Math.max(colAt(X, Z).h, colAt(X, Z).wl);
+    if (w.inside(X, Z)) { t = cur - 13; for (let yy = cur; yy > cur - 13; yy--) { const id = w.get(X, yy, Z); if (id > 0 && !soft(id)) { t = yy; break; } } }
+    if (t >= cur - 1) break;
+    cur--;
+    if (!w.inside(X, Z)) continue;
+    put(w, X, cur, Z, P.path || mat('path'));
+    for (let yy = cur + 1; yy <= cur + 2; yy++) if (soft(w.get(X, yy, Z))) w.set(X, yy, Z, 0);
   }
 }
 // The ground's height at the middle of a footprint and how much it varies (for choosing a floor level).
@@ -279,15 +299,20 @@ export function furnish(w, room, use, r, o = {}) {
   const light = o.light || piece('lamp');
   const bed = BED0 + ((o.bed ?? Math.floor(r() * 12)) % 12);
   const T = o.trade?.inside || [];
+  // (land 6: a shop's chest first, wherever there's room, so no shop is without it: a small shop's walls filled up
+  // before, and a shop that is the village's library had shelves only)
+  const chest6 = o.fix6 && T.includes('chest');
+  const chestFirst = () => { if (!chest6 || wallPut(null, mat('chest'))) return; for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (at(x, z, mat('chest'))) return; };
   const rug = () => { if ((x1 - x0) >= 2 && (z1 - z0) >= 2) for (let x = mid[0] - 1; x <= mid[0]; x++) for (let z = mid[1] - 1; z <= mid[1]; z++) if (free(x, z)) put(w, x, y + 1, z, o.rug || [CARPET0 + ((o.bed ?? 3) + 5) % 12, 0]); };
   switch (use) {
     case 'shop': case 'workshop': case 'store': {
       // a counter across the front, the trade's things behind it, stock on the walls
+      chestFirst();
       if (use === 'shop' && (ddz ? z1 - z0 : x1 - x0) >= 3) {
         const cz = ddz > 0 ? z1 - 2 : ddz < 0 ? z0 + 2 : null, cx = ddx > 0 ? x1 - 2 : ddx < 0 ? x0 + 2 : null;
         for (let t = (cz != null ? x0 : z0) + 1; t < (cz != null ? x1 : z1); t++) { const X = cz != null ? t : cx, Z = cz != null ? cz : t; if (free(X, Z) && Math.abs(X - doorAt[0]) + Math.abs(Z - doorAt[1]) > 2) { used.add(X * 4096 + Z); put(w, X, y + 1, Z, o.counter || mat('plankslab:1')); } }
       }
-      for (const t of T) wallPut(null, mat(t));
+      for (const t of chest6 ? T.filter((t) => t !== 'chest') : T) wallPut(null, mat(t));
       for (let i = 0; i < (use === 'store' ? 8 : 3); i++) wallPut(null, r() < 0.5 ? mat('barrel') : r() < 0.5 ? piece('crate') : mat('chest'));
       if (use !== 'store') { wallPut('shelf'); if (o.rich) wallPut('stand'); }
       at(mid[0], mid[1], use === 'store' ? piece('crate') : AIR);
@@ -330,6 +355,7 @@ export function furnish(w, room, use, r, o = {}) {
       break;
     }
     case 'library': {
+      chestFirst();
       for (let i = 0; i < 6; i++) wallPut('bookshelf');
       at(mid[0], mid[1], piece('table')); at(mid[0] + 1, mid[1], piece('chair', 3));
       wallPut(null, light);
@@ -503,6 +529,8 @@ export function ship(w, x, y, z, dir, o, r) {
   if (style !== 'reed' && style !== 'longship') {
     for (let a = -2; a <= 2; a++) for (let s = -Math.max(0, beamAt(a) - 1); s <= Math.max(0, beamAt(a) - 1); s++) for (let k = 1; k < depth; k++) { const [X, Z] = at(a, s); put(w, X, deckY - k, Z, AIR); }
     const [hx, hz] = at(0, 0); put(w, hx, deckY, hz, AIR); w.set(hx, deckY - 1, hz, B.ladder, (dir + 2) & 3);
+    // (land 6: the hatch's ladder reaches the hold's floor, on a post that holds it; it hung in the air)
+    if (o.fix6) { const [px, pz] = at(-1, 0); for (let yy = deckY - depth + 1; yy < deckY; yy++) { put(w, px, yy, pz, o.mast || mat('darklog')); w.set(hx, yy, hz, B.ladder, (dir + 2) & 3); } }
     for (const [a, s, m] of [[-2, -1, mat('chest')], [2, 1, mat('barrel')], [2, -1, mat('barrel')], [-2, 1, piece('crate')], [1, -1, mat('barrel')]]) { const [X, Z] = at(a, s); put(w, X, deckY - depth + 1, Z, m); }
     spots.hold = [...at(0, 0)]; spots.hold.splice(1, 0, deckY - depth + 1);
     // the captain's cabin on the stern deck

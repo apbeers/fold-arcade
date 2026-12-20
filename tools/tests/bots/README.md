@@ -34,6 +34,8 @@ the header (what it checks, one paragraph), never edit the table.
 | `cragmoor-land1.mjs` | Land 1 (worlds made before lands) again: the Cragmoor bots play land 3, the land of every new world (LAND in lib/cragmoor.mjs), so this runs the bots whose places… |
 | `cragmoor-land2.mjs` | Land 2 (worlds made before land 3) again: the Cragmoor bots play land 3, the land of every new world (LAND in lib/cragmoor.mjs), so this runs the bots whose places… |
 | `cragmoor-land4.mjs` | Land 4 (new worlds: land 3's ground with the eras' settlements, gen/ and eras/): the Cragmoor bots play land 3 (LAND in lib/cragmoor.mjs: most of their checks are about… |
+| `cragmoor-land6.mjs` | Land 6 (games/cragmoor/docs/lands.md): land 5 with what the generation sweep found fixed, each fix checked at a spot where land 5 shows the bug (so the spot still means… |
+| `cragmoor-landpins.mjs` | Shipped lands, pinned place by place: a land never changes once worlds are made on it (games/cragmoor/docs/lands.md). |
 | `cragmoor-maker.mjs` | World maker (games/cragmoor/maker.js), in plain Node: the prompts fit the helper model's 4,096 tokens with room to write; the schemas the model is held to (the world… |
 | `cragmoor-map.mjs` | Cragmoor checks, in plain Node: the compass and the map: crafting them, holding them (the dial and the small map draw), opening the big map with X, zooming with A,… |
 | `cragmoor-mesh.mjs` | Chunk meshes (games/cragmoor/mesh.js): faces joined into bigger quads (greedy meshing) draw exactly what the faces one by one drew (at every block face's middle the… |

@@ -77,7 +77,10 @@ over ladder holes, lamps and awnings in doorways, washing lines through walls, w
 towns' bits left in the air, trees and ruins cut by a town) are behind `C.fix`: on from `FIXED_LAND`
 (`eras/common.js`), the next land version, so towns already in players' worlds keep their look. Write a new
 fix the same way (`if (C.fix) ...`) until that land ships; once it has, a further change needs the land after.
-`node tools/tests/sweep/run.mjs --era <key> --fix` sweeps an era with the fixes on.
+`node tools/tests/sweep/run.mjs --era <key> --fix` sweeps an era with the fixes on. Land 5 has shipped with
+them; land 6's (`C.fix6`, `FIX6_LAND`: shops' chests, ships clear of the houses, ways up into belfries, keeps'
+upper storeys and taverns, ladders, bells and lanterns with something to hang on) have shipped too
+(`--land 6`), so the next fix goes behind land 7.
 
 ## An era's fields
 

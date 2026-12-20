@@ -26,6 +26,14 @@ function cathedral(w, L, C) {
   for (let yy = top; yy <= H; yy++) for (let a = -2; a <= 2; a++) for (let c = -2; c <= 2; c++) { const edge = Math.abs(a) === 2 || Math.abs(c) === 2; put(w, tx + a, yy, tz + c, edge ? (yy === H - 2 && !a !== !c && (a === 0 || c === 0) ? AIR : mat('stonebrick')) : AIR); }
   for (let a = -1; a <= 1; a++) put(w, tx + a, H - 1, tz, mat('darkplanks'));   // the beam the bell hangs from
   put(w, tx, H - 2, tz, mat('bell'));
+  if (C.fix6) put(w, tx, H - 3, tz, mat('darklog'));   // (land 6: a post under the bell, which hung in the air)
+  // (land 6: a way up into the tower, a ladder on a stone pillar from the nave through the ceiling; the
+  // tower's floor was shut off)
+  if (C.fix6) {
+    const sx = dz ? 1 : 0, sz = dx ? 1 : 0, lx = tx - dx + sx, lz = tz - dz + sz;
+    for (let yy = L.y + 1; yy < top; yy++) put(w, lx - dx, yy, lz - dz, mat('stonebrick'));
+    for (let yy = L.y + 1; yy <= top + 1; yy++) put(w, lx, yy, lz, [mat('ladder')[0], (L.door + 2) & 3]);
+  }
   roof(w, { x0: tx - 2, z0: tz - 2, x1: tx + 2, z1: tz + 2 }, H + 1, 'cone', { ...P, roof: mat('slatetile') }, r, { tip: mat('giltstone') });
 }
 // A castle keep: a square tower of stone with corner turrets, a hall, rooms above, battlements.
@@ -35,7 +43,8 @@ function keep(w, L, C) {
   const cx = (L.x0 + L.x1) >> 1, cz = (L.z0 + L.z1) >> 1, h = Math.min(L.x1 - L.x0, L.z1 - L.z0) >> 1;
   const b = { x0: cx - h + 2, z0: cz - h + 2, x1: cx + h - 2, z1: cz + h - 2 };
   const SP = { ...P, wall: mat('stonebrick'), post: mat('stonebrick'), floor: mat('darkplanks'), trim: mat('stonebrick') };
-  const top = walls(w, b, L.y, SP, r, { floors: 3, fh: 5, frame: 'banded', window: 'slit', ladder: [b.x0 + 1, b.z0 + 1, 3] });
+  // (land 6: the ladder beside the corner turret, which leans it on its stone; in the corner, the turret filled it in)
+  const top = walls(w, b, L.y, SP, r, { floors: 3, fh: 5, frame: 'banded', window: 'slit', ladder: C.fix6 ? [b.x0 + 2, b.z0 + 1, 3] : [b.x0 + 1, b.z0 + 1, 3] });
   roof(w, b, top, 'flat', SP, r, { crenel: true, parapetM: mat('stonebrick') });
   for (const [a, c] of [[b.x0, b.z0], [b.x1, b.z0], [b.x0, b.z1], [b.x1, b.z1]]) {
     for (let yy = L.y + 1; yy <= top + 3; yy++) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) put(w, a + i, yy, c + j, mat('stonebrick'));

@@ -4,7 +4,9 @@ import { SEA, B, CHUNK, HEIGHT } from '../defs.js';
 import { caveField, caveColumn } from '../gen.js';
 import { LAYER } from './chunk.js';
 
-const topOf = (c) => (c.lake || c.feat?.lava || c.feat?.flow ? c.h - 6 : c.h <= SEA + 3 || c.h < c.wl ? Math.min(c.h - 5, SEA - 6) : c.h);
+export const topOf = (c) => (c.lake || c.feat?.lava || c.feat?.flow ? c.h - 6 : c.h <= SEA + 3 || c.h < c.wl ? Math.min(c.h - 5, SEA - 6) : c.h);
+
+export const caveCut = (G) => (G.caves >= 1 ? -(G.caves - 1) * 0.06 : (1 - G.caves) * 0.12);
 
 export default {
   name: 'caves',
@@ -13,7 +15,7 @@ export default {
     const { seed, cx, cz, G, blocks, cols, tops } = ctx;
     if (!(G.caves > 0)) { for (let i = 0; i < LAYER; i++) tops[i] = topOf(cols[i]); return; }
     const cave = caveField(seed, cx, cz), cv = new Float32Array(HEIGHT);
-    const cut = G.caves >= 1 ? -(G.caves - 1) * 0.06 : (1 - G.caves) * 0.12;
+    const cut = caveCut(G);
     const deepFill = G.underground > 0 ? B.lava : B.magma;
     for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {
       const ci = x + z * CHUNK, c = cols[ci], { h } = c, top = topOf(c);
