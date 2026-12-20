@@ -4,13 +4,13 @@
 // recipe (settlements.crews).
 import { rng } from '../../noise.js';
 import { DIRS } from '../../defs.js';
-import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish } from '../common.js';
+import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, doorStep } from '../common.js';
 import { building } from '../buildings.js';
 
 // A fort: a low square of stone with a parapet, cannons on every side, a flag tower and a powder store.
 function fort(w, L, C) {
   const { P } = C, r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, P, C.colAt, { h: 12, floor: mat('stonebrick') });
+  foundation(w, L, L.y, P, C.colAt, { h: 12, floor: mat('stonebrick'), fix: C.fix });
   for (let x = L.x0; x <= L.x1; x++) for (let z = L.z0; z <= L.z1; z++) {
     const edge = x === L.x0 || x === L.x1 || z === L.z0 || z === L.z1;
     if (!edge) continue;
@@ -29,9 +29,9 @@ function fort(w, L, C) {
   // the powder store and flag tower in the middle
   const mx = (L.x0 + L.x1) >> 1, mz = (L.z0 + L.z1) >> 1, b = { x0: mx - 2, z0: mz - 2, x1: mx + 2, z1: mz + 2 };
   const top = walls(w, b, L.y, { ...P, wall: mat('stonebrick'), post: mat('stonebrick') }, r, { floors: 1, fh: 4, frame: 'plain', window: 'slit' });
-  doorway(w, dz ? mx : (dx > 0 ? b.x1 : b.x0), L.y, dz ? (dz > 0 ? b.z1 : b.z0) : mz, L.door, P, {});
+  doorway(w, dz ? mx : (dx > 0 ? b.x1 : b.x0), L.y, dz ? (dz > 0 ? b.z1 : b.z0) : mz, L.door, P, {}); if (C.fix) doorStep(w, dz ? mx : (dx > 0 ? b.x1 : b.x0), L.y, dz ? (dz > 0 ? b.z1 : b.z0) : mz, L.door, P);
   fill(w, b.x0, top, b.z0, b.x1, top, b.z1, mat('stonebrick'));
-  furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y: L.y }, 'store', r, { door: L.door, doorAt: [-9999, -9999] });
+  furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y: L.y }, 'store', r, { fix: C.fix, door: L.door, doorAt: [-9999, -9999] });
   for (let k = 1; k <= 6; k++) put(w, mx, top + k, mz, mat('darklog'));
   for (let k = 0; k < 3; k++) put(w, mx + 1, top + 6 - k, mz, mat(C.crews === 'hostile' ? 'wool_charcoal' : 'wool_red'));
 }

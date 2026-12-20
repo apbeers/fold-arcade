@@ -1,0 +1,42 @@
+# Cragmoor's bug sweep
+
+Builds Cragmoor worlds headlessly and looks for what's broken in them: for every built-in recipe and every era,
+the land round spawn and a sample of its towns and cities, big places, small places, wonders and (in the
+`giants-1` and `giants-3` worlds, the default recipe with every giant build) the giant builds.
+
+```
+node tools/tests/sweep/run.mjs                      # every recipe and era, land 4, seed 9001 (about a minute)
+node tools/tests/sweep/run.mjs --era roman          # one era (or --era roman,aztec; --recipe islands)
+node tools/tests/sweep/run.mjs --era roman --fix    # with the fixed builders (FIXED_LAND, eras/common.js)
+node tools/tests/sweep/run.mjs --land 3             # land 3 (no eras: the classic villages)
+node tools/tests/sweep/run.mjs --giants             # the giant builds: worlds giants-1 (large) and giants-3 (colossal)
+node tools/tests/sweep/run.mjs --only floating,ladder
+flock /tmp/fold-arcade-suite.lock node tools/tests/sweep/run.mjs --deep    # more places, two seeds (minutes)
+node tools/tests/sweep/run.mjs --era roman --play   # also plays the world a while (villagers stuck or falling)
+FOLD_BASE=http://localhost:8765/ node tools/tests/sweep/shots.cjs --max 40  # screenshots of the spots (server on)
+node tools/tests/sweep/look.mjs --era roman --at -341,47,-58 --r 6 --up 3   # a spot's layers as letters
+```
+
+`run.mjs` writes `tools/tests/out/sweep-report.md` (counts by kind, the worlds, every issue with its seed,
+place, coordinates and screenshot path) and `sweep-spots.json`, which `shots.cjs` reads: it starts each world in
+the browser (device scale 1), takes a picture from above each spot, plays a little (walk, mine, place, the bag)
+and adds any page or console error to the report.
+
+| Kind | What it means |
+|---|---|
+| `floating`, `floating-leaves` | blocks joined to nothing (18-neighbour flood from the ground), a tree crown cut off |
+| `unsupported` | something that needs support (`world.js` `hasSupport`) with none: it would pop off |
+| `no-entrance`, `door-blocked` | a building no walker reaches from the streets; a door walled in or blocked |
+| `sealed-room`, `ladder` | floor inside you can't get to; a ladder whose top leads nowhere |
+| `villager-stuck` | where `villagers.js` would spawn a building's villager: no free floor, or no way out |
+| `border-cut` | a town reaching a chunk its bounds don't include (cut off at the border) |
+| `water-inside`, `lava-inside`, `in-water`, `steep` | wet floors, a town in the sea, a lot far off the ground |
+| `no-chests`, `spawn`, `error`, `slow` | shops without their chest; spawn in a tree or water; exceptions; slow chunks |
+| `mob-stuck`, `mob-fell` (`--play`) | a villager that never moves or stands inside blocks; creatures falling out |
+
+The walker steps up one block with room for its head, falls, swims and climbs ladders. Attics, open lots
+(farms, parks, markets, aqueducts) and burned or ruined towns' rooms are left out of the room checks.
+
+`bots/cragmoor-sweep.mjs` (in the suite) is its quick part: the fixed builders must stay clean of the kinds
+the sweep found and fixed. Builders that have shipped can't change (their towns are in players' worlds), so
+fixes go behind `C.fix` for the next land version (`games/cragmoor/eras/README.md`).

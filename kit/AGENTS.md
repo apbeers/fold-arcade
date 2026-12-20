@@ -19,7 +19,8 @@ The game API (every field a game module can set) is documented at the top of `ki
 | High scores | `k.scores.submit(score)` → `{ rank, best }`, `k.scores.best` | `storage.js` |
 | Achievements and play stats (shown on the home screen) | list them in the game's `games.js` entry: `achievements: [[id, name, how, { score: N } \| { minutes: N } \| { plays: N }]]`; score, time and play-count ones unlock by themselves; for the rest call `k.achieve(id)` (safe to call every frame) | `achievements.js` |
 | Button remapping, left-handed controller | automatic, from Settings → Controls (`input.remap`, `createPad({ lefty, remap })`); games need do nothing | `input.js`, `pad.js` |
-| Backup and restore of every save and world | automatic, Settings → Backup (one JSON file; typed arrays as base64) | `backup.js` |
+| Backup and restore of every save and world | automatic, Settings: the whole arcade, one game or one Cragmoor world, as a streamed gzip file (`.fabackup`: one JSON record a line, a count line at the end; built in Blob parts, never one giant string; checked whole before anything is written; asks before replacing). Old single-JSON backups still open (`backup.js`). Saves go back through `restoreSave` (saves.js), never straight into localStorage | `archive.js`, `backup.js` |
+| Storage health | automatic: Settings → Storage (kept safe yes/no and Ask again, space used, each Cragmoor world, the album, offline files, the helper; Clean up deletes only stale offline copies and the runtime cache, **never saves, worlds, the current offline files or the helper**); a gentle notice in games once a day when nearly full; Safari on iOS not installed: a one-time note on the home screen about the 7-day wipe | `storage-info.js`, `index.html` |
 | Storage that fails (full, blocked) | automatic, never silent: a refused `k.save`/`k.store` write is reported (a notice over the page, `k.problem`-style note for Copy report), kept in memory, read back from there and retried until it lands; a refused `k.db.set/del` is reported the same way and **rejects: the game must keep the data and retry** (Cragmoor: `World.put`). Never `.catch(() => {})` a save path without that | `health.js`, `storage.js`, `db.js` |
 | The same game in two tabs or windows | automatic: one writes (a Web Lock per game; a localStorage lease without), the other opens read only (every write skipped: `isReadOnly(id)`) with a notice and **Play here instead** (the writer saves, lets go and says so; the new one reloads from that save). Games need do nothing | `locks.js` |
 | Small settings and stats | `k.store.get(key, fallback)`, `k.store.set(key, value)` | `storage.js` |
@@ -97,6 +98,12 @@ An extra on top of offline play: nothing needs it, and every call fails gently w
   `k.db` entries go up as slot `world:<id>` (typed arrays as base64, `backup.js` `encode`) at most every 5 minutes,
   or on leaving, and only when changed; over 5 MB they are skipped with a console note. `restoreSaves()` brings
   slots back when newer and worlds the phone doesn't have.
+- **Worlds backed up in parts** (opt-in: Settings → Back up worlds to the cloud, `account().worldBackup`):
+  `pushWorldParts` replaces the 5 MB world snapshot: chunks grouped by region (8 × 8, split at 1.5 MB) as slots
+  `wb:<id>:r<x>,<z>.<n>`, the rest `wb:<id>:meta.<n>`, then the index `wb:<id>` (`{ groups, probe, meta }`)
+  once all are up; only parts whose contents changed, at most 24 a run, resuming where a run stopped.
+  `restoreSaves` brings a world back from its index when the phone lacks it (`probe`). The server lists by
+  `?game=&prefix=` and refuses an account's saves over `DEVICE_SAVES_MAX_BYTES` (413 "cloud storage full").
 - **Text boxes.** `k.online.ui.askName({ title, value, help, button, placeholder, inputMode })` shows a text box
   over the game and resolves to the text (or null if closed); games use it for any short name (Cragmoor: world
   names and seeds). `button` and `placeholder` default to a server's ('Create', 'Server name').

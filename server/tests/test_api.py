@@ -217,3 +217,32 @@ def test_cors_post_without_csrf(device):
     c = Client(enforce_csrf_checks=True)
     r = c.post("/api/devices", data="{}", content_type="application/json", headers={"Origin": "https://andrewbeers.me"})
     assert r.status_code == 201
+
+
+def test_world_backup_parts_and_listing_by_prefix(client, device):
+    # a Cragmoor world backed up in parts: an index and a slot per region, listed by prefix
+    base = f"/api/devices/{device.id}/saves/cragmoor"
+    for part in ("wb:w1:r0,0.0", "wb:w1:r-1,2.0", "wb:w1:meta"):
+        assert call(client, "put", f"{base}/{part}", {"data": {"entries": [[part, 1]]}, "version": 1}).status_code == 200
+    call(client, "put", f"{base}/wb:w1", {"data": {"groups": ["meta", "r0,0.0", "r-1,2.0"]}, "version": 1})
+    call(client, "put", f"{base}/save", {"data": {"x": 1}, "version": 1})
+    call(client, "put", f"/api/devices/{device.id}/saves/snake/save", {"data": {"x": 1}, "version": 1})
+    got = client.get(f"/api/devices/{device.id}/saves?game=cragmoor&prefix=wb:w1").json()
+    assert sorted(r["slot"] for r in got) == ["wb:w1", "wb:w1:meta", "wb:w1:r-1,2.0", "wb:w1:r0,0.0"]
+    assert len(client.get(f"/api/devices/{device.id}/saves").json()) == 6
+    assert len(client.get(f"/api/devices/{device.id}/saves?game=snake").json()) == 1
+    # a part sent again keeps the one before as a revision (never deleted)
+    call(client, "put", f"{base}/wb:w1:r0,0.0", {"data": {"entries": []}, "version": 1})
+    s = CloudSave.objects.get(device=device, slot="wb:w1:r0,0.0")
+    assert SaveRevision.objects.filter(save_ref=s).count() == 1
+
+
+def test_cloud_storage_full(client, device, settings):
+    settings.DEVICE_SAVES_MAX_BYTES = 1000
+    base = f"/api/devices/{device.id}/saves/cragmoor"
+    assert call(client, "put", f"{base}/wb:w1:a", {"data": "x" * 600, "version": 1}).status_code == 200
+    r = call(client, "put", f"{base}/wb:w1:b", {"data": "x" * 600, "version": 1})
+    assert r.status_code == 413 and "full" in r.json()["error"]
+    assert not CloudSave.objects.filter(slot="wb:w1:b").exists()
+    # replacing a slot with something no bigger still works
+    assert call(client, "put", f"{base}/wb:w1:a", {"data": "y" * 500, "version": 1}).status_code == 200
