@@ -29,6 +29,8 @@ export const schema = () => ({ type: 'object', additionalProperties: false, desc
   skills: { type: 'boolean', description: 'skills grow with use and give small perks' },
   skillPace: num(0.25, 3, 'how fast skills grow: 0.25 slow, 1 as designed, 3 fast'),
 } });
+// shorter for a small model's prompt: the keys, and a yes/no or a number each (the catalog line gives the ranges)
+export function compact(s) { s.properties.pastimes = { type: 'object', propertyNames: { enum: Object.keys(DEFAULT_PASTIMES) }, additionalProperties: { type: ['boolean', 'number'] } }; }
 export function repair(out, ctx) {
   const { sec, notes, D } = ctx;
   const Pa = sec.pastimes, DP = D.pastimes;
@@ -39,4 +41,4 @@ export function repair(out, ctx) {
   for (const k of Object.keys(Pa)) if (!(k in DP)) notes.push(`pastimes.${k} isn't a pastimes setting, so it was left out`);
 }
 export const catalog = ({ compact }) => [`## pastimes: fastTravel true/false, travelCost 0-3, roads true/false, boards true/false, bounties 0-3, fruit 0-3, buffs true/false, skills true/false, skillPace 0.25-3${compact ? '' : ' (waystones, noticeboards, orchards and dishes, skills)'}`];
-export const makerLines = () => ['pastimes: fastTravel, roads, boards, buffs, skills true/false; travelCost 0-3, bounties 0-3, fruit 0-3 (orchards), skillPace 0.25-3'];
+export const makerLines = () => ['pastimes: fastTravel, roads, boards, buffs, skills; travelCost, bounties, fruit 0-3; skillPace 0.25-3'];
