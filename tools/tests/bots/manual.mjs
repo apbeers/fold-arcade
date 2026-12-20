@@ -16,7 +16,7 @@ const root = new URL('../../../', import.meta.url).pathname;
 // Questions a player might ask, and the title of the section that answers each.
 const ASK = {
   snake: [['how do I get the gold apple', 'Gold apples'], ['which buttons steer', 'Controls'], ['why does the snake get faster', 'Speed']],
-  breakout: [['what does the M capsule do', 'Power-ups'], ['how many points is a grey brick', 'Bricks and points'], ['how do I aim the ball at an angle', 'Aiming the ball']],
+  breakout: [['what does the M capsule do', 'Power-ups'], ['how many points is a grey brick', 'Bricks and points'], ['how do I aim the ball at an angle', 'Aiming the ball'], ['how does the combo bonus work', 'Combos']],
   karts: [['what do the yellow boost pads do', 'Boost pads'], ['what happens if I drive on the grass', 'Driving tips'], ['how do I race my friend on another phone', 'Two phones'], ['how do I brake and reverse', 'Controls']],
   karts3d: [['how do I choose a different track', 'Title screen'], ['where are my best lap records', 'Records'], ['play with a friend on two phones', 'Two phones']],
   trucks: [['how do I upgrade my engine', 'Garage and upgrades'], ['how many coins for a backflip', 'Coins'], ['my truck is stuck what do I do', 'Wrecks and getting stuck'], ['how do I unlock Junkyard', 'Stages']],

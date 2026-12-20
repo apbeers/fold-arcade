@@ -522,8 +522,11 @@ export default {
     const racing = s.state === 'run' || s.state === 'wrecked' || s.state === 'finished';
     if (racing) {
       const hy = k.ui.hudY();
+      // a soft dark band behind the HUD: the sky is too light for its text otherwise
+      ctx.fillStyle = hudBand(ctx, hy);
+      ctx.fillRect(0, hy - 9, W, 26);
       drawCoinIcon(ctx, 13, hy, 4.5);
-      k.ui.hud(ctx, { left: ['    ' + s.wallet, '#ffd34d'], center: fmtTime(s.time), right: `${meters(s.truck.x)} / ${meters(stage.finishX)} m` });
+      k.ui.hud(ctx, { left: ['    ' + s.wallet, '#ffd34d'], center: [fmtTime(s.time), '#ffffff'], right: [`${meters(s.truck.x)} / ${meters(stage.finishX)} m`, '#ffffff'] });
       const bx = W / 2 - 60, by = hy + 10;
       ctx.fillStyle = '#00000055'; ctx.fillRect(bx, by, 120, 3);
       ctx.fillStyle = '#ffd34d'; ctx.fillRect(bx, by, 120 * Math.max(0, Math.min(1, (s.truck.x - START_X) / (stage.finishX - START_X))), 3);
@@ -595,6 +598,16 @@ const toScreenY = (y) => (y - s.cam.y) * s.cam.z + H * 0.64;
 const meters = (x) => Math.max(0, Math.round((x - START_X) / 10));
 
 // ---------------------------------------------------------------- drawing
+
+// Made once (again only if the HUD line moves), not every frame.
+let band = null;
+function hudBand(ctx, hy) {
+  if (band?.ctx === ctx && band.hy === hy) return band.g;
+  const g = ctx.createLinearGradient(0, hy - 9, 0, hy + 17);
+  g.addColorStop(0, '#0000'); g.addColorStop(0.3, '#00000040'); g.addColorStop(0.7, '#00000040'); g.addColorStop(1, '#0000');
+  band = { ctx, hy, g };
+  return g;
+}
 
 function fmtTime(t) {
   const m = Math.floor(t / 60), sec = t - m * 60;
