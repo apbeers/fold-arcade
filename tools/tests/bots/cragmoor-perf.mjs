@@ -1,0 +1,115 @@
+// Cragmoor's performance budgets, in plain Node: what a frame's simulation costs with many creatures, a big
+// fire and a town's people; what a chunk costs to make and mesh; that the scheduler times every system,
+// defers the ones that may wait (and gives them the time they missed) and caps creatures by device tier.
+// Times are CPU time (cpuMs: other tests running alongside don't count), the middle of many runs, and the
+// budgets sit well above today's numbers: a check that fails here means something got several times
+// slower. Every new per-frame system adds its numbers here (games/cragmoor/AGENTS.md → "Performance").
+import { check, done, cpuMs } from '../lib/kit-stub.mjs';
+import { startGame, run, flatSpot, levelGround, SEED, LAND } from '../lib/cragmoor.mjs';
+import { generateChunk } from '../../../games/cragmoor/gen.js';
+import { meshChunk } from '../../../games/cragmoor/mesh.js';
+import { B } from '../../../games/cragmoor/defs.js';
+
+const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+const g = await startGame(), d = g.debug, S = () => d.S;
+run(g, 2);
+const spot = flatSpot(d, { clear: 6 });
+levelGround(d, spot, 12);
+const [X, Y, Z] = spot;
+const report = [];
+// ms of CPU per frame (one update at 60 a second), the mean of `n` frames after a warm-up (a mean, not a
+// middle: fire and villagers do their work in steps a few times a second, which the middle would miss)
+function frameMs(n = 180) {
+  run(g, 0.5);
+  const t0 = cpuMs();
+  for (let i = 0; i < n; i++) g.game.update(1 / 60, g.k);
+  return (cpuMs() - t0) / n;
+}
+
+// ---------------------------------------------------------------- the scheduler
+{
+  const sch = d.sched, host = sch.systems('host'), frame = sch.systems('frame');
+  const names = [...host, ...frame].map((s) => s.name);
+  check('every system has a name, a budget and a tick, and no two share a name', [...host, ...frame].every((s) => s.name && s.budget > 0 && typeof s.tick === 'function') && new Set(names).size === names.length, names.join(' '));
+  check('the host step runs creatures, villagers, fire, weather and crops through the scheduler', ['mobs', 'villagers', 'fire', 'weather', 'growers'].every((n) => names.includes(n)));
+  run(g, 1);
+  const timed = g.k.perf.systems().map((s) => s.name);
+  check('each system\'s time reaches k.perf (the stats overlay, the Performance report)', ['mobs', 'fire', 'villagers', 'story'].every((n) => timed.includes(n)), timed.join(' '));
+  check('the Performance report lists the systems and counts', /mobs/.test(g.k.perf.report()) && g.k.perf.counts().chunks > 0, g.k.perf.report().slice(0, 200));
+  // a spent frame: the deferrable systems wait, and get the time they missed next time
+  const growers = host.find((s) => s.name === 'growers');
+  let got = 0; const tick = growers.tick;
+  growers.tick = (dt, k) => { got += dt; tick(dt, k); };
+  sch.setSlicing(true); sch.forceBudget(0);
+  run(g, 0.5);
+  const during = got;
+  sch.forceBudget(null);
+  run(g, 1 / 60);
+  sch.setSlicing(false);
+  growers.tick = tick;
+  check('a spent frame defers what may wait (crops), and it gets the missed time back next frame', during === 0 && Math.abs(got - 31 / 60) < 1e-6, `${during}, ${got.toFixed(4)}`);
+  check('…while creatures still ran every frame', !host.find((s) => s.name === 'mobs').defer);
+  // the creature cap by device tier
+  sch.setTier('low');
+  const cap = sch.limits().mobs;
+  const before = S().mobs.length;
+  for (let i = S().mobs.length; i < cap; i++) S().mobs.push(d.spawnMob('hen', X + (i % 10), Y + 1, Z + Math.floor(i / 10) % 10));
+  check('no creature spawns past the tier\'s cap', d.trySpawn(S().player) == null && S().mobs.length === cap, `${S().mobs.length}/${cap}`);
+  S().mobs.length = before;
+  sch.setTier(null);
+}
+
+// ---------------------------------------------------------------- simulation per frame
+{
+  d.setWeather?.('clear', { now: true });
+  S().mobs.length = 0;
+  const quiet = frameMs();
+  // 60 farm animals and 20 monsters round the player (Peaceful players aren't hunted: Survival here)
+  S().setMode?.('survival');
+  const kinds = ['cow', 'sheep', 'hen', 'pig', 'tusker', 'horse'];
+  for (let i = 0; i < 60; i++) S().mobs.push(d.spawnMob(kinds[i % kinds.length], X - 10 + (i % 10) * 2, Y + 1, Z - 10 + Math.floor(i / 10) * 3));
+  for (let i = 0; i < 20; i++) S().mobs.push(d.spawnMob(i % 2 ? 'shambler' : 'skitter', X + 20 + (i % 5) * 2, Y + 1, Z + 20 + Math.floor(i / 5) * 2));
+  const crowd = frameMs();
+  const mobsMs = g.k.perf.get('mobs')?.ms ?? 0;
+  report.push(`quiet ${quiet.toFixed(2)} ms, 80 creatures ${crowd.toFixed(2)} ms (mobs system ${mobsMs.toFixed(2)} ms)`);
+  check('a quiet frame\'s simulation costs under 1.5 ms', quiet < 1.5, `${quiet.toFixed(2)} ms`);
+  check('80 creatures: a frame\'s simulation under 4 ms', crowd < 4, `${crowd.toFixed(2)} ms`);
+  S().mobs.length = 0;
+  S().setMode?.('peaceful');
+  // a fire: 200 burning blocks on a plank floor
+  for (let dz = 0; dz < 20; dz++) for (let dx = 0; dx < 20; dx++) d.world.set(X - 10 + dx, Y + 1, Z - 10 + dz, B.ashplanks ?? 5, 0);
+  for (let i = 0; i < 200; i++) d.fire.setFire(X - 10 + (i % 20), Y + 2, Z - 10 + Math.floor(i / 20) * 2);
+  // fire.js times its own steps; with performance.now reading CPU time, that is the work it did. (The whole
+  // frame here also meshes the burning chunks again, which a phone does in its world workers, not here.)
+  const clock = performance.now; performance.now = cpuMs;
+  const ms0 = d.fire.stats.ms, f0 = cpuMs();
+  let burning;
+  try { burning = frameMs(); } finally { performance.now = clock; }
+  const fireMs = (d.fire.stats.ms - ms0) / (180 + 30);
+  report.push(`a 200-block fire: fire ${fireMs.toFixed(2)} ms a frame (whole frame with Node's inline meshing ${burning.toFixed(2)} ms, ${(cpuMs() - f0).toFixed(0)} ms in all)`);
+  check('a big fire costs the main thread under 1 ms a frame', fireMs < 1, `${fireMs.toFixed(2)} ms`);
+  for (const k of [...d.fire.queue()]) { const [x, y, z] = k.split(',').map(Number); d.world.set(x, y, z, 0, 0); }
+  run(g, 1);
+}
+
+// ---------------------------------------------------------------- chunks: making and meshing
+{
+  const gen = [], mesh = [];
+  for (let i = 0; i < 24; i++) {
+    const cx = 40 + i * 3, cz = -20;
+    let t0 = cpuMs();
+    const c = generateChunk(SEED, cx, cz);
+    gen.push(cpuMs() - t0);
+    const around = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) around.push(dx || dz ? generateChunk(SEED, cx + dx, cz + dz).blocks : c.blocks.slice());
+    t0 = cpuMs();
+    meshChunk(around, c.meta);
+    mesh.push(cpuMs() - t0);
+  }
+  report.push(`land ${LAND}: a chunk made in ${median(gen).toFixed(1)} ms, meshed and lit in ${median(mesh).toFixed(1)} ms (middles of 24)`);
+  check('a chunk is made in under 15 ms (the middle of 24)', median(gen) < 15, `${median(gen).toFixed(1)} ms`);
+  check('a chunk is lit and meshed in under 40 ms (the middle of 24)', median(mesh) < 40, `${median(mesh).toFixed(1)} ms`);
+}
+
+for (const l of report) console.log(`  ${l}`);
+done();

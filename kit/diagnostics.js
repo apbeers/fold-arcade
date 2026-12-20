@@ -70,6 +70,10 @@ export async function fullReport() {
     input: { maxTouchPoints: navigator.maxTouchPoints, gamepads: [...(navigator.getGamepads?.() || [])].filter(Boolean).map((g) => g.id) },
     settings: { sound: settings.get('sound') },
     games: GAMES.map((g) => g.id),
+    // each game's last Performance report (k.perf.publish: per-system ms, counts, the device tier)
+    performance: Object.fromEntries(GAMES.map((g) => {
+      try { const v = JSON.parse(localStorage.getItem(`fold-arcade.${g.id}.perf`)); return v?.text ? [g.id, { at: new Date(v.t).toISOString(), report: v.text.split('\n') }] : null; } catch { return null; }
+    }).filter(Boolean)),
     storage: { ...storageSummary(), persisted, quota: estimate && { usage: estimate.usage, quota: estimate.quota } },
   };
 }

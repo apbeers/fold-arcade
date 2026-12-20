@@ -9,6 +9,7 @@
 // to rebuild: each delivery rebuilds a house (S.rebuilt[village] = how many, saved) and its villager comes
 // home. Fishing villages have boats tied up at their piers (spawned once, kept like pen animals).
 
+import { limits } from './sched.js';
 import { S, world, kk, T, toast } from './state.js';
 import { sitesNear, col } from './sites.js';
 import { rebuildLot } from './gen/build.js';
@@ -82,7 +83,7 @@ export const FURNITURE_STOCK = [['chair', 2], ['table', 3], ['shelf', 2], ['book
   ['rug', 2], ['curtains', 2], ['clock', 4], ['painting', 3], ['itemframe', 2], ['stand', 3], ['pedestal', 4]];
 OFFERS.decorator = [[WOOL0, 6, C, 1], [I.dye_red, 4, C, 1]];      // what the decorator buys; the furniture follows
 const DECORATOR_HOUSE = 6;
-const VILLAGE_CAP = 24;           // people at once in an era's town or city (only the houses near players)
+const VILLAGE_CAP = 24;           // people at once in an era's town or city (only the houses near players; fewer on a slow phone: sched.js limits)
 const REALM_CAP = 18;             // and in a deep realm
 function dayPick(m, n) {
   let h = (today() + 1) * 2654435761;
@@ -204,7 +205,7 @@ function populate(site) {
   let count = here.length;
   site.houses.forEach((h, i) => {
     if (here.some((m) => m.house === i)) return;
-    if (near && (count >= (realm ? REALM_CAP : VILLAGE_CAP) || !near.some((p) => Math.hypot(p.x - (h.x0 + h.x1) / 2, p.z - (h.z0 + h.z1) / 2) < 44 && (!realm || Math.abs(p.y - h.y) < 24)))) return;
+    if (near && (count >= (realm ? REALM_CAP : Math.min(VILLAGE_CAP, limits().villagers)) || !near.some((p) => Math.hypot(p.x - (h.x0 + h.x1) / 2, p.z - (h.z0 + h.z1) / 2) < 44 && (!realm || Math.abs(p.y - h.y) < 24)))) return;
     if (burned && i >= (S.rebuilt?.[site.key] || 0)) return;       // not rebuilt yet
     let [hx, hz] = [(h.x0 + h.x1) >> 1, (h.z0 + h.z1) >> 1];
     if (!loaded(hx, h.y + 1, hz)) return;

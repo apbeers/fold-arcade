@@ -1,0 +1,62 @@
+// Cragmoor's stress scene in the browser: a village at night in a thunderstorm with a fire burning, its people
+// and a crowd of creatures about. The main thread's time a frame (the game's update and the 3D frame's own
+// work, each timed one by one, the middle counted: a frame the busy machine paused says nothing) and the draw
+// calls stay within budgets, the scheduler's numbers reach the stats overlay and the Performance report, and
+// nothing errors. Budgets sit well above today's numbers on software WebGL: a failure means something got
+// several times slower. (Per-system budgets in Node: bots/cragmoor-perf.mjs.)
+//
+//   node tools/tests/browser/cragmoor-perf.cjs    (server: tools/test-server.sh start)
+
+const path = require('node:path');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require('../lib/browser.cjs');
+
+(async () => {
+  const b = await launch({ gl: true });
+  const { p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: { shadows: false } });
+  const dbg = (src) => p.evaluate(async (s) => {
+    const m = await import('/games/cragmoor/game.js');
+    try { return new Function('d', 'm', s)(m._debug, m); } catch (e) { return 'ERR ' + e.message; }
+  }, src);
+  const middle = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
+  await p.goto(BASE + 'play.html?g=cragmoor');
+  await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 30000, 300);
+  await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');     // Singleplayer → Create
+  await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 30000, 300);
+  // night, a thunderstorm
+  await dbg("d.S.setMode('creative'); d.S.time = 0.9; d.S.timeLock = true; d.setWeather('storm', { now: true }); return true");
+  await until(() => dbg('return d.world.chunks.size >= 40'), 30000, 300);
+  // a crowd round the player: 24 villagers, 40 creatures, a burning plank floor
+  await dbg(`const P = d.S.player, w = d.world, x0 = Math.floor(P.x), z0 = Math.floor(P.z), y0 = w.surface(x0, z0) + 1;
+    for (let i = 0; i < 24; i++) d.S.mobs.push(d.spawnMob('villager', x0 - 12 + (i % 6) * 4, y0 + 1, z0 + 6 + Math.floor(i / 6) * 3));
+    const kinds = ['cow', 'sheep', 'hen', 'pig', 'shambler', 'skitter'];
+    for (let i = 0; i < 40; i++) d.S.mobs.push(d.spawnMob(kinds[i % 6], x0 - 15 + (i % 10) * 3, y0 + 1, z0 - 15 + Math.floor(i / 10) * 3));
+    // a plank hall (12: ash planks) with a roof (rain puts out fires under the open sky)
+    for (let dz = 0; dz < 10; dz++) for (let dx = 0; dx < 10; dx++) { w.set(x0 + 8 + dx, y0, z0 - 5 + dz, 12, 0); for (let h = 1; h <= 3; h++) w.set(x0 + 8 + dx, y0 + h, z0 - 5 + dz, 0, 0); w.set(x0 + 8 + dx, y0 + 4, z0 - 5 + dz, 12, 0); }
+    for (let i = 0; i < 30; i++) d.fire.setFire(x0 + 8 + (i % 10), y0 + 1, z0 - 5 + Math.floor(i / 10) * 3);
+    Object.assign(P, { x: x0 + 0.5, y: y0 + 6, z: z0 + 0.5, flying: true, pitch: -0.3, yaw: 2.5, vx: 0, vy: 0, vz: 0 });
+    // time the game's update and the 3D frame one by one
+    const t = window.__perf = { update: [], frame: [], calls: [], tris: [] };
+    const g = m.default, upd = g.update, R = d.R, fr = R.frame;
+    g.update = function (...a) { const s = performance.now(); try { return upd.apply(this, a); } finally { t.update.push(performance.now() - s); } };
+    R.frame = function (...a) { const s = performance.now(); try { return fr.apply(this, a); } finally { t.frame.push(performance.now() - s); } };
+    return true`);
+  for (let i = 0; i < 30; i++) await frame(p);
+  await dbg('const t = window.__perf; for (const k in t) t[k].length = 0; return true');
+  for (let i = 0; i < 60; i++) await frame(p);
+  // the scene's draw calls: drawn once more by hand, counted whole (the kit's later passes reset the count)
+  const drawn = JSON.parse(await dbg(`const R = d.R, r = R.renderer, i = r.info, auto = i.autoReset; i.autoReset = false; i.reset();
+    r.setRenderTarget(null); r.render(R.scene, R.camera); const out = [i.render.calls, i.render.triangles]; i.autoReset = auto; i.reset(); return JSON.stringify(out)`));
+  const r = JSON.parse(await dbg(`return JSON.stringify({ ...window.__perf, mobs: d.S.mobs.length, fires: d.fireCount(), weather: d.S.weather?.kind,
+    lines: d.kk?.perf?.lines(6) || null, report: d.kk?.perf?.report() || '' })`));
+  const u = middle(r.update), f = middle(r.frame), [calls, tris] = drawn;
+  await p.screenshot({ path: path.join(OUT, 'cragmoor-perf.png'), clip: { x: 0, y: 0, width: 669, height: 471 } });
+  console.log(`  stress scene: update ${u.toFixed(2)} ms, 3D frame ${f.toFixed(2)} ms (main thread), ${calls} draw calls, ${Math.round(tris / 1000)}k triangles; ${r.mobs} creatures, ${r.fires} fires, ${r.weather}`);
+  check('the scene is busy: a storm at night, a fire, 60 creatures and people', r.weather === 'storm' && r.fires > 0 && r.mobs >= 60, `${r.weather}, ${r.fires} fires, ${r.mobs}`);
+  check(`the game's update stays under 5 ms a frame (${u.toFixed(2)} ms, the middle of ${r.update.length})`, u < 5);
+  check(`the 3D frame's main-thread work stays under 8 ms (${f.toFixed(2)} ms)`, f < 8);
+  check(`draw calls stay under 600 (${calls}), triangles under 3 million (${Math.round(tris / 1000)}k)`, calls < 600 && tris < 3e6);
+  check('the scheduler\'s numbers reach the Performance report', /mobs/.test(r.report) && /villagers/.test(r.report), r.report.slice(0, 160));
+  check('no errors', !p.errors.length, p.errors.join(' | '));
+  await b.close();
+  done();
+})();

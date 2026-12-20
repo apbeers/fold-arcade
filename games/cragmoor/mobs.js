@@ -27,6 +27,7 @@ import { K } from './land2.js';
 import { genOf } from './worldgen.js';
 import { realmsNear, inRealm } from './gen/realms.js';
 import { MODULES } from './mobs/index.js';
+import { limits } from './sched.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
 // Model parts: [name, w, h, d, x, y, z, colour, kind]. Positions are the part's centre,
@@ -523,6 +524,7 @@ function wildSpawn(S, world, x, y, z, below) {
 }
 
 export function trySpawn(S, world, P = S.player) {
+  if (S.mobs.length >= limits().mobs) return null;   // a cap on creatures in all, by the device's tier (sched.js)
   const C = spawnRules(S);
   const maxHostile = C ? Math.round(10 * (C.monsters ?? 1)) : 10, maxPassive = C ? Math.round(6 * (C.animals ?? 1)) : 6;
   const hostiles = S.mobs.filter((m) => MOBS[m.type].hostile).length;

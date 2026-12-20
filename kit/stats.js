@@ -1,5 +1,6 @@
 // The stats overlay every game gets: frames per second, how long each frame takes, memory, and
-// for 3D games what the GPU holds. Shown in the game's top-left corner.
+// for 3D games what the GPU holds; then what the game reports through k.perf (perf.js): its slowest
+// systems' ms, counts like creatures and worker queues, the device tier. Shown in the game's top-left corner.
 //
 // On or off is a global setting (Settings → Show stats), and any game can override it from its
 // pause menu ("Stats: On / Off"). A game's override lasts until the global setting is changed
@@ -27,13 +28,14 @@ export function setGlobalStats(on) {
 
 const mb = (b) => `${(b / 1048576).toFixed(0)} MB`;
 
-export function createStats({ parent, id, three = null }) {
+export function createStats({ parent, id, three = null, perf = null }) {
   const el = document.createElement('div');
   el.id = 'fa-stats';
   el.hidden = true;
   parent.append(el);
   let on = statsOn(id), frames = 0, t0 = performance.now(), work = 0, workN = 0, worst = 0, last = '';
   const api = {
+    perf,
     get on() { return on; },
     set(v) { on = v; setGameStats(id, v); el.hidden = !on; },
     refresh() { on = statsOn(id); el.hidden = !on; },
@@ -55,6 +57,7 @@ export function createStats({ parent, id, three = null }) {
         parts.push(`GPU ${i.memory.geometries} meshes · ${i.memory.textures} textures · ${i.render.calls} draws · ${(i.render.triangles / 1000).toFixed(0)}k tris`);
       }
       if (navigator.deviceMemory) parts.push(`device ${navigator.deviceMemory} GB`);
+      if (api.perf) parts.push(...api.perf.lines(4));
       const text = parts.join('\n');
       if (text !== last) { el.textContent = text; last = text; }
       frames = 0; work = 0; workN = 0; worst = 0; t0 = now;

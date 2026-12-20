@@ -18,7 +18,7 @@ import { column, BIOMES, generateChunk, biomeName, landOf, setGen, genOf } from 
 import { KINDS as LAND_KINDS } from './land2.js';
 import { newWorldGen } from './worldgen.js';
 import { realmAt, CELL as REALM_CELL } from './gen/realms.js';
-import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
+import { MOBS, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
 import { FarLand } from './farland.js';
@@ -27,29 +27,26 @@ import { DAY, dayLength, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault, adoptWorlds } from './worlds.js';
 import { F } from './formats.js';
 import { SAVED, saveFields, loadFields, keepUnknown } from './saved.js';
-import { openYaw, hurtPlayer, harmPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
+import { openYaw, hurtPlayer, harmPlayer, respawn, nearStations, updatePlayer } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
-import { updateFishing, fishView } from './fishing.js';
+import { fishView } from './fishing.js';
 import { updateAmbient } from './ambient.js';
-import { tickWool } from './wool.js';
 import { tickVaults, bossInView } from './vault.js';
-import { tickSwitches } from './switches.js';
-import { tickBees } from './bees.js';
-import { tickVillagers, tradeWith, offersOf, tradeRows, talk } from './villagers.js';
-import { tickPlaces, drawBanner, noteBiome, resetLands, found as foundPlace, LAND_GAP } from './places.js';
+import { tradeWith, offersOf, tradeRows, talk } from './villagers.js';
+import { drawBanner, noteBiome, resetLands, found as foundPlace, LAND_GAP } from './places.js';
 import { tickGoals } from './goals.js';
-import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
+import { openMap, updateMap, drawMap, drawHeldMap } from './mapview.js';
 import { nearestStructure } from './structures.js';
-import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather, seasonNow, climateHere, weatherHere, weatherName, showRainbow, settleWeatherView, windNow, localClimate } from './weather.js';
-import { tickSeasons, updateSeasonFx, seasonView, cropSeason, seasonLabel, groundState, settleSeasonView } from './seasons.js';   // seasons: leaves, snow and ice (seasons.js)
-import { updateArrows, arrowsView } from './combat.js';
-import { tickFire, updateFireFx, updateBurning, drawBurning, fireDebug, fireSpreads, fireCount } from './fire.js';
-import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
+import { tickWeather, weatherView, wetness, cycleWeather, setWeather, seasonNow, climateHere, weatherHere, weatherName, showRainbow, settleWeatherView, windNow, localClimate } from './weather.js';
+import { tickSeasons, seasonView, cropSeason, seasonLabel, groundState, settleSeasonView } from './seasons.js';   // seasons: leaves, snow and ice (seasons.js)
+import { arrowsView } from './combat.js';
+import { drawBurning, fireDebug, fireSpreads, fireCount } from './fire.js';
+import { plantGrower, logGone, throwEgg, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
-import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
+import { feedAnimal, hearts, mount, dismount, placeBoat, mobHooks } from './creatures.js';
 import { registerWorldChat } from './chatmaker.js';
-import { MODES, modeOf, setMode, creativeAllowed, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows, landLabel, createFromRecipe, addRecipe, titlePage } from './title.js';
-import { quietDrops, DEFAULT_OPTS } from './state.js';
+import { setMode, creativeAllowed, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows, landLabel, createFromRecipe, addRecipe, titlePage } from './title.js';
+import { DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
 import { tickDedicated } from './dedicated.js';
 import { holdSeat, displayBits, setDisplay, guestDisplay } from './decor.js';
@@ -66,9 +63,9 @@ import { questRows, cleanQuests, makeQuest, finishQuest, questReady, questText }
 import { enchantRows, enchant, canEnchant, openEnchanting } from './enchant.js';
 import { tickBrews, drinkBrew, springAt, fxLine } from './brews.js';
 import { templeAt, templeSolved, templeDoor } from './switches.js';
-import { tickStory, storyRows, talkStory, storyMessages, storyNewWorld, storyDebug, storyEvent, ST, startKit, recipeIntro } from './story.js';
+import { storyRows, talkStory, storyMessages, storyNewWorld, storyDebug, storyEvent, ST, startKit, recipeIntro } from './story.js';
 import * as recipes from './recipe.js';
-import { tickSiege, siegeMessages, guestBolts, wakeAt, warBell, siegeDebug } from './siege.js';
+import { tickSiege, siegeMessages, wakeAt, warBell, siegeDebug } from './siege.js';
 import { tickAftermath, aftermathDebug } from './aftermath.js';
 import { emberholdPlan, emberholdNear, EMBER } from './emberhold.js';
 import { updateReader, drawReader } from './reader.js';
@@ -77,6 +74,9 @@ import { STORIES } from './stories/index.js';
 import * as photo from './photo.js';
 import * as pets from './pets.js';   // pets: names, collars, commands, digging (pets.js)
 import * as share from './share.js';   // sharing worlds as files and codes (title.js's Share… and Import…)
+import * as sched from './sched.js';
+import { beginFrame, runSystems, noteFrame, tier } from './sched.js';
+import './systems.js';   // the game's systems, in order (last: every module they use is loaded by now)
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
@@ -142,6 +142,7 @@ function countFrame() {
   const now = performance.now(), m = fpsMeter;
   if (now - m.last > 1000) { m.n = 0; m.t0 = 0; m.worst = 0; }   // back from the pause menu
   else m.worst = Math.max(m.worst, now - m.last);
+  if (now - m.last <= 1000) noteFrame(now - m.last);   // slow frames step the device tier down (sched.js)
   m.last = now; m.n++;
   if (!m.t0) m.t0 = now;
   else if (now - m.t0 >= 500) {
@@ -150,11 +151,24 @@ function countFrame() {
   }
 }
 
+// What the stats overlay and the Performance report count (k.perf, a few times a second is plenty)
+let countT = 0;
+function countEntities(k) {
+  if (!k.perf || (countT = (countT + 1) % 15)) return;
+  k.perf.count('mobs', S.mobs.length);
+  k.perf.count('chunks', world.chunks.size);
+  k.perf.count('loose', S.loose.length);
+  k.perf.count('fires', fireCount());
+  const pool = world.backend;   // the world workers: busy of all, and jobs waiting for one
+  if (pool?.workers) k.perf.count('workers', `${pool.workers.length - pool.free.length}/${pool.workers.length} busy, ${pool.queue.length} waiting`);
+  k.perf.note('tier', tier());
+  k.perf.publish(k.store);
+}
 
 // ---------------------------------------------------------------- the game
 // Fast forward (Options): the host runs the world this many times a frame. Not saved.
 const fastBy = () => (T?.guest ? 1 : S.fast || 1);
-let spawnT = 0, titleSpin = 0, lastOpts = '', openChest = null;
+let titleSpin = 0, lastOpts = '', openChest = null;
 
 function sunDir(t) {
   const a = t * Math.PI * 2;
@@ -237,6 +251,7 @@ export const game = {
 
   update(dt, k) {
     if (!world) return;
+    beginFrame();                    // the frame's main-thread budget starts now (sched.js)
     applyOpts(k);
     T.update(dt);
     if (!world) return;
@@ -358,48 +373,12 @@ export const game = {
       if (!holdSeat()) step(world, P, dt);
     } else if (T.dedicated) tickDedicated();     // an online server's host: no player of its own
     else { if (k.desktop) desktopKeys(k); if (!S.ui && !S.reader && !S.mapView) updatePlayer(dt, k); }
-    if (!T.dedicated) {
-      updateSurvival(dt, k);
-      updateBurning(dt, k, harmPlayer);   // alight from fire or lava (fire.js)
-      for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
-    }
-    updateArrows(dt, k);
-    updateWeatherFx(dt, k, (dmg, src) => harmPlayer(S.player, dmg, src, k));   // hail stings through harmPlayer
-    updateSeasonFx(dt, k);           // the season's look, its toast and autumn's falling leaves
-    updateFireFx(dt, k);             // smoke and the crackle of fires near you (fire.js)
-    tickPlaces(dt);
-    tickStory(dt);                   // the story: its steps, places and characters (story.js)
-    guestBolts(dt);                  // a guest's view of the siege's arrows
-    if (!T.dedicated) { tickBook(dt); tickBugs(dt); tickRating(dt); tickBrews(dt, k); tickGeysers(dt, k); }   // your collection, the bugs near you, your home
+    // every phone's systems, then the host's world step per fast-forward step (systems.js, run and timed by sched.js)
+    runSystems('frame', dt, k);
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
-    if (!T.guest) for (let i = fastBy(); i > 0; i--) {
-      updateMobs(S, world, dt, mobHooks(k));
-      updateSpits(dt, k);
-      updateEggs(dt);
-      updateLoose(dt, k);
-      tickWool(dt);
-      tickWeather(dt);
-      tickSeasons(dt);                 // snow settling and melting, ponds freezing and thawing
-      tickFire(dt, mobHooks(k));       // fire burning and spreading, creatures alight (fire.js)
-      tickVaults(dt);
-      tickSiege(dt, k, mobHooks(k));   // Emberhold's garrison and the siege (siege.js)
-      pets.tickPets(dt);               // pets digging up treasures (pets.js)
-      tickAftermath(dt);               // what the story's ending changed (aftermath.js)
-      tickSwitches(dt, k);
-      tickBees(dt);
-      tickVillagers(dt);
-      tickMuseums(dt);
-      tickTraveller(dt);
-      tickShore(dt);                                   // shells, bottles and dig spots each morning
-      noteVaults(dt);
-      tickGrowers(dt * (1 + wetness() * 0.6) * cropSeason());   // rain helps the crops along, and summer most
-      tickSoil(dt);                                    // grass creeping back over bare dirt
-      if (S.mobs.some((m) => MOBS[m.type].hostile) && everyonePeaceful(S, T.dedicated)) clearMonsters();   // every player Peaceful: no monsters
-      spawnT -= dt;
-      if (spawnT <= 0) { spawnT = 1; const at = T.spawnAround(); if (at) trySpawn(S, world, at); }   // monsters only near Survival players
-      if (P.riding) rideTick(0, k);        // stay on your mount between the extra steps
-    }
+    if (!T.guest) for (let i = fastBy(); i > 0; i--) runSystems('host', dt, k);
+    countEntities(k);
     const here = column(S.seed, Math.floor(P.x), Math.floor(P.z));
     S.biome = BIOMES[here.biome];                    // the family (fishing, bugs... go by it)
     S.biomeName = biomeName(here);                   // land 2's own kinds (land2.js)
@@ -542,6 +521,8 @@ export function cleanFx(fx) {
 }
 
 export const _debug = {
+  sched,                           // the frame scheduler: systems, budgets, tiers (sched.js)
+  get kk() { return kk; },         // the kit's k (k.perf: the systems' times)
   lands: { noteBiome, resetLands, found: foundPlace, LAND_GAP },   // "You enter" banners (places.js)
   photo,                                   // photo mode and the album (photo.js)
   share,                                   // world files and codes (share.js)

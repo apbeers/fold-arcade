@@ -39,6 +39,7 @@ on a free port; `lib/browser.cjs` finds it and refuses a server serving another 
 | `games` | The 2D games | each game's bot, monkey, manual; browser screens, saves, arcade |
 | `server` | `server/` (also `cd server && uv run pytest -q`) | bots online; browser online, cloudworld |
 | `docs` | `AGENTS.md`, READMEs, `docs/`, file headers, registries | bots docs, files |
+| `perf` | Speed: the scheduler, budgets, anything per frame | cragmoor-perf (bots and browser), farland, fire |
 
 Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions. Elsewhere:
 `npm i -D playwright && npx playwright install chromium`.

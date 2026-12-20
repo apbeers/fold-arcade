@@ -147,6 +147,7 @@ import * as online from './online.js';
 import * as util from './util.js';
 import { createTracker } from './achievements.js';
 import { createStats } from './stats.js';
+import { createPerf } from './perf.js';
 import { loadManual } from './manual-data.js';
 import { createHelp } from './help.js';
 import { helperApi } from './helper.js';
@@ -240,7 +241,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     shake(px) { k.shakeAmount = Math.max(k.shakeAmount, px); },
     desktop: false,
     view: { x: 0, y: 0, w: W, h: H },
+    perf: createPerf(entry.id),   // the game's own numbers for the stats overlay and Copy report (perf.js)
   };
+  stats.perf = k.perf;
   k.ui = createUI(k);
   // Achievements and play stats (achievements.js): rules in games.js; k.achieve(id) for the game's own.
   let banner = null;

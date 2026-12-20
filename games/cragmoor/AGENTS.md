@@ -41,6 +41,11 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
   the bots run it.
 - **Frame rate:** heavy work goes to the workers or is spread over frames, never every frame for every block.
 - **Never grow `game.js`**: a feature lives in its own file (or folder) and registers itself (below).
+- **Performance:** every system that runs each frame registers with the scheduler (`system()` in
+  `sched.js`, from its own file: a name, an order, a budget in ms, `defer` if it may wait a frame), keeps
+  to its budget (work in slices: stop when `left()` is spent, carry the queue over) and adds its numbers
+  to the perf tests (`bots/cragmoor-perf.mjs`, `browser/cragmoor-perf.cjs`), which fail on regressions.
+  Caps by device tier: `limits()`.
 
 ## Areas
 
@@ -61,7 +66,7 @@ Areas are independent enough for agents to work on them in parallel (`docs/paral
 
 ## Core files
 
-<!-- filemap: . game.js state.js saved.js formats.js defs.js inventory.js physics.js world.js worlds.js share.js together.js online.js dedicated.js sounds.js ambient.js -->
+<!-- filemap: . game.js state.js saved.js formats.js defs.js inventory.js physics.js world.js worlds.js share.js together.js online.js dedicated.js sounds.js ambient.js sched.js systems.js perfreport.js -->
 | File | What it is |
 |---|---|
 | `ambient.js` | The sound of the world. Music that follows the mood (title, day, night, caves; made by the kit's k.music), wind that rises with height and the weather's wind, water… |
@@ -71,11 +76,14 @@ Areas are independent enough for agents to work on them in parallel (`docs/paral
 | `game.js` | An endless block world to explore, dig, build in and survive. |
 | `inventory.js` | Carrying things: the bag (36 slots, the first 9 are the hotbar), the 4 armor slots, chests, and crafting. |
 | `online.js` | Online servers (docs/online.md): creating a server, joining one (scan its QR code or type its id), and the screen of rows over the game (in play: the Worlds tab's… |
+| `perfreport.js` | The Performance report (Options → Performance report, and the kit's Settings → Copy report through k.perf.publish): what this phone is doing each frame as plain text to… |
 | `physics.js` | Moving boxes through the block world: the player and every creature. |
 | `saved.js` | The features' saved data, declared where each feature lives. |
+| `sched.js` | Frame scheduler: every system the game runs each frame (creatures, villagers, fire, weather, crops…) is registered here with a name, an order, a budget in ms and… |
 | `share.js` | Sharing a world with a friend: as a file (the whole world: its save, its recipe and seed, and every block you changed), or as a short world code (the recipe and seed… |
 | `sounds.js` | Sound effects for actions, made by the kit's synth. |
 | `state.js` | Shared state of the running game: the save (S), the world, the renderer, the kit, playing together; and the small helpers everything uses. |
+| `systems.js` | The game's own systems, in the order they run each frame (sched.js runs and times them): first the 'frame' systems every phone runs (you burning, fishing, arrows, the… |
 | `together.js` | Playing Cragmoor together: one phone hosts its world, up to three more join it (paired with QR codes through the kit's k.net.session). |
 | `world.js` | The world on the main thread: the loaded chunks, reading and changing blocks, loading and unloading around the player, saving edited chunks, and the slow world rules… |
 | `worlds.js` | Worlds on this phone: starting and stopping one, the list of worlds, shared worlds (copies on every phone, merged when they meet). |
