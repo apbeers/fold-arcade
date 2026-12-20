@@ -26,6 +26,7 @@
 // the d-pad moves (▲▼ in a list, then on to the buttons), ◀▶ change a setting, A picks, B goes back,
 // X and Y are shortcuts shown on each page. The menu's state is `H`, not `S` (it lives through a new seed).
 
+import { openWorldChat } from './chatmaker.js';
 import { MOBS, everyonePeaceful } from './mobs.js';
 import { saved } from './saved.js';
 import { text } from './screens.js';
@@ -37,6 +38,7 @@ import { freshStory, cleanStory, CUSTOM_STORY } from './story.js';
 import { STORY_CHOICES, DEFAULT_STORY } from './stories/index.js';
 import { PRESETS, presetGen, cleanGen, RANGE, BIOME_KEYS, DEFAULT_GEN } from './worldgen.js';
 import { ERAS } from './eras/index.js';
+import { GIANT_KINDS, GIANT_NAMES } from './gen/giants.js';
 import { KINDS as LAND_KINDS } from './land2.js';
 import { KIND_NAMES } from './sites.js';
 import { WONDER_NAMES, WONDER_ROLLS } from './wonders.js';
@@ -425,7 +427,7 @@ export const ERA_LIST = [
   ...ERAS.map((e) => ({ key: e.key, name: e.name, era: true, levels: [0, 0.4, 1, 2], words: ['Off', 'Few', 'On', 'More'], norm: 2 })),
   { key: 'towns', name: 'Towns', levels: [0, 0.5, 1, 2], words: ['None', 'Few', 'Some', 'Lots'], norm: 0 },
   { key: 'cities', name: 'Cities', levels: [0, 0.5, 1, 2], words: ['None', 'Few', 'Some', 'Lots'], norm: 0 },
-  { key: 'citySize', name: 'Town size', levels: [0.6, 1, 1.5, 2], words: ['Small', 'Normal', 'Big', 'Vast'], norm: 1 },
+  { key: 'citySize', name: 'Town size', levels: [0.6, 1, 1.5, 2, 3, 4], words: ['Small', 'Normal', 'Big', 'Vast', 'Huge', 'Colossal'], norm: 1 },
   { key: 'walls', name: 'Town walls', levels: [0, 0.5, 1, 2], words: ['None', 'Few', 'Some', 'All'], norm: 2 },
   { key: 'ports', name: 'Harbours, ships', levels: [0, 1, 2], words: ['None', 'Some', 'Lots'], norm: 1 },
   { key: 'detail', name: 'Detail', levels: [0, 1, 2], words: ['Plain', 'Normal', 'Rich'], norm: 1 },
@@ -440,6 +442,23 @@ function setEra(e, v) {
     const w = { ...eraWeights(g) };
     if (v > 0) w[e.key] = v; else delete w[e.key];
     g.eras = Object.keys(w).length ? w : { frontier: 1 };
+  });
+}
+// The giants (gen/giants.js, worldgen.js giants { k, n, s }): how many, how big, which. Changing the size or a
+// kind turns them on.
+export const GIANT_LIST = [
+  { key: 'n', name: 'Giant builds', levels: [0, 0.5, 1, 2, 3], words: ['None', 'Few', 'Some', 'Lots', 'Loads'], norm: 0 },
+  { key: 's', name: 'How big', levels: [1, 2, 3], words: ['Large', 'Huge', 'Colossal'], norm: 1 },
+  ...GIANT_KINDS.map((k) => ({ key: k, kind: true, name: GIANT_NAMES[k][0].toUpperCase() + GIANT_NAMES[k].slice(1), levels: [0, 1, 2, 3], words: ['Off', 'On', 'More', 'Lots'], norm: 1 })),
+];
+const giantValue = (g, e) => { const gi = g?.giants; return e.kind ? (gi ? gi.k[e.key] ?? 0 : 1) : e.key === 'n' ? gi?.n ?? 0 : gi?.s ?? 2; };
+function setGiant(e, v) {
+  changeGen((g) => {
+    g.v = Math.max(g.v || 0, 4);
+    const gi = g.giants ? { ...g.giants, k: { ...g.giants.k } } : { k: Object.fromEntries(GIANT_KINDS.map((k) => [k, 1])), n: 0, s: 2 };
+    if (e.kind) { if (v > 0) gi.k[e.key] = v; else delete gi.k[e.key]; } else gi[e.key] = v;
+    if (e.key !== 'n' && !gi.n) gi.n = 1;
+    if (!gi.n || !Object.values(gi.k).some((w) => w > 0)) delete g.giants; else g.giants = gi;
   });
 }
 function setKind(field, key, v) { changeGen((g) => { g[field] = { ...(g[field] || {}) }; if (v === 1) delete g[field][key]; else g[field][key] = v; }); }
@@ -587,9 +606,10 @@ function pageOf() {
         settingRow(122, 'Goal hints', H.hints ? 'On' : 'Off', () => { H.hints = !H.hints; }),
         settingRow(140, 'Story', storyName(H.story), (d) => { const st = nextStory(H.story, d); if (JSON.stringify(genFor(H.land, st)) !== JSON.stringify(genFor(H.land, H.story))) setSeed(S.seed, H.land, st); else H.story = st; }),
         settingRow(158, 'Recipe', H.custom ? 'Custom' : recipeOfKey(H.land).name, (d) => pickRecipe(nextRecipe(H.land, d || 1)), { land: true }),
-        { label: 'Customise…', go: () => openLand(), b: box(50, 177, 71, 13), small: true },
-        { label: 'Load recipe…', go: loadRecipe, b: box(199, 177, 71, 13), small: true },
-        { label: 'Describe…', go: () => describeWorld(), b: box(124.5, 177, 71, 13), small: true, accent: true },
+        { label: 'Customise…', go: () => openLand(), b: box(48, 177, 57, 13), small: true },
+        { label: 'Load recipe…', go: loadRecipe, b: box(211, 177, 61, 13), small: true },
+        { label: 'Describe…', go: () => describeWorld(), b: box(108, 177, 54, 13), small: true, accent: true },
+        { label: 'Chat…', go: () => { if (!openWorldChat()) describeWorld(); }, b: box(165, 177, 43, 13), small: true, accent: true },
         { label: 'Create New World', go: create, main: true, b: box(46, 193, 116, 16) }, { label: 'Import…', go: () => homePage('import', { back: { page: 'create', back: H.back } }), b: box(166, 193, 52, 16) }, { label: 'Cancel', go: back, b: box(222, 193, 52, 16) },
     ];
     return {
@@ -619,7 +639,7 @@ function pageOf() {
     if (!r) { leaveMaker(); return pageOf(); }
     const match = r.source === 'match', on = !!kk?.online;
     const items = [
-      ...(match ? [settingRow(66, 'Ready-made', r.recipe.name, (d) => nextMatch(d || 1), { land: true })] : []),
+      ...(match ? [settingRow(71, 'Ready-made', r.recipe.name, (d) => nextMatch(d || 1), { land: true })] : []),
       ...rowOf(172, [{ label: 'Create', go: createMade, main: true }, { label: 'Tweak…', go: tweakMade }, { label: match && !r.retry ? 'Describe again' : 'Try again', go: retryMade }, { label: 'Save…', go: saveMade }], 14, 292),
       ...rowOf(191, [{ label: 'Create online server', off: !on, go: serverMade }, { label: 'Back', go: leaveMaker }], 14, 292),
     ];
@@ -690,7 +710,7 @@ function pageOf() {
       panel: box(36, 41, 248, 168),
     };
   }
-  if (p === 'land' || p === 'biomes' || p === 'kinds' || p === 'eras') {
+  if (p === 'land' || p === 'biomes' || p === 'kinds' || p === 'eras' || p === 'giants') {
     const g = shownGen(), ro = !!H.view, done = () => (p === 'land' ? leaveLand()
       : p === 'kinds' ? Object.assign(H, { page: 'biomes', focus: BIOME_LIST.length + (H.view ? 0 : 1) })
         : Object.assign(H, { page: 'land', focus: SLIDERS.length + (H.view ? 0 : 1) }));
@@ -706,6 +726,22 @@ function pageOf() {
         hint: ro ? 'A world’s land is set when it’s made · B back' : 'Drag a slider · ▲▼ pick · ◀▶ change · Y kinds of land · B done',
       };
     }
+    if (p === 'giants') {
+      // really big builds: how many, how big, which (gen/giants.js)
+      const items = GIANT_LIST.map((e, i) => {
+        const wOf = (q) => levelOf(e.levels, giantValue(q, e)), set = (w) => setGiant(e, e.levels[w]);
+        return { biome: e, label: e.name, words: e.words, norm: e.norm, wOf, set, size: 5.5,
+          b: box(14 + Math.floor(i / 5) * 148, 60 + (i % 5) * 17, 146, 16), change: (d) => set(Math.max(0, Math.min(e.levels.length - 1, wOf(g) + d))) };
+      });
+      const back = () => Object.assign(H, { page: 'eras', focus: ERA_LIST.length + (H.view ? 0 : 1) });
+      items.push(...rowOf(ROW2 + 3, ro ? [{ label: 'Back', go: back }] : [{ label: 'None', go: () => changeGen((q) => { delete q.giants; }) }, { label: 'Done', go: back, main: true }], 60, 200));
+      return {
+        title: ro ? title : 'Giant builds', items, linear: true, ro,
+        notes: [['Huge castles, pyramids, temples, statues, walls, bridges, ships and ruins', 150]],
+        keys: { b: back },
+        hint: ro ? 'A world’s land is set when it’s made · B back' : '▲▼ pick · ◀▶ or tap to change · B done',
+      };
+    }
     if (p === 'eras') {
       // the eras the settlements are built in, and how many towns and cities (land 4: eras/, gen/)
       const items = ERA_LIST.map((e, i) => {
@@ -714,10 +750,11 @@ function pageOf() {
           b: box(14 + Math.floor(i / 8) * 148, 57 + (i % 8) * 16, 146, 15), change: (d) => set(Math.max(0, Math.min(e.levels.length - 1, wOf(g) + d))) };
       });
       const back = () => Object.assign(H, { page: 'kinds', focus: KIND_LIST.length + (H.view ? 0 : 1) });
-      items.push(...rowOf(ROW2 + 3, ro ? [{ label: 'Back', go: back }] : [{ label: 'Frontier only', go: () => changeGen((q) => { q.eras = {}; q.towns = 0; q.cities = 0; }) }, { label: 'Done', go: back, main: true }], 60, 200));
+      const giants = { label: 'Giant builds…', go: () => Object.assign(H, { page: 'giants', focus: 0 }) };
+      items.push(...rowOf(ROW2 + 3, ro ? [giants, { label: 'Back', go: back }] : [{ label: 'Frontier only', go: () => changeGen((q) => { q.eras = {}; q.towns = 0; q.cities = 0; }) }, giants, { label: 'Done', go: back, main: true }], 30, 260));
       return {
         title: ro ? title : 'Towns and eras', items, linear: true, ro,
-        keys: { b: back },
+        keys: { b: back, y: () => Object.assign(H, { page: 'giants', focus: 0 }) },
         hint: ro ? 'A world’s land is set when it’s made · B back' : '▲▼ pick · ◀▶ or tap to change · B done',
       };
     }
@@ -858,6 +895,7 @@ function nearest(items, cur, dx, dy) {
 // ◀ ▶ / ▲ ▼ / A / B / X / Y and taps. Returns 'start' (a new world) or null; playing a saved world
 // happens here (switchWorld).
 export function titleInput(k) {
+  if (S.startQueued) return 'start';            // a world on its way: no second press
   const inp = k.input, raw = k.input.pointer(), ptr = k.ui?.menuPoint ? k.ui.menuPoint(raw) : raw;
   if (ptr.pressed) { H.drag = { y: ptr.y, scroll: H.scroll }; H.dragged = false; }
   const tap = ptr.released && !H.dragged ? ptr : null;
@@ -1124,8 +1162,10 @@ function drawMade(ctx, r, match) {
   const rec = r.recipe, sum = summarize(rec);
   let y = 61;
   if (match) {
-    text(ctx, fit(ctx, r.reason ? `${r.reason} The closest ready-made world:` : 'The closest ready-made world to your words:', 288, 6, 'normal'), 160, 59, { size: 6, align: 'center', color: '#ffd08a', weight: 'normal' });
-    y = 92;
+    // why (wrapped, never cut off), then the ready-made row under it
+    wrap(ctx, r.reason ? `${r.reason} The closest ready-made world:` : 'The closest ready-made world to your words:', 290, 6, 2)
+      .forEach((l, i) => text(ctx, l, 160, 59 + i * 7, { size: 6, align: 'center', color: '#ffd08a', weight: 'normal' }));
+    y = 96;
   }
   for (const l of wrap(ctx, rec.world.intro || rec.about, 284, 6.5, match ? 2 : 3)) { text(ctx, l, 160, y, { size: 6.5, align: 'center', color: '#c8cede' }); y += 8; }
   y += 3;
@@ -1165,11 +1205,25 @@ function drawPage(ctx) {
   } else if (pg.hint) text(ctx, fit(ctx, pg.hint, 296, 6.5), 160, H.page === 'main' ? 200 : 215, { size: 6.5, align: 'center', color: '#8a93a8' });
 }
 
+// Starting a world: what's being made, by the ground made round where you begin (S.making, game.js).
+export const startingStep = (p) => (p < 0.45 ? 'Making the land…' : p < 0.85 ? 'Building the places…' : 'Almost ready…');
+function drawStarting(ctx) {
+  const p = Math.max(0, Math.min(1, S.making?.p || 0));
+  ctx.fillStyle = '#0b0f18e8'; ctx.fillRect(60, 92, 200, 62);
+  ctx.strokeStyle = '#3a4560'; ctx.lineWidth = 1; ctx.strokeRect(60.5, 92.5, 199, 61);
+  text(ctx, S.name || 'Your world', 160, 106, { size: 9, align: 'center', color: '#ffd34d' });
+  text(ctx, startingStep(p), 160, 120, { size: 7, align: 'center', color: '#dfe4ec' });
+  ctx.fillStyle = '#1a2232'; ctx.fillRect(80, 130, 160, 7);
+  ctx.fillStyle = '#7fdc95'; ctx.fillRect(80, 130, Math.round(160 * Math.max(0.04, p)), 7);
+  text(ctx, `${Math.floor(p * 100)}%`, 160, 148, { size: 6, align: 'center', color: '#9aa3b5' });
+}
 export function drawTitle(ctx, k, covered = false) {   // covered: Options or Guide is open over it
   const g = ctx.createLinearGradient(0, 40, 0, 225);
   g.addColorStop(0, '#0b0f1800'); g.addColorStop(0.5, '#0b0f1850'); g.addColorStop(1, '#0b0f18e0');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 320, 225);
   if (covered) return;
+  // a new world on its way (Create, Make world): its progress, in place of the menu
+  if (S.startQueued) { if (k?.ui?.fitMenu) k.ui.fitMenu(ctx, () => drawStarting(ctx)); else drawStarting(ctx); return; }
   if (k?.ui?.fitMenu) k.ui.fitMenu(ctx, () => drawPage(ctx)); else drawPage(ctx);
 
   // a world being opened (worlds.js switchWorld): say so, so Play never looks like it did nothing

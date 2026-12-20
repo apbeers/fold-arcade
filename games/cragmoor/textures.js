@@ -306,6 +306,9 @@ P.door_hi = (t) => door(t, true);
 P.ladder = (t) => { t.clear(); for (let y = 0; y < T; y++) { t.set(2, y, hex('#8a6038')); t.set(3, y, hex('#6b4a2e')); t.set(12, y, hex('#8a6038')); t.set(13, y, hex('#6b4a2e')); } for (const y of [2, 6, 10, 14]) for (let x = 4; x < 12; x++) t.set(x, y, hex('#a8743e')); };
 P.bed_top = (t) => { t.fill(hex('#3e6fb0'), 0.05); for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) if ((x + y) % 6 < 2) t.set(x, y, hex('#d8d2c0')); t.rect(0, 0, 16, 4, hex('#efe8da'), 0.03); };
 P.bed_side = (t) => { t.fill(hex('#3e6fb0'), 0.05); for (let x = 0; x < T; x++) if (x % 6 < 2) for (let y = 0; y < T; y++) t.set(x, y, hex('#d8d2c0')); };
+// the Pet Bed (pets.js): a round cushion in a wicker rim
+P.petbed_top = (t) => { t.fill(hex('#9a6a3a'), 0.06); for (let y = 2; y < 14; y++) for (let x = 2; x < 14; x++) if ((x - 7.5) ** 2 + (y - 7.5) ** 2 < 34) t.set(x, y, shade(hex('#c84a4a'), ((x * 7 + y * 3) % 5) * 0.02 - 0.04)); for (let i = 4; i < 12; i++) t.set(i, 7, shade(hex('#c84a4a'), -0.18)); };
+P.petbed_side = (t) => { t.fill(hex('#9a6a3a'), 0.06); for (let x = 0; x < T; x++) for (let y = 0; y < T; y++) if ((x + (y >> 1)) % 3 === 0) t.set(x, y, hex('#7a5028')); for (let x = 0; x < T; x++) t.set(x, 10, hex('#c84a4a')); };
 // wool: soft, curly; beds: a coloured blanket over a white sheet; dyes: a little pot of colour
 COLORS.forEach(([key, , col]) => {
   const c = hex(col);

@@ -18,6 +18,8 @@ import {
   compactSchema, repairRecipe, roughTokens, BIOMES, PLACE_KINDS, VILLAGE_VARIANTS, BIG_PLACES, COMMON_ITEMS, BUILD_BLOCKS,
   STORY_PLACE_KINDS, BUILTIN_RECIPES, builtinRecipe, WEATHER_KEYS, CLIMATES, SEASONS,
 } from './recipe.js';
+import { DEFAULT_RECIPE, giantKey } from './recipe.js';
+import { GIANT_KINDS, GIANT_NAMES, GIANT_ABOUT, SCALE_WORDS } from './gen/giants.js';
 import { KIND_NAMES, VILLAGE_KINDS } from './sites.js';
 import { WONDER_ROLLS as WONDER_KINDS } from './wonders.js';
 import { SPAWNABLE, SPAWNS, MOBS } from './mobs.js';
@@ -51,6 +53,8 @@ export function worldSchema() {
   const s = compactSchema();
   delete s.properties.story;
   delete s.properties.format;
+  const pal = s.properties.places?.properties?.palette?.properties;   // the house blocks' list, written out again for the grammar
+  if (pal && s.$defs?.block) for (const k of Object.keys(pal)) if (pal[k].$ref === '#/$defs/block') pal[k] = { ...s.$defs.block };
   delete s.$defs;
   const p = s.properties;
   delete p.world.properties.seed;
@@ -74,7 +78,7 @@ export function worldSchema() {
   p.theme.required = ['fog', 'haze'];
   s.required = ['name', 'about', 'world', 'land', 'places', 'creatures', 'rules', 'theme'];
   // name, about and world first: the model decides what the world is before its numbers
-  s.properties = orderLike({ properties: { name: 1, about: 1, world: 1, land: 1, places: 1, settlements: 1, creatures: 1, rules: 1, theme: 1 } }, p);
+  s.properties = orderLike({ properties: { name: 1, about: 1, world: 1, land: 1, places: 1, settlements: 1, giants: 1, creatures: 1, rules: 1, theme: 1 } }, p);
   return s;
 }
 
@@ -148,12 +152,13 @@ export function worldCatalog() {
     `places.kinds (0-2; * = 0 or 1 only): ${PLACE_KINDS.map((k) => `${k}${BIG_PLACES.has(k) ? '*' : ''} (${PLACE_WORDS[k] || KIND_NAMES[k]})`).join(', ')}; village kinds* ${VILLAGE_VARIANTS.join(', ')}`,
     `places.wonders: ${WONDER_KINDS.map((k) => `${k} (${WONDER_WORDS[k] || k})`).join(', ')}`,
     `places.palette (house blocks): wall, post, floor, roof from ${BUILD_BLOCKS.filter((b) => !/^wool_(silver|charcoal|brown|orange|yellow|green|teal|purple|pink)$/.test(b)).join(', ')}; shape gable or flat`,
-    `settlements: eras { era: weight } from ${ERAS.map((e) => `${e.key} (${ERA_WORDS[e.key] || e.name})`).join(', ')}; towns 0-3, cities 0-3, citySize 0.5-2, walls 0-2, ports 0-2 (harbours, ships), crews friendly/hostile (pirates)`,
+    `settlements: eras { era: weight } from ${ERAS.map((e) => `${e.key} (${ERA_WORDS[e.key] || e.name})`).join(', ')}; towns 0-3, cities 0-3, citySize 0.5-4 (3 huge, 4 colossal), walls 0-2, ports 0-2 (harbours, ships), crews friendly/hostile (pirates)`,
     `creatures: hostile true/false, animals 0-3, monsters 0-3; spawns: ${SPAWNABLE.map(creature).join(', ')}`,
-    `rules: mode survival/peaceful/creative, dayLength 0.25-4, startKit [[item, count]] from ${COMMON_ITEMS.filter((k) => !['journal', 'chronmap', 'sunstone', 'shard'].includes(k)).join(', ')}, keepInventory, goalHints`,
+    `rules: mode survival/peaceful/creative, dayLength 0.25-4, startKit [[item, count]] from ${COMMON_ITEMS.filter((k) => !['journal', 'chronmap', 'sunstone', 'shard'].includes(k)).join(', ')}, keepInventory, goalHints, pets {digging, digMinutes 1-30}`,
     'theme: fog #rrggbb (the colour of the air), haze 0-1',
     `weather: climate ${CLIMATES.join('/')}, wind 0-3, frequency (0-3) of ${WEATHER_KEYS.join(', ')}; biomes { land: climate }`,
     `seasons: on true/false, length (days each, 7), fixed null or ${SEASONS.join('/')} (always that season), start, winterCrops 0-1`,
+    `giants (really big builds): amount 0-3, scale 1 large/2 huge/3 colossal, kinds: ${GIANT_KINDS.map((k) => `${k} (${GIANT_ABOUT[k]})`).join(', ')}`,
   ].join('\n');
 }
 
@@ -167,7 +172,8 @@ How to write it:
 - A people or age (Romans, Vikings, knights, pirates, pharaohs...) goes in settlements.eras; towns and cities when the wish has them.
 - "No monsters", "cozy" or "peaceful" means hostile false. Creative only if asked.
 - startKit: two to four things that suit the world.
-- Weather and seasons only when the wish speaks of them ("always winter", "stormy coast", "no seasons").`;
+- Weather and seasons only when the wish speaks of them ("always winter", "stormy coast", "no seasons").
+- Giant, huge or colossal buildings (a giant castle, colossal statues, a great wall) go in giants, with scale 2 or 3. An enormous city: cities 1 or more and citySize 3 or 4.`;
 
 // A worked example (original, not a built-in): its wish and the recipe a good answer is.
 export const WORLD_EXAMPLE = {
@@ -472,6 +478,7 @@ export function closestRecipe(text) {
   else if (/\btowns?\b/.test(t) && !(recipe.settlements?.towns >= 1)) { recipe.settlements = { ...recipe.settlements, towns: 1.4 }; notes.push('Towns, as you asked.'); }
   if (/\b(hostile|dangerous|raiding|enemy) (pirates?|crews?)\b/.test(t)) recipe.settlements = { ...recipe.settlements, crews: 'hostile' };
   if (/\bkeep (my|your) (things|stuff|items)\b/.test(t)) { recipe.rules.keepInventory = true; notes.push('You keep your things when you fall.'); }
+  bigWishes(recipe, t, notes);
   return { key: best.key, recipe: repairRecipe(recipe).recipe, score: best.score, notes };
 }
 // The themed recipes to offer without the model (the land presets are on Create New World already).
@@ -492,7 +499,7 @@ export function summarize(r) {
   const st = r.settlements || {}, eraNames = Object.keys(st.eras || {}).map((k) => ERA[k]?.name).filter(Boolean);
   places.push(`${va ? `${va} ` : ''}${eraNames.length ? `${eraNames.slice(0, 3).join(', ')} ` : ''}villages`);
   if (st.towns > 0) places.push(`${amount(st.towns) || 'some'} towns`);
-  if (st.cities > 0) places.push(`${amount(st.cities) || 'some'} cities`);
+  if (st.cities > 0) places.push(`${amount(st.cities) || 'some'} ${st.citySize >= 3.5 ? 'colossal ' : st.citySize >= 2.5 ? 'huge ' : ''}cities`);
   if (pa) places.push(`${pa} places`);
   const more = Object.entries(p.kinds || {}).filter(([k, w]) => w >= 1.5 && !BIG_PLACES.has(k)).map(([k]) => placeName(k)).slice(0, 4);
   const wonders = Object.entries(p.wonders || {}).filter(([, w]) => w >= 2).map(([k]) => WONDER_WORDS[k] || k).slice(0, 3);
@@ -511,7 +518,7 @@ export function summarize(r) {
     : r.story === 'none' ? 'None (free play)' : r.story === 'moor' ? 'The Moor Chronicle' : String(r.story);
   return {
     land: `${lands.length ? lands.join(', ') : 'Every kind of land'}${off ? ` (${off} kinds off)` : ''}${land.length ? `; ${land.join(', ')}` : ''}`,
-    places: `${places.join(', ')}${more.length ? `; more ${more.join(', ')}` : ''}${wonders.length ? `; ${wonders.join(', ')}` : ''}`,
+    places: `${places.join(', ')}${more.length ? `; more ${more.join(', ')}` : ''}${wonders.length ? `; ${wonders.join(', ')}` : ''}${giantsLine(r) ? `; ${giantsLine(r)}` : ''}`,
     life: life.join(', '),
     story,
   };
@@ -543,4 +550,162 @@ export async function makeWorld(helper, { text, story = wantsStory(text), signal
   const out = makeRecipe(world, draft);
   if (story && draft && typeof out.recipe.story !== 'object') storyNote = 'The story had nothing the game could use, so this world has none: Try again for another.';
   return { ...out, storyNote };
+}
+
+// ---------------------------------------------------------------- really big things (gen/giants.js) in plain words
+const SCALE_OF = { big: 1, large: 1, great: 1, grand: 1, tall: 1, huge: 2, giant: 2, enormous: 2, massive: 2, gigantic: 2, towering: 2, vast: 2, colossal: 3, titanic: 3, mega: 3, immense: 3, monumental: 3, epic: 3 };
+const plural = (n) => { const l = n.toLowerCase(); return /s$/.test(l) ? l : /y$/.test(l) ? `${l.slice(0, -1)}ies` : `${l}s`; };
+// The giants in a recipe, in a few words: "huge citadels and statues", or ''.
+export function giantsLine(r) {
+  const g = r?.giants;
+  if (!(g?.amount > 0)) return '';
+  const ks = Object.entries(g.kinds || {}).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  if (!ks.length) return '';
+  const names = ks.length >= GIANT_KINDS.length ? ['giant builds of every kind'] : ks.slice(0, 4).map((k) => GIANT_NAMES[k].toLowerCase());
+  return `${amount(g.amount) ? `${amount(g.amount)} ` : ''}${(SCALE_WORDS[g.scale] || 'Huge').toLowerCase()} ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}`;
+}
+// Size words before a building ("a colossal castle", "giant statues", "an enormous city") into the recipe:
+// giants by kind and scale, and cities' size. Notes say what was done.
+export function bigWishes(recipe, t, notes = []) {
+  const ws = String(t || '').toLowerCase().replace(/mega-/g, 'mega ').match(/[a-z]+/g) || [];
+  const kinds = {};
+  let scale = 0, city = 0;
+  ws.forEach((w, i) => {
+    const sc = SCALE_OF[w];
+    if (!sc) return;
+    for (let j = i + 1; j <= i + 3 && j < ws.length; j++) {
+      const n = ws[j];
+      if (/^(city|cities|metropolis|capital|capitals|towns?)$/.test(n)) { city = Math.max(city, sc); return; }
+      const k = giantKey(n);
+      if (k) { kinds[k] = 1; scale = Math.max(scale, sc); return; }
+    }
+  });
+  if (/\bmetropol(is|ises)\b|\bmegacit(y|ies)\b/.test(t)) city = Math.max(city, 3);
+  if (Object.keys(kinds).length) {
+    const g = recipe.giants = { ...copy(DEFAULT_RECIPE.giants), ...(recipe.giants || {}) };
+    g.kinds = { ...(g.kinds || {}), ...kinds };
+    g.amount = Math.max(g.amount || 0, 1);
+    g.scale = Math.max(scale, Math.min(g.scale || 0, 3)) || 2;
+    if (/\b(lots of|many|everywhere|dozens)\b/.test(t)) g.amount = 2;
+    notes.push(`${SCALE_WORDS[g.scale]} ${Object.keys(kinds).map((k) => plural(GIANT_NAMES[k])).join(', ')}, as you asked.`);
+  }
+  if (city) {
+    const st = recipe.settlements = { ...(recipe.settlements || {}) };
+    st.citySize = Math.max(st.citySize || 1, city >= 3 ? 4 : city === 2 ? 3 : 2);
+    if (/cit|metropol|capital/.test(t)) st.cities = Math.max(st.cities || 0, 1.2);
+    st.towns = Math.max(st.towns || 0, 1);
+    notes.push(`${st.citySize >= 4 ? 'Colossal' : st.citySize >= 3 ? 'Huge' : 'Big'} cities, as you asked.`);
+  }
+  return recipe;
+}
+
+// ---------------------------------------------------------------- changing a world that's already written
+// The parts of a recipe that differ from the default, for a prompt: what the world is, short (no story, no seed).
+export function recipeBrief(r) {
+  const diff = (a, d) => {
+    if (!isObj(a)) return JSON.stringify(a) === JSON.stringify(d) ? undefined : a;
+    const out = {};
+    for (const [k, v] of Object.entries(a)) { const x = diff(v, isObj(d) ? d[k] : undefined); if (x !== undefined && !(isObj(x) && !Object.keys(x).length)) out[k] = x; }
+    return out;
+  };
+  const r2 = copy(r || {});
+  delete r2.story; delete r2.format;
+  if (r2.world) delete r2.world.seed;
+  const out = diff(r2, DEFAULT_RECIPE);
+  for (const k of ['name', 'about']) if (r2[k]) out[k] = r2[k];
+  return orderLike(worldSchema(), out);
+}
+// Messages to change a world: the rules and parts, one example, the world as it is, and the change.
+export function reviseMessages(recipe, request) {
+  const sch = worldSchema();
+  return [
+    { role: 'system', content: `${WORLD_SYSTEM}\n- When asked to change a world: write the whole world again with the change made, keeping everything else (its name too, unless asked).\n\n${worldCatalog()}` },
+    { role: 'user', content: `Wish: ${WORLD_EXAMPLE.wish}` }, { role: 'assistant', content: JSON.stringify(orderLike(sch, WORLD_EXAMPLE.recipe)) },
+    { role: 'user', content: `The world now: ${JSON.stringify(recipeBrief(recipe))}\nChange: ${clip(request, 400)}` },
+  ];
+}
+// Changes a written world with the model: { recipe, notes } (the story is kept as it was). Rejects like
+// helper.generate.
+export async function reviseWorld(helper, recipe, request, { signal = null, onStep = null } = {}) {
+  const world = await helper.generate({
+    messages: reviseMessages(recipe, request), schema: worldSchema(), maxTokens: WORLD_TOKENS, temperature: 0.6, signal,
+    onProgress: (p) => onStep?.({ pass: 1, of: 1, ...p }),
+  });
+  const w = isObj(world) ? copy(world) : {};
+  w.story = recipe.story;
+  if (recipe.world?.seed != null) w.world = { ...(isObj(w.world) ? w.world : {}), seed: recipe.world.seed };
+  const out = repairRecipe({ ...w, format: 1 });
+  // the plain words always count, whatever the model made of them
+  const notes = [];
+  bigWishes(out.recipe, String(request).toLowerCase(), notes);
+  return notes.length ? { recipe: repairRecipe(out.recipe).recipe, notes: [...out.notes, ...notes] } : out;
+}
+
+// Without the model: a change in plain words, made to the recipe as far as the words go. { recipe, notes, changed }.
+const MORE = /^(more|lots|plenty|add|extra|many|loads)$/, LESS = /^(less|fewer|smaller)$/, NONE = /^(no|without|remove|drop)$/;
+export function tweakRecipe(recipe0, text) {
+  const r = copy(recipe0), t = String(text || '').toLowerCase(), notes = [];
+  const ws = t.match(/[a-z]+/g) || [];
+  const set = (obj, k, v, what) => { obj[k] = v; notes.push(what); };
+  // more / less / no + a thing the recipe weighs
+  ws.forEach((w, i) => {
+    const how = MORE.test(w) ? 'more' : LESS.test(w) ? 'less' : NONE.test(w) ? 'none' : null;
+    if (!how) return;
+    for (let j = i + 1; j <= i + 2 && j < ws.length; j++) {
+      const nn = ws[j], n = nn.replace(/ves$/, 'f').replace(/ies$/, 'y').replace(/(ches|shes|xes)$/, (m) => m.slice(0, -2)).replace(/s$/, '');
+      const val = (old, top = 3) => (how === 'none' ? 0 : how === 'more' ? Math.min(top, Math.max(2, (old ?? 1) + 1)) : Math.max(0.2, (old ?? 1) / 2));
+      const say = (name) => `${how === 'none' ? 'No' : how === 'more' ? 'More' : 'Fewer'} ${name}.`;
+      const biome = BIOMES.filter((b) => [b.key, b.name.toLowerCase()].some((x) => x === n || x === nn || x.startsWith(n)) || (n === 'snow' && /snow|tundra|ice|glacier/.test(b.key)) || (n === 'sand' && /desert|dunes/.test(b.key)));
+      if (biome.length) { for (const b of biome) r.land.biomes[b.key] = val(r.land.biomes[b.key]); notes.push(say(biome.map((b) => b.name.toLowerCase()).join(', '))); return; }
+      const landKey = { mountain: 'mountains', river: 'rivers', lake: 'lakes', tree: 'trees', forest: 'trees', plant: 'plants', flower: 'plants', cave: 'caves', ore: 'ores', volcano: 'volcanic', wonder: 'wonders', sea: 'ocean', ocean: 'ocean', water: 'ocean', island: 'ocean' }[n];
+      if (landKey) return set(r.land, landKey, val(r.land[landKey], landKey === 'lakes' || landKey === 'ores' || landKey === 'volcanic' || landKey === 'wonders' ? 3 : 2), say(nn));
+      if (n === 'monster' || n === 'enemy') { if (how === 'none') { r.creatures.hostile = false; notes.push('No monsters.'); } else { r.creatures.hostile = true; r.creatures.monsters = val(r.creatures.monsters); notes.push(say('monsters')); } return; }
+      if (n === 'animal') return set(r.creatures, 'animals', val(r.creatures.animals), say('animals'));
+      if (n === 'village') return set(r.places, 'villages', val(r.places.villages), say('villages'));
+      if (n === 'town') return set(r.settlements, 'towns', val(r.settlements.towns), say('towns'));
+      if (n === 'city' || nn === 'cities') return set(r.settlements, 'cities', val(r.settlements.cities), say('cities'));
+      if (n === 'place') return set(r.places, 'places', val(r.places.places), say('places'));
+      const mob = Object.keys(r.creatures.spawns || {}).concat(SPAWNABLE).find((k) => k === n || (MOBS[k]?.name || '').toLowerCase() === n);
+      if (mob) { r.creatures.spawns = { ...r.creatures.spawns, [mob]: val(r.creatures.spawns?.[mob]) }; notes.push(say(`${(MOBS[mob]?.name || mob).toLowerCase()}s`)); return; }
+      const gk = giantKey(n) || giantKey(nn);
+      if (gk && (r.giants?.kinds?.[gk] || how === 'more')) {
+        const g = r.giants = { ...copy(DEFAULT_RECIPE.giants), ...r.giants };
+        g.kinds = { ...g.kinds, [gk]: val(g.kinds[gk]) };
+        if (how === 'more') g.amount = Math.max(1, g.amount);
+        notes.push(say(plural(GIANT_NAMES[gk])));
+        return;
+      }
+      const kind = PLACE_KINDS.find((k) => k === n || (KIND_NAMES[k] || '').toLowerCase().startsWith(n));
+      if (kind) { r.places.kinds = { ...r.places.kinds, [kind]: val(r.places.kinds?.[kind], BIG_PLACES.has(kind) ? 1 : 2) }; notes.push(say(placeName(kind))); return; }
+    }
+  });
+  // bigger / smaller things
+  const bigger = t.match(/\b(bigger|larger|taller|grander)\s+(\w+)/);
+  if (bigger) {
+    const gk = giantKey(bigger[2]);
+    if (/^(city|cities|towns?)$/.test(bigger[2])) set(r.settlements, 'citySize', Math.min(4, (r.settlements.citySize || 1) + 1), 'Bigger cities.');
+    else if (gk || /^(castles?|builds?|buildings?|structures?|things?)$/.test(bigger[2])) {
+      const g = r.giants = { ...copy(DEFAULT_RECIPE.giants), ...r.giants };
+      if (gk) g.kinds = { ...g.kinds, [gk]: Math.max(1, g.kinds[gk] || 0) };
+      if (!Object.keys(g.kinds).length) for (const k of GIANT_KINDS) g.kinds[k] = 1;
+      g.amount = Math.max(1, g.amount); g.scale = Math.min(3, (recipe0.giants?.amount > 0 ? g.scale : 1) + 1);
+      notes.push(`${SCALE_WORDS[g.scale]} ${gk ? plural(GIANT_NAMES[gk]) : 'builds'}.`);
+    }
+  }
+  bigWishes(r, t, notes);
+  // plain wishes, as closestRecipe reads them
+  if (/\b(no|without) (monsters|enemies|mobs)\b|\bpeaceful\b/.test(t) && r.creatures.hostile !== false) { r.creatures.hostile = false; notes.push('No monsters.'); }
+  if (/\bcreative\b/.test(t) && r.rules.mode !== 'creative') { r.rules.mode = 'creative'; notes.push('Creative mode.'); }
+  else if (/\bsurvival\b/.test(t) && r.rules.mode !== 'survival') { r.rules.mode = 'survival'; notes.push('Survival mode.'); }
+  const ever = t.match(/\b(?:always|endless|eternal|forever) (winter|summer|spring|autumn|fall)\b/);
+  if (ever) { r.seasons = { ...r.seasons, fixed: ever[1] === 'fall' ? 'autumn' : ever[1] }; notes.push(`Always ${r.seasons.fixed}.`); }
+  if (/\b(stormy|storms|rainy|more rain)\b/.test(t)) { r.weather = { ...r.weather, frequency: { ...r.weather?.frequency, rain: 2, storm: 2 } }; notes.push('More rain and storms.'); }
+  if (/\b(sunny|no rain)\b/.test(t)) { r.weather = { ...r.weather, frequency: { ...r.weather?.frequency, clear: 2.5, rain: 0.2, storm: 0.2 } }; notes.push('Mostly sunny.'); }
+  if (/\b(no|without) (story|quest)\b/.test(t) && r.story !== 'none') { r.story = 'none'; notes.push('No story.'); }
+  const era = ERA_KEYS.find((k) => k !== 'frontier' && words(MATCH_WORDS[k]).slice(0, 4).filter((w) => !giantKey(w)).some((w) => new RegExp(`\\b${w}\\b`).test(t)));
+  if (era && !r.settlements.eras?.[era]) { r.settlements.eras = { ...r.settlements.eras, [era]: 1.5 }; notes.push(`${ERA[era].name} settlements.`); }
+  const name = String(text || '').match(/\b(?:call(?:ed)? it|name(?:d)? it|rename it(?: to)?)\s+["“]?([^"”.!,;]{2,32}?)(?=\s+(?:and|with|but|please)\b|["”.!,;]|$)/i);
+  if (name) { r.name = name[1].trim(); r.world = { ...r.world, name: r.name }; notes.push(`Named ${r.name}.`); }
+  const out = repairRecipe(r);
+  return { recipe: out.recipe, notes, changed: notes.length > 0 };
 }

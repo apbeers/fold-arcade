@@ -21,7 +21,7 @@ export const WATER_PLANE = SEA - 0.17;     // sea surface: top of a source block
 
 // The sky as Shaders mode sees it (for fog and reflections): sunlit air, a little moonlit
 // air, and the night.
-const SKY_GLSL = `${ATMOS_GLSL}
+export const SKY_GLSL = `${ATMOS_GLSL}
 uniform float uMoon; uniform vec3 uNightSky; uniform float uWet; uniform float uBolt; uniform vec4 uFogTint;
 vec3 skyCol(vec3 d, vec3 s) {
   vec3 c = atmos(d, s) + atmos(d, -s) * uMoon * vec3(0.55, 0.7, 1.0) + uNightSky;
@@ -689,12 +689,14 @@ export class Renderer {
     meshes.water = build(data.water, this.waterMat, false);
     this.chunkMeshes.set(c.key, meshes);
     if (data.flames?.length) this.chunkFlames.set(c.key, { x: c.cx * CHUNK, z: c.cz * CHUNK, f: data.flames });
+    this.farland?.chunk(c, true);                    // the distant land isn't drawn where this is (farland.js)
   }
 
   removeChunk(c) {
     this.chunkFlames.delete(c.key);
     const m = this.chunkMeshes.get(c.key);
     if (!m) return;
+    this.farland?.chunk(c, false);
     for (const mesh of [m.solid, m.water]) if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
     this.chunkMeshes.delete(c.key);
   }
@@ -710,20 +712,21 @@ export class Renderer {
   // ------------------------------------------------------------ creatures
   mobMesh(m) {
     let g = this.mobMeshes.get(m.id);
-    if (g && (g.userData.color ?? 0) === (m.color || 0)) return g;
-    if (g) { this.scene.remove(g); this.mobMeshes.delete(m.id); }   // a sheep was dyed: build it again
+    const tint = (m.color || 0) + (m.pet?.c >= 0 ? 100 * (m.pet.c + 1) : 0);   // a sheep's wool, a pet's collar
+    if (g && (g.userData.color ?? 0) === tint) return g;
+    if (g) { this.scene.remove(g); this.mobMeshes.delete(m.id); }   // a sheep was dyed, a collar too: build it again
     const T = this.T;
     const t = MOBS[m.type];
     g = new T.Group();
     const mat = this.litMaterial(new T.MeshLambertMaterial({ vertexColors: true }));
-    g.userData = { mat, limbs: [], color: m.color || 0 };
+    g.userData = { mat, limbs: [], color: tint };
     // the head and what's on it turn into one group, so a baby's head can be big and cute
     const hp = t.model.find((p) => p[0] === 'head');
     let head = null;
     if (hp && !t.hostile && !t.figure) { head = new T.Group(); head.position.set(hp[4], hp[5], hp[6]); g.add(head); g.userData.head = head; }
     for (const [name, w, h, d, x, y, z, col, kind] of t.model) {
       const geo = new T.BoxGeometry(w, h, d);
-      const c = new T.Color(kind === 'wool' ? COLORS[m.color || 0][2] : col);
+      const c = new T.Color(kind === 'wool' ? COLORS[m.color || 0][2] : name === 'collar' && m.pet?.c >= 0 ? COLORS[m.pet.c][2] : col);
       const cols = [];
       for (let i = 0; i < geo.attributes.position.count; i++) {
         const k = 0.92 + ((i * 7919) % 13) / 100;
@@ -1008,6 +1011,7 @@ export class Renderer {
     if (this.rich) this.richLight(v, day, amb);
     this.biomeFog(v, day);
     this.weatherLight(v);
+    this.farland?.frame(v, world);                   // the distant land, and the fog reaching out to it
     if (v.wind) U.uWind.value.set(v.wind[0], v.wind[1], v.wind[2] * (v.gust ?? 1));
     if (v.season) U.uSeason.value.set(v.season.fresh || 0, v.season.autumn || 0, v.season.bare || 0, v.season.snow || 0);
 
@@ -1497,7 +1501,7 @@ export class Renderer {
         mc.rotation.set(-cam.rotation.x, cam.rotation.y, 0);
         mc.updateProjectionMatrix(); mc.updateMatrixWorld();
         W.uReflVP.value.multiplyMatrices(mc.projectionMatrix, mc.matrixWorldInverse);
-        const hidden = [this.hand, this.outline, this.crack];
+        const hidden = [this.hand, this.outline, this.crack, ...(this.farland ? [this.farland.group] : [])];
         const vis = hidden.map((o) => o.visible);
         hidden.forEach((o) => { o.visible = false; });
         for (const m of this.chunkMeshes.values()) if (m.water) m.water.visible = false;

@@ -45,6 +45,7 @@
 .fa-chat { z-index: 23; }
 .fa-chat-head { gap: 5px; }
 .fa-chat-titles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.fa-chat-titles > :first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fa-chat-status { color: #8d97ab; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fa-chat[data-model="ready"] .fa-chat-status { color: #7fdc95; }
 .fa-chat-log { padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
@@ -65,8 +66,38 @@
 .fa-chat-send { min-width: 64px; background: #2f5d3a; border-color: #3f7d4f; }
 .fa-chat-send.fa-chat-stop { background: #5d2f2f; border-color: #7d3f3f; }
 
-.fa-chat[data-mode="full"] .fa-chat-mini-only { display: none; }
-.fa-chat[data-mode="mini"] .fa-chat-full-only { display: none; }
+/* Sizes: max (the whole screen), full (the game screen), mini (a corner). Each shows its own buttons. */
+.fa-chat:not([data-mode="mini"]) .fa-chat-mini-only { display: none; }
+.fa-chat[data-mode="mini"] .fa-chat-big-only { display: none; }
+.fa-chat:not([data-mode="full"]) .fa-chat-full-only, .fa-chat[data-canmax="0"] .fa-chat-full-only { display: none; }
+.fa-chat:not([data-mode="max"]) .fa-chat-max-only, .fa-chat[data-canmax="0"] .fa-chat-max-only { display: none; }
+.fa-chat:not([data-conv="ask"]) .fa-chat-ask-only { display: none; }
+.fa-chat-big, .fa-chat-restore { font-size: 17px; }
+
+/* The modes (Ask, and the game's own): tabs under the title. */
+.fa-chat-modes { flex: none; display: flex; gap: 6px; padding: 5px 8px; background: #101624; border-bottom: 1px solid #222b3d; overflow-x: auto; }
+.fa-chat-modes[hidden] { display: none; }
+.fa-chat-tab { flex: 1 1 0; min-width: 0; background: #1a2232; border: 1.5px solid #2f3a55; border-radius: 999px; padding: 5px 10px; font-weight: 800; font-size: 13.5px; color: #9fb0cc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 32px; }
+.fa-chat-tab.on { background: #2f4f8f; border-color: #8fc3ff; color: #fff; }
+.fa-chat-logs { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.fa-chat-logs > .fa-chat-log[hidden] { display: none; }
+.fa-chat-text:empty { display: none; }
+.fa-chat-card { margin-top: 6px; background: #0f1524; border: 1px solid #2a3550; border-radius: 10px; padding: 7px 9px; white-space: normal; }
+.fa-chat-card-title { font-weight: 800; font-size: 16px; color: #ffd34d; }
+.fa-chat-card-about { color: #c7d0e0; font-style: italic; margin: 2px 0 4px; }
+.fa-chat-row { display: flex; gap: 8px; padding: 2px 0; border-top: 1px solid #1c2538; }
+.fa-chat-row-k { flex: none; width: 74px; color: #8fc3ff; font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; padding-top: 2px; }
+.fa-chat-row-v { flex: 1 1 auto; min-width: 0; }
+.fa-chat-note { margin-top: 5px; color: #ffd08a; font-size: 13px; white-space: normal; }
+.fa-chat-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fa-chat-act { flex: 1 1 auto; }
+.fa-chat-act-main { background: #2f5d3a; border-color: #4f9d62; }
+.fa-chat-act:disabled { opacity: .4; }
+.fa-help-btn:focus-visible, .fa-chat-chip:focus-visible, .fa-chat-tab:focus-visible, .fa-chat-act:focus { outline: 2.5px solid #ffd34d; outline-offset: 1px; }
+.fa-chat-act:focus:not(:focus-visible):not(:hover) { outline-color: #ffd34d; }
+/* Maximized: a little more room for reading. */
+.fa-chat[data-mode="max"] .fa-chat-msg { font-size: 15.5px; max-width: 94%; }
+.fa-chat[data-mode="max"] .fa-chat-log { padding: 10px 12px; }
 
 /* Minimized: a small panel in a corner of the game screen; the game keeps running under it. */
 .fa-chat[data-mode="mini"] {
@@ -82,7 +113,7 @@
 .fa-chat[data-mode="mini"] .fa-help-btn { min-height: 28px; min-width: 28px; padding: 2px 6px; font-size: 13px; }
 .fa-chat[data-mode="mini"] .fa-chat-log { padding: 5px 6px; gap: 5px; }
 .fa-chat[data-mode="mini"] .fa-chat-msg { font-size: 12.5px; padding: 5px 7px; max-width: 100%; }
-.fa-chat[data-mode="mini"] .fa-chat-form, .fa-chat[data-mode="mini"] .fa-chat-intro .fa-chat-chips { display: none; }
+.fa-chat[data-mode="mini"] .fa-chat-form, .fa-chat[data-mode="mini"] .fa-chat-intro .fa-chat-chips, .fa-chat[data-mode="mini"] .fa-chat-modes, .fa-chat[data-mode="mini"] .fa-chat-acts { display: none; }
 
 /* The pause menu's Manual | Ask row (kit.js puts items of one group side by side). */
 .fa-menu-row { display: flex; gap: 8px; }

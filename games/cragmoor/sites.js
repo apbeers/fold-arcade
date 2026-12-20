@@ -29,8 +29,9 @@ import { vaultAt, hamletRoll, ruinRoll } from './structures.js';
 import { planCastle, planFishing, planMountain, buildCastle, buildFishing, buildMountain, LANDMARKS, SMALL_MORE, smallLandmark, landmarkClear } from './landmarks.js';
 import { planDeep, buildDeep, smallExplore, SMALL_EXPLORE, EXPLORE_SMALL, exploreChestKind, exploreClear } from './explore.js';
 import { homeChunk, homeSite, buildCottage, planGreatLibrary, buildGreatLibrary, greatLibraryClear, libraryInside } from './libraries.js';
-import { emberholdIn, emberholdPlan, buildEmberhold, emberholdClear, emberholdChestKind } from './emberhold.js';
+import { emberholdIn, emberholdPlan, emberholdNear, buildEmberhold, emberholdClear, emberholdChestKind } from './emberhold.js';
 import { settleRegion } from './gen/settlements.js';
+import { giantRegion, giantOverlaps, giantClear, giantChestKind } from './gen/giants.js';
 import { TRADES } from './eras/trades.js';
 
 const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
@@ -146,7 +147,9 @@ export function bigSite(seed, rx, rz) {
   const c = cache(seed).big, key = `${rx},${rz}`;
   if (c.has(key)) return c.get(key);
   const G = genOf(seed);
-  const site = ((!G || G.story || G.places > 0) && (G?.kinds?.emberhold ?? 1) > 0 ? emberholdIn(seed, rx, rz) : null) || bigSiteBase(seed, rx, rz);
+  let site = ((!G || G.story || G.places > 0) && (G?.kinds?.emberhold ?? 1) > 0 ? emberholdIn(seed, rx, rz) : null) || bigSiteBase(seed, rx, rz);
+  // a giant (gen/giants.js) gives way to Emberhold, which chooses its ground by the regions' own places
+  if (site?.giant && (G?.kinds?.emberhold ?? 1) > 0 && emberholdNear(seed, site.x, site.z, site.r + 80)) site = null;
   c.set(key, site);
   return site;
 }
@@ -160,7 +163,11 @@ export function bigSiteBase(seed, rx, rz) {
   // before where there's none (but no classic villages: those are the Frontier era's now)
   const v4 = G?.v >= 4;
   if (v4) {
-    const s4 = settleRegion(seed, rx, rz, G);
+    // a recipe's giants first (gen/giants.js); anything else that would overlap one gives way
+    const g4 = G.giants ? giantRegion(seed, rx, rz, G) : undefined;
+    if (g4 !== undefined) { if (c.size > 4000) c.clear(); c.set(key, g4); return g4; }
+    let s4 = settleRegion(seed, rx, rz, G);
+    if (s4 && G.giants && giantOverlaps(seed, rx, rz, s4, G)) s4 = null;
     if (s4 !== undefined) { if (c.size > 4000) c.clear(); c.set(key, s4); return s4; }
   }
   // (more villages: some regions that would have had a mine or a castle get one)
@@ -185,6 +192,7 @@ export function bigSiteBase(seed, rx, rz) {
   if (!site) site = planGreatLibrary(seed, rx, rz);
   // the world's settings may thin them out (villages and fishing villages by villages, the rest by places)
   if (site && G && !kept(seed, G, site.kind === 'village' ? G.villages : G.places * (v4 ? 0.7 : 1), 309, rx, rz, site)) site = null;
+  if (site && v4 && G.giants && giantOverlaps(seed, rx, rz, site, G)) site = null;
   if (c.size > 4000) c.clear();
   c.set(key, site);
   return site;
@@ -460,6 +468,7 @@ export function siteClear(seed, x, z) {
     if (LANDMARKS.includes(b.kind) && landmarkClear(b, x, z)) return true;
     if (b.kind === 'greatlib' && greatLibraryClear(b, x, z)) return true;
     if (b.kind === 'emberhold' && emberholdClear(b, x, z)) return true;
+    if (b.giant && giantClear(b, x, z)) return true;
   }
   return false;
 }
@@ -489,6 +498,7 @@ export function siteChestKind(seed, x, y, z) {
     }
     if (b.kind === 'greatlib' && greatLibraryClear(b, x, z) && Math.abs(y - b.y) < 8) return 'greatlib';
     if (b.kind === 'emberhold') { const k = emberholdChestKind(b, x, y, z); if (k) return k; }
+    if (b.giant) { const k = giantChestKind(b, x, y, z); if (k) return k; }
     if ((b.kind === 'monastery' || b.kind === 'watchpost') && Math.abs(x - b.x) <= 9 && Math.abs(z - b.z) <= 9 && Math.abs(y - b.y) < 14) return b.kind;
   }
   return null;
@@ -542,7 +552,7 @@ export function buildSites(seed, cx, cz, blocks, meta, cols) {
   for (const [a, b] of roadsNear(seed, cx, cz)) road(w, a, b, colAt);
   for (const s of bigSitesTouching(seed, cx, cz, true)) {
     if (s.deep) buildDeep(w, s);
-    else if (s.era) continue;                       // land 4's settlements: the settlements stage builds them (gen/)
+    else if (s.era || s.giant) continue;            // land 4's settlements and giants: their stages build them (gen/)
     else if (s.kind === 'village') { if (s.variant === 'fishing') buildFishing(w, s, colAt, seed); else village(w, s, colAt, seed); }
     else if (s.kind === 'mine') mine(w, s, colAt, seed);
     else if (s.kind === 'castle') buildCastle(w, s, colAt);

@@ -80,6 +80,13 @@
 //               (rejects with name 'AbortError', 'HelperUnavailable' (.reason) or 'HelperJSONError' (.text));
 //               parseJSON(text) (forgiving: fences, trailing commas, a cut-off answer). The context is 4,096
 //               tokens (contextTokens): prompt and answer together. Cragmoor's world maker uses it (maker.js).
+//   k.chat      the helper chat (chat.js) for the game's own uses: addMode({ id, label, title, when(), intro(api),
+//               reply(text, api), placeholder }) adds a tab next to Ask (api: say(text, { title, about, rows,
+//               notes, chips, buttons: [{ label, go, main }] }) -> { text(), thinking(), buttons(), remove() },
+//               thinking(), send(text) (as if typed), signal (Stop), setPlaceholder, setSize, collapse, close, clear); removeMode(id);
+//               refresh(); open({ mode, size: 'max' | 'full' | 'mini', question }); close(); isOpen, size, mode;
+//               menus (set it true while the game shows its own menus: the size kept for them is apart from
+//               play's, maximized by default). Sizes: max (the whole screen), full (the game screen), mini.
 //   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
 //               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
@@ -110,7 +117,10 @@ import * as sound from './sound.js';
 import * as music from './music.js';
 import { makeStore, makeSave, makeScores, settings, requestPersistence } from './storage.js';
 import { createFx } from './fx.js';
-import { makeDB } from './db.js';
+import { makeDB, idle as dbIdle } from './db.js';
+import { openSaves } from './saves.js';
+import { claimWriter } from './locks.js';
+import { isReadOnly } from './health.js';
 import { createUI } from './ui.js';
 import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
@@ -137,6 +147,9 @@ export async function boot() {
   const [mod, manual] = await Promise.all([import(`../games/${entry.id}/game.js`), loadManual(entry.id)]);
   const opts = { manual };
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
+  // One tab or window writes a game at a time (locks.js); its saves are read from IndexedDB before it starts (saves.js).
+  opts.writer = await claimWriter(entry.id).catch(() => null);
+  opts.saves = await openSaves(entry.id).catch(() => null);
   start(mod.default, entry, opts);
 }
 
@@ -189,8 +202,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     sound,
     music,
     newGameMode: null,
-    store: makeStore(entry.id),
-    save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}),
+    store: makeStore(entry.id, opts.saves || null),
+    save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}, opts.saves || null),
     scores: makeScores(entry.id),
     db: makeDB(entry.id),
     fx: createFx(),
@@ -257,7 +270,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // k.saveReason is 'auto' for the timed save during play (a game may spread heavy writes over the next
   // frames then), and 'now' when the player pauses, leaves or switches apps (write everything at once).
   function autosave(reason = 'now') {
-    if (!game.save || !started) return;
+    if (!game.save || !started || isReadOnly(entry.id)) return;     // (another tab or window is the one saving it)
     try {
       k.saveReason = reason;
       const data = game.save(k);
@@ -268,6 +281,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     lastSave = k.time;
     tracker.flush();
   }
+  // Another tab or window takes the game over (locks.js): save everything, and let it go once written.
+  if (opts.writer) opts.writer.beforeHandoff = async () => { autosave('now'); await Promise.all([k.save.flushed(), dbIdle()]); };
   function newGame(mode = null) {
     k.save.clear();
     k.fx.clear();
@@ -465,11 +480,42 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // the minimized helper sits in a corner while the game runs.
   let overlayStep = null;
   let help = createHelp({ manual: null });
+  // k.chat: the game's own uses of the helper chat (its modes, opening it from its own menus).
+  const chatModes = [];
+  k.chat = {
+    menus: false,          // the game sets it true while it shows its own menus (not playing): the chat's
+                           // size is kept apart for them, maximized unless the player changes it
+    addMode(m) {
+      if (!m?.id || m.id === 'ask') throw new Error('k.chat.addMode needs an id (not "ask")');
+      const i = chatModes.findIndex((x) => x.id === m.id);
+      if (i >= 0) chatModes[i] = m; else chatModes.push(m);
+      help.refreshModes();
+    },
+    removeMode(id) { const i = chatModes.findIndex((x) => x.id === id); if (i >= 0) chatModes.splice(i, 1); help.refreshModes(); },
+    // what's offered changed (a mode's when()): the tabs follow
+    refresh() { help.refreshModes(); },
+    // open({ mode, size: 'max' | 'full' | 'mini', question }): false when the game has no manual (no chat)
+    open(o = {}) { if (!help.has || !started) return false; return help.openChat({ ...o, from: 'game' }); },
+    close() { help.closeChat(); },
+    get has() { return !!help.has; },
+    get isOpen() { return !!help.chat?.open; },
+    get size() { return help.chat?.open ? help.chat.mode : null; },
+    get mode() { return help.chat?.open ? help.chat.conversation : null; },
+  };
   (opts.manual !== undefined ? Promise.resolve(opts.manual) : loadManual(entry.id)).then((manual) => {
     help = createHelp({
       title: game.title || entry.title, manual,
       fullArea: menuArea,
+      // the chat's normal size: the game screen and the top of the controller, down to about where the phone's
+      // keyboard comes up (it fits above the keyboard while typing: chat.js), so a conversation has room to read
+      chatArea: () => (L.mode === 'split' ? { ...L.game, h: Math.max(L.game.h, Math.round(L.height * 0.6) - L.game.y) } : menuArea()),
+      // maximized: the whole screen inside the side safe areas (the panel keeps clear of the top and bottom ones)
+      maxArea: () => ({ x: L.safe?.left || 0, y: 0, w: L.width - (L.safe?.left || 0) - (L.safe?.right || 0), h: L.height }),
+      coverArea: () => L.cover || null,
       gameArea: () => L.game || menuArea(),
+      modes: () => chatModes.filter((m) => { try { return !m.when || m.when(); } catch { return false; } }),
+      store: k.store,
+      context: () => (k.chat.menus ? 'menus' : 'play'),
       hold: (step) => {
         if (!menuOpen) { autosave(); sound.pauseLoops(true); menuOpen = true; }
         menu.hidden = true;
