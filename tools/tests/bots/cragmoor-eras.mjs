@@ -144,6 +144,12 @@ const hashes5 = Object.fromEntries(Object.entries(built).map(([k, t]) => [k, bui
 if (process.env.ERAS_PIN) console.log('PINNED5', JSON.stringify(hashes5));
 const moved5 = Object.keys(PINNED5).filter((k) => PINNED5[k] !== hashes5[k]);
 check('…and land 5 builds them exactly as it shipped (PINNED5)', Object.keys(PINNED5).length >= 9 && !moved5.length, moved5.join(' ') || `${Object.keys(PINNED5).length} pinned`);
+// …and land 6's (C.fix6), taken before land 7 was added
+const PINNED6 = {"frontier":"16d452de","medieval":"af222d8d","norse":"73eaccb","roman":"c5fb034b","egyptian":"7424628","samurai":"a69b15f8","aztec":"191e89dd","dynasty":"dc755f19","pirates":"784a99be"};
+const hashes6 = Object.fromEntries(Object.entries(built).map(([k, t]) => [k, buildAll(t.seed, { ...t.s }, { ...landDefaults(6), ...t.G, v: 6 }).hash]));
+if (process.env.ERAS_PIN) console.log('PINNED6', JSON.stringify(hashes6));
+const moved6 = Object.keys(PINNED6).filter((k) => PINNED6[k] !== hashes6[k]);
+check('…and land 6 builds them exactly as it shipped (PINNED6)', Object.keys(PINNED6).length >= 9 && !moved6.length, moved6.join(' ') || `${Object.keys(PINNED6).length} pinned`);
 check('building the towns stays quick', buildMs / buildN < 12, `${(buildMs / buildN).toFixed(1)} ms of building a chunk, ${buildN} chunks`);
 
 // ---------------------------------------------------------------- cities: roads, shops, rooms, lamps, variety

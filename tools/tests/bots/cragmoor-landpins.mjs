@@ -63,17 +63,20 @@ function worldHash(key, v, seed = 9001) {
 }
 
 const WORLDS = [...ERA_KEYS, 'default', 'deep', 'ages', 'giants-1', 'giants-3'];
-// Taken as each land shipped. Land 5: before land 6 was added; land 6: as it shipped (the sweep's fixes).
+// Taken as each land shipped. Land 5: before land 6 was added; land 6: as it shipped (the sweep's fixes), and
+// on a second seed before land 7 was added ('6@5150': land 6 at seed 5150).
 const PINS = {
+  '6@5150': {"frontier":"cd2ba171a45c2b3a","medieval":"abcb0b506da15d52","norse":"4e4bad57bb8f5809","roman":"589d5f764d576666","egyptian":"266206963f5c3b25","samurai":"1d0ca50dd2d4d77d","aztec":"525bd1726a96eeb6","dynasty":"78a14b978d01856b","pirates":"264e57a8080901f7","default":"6e342f2dcba9b3e0","deep":"b35400df6fc2766a","ages":"c780b4af0720244c","giants-1":"e663310c08daf4c7","giants-3":"0fb34ccb2c352f2f"},
   6: {"frontier":"423e07e31cb947ca","medieval":"acdba5e3eefe9e87","norse":"398e6ef8697bd663","roman":"ddb9ced9a3f55794","egyptian":"796342f306f0b91c","samurai":"7cb32c97a8bd17c6","aztec":"608e5f3529dc98f4","dynasty":"a3eef873f1f5ae20","pirates":"9a8435c3c50912d6","default":"4f4bafee2907d59d","deep":"f06607919333e775","ages":"4f6a9bf0c5623caa","giants-1":"1468246f27c9a4b5","giants-3":"7ea0e287eb0effbe"},
   5: {"frontier":"4bda6d78507c06df","medieval":"fae7bf6d22cb113a","norse":"5662f9d2cc017d67","roman":"ee96b053566ce2c7","egyptian":"9b0c32a1892aceef","samurai":"af4ddfc244cc3494","aztec":"455e97c11c556c68","dynasty":"ea3756414e08eff0","pirates":"268d679f9a8bdffc","default":"7320af2a148f3591","deep":"68ec45b5e4d96e24","ages":"baa0567ee7457e6e","giants-1":"e27ef2f66a1d16b0","giants-3":"223694cd376bb649"},
 };
-for (const [v, pins] of Object.entries(PINS)) {
+for (const [land, pins] of Object.entries(PINS)) {
   const t0 = cpuMs(), now = {}, moved = [];
+  const [v, seed = 9001] = land.split('@').map(Number);
   let chunks = 0;
-  for (const k of WORLDS) { const r = worldHash(k, +v); now[k] = r.hash; chunks += r.n; if (pins[k] !== r.hash) moved.push(k); }
-  if (process.env.LANDPINS_PRINT) console.log(`PINS ${v}`, JSON.stringify(now));
-  check(`land ${v} makes every place exactly as it shipped: ${WORLDS.length} worlds, ${chunks} chunks (${((cpuMs() - t0) / 1000).toFixed(0)} s)`,
+  for (const k of WORLDS) { const r = worldHash(k, v, seed); now[k] = r.hash; chunks += r.n; if (pins[k] !== r.hash) moved.push(k); }
+  if (process.env.LANDPINS_PRINT) console.log(`PINS ${land}`, JSON.stringify(now));
+  check(`land ${land} makes every place exactly as it shipped: ${WORLDS.length} worlds, ${chunks} chunks (${((cpuMs() - t0) / 1000).toFixed(0)} s)`,
     Object.keys(pins).length === WORLDS.length && !moved.length, moved.length ? `moved: ${moved.join(' ')}` : Object.keys(pins).length ? 'as pinned' : 'not pinned');
 }
 done();
