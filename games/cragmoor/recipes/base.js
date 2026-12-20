@@ -38,6 +38,8 @@ export default {
   seasons: { on: true, length: 7, fixed: null, start: 'spring', winterCrops: 0.4 },
   // how villagers talk (talk/)
   talk: { chattiness: 1, gossip: 1, hints: 1, unreliable: 0.1, voices: false, model: true, people: {} },
+  // pastimes (pastimes/): waystone travel and its cost, roads' speed, noticeboards and bounties, fruit, dishes' buffs, skills and how fast they grow
+  pastimes: { fastTravel: true, travelCost: 1, roads: true, boards: true, bounties: 1, fruit: 1, buffs: true, skills: true, skillPace: 1 },
   // living towns (towns/)
   towns: { life: 1, repair: 1, growth: 1, decline: 1, settlers: 1, commissions: true, trust: 3, traders: 1, bandits: 0, economy: 1, festivals: true },
   // what players build together (community/)

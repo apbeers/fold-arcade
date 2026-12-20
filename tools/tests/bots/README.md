@@ -41,6 +41,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `cragmoor-mesh.mjs` | Chunk meshes (games/cragmoor/mesh.js): faces joined into bigger quads (greedy meshing) draw exactly what the faces one by one drew (at every block face's middle the… |
 | `cragmoor-modes.mjs` | Cragmoor checks, in plain Node: Creative and Peaceful modes and the options. |
 | `cragmoor-moves.mjs` | Cragmoor checks, in plain Node: getting about and everyday things: sprinting with a double flick of the stick, walking (and animals wandering) through an open fence… |
+| `cragmoor-pastimes.mjs` | Cragmoor checks, in plain Node: the pastimes (games/cragmoor/pastimes/). |
 | `cragmoor-perf.mjs` | Performance budgets, in plain Node: what a frame's simulation costs with many creatures, a big fire and a town's people; what a chunk costs to make and mesh; that the… |
 | `cragmoor-pets.mjs` | Cragmoor checks, in plain Node: pets and companions (pets.js): owners, the pet menu (follow, sit, stay, go home to a pet bed), names, collars, saving, someone else's… |
 | `cragmoor-photo.mjs` | Cragmoor checks, in plain Node: photo mode (the pause menu's entries, the free camera, the preview time, weather and look, leaving it as it was) and the Photo Album… |

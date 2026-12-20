@@ -120,6 +120,12 @@ function oldRle(a) {
     shelves: { '1,2,3': 1 }, signs: { '4,5,6': 'Turnips for sale' }, reading: [1002, 3],
     aftermath: { done: 'quiet', day: 9, lanterns: { v1: [[1, 60, 2]] }, relit: { '3,4': 1 }, banners: false },
     recipe: d.recipes.builtinRecipe('default'),
+    // the pastimes (pastimes/): waystones, a town's spots, bounties, fruit trees; the player's skills, attunements and recipes
+    skills: { mining: 30, farming: 0, fishing: 12, cooking: 0, building: 0, combat: 0, exploring: 5, taming: 0 },
+    stones: { '1,40,2': { n: 'Waystone by Amber Vale', t: 'own' }, '10,60,20': { n: 'Amber Vale waystone', t: 'town', town: 'v1' } },
+    attuned: ['1,40,2', '10,60,20'], wayTo: '10,60,20', townSpots: { v1: { w: [10, 60, 20], b: [13, 60, 20], n: 0 } },
+    recipesKnown: ['plumjam', 'tomatosoup'], cookedKinds: ['plumjam'], bountyDone: { 'v1|4|0': 'Sam' }, bountyKills: { 'v1|4|1': 2 },
+    orchard: { '5,41,6': { k: 2, d: 3, g: 1, s: 2 }, '7,41,6': { k: 0, d: 8.5 } },
     edits: { revs: [{ n: 0, at: 0, how: 'made', r: null }], lands: [null], cur: 0, land: { '0,0': 0 }, old: [-8, -8, 8, 8] },
     talk: { n: 3, ev: [{ i: 2, k: 'fire', d: 4.5, x: 10, z: 20, p: '', w: 'me', a: '', imp: 3, tn: 'v1' }],
       towns: { v1: { n: 'Amber Vale', x: 10, z: 20, era: '', seen: 4, p: { 2: ['Ada', 'farmer'] }, k: { 2: [4.6, '2'] } } },
@@ -140,7 +146,7 @@ function oldRle(a) {
   const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
   db.m.set(`save:${id}`, structuredClone(old));
   check('every saved feature field is in this check', same(d.savedFields().map(([k]) => k).sort(), Object.keys(FEATURES).sort()), d.savedFields().map(([k]) => k).join(' '));
-  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['biomesSeen', 'book', 'heard', 'marks', 'pmode', 'quests', 'reading', 'weatherBody', 'wondersSeen']));
+  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['attuned', 'biomesSeen', 'book', 'bountyKills', 'cookedKinds', 'heard', 'marks', 'pmode', 'quests', 'reading', 'recipesKnown', 'skills', 'wayTo', 'weatherBody', 'wondersSeen']));
 
   await d.switchWorld(id);
   const loaded = g.game.save(g.k);                     // straight after loading, before any play

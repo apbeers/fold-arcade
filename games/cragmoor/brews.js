@@ -15,7 +15,7 @@ import { BREWS } from './collect.js';
 import { smallSite } from './sites.js';
 
 export const BREW_TIME = { sight: 180, swift: 120, warm: 300 };
-const NAMES = { sight: 'Glowsight', swift: 'Swiftfoot', warm: 'Warm' };
+const NAMES = { sight: 'Glowsight', swift: 'Swiftfoot', warm: 'Warm', well: 'Well fed' };   // (well: a good meal, pastimes/kitchen.js)
 
 // Drink the brew in this (held) slot.
 export function drinkBrew(slot, k) {

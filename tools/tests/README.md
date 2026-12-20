@@ -40,6 +40,7 @@ on a free port; `lib/browser.cjs` finds it and refuses a server serving another 
 | `games` | The 2D games |
 | `server` | `server/` (also `cd server && uv run pytest -q`) |
 | `docs` | `AGENTS.md`, READMEs, `docs/`, file headers, registries |
+| `cragmoor-pastimes` | Cragmoor's pastimes: travel, noticeboards, cooking and orchards, skills |
 | `perf` | Speed: the scheduler, budgets, anything per frame, chunk meshes and cave culling |
 
 Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions. Elsewhere:

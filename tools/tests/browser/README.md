@@ -20,6 +20,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `cragmoor-edit-world.cjs` | Change this world screen (edit/screen.js) in a real browser, on the Duo with real touch: the pause menu's Change this world…, each setting with what a change does… |
 | `cragmoor-farland.cjs` | Distant land (games/cragmoor/farland.js) in the browser: with Options → Distant land on, the far tiles come from their worker and are drawn past the chunks, the fog and… |
 | `cragmoor-maker.cjs` | "Describe a world…" (title.js, maker.js, kit/helper.js generate, kit/online.js askText) in a real browser, by keys (the controller) and taps. |
+| `cragmoor-pastimes.cjs` | Pastimes screens in a real browser (games/cragmoor/pastimes/), on the open Duo and an upright phone: the travel screen (a tap picks a waystone, Travel takes you there;… |
 | `cragmoor-perf.cjs` | Stress scene in the browser: a village at night in a thunderstorm with a fire burning, its people and a crowd of creatures about. |
 | `cragmoor-photo.cjs` | Photo mode and Photo Album (photo.js) in a real browser: the pause menu's Photo mode, the shutter keeping the drawn frame (no HUD) as a JPEG in the album (IndexedDB),… |
 | `cragmoor-rejoin.cjs` | Opening a world again from the main menu, as a phone does it. |

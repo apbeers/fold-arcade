@@ -182,6 +182,9 @@ const DEBUG_DIR = ['north (-z)', 'west (-x)', 'south (+z)', 'east (+x)'];
 // ownScreen(name, { update(S, k, dt) -> stays open, draw(ctx, S, icons) }); open one with openScreen(S, name).
 const OWN = {};
 export function ownScreen(name, impl) { OWN[name] = impl; }
+// Buttons a feature adds to the Bag tab's bottom right ({ label, go(S) }: the Skills page, pastimes/skills.js)
+export const BAG_BUTTONS = [];
+const bagButton = (i) => ({ x: 238 - i * 40, y: 173, w: 36, h: 11 });
 
 export function openScreen(S, screen, extra = {}) {
   S.ui = { screen, cursor: 0, held: null, drag: null, scroll: 0, repeat: 0, ...extra };
@@ -519,6 +522,7 @@ function touchScreen(S, k, dt, tabs) {
       return true;
     }
   }
+  if (ui.screen === 'bag') { const bi = BAG_BUTTONS.findIndex((_, j) => inBox(at, bagButton(j))); if (bi >= 0) { k.sound.play('select'); BAG_BUTTONS[bi].go(S); return S.ui === ui; } }   // (another screen opened: this one's done)
   if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
     const i = cells.findIndex((c) => inBox(at, { x: c.x, y: c.y, w: c.s, h: c.s }));
@@ -715,6 +719,7 @@ export function drawScreen(ctx, S, icons) {
       text(ctx, kk?.desktop ? 'Click: take / put   Right click: half / one   Shift-click: move or wear' : 'Tap or A: take / put   X: one   SELECT: equip', 160, by + 11, { size: 6.5, align: 'center', color: '#6a7388' });
       const P = S.player;
       text(ctx, `Health ${Math.ceil(P.hp)}/20   Food ${Math.ceil(P.food)}/20   Armor ${armorPoints(P.armor)}`, 160, by + 23, { size: 6.5, align: 'center', color: '#9aa3b5' });
+      BAG_BUTTONS.forEach((b, j) => { const r = bagButton(j); ctx.fillStyle = '#2b3550'; ctx.fillRect(r.x, r.y, r.w, r.h); text(ctx, b.label, r.x + r.w / 2, r.y + r.h / 2, { size: 6, align: 'center', color: '#e8ecf2' }); });
     } else text(ctx, info || (kk?.desktop ? 'Shift-click moves a stack across' : 'SELECT moves a stack across'), 160, 64, { size: 6.5, align: 'center', color: '#9aa3b5' });
   } else if (ui.screen === 'craft') {
     const list = sortedRecipes(S);

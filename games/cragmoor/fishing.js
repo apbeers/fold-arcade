@@ -2,6 +2,7 @@
 // What bites depends on where you fish (biome, deep water, from a boat) and the time of day.
 // Each player fishes on their own phone: the catch goes into their own bag, nothing in the world changes.
 
+import { PERK } from './pastimes/hooks.js';
 import { S, world, R, give, toast, lookDir, heldSlot, EYE } from './state.js';
 import { B, I, ITEMS, BLOCKS } from './defs.js';
 import { column, BIOMES } from './gen.js';
@@ -102,7 +103,7 @@ export function updateFishing(dt, k) {
         const night = S.daylight < 0.35;
         const col = column(S.seed, Math.floor(f.x), Math.floor(f.z));
         f.place = { biome: col.biome, kind: col.kind, deep, boat: !!P.riding, night };
-        f.wait = (4 + Math.random() * 10) * (P.riding ? 0.7 : 1);
+        f.wait = (4 + Math.random() * 10) * (P.riding ? 0.7 : 1) * PERK.bite();   // (the fishing skill: pastimes/)
         snd.splash(k);
         R?.burst(f.x, f.y, f.z, BLOCKS[B.water].side, 6, 1.5);
         return;

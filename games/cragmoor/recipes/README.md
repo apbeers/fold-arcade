@@ -53,6 +53,8 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   "seasons":   { "on": true, "length": 7, "fixed": null, "start": "winter", "winterCrops": 0.4 },
   "skies":     { "clouds": 1, "systems": 1, "events": 1, "fronts": true, "weatherMatters": true, "life": true,
                  "water": true, "sea": true, "redMoon": true, "winter": true, "microclimates": true, "seasonal": true },
+  "pastimes":  { "fastTravel": true, "travelCost": 1, "roads": true, "boards": true, "bounties": 1, "fruit": 1,
+                 "buffs": true, "skills": true, "skillPace": 1 },
   "theme":     { "fog": "#c8dcf0", "haze": 0.3 }
 }
 ```
@@ -111,6 +113,11 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   sailing downwind), `redMoon`, `winter` (snowballs, snowmen, sleds, skating), `microclimates` (windy peaks,
   coastal fog, jungle downpours, dust devils), `seasonal` (spring storms, summer heatwaves, autumn gales,
   winter blizzards). Words: `"skies": "wild"` or `"gentle"`, `true`/`false` (weather matters or not).
+- **pastimes** (`../pastimes/`, every field live on an existing world): `fastTravel` (waystones take you to
+  each other; off: they only mark the way), `travelCost` (0 free to 3 dear: food, and time passing), `roads`
+  (paths and cobbles speed walkers and horses), `boards` (towns' noticeboards), `bounties` (0 none to 3: more
+  and better paid), `fruit` (0 none to 3: how much fruit trees bear), `buffs` (dishes' buffs), `skills` and
+  `skillPace` (0.25 slow to 3 fast). `"pastimes": false` turns them off.
 - **theme**: the colour of the air (`fog`, `#rrggbb`) and how thick it is (`haze`, 0 to 1).
 - **talk** (`talk/`): how villagers talk. `chattiness` 0 to 2 (how often they speak up as you pass; 0 never),
   `gossip` 0 to 3 (how fast news spreads through a town and between towns; 0 only those who saw it), `hints`

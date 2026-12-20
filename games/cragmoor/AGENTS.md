@@ -61,6 +61,7 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
 | Creatures, villagers, pets, bosses | [`mobs/README.md`](mobs/README.md) | `run.sh --area cragmoor-play` |
 | 3D view, meshes, textures, distant land, shaders | [`render/AGENTS.md`](render/AGENTS.md) | `run.sh browser/cragmoor textures farland` |
 | Weather: clouds, fronts, systems, sounds, the weather on you | [`weather/AGENTS.md`](weather/AGENTS.md) | `run.sh cragmoor-weather cragmoor-skies cragmoor-wonders` |
+| Pastimes: waystones and travel, noticeboards and bounties, cooking and orchards, skills | [`pastimes/AGENTS.md`](pastimes/AGENTS.md) | `run.sh --area cragmoor-pastimes` |
 | Menus, HUD, Options, Guide, keyboard and mouse | [`title/AGENTS.md`](title/AGENTS.md) | `run.sh --area cragmoor-ui` |
 | Saves, worlds, sharing | `docs/saves.md` | `run.sh --area cragmoor-saves` |
 | Changing a made world: live, new-land and locked parts, History | [`edit/README.md`](edit/README.md) | `run.sh edit-world` |

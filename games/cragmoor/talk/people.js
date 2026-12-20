@@ -22,6 +22,8 @@ export const SECRETS = ['once got lost in a mine for a whole night', 'can\'t swi
   'broke the well bucket and blamed the wind', 'once met a wizard and still has his hat', 'thinks the cook\'s pies are too salty', 'wants to leave and become a sailor'];
 // Gifts: what a villager might love (by trade first) and what they can't stand: item keys in defs.js
 const GIFTS = ['apple', 'bread', 'pie', 'honey', 'honeycake', 'fishstew', 'stew', 'berries', 'egg', 'grilledfish', 'feather', 'shard', 'curio', 'lantern', 'compass', 'dye_red', 'dye_blue', 'dye_yellow', 'sweetroot', 'torch'];
+// and a cooked dish each loves too (pastimes/kitchen.js), a third like after the two above (which never change)
+const DISHES = ['gardenstew', 'tomatosoup', 'herbbread', 'applepie', 'cherrypie', 'plumjam', 'peartart', 'onionsoup', 'fishchowder'];
 const PROF_GIFTS = { farmer: ['honeycake', 'pie'], smith: ['coal', 'iron'], fisher: ['grilledfish', 'fishstew'], shepherd: ['dye_blue', 'dye_red'], cartographer: ['compass', 'feather'],
   cook: ['honey', 'egg'], librarian: ['feather', 'curio'], decorator: ['dye_yellow', 'lantern'], hermit: ['moortrout', 'shard'] };
 const idOf = (key) => I[key] ?? B[key] ?? -1;
@@ -37,7 +39,7 @@ export function personOf(m) {
   if (cache.has(ck)) return cache.get(ck);
   if (cache.size > 400) cache.clear();
   const pool = [...(PROF_GIFTS[m.prof] || []), ...GIFTS].filter((k) => idOf(k) > 0);
-  const love = [pick(pool.slice(0, 4), key, 'love1'), pick(GIFTS, key, 'love2')].filter((v, i, a) => idOf(v) > 0 && a.indexOf(v) === i);
+  const love = [pick(pool.slice(0, 4), key, 'love1'), pick(GIFTS, key, 'love2'), pick(DISHES, key, 'dish')].filter((v, i, a) => idOf(v) > 0 && a.indexOf(v) === i);
   const hate = GIFTS.filter((k) => !love.includes(k) && idOf(k) > 0);
   const p = {
     key, name: m.name || 'Villager', job: PROF_NAMES[m.prof] || 'villager', prof: m.prof || '', era: m.era ? eraOf(m.era).name || '' : '',

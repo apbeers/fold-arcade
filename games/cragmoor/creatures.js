@@ -31,6 +31,8 @@ export function feedAnimal(m, slot, k) {
   const res = T.guest ? (wants(m, slot.id) ? 'sent' : null) : feed(m, slot.id);
   if (!res) return false;
   if (res === 'full') { toast(`This ${name} isn’t hungry yet`); return true; }
+  S.stats.fed = (S.stats.fed || 0) + 1;                   // (fed and tamed: the taming skill, pastimes/skills.js)
+  if (res === 'tamed') S.stats.tamed = (S.stats.tamed || 0) + 1;
   if (T.guest) T.s.send('feed', { id: m.id, item: slot.id }, 0);
   if (!S.creative) removeItem(S.player.inv, slot.id, 1);
   if (res === 'more') R?.burst(m.x, m.y + m.h + 0.2, m.z, BLOCKS[B.gravel].side, 5, 1);   // not yet

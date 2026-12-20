@@ -116,7 +116,7 @@ function valid(schema, v, path = '$', errs = [], root = schema) {
     for (const k of Object.keys(BASE)) if (!['format', 'name', 'about'].includes(k) && !SECTIONS.some((x) => x.key === k)) extra.push(k);
     check('the base game is one file: every section field has its default in recipes/base.js', !missing.length && !extra.length, `missing ${missing.join(' ')} / not a setting ${extra.join(' ')}`);
     check('…and no section keeps a default of its own', !stray.length, stray.join(' '));
-    check('…and the default recipe is the base game, untouched', same(DEFAULT_RECIPE, { ...BASE, format: DEFAULT_RECIPE.format }) && same(repairRecipe(copy(BASE)).recipe, DEFAULT_RECIPE) && !repairRecipe(copy(BASE)).notes.length);
+    check('…and the default recipe is the base game, untouched', SECTIONS.every((x) => same(DEFAULT_RECIPE[x.key], BASE[x.key])) && DEFAULT_RECIPE.name === BASE.name && DEFAULT_RECIPE.about === BASE.about && same(repairRecipe(copy(BASE)).recipe, DEFAULT_RECIPE) && !repairRecipe(copy(BASE)).notes.length);
     const genKeys = (o, keys) => keys.every((k) => o[k] === DEFAULT_GEN[k]);
     check('…its land is the default land exactly (worldgen DEFAULT_GEN)', genKeys(BASE.land, Object.keys(BASE.land).filter((k) => k !== 'biomes')) && same(recipeGen(DEFAULT_RECIPE), recipeGen(BASE)));
     check('…and the game\'s running parts read their defaults from it', same(TALK_D, BASE.talk) && same(TOWNS_D, BASE.towns) && same(COMM_D, BASE.community) && same(DEFAULT_SKIES, BASE.skies) && same(DEFAULT_SEASONS, BASE.seasons));

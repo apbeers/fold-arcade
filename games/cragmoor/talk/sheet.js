@@ -20,7 +20,7 @@ import { weatherName } from '../weather.js';
 import * as WX from '../weather.js';
 
 // Others may add facts: story leads (clues.js), event-driven requests (asks.js), lines of their own in sh.extra
-// (towns/: the town's history, what they'd build for you): fn(m, sheet)
+// (towns/: the town's history, what they'd build for you; pastimes/: waystones, the noticeboard, dishes, skills): fn(m, sheet)
 export const providers = [];
 const itemName = (id) => ITEMS[id]?.name || 'something';
 const TIMES = ['night', 'early morning', 'morning', 'midday', 'afternoon', 'evening', 'night'];
