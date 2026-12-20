@@ -74,8 +74,13 @@ function faces(m, cells, others) {
   const tA = [], tB = [];
   for (const [cx, cz] of SPOTS) {
     const inp = input(cx, cz);
-    let t0 = cpuMs(); const a = mesh(inp, false); tA.push(cpuMs() - t0);
-    t0 = cpuMs(); const b = mesh(inp, true); tB.push(cpuMs() - t0);
+    // the best of three runs each, alternating: other tests share the CPU when the whole suite runs
+    let a, b, bestA = Infinity, bestB = Infinity;
+    for (let r = 0; r < 3; r++) {
+      let t0 = cpuMs(); a = mesh(inp, false); bestA = Math.min(bestA, cpuMs() - t0);
+      t0 = cpuMs(); b = mesh(inp, true); bestB = Math.min(bestB, cpuMs() - t0);
+    }
+    tA.push(bestA); tB.push(bestB);
     for (const k of ['solid', 'water']) {
       trisA += a[k].index.length / 3; trisB += b[k].index.length / 3;
       bytesA += a[k].tile.length * 30 + a[k].index.byteLength;     // as they were before: float positions and atlas uvs, 30 bytes a vertex
