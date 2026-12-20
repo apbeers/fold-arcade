@@ -429,7 +429,10 @@ function villagerGoal(S, m, hooks) {
   if (!m.home) return null;
   if (m.prof === 'survivor') return { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 1.5, stay: true };   // waits by the well
   if (m.prof === 'story') return m.trading > 0 ? { x: m.x, z: m.z, near: 1, stay: true } : { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 2.5, stay: true };   // a story's character stays at home
-  const night = S.daylight < 0.35 || (S.bellT?.[m.village] > 0) || !!hooks?.keepIn?.();   // home through a storm too (weather/life.js)
+  const storm = !!hooks?.keepIn?.();   // home through a storm too (weather/life.js)
+  // a lively town's own plans for them (towns/life.js: work, meals, the tavern, bed; towns/work.js: building)
+  if (m.life && !(m.trading > 0) && !storm) return m.life;
+  const night = S.daylight < 0.35 || (S.bellT?.[m.village] > 0) || storm;
   if (night) return { x: m.home[0] + 0.5, y: m.home[1], z: m.home[2] + 0.5, near: 0.6, stay: true, fast: S.bellT?.[m.village] > 0 };
   if (m.trading > 0) return { x: m.x, z: m.z, near: 1, stay: true };
   const sq = m.square;

@@ -86,7 +86,10 @@ export function breakBlock(t, k) {
 }
 
 // Use what's under the crosshair (doors, chests, stations, bedrolls, bushes).
+// Other features' first look at a use (towns/: marking a spot for a commission, reading a noticeboard): fn(t, k) -> true if taken
+export const useHooks = [];
 export function interact(t, k) {
+  for (const h of useHooks) if (h(t, k)) return true;
   const P = S.player;
   const { id, x, y, z } = t;
   if (id === B.doorlo || id === B.doorhi) {

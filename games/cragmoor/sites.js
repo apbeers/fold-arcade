@@ -335,7 +335,7 @@ function planMine(seed, rx, rz, x, z, here) {
 }
 
 // ---------------------------------------------------------------- roads between villages
-function roadsNear(seed, cx, cz) {
+export function roadsNear(seed, cx, cz) {
   const out = [], rx = regionOf(cx), rz = regionOf(cz);
   for (let dz = -2; dz <= 1; dz++) for (let dx = -2; dx <= 1; dx++) {
     const a = bigSite(seed, rx + dx, rz + dz);

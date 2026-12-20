@@ -35,7 +35,10 @@ for (const key of ['trades', 'penned', 'rebuilt', 'villageGone', 'crewed']) save
 // the trade screen, and a note for its title.
 // enchant: the Enchanting Table's rows (enchant.js), which uses this screen too.
 // story: talking to a story's character (story.js talkStory). chat: a conversation (talk/convo.js), before trading.
-export const talk = { chat: () => false, greet: () => false, offers: () => [], rows: () => [], note: () => '', enchant: () => [], story: () => false, rebuilt: () => {}, warBell: () => false };
+// home(site, i): does someone live in house i (-1: anyone in the village)? adjust(m, offers): today's prices
+// (towns/trade.js: shortages, what you've sold, your standing). traded(m, offer): a trade was made.
+export const talk = { chat: () => false, greet: () => false, offers: () => [], rows: () => [], note: () => '', enchant: () => [], story: () => false, rebuilt: () => {}, warBell: () => false,
+  home: (site, i) => site.variant !== 'ruined', adjust: (m, list) => list, traded: () => {} };
 
 // [what you give, how many, what you get, how many]; I.coin is a Moorcoin
 const C = I.coin;
@@ -99,7 +102,7 @@ export function offersOf(m) {
   if (m.prof === 'curator') return [[C, 3, NET, 1]];                       // and museum.js's rows below
   const base = OFFERS[m.prof] || [];
   const sale = m.prof === 'decorator' ? dayPick(m, 5) : m.prof === 'cook' ? dayPick(m, 1) : [];
-  return [...base, ...sale.map(([key, price]) => [C, price, I[key], 1])];
+  return talk.adjust(m, [...base, ...sale.map(([key, price]) => [C, price, I[key], 1])]);
 }
 
 const PER_DAY = 4;             // times each offer can be taken a day
@@ -188,7 +191,7 @@ function crewAt(site) {
 }
 
 function populate(site) {
-  if (site.variant === 'ruined') return;                  // nobody lives here any more
+  if (site.variant === 'ruined' && !talk.home(site, -1)) return;      // nobody lives here any more (until settlers come back: towns/)
   const here = S.mobs.filter((m) => m.village === site.key);
   const burned = site.variant === 'burned';
   if (burned && !here.some((m) => m.prof === 'survivor')) {
@@ -204,7 +207,7 @@ function populate(site) {
   const near = site.era || realm ? [S.player, ...(S.others || [])] : null;
   let count = here.length;
   site.houses.forEach((h, i) => {
-    if (here.some((m) => m.house === i)) return;
+    if (here.some((m) => m.house === i) || !talk.home(site, i)) return;     // (a house its family left: towns/grow.js)
     if (near && (count >= (realm ? REALM_CAP : Math.min(VILLAGE_CAP, limits().villagers)) || !near.some((p) => Math.hypot(p.x - (h.x0 + h.x1) / 2, p.z - (h.z0 + h.z1) / 2) < 44 && (!realm || Math.abs(p.y - h.y) < 24)))) return;
     if (burned && i >= (S.rebuilt?.[site.key] || 0)) return;       // not rebuilt yet
     let [hx, hz] = [(h.x0 + h.x1) >> 1, (h.z0 + h.z1) >> 1];
@@ -262,7 +265,7 @@ function populate(site) {
 }
 
 const FIRST = ['Ada', 'Bram', 'Corin', 'Dell', 'Edda', 'Fen', 'Gil', 'Hesk', 'Ivo', 'Jory', 'Kell', 'Lune', 'Merit', 'Nell', 'Orrin', 'Pip', 'Quill', 'Rue', 'Sorrel', 'Tam', 'Una', 'Vale', 'Wyn', 'Yara'];
-function villagerName(site, i) {
+export function villagerName(site, i) {
   let h = 7;
   for (const ch of site.key) h = (h * 31 + ch.charCodeAt(0)) | 0;
   const names = site.people || (site.era && eraOf(site.era).names?.people) || FIRST;
@@ -355,6 +358,7 @@ function trade(m, i) {
   const left = addItem(P.inv, wid, wn, dmg, we || null);
   if (left) dropLoose(wid, P.x, P.y + 0.5, P.z, left, { dmg, ench: we || undefined });
   st.used[i] = (st.used[i] || 0) + 1;
+  talk.traded(m, o);
   S.stats.trades = (S.stats.trades || 0) + 1;
   kk?.achieve?.('trader');
   if (kk) { kk.sound.play('coin'); snd.villager?.(kk); }

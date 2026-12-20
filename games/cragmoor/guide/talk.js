@@ -19,7 +19,7 @@ export const topics = [
     'When your story has a next step, word of it starts with one villager and spreads from town to town. The longer you are stuck, the plainer the talk gets: a rumour, then which way, then the place and how far, and at last they offer to mark it on your map.\n' +
     'What you hear goes in your journal\'s Now page, with who told you and where. Some villagers like a good tale: their leads stay unconfirmed until someone else says the same, or you see it for yourself.'],
   ['Speech bubbles and voices',
-    'As you pass, villagers call out about the weather, your armour, the dark or a fire, and sometimes chat to each other. Options → Villagers (outside Creative): Bubbles, Bubbles + voices (spoken aloud with the phone\'s own voices, a different one each where it has them), or Quiet.'],
+    'As you pass, villagers call out about the weather, your armour, the dark or a fire, and sometimes chat to each other. Options → Villagers: Bubbles, Bubbles + voices (spoken aloud with the phone\'s own voices, a different one each where it has them), or Quiet.'],
 ];
 export const ask = [
   ['how do I talk to a villager and type my own question', 'Talking with villagers'],

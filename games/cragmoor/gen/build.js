@@ -291,6 +291,14 @@ export function rebuildLot(world, s, n, colAt, seed, G) {
   }
   return true;
 }
+// Building at run time (towns/plans.js: a town growing, a commission, settlers mending a ruin): the context
+// and the builder for lot L of settlement s, for the caller to run against its own writer (which only records:
+// nothing here writes to the world, and world generation never calls it, so land output is untouched).
+export function lotBuilder(s, L, colAt, seed, G) {
+  const C = { ...contextOf(s, seed, colAt, G), ruined: false };
+  const f = C.E.build?.[L.kind] || BUILD[L.kind] || BUILD.house;
+  return { C, build: (w) => f(w, { ...L, ruined: false }, C) };
+}
 const onWallNear = (W, x, z) => (W.round ? Math.abs(Math.hypot(x - W.x, z - W.z) - W.r) <= 2.5 : true);
 
 // ---- a harbour: a pier on posts, crates and barrels, a lantern at its end; a ship at anchor beside it

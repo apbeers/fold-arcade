@@ -1,6 +1,7 @@
 // Cragmoor: Worlds on this phone: starting and stopping one, the list of worlds, shared worlds (copies on every phone, merged when they meet).
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
+import { noteTownChange } from './towns/damage.js';   // towns remember what's broken in their buildings (towns/)
 import { spawnPoint } from './libraries.js';
 import './book.js';      // (declare the player's own saved fields: the book, quests)
 import './quests.js';
@@ -39,7 +40,7 @@ export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges
     onMesh: (c, data) => R?.setChunk(c, data),
     onUnload: (c) => R?.removeChunk(c),
     onPop: (x, y, z, id, meta, held) => popDrop(x, y, z, id, meta, held),
-    onChange: (x, y, z, id, old) => { noteChange(x, y, z, id, old); noteFire(x, y, z, id, old); },
+    onChange: (x, y, z, id, old, oldMeta) => { noteChange(x, y, z, id, old); noteFire(x, y, z, id, old); noteTownChange(x, y, z, id, old, oldMeta); },
     onBad: () => { if (!S.badNoted) { S.badNoted = true; toast('A piece of this world couldn’t be read: it’s kept safe, made fresh for now', '#ffd08a'); } },
     localAt: landLocalAt,                        // each region's land as it was first made (edit/history.js)
   }));

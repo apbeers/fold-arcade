@@ -9,8 +9,6 @@ const NAMES = { bubbles: 'Bubbles', voices: 'Bubbles + voices', quiet: 'Quiet' }
 // unset: bubbles, and voices only if the world's recipe says so
 export const villagersOpt = (S) => S?.opts?.villagers || (settings().voices ? 'voices' : 'bubbles');
 
-// The list is full in Creative (its Time, Day cycle and Weather rows), so the row shows outside it.
 export function rows(S) {
-  if (S?.creative) return [];
   return [{ label: 'Villagers', value: NAMES[villagersOpt(S)], change: (d = 1) => { const i = VALUES.indexOf(villagersOpt(S)); S.opts.villagers = VALUES[(i + (d < 0 ? VALUES.length - 1 : 1)) % VALUES.length]; } }];
 }

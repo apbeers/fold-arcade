@@ -19,7 +19,8 @@ import { meKey, playerName, TK } from './store.js';
 import { weatherName } from '../weather.js';
 import * as WX from '../weather.js';
 
-// Others may add facts: story leads (clues.js), event-driven requests (asks.js): fn(m, sheet) -> lines
+// Others may add facts: story leads (clues.js), event-driven requests (asks.js), lines of their own in sh.extra
+// (towns/: the town's history, what they'd build for you): fn(m, sheet)
 export const providers = [];
 const itemName = (id) => ITEMS[id]?.name || 'something';
 const TIMES = ['night', 'early morning', 'morning', 'midday', 'afternoon', 'evening', 'night'];
@@ -37,7 +38,7 @@ export function sheetOf(m, ask = '') {
     places: placesKnown(m, 5),
     stock: stockLines(m),
     neighbours: neighbourTastes(m, town),
-    leads: [], requests: [], answer: ask ? askWhere(m, ask) : null,
+    leads: [], requests: [], answer: ask ? askWhere(m, ask) : null, extra: [],
   };
   for (const fn of providers) { try { fn(m, sh); } catch (e) { console.warn('Cragmoor talk: a fact provider failed', e); } }
   return sh;
@@ -70,6 +71,7 @@ export function sheetText(sh) {
   if (sh.places.length) out.push(`PLACES YOU KNOW: ${sh.places.map(placeLine).join('; ')}.`);
   if (sh.stock.length) out.push(`YOU SELL: ${sh.stock.map((s) => s.line).join('; ')}.`);
   if (sh.neighbours.length) out.push(`NEIGHBOURS: ${sh.neighbours.join('; ')}.`);
+  for (const l of sh.extra || []) out.push(l);              // (other parts' facts: towns/deals.js)
   if (sh.answer) out.push(`ANSWER TO THEIR QUESTION (true): ${sh.answer.text}`);
   return out.join('\n');
 }
