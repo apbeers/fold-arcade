@@ -8,7 +8,7 @@ What is saved, and where:
 
 | What | Where | Version |
 |---|---|---|
-| The world being played: player, chests, creatures, time… (`game.save()`'s JSON; the features' fields from `saved.js`, same key names as always; keys it doesn't know, from a newer version, written back as they came) | the kit's save slot (localStorage), and a copy in `k.db` `save:<id>` once the world has opened | `F.save` (`game.saveVersion`), also written as `sv`: 1 |
+| The world being played: player, chests, creatures, time… (`game.save()`'s JSON; the features' fields from `saved.js`, same key names as always; keys it doesn't know, from a newer version, written back as they came) | the kit's save slot (localStorage), and a copy in `k.db` `save:<id>` once the world has opened | `F.save` (`game.saveVersion`), also written as `sv`: 2 |
 | Other worlds on the phone, same JSON | `k.db` `save:<id>`; the list in `k.store` `worlds` | `sv` |
 | Edited chunks, a shared world's change list | `k.db` `<id>:<cx>,<cz>` (`{ b, m }`: blocks and meta, each run-length coded as `[value, count, ...]` in a `Uint16Array`), `<id>:changes` (`[x, y, z, id, meta, ...]`) | `<id>:format` (`{ v }`; none = 1): `F.world` 2 |
 | Kept copies | `<id>:was<v>:<key>` (before a conversion), `<id>:bad:<key>` (a chunk that couldn't be read), `save:<id>.v<n>` (a save before conversion) | |
@@ -29,6 +29,10 @@ What is saved, and where:
 - Never remove or change a shipped step: old saves still need it. Steps get plain data and must not
   depend on anything else in the game that may change later.
 - Add a check to `tools/tests/bots/cragmoor-saves.mjs` for the new step with data in the old shape.
+- Save versions so far: **1** the first; **2** adds `edits` (`edit/history.js`: the world's recipe revisions and
+  land revisions, and which land revision each 8-chunk region was made with). An old world gets revision 0
+  for its own land and an `old` box round every place it knew (players, spawn, bed, found places) plus a
+  margin, widened at open by the regions of its saved chunks, so the land it had made stays at revision 0.
 
 **What keeps saves safe** (keep it that way when changing `world.js`, `worlds.js` or `together.js`):
 

@@ -12,7 +12,7 @@ import { CHUNK, HEIGHT, SEA, B, PLANT_GROUND } from './defs.js';
 import { buildStructures, hamletRoll, ruinRoll } from './structures.js';
 import { buildSites, siteClear } from './sites.js';
 import { column2, K, KINDS, biomeTints } from './land2.js';
-import { landDefaults, setGen, genOf, landOf, genMap } from './worldgen.js';
+import { landDefaults, setGen, genOf, landOf, genMap, withLocal } from './worldgen.js';
 import { TREES, TREE_REACH } from './trees.js';
 import { generateLand3 } from './gen3.js';
 import { generateLand4 } from './gen/index.js';
@@ -130,12 +130,14 @@ export function chunkTints(seed, cx, cz, gen) {
   return G && G.v >= 2 ? biomeTints(seed, cx, cz, G) : null;
 }
 
-export function generateChunk(seed, cx, cz, gen) {
+// local: the chunk's region's own chunk-local settings (worldgen.js withLocal: a world changed for land not
+// made yet, edit/history.js), or none: the world's own.
+export function generateChunk(seed, cx, cz, gen, local = null) {
   if (gen !== undefined) setGen(seed, gen);
   const land = landOf(seed);
-  if (land >= 4) return generateLand4(seed, cx, cz, genOf(seed));     // land 4: gen/'s stages (gen/index.js)
-  if (land === 3) return generateLand3(seed, cx, cz, genOf(seed));
-  if (land === 2) return generateLand2(seed, cx, cz, genOf(seed));
+  if (land >= 4) return generateLand4(seed, cx, cz, withLocal(genOf(seed), local));     // land 4: gen/'s stages (gen/index.js)
+  if (land === 3) return generateLand3(seed, cx, cz, withLocal(genOf(seed), local));
+  if (land === 2) return generateLand2(seed, cx, cz, withLocal(genOf(seed), local));
   const S = CHUNK * CHUNK;
   const blocks = new Uint16Array(S * HEIGHT);    // block ids (defs.js: up to 4095)
   const meta = new Uint8Array(S * HEIGHT);

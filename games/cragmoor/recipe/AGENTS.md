@@ -14,9 +14,11 @@ with the on-phone model (`maker.js`, `chatmaker.js`); the online server takes on
   `makerCatalogLines`, `makerSchemaRules`).
 - A section (`recipe/sections/_example.js`) owns its schema, defaults, repair, `gen` mapping, catalog text,
   compact schema text and **its class on an existing world** (`existing`: `'live'` — read as the game runs,
-  so a change applies at once; `'new-land'` — only land made from now on could follow it (treated as locked
-  until that's supported); `'locked'` — fixed when the world was made: anything generation reads).
-  `existingClass(key, field)` reads it, for "change an existing world" features.
+  so a change applies at once; `'new-land'` — only land made from now on follows it: allowed only for the
+  chunk-local land settings, `LOCAL_KEYS` in `worldgen.js`, which `edit/` pins per region; `'locked'` — fixed
+  when the world was made: anything planned across chunks, with `lockedWhy` in player words).
+  `existingClass(key, field)` reads it; `edit/` (Change this world, the Change world chat, `maker/patch.js`)
+  uses it to change an existing world.
 - The model reads and writes 4,096 tokens at most: each pass's prompt stays under `PROMPT_BUDGET` (3,000;
   `bots/cragmoor-maker.mjs` checks it). Keep catalog lines short.
 

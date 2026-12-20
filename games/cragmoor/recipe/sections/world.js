@@ -9,6 +9,7 @@ export const key = 'world';
 export const order = 10;
 export const orders = { catalog: 115 };
 export const existing = { name: 'live', intro: 'live', seed: 'locked' };
+export const lockedWhy = 'The seed makes the whole world: it can never change.';
 export const homes = ['intro', 'seed'];
 export const defaults = () => ({ name: '', intro: '', seed: '' });
 export const schema = () => ({ type: 'object', additionalProperties: false, properties: { name: str('the world\'s name (empty: one is made up)', 32), intro: str('shown when the world begins', 600), seed: str('a number or a word (empty: random)', 32) } });

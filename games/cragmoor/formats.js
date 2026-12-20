@@ -36,7 +36,7 @@
 // Never remove a step: old saves still need it.
 
 export const F = {
-  save: 1,          // the JSON save's version (game.saveVersion)
+  save: 2,          // the JSON save's version (game.saveVersion)
   saveSteps: {},    // N: (save) => save, from version N - 1 to N
   world: 2,         // the world blocks' format
   worldSteps: {},   // N: { chunk(blocks, meta, key), changes(list) } or { same: true }, from format N - 1 to N
@@ -47,6 +47,31 @@ export const F = {
 // format 1 world already reads as format 2: nothing to convert. Older versions of the game, which
 // would cut a block id above 255 down to a byte, see format 2 and keep the world safe instead.
 F.worldSteps[2] = { same: true };
+
+// Save 2: a world's changes (edit/history.js, the saved field `edits`). A world saved before it had none: its
+// recipe as it is becomes revision 0, its land's chunk-local settings (worldgen.js LOCAL_KEYS) land revision 0,
+// and since nobody kept a list of the land it had made so far, every region of land round anywhere it is known
+// to have been (the players, the spawn, the bed, places found; edited chunks are added when it opens) stays
+// land revision 0 for good. Plain data only: this step must keep doing exactly this.
+export const EDIT_REGION = 8;                  // chunks across a region of land (edit/history.js)
+export const EDIT_MARGIN = 8;                  // regions round where a world from before edits is known to have been
+export function editsFromSave(d) {
+  const L = ['trees', 'plants', 'ores', 'caves', 'underground'];
+  const g = d && d.gen && typeof d.gen === 'object' && !Array.isArray(d.gen) ? d.gen : (typeof d?.gen === 'number' && d.gen >= 2 ? {} : null);
+  const land0 = g ? Object.fromEntries(L.map((k) => [k, typeof g[k] === 'number' && Number.isFinite(g[k]) ? g[k] : 1])) : null;
+  const xs = [], zs = [];
+  const at = (x, z) => { if (Number.isFinite(x) && Number.isFinite(z)) { xs.push(Math.floor(x / (16 * EDIT_REGION))); zs.push(Math.floor(z / (16 * EDIT_REGION))); } };
+  at(d?.player?.x, d?.player?.z);
+  if (Array.isArray(d?.spawn)) at(d.spawn[0], d.spawn[2]);
+  if (Array.isArray(d?.bed)) at(d.bed[0], d.bed[2]);
+  for (const f of Object.values(d?.found && typeof d.found === 'object' ? d.found : {})) at(f?.x, f?.z);
+  for (const p of Object.values(d?.guests && typeof d.guests === 'object' ? d.guests : {})) at(p?.x, p?.z);
+  if (!xs.length) at(0, 0);
+  const m = EDIT_MARGIN;
+  return { revs: [], lands: [land0], cur: 0, land: {}, old: [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m] };
+}
+// (a save written back by an older phone keeps the newer keys it had, `edits` among them: kept as they are)
+F.saveSteps[2] = (d) => ({ ...d, edits: d.edits && typeof d.edits === 'object' && Array.isArray(d.edits.lands) ? d.edits : editsFromSave(d) });
 
 // A world that can't be opened yet; its data is untouched.
 export class WorldKept extends Error {

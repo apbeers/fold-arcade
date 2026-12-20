@@ -14,6 +14,7 @@ export const key = 'places';
 export const order = 30;
 // places are made from the seed with the land (sites.js): changed, places would move in unedited land
 export const existing = 'locked';
+export const lockedWhy = 'Places are planned across the whole world from the seed: changed, places would move in land already made.';
 export const homes = [...PLACE_NUMS, 'storyPlaces', 'kinds', 'wonderKinds', 'names', 'palette'];
 export const defaults = () => ({ places: 1, villages: 1, structures: 1, storyPlaces: true, kinds: {}, wonders: {}, names: { first: [], second: [] }, palette: { wall: '', post: '', floor: '', roof: '', shape: '' } });
 export const schema = () => ({ type: 'object', additionalProperties: false, properties: {

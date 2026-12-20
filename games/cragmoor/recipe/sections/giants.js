@@ -11,6 +11,7 @@ export const key = 'giants';
 export const order = 120;
 export const orders = { schema: 105, makerSchema: 45 };
 export const existing = 'locked';   // planned from the seed with the land
+export const lockedWhy = 'Giant builds are planned from the seed with the land: changed, they would move in land already made.';
 export const homes = [];
 export const defaults = () => ({ amount: 0, scale: 2, kinds: {} });
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'really big builds, from large to colossal (new worlds)', properties: {

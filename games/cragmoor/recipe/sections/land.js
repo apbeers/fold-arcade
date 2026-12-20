@@ -10,7 +10,9 @@ import { LAND_KEYS, LAND_WORDS, BIOMES } from '../parts.js';
 export const key = 'land';
 export const order = 20;
 // the land is made from the seed every time a chunk loads: changed, every unedited chunk of the world would change
-export const existing = 'locked';
+export const existing = { trees: 'new-land', plants: 'new-land', ores: 'new-land', caves: 'new-land', underground: 'new-land' };   // the rest locked
+// (trees, plants, ores, caves and kinds of cave are made inside each chunk alone: worldgen.js LOCAL_KEYS)
+export const lockedWhy = 'The shape of the land is made from the seed every time you come near: changed, land you have already seen would change too.';
 export const homes = [...LAND_KEYS, 'biomes'];
 export const defaults = () => ({ ...Object.fromEntries(LAND_KEYS.map((k) => [k, DEFAULT_GEN[k]])), biomes: {} });
 export const schema = () => ({ type: 'object', additionalProperties: false, properties: {
