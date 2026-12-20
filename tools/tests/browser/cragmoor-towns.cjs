@@ -53,7 +53,12 @@ const LAYOUTS = [
         const s = await dbg('const u = d.S.ui; return [u.cursor, u.scroll]');
         seen.add(s[0]);
         if (!(s[0] >= s[1] && s[0] < s[1] + 12)) inView = false;
-        await press(p, 'ArrowDown');
+        // menus read the d-pad as held: hold ▼ until the cursor moves (a quick tap can fall between two
+        // frames on a busy machine), then let go
+        await p.keyboard.down('ArrowDown');
+        await until(() => dbg('return d.S.ui.cursor !== a', s[0]), 2000, 10);
+        await p.keyboard.up('ArrowDown');
+        await until(() => dbg('return d.S.ui.hold === 0'), 1000, 10);
       }
       check(`${where}, ${mode}: ▼ reaches every row, and the chosen one is always in view`, seen.size === n && inView, `${seen.size}/${n}`);
       await dbg('d.S.ui.cursor = 0; d.S.ui.scroll = 0; return 1');
