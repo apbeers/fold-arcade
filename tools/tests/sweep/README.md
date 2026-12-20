@@ -43,8 +43,8 @@ The walker steps up one block with room for its head, falls, swims and climbs la
 A deep realm (`sweepRealm`) is checked from its heart's floor: every side cavern and the way down from the
 surface must reach it (`no-entrance`), doors open (`door-blocked`), each home has a villager's spot that walks
 out (`villager-stuck`) and no water or lava inside, ladders don't end under a ceiling. Its floating and
-unsupported blocks and ladders are compared with the same ground on land 4, so only what the realm made (or
-cut) is reported, not the caves and old mines that were there already.
+unsupported blocks and ladders are compared with the same world with the realm not built (`realmTest.noBuild`),
+so only what the realm made (or cut) is reported, not the caves, old mines and towns that were there already.
 
 `bots/cragmoor-sweep.mjs` (in the suite) is its quick part: the fixed builders must stay clean of the kinds
 the sweep found and fixed, and three deep realms of the `deep` recipe must have none of them, their people

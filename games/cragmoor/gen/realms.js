@@ -16,7 +16,8 @@
 
 import { hash2, rng } from '../noise.js';
 import { CHUNK, HEIGHT, B, DIRS, BED0, OPAQUE, BLOCKS, PLANT_GROUND } from '../defs.js';
-import { col, bigSite, REGION } from '../sites.js';
+import { col, bigSite, smallSite, REGION } from '../sites.js';
+import { wonderAt } from '../wonders.js';
 import { emberholdNear } from '../emberhold.js';
 import { planDeep } from '../explore.js';
 import { onGenChange, erasOf, REALM_KINDS } from '../worldgen.js';
@@ -73,7 +74,7 @@ function insideAt(caverns, x, y, z) {
   }
   return false;
 }
-const inTube = (s, x, y, z) => !!s.tubes?.some(([x0, z0, x1, z1, f]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && y > f && y <= f + 4);
+const inTube = (s, x, y, z) => !!s.tubes?.some(([x0, z0, x1, z1, f]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && y > f && y <= f + 5);      // (to its roof: a shaft or stair going up through it stays open)
 // A point on a cavern's wall at angle th, `back` blocks in from it.
 const rim = (c, th, back = 0) => { const R = radiusAt(c, th) - back; return [Math.floor(c.x + Math.cos(th) * R), Math.floor(c.z + Math.sin(th) * R)]; };
 const dirOf = (ux, uz) => { let best = 0, bd = -9; for (let d = 0; d < 4; d++) { const v = DIRS[d][0] * ux + DIRS[d][1] * uz; if (v > bd) { bd = v; best = d; } } return best; };
@@ -413,6 +414,7 @@ function heartOf(s, c, what, ruined, r) {
       for (let y = 0; y < hh; y++) {
         const rad = rr * Math.pow(1 - y / hh, 0.7) + 0.35, ox = bx + Math.cos(la) * lean * y, oz = bz + Math.sin(la) * lean * y;
         for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) if (Math.hypot(dx, dz) <= rad) O.set(Math.round(ox + dx), f + 1 + y, Math.round(oz + dz), id);
+        if (y) O.set(Math.round(ox - Math.cos(la) * lean), f + 1 + y, Math.round(oz - Math.sin(la) * lean), id);     // (over the layer below: a thin top never comes apart)
       }
     };
     spire(cx, cz, H, 2.2, 0, 0);
@@ -480,7 +482,7 @@ function sideOf(s, c, kind, ruined, r) {
     // ore showing in the walls, pit props, rails round, carts, a chest of the miners' things
     for (let i = 0; i < 40; i++) {
       const th = r() * TAU, y = f + 1 + Math.floor(r() * (c.wall - 1));
-      if (ruined && r() < 0.5) { const [x, z] = rim(c, th, 0.6); O.set(x, y, z, B.cobweb); continue; }
+      if (ruined && r() < 0.5) { const [x, z] = rim(c, th, -1); O.box(REPL, x, y, z, x, y, z, B.cobweb); continue; }     // (in a hollow of the wall, so a wall holds it)
       const [x, z] = rim(c, th, -1);
       O.box(REPL, x, y, z, x, y, z, ORES[Math.floor(r() * ORES.length)]);      // (in the rock only: never hung in a cave beyond)
     }
@@ -639,8 +641,12 @@ function dryAt(seed, x, z) {
   if (hi - lo > 6) return null;
   const span = REGION * CHUNK, b = bigSite(seed, Math.floor(x / span), Math.floor(z / span));
   if (b && !b.deep && b.x0 != null && x >= b.x0 - 6 && x <= b.x1 + 6 && z >= b.z0 - 6 && z <= b.z1 + 6) return null;
+  // nor on a wonder (a sinkhole's pit under it) or a small place
+  for (let cz = Math.floor((z - 6) / CHUNK); cz <= Math.floor((z + 6) / CHUNK); cz++) for (let cx = Math.floor((x - 6) / CHUNK); cx <= Math.floor((x + 6) / CHUNK); cx++) if (wonderAt(seed, cx, cz) || smallSite(seed, cx, cz)) return null;
   return hi;
 }
+// how near (x, z) comes to a tunnel already dug (they run along x or z)
+const nearSeg = (s, x, z) => Math.min(Infinity, ...s.segs.map(([ax, az, bx, bz]) => Math.hypot(x - Math.max(Math.min(ax, bx), Math.min(Math.max(ax, bx), x)), z - Math.max(Math.min(az, bz), Math.min(Math.max(az, bz), z)))));
 function wayIn(seed, s, way, r) {
   const sides = s.caverns.slice(1);
   const c = sides.find((q) => q.role === 'mine') || sides[0];
@@ -656,7 +662,7 @@ function wayIn(seed, s, way, r) {
     if (best) {
       const { v } = best, d = best.d || 1, ux = (c.x - v.x) / d, uz = (c.z - v.z) / d, vr = Math.max(v.x1 - v.x0, v.z1 - v.z0) / 2;
       const x = Math.round(v.x + ux * (vr + 10)), z = Math.round(v.z + uz * (vr + 10)), h = dryAt(seed, x, z);
-      if (h != null && h - s.floor > 12) { spot = [x, z, h]; s.beside = v.key; s.foot = c; }
+      if (h != null && h - s.floor > 12 && nearSeg(s, x, z) > 7) { spot = [x, z, h]; s.beside = v.key; s.foot = c; }
     }
   }
   if (way === 'gate') for (const q of [c, ...sides.filter((q) => q !== c), s.caverns[0]]) if (gate(seed, s, q, r)) return;
@@ -665,7 +671,7 @@ function wayIn(seed, s, way, r) {
     if (spot) break;
     const [a, b] = DIRS[(q.exit + turn) & 3];
     const x = Math.floor(q.x) + a * (q.r + far), z = Math.floor(q.z) + b * (q.r + far);
-    if (s.caverns.some((o) => Math.hypot(x - o.x, z - o.z) < o.r * 1.2 + 5)) continue;
+    if (s.caverns.some((o) => Math.hypot(x - o.x, z - o.z) < o.r * 1.2 + 5) || nearSeg(s, x, z) < 8) continue;     // (its walls would cut a tunnel)
     const h = dryAt(seed, x, z);
     if (h != null && h - s.floor > 12) { spot = [x, z, h]; s.foot = q; }
   }
@@ -690,10 +696,12 @@ function shaft(s, x, z, h) {
   O.box(FILL, x - 1, f + 1, z, x - 1, h, z, B.ladder, 3);
   for (const [a, b] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) O.box(FILL, x + a, h + 1, z + b, x + a, h + 5, z + b, B.darklog);
   O.box(FILL, x - 2, h + 5, z, x + 2, h + 5, z, B.darklog);
+  for (const a of [-2, 2]) O.box(FILL, x + a, h + 5, z - 2, x + a, h + 5, z + 2, B.darklog);    // (the beam rests on the posts)
   O.set(x, h + 6, z, B.lantern);
   for (let t = -1; t <= 1; t++) { O.set(x + 2, h + 1, z + t, B.fence, t === -1 ? 4 : t === 1 ? 1 : 5); O.set(x + t, h + 1, z - 2, B.fence, 10); O.set(x + t, h + 1, z + 2, B.fence, 10); }
   // the foot: an opening from the shaft into its tunnel
   (s.tubes ||= []).push([x - 1, z - 1, x + 1, z + 1, f]);
+  O.box(SOLID, x - 1, f - 2, z - 1, x + 1, f, z + 1, B.stone);          // (a floor under it, over any cave)
   O.box(FILL, x - 1, f + 1, z - 1, x + 1, f + 4, z + 1, 0);
   O.box(FILL, x - 1, f + 1, z, x - 1, f + 4, z, B.ladder, 3);
 }
@@ -724,6 +732,7 @@ function spiral(s, x, z, h, ruined, side) {
   }
   // the bottom: a room round the pillar, open to the tunnel, and the ladder up to the last step
   (s.tubes ||= []).push([x0, z0, x0 + 3, z0 + 3, f]);          // (a tunnel's shell never walls it off)
+  O.box(SOLID, x0, f - 2, z0, x0 + 3, f, z0 + 3, B.stone);          // (a floor under it, over any cave)
   O.box(FILL, x0, f + 1, z0, x0 + 3, f + 3, z0 + 3, 0);
   O.box(FILL, x0 + 1, f + 1, z0 + 1, x0 + 2, h, z0 + 2, B.cavebrick);
   const [la, lb] = RING[L];
@@ -734,6 +743,7 @@ function spiral(s, x, z, h, ruined, side) {
     const hh = Math.floor(hash2(h * 31 + a, x0 + a, z0 + b) * 4);
     for (let y = 1; y <= hh; y++) O.set(x0 + a, h + y, z0 + b, (a + b + y) % 3 ? B.stonebrick : B.mossrubble);
     O.set(x0 + a, h, z0 + b, B.stonebrick);
+    O.box(SOLID, x0 + a, h - 7, z0 + b, x0 + a, h - 1, z0 + b, B.stonebrick);      // (down to the ground, where it's lower)
   }
   O.box(FILL, x0 + 1, h + 1, z0 - 3, x0 + 2, h + 3, z0 - 3, 0);
   O.box(FILL, x0 + 1, h + 4, z0 - 3, x0 + 2, h + 4, z0 - 3, B.stonebrick);
@@ -760,6 +770,7 @@ function gate(seed, s, c, r) {
     if (!ok || cells.length < 20) continue;
     s.segs.push([sx, sz, cells.at(-1)[0], cells.at(-1)[1]]);
     O.box(SEAL, Math.min(sx, cells.at(-1)[0]) - 2, f, Math.min(sz, cells.at(-1)[1]) - 2, Math.max(sx, cells.at(-1)[0]) + 2, Math.ceil(cells.at(-1)[2]) + 5, Math.max(sz, cells.at(-1)[1]) + 2);
+    // (its lamps stand on its steps, by one wall then the other: a bracket on the wall might hang in a cave it crosses)
     cells.forEach(([x, z, T], i) => {
       for (const w of [-1, 0, 1]) {
         const X = x + lx * w, Z = z + lz * w;
@@ -767,7 +778,7 @@ function gate(seed, s, c, r) {
         if (T % 1) O.set(X, Math.floor(T), Z, B.stoneslab, 0); else O.set(X, Math.floor(T) - 1, Z, s.look.pave[0], s.look.pave[1]);
         O.box(FILL, X, Math.ceil(T), Z, X, Math.ceil(T) + 3, Z, 0);
       }
-      if (i % 8 === 4 && i < cells.length - 6) for (const w of [-2, 2]) { const X = x + lx * w, Z = z + lz * w, y = Math.ceil(T) + 2; O.set(X, y, Z, s.look.lining[0], s.look.lining[1]); O.set(x + lx * Math.sign(w), y, z + lz * Math.sign(w), B.torch, dirOf(lx * Math.sign(w), lz * Math.sign(w)) + 1); }
+      if (i % 8 === 4 && i < cells.length - 6) O.set(x + lx * (i % 16 === 4 ? 1 : -1), Math.ceil(T), z + lz * (i % 16 === 4 ? 1 : -1), B.lantern);
     });
     // the gateway at the mouth: a frame of brick and trim, lamps either side
     const [mx, mz, mT] = cells[Math.max(0, cells.length - 4)], my = Math.ceil(mT);
@@ -844,6 +855,7 @@ export function buildRealm(ctx, s) {
   const { blocks, meta, x0, z0, seed } = ctx;
   const ruined = s.variant === 'ruined';
   // the caverns, a column at a time
+  const roofs = [], walls = [];
   for (const c of s.caverns) {
     const Rmax = c.r * 1.17 + 2;
     if (c.x + Rmax < x0 || c.x - Rmax > x0 + 15 || c.z + Rmax < z0 || c.z - Rmax > z0 + 15) continue;
@@ -860,7 +872,9 @@ export function buildRealm(ctx, s) {
       blocks[ci + c.floor * LAYER] = c.floorId; meta[ci + c.floor * LAYER] = 0;
       for (let y = c.floor + 1; y <= top; y++) { const i = ci + y * LAYER; blocks[i] = 0; meta[i] = 0; }
       // anything that stood on the rock carved away (a cave's stalagmites, an old mine's rails) goes with it
-      { const i = ci + (top + 1) * LAYER; if (blocks[i] > 0 && BLOCKS[blocks[i]].needsSupport) { blocks[i] = 0; meta[i] = 0; } }
+      { const i = ci + (top + 1) * LAYER; if (blocks[i] > 0 && (BLOCKS[blocks[i]].needsSupport || blocks[i] === B.crystalbud)) { blocks[i] = 0; meta[i] = 0; } }
+      roofs.push(lx, lz, top + 1);
+      if (d >= R - 1.5) walls.push(lx, lz, c.floor + 1, top);
       // the roof: glowing caps or crystals here and there in it (none in a ruin), cobwebs in a ruin
       const hh = hash2(seed + 961, x, z);
       if (hh < 0.012) {
@@ -884,14 +898,35 @@ export function buildRealm(ctx, s) {
       }
     }
   }
+  // an old mine's ladder or torch in the rock beside the cavern, its wall carved away: the wall stays
+  for (let n = 0; n < walls.length; n += 4) {
+    const lx = walls[n], lz = walls[n + 1];
+    for (let d = 0; d < 4; d++) {
+      const nx = lx + DIRS[d][0], nz = lz + DIRS[d][1], back = (d + 2) & 3;
+      if (nx < 0 || nz < 0 || nx >= CHUNK || nz >= CHUNK) continue;
+      for (let y = walls[n + 2]; y <= walls[n + 3]; y++) {
+        const j = IDX(nx, y, nz), b = blocks[j];
+        if ((b === B.ladder && (meta[j] & 3) === back) || (b === B.torch && meta[j] === back + 1)) { blocks[IDX(lx, y, lz)] = B.stone; meta[IDX(lx, y, lz)] = 0; }
+        else if (b > 0) loose.seeds.push(j);       // (a sliver of a cave's floor beside it, cut off: looked at below)
+      }
+    }
+  }
   // everything else, in order
-  const list = s._byChunk.get(ctx.cx * 65536 + ctx.cz);
-  if (!list) return;
+  const list = s._byChunk.get(ctx.cx * 65536 + ctx.cz) || [];
   const a = s.ops.a;
   for (const i of list) {
     const t = a[i], id = a[i + 7], m = a[i + 8];
     const ax = Math.max(a[i + 1], x0), bx = Math.min(a[i + 4], x0 + 15), az = Math.max(a[i + 3], z0), bz = Math.min(a[i + 6], z0 + 15);
     const ay = Math.max(1, a[i + 2]), by = Math.min(HEIGHT - 1, a[i + 5]);
+    // (where to look for what's left joined to nothing, below: round what was dug out, and each block set alone)
+    if (t === FILL && (id === 0 || (ax === bx && ay === by && az === bz))) {
+      const S = loose.seeds;
+      if (id) S.push(IDX(ax - x0, ay, az - z0));
+      else for (let z = az - 1; z <= bz + 1; z++) for (let x = ax - 1; x <= bx + 1; x++) for (let y = ay - 1; y <= by + 1; y++) {
+        if (x < x0 || x > x0 + 15 || z < z0 || z > z0 + 15 || y < 1 || y >= HEIGHT - 1) continue;
+        if (x === ax - 1 || x === bx + 1 || z === az - 1 || z === bz + 1 || y === ay - 1 || y === by + 1) S.push(IDX(x - x0, y, z - z0));
+      }
+    }
     for (let z = az; z <= bz; z++) for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) {
       const k = IDX(x - x0, y, z - z0), b = blocks[k];
       if (t === SEAL) { if (b === B.water || b === B.lava) { blocks[k] = B.stone; meta[k] = 0; } continue; }
@@ -904,14 +939,69 @@ export function buildRealm(ctx, s) {
       if (up > 0 && ((BLOCKS[up].shape === 'cross' && !PLANT_GROUND.has(id)) || (BLOCKS[up].crop && id !== B.farmland))) { blocks[u] = 0; meta[u] = 0; }
     }
   }
+  // a torch whose wall isn't there (a lamp's bracket in a cave the way up crossed) goes
+  for (const i of list) {
+    if (a[i] !== FILL || a[i + 7] !== B.torch || !a[i + 8] || a[i + 1] !== a[i + 4] || a[i + 3] !== a[i + 6] || a[i + 2] !== a[i + 5]) continue;
+    const [dx, dz] = DIRS[a[i + 8] - 1], x = a[i + 1], y = a[i + 2], z = a[i + 3];
+    if (x < x0 || x > x0 + 15 || z < z0 || z > z0 + 15 || x + dx < x0 || x + dx > x0 + 15 || z + dz < z0 || z + dz > z0 + 15) continue;
+    const k = IDX(x - x0, y, z - z0);
+    if (blocks[k] === B.torch && !OPAQUE[blocks[IDX(x + dx - x0, y, z + dz - z0)]]) { blocks[k] = 0; meta[k] = 0; }
+  }
+  // a ladder whose wall something dug out after it (a tunnel passing behind it) gets its wall back
+  for (const i of list) {
+    if (a[i] !== FILL || a[i + 7] !== B.ladder) continue;
+    const [dx, dz] = DIRS[a[i + 8] & 3], x = a[i + 1] + dx, z = a[i + 3] + dz;
+    if (a[i + 1] !== a[i + 4] || a[i + 3] !== a[i + 6] || x < x0 || x > x0 + 15 || z < z0 || z > z0 + 15) continue;
+    for (let y = Math.max(1, a[i + 2]); y <= Math.min(HEIGHT - 2, a[i + 5]); y++) {
+      const k = IDX(x - x0, y, z - z0);
+      if (blocks[IDX(a[i + 1] - x0, y, a[i + 3] - z0)] === B.ladder && !OPAQUE[blocks[k]]) { blocks[k] = s.look.lining[0]; meta[k] = s.look.lining[1]; }
+    }
+  }
+  dropLoose(blocks, meta, roofs, loose.seeds);
+  loose.seeds.length = 0;
 }
+
+// What the realm left joined to nothing goes: where its roof broke into a cave or an old room above (a room's floor
+// cut away under it, a cave's crystal buds or stalagmite on a sliver of its floor), a tree whose trunk a way in cut,
+// a cobweb or a lamp's bracket set where no wall was. A piece of up to 80 blocks (18 neighbours) that never
+// reaches the chunk's edge or anything bigger; looked for from the roof's first layer, round every space dug out
+// and at every block set alone.
+const loose = { seeds: [], state: null };
+function dropLoose(blocks, meta, roofs, seeds) {
+  for (let n = 0; n < roofs.length; n += 3) seeds.push(IDX(roofs[n], roofs[n + 2], roofs[n + 1]));
+  if (!seeds.length) return;
+  const st = loose.state && loose.state.length === blocks.length ? loose.state.fill(0) : (loose.state = new Uint8Array(blocks.length));
+  const hard = (b) => b > 0 && b !== B.water && b !== B.lava;
+  const bits = [];
+  for (const i0 of seeds) {
+    if (st[i0] || !hard(blocks[i0])) continue;
+    bits.length = 0; bits.push(i0); st[i0] = 1;
+    let ok = true;
+    for (let h = 0; h < bits.length && ok; h++) {
+      const i = bits[h], y = Math.floor(i / LAYER), lz = Math.floor((i % LAYER) / CHUNK), lx = i % CHUNK;
+      if (lx === 0 || lz === 0 || lx === CHUNK - 1 || lz === CHUNK - 1 || y <= 1 || y >= HEIGHT - 1) { ok = false; break; }
+      for (let dy = -1; dy <= 1 && ok; dy++) for (let dz = -1; dz <= 1 && ok; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if ((!dx && !dy && !dz) || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 2) continue;
+        const j = i + dx + dz * CHUNK + dy * LAYER;
+        if (!hard(blocks[j]) || st[j] === 1) continue;
+        if (st[j] === 2 || bits.length >= 80) { ok = false; break; }      // (joined to something big)
+        bits.push(j); st[j] = 1;
+      }
+    }
+    if (ok) for (const i of bits) { blocks[i] = 0; meta[i] = 0; }
+    else for (const i of bits) st[i] = 2;
+  }
+}
+
+// For the bug sweep (tools/tests/sweep): the same world with the realms planned but not built, to tell what they made
+export const realmTest = { noBuild: false };
 
 export default {
   name: 'realms',
   reads: ['realms', 'realmSize', 'realmDepth', 'realmKinds', 'realmFolk', 'realmHidden'],
   plan: (seed, rx, rz, G) => realmAt(seed, Math.floor(rx / 3), Math.floor(rz / 3), G),
   chunk(ctx) {
-    if (!realmsOn(ctx.G)) return;
+    if (!realmsOn(ctx.G) || realmTest.noBuild) return;
     for (const s of realmsTouching(ctx.seed, ctx.cx, ctx.cz, ctx.G)) buildRealm(ctx, s);
   },
 };

@@ -15,7 +15,7 @@ import { FIXED_LAND } from '../../../games/cragmoor/eras/common.js';
 import { bigSite, smallSite, col, REGION, bigSitesTouching } from '../../../games/cragmoor/sites.js';
 import { wonderAt } from '../../../games/cragmoor/wonders.js';
 import { giantRegion } from '../../../games/cragmoor/gen/giants.js';
-import { realmAt, CELL as REALM_CELL } from '../../../games/cragmoor/gen/realms.js';
+import { realmAt, realmTest, CELL as REALM_CELL } from '../../../games/cragmoor/gen/realms.js';
 import { spawnPoint } from '../../../games/cragmoor/libraries.js';
 import { World } from '../../../games/cragmoor/world.js';
 import { meshChunk } from '../../../games/cragmoor/mesh.js';
@@ -147,12 +147,13 @@ export class Box {
 // Everything a walker can reach from the starts: the feet cells, as a set of box indices (Uint8Array)
 export function walk(box, starts) {
   const seen = new Uint8Array(box.b.length);
-  const q = new Int32Array(box.b.length > 4e6 ? 4e6 : box.b.length);
+  // (a ring: a big box's walk can reach more cells than the queue holds, never more at once)
+  const n = box.b.length > 4e6 ? 4e6 : box.b.length, q = new Int32Array(n);
   let h = 0, t = 0;
-  const push = (x, y, z) => { const i = box.i(x, y, z); if (!seen[i]) { seen[i] = 1; if (t < q.length) q[t++] = i; } };
+  const push = (x, y, z) => { const i = box.i(x, y, z); if (!seen[i]) { seen[i] = 1; if (t - h < n) q[t++ % n] = i; } };
   for (const [x, y, z] of starts) if (box.ok(x, y, z)) push(x, y, z);
   while (h < t) {
-    const i = q[h++];
+    const i = q[h++ % n];
     const [x, y, z] = box.xyz(i);
     const f = box.b[i], swim = f === B.water || CLIMB[f];
     // up and down a ladder or through water
@@ -178,7 +179,7 @@ export function walk(box, starts) {
 // box (or its sides, where we can't tell); edge to edge counts as joined (a tree's crooked trunk). Joined to water: floating on purpose (ships, docks), noted apart.
 const N18 = [];
 for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) if ((dx || dy || dz) && Math.abs(dx) + Math.abs(dy) + Math.abs(dz) <= 2) N18.push([dx, dy, dz]);
-export function floating(box, ylo = 2) {
+export function floating(box, ylo = 2, cells = false) {
   const n = box.b.length, seen = new Uint8Array(n), q = new Int32Array(n);
   const hard = (id) => id > 0 && !LIQ(id) && id !== B.fire;
   let h = 0, t = 0;
@@ -212,7 +213,7 @@ export function floating(box, ylo = 2) {
       for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) if (LIQ(box.get(x + dx, y + dy, z + dz))) wet = true;
     }
     if (okAll) continue;
-    out.push({ n: t - first, wet, at: [(x0 + x1) >> 1, y0, (z0 + z1) >> 1], bounds: [x0, y0, z0, x1, y1, z1], ids: [...ids].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id, c]) => `${name(id)}×${c}`).join(' ') });
+    out.push({ n: t - first, wet, at: [(x0 + x1) >> 1, y0, (z0 + z1) >> 1], bounds: [x0, y0, z0, x1, y1, z1], ...(cells ? { cells: q.slice(first, t) } : {}), ids: [...ids].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id, c]) => `${name(id)}×${c}`).join(' ') });
   }
   return out;
 }
@@ -437,23 +438,26 @@ function sweepSettlement(area, s, box, add) {
 // A deep realm (land 5, gen/realms.js): what any place is checked for (sweepPlace), and from its heart's floor:
 // every side cavern, home and the way up reached; doors clear; ladders that let you off; where each home's
 // villager spawns (villagers.js populate) free and with a way out; no water or lava in a home.
-// Only what the realm made counts: the same box of the world as land 4 makes it is the baseline (a cave's
-// stalactite or an old mine's lantern that was there before isn't the realm's).
+// Only what the realm made counts: the same box of the world with the realm not built is the baseline (a cave's
+// stalactite or an old mine's lantern that was there before isn't the realm's, nor a town's on the land above).
 export function sweepRealm(area, s, out) {
   const place = `${s.name} (${s.kindName})`;
   const add = (kind, at, what, extra = {}) => out.push({ kind, place, type: 'realm', at, what, ...extra });
   const [x0, z0, x1, z1] = boundsOf(s, 8);
   const box = new Box(area, x0, z0, x1, z1);
-  const G5 = area.G, before = new Box(new Area(area.seed, cleanGen({ ...G5, v: 4 })), x0, z0, x1, z1);
+  const G5 = area.G;
+  realmTest.noBuild = true;
+  const before = new Box(new Area(area.seed, G5), x0, z0, x1, z1);
+  realmTest.noBuild = false;
   setGen(area.seed, G5);
   const changed = (x, y, z) => box.get(x, y, z) !== before.get(x, y, z) || box.getMeta(x, y, z) !== before.getMeta(x, y, z);
-  for (const f of floating(box)) {
-    const [a0, b0, c0, a1, b1, c1] = f.bounds;
-    let mine = false;
-    for (let y = b0; y <= b1 && !mine; y++) for (let z = c0; z <= c1 && !mine; z++) for (let x = a0; x <= a1 && !mine; x++) if (box.get(x, y, z) > 0 && changed(x, y, z)) mine = true;
+  // (a piece counts if any of its blocks is new, or wasn't in the air with the realm not built: the realm cut it off)
+  const aloft = new Set(); for (const f of floating(before, 2, true)) for (const i of f.cells) aloft.add(i);
+  for (const f of floating(box, 2, true)) {
+    const mine = [...f.cells].some((i) => !aloft.has(i) || changed(...box.xyz(i)));
     if (mine) add(f.wet ? 'afloat' : 'floating', f.at, `${f.n} block${f.n > 1 ? 's' : ''} in the air: ${f.ids}`, { n: f.n });
   }
-  // (with nothing to hang on: only where it had something in land 4, or is new)
+  // (with nothing to hang on: only where it had something with the realm not built, or is new)
   const was = new Set(unsupported(before).map((u) => u.at.join(',')));
   for (const u of unsupported(box)) if (!was.has(u.at.join(',')) || changed(...u.at)) add('unsupported', u.at, `${u.id} with nothing to stand or hang on`);
   const heart = s.caverns[0], f = s.floor;
