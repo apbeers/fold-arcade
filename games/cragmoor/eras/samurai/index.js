@@ -3,13 +3,13 @@
 // way in, tea houses, a training hall, blossom courtyards with stone lanterns, and rice paddies on the steps.
 import { rng } from '../../noise.js';
 import { DIRS } from '../../defs.js';
-import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish } from '../common.js';
+import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, doorStep } from '../common.js';
 import { building } from '../buildings.js';
 
 // The castle keep: a battered stone base, then three storeys each smaller, each under its own curled roof.
 function keep(w, L, C) {
   const { P } = C, r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, P, C.colAt, { h: 26, floor: mat('stonebrick') });
+  foundation(w, L, L.y, P, C.colAt, { h: 26, floor: mat('stonebrick'), fix: C.fix });
   const base = 4;
   for (let k = 1; k <= base; k++) {
     const i = k >> 1;
@@ -19,19 +19,29 @@ function keep(w, L, C) {
   // the way up into the base: a passage and a ladder
   const [ex, ez] = dz ? [(L.x0 + L.x1) >> 1, dz > 0 ? L.z1 : L.z0] : [dx > 0 ? L.x1 : L.x0, (L.z0 + L.z1) >> 1];
   for (let t = 0; t < 4; t++) clear(w, ex - dx * t, L.y + 1, ez - dz * t, ex - dx * t, L.y + 2, ez - dz * t);
-  doorway(w, ex - dx * 2, L.y, ez - dz * 2, L.door, P, {});
+  doorway(w, ex - dx * 2, L.y, ez - dz * 2, L.door, P, {}); if (C.fix) doorStep(w, ex - dx * 2, L.y, ez - dz * 2, L.door, P);
   for (let k = 1; k <= base; k++) put(w, ex - dx * 4, L.y + k, ez - dz * 4, [mat('ladder')[0], (L.door + 2) & 3]);
   clear(w, ex - dx * 4, y, ez - dz * 4, ex - dx * 4, y, ez - dz * 4);
   const KP = { ...P, wall: mat('plaster'), post: mat('darkplanks'), roof: mat('inktile'), roof2: mat('inktile'), floor: mat('darkplanks') };
+  let came = C.fix ? [ex - dx * 4, ez - dz * 4] : null;       // where the last ladder came up
   for (let s = 0; s < 3 && b.x1 - b.x0 >= 4 && b.z1 - b.z0 >= 4; s++) {
+    // (with fix: the ladder stands on a post inside the next storey's footprint and climbs into it, with
+    // nothing put round its foot; the top storey has none, under the roof)
+    const last = s === 2 || b.x1 - b.x0 - 4 < 4 || b.z1 - b.z0 - 4 < 4;
+    const lad = C.fix ? (last ? null : [b.x0 + 3, b.z0 + 3]) : [b.x0 + 1, b.z0 + 1];
     const top = walls(w, b, y, KP, r, { floors: 1, fh: 4, frame: 'banded', window: 'slit' });
-    if (s === 0) furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y }, 'barracks', r, { door: L.door, doorAt: [-9999, -9999] });
-    else furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y }, s === 2 ? 'hall' : 'store', r, { door: L.door, doorAt: [-9999, -9999], rich: true, rug: mat('tatami') });
-    for (let k = y + 1; k < top; k++) put(w, b.x0 + 1, k, b.z0 + 1, [mat('ladder')[0], 3]);
+    // (with fix: the ladder first, so the furniture keeps off it, and nothing round where the last one came up)
+    if (C.fix && lad) for (let k = y + 1; k < top; k++) { put(w, lad[0] - 1, k, lad[1], KP.post); put(w, lad[0], k, lad[1], [mat('ladder')[0], 3]); }
+    const keep = C.fix ? (came || lad || [-9999, -9999]) : [-9999, -9999];
+    if (s === 0) furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y }, 'barracks', r, { fix: C.fix, door: L.door, doorAt: keep });
+    else furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y }, s === 2 ? 'hall' : 'store', r, { fix: C.fix, door: L.door, doorAt: keep, rich: true, rug: mat('tatami') });
+    if (!C.fix) for (let k = y + 1; k < top; k++) put(w, lad[0], k, lad[1], [mat('ladder')[0], 3]);
+    came = lad;
     roof(w, b, top, s === 2 ? 'hip' : 'tiered', KP, r, { over: 2, curl: true, tip: s === 2 ? mat('giltstone') : null });
     y = top; b = { x0: b.x0 + 2, z0: b.z0 + 2, x1: b.x1 - 2, z1: b.z1 - 2 };
     clear(w, b.x0 + 1, y, b.z0 + 1, b.x1 - 1, y + 1, b.z1 - 1);
     fill(w, b.x0, y, b.z0, b.x1, y, b.z1, KP.floor);
+    if (C.fix && lad) put(w, lad[0], y, lad[1], [mat('ladder')[0], 3]);
   }
 }
 // A lacquered gateway: two posts, two cross beams, the top one curving up at its ends.
@@ -54,7 +64,7 @@ function dojo(w, L, C) {
 // A blossom courtyard: gravel raked round stones, blossom trees, a pond, stone lanterns.
 function courtyard(w, L, C) {
   const r = rng(L.seed | 0);
-  foundation(w, L, L.y, C.P, C.colAt, { h: 10, floor: mat('gravel') });
+  foundation(w, L, L.y, C.P, C.colAt, { h: 10, floor: mat('gravel'), fix: C.fix });
   const cx = (L.x0 + L.x1) >> 1, cz = (L.z0 + L.z1) >> 1;
   fill(w, cx - 1, L.y, cz - 2, cx + 1, L.y, cz + 1, mat('water'));
   put(w, cx, L.y, cz, mat('lilypad'));
@@ -70,7 +80,7 @@ function courtyard(w, L, C) {
 }
 // Rice paddies: shallow water in banked squares, a path between.
 function paddy(w, L, C) {
-  foundation(w, L, L.y, C.P, C.colAt, { h: 6, floor: mat('mud') });
+  foundation(w, L, L.y, C.P, C.colAt, { h: 6, floor: mat('mud'), fix: C.fix });
   for (let x = L.x0; x <= L.x1; x++) for (let z = L.z0; z <= L.z1; z++) {
     const bank = x === L.x0 || x === L.x1 || z === L.z0 || z === L.z1 || (x - L.x0) % 5 === 0;
     put(w, x, L.y, z, bank ? mat('turf') : mat('water'));

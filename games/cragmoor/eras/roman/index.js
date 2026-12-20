@@ -3,14 +3,14 @@
 // aqueduct striding over the roofs.
 import { rng } from '../../noise.js';
 import { DIRS } from '../../defs.js';
-import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, AIR } from '../common.js';
+import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, AIR, doorStep } from '../common.js';
 import { building } from '../buildings.js';
 import { feature } from '../../gen/build.js';
 
 // A temple on a podium: steps up the front, a row of columns, a pediment roof of tiles, the god's statue.
 function temple(w, L, C) {
   const { P } = C, r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, P, C.colAt, { h: 18, floor: mat('marble') });
+  foundation(w, L, L.y, P, C.colAt, { h: 18, floor: mat('marble'), fix: C.fix });
   const b = { x0: L.x0 + 1, z0: L.z0 + 1, x1: L.x1 - 1, z1: L.z1 - 1 }, py = L.y + 2;
   fill(w, b.x0, L.y + 1, b.z0, b.x1, py, b.z1, mat('marblebrick'));
   // steps up the front
@@ -27,8 +27,8 @@ function temple(w, L, C) {
   fill(w, b.x0, top - 1 + 1, b.z0, b.x1, top - 1 + 1, b.z1, mat('marble'));
   roof(w, b, top + 1, 'gable', { ...P, roof: mat('rooftile'), gable: mat('marble') }, r, { axis: dz ? 'z' : 'x', over: 0 });
   const [ex, ez] = dz ? [(cel.x0 + cel.x1) >> 1, dz > 0 ? cel.z1 : cel.z0] : [dx > 0 ? cel.x1 : cel.x0, (cel.z0 + cel.z1) >> 1];
-  doorway(w, ex, py, ez, L.door, TP, { wide: true, arch: true });
-  furnish(w, { x0: cel.x0 + 1, z0: cel.z0 + 1, x1: cel.x1 - 1, z1: cel.z1 - 1, y: py }, 'temple', r, { door: L.door, doorAt: [ex - dx, ez - dz], aisle: mat('carpet_red'), templeLight: piece('brazier'), offering: piece('amphora'), altar: piece('pedestal') });
+  doorway(w, ex, py, ez, L.door, TP, { wide: true, arch: true }); if (C.fix) doorStep(w, ex, py, ez, L.door, TP);
+  furnish(w, { x0: cel.x0 + 1, z0: cel.z0 + 1, x1: cel.x1 - 1, z1: cel.z1 - 1, y: py }, 'temple', r, { fix: C.fix, door: L.door, doorAt: [ex - dx, ez - dz], aisle: mat('carpet_red'), templeLight: piece('brazier'), offering: piece('amphora'), altar: piece('pedestal') });
 }
 // A house round an atrium: rooms round an open middle with a pool, red tiles sloping in.
 function domus(w, L, C) {
@@ -44,7 +44,7 @@ function domus(w, L, C) {
 // An arena: an oval of tiered seats round a sand floor, arched outside.
 function arena(w, L, C) {
   const { P } = C, cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2, ax = (L.x1 - L.x0) / 2, az = (L.z1 - L.z0) / 2;
-  foundation(w, L, L.y, P, C.colAt, { h: 14, floor: mat('sand') });
+  foundation(w, L, L.y, P, C.colAt, { h: 14, floor: mat('sand'), fix: C.fix });
   for (let x = L.x0; x <= L.x1; x++) for (let z = L.z0; z <= L.z1; z++) {
     const d = Math.hypot((x - cx) / ax, (z - cz) / az);
     if (d > 1) continue;
@@ -55,7 +55,7 @@ function arena(w, L, C) {
 // Arches of an aqueduct along the lot's length, a channel of water on top.
 function aqueduct(w, L, C) {
   const alongX = L.x1 - L.x0 >= L.z1 - L.z0, H = 9;
-  foundation(w, L, L.y, C.P, C.colAt, { h: H + 3, floor: C.P.yard });
+  foundation(w, L, L.y, C.P, C.colAt, { h: H + 3, floor: C.P.yard, fix: C.fix });
   const mid = alongX ? (L.z0 + L.z1) >> 1 : (L.x0 + L.x1) >> 1;
   for (let t = alongX ? L.x0 : L.z0; t <= (alongX ? L.x1 : L.z1); t++) for (let o = -1; o <= 1; o++) {
     const x = alongX ? t : mid + o, z = alongX ? mid + o : t, a = (t - (alongX ? L.x0 : L.z0)) % 4;

@@ -1,12 +1,12 @@
 {
  "platform": {
-  "hash": "a98ea466ad87",
-  "size": 8560167,
+  "hash": "b53571b13ac7",
+  "size": 8631809,
   "files": [
    [
     "index.html",
-    11094,
-    "c2c852e4b6a0"
+    12063,
+    "f0a869209612"
    ],
    [
     "play.html",
@@ -15,13 +15,13 @@
    ],
    [
     "settings.html",
-    32140,
-    "ac319545c031"
+    39363,
+    "9594ae4f8427"
    ],
    [
     "site.css",
-    8277,
-    "94db9fc69f61"
+    8655,
+    "1cb6baa34093"
    ],
    [
     "manifest.webmanifest",
@@ -54,14 +54,19 @@
     "8029e7fd2912"
    ],
    [
+    "kit/archive.js",
+    12589,
+    "2c71d241995e"
+   ],
+   [
     "kit/backup.js",
-    3118,
-    "46b002fcfbde"
+    3645,
+    "4809c81b27a1"
    ],
    [
     "kit/chat.js",
-    13932,
-    "3160426118e0"
+    26479,
+    "1e550ce7aa6e"
    ],
    [
     "kit/controls.js",
@@ -70,8 +75,8 @@
    ],
    [
     "kit/db.js",
-    7168,
-    "a3b61bf6b295"
+    9382,
+    "d4d4479b7052"
    ],
    [
     "kit/diagnostics.js",
@@ -90,13 +95,13 @@
    ],
    [
     "kit/help.css",
-    6481,
-    "2261b270ef20"
+    9243,
+    "99126007014e"
    ],
    [
     "kit/help.js",
-    3784,
-    "9f8160af64b2"
+    4546,
+    "f97c3894aaf2"
    ],
    [
     "kit/helper-worker.js",
@@ -120,13 +125,18 @@
    ],
    [
     "kit/kit.js",
-    49828,
-    "2c9644c3ec99"
+    53686,
+    "8a718a2b8bee"
    ],
    [
     "kit/layout.js",
     11276,
     "5e76f6ab8adc"
+   ],
+   [
+    "kit/locks.js",
+    4938,
+    "74b7fe9440b3"
    ],
    [
     "kit/lockstep.js",
@@ -160,8 +170,8 @@
    ],
    [
     "kit/online.js",
-    39028,
-    "effbc9bf7e90"
+    43225,
+    "96939f11b708"
    ],
    [
     "kit/pad.js",
@@ -172,6 +182,11 @@
     "kit/problems.js",
     691,
     "b7b558c4acbc"
+   ],
+   [
+    "kit/saves.js",
+    13048,
+    "a0aa79a05169"
    ],
    [
     "kit/session.js",
@@ -189,9 +204,14 @@
     "c3c8f9738b96"
    ],
    [
+    "kit/storage-info.js",
+    3583,
+    "eaa591d7a578"
+   ],
+   [
     "kit/storage.js",
-    8001,
-    "2b34f4cda77c"
+    10048,
+    "ca658aafa1bd"
    ],
    [
     "kit/ui.js",
@@ -246,7 +266,7 @@
    [
     "kit/version.js",
     562,
-    "f5e71e1a0feb"
+    "9036b2d84012"
    ],
    [
     "games/games.js",
@@ -302,24 +322,24 @@
  },
  "games": {
   "breakout": {
-   "hash": "5dd041a195d2",
-   "size": 15792,
+   "hash": "1dd15c4f09a4",
+   "size": 17477,
    "files": [
     [
      "games/breakout/game.js",
-     13551,
-     "cfdd0edbe016"
+     14753,
+     "c8b604526d17"
     ],
     [
      "games/breakout/manual.js",
-     2241,
-     "e3e4c907180b"
+     2724,
+     "d53a0628d28b"
     ]
    ]
   },
   "cragmoor": {
-   "hash": "bf1cf745b9f9",
-   "size": 1972921,
+   "hash": "2a3f1b47e553",
+   "size": 2061888,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -375,6 +395,11 @@
      "games/cragmoor/carts.js",
      4090,
      "eff6b86ed735"
+    ],
+    [
+     "games/cragmoor/chatmaker.js",
+     9527,
+     "da08ecd80cc5"
     ],
     [
      "games/cragmoor/climate.js",
@@ -443,28 +468,28 @@
     ],
     [
      "games/cragmoor/eras/aztec/index.js",
-     7168,
-     "d80599fe1a1e"
+     7659,
+     "f055c6872276"
     ],
     [
      "games/cragmoor/eras/buildings.js",
-     13284,
-     "1ce91e234799"
+     14589,
+     "eda28da7163c"
     ],
     [
      "games/cragmoor/eras/common.js",
-     35861,
-     "83a4811e9518"
+     39513,
+     "0fed29dc3056"
     ],
     [
      "games/cragmoor/eras/dynasty/index.js",
-     8098,
-     "56a7d0432c0e"
+     8832,
+     "1b959e10421d"
     ],
     [
      "games/cragmoor/eras/egyptian/index.js",
-     7876,
-     "aafaace3c02e"
+     7983,
+     "a8f99e6a1530"
     ],
     [
      "games/cragmoor/eras/frontier/index.js",
@@ -478,28 +503,28 @@
     ],
     [
      "games/cragmoor/eras/medieval/index.js",
-     8511,
-     "bafe738f99e7"
+     8767,
+     "89b46217d531"
     ],
     [
      "games/cragmoor/eras/norse/index.js",
-     5413,
-     "07af94192785"
+     5523,
+     "d58499807936"
     ],
     [
      "games/cragmoor/eras/pirates/index.js",
-     6246,
-     "0bcbf89634b6"
+     6388,
+     "beefe395368e"
     ],
     [
      "games/cragmoor/eras/roman/index.js",
-     8117,
-     "0b3d6fde9450"
+     8223,
+     "892de731aaf1"
     ],
     [
      "games/cragmoor/eras/samurai/index.js",
-     8740,
-     "ca5c327add00"
+     9724,
+     "e5d5dd5759e3"
     ],
     [
      "games/cragmoor/eras/trades.js",
@@ -553,13 +578,13 @@
     ],
     [
      "games/cragmoor/game.js",
-     42900,
-     "252cc031abc6"
+     44853,
+     "cc0f61a6b8aa"
     ],
     [
      "games/cragmoor/gen/build.js",
-     17231,
-     "417776ba1b0c"
+     19709,
+     "ec652ddacbec"
     ],
     [
      "games/cragmoor/gen/caves.js",
@@ -572,14 +597,19 @@
      "cd32218960fe"
     ],
     [
+     "games/cragmoor/gen/giants.js",
+     36486,
+     "d0b141a5bde1"
+    ],
+    [
      "games/cragmoor/gen/ground.js",
      5609,
      "583e70adf9f7"
     ],
     [
      "games/cragmoor/gen/index.js",
-     2607,
-     "6a451c1449bd"
+     2871,
+     "d6a803d78ea7"
     ],
     [
      "games/cragmoor/gen/ores.js",
@@ -598,13 +628,13 @@
     ],
     [
      "games/cragmoor/gen/ruins.js",
-     860,
-     "fa6776332c85"
+     1187,
+     "0612914b7c70"
     ],
     [
      "games/cragmoor/gen/settlements.js",
-     11117,
-     "ecb654ab1cda"
+     11808,
+     "3b533a60b3be"
     ],
     [
      "games/cragmoor/gen/shape.js",
@@ -613,13 +643,13 @@
     ],
     [
      "games/cragmoor/gen/town.js",
-     20885,
-     "b291a15dc0cc"
+     21705,
+     "c9f5426544ea"
     ],
     [
      "games/cragmoor/gen/trees.js",
-     3321,
-     "1b9d2193ac18"
+     3635,
+     "aea1bba9d770"
     ],
     [
      "games/cragmoor/gen/underground.js",
@@ -653,8 +683,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     55610,
-     "3db64bac73ff"
+     58204,
+     "74d22dee7d64"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -678,8 +708,8 @@
     ],
     [
      "games/cragmoor/maker.js",
-     42409,
-     "8e46554ac3f4"
+     54848,
+     "1887b5d0a713"
     ],
     [
      "games/cragmoor/manual.js",
@@ -758,8 +788,8 @@
     ],
     [
      "games/cragmoor/recipe.js",
-     68799,
-     "a3a8098e415a"
+     74957,
+     "a3f97b87563f"
     ],
     [
      "games/cragmoor/recipes/ages.js",
@@ -898,8 +928,8 @@
     ],
     [
      "games/cragmoor/sites.js",
-     64760,
-     "65ecd637a117"
+     65620,
+     "414e23608137"
     ],
     [
      "games/cragmoor/sounds.js",
@@ -938,8 +968,8 @@
     ],
     [
      "games/cragmoor/structures.js",
-     20688,
-     "6a1dce8f978b"
+     20732,
+     "8d91892b2d56"
     ],
     [
      "games/cragmoor/switches.js",
@@ -953,13 +983,13 @@
     ],
     [
      "games/cragmoor/title.js",
-     77811,
-     "ba372e5da859"
+     81902,
+     "18db75af92ba"
     ],
     [
      "games/cragmoor/together.js",
-     35225,
-     "f7102dfbf598"
+     35457,
+     "99a283eb0302"
     ],
     [
      "games/cragmoor/trees.js",
@@ -973,8 +1003,8 @@
     ],
     [
      "games/cragmoor/villagers.js",
-     24898,
-     "2a504a1b6273"
+     25639,
+     "75a727a12e45"
     ],
     [
      "games/cragmoor/weather.js",
@@ -1003,8 +1033,8 @@
     ],
     [
      "games/cragmoor/worldgen.js",
-     15560,
-     "bdc168e75786"
+     16621,
+     "e5bf174be54c"
     ],
     [
      "games/cragmoor/worlds.js",
@@ -1014,8 +1044,8 @@
    ]
   },
   "karts": {
-   "hash": "d2d7a8435cc7",
-   "size": 36251,
+   "hash": "f50f477f0b7e",
+   "size": 37088,
    "files": [
     [
      "games/karts/game.js",
@@ -1029,19 +1059,19 @@
     ],
     [
      "games/karts/race.js",
-     29622,
-     "6f2b6853367a"
+     30459,
+     "dc5f0a8aaa99"
     ]
    ]
   },
   "karts3d": {
-   "hash": "e969f55bd395",
-   "size": 37309,
+   "hash": "da1cf1ae15fa",
+   "size": 37326,
    "files": [
     [
      "games/karts3d/game.js",
-     34534,
-     "5d4f53d0c92f"
+     34551,
+     "f63d0a9c3753"
     ],
     [
      "games/karts3d/manual.js",
@@ -1051,8 +1081,8 @@
    ]
   },
   "knockabout": {
-   "hash": "7e829e7e6d74",
-   "size": 91293,
+   "hash": "89376012d214",
+   "size": 91431,
    "files": [
     [
      "games/knockabout/ai.js",
@@ -1061,8 +1091,8 @@
     ],
     [
      "games/knockabout/draw.js",
-     22857,
-     "ac2396673cf5"
+     22975,
+     "122cfe88051e"
     ],
     [
      "games/knockabout/fighters.js",
@@ -1071,8 +1101,8 @@
     ],
     [
      "games/knockabout/game.js",
-     22502,
-     "5ec3619eb3ef"
+     22522,
+     "0e4e6094f05a"
     ],
     [
      "games/knockabout/manual.js",
@@ -1092,8 +1122,8 @@
    ]
   },
   "rivet": {
-   "hash": "c405ded55f88",
-   "size": 158246,
+   "hash": "da1f79394336",
+   "size": 158662,
    "files": [
     [
      "games/rivet/draw.js",
@@ -1117,8 +1147,8 @@
     ],
     [
      "games/rivet/scenery.js",
-     39056,
-     "7c6b3af3e551"
+     39472,
+     "a7b282d5af8a"
     ],
     [
      "games/rivet/sim.js",
@@ -1138,18 +1168,18 @@
    ]
   },
   "snake": {
-   "hash": "d66666451992",
-   "size": 9641,
+   "hash": "c939b73e9c73",
+   "size": 11874,
    "files": [
     [
      "games/snake/game.js",
-     7523,
-     "2a3620ebe38b"
+     9642,
+     "d8708e6792e1"
     ],
     [
      "games/snake/manual.js",
-     2118,
-     "3967edc5c507"
+     2232,
+     "a34f64c3f002"
     ]
    ]
   },
@@ -1180,18 +1210,18 @@
    ]
   },
   "trucks": {
-   "hash": "51e8e44bb296",
-   "size": 38461,
+   "hash": "9bbb1db3363c",
+   "size": 41141,
    "files": [
     [
      "games/trucks/game.js",
-     35177,
-     "4232f5d4009d"
+     37562,
+     "91ad5d1fcdb8"
     ],
     [
      "games/trucks/manual.js",
-     3284,
-     "9ace85e856dc"
+     3579,
+     "17e186e3c5d1"
     ]
    ]
   }

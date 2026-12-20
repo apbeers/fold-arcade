@@ -11,6 +11,7 @@ import { erasOf, onGenChange, STORY_RANGE, kindWeight } from '../worldgen.js';
 import { ERA, eraOf, eraFit, paletteFor, groupOf } from '../eras/index.js';
 import { VILLAGE_KINDS } from '../sites.js';
 import { planSettlement } from './town.js';
+import { FIXED_LAND } from '../eras/common.js';
 import { buildSettlement } from './build.js';
 import { K } from '../land2.js';
 
@@ -29,13 +30,13 @@ function eraAt(seed, G, x, z, kind) {
   return eraOf(list[0][0]);
 }
 // Is there land for a settlement of radius R round (x, z)? Mostly dry and not too steep.
-function landFor(seed, x, z, R) {
+function landFor(seed, x, z, R, big = false) {
   let wet = 0, n = 0, lo = 999, hi = -999;
   for (let a = 0; a < 12; a++) for (const f of [0.35, 0.75]) {
     const c = col(seed, Math.round(x + Math.cos(a * 0.5236) * R * f), Math.round(z + Math.sin(a * 0.5236) * R * f));
     n++; if (c.h < c.wl) wet++; else { lo = Math.min(lo, c.h); hi = Math.max(hi, c.h); }
   }
-  return wet / n < 0.3 && hi - lo < 22;
+  return big ? wet / n < 0.36 && hi - lo < 30 : wet / n < 0.3 && hi - lo < 22;    // (big: a huge city's wider ground)
 }
 
 // A city whose home is region (rx, rz), or null.
@@ -52,13 +53,20 @@ function cityAt(seed, rx, rz, G) {
         const spread = t === 0 ? 24 : 56;
         const x = rx * REGION * CHUNK + 64 + Math.floor((hash2(seed + 424 + t * 11, rx, rz) - 0.5) * spread), z = rz * REGION * CHUNK + 64 + Math.floor((hash2(seed + 425 + t * 11, rx, rz) - 0.5) * spread);
         const here = col(seed, x, z);
-        if (here.h > SEA && here.h < HEIGHT - 30 && here.h >= here.wl && landFor(seed, x, z, 40)) s = settlement(seed, rx, rz, x, z, here, 'city', G);
+        if (here.h > SEA && here.h < HEIGHT - 30 && here.h >= here.wl && (G.citySize > 2 ? landFor(seed, x, z, 40 + (G.citySize - 2) * 16, true) : landFor(seed, x, z, 40))) s = settlement(seed, rx, rz, x, z, here, 'city', G);
       }
     }
   }
   if (cityCache.size > 400) cityCache.clear();
   cityCache.set(key, s);
   return s;
+}
+
+// Is there a city whose home is within d regions of (rx, rz)? (gen/giants.js keeps clear of cities)
+export function cityNear(seed, rx, rz, d, G) {
+  if (!(G?.cities > 0)) return false;
+  for (let dz = -d; dz <= d; dz++) for (let dx = -d; dx <= d; dx++) if (cityAt(seed, rx + dx, rz + dz, G)) return true;
+  return false;
 }
 
 // The region's settlement: a site (kind 'village', with era, size and plan), null (none here, and nothing
@@ -123,7 +131,9 @@ function settlement(seed, rx, rz, x, z, here, size, G) {
   for (const L of plan.lots) grow(L.x0 - 2, L.z0 - 2, L.x1 + 2, L.z1 + 2);
   for (const rd of plan.roads) grow(Math.min(rd.a[0], rd.b[0]) - 3, Math.min(rd.a[1], rd.b[1]) - 3, Math.max(rd.a[0], rd.b[0]) + 3, Math.max(rd.a[1], rd.b[1]) + 3);
   for (const d of plan.docks) { grow(d.x0 - 1, d.z0 - 1, d.x1 + 1, d.z1 + 1); if (d.ship) grow(d.ship.x - d.ship.len, d.ship.z - d.ship.len, d.ship.x + d.ship.len, d.ship.z + d.ship.len); }
-  if (plan.wall) { const W = plan.wall; if (W.round) grow(W.x - W.r - 3, W.z - W.r - 3, W.x + W.r + 3, W.z + W.r + 3); else grow(W.x0 - 3, W.z0 - 3, W.x1 + 3, W.z1 + 3); }
+  // (from FIXED_LAND, room for the gate towers' roofs, which reach further out than the wall)
+  const wp = (G?.v ?? 4) >= FIXED_LAND ? 7 : 3;
+  if (plan.wall) { const W = plan.wall; if (W.round) grow(W.x - W.r - wp, W.z - W.r - wp, W.x + W.r + wp, W.z + W.r + wp); else grow(W.x0 - wp, W.z0 - wp, W.x1 + wp, W.z1 + wp); }
   // the people: every lot with a trade has someone; pens have animals; story places by kind
   const houses = residents.map((L) => ({ ...L, type: 'house' }));
   if (residents.length >= 4 && variant !== 'burned' && hash2(seed + 307, rx, rz) < 0.75) {

@@ -3,24 +3,29 @@
 // arched bridges over canals, tea and silk shops, and lantern-hung streets.
 import { rng } from '../../noise.js';
 import { DIRS } from '../../defs.js';
-import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish } from '../common.js';
+import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, doorStep } from '../common.js';
 import { building } from '../buildings.js';
 
 // A pagoda: five storeys each a little smaller, each with its own curled roof, a gilded spire.
 function pagoda(w, L, C) {
   const { P } = C, r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, P, C.colAt, { h: 30, floor: mat('marble') });
+  foundation(w, L, L.y, P, C.colAt, { h: 30, floor: mat('marble'), fix: C.fix });
   const cx = (L.x0 + L.x1) >> 1, cz = (L.z0 + L.z1) >> 1;
   let y = L.y, R = Math.min(L.x1 - L.x0, L.z1 - L.z0) >> 1;
   const PP = { ...P, wall: mat('lacquer'), post: mat('lacquer'), roof: mat('jadetile'), roof2: mat('jadetile') };
   for (let s = 0; s < 5 && R >= 2; s++) {
     const b = { x0: cx - R + 1, z0: cz - R + 1, x1: cx + R - 1, z1: cz + R - 1 };
     const top = walls(w, b, y, PP, r, { floors: 1, fh: 3, frame: 'plain', window: 'screen' });
-    if (s === 0) { doorway(w, dz ? cx : (dx > 0 ? b.x1 : b.x0), y, dz ? (dz > 0 ? b.z1 : b.z0) : cz, L.door, PP, { arch: true }); put(w, cx, y + 1, cz, piece('pedestal')); }
-    put(w, b.x0 + 1, y + 1, b.z0 + 1, [mat('ladder')[0], 3]); put(w, b.x0 + 1, y + 2, b.z0 + 1, [mat('ladder')[0], 3]);
+    if (s === 0) { doorway(w, dz ? cx : (dx > 0 ? b.x1 : b.x0), y, dz ? (dz > 0 ? b.z1 : b.z0) : cz, L.door, PP, { arch: true }); if (C.fix) doorStep(w, dz ? cx : (dx > 0 ? b.x1 : b.x0), y, dz ? (dz > 0 ? b.z1 : b.z0) : cz, L.door, PP); put(w, cx, y + 1, cz, piece('pedestal')); }
+    // (with fix: the ladder climbs through the ceiling into the next storey, on a post of its own: the next
+    // storey is a block smaller all round, so its wall stands where the old ladder came out)
+    const up = C.fix && R - 1 >= 2 && b.x1 - b.x0 >= 4 ? [b.x0 + 2, b.z0 + 2] : null;
+    if (!C.fix) { put(w, b.x0 + 1, y + 1, b.z0 + 1, [mat('ladder')[0], 3]); put(w, b.x0 + 1, y + 2, b.z0 + 1, [mat('ladder')[0], 3]); }
+    else if (up) for (let k = y + 1; k <= y + 3; k++) { put(w, up[0] - 1, k, up[1], PP.post); put(w, up[0], k, up[1], [mat('ladder')[0], 3]); }
     roof(w, b, top, 'tiered', PP, r, { over: 1, curl: true });
     fill(w, b.x0 + 1, top, b.z0 + 1, b.x1 - 1, top, b.z1 - 1, mat('darkplanks'));
-    put(w, b.x0 + 1, top, b.z0 + 1, [mat('ladder')[0], 3]);
+    if (!C.fix) put(w, b.x0 + 1, top, b.z0 + 1, [mat('ladder')[0], 3]);
+    else if (up) put(w, up[0], top, up[1], [mat('ladder')[0], 3]);
     y = top; R -= 1;
   }
   for (let k = 1; k <= 3; k++) put(w, cx, y + k, cz, k === 3 ? mat('giltstone') : mat('jade'));
@@ -28,7 +33,7 @@ function pagoda(w, L, C) {
 // A palace: a walled courtyard, a hall at the back on a marble terrace, a moon gate in the front wall.
 function palace(w, L, C) {
   const { P } = C, r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, P, C.colAt, { h: 14, floor: mat('flagstone') });
+  foundation(w, L, L.y, P, C.colAt, { h: 14, floor: mat('flagstone'), fix: C.fix });
   // the courtyard wall
   for (let x = L.x0; x <= L.x1; x++) for (let z = L.z0; z <= L.z1; z++) if (x === L.x0 || x === L.x1 || z === L.z0 || z === L.z1) { for (let k = 1; k <= 3; k++) put(w, x, L.y + k, z, mat('plaster')); put(w, x, L.y + 4, z, mat('jadetile')); }
   const [ex, ez] = dz ? [(L.x0 + L.x1) >> 1, dz > 0 ? L.z1 : L.z0] : [dx > 0 ? L.x1 : L.x0, (L.z0 + L.z1) >> 1];
@@ -39,8 +44,8 @@ function palace(w, L, C) {
   const HP = { ...P, wall: mat('lacquer'), post: mat('lacquer'), roof: mat('jadetile'), roof2: mat('jadetile'), floor: mat('marble') };
   const top = walls(w, hall, L.y + 1, HP, r, { floors: 1, fh: 5, frame: 'columns', window: 'screen' });
   const [hx, hz] = dz ? [(hall.x0 + hall.x1) >> 1, dz > 0 ? hall.z1 : hall.z0] : [dx > 0 ? hall.x1 : hall.x0, (hall.z0 + hall.z1) >> 1];
-  doorway(w, hx, L.y + 1, hz, L.door, HP, { wide: true });
-  furnish(w, { x0: hall.x0 + 1, z0: hall.z0 + 1, x1: hall.x1 - 1, z1: hall.z1 - 1, y: L.y + 1 }, 'hall', r, { door: L.door, doorAt: [hx - dx, hz - dz], rich: true, rug: mat('carpet_red'), light: piece('paperlantern') });
+  doorway(w, hx, L.y + 1, hz, L.door, HP, { wide: true }); if (C.fix) doorStep(w, hx, L.y + 1, hz, L.door, HP);
+  furnish(w, { x0: hall.x0 + 1, z0: hall.z0 + 1, x1: hall.x1 - 1, z1: hall.z1 - 1, y: L.y + 1 }, 'hall', r, { fix: C.fix, door: L.door, doorAt: [hx - dx, hz - dz], rich: true, rug: mat('carpet_red'), light: piece('paperlantern') });
   roof(w, hall, top, 'hip', HP, r, { over: 2, curl: true });
   // the courtyard: a pool, lanterns, two trees
   const mx = (L.x0 + L.x1) >> 1, mz = (L.z0 + L.z1) >> 1;

@@ -349,7 +349,7 @@ export default {
       return;
     }
     // menus over the demo match
-    if (s.demo) drawMatch(ctx, s.demo, s.cam, s.fx, s.time, [], []);
+    if (s.demo) drawMatch(ctx, s.demo, s.cam, s.fx, s.time, [], [], s.screen === 'title');
     ctx.fillStyle = s.screen === 'title' ? '#0b0f1870' : '#0b0f18c8'; ctx.fillRect(0, 0, W, H);
     drawLogo(ctx, s.screen === 'title' ? 92 : 66, s.screen === 'title' ? 1 : 0.62, k.hudRight / 2);   // clear of the outer screen's status bar
     if (s.screen === 'title') {
@@ -414,7 +414,7 @@ function drawHelp(ctx) {
     'Falling near the stage edge grabs the ledge.',
   ];
   lines.forEach((l, i) => text(ctx, l, W / 2, 84 + i * 12, { size: 7, align: 'center', color: i < 2 ? '#e8ecf2' : '#b8c2d4' }));
-  text(ctx, 'Tap or press any button to go back', W / 2, 200, { size: 6.5, align: 'center', color: '#7d879a' });
+  text(ctx, 'Tap, or press A or B, to go back', W / 2, 200, { size: 6.5, align: 'center', color: '#7d879a' });
 }
 
 function drawResults(ctx) {

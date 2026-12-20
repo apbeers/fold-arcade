@@ -15,7 +15,7 @@
 //   wear(w, box, y0, y1, amount, r)       moss, cracks, patched roofs, vines; ruin(...) for fallen-in ones
 //   ship(w, x, y, z, dir, o, r)           ships at anchor: hull, deck, cabin, hold, masts, sails, crow's nest
 
-import { B, BED0, WOOL0, CARPET0, DIRS, CHARRED, HEIGHT } from '../defs.js';
+import { B, BED0, WOOL0, CARPET0, DIRS, CHARRED, HEIGHT, SOLID } from '../defs.js';
 import { KINDS } from '../furniture.js';
 
 // ---------------------------------------------------------------- materials
@@ -48,15 +48,28 @@ export const here = (w, b, pad = 0) => w.touches(b.x0 - pad, b.z0 - pad, b.x1 + 
 const SOFT = new Set([0, B.water, B.ice, B.tuft, B.tallgrass, B.redbloom, B.goldbloom, B.frostbell, B.heather, B.petals, B.deadbush, B.snowlayer, B.lilypad, B.cane, B.vine, B.berrybush, B.bush, B.snow, B.ashleaves, B.pineleaves]);
 export const soft = (id) => SOFT.has(id) || id < 0;
 
+// ---------------------------------------------------------------- fixes for newer lands
+// Lands from FIXED_LAND up build their settlements with the fixes the sweep found (tools/tests/sweep):
+// nothing on a ladder's hole, no window behind a ladder, lamps and awnings beside the door rather than in
+// front of it, the slope in front of a door cut back whatever it is made of, burned buildings without
+// charred bits hanging in the air, street lamps on the ground. Older lands keep their towns exactly as
+// they shipped (bots/cragmoor-eras.mjs PINNED): players walk in them. A builder asks `C.fix` (the build
+// context, gen/build.js contextOf) or is handed `fix` by one that does.
+export const FIXED_LAND = 5;
+// the natural ground a building's foundation cuts back round it (with fix; before: stone, dirt, turf, sand,
+// snowy turf and gravel)
+const GROUND = new Set(['stone', 'dirt', 'turf', 'sand', 'snowturf', 'gravel', 'sandstone', 'redsand', 'bandclay', 'granite', 'mud', 'moss',
+  'heather', 'clay', 'packedice', 'ash', 'basalt', 'saltcrust', 'cactus', 'snow'].map((k) => B[k]).filter((id) => id > 0));
+
 // ---------------------------------------------------------------- the ground
 // Levelled ground under a footprint at floor level y: foundation material down to the ground (stilts over
 // water or deep drops, every `step` blocks), the floor itself, and open air above (h blocks). Cut into a
 // slope, the hill behind is cut back; built out over one, the base shows as a terrace wall.
-export function foundation(w, b, y, P, colAt, { h = 10, floor = P.floor, stilts = P.post, step = 3, found = P.found } = {}) {
+export function foundation(w, b, y, P, colAt, { h = 10, floor = P.floor, stilts = P.post, step = 3, found = P.found, fix = false } = {}) {
   const pad = 1;
   for (let x = Math.max(b.x0 - pad, w.X0); x <= Math.min(b.x1 + pad, w.X0 + 15); x++) for (let z = Math.max(b.z0 - pad, w.Z0); z <= Math.min(b.z1 + pad, w.Z0 + 15); z++) {
     const inside = x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
-    for (let yy = y + 1; yy <= y + h; yy++) { const id = w.get(x, yy, z); if (id !== 0 && (inside || soft(id) || id === B.stone || id === B.dirt || id === B.turf || id === B.sand || id === B.snowturf || id === B.gravel)) w.set(x, yy, z, 0); }
+    for (let yy = y + 1; yy <= y + h; yy++) { const id = w.get(x, yy, z); if (id !== 0 && (inside || soft(id) || (fix ? GROUND.has(id) : id === B.stone || id === B.dirt || id === B.turf || id === B.sand || id === B.snowturf || id === B.gravel))) w.set(x, yy, z, 0); }
     if (!inside) continue;
     const c = colAt(x, z), wet = c.h < c.wl, deep = y - c.h > 7;
     if (wet || deep) {
@@ -65,6 +78,21 @@ export function foundation(w, b, y, P, colAt, { h = 10, floor = P.floor, stilts 
       if (post) for (let yy = y - 1; yy > 1; yy--) { const id = w.get(x, yy, z); if (!soft(id)) break; put(w, x, yy, z, stilts); }
     } else for (let yy = y - 1; yy > Math.max(1, c.h - 1); yy--) put(w, x, yy, z, yy >= c.h - 1 ? found : found);
     put(w, x, y, z, floor);
+  }
+}
+// The way out of a door (with fix): n blocks straight out from the door at (x, y+1, z) facing dir, the
+// natural ground and plants cut back two blocks high and a path laid where the ground is missing, so a
+// door never opens onto a bank of earth or a hole. Built things are left alone.
+export function doorStep(w, x, y, z, dir, P, n = 3) {
+  const [dx, dz] = DIRS[dir];
+  for (let k = 1; k <= n; k++) {
+    const X = x + dx * k, Z = z + dz * k;
+    if (!w.inside(X, Z)) continue;
+    let stop = false;
+    for (let yy = y + 1; yy <= y + 3; yy++) { const id = w.get(X, yy, Z); if (id > 0 && (GROUND.has(id) || soft(id))) w.set(X, yy, Z, 0); else if (id > 0 && yy <= y + 2) stop = true; }
+    if (stop) break;
+    const g = w.get(X, y, Z);
+    if (g === 0 || g === B.water || (g > 0 && soft(g))) put(w, X, y, Z, P.path || mat('path'));
   }
 }
 // The ground's height at the middle of a footprint and how much it varies (for choosing a floor level).
@@ -83,7 +111,7 @@ export function groundOf(colAt, b) {
 //   style.window 'glass' | 'screen' | 'open' | 'shutter' | 'slit' · style.every (window spacing)
 //   style.upper  another wall for the upper storeys (P.wall2)
 // Floors between storeys (with a ladder hole at `ladder`) and returns the top (y of the roof's first layer).
-export function walls(w, b, y, P, r, { floors = 1, fh = 4, frame = 'plain', window = 'glass', every = 2, upper = null, ladder = null, door = null, holes = 0 } = {}) {
+export function walls(w, b, y, P, r, { floors = 1, fh = 4, frame = 'plain', window = 'glass', every = 2, upper = null, ladder = null, door = null, holes = 0, fix = false } = {}) {
   const { x0, z0, x1, z1 } = b, top = y + floors * fh;
   const win = window === 'glass' ? P.window || mat('glass') : window === 'screen' ? mat('paperscreen') : window === 'shutter' ? mat('fence') : window === 'slit' ? AIR : AIR;
   for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
@@ -100,7 +128,10 @@ export function walls(w, b, y, P, r, { floors = 1, fh = 4, frame = 'plain', wind
       else if (frame === 'banded' && ly === fh - 1) m = P.trim || P.post;
       else if (frame === 'base' && f === 0) m = P.found;
       const winHere = !postHere && ly === 1 && along > 0 && along < len && (along % every === (every > 2 ? 1 : 1)) && len > 2;
-      if (winHere && frame !== 'columns') m = window === 'slit' ? (along % 4 === 1 ? AIR : wall) : win;
+      // (with fix: never in the wall a ladder leans on, which must be solid to hold it)
+      const behindLadder = fix && ladder && x === ladder[0] + DIRS[ladder[2]][0] && z === ladder[1] + DIRS[ladder[2]][1];
+      if (winHere && frame !== 'columns' && !behindLadder) m = window === 'slit' ? (along % 4 === 1 ? AIR : wall) : win;
+      if (behindLadder && (m === AIR || m === win || m === P.window) && yy <= y + Math.max(1, floors - 1) * fh) m = postHere ? P.post : wall;
       if (holes && !corner && r() < holes) m = AIR;
       put(w, x, yy, z, m);
     }
@@ -241,7 +272,9 @@ export function furnish(w, room, use, r, o = {}) {
   if (!ddz) ring.sort((a, b) => (ddx > 0 ? a[0] - b[0] : b[0] - a[0]));
   let k = 0;
   // facing into the room: the wall it stands on is `wd`, it faces the opposite way
-  const wallPut = (key, mm) => { for (let t = 0; t < ring.length; t++) { const [x, z, wd] = ring[(k + t) % ring.length]; if (at(x, z, mm || piece(key, (wd + 2) & 3))) { k = (k + t + 1 + Math.floor(r() * 2)) % ring.length; return [x, z, wd]; } } return null; };
+  // (with fix: only against a wall that is there, not a window or a doorway, where it had nothing to hang on)
+  const walled = (x, z, wd) => !o.fix || !!SOLID[w.get(x + DIRS[wd][0], y + 1, z + DIRS[wd][1])];
+  const wallPut = (key, mm) => { for (let t = 0; t < ring.length; t++) { const [x, z, wd] = ring[(k + t) % ring.length]; if (walled(x, z, wd) && at(x, z, mm || piece(key, (wd + 2) & 3))) { k = (k + t + 1 + Math.floor(r() * 2)) % ring.length; return [x, z, wd]; } } return null; };
   const mid = [(x0 + x1) >> 1, (z0 + z1) >> 1];
   const light = o.light || piece('lamp');
   const bed = BED0 + ((o.bed ?? Math.floor(r() * 12)) % 12);
@@ -331,7 +364,7 @@ export function furnish(w, room, use, r, o = {}) {
 // Things round a building's footprint `b` (in the ring just outside it, and in front of the door `door`):
 //   'lamp' (by the door), 'barrel', 'crate', 'flowers', 'cart', 'garden', 'line' (washing), 'bench',
 //   'pots', 'hay', 'well', 'woodpile', 'amphora', 'awning', 'sign', 'stall'
-export function props(w, b, list, r, { door = 2, y, P, colors = [4, 0] } = {}) {
+export function props(w, b, list, r, { door = 2, y, P, colors = [4, 0], fix = false, colAt = null } = {}) {
   const [dx, dz] = DIRS[door], sx = dz ? 1 : 0, sz = dx ? 1 : 0;
   const mx = (b.x0 + b.x1) >> 1, mz = (b.z0 + b.z1) >> 1;
   const dX = dx ? (dx > 0 ? b.x1 : b.x0) : (b.doorAt?.[0] ?? mx), dZ = dz ? (dz > 0 ? b.z1 : b.z0) : (b.doorAt?.[1] ?? mz);
@@ -348,12 +381,18 @@ export function props(w, b, list, r, { door = 2, y, P, colors = [4, 0] } = {}) {
       case 'lamp': { const lx = ox + sx * 2, lz = oz + sz * 2; if (on(lx, lz, P.lampPost || mat('fence'))) { put(w, lx, y + 2, lz, P.lampPost || mat('fence')); put(w, lx, y + 3, lz, P.light || mat('lantern')); } break; }
       case 'sign': on(ox - sx * 2, oz - sz * 2, mat('sign')); break;
       case 'awning': {
+        // (with fix: none where the ground just in front is higher than the floor: you'd hit your head on it
+        // stepping down to the door)
+        // (the land's height, not the blocks: the same answer in every chunk the awning reaches)
+        if (fix && colAt && [-1, 0, 1].some((o) => colAt(ox + sx * o + dx * 2, oz + sz * o + dz * 2).h > y)) break;
         for (let o = -1; o <= 1; o++) for (let k = 0; k <= 1; k++) { const x = ox + sx * o + dx * k, z = oz + sz * o + dz * k; if (w.get(x, y + 3, z) === 0) w.set(x, y + 3, z, WOOL0 + colors[(o + 1) % 2], 0); }
-        for (const o of [-1, 1]) for (const yy of [y + 1, y + 2]) { const x = ox + sx * o + dx, z = oz + sz * o + dz; if (ok(x, z)) put(w, x, yy, z, mat('fence')); }
+        // (with fix: posts only on ground, never hanging over a drop)
+        for (const o of [-1, 1]) for (const yy of [y + 1, y + 2]) { const x = ox + sx * o + dx, z = oz + sz * o + dz; if (ok(x, z) && (!fix || yy > y + 1 || (w.get(x, y, z) > 0 && !soft(w.get(x, y, z))))) put(w, x, yy, z, mat('fence')); else if (fix) break; }
         break;
       }
       case 'stall': {         // a market stall in front: a counter and a cloth roof on posts
-        const fx = ox + dx * 2, fz = oz + dz * 2;
+        // (with fix: a step further out, so you can still walk round it to the door from either side)
+        const fx = ox + dx * (fix ? 3 : 2), fz = oz + dz * (fix ? 3 : 2);
         for (let o = -1; o <= 1; o++) on(fx + sx * o, fz + sz * o, mat('plankslab:1'));
         for (const o of [-2, 2]) { on(fx + sx * o, fz + sz * o, mat('fence')); put(w, fx + sx * o, y + 2, fz + sz * o, mat('fence')); }
         for (let o = -2; o <= 2; o++) for (let k = -1; k <= 0; k++) put(w, fx + sx * o + dx * k, y + 3, fz + sz * o + dz * k, [WOOL0 + colors[(o + 4) % 2], 0]);
@@ -362,8 +401,11 @@ export function props(w, b, list, r, { door = 2, y, P, colors = [4, 0] } = {}) {
       case 'cart': { const s = spot(); if (s) { on(s[0], s[1], mat('plankslab:1')); on(s[0] + sx, s[1] + sz, mat('hay')); } break; }
       case 'line': {          // washing between two posts
         const s = spot(); if (!s) break;
-        const [ax, az] = s, bx = ax + sx * 3, bz = az + sz * 3;
-        if (on(ax, az, mat('fence')) && on(bx, bz, mat('fence'))) { put(w, ax, y + 2, az, mat('fence')); put(w, bx, y + 2, bz, mat('fence')); for (let t = 1; t < 3; t++) if (r() < 0.8) put(w, ax + sx * t, y + 2, az + sz * t, [WOOL0 + Math.floor(r() * 12), 0]); }
+        // (with fix: along the wall the spot is by, so the far post never stands inside the building)
+        const side = fix && (s[0] < b.x0 || s[0] > b.x1), ux = fix ? (side ? 0 : 1) : sx, uz = fix ? (side ? 1 : 0) : sz;
+        const [ax, az] = s, bx = ax + ux * 3, bz = az + uz * 3;
+        if (fix && ((bx >= b.x0 && bx <= b.x1 && bz >= b.z0 && bz <= b.z1) || Math.abs(bx - ox) + Math.abs(bz - oz) <= 2)) break;
+        if (on(ax, az, mat('fence')) && on(bx, bz, mat('fence'))) { put(w, ax, y + 2, az, mat('fence')); put(w, bx, y + 2, bz, mat('fence')); for (let t = 1; t < 3; t++) if (r() < 0.8) put(w, ax + ux * t, y + 2, az + uz * t, [WOOL0 + Math.floor(r() * 12), 0]); }
         break;
       }
       case 'garden': {        // a little fenced bed of crops or flowers

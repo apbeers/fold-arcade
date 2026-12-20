@@ -28,6 +28,7 @@ import { Session } from './session.js';
 import { settings, onSettingsChange } from './storage.js';
 import { makeDB, putDB } from './db.js';
 import { encode, decode } from './backup.js';
+import { peekSave } from './saves.js';
 
 // The Heroku app 'fold-arcade'. Empty would mean online play says it isn't set up yet and sends nothing.
 export const ONLINE_URL = 'https://fold-arcade-01fd476582a6.herokuapp.com';
@@ -192,10 +193,10 @@ function putSave(game, slot, data, version, { keepalive = false } = {}) {
   return api(`/api/devices/${a.id}/saves/${encodeURIComponent(game)}/${encodeURIComponent(slot)}`, { method: 'PUT', body: { data, version }, keepalive, timeout: 30000 });
 }
 
-// The game's save slot (as the kit keeps it in localStorage), if it changed since it was last sent.
+// The game's save slot (as the kit keeps it: saves.js), if it changed since it was last sent.
 async function pushSlot(game, { keepalive = false } = {}) {
   if (!cloudOn()) return false;
-  const raw = localStorage.getItem(slotKey(game));
+  const raw = await peekSave(game);
   if (!raw) return false;
   let slot;
   try { slot = JSON.parse(raw); } catch { return false; }
@@ -230,6 +231,75 @@ async function pushWorld(game, w) {
   return true;
 }
 
+// ---------------------------------------------------------------- worlds backed up in parts (opt-in)
+// Settings → Back up worlds: a world kept in k.db (cloudWorld) goes up in parts instead of one snapshot, so it
+// has no 5 MB limit and only what changed is sent: its chunks grouped by region (8 × 8 chunks, split at
+// 1.5 MB) as slots "wb:<id>:r<x>,<z>.<n>", the rest as "wb:<id>:meta.<n>", then the index "wb:<id>"
+// ({ groups, probe, at, meta }) once every part is up. A part whose contents match what was last sent is
+// skipped; at most PARTS_PER_RUN go up a time (throttled like the world snapshot), and an interrupted run
+// carries on from where it stopped (each part is noted as sent when it lands). The server keeps every
+// earlier version (never deletes) and refuses more than the account's share ("cloud storage full").
+const PART_MAX = 1.5e6, REGION = 8, PARTS_PER_RUN = 24;
+export const worldBackupOn = () => cloudOn() && !!account()?.worldBackup;
+export function setWorldBackup(on) { const a = account(); if (a) setAccount({ ...a, worldBackup: !!on }); }
+export async function pushWorldParts(game, w) {
+  if (!cloudOn() || !w?.id) return { sent: 0, pending: false };
+  const db = makeDB(game);
+  if (!db) return { sent: 0, pending: false };
+  const groups = new Map();
+  for (const p of w.prefixes || [`${w.id}:`]) {
+    for (const key of await db.keys(p)) {
+      const m = /:(-?\d+),(-?\d+)$/.exec(key);
+      const g = m ? `r${Math.floor(+m[1] / REGION)},${Math.floor(+m[2] / REGION)}` : 'meta';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(key);
+    }
+  }
+  if (!groups.size) return { sent: 0, pending: false };
+  const names = [], hashes = [];
+  let sent = 0, pending = false;
+  const send = async (name, part) => {
+    const body = JSON.stringify(part), slot = `wb:${w.id}:${name}`, sk = `${game}/${slot}`, h = hash(body);
+    names.push(name); hashes.push(h);
+    if (synced()[sk]?.h === h) return;
+    if (sent >= PARTS_PER_RUN) { pending = true; return; }
+    await putSave(game, slot, { entries: part }, 1);
+    noteSynced(sk, h);
+    sent++;
+  };
+  for (const [g, keys] of [...groups].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    keys.sort();
+    let part = [], size = 0, i = 0;
+    for (const key of keys) {
+      const v = await db.get(key);
+      if (v == null) continue;
+      const e = encode([key, v]);
+      const n = JSON.stringify(e).length;
+      if (part.length && size + n > PART_MAX) { await send(`${g}.${i++}`, part); part = []; size = 0; }
+      part.push(e); size += n;
+    }
+    if (part.length) await send(`${g}.${i++}`, part);
+  }
+  if (!pending) {
+    const index = { groups: names, probe: groups.get('meta')?.[0] || null, meta: w.meta || null };
+    const ih = hash(JSON.stringify([names, hashes, index.probe])), sk = `${game}/wb:${w.id}`;
+    if (synced()[sk]?.h !== ih) { await putSave(game, `wb:${w.id}`, { ...index, at: Date.now() }, 1); noteSynced(sk, ih); }
+  }
+  return { sent, pending };
+}
+// A world backed up in parts, brought onto this phone if it isn't here (restoreSaves).
+async function restoreWorldParts(game, id, index) {
+  const db = makeDB(game);
+  if (!db || !Array.isArray(index?.groups)) return false;
+  if (index.probe && (await db.get(index.probe)) != null) return false;        // already on this phone
+  for (const name of index.groups) {
+    const got = await api(`/api/devices/${account().id}/saves/${encodeURIComponent(game)}/${encodeURIComponent(`wb:${id}:${name}`)}`, { timeout: 60000 });
+    const entries = decode(got?.data?.entries || []).filter((e) => Array.isArray(e) && typeof e[0] === 'string');
+    if (entries.length) await putDB(entries.map(([k, v]) => [`${game}:${k}`, v]));
+  }
+  return true;
+}
+
 // Push every game's save slot now (Settings → Sync now).
 export async function syncAll(games = []) {
   await ensureAccount();
@@ -249,14 +319,18 @@ export async function restoreSaves() {
   const list = await api(`/api/devices/${a.id}/saves`);
   let n = 0;
   for (const s of Array.isArray(list) ? list : []) {
+    if (/^wb:[^:]+:/.test(s.slot)) continue;            // a world's part: brought with its index
     try {
       const got = await api(`/api/devices/${a.id}/saves/${encodeURIComponent(s.game)}/${encodeURIComponent(s.slot)}`, { timeout: 60000 });
       const data = got?.data;
       if (!data) continue;
       if (s.slot === 'save') {
-        const here = read(slotKey(s.game));
+        let here = null;
+        try { here = JSON.parse(await peekSave(s.game) || 'null'); } catch { /* none readable */ }
         if (!here || !(here.at >= data.at)) { write(slotKey(s.game), data); n++; }
         noteSynced(`${s.game}/save`, hash(JSON.stringify(data.data)));
+      } else if (/^wb:[^:]+$/.test(s.slot)) {
+        if (await restoreWorldParts(s.game, s.slot.slice(3), data)) n++;
       } else if (s.slot.startsWith('world:') && Array.isArray(data.entries)) {
         const entries = decode(data.entries).filter((e) => Array.isArray(e) && typeof e[0] === 'string');
         const db = makeDB(s.game);
@@ -280,7 +354,10 @@ export function savedGame(game, reason, world) {
   else if (!timers.has(game)) timers.set(game, setTimeout(go, SAVE_EVERY - since));
   if (world?.id) {
     const wk = `${game}/${world.id}`, wsince = now - (worldPush.get(wk) || 0);
-    if (wsince >= WORLD_EVERY || (reason === 'now' && wsince >= 30e3)) { worldPush.set(wk, now); pushWorld(game, world).catch(() => {}); }
+    if (wsince >= WORLD_EVERY || (reason === 'now' && wsince >= 30e3)) {
+      worldPush.set(wk, now);
+      (worldBackupOn() ? pushWorldParts(game, world) : pushWorld(game, world)).catch((e) => { if (e?.status === 413) console.info(`online: ${game} world ${world.id}: cloud storage full`); });
+    }
   }
 }
 // The page is going away: the save slot, if small enough for a keepalive request.

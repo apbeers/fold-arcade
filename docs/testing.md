@@ -19,6 +19,11 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
   outlast it. Poll for the condition (`until(fn, ms)`), let a pressed key reach the game with `press(p, key)`
   (waits for the next frames), both in `lib/browser.cjs`. Speed checks in bots time CPU (`cpuMs()` in
   `lib/kit-stub.mjs`), not the clock, so other tests running alongside don't fail them.
+- **Cragmoor's bug sweep** (`tools/tests/sweep/README.md`): `node tools/tests/sweep/run.mjs` builds every
+  built-in recipe's and era's world round spawn and a sample of its towns and places, and lists what's wrong
+  (floating blocks, unreachable doors, sealed rooms, ladders to nowhere, border cuts, stuck villagers, bad
+  spawns, errors, slow chunks) in `tools/tests/out/sweep-report.md`; `shots.cjs` photographs each spot. Deep
+  runs (`--deep`) go through `flock /tmp/fold-arcade-suite.lock`. `bots/cragmoor-sweep.mjs` is its quick part.
 - **Cragmoor in the browser is slow** (software WebGL). `page(..., { fast3d: true })` starts it with Shaders
   and Shadows off and draws at 1x: each frame about 8 times faster. Use it unless the test is about those looks
   (`browser/cragmoor.cjs` checks Shaders, and `screens.cjs` keeps the default look).
@@ -47,6 +52,12 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
   to its ending), and the closest built-in recipe by keyword. `browser/cragmoor-maker.cjs` drives the pages with
   a stand-in model (`window.__FA_HELPER_ENGINE__`): canned, slow and garbled answers, Cancel, Try again, Save,
   Tweak, an online server, Create, and the no-model path.
+- **Making a world in the chat, and the chat's sizes:** `browser/cragmoor-chat.cjs` (a stand-in model):
+  Create New World → Chat… maximized, a described world's card, Change something (with the model and by plain
+  words), Cancel, Make world, the sizes by touch and controller and remembered apart for menus and play, Ask
+  in the same chat. **Giant builds and huge cities:** `bots/cragmoor-giants.mjs` finds and builds every kind
+  at every scale, checks nothing floats (a flood from the ground through every block), the level base, chests,
+  chunk cost (≤ 1.3 ×), pinned hashes of land 4 without them, the recipe and the maker's words.
 - **In an agent session, run one test file per command** so each finishes inside the 2-minute tool limit:
   `node tools/tests/bots/cragmoor-farm.mjs`, `node tools/tests/browser/layout.cjs`, and so on; or `run.sh`
   with names, which runs them in parallel within the limit.

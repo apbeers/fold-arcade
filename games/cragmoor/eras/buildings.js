@@ -10,7 +10,7 @@
 import { rng } from '../noise.js';
 import { B, DIRS, WOOL0, CARPET0 } from '../defs.js';
 import { TRADES } from './trades.js';
-import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, props, wear, ruin, AIR, lampPost } from './common.js';
+import { doorStep, mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, props, wear, ruin, AIR, lampPost } from './common.js';
 
 // a weighted pick: { gable: 3, hip: 1 } or ['gable', 'hip']
 export function pick(r, opts) {
@@ -53,7 +53,7 @@ export function building(w, L, C, o = {}) {
   const frame = o.frame || pick(r, E.walls || { plain: 1 });
   const shape = o.roof || pick(r, E.roofs || { gable: 1 });
   const ruined = C.ruined || L.ruined;
-  foundation(w, { x0: L.x0, z0: L.z0, x1: L.x1, z1: L.z1 }, L.y, P, colAt, { h: floors * fh + 12, floor: P.yard || P.path, stilts: P.post });
+  foundation(w, { x0: L.x0, z0: L.z0, x1: L.x1, z1: L.z1 }, L.y, P, colAt, { h: floors * fh + 12, floor: P.yard || P.path, stilts: P.post, fix: C.fix });
   fill(w, body.x0, L.y, body.z0, body.x1, L.y, body.z1, P.floor);
   // a wing out the back on one side, for bigger lots
   const W = body.x1 - body.x0, D = body.z1 - body.z0;
@@ -67,9 +67,10 @@ export function building(w, L, C, o = {}) {
   }
   const ladder = floors > 1 ? [body.x0 + 1, body.z0 + 1, 3] : null;
   const win = o.window || E.window || 'glass';
-  const top = walls(w, body, L.y, P, r, { floors, fh, frame, window: win, every: 2 + Math.floor(r() * 2), upper: P.wall2 && r() < 0.6 ? P.wall2 : null, ladder });
+  const top = walls(w, body, L.y, P, r, { floors, fh, frame, window: win, every: 2 + Math.floor(r() * 2), upper: P.wall2 && r() < 0.6 ? P.wall2 : null, ladder, fix: C.fix });
   const [doorX, doorZ] = doorIn(body, L.door, L.doorAt);
   doorway(w, doorX, L.y, doorZ, L.door, P, { open: o.open ?? E.openDoors, wide: o.wide });
+  if (C.fix && !ruined) doorStep(w, doorX, L.y, doorZ, L.door, P);
   const snow = C.snow;
   const rshape = shape === 'dome' && Math.abs(W - D) > 3 ? 'hip' : shape;
   roof(w, body, top, rshape, P, r, { snow, holes: ruined ? 0.5 : 0, over: o.over ?? (rshape === 'flat' || rshape === 'stepped' ? 0 : 1), tip: o.tip });
@@ -91,14 +92,25 @@ export function building(w, L, C, o = {}) {
   const light = P.inLight || piece(E.inLight || 'lamp');
   for (let f = 0; f < floors; f++) {
     const y = L.y + f * fh, use = f === 0 ? (L.library ? 'library' : o.use || 'home') : 'home';   // (a village's library: shelves of the land's books)
-    furnish(w, { ...inner(body), y }, use, r, { door: L.door, doorAt: f === 0 ? [doorX - DIRS[L.door][0], doorZ - DIRS[L.door][1]] : [-9999, -9999], trade, bed: L.color, light, rich: C.detail > 1 || L.kind === 'hall', family: L.kind === 'house', table: E.table ? piece(E.table) : null, seat: E.seat, rug: P.rug });
+    // (upper floors: with fix, nothing over the ladder's hole)
+    furnish(w, { ...inner(body), y }, use, r, { fix: C.fix, door: L.door, doorAt: f === 0 ? [doorX - DIRS[L.door][0], doorZ - DIRS[L.door][1]] : C.fix && ladder ? [ladder[0], ladder[1]] : [-9999, -9999], trade, bed: L.color, light, rich: C.detail > 1 || L.kind === 'hall', family: L.kind === 'house', table: E.table ? piece(E.table) : null, seat: E.seat, rug: P.rug });
   }
-  if (wing) furnish(w, { ...inner(wing), y: L.y }, o.wingUse || (L.kind === 'house' ? 'home' : 'store'), r, { door: L.door, doorAt: [-9999, -9999], trade, bed: L.color + 2, light });
+  if (wing) furnish(w, { ...inner(wing), y: L.y }, o.wingUse || (L.kind === 'house' ? 'home' : 'store'), r, { fix: C.fix, door: L.door, doorAt: [-9999, -9999], trade, bed: L.color + 2, light });
+  // (with fix: a doorway from the main part into the wing, which shares only a wall with it, so was shut off)
+  if (C.fix && wing) {
+    const [dx, dz] = DIRS[L.door], line = dz ? (dz > 0 ? body.z0 : body.z1) : (dx > 0 ? body.x0 : body.x1);
+    const a = dz ? Math.max(wing.x0, body.x0) + 1 : Math.max(wing.z0, body.z0) + 1, b = dz ? Math.min(wing.x1, body.x1) - 1 : Math.min(wing.z1, body.z1) - 1;
+    const at = (t, k) => (dz ? [t, line + dz * k] : [line + dx * k, t]);
+    const free = (t) => !ladder || [-1, 0, 1].every((k) => { const [x, z] = at(t, k); return x !== ladder[0] || z !== ladder[1]; });
+    const mid = (a + b) >> 1, t = [mid, mid + 1, mid - 1, mid + 2, mid - 2].find((u) => u >= a && u <= b && free(u));
+    if (t != null) for (const k of [-1, 0, 1]) { const [x, z] = at(t, k); put(w, x, L.y + 1, z, AIR); put(w, x, L.y + 2, z, AIR); }
+  }
   // outside: a light by the door, then what this kind of building has, by detail
   const d = C.detail;
   const list = ['lamp', ...(o.props || E.props?.[L.kind] || E.props?.any || ['barrel', 'flowers'])];
   const n = Math.round(1 + d * 2 + r() * d * 2);
-  props(w, body, list.slice(0, 1 + n), r, { door: L.door, y: L.y, P, colors: [L.color, (L.color + 4) % 12] });
+  // (with fix: round the door where it really is, so the lamp and awning stand beside it)
+  props(w, C.fix ? { ...body, doorAt: [doorX, doorZ] } : body, list.slice(0, 1 + n), r, { door: L.door, y: L.y, P, colors: [L.color, (L.color + 4) % 12], fix: C.fix, colAt: C.colAt });
   // age: moss, cracks, vines
   wear(w, body, L.y, top, (E.wear ?? 0.4) * L.age * (0.5 + d * 0.5), r);
   return { body, top, door: [doorX, doorZ], wing, r };
@@ -127,7 +139,7 @@ export const BUILD = {
   },
   park(w, L, C) {
     const r = rng(L.seed | 0), { P } = C;
-    foundation(w, L, L.y, P, C.colAt, { floor: mat('turf'), h: 12 });
+    foundation(w, L, L.y, P, C.colAt, { floor: mat('turf'), h: 12, fix: C.fix });
     const cx = (L.x0 + L.x1) >> 1, cz = (L.z0 + L.z1) >> 1;
     for (let x = L.x0; x <= L.x1; x++) for (let z = L.z0; z <= L.z1; z++) {
       if (x === cx || z === cz) put(w, x, L.y, z, P.path);
@@ -146,7 +158,7 @@ export const BUILD = {
   },
   market(w, L, C) {
     const r = rng(L.seed | 0), { P } = C;
-    foundation(w, L, L.y, P, C.colAt, { floor: P.plaza || P.path, h: 10 });
+    foundation(w, L, L.y, P, C.colAt, { floor: P.plaza || P.path, h: 10, fix: C.fix });
     // rows of stalls under cloth, crates and barrels of goods
     for (let x = L.x0 + 1; x < L.x1; x += 4) for (let z = L.z0 + 1; z < L.z1; z += 4) {
       const c = WOOL0 + [L.color, 4, 0, 11, 6][Math.floor(r() * 5)];
@@ -157,7 +169,7 @@ export const BUILD = {
   },
   farm(w, L, C) {
     const r = rng(L.seed | 0), { P } = C;
-    foundation(w, L, L.y, P, C.colAt, { floor: mat('dirt'), h: 6 });
+    foundation(w, L, L.y, P, C.colAt, { floor: mat('dirt'), h: 6, fix: C.fix });
     const crop = ['grain3', 'grain2', 'root3', 'root2'][Math.floor(r() * 4)], cx = (L.x0 + L.x1) >> 1;
     for (let x = L.x0 + 1; x < L.x1; x++) for (let z = L.z0 + 1; z < L.z1; z++) {
       if (x === cx) { put(w, x, L.y, z, mat('water')); continue; }
@@ -167,7 +179,7 @@ export const BUILD = {
   },
   pen(w, L, C) {
     const r = rng(L.seed | 0), { P } = C;
-    foundation(w, L, L.y, P, C.colAt, { floor: mat('turf'), h: 6 });
+    foundation(w, L, L.y, P, C.colAt, { floor: mat('turf'), h: 6, fix: C.fix });
     fenceRing(w, L, L.y + 1, L.door, P);
     put(w, L.x0 + 1, L.y + 1, L.z0 + 1, mat('hay')); if (r() < 0.5) put(w, L.x1 - 1, L.y + 1, L.z1 - 1, mat('water'));
   },

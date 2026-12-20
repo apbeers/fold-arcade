@@ -46,6 +46,7 @@ import { tickFire, updateFireFx, updateBurning, drawBurning, fireDebug, fireSpre
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
+import { registerWorldChat } from './chatmaker.js';
 import { MODES, modeOf, setMode, creativeAllowed, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows, landLabel, createFromRecipe, addRecipe, titlePage } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
@@ -59,7 +60,7 @@ import { wonderAt } from './wonders.js';
 import { tickShore, openBottle, rollShell, dugGround } from './beach.js';
 import { useCase, donate, donateAll, identify, museumAt, casesOf, shownCount, tickMuseums, museumWay, museumRows } from './museum.js';
 import { daily, shakeTree, rateHome, announceRating, greet, birthday, birthdayText, sellerOffers, sellerDay, tickTraveller, tickRating, decoratorRows } from './daily.js';
-import { museumCases } from './sites.js';
+import { museumCases, bigSite } from './sites.js';
 import { questRows, cleanQuests, makeQuest, finishQuest, questReady, questText } from './quests.js';
 import { enchantRows, enchant, canEnchant, openEnchanting } from './enchant.js';
 import { tickBrews, drinkBrew, springAt, fxLine } from './brews.js';
@@ -230,6 +231,7 @@ export const game = {
     setMode(k.newGameMode || 'survival');
     homePage(k.newGameMode ? 'create' : 'main');   // menu → New game: straight to Create a new world
     setReseed((seed, gen) => reset(k, seed, gen));
+    registerWorldChat();             // the helper chat's Make a world tab, on the title (chatmaker.js)
   },
 
   update(dt, k) {
@@ -241,6 +243,7 @@ export const game = {
     // a world that can't be opened yet (it needs a conversion): kept as it is, back to the title
     if (world.failed) { parkWorld(world.failed); return; }
     world.writeEvery = kk.autosaveSecs;   // the kit's save interval (shorter in tests)
+    if (k.chat) k.chat.menus = S.phase === 'title';   // the chat's size is kept apart for the menus
     world.update(P.x, P.z, dt);
     if (S.notice && (S.notice.t -= dt) <= 0) S.notice = null;
     // played a while since it opened: a world converted from an older format drops its old copies
@@ -264,6 +267,13 @@ export const game = {
     k.mouseLook = !wantsMouse();   // (a computer: the mouse is free on the menus and our screens)
     if (k.renderScale !== undefined && k.renderScale !== (S.opts.render || 1)) k.renderScale = S.opts.render || 1;
 
+    // A new world on its way (title.js shows it): how much of the ground round the start is made and lit
+    if (S.phase === 'title' && S.startQueued) {
+      const cx = Math.floor(P.x / CHUNK), cz = Math.floor(P.z / CHUNK);
+      let n = 0, m = 0;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { n += 2; const ch = world.chunks.get(`${cx + a},${cz + b}`); if (ch?.blocks) m++; if (ch?.blocks && (!R || ch.light)) m++; }
+      S.making = { p: Math.max(S.making?.p || 0, m / n) };
+    } else if (S.making) S.making = null;
     // Wait for the ground under the player before letting physics run.
     const c = world.chunkAt(P.x, P.z);
     const ready = c && c.blocks && (!R || c.light);
@@ -580,6 +590,22 @@ export const _debug = {
       Object.assign(P, { x: px, z: pz, y: eye, vx: 0, vy: 0, vz: 0, flying: true, frozen: false,
         yaw: Math.atan2(-(w.x - px), -(w.z - pz)), pitch: -Math.atan2(eye - w.y - 1, back) });
       return [w.x, w.y, w.z];
+    }
+    return null;
+  },
+  // Looking at the nearest giant build of a kind (gen/giants.js), from `back` blocks off and `up` above its base,
+  // in a world whose recipe has them. Returns the site, or null.
+  goToGiant(kind = null, back = null, up = null, turn = 0.7) {
+    const P = S.player, rx0 = Math.floor(P.x / (8 * CHUNK)), rz0 = Math.floor(P.z / (8 * CHUNK));
+    for (let r = 0; r < 12; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      const g = bigSite(S.seed, rx0 + dx, rz0 + dz);
+      if (!g?.giant || (kind && g.giant !== kind)) continue;
+      const span = Math.max(g.x1 - g.x0, g.z1 - g.z0), b = back ?? span * 0.75, u = up ?? span * 0.3;
+      const px = g.x + Math.cos(turn) * b, pz = g.z + Math.sin(turn) * b, eye = Math.min(HEIGHT - 2, g.y + u);
+      Object.assign(P, { x: px, z: pz, y: eye, vx: 0, vy: 0, vz: 0, flying: true, frozen: false,
+        yaw: Math.atan2(-(g.x - px), -(g.z - pz)), pitch: -Math.atan2(eye - g.y - span * 0.08, b) });
+      return { name: g.name, kindName: g.kindName, x: g.x, y: g.y, z: g.z, span };
     }
     return null;
   },

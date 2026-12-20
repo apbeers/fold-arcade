@@ -8,7 +8,7 @@ import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish
 // The temple-pyramid: square terraces stepping in, a stair up the front, two shrines on top.
 function pyramid(w, L, C) {
   const r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, C.P, C.colAt, { h: 30, floor: mat('flagstone') });
+  foundation(w, L, L.y, C.P, C.colAt, { h: 30, floor: mat('flagstone'), fix: C.fix });
   const cx = (L.x0 + L.x1) >> 1, cz = (L.z0 + L.z1) >> 1, h = Math.min(L.x1 - L.x0, L.z1 - L.z0) >> 1;
   let y = L.y, s = h;
   for (let t = 0; s > 3; t++) {
@@ -16,10 +16,16 @@ function pyramid(w, L, C) {
       const edge = x === cx - s || x === cx + s || z === cz - s || z === cz + s;
       put(w, x, y + k, z, edge && k === 2 ? mat('relief') : edge && k === 3 ? mat('ochreplaster') : mat('stonebrick'));
     }
-    y += 3; s -= 2;
+    y += 3; s -= C.fix ? 3 : 2;
   }
-  // the stair: from the front edge up the middle
-  for (let t = 0; t <= h; t++) for (const o of [-1, 0, 1]) {
+  // the stair: from the front edge up the middle. With fix the terraces step in 3 for each 3 up, so the stair
+  // cut into the face rises one block a step, which you can climb (before, some steps were two blocks high).
+  if (C.fix) {
+    for (let i = 1; i <= y - L.y; i++) for (const o of [-1, 0, 1]) {
+      const p = h + 1 - i, x = cx + dx * p + (dz ? o : 0), z = cz + dz * p + (dx ? o : 0), yy = L.y + i;
+      put(w, x, yy, z, mat('stoneslab:1')); clear(w, x, yy + 1, z, x, yy + 3, z);
+    }
+  } else for (let t = 0; t <= h; t++) for (const o of [-1, 0, 1]) {
     const x = cx + dx * (h - t) + (dz ? o : 0), z = cz + dz * (h - t) + (dx ? o : 0), yy = L.y + Math.min(y - L.y, Math.round(t * 1.5));
     if (yy > L.y) { put(w, x, yy, z, mat('stoneslab:1')); clear(w, x, yy + 1, z, x, yy + 3, z); }
   }
@@ -40,7 +46,7 @@ export function carvedHead(w, x, y, z, dir) {
 }
 // The ball court: a long sunken floor between two sloped walls, a stone ring high on each.
 function ballcourt(w, L, C) {
-  foundation(w, L, L.y, C.P, C.colAt, { h: 10, floor: mat('flagstone') });
+  foundation(w, L, L.y, C.P, C.colAt, { h: 10, floor: mat('flagstone'), fix: C.fix });
   const alongX = L.x1 - L.x0 >= L.z1 - L.z0, mid = alongX ? (L.x0 + L.x1) >> 1 : (L.z0 + L.z1) >> 1;
   for (let x = L.x0; x <= L.x1; x++) for (let z = L.z0; z <= L.z1; z++) {
     const side = alongX ? Math.min(z - L.z0, L.z1 - z) : Math.min(x - L.x0, L.x1 - x);

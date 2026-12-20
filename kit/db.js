@@ -106,9 +106,42 @@ export function makeDB(id) {
   };
 }
 
+// The kit's own records for a game, outside the game's keys (saves.js): "@save/<id>/…" (the save slot) and
+// "@store/<id>/…" (big k.store values). Not reported here: saves.js reports and retries itself.
+export const kitDB = {
+  ok: () => typeof indexedDB !== 'undefined',
+  get: (key, timeout = 0) => run('readonly', (s) => s.get(key), timeout),
+  put: (key, value) => run('readwrite', (s) => s.put(value, key)),
+  del: (key) => run('readwrite', (s) => s.delete(key)),
+  delPrefix: (prefix) => run('readwrite', (s) => s.delete(range(prefix))),
+  keys: (prefix) => run('readonly', (s) => s.getAllKeys(range(prefix))),
+  count: (prefix) => run('readonly', (s) => s.count(prefix ? range(prefix) : undefined)),
+  // up to n records after the key `after` (null: from the start), for going through a big world a batch at a time
+  page: async (prefix, after, n) => {
+    const r = after == null ? (prefix ? range(prefix) : undefined) : IDBKeyRange.bound(after, prefix + '\uffff', true);
+    // keys and values in one transaction, so they always match
+    const [keys, values] = await run('readonly', (s) => { const a = s.getAllKeys(r, n), b = s.getAll(r, n); return { get result() { return [a.result, b.result]; } }; });
+    return keys.map((k, i) => [k, values[i]]);
+  },
+  putMany: (entries) => run('readwrite', (s) => { let last; for (const [k, v] of entries) last = s.put(v, k); return last; }),
+  // roughly how many bytes are kept under a prefix, read a batch at a time
+  bytes: async (prefix) => {
+    let n = 0, after = null;
+    for (;;) {
+      const rows = await kitDB.page(prefix, after, 64);
+      if (!rows.length) return n;
+      for (const [k, v] of rows) { n += k.length + sizeOf(v); after = k; }
+    }
+  },
+  entries: async (prefix, timeout = 0) => {
+    const [keys, values] = await run('readonly', (s) => { const a = s.getAllKeys(range(prefix)), b = s.getAll(range(prefix)); return { get result() { return [a.result, b.result]; } }; }, timeout);
+    return keys.map((k, i) => [k, values[i]]);
+  },
+};
+
 export function clearGameDB(id) {
   if (typeof indexedDB === 'undefined') return Promise.resolve();
-  return run('readwrite', (s) => s.delete(range(`${id}:`))).catch(() => {});
+  return run('readwrite', (s) => { s.delete(range(`@save/${id}/`)); s.delete(range(`@store/${id}/`)); return s.delete(range(`${id}:`)); }).catch(() => {});
 }
 
 export function clearAllDB() {
@@ -119,7 +152,7 @@ export function clearAllDB() {
 // How many keys a game has (Settings shows whether there is anything to clear).
 export function countGameDB(id) {
   if (typeof indexedDB === 'undefined') return Promise.resolve(0);
-  return run('readonly', (s) => s.count(range(`${id}:`))).catch(() => 0);
+  return run('readonly', (s) => s.count(range(`${id}:`))).then(async (n) => n + await run('readonly', (s) => s.count(range(`@save/${id}/`)))).catch(() => 0);
 }
 
 // Every key and value (Settings → back up), and putting them back (restore).
@@ -134,18 +167,22 @@ export async function putDB(entries) {
   await run('readwrite', (s) => { let last; for (const [k, v] of entries) last = s.put(v, k); return last; });
 }
 
-// Roughly how many bytes a game keeps in IndexedDB (Settings → storage per game).
+// Roughly how many bytes a game keeps in IndexedDB (Settings → storage per game), a batch at a time.
+export function sizeOf(v) {
+  if (v == null) return 0;
+  if (ArrayBuffer.isView(v)) return v.byteLength;
+  if (v instanceof ArrayBuffer) return v.byteLength;
+  if (typeof v === 'string') return v.length;
+  if (typeof v !== 'object') return 8;
+  let n = 0;
+  for (const [k, x] of Object.entries(v)) n += k.length + sizeOf(x);
+  return n;
+}
 export async function gameDBBytes(id) {
   if (typeof indexedDB === 'undefined') return 0;
-  const size = (v) => {
-    if (v == null) return 0;
-    if (ArrayBuffer.isView(v)) return v.byteLength;
-    if (v instanceof ArrayBuffer) return v.byteLength;
-    if (typeof v === 'string') return v.length;
-    if (typeof v !== 'object') return 8;
+  try {
     let n = 0;
-    for (const [k, x] of Object.entries(v)) n += k.length + size(x);
+    for (const p of [`${id}:`, `@save/${id}/`, `@store/${id}/`]) n += await kitDB.bytes(p);
     return n;
-  };
-  try { return (await run('readonly', (s) => s.getAll(range(`${id}:`)))).reduce((n, v) => n + size(v), 0); } catch { return 0; }
+  } catch { return 0; }
 }

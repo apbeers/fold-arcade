@@ -9,6 +9,7 @@ import { setIn, TREE_MIX, NOT_TREES, TREE_SIZE, hamletNear } from '../gen.js';
 import { siteClear, col } from '../sites.js';
 import { wonderAt } from '../wonders.js';
 import { IDX } from './chunk.js';
+import { FIXED_LAND } from '../eras/common.js';
 
 const ROOM = { sinkhole: 6, cenote: 6, geyser: 7, vent: 5, arch: 11, falls: 5, boulder: 4, log: 3, bridge: 9 };
 function nearWonder(seed, x, z) {
@@ -23,7 +24,7 @@ export default {
     const { seed, G, blocks, meta, cols, x0, z0 } = ctx;
     const CELL = 5, M = TREE_REACH;
     const put = (wx, y, wz, id, leafy) => setIn(blocks, x0, z0, wx, y, wz, id, leafy);
-    const tmax = 0.96 * Math.max(1, G.trees);
+    const tmax = 0.96 * Math.max(1, G.trees), fix = (G?.v ?? 4) >= FIXED_LAND;
     for (let gz = Math.floor((z0 - M) / CELL); gz <= Math.floor((z0 + CHUNK + M) / CELL); gz++) {
       for (let gx = Math.floor((x0 - M) / CELL); gx <= Math.floor((x0 + CHUNK + M) / CELL); gx++) {
         const roll = hash2(seed + 13, gx, gz);
@@ -42,6 +43,8 @@ export default {
         const wetOk = colT.kind === K.MANGROVE ? colT.h >= SEA - 4 : colT.kind === K.SWAMP ? colT.h >= SEA - 2 : colT.h >= colT.wl && colT.h >= SEA;
         if (!wetOk || colT.lake || colT.h > HEIGHT - 32) continue;
         if (hamletNear(seed, tx, tz) || siteClear(seed, tx, tz) || nearWonder(seed, tx, tz)) continue;
+        // (from the fixed land: nor one leaning into a place, where its trunk was cut and its crown left in the air)
+        if (fix && [[-3, 0], [3, 0], [0, -3], [0, 3]].some(([a, b]) => siteClear(seed, tx + a, tz + b))) continue;
         const tr = rng((seed ^ Math.imul(gx, 2654435761) ^ Math.imul(gz, 40503) ^ 0x51ee) | 0);
         TREES[kind](put, tx, colT.h + 1, tz, tr, SEA - 1);
         if (out === 0 && !NOT_TREES.has(kind) && kind !== 'mangrove' && kind !== 'swamp') put(tx, colT.h, tz, B.dirt, false);

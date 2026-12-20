@@ -1,11 +1,13 @@
 // Everything the arcade keeps on the phone, in one place: per-game key/value storage,
 // the resume-where-you-left-off save, high-score tables and global settings.
-// All of it lives in localStorage under "fold-arcade.*". Installed (home screen) apps
-// are exempt from Safari's 7-day storage eviction; we also ask for persistent storage.
+// Small things live in localStorage under "fold-arcade.*"; the save slot and big k.store values in
+// IndexedDB when kit.js opened them (saves.js: `where`). Installed (home screen) apps are exempt from
+// Safari's 7-day storage eviction; we also ask for persistent storage.
 
 const ROOT = 'fold-arcade.';
 
 import { storageFailed, storageOk, isReadOnly } from './health.js';
+import { BIG_STORE } from './saves.js';
 
 // A write that fails (storage full or blocked) is never dropped: it's reported (health.js: a notice and a
 // note for Copy report), kept here, read back from here, and tried again with a growing wait until it lands.
@@ -45,6 +47,7 @@ function remove(key) {
   if (dirty.delete(key)) storageOk(gameOf(key), key);
   try { localStorage.removeItem(key); } catch { /* blocked */ }
 }
+const readLS = (k) => read(k), writeLS = (k, v) => write(k, v), removeLS = (k) => remove(k);
 // Writes not yet landed (tests, Settings).
 export const unsavedKeys = () => [...dirty.keys()];
 
@@ -53,12 +56,34 @@ export function requestPersistence() {
 }
 
 // k.store: a game's own key/value data (settings, unlocks, stats).
-export function makeStore(id) {
+export function makeStore(id, where = null) {
   const prefix = `${ROOT}${id}.`;
+  // where (saves.js): a value over BIG_STORE goes to IndexedDB, localStorage keeping { $idb: bytes } in its place
+  const isStub = (v) => v && typeof v === 'object' && typeof v.$idb === 'number' && Object.keys(v).length === 1;
   return {
-    get: (key, fallback = null) => read(prefix + key, fallback),
-    set: (key, value) => (isReadOnly(id) ? false : write(prefix + key, value)),
-    remove: (key) => { if (!isReadOnly(id)) remove(prefix + key); },
+    get: (key, fallback = null) => {
+      const v = read(prefix + key, fallback);
+      if (!isStub(v)) return v;
+      const t = where?.bigGet(key);
+      try { return t == null ? fallback : JSON.parse(t); } catch { return fallback; }
+    },
+    set: (key, value) => {
+      if (isReadOnly(id)) return false;
+      if (where) {
+        let json;
+        try { json = JSON.stringify(value); } catch { return false; }
+        if (json.length > BIG_STORE) {
+          where.bigSet(key, json).then(() => storageOk(id, prefix + key), (e) => {
+            if (where.bigGet(key) === json && !writeText(prefix + key, json)) storageFailed(id, prefix + key, e);   // its older place, then
+          });
+          return writeText(prefix + key, JSON.stringify({ $idb: json.length }));
+        }
+        if (where.bigGet(key) != null) where.bigDel(key);
+        return writeText(prefix + key, json);
+      }
+      return write(prefix + key, value);
+    },
+    remove: (key) => { if (isReadOnly(id)) return; remove(prefix + key); where?.bigDel(key); },
   };
 }
 
@@ -73,9 +98,12 @@ export function makeStore(id) {
 // <id>.save.backup.v<N>; if a conversion (or the game's load) fails, the original is moved to
 // <id>.save.kept.v<N> and the game starts fresh. Every launch with an empty slot tries the kept
 // saves again, so shipping a fixed conversion brings them back.
-export function makeSave(id, version = 1, migrations = {}) {
+export function makeSave(id, version = 1, migrations = {}, where = null) {
   const key = `${ROOT}${id}.save`;
-  const keptKeys = () => Object.keys(localStorage).filter((k) => k.startsWith(`${key}.kept.v`)).sort().reverse();
+  // where: saves.js's IndexedDB backend (kit.js opens it before the game starts), else localStorage
+  const read = where ? (k) => where.get(k) : readLS, write = where ? (k, v) => where.set(k, v) : writeLS;
+  const remove = where ? (k) => where.remove(k) : removeLS;
+  const keptKeys = () => (where ? where.keys(`${key}.kept.v`) : Object.keys(localStorage).filter((k) => k.startsWith(`${key}.kept.v`))).sort().reverse();
   function upgrade(s) {
     if (!s || typeof s !== 'object' || typeof s.v !== 'number' || s.v > version) return null;
     if (s.v === version) return s;
@@ -116,11 +144,18 @@ export function makeSave(id, version = 1, migrations = {}) {
     write(data) { return isReadOnly(id) ? false : write(key, { v: version, at: Date.now(), data }); },
     clear() { if (!isReadOnly(id)) remove(key); },
     exists() { return !!read(key); },
+    // Resolves once what's been written has landed (IndexedDB writes are in the background).
+    flushed() { return where ? where.flushed() : Promise.resolve(); },
   };
 }
 
 // Is there a game in progress for this id? (Arcade menu uses this without loading the game.)
-export function hasSave(id) { return !!read(`${ROOT}${id}.save`); }
+// Saves in IndexedDB (saves.js) leave an index in localStorage; older ones are the localStorage save itself.
+export function hasSave(id) {
+  const idx = read(`${ROOT}${id}.save.idb`), ls = read(`${ROOT}${id}.save`);
+  if (idx && !idx.cleared) return true;
+  return !!ls && !(idx?.cleared && (ls.at || 0) <= (idx.at || 0));
+}
 
 // k.scores: a top-10 high-score table.
 //   k.scores.submit(score, { level: 3 })  -> { rank, best } rank is 0-based, -1 if it didn't place

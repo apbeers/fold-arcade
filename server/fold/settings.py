@@ -142,6 +142,9 @@ STORAGES = {
 SAVE_MAX_BYTES = 5 * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = SAVE_MAX_BYTES + 256 * 1024
 PREFS_MAX_BYTES = 64 * 1024
+# All of one account's current saves together (a Cragmoor world backed up in parts can be big). Over it a
+# write is refused (413, "cloud storage full") unless it replaces a slot with something no bigger.
+DEVICE_SAVES_MAX_BYTES = int(os.environ.get("DEVICE_SAVES_MAX_BYTES", 200 * 1024 * 1024))
 
 # ---------------------------------------------------------------- security
 # Headers on every response (also locally): no framing, no sniffing, no referrer to other sites,

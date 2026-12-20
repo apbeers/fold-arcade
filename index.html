@@ -22,6 +22,7 @@
     </header>
     <p class="sub">For iPhone Duo. Unfold it and hold it upright: game on the top screen, controller on the bottom.</p>
     <p class="notice" id="notice" hidden></p>
+    <p class="notice" id="tab-warn" hidden><button class="note-x" id="tab-warn-x" aria-label="Close">✕</button>Playing in Safari, not from the Home Screen: if you don’t open Fold Arcade for 7 days, Safari may wipe your saves and worlds. Tap Share, then <b>Add to Home Screen</b>, or keep a backup. <a class="note-btn" href="settings.html#backup">Back up now</a></p>
     <div class="games" id="games"></div>
     <section class="awards" id="awards">
       <h2>Achievements &amp; stats</h2>
@@ -160,6 +161,11 @@
     document.getElementById('install').hidden = standalone || android || desk;
     document.getElementById('install-android').hidden = standalone || !android || desk;
     document.getElementById('install-desktop').hidden = standalone || !desk;
+    // Safari on iOS (not installed) wipes a site's data after 7 days unused: say so once, with a way to back up.
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    const tabWarn = document.getElementById('tab-warn');
+    if (ios && !standalone && !localStorage.getItem('fold-arcade.tab-warning')) tabWarn.hidden = false;
+    document.getElementById('tab-warn-x').onclick = () => { tabWarn.hidden = true; try { localStorage.setItem('fold-arcade.tab-warning', String(Date.now())); } catch { /* blocked */ } };
     // Android (Chrome): its own install prompt, behind a button.
     let installEvent = null;
     addEventListener('beforeinstallprompt', (e) => {
