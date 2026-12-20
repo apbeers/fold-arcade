@@ -68,7 +68,7 @@ function cellGiant(seed, gx, gz, G) {
         for (; i < list.length - 1; i++) if ((t -= list[i][1]) < 0) break;
         order.push(list.splice(i, 1)[0][0]);
       }
-      for (const kind of order.slice(0, 3)) { s = FIND[kind](seed, rx, rz, gg.s, r); if (s) { s = finish(seed, rx, rz, kind, gg.s, s); break; } }
+      for (const kind of order.slice(0, 3)) { s = FIND[kind](seed, rx, rz, gg.s, r, G); if (s) { s = finish(seed, rx, rz, kind, gg.s, s); break; } }
       if (s) {
         const [sx, , sz] = spawnPoint(seed);
         if (sx > s.x0 - 40 && sx < s.x1 + 40 && sz > s.z0 - 40 && sz < s.z1 + 40) s = null;
@@ -161,6 +161,31 @@ function landSite(seed, rx, rz, salt, H, maxRise, round = false, Hz = H) {
   return null;
 }
 
+// Land 6's great wall, planned for a fraction of the cost (it was the dearest plan of all, felt as a pause when
+// the first chunk near one was made): the ground along it read every WALL_STEP blocks, not every block, giving
+// up as soon as too much of it is water, then smoothed and spread back over every block.
+const WALL_STEP = 4;
+function wall6(seed, rx, rz, Lh, t, hw, r) {
+  const n = Math.ceil(2 * Lh / WALL_STEP);
+  for (const [x, z] of spots(seed, rx, rz, 751)) for (const ax of r() < 0.5 ? [true, false] : [false, true]) {
+    const gs = new Float64Array(n + 1);
+    let wet = 0, ok = true;
+    for (let k = 0; k <= n; k++) {
+      const u = Math.min(Lh, -Lh + k * WALL_STEP), c = col(seed, ax ? x + u : x, ax ? z : z + u);
+      gs[k] = Math.max(c.h, c.wl - 1);
+      if (c.h < c.wl && ++wet > n * 0.5) { ok = false; break; }
+    }
+    if (!ok) continue;
+    const sm = new Float64Array(n + 1);
+    for (let k = 0; k <= n; k++) { let m = 0, c = 0; for (let j = Math.max(0, k - 2); j <= Math.min(n, k + 2); j++) { m += gs[j]; c++; } sm[k] = m / c; }
+    const tops = [];
+    for (let u = -Lh; u <= Lh; u++) { const f = (u + Lh) / WALL_STEP, k = Math.min(n - 1, Math.floor(f)), a = Math.min(1, f - k); tops.push(Math.round(sm[k] * (1 - a) + sm[k + 1] * a) + hw); }
+    if (Math.max(...tops) > HEIGHT - 10) continue;
+    return { x, z, y: tops[Lh] - hw, ax, Lh, t, hw, tops, x0: x - (ax ? Lh : t) - 6, x1: x + (ax ? Lh : t) + 6, z0: z - (ax ? t : Lh) - 6, z1: z + (ax ? t : Lh) + 6, dist: (X, Z) => Math.max(0, Math.abs(X - x) - (ax ? Lh : t), Math.abs(Z - z) - (ax ? t : Lh)) };
+  }
+  return null;
+}
+
 const FIND = {
   citadel: (seed, rx, rz, s) => { const H = Math.round(30 * SC[s]); const g = landSite(seed, rx, rz, 711, H, 14); return g && g.y + Math.round(24 * SC[s]) < HEIGHT - 4 ? g : null; },
   pyramid: (seed, rx, rz, s) => {
@@ -177,8 +202,9 @@ const FIND = {
     g.p = p; g.F = Math.min(Math.round(26 * SC[s]), HEIGHT - 8 - g.y - Math.round(5 * SC[s])); g.face = Math.floor(r() * 4);
     return g.F >= 18 ? g : null;
   },
-  wall: (seed, rx, rz, s, r) => {
+  wall: (seed, rx, rz, s, r, G) => {
     const Lh = Math.round(80 * (1 + (s - 1) * 0.37)), t = 4 + s, hw = 6 + s * 3;
+    if ((G?.v ?? 4) >= 6) return wall6(seed, rx, rz, Lh, t, hw, r);
     for (const [x, z] of spots(seed, rx, rz, 751)) for (const ax of r() < 0.5 ? [true, false] : [false, true]) {
       const tops = [], gs = [];
       let wet = 0;
@@ -521,7 +547,10 @@ const BUILD = {
           if (u - mu === -1) W.set(X, y1 + 1, Z, B.pinelog);
         }
       }
-      if (u === Math.round(-Ls * 0.7) && Math.abs(v) === Math.round(Bh * 0.5)) W.set(X, deck + 3, Z, B.lantern);
+      if (u === Math.round(-Ls * 0.7) && Math.abs(v) === Math.round(Bh * 0.5)) {
+        W.set(X, deck + 3, Z, B.lantern);
+        if ((ctx.G?.v ?? 4) >= 6) { W.set(X, deck + 1, Z, B.fence); W.set(X, deck + 2, Z, B.fence); }   // (land 6: on a post; it hung in the air)
+      }
     });
     for (const c of g.chests) W.set(c[0], c[1], c[2], B.chest);
     void s;

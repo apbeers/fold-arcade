@@ -374,7 +374,7 @@ function oldRle(a) {
   const wild = presetGen('wild');
   const { id } = await newWorld(wild);
   const saved = g.game.save(g.k);
-  check('a new world saves its land settings (the newest land)', same(saved.gen, wild) && saved.gen.v === GEN_VERSION && GEN_VERSION === 5, JSON.stringify(saved.gen));
+  check('a new world saves its land settings (the newest land)', same(saved.gen, wild) && saved.gen.v === GEN_VERSION && GEN_VERSION === 6, JSON.stringify(saved.gen));
   await d.stashWorld();
   await newWorld(1);
   check('…and another world with land 1 sets the seed back to land 1', d.landOf(SEED) === 1 && d.genOf(SEED) === null);

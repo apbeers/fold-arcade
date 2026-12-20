@@ -2,7 +2,8 @@
 // doors you can't reach or are blocked, rooms sealed off, ladders that lead nowhere, towns cut at chunk borders,
 // villagers who can't walk out, spawn points in trees or water, errors) on a few eras' towns and the default
 // world, so the bugs it found can't come back. The fixed builders (eras/common.js FIXED_LAND) must be clean;
-// the shipped ones must still show what the sweep found (the detectors work, and old towns didn't move).
+// the shipped ones must still show what the sweep found (the detectors work, and old towns didn't move); land 6's
+// worlds (the sweep's fixes) must be clean but for steep lots.
 // The full sweep, with screenshots: node tools/tests/sweep/run.mjs (tools/tests/sweep/README.md).
 //
 //   node tools/tests/bots/cragmoor-sweep.mjs
@@ -26,6 +27,19 @@ for (const era of ['roman', 'aztec', 'pirates', 'dynasty']) {
   const air = r.issues.filter((it) => it.type === 'settlement' && /^floating/.test(it.kind) && !/Delvings|mine/.test(it.place));
   check(`…and nothing in the air in them, burned villages included`, air.length === 0, air.slice(0, 3).map((it) => `${it.place} ${it.at} ${it.what}`).join('; '));
 }
+
+// Land 6 (docs/lands.md: land 5 with the sweep's fixes): its towns, places and wonders near spawn show nothing
+// at all but a lot dug into a hillside, where land 5's showed ladders, lanterns and bells hanging on nothing,
+// rooms you couldn't reach and bits in the air
+const SIX_OK = ['steep', 'slow'];
+let five = 0, six = 0;
+for (const era of ['medieval', 'samurai', 'pirates', 'frontier']) {
+  const r6 = sweepWorld({ era, seed: 9001, land: 6 }), n6 = by(r6), bad = r6.issues.filter((it) => !SIX_OK.includes(it.kind));
+  const r5 = era === 'medieval' || era === 'samurai' ? sweepWorld({ era, seed: 9001, land: 5 }) : null;
+  if (r5) { five += r5.issues.filter((it) => !SIX_OK.includes(it.kind)).length; six += bad.length; }
+  check(`land 6, ${era} world: ${r6.counts.settlements} settlements and the places near spawn swept, nothing wrong but steep lots`, r6.counts.settlements >= 2 && bad.length === 0, JSON.stringify(n6) + ' ' + list(r6, bad.map((it) => it.kind)));
+}
+check(`…where land 5 had plenty (medieval and samurai worlds: land 5 ${five} issues, land 6 ${six})`, five >= 8 && six === 0);
 
 // The shipped builders keep what the sweep found (pinned towns don't move): ladders into ceilings and rooms
 // you can't get to in a Roman town; and the detectors see them
@@ -51,6 +65,11 @@ const REALM_NEVER = [...NEVER, 'floating', 'floating-large', 'unsupported'];
 const made = deep.issues.filter((it) => it.type === 'realm' && REALM_NEVER.includes(it.kind));
 check(`deep realms: ${deep.counts.realms} swept (${deep.places.realms.map((r) => r.variant).join(', ')}), none with floating blocks, blocked doors, ladders into ceilings, unreachable caverns or stuck villagers`,
   deep.counts.realms >= 3 && made.length === 0, made.slice(0, 4).map((it) => `${it.kind} ${it.place} ${it.at}: ${it.what}`).join('; '));
+// …and land 6's the same
+const deep6 = sweepWorld({ recipe: 'deep', land: 6, seed: 9001, realms: 3 });
+const made6 = deep6.issues.filter((it) => it.type === 'realm' && REALM_NEVER.includes(it.kind));
+check(`land 6's deep realms: ${deep6.counts.realms} swept, none with floating blocks, blocked doors, ladders into ceilings, unreachable caverns or stuck villagers`,
+  deep6.counts.realms >= 3 && made6.length === 0, made6.slice(0, 4).map((it) => `${it.kind} ${it.place} ${it.at}: ${it.what}`).join('; '));
 const deepPlay = await playSweep(deep, { secs: 10 });
 const down = new Set(deep.places.realms.map((r) => `${r.name} (${r.kindName})`)), below = deepPlay.filter((it) => down.has(it.place));
 const watched = [...down].map((n) => deepPlay.watched?.[n] || 0);

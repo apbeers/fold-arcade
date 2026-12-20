@@ -12,7 +12,7 @@ import { CHUNK, HEIGHT, SEA, B } from '../../../games/cragmoor/defs.js';
 import { generateChunk } from '../../../games/cragmoor/gen.js';
 import { setGen, landDefaults, cleanGen } from '../../../games/cragmoor/worldgen.js';
 import { bigSite, siteChestKind, siteClear } from '../../../games/cragmoor/sites.js';
-import { GIANT_KINDS, SCALE_WORDS } from '../../../games/cragmoor/gen/giants.js';
+import { GIANT_KINDS, SCALE_WORDS, giantRegion } from '../../../games/cragmoor/gen/giants.js';
 import { repairRecipe, recipeGen, recipeFromGen, DEFAULT_RECIPE, RECIPE_SCHEMA } from '../../../games/cragmoor/recipe.js';
 import { closestRecipe, tweakRecipe, worldSchema, worldMessages, reviseMessages, promptTokens, PROMPT_BUDGET, summarize } from '../../../games/cragmoor/maker.js';
 import { welcomeWf, realWf, GIANT_WF } from '../../../games/cragmoor/together.js';
@@ -177,6 +177,33 @@ check('their chests are there, with loot of their own; no trees grow inside', !c
   const r2 = radii(g2, 6000), r4 = radii(g4, 6000);
   const avg = (l) => l.reduce((x, y) => x + y, 0) / Math.max(1, l.length);
   check('colossal cities are much bigger than vast ones', r4.length && avg(r4) > avg(r2) * 1.4, `${avg(r4).toFixed(0)} vs ${avg(r2).toFixed(0)} (${r4.length}, ${r2.length})`);
+}
+// The great wall's plan was the dearest of all (felt as a pause at the first chunk near one): land 6 plans it for
+// a fraction (gen/giants.js wall6), and no chunk of a colossal wall, each made fresh, is far dearer than the rest
+{
+  let run = 0;
+  const planMs = (v) => {
+    let t = 0, n = 0;
+    run++;
+    for (const seed of [4242, 77, 1301, 9020, 31]) for (const s of [1, 3]) {
+      const sd = seed * 10 + s + run * 100000, g = cleanGen({ ...landDefaults(v), giants: { k: { wall: 1 }, n: 3, s } });
+      setGen(sd, g);
+      for (let gx = -2; gx <= 2; gx++) { const t0 = cpuMs(); giantRegion(sd, gx * 3 + 1, 1, g); t += cpuMs() - t0; n++; }
+    }
+    return t / n;
+  };
+  planMs(5); planMs(6);                // (warm the code)
+  const p5 = planMs(5), p6 = planMs(6);
+  check(`land 6 plans a great wall for under half what land 5 did (${p6.toFixed(2)} vs ${p5.toFixed(2)} ms a cell)`, p6 < p5 * 0.5 && p6 < 4, `${p6.toFixed(2)} vs ${p5.toFixed(2)}`);
+  // every chunk of a colossal wall, made fresh in a world just opened (its plan and its neighbours' too)
+  const G6 = cleanGen({ ...landDefaults(6), giants: { k: { wall: 1 }, n: 3, s: 3 } });
+  let site = null, sd = 0;
+  for (const seed of [4242, 77, 1301]) { setGen(seed, G6); for (let gx = -2; gx <= 2 && !site; gx++) for (let gz = -2; gz <= 2 && !site; gz++) { const g = giantRegion(seed, gx * 3 + 1, gz * 3 + 1, G6); if (g?.giant === 'wall') { site = g; sd = seed; } } if (site) break; }
+  const times = [];
+  if (site) for (let cx = Math.floor(site.x0 / CHUNK); cx <= Math.floor(site.x1 / CHUNK); cx++) for (let cz = Math.floor(site.z0 / CHUNK); cz <= Math.floor(site.z1 / CHUNK); cz++) { const t0 = cpuMs(); generateChunk(sd, cx, cz); times.push(cpuMs() - t0); }
+  times.sort((a, b) => a - b);
+  const med = times[times.length >> 1] || 0, worst = times[times.length - 1] || 0;
+  check(`no chunk of a colossal wall takes long to make: ${times.length} chunks, median ${med.toFixed(1)} ms, the slowest ${worst.toFixed(0)} ms`, site && times.length >= 10 && worst < 120 && med < 15, `seed ${sd}`);
 }
 
 // ---------------------------------------------------------------- the recipe
