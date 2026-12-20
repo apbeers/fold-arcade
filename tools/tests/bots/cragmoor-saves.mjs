@@ -121,11 +121,17 @@ function oldRle(a) {
     aftermath: { done: 'quiet', day: 9, lanterns: { v1: [[1, 60, 2]] }, relit: { '3,4': 1 }, banners: false },
     recipe: d.recipes.builtinRecipe('default'),
     edits: { revs: [{ n: 0, at: 0, how: 'made', r: null }], lands: [null], cur: 0, land: { '0,0': 0 }, old: [-8, -8, 8, 8] },
+    talk: { n: 3, ev: [{ i: 2, k: 'fire', d: 4.5, x: 10, z: 20, p: '', w: 'me', a: '', imp: 3, tn: 'v1' }],
+      towns: { v1: { n: 'Amber Vale', x: 10, z: 20, era: '', seen: 4, p: { 2: ['Ada', 'farmer'] }, k: { 2: [4.6, '2'] } } },
+      bonds: { me: { 'v1#2': { f: 3, met: 1, n: 4, g: 1, h: 0, x: 0, t: 2, last: 4, gave: ['bread'] } } },
+      clue: { step: 'c1.light', since: 3, town: 'v1', who: 'v1#2', ev: 2 }, gifts: { 'v1#2': 4 } },
+    heard: [{ i: 2, s: 'c1.light', t: 'The old lamp on the cliff has gone dark.', from: 'Ada the farmer', at: 'Amber Vale', d: 4, ok: false, u: false }],
+    marks: [{ n: 'Gull Light', k: 'lighthouse', x: 40, z: -12, by: 'Ada', d: 4 }],
   };
   const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
   db.m.set(`save:${id}`, structuredClone(old));
   check('every saved feature field is in this check', same(d.savedFields().map(([k]) => k).sort(), Object.keys(FEATURES).sort()), d.savedFields().map(([k]) => k).join(' '));
-  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['biomesSeen', 'book', 'pmode', 'quests', 'reading', 'wondersSeen']));
+  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['biomesSeen', 'book', 'heard', 'marks', 'pmode', 'quests', 'reading', 'wondersSeen']));
 
   await d.switchWorld(id);
   const loaded = g.game.save(g.k);                     // straight after loading, before any play

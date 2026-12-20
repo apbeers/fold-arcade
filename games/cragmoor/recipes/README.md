@@ -101,6 +101,13 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   and `winterCrops` (how fast crops grow in winter, 0 to 1: 0 they wait for spring). Words are repaired in:
   `"seasons": "always winter"` keeps winter, `"seasons": false` turns them off, `"wind": "gale"` is 3.
 - **theme**: the colour of the air (`fog`, `#rrggbb`) and how thick it is (`haze`, 0 to 1).
+- **talk** (`talk/`): how villagers talk. `chattiness` 0 to 2 (how often they speak up as you pass; 0 never),
+  `gossip` 0 to 3 (how fast news spreads through a town and between towns; 0 only those who saw it), `hints`
+  0 to 3 (how soon and how plainly they hint at the story's next lead when you're stuck), `unreliable` 0 to 1
+  (the share who tell tales), `voices` (speak aloud with the phone's voices), `model` (false: the game's own
+  lines, never the on-phone model), and `people`: personalities by a villager's or story character's name,
+  `{ "Bram": { "job", "manner", "quirk", "likes": ["honeycake"], "dislikes": [], "secret", "unreliable" } }`
+  (up to 12). `"talk": "off"` keeps villagers quiet. Every part can change on a world already made.
 - **giants** (land 4, `../gen/giants.js`): really big builds, one at most in each 3 × 3 regions, away from
   cities, Emberhold and where you start: `amount` (0 none, the default; 1 some; up to 3), `scale` (1 large,
   2 huge, 3 colossal) and `kinds` weighing each (0 to 3): `citadel`, `pyramid`, `temple`, `statue`, `wall`,

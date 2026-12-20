@@ -80,6 +80,7 @@ import { sharePerfReport } from './perfreport.js';
 import { noteFrameMs, renderScale as renderScaleFor } from './dynres.js';
 import { beginFrame, runSystems, noteFrame, tier } from './sched.js';
 import './systems.js';   // the game's systems, in order (last: every module they use is loaded by now)
+import * as talkMod from './talk/index.js';   // villagers' talk: events, gossip, barks, conversations (talk/)
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
 import * as edits from './edit/index.js';   // changing a world already made: the screen, the chat, playing together
@@ -446,7 +447,7 @@ export const game = {
     else if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.reader) k.ui.fitMenu(ctx, () => drawReader(ctx));
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
-    else if (!S.hideHud) { T.drawNames(ctx); pets.drawPetNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }   // (F1 on a computer hides it)
+    else if (!S.hideHud) { T.drawNames(ctx); pets.drawPetNames(ctx); talkMod.drawBarks(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }   // (F1 on a computer hides it)
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(-320, -225, 960, 675); }
   },
 
@@ -715,6 +716,7 @@ export const _debug = {
   // each player's own mode (title.js, mobs.js, player.js)
   harmPlayer: (p, dmg, source) => harmPlayer(p, dmg, source, kk), playerMode: (p) => playerMode(S, p), everyonePeaceful: () => everyonePeaceful(S, T?.dedicated), trySpawn: (p) => trySpawn(S, world, p), creativeAllowed, playerState,
   // the story (story.js, books.js, stories/)
+  talk: talkMod.talkDebug,
   story: storyDebug, get ST() { return ST(); }, BOOKS, bookByN, STORIES,
   siege: siegeDebug, hitMob: (m, dmg, from = S.player) => damageMob(S, m, dmg, from, mobHooks(kk)), aftermath: aftermathDebug, emberholdPlan: () => emberholdPlan(S.seed), emberholdNear, EMBER, tickSiege: (dt) => tickSiege(dt, kk, mobHooks(kk)), tickAftermath,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },

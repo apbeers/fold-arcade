@@ -12,9 +12,10 @@ import * as m5 from './rules.js';
 import * as m6 from './seasons.js';
 import * as m7 from './settlements.js';
 import * as m8 from './story.js';
-import * as m9 from './theme.js';
-import * as m10 from './weather.js';
-import * as m11 from './world.js';
+import * as m9 from './talk.js';
+import * as m10 from './theme.js';
+import * as m11 from './weather.js';
+import * as m12 from './world.js';
 
-export const MODULES = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11];
-export const FILES = ['creatures.js', 'giants.js', 'land.js', 'places.js', 'realms.js', 'rules.js', 'seasons.js', 'settlements.js', 'story.js', 'theme.js', 'weather.js', 'world.js'];
+export const MODULES = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12];
+export const FILES = ['creatures.js', 'giants.js', 'land.js', 'places.js', 'realms.js', 'rules.js', 'seasons.js', 'settlements.js', 'story.js', 'talk.js', 'theme.js', 'weather.js', 'world.js'];

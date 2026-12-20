@@ -13,6 +13,11 @@ import { S, kk } from './state.js';
 import { text } from './screens.js';
 import { readBook, journalNow, journalKnown, journalLore, journalChoices, inkedList, compass, writeSign, storyData, ST } from './story.js';
 
+// Modes other files add (talk/convo.js's 'chat'): { update(r, k), draw(ctx, r, helpers), close?(r) }; and more lines for
+// the journal's Now page (talk/clues.js: leads you've heard): () => [text]
+export const readerModes = {};
+export const readerHooks = { now: [] };
+
 const X0 = 26, Y0 = 44, W = 268, H = 162, X1 = X0 + W, Y1 = Y0 + H;
 const INK = '#3a2a14', FADED = '#7a6040', RED = '#8a2a1a', PAPER = '#e8dcbc', EDGE = '#5a4020';
 const LORE = 9.5;              // the Lore page's row height
@@ -40,9 +45,10 @@ function wrap(ctx, body, width, size = 7) {
 export function updateReader(k) {
   const r = S.reader, inp = k.input, tap = inp.pointer();
   if (!r) return;
-  const close = () => { S.reader = null; };
+  const close = () => { S.reader = null; readerModes[r.mode]?.close?.(r); };   // a mode's own close: stop its work
   if (inp.pressed('b')) { if (r.mode === 'confirm' && r.back) S.reader = r.back; else close(); return; }
   if (tap.pressed && (!inside(tap, X0, Y0, W, H) || inside(tap, X1 - 18, Y0, 18, 16))) { close(); return; }
+  if (readerModes[r.mode]) { readerModes[r.mode].update(r, k); return; }
   const n = r.screens || 1;
   if (r.mode === 'book') {
     const turn = (d) => { const p = Math.max(0, Math.min(n - 1, (r.page || 0) + d)); if (p !== r.page) { r.page = p; k.sound.play('select'); } };
@@ -113,6 +119,7 @@ export function drawReader(ctx) {
   else if (r.mode === 'sign') drawSign(ctx, r);
   else if (r.mode === 'talk') drawTalk(ctx, r);
   else if (r.mode === 'confirm') drawConfirm(ctx, r);
+  else if (readerModes[r.mode]) readerModes[r.mode].draw(ctx, r, { paper, closeBox, ink, wrap, box: { X0, Y0, W, H }, INK, FADED, RED });
 }
 
 // A book: its pages broken into screens that fit (a long page runs onto the next screen).
@@ -178,6 +185,8 @@ function drawJournal(ctx, r) {
       lines.push({ t: '' }, { t: 'Inked on my map:', c: FADED });
       for (const m of marks) lines.push({ t: `  ${m.n}: ${Math.round(m.d)} blocks ${compass(m.x - S.player.x, m.z - S.player.z)}`, c: FADED });
     }
+    const more = readerHooks.now.flatMap((f) => f() || []);
+    if (more.length) { lines.push({ t: '' }); for (const p of more) for (const l of wrap(ctx, p.t ?? p, W2)) lines.push({ t: l, c: p.c === 'faded' ? FADED : p.c === 'red' ? RED : INK }); }
   } else if (r.tab === 'known') {
     const known = journalKnown();
     if (!known.length) lines.push({ t: 'Nothing yet. I should keep my eyes open.', c: FADED });
