@@ -24,7 +24,7 @@ export const LOOKS_GLSL = `
     return mix(mix(lh(i), lh(i + vec2(1.0, 0.0)), f.x), mix(lh(i + vec2(0.0, 1.0)), lh(i + vec2(1.0, 1.0)), f.x), f.y); }`;
 export const LOOKS_LIGHT_GLSL = `
           if (uRich > 0.5) {
-            if (vMark > 2.5 && uLooks.z > 0.5) totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0), lampC, 0.5) * 1.25;   // glowing blocks bloom
+            if (vMark > 2.5 && uLooks.z > 0.5) totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0), lampC, 0.5) * 0.6;    // glowing blocks bloom
             if (vMark > 0.5 && vMark < 1.5 && uLooks.z > 0.5) totalEmissiveRadiance += diffuseColor.rgb * lampC * uTorch.r * pow(blkL, 2.0) * 1.6 * (1.0 - smoothstep(0.1, 0.5, length(uSunCol)));   // lit windows at night
             if (vMark > 1.5 && vMark < 2.5 && uLooks.y > 0.5) totalEmissiveRadiance += diffuseColor.rgb * uSunCol * caus(vWorldP.xz + vWorldP.y * 0.35, uTime) * smoothstep(0.15, 0.7, skyL) * 0.9;   // caustics under water
             if (uGroundWet > 0.001) {
@@ -239,7 +239,7 @@ export const methods = {
               // mist lying in the low ground (render/looks.js): thick below its height, thinning above, more with distance
               // (only out under the sky: none in caves or under roofs, and none while you are underground, uMist.w)
               float mh = exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z) * smoothstep(0.25, 0.7, vLight.x) * uMist.w;
-              gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistCol, clamp(uMist.x * mh * (1.0 - exp(-length(vWorldP - cameraPosition) * 0.025)), 0.0, 0.7));
+              gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistCol, clamp(uMist.x * mh * (1.0 - exp(-length(vWorldP - cameraPosition) * 0.025)), 0.0, 0.5));
             }
           #endif`);
     };
@@ -354,7 +354,7 @@ export const methods = {
             float f = smoothstep(uFogNear, uFogFar, vDist);
             vec3 fc = uUnder > 0.5 ? uFogColor : skyCol(normalize(vec3(-v.x, max(-v.y, 0.0) * 0.35 + 0.015, -v.z)), s);
             col = mix(col, fc, f);
-            if (uMist.x > 0.001) col = mix(col, uMistCol, clamp(uMist.x * uMist.w * smoothstep(0.25, 0.7, sky) * exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z) * (1.0 - exp(-vDist * 0.025)), 0.0, 0.7));
+            if (uMist.x > 0.001) col = mix(col, uMistCol, clamp(uMist.x * uMist.w * smoothstep(0.25, 0.7, sky) * exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z) * (1.0 - exp(-vDist * 0.025)), 0.0, 0.5));
           } else {
             // waves and a sun glint
             vec3 n = normalize(vec3(sin(vWorldP.x * 1.7 + uTime * 1.9) * 0.08 + sin(vWorldP.z * 2.3 + uTime) * 0.05, 1.0, cos(vWorldP.z * 1.9 + uTime * 1.5) * 0.08));

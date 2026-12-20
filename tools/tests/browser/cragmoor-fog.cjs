@@ -57,6 +57,8 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   await weather('fog');
   const cam = { x: at[0] + 0.5, y: 47.2, z: at[1] + 9.5, yaw: 0, pitch: -0.32 };
   await put(cam); await frames(6);
+  // (the weather's new field of clouds is made over a few frames: wait for its fog banks)
+  await until(async () => { await put(cam); await frame(p); return dbg('return d.R.clouds.userData.banks.geometry.instanceCount > 0'); }, 30000, 100);
   const banks = JSON.parse(await dbg(`const C = d.R.clouds.userData, g = C.banks.geometry, A = g.attributes.iB.array, B = C.boxes.geometry.attributes.iB.array;
     let low = 0; for (let i = 0; i < C.boxes.geometry.instanceCount; i++) if (B[i * 4] < 100) low++;
     const Aa = g.attributes.iA.array, dr = C.own.uDrift.value; let under = 0, over = 0;
@@ -67,14 +69,19 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   for (const rich of [false, true]) {
     await shaders(rich);
     // the camera creeps forward a hair a frame (as when you walk): a face fighting the ground flickers then
+    // (a new field of clouds made part way through changes the whole sky once: that's not flicker, so the creep is
+    // taken again, on the same field throughout)
     const creep = async (tag) => {
-      let worst = { changed: 0 };
-      for (let i = 0; i < 6; i++) {
-        await put({ ...cam, z: cam.z - i * 0.004 }); await frame(p);
-        await dbg(`window.__cap('${tag}${i}'); return 1`);
-        if (i) { const dd = await diff(`${tag}${i - 1}`, `${tag}${i}`); if (dd.changed > worst.changed) worst = dd; }
+      for (let tries = 0; ; tries++) {
+        const ver = await dbg('return d.R.clouds.userData.ver');
+        let worst = { changed: 0 };
+        for (let i = 0; i < 6; i++) {
+          await put({ ...cam, z: cam.z - i * 0.004 }); await frame(p);
+          await dbg(`window.__cap('${tag}${i}'); return 1`);
+          if (i) { const dd = await diff(`${tag}${i - 1}`, `${tag}${i}`); if (dd.changed > worst.changed) worst = dd; }
+        }
+        if (tries >= 4 || ver === await dbg('return d.R.clouds.userData.ver')) return worst;
       }
-      return worst;
     };
     // (the same creep in clear weather first: what moving alone changes)
     // (the field of clouds settled, then held still)

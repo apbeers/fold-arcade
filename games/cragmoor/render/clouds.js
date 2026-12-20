@@ -107,7 +107,7 @@ export const methods = {
         varying vec3 vN; varying vec3 vW; varying float vY; varying float vDark; varying float vKind; varying float vH;
         void main() {
           float d = length(vW - cameraPosition);
-          float a = 0.5 * uLowVis * smoothstep(0.0, 5.0, vY * vH) * smoothstep(1.0, 0.6, vY) * smoothstep(16.0, 70.0, d) * (1.0 - smoothstep(uNear, uFar, length(vW.xz - cameraPosition.xz)));
+          float a = 0.38 * uLowVis * smoothstep(0.0, 5.0, vY * vH) * smoothstep(1.0, 0.6, vY) * smoothstep(16.0, 70.0, d) * (1.0 - smoothstep(uNear, uFar, length(vW.xz - cameraPosition.xz)));
           if (a < 0.004) discard;
           vec3 n = normalize(vN);
           vec3 c = mix(uColor * (n.y > 0.5 ? 1.0 : 0.88), uFog, 0.7);

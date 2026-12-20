@@ -109,7 +109,7 @@ export const methods = {
     if (mist > 0.001) {   // the sky's light and a little of the sun's, toward grey (mist is pale, not coloured)
       const c = U.uMistCol.value.copy(U.uSkyAmb.value).multiplyScalar(1.5), sc = U.uSunCol.value;
       c.r += sc.r * 0.3; c.g += sc.g * 0.3; c.b += sc.b * 0.3;
-      const l = (c.r + c.g + c.b) / 3; c.r += (l - c.r) * 0.5; c.g += (l - c.g) * 0.5; c.b += (l - c.b) * 0.5;
+      const l = (c.r + c.g + c.b) / 3; c.r += (l - c.r) * 0.7; c.g += (l - c.g) * 0.7; c.b += (l - c.b) * 0.7;
     }
     const su = this.sky.material.uniforms;
     const ev = v.sky?.event;

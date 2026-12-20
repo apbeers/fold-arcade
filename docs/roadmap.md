@@ -23,26 +23,15 @@ None of them is live. To resume one: check out its branch, merge `main`, finish 
 
 | Item | Branch |
 |---|---|
-| 1. Graphics looks, fog fix, wind, `k.quality` | `claude/wip-graphics-fog` |
 | 2. VR headsets | `claude/wip-vr-headsets` |
 | 3. Dungeons, bosses, land 7 | `claude/wip-land7-dungeons` |
 | 4. Survival, nature, collecting, loot, rides, goals settings | `claude/wip-world-tuning` |
 | 5. Eco mode | `claude/wip-eco-mode` |
 | 6. Blocky distant land (only the sampler is written; don't merge alone) | `claude/wip-blocky-farland` |
 
-Items 4's base-settings file and 7 are already live.
+Item 1 (graphics looks, the fog fix, wind sway and Auto quality), item 4's base-settings file and item 7 are
+already live.
 
-1. **Graphics looks, part A:**
-   - Coloured light, water reflections, mist and light shafts, night sky with moon phases and aurora, wet
-     ground and puddles, fireflies, emissive glow, colour grading, grass tufts.
-   - **Fog bug, priority:** a flat, opaque pink fog or cloud layer cuts through the terrain at ground level
-     and hangs low over the player. It also shows underground and flickers where it meets the ground. Fix:
-     soft depth fade, keep it off the camera, make it translucent, nothing underground.
-   - **Wind sway:** only slightly faster in strong wind; bend farther and lean downwind instead.
-   - **Shared Auto quality** (`kit/quality.js`, `k.quality`), as described under Direction. Cragmoor gets
-     Graphics: Auto / Low / Medium / High / Ultra. It replaces the old dynamic resolution.
-   - **Two flaky checks:** rain lean in `browser/cragmoor-skies.cjs`, and "60 creatures" in
-     `browser/cragmoor-perf.cjs`.
 2. **VR headsets (WebXR):**
    - `kit/xr.js` / `k.xr` shows every game on a floating screen, using controllers like a Bluetooth pad.
    - Cragmoor becomes fully immersive (one block = 1 m, break and place with the controller ray). Comfort

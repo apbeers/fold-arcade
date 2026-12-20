@@ -152,8 +152,8 @@ const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
   await scene(`${ground} d.S.time = 0.43; const an = 0.43 * Math.PI * 2, s = { x: Math.cos(an), z: 0.3 }; Object.assign(P, { x: x0 + 0.5, y: y0 + 30, z: z0 + 0.5, yaw: Math.atan2(-s.x, -s.z), pitch: 0.3 })`);
   await settle(4);
   await effect('rays', 'Light shafts round the sun, through leaves and clouds', 0.1);
-  // (the grade at golden hour itself: the sun low)
-  await dbg('d.S.time = 0.47; return 1'); await settle(3);
+  // (the grade at blue hour: the sun just under the horizon, where it's strongest)
+  await dbg('d.S.time = 0.512; return 1'); await settle(3);
   await effect('grade', 'The colour grade: golden hour, blue hour, each land its own');
   // ---- fireflies at dusk over grass (on a warm evening)
   await scene(`${ground} d.S.time = 0.76; Object.assign(P, { x: x0 + 0.5, y: y0 + 2.6, z: z0 + 0.5, yaw: 0, pitch: -0.1 })`, { dusk: 1, warm: 1 });
