@@ -93,12 +93,8 @@ const LIGHT_LAG = 0.4;     // seconds a chunk whose light alone changed waits be
 
 export class World {
   // opts: { seed, worldId, db (k.db or null), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
-<<<<<<< HEAD
-  // onChange(x, y, z, id, old, oldMeta) (every change: grass and soil watch it, farm.js; towns their buildings) }
-=======
-  // onChange(x, y, z, id, old) (every change: grass and soil watch it, farm.js), localAt(cx, cz) (the chunk-local
-  // settings its land is made with, edit/history.js) }
->>>>>>> origin/main
+  // onChange(x, y, z, id, old, oldMeta) (every change: grass and soil watch it, farm.js; towns their buildings),
+  // localAt(cx, cz) (the chunk-local settings its land is made with, edit/history.js) }
   // Playing together: onSet(x, y, z, id, meta, primary, remote) hears every change (primary:
   // made directly, not a knock-on like falling sand); remote(cx, cz) -> Promise<{ b, m } | null>
   // fetches a chunk from the host instead of the database (a guest's world, which also leaves
