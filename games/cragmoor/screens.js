@@ -197,11 +197,19 @@ const TAB_W = (n) => (n === 1 ? 84 : n > 6 ? 32 : n > 5 ? 36 : n > 4 ? 40 : 46);
 const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // tab i of n, rows 42..55
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
-// options rows (centre): x 62..258; closer together when there are many
-const OPT_STEP = (n = 0) => (n > 15 ? 8.4 : n > 11 ? 10.2 : 11.5);
+// options rows (centre): x 62..258; closer together when there are many, and past OPT_VIS of them the list
+// scrolls (ui.scroll: the top row shown; the stick, the wheel or a drag move it, the cursor stays in view)
+const OPT_STEP = (n = 0) => (n > 11 ? 10.2 : 11.5);
+const OPT_VIS = 12;
+const optTop = (ui, n) => Math.max(0, Math.min(Math.max(0, n - OPT_VIS), ui.scroll | 0));
+function optInView(ui, n) {
+  if (ui.cursor < ui.scroll) ui.scroll = ui.cursor;
+  if (ui.cursor >= ui.scroll + OPT_VIS) ui.scroll = ui.cursor - OPT_VIS + 1;
+  ui.scroll = optTop(ui, n);
+}
 // Options: the Main menu button, left of the panel
 const QUIT = { x: 4, y: 60, w: 52, h: 40 };
-const OPT_ROW = (i, n = 0) => 64 + i * OPT_STEP(n);
+const OPT_ROW = (i, n = 0, top = 0) => 64 + (i - top) * OPT_STEP(n);
 // What counts as the screen: tapping anywhere else on the game closes it.
 function panelsFor(ui, tabs) {
   const tabsBox = { x: tabX(tabs.length, 0) - 30, y: 40, w: CLOSE.x + CLOSE.w - tabX(tabs.length, 0) + 30, h: 17 };
@@ -328,7 +336,7 @@ export function updateScreen(S, k, dt, ctx) {
     updateBook(ui, dir);
   } else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'online' || ui.screen === 'trade') {
     const rows = rowsOf(S, ui.screen);
-    if (dir && dir[1]) ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length;
+    if (dir && dir[1]) { ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length; if (ui.screen === 'options') optInView(ui, rows.length); }
     const row = rows[ui.cursor];
     if (row?.change && (inp.pressed('a') || (dir && dir[0] && !row.action))) { row.change(dir && dir[0] ? dir[0] : 1); S.optsChanged = true; k.sound.play('select'); }
   }
@@ -418,7 +426,7 @@ function mouseScreen(S, k, p) {
     if (ui.screen === 'craft') { const n = sortedRecipes(S).length; ui.cursor = Math.max(0, Math.min(n - 1, ui.cursor + wheel)); if (ui.cursor < ui.scroll) ui.scroll = ui.cursor; if (ui.cursor >= ui.scroll + 7) ui.scroll = ui.cursor - 6; }
     else if (ui.screen === 'items') ui.scroll = Math.max(0, Math.min(Math.max(0, Math.ceil(ALL_ITEMS().length / IT_COLS) - IT_ROWS), ui.scroll + wheel));
     else if (ui.screen === 'guide') ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, ui.scroll + wheel * 3));
-    else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'trade') { const n = rowsOf(S, ui.screen).length; if (n) ui.cursor = (ui.cursor + wheel + n) % n; }
+    else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'trade') { const n = rowsOf(S, ui.screen).length; if (n) ui.cursor = (ui.cursor + wheel + n) % n; if (ui.screen === 'options') optInView(ui, n); }
   }
   if (ui.screen !== 'bag' && ui.screen !== 'chest') return;
   const cells = cellsFor(S);
@@ -475,6 +483,12 @@ function touchScreen(S, k, dt, tabs) {
     const rows = Math.ceil(ALL_ITEMS().length / IT_COLS);
     ui.scroll = Math.max(0, Math.min(Math.max(0, rows - IT_ROWS), Math.round(t.scroll0 - (p.y - t.y0) / 19)));
   }
+  // drag the Options list
+  if (ui.screen === 'options' && t.moved && p.down && t.x0 >= 60 && t.x0 < 260) {
+    const n = optionRows(S).length;
+    ui.scroll = optTop({ scroll: Math.round(t.scroll0 - (p.y - t.y0) / OPT_STEP(n)) }, n);
+    ui.cursor = Math.max(ui.scroll, Math.min(ui.scroll + OPT_VIS - 1, ui.cursor));
+  }
   // drag the guide's text
   if (ui.screen === 'guide' && t.moved && p.down && t.x0 >= GUIDE_TEXT.x - 4) {
     ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, Math.round(t.scroll0 - (p.y - t.y0) / GUIDE_TEXT.step)));
@@ -524,9 +538,10 @@ function touchScreen(S, k, dt, tabs) {
   } else if (ui.screen === 'book') {
     if (touchBook(ui, at)) k.sound.play('select');
   } else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'online' || ui.screen === 'trade') {
-    const rows = rowsOf(S, ui.screen), n = ui.screen === 'options' ? rows.length : 0, half = OPT_STEP(n) / 2;
+    const rows = rowsOf(S, ui.screen), n = ui.screen === 'options' ? rows.length : 0, half = OPT_STEP(n) / 2, top = n ? optTop(ui, n) : 0;
     rows.forEach((row, i) => {
-      const y = OPT_ROW(i, n) + (ui.screen === 'trade' ? 10 : 0);
+      if (n && (i < top || i >= top + OPT_VIS)) return;                     // scrolled out of the list
+      const y = OPT_ROW(i, n, top) + (ui.screen === 'trade' ? 10 : 0);
       if (at.y >= y - half && at.y < y + half && at.x >= 62 && at.x < 258) {
         if (!row.change) return;
         ui.cursor = i;
@@ -582,9 +597,13 @@ function sortedRecipes(S) {
 function rowsOf(S, screen) { return screen === 'together' ? (S.togetherRows?.() || []) : screen === 'online' ? (S.onlineRows?.() || []) : screen === 'trade' ? tradeRows() : optionRows(S); }
 
 // The y of an Options row by the start of its label (for tests and tools).
+// (the list scrolls to show it first, when the Options screen is open)
 export function optionY(S, label) {
-  const rows = optionRows(S), i = rows.findIndex((r) => r.label.startsWith(label));
-  return i < 0 ? null : OPT_ROW(i, rows.length);
+  const rows = optionRows(S), exact = rows.findIndex((r) => r.label === label), i = exact >= 0 ? exact : rows.findIndex((r) => r.label.startsWith(label));
+  if (i < 0) return null;
+  const ui = S.ui?.screen === 'options' ? S.ui : null;
+  if (ui) { if (i < ui.scroll) ui.scroll = i; if (i >= ui.scroll + OPT_VIS) ui.scroll = i - OPT_VIS + 1; ui.scroll = optTop(ui, rows.length); }
+  return OPT_ROW(i, rows.length, ui ? ui.scroll : 0);
 }
 
 function optionRows(S) {
@@ -790,14 +809,21 @@ export function drawScreen(ctx, S, icons) {
       text(ctx, 'X · saves', QUIT.x + QUIT.w / 2, QUIT.y + 33, { size: 6, align: 'center', color: '#c89a94' });
     }
     panel(ctx, 60, 57, 200, 150);
-    const rows = optionRows(S), n = rows.length;
+    const rows = optionRows(S), n = rows.length, top = optTop(ui, n);
     rows.forEach((row, i) => {
-      const y = OPT_ROW(i, n);
+      if (i < top || i >= top + OPT_VIS) return;
+      const y = OPT_ROW(i, n, top);
       const on = i === ui.cursor;
       if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - OPT_STEP(n) / 2 + 0.25, 196, OPT_STEP(n) - 0.5); }
       text(ctx, row.label, 70, y, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
       text(ctx, row.action ? `${row.value} ›` : `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
     });
+    if (n > OPT_VIS) {                                    // the list scrolls: where you are in it, and more above or below
+      const h = OPT_VIS * OPT_STEP(n), y0 = OPT_ROW(0, n) - OPT_STEP(n) / 2, bar = h * OPT_VIS / n, at = y0 + (h - bar) * top / (n - OPT_VIS);
+      ctx.fillStyle = '#ffffff14'; ctx.fillRect(256, y0, 2, h);
+      ctx.fillStyle = '#9fc3ff'; ctx.fillRect(256, at, 2, bar);
+      text(ctx, top + OPT_VIS < n ? `▼ ${n - top - OPT_VIS} more · drag or ▲▼` : '▲ drag or ▲▼ for the rest', 160, y0 + h + 4.5, { size: 6, align: 'center', color: '#9fc3ff' });
+    }
     const help = ['Tap a setting (or A, stick ◀ ▶) to change it · ✕ or B closes', 'Stick: move · drag the pad: look · hold still: mine · tap: use', 'A jump · B mine · X use · Y bag · SELECT craft · L / R item'];
     if (S.creative) text(ctx, 'Creative: double-tap A to fly · A up · SELECT down', 160, 201, { size: 6.5, align: 'center', color: '#7d879a' });
     else if (n > 9) text(ctx, help[0], 160, 201, { size: 6.5, align: 'center', color: '#7d879a' });
