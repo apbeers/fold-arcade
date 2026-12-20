@@ -99,6 +99,10 @@ within 2600 blocks; then the nearest of a fixed list of notable kinds. The resul
   any port, `harbour` and `ship` (a ship at anchor you can board). `nearestPlace` finds them inside the
   settlements, like any place: `{ kinds: ['forum'], then: ['village'] }`. A world with no town of that era
   falls back to `then`.
+- **A deep realm** (land 5, `gen/realms.js`): `realm` (any, its heart's middle), `realm:miners`, `realm:mushroom`,
+  `realm:crystal`, `realm:forge`, `realm:ruined` (a kind), `realmheart` (the heart's square) and `realmgate` (the
+  top of its way down; a hidden realm has none). They lie deep under ground: give a `then` for older worlds,
+  `{ kinds: ['realmheart'], then: ['caverns', 'mine'] }`.
 - `{ home: true }`: the cottage near where you begin (`libraries.js` homeChunk: always 4 to 12 chunks from
   spawn, on land no other place uses).
 - `{ one: 'emberhold', part }`: a place there's only one of in a world (`sites.js` `oneSite`): the fortress

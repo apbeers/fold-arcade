@@ -19,7 +19,7 @@ const { B, CHUNK, HEIGHT } = defs;
 const { decodeChunk } = await import('../../../games/cragmoor/world.js');
 const { meshChunk } = await import('../../../games/cragmoor/mesh.js');
 const { SEED, flatSpot, LAND } = await import('../lib/cragmoor.mjs');
-const { presetGen, landDefaults } = await import('../../../games/cragmoor/worldgen.js');
+const { presetGen, landDefaults, GEN_VERSION } = await import('../../../games/cragmoor/worldgen.js');
 
 // k.db in memory, with IndexedDB's async answers and copies
 function fakeDB() {
@@ -351,13 +351,13 @@ function oldRle(a) {
   const wild = presetGen('wild');
   const { id } = await newWorld(wild);
   const saved = g.game.save(g.k);
-  check('a new world saves its land settings (land 4)', same(saved.gen, wild) && saved.gen.v === 4, JSON.stringify(saved.gen));
+  check('a new world saves its land settings (the newest land)', same(saved.gen, wild) && saved.gen.v === GEN_VERSION && GEN_VERSION === 5, JSON.stringify(saved.gen));
   await d.stashWorld();
   await newWorld(1);
   check('…and another world with land 1 sets the seed back to land 1', d.landOf(SEED) === 1 && d.genOf(SEED) === null);
   await d.switchWorld(id);
   await untilOpen();
-  check('opening it again brings its land back', same(d.S.gen, wild) && d.landOf(SEED) === 4 && d.genOf(SEED).trees === wild.trees, JSON.stringify(d.S.gen));
+  check('opening it again brings its land back', same(d.S.gen, wild) && d.landOf(SEED) === GEN_VERSION && d.genOf(SEED).trees === wild.trees, JSON.stringify(d.S.gen));
   // a land 2 world (made before land 3) stays land 2 through a save and back
   {
     const two = { ...wild, v: 2 };

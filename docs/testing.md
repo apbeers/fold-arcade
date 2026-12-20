@@ -26,8 +26,10 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
   ground land 4 (every new world) shares; land 4's own part, the eras' villages, towns and cities, is checked
   by `bots/cragmoor-eras.mjs`, and `bots/cragmoor-land4.mjs` runs the story, places, exploring, playing and
   structures bots on land 4 (`CRAG_LAND=4` runs them all there; the land 3 checks of `cragmoor-geology.mjs`
-  and the siege's chunk-speed check, which compares Emberhold with land 3's slower ordinary chunks, are land
-  3's own). Land 1 (every world made before lands) and land 2 must keep working too, without running the
+  are land 3's own; the siege's chunk-speed check always compares Emberhold with land 3's ordinary chunks, so
+  it runs on any land). Land 5 (every new world: land 4 with the deep realms) is checked by
+  `bots/cragmoor-realms.mjs`, which also runs the place bots there (`CRAG_LAND=5` runs them all on land 5;
+  `REALMS_QUICK=1` skips that part). Land 1 (every world made before lands) and land 2 must keep working too, without running the
   whole suite three times: `bots/cragmoor-biomes.mjs`
   checks land 1's ground, places and spawns byte for byte (and land 2's, as it shipped), `bots/cragmoor-geology.mjs`
   checks land 3's wonders, caves, creatures and generation speed, and `bots/cragmoor-land1.mjs` and

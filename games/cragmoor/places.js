@@ -9,6 +9,7 @@ import { CHUNK, I } from './defs.js';
 import { text } from './screens.js';
 import { snd } from './sounds.js';
 import { saved } from './saved.js';
+import { REALM_KINDS } from './worldgen.js';
 
 // Saved with the world (saved.js): places found, with where they are
 saved('found', { fresh: () => ({}), clean: (v) => Object.fromEntries(Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).filter(([, f]) => f && typeof f.n === 'string' && Number.isFinite(f.x) && Number.isFinite(f.z))) });
@@ -23,7 +24,7 @@ export const KIND_COLOR = {
   lighthouse: '#ff6a5a', wreck: '#4ab0c8', geode: '#c08aff', grove: '#e05a8a', treasure: '#ffe28a',
   castle: '#e8e0ff', monastery: '#9ae0ff', watchpost: '#d0b48a', hillfort: '#a8702a', icecave: '#8ad8ff', shrine: '#ffffff', museum: '#f0d8a8',
   temple: '#6ad87a', witch: '#b07ad8', spring: '#ff9ab0', hermit: '#5ae0c8', skyisle: '#c8f0ff', falls: '#4a8aff', wizard: '#9a6aff',
-  city: '#7affff', caverns: '#3ad8b0', emberhold: '#ff6a3a', warcamp: '#6a9aff', keep: '#ff6a3a',
+  city: '#7affff', caverns: '#3ad8b0', realm: '#ffb45a', emberhold: '#ff6a3a', warcamp: '#6a9aff', keep: '#ff6a3a',
 };
 
 // How near counts as being there.
@@ -32,6 +33,8 @@ export function reached(s, P) {
   if (s.kind === 'treasure') return false;
   if (s.kind === 'geode') return d < 7 && Math.abs(P.y - s.y) < 6;
   if (s.kind === 'icecave') return d < 9 && Math.abs(P.y - s.y) < 6;
+  // a deep realm (land 5, gen/realms.js): inside its great cavern, not on the hill above it
+  if (s.kind === 'realm') return d < s.r + 4 && P.y > s.floor - 2 && P.y < s.floor + (s.caverns?.[0]?.h ?? 20);
   if (s.kind === 'city' || s.kind === 'caverns') return d < s.r + 2 && Math.abs(P.y - s.y) < 8;
   if (s.kind === 'skyisle') return d < 9 && P.y > s.y - 2 && P.y < s.y + 8;
   if (s.kind === 'falls') return d < 5 && Math.abs(P.y - s.y) < 3;
@@ -42,7 +45,7 @@ export function reached(s, P) {
 export function found(s) {
   S.found ||= {};
   if (S.found[s.key]) return false;
-  S.found[s.key] = { n: s.name, k: s.kind, x: Math.round(s.x), z: Math.round(s.z) };
+  S.found[s.key] = { n: s.name, k: s.kind, x: Math.round(s.x), z: Math.round(s.z), ...(s.kind === 'realm' ? { v: s.variant } : {}) };
   S.banner = { title: s.kind === 'treasure' ? 'Treasure found!' : 'Discovered', name: s.kind === 'treasure' ? 'Buried treasure' : s.name, kind: s.kindName || KIND_NAMES[s.kind] || '', t: 4 };
   if (kk) snd.discover(kk);
   const n = Object.keys(S.found).length;
@@ -53,6 +56,12 @@ export function found(s) {
   if (s.kind === 'shrine') kk?.achieve?.('summit');
   if (s.kind === 'city') kk?.achieve?.('deep_city');
   if (s.kind === 'skyisle') kk?.achieve?.('sky_high');
+  // the deep realms: the first, a ruined one, and one of every kind
+  if (s.kind === 'realm') {
+    kk?.achieve?.('deep_realm');
+    if (s.variant === 'ruined') kk?.achieve?.('realm_ruin');
+    if (new Set(Object.values(S.found).filter((f) => f.k === 'realm' && f.v).map((f) => f.v)).size >= REALM_KINDS.length) kk?.achieve?.('realm_all');
+  }
   return true;
 }
 

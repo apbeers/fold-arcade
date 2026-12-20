@@ -59,10 +59,12 @@ check('…and wears a little', P.inv[P.hand]?.dmg === 1);
 // wall can, now and then, burn the plank it touches away to air and go out (seen on one random seed in ten)
 d.fire.setFire(hx + 1, Y + 1, hz + 2);
 d.fire.setFire(hx + 1, Y + 1, hz + 1);
-await play(20);
-check('the fire spreads through house A', fires() > 6, `${fires()} burning`);
+// How fast a fire takes hold is chance (which planks catch first), so a count at one moment early on is luck:
+// it's checked by the most burning at once in its first minute, when a house fire is at its height.
 let maxFires = 0;
-for (let t = 0; t < 240 && (fires() > 0 || t < 30); t += 2) { await play(2); maxFires = Math.max(maxFires, fires()); }
+for (let t = 0; t < 60; t++) { await play(1); maxFires = Math.max(maxFires, fires()); }
+check('the fire spreads through house A', maxFires > 20, `at most ${maxFires} burning at once in its first minute`);
+for (let t = 60; t < 260 && fires() > 0; t += 2) { await play(2); maxFires = Math.max(maxFires, fires()); }
 const leftA = count(hx, hz), leftB = count(hx + 5, hz), leftC = count(hx + 11, hz);
 const charred = (() => { let n = 0; for (let dz = 0; dz < 5; dz++) for (let dx = 0; dx < 10; dx++) for (let h = 1; h <= 4; h++) if (w().get(hx + dx, Y + h, hz + dz) === B.charred) n++; return n; })();
 check('house A burns down', leftA < full * 0.3, `${leftA}/${full} planks left`);

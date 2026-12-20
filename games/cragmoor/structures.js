@@ -204,9 +204,12 @@ export const LOOT = {
   emberhold: [[I.arrow, 6, 16], [I.bow, 1, 1], [I.shield, 1, 1], [I.iron, 2, 6], [I.coin, 3, 9], [I.bread, 2, 4], [I.roast, 1, 3], [toolId('sword', 4), 1, 1], [armorId('helm', 'iron'), 1, 1], [armorId('boots', 'iron'), 1, 1], [B.torch, 4, 10], [B.lantern, 1, 2]],
   emberhold_vault: [[I.coin, 18, 40], [I.sunstone, 3, 7], [I.shard, 3, 8], [toolId('sword', 5), 1, 1, 0, 'sharp'], [armorId('coat', 'sunstone'), 1, 1, 0, 'warded'], [armorId('helm', 'sunstone'), 1, 1], [I.painting, 1, 1], [I.clock, 1, 1], [I.honeycake, 2, 4], [B.crystal, 1, 3]],
   warcamp: [[I.bread, 2, 5], [I.roast, 2, 4], [I.arrow, 8, 16], [B.torch, 4, 10], [I.shield, 1, 1], [armorId('helm', 'iron'), 1, 1], [I.apple, 2, 5], [I.stew, 1, 2]],
+  // the deep realms (land 5, gen/realms.js): the deep folk's homes and stalls; a ruined deep city's, long hidden
+  realm: [[I.glowroot, 2, 6], [B.glowcap, 1, 4], [I.coal, 3, 8], [I.iron, 1, 4], [I.coin, 2, 6], [B.lantern, 1, 2], [B.torch, 4, 10], [I.shard, 1, 3], [B.rail, 4, 10], [I.woodcapstew, 1, 1], [B.cavebrick, 4, 12]],
+  realm_ruined: [[I.coin, 6, 16], [I.shard, 3, 7], [I.sunstone, 1, 3], [I.iron, 2, 6], [toolId('pick', 5), 1, 1], [toolId('sword', 4), 1, 1, 0, 'sharp'], [armorId('helm', 'iron'), 1, 1], [I.tmap, 1, 1], [B.heartcrystal, 1, 2], [I.glowroot, 1, 3], [I.curio, 1, 1, 12]],
   vault: [[I.sunstone, 2, 6], [I.iron, 4, 10], [I.gel, 3, 8], [I.arrow, 8, 16], [I.saddle, 1, 1], [toolId('pick', 5), 1, 1], [toolId('sword', 5), 1, 1], [I.shield, 1, 1]],
 };
-const RICHEST = ['vault', 'treasure', 'castle_vault', 'emberhold_vault', 'shrine', 'temple_vault', 'city_vault', 'skyisle'], RICH = ['dungeon', 'wreck', 'emberhold', 'warcamp', 'village_ruined', 'castle', 'monastery', 'falls', 'wizard', 'city', 'witch', 'greatlib'];
+const RICHEST = ['vault', 'treasure', 'castle_vault', 'emberhold_vault', 'shrine', 'temple_vault', 'city_vault', 'skyisle'], RICH = ['dungeon', 'wreck', 'emberhold', 'warcamp', 'village_ruined', 'castle', 'monastery', 'falls', 'wizard', 'city', 'witch', 'greatlib', 'realm_ruined'];
 // More things a chest may hold, added after its own (a story's books: story.js). Each: (kind, r, at) =>
 // a slot or null, r a random number source of its own (so a chest's own things never change).
 export const LOOT_EXTRA = [];

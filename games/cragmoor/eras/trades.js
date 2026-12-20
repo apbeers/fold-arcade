@@ -35,6 +35,10 @@ export const TRADES = {
   lampmaker: { name: 'Lamp maker', color: 7, loot: 'cartographer', inside: ['paperlantern', 'workbench'], offers: [['coal', 8, 'coin', 1], ['coin', 1, 'lantern', 2], ['coin', 2, 'paperlantern', 1], ['coin', 2, 'stonelantern', 1], ['coin', 3, 'lamp', 1]] },
   quartermaster: { name: 'Quartermaster', color: 9, loot: 'fisher', inside: ['barrel', 'cannon'], offers: [['coal', 8, 'coin', 1], ['coin', 1, 'arrow', 8], ['coin', 4, 'cannon', 1], ['coin', 6, 'tmap', 1], ['coin', 2, 'firecharge', 2]] },
   scholar: { name: 'Scholar', color: 10, loot: 'cartographer', inside: ['bookshelf', 'bookshelf'], offers: [['shard', 2, 'coin', 1], ['coin', 2, 'book', 1, 11], ['coin', 3, 'compass', 1], ['coin', 2, 'book', 1, 8]] },
+  // the deep realms' people (land 5: gen/realms.js), and any era's towns that list them
+  miner: { name: 'Miner', color: 7, loot: 'smith', inside: ['rail', 'chest'], offers: [['coal', 12, 'coin', 1], ['copper', 6, 'coin', 1], ['coin', 3, 'pick:2', 1], ['coin', 1, 'torch', 12], ['coin', 2, 'rail', 12], ['coin', 4, 'minecart', 1]] },
+  mushroomer: { name: 'Mushroom farmer', color: 5, loot: 'farmer', inside: ['glowcap', 'barrel'], offers: [['woodcap', 6, 'coin', 1], ['coin', 1, 'glowroot', 4], ['coin', 1, 'woodcapstew', 1], ['coin', 2, 'glowcap', 4], ['coin', 1, 'mushcap', 6]] },
+  deeptrader: { name: 'Deep trader', color: 11, loot: 'cartographer', inside: ['barrel', 'chest'], offers: [['shard', 2, 'coin', 1], ['iron', 4, 'coin', 1], ['coin', 2, 'lantern', 2], ['coin', 3, 'crystal', 2], ['coin', 2, 'cavebrick', 12], ['coin', 2, 'ropeplank', 6], ['coin', 6, 'tmap', 1]] },
   // the classic trades, for eras that list them (their offers are villagers.js's own)
   farmer: { name: 'Farmer', classic: true, loot: 'farmer', inside: ['hay'] },
   smith: { name: 'Smith', classic: true, loot: 'smith', inside: ['forge'] },

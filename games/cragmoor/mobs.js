@@ -24,6 +24,7 @@ import { sitesNear } from './sites.js';
 import { column } from './gen.js';
 import { K } from './land2.js';
 import { genOf } from './worldgen.js';
+import { realmsNear, inRealm } from './gen/realms.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
 
@@ -881,6 +882,12 @@ function farmGoal(S, m, t, players) {
   return null;
 }
 
+// A deep realm's folk keep their halls and tunnels free of night monsters (not a ruined one's: that's the danger).
+export function keptRealm(S, x, y, z) {
+  const G = genOf(S.seed);
+  if (!(G?.v >= 5)) return false;
+  return realmsNear(S.seed, x, z, G, 300).some((r) => r.variant !== 'ruined' && inRealm(r, x, y, z));
+}
 // Where a villager wants to be (m.home: its bed, m.square: the village's well), or null to wander.
 function villagerGoal(S, m) {
   if (!m.home) return null;
@@ -1030,7 +1037,7 @@ export function trySpawn(S, world, P = S.player) {
       if (world.get(x, y, z) !== 0 || world.get(x, y + 1, z) !== 0) continue;
       const L = world.light(x, y, z);
       const sun = L.sky * S.daylight * (1 - storminess(S));   // thunderstorms are dark enough for monsters
-      if (hostiles < maxHostile && L.blk <= 3 && sun <= 5 && monsters) {
+      if (hostiles < maxHostile && L.blk <= 3 && sun <= 5 && monsters && !keptRealm(S, x, y, z)) {
         const roll = Math.random();
         const type = C ? pickSpawn(S, SPAWNS.monsters) : roll < 0.5 ? 'shambler' : roll < 0.8 ? 'skitter' : 'spitter';
         if (!type) break;

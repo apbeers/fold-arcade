@@ -7,7 +7,7 @@
 //   node tools/tests/browser/cragmoor.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
@@ -146,13 +146,15 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   check('a changed block survives a reload (IndexedDB)', got === spot[3] && spot[3] > 0, `wanted ${spot[3]}, got ${got}`);
 
   // Menu → New game asks Survival, Peaceful or Creative.
-  await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-  await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-  const sub = await menu(p);
-  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(1500);
-  const fresh = await dbg('return [d.S.phase, d.S.creative]');
+  // (each step waits for what it leads to, never a fixed time: a busy machine can take seconds to start a world)
+  await p.keyboard.press('Enter'); await until(async () => (await menu(p)) !== 'closed');
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter');
+  const sub = (await until(async () => { const m = await menu(p); return /New Creative game/.test(m) && m; })) || await menu(p);
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter');
+  const isFresh = (f) => f[0] === 'title' && f[1] === true;
+  const fresh = (await until(async () => { const f = await dbg('return [d.S.phase, d.S.creative]'); return isFresh(f) && f; }, 20000)) || await dbg('return [d.S.phase, d.S.creative]');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-new-creative.png'), clip: TOP });
-  check('menu → New game → New Creative game starts a creative world', /New Survival game/.test(sub) && /New Peaceful game/.test(sub) && /New Creative game/.test(sub) && fresh[0] === 'title' && fresh[1] === true, `${sub.replace(/\s+/g, ' ').slice(0, 120)} → ${fresh}`);
+  check('menu → New game → New Creative game starts a creative world', /New Survival game/.test(sub) && /New Peaceful game/.test(sub) && /New Creative game/.test(sub) && isFresh(fresh), `${sub.replace(/\s+/g, ' ').slice(0, 120)} → ${fresh}`);
   check('no errors', !p.errors.length, p.errors.join('; '));
   await ctx.close(); await b.close();
   done();

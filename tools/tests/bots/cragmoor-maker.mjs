@@ -167,6 +167,15 @@ function valid(schema, v, path = '$', errs = []) {
   check('the closest ready-made world by the words of a description', got.every(([, k, g]) => k === g), got.filter(([, k, g]) => k !== g).map(([t, k, g]) => `${t}: ${g} not ${k}`).join(' | '));
   const m = closestRecipe('snowy islands with no monsters, creative');
   check('…with plain wishes applied: no monsters, creative', m.key === 'frozen' && m.recipe.creatures.hostile === false && m.recipe.rules.mode === 'creative' && m.notes.length === 2, m.notes.join(' | '));
+  // the deep realms (land 5): a wish for folk under ground finds them, and the parts list has them
+  const dw = closestRecipe('a dwarven world where everyone lives underground');
+  check('"a dwarven world where everyone lives underground": the deep realms world', dw.key === 'deep' && dw.recipe.realms.count >= 2 && Object.keys(dw.recipe.realms.kinds).length >= 3, `${dw.key} ${JSON.stringify(dw.recipe.realms)}`);
+  const ug = closestRecipe('snowy islands with towns underground');
+  check('…and "underground" on another world adds deep realms to it, said', ug.key === 'frozen' && ug.recipe.realms.count >= 2 && ug.notes.some((n) => /deep realms/i.test(n)), `${ug.key} ${ug.notes.join(' | ')}`);
+  const wm = worldMessages('dwarves')[0].content;
+  check('pass 1 lists the realms and their kinds', /realms \(/.test(wm) && ['miners', 'mushroom', 'crystal', 'forge', 'ruined'].every((k) => wm.includes(k)) && worldSchema().properties.realms?.properties?.kinds);
+  const out5 = repairRecipe({ realms: { count: 9, kinds: ['dwarven', 'gems', 'ruins'], folk: 'vikings' } });
+  check('…and a realms part the model writes loosely is fixed to fit', out5.recipe.realms.count === 3 && out5.recipe.realms.kinds.forge === 1 && out5.recipe.realms.kinds.crystal === 1 && out5.recipe.realms.kinds.ruined === 1 && out5.recipe.realms.folk === 'norse', JSON.stringify(out5.recipe.realms));
   const s = summarize(builtinRecipe('frozen'));
   check('a recipe in a few plain lines: land, places, life, story', /Ice Spikes|Snowy/.test(s.land) && /lighthouses|ice caves/.test(s.places) && /survival/.test(s.life) && s.story === 'The Moor Chronicle', JSON.stringify(s));
   check('…every built-in recipe sums up without gaps', BUILTIN_RECIPES.every(({ recipe }) => Object.values(summarize(recipe)).every((v) => typeof v === 'string' && v.length > 3 && !/undefined|NaN|\[object/.test(v))));

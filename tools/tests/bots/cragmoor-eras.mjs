@@ -27,6 +27,7 @@ import { MOBS } from '../../../games/cragmoor/mobs.js';
 import { BUILTIN_RECIPES, builtinRecipe, recipeGen, DEFAULT_RECIPE, repairRecipe, recipeCatalog, STORY_PLACE_KINDS, ROLE_KEYS } from '../../../games/cragmoor/recipe.js';
 import { worldMessages, promptTokens, PROMPT_BUDGET, closestRecipe } from '../../../games/cragmoor/maker.js';
 import { welcomeWf, LAND_WF } from '../../../games/cragmoor/together.js';
+import { GEN_VERSION } from '../../../games/cragmoor/worldgen.js';   // new worlds: land 5, land 4 with the deep realms
 import { F } from '../../../games/cragmoor/formats.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -246,7 +247,7 @@ d.reset(g.k, 4242, recipeGen(DEFAULT_RECIPE));
 for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
 g.tap('a'); g.tap('a');                                  // Singleplayer (no worlds yet: Create New World), then Create
 await untilOpen();
-check('Create New World’s first world is the default recipe, on land 4', d.S.recipe?.name === DEFAULT_RECIPE.name && same(d.S.gen, recipeGen(d.S.recipe)) && d.S.gen.v === 4, `${d.S.recipe?.name} ${d.S.gen?.v}`);
+check('Create New World’s first world is the default recipe, on the newest land (land 4’s eras and more)', d.S.recipe?.name === DEFAULT_RECIPE.name && same(d.S.gen, recipeGen(d.S.recipe)) && d.S.gen.v === GEN_VERSION && GEN_VERSION >= 4, `${d.S.recipe?.name} ${d.S.gen?.v}`);
 for (const key of ['roman', 'norse', 'pirates', 'dynasty', 'egyptian', 'aztec', 'samurai', 'medieval', 'ages', 'bustling']) {
   const r = builtinRecipe(key);
   await d.stashWorld();
@@ -259,7 +260,7 @@ for (const key of ['roman', 'norse', 'pirates', 'dynasty', 'egyptian', 'aztec', 
   setGen(S.seed, S.gen);
   const rx0 = Math.floor(S.player.x / 128), rz0 = Math.floor(S.player.z / 128);
   for (let R = 0; R <= 6 && !found; R++) for (let rx = rx0 - R; rx <= rx0 + R && !found; rx++) for (let rz = rz0 - R; rz <= rz0 + R && !found; rz++) { const s = bigSite(S.seed, rx, rz); if (s?.era && eras.includes(s.era)) found = s; }
-  check(`${r.name}: made from its recipe, opens and plays, with ${found ? found.kindName : 'its settlements'} near`, open && S.phase === 'play' && same(S.gen, recipeGen({ ...r, story: S.recipe.story })) && S.gen.v === 4 && !!found && erasOf(S.gen).every(([k]) => r.settlements.eras[k] > 0), `${open} ${S.recipe?.name} ${found?.name}`);
+  check(`${r.name}: made from its recipe, opens and plays, with ${found ? found.kindName : 'its settlements'} near`, open && S.phase === 'play' && same(S.gen, recipeGen({ ...r, story: S.recipe.story })) && S.gen.v === GEN_VERSION && !!found && erasOf(S.gen).every(([k]) => r.settlements.eras[k] > 0), `${open} ${S.recipe?.name} ${found?.name}`);
 }
 
 // ---------------------------------------------------------------- pirate crews and sloops
@@ -301,7 +302,7 @@ async function visit(x, y, z, secs = 6) {
 // ---------------------------------------------------------------- a guest and an online server get land 4
 {
   const pir = builtinRecipe('pirates');
-  check('a land 4 world is welcomed with land 4’s format (older phones are told to update)', welcomeWf(recipeGen(pir)) >= F.world + LAND_WF * 3 && welcomeWf(recipeGen(DEFAULT_RECIPE)) === F.world + LAND_WF * 3);
+  check('a new world is welcomed with its land’s format (older phones are told to update)', welcomeWf(recipeGen(pir)) >= F.world + LAND_WF * (GEN_VERSION - 1) && welcomeWf(recipeGen(DEFAULT_RECIPE)) === F.world + LAND_WF * (GEN_VERSION - 1) && welcomeWf({ ...recipeGen(DEFAULT_RECIPE), v: 4 }) === F.world + LAND_WF * 3);
   await d.stashWorld();
   d.createFromRecipe(pir, { seed: 6161 });
   await untilOpen();
@@ -314,7 +315,7 @@ async function visit(x, y, z, secs = 6) {
   guest.tap('a'); guest.tap('a');
   for (let i = 0; i < 40; i++) { guest.game.update(1 / 60, guest.k); if (i % 5 === 0) await sleep(0); }
   const ok = await joinCopies(host, guest);
-  check('a guest joins a land 4 world and gets its land and eras', ok && same(guest.debug.S.gen, host.debug.S.gen) && guest.debug.S.gen.v === 4 && guest.debug.S.gen.eras?.pirates > 0);
+  check('a guest joins a new world and gets its land and eras', ok && same(guest.debug.S.gen, host.debug.S.gen) && guest.debug.S.gen.v === GEN_VERSION && guest.debug.S.gen.eras?.pirates > 0);
   // the same town, chunk by chunk, on both phones
   let s = null;
   setGen(6161, host.debug.S.gen);

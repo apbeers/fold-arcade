@@ -17,6 +17,7 @@ import { ITEMS, B, I, HEIGHT, CHUNK, isLog, isLeaves } from './defs.js';
 import { column, BIOMES, generateChunk, biomeName, landOf, setGen, genOf } from './gen.js';
 import { KINDS as LAND_KINDS } from './land2.js';
 import { newWorldGen } from './worldgen.js';
+import { realmAt, CELL as REALM_CELL } from './gen/realms.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
@@ -606,6 +607,44 @@ export const _debug = {
       }
     }
     return null;
+  },
+  // Land 5's deep realms (gen/realms.js), for bots and screenshots: the nearest realm of a kind ('miners',
+  // 'mushroom', 'crystal', 'forge', 'ruined', or any), and a view of it: 'above' (high in its great cavern,
+  // looking down), 'walkway' (on the first ledge), 'home' (inside a wall home), 'heart' (on the square) or
+  // 'gate' (over its way in). Returns the realm, or null.
+  realmNear(kind, far = 3000) {
+    const G = genOf(S.seed), P = S.player, gx0 = Math.floor(P.x / REALM_CELL), gz0 = Math.floor(P.z / REALM_CELL), R = Math.ceil(far / REALM_CELL);
+    let best = null, bd = Infinity;
+    for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
+      const s = realmAt(S.seed, gx0 + dx, gz0 + dz, G);
+      if (!s || (kind && kind !== 'any' && s.variant !== kind)) continue;
+      const d = Math.hypot(s.x - P.x, s.z - P.z);
+      if (d < bd) { best = s; bd = d; }
+    }
+    return best;
+  },
+  goToRealm(kind, view = 'heart') {
+    const s = _debug.realmNear(kind);
+    if (!s) return null;
+    const P = S.player, c = s.caverns[0], look = (x, y, z, ex, ey, ez) => Object.assign(P, { x: ex, y: ey, z: ez, vx: 0, vy: 0, vz: 0, flying: true, frozen: false,
+      yaw: Math.atan2(-(x - ex), -(z - ez)), pitch: Math.atan2(y - ey - 1.6, Math.hypot(x - ex, z - ez)) });
+    const a = c.a + 0.4;
+    if (view === 'above') look(c.x, c.floor, c.z, c.x + Math.cos(a) * c.r * 0.75, c.floor + c.h - 4, c.z + Math.sin(a) * c.r * 0.75);
+    else if (view === 'walkway') look(c.x, c.floor + 4, c.z, c.x + Math.cos(a) * (c.r - 2.5), c.floor + 7, c.z + Math.sin(a) * (c.r - 2.5));
+    else if (view === 'home') {
+      const h = s.houses.find((q) => q.y > c.floor) || s.houses[0];
+      if (!h) return null;
+      const hx = (h.x0 + h.x1) / 2 + 0.5, hz = (h.z0 + h.z1) / 2 + 0.5;
+      // just inside the door, looking at the back wall (the bed, the chest, the cupboard)
+      const [ux, uz] = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([x, z]) => [x, z]).sort((p, q) => (q[0] * (h.sq[0] - hx) + q[1] * (h.sq[1] - hz)) - (p[0] * (h.sq[0] - hx) + p[1] * (h.sq[1] - hz)))[0];
+      look(hx - ux * 3, h.y + 2.2, hz - uz * 3, hx + ux * 1.6, h.y + 1, hz + uz * 1.6);
+    } else if (view === 'gate') {
+      if (!s.gate) return null;
+      // from out beyond it (away from the realm below), a little above
+      const [gx, gy, gz] = s.gate, u = Math.hypot(gx - s.x, gz - s.z) || 1, ux = (gx - s.x) / u, uz = (gz - s.z) / u;
+      look(gx, gy, gz, gx + ux * 11 + 0.5, gy + 5, gz + uz * 11 + 0.5);
+    } else look(c.x, c.floor + 3, c.z, c.x + Math.cos(a) * 13, c.floor + 1, c.z + Math.sin(a) * 13);
+    return s;
   },
   wonderAt: (cx, cz) => wonderAt(S.seed, cx, cz),
   get S() { return S; },

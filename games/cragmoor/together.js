@@ -31,7 +31,7 @@
 
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
 import { F } from './formats.js';
-import { genExtras } from './worldgen.js';
+import { genExtras, LAND_MAX } from './worldgen.js';
 import { B, ITEMS, BLOCKS, COLORS, slotName, isBlock } from './defs.js';
 import { shear } from './wool.js';
 import { cleanWeather } from './climate.js';
@@ -49,7 +49,9 @@ export const LAND_WF = 100;
 // to update, rather than making other places for it.
 export const RECIPE_WF = 50;
 export const welcomeWf = (gen) => (gen && gen !== 1 ? F.world + LAND_WF * ((gen.v || 2) - 1) + (genExtras(gen) ? RECIPE_WF : 0) : F.world);
-export const realWf = (wf) => { if ((wf ?? 1) < LAND_WF) return wf ?? 1; const r = wf % LAND_WF; return r >= RECIPE_WF ? r - RECIPE_WF : r; };
+// (From land 5 on, a land newer than this phone can build reads as a newer format: "update this phone", rather
+// than other ground under the host's. Phones from before land 5 don't know to look.)
+export const realWf = (wf) => { if ((wf ?? 1) < LAND_WF) return wf ?? 1; if (Math.floor(wf / LAND_WF) + 1 > LAND_MAX) return F.world + 1; const r = wf % LAND_WF; return r >= RECIPE_WF ? r - RECIPE_WF : r; };
 
 // G: what the game lends us (see G in game.js).
 export function createTogether(G) {

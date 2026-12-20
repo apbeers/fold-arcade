@@ -12,7 +12,8 @@
 // Each stage reads the world's settings (ctx.G, from its recipe) and the seed, never the clock or the player,
 // so every phone, the world worker and the online server make the same chunk. Lands 1 to 3 are their own code
 // (gen.js, gen3.js), never this, so their worlds stay exactly as they were. To add a stage: a module here and
-// its place in STAGES; anything it changes in the ground needs a new land version (worldgen.js LAND_MAX).
+// its place in STAGES; anything it changes in the ground needs a new land version (worldgen.js LAND_MAX): land 5's
+// realms stage builds only in land 5 worlds (G.v >= 5), so land 4's chunks are exactly as they were.
 
 import shape from './shape.js';
 import ground from './ground.js';
@@ -25,12 +26,13 @@ import wonders from './wonders.js';
 import ruins from './ruins.js';
 import places from './places.js';
 import settlements from './settlements.js';
+import realms from './realms.js';
 import { makeChunk } from './chunk.js';
 
 // (filled on first use: the stages import sites.js, which imports gen.js, which imports this, so the list
 // can't be made while the modules are still loading)
 export const STAGES = [];
-export function stageList() { if (!STAGES.length) STAGES.push(shape, ground, caves, underground, ores, plants, trees, wonders, ruins, places, settlements); return STAGES; }
+export function stageList() { if (!STAGES.length) STAGES.push(shape, ground, caves, underground, ores, plants, trees, wonders, ruins, places, settlements, realms); return STAGES; }
 
 // Time spent in each stage (ms), when timing is on (the tests' speed checks): STAGE_MS[name].
 export const STAGE_MS = {};

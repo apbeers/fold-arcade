@@ -35,7 +35,7 @@ import { openScreen } from './screens.js';
 import { createServer, joinServer } from './online.js';
 import { freshStory, cleanStory, CUSTOM_STORY } from './story.js';
 import { STORY_CHOICES, DEFAULT_STORY } from './stories/index.js';
-import { PRESETS, presetGen, cleanGen, RANGE, BIOME_KEYS, DEFAULT_GEN } from './worldgen.js';
+import { PRESETS, presetGen, cleanGen, RANGE, BIOME_KEYS, DEFAULT_GEN, REALM_KINDS } from './worldgen.js';
 import { ERAS } from './eras/index.js';
 import { KINDS as LAND_KINDS } from './land2.js';
 import { KIND_NAMES } from './sites.js';
@@ -441,6 +441,27 @@ function setEra(e, v) {
     g.eras = Object.keys(w).length ? w : { frontier: 1 };
   });
 }
+// Land 5's deep realms (worldgen.js realms, realmSize, ...; gen/realms.js): how many, how big and deep, who
+// builds them, how many are hidden, and each kind Off, Few, On, More.
+const REALM_NAMES = { miners: 'Miners’ towns', mushroom: 'Mushroom villages', crystal: 'Crystal cities', forge: 'Forge holds', ruined: 'Ruined cities' };
+export const REALM_LIST = [
+  { key: 'realms', name: 'Deep realms', levels: [0, 0.5, 1, 2, 3], words: ['None', 'Few', 'Some', 'More', 'Lots'], norm: 2 },
+  { key: 'realmSize', name: 'Cavern size', levels: [0.5, 1, 1.5, 2], words: ['Small', 'Normal', 'Big', 'Vast'], norm: 1 },
+  { key: 'realmDepth', name: 'How deep', levels: [0.5, 1, 1.5, 2], words: ['Shallow', 'Deep', 'Deeper', 'Lava'], norm: 1 },
+  { key: 'realmHidden', name: 'Hidden ones', levels: [0, 0.25, 0.5, 1], words: ['None', 'Some', 'Half', 'All'], norm: 1 },
+  { key: 'realmFolk', name: 'Built by', levels: ['deep', 'eras', 'mixed'], words: ['Deep folk', 'Eras', 'Mixed'], norm: 0 },
+  ...REALM_KINDS.map((k) => ({ key: k, name: REALM_NAMES[k] || k, kind: true, levels: [0, 0.4, 1, 2], words: ['Off', 'Few', 'On', 'More'], norm: 2 })),
+];
+function realmValue(g, e) { return e.kind ? g?.realmKinds?.[e.key] ?? 1 : g?.[e.key] ?? DEFAULT_GEN[e.key]; }
+function setRealm(e, v) {
+  changeGen((g) => {
+    g.v = Math.max(g.v || 0, 5);
+    if (!e.kind) { g[e.key] = v; return; }
+    const w = { ...(g.realmKinds || {}) };
+    if (v === 1) delete w[e.key]; else w[e.key] = v;
+    g.realmKinds = w;
+  });
+}
 function setKind(field, key, v) { changeGen((g) => { g[field] = { ...(g[field] || {}) }; if (v === 1) delete g[field][key]; else g[field][key] = v; }); }
 // Opening and leaving the pages: back where you came from, the world remade if anything changed.
 function openLand(view = null) { Object.assign(H, { from: { page: H.page, focus: H.focus }, page: 'land', focus: 0, view }); }
@@ -655,7 +676,7 @@ function pageOf() {
       panel: box(36, 41, 248, 168),
     };
   }
-  if (p === 'land' || p === 'biomes' || p === 'kinds' || p === 'eras') {
+  if (p === 'land' || p === 'biomes' || p === 'kinds' || p === 'eras' || p === 'realms') {
     const g = shownGen(), ro = !!H.view, done = () => (p === 'land' ? leaveLand()
       : p === 'kinds' ? Object.assign(H, { page: 'biomes', focus: BIOME_LIST.length + (H.view ? 0 : 1) })
         : Object.assign(H, { page: 'land', focus: SLIDERS.length + (H.view ? 0 : 1) }));
@@ -679,9 +700,26 @@ function pageOf() {
           b: box(14 + Math.floor(i / 8) * 148, 57 + (i % 8) * 16, 146, 15), change: (d) => set(Math.max(0, Math.min(e.levels.length - 1, wOf(g) + d))) };
       });
       const back = () => Object.assign(H, { page: 'kinds', focus: KIND_LIST.length + (H.view ? 0 : 1) });
-      items.push(...rowOf(ROW2 + 3, ro ? [{ label: 'Back', go: back }] : [{ label: 'Frontier only', go: () => changeGen((q) => { q.eras = {}; q.towns = 0; q.cities = 0; }) }, { label: 'Done', go: back, main: true }], 60, 200));
+      const realms = { label: 'Deep realms…', go: () => Object.assign(H, { page: 'realms', focus: 0 }) };
+      items.push(...rowOf(ROW2 + 3, ro ? [realms, { label: 'Back', go: back }] : [{ label: 'Frontier only', go: () => changeGen((q) => { q.eras = {}; q.towns = 0; q.cities = 0; }) }, realms, { label: 'Done', go: back, main: true }], 30, 260));
       return {
         title: ro ? title : 'Towns and eras', items, linear: true, ro,
+        keys: { b: back, y: () => Object.assign(H, { page: 'realms', focus: 0 }) },
+        hint: ro ? 'A world’s land is set when it’s made · Y deep realms · B back' : '▲▼ pick · ◀▶ or tap to change · Y deep realms · B done',
+      };
+    }
+    if (p === 'realms') {
+      // the deep realms: towns in caverns far under ground (land 5: gen/realms.js)
+      const items = REALM_LIST.map((e, i) => {
+        const wOf = (q) => (typeof e.levels[0] === 'string' ? Math.max(0, e.levels.indexOf(realmValue(q, e))) : levelOf(e.levels, realmValue(q, e))), set = (w) => setRealm(e, e.levels[w]);
+        return { biome: e, label: e.name, words: e.words, norm: e.norm, wOf, set, size: 5.5,
+          b: box(14 + Math.floor(i / 5) * 148, 57 + (i % 5) * 18, 146, 16), change: (d) => set(Math.max(0, Math.min(e.levels.length - 1, wOf(g) + d))) };
+      });
+      const back = () => Object.assign(H, { page: 'eras', focus: ERA_LIST.length + (H.view ? 0 : 1) });
+      items.push(...rowOf(ROW2 + 3, ro ? [{ label: 'Back', go: back }] : [{ label: 'None', go: () => changeGen((q) => { q.v = Math.max(q.v || 0, 5); q.realms = 0; }) }, { label: 'Done', go: back, main: true }], 60, 200));
+      return {
+        title: ro ? title : 'Deep realms', items, linear: true, ro,
+        notes: g.v < 5 ? [['This world’s land is older than the deep realms', 154]] : undefined,
         keys: { b: back },
         hint: ro ? 'A world’s land is set when it’s made · B back' : '▲▼ pick · ◀▶ or tap to change · B done',
       };

@@ -24,7 +24,7 @@ export const MAX_QUESTS = 5;
 const WANTS = {
   farmer: [[I.grain, 5], [I.sweetroot, 5], [I.apple, 5]], smith: [[I.iron, 5], [I.coal, 5], [I.copper, 5]],
   fisher: [[I.silverfin, 5], [I.moortrout, 3]], shepherd: [[WOOL0, 5], [I.feather, 5]], cartographer: [[I.feather, 5], [I.shard, 3]],
-  cook: [[I.egg, 5], [I.berries, 5], [I.honey, 3]], decorator: [[WOOL0, 5], [I.apple, 5]], hermit: [[I.moortrout, 5], [I.shard, 5]],
+  cook: [[I.egg, 5], [I.berries, 5], [I.honey, 3]], miner: [[I.coal, 8], [I.iron, 4], [I.bread, 4]], mushroomer: [[I.glowroot, 6], [I.bread, 3]], deeptrader: [[I.shard, 3], [I.apple, 6]], decorator: [[WOOL0, 5], [I.apple, 5]], hermit: [[I.moortrout, 5], [I.shard, 5]],
 };
 const COMMON_BUGS = [0, 3, 5, 7, 11];           // flutterwing, lantern beetle, barkback, reedrunner, dune scarab
 const askable = (m) => m && m.village && !['survivor', 'curator', 'traveller'].includes(m.prof);

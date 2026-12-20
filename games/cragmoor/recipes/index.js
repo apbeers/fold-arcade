@@ -23,6 +23,7 @@ import aztec from './aztec.js';
 import samurai from './samurai.js';
 import medieval from './medieval.js';
 import ages from './ages.js';
+import deep from './deep.js';
 
 export const BUILTIN = [
   { key: 'default', recipe: def }, { key: 'empty', recipe: empty }, { key: 'wild', recipe: wild }, { key: 'bustling', recipe: bustling },
@@ -31,4 +32,6 @@ export const BUILTIN = [
   // the eras' worlds (land 4: eras/)
   { key: 'roman', recipe: roman }, { key: 'norse', recipe: norse }, { key: 'pirates', recipe: pirates }, { key: 'dynasty', recipe: dynasty },
   { key: 'egyptian', recipe: egyptian }, { key: 'aztec', recipe: aztec }, { key: 'samurai', recipe: samurai }, { key: 'medieval', recipe: medieval }, { key: 'ages', recipe: ages },
+  // the deep realms' world (land 5: gen/realms.js)
+  { key: 'deep', recipe: deep },
 ];

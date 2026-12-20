@@ -517,6 +517,23 @@ P.relief = (t) => {
 P.tatami = (t) => { t.fill(hex('#c8c08a'), 0.03); for (let y = 0; y < T; y += 2) for (let x = 0; x < T; x++) t.set(x, y, hex('#b4ac76')); for (let y = 0; y < T; y++) { t.set(0, y, hex('#3a4a3a')); t.set(15, y, hex('#3a4a3a')); } };
 P.tatami_side = (t) => { t.fill(hex('#b4ac76'), 0.03); for (let x = 0; x < T; x++) for (let y = 0; y < 3; y++) t.set(x, y, hex('#3a4a3a')); };
 P.giltstone = (t) => { t.fill(hex('#e0be5a'), 0.04); for (let x = 0; x < T; x++) { t.set(x, 0, hex('#a07a24')); t.set(x, 15, hex('#a07a24')); } for (let y = 0; y < T; y++) { t.set(0, y, hex('#a07a24')); t.set(15, y, hex('#a07a24')); } t.speckle(hex('#fff0b0'), 0.06); };
+// the deep realms (land 5): deepstone bricks, the heart crystal, rope bridge planks, glowroot, spore loam
+P.cavebrick = (t) => { bricks(t, hex('#4a5060'), hex('#262a34'), 5, 8); t.speckle(hex('#6a7488'), 0.04, 0); };
+P.heartcrystal = (t) => {
+  // pale violet-white (it glows: warm lamplight on it stays pale, not green), bright facets, deeper edges
+  t.fill(hex('#cdb8ff'), 0.05);
+  for (let i = 0; i < 5; i++) { const x0 = Math.floor(t.r() * 14); for (let y = 0; y < T; y++) { const x = (x0 + Math.floor(y / 3)) % 16; t.set(x, y, hex('#ffffff')); t.set((x + 1) % 16, y, hex('#ebe0ff')); } }
+  for (let y = 0; y < T; y++) { t.set(0, y, hex('#8a6ae0')); t.set(15, y, hex('#8a6ae0')); }
+  for (let x = 0; x < T; x++) { t.set(x, 0, hex('#8a6ae0')); t.set(x, 15, hex('#8a6ae0')); }
+};
+P.ropeplank = (t) => { planks(t, hex('#9a7446')); for (let x = 0; x < T; x++) for (const y of [3, 12]) { t.set(x, y, hex((x & 1) ? '#d8c08a' : '#b89a60')); } };
+for (let s = 0; s < 4; s++) P[`glowroot${s}`] = (t) => {
+  stalks(t, Math.min(s, 2), hex('#2f6a6a'), null);
+  if (s >= 1) for (const x of [3, 8, 12]) { t.blob(x, 13.5, 0.8 + s * 0.45, hex(s === 3 ? '#8affd8' : '#4ac8a8'), 0.1); if (s === 3) t.set(x, 12, hex('#e8fff8')); }
+};
+P.glowroot = (t) => { t.clear(); for (let i = 0; i < 8; i++) t.blob(6 + i * 0.6, 12 - i * 0.9, 2.3 - i * 0.18, hex('#5ae0c0'), 0.06); for (const [x, y] of [[7, 9], [9, 7], [10, 10]]) t.set(x, y, hex('#e8fff8')); for (const [x, y] of [[11, 3], [12, 2], [13, 1], [12, 4], [14, 3], [13, 5]]) t.set(x, y, hex('#2f6a6a')); };
+P.sporeloam = (t) => { t.fill(hex('#5a4a62'), 0.08); for (let i = 0; i < 14; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), hex(t.r() < 0.5 ? '#b89ad0' : '#8ae0c8')); };
+P.sporeloam_side = (t) => { P.dirt(t); for (let x = 0; x < T; x++) { const h = 2 + Math.floor(t.r() * 3); for (let y = 0; y < h; y++) t.set(x, y, shade(hex('#5a4a62'), (t.r() - 0.5) * 0.15)); } };
 P.oldplanks = (t) => { planks(t, hex('#8a7c68')); for (let i = 0; i < 5; i++) { const x = Math.floor(t.r() * 14), y = Math.floor(t.r() * 16); t.set(x, y, hex('#5a5044')); t.set(x + 1, y, hex('#5a5044')); } };
 // fire (fire.js): tongues of flame, red at the edges, orange, then yellow and a pale core low down; drawn on
 // four planes like a crop, with flickering flame cubes on top (mesh.js, render.js)

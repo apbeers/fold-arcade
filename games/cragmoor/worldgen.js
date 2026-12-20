@@ -14,13 +14,14 @@
 // where it matters (only in a new land version, if it would change an older land's ground), and a line in the
 // Guide's "Lands and biomes" topic. To add a preset: an entry in PRESETS (only what differs).
 
-export const GEN_VERSION = 4;            // the land a new world gets: `v` of a new world
-export const LAND_MAX = 4;               // the newest land this version can build (land 4: gen/, eras/)
+export const GEN_VERSION = 5;            // the land a new world gets: `v` of a new world
+export const LAND_MAX = 5;               // the newest land this version can build (land 5: land 4 and the deep realms)
 
 // Every setting, its default and what it does. Numbers are multipliers unless said: 1 is as designed.
 export const DEFAULT_GEN = {
-  v: 4,             // the land version (generator): 2 = land2.js, 3 = land2.js's land 3 shape and gen3.js, 4 = land 3's
-                    // shape built by gen/'s stages, with the eras' villages, towns and cities (eras/)
+  v: 5,             // the land version (generator): 2 = land2.js, 3 = land2.js's land 3 shape and gen3.js, 4 = land 3's
+                    // shape built by gen/'s stages, with the eras' villages, towns and cities (eras/), 5 = land 4 and
+                    // the deep realms (gen/realms.js)
   size: 1,          // how big everything is: continents, mountain ranges, rivers and biomes (0.5 compact, 2 vast)
   variety: 1,       // how fast one biome gives way to the next, apart from size (2: twice as many, smaller)
   ocean: 1,         // how much of the world is sea (0 nearly none, 2 islands in open sea)
@@ -49,6 +50,14 @@ export const DEFAULT_GEN = {
   ports: 1,         // land 4: harbours, docks and ships by the sea (0 none)
   detail: 1,        // land 4: how much is in and round each building: furniture, props, wear (0 plain, 2 rich)
   crews: 'friendly',// land 4: pirate crews (the Pirates era): 'friendly' traders or 'hostile' raiders
+  // land 5 (gen/realms.js): the deep realms, towns in huge caverns far under ground. Only in a land 5 world's
+  // settings (cleanGen), so land 4's settings are exactly what they were.
+  realms: 1,        // land 5: how many deep realms (0 none, 1 about one in every three or four big stretches of land, 3 most)
+  realmSize: 1,     // land 5: how big their caverns are, and how many (0.5 small, 2 vast)
+  realmDepth: 1,    // land 5: how deep they lie (0.5 just under the hills, 2 down near the lava)
+  realmKinds: {},   // land 5: a kind of realm (REALM_KINDS) -> weight 0..3; none set: every kind alike
+  realmFolk: 'deep',// land 5: who lives there: 'deep' the deep folk's own look, 'eras' the world's eras, or an era's key
+  realmHidden: 0.25,// land 5: how many have no way in from the surface, found only by digging (0 none, 1 all)
   story: true,      // the story's places stay even where places or villages are thinned out (STORY_KINDS);
                     // with story false and places 0 there is no Emberhold either
   biomes: {},       // a biome's key (BIOME_KEYS) -> weight: 0 off (its neighbours take its ground),
@@ -64,6 +73,10 @@ export const RANGE = {
 // Land 4's own numbers (only in land 4 settings).
 export const RANGE4 = { towns: [0, 3], cities: [0, 3], citySize: [0.5, 2], walls: [0, 2], ports: [0, 2], detail: [0, 2] };
 export const LAND4_KEYS = ['eras', ...Object.keys(RANGE4), 'crews'];
+// Land 5's own (only in land 5 settings).
+export const RANGE5 = { realms: [0, 3], realmSize: [0.5, 2], realmDepth: [0.5, 2], realmHidden: [0, 1] };
+export const REALM_KINDS = ['miners', 'mushroom', 'crystal', 'forge', 'ruined'];
+export const LAND5_KEYS = [...Object.keys(RANGE5), 'realmKinds', 'realmFolk'];
 // Biome keys for `biomes`, by kind number (land2.js KINDS). Rivers, lakes and the open sea go by their own
 // settings, not here.
 export const BIOME_KEYS = ['meadow', 'forest', 'desert', 'tundra', 'highlands', 'shore', null, 'birch', 'gloamwood', 'taiga', 'blossom',
@@ -96,6 +109,13 @@ export function cleanGen(g) {
     out.eras = weights(g.eras && typeof g.eras === 'object' ? Object.fromEntries(Object.entries(g.eras).sort()) : null, 3, true) || {};
     for (const [k, r] of Object.entries(RANGE4)) out[k] = num(g[k], DEFAULT_GEN[k], r);
     out.crews = g.crews === 'hostile' ? 'hostile' : 'friendly';
+  }
+  if (out.v >= 5) {
+    for (const [k, r] of Object.entries(RANGE5)) out[k] = num(g[k], DEFAULT_GEN[k], r);
+    const rk = {};
+    if (g.realmKinds && typeof g.realmKinds === 'object') for (const k of REALM_KINDS) if (typeof g.realmKinds[k] === 'number' && Number.isFinite(g.realmKinds[k])) rk[k] = Math.round(Math.max(0, Math.min(3, g.realmKinds[k])) * 100) / 100;
+    out.realmKinds = rk;
+    out.realmFolk = word(g.realmFolk) ? g.realmFolk : 'deep';
   }
   out.story = g.story !== false;
   out.biomes = {};

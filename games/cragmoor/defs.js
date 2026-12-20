@@ -334,6 +334,17 @@ block(326, 'jade', 'Jade Stone', { hardness: 2, tool: 'pick', tier: 1 });
 block(327, 'relief', 'Carved Relief', { hardness: 1.8, tool: 'pick', tier: 1 });
 block(328, 'tatami', 'Woven Mat', { tex: { top: 'tatami', side: 'tatami_side' }, hardness: 0.6, tool: 'axe' });
 block(329, 'giltstone', 'Gilded Stone', { hardness: 2, tool: 'pick', tier: 1 });
+// The deep realms (land 5, gen/realms.js): the deep folk's bricks, the great crystal at a crystal city's heart,
+// rope bridges' planks, glowroot (a crop that glows, grown on watered soil far from the sun) and spore loam
+block(330, 'cavebrick', 'Deepstone Bricks', { hardness: 2, tool: 'pick', tier: 1 });
+block(331, 'heartcrystal', 'Heart Crystal', { light: 15, hardness: 2, tool: 'pick', tier: 1, drop: (r) => [226, 2 + Math.floor(r() * 3)] });
+block(332, 'ropeplank', 'Rope Bridge Planks', { shape: 'slab', tex: 'ropeplank', opaque: false, filter: 0, hardness: 1, tool: 'axe' });
+const glowroot = (id, n, next, light, drop) => block(id, `glowroot${n}`, n === 3 ? 'Ripe Glowroot' : 'Glowroot', { shape: 'crop', tex: `glowroot${n}`, hardness: 0, needsSupport: true, place: false, light, drop, crop: { next } });
+glowroot(333, 0, 334, 3, [4200, 1]);
+glowroot(334, 1, 335, 5, [4200, 1]);
+glowroot(335, 2, 336, 7, [4200, 1]);
+glowroot(336, 3, null, 10, (r) => [4200, 2 + Math.floor(r() * 3)]);       // one to eat, the rest to plant
+block(337, 'sporeloam', 'Spore Loam', { tex: { top: 'sporeloam', side: 'sporeloam_side', bottom: 'dirt' }, hardness: 0.6, tool: 'shovel', drop: 2 });
 export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
 export const LEAVES = new Set([9, 11, ...WOODS.map((w) => w.leaves)]);
 // Broadleaf trees: their leaves turn in autumn and fall in winter (render.js, by a mark in the mesh: mesh.js).
@@ -343,7 +354,7 @@ export const SAPLINGS = new Set([44, 45, ...WOODS.map((w) => w.sapling)]);
 export const isLog = (id) => LOGS.has(id);
 export const isLeaves = (id) => LEAVES.has(id);
 // Ground a plant (a cross) can grow on.
-export const PLANT_GROUND = new Set([3, 2, 47, 4, 278, 281, 284]);
+export const PLANT_GROUND = new Set([3, 2, 47, 4, 278, 281, 284, 337]);   // (337: the deep realms' spore loam)
 // Grass and leaves take the colour of the land they're in (land 2; mesh.js, render.js): 1 grass, 2 leaves, 3 water.
 export const TINT = new Uint8Array(BLOCK_ID_MAX);
 for (const id of [3, 31, 291]) TINT[id] = 1;
@@ -564,6 +575,9 @@ item(4108, 'reefdarter', 'Reef Darter', { food: 2 });
 item(4109, 'flint', 'Flint');
 item(4110, 'flintsteel', 'Flint and Steel', { stack: 1, lights: true, tool: { kind: 'lighter', tier: 0, speed: 1, dur: 64, dmg: 1 } });
 item(4111, 'firecharge', 'Fire Charge', { stack: 16, lights: true });
+// (4112-4199: the eras' furniture, below, and any more pieces after them)
+// the deep realms (land 5): glowroot, the deep folk's crop: eat it, or plant it on watered soil
+item(4200, 'glowroot', 'Glowroot', { food: 4, plants: 333 });
 
 // Furniture (furniture.js): one item per piece, placed as its decor block facing you (the first 22: items
 // 227-248; the eras' pieces from 4112 up).
@@ -780,6 +794,8 @@ recipe(B.jade, 2, [[B.stone, 2], [DY.green, 1]], 'bench');
 recipe(B.relief, 4, [[B.stonebrick, 4]], 'bench');
 recipe(B.tatami, 4, [[B.tallgrass, 4]], 'bench');
 recipe(B.giltstone, 4, [[B.sandstone, 4], [I.sunstone, 1]], 'forge');
+recipe(B.cavebrick, 4, [[B.stone, 3], [B.basalt, 1]], 'bench');
+recipe(B.ropeplank, 6, [[B.plankslab, 3], [I.silk, 1]], 'bench');
 recipe(SKYIRON.pick, 1, [[4102, 3], [128, 2]], 'forge');
 recipe(SKYIRON.axe, 1, [[4102, 3], [128, 2]], 'forge');
 recipe(SKYIRON.shovel, 1, [[4102, 1], [128, 2]], 'forge');

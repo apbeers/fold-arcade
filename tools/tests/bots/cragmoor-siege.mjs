@@ -12,7 +12,7 @@ import { check, done, cpuMs } from '../lib/kit-stub.mjs';
 import { startGame, run, LAND } from '../lib/cragmoor.mjs';
 import { startCopy, joinCopies, until } from '../lib/twocopies.mjs';
 import { I, B, CHUNK, WOOL0, CARVING } from '../../../games/cragmoor/defs.js';
-import { generateChunk, setGen } from '../../../games/cragmoor/gen.js';
+import { generateChunk, setGen, genOf } from '../../../games/cragmoor/gen.js';
 import { oneSite, smallSite } from '../../../games/cragmoor/sites.js';
 import { spawnPoint, nearestPlace } from '../../../games/cragmoor/libraries.js';
 import { emberholdPlan, emberholdPlanned, EMBER } from '../../../games/cragmoor/emberhold.js';
@@ -50,16 +50,21 @@ const cx0 = Math.floor(e.x0 / CHUNK), cx1 = Math.floor(e.x1 / CHUNK), cz0 = Math
 chunkAt(e.x, e.z); genMs = 0; genN = 0; genWorst = 0; chunks.clear();
 for (let cz = cz0; cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) chunkAt(cx * CHUNK, cz * CHUNK);
 const emberAvg = genMs / genN, emberWorst = genWorst;
-// ordinary chunks nearby, for comparison
+// ordinary chunks nearby, for comparison, always made as land 3: the yardstick this check was set against.
+// (Lands 4 and up make ordinary chunks faster, while Emberhold costs the same on every land, so their own
+// ordinary chunks would make it look slower than it is.)
+const G0 = genOf(seed), other = (G0?.v || 1) !== 3;
+if (other) { setGen(seed, { ...G0, v: 3 }); generateChunk(seed, cx1 + 6, cz0 + 3); }   // (land 3's plans made fresh first: not counted)
 let plainMs = 0;
 for (let i = 0; i < 12; i++) { const t = cpuMs(); generateChunk(seed, cx1 + 6 + (i % 4), cz0 + Math.floor(i / 4)); plainMs += cpuMs() - t; }
+if (other) setGen(seed, G0);
 const plainAvg = plainMs / 12;
 check('the gate is shut with planks, and has its two levers', e.gateShut.every(([x, y, z]) => blockAt(x, y, z)[0] === B.pineplanks) && e.levers.every(([x, y, z]) => blockAt(x, y, z)[0] === B.lever));
 check('the moon-carved seal lies in the keep’s floor, over a shaft', e.seal.every(([x, y, z]) => blockAt(x, y, z)[0] === B.carving && blockAt(x, y, z)[1] === CARVING.moon) && blockAt(e.seal[4][0], e.seal[4][1] - 3, e.seal[4][2])[0] === 0);
 check('the war bell hangs at the camp', blockAt(...e.camp.bell)[0] === B.bell);
 check('red banners hang on the gatehouse and the keep', e.banners.filter(([x, y, z]) => blockAt(x, y, z)[0] === WOOL0 + 4).length >= e.banners.length * 0.8);
 check('archers’ posts stand on tower tops, high above the courtyard', e.posts.filter((p) => p.kind === 'archer').every((p) => p.at[1] >= e.y + 15 && blockAt(p.at[0], p.at[1] - 1, p.at[2])[0] > 0));
-check('its chunks generate quickly: no slower than a few ordinary ones', emberAvg < Math.max(8, plainAvg * 4) && emberWorst < 60, `${genN} chunks: ${emberAvg.toFixed(1)} ms each (ordinary ${plainAvg.toFixed(1)} ms), worst ${emberWorst.toFixed(1)} ms`);
+check('its chunks generate quickly: no slower than a few ordinary ones', emberAvg < Math.max(8, plainAvg * 4) && emberWorst < 60, `${genN} chunks: ${emberAvg.toFixed(1)} ms each (ordinary land 3 ${plainAvg.toFixed(1)} ms), worst ${emberWorst.toFixed(1)} ms`);
 // a new world's first chunks never work out where Emberhold is
 const fresh = 424242;
 setGen(fresh, LAND);

@@ -83,6 +83,7 @@ export const FURNITURE_STOCK = [['chair', 2], ['table', 3], ['shelf', 2], ['book
 OFFERS.decorator = [[WOOL0, 6, C, 1], [I.dye_red, 4, C, 1]];      // what the decorator buys; the furniture follows
 const DECORATOR_HOUSE = 6;
 const VILLAGE_CAP = 24;           // people at once in an era's town or city (only the houses near players)
+const REALM_CAP = 18;             // and in a deep realm
 function dayPick(m, n) {
   let h = (today() + 1) * 2654435761;
   for (const ch of String(m.village)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
@@ -114,7 +115,8 @@ export function tickVillagers(dt) {
   for (const p of [S.player, ...(S.others || [])]) {
     const cx = Math.floor(p.x / CHUNK), cz = Math.floor(p.z / CHUNK);
     for (const site of sitesNear(S.seed, cx, cz, 0)) {
-      if (site.kind !== 'village' || seen.has(site.key) || Math.hypot(site.x - p.x, site.z - p.z) > LOOK * CHUNK + 30) continue;
+      if ((site.kind !== 'village' && site.kind !== 'realm') || seen.has(site.key) || Math.hypot(site.x - p.x, site.z - p.z) > LOOK * CHUNK + (site.kind === 'realm' ? 90 : 30)) continue;
+      if (site.kind === 'realm' && Math.abs(p.y - site.y) > 40) continue;     // (a deep realm's people only when someone's down there)
       seen.add(site.key);
       populate(site);
     }
@@ -196,18 +198,19 @@ function populate(site) {
       S.mobs.push(m);
     }
   }
-  // an era's town or city: only the houses near someone, and not too many people at once
-  const near = site.era ? [S.player, ...(S.others || [])] : null;
+  // an era's town or city, or a deep realm: only the houses near someone, and not too many people at once
+  const realm = site.kind === 'realm';
+  const near = site.era || realm ? [S.player, ...(S.others || [])] : null;
   let count = here.length;
   site.houses.forEach((h, i) => {
     if (here.some((m) => m.house === i)) return;
-    if (near && (count >= VILLAGE_CAP || !near.some((p) => Math.hypot(p.x - (h.x0 + h.x1) / 2, p.z - (h.z0 + h.z1) / 2) < 44))) return;
+    if (near && (count >= (realm ? REALM_CAP : VILLAGE_CAP) || !near.some((p) => Math.hypot(p.x - (h.x0 + h.x1) / 2, p.z - (h.z0 + h.z1) / 2) < 44 && (!realm || Math.abs(p.y - h.y) < 24)))) return;
     if (burned && i >= (S.rebuilt?.[site.key] || 0)) return;       // not rebuilt yet
     let [hx, hz] = [(h.x0 + h.x1) >> 1, (h.z0 + h.z1) >> 1];
     if (!loaded(hx, h.y + 1, hz)) return;
     const free = (x, z) => [0, B.torch].includes(world.get(x, h.y + 1, z)) && world.get(x, h.y + 2, z) === 0;
     if (!free(hx, hz)) {
-      if (!site.era) return;
+      if (!site.era && !realm) return;
       // an era's house may have furniture in the middle: the nearest free floor inside
       const spot = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [-2, 0], [0, 2], [0, -2]].find(([a, b]) => free(hx + a, hz + b));
       if (!spot) return;
@@ -217,7 +220,8 @@ function populate(site) {
     if (gone != null && gone >= S.day) return;       // back the next morning
     const m = spawnMob('villager', hx + 0.5, h.y + 1, hz + 0.5);
     m.village = site.key; m.house = i; m.prof = i === DECORATOR_HOUSE ? 'decorator' : h.library ? 'librarian' : h.prof; m.color = PROF_COLOR[m.prof];
-    m.home = [hx, h.y + 1, hz]; m.square = [site.x + 0.5, site.z + 0.5];
+    m.home = [hx, h.y + 1, hz]; m.square = h.sq ? [h.sq[0] + 0.5, h.sq[1] + 0.5] : [site.x + 0.5, site.z + 0.5];
+    if (h.roam) m.roam = h.roam;
     m.name = villagerName(site, i);
     if (site.era) { m.color = h.color ?? m.color; m.era = site.era; }
     S.mobs.push(m); count++;
@@ -249,7 +253,7 @@ const FIRST = ['Ada', 'Bram', 'Corin', 'Dell', 'Edda', 'Fen', 'Gil', 'Hesk', 'Iv
 function villagerName(site, i) {
   let h = 7;
   for (const ch of site.key) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  const names = site.era && eraOf(site.era).names?.people || FIRST;
+  const names = site.people || (site.era && eraOf(site.era).names?.people) || FIRST;
   return names[Math.abs(h + i * 13) % names.length];
 }
 

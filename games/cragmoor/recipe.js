@@ -26,7 +26,7 @@
 // Pure: imports only the generation modules (no game state), so it loads anywhere: the game, Node, the
 // server's world worker, a model's helper.
 
-import { DEFAULT_GEN, RANGE, RANGE4, BIOME_KEYS, GEN_VERSION, cleanGen, setDefaultWorld } from './worldgen.js';
+import { DEFAULT_GEN, RANGE, RANGE4, RANGE5, REALM_KINDS, BIOME_KEYS, GEN_VERSION, cleanGen, setDefaultWorld } from './worldgen.js';
 import { ERAS, ERA_KEYS, ERA_PLACE_KINDS, ERA_ROLES } from './eras/index.js';
 import { KINDS as LAND_KINDS } from './land2.js';
 import { KIND_NAMES, VILLAGE_KINDS } from './sites.js';
@@ -50,7 +50,8 @@ const PLACE_NUMS = ['places', 'villages', 'structures'];
 export const BIOMES = BIOME_KEYS.map((key, i) => key && { key, name: LAND_KINDS[i].name, about: LAND_KINDS[i].about }).filter(Boolean);
 // Places a recipe can weigh: every kind sites.js names except the cottage (the story's home) and the camp
 // outside Emberhold (a part of it). Big ones (one a region) can only be thinned out, not made more often.
-const NOT_WEIGHED = new Set(['cottage', 'warcamp']);
+const NOT_WEIGHED = new Set(['cottage', 'warcamp', 'realm']);   // (a realm's number is realms.count)
+const REALM_KINDS_ALL = REALM_KINDS;
 export const PLACE_KINDS = Object.keys(KIND_NAMES).filter((k) => !NOT_WEIGHED.has(k));
 export const VILLAGE_VARIANTS = Object.keys(VILLAGE_KINDS).map((v) => `village:${v}`);
 export const BIG_PLACES = new Set([...BIG_KINDS, 'emberhold']);
@@ -81,9 +82,17 @@ export const MODES = ['survival', 'peaceful', 'creative'];
 // A story written as data (stories/README.md): where its books may stand and lie, and where its places are.
 export const SHELF_KINDS = ['library', 'great', 'wizard', 'deep', 'cottage'];
 export const CHEST_KINDS = Object.keys(LOOT);
-export const STORY_PLACE_KINDS = [...new Set([...Object.keys(KIND_NAMES).filter((k) => k !== 'warcamp'), ...VILLAGE_VARIANTS, 'library', ...ERA_PLACE_KINDS])];
+export const STORY_PLACE_KINDS = [...new Set([...Object.keys(KIND_NAMES).filter((k) => k !== 'warcamp'), ...VILLAGE_VARIANTS, 'library', ...ERA_PLACE_KINDS,
+  ...REALM_KINDS_ALL.map((k) => `realm:${k}`), 'realmheart', 'realmgate'])];
 // land 4's settlements (gen/, eras/): which eras, how many towns and cities, how big, walled, with harbours
 const SETTLE_NUMS = Object.keys(RANGE4);
+// land 5's deep realms (gen/realms.js): towns of the deep folk in caverns far under ground
+export { REALM_KINDS };
+export const REALM_FOLK = ['deep', 'eras', 'mixed', ...ERA_KEYS];
+const REALM_NUMS = { count: 'realms', size: 'realmSize', depth: 'realmDepth', hidden: 'realmHidden' };   // recipe field -> its land setting
+const REALM_WORDS = { miners: "miners' town", mushroom: 'mushroom village', crystal: 'crystal city', forge: "smiths' forge hold", ruined: 'ruined deep city (empty: loot and danger)' };
+const REALM_ALIAS = { miner: 'miners', mine: 'miners', mines: 'miners', mining: 'miners', dwarf: 'forge', dwarves: 'forge', dwarven: 'forge', smith: 'forge', smiths: 'forge', smithy: 'forge', forges: 'forge', anvil: 'forge',
+  mushrooms: 'mushroom', fungus: 'mushroom', fungi: 'mushroom', toadstool: 'mushroom', crystals: 'crystal', gem: 'crystal', gems: 'crystal', jewel: 'crystal', ruin: 'ruined', ruins: 'ruined', lost: 'ruined', abandoned: 'ruined', empty: 'ruined', dead: 'ruined' };
 export const CREWS = ['friendly', 'hostile'];
 export const ROLE_KEYS = Object.keys(ERA_ROLES);
 const ERA_ALIAS = { classic: 'frontier', village: 'frontier', villages: 'frontier', western: 'frontier', castle: 'medieval', castles: 'medieval', knights: 'medieval', knight: 'medieval', viking: 'norse', vikings: 'norse', nordic: 'norse', rome: 'roman', romans: 'roman', egypt: 'egyptian', pharaoh: 'egyptian', pharaohs: 'egyptian', pyramids: 'egyptian', japan: 'samurai', japanese: 'samurai', shogun: 'samurai', shogunate: 'samurai', ninja: 'samurai', aztecs: 'aztec', mesoamerican: 'aztec', maya: 'aztec', mayan: 'aztec', china: 'dynasty', chinese: 'dynasty', imperial: 'dynasty', pirate: 'pirates', piracy: 'pirates', buccaneer: 'pirates', buccaneers: 'pirates', ships: 'pirates', corsairs: 'pirates' };
@@ -109,6 +118,7 @@ export const DEFAULT_RECIPE = Object.freeze({
   land: { ...Object.fromEntries(LAND_KEYS.map((k) => [k, DEFAULT_GEN[k]])), biomes: {} },
   places: { places: 1, villages: 1, structures: 1, storyPlaces: true, kinds: {}, wonders: {}, names: { first: [], second: [] }, palette: { wall: '', post: '', floor: '', roof: '', shape: '' } },
   settlements: { eras: {}, ...Object.fromEntries(Object.keys(RANGE4).map((k) => [k, DEFAULT_GEN[k]])), crews: 'friendly' },
+  realms: { count: DEFAULT_GEN.realms, size: DEFAULT_GEN.realmSize, depth: DEFAULT_GEN.realmDepth, kinds: {}, folk: DEFAULT_GEN.realmFolk, hidden: DEFAULT_GEN.realmHidden },
   creatures: { hostile: true, animals: 1, monsters: 1, spawns: {} },
   rules: { mode: 'survival', dayLength: 1, startKit: [['apple', 3]], guestCreative: false, keepInventory: false, goalHints: false, fireSpread: true },
   story: 'moor',
@@ -196,6 +206,12 @@ function buildSchema() {
         towns: num(...RANGE4.towns, 'walled market towns'), cities: num(...RANGE4.cities, 'great cities with districts, a centre, shops and walls'), citySize: num(...RANGE4.citySize, 'how big towns and cities are'),
         walls: num(...RANGE4.walls, 'how often towns and cities are walled'), ports: num(...RANGE4.ports, 'harbours, piers and ships at anchor on the water'), detail: num(...RANGE4.detail, 'how much is in and around each building'),
         crews: { enum: CREWS, description: 'pirate crews: friendly traders or hostile raiders' },
+      } },
+      realms: { type: 'object', additionalProperties: false, description: 'deep realms: towns in huge caverns far under ground, homes cut into the walls (new worlds)', properties: {
+        count: num(...RANGE5.realms, 'how many deep realms'), size: num(...RANGE5.realmSize, 'how big their caverns are, and how many'), depth: num(...RANGE5.realmDepth, 'how deep they lie (2: down near the lava)'),
+        kinds: weights(REALM_KINDS, 3, `kind of realm -> weight: ${REALM_KINDS.map((k) => `${k} (${REALM_WORDS[k]})`).join('; ')}`),
+        folk: { enum: REALM_FOLK, description: "who builds them: deep (the deep folk's own look), eras (the world's eras), mixed, or an era" },
+        hidden: num(...RANGE5.realmHidden, 'how many have no way in from the surface, found only by digging'),
       } },
       creatures: { type: 'object', additionalProperties: false, properties: {
         hostile: { type: 'boolean', description: 'monsters at night' }, animals: num(0, 3, 'how many animals at once'), monsters: num(0, 3, 'how many monsters at once'),
@@ -333,15 +349,17 @@ const HOME = {
   hostile: 'creatures', monsters: 'creatures', animals: 'creatures', spawns: 'creatures',
   mode: 'rules', dayLength: 'rules', startKit: 'rules', guestCreative: 'rules', keepInventory: 'rules', goalHints: 'rules', fireSpread: 'rules',
   fog: 'theme', haze: 'theme', intro: 'world', seed: 'world',
+  realmSize: 'realms', realmDepth: 'realms', realmKinds: 'realms', realmFolk: 'realms', realmHidden: 'realms', folk: 'realms',
   eras: 'settlements', era: 'settlements', ...Object.fromEntries(Object.keys(RANGE4).map((k) => [k, 'settlements'])), crews: 'settlements', pirates: 'settlements',
   frequency: 'weather', wind: 'weather', climate: 'weather', winterCrops: 'seasons', fixed: 'seasons', seasonLength: 'seasons',
 };
 // ('wonders' is both: land.wonders, how many, a number; places.wonders, which ones, a list. 'biomes' too:
 // land.biomes weighs kinds of land with numbers, weather.biomes gives them climates by name)
 // biomes: land's weights (numbers), or weather's climates (words; an empty one stays where it is)
-const homeOf = (k, v, at) => (k === 'wonders' ? (isObj(v) || Array.isArray(v) ? 'places' : 'land')
+const REALM_OWN = new Set(['count', 'size', 'depth', 'hidden', 'kinds', 'kind', 'folk']);   // (realms' own: size and kinds aren't land's or places' there)
+const homeOf = (k, v, at) => (at === 'realms' && REALM_OWN.has(k) ? 'realms' : k === 'wonders' ? (isObj(v) || Array.isArray(v) ? 'places' : 'land')
   : k === 'biomes' ? (isObj(v) && (Object.values(v).some((x) => typeof x === 'string' && toNum(x) == null) || (at && !Object.keys(v).length)) ? at && !Object.keys(v).length ? at : 'weather' : 'land') : HOME[k]);
-const SECTIONS = ['world', 'land', 'places', 'settlements', 'creatures', 'rules', 'weather', 'seasons', 'theme'];
+const SECTIONS = ['world', 'land', 'places', 'settlements', 'realms', 'creatures', 'rules', 'weather', 'seasons', 'theme'];
 const TOP = new Set(['format', 'name', 'about', 'story', ...SECTIONS]);
 
 export function repairRecipe(input) {
@@ -358,6 +376,7 @@ export function repairRecipe(input) {
   if (typeof r.weather === 'string') r.weather = { climate: r.weather };
   // fields at the top or in the wrong section: moved to their own
   const sec = {};
+  if (typeof r.realms === 'number' || typeof r.realms === 'boolean') r.realms = { count: typeof r.realms === 'boolean' ? (r.realms ? 1 : 0) : r.realms };   // ("realms": 2, how many)
   for (const s of SECTIONS) sec[s] = isObj(r[s]) ? { ...r[s] } : {};
   for (const s of SECTIONS) if (r[s] != null && !isObj(r[s])) notes.push(`${s} should be a group of settings: left as designed`);
   for (const [k, v] of Object.entries(r)) {
@@ -423,6 +442,30 @@ export function repairRecipe(input) {
   const crew = St.crews ?? (isObj(St.pirates) ? (toBool(St.pirates.hostile) ? 'hostile' : 'friendly') : undefined);
   if (crew != null) { const c = typeof crew === 'boolean' ? (crew ? 'hostile' : 'friendly') : /host|raid|enem|attack|fight|danger|mean|cruel/i.test(String(crew)) ? 'hostile' : 'friendly'; out.settlements.crews = c; }
   for (const k of Object.keys(St)) if (!['eras', 'era', ...SETTLE_NUMS, 'crews', 'pirates'].includes(k)) notes.push(`settlements.${k} isn't a settlements setting, so it was left out`);
+
+  // the deep realms (land 5)
+  const Rm = sec.realms;
+  for (const [k, gk] of Object.entries(REALM_NUMS)) out.realms[k] = numberIn(Rm[k] ?? Rm[gk], D.realms[k], RANGE5[gk], `realms.${k}`, notes);
+  let rk = Rm.kinds ?? Rm.realmKinds ?? Rm.kind;
+  if (typeof rk === 'string') rk = rk.split(/\s*(?:,|\band\b|&|\+)\s*/);
+  if (Array.isArray(rk)) rk = Object.fromEntries(rk.map((k) => [k, 1]));
+  if (isObj(rk)) {
+    const named = {};
+    const realmKey = (k) => { const w = String(k).toLowerCase().match(/[a-z]+/g) || []; return REALM_KINDS.includes(w.join('')) ? w.join('') : w.map((x) => (REALM_KINDS.includes(x) ? x : REALM_ALIAS[x])).find(Boolean); };
+    for (const [k, v] of Object.entries(rk)) { const key = realmKey(k); if (key) named[key] = Math.max(named[key] || 0, toNum(v) ?? (toBool(v) ? 1 : 0)); else notes.push(`realms.kinds: "${k}" isn't a kind of realm (${REALM_KINDS.join(', ')}), so it was left out`); }
+    for (const k of REALM_KINDS) if (named[k] != null) { const n = Math.max(0, Math.min(3, named[k])); if (n !== named[k]) notes.push(`realms.kinds: ${k} ${named[k]} is outside 0 to 3: set to ${n}`); out.realms.kinds[k] = Math.round(n * 100) / 100; }
+  } else if (rk != null) notes.push('realms.kinds should be kinds of realm and their weights, like { "forge": 2 }: every kind alike');
+  const folk = Rm.folk ?? Rm.realmFolk;
+  if (folk != null) {
+    const f = squash(folk), era = ERA_KEYS.includes(f) ? f : ERA_ALIAS[f] || ERA_KEYS.find((e) => String(folk).toLowerCase().includes(e));
+    if (REALM_FOLK.includes(f)) out.realms.folk = f;
+    else if (/dwar|deep|own|native|default|none/.test(f)) out.realms.folk = 'deep';
+    else if (/mix|both|some/.test(f)) out.realms.folk = 'mixed';
+    else if (era) out.realms.folk = era;
+    else if (/era|age|settle|world/.test(f)) out.realms.folk = 'eras';
+    else notes.push(`realms.folk is deep, eras, mixed or an era (${ERA_KEYS.join(', ')}): the deep folk`);
+  }
+  for (const k of Object.keys(Rm)) if (!['count', 'size', 'depth', 'hidden', 'kinds', 'kind', 'folk', ...Object.values(REALM_NUMS), 'realmKinds', 'realmFolk'].includes(k)) notes.push(`realms.${k} isn't a realms setting, so it was left out`);
 
   // creatures
   const C = sec.creatures;
@@ -690,6 +733,9 @@ export function recipeGen(recipe) {
   // land 4's settlements (cleanGen keeps them only in a land 4 world's settings)
   const st = r.settlements || DEFAULT_RECIPE.settlements;
   if (g.v >= 4) { g.eras = { ...st.eras }; for (const k of SETTLE_NUMS) g[k] = st[k]; g.crews = st.crews; }
+  // land 5's deep realms (the same: only in a land 5 world's)
+  const rm = r.realms || DEFAULT_RECIPE.realms;
+  if (g.v >= 5) { for (const [k, gk] of Object.entries(REALM_NUMS)) g[gk] = rm[k]; g.realmKinds = { ...rm.kinds }; g.realmFolk = rm.folk; }
   // a recipe's own story: the places it sends you to stay, like the Moor Chronicle's
   if (typeof r.story === 'object') {
     const keep = new Set();
@@ -711,6 +757,7 @@ export function recipeFromGen(gen, base = DEFAULT_RECIPE) {
   r.places.wonders = { ...(g.wkinds || {}) };
   if (g.names) r.places.names = { first: g.names.a, second: g.names.b };
   if (g.v >= 4) { r.settlements = { eras: { ...g.eras }, ...Object.fromEntries(SETTLE_NUMS.map((k) => [k, g[k]])), crews: g.crews }; }
+  if (g.v >= 5) r.realms = { count: g.realms, size: g.realmSize, depth: g.realmDepth, kinds: { ...g.realmKinds }, folk: g.realmFolk, hidden: g.realmHidden };   // (DEFAULT_RECIPE's order)
   return r;
 }
 // The story a recipe tells: a built-in's id, 'none', or CUSTOM_STORY (its own).
@@ -763,6 +810,8 @@ export function recipeCatalog({ compact = false } = {}) {
   out.push('', `## places.palette blocks: ${BUILD_BLOCKS.join(', ')}; shape: gable, flat`, '## places.names: { first: [...], second: [...] } halves joined into place names');
   out.push('', `## settlements: eras { era: weight } (none: frontier), ${SETTLE_NUMS.map((k) => `${k} ${RANGE4[k][0]}-${RANGE4[k][1]}`).join(', ')}, crews friendly|hostile (pirates)`);
   for (const e of ERAS) line(e.key, compact ? e.name : `${e.name}: ${e.about}`);
+  out.push('', `## realms (deep towns in caverns under ground): count 0-3, size 0.5-2, depth 0.5-2, hidden 0-1, folk ${REALM_FOLK.slice(0, 3).join('|')}|an era, kinds { kind: 0-3 }`);
+  for (const k of REALM_KINDS) line(k, REALM_WORDS[k]);
   out.push('', '## creatures: hostile true/false, animals 0-3, monsters 0-3', '## creatures.spawns (0 never, 1 normal, 3 lots)');
   for (const k of SPAWNABLE) line(k, `${MOBS[k]?.name || k}${SPAWNS.monsters[k] != null ? ' (monster, at night)' : SPAWNS.wild.includes(k) ? ' (wild lands only)' : ''}`);
   out.push('', '## rules: mode survival|peaceful|creative, dayLength 0.25-4, startKit [[item, count]], guestCreative, keepInventory, goalHints, fireSpread (true/false)');
@@ -793,5 +842,8 @@ export function compactSchema() {
   s.$defs.item = { enum: COMMON_ITEMS };      // (the common ones: any other item key is still repaired in)
   s.properties.weather.properties.biomes = { type: 'object', additionalProperties: { enum: CLIMATES } };   // (a land kind's key, as land.biomes)
   s.properties.settlements.properties.eras = { type: 'object', propertyNames: { enum: ERA_KEYS }, additionalProperties: { type: 'number', minimum: 0, maximum: 3 } };   // (shorter: the same eras)
+  s.properties.realms.properties.kinds = { type: 'object', propertyNames: { enum: REALM_KINDS }, additionalProperties: { type: 'number', minimum: 0, maximum: 3 } };
+  // (shorter: the same kinds of place; the world maker's schema lists them one by one again, maker.js worldSchema)
+  s.properties.places.properties.kinds = { type: 'object', propertyNames: { enum: [...PLACE_KINDS, ...VILLAGE_VARIANTS] }, additionalProperties: { type: 'number', minimum: 0, maximum: 2 } };
   return s;
 }

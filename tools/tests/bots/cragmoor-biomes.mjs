@@ -9,7 +9,7 @@ import { check, done, cpuMs } from '../lib/kit-stub.mjs';
 import { generateChunk, column, setGen, genOf, landOf, chunkTints } from '../../../games/cragmoor/gen.js';
 import { K, KINDS } from '../../../games/cragmoor/land2.js';
 import { PRESETS, presetGen, cleanGen, DEFAULT_GEN } from '../../../games/cragmoor/worldgen.js';
-import { recipeGen, builtinRecipe } from '../../../games/cragmoor/recipe.js';
+import { recipeGen, builtinRecipe, DEFAULT_RECIPE } from '../../../games/cragmoor/recipe.js';
 import { bigSite, smallSite } from '../../../games/cragmoor/sites.js';
 import { emberholdPlan } from '../../../games/cragmoor/emberhold.js';
 import { spawnPoint, homeChunk } from '../../../games/cragmoor/libraries.js';
@@ -176,7 +176,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
 }
 
 // ---------------------------------------------------------------- land 3: exactly as it shipped
-// New worlds are land 4 now (gen/, eras/); land 3 worlds are still built fresh from the seed, so their ground
+// New worlds are land 4 and up now (gen/, eras/); land 3 worlds are still built fresh from the seed, so their ground
 // and places must never change. Hashes taken from land 3 as it shipped (before land 4), for the default
 // settings, presets and recipes on land 3.
 {
@@ -201,6 +201,40 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
     for (let cx = -24; cx <= 24; cx += 1) for (let cz = -24; cz <= 24; cz += 3) h.update(JSON.stringify(smallSite(seed, cx, cz), (k, v) => (v instanceof Map ? [...v] : v)) || 'null');
   }
   check('land 3 places, Emberhold and spawns are where they were', h.digest('hex').slice(0, 16) === '575b6a4bed922ee7');
+}
+
+// ---------------------------------------------------------------- land 4: exactly as it shipped
+// New worlds are land 5 now (the deep realms, gen/realms.js); land 4 worlds are built fresh from the seed too, so
+// theirs must never change either. Hashes taken from land 4 as it shipped (before land 5): the default recipe,
+// Bustling, Crossroads of Ages, Norse Fjords and Wild on land 4, round their towns and cities too.
+{
+  const four = (g) => ({ ...g, v: 4 });
+  const GENS = { d: four(recipeGen(DEFAULT_RECIPE)), b: four(presetGen('bustling')), a: four(recipeGen(builtinRecipe('ages'))), n: four(recipeGen(builtinRecipe('norse'))), w: four(presetGen('wild')) };
+  check('a land 4 world\'s settings carry nothing of land 5\'s', !Object.keys(cleanGen(GENS.d)).some((k) => k.startsWith('realm')), JSON.stringify(cleanGen(GENS.d)));
+  const BEFORE = { 'd:12345:-21,26': 'acf0a14537ca8d40', 'd:12345:0,0': '2ef9e4c781197b4c', 'd:12345:3,4': '3b57790df8bce21d', 'd:99:-5,35': '59af70e7945a1e14',
+    'd:99:-26,2': 'f1c9a70a082f7095', 'd:2024:30,-30': 'ab46812a692f4832', 'd:777:62,-21': '178524aacaea8c7d', 'b:31337:12,-9': 'b7a7161197bc861a',
+    'b:31337:-3,4': '153a5fd8d2bc7933', 'b:31337:40,40': '5c15da689f8b0c90', 'a:4242:2,2': 'f86e133a706bd936', 'a:4242:-20,8': 'f7467708f9685753',
+    'a:4242:9,9': 'f1f18ffacb5156d9', 'n:5150:7,-7': 'db7bafd1f3626d8d', 'n:5150:-30,12': '141412e0bdcc4ebf', 'w:808:10,-10': '1304ae1ce96d3d38',
+    'd:12345:-1,-1': 'b7e79c7b0a08bdad', 'd:12345:20,1': 'c5de72e2e6f1ab26', 'd:4040:-8,3': 'c6718cb6b9e5dc96', 'a:8:16,-16': 'd3be13c26a09b38e',
+    'b:31337:-44,-20': 'f144f4dc476579bd', 'b:31337:-42,-21': '9f5edbed5441b623', 'b:31337:-43,2': 'fe5e3e442bcb5509', 'b:31337:-41,1': '6627f3d2fa61bcc9',
+    'b:31337:-27,35': '67ae798c0d7adf3b', 'b:31337:-25,34': '9b9b643b5db64a16', 'a:4242:-45,-12': '71bae31175aab8f1', 'a:4242:-43,-13': '0bbd3b347f4ffd01',
+    'a:4242:-46,3': 'dd3d3c4299419bad', 'a:4242:-44,2': '9ad42efb8d41628f', 'a:4242:-45,18': 'c4e0c23f1654036f', 'a:4242:-43,17': '9deced26759c5338' };
+  const changed = Object.keys(BEFORE).filter((key) => {
+    const [g, s, c] = key.split(':'), [cx, cz] = c.split(',').map(Number);
+    setGen(+s, GENS[g]);
+    const ch = generateChunk(+s, cx, cz, GENS[g]);
+    return hashOf(ch.blocks, ch.meta) !== BEFORE[key];
+  });
+  check('land 4 chunks are byte for byte what they were when it shipped (towns and cities too)', !changed.length, changed.join(' '));
+  const h = createHash('sha256');
+  for (const [seed, g] of [[12345, GENS.d], [99, GENS.d], [31337, GENS.b], [4242, GENS.a]]) {
+    setGen(seed, g);
+    h.update(JSON.stringify(emberholdPlan(seed)));
+    h.update(JSON.stringify(spawnPoint(seed)));
+    for (let rx = -4; rx <= 4; rx++) for (let rz = -4; rz <= 4; rz++) h.update(JSON.stringify(bigSite(seed, rx, rz), (k, v) => (v instanceof Map ? [...v] : v)) || 'null');
+    for (let cx = -24; cx <= 24; cx += 1) for (let cz = -24; cz <= 24; cz += 3) h.update(JSON.stringify(smallSite(seed, cx, cz), (k, v) => (v instanceof Map ? [...v] : v)) || 'null');
+  }
+  check('land 4 places, Emberhold and spawns are where they were', h.digest('hex').slice(0, 16) === 'd2b3bbacc1a67ae4');
 }
 
 // ---------------------------------------------------------------- settings and presets
@@ -266,7 +300,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
   g.tap('a'); g.tap('a');
   run(g, 0.5);
-  check('a new world is land 4 (the newest), and saves its settings', d.S.phase === 'play' && d.landOf(SEED) === 4 && g.game.save(g.k).gen?.v === 4);
+  check('a new world is land 5 (the newest), and saves its settings', d.S.phase === 'play' && d.landOf(SEED) === 5 && g.game.save(g.k).gen?.v === 5 && g.game.save(g.k).gen?.realms === 1);
   // walk into a jungle: its name shows once
   setGen(SEED, 2);
   const P = d.S.player;
@@ -356,7 +390,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   const host = await startCopy(5150, islands), guest = await startCopy(6160, 1);
   const ok = await joinCopies(host, guest);
   check('a guest joins a land 2 world', ok);
-  check('…and builds the host\'s land, not its own', JSON.stringify(guest.debug.S.gen) === JSON.stringify(islands) && guest.debug.landOf(5150) === 4 && guest.debug.genOf(5150).ocean === islands.ocean);
+  check('…and builds the host\'s land, not its own', JSON.stringify(guest.debug.S.gen) === JSON.stringify(islands) && guest.debug.landOf(5150) === 5 && guest.debug.genOf(5150).ocean === islands.ocean);
   const hx = Math.floor(host.debug.S.player.x), hz = Math.floor(host.debug.S.player.z);
   let same = true;
   for (let dx = -20; dx <= 20; dx += 5) for (let dz = -20; dz <= 20; dz += 5) { const a = host.debug.world.surface(hx + dx, hz + dz), b = guest.debug.world.surface(hx + dx, hz + dz); if (a >= 0 && b >= 0 && a !== b) same = false; }
@@ -370,7 +404,11 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   check('…and a phone with land 2 but not land 3 is told to update for a land 3 world', welcomeWf({ ...islands, v: 3 }) === 202 && land2Phone(welcomeWf({ ...islands, v: 3 })) > 2 && land2Phone(welcomeWf({ ...islands, v: 2 })) === 2);
   // and one with land 3 but not land 4 reads 2 + 200 from a land 4 host's 2 + 300
   const land3Phone = (wf) => ((wf ?? 1) >= 100 ? wf - (Math.min(3, Math.floor(wf / 100) + 1) - 1) * 100 : wf ?? 1);
-  check('…and a phone with land 3 but not land 4 is told to update for a land 4 world', welcomeWf(islands) === 302 && land3Phone(welcomeWf(islands)) > 2);
+  check('…and a phone with land 3 but not land 4 is told to update for a land 4 world', welcomeWf({ ...islands, v: 4 }) === 302 && land3Phone(welcomeWf({ ...islands, v: 4 })) > 2);
+  // and one with land 4 but not land 5 (the deep realms) reads 2 + 300 from a land 5 host's 2 + 400
+  const land4Max = 2 + LAND_WF * 3 + 50;     // the biggest format a land 4 phone knows (land 4 with a recipe's extras)
+  check('…and a phone with land 4 but not land 5 is told to update for a land 5 world', welcomeWf(islands) === 402 && welcomeWf(islands) > land4Max && realWf(welcomeWf(islands)) === 2);
+  check('…and from now on a land newer than the phone knows reads as a newer Cragmoor', realWf(welcomeWf({ ...islands, v: 5 }) + LAND_WF) > 2 && realWf(welcomeWf({ ...islands, v: 5 })) === 2);
 }
 
 done();

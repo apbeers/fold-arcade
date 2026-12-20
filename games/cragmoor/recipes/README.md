@@ -18,6 +18,7 @@ one from any world (**Edit World → Save recipe…**). **Add Server** makes an 
 | `default.js` … `compact.js` | The land presets that were there before recipes (Default, Empty, Wild, Bustling, Islands, Mountains, Compact): they make exactly the land they always did |
 | `frozen.js`, `volcanic.js`, `cozy.js`, `lantern.js` | Themed worlds: Frozen Isles, Volcanic Wastes, Cozy Village Life (no story, no monsters, you keep your things), Lantern Coast (a story of its own, written as data) |
 | `roman.js`, `norse.js`, `pirates.js`, `dynasty.js`, `egyptian.js`, `aztec.js`, `samurai.js`, `medieval.js`, `ages.js` | The eras' worlds (land 4, `../eras/`): Roman Frontier, Norse Fjords, Pirate Isles (hostile crews), Jade Dynasty, Sands of the River Kings, Sun Temple Lakes, Blossom Shogunate, Castle Kingdoms, and Crossroads of Ages (every era) |
+| `deep.js` | The deep realms' world (land 5, `../gen/realms.js`): The Underhalls, towns under the mountains |
 | `../stories/steps.js` | The kinds of story step, which work in a story written as data, and their fields |
 | `../maker.js` | Describe a world: the prompts, the schemas the model writes to, turning its story into chapters, the closest built-in recipe without the model |
 | `tools/tests/bots/cragmoor-recipes.mjs` | The test: the format, repair, every built-in recipe, a data-only story played to its end, saving, a guest, a server |
@@ -78,6 +79,14 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   `detail` how much is in and round each building (0 plain to 2 rich), `crews` whether pirate ports' crews
   are `"friendly"` (sailors to trade with) or `"hostile"` (corsairs; `"pirates": { "hostile": true }` too).
   An era's settlement is more likely in the lands it suits.
+- **realms** (land 5, every new world; `../gen/realms.js`): the deep realms, towns of the deep folk in huge
+  caverns far under ground. `count` how many (0 none, 1 as designed: about a third of the big stretches of
+  land, up to 3), `size` how big their caverns are and how many homes (0.5 to 2), `depth` how deep (0.5 just
+  under the ground, 1 as deep and tall as fits, 2 down by the lava), `kinds` weighs `miners`, `mushroom`,
+  `crystal`, `forge` and `ruined` (0 to 3; none listed: all alike; words like `dwarven`, `gems` or `ruins` are
+  repaired in), `folk` who builds them (`deep` their own look, `eras` the world's eras, `mixed`, or an era's
+  key), and `hidden` how many have no way in from the surface (0 to 1; the default 0.25). `"realms": 2`
+  alone sets the count. `deep.js` (The Underhalls) is the world full of them.
 - **story**: `"moor"` (the Moor Chronicle), `"none"` (free play), or a story written as data (below).
 - **weather** (`climate.js`, `weather.js`): `frequency` weighs each kind of weather, 0 never to 3 lots:
   `clear` (sunny and partly cloudy), `cloudy` (overcast), `rain` (drizzle and rain), `storm` (thunderstorms),
@@ -97,7 +106,8 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
 `story` may be a whole story in the `stories/` format (`../stories/README.md`), with no code: its own
 books, places chosen by kind, characters, chapters of steps, choices and endings. `recipes/lantern.js`
 uses every part. The engine runs it as the story `custom`; its books are numbered from 9001.
-In a land 4 world its places may be the eras' (a `forum`, a `meadhall`, a `ship`: `ERA_PLACE_KINDS`) and
+In a land 5 world it may send you to a deep realm (`realm`, `realm:<kind>`, its heart `realmheart`, the way
+down `realmgate`). In a land 4 world its places may be the eras' (a `forum`, a `meadhall`, a `ship`: `ERA_PLACE_KINDS`) and
 its characters may take an era's `role` (`"role": "captain"`: the title, colour and a place of the role's
 kind come with it; `../stories/README.md`).
 

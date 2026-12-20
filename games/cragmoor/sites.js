@@ -31,6 +31,7 @@ import { planDeep, buildDeep, smallExplore, SMALL_EXPLORE, EXPLORE_SMALL, explor
 import { homeChunk, homeSite, buildCottage, planGreatLibrary, buildGreatLibrary, greatLibraryClear, libraryInside } from './libraries.js';
 import { emberholdIn, emberholdPlan, buildEmberhold, emberholdClear, emberholdChestKind } from './emberhold.js';
 import { settleRegion } from './gen/settlements.js';
+import { realmRegion, realmsNear, inRealm } from './gen/realms.js';
 import { TRADES } from './eras/trades.js';
 
 const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
@@ -86,7 +87,7 @@ export const KIND_NAMES = {
   castle: 'Castle', monastery: 'Mountain monastery', watchpost: 'Mountain watch post', hillfort: 'Hill fort', icecave: 'Ice cave', shrine: 'Frozen shrine',
   museum: 'Museum', temple: 'Ancient temple', witch: 'Witch hut', spring: 'Hot spring', hermit: "Hermit's isle", skyisle: 'Sky island',
   falls: 'Hidden falls', wizard: "Wizard's tower", city: 'Buried city', caverns: 'Mushroom caverns',
-  cottage: 'Cottage', greatlib: 'Great Library', emberhold: 'Fortress', warcamp: 'Camp',
+  cottage: 'Cottage', greatlib: 'Great Library', emberhold: 'Fortress', warcamp: 'Camp', realm: 'Deep realm',
 };
 // The kinds of village (s.variant), as the banner and the Places list say them.
 export const VILLAGE_KINDS = { plain: 'Village', desert: 'Desert village', snowy: 'Snowy village', ruined: 'Ruined village', burned: 'Burned village', fishing: 'Fishing village',
@@ -180,7 +181,8 @@ export function bigSiteBase(seed, rx, rz) {
     for (const plan of order) if (!site) site = plan(seed, rx, rz, REGION);
   }
   // regions still empty: a buried city or mushroom caverns deep under ground (nothing above them moves)
-  if (!site) site = planDeep(seed, rx, rz, REGION);
+  // (land 5: not where a deep realm is, gen/realms.js)
+  if (!site && !(G?.v >= 5 && realmRegion(seed, rx, rz, G))) site = planDeep(seed, rx, rz, REGION);
   // and some of the regions left after that: a Great Library (libraries.js)
   if (!site) site = planGreatLibrary(seed, rx, rz);
   // the world's settings may thin them out (villages and fishing villages by villages, the rest by places)
@@ -428,6 +430,8 @@ export function sitesNear(seed, cx, cz, rad = 2) {
     const s = bigSite(seed, rx + dx, rz + dz);
     if (s && !seen.has(s.key)) { seen.add(s.key); out.push(s); }
   }
+  // land 5: the deep realms (gen/realms.js) whose heart is near
+  for (const s of realmsNear(seed, cx * CHUNK + 8, cz * CHUNK + 8, genOf(seed), (rad + 1) * CHUNK + 140)) out.push(s);
   return out;
 }
 // The nearest buried treasure to block (x, z), searching rad chunks round; for treasure maps.
@@ -466,6 +470,11 @@ export function siteClear(seed, x, z) {
 
 // What kind of chest is at (x, y, z), if a place put one there: village houses by trade, 'mine', 'dock', ...
 export function siteChestKind(seed, x, y, z) {
+  // land 5: a deep realm's chests first (gen/realms.js; a geode or a ruin in the rock beside one has its own)
+  for (const r of realmsNear(seed, x, z, genOf(seed), 260)) if (inRealm(r, x, y, z)) {
+    const c = r.chests.find(([a, b, d]) => a === x && b === y && d === z);
+    if (c) return c[3] || (r.variant === 'ruined' ? 'realm_ruined' : 'realm');
+  }
   const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
   const s = smallSite(seed, cx, cz);
   if (s && EXPLORE_SMALL.includes(s.kind)) { const k = exploreChestKind(s, x, y, z); if (k) return k; }
