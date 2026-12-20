@@ -607,6 +607,7 @@ item(4202, 'snowball', 'Snowball', { stack: 16, throws: true });
 item(4203, 'sled', 'Sled', { stack: 1, sled: true });
 item(4204, 'barometer', 'Barometer', { stack: 1, instrument: 'barometer' });
 item(4205, 'almanac', 'Sky Almanac', { stack: 1, instrument: 'almanac' });
+item(4230, 'charter', 'Town Charter', { stack: 1 });          // found your own town with it (community/owntown.js)
 
 // pastimes (pastimes/AGENTS.md): garden crops (plant them on tilled soil), orchard fruit, fruit saplings (their
 // kind in placeMeta: the sapling block's meta), and the dishes a Cooking Pot or Stove makes (pastimes/kitchen.js)
@@ -939,6 +940,7 @@ recipe(BREW, 1, [[216, 1], [32, 2], [129, 1]], 'pot', 3);       // hearthwarm: e
 // fire: flint and steel (flint and an iron ingot), fire charges (coal and flint)
 recipe(4110, 1, [[4109, 1], [131, 1]]);
 recipe(4111, 2, [[4109, 1], [129, 1]]);
+recipe(4230, 1, [[210, 1], ['planks', 2], [224, 5]], 'bench');      // a Town Charter: a feather, planks and 5 Moorcoins (community/owntown.js)
 
 // ---------------------------------------------------------------- burning (fire.js)
 // What burns: block.burn = { catch, last }. catch (0..1): how readily fire beside it spreads onto it;

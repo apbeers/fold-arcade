@@ -62,6 +62,8 @@ function boardSpot(e) {
   }
   return null;
 }
+// Other features' lines on a town's board (community/: its projects): fn(key, town) -> [line]
+export const boardLines = [];
 const LEVEL = (v) => (v > 1.4 ? 'plenty' : v > 0.8 ? 'enough' : v > 0.4 ? 'short' : 'very short');
 export function boardPages(key) {
   const t = TW().t[key];
@@ -73,7 +75,8 @@ export function boardPages(key) {
   const broken = Object.values(t.dmg).filter((b) => b[0] > 0).length;
   const now = [people, `Food: ${LEVEL(t.food)}. Safety: ${LEVEL(t.safe)}. Trade: ${LEVEL(t.rich)}.`,
     ...(work.length ? work : ['Nothing being built just now.']), ...(broken ? [`${broken} broken ${broken === 1 ? 'block' : 'blocks'} to mend.`] : []),
-    ...(t.gone.length ? [`${t.gone.length} ${t.gone.length === 1 ? 'house stands' : 'houses stand'} empty.`] : [])].join('\n');
+    ...(t.gone.length ? [`${t.gone.length} ${t.gone.length === 1 ? 'house stands' : 'houses stand'} empty.`] : []),
+    ...boardLines.flatMap((f) => { try { return f(key, t) || []; } catch { return []; } })].join('\n');
   const hist = t.hist.slice(-8).reverse().map(([d, s]) => `Day ${d + 1}: ${s}`).join('\n') || 'Nothing written yet.';
   return { title: `${t.n} noticeboard`, lines: [now, hist] };
 }

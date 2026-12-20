@@ -132,6 +132,12 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   the player and do favours), `trust` 0 to 10 (the friendship that takes), `traders` and `bandits` 0 to 3 (on the
   roads; bandits 0 by default), `economy` 0 to 2 (how much prices follow a town's stock; 0 fixed) and `festivals`.
   `"towns": "off"` keeps towns as they were made. Every part can change on a world already made.
+- **community** (`community/`): what players build with the world's people. `charters` (a Town Charter founds a
+  town of your own), `movers` 0 to 3 (how soon villagers move into it; 0 never), `projects` 0 to 3 (how often towns
+  take on a shared project; 0 never) and `projectSize` 0.5 to 2 (how much one needs), `roles` (party roles and
+  goals) and `perks` 0 to 2 (how strong a role's perk is), `addWorld` `"off"`, `"creative"` or `"on"` (adding
+  things from the chat: never, in Creative only, or in Survival too as a town's commission) and `addPieces`
+  1 to 12 (pieces in one addition). `"community": "off"` turns it all off. Every part can change on a world already made.
 - **giants** (land 4, `../gen/giants.js`): really big builds, one at most in each 3 × 3 regions, away from
   cities, Emberhold and where you start: `amount` (0 none, the default; 1 some; up to 3), `scale` (1 large,
   2 huge, 3 colossal) and `kinds` weighing each (0 to 3): `citadel`, `pyramid`, `temple`, `statue`, `wall`,
