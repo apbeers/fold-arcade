@@ -12,6 +12,7 @@ import { EYE, REACH, S, world, R, T, kk, give, toast, lookDir, heldSlot } from '
 import { snd } from './sounds.js';
 import { harmPlayer } from './player.js';
 import { dropLoose, trample } from './farm.js';
+import { WX } from './weather/hooks.js';
 
 // Feed the creature you're looking at what it eats.
 export function feedAnimal(m, slot, k) {
@@ -137,6 +138,8 @@ export function mobHooks(k) {
       if (Math.hypot(x - S.player.x, z - S.player.z) < 16) toast(`A baby ${MOBS[type].name.toLowerCase()}!`, '#ffe28a');
     },
     slam: (m) => slam(m, k),
+    shelter: (m) => WX.shelterGoal(m),                                   // the weather (weather/life.js)
+    keepIn: () => WX.stormKeepsIn(),
     landed: (m) => trample(Math.floor(m.x), Math.floor(m.y - 0.05), Math.floor(m.z)),
     died: (m) => {
       bossDied(m);

@@ -8,7 +8,7 @@ import { SPAWNABLE, MOBS } from '../mobs.js';
 import { ERA, ERA_KEYS } from '../eras/index.js';
 import { copy, isObj, orderLike, worldSchema, worldCatalog, WORLD_SYSTEM, WORLD_EXAMPLE, clip, WORLD_TOKENS } from './prompts.js';
 import { bigWishes, placeName, plural } from './summary.js';
-import { MATCH_WORDS, words } from './closest.js';
+import { MATCH_WORDS, words, skyWords } from './closest.js';
 
 // ---------------------------------------------------------------- changing a world that's already written
 // The parts of a recipe that differ from the default, for a prompt: what the world is, short (no story, no seed).
@@ -114,6 +114,7 @@ export function tweakRecipe(recipe0, text) {
   if (ever) { r.seasons = { ...r.seasons, fixed: ever[1] === 'fall' ? 'autumn' : ever[1] }; notes.push(`Always ${r.seasons.fixed}.`); }
   if (/\b(stormy|storms|rainy|more rain)\b/.test(t)) { r.weather = { ...r.weather, frequency: { ...r.weather?.frequency, rain: 2, storm: 2 } }; notes.push('More rain and storms.'); }
   if (/\b(sunny|no rain)\b/.test(t)) { r.weather = { ...r.weather, frequency: { ...r.weather?.frequency, clear: 2.5, rain: 0.2, storm: 0.2 } }; notes.push('Mostly sunny.'); }
+  for (const n of skyWords(t, r)) notes.push(`${n}.`);
   if (/\b(no|without) (story|quest)\b/.test(t) && r.story !== 'none') { r.story = 'none'; notes.push('No story.'); }
   const era = ERA_KEYS.find((k) => k !== 'frontier' && words(MATCH_WORDS[k]).slice(0, 4).filter((w) => !giantKey(w)).some((w) => new RegExp(`\\b${w}\\b`).test(t)));
   if (era && !r.settlements.eras?.[era]) { r.settlements.eras = { ...r.settlements.eras, [era]: 1.5 }; notes.push(`${ERA[era].name} settlements.`); }

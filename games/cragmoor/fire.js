@@ -22,6 +22,7 @@ import { damageMob } from './mobs.js';
 import { snd } from './sounds.js';
 import { wear, takeOne } from './inventory.js';
 import { feat } from './goals.js';
+import { WX } from './weather/hooks.js';
 
 // Fire's achievements (games.js)
 feat('firestarter', () => (S.stats.fires || 0) > 0);
@@ -271,8 +272,11 @@ export function lightningStrike() {
   const x = Math.floor(p.x + (Math.random() - 0.5) * 80), z = Math.floor(p.z + (Math.random() - 0.5) * 80);
   const top = world.surface(x, z);
   if (top <= 0 || world.get(x, top, z) === B.water) return null;
+  if (!openSky(x, top + 1, z)) return null;
+  // a lightning rod near takes it; sand struck fuses into storm glass (weather/events.js)
+  const at = WX.strikeAt(x, top, z);
+  if (at.rod) return { ...at, lit: false };
   const y = top + 1;
-  if (!openSky(x, y, z)) return null;
   // only the wild burns from the sky (a tree's crown or trunk, grass and plants), never what people built
   const top_ = world.get(x, top, z);
   const lit = (isLeaves(top_) || isLog(top_) || burnsAt(x, y, z) > 0) && setFire(x, y, z);

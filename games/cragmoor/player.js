@@ -10,6 +10,7 @@ import { EYE, REACH, S, world, R, kk, T, toast, lookDir, heldSlot } from './stat
 import { snd } from './sounds.js';
 import { breakBlock, interact, eat, place, till, EAT_TIME } from './actions.js';
 import { throwEgg, trample, dropEverything } from './farm.js';
+import { WX } from './weather/hooks.js';   // skating, sledding, snowmen, instruments
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
 import { usePet } from './pets.js';
 import { useRod } from './fishing.js';
@@ -206,7 +207,9 @@ export function updatePlayer(dt, k) {
   if (P.mine) speed *= 0.85;
   if (P.fx?.swift > 0 && !P.flying) speed *= 1.3;        // a Swiftfoot Brew
   if (P.blocking || P.draw > 0) speed *= 0.45;      // a raised shield or a drawn bow slows you down
-  const accel = P.flying ? 8 : P.onGround ? 14 : P.inWater ? 6 : 3.5;
+  const gf = WX.groundFeel(P, wx, wz, dt);                   // ice skates, a sled on snow (weather/winter.js)
+  speed *= gf.speed;
+  const accel = (P.flying ? 8 : P.onGround ? 14 : P.inWater ? 6 : 3.5) * gf.accel;
   P.vx += (wx * speed - P.vx) * Math.min(1, accel * dt);
   P.vz += (wz * speed - P.vz) * Math.min(1, accel * dt);
 
@@ -348,7 +351,9 @@ export function updatePlayer(dt, k) {
     if (!done && hit && it?.tool?.kind === 'hoe' && usePress) done = till(hit, k);
     if (!done && hit && it?.lights && usePress) done = useLighter(hit, slot, k);   // flint and steel, a fire charge (fire.js)
     if (!done && hit && it?.plants != null && hit.id === B.farmland) { done = place(hit, k); P.placedLast = done; P.useT = 0.22; }
-    if (!done && it?.throws && usePress) done = throwEgg(k);
+    if (!done && hit && slot?.id === I.snowball && usePress) done = WX.buildSnowman(hit, k);   // on two snow blocks (weather/winter.js)
+    if (!done && it?.throws && usePress) done = throwEgg(k, slot.id);
+    if (!done && it?.instrument && usePress) done = WX.useInstrument(it.instrument);    // a barometer, the almanac (weather/forecast.js)
     if (!done && it?.vehicle && usePress) done = placeBoat(k);
     if (!done && slot && it.food && usePress) startEating(slot);
     if (!done && hit && slot && (isBlockItem(slot.id) || ITEMS[slot.id].places)) {

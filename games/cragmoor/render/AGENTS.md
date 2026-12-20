@@ -58,11 +58,14 @@ appears in every pack (Detailed draws it up from Classic unless you add a `D.<ti
 <!-- filemap: . -->
 | File | What it is |
 |---|---|
+| `clouds.js` | 3D view: the blocky clouds (weather/clouds.js plans them). |
 | `effects.js` | 3D view: small effects: torch and fire flames flickering, hearts floating up, and the particles of breaking blocks and steam. |
 | `frame.js` | 3D view: one frame (Renderer.frame): the camera, sun and shadows, sky and fog, chunks shown, creatures, items and players placed, the hand, water reflections and the… |
 | `materials.js` | 3D view: the block world's materials. |
 | `models.js` | 3D view: the models: creatures (box models from mobs.js, lit by where they stand), items as flat or block models, bugs, and the item in your hand. |
-| `sky.js` | 3D view: the sky (a dome through dawn, noon, sunset and a starry night; Shaders mode's scattering), the clouds, the fog by kind of land, the weather's light and what… |
+| `precip.js` | 3D view: what falls, in a box round the camera, driven by the wind (weather.js weatherView). |
+| `sky.js` | 3D view: the sky (a dome through dawn, noon, sunset and a starry night; Shaders mode's scattering), the fog by kind of land, the weather's light, falling leaves, and… |
+| `skyfx.js` | 3D view: the sky's events and the weather's small wonders (weather/events.js skyFx, in weatherView().sky): meteors streaking over on a meteor-shower night and stars… |
 <!-- /filemap -->
 
 ## Test

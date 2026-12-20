@@ -158,8 +158,9 @@ flatSpot(d);
 S.setMode('survival');
 P.hp = 20; d.setWeather('hail', { now: true }); run(g, 2); d.settleWeatherView();
 const hailHere = d.weatherHere();
-run(g, 40);
-const stung = 20 - P.hp;
+let low = P.hp;
+for (let i = 0; i < 40; i++) { run(g, 1); low = Math.min(low, P.hp); }       // (health creeps back between stings: the lowest counts)
+const stung = 20 - low;
 check('hail stings a little out in the open', hailHere === 'hail' && stung >= 0.5 && stung <= 4, `${hailHere}: ${stung} hearts`);
 P.hp = 4.5; run(g, 40);
 check('…but never takes you below a few hearts', P.hp >= 4, P.hp);

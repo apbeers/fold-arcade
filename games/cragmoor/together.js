@@ -34,7 +34,7 @@
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
 import { F } from './formats.js';
 import { genExtras, genBeyond, LAND_MAX } from './worldgen.js';
-import { B, ITEMS, BLOCKS, COLORS, slotName, isBlock } from './defs.js';
+import { B, I, ITEMS, BLOCKS, COLORS, slotName, isBlock } from './defs.js';
 import { shear } from './wool.js';
 import { cleanWeather } from './climate.js';
 import { setsFor, mobsFor } from './sim/relevance.js';
@@ -275,7 +275,7 @@ export function createTogether(G) {
         const rest = {
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
-          t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100, Math.round((S.weather.wind || 0) * 100) / 100, Math.round((S.weather.dir || 0) * 100) / 100, S.weather.from || 0] : null, va: Object.keys(S.vaults || {}),
+          t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100, Math.round((S.weather.wind || 0) * 100) / 100, Math.round((S.weather.dir || 0) * 100) / 100, S.weather.from || 0, S.weather.next || 0, Math.round(S.weather.t || 0)] : null, va: Object.keys(S.vaults || {}),
         };
         for (const id of s.peers.keys()) {
           const g = relevantTo(id);
@@ -410,7 +410,7 @@ export function createTogether(G) {
         if (back.length) T.s.send('displayback', back, from);
         if (typeof d?.k === 'string') T.s.send('chest', { k: d.k, slots: [S.chests[d.k]?.[0] || null] }, from);
       } else if (type === 'throw') {
-        if ([d.x, d.y, d.z, d.vx, d.vy, d.vz].every(Number.isFinite)) S.eggs.push({ id: Math.random(), x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz, life: 4 });
+        if ([d.x, d.y, d.z, d.vx, d.vy, d.vz].every(Number.isFinite)) S.eggs.push({ id: Math.random(), x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz, life: 4, ...(d.item === I.snowball ? { item: I.snowball } : {}) });
       } else if (type === 'me') {
         const f = T.players.get(from), pidOf = f?.pid;
         if (pidOf) (S.guests ||= {})[pidOf] = d;
@@ -483,7 +483,7 @@ export function createTogether(G) {
       S.eggs = (d.eg || []).map(([id, x, y, z]) => ({ id, x, y, z, life: 1 }));
       if (Math.abs(S.time - d.t) > 0.002) S.time = d.t;
       S.day = d.d;
-      if (Array.isArray(d.we)) S.weather = { ...cleanWeather({ kind: d.we[0], amt: d.we[1], wind: d.we[2], dir: d.we[3], from: d.we[4] || null }), t: 999 };   // the host's weather and wind
+      if (Array.isArray(d.we)) S.weather = { ...cleanWeather({ kind: d.we[0], amt: d.we[1], wind: d.we[2], dir: d.we[3], from: d.we[4] || null, next: d.we[5] || null }), t: d.we[6] ?? 999 };   // the host's weather and wind, and the front coming (an older host: none)
       if (Array.isArray(d.va)) S.vaults = Object.fromEntries(d.va.map((v) => [v, true]));
     } else if (type === 'hurt') {
       // the host weighs each hit by our mode (player.js harmPlayer: g, gentle; mo, a monster's); if it

@@ -4,6 +4,7 @@
 
 import { ATLAS_ROWS } from '../defs.js';
 import { SKY_GLSL } from './sky.js';
+import { CLOUD_SHADE_GLSL } from './clouds.js';
 import { WATER_TILE, WATER_PLANE } from '../render.js';
 
 // The Relief texture pack (world blocks only): every pixel of a tile stands a little proud or sits
@@ -113,7 +114,8 @@ export const methods = {
           uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform vec4 uHand; uniform float uMinLight; uniform float uFlash;
           uniform float uRich; uniform float uUnder; uniform vec3 uSunDir; uniform vec3 uSunCol;
           ${world ? 'uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight; varying vec3 vTint; varying float vKind; uniform vec4 uSeason;' : ''}
-          ${SKY_GLSL}`)
+          ${SKY_GLSL}
+          ${world ? CLOUD_SHADE_GLSL : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
           ${world ? `// biome colours: only the green of grass and leaves takes them (dirt and bark stay as painted)
           float greenM = smoothstep(0.0, 0.06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
@@ -126,7 +128,7 @@ export const methods = {
           float ao = mix(0.38, 1.0, vLight.z);
           vec3 wn = normalize(vWN);
           float face = wn.y > 0.5 ? 1.0 : wn.y < -0.5 ? 0.55 : abs(wn.x) > 0.5 ? 0.74 : 0.86;
-          reflectedLight.directDiffuse *= smoothstep(0.4, 0.95, skyL) * mix(0.6, 1.0, vLight.z);
+          reflectedLight.directDiffuse *= smoothstep(0.4, 0.95, skyL) * mix(0.6, 1.0, vLight.z)${world ? ' * cloudShade(vWorldP)' : ''};
           float hd = length(vWorldP - uHand.xyz);
           float handL = uHand.w * clamp(1.0 - hd / 11.0, 0.0, 1.0);
           float torchL = max(pow(blkL, 1.7), handL * handL);
@@ -174,18 +176,19 @@ export const methods = {
   makeWaterMaterial() {
     const T = this.T;
     const tu = (WATER_TILE % 16) / 16, tv = 1 - (Math.floor(WATER_TILE / 16) + 1) / ATLAS_ROWS;
-    this.waterU = { uRefl: { value: null }, uReflOn: { value: 0 }, uReflVP: { value: new T.Matrix4() }, uPlaneY: { value: WATER_PLANE } };
+    this.waterU = { uRefl: { value: null }, uReflOn: { value: 0 }, uReflVP: { value: new T.Matrix4() }, uPlaneY: { value: WATER_PLANE }, uSea: { value: 0 } };   // uSea: the sea's state (render/precip.js)
     return new T.ShaderMaterial({
       transparent: true, depthWrite: false, side: T.DoubleSide,
       uniforms: { ...this.U, ...this.waterU, map: { value: this.atlas }, uTile: { value: new T.Vector2(tu, tv) } },
       vertexShader: `
         attribute vec4 lightData; attribute vec3 tintData;
-        uniform float uTime;
+        uniform float uTime; uniform float uSea;
         varying vec4 vLight; varying vec3 vWorldP; varying vec3 vN; varying float vDist; varying vec3 vTint;
         void main() {
           vTint = tintData * (255.0 / 128.0);
           vec4 wp = modelMatrix * vec4(position, 1.0);
-          if (lightData.w > 0.0) wp.y += (sin(uTime * 1.8 + wp.x * 0.9) + cos(uTime * 1.4 + wp.z * 1.1)) * 0.025 - 0.05;
+          if (lightData.w > 0.0) wp.y += (sin(uTime * 1.8 + wp.x * 0.9) + cos(uTime * 1.4 + wp.z * 1.1)) * 0.025 - 0.05
+            + (sin(uTime * 1.3 + dot(wp.xz, vec2(0.23, 0.17))) * 0.11 + sin(uTime * 2.1 + dot(wp.xz, vec2(-0.31, 0.4))) * 0.05) * uSea;   // storm swell
           vWorldP = wp.xyz; vLight = lightData; vN = normal;
           vec4 mv = viewMatrix * wp;
           vDist = -mv.z;
@@ -195,7 +198,7 @@ export const methods = {
         uniform sampler2D map; uniform vec2 uTile; uniform float uTime;
         uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform float uMinLight; uniform vec3 uSunDir; uniform vec3 uSunCol;
         uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar;
-        uniform float uRich; uniform float uUnder; uniform sampler2D uRefl; uniform float uReflOn; uniform mat4 uReflVP; uniform float uPlaneY;
+        uniform float uRich; uniform float uUnder; uniform sampler2D uRefl; uniform float uReflOn; uniform mat4 uReflVP; uniform float uPlaneY; uniform float uSea;
         varying vec4 vLight; varying vec3 vWorldP; varying vec3 vN; varying float vDist; varying vec3 vTint;
         ${SKY_GLSL}
         vec3 waveN(vec2 p) {
@@ -208,7 +211,7 @@ export const methods = {
           g += vec2(cos(dot(p, vec2(5.1, -4.2)) + t * 4.3)) * vec2(5.1, -4.2) * 0.006;
           g += vec2(cos(dot(p, vec2(-9.3, 7.7)) + t * 6.1)) * vec2(-9.3, 7.7) * 0.0035;
           g += vec2(cos(dot(p, vec2(13.1, 11.9)) + t * 7.3)) * vec2(13.1, 11.9) * 0.002;
-          return normalize(vec3(-g.x, 1.0, -g.y));
+          return normalize(vec3(-g.x * (1.0 + 2.5 * uSea), 1.0, -g.y * (1.0 + 2.5 * uSea)));
         }
         void main() {
           vec2 p = abs(vN.y) > 0.5 ? vWorldP.xz : vec2(vWorldP.x + vWorldP.z, vWorldP.y);

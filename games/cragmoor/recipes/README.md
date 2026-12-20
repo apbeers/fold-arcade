@@ -50,6 +50,8 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
                    "ports": 1, "detail": 1, "crews": "friendly" },
   "weather":   { "climate": "cold", "wind": 2, "frequency": { "blizzard": 2, "sandstorm": 0 }, "biomes": { "taiga": "stormy" } },
   "seasons":   { "on": true, "length": 7, "fixed": null, "start": "winter", "winterCrops": 0.4 },
+  "skies":     { "clouds": 1, "systems": 1, "events": 1, "fronts": true, "weatherMatters": true, "life": true,
+                 "water": true, "sea": true, "redMoon": true, "winter": true, "microclimates": true, "seasonal": true },
   "theme":     { "fog": "#c8dcf0", "haze": 0.3 }
 }
 ```
@@ -100,6 +102,14 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   1 to 56), `fixed` (one season always: `"winter"`; null: they change), `start` (a new world's first season)
   and `winterCrops` (how fast crops grow in winter, 0 to 1: 0 they wait for spring). Words are repaired in:
   `"seasons": "always winter"` keeps winter, `"seasons": false` turns them off, `"wind": "gale"` is 3.
+- **skies** (`../weather/`, every field live on an existing world): `clouds` (0 flat to 3 huge thunderheads),
+  `systems` (storms crossing the map, 0 none to 3 lots), `events` (meteor showers, harvest and red moons,
+  eclipses, waterspouts, golden calm: 0 none to 3 often), and true/false: `fronts` (storms seen coming),
+  `weatherMatters` (cold, wet, heat and lightning in Survival), `life` (rain on crops, barrels, animals and
+  villagers sheltering, bugs), `water` (lakes freezing over in deep winter), `sea` (storm waves, rocking boats,
+  sailing downwind), `redMoon`, `winter` (snowballs, snowmen, sleds, skating), `microclimates` (windy peaks,
+  coastal fog, jungle downpours, dust devils), `seasonal` (spring storms, summer heatwaves, autumn gales,
+  winter blizzards). Words: `"skies": "wild"` or `"gentle"`, `true`/`false` (weather matters or not).
 - **theme**: the colour of the air (`fog`, `#rrggbb`) and how thick it is (`haze`, 0 to 1).
 - **talk** (`talk/`): how villagers talk. `chattiness` 0 to 2 (how often they speak up as you pass; 0 never),
   `gossip` 0 to 3 (how fast news spreads through a town and between towns; 0 only those who saw it), `hints`
