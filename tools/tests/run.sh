@@ -34,10 +34,10 @@ all=("$DIR"/bots/*.mjs "$DIR"/browser/*.cjs)
 declare -A AREA=(
   [cragmoor-gen]="bots/cragmoor-biomes bots/cragmoor-geology bots/cragmoor-eras bots/cragmoor-giants bots/cragmoor-land* bots/cragmoor-world bots/cragmoor-places* bots/cragmoor-structures bots/cragmoor-explore bots/cragmoor-sweep bots/cragmoor-recipes bots/cragmoor-farland bots/cragmoor-realms bots/cragmoor-story bots/cragmoor-siege browser/cragmoor-farland browser/cragmoor-textures"
   [cragmoor-play]="bots/cragmoor-animals bots/cragmoor-farm bots/cragmoor-bees bots/cragmoor-collect bots/cragmoor-combat bots/cragmoor-decor bots/cragmoor-fire bots/cragmoor-fishing bots/cragmoor-grass bots/cragmoor-goals bots/cragmoor-moves bots/cragmoor-pets bots/cragmoor-sheep bots/cragmoor-switches bots/cragmoor-weather bots/cragmoor-modes bots/cragmoor-play bots/cragmoor-photo bots/cragmoor-map bots/cragmoor-realms"
-  [cragmoor-ui]="browser/cragmoor browser/cragmoor-chat browser/cragmoor-maker browser/cragmoor-photo browser/cragmoor-textures bots/cragmoor-maker bots/cragmoor-modes bots/cragmoor-goals bots/manual"
+  [cragmoor-ui]="browser/cragmoor browser/desktop browser/cragmoor-chat browser/cragmoor-maker browser/cragmoor-photo browser/cragmoor-textures bots/cragmoor-maker bots/cragmoor-modes bots/cragmoor-goals bots/manual"
   [cragmoor-saves]="bots/cragmoor-saves bots/cragmoor-share bots/cragmoor-moves bots/cragmoor-recipes bots/saves browser/cragmoor-share browser/cragmoor-rejoin browser/saves browser/backups browser/storage"
   [multiplayer]="bots/together bots/online bots/*twophones browser/together browser/twophones browser/rivet-twophones browser/online browser/cloudworld browser/cragmoor-rejoin"
-  [kit]="browser/layout browser/touch browser/saves browser/updates browser/storage browser/backups browser/android browser/arcade browser/manual browser/screens bots/files bots/storage bots/saves bots/manual bots/monkey"
+  [kit]="browser/layout browser/desktop browser/touch browser/saves browser/updates browser/storage browser/backups browser/android browser/arcade browser/manual browser/screens bots/files bots/storage bots/saves bots/manual bots/monkey"
   [games]="bots/breakout bots/snake bots/karts bots/karts-twophones bots/knockabout bots/rivet bots/rivet-twophones bots/strumline bots/trucks bots/monkey bots/manual browser/screens browser/saves browser/arcade"
   [server]="bots/online browser/online browser/cloudworld"
 )
@@ -55,6 +55,7 @@ fi
 
 tests=()
 [ $# -eq 0 ] && set -- all
+asked="$*"
 while [ $# -gt 0 ]; do
   arg=$1; shift
   case "$arg" in
@@ -67,7 +68,7 @@ while [ $# -gt 0 ]; do
     *)       for t in "${all[@]}"; do [[ $(basename "$t") == *"$arg"* ]] && tests+=("$t"); done ;;
   esac
 done
-[ ${#tests[@]} -gt 0 ] || { echo "no test matches: $*"; exit 2; }
+[ ${#tests[@]} -gt 0 ] || { echo "no test matches: $asked"; exit 2; }
 # drop duplicates; slowest first (they set the total time): last run's time, or a guess for new files
 mkdir -p "$DIR/out"; touch "$TIMES"
 mapfile -t tests < <(printf '%s\n' "${tests[@]}" | awk '!s[$0]++' | awk -v times="$TIMES" '

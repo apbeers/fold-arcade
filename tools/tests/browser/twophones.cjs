@@ -89,6 +89,15 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
       await A.p.keyboard.up(ka); await B.p.keyboard.up(kb);
     }
     [ax, bx] = await xs();
+    // on top of each other (a slow poll let them walk into or past each other): a jab reaches over a
+    // gap, not into the other fighter, so step apart first
+    if (Math.abs(ax - bx) < 8) {
+      const ka = ax < bx ? 'ArrowLeft' : 'ArrowRight', kb = ax < bx ? 'ArrowRight' : 'ArrowLeft';
+      await A.p.keyboard.down(ka); await B.p.keyboard.down(kb);
+      for (const t = Date.now() + 2000; Date.now() < t && Math.abs(ax - bx) < 10;) [ax, bx] = await xs();
+      await A.p.keyboard.up(ka); await B.p.keyboard.up(kb);
+      [ax, bx] = await xs();
+    }
     await key(A, ax < bx ? 'ArrowRight' : 'ArrowLeft'); await key(B, ax < bx ? 'ArrowLeft' : 'ArrowRight');
     await key(A, 'z'); await key(B, 'z');
     await A.p.waitForTimeout(150);

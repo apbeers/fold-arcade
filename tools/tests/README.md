@@ -31,10 +31,10 @@ on a free port; `lib/browser.cjs` finds it and refuses a server serving another 
 |---|---|---|
 | `cragmoor-gen` | Cragmoor's world generation: lands, places, eras, recipes, the story's places | biomes, geology, eras, giants, land1/2/4, world, places, structures, explore, sweep, recipes, farland, story, siege |
 | `cragmoor-play` | Cragmoor's play: creatures, farming, fire, weather, modes | animals, farm, bees, collect, combat, decor, fire, fishing, grass, goals, moves, pets, sheep, switches, weather, modes, play, photo, map |
-| `cragmoor-ui` | Cragmoor's menus, chat, world maker, looks | browser cragmoor, chat, maker, photo, textures; bots maker, modes, goals, manual |
+| `cragmoor-ui` | Cragmoor's menus, chat, world maker, looks | browser cragmoor, desktop, chat, maker, photo, textures; bots maker, modes, goals, manual |
 | `cragmoor-saves` | Saves, sharing, storage | cragmoor-saves, share, moves, recipes, saves; browser saves, backups, storage, cragmoor-share, rejoin |
 | `multiplayer` | Playing together, online | together, online, twophones (bots and browser), cloudworld, cragmoor-rejoin |
-| `kit` | `kit/`, the pages, offline and updates | browser layout, touch, saves, updates, storage, backups, android, arcade, manual, screens; bots files, storage, saves, manual, monkey |
+| `kit` | `kit/`, the pages, offline and updates | browser layout, desktop, touch, saves, updates, storage, backups, android, arcade, manual, screens; bots files, storage, saves, manual, monkey |
 | `games` | The 2D games | each game's bot, monkey, manual; browser screens, saves, arcade |
 | `server` | `server/` (also `cd server && uv run pytest -q`) | bots online; browser online, cloudworld |
 
