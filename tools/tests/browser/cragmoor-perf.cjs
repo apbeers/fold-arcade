@@ -96,12 +96,19 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   // nothing wanders in or drops: spawning paused (the scheduler's system), the creatures and loose things gone
   await dbg("const s = d.sched.systems('host').find((x) => x.name === 'spawning'); s.when = () => false; d.S.mobs.length = 0; d.S.loose.length = 0; return true");
   for (let i = 0; i < 20; i++) await frame(p);
-  const still = JSON.parse(await dbg(`const R = d.R, s0 = R.shadowDraws, f0 = R.drawn; return JSON.stringify([s0, f0])`));
+  // a new chunk shown draws the shadows again (rightly): on a busy machine chunks still arrive, so wait
+  // till none has come for 10 frames (at most 300 frames)
+  for (let i = 0, gen = -1, same = 0; i < 300 && same < 10; i++) {
+    await frame(p);
+    const g = +(await dbg('return d.R.shadowGen || 0'));
+    same = g === gen ? same + 1 : 0; gen = g;
+  }
+  const still = JSON.parse(await dbg(`const R = d.R, s0 = R.shadowDraws, f0 = R.drawn; return JSON.stringify([s0, f0, R.shadowGen || 0])`));
   for (let i = 0; i < 40; i++) await frame(p);
-  const still2 = JSON.parse(await dbg('return JSON.stringify([d.R.shadowDraws, d.R.drawn])'));
-  const sd = still2[0] - still[0], fd = still2[1] - still[1];
-  console.log(`  shadows in a still scene: drawn on ${sd} of ${fd} frames (every frame before)`);
-  check('with nothing moving, the shadow map is drawn on under a quarter of the frames', fd > 20 && sd < fd / 4, `${sd} of ${fd}`);
+  const still2 = JSON.parse(await dbg('return JSON.stringify([d.R.shadowDraws, d.R.drawn, d.R.shadowGen || 0])'));
+  const sd = still2[0] - still[0], fd = still2[1] - still[1], gd = still2[2] - still[2];
+  console.log(`  shadows in a still scene: drawn on ${sd} of ${fd} frames (every frame before); ${gd} chunks came or went meanwhile`);
+  check('with nothing moving, the shadow map is drawn on under a quarter of the frames', fd > 20 && sd < fd / 4, `${sd} of ${fd}, ${gd} chunks came or went`);
   check('no errors', !p.errors.length, p.errors.join(' | '));
   await b.close();
   done();
