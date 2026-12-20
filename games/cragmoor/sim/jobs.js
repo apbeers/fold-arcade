@@ -10,6 +10,9 @@
 //   route { from: [x, y, z], to: [x, y, z], near, max }   a walking route for a creature 2 blocks tall
 //                                              (A*: steps, climbs of 1, drops of up to 3, through doors)
 //                                              -> [[x, y, z], ...] (cell centres, turning points only) or null
+//   townSite { x, z, y, w, d, avoid: [[x0, z0, x1, z1]], rmin, rmax }   a free lot w x d for a town to build on
+//                                              (towns/grow.js): flat natural ground, open sky, nothing of
+//                                              anyone's in the way, nearest the town first -> { x0, z0, x1, z1, y, door } or null
 //   pack { keys: [chunk key] }                 chunks run-length coded for the database -> { key: { b, m } }
 //                                              (worker only: in-process the world packs its own)
 
@@ -139,4 +142,43 @@ export function pack(view, { keys }) {
   return out;
 }
 
-export const JOBS = { wither, route };
+// ---------------------------------------------------------------- a free lot for a town to build on
+// Ground a town may build on (towns/): the land as it was made, not anyone's building
+const NAT = new Set(['dirt', 'turf', 'sand', 'gravel', 'stone', 'snowturf', 'clay', 'redsand', 'bandclay', 'granite', 'mud', 'moss', 'basalt', 'saltcrust', 'snow'].map((k) => B[k]).filter((v) => v > 0));
+// What may stand where a builder puts something (plants, snow, fire, ash): cleared without a second thought
+const SOFT = new Set([0, ...BLOCKS.map((b, id) => (b?.replace && id !== B.water && id !== B.lava ? id : -1)).filter((v) => v > 0), ...['snowlayer', 'fire', 'ash', 'cobweb', 'bush', 'berrybush', 'deadbush', 'redbloom', 'goldbloom', 'frostbell', 'vine'].map((k) => B[k]).filter((v) => v > 0)]);
+export const isNatural = (id) => NAT.has(id);
+export const isSoft = (id) => SOFT.has(id);
+export function townSite(r, { x, z, y, w = 7, d = 7, avoid = [], rmin = 12, rmax = 60, slope = 2 }) {
+  const hit = (x0, z0, x1, z1) => avoid.some((b) => x0 <= b[2] + 2 && x1 >= b[0] - 2 && z0 <= b[3] + 2 && z1 >= b[1] - 2);
+  for (let rad = rmin; rad <= rmax; rad += 3) {
+    const n = Math.max(8, Math.round(rad / 3));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rad * 0.37;
+      const cx = Math.round(x + Math.cos(a) * rad), cz = Math.round(z + Math.sin(a) * rad);
+      const x0 = cx - (w >> 1), z0 = cz - (d >> 1), x1 = x0 + w - 1, z1 = z0 + d - 1;
+      if (hit(x0, z0, x1, z1)) continue;
+      let lo = Infinity, hi = -Infinity, bad = false;
+      for (let a2 = x0 - 1; a2 <= x1 + 1 && !bad; a2++) for (let b2 = z0 - 1; b2 <= z1 + 1 && !bad; b2++) {
+        let top = null;
+        for (let yy = y + 12; yy >= y - 12; yy--) {
+          const id = r.get(a2, yy, b2);
+          if (id < 0) { bad = true; break; }
+          if (SOFT.has(id)) continue;
+          if (!NAT.has(id)) { bad = true; break; }
+          top = yy; break;
+        }
+        if (bad || top == null) { bad = true; break; }
+        lo = Math.min(lo, top); hi = Math.max(hi, top);
+        if (hi - lo > slope) bad = true;
+      }
+      if (bad) continue;
+      const dx = x - cx, dz = z - cz;
+      const door = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 1 : 3) : dz > 0 ? 2 : 0;
+      return { x0, z0, x1, z1, y: hi, door };
+    }
+  }
+  return null;
+}
+
+export const JOBS = { wither, route, townSite };

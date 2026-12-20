@@ -17,8 +17,9 @@ import { feat } from '../goals.js';
 import { text } from '../screens.js';
 import { providers } from '../talk/sheet.js';
 import { MAP_BUTTONS, MAP_MARKS } from '../mapview.js';
-import { PERK, USE, PLACED } from './hooks.js';
+import { PERK, PLACED } from './hooks.js';
 import { pastimesOf } from './settings.js';
+import { useHooks } from '../actions.js';
 import { panel, openPanel, say } from './panel.js';
 import { onAct, onRes, ask, shared } from './sync.js';
 import { walkPerk, ridePerk, addXp } from './skills.js';
@@ -69,7 +70,7 @@ export function destinations(from = S.player) {
   }).sort((a, b) => a.d - b.d);
 }
 // Tapping a waystone: attune, then the travel screen
-USE.push((t) => {
+useHooks.push((t) => {
   if (t.id !== B.waystone) return false;
   const k = keyOf(t.x, t.y, t.z);
   if (!S.stones?.[k]) {

@@ -18,9 +18,11 @@ import { feat } from '../goals.js';
 import { countItem, removeItem } from '../inventory.js';
 import { sheetOf, providers } from '../talk/sheet.js';
 import { TK } from '../talk/store.js';
+import { noteBond } from '../talk/bonds.js';
+import { boardPages } from '../towns/board.js';
 import { MAP_MARKS } from '../mapview.js';
-import { USE } from './hooks.js';
 import { pastimesOf } from './settings.js';
+import { useHooks } from '../actions.js';
 import { panel, openPanel, say } from './panel.js';
 import { onAct, onRes, ask, shared } from './sync.js';
 import { townAt } from './towns.js';
@@ -45,10 +47,10 @@ export function bountiesFor(key, t, day = S.day || 0) {
   const kinds = ['fish', 'camp', 'pet'];
   for (let i = 0; i < n; i++) {
     const h = hash(`${key}|${day}|${i}`), kind = kinds[(h0 + i) % 3], id = `${key}|${day}|${i}`;
-    const houses = Object.values(t.p || {}), who = houses.length ? houses[h % houses.length] : null;
+    const houses = Object.entries(t.p || {}), [house, who] = houses.length ? houses[h % houses.length] : [null, null];
     const by = who ? `${who[0]}${who[1] ? ` the ${who[1]}` : ''}` : `the people of ${t.n}`;
     const reward = REWARDS()[(h >>> 8) % REWARDS().length];
-    const b = { id, kind, town: key, tn: t.n, by, coins: Math.round((kind === 'pet' ? 10 : kind === 'camp' ? 12 : 8) * pay), reward };
+    const b = { id, kind, town: key, tn: t.n, by, house: house == null ? null : +house, who: who?.[0] || '', prof: who?.[1] || '', coins: Math.round((kind === 'pet' ? 10 : kind === 'camp' ? 12 : 8) * pay), reward };
     if (kind === 'fish') Object.assign(b, { need: 10, title: `Bring 10 fish`, text: `${by} is feeding the whole street tonight and needs 10 fish. Any fish will do.` });
     if (kind === 'camp') Object.assign(b, { need: 3 + (h % 3), title: 'Drive off the monsters', text: `Monsters have been prowling round ${t.n} at night. Defeat ${3 + (h % 3)} of them near the town.` });
     if (kind === 'pet') {
@@ -75,8 +77,18 @@ export function claim(b, ui = null) {
   if (progress(b) < b.need) { say(ui, b.kind === 'fish' ? `You have ${progress(b)} of 10 fish.` : b.kind === 'pet' ? `You haven't found ${b.name} yet.` : `${progress(b)} of ${b.need} so far.`, '#ff9a8a'); return false; }
   if (T?.guest) { ask('bounty', { id: b.id }); say(ui, 'Asking the host…'); return 'asked'; }
   (S.bountyDone ||= {})[b.id] = myName();
+  credit(b);
   pay(b);
   return true;
+}
+// The host: a bounty done helps the town (towns/: fish feeds it, driving off monsters makes it safer)
+function credit(b) {
+  const t = S.towns?.t?.[b.town];
+  if (!t) return;
+  const up = (k, v) => { if (Number.isFinite(t[k])) t[k] = Math.min(2, t[k] + v); };
+  if (b.kind === 'fish' && t.stock && Number.isFinite(t.stock.food)) t.stock.food = Math.min(2, t.stock.food + 0.1);
+  if (b.kind === 'fish') up('food', 0.1);
+  if (b.kind === 'camp') up('safe', 0.15);
 }
 function pay(b) {
   if (b.kind === 'fish') removeItem(S.player.inv, 'fish', b.need);
@@ -85,6 +97,8 @@ function pay(b) {
   if (b.kind === 'pet') for (const m of S.mobs || []) if (m.lostPet === b.id) m.hp = 0;
   S.stats.bounties = (S.stats.bounties || 0) + 1;
   stats.claimed++;
+  // help with the one who asked: your standing in their town (talk/bonds.js; towns/trade.js reputation)
+  if (b.house != null) noteBond({ village: b.town, house: b.house, name: b.who, prof: b.prof }, 'help');
   kk?.sound?.tone?.({ freq: 523, to: 784, dur: 0.18, type: 'square', vol: 0.05 });
   kk?.sound?.tone?.({ freq: 784, to: 1046, dur: 0.25, type: 'square', vol: 0.05, delay: 0.16 });
   toast(`Bounty done: +${b.coins} Moorcoins and ${rewardName(b)}`, '#ffe28a');
@@ -95,6 +109,7 @@ onAct('bounty', (d, who) => {
   if (!b) return { id: d.id, ok: false, why: 'That bounty is gone from the board.' };
   if (S.bountyDone[b.id]) return { id: d.id, ok: false, why: `${S.bountyDone[b.id]} already did it.` };
   S.bountyDone[b.id] = String(who).slice(0, 30);
+  credit(b);
   return { id: d.id, ok: true, town: key, day: +day };
 });
 onRes('bounty', (d) => {
@@ -121,17 +136,22 @@ function readBoard(ui) {
     leads: (sh?.leads || []).map((l) => ({ t: l.line })),
   };
 }
-const TABS = ['Rumours', 'Requests', 'Leads', 'Bounties'];
+// (a living town's own page, towns/board.js, comes first when the town has one)
+const townPage = (ui) => { try { return ui.town ? boardPages(ui.town) : null; } catch { return null; } };
+const tabsOf = (ui) => [...(townPage(ui) ? ['Town'] : []), 'Rumours', 'Requests', 'Leads', 'Bounties'];
+const pageOf = (ui) => tabsOf(ui)[ui.tab];
 export const openBoard = (town) => openPanel('board', { town: town?.key || null, read: null });
 panel('board', {
-  title: (ui) => `${TK().towns?.[ui.town]?.n || 'The'} noticeboard`,
-  tabs: () => TABS,
+  title: (ui) => `${TK().towns?.[ui.town]?.n || 'The'} rumour board`,
+  tabs: (ui) => tabsOf(ui),
   opened: (ui) => { ui.read = readBoard(ui); kk?.sound?.tone?.({ freq: 300, to: 200, dur: 0.12, type: 'triangle', vol: 0.05 }); },
   rows: (ui) => {
-    const r = ui.read ||= readBoard(ui), tn = TK().towns?.[ui.town]?.n || 'this town';
-    if (ui.tab === 0) return r.news.map((n) => ({ label: n.t.replace(/^(.{0,26}).*$/, '$1'), detail: [{ t: 'A notice pinned up', color: '#9aa3b5' }, n.t, n.from ? { t: `(heard from ${n.from})`, color: '#9aa3b5' } : ''] }));
-    if (ui.tab === 1) return r.requests.map((q) => ({ label: q.t.replace(/^(.{0,26}).*$/, '$1'), detail: [{ t: 'Wanted', bold: true, color: '#ffe28a' }, q.t, q.who ? { t: `Ask ${q.who[0]}${q.who[1] ? ` the ${q.who[1]}` : ''}: they'll give you the task.`, color: '#9ae0ff' } : ''] }));
-    if (ui.tab === 2) return r.leads.map((l) => ({ label: 'A strange tale', detail: [{ t: 'Talk in the town', bold: true, color: '#ffe28a' }, l.t] }));
+    const r = ui.read ||= readBoard(ui);
+    const pg = pageOf(ui);
+    if (pg === 'Town') { const tp = townPage(ui); return [{ label: 'The town now', detail: tp.lines[0].split('\n') }, { label: 'Its history', detail: tp.lines[1].split('\n') }]; }
+    if (pg === 'Rumours') return r.news.map((n) => ({ label: n.t.replace(/^(.{0,26}).*$/, '$1'), detail: [{ t: 'A notice pinned up', color: '#9aa3b5' }, n.t, n.from ? { t: `(heard from ${n.from})`, color: '#9aa3b5' } : ''] }));
+    if (pg === 'Requests') return r.requests.map((q) => ({ label: q.t.replace(/^(.{0,26}).*$/, '$1'), detail: [{ t: 'Wanted', bold: true, color: '#ffe28a' }, q.t, q.who ? { t: `Ask ${q.who[0]}${q.who[1] ? ` the ${q.who[1]}` : ''}: they'll give you the task.`, color: '#9ae0ff' } : ''] }));
+    if (pg === 'Leads') return r.leads.map((l) => ({ label: 'A strange tale', detail: [{ t: 'Talk in the town', bold: true, color: '#ffe28a' }, l.t] }));
     const tw = TK().towns?.[ui.town];
     return bountiesFor(ui.town, tw).map((b) => {
       const by = claimedBy(b), have = progress(b);
@@ -143,12 +163,12 @@ panel('board', {
       };
     });
   },
-  buttons: (ui) => (ui.tab === 3 ? [{ label: 'Claim', main: true, go: (u) => { const b = bountiesFor(u.town, TK().towns?.[u.town])[u.cursor]; if (b) claim(b, u); else say(u, 'Pick a bounty first'); } }, { label: 'Close', go: () => { S.ui = null; } }] : [{ label: 'Close', go: () => { S.ui = null; } }]),
+  buttons: (ui) => (pageOf(ui) === 'Bounties' ? [{ label: 'Claim', main: true, go: (u) => { const b = bountiesFor(u.town, TK().towns?.[u.town])[u.cursor]; if (b) claim(b, u); else say(u, 'Pick a bounty first'); } }, { label: 'Close', go: () => { S.ui = null; } }] : [{ label: 'Close', go: () => { S.ui = null; } }]),
   empty: (ui) => (!ui.town ? 'This board stands too far from any town you know: nothing is pinned to it.'
-    : ['No rumours pinned up today.', 'Nobody needs anything just now.', 'No strange tales going round.', settings().bounties > 0 ? 'No bounties today.' : 'This world has no bounties.'][ui.tab]),
+    : { Town: 'Nothing written yet.', Rumours: 'No rumours pinned up today.', Requests: 'Nobody needs anything just now.', Leads: 'No strange tales going round.', Bounties: settings().bounties > 0 ? 'No bounties today.' : 'This world has no bounties.' }[pageOf(ui)]),
   hint: () => 'L/R pages · ▲▼ pick · A claim · B close',
 });
-USE.push((t) => {
+useHooks.push((t) => {
   if (t.id !== B.noticeboard) return false;
   if (!settings().boards) { toast('The board is bare.', '#9aa3b5'); return true; }
   openBoard(townAt(t.x, t.z, 80));

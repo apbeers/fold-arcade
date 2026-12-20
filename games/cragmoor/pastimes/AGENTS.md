@@ -7,14 +7,17 @@ items, the HUD line, `_debug.pastimes`). Tests: `bots/cragmoor-pastimes.mjs`, `b
 
 ## How it fits together
 
-- **Hooks, not imports:** core files call the pastimes only through `hooks.js` (`PERK` stand-ins, `USE`,
-  `PLACED`, `EAT` lists) so they load without them. NEVER import a pastime from a core file; add a hook.
+- **Hooks, not imports:** core files call the pastimes only through `hooks.js` (`PERK` stand-ins, `PLACED`,
+  `EAT` lists) and `actions.js` `useHooks` (tapping a block), so they load without them. NEVER import a pastime
+  from a core file; add a hook.
 - **Screens:** every pastime screen is a `panel.js` description (tabs, rows, detail, buttons); it draws them
   and takes taps and the controller alike, with ✕, B and a tap outside to close. Tests read `panelLayout`.
 - **Playing together:** `sync.js`. The host owns the world's side (`S.stones`, `S.townSpots`, `S.bountyDone`,
   `S.orchard`, sent to guests as `pastst`); a guest asks (`pastact`) and the host answers that guest
   (`pastres`). Per player (scope 'player'): attunements, the way followed, skills, recipes known, bounty kills.
-- **Reuse:** the noticeboard reads the villagers' talk through `sheetOf` (news, requests, leads); dishes'
+- **Reuse:** the noticeboard reads the villagers' talk through `sheetOf` (news, requests, leads) and the living
+  towns' own page (`towns/board.js` `boardPages`: folk, food, building, history); a bounty done counts as
+  help with the giver (`noteBond`: the town's reputation, `towns/trade.js`) and feeds the town; dishes'
   buffs are `P.fx` (`brews.js`); fruit follows `seasonNow()` and `S.weather`; skills count `S.stats`.
 
 ## Rules

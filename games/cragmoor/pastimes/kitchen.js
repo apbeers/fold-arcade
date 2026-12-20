@@ -16,8 +16,9 @@ import { feat } from '../goals.js';
 import { countItem, removeItem } from '../inventory.js';
 import { providers } from '../talk/sheet.js';
 import { personOf } from '../talk/people.js';
-import { USE, EAT } from './hooks.js';
+import { EAT } from './hooks.js';
 import { pastimesOf } from './settings.js';
+import { useHooks } from '../actions.js';
 import { panel, openPanel, say } from './panel.js';
 import { addXp, cookPerk } from './skills.js';
 
@@ -125,7 +126,7 @@ panel('kitchen', {
   empty: () => 'You don\'t know any dishes yet. Grow tomatoes, onions and herbs (from wild grass), pick orchard fruit, and carry what a dish takes: you\'ll think of it. The Recipe book page has hints.',
   hint: (ui) => (ui.tab === 0 ? 'L/R pages · ▲▼ pick · A cook · B close' : 'L/R pages · ▲▼ read · B close'),
 });
-USE.push((t) => {
+useHooks.push((t) => {
   if (t.id !== B.pot && t.id !== B.stove) return false;
   openKitchen(t.id);
   return true;

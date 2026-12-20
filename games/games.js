@@ -97,6 +97,8 @@ export const GAMES = [
     ['chatty', 'Small Talk', 'Have a chat with a villager'],
     ['friend', 'Friendly Face', 'Become friends with a villager'],
     ['rumour', 'Word of Mouth', 'Hear a lead about your story from a villager'],
+    ['commission', 'Master Builder', 'Have a villager build something for you'],
+    ['boomtown', 'Boomtown', 'See a town build something new'],
     ['t60', 'Moorlander', 'Play for an hour', { minutes: 60 }],
     ['attuned', 'Attuned', 'Attune to two waystones'],
     ['wayfarer', 'Wayfarer', 'Travel by waystone five times'],

@@ -353,7 +353,7 @@ block(340, 'weathervane', 'Weather Vane', { shape: 'torch', tex: { side: 'weathe
 // noticeboard, a stove, three garden crops in four stages, fruit trees (a sapling, their leaves in leaf, in
 // blossom and in fruit: the kind of tree in meta & 3, 0 apple, 1 pear, 2 cherry, 3 plum)
 block(360, 'waystone', 'Waystone', { tex: { top: 'waystone_top', side: 'waystone', bottom: 'stonebrick' }, hardness: 3, tool: 'pick', tier: 1, light: 5 });
-block(361, 'noticeboard', 'Noticeboard', { tex: { top: 'ashplanks', side: 'noticeboard', bottom: 'ashplanks' }, hardness: 1.2, tool: 'axe' });
+block(361, 'noticeboard', 'Rumour Board', { tex: { top: 'ashplanks', side: 'noticeboard', bottom: 'ashplanks' }, hardness: 1.2, tool: 'axe' });
 block(362, 'stove', 'Stove', { tex: { top: 'stove_top', side: 'stove', bottom: 'stonebrick' }, hardness: 2.5, tool: 'pick', light: 7 });
 const garden = (id, key, name, ripeName, item) => [0, 1, 2, 3].forEach((n) => block(id + n, `${key}${n}`, n === 3 ? ripeName : name, { shape: 'crop', tex: `${key}${n}`, hardness: 0, needsSupport: true, place: false,
   drop: n === 3 ? (r) => [item, 2 + Math.floor(r() * 3)] : [item, 1], crop: { next: n === 3 ? null : id + n + 1 } }));

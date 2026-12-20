@@ -63,7 +63,7 @@ function ask(r, said, sh) {
   const mine = gameReply(m, sh, said);
   r.sug = gameSuggestions(m, sh, said.intent);
   r.n++;
-  if (!modelReady()) { finish(r, mine, sh, 'game'); return; }
+  if (!modelReady() || mine.final) { finish(r, mine, sh, 'game'); return; }      // (final: a menu of the game's own, towns/deals.js)
   r.busy = true; r.by = 'model';
   if (!said.first) r.say = '';
   const c = ctl = new AbortController(), turn = r.n;

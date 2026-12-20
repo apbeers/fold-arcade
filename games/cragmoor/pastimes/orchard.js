@@ -13,8 +13,9 @@ import { saved } from '../saved.js';
 import { system, left } from '../sched.js';
 import { feat } from '../goals.js';
 import { seasonNow } from '../weather.js';
-import { USE, PLACED, PERK } from './hooks.js';
+import { PLACED, PERK } from './hooks.js';
 import { pastimesOf } from './settings.js';
+import { useHooks } from '../actions.js';
 import { onAct, onRes, ask, shared } from './sync.js';
 
 export const KINDS = ['apple', 'pear', 'cherry', 'plum'];
@@ -107,7 +108,7 @@ export function pick(x, y, z) {
   world.set(x, y, z, B.orchardleaves, kind);
   return { id: FRUIT()[kind], n };
 }
-USE.push((t) => {
+useHooks.push((t) => {
   if (t.id !== B.fruitleaves) return false;
   if (T?.guest) { ask('pick', { x: t.x, y: t.y, z: t.z }); return true; }
   const got = pick(t.x, t.y, t.z);

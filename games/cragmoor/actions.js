@@ -1,7 +1,7 @@
 // Cragmoor: What the player does to blocks: break, place, use (doors, chests, beds, crops...), eat, till.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { USE, PLACED, PERK, EAT } from './pastimes/hooks.js';
+import { PLACED, PERK, EAT } from './pastimes/hooks.js';
 import { WX } from './weather/hooks.js';
 import { blockHitsEntity } from './physics.js';
 import { BLOCKS, ITEMS, B, I, HEIGHT, DIRS, breakInfo, SOLID, dropsOf, kindOf, isLog, SAPLINGS } from './defs.js';
@@ -87,10 +87,13 @@ export function breakBlock(t, k) {
 }
 
 // Use what's under the crosshair (doors, chests, stations, bedrolls, bushes).
+// Other features' first look at a use (towns/: marking a spot for a commission, reading a noticeboard; pastimes/:
+// waystones, noticeboards, the kitchen, picking fruit): fn(t, k) -> true if taken
+export const useHooks = [];
 export function interact(t, k) {
+  for (const h of useHooks) if (h(t, k)) return true;
   const P = S.player;
   const { id, x, y, z } = t;
-  for (const use of USE) if (use(t, k)) return true;      // the pastimes' blocks (pastimes/hooks.js)
   if (id === B.doorlo || id === B.doorhi) {
     const by = id === B.doorlo ? y : y - 1;
     if (templeAt(x, by, z, 'door')) { toast('It won’t budge. Perhaps the levers…', '#ffd08a'); snd.door?.(k); return true; }
