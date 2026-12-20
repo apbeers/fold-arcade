@@ -97,7 +97,7 @@ Areas are independent enough for agents to work on them in parallel (`docs/paral
 
 ## Features (one file each, called from `game.js`'s loop)
 
-<!-- filemap: . player.js actions.js farm.js fishing.js combat.js fire.js weather.js climate.js seasons.js beach.js museum.js daily.js quests.js brews.js enchant.js decor.js furniture.js collect.js switches.js geysers.js places.js goals.js talk/ towns/ community/ -->
+<!-- filemap: . player.js actions.js farm.js fishing.js combat.js fire.js weather.js climate.js seasons.js beach.js museum.js daily.js quests.js brews.js enchant.js decor.js furniture.js collect.js switches.js geysers.js places.js goals.js talk/ towns/ community/ dungeons/ -->
 | File | What it is |
 |---|---|
 | `actions.js` | What the player does to blocks: break, place, use (doors, chests, beds, crops...), eat, till. |
@@ -123,6 +123,7 @@ Areas are independent enough for agents to work on them in parallel (`docs/paral
 | `switches.js` | Levers, buttons and pressure plates: while one is on, every door and fence gate within 2 blocks of it stands open; when the last one near a door goes off, the door… |
 | `weather.js` | Weather. Sunny, partly cloudy and overcast days, morning mist and sea fog, drizzle, rain and thunderstorms, snow flurries, snow and blizzards, hail and sleet,… |
 | `community/` | Community (games/cragmoor/community/): what players build together with the world's people. |
+| `dungeons/` | Dungeons (games/cragmoor/dungeons/): the eras' dungeons of land 7 in play. |
 | `talk/` | Villagers' talk (games/cragmoor/talk/): villagers who know what happens in the world and talk about it. |
 | `towns/` | Living towns (games/cragmoor/towns/): villages, towns and cities that live and change. |
 <!-- /filemap -->

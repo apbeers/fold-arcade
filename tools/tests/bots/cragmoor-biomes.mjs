@@ -457,7 +457,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   const host = await startCopy(5150, islands), guest = await startCopy(6160, 1);
   const ok = await joinCopies(host, guest);
   check('a guest joins a land 2 world', ok);
-  check('…and builds the host\'s land, not its own', JSON.stringify(guest.debug.S.gen) === JSON.stringify(islands) && guest.debug.landOf(5150) === 6 && guest.debug.genOf(5150).ocean === islands.ocean);
+  check('…and builds the host\'s land, not its own', JSON.stringify(guest.debug.S.gen) === JSON.stringify(islands) && guest.debug.landOf(5150) === 7 && guest.debug.genOf(5150).ocean === islands.ocean);
   const hx = Math.floor(host.debug.S.player.x), hz = Math.floor(host.debug.S.player.z);
   let same = true;
   for (let dx = -20; dx <= 20; dx += 5) for (let dz = -20; dz <= 20; dz += 5) { const a = host.debug.world.surface(hx + dx, hz + dz), b = guest.debug.world.surface(hx + dx, hz + dz); if (a >= 0 && b >= 0 && a !== b) same = false; }

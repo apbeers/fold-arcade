@@ -64,6 +64,9 @@ generated: never edit it, run `node tools/precache.mjs`.
 ## Rules
 
 - **Never rename or remove a shipped key**: kept animals are saved by it (`packAnimals` in `mobs.js`).
-- Bosses are creatures with `boss: true` (a bar) and their own file for the fight (`vault.js`, `siege.js`).
+- Bosses are creatures with `boss: true` (a bar) and their own file for the fight (`vault.js`, `siege.js`). A dungeon
+  boss also has `fights: true` (its moves are run by `dungeons/boss.js` through hooks.fight; a hit on it goes to
+  hooks.struck), `gentle` (kept in Peaceful worlds, it only turns on a player who strikes it), `moves` per phase,
+  a `minion`, and a `trophy` (a curio in `collect.js`).
 - Files starting with `_` (like `_soldier.js`, a shared model) aren't creatures; they're imported by the
   files that use them.

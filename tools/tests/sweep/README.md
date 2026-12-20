@@ -17,6 +17,7 @@ node tools/tests/sweep/run.mjs --dungeons           # the eras' dungeons (land 7
 node tools/tests/sweep/run.mjs --realms             # the deep realms: the deep and default recipes, land 5
 node tools/tests/sweep/run.mjs --giants             # the giant builds: worlds giants-1 (large) and giants-3 (colossal)
 node tools/tests/sweep/run.mjs --only floating,ladder
+node tools/tests/sweep/run.mjs --land 7 --seed 5150 --report /tmp/r7.md   # the report elsewhere (runs side by side)
 flock /tmp/fold-arcade-suite.lock node tools/tests/sweep/run.mjs --deep    # more places, two seeds (minutes)
 node tools/tests/sweep/run.mjs --era roman --play   # also plays the world a while (villagers stuck or falling)
 node tools/tests/sweep/shots.cjs --max 40   # screenshots of the spots (tools/test-server.sh start first)

@@ -136,6 +136,7 @@ function oldRle(a) {
     projects: { n: 3, list: [{ i: 2, tn: 'village:1,2', k: 'statue', need: { stone: 40 }, got: { stone: 12 }, by: { me: 12 }, st: 'gather', d: 4, done: -1, L: { x0: 1, z0: 2, x1: 5, z1: 6, y: 60, door: 0 } }] },
     party: { roles: { me: 'builder' }, goals: [{ k: 'build', n: 12, need: 300, done: false, d: 4, base: { me: 100 }, cur: { me: 112 } }], hp: {}, d: 4 },
     added: { me: { ops: [1, 60, 2, 0, 0, 14], what: 'Watch', paid: {} } },
+    dungeons: { b: { 'dgn:1,2': 3 }, p: { 'dgn:1,2': 2 }, t: { 'dgn:1,2:4': 1 }, l: { 'dgn:0,0': 1 } },
   };
   const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
   db.m.set(`save:${id}`, structuredClone(old));
