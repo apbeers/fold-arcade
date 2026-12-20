@@ -401,28 +401,44 @@ export default {
     const inp = k.input;
     const bank = (n) => { s.wallet += n; k.store.set('coins', s.wallet); };
 
+    // Taps on the game screen work the menus too: on the title the left and right edges pick
+    // the stage, the middle drives, the GARAGE button opens the garage; in the garage a tap
+    // picks an upgrade (a second tap buys it) and ✕ closes; after a run a tap goes again.
+    const p = inp.pointer();
+    const tap = p.released ? p : null;
     if (s.state === 'title') {
       engine.set({ vol: 0 });
-      if (inp.pressed('left') || inp.pressed('right')) {
-        s.stageIndex = (s.stageIndex + (inp.pressed('left') ? -1 : 1) + STAGES.length) % STAGES.length;
+      const tapGarage = tap && inBox(tap, GARAGE_BTN);
+      const step = inp.pressed('left') || (tap && !tapGarage && tap.x < 80) ? -1 : inp.pressed('right') || (tap && !tapGarage && tap.x > W - 80) ? 1 : 0;
+      if (step) {
+        s.stageIndex = (s.stageIndex + step + STAGES.length) % STAGES.length;
         k.store.set('stage', s.stageIndex);
         stage = buildStage(STAGES[s.stageIndex]);
         s.truck = newTruck(START_X);
         k.sound.play('select');
       }
-      if (inp.pressed('a')) {
+      if (inp.pressed('a') || (tap && !tapGarage && !step)) {
         if (s.stageIndex < s.unlocked) { startRun(k, s.stageIndex); k.sound.play('start'); } else k.sound.play('hit');
       }
-      if (inp.pressed('b')) { s.state = 'garage'; k.sound.play('select'); }
+      if (inp.pressed('b') || tapGarage) { s.state = 'garage'; k.sound.play('select'); }
       idleCamera(dt);
       return;
     }
 
     if (s.state === 'garage') {
       engine.set({ vol: 0 });
+      const gp = tap && k.ui.menuPoint(tap);
+      let buy = inp.pressed('a'), close = inp.pressed('b');
+      if (gp) {
+        const top = k.ui.hudY() + 9;
+        const row = UPGRADES.findIndex((u, i) => Math.abs(gp.y - (top + 42 + i * 30 + 1)) <= 13 && gp.x > 20 && gp.x < W - 20);
+        if (inBox(gp, closeBox(k))) close = true;
+        else if (row >= 0 && row === s.garageIndex) buy = true;
+        else if (row >= 0) { s.garageIndex = row; k.sound.play('select'); }
+      }
       if (inp.pressed('up')) { s.garageIndex = (s.garageIndex + UPGRADES.length - 1) % UPGRADES.length; k.sound.play('select'); }
       if (inp.pressed('down')) { s.garageIndex = (s.garageIndex + 1) % UPGRADES.length; k.sound.play('select'); }
-      if (inp.pressed('a')) {
+      if (buy) {
         const u = UPGRADES[s.garageIndex], lvl = s.up[u.id] || 0;
         if (lvl < MAX_LEVEL && s.wallet >= COST[lvl]) {
           bank(-COST[lvl]);
@@ -433,7 +449,7 @@ export default {
           k.fx.text(W / 2, H - 26, `${u.name} LEVEL ${lvl + 1}!`, '#6fdc6f');
         } else k.sound.play('hit');
       }
-      if (inp.pressed('b')) { s.state = 'title'; s.truck = newTruck(START_X); k.sound.play('select'); }
+      if (close) { s.state = 'title'; s.truck = newTruck(START_X); k.sound.play('select'); }
       idleCamera(dt);
       return;
     }
@@ -443,7 +459,7 @@ export default {
       s.endTimer += dt;
       simulate(dt, { gas: false, brake: s.state === 'finished', lean: 0 });
       if (s.endTimer > 0.6) {
-        if (inp.pressed('a')) {
+        if (inp.pressed('a') || tap) {
           const next = s.state === 'finished' && s.stageIndex + 1 < s.unlocked ? s.stageIndex + 1 : s.stageIndex;
           k.store.set('stage', next);
           startRun(k, next);
@@ -541,6 +557,11 @@ export default {
         [locked ? 'B: GARAGE' : 'A: DRIVE    B: GARAGE', '#e6e9ef', !locked],
         [`COINS ${s.wallet}`, '#ffd34d'],
       ] });
+      // a button to tap for the garage (B does the same)
+      const g = GARAGE_BTN;
+      ctx.fillStyle = '#ff7a1a33'; ctx.fillRect(g.x, g.y, g.w, g.h);
+      ctx.strokeStyle = '#ff7a1a'; ctx.lineWidth = 1; ctx.strokeRect(g.x + 0.5, g.y + 0.5, g.w - 1, g.h - 1);
+      k.ui.text(ctx, 'GARAGE', g.x + g.w / 2, g.y + g.h / 2 + 0.5, { size: 8, color: '#ffd0a8' });
     } else if (s.state === 'garage') {
       k.ui.fitMenu(ctx, () => drawGarage(ctx, k));
     } else if (s.state === 'wrecked' && s.endTimer > 0.6) {
@@ -771,6 +792,10 @@ function drawTruck(ctx, T, z) {
   });
 }
 
+const GARAGE_BTN = { x: W / 2 - 30, y: H - 20, w: 60, h: 14 };
+const closeBox = (k) => ({ x: W - 30, y: k.ui.hudY() + 16, w: 18, h: 16 });
+const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
+
 function drawGarage(ctx, k) {
   const top = k.ui.hudY() + 9;
   ctx.fillStyle = '#000000c8'; ctx.fillRect(-W, top, W * 3, H * 2);   // full width, even when drawn scaled
@@ -787,7 +812,10 @@ function drawGarage(ctx, k) {
     if (!maxed) drawCoinIcon(ctx, W - 66, y - 2, 3.5);
     k.ui.text(ctx, maxed ? 'MAX' : String(COST[lvl]), W - 34, y - 2, { size: 10, color: maxed ? '#6fdc6f' : afford ? '#ffd34d' : '#6b7280', align: 'right' });
   });
-  if (k.ui.blink()) k.ui.text(ctx, 'A: BUY    B: BACK', W / 2, H - 10, { size: 9 });
+  const c = closeBox(k);
+  ctx.fillStyle = '#ffffff1a'; ctx.fillRect(c.x, c.y, c.w, c.h);
+  k.ui.text(ctx, '✕', c.x + c.w / 2, c.y + c.h / 2 + 0.5, { size: 10, color: '#e6e9ef' });
+  if (k.ui.blink()) k.ui.text(ctx, 'A OR TAP TWICE: BUY    B OR ✕: BACK', W / 2, H - 10, { size: 8 });
 }
 
 // For headless tests.

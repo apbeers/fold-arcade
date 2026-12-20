@@ -292,18 +292,18 @@
  },
  "games": {
   "breakout": {
-   "hash": "6f317ee2e6ee",
-   "size": 17101,
+   "hash": "1dd15c4f09a4",
+   "size": 17477,
    "files": [
     [
      "games/breakout/game.js",
-     14511,
-     "b788f275cc07"
+     14753,
+     "c8b604526d17"
     ],
     [
      "games/breakout/manual.js",
-     2590,
-     "c991f340cfd1"
+     2724,
+     "d53a0628d28b"
     ]
    ]
   },
@@ -1103,18 +1103,18 @@
    ]
   },
   "snake": {
-   "hash": "51669e1d8fb0",
-   "size": 11781,
+   "hash": "c939b73e9c73",
+   "size": 11874,
    "files": [
     [
      "games/snake/game.js",
-     9574,
-     "11fe129b893c"
+     9642,
+     "d8708e6792e1"
     ],
     [
      "games/snake/manual.js",
-     2207,
-     "28661c990bcd"
+     2232,
+     "a34f64c3f002"
     ]
    ]
   },
@@ -1145,18 +1145,18 @@
    ]
   },
   "trucks": {
-   "hash": "7babe08f7a1c",
-   "size": 39047,
+   "hash": "9bbb1db3363c",
+   "size": 41141,
    "files": [
     [
      "games/trucks/game.js",
-     35763,
-     "ee0d259b0238"
+     37562,
+     "91ad5d1fcdb8"
     ],
     [
      "games/trucks/manual.js",
-     3284,
-     "9ace85e856dc"
+     3579,
+     "17e186e3c5d1"
     ]
    ]
   }

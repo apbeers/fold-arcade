@@ -103,4 +103,15 @@ function steer(debug, ctl) {
   check('a full field ends the game cleanly', s.state === 'dying' && s.full === true, `${s.state}, full ${s.full}`);
 }
 
+// A tap on the game screen starts a game too
+{
+  const { game, debug, k, ctl } = await loadGame('snake');
+  withScores(k);
+  game.init(k);
+  ctl.ptr = { x: 160, y: 120, down: false, pressed: false, released: true };
+  game.update(1 / 60, k);
+  check('a tap on the game screen starts the game', debug.state.state === 'play');
+}
+
 done();
+

@@ -96,4 +96,19 @@ function follow(debug, ctl) {
   check('clearing level 4 unlocks Deep Wall and starts level 5', got.has('l5') && s.level === 4 && s.state === 'serve', `level ${s.level + 1}, ${s.state}`);
 }
 
+// By touch: a tap starts, a held finger pulls the paddle, lifting it launches
+{
+  const { game, debug, k, ctl } = await loadGame('breakout');
+  hooks(k);
+  game.init(k);
+  ctl.ptr = { x: 100, y: 150, down: false, pressed: false, released: true }; game.update(1 / 60, k);
+  check('touch: a tap starts a game', debug.state.state === 'serve');
+  ctl.ptr = { x: 60, y: 150, down: true, pressed: false, released: false };
+  for (let i = 0; i < 60; i++) game.update(1 / 60, k);
+  check('touch: a held finger pulls the paddle under it', Math.abs(debug.state.paddle.x - 60) < 4 && debug.state.state === 'serve', `paddle at ${debug.state.paddle.x.toFixed(1)}`);
+  ctl.ptr = { x: 60, y: 150, down: false, pressed: false, released: true }; game.update(1 / 60, k);
+  check('touch: lifting the finger launches the ball', debug.state.state === 'play' && !debug.state.balls[0].stuck);
+}
+
 done();
+

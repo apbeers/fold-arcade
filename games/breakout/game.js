@@ -241,8 +241,9 @@ function update(dt, k) {
 
   for (const b of s.bricks) b.flash = Math.max(0, b.flash - dt);
 
+  const ptr = inp.pointer();
   if (s.state === 'title' || s.state === 'over') {
-    if (inp.pressed('a')) newGame(k);
+    if (inp.pressed('a') || ptr.released) newGame(k);
     return;
   }
 
@@ -261,7 +262,9 @@ function update(dt, k) {
   const targetW = s.wideTimer > 0 ? WIDE_W : PADDLE_W;
   s.paddle.w += (targetW - s.paddle.w) * Math.min(1, dt * 10);
   const speed = inp.held('b') ? 340 : 220;
-  s.paddle.x += inp.dir().x * speed * dt;
+  // a finger held on the game screen pulls the paddle under it
+  const pull = ptr.down && !inp.dir().x ? Math.max(-1, Math.min(1, (ptr.x - s.paddle.x) / 12)) : inp.dir().x;
+  s.paddle.x += pull * speed * dt;
   s.paddle.x = Math.max(s.paddle.w / 2, Math.min(W - s.paddle.w / 2, s.paddle.x));
 
   // serve: the ball rides the paddle until A
@@ -270,7 +273,7 @@ function update(dt, k) {
     b.x = s.paddle.x;
     b.y = PADDLE_Y - BALL_R - 0.5;
     s.serveTimer += dt;
-    if (inp.pressed('a')) {
+    if (inp.pressed('a') || ptr.released) {
       launch(b, Math.random() * 0.6 - 0.3);
       s.state = 'play';
       k.sound.tone({ freq: 520, dur: 0.05, vol: 0.12 });
@@ -400,9 +403,9 @@ function draw(ctx, k) {
 
   // messages
   if (s.state === 'title') {
-    k.ui.panel(ctx, { title: 'BREAKOUT', color: '#ff9f43', lines: [`BEST ${k.scores.best}`, ['PRESS A TO START', '#e6e9ef', true], ['HOLD B TO MOVE FASTER', '#5d6578']] });
+    k.ui.panel(ctx, { title: 'BREAKOUT', color: '#ff9f43', lines: [`BEST ${k.scores.best}`, ['PRESS A OR TAP TO START', '#e6e9ef', true], ['HOLD B TO MOVE FASTER', '#5d6578']] });
   } else if (s.state === 'serve' && s.serveTimer < 2.5) {
-    k.ui.text(ctx, 'PRESS A TO LAUNCH', W / 2, PADDLE_Y - 28, { size: 10, color: k.ui.blink() ? '#e6e9ef' : '#e6e9ef80' });
+    k.ui.text(ctx, 'PRESS A OR TAP TO LAUNCH', W / 2, PADDLE_Y - 28, { size: 10, color: k.ui.blink() ? '#e6e9ef' : '#e6e9ef80' });
   } else if (s.state === 'clear') {
     k.ui.panel(ctx, { title: `LEVEL ${s.level + 1} CLEAR`, color: '#4cd47f', lines: [[`+${100 * (s.level + 1)} BONUS`, '#ffd34d']] });
   } else if (s.state === 'over') {

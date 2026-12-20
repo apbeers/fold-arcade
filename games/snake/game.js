@@ -163,7 +163,7 @@ export default {
     s.t += dt;
 
     if (s.state === 'title' || s.state === 'over') {
-      if (inp.pressed('a')) {
+      if (inp.pressed('a') || inp.pointer().released) {   // A or a tap on the game screen
         newRound();
         s.result = null;
         s.state = 'play';
@@ -256,7 +256,7 @@ export default {
     k.ui.hud(ctx, { left: `SCORE ${s.score}`, right: `BEST ${Math.max(k.scores.best, s.score)}` });
 
     if (s.state === 'title') {
-      k.ui.panel(ctx, { title: 'SNAKE', color: '#4cd47f', lines: [`BEST ${k.scores.best}`, ['PRESS A TO START', '#e6e9ef', true], ['D-PAD TO STEER · GOLD APPLES +50', '#5d6578']] });
+      k.ui.panel(ctx, { title: 'SNAKE', color: '#4cd47f', lines: [`BEST ${k.scores.best}`, ['PRESS A OR TAP TO START', '#e6e9ef', true], ['D-PAD TO STEER · GOLD APPLES +50', '#5d6578']] });
     }
     if (s.state === 'over') {
       const r = s.result || {};
