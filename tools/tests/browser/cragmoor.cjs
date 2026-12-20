@@ -7,7 +7,7 @@
 //   node tools/tests/browser/cragmoor.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
@@ -123,26 +123,22 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     let y = 120; while (y > 1 && d.world.get(x, y, z) <= 0) y--; y += 3;
     d.world.set(x, y, z, 38, 0); return [x, y, z, d.world.get(x, y, z)];`);
   await p.keyboard.press('Enter');                 // pausing saves everything at once; wait until it's stored
-  let stored = false;
-  for (let i = 0; i < 40 && !stored; i++) {
-    await p.waitForTimeout(250);
-    stored = !!await dbg(`const w = d.world, key = Math.floor(a[0] / 16) + ',' + Math.floor(a[2] / 16);
-      return w.db.get(w.worldId + ':' + key).then((r) => !!r)`, spot);
-  }
+  const stored = !!await until(() => dbg(`const w = d.world, key = Math.floor(a[0] / 16) + ',' + Math.floor(a[2] / 16);
+      return w.db.get(w.worldId + ':' + key).then((r) => !!r)`, spot), 30000, 250);
   check('pausing writes the changed ground to the phone at once', stored);
   const wid = await dbg('return d.S.worldId');
-  await p.reload(); await p.waitForTimeout(1500);
+  // reopening: a busy machine can take a while to load the page and the game (software WebGL), so wait for it
+  await p.reload({ timeout: 120000 });
+  await until(() => dbg("return d.S?.phase === 'title' && d.home?.page === 'main' && d.savedWorlds().length > 0"), 60000, 250);
   const opened = await dbg('return [d.S.phase, d.home.page, d.savedWorlds()[0]?.id]');
   check('reopening shows the main menu, that world first in Singleplayer, not the pause menu', !/Resume/.test(await menu(p)) && opened[0] === 'title' && opened[1] === 'main' && opened[2] === wid, `${opened} (world ${wid})`);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-title-main.png'), clip: TOP });
   await p.keyboard.press('z'); await p.waitForTimeout(200);    // Singleplayer: Select World, the newest picked
   await p.screenshot({ path: path.join(OUT, 'cragmoor-select-world.png'), clip: TOP });
   await p.keyboard.press('z');                                 // Play Selected World
-  let back = null;
-  for (let i = 0; i < 20 && back !== 'play'; i++) { await p.waitForTimeout(250); back = await dbg('return d.S.phase'); }
+  const back = await until(async () => (await dbg('return d.S.phase')) === 'play' && 'play', 30000, 250);
   check('Singleplayer → A goes back into it', back === 'play' && await dbg('return d.S.worldId') === wid);
-  let got = -1;
-  for (let i = 0; i < 30 && got !== spot[3]; i++) { await p.waitForTimeout(500); got = await dbg('return d.world.get(a[0], a[1], a[2])', spot); }
+  const got = await until(async () => { const v = await dbg('return d.world.get(a[0], a[1], a[2])', spot); return v === spot[3] ? v : null; }, 60000, 500) ?? await dbg('return d.world.get(a[0], a[1], a[2])', spot);
   check('a changed block survives a reload (IndexedDB)', got === spot[3] && spot[3] > 0, `wanted ${spot[3]}, got ${got}`);
 
   // Menu → New game asks Survival, Peaceful or Creative.

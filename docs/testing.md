@@ -4,13 +4,16 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 
 ## Running tests
 
-- `npm test` runs everything in parallel (`tools/tests/run.sh`). `tools/tests/run.sh <name>` runs every test
-  file whose name contains `<name>` (`cragmoor`, `rivet`, `layout`, `bots`, `browser`); it prints only failures
-  and a one-line summary per file, with its time. The slowest files start first (by the times of the last
-  run, kept in `tools/tests/out/times.txt`), one at a time per CPU (`JOBS=n` to change).
-- `run.sh` starts a test server of its own on a free port for the browser tests and stops it (by its pid)
-  when it ends, so two runs at once never share a server or stop each other's (`FOLD_BASE=<url>` to use
-  another). `tools/test-server.sh` (port 8765) is for running one browser test by hand.
+- **The full suite only through `run.sh`** (`npm test`; it queues itself behind other worktrees' big runs);
+  single files and `run.sh <name>` or `run.sh --area <area>` freely. Run your area while building
+  (`tools/tests/README.md` has the table), the full suite once before pushing.
+- `tools/tests/run.sh <name>` runs every test file whose name contains `<name>`; it prints only failures and a
+  one-line summary per file, with its time, slowest first (`tools/tests/out/times.txt`). How many run at once
+  follows the free CPUs, time limits grow with the load, and a failed file runs again alone at the end:
+  "passed alone" is a check that depends on the machine's speed, to fix, not to ignore.
+- Servers are per checkout: `run.sh` starts its own on a free port (`FOLD_BASE=<url>` to use another);
+  `tools/test-server.sh start` is this worktree's for running a browser test by hand (`lib/browser.cjs` finds
+  it, and refuses a server that serves another checkout).
 - **Flaky checks:** `REPEAT=5 tools/tests/run.sh <name>` runs each file 5 times at once. Bots get the same
   random numbers every run (`Math.random` is seeded in `lib/kit-stub.mjs`), so a failure repeats; a failing
   bot prints its `TEST_SEED`. `TEST_SEED=random` (or a number) tries other sequences: a check that fails for
@@ -18,7 +21,9 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 - **Waiting in tests:** never a fixed `waitForTimeout` before a check: a busy machine or software WebGL can
   outlast it. Poll for the condition (`until(fn, ms)`), let a pressed key reach the game with `press(p, key)`
   (waits for the next frames), both in `lib/browser.cjs`. Speed checks in bots time CPU (`cpuMs()` in
-  `lib/kit-stub.mjs`), not the clock, so other tests running alongside don't fail them.
+  `lib/kit-stub.mjs`), not the clock, and compare kinds of work timed in turns (`timeInTurns`), so other tests
+  running alongside don't fail them; in the browser, time each call and take the middle one, and count draw
+  calls by drawing the same frame with and without the thing (`browser/cragmoor-farland.cjs`).
 - **Cragmoor's bug sweep** (`tools/tests/sweep/README.md`): `node tools/tests/sweep/run.mjs` builds every
   built-in recipe's and era's world round spawn and a sample of its towns and places, and lists what's wrong
   (floating blocks, unreachable doors, sealed rooms, ladders to nowhere, border cuts, stuck villagers, bad
@@ -63,8 +68,9 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
   with names, which runs them in parallel within the limit.
 - **Save tokens:** run only the tests for what you changed, and read only FAIL lines (`run.sh` already
   hides PASS lines).
-- Browser tests need the local server: `tools/test-server.sh start`, then `tools/test-server.sh stop` when
-  done (port 8765, PID file). Never `pkill -f`, and never stop the server in the same command as a commit or push.
+- Browser tests by hand need the local server: `tools/test-server.sh start`, then `tools/test-server.sh stop`
+  when done (a free port, PID file in `tools/tests/out/`). Never `pkill -f`, and never stop the server in the
+  same command as a commit or push.
 - Run the tests for what you touched before pushing: the game's bot, `browser/screens.cjs`, and for kit
   changes `browser/layout.cjs`, `touch.cjs`, `saves.cjs` and `updates.cjs` too.
 

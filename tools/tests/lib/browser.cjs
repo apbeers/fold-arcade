@@ -1,19 +1,39 @@
 // Shared Playwright setup for the browser tests: an iPhone Duo, open, as Chromium can
 // fake it (viewport 669x951, screen 466x678 at 3x, which is how the kit recognises it).
-// The local server must be running: tools/test-server.sh start (run.sh does this).
+// The local server must be running: tools/test-server.sh start (run.sh starts its own and sets FOLD_BASE).
 
 const { chromium } = require('playwright');
 const path = require('node:path');
 const fs = require('node:fs');
 
-const BASE = process.env.FOLD_BASE || 'http://localhost:8765/';
 const OUT = path.join(__dirname, '..', 'out');      // screenshots (gitignored)
 fs.mkdirSync(OUT, { recursive: true });
+// This checkout's server: FOLD_BASE (run.sh sets it), else the one tools/test-server.sh started for this
+// checkout (its port in out/test-server.port). Each git worktree has its own, on its own port.
+const ROOT = path.resolve(__dirname, '..', '..', '..');
+const ownPort = () => { try { return fs.readFileSync(path.join(OUT, 'test-server.port'), 'utf8').trim(); } catch { return ''; } };
+const BASE = process.env.FOLD_BASE || (ownPort() ? `http://127.0.0.1:${ownPort()}/` : 'http://127.0.0.1:8765/');
+// Before the first page: the server answers and serves this checkout (it writes its root's path to
+// out/server-root.txt; a server serving another worktree has another path there, or none).
+let served = null;
+function checkServer() {
+  return served ||= (async () => {
+    const local = /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(BASE);
+    if (!local) return;                            // FOLD_BASE elsewhere: the caller's choice
+    let text = null;
+    try { const r = await fetch(BASE + 'tools/tests/out/server-root.txt'); text = r.ok ? (await r.text()).trim() : `(HTTP ${r.status})`; } catch { text = null; }
+    if (text === ROOT) return;
+    console.error(text === null ? `FAIL  no test server at ${BASE}: run tools/test-server.sh start (or tools/tests/run.sh)`
+      : `FAIL  the server at ${BASE} serves another checkout (${text}), not ${ROOT}: run tools/test-server.sh start here`);
+    process.exit(1);
+  })();
+}
 
 const DUO_OPEN = { width: 669, height: 951 };
 const ONLINE = /^https:\/\/fold-arcade(-[0-9a-f]+)?\.herokuapp\.com\//;   // ONLINE_URL in kit/online.js
 
 async function launch({ gl = false, args = [] } = {}) {
+  await checkServer();
   // gl: software WebGL, for the 3D game (slow, but renders). args: more Chromium flags.
   return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []), ...args] });
 }

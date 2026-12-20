@@ -45,15 +45,18 @@ const chunkAt = (x, z) => {
   return chunks.get(key);
 };
 const blockAt = (x, y, z) => { const c = chunkAt(x, z), lx = ((x % CHUNK) + CHUNK) % CHUNK, lz = ((z % CHUNK) + CHUNK) % CHUNK; return [c.blocks[y * 256 + lz * 16 + lx], c.meta[y * 256 + lz * 16 + lx]]; };
-// every chunk of its footprint, timed (the first one warms the code up: not counted)
+// every chunk of its footprint, timed (the first one warms the code up: not counted), each in turn with an
+// ordinary chunk nearby for comparison, so both are timed in the same moments of a busy machine
 const cx0 = Math.floor(e.x0 / CHUNK), cx1 = Math.floor(e.x1 / CHUNK), cz0 = Math.floor(e.z0 / CHUNK), cz1 = Math.floor(e.z1 / CHUNK);
 chunkAt(e.x, e.z); genMs = 0; genN = 0; genWorst = 0; chunks.clear();
-for (let cz = cz0; cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) chunkAt(cx * CHUNK, cz * CHUNK);
+let plainMs = 0, plainN = 0;
+for (let cz = cz0; cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) {
+  chunkAt(cx * CHUNK, cz * CHUNK);
+  const t = cpuMs(); generateChunk(seed, cx1 + 6 + (plainN % 4), cz0 + Math.floor((plainN % 12) / 4));   // the same 12, in turn
+  plainMs += cpuMs() - t; plainN++;
+}
 const emberAvg = genMs / genN, emberWorst = genWorst;
-// ordinary chunks nearby, for comparison
-let plainMs = 0;
-for (let i = 0; i < 12; i++) { const t = cpuMs(); generateChunk(seed, cx1 + 6 + (i % 4), cz0 + Math.floor(i / 4)); plainMs += cpuMs() - t; }
-const plainAvg = plainMs / 12;
+const plainAvg = plainMs / plainN;
 check('the gate is shut with planks, and has its two levers', e.gateShut.every(([x, y, z]) => blockAt(x, y, z)[0] === B.pineplanks) && e.levers.every(([x, y, z]) => blockAt(x, y, z)[0] === B.lever));
 check('the moon-carved seal lies in the keep’s floor, over a shaft', e.seal.every(([x, y, z]) => blockAt(x, y, z)[0] === B.carving && blockAt(x, y, z)[1] === CARVING.moon) && blockAt(e.seal[4][0], e.seal[4][1] - 3, e.seal[4][2])[0] === 0);
 check('the war bell hangs at the camp', blockAt(...e.camp.bell)[0] === B.bell);

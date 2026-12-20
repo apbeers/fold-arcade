@@ -11,17 +11,27 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
 (async () => {
   const b = await launch({ gl: true });
   const { p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: { shadows: false } });
-  // draw calls and triangles a frame, over a few frames (the kit may draw more than once a frame)
-  const perFrame = async () => {
-    await dbg('const i = d.R.renderer.info; i.autoReset = false; i.reset(); d.__f0 = d.R.farland.stats.frames;');
-    for (let i = 0; i < 4; i++) await frame(p);
-    return JSON.parse(await dbg('const i = d.R.renderer.info, n = Math.max(1, d.R.farland.stats.frames - d.__f0); i.autoReset = true; return JSON.stringify({ calls: i.render.calls / n, tris: i.render.triangles / n, n })'));
-  };
+  // The far land's draw calls and triangles: the same frame drawn twice at once, with it and without it, so
+  // nothing else (chunks still loading, creatures, the kit drawing twice in a frame) is in the difference
+  const drawCost = async () => JSON.parse(await dbg(`const R = d.R, r = R.renderer, i = r.info, g = R.farland.group, vis = g.visible, auto = i.autoReset;
+    i.autoReset = false;
+    const draw = (on) => { g.visible = on; i.reset(); r.setRenderTarget(null); r.render(R.scene, R.camera); return [i.render.calls, i.render.triangles]; };
+    const [c1, t1] = draw(true), [c0, t0] = draw(false);
+    g.visible = vis; i.autoReset = auto; i.reset();
+    return JSON.stringify({ calls: c1 - c0, tris: t1 - t0 })`));
+  // its main-thread time: each frame's and each tile's, timed one by one, the middle one counted (a frame
+  // the busy machine paused in the middle of says nothing about the far land)
+  const timeIt = () => dbg(`const f = d.R.farland; if (f.__timed) return true; f.__timed = { frame: [], got: [] };
+    for (const name of ['frame', 'got']) { const fn = f[name]; f[name] = function (...a) { const t = performance.now(); try { return fn.apply(this, a); } finally { f.__timed[name].push(performance.now() - t); } }; }
+    return true`);
+  const middle = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
   const dbg = (src) => p.evaluate(async (s) => {
     const m = await import('/games/cragmoor/game.js');
     try { return new Function('d', s)(m._debug); } catch (e) { return 'ERR ' + e.message; }
   }, src);
   await p.goto(BASE + 'play.html?g=cragmoor');
+  await until(() => dbg('return !!d.R?.farland'), 30000, 50);
+  await timeIt();                                  // before its first tiles come
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 30000, 300);
   await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');     // Singleplayer → Create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 30000, 300);
@@ -30,20 +40,21 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   const ready = await until(() => dbg('const f = d.R.farland; return f.shown.size > 0 && f.want.every((w) => f.tiles.get(w.key)?.mesh) && f.shown.size'), 60000, 300);
   check('the far tiles are made in their worker and shown', ready > 10, `${ready} tiles`);
   await until(() => dbg('return d.world.chunks.size >= 60'), 30000, 300);
-  // steady: count a few frames' main-thread cost and the draw calls with it on, then off
-  await dbg('const s = d.R.farland.stats; s.frameMs = 0; s.frames = 0;');
+  // steady: count a few frames' main-thread cost and the draw calls with it on
+  await dbg('const s = d.R.farland.stats; s.frameMs = 0; s.frames = 0; d.R.farland.__timed.frame.length = 0;');
   for (let i = 0; i < 20; i++) await frame(p);
-  const on = JSON.parse(await dbg(`const f = d.R.farland, s = f.stats; return JSON.stringify({ ms: s.frameMs / Math.max(1, s.frames), build: s.buildMs / Math.max(1, s.sampled), sample: s.sampleMs / Math.max(1, s.sampled),
+  const on = JSON.parse(await dbg(`const f = d.R.farland, s = f.stats; return JSON.stringify({ mean: s.frameMs / Math.max(1, s.frames), frames: f.__timed.frame, builds: f.__timed.got,
     drawn: s.drawn, vis: f.group.visible, far: d.R.camera.far, fog: d.R.scene.fog.far, view: d.viewDistance ? d.viewDistance(d.S.opts) : 0 })`));
-  Object.assign(on, await perFrame());
+  on.ms = middle(on.frames); on.build = middle(on.builds);
+  Object.assign(on, await drawCost());
   await p.screenshot({ path: path.join(OUT, 'cragmoor-farland-on.png'), clip: { x: 0, y: 0, width: 669, height: 471 } });
   check('the camera and the fog reach out to it', on.vis && on.far >= 1200 && on.fog > 600, `camera ${Math.round(on.far)}, fog ${Math.round(on.fog)}`);
-  check(`little main-thread time a frame (${on.ms.toFixed(3)} ms), a tile built in ${on.build.toFixed(2)} ms`, on.ms < 0.5 && on.build < 3);
+  check(`little main-thread time a frame (${on.ms.toFixed(3)} ms), a tile built in ${on.build.toFixed(2)} ms`, on.ms < 0.5 && on.build < 3,
+    `middle of ${on.frames.length} frames and ${on.builds.length} tiles; mean frame ${on.mean.toFixed(3)} ms`);
   await dbg('d.S.opts.farLand = 0; d.S.optsChanged = true;');
   for (let i = 0; i < 6; i++) await frame(p);
   const off = JSON.parse(await dbg('const f = d.R.farland; return JSON.stringify({ vis: f.group.visible, tiles: f.tiles.size, far: d.R.camera.far, fog: d.R.scene.fog.far })'));
-  Object.assign(off, await perFrame());
-  check(`few draw calls: ${(on.calls - off.calls).toFixed(1)} more (of ${on.drawn} tiles in range), ${Math.round((on.tris - off.tris) / 1000)}k triangles`, on.calls - off.calls > 0 && on.calls - off.calls <= 30 && on.tris - off.tris < 120000);
+  check(`few draw calls: ${on.calls} more (of ${on.drawn} tiles in range), ${Math.round(on.tris / 1000)}k triangles`, on.calls > 0 && on.calls <= 30 && on.tris < 120000);
   check('Off: none drawn, the fog and camera as before', !off.vis && off.tiles === 0 && off.far === 1200 && off.fog < 200, JSON.stringify(off));
   await dbg('d.S.opts.farLand = 3; d.S.optsChanged = true;');
   const very = await until(() => dbg('const f = d.R.farland; return f.dist === 2048 && f.shown.size > 0 && f.want.every((w) => f.tiles.get(w.key)?.mesh) && f.shown.size'), 60000, 300);

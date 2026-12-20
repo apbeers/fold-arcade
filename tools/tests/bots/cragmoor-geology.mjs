@@ -5,7 +5,7 @@
 //
 //   node tools/tests/bots/cragmoor-geology.mjs
 
-import { check, done, cpuMs } from '../lib/kit-stub.mjs';
+import { check, done, timeInTurns } from '../lib/kit-stub.mjs';
 import { generateChunk, column, setGen, landOf } from '../../../games/cragmoor/gen.js';
 import { K, KINDS } from '../../../games/cragmoor/land2.js';
 import { wonderAt, WONDER_KINDS } from '../../../games/cragmoor/wonders.js';
@@ -232,11 +232,9 @@ const found = {};                    // kind → [{ seed, wonder }]
 
 // ---------------------------------------------------------------- speed: land 3 is no slower than land 1
 {
-  const lands = [1, 3], t = [[], []];
-  for (let i = 0; i < 56; i++) {
-    const cx = (i % 8) - 4 + 300, cz = Math.floor(i / 8) - 3 - 200;
-    lands.forEach((L, j) => { const s = cpuMs(); generateChunk(31337 + j, cx, cz, L); t[j].push(cpuMs() - s); });
-  }
+  // the same spots on both lands, in turns, each chunk's fastest of 3 (timeInTurns in kit-stub.mjs)
+  const at = (i) => [(i % 8) - 4 + 300, Math.floor(i / 8) - 3 - 200];
+  const t = timeInTurns([1, 3].map((L, j) => (i) => generateChunk(31337 + j, ...at(i), L)), 56);
   const avg = (a) => a.slice(8).reduce((s, v) => s + v, 0) / (a.length - 8);
   const [one, three] = t.map(avg);
   check('a land 3 chunk takes no more than 1.2 times as long as a land 1 chunk', three <= one * 1.2, `land 1 ${one.toFixed(2)} ms, land 3 ${three.toFixed(2)} ms`);
