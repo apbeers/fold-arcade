@@ -303,7 +303,15 @@ for (let rz = -6; rz <= 6; rz++) for (let rx = -6; rx <= 6; rx++) {
   place.placePlan(big, { x: spot[0] + 30, y: spot[1], z: spot[2] - 20 }, 0, 0, 'me', 'creative');
   let frames = 0, worst = 0;
   const each = [];
-  while (place.placing() && frames < 400) { d.sched.beginFrame(); const t1 = cpuMs(); place.tickAdd(); each.push(cpuMs() - t1); frames++; }
+  // A slice's own cost is the main thread's time in it, which is at most both its wall time and the
+  // process's CPU time: the CPU clock alone also counts V8's background threads (concurrent compiling and
+  // marking) busy on other cores meanwhile, and the wall clock alone counts other programs' turns.
+  while (place.placing() && frames < 400) {
+    d.sched.beginFrame();
+    const t1 = cpuMs(), w1 = performance.now();
+    place.tickAdd();
+    each.push(Math.min(cpuMs() - t1, performance.now() - w1)); frames++;
+  }
   worst = [...each].sort((a, b) => b - a)[1] ?? each[0];       // (the dearest but one: a collection now and then isn't ours)
   console.log(`  a big addition: ${frames} frames, ${each.map((v) => v.toFixed(1)).join(' ')} ms`);
   check('a big addition goes up over several frames, each under 4 ms (all but one)', frames > 1 && worst < 4, `${frames} frames, worst ${worst.toFixed(2)} ms`);
