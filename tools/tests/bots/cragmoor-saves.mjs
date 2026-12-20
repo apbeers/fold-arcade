@@ -131,6 +131,11 @@ function oldRle(a) {
       adds: [{ k: 'well', x0: 14, z0: 22, x1: 18, z1: 26, y: 60, door: 2, done: true, prof: '', by: 'me' }], gone: [5], fallow: 0, want: ['house'], hist: [[0, 'Amber Vale stood here long before anyone remembers'], [3, 'Ada built a well for Sam']],
       dmg: { '11,61,20': [13, 0] }, board: [14, 61, 20], settled: -1, mend: 0, credit: 2.5, lt: 4.4 } },
       jobs: [{ i: 2, k: 'house', tn: 'village:1,2', w: '', by: '', nm: '', d: 4, what: '', o: [30, 60, 30], ops: [0, 0, 0, 13, 0, 1, 0, 0, 13, 0], n0: 2, add: 1 }] },
+    own: { t: { 'own:80,90': { by: 'me', at: 3, lvl: 1, need: { food: 0.5, safety: 0.25, light: 1, decor: 0, jobs: 0.75 }, homes: 4, jobs: { smith: 1, farmer: 2 }, from: 3, paid: -1,
+      r: [{ n: 'Ada', p: 'smith', h: 1000, from: 'Amber Vale', d: 3, bed: [81, 61, 95] }, { n: 'Sam', p: 'farmer', h: 1001, from: 'the road', d: 4, bed: null }] } } },
+    projects: { n: 3, list: [{ i: 2, tn: 'village:1,2', k: 'statue', need: { stone: 40 }, got: { stone: 12 }, by: { me: 12 }, st: 'gather', d: 4, done: -1, L: { x0: 1, z0: 2, x1: 5, z1: 6, y: 60, door: 0 } }] },
+    party: { roles: { me: 'builder' }, goals: [{ k: 'build', n: 12, need: 300, done: false, d: 4, base: { me: 100 }, cur: { me: 112 } }], hp: {}, d: 4 },
+    added: { me: { ops: [1, 60, 2, 0, 0, 14], what: 'Watch', paid: {} } },
   };
   const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
   db.m.set(`save:${id}`, structuredClone(old));
