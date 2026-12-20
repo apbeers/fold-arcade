@@ -82,6 +82,20 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   await frames(20);
   await shot('red-moon');
   check('a red moon is red', (await dbg('return d.R.sky.material.uniforms.uMoonCol.value.r - d.R.sky.material.uniforms.uMoonCol.value.b')) > 0.5);
+  // …and looks red on the screen (Shaders on: a bright red blooms pink under a blue halo)
+  await dbg('d.S.hideHud = true; return 1'); await frames(3);   // (no crosshair over it)
+  const moonPx = await p.evaluate(async (b64) => {
+    // the middle of the moon: where the crosshair is (a little below the canvas's middle: 132 of 225 rows), a
+    // patch smaller than the disc, its median colour (a star or two in it can't sway it)
+    const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const w = 15, cx = Math.round(img.width / 2), cy = Math.round(img.height * 132 / 225), px = g.getImageData(cx - 7, cy - 7, w, w).data;
+    const ch = [[], [], []];
+    for (let i = 0; i < px.length; i += 4) for (let j = 0; j < 3; j++) ch[j].push(px[i + j]);
+    return ch.map((a) => a.sort((x, y) => x - y)[a.length >> 1]);
+  }, (await p.screenshot({ clip: { x: 0, y: 0, width: 669, height: 471 } })).toString('base64'));
+  await dbg('d.S.hideHud = false; return 1');
+  check('…and reads red on the screen, not pink', moonPx[0] > 120 && moonPx[0] > moonPx[1] * 1.8 && moonPx[0] > moonPx[2] * 1.8, moonPx.join(','));
   await dbg(`d.S.day = window.__days.findIndex((n) => n.day === 'eclipse'); d.S.time = 0.25; d.setWeather('clear', { now: true }); d.settleWeatherView(); const P0 = d.S.player, sf = (x, z) => d.world.surface(Math.floor(x), Math.floor(z)); let best = null; for (let dz = -48; dz <= 48; dz += 8) for (let dx = -48; dx <= 48; dx += 8) { const x = P0.x + dx, z = P0.z + dz, y = sf(x, z); if (y <= 0 || d.world.get(Math.floor(x), y, Math.floor(z)) === 7) continue; /* not on water (block 7) */ let flat = 0; for (let a = -8; a <= 8; a += 4) for (let c = -8; c <= 8; c += 4) flat += Math.abs(sf(x + a, z + c) - y); if (!best || flat < best.flat) best = { x, z, y, flat }; } P0.x = best.x; P0.z = best.z; P0.y = best.y + 1.7; return 1`);
   await frames(4);
   await dbg(`const aim = (moon) => { const u = d.R.U.uSunDir.value, k = moon ? -1 : 1, D = { x: u.x * k, y: u.y * k, z: u.z * k }, P = d.S.player; P.yaw = Math.atan2(-D.x, -D.z); P.pitch = Math.min(1.2, Math.asin(Math.max(-1, Math.min(1, D.y)))); return D.y; }; return aim(false)`);   // looking at the darkened sun

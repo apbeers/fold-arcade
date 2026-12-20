@@ -24,11 +24,11 @@ export const methods = {
       uniforms: { uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uSunDir: this.U.uSunDir, uGlow: { value: new T.Color() }, uNight: { value: 0 }, uTime: this.U.uTime,
         uRich: this.U.uRich, uMoon: this.U.uMoon, uNightSky: this.U.uNightSky, uWet: this.U.uWet, uBolt: this.U.uBolt,
         uCloud: this.U.uCloud, uFogTint: this.U.uFogTint, uRainbow: this.U.uRainbow,
-        uMoonCol: { value: new T.Color(0xd8e4ff) }, uMoonSize: { value: 1 }, uEclipse: { value: 0 } },   // the moon's look, an eclipse (render/skyfx.js)
+        uMoonCol: { value: new T.Color(0xd8e4ff) }, uMoonSize: { value: 1 }, uEclipse: { value: 0 }, uMoonGlow: { value: 3 }, uMoonHalo: { value: new T.Color(0.35, 0.45, 0.7) } },   // the moon's look, an eclipse (render/skyfx.js)
       vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
         uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uGlow; uniform float uNight; uniform float uTime;
-        uniform float uRich; uniform float uCloud; uniform float uRainbow; uniform vec3 uMoonCol; uniform float uMoonSize; uniform float uEclipse;
+        uniform float uRich; uniform float uCloud; uniform float uRainbow; uniform vec3 uMoonCol; uniform float uMoonSize; uniform float uEclipse; uniform float uMoonGlow; uniform vec3 uMoonHalo;
         varying vec3 vDir;
         ${SKY_GLSL}
         // a rainbow: a ring 40 to 42.5 degrees round the point opposite the sun, red outside, violet in
@@ -57,8 +57,8 @@ export const methods = {
             col += st * 80.0 * smoothstep(0.9984, 0.9988, ds) * step(0.0, d.y + 0.01) * (1.0 - max(uWet, uCloud * 0.85)) * (1.0 - uFogTint.a) * (1.0 - uEclipse * smoothstep(0.9985, 0.9988, ds));   // an eclipse: the moon's dark disc on the sun
             col += st * (pow(max(ds, 0.0), 400.0) * 1.8 + pow(max(ds, 0.0), 40.0) * 0.15) * step(-0.05, s.y) * (1.0 - uEclipse * 0.9);
             col += st * 14.0 * uEclipse * (smoothstep(0.9978, 0.9984, ds) - smoothstep(0.9984, 0.9986, ds)) * step(0.0, d.y + 0.01);   // the corona round it
-            col += uMoonCol * 3.0 * smoothstep(1.0 - 0.0018 * uMoonSize * uMoonSize, 1.0 - 0.0014 * uMoonSize * uMoonSize, dm) * (0.1 + 0.9 * uNight);
-            col += vec3(0.35, 0.45, 0.7) * (pow(max(dm, 0.0), 300.0) * 0.5 + pow(max(dm, 0.0), 30.0) * 0.03) * uNight;
+            col += uMoonCol * uMoonGlow * smoothstep(1.0 - 0.0018 * uMoonSize * uMoonSize, 1.0 - 0.0014 * uMoonSize * uMoonSize, dm) * (0.1 + 0.9 * uNight);
+            col += uMoonHalo * (pow(max(dm, 0.0), 300.0) * 0.5 + pow(max(dm, 0.0), 30.0) * 0.03) * uNight;
             // soft clouds on a layer high above, lit by the sun's colour (gold at sunset),
             // brightest toward the sun (silver linings), grey-blue at night
             float cl = max(uCloud, uWet);

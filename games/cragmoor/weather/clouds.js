@@ -34,8 +34,14 @@ function begin() {
 }
 
 // The finished field as boxes: [x0, z0, w, d] and [y0, height, dark, kind] each, in cloud space (add the drift).
+// (Written into reused scratch arrays, copied out once: a field makes no garbage beyond its result.)
+let BX = new Float32Array(8192), SH = new Float32Array(2048), nb = 0, ns = 0;
+function grow(a, need) { if (need <= a.length) return a; const b = new Float32Array(Math.max(need, a.length * 2)); b.set(a); return b; }
+function box(a, b, c, d, e, f, g, h) { if (nb + 8 > BX.length) BX = grow(BX, nb + 8); BX[nb++] = a; BX[nb++] = b; BX[nb++] = c; BX[nb++] = d; BX[nb++] = e; BX[nb++] = f; BX[nb++] = g; BX[nb++] = h; }
+function shaft(a, b, c, d, e, f, g, h) { if (ns + 8 > SH.length) SH = grow(SH, ns + 8); SH[ns++] = a; SH[ns++] = b; SH[ns++] = c; SH[ns++] = d; SH[ns++] = e; SH[ns++] = f; SH[ns++] = g; SH[ns++] = h; }
 function emit() {
-  const F = C.F, n = F.n, boxes = [], shafts = [];
+  const F = C.F, n = F.n;
+  nb = 0; ns = 0;
   const shade = new Uint8Array(n * n);
   for (let j = 0; j < n; j++) {
     let i = 0;
@@ -46,22 +52,22 @@ function emit() {
       let e = i + 1;
       while (e < n && F.h[j * n + e] === h && F.base[j * n + e] === b && (F.dark[j * n + e] >> 4) === dk && !F.tower[j * n + e] && !F.tower[o]) e++;
       const y0 = BASE_Y - b, top = y0 + h * LAYER;
-      boxes.push((F.ox + i) * SIZE, (F.oz + j) * SIZE, (e - i) * SIZE, SIZE, y0, h * LAYER, F.dark[o] / 255, F.snow[o]);
+      box((F.ox + i) * SIZE, (F.oz + j) * SIZE, (e - i) * SIZE, SIZE, y0, h * LAYER, F.dark[o] / 255, F.snow[o]);
       for (let q = i; q < e; q++) shade[j * n + q] = Math.min(255, 110 + F.dark[o] * 0.55 + h * 4);
       if (F.tower[o]) {
         // an anvil: a wide flat top blown downwind
         const [wx, wz] = F.wind, w = SIZE * 5;
-        boxes.push((F.ox + i) * SIZE + wx * SIZE * 2 - w / 2 + SIZE / 2, (F.oz + j) * SIZE + wz * SIZE * 2 - w / 2 + SIZE / 2, w, w, top - LAYER, LAYER * 1.5, F.dark[o] / 400, 0);
+        box((F.ox + i) * SIZE + wx * SIZE * 2 - w / 2 + SIZE / 2, (F.oz + j) * SIZE + wz * SIZE * 2 - w / 2 + SIZE / 2, w, w, top - LAYER, LAYER * 1.5, F.dark[o] / 400, 0);
       }
       i = e;
     }
     // rain curtains: under rainy cells, every other one (they're soft and wide)
     for (let i2 = (j & 1); i2 < n; i2 += 2) {
       const o = j * n + i2;
-      if (F.rain[o] > 60 && F.h[o]) shafts.push((F.ox + i2) * SIZE - 3, (F.oz + j) * SIZE - 3, SIZE * 2.4, SIZE * 2.4, 40, BASE_Y - F.base[o] - 40, F.rain[o] / 255, F.snow[o]);
+      if (F.rain[o] > 60 && F.h[o]) shaft((F.ox + i2) * SIZE - 3, (F.oz + j) * SIZE - 3, SIZE * 2.4, SIZE * 2.4, 40, BASE_Y - F.base[o] - 40, F.rain[o] / 255, F.snow[o]);
     }
   }
-  C.ready = { boxes: new Float32Array(boxes), shafts: new Float32Array(shafts), shade, n, size: SIZE, ox: F.ox, oz: F.oz, ver: ++C.ver };
+  C.ready = { boxes: BX.slice(0, nb), shafts: SH.slice(0, ns), shade, n, size: SIZE, ox: F.ox, oz: F.oz, ver: ++C.ver };
 }
 
 // Each frame: drift with the wind, the systems near every 3 s, a few rows of the field, a new field every 1.5 s.
@@ -79,16 +85,25 @@ export function tickClouds(dt) {
   if (!C.busy && C.buildT <= 0) { begin(); C.buildT = 1.5; }
   if (!C.busy) return;
   const F = C.F, per = Math.max(6, F.n >> 3);
+  let did = false;
   while (C.row < F.n) {
     const to = Math.min(F.n, C.row + per);
     fieldRows(F, C.row, to);
-    C.row = to;
+    C.row = to; did = true;
     if (left() <= 0) break;
   }
-  if (C.row >= F.n) { emit(); C.busy = false; }
+  // the boxes in a frame of their own when this one is spent
+  if (C.row >= F.n && (!did || left() > 0)) { emit(); C.busy = false; }
 }
-// Bots and the perf test: a whole field at once.
+// Bots and the perf test: a whole field at once; or frame by frame as a phone builds it (each step's cost,
+// timed by `time`, is what a frame pays: outside a frame the scheduler has no time left, so one slice a step).
 export function buildCloudsNow() { C.buildT = 0; C.busy = false; tickClouds(0); while (C.busy) tickClouds(0); return cloudsView(); }
+export function buildCloudsSliced(time) {
+  C.buildT = 0; C.busy = false;
+  const steps = [];
+  do steps.push(time(() => tickClouds(0))); while (C.busy);
+  return steps;
+}
 
 // What render/clouds.js draws: the latest boxes, the drift now, and the cloud's shade over a spot (0..1).
 export function cloudsView() { return C.ready ? { ...C.ready, drift: C.drift } : null; }
