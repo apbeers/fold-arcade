@@ -6,10 +6,10 @@ export const topics = [
   ["Villagers and trading",
     "Each village house has a villager, and their robe shows their trade: farmer (yellow), smith (charcoal), fisher (blue), shepherd (white), cartographer (purple) and cook (red).\n" +
     "By day they wander the village; at dusk they go home. Ringing the bell (X on it) sends everyone home at once.\n" +
-    "Press X on a villager to trade. They buy what they need for Moorcoins (12 grain, 10 coal, 6 fish...) and sell what they make: bread, tools, rods, dyes, maps, rails and minecarts.\n" +
+    "Press X on a villager to talk, and choose Trade to trade. They buy what they need for Moorcoins (12 grain, 10 coal, 6 fish...) and sell what they make: bread, tools, rods, dyes, maps, rails and minecarts.\n" +
     "Each trade can be made 4 times a day; stock comes back every morning."],
   ["Villager tasks",
-    "Villagers sometimes have a task for you. Talk to one and choose Ask for a task (one a day each, five tasks at a time).\n" +
+    "Villagers sometimes have a task for you. Talk to one and choose Trade, then Ask for a task (or just ask them for work) (one a day each, five tasks at a time).\n" +
     "A task is to find a place near them and tell them about it, to bring them 5 of something, or to net a bug for them with the Bug Net.\n" +
     "Your tasks are on the Book tab’s Quests page, with where to look. When one is ready, talk to the villager again and choose Hand in.\n" +
     "They pay in Moorcoins and a curio or a piece of furniture. Finish five for Helping Hand. Playing together, everyone has their own tasks."],

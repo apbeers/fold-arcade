@@ -34,8 +34,8 @@ for (const key of ['trades', 'penned', 'rebuilt', 'villageGone', 'crewed']) save
 // doesn't import them: a greeting first (a birthday or a gift), the travelling seller's offers, more rows on
 // the trade screen, and a note for its title.
 // enchant: the Enchanting Table's rows (enchant.js), which uses this screen too.
-// story: talking to a story's character (story.js talkStory).
-export const talk = { greet: () => false, offers: () => [], rows: () => [], note: () => '', enchant: () => [], story: () => false, rebuilt: () => {}, warBell: () => false };
+// story: talking to a story's character (story.js talkStory). chat: a conversation (talk/convo.js), before trading.
+export const talk = { chat: () => false, greet: () => false, offers: () => [], rows: () => [], note: () => '', enchant: () => [], story: () => false, rebuilt: () => {}, warBell: () => false };
 
 // [what you give, how many, what you get, how many]; I.coin is a Moorcoin
 const C = I.coin;

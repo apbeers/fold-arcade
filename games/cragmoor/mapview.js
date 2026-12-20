@@ -15,6 +15,7 @@ import { KIND_COLOR, foundList, mapTarget } from './places.js';
 import { KIND_NAMES } from './sites.js';
 import { saved } from './saved.js';
 import { inkedList } from './story.js';
+import { markList } from './talk/marks.js';   // places villagers marked for you (talk/)
 
 // Saved with the world (saved.js): vaults you've seen
 saved('seenVaults', { fresh: () => [], clean: (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []) });
@@ -113,6 +114,7 @@ function overlay(ctx, x0, y0, size, n, big) {
       ctx.fillStyle = KIND_COLOR[f.k] || '#fff'; ctx.beginPath(); ctx.arc(at[0], at[1], 2.3, 0, Math.PI * 2); ctx.fill();
     }
     if (chronicle()) inkMarks(ctx, x0, y0, size, n);
+    for (const f of markList()) { const at = toMap(f.x, f.z, x0, y0, size, n); if (at) { ring(ctx, at, '#2a7a8a'); label(ctx, f.n, at[0], at[1] - 7); } }   // told of by villagers
     // treasure maps in your bag: an X where each leads
     for (const s of S.player.inv) {
       const t = mapTarget(s);
