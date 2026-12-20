@@ -8,10 +8,31 @@ import { spawnMob } from './mobs.js';
 import { removeItem } from './inventory.js';
 import { EYE, S, world, R, T, kk, give, toast, lookDir } from './state.js';
 import { snd } from './sounds.js';
+import { tiers, watchers, farFromAll } from './sim/tiers.js';
 
-// Saplings become trees; picked bushes grow berries back.
+// Saplings become trees; picked bushes grow berries back. With distance tiers on (sim/tiers.js) only the
+// growers near a player count down every frame; the rest count down once a second by the second gone (which
+// are which is worked out again each second, so a grower added meanwhile starts at most a second late).
+let farT = 0, splitT = 0, forS = null, nearKeys = [], farKeys = [];
 export function tickGrowers(dt) {
-  for (const key of Object.keys(S.growers)) {
+  if (!tiers.on) { grow(Object.keys(S.growers), dt); return; }
+  if (forS !== S) { forS = S; splitT = 0; farT = 0; }
+  farT += dt;
+  if ((splitT -= dt) <= 0) {
+    splitT = 1;
+    const who = watchers();
+    nearKeys = []; farKeys = [];
+    for (const key of Object.keys(S.growers)) {
+      const i = key.indexOf(','), j = key.lastIndexOf(',');
+      (farFromAll(+key.slice(0, i), +key.slice(j + 1), who) ? farKeys : nearKeys).push(key);
+    }
+  }
+  grow(nearKeys, dt);
+  if (farT >= 1) { const t = farT; farT = 0; grow(farKeys, t); }
+}
+function grow(keys, dt) {
+  for (const key of keys) {
+    if (tiers.on && S.growers[key] == null) continue;     // (a list up to a second old: done meanwhile)
     S.growers[key] -= dt;
     if (S.growers[key] > 0) continue;
     const [x, y, z] = key.split(',').map(Number);

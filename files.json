@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "b9f58cd5e5fa",
-   "size": 2243273,
+   "hash": "a37525338de8",
+   "size": 2250125,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -553,8 +553,8 @@
     ],
     [
      "games/cragmoor/farm.js",
-     15640,
-     "b7f91998a285"
+     16681,
+     "022d40fa6eb9"
     ],
     [
      "games/cragmoor/farsample.js",
@@ -568,8 +568,8 @@
     ],
     [
      "games/cragmoor/fire.js",
-     17725,
-     "b6c0e52e6414"
+     18250,
+     "7086c1fdf10f"
     ],
     [
      "games/cragmoor/fishing.js",
@@ -588,8 +588,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     47024,
-     "6925e09e9c1c"
+     47195,
+     "3d5b4e54edba"
     ],
     [
      "games/cragmoor/gen/build.js",
@@ -1272,6 +1272,11 @@
      "a33faaa50726"
     ],
     [
+     "games/cragmoor/sim/relevance.js",
+     1851,
+     "f4c8c428b6df"
+    ],
+    [
      "games/cragmoor/sim/rle.js",
      713,
      "894f27285975"
@@ -1280,6 +1285,11 @@
      "games/cragmoor/sim/routes.js",
      2403,
      "ec8cc6a098d4"
+    ],
+    [
+     "games/cragmoor/sim/tiers.js",
+     1341,
+     "8360057acfe8"
     ],
     [
      "games/cragmoor/sim/view.js",
@@ -1403,8 +1413,8 @@
     ],
     [
      "games/cragmoor/together.js",
-     35730,
-     "d9d95ead7fa4"
+     37653,
+     "6a02cee55924"
     ],
     [
      "games/cragmoor/trees.js",

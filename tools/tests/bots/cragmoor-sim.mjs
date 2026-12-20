@@ -125,4 +125,76 @@ check('in Node the simulation runs in-process (deterministic for the bots)', w()
   check('a read after its chunk unloads says "not loaded", and sees it again when it\'s back', gone === -1 && w().get(X, Y, Z) === c.blocks[0] * 0 + w().get(X, Y, Z) && w().get(X, Y, Z) >= 0);
 }
 
+// ---------------------------------------------------------------- distance tiers: the same days, less work
+// Two days of game time in two fresh worlds, tiers off then on (sim/tiers.js, mobs.js farTiers): a field of
+// grain by the player, one 74 blocks off, a tree felled 80 blocks off and fires burning 100 off.
+// Far work is summarised with tiers on (bigger, rarer steps), so the far field ripens as fast, the leaves
+// wither, the fires burn as long, in fewer turns. (How far fire spreads is chance; the turns cover the time
+// since the last, so its odds are kept: bots/cragmoor-fire.mjs plays spreading fires.)
+{
+  const STEP = 0.1;     // (10 steps a game second: two days in reach of a bot; crops and fire step by time)
+  async function days(on, n) {
+    const g = await startGame(), d = g.debug, S = d.S, w = d.world;
+    run(g, 1); w.radius = 8; run(g, 6);
+    const [X, Y, Z] = flatSpot(d, { clear: 2 });
+    S.setMode?.('creative'); d.setWeather?.('clear', { now: true }); S.time = 0.3; S.timeLock = true;
+    d.sched.systems('host').find((x) => x.name === 'spawning').when = () => false; S.mobs.length = 0;
+    const H = Y + 12;
+    const field = (x0, z0) => {
+      const cells = [];
+      for (let dz = 0; dz < 9; dz++) for (let dx = 0; dx < 10; dx++) {
+        const x = x0 + dx, z = z0 + dz;
+        w.set(x, H - 1, z, B.stone, 0);
+        if (dz === 4) { w.set(x, H, z, B.water, 0); continue; }
+        w.set(x, H, z, B.farmland, 1); w.set(x, H + 1, z, B.grain0, 0);
+        S.growers[`${x},${H + 1},${z}`] = 30 + Math.random() * 40;
+        cells.push([x, H + 1, z]);
+      }
+      return cells;
+    };
+    const near = field(X + 2, Z + 2), far = field(X + 74, Z - 4);
+    // far fires that burn where they're lit (Fire spreads off: no chance in it) for 20 seconds each
+    S.fireSpread = false;
+    const floor = [], fx = X - 104, fz = Z - 4;
+    for (let dz = 0; dz < 8; dz++) for (let dx = 0; dx < 8; dx++) { w.set(fx + dx, H, fz + dz, B.ashplanks, 0); floor.push([fx + dx, H, fz + dz]); }
+    for (let i = 0; i < 16; i++) { const x = fx + (i % 8), z = fz + (i >> 3) * 7; d.fire.setFire(x, H + 1, z); }
+    run(g, 0.05);
+    for (const k of d.fire.queue()) S.fires[k] = 20;
+    const lit = d.fire.queue().length;
+    const tx = X - 4, tz = Z + 80, leaves = [];
+    for (let h = 0; h < 5; h++) w.set(tx, H + h, tz, B.ashlog, 0);
+    for (let dy = 3; dy <= 5; dy++) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (dx || dz) { w.set(tx + dx, H + dy, tz + dz, B.ashleaves, 0); leaves.push([tx + dx, H + dy, tz + dz]); }
+    for (let h = 0; h < 5; h++) w.set(tx, H + h, tz, 0, 0);
+    d.logGone(tx, H + 4, tz);
+    const loaded = [near[0], far[0], floor[0], leaves[0]].every(([x, y, z]) => w.get(x, y, z) >= 0);
+    d.setFarTiers(on); d.setTiers(on);
+    const v0 = d.fire.stats.visits;
+    const ripe = (cells) => cells.filter(([x, y, z]) => w.get(x, y, z) === B.grain3).length;
+    const out = { loaded, lit, nearArea: 0, farArea: 0, planks: 0, fires: 0, leaves: 0, fireOut: null };
+    for (let t = 0; t < n * 720; t += 1) {
+      for (let i = 0; i < 1 / STEP; i++) g.game.update(STEP, g.k);
+      if (t < 300) { out.nearArea += ripe(near); out.farArea += ripe(far); }
+      if (out.fireOut == null && !d.fire.queue().length) out.fireOut = t + 1;
+    }
+    out.near = ripe(near); out.far = ripe(far);
+    out.planks = floor.filter(([x, y, z]) => w.get(x, y, z) === B.ashplanks).length;
+    out.fires = d.fire.queue().length;
+    out.leaves = leaves.filter(([x, y, z]) => w.get(x, y, z) === B.ashleaves).length;
+    out.visits = d.fire.stats.visits - v0;
+    d.setFarTiers(false); d.setTiers(false);
+    return out;
+  }
+  const off = await days(false, 2), on = await days(true, 2);
+  const show = (r) => `far field ${r.farArea} ripe-seconds (near ${r.nearArea}), ${r.leaves} leaves left, ${r.lit} fires out after ${r.fireOut} s in ${r.visits} turns`;
+  console.log(`  two days, tiers off: ${show(off)}`);
+  console.log(`  two days, tiers on:  ${show(on)}`);
+  check('the test\'s far places are loaded (the tiers have something to summarise)', off.loaded && on.loaded);
+  check('every crop ripens in both, near and far', off.near === 80 && off.far === 80 && on.near === 80 && on.far === 80, `${off.near}/${off.far} vs ${on.near}/${on.far}`);
+  check('the far field ripens as fast with tiers on (its first 5 minutes within 15%)', Math.abs(on.farArea - off.farArea) <= 0.15 * off.farArea, `${on.farArea} vs ${off.farArea}`);
+  check('the far tree\'s leaves wither in both', off.leaves === 0 && on.leaves === 0, `${off.leaves} vs ${on.leaves}`);
+  check('far fires lit for 20 seconds burn that long in both (within a far turn, 4 s)', off.lit >= 6 && on.lit === off.lit && off.fireOut >= 19 && off.fireOut <= 23 && Math.abs(on.fireOut - off.fireOut) <= 4,
+    `${off.lit} fires, out after ${off.fireOut} and ${on.fireOut} s`);
+  check('…in fewer fire turns (the host\'s work)', on.visits < off.visits * 0.5, `${on.visits} vs ${off.visits}`);
+}
+
 done();
