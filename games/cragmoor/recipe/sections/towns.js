@@ -41,3 +41,5 @@ export function repair(out, ctx) {
 }
 export const catalog = ({ compact }) => [`## towns: life 0-2, repair/growth/decline/settlers 0-3, commissions true/false, trust 0-10, traders/bandits 0-3, economy 0-2, festivals${compact ? '' : ' (living towns: villagers\' days, mending, growing, settlers, roads, prices)'}`];
 export const makerLines = () => ['towns: growth/decline/settlers/repair 0-3, bandits 0-3, commissions, festivals'];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'town living grow growth decline settler bandit festival commission mend repair thrive';

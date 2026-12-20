@@ -71,3 +71,7 @@ export function fromGen(g, r) {
   if (g.v >= 7) r.dungeons = { count: g.dungeons, size: g.dungeonSize, traps: g.dungeonTraps, kinds: { ...g.dungeonKinds }, difficulty: r.dungeons?.difficulty ?? 'normal', bosses: r.dungeons?.bosses ?? true };
 }
 export const makerLines = () => [`dungeons (rooms under ground: traps, puzzles, treasure, a boss): count 0-3, size 0.5-2, traps 0-2, difficulty easy/normal/hard, bosses true/false, kinds (0-3) ${STYLE_KEYS.join(', ')}`];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'dungeon dungeons boss bosses crypt tomb tombs catacomb catacombs barrow vault trap traps puzzle puzzles treasure lair labyrinth';
+// Lines added to the maker's rules when this section is in its prompt.
+export const makerHints = () => ['Dungeons, tombs or bosses asked for: dungeons count 2-3; "no bosses" or a gentle world: bosses false.'];

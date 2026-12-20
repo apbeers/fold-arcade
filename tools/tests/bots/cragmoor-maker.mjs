@@ -16,7 +16,9 @@ import { repairRecipe, roughTokens, ITEM_KEYS, STORY_PLACE_KINDS, BUILTIN_RECIPE
 import {
   worldSchema, storySchema, worldMessages, storyMessages, promptTokens, draftToStory, makeRecipe, makeWorld, closestRecipe, summarize,
   wantsStory, orderLike, tweakRecipe, WORLD_EXAMPLE, WORLD_EXAMPLE2, STORY_EXAMPLE, STORY_KINDS, STORY_STEP_TYPES, BRING_ITEMS, PROMPT_BUDGET, CONTEXT, WORLD_TOKENS, STORY_TOKENS, storySteps,
+  worldPrompt, revisePrompt, reviseWorld, makerParts, ROUTE_BUDGET,
 } from '../../../games/cragmoor/maker.js';
+import { patchPrompt } from '../../../games/cragmoor/maker/patch.js';
 import { I } from '../../../games/cragmoor/defs.js';
 
 const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -70,6 +72,43 @@ function valid(schema, v, path = '$', errs = []) {
   const sm = storyMessages('a ghost story', makeRecipe(WORLD_EXAMPLE.recipe).recipe);
   check('pass 2 tells the model about the world it\'s writing for', /Rustwater Reach/.test(sm.at(-1).content) && /Badlands|Desert/.test(sm.at(-1).content) && /No monsters/.test(sm.at(-1).content), sm.at(-1).content);
 }
+
+// ---------------------------------------------------------------- prompts carry only the sections asked about
+// (maker/route.js): the required ones always, the rest by the request's words, so they fit however many
+// sections the recipe grows
+{
+  const core = makerParts().filter((p) => p.core).map((p) => p.key);
+  const plain = worldPrompt('a quiet meadow world');
+  check('a plain wish: the required sections only (the rest keep their defaults)', same(plain.keys, core) && same(Object.keys(plain.schema.properties), ['name', 'about', ...core.filter((k) => k in plain.schema.properties)]) && !/^weather:/m.test(plain.messages[0].content), plain.keys.join(' '));
+  const asks = { 'a windy coast where it is always winter': ['weather', 'seasons'], 'dwarves': ['realms'], 'a Roman city': ['settlements'], 'colossal statues': ['giants'], 'chatty villagers who gossip': ['talk'], 'towns with festivals and bandits': ['towns'] };
+  const missed = Object.entries(asks).filter(([w, ks]) => !ks.every((k) => worldPrompt(w).keys.includes(k)));
+  check('…a wish that speaks of a section brings it in, with its schema and its rules', !missed.length && !!worldPrompt('dwarves').schema.properties.realms && /realms count 2-3/.test(worldPrompt('dwarves').messages[0].content), missed.map(([w]) => w).join(' | '));
+  const ex = worldPrompt('a world').messages[2].content;
+  check('…and the worked examples show only the sections in the prompt', !/"weather"|"settlements"/.test(ex) && /"land"/.test(ex));
+  // 30 more sections, made up: every mode's prompt still fits, and a request names the ones it's about
+  const name = (i) => `extra${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`;
+  const fake = Array.from({ length: 30 }, (_, i) => ({
+    key: name(i), core: false, existing: 'live', at: 999 + i, hints: [`${name(i)} only when asked for.`],
+    lines: [`${name(i)}: ${Array.from({ length: 8 }, (_, j) => `setting${j} 0-3 (what part ${j} of extra feature number ${i} does)`).join(', ')}`],
+    words: new Set([name(i), 'magic', 'setting']),
+    schema: { type: 'object', additionalProperties: false, properties: Object.fromEntries(Array.from({ length: 8 }, (_, j) => [`setting${j}`, { type: 'number', minimum: 0, maximum: 3 }])) },
+  })).map((p) => ({ ...p, patch: p.schema }));
+  const parts = [...makerParts(), ...fake];
+  const all = `${parts.map((p) => p.key).join(' ')} magic everywhere: ${'more magic, '.repeat(40)}`;
+  const W = { gen: 4 }, r = builtinRecipe('frozen');
+  const sizes = {
+    make: promptTokens(worldPrompt(all, { parts }).messages), revise: promptTokens(revisePrompt(r, all, { parts }).messages),
+    change: promptTokens(patchPrompt(W, r, all, { parts }).messages), changeNone: promptTokens(patchPrompt(W, r, 'x'.repeat(400), { parts }).messages),
+  };
+  check(`with 30 more sections, every mode's prompt asking for all of them stays under ${ROUTE_BUDGET} (${PROMPT_BUDGET} with headroom)`, Object.values(sizes).every((n) => n < ROUTE_BUDGET && n * 1.3 + WORLD_TOKENS < CONTEXT), JSON.stringify(sizes));
+  const k7 = name(7), one = worldPrompt(`a world with ${k7} in it`, { parts }), oneR = revisePrompt(r, `more ${k7}`, { parts }), oneC = patchPrompt(W, r, `more ${k7}`, { parts });
+  check('…a request naming one of them gets it (and no other made-up one) in every mode', [one, oneR, oneC].every((x) => x.keys.includes(k7) && x.keys.filter((k) => k.startsWith('extra')).length === 1 && !!x.schema.properties[k7]) && one.messages[0].content.includes(`${k7} only when asked for.`), `${one.keys} / ${oneR.keys} / ${oneC.keys}`);
+  check('…and Make a world and Change world still always carry the required sections', core.every((k) => worldPrompt(all, { parts }).keys.includes(k) && revisePrompt(r, all, { parts }).keys.includes(k)));
+  // Change world: a section the change isn't about stays as it was
+  const changed = await reviseWorld({ async generate(o) { return { ...onlyOf(o.schema, builtinRecipe('volcanic')), name: r.name }; } }, r, 'more lava');
+  check('changing a written world keeps the sections the change isn\'t about', same(changed.recipe.weather, r.weather) && same(changed.recipe.seasons, r.seasons) && changed.recipe.land.volcanic === builtinRecipe('volcanic').land.volcanic, JSON.stringify(changed.recipe.weather));
+}
+function onlyOf(schema, r) { return Object.fromEntries(Object.entries(r).filter(([k]) => k in schema.properties)); }
 
 // ---------------------------------------------------------------- the schemas
 {

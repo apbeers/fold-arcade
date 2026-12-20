@@ -59,3 +59,5 @@ export function repair(out, ctx) {
 }
 export const catalog = ({ compact }) => [`## talk: chattiness 0-2, gossip 0-3 (news speed), hints 0-3 (story hints when stuck), unreliable 0-1 (tale-tellers), voices true/false, model true/false${compact ? '' : ', people { "Name": { job, manner, quirk, likes [item keys], dislikes, secret, unreliable } }'}`];
 export const makerLines = () => ['talk: chattiness 0-2, gossip 0-3 (how fast news spreads), hints 0-3 (story hints), unreliable 0-1, voices'];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'talk talkative chat chatty gossip rumour rumor news speak voice hint tale liar villager';

@@ -57,3 +57,7 @@ export function fromGen(g, r, D) {
   if (g.v >= 4) r.giants = g.giants ? { amount: g.giants.n, scale: g.giants.s, kinds: { ...g.giants.k } } : { ...JSON.parse(JSON.stringify(D.giants)), scale: r.giants?.scale ?? 2 };
 }
 export const makerLines = () => [`giants (really big builds): amount 0-3, scale 1 large/2 huge/3 colossal, kinds: ${GIANT_KINDS.map((k) => `${k} (${GIANT_ABOUT[k]})`).join(', ')}`];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'giant huge colossal enormous massive great towering titan statue citadel castle wall colosseum arena';
+// Lines added to the maker's rules when this section is in its prompt.
+export const makerHints = () => ['Giant, huge or colossal buildings (a giant castle, colossal statues, a great wall) go in giants, with scale 2 or 3.'];

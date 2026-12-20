@@ -55,3 +55,7 @@ export function fromGen(g, r) {
 }
 const ERA_WORDS = { frontier: 'classic timber villages', medieval: 'castles, walled towns, cathedrals', norse: 'Vikings: longhouses, longships', roman: 'Rome: forums, temples, aqueducts', egyptian: 'Egypt: pyramids, obelisks', samurai: 'Japan: castles, tea houses, blossom', aztec: 'stepped pyramids, lake cities', dynasty: 'China: pagodas, walled cities, canals', pirates: 'ports, forts, ships' };
 export const makerLines = () => [`settlements: eras { era: weight } from ${ERAS.map((e) => `${e.key} (${ERA_WORDS[e.key] || e.name})`).join(', ')}; towns 0-3, cities 0-3, citySize 0.5-4 (3 huge, 4 colossal), walls 0-2, ports 0-2 (harbours, ships), crews friendly/hostile (pirates)`];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'town city empire kingdom king knight viking pharaoh pirate people age ancient civilisation civilization harbour port ship castle';
+// Lines added to the maker's rules when this section is in its prompt.
+export const makerHints = () => ['A people or age (Romans, Vikings, knights, pirates, pharaohs...) goes in settlements.eras; towns and cities when the wish has them.', 'An enormous city: cities 1 or more and citySize 3 or 4.'];

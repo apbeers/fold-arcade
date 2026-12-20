@@ -54,3 +54,7 @@ export function catalog({ compact, line }) {
 }
 export function compact(s) { s.properties.weather.properties.biomes = { type: 'object', additionalProperties: { enum: CLIMATES } }; }   // (a land kind's key, as land.biomes)
 export const makerLines = () => [`weather: climate ${CLIMATES.join('/')}, wind 0-3, frequency (0-3) of ${WEATHER_KEYS.join(', ')}; biomes { land: climate }`];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'weather rain rainy storm stormy snow snowy wind windy sunny fog foggy mist misty sandstorm blizzard hail dry wet cold climate drizzle';
+// Lines added to the maker's rules when this section is in its prompt.
+export const makerHints = () => ['Weather and seasons only when the wish speaks of them ("always winter", "stormy coast", "no seasons").'];
