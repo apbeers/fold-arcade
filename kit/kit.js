@@ -53,6 +53,8 @@
 //                                  // far past the 320 x 225 game screen it reaches); the HUD stays 320 x 225
 //     menuItems(k) {},             // extra pause menu entries after New game: [[label, fn], ...] (asked each
 //                                  // time the menu opens; the menu closes before fn runs), e.g. Photo mode
+//     vr: { enter(k) {}, exit(k) {} },   // a 3D game played inside a VR headset instead of on its floating
+//                                  // screen: see k.xr below and xr.js (Cragmoor: vr.js)
 //     cloudWorld(k) {},            // a world kept in k.db to copy to the account's cloud saves too:
 //                                  // return { id, prefixes: ['<id>:', 'save:<id>'] } or null (online.js)
 //   }
@@ -107,6 +109,11 @@
 //   k.view      the 3D view in game pixels { x, y, w, h }: { 0, 0, 320, 225 } unless wideView reaches past it
 //   k.renderScale  the 3D view's resolution, 0.25..1 of the screen's (a game's quality option); default 1
 //   k.openHelp('chat' | 'manual')  opens Ask or the Manual from the game (a key for it on a computer)
+//   k.xr        VR headsets (xr.js): active, supported, immersive (this game inside, with vr set), enter(), exit();
+//               for a vr game each frame: place(x, y, z) (the player's feet), panel = 'hud' | 'screen', moving (0..1),
+//               laser (metres); it reads aim { x, y, z, dx, dy, dz, yaw, pitch }, head { x, y, z, yaw, pitch },
+//               walked { x, z } and yaw (turning). settings(), label(name), next(name): the VR settings. Every other
+//               game plays on a floating screen in VR with nothing to do
 //   k.cover     what the phone draws over the game, in game pixels ({ x, y, w, h }), or null:
 //               on the outer screen, the status bar pill in the top-right corner. Keep text
 //               and buttons out of it. k.hudRight is the right edge to use for the top HUD
@@ -153,6 +160,7 @@ import { createHelp } from './help.js';
 import { helperApi } from './helper.js';
 import { loadKeys } from './input.js';
 import { createControls, keySection } from './controls.js';
+import { createXR, vrLabel, nextVR, vrSettings, vrSupported, VR_MANUAL, PANEL_W, PANEL_H } from './xr.js';
 
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
@@ -245,6 +253,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   };
   stats.perf = k.perf;
   k.ui = createUI(k);
+  let xr = null;   // VR headsets (xr.js), made below once the menu is
   // Achievements and play stats (achievements.js): rules in games.js; k.achieve(id) for the game's own.
   let banner = null;
   const tracker = createTracker(entry.id, (a) => { banner = { a, t0: performance.now() }; sound.play('power'); });
@@ -270,7 +279,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     placeOver: (el) => {
       placeOverGame(el);
     },
-    onOpenChange: (open) => { dialogs.net = open; input.reset(); pad.releaseAll?.(); if (open) releaseLock(); },
+    onOpenChange: (open) => { dialogs.net = open; input.reset(); pad.releaseAll?.(); if (open) { releaseLock(); leaveVR(); } },
   });
   k.net.Lockstep = Lockstep;
   // More than two phones, host-led (see session.js): k.net.session({ max, info }), k.net.Smooth.
@@ -283,7 +292,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     placeOver: (el) => {
       placeOverGame(el);
     },
-    onOpenChange: (open) => { dialogs.online = open; input.reset(); pad.releaseAll?.(); if (open) releaseLock(); },
+    onOpenChange: (open) => { dialogs.online = open; input.reset(); pad.releaseAll?.(); if (open) { releaseLock(); leaveVR(); } },
   });
   // The helper's model writing JSON for the game (helper.js): k.helper.status(), generate({ ... }).
   k.helper = helperApi;
@@ -494,6 +503,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let lastKey = '';
 
   function relayout() {
+    if (xr?.active) return;          // in VR the game screen is the headset's panel (xr.js); laid out again after
     const next = computeLayout();
     // Nothing moved: leave the page alone. Every write below can blank the canvas for a
     // frame, which is what made folding and turning flicker.
@@ -657,7 +667,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     get size() { return help.chat?.open ? help.chat.mode : null; },
     get mode() { return help.chat?.open ? help.chat.conversation : null; },
   };
-  (opts.manual !== undefined ? Promise.resolve(opts.manual) : loadManual(entry.id)).then((manual) => {
+  (opts.manual !== undefined ? Promise.resolve(opts.manual) : loadManual(entry.id)).then(async (manual) => {
+    // a VR headset's browser: the manual (and Ask) know how VR plays (xr.js; a game in VR has its own page)
+    if (manual && !game.vr && await vrSupported()) manual = [...manual, VR_MANUAL];
     // on a computer the manual (and Ask) also know the keys: a "Keyboard and mouse" page from the bindings
     if (manual && L?.mode === 'desktop') manual = [...manual, keySection(input, game.padLabels, !!(game.mouseLook || game.mouseButtons))];
     help = createHelp({
@@ -674,6 +686,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       store: k.store,
       context: () => (k.chat.menus ? 'menus' : 'play'),
       hold: (step) => {
+        leaveVR();                   // the manual and the chat are pages, not seen in a headset
         if (!menuOpen) { autosave(); sound.pauseLoops(true); menuOpen = true; }
         menu.hidden = true;
         overlayStep = step;
@@ -687,23 +700,32 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
 
   // A key of the game's opens Ask or the Manual (Cragmoor's T)
   k.openHelp = (which = 'chat') => {
-    if (!help.has || menuOpen || blocked) return false;
+    if (!help.has || menuOpen || blocked || xr?.active) return false;
     releaseLock();
     if (which === 'manual') help.openManual(); else help.openChat();
     return true;
   };
 
-  let menuSub = null, newIndex = 1;
+  let menuSub = null, newIndex = 1, vrIndex = 0;
   function buildMenu(sub = null) {
     menuSub = sub;
+    if (sub === 'vr') {
+      // VR options (xr.js; Settings → VR has them too): each press changes one
+      const row = (name) => [vrLabel(name), () => { nextVR(name); menuIndex = menuItems.findIndex((it) => it[0].startsWith(vrLabel(name).split(':')[0])); buildMenu('vr'); }];
+      menuItems = [row('turn'), ...(xrSettingsSnap() ? [row('angle')] : []), row('vignette'), row('height'), row('hand'), row('quality'),
+        ['Back', () => { menuIndex = Math.max(0, vrIndex); buildMenu(); }]];
+      return showMenu('VR options');
+    }
     if (sub === 'new') {
       // New game with a choice of modes (game.newGameModes)
       menuItems = [...game.newGameModes.map(([label, mode]) => [`New ${label} game`, () => { closeMenu(); newGame(mode); }]),
         ['Back', () => { menuIndex = newIndex; buildMenu(); }]];
       return showMenu('New game');
     }
+    const inVR = !!xr?.active;
     const items = [
       ['Resume', closeMenu],
+      ...(xr?.api.supported && !inVR ? [['Enter VR', () => { closeMenu(); xr.enter(); }]] : []),
       ['New game', game.newGameModes?.length ? () => { menuIndex = 0; buildMenu('new'); } : () => { closeMenu(); newGame(); }],
       // the game's own entries (game.menuItems(k) → [[label, fn]]), each closing the menu first
       ...(game.menuItems?.(k) || []).map(([label, fn]) => [label, () => { closeMenu(); fn(); }]),
@@ -714,15 +736,17 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       }],
     ];
     if (game.music) items.push([`Music: ${settings.get('music') ? 'On' : 'Off'}`, () => { settings.set('music', !settings.get('music')); buildMenu(); }]);
-    items.push([`Stats: ${stats.on ? 'On' : 'Off'}`, () => { stats.set(!stats.on); buildMenu(); }]);
-    if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
-    if (L.mode === 'desktop') {
+    if (inVR) items.push(['VR options…', () => { menuIndex = 0; buildMenu('vr'); }], ['Exit VR', () => { closeMenu(); xr.exit(); }]);
+    if (!inVR) items.push([`Stats: ${stats.on ? 'On' : 'Off'}`, () => { stats.set(!stats.on); buildMenu(); }]);
+    if (L.mode === 'split' && !inVR) items.push(['Adjust split', openCalibration]);
+    if (L.mode === 'desktop' && !inVR) {
       items.push(['Controls', () => { menu.hidden = true; controls.show(); }, 'desk']);
       if (document.fullscreenEnabled) items.push([document.fullscreenElement ? 'Window' : 'Full screen', () => toggleFullscreen(), 'desk']);
     }
-    if (help.has) items.push(['Manual', () => help.openManual(), 'help'], ['Ask', () => help.openChat(), 'help']);
+    if (help.has && !inVR) items.push(['Manual', () => help.openManual(), 'help'], ['Ask', () => help.openChat(), 'help']);
     items.push(['Home', () => { autosave(); location.href = './'; }]);
     newIndex = items.findIndex((it) => it[0] === 'New game');
+    vrIndex = items.findIndex((it) => it[0] === 'VR options…');
     menuItems = items;
     showMenu();
   }
@@ -785,7 +809,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     const g = menuItems[menuIndex]?.[2], d = input.pressed('right') ? 1 : input.pressed('left') ? -1 : 0;
     if (g && d && menuItems[menuIndex + d]?.[2] === g) { menuIndex += d; highlightMenu(); }
     if (input.pressed('a') || input.pressed('start') || input.keyPressed('Enter') || input.keyPressed('NumpadEnter')) menuItems[menuIndex][1]();
-    else if (input.pressed('b')) { if (menuSub) { menuIndex = newIndex; buildMenu(); } else closeMenu(); }
+    else if (input.pressed('b')) { if (menuSub) { menuIndex = menuSub === 'vr' ? vrIndex : newIndex; buildMenu(); } else closeMenu(); }
   }
 
   // ---------------------------------------------------------------- crease calibration
@@ -823,15 +847,16 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let frames = 0;
   function frame(now) {
     requestAnimationFrame(frame);
+    if (xr?.active) return;           // in VR the headset's frames run the game (xr.js → xrFrame)
     frames++;
     const w0 = stats.on ? performance.now() : 0;
     frameInner(now);
     if (stats.on && running && !blocked) stats.frame(performance.now() - w0);
   }
   function frameInner(now) {
-    const dt = Math.min(0.25, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.25, (now - last) / 1000));
     last = now;
-    if (!running || blocked) return;
+    if (!running || (blocked && !xr?.active)) return;
     acc += dt;
     let steps = 0;
     while (acc >= STEP && steps < 8) {
@@ -851,6 +876,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     }
     if (steps === 8) acc = 0;
     if (game.mouseLook) showClickHint();
+    xr?.showButton(menuOpen || ownMenu() || k.time < 10);
     render();
   }
 
@@ -872,7 +898,13 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     game.draw(ctx, k);
     k.fx.draw(ctx);
     if (banner) drawBanner();
-    if (three) { if (three.render) three.render(); else three.renderer.render(three.scene, three.camera); }
+    if (xr?.active) {
+      // VR (xr.js): the kit's menu and notices on the game screen, then the headset's frame
+      ctx.setTransform(sx, 0, 0, sy, -v.x * sx, -v.y * sy);
+      if (menuOpen && !overlayStep) xr.drawMenu(ctx);
+      xr.drawNotice(ctx);
+      xr.render();
+    } else if (three) { if (three.render) three.render(); else three.renderer.render(three.scene, three.camera); }
   }
 
   // An achievement banner slides down under the status bar for a few seconds.
@@ -906,6 +938,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   }
 
   document.addEventListener('visibilitychange', () => {
+    if (xr?.active && document.hidden) return;   // in VR the page behind the headset may hide: the session says when to pause
     if (document.hidden) {
       autosave();
       running = false;
@@ -952,6 +985,34 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   document.addEventListener('dblclick', (e) => e.preventDefault());
   document.addEventListener('selectstart', (e) => e.preventDefault());
   document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+  // ---------------------------------------------------------------- VR headsets (xr.js)
+  // Enter VR on a headset's browser: every game on a floating screen, a game with vr (Cragmoor) inside it.
+  xr = createXR({
+    k, game, input, canvas, W, H, three, parent: gameBox,
+    frame: (now) => { frames++; frameInner(now); },
+    menu: () => ({ open: menuOpen && !overlayStep && calib.hidden && !controls.open, items: menuItems, index: menuIndex, title: game.title || entry.title, note: menuNote }),
+    setMenuIndex: (i) => { menuIndex = i; highlightMenu(); },
+    choose: (i) => { menuIndex = i; menuItems[i]?.[1](); },
+    pause: () => { if (started && !menuOpen) openMenu(); },
+    note: (text) => { if (menuOpen) { menuNote = text; if (!menuSub) buildMenu(); } else openMenu(text); },
+    onSupported: () => { if (menuOpen && !menuSub && !overlayStep) buildMenu(); },
+    debug: () => ({ running, menuOpen, overlay: !!overlayStep, blocked, acc, last, time: k.time }),
+    onChange: (on) => {
+      input.reset(); pad.releaseAll();
+      if (on) {
+        // the game screen becomes the panel's picture: always 320 x 225, sharp enough to read in the headset
+        k.view = { x: 0, y: 0, w: W, h: H };
+        canvas.width = PANEL_W; canvas.height = PANEL_H;
+        releaseLock();
+        running = true; last = performance.now(); acc = 0;
+      } else { lastKey = ''; lastGl = ''; last = performance.now(); acc = 0; relayout(); }
+      if (menuOpen && !overlayStep) buildMenu();
+    },
+  });
+  input.extraPads = () => xr.pads;
+  function leaveVR() { if (xr?.active) xr.exit(); }
+  const xrSettingsSnap = () => vrSettings().turn === 'snap';
 
   // ---------------------------------------------------------------- go
   relayout();

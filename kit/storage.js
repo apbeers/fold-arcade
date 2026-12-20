@@ -194,7 +194,7 @@ export function bestScore(id) {
 
 // Arcade-wide settings (sound on/off, ...).
 const SETTINGS = `${ROOT}settings`;
-const DEFAULTS = { sound: true, music: true, lefty: false, buttons: {}, stats: false, statsGen: 0, favorites: [] };   // buttons: input.remap
+const DEFAULTS = { sound: true, music: true, lefty: false, buttons: {}, stats: false, statsGen: 0, favorites: [], vr: {} };   // buttons: input.remap; vr: xr.js
 // onSettingsChange(fn) hears every change (kit/online.js keeps the account's copy up to date).
 const settingsListeners = new Set();
 export const settings = {

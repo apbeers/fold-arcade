@@ -79,11 +79,13 @@ function bar(ctx, rows, x, y, value, col, rightToLeft = false) {
 // ---------------------------------------------------------------- HUD
 export function drawHUD(ctx, S, icons, k) {
   const P = S.player;
-  // crosshair (the 3D view's centre is a little below the canvas centre)
-  ctx.fillStyle = '#0008';
-  ctx.fillRect(159.1, 127.6, 2.4, 10.4); ctx.fillRect(155.1, 131.6, 10.4, 2.4);
-  ctx.fillStyle = '#fffc';
-  ctx.fillRect(159.5, 128, 1.6, 9.6); ctx.fillRect(155.5, 132, 9.6, 1.6);
+  // crosshair (the 3D view's centre is a little below the canvas centre; none in VR, where your hand aims)
+  if (!k?.xr?.immersive) {
+    ctx.fillStyle = '#0008';
+    ctx.fillRect(159.1, 127.6, 2.4, 10.4); ctx.fillRect(155.1, 131.6, 10.4, 2.4);
+    ctx.fillStyle = '#fffc';
+    ctx.fillRect(159.5, 128, 1.6, 9.6); ctx.fillRect(155.5, 132, 9.6, 1.6);
+  }
   // a drawn bow: how far, under the crosshair; a raised shield: a little shield
   if (P.draw > 0) {
     const f = Math.min(1, P.draw / 0.9);

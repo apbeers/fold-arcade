@@ -95,6 +95,7 @@ export class Input {
     this.prev = new Set();
     this.axes = { lx: 0, ly: 0, rx: 0, ry: 0 };
     this.onSystem = null;            // kit hook: called with 'menu' for Escape / controller home
+    this.extraPads = null;           // kit hook: more pads in the standard mapping (a VR headset's controllers: xr.js)
     this.lookAcc = { x: 0, y: 0 };   // look movement since the last step
     this.lookStep = { x: 0, y: 0 };
     this.enabled = true;
@@ -223,7 +224,7 @@ export class Input {
   pollGamepads() {
     this.gamepad.clear();
     this.padAxes = { lx: 0, ly: 0, rx: 0, ry: 0 };
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = [...(navigator.getGamepads ? navigator.getGamepads() : []), ...(this.extraPads?.() || [])];
     for (const gp of pads) {
       if (!gp) continue;
       gp.buttons.forEach((btn, i) => { if (btn.pressed && PAD_BUTTONS[i]) this.gamepad.add(PAD_BUTTONS[i]); });

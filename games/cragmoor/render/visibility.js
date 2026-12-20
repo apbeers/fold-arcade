@@ -22,7 +22,7 @@ export const PAIR = new Int8Array(36).fill(-1);
 export const ALL_OPEN = 0x7fff;
 const STEP = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
 const OPP = [1, 0, 3, 2, 5, 4];
-const CULL_LAYER = 1;            // a whole chunk not seen: drawn only in the shadow pass (and reflections)
+const CULL_LAYER = 4;            // a whole chunk not seen: drawn only in the shadow pass (and reflections); not 1 or 2, a VR headset's eyes
 const MARGIN = 0.1, COS_MARGIN = Math.cos(MARGIN);        // radians the view may turn before the search is made again
 const BALL = Math.hypot(CHUNK, SECTION, CHUNK) / 2 + 0.5;  // a section's radius
 const skey = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);

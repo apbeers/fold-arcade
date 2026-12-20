@@ -243,3 +243,6 @@ body[data-locked="1"] #fa-game { cursor: none; }
   body[data-mode="desktop"] .fa-menu-list { min-width: 280px; font-size: 17px; gap: 10px; }
   body[data-mode="desktop"] .fa-menu-title { font-size: 24px; }
 }
+/* Enter VR (kit/xr.js): on a VR headset's browser, while a menu is up */
+#fa-vr { position: absolute; right: 12px; bottom: 12px; z-index: 25; font: 700 15px system-ui, sans-serif; color: #fff; background: #3d5a96; border: 2px solid #8fb4ff; border-radius: 12px; padding: 8px 16px; cursor: pointer; }
+#fa-vr[hidden] { display: none; }

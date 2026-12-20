@@ -32,10 +32,10 @@ on a free port; `lib/browser.cjs` finds it and refuses a server serving another 
 |---|---|---|
 | `cragmoor-gen` | Cragmoor's world generation: lands, places, eras, recipes, the story's places; chunk meshes | mesh, biomes, geology, eras, giants, land1/2/4, world, places, structures, explore, sweep, recipes, farland, story, siege, edit-world |
 | `cragmoor-play` | Cragmoor's play: creatures, towns, farming, fire, weather, modes | towns, animals, farm, bees, collect, combat, decor, fire, fishing, grass, goals, moves, pets, sheep, switches, weather, modes, play, photo, map |
-| `cragmoor-ui` | Cragmoor's menus, chat, world maker, looks | browser cragmoor, towns, desktop, chat, edit-world, maker, photo, textures; bots maker, modes, goals, manual |
+| `cragmoor-ui` | Cragmoor's menus, chat, world maker, looks, VR | browser cragmoor-xr, cragmoor, towns, desktop, chat, edit-world, maker, photo, textures; bots maker, modes, goals, manual |
 | `cragmoor-saves` | Saves, sharing, storage | cragmoor-saves, edit-world, share, moves, recipes, saves; browser saves, backups, storage, cragmoor-share, rejoin |
 | `multiplayer` | Playing together, online | together, online, twophones (bots and browser), cloudworld, cragmoor-rejoin |
-| `kit` | `kit/`, the pages, offline and updates | browser layout, desktop, touch, saves, updates, storage, backups, android, arcade, manual, screens; bots files, storage, saves, manual, monkey |
+| `kit` | `kit/`, the pages, offline and updates | browser xr, layout, desktop, touch, saves, updates, storage, backups, android, arcade, manual, screens; bots files, storage, saves, manual, monkey |
 | `games` | The 2D games | each game's bot, monkey, manual; browser screens, saves, arcade |
 | `server` | `server/` (also `cd server && uv run pytest -q`) | bots online; browser online, cloudworld |
 | `docs` | `AGENTS.md`, READMEs, `docs/`, file headers, registries | bots docs, files |
@@ -48,6 +48,9 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
 
 | File | Checks |
 |---|---|
+| `browser/xr.cjs` | VR headsets (`kit/xr.js`) on an emulated Quest 3 (`vendor/iwer.min.js`, tests only): no headset no change; Snake on the floating screen, controllers in `k.input`, the menu by laser, taps in game pixels, Auto and fixed VR quality, the page back as before |
+| `bots/cragmoor-vr.mjs` | Cragmoor's VR play logic (`vr.js`, a stand-in `k.xr`): the hand's ray picks, ZR breaks, ZL places, the stick walks where the head faces, room steps blocked by blocks, HUD and screen panels, leaving VR |
+| `browser/cragmoor-xr.cjs` | Cragmoor inside a VR headset (`vr.js`): the camera in the kit's rig, the hand's ray breaking and placing a block |
 | `bots/monkey.mjs` | Every 2D game but Cragmoor: four minutes each of random buttons, sticks and taps, calling update and draw (a stand-in canvas) every frame. No errors, no NaN in the game's state, and saves taken along the way load back (`MONKEY_SECS`, `MONKEY_SEED` for longer or other runs) |
 | `bots/snake.mjs` | Snake: a bot chases apples (score, growth, speed-up), the wall ends the game, game over submits the score and A plays again, saves resume and a save with no snake is refused, a completely full field ends the game cleanly |
 | `bots/breakout.mjs` | Breakout: a bot follows the ball and clears levels (Clean Sweep, Deep Wall at level 5), the ball never escapes or goes flat, combos build, a missed ball costs a life, game over submits the score, saves resume with the ball on the paddle |

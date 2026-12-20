@@ -120,7 +120,7 @@ export function trackFoe(P, inp, dt) {
 
 export function mobUnderCrosshair(P, maxT) {
   const [dx, dy, dz] = lookDir(P);
-  const ox = P.x, oy = P.y + EYE, oz = P.z;
+  const ox = P.aim?.x ?? P.x, oy = P.aim?.y ?? P.y + EYE, oz = P.aim?.z ?? P.z;   // (VR: from your hand)
   let best = null, bestT = maxT;
   for (const m of S.mobs) {
     if (m === P.riding) continue;
@@ -185,7 +185,8 @@ export function updatePlayer(dt, k) {
   if (P.riding) rideTick(dt, k);
   else if (seatTick(k)) { /* sitting: the seat holds you */ }
   else {
-  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
+  const my = P.moveYaw ?? P.yaw;      // (in VR you walk where your head faces and aim with your hand: vr.js)
+  const fx = -Math.sin(my), fz = -Math.cos(my), rx2 = Math.cos(my), rz2 = -Math.sin(my);
   let wx = fx * -d.y + rx2 * d.x, wz = fz * -d.y + rz2 * d.x;
   const wl = Math.hypot(wx, wz);
   if (wl > 1) { wx /= wl; wz /= wl; }
@@ -285,10 +286,11 @@ export function updatePlayer(dt, k) {
 
   // ---- what's under the crosshair
   const [dx, dy, dz] = lookDir(P);
-  const hit = world.raycast(P.x, P.y + EYE, P.z, dx, dy, dz, REACH);
+  const eye = P.aim || { x: P.x, y: P.y + EYE, z: P.z };   // (in VR the ray starts at your hand: vr.js)
+  const hit = world.raycast(eye.x, eye.y, eye.z, dx, dy, dz, REACH);
   if (hit) {
     hit.meta = world.getMeta(hit.x, hit.y, hit.z);
-    hit.hitY = P.y + EYE + dy * hit.t - hit.y;
+    hit.hitY = eye.y + dy * hit.t - hit.y;
   }
   const mob = mobUnderCrosshair(P, hit ? hit.t : 3.5);
   S.target = mob ? null : hit;

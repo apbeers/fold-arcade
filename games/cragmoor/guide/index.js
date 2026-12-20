@@ -17,8 +17,9 @@ import * as m10 from './talk.js';
 import * as m11 from './tools.js';
 import * as m12 from './towns.js';
 import * as m13 from './villagers.js';
-import * as m14 from './weather.js';
-import * as m15 from './worlds.js';
+import * as m14 from './vr.js';
+import * as m15 from './weather.js';
+import * as m16 from './worlds.js';
 
-export const MODULES = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15];
-export const FILES = ['basics.js', 'building.js', 'changeworld.js', 'farm-animals.js', 'home.js', 'lands.js', 'places.js', 'sky-wonders.js', 'storms.js', 'story.js', 'talk.js', 'tools.js', 'towns.js', 'villagers.js', 'weather.js', 'worlds.js'];
+export const MODULES = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16];
+export const FILES = ['basics.js', 'building.js', 'changeworld.js', 'farm-animals.js', 'home.js', 'lands.js', 'places.js', 'sky-wonders.js', 'storms.js', 'story.js', 'talk.js', 'tools.js', 'towns.js', 'villagers.js', 'vr.js', 'weather.js', 'worlds.js'];

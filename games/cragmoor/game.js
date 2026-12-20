@@ -86,7 +86,8 @@ import * as talkMod from './talk/index.js';   // villagers' talk: events, gossip
 import { townsDebug } from './towns/index.js';   // living towns: villagers' days, repairs, growth, commissions (towns/)
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
-import * as edits from './edit/index.js';   // changing a world already made: the screen, the chat, playing together
+import * as edits from './edit/index.js';
+import { vr, vrStep, vrView } from './vr.js';   // VR headsets: standing in the world (the kit's k.xr)   // changing a world already made: the screen, the chat, playing together
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 export * as recipes from './recipe.js';       // world recipes (recipe.js): the server makes worlds from them too
 
@@ -237,6 +238,7 @@ export const game = {
   mouseLook: true,
   keys: DESKTOP_KEYS,           // a computer's keys and mouse (desktop.js); Controls in the pause menu changes them
   wideView: true,               // on a computer the world fills the window round the 320 x 225 HUD
+  vr,                           // a VR headset: inside the world, not on a screen (vr.js)
   escape: () => escapeKey(),    // Esc closes the bag, a book, the map... before the pause menu
   music: true,                  // k.music, chosen by ambient.js
   resumePlaying: true,          // no pause menu: opening the app shows the main menu (load, how.opening), switching back keeps playing
@@ -384,7 +386,7 @@ export const game = {
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
       if (!holdSeat()) step(world, P, dt);
     } else if (T.dedicated) tickDedicated();     // an online server's host: no player of its own
-    else { if (k.desktop) desktopKeys(k); if (!S.ui && !S.reader && !S.mapView) updatePlayer(dt, k); }
+    else { if (k.desktop) desktopKeys(k); vrStep(k); if (!S.ui && !S.reader && !S.mapView) updatePlayer(dt, k); }
     // every phone's systems, then the host's world step per fast-forward step (systems.js, run and timed by sched.js)
     runSystems('frame', dt, k);
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
@@ -414,7 +416,7 @@ export const game = {
       const hid = held ? held.id : -1;
       const sd = sunDir(S.time);
       const eyeY = P.y + EYE + (P.onGround ? Math.sin(P.bob) * 0.04 : 0) - (P.sneaking ? 0.18 : 0);
-      r.frame(photoFrame({
+      r.frame(vrView(photoFrame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
         bits: [...S.loose.map((l) => ({ id: l.id, item: modelOf(l.item, l.dmg), x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: e.item || I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 })), ...displayBits(1 / 60, kk.time)],
@@ -425,8 +427,8 @@ export const game = {
         nightSight: (P.fx?.sight || 0) > 0,
         biomeFog: S.recipe?.theme?.fog && S.recipe.theme.haze > 0 ? [S.recipe.theme.fog, S.recipe.theme.haze] : landOf(S.seed) >= 2 ? LAND_KINDS[S.biomeKind]?.fog || null : null,   // (a recipe's own air: recipe.js theme)
         view: k.view, viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
-      }), world);
-      r.hand.visible = S.phase === 'play' && !S.photo && !S.hideHud;
+      }), k), world);
+      r.hand.visible = S.phase === 'play' && !S.photo && !S.hideHud && !k.xr?.immersive;
     }
     const icons = r ? r.icons : null;
 
@@ -701,6 +703,7 @@ export const _debug = {
   get S() { return S; },
   get world() { return world; },
   get R() { return R; },
+  vrStep, vrView,                          // VR headsets (vr.js): the bots stand in for the kit's k.xr
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),

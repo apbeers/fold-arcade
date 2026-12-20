@@ -37,6 +37,12 @@
       </div>
     </section>
 
+    <section id="vr-section">
+      <h2>VR headsets</h2>
+      <p class="sect-note">On a VR headset's browser (Meta Quest, Apple Vision Pro, …) each game's page has Enter VR: the game plays on a big screen floating in front of you, and Cragmoor puts you inside its world. Triggers, grips, A B X Y and the sticks work as a controller's, point at the screen and pull the trigger to tap it, and click the left stick for the menu. <span id="vr-note"></span></p>
+      <div class="group" id="vr-rows"></div>
+    </section>
+
     <section id="keys-section" hidden>
       <h2>Keyboard and mouse</h2>
       <p class="sect-note">The keys for each button in every game. A game can use its own keys too: change those in its pause menu → Controls. Click a key, then press the new one (Backspace: none, Esc: cancel).</p>
@@ -155,6 +161,7 @@
     import { setGlobalStats } from './kit/stats.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
     import * as online from './kit/online.js';
+    import { VR_CHOICES, VR_LABELS, vrSettings, setVRSetting, vrSupported } from './kit/xr.js';
 
     const $ = (id) => document.getElementById(id);
     const toast = (text) => { const t = $('toast'); t.textContent = text; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); };
@@ -242,6 +249,27 @@
       $('mouse-invert').checked = !!st.invert;
       $('mouse-invert').addEventListener('change', (e) => { const s = loadKeys(); s.invert = e.target.checked; saveKeys(s); });
       showKeys();
+    }
+
+    // VR headsets (kit/xr.js): comfort and quality, for every game
+    {
+      const HELP = {
+        turn: 'How the right stick turns you inside a world (Cragmoor)', angle: 'How far one snap turns',
+        vignette: 'Darkens the edge of sight while you move: easier on the stomach', height: 'Seated raises you to standing height',
+        hand: 'The hand that aims and points at the screen', quality: 'Auto keeps the headset\'s full frame rate, lowering sharpness only when frames come late',
+      };
+      const box = $('vr-rows');
+      for (const name of Object.keys(VR_CHOICES)) {
+        const row = document.createElement('label'); row.className = 'row';
+        const lab = document.createElement('span'); lab.textContent = VR_LABELS[name];
+        const sm = document.createElement('small'); sm.textContent = HELP[name]; lab.append(sm);
+        const sel = document.createElement('select'); sel.className = 'pick'; sel.id = `vr-${name}`;
+        VR_CHOICES[name].forEach(([, label], i) => sel.append(new Option(label, String(i))));
+        sel.value = String(Math.max(0, VR_CHOICES[name].findIndex(([v]) => v === vrSettings()[name])));
+        sel.addEventListener('change', () => { setVRSetting(name, VR_CHOICES[name][+sel.value][0]); toast('Saved'); });
+        row.append(lab, sel); box.append(row);
+      }
+      vrSupported().then((ok) => { $('vr-note').textContent = ok ? 'This browser has a headset.' : 'This browser has no VR headset: these are kept for when you play on one.'; });
     }
 
     // Stats overlay everywhere (kit/stats.js)
