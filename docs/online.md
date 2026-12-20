@@ -40,9 +40,9 @@ All ids are UUID strings. Unknown or archived ids → 404. Bodies and answers ar
 | `POST /api/devices` | `{}` | `201 { id, name, prefs: {}, created }`: a new account with a random name (adjective + creature, e.g. "Mossy Wren") |
 | `GET /api/devices/<id>` | | `{ id, name, prefs, created }` (also marks `last_seen`) |
 | `PATCH /api/devices/<id>` | `{ name?, prefs? }` (name 1–24 chars) | the device |
-| `GET /api/devices/<id>/saves` | | `[{ game, slot, version, updated, size }]` |
+| `GET /api/devices/<id>/saves` | `?game=<id>&prefix=<slot start>` (optional) | `[{ game, slot, version, updated, size }]` |
 | `GET /api/devices/<id>/saves/<game>/<slot>` | | `{ data, version, updated }` or 404 |
-| `PUT /api/devices/<id>/saves/<game>/<slot>` | `{ data, version }` (≤ 5 MB) | `{ updated }`; the previous one becomes a revision |
+| `PUT /api/devices/<id>/saves/<game>/<slot>` | `{ data, version }` (≤ 5 MB) | `{ updated }`; the previous one becomes a revision; 413 "cloud storage full" over the account's `DEVICE_SAVES_MAX_BYTES` (200 MB). A world backed up in parts uses slots `wb:<world>` (index) and `wb:<world>:<part>` (`kit/AGENTS.md` → Online) |
 | `GET /api/devices/<id>/servers` | | servers this account joined: `[{ id, game, name, owner_name, last_joined }]` |
 | `POST /api/servers` | `{ device, game, name? }` | `201 { id, game, name, owner, created, ws }` (`ws`: the websocket path) |
 | `GET /api/servers/<id>` | | `{ id, game, name, owner_name, online: [names], created }` |
