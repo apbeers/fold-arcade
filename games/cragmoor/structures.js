@@ -30,12 +30,12 @@ export const hamletRoll = (seed, cx, cz) => hash2(seed + 43, cx, cz) < 0.03 * mu
 export const ruinRoll = (seed, cx, cz) => hash2(seed + 21, cx, cz) < 0.05 * much(seed);
 
 // Build what belongs in this chunk. cols: the 256 columns from gen.js ({h, biome}).
-export function buildStructures(seed, cx, cz, blocks, meta, cols, biomes) {
+export function buildStructures(seed, cx, cz, blocks, meta, cols, biomes, { hamlet: hamlets = true } = {}) {
   const v = vaultAt(seed, cx, cz);
   if (v) vault(blocks, meta, cols, rng((seed ^ (cx * 73856093) ^ (cz * 19349663)) | 0));
   const d = dungeonAt(seed, cx, cz);
   if (d && cols[8 + 8 * CHUNK].h > d.y + 10) dungeon(blocks, d.y, rng((seed + cx * 131 + cz * 71) | 0));
-  if (hamletRoll(seed, cx, cz)) hamlet(blocks, cols, biomes, rng((seed + cx * 57 + cz * 93) | 0));
+  if (hamlets && hamletRoll(seed, cx, cz)) hamlet(blocks, cols, biomes, rng((seed + cx * 57 + cz * 93) | 0));
 }
 
 // ---------------------------------------------------------------- a ruined hamlet

@@ -2,20 +2,20 @@
 // cathedral with a spire, a guildhall, mills turning in the fields, and a castle keep in the cities.
 import { rng } from '../../noise.js';
 import { DIRS } from '../../defs.js';
-import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, AIR } from '../common.js';
+import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, AIR, doorStep } from '../common.js';
 import { building } from '../buildings.js';
 
 // A cathedral: a long nave of stone with tall windows, an aisle to the altar, a tower with a spire over the door.
 function cathedral(w, L, C) {
   const { P } = C, r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, P, C.colAt, { h: 26, floor: P.plaza || P.found });
+  foundation(w, L, L.y, P, C.colAt, { h: 26, floor: P.plaza || P.found, fix: C.fix });
   const b = { x0: L.x0 + 1, z0: L.z0 + 1, x1: L.x1 - 1, z1: L.z1 - 1 };
   fill(w, b.x0, L.y, b.z0, b.x1, L.y, b.z1, mat('stonebrick'));
   const top = walls(w, b, L.y, { ...P, wall: mat('stonebrick'), post: mat('stonebrick'), trim: mat('stonebrick') }, r, { floors: 1, fh: 9, frame: 'banded', window: 'glass', every: 2 });
   roof(w, b, top, 'gable', { ...P, roof: mat('slatetile'), gable: mat('stonebrick') }, r, { axis: dz ? 'z' : 'x', snow: C.snow });
   const [ex, ez] = dz ? [(b.x0 + b.x1) >> 1, dz > 0 ? b.z1 : b.z0] : [dx > 0 ? b.x1 : b.x0, (b.z0 + b.z1) >> 1];
-  doorway(w, ex, L.y, ez, L.door, P, { wide: true, arch: true });
-  furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y: L.y }, 'temple', r, { door: L.door, doorAt: [ex - dx, ez - dz], aisle: [mat('carpet_red')[0], 0], templeLight: mat('lantern'), offering: piece('vase') });
+  doorway(w, ex, L.y, ez, L.door, P, { wide: true, arch: true }); if (C.fix) doorStep(w, ex, L.y, ez, L.door, P);
+  furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y: L.y }, 'temple', r, { fix: C.fix, door: L.door, doorAt: [ex - dx, ez - dz], aisle: [mat('carpet_red')[0], 0], templeLight: mat('lantern'), offering: piece('vase') });
   // pews in rows each side of the aisle
   for (let t = 3; t < Math.max(b.x1 - b.x0, b.z1 - b.z0) - 3; t += 2) for (const s of [-2, -3, 2, 3]) {
     const x = dz ? ex + s : ex - dx * t, z = dz ? ez - dz * t : ez + s;
@@ -31,7 +31,7 @@ function cathedral(w, L, C) {
 // A castle keep: a square tower of stone with corner turrets, a hall, rooms above, battlements.
 function keep(w, L, C) {
   const { P } = C, r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, P, C.colAt, { h: 26, floor: mat('cobbles') });
+  foundation(w, L, L.y, P, C.colAt, { h: 26, floor: mat('cobbles'), fix: C.fix });
   const cx = (L.x0 + L.x1) >> 1, cz = (L.z0 + L.z1) >> 1, h = Math.min(L.x1 - L.x0, L.z1 - L.z0) >> 1;
   const b = { x0: cx - h + 2, z0: cz - h + 2, x1: cx + h - 2, z1: cz + h - 2 };
   const SP = { ...P, wall: mat('stonebrick'), post: mat('stonebrick'), floor: mat('darkplanks'), trim: mat('stonebrick') };
@@ -42,24 +42,24 @@ function keep(w, L, C) {
     roof(w, { x0: a - 1, z0: c - 1, x1: a + 1, z1: c + 1 }, top + 4, 'cone', { ...P, roof: mat('slatetile') }, r, { over: 0 });
   }
   const [ex, ez] = dz ? [cx, dz > 0 ? b.z1 : b.z0] : [dx > 0 ? b.x1 : b.x0, cz];
-  doorway(w, ex, L.y, ez, L.door, P, { wide: true, arch: true });
-  furnish(w, { x0: b.x0 + 2, z0: b.z0 + 2, x1: b.x1 - 2, z1: b.z1 - 2, y: L.y }, 'hall', r, { door: L.door, doorAt: [ex - dx, ez - dz] });
-  furnish(w, { x0: b.x0 + 2, z0: b.z0 + 2, x1: b.x1 - 2, z1: b.z1 - 2, y: L.y + 5 }, 'barracks', r, { door: L.door });
-  furnish(w, { x0: b.x0 + 2, z0: b.z0 + 2, x1: b.x1 - 2, z1: b.z1 - 2, y: L.y + 10 }, 'library', r, { door: L.door });
+  doorway(w, ex, L.y, ez, L.door, P, { wide: true, arch: true }); if (C.fix) doorStep(w, ex, L.y, ez, L.door, P);
+  furnish(w, { x0: b.x0 + 2, z0: b.z0 + 2, x1: b.x1 - 2, z1: b.z1 - 2, y: L.y }, 'hall', r, { fix: C.fix, door: L.door, doorAt: [ex - dx, ez - dz] });
+  furnish(w, { x0: b.x0 + 2, z0: b.z0 + 2, x1: b.x1 - 2, z1: b.z1 - 2, y: L.y + 5 }, 'barracks', r, { fix: C.fix, door: L.door });
+  furnish(w, { x0: b.x0 + 2, z0: b.z0 + 2, x1: b.x1 - 2, z1: b.z1 - 2, y: L.y + 10 }, 'library', r, { fix: C.fix, door: L.door });
   // banners each side of the door
   for (const s of [-2, 2]) put(w, ex + (dz ? s : 0) + dx, L.y + 4, ez + (dx ? s : 0) + dz, piece('banner', L.door));
 }
 // A windmill: a round stone tower, a cap, four sails turned to the wind; sacks of grain inside.
 function mill(w, L, C) {
   const { P } = C, r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, P, C.colAt, { h: 18, floor: P.yard });
+  foundation(w, L, L.y, P, C.colAt, { h: 18, floor: P.yard, fix: C.fix });
   const cx = (L.x0 + L.x1) >> 1, cz = (L.z0 + L.z1) >> 1, H = 9;
   for (let yy = L.y + 1; yy <= L.y + H; yy++) for (let a = -2; a <= 2; a++) for (let c = -2; c <= 2; c++) {
     const d = Math.hypot(a, c); if (d > 2.5) continue;
     put(w, cx + a, yy, cz + c, d > 1.5 ? ((yy - L.y) % 4 === 2 && (a === 0 || c === 0) ? mat('glass') : mat('stonebrick')) : AIR);
   }
   roof(w, { x0: cx - 2, z0: cz - 2, x1: cx + 2, z1: cz + 2 }, L.y + H + 1, 'cone', { ...P, roof: mat('thatch') }, r, { over: 0 });
-  doorway(w, cx + dx * 2, L.y, cz + dz * 2, L.door, P);
+  doorway(w, cx + dx * 2, L.y, cz + dz * 2, L.door, P); if (C.fix) doorStep(w, cx + dx * 2, L.y, cz + dz * 2, L.door, P);
   put(w, cx, L.y + 1, cz, mat('hay')); put(w, cx - dz, L.y + 1, cz - dx, mat('hay'));
   // the sails on the side away from the door, in a cross
   const hx = cx - dx * 3, hz = cz - dz * 3, hy = L.y + H - 1, sx = dz ? 1 : 0, sz = dx ? 1 : 0;

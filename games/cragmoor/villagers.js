@@ -14,7 +14,7 @@ import { sitesNear, col } from './sites.js';
 import { rebuildLot } from './gen/build.js';
 import { genOf } from './worldgen.js';
 import { spawnMob } from './mobs.js';
-import { B, I, CHUNK, SEA, WOOL0, BED0, toolId, ITEMS, CHARRED, DIRS } from './defs.js';
+import { B, I, CHUNK, SEA, WOOL0, BED0, toolId, ITEMS, CHARRED, DIRS, SOLID } from './defs.js';
 import { addItem, removeItem, countItem } from './inventory.js';
 import { openScreen } from './screens.js';
 import { snd } from './sounds.js';
@@ -208,19 +208,29 @@ function populate(site) {
     if (burned && i >= (S.rebuilt?.[site.key] || 0)) return;       // not rebuilt yet
     let [hx, hz] = [(h.x0 + h.x1) >> 1, (h.z0 + h.z1) >> 1];
     if (!loaded(hx, h.y + 1, hz)) return;
-    const free = (x, z) => [0, B.torch].includes(world.get(x, h.y + 1, z)) && world.get(x, h.y + 2, z) === 0;
+    let fy = h.y + 1;
+    const free = (x, z) => [0, B.torch].includes(world.get(x, fy, z)) && world.get(x, fy + 1, z) === 0;
     if (!free(hx, hz)) {
       if (!site.era && !realm) return;
       // an era's house may have furniture in the middle: the nearest free floor inside
-      const spot = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [-2, 0], [0, 2], [0, -2]].find(([a, b]) => free(hx + a, hz + b));
+      let spot = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [-2, 0], [0, 2], [0, -2]].find(([a, b]) => free(hx + a, hz + b));
+      // (a temple or hall full in the middle, its altar and benches: any free floor inside)
+      for (let x = h.x0 + 1; x < h.x1 && !spot; x++) for (let z = h.z0 + 1; z < h.z1 && !spot; z++) if (free(x, z)) spot = [x - hx, z - hz];
+      // (a temple on a pyramid's top: the free floor up there)
+      for (let y = h.y + 2; y < h.y + 24 && !spot && !realm && loaded(hx, y, hz); y++) {
+        if (!SOLID[world.get(hx, y - 1, hz)]) continue;
+        fy = y;
+        spot = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].find(([a, b]) => free(hx + a, hz + b));
+        if (!spot) fy = h.y + 1;
+      }
       if (!spot) return;
       hx += spot[0]; hz += spot[1];
     }
     const gone = S.villageGone?.[`${site.key}#${i}`];
     if (gone != null && gone >= S.day) return;       // back the next morning
-    const m = spawnMob('villager', hx + 0.5, h.y + 1, hz + 0.5);
+    const m = spawnMob('villager', hx + 0.5, fy, hz + 0.5);
     m.village = site.key; m.house = i; m.prof = i === DECORATOR_HOUSE ? 'decorator' : h.library ? 'librarian' : h.prof; m.color = PROF_COLOR[m.prof];
-    m.home = [hx, h.y + 1, hz]; m.square = h.sq ? [h.sq[0] + 0.5, h.sq[1] + 0.5] : [site.x + 0.5, site.z + 0.5];
+    m.home = [hx, fy, hz]; m.square = h.sq ? [h.sq[0] + 0.5, h.sq[1] + 0.5] : [site.x + 0.5, site.z + 0.5];
     if (h.roam) m.roam = h.roam;
     m.name = villagerName(site, i);
     if (site.era) { m.color = h.color ?? m.color; m.era = site.era; }
@@ -242,7 +252,8 @@ function populate(site) {
     if (pens.every((p) => loaded((p.x0 + p.x1) >> 1, p.y + 1, (p.z0 + p.z1) >> 1))) {
       S.penned[site.key] = 1;
       for (const p of pens) for (let n = 0; n < 2 + (p.x0 & 1); n++) {
-        const a = spawnMob(p.animal, p.x0 + 2.5 + n, p.y + 1, p.z0 + 3.5, { kept: true });
+        // (inside the fence even in a small pen: a town's pens can be narrower than a village's)
+        const a = spawnMob(p.animal, Math.min(p.x0 + 2.5 + n, p.x1 - 1.5), p.y + 1, Math.min(p.z0 + 3.5, p.z1 - 1.5), { kept: true });
         S.mobs.push(a);
       }
     }

@@ -5,7 +5,7 @@
 
 import { rng, hash2 } from '../noise.js';
 import { CHUNK, SEA, B, DIRS, MEMORIAL, CHARRED, BLOCKS, LOGS } from '../defs.js';
-import { mat, put, fill, clear, piece, foundation, lampPost, ship, soft, AIR } from '../eras/common.js';
+import { mat, put, fill, clear, piece, foundation, lampPost, ship, soft, AIR, FIXED_LAND } from '../eras/common.js';
 import { BUILD, pick } from '../eras/buildings.js';
 import { eraOf, paletteFor } from '../eras/index.js';
 import { K } from '../land2.js';
@@ -39,7 +39,7 @@ function contextOf(s, seed, colAt, G) {
   let C = s._ctx;
   if (!C) {
     const E = eraOf(s.era);
-    C = { E, P: paletteFor(E, s.kind2 ?? s.landKind, s.coast), seed, site: s, detail: G?.detail ?? 1, crews: G?.crews || 'friendly', snow: SNOWY.has(s.landKind) || s.variant === 'snowy', ruined: s.variant === 'ruined' };
+    C = { E, P: paletteFor(E, s.kind2 ?? s.landKind, s.coast), seed, site: s, detail: G?.detail ?? 1, crews: G?.crews || 'friendly', snow: SNOWY.has(s.landKind) || s.variant === 'snowy', ruined: s.variant === 'ruined', fix: (G?.v ?? 4) >= FIXED_LAND };
     Object.defineProperty(s, '_ctx', { value: C, enumerable: false });
   }
   return { ...C, colAt };
@@ -48,14 +48,23 @@ function contextOf(s, seed, colAt, G) {
 // A burned settlement: everything that burns is charred (wood to charred planks and logs, cloth, glass,
 // doors and thatch gone, a roof mostly fallen in), the same in every chunk (by place, not by order).
 const LOG_SET = new Set(LOGS);
-function burnedWriter(w, seed, s) {
-  const lots = s.plan.lots;
+function burnedWriter(w, seed, s, fix) {
+  const lots = fix ? [...s.plan.lots, s.plan.centre] : s.plan.lots;      // (with fix: the centre burned as the buildings did)
   const out = Object.create(w);
   out.set = (x, y, z, id, m = 0) => {
+    // (with fix: no lantern is left hanging)
+    if (fix && id > 0) {
+      // (each column of a building burned down to its own height, burnable or not, so nothing is left over a
+      // burned-away block: the walls stand a block or two)
+      const L = lots.find((q) => x >= q.x0 - 1 && x <= q.x1 + 1 && z >= q.z0 - 1 && z <= q.z1 + 1);
+      if ((L && y > L.y + 1 + Math.floor(hash2(seed + 913, x, z) * 2)) || id === B.lantern) { w.set(x, y, z, 0, 0); return; }
+    }
     if (id > 0 && BLOCKS[id]?.burn) {
       const h = hash2(seed + 911 + y * 7, x, z), L = lots.find((q) => x >= q.x0 - 1 && x <= q.x1 + 1 && z >= q.z0 - 1 && z <= q.z1 + 1);
       const high = L && y > L.y + 4;
-      if (high && h < 0.7) id = 0;
+      if (fix && L && y > L.y + 1 + Math.floor(hash2(seed + 913, x, z) * 2)) id = 0;
+      else if (fix && L) { if (LOG_SET.has(id) || BLOCKS[id].burn.char === CHARRED.log) { id = B.charred; m = CHARRED.log; } else if (BLOCKS[id].burn.char != null) { id = B.charred; m = h < 0.15 ? CHARRED.ash : CHARRED.planks; } else if (y <= L.y) { id = B.charred; m = CHARRED.ash; } else id = 0; }
+      else if (fix || (high && h < 0.7)) id = 0;      // (with fix: what burns outside the buildings is gone)
       else if (LOG_SET.has(id) || BLOCKS[id].burn.char === CHARRED.log) { id = B.charred; m = CHARRED.log; }
       else if (BLOCKS[id].burn.char != null && h < 0.75) { id = B.charred; m = h < 0.15 ? CHARRED.ash : CHARRED.planks; }
       else id = 0;
@@ -67,7 +76,7 @@ function burnedWriter(w, seed, s) {
 }
 
 export function buildSettlement(w0, s, colAt, seed, G) {
-  const w = s.variant === 'burned' ? burnedWriter(w0, seed, s) : w0;
+  const w = s.variant === 'burned' ? burnedWriter(w0, seed, s, (G?.v ?? 4) >= FIXED_LAND) : w0;
   const cx = Math.floor(w.X0 / CHUNK), cz = Math.floor(w.Z0 / CHUNK);
   const C = contextOf(s, seed, colAt, G), { P, E } = C, plan = s.plan;
   const here = partsIn(s, cx, cz);
@@ -83,10 +92,15 @@ export function buildSettlement(w0, s, colAt, seed, G) {
   for (const d of here.docks) dock(w, d, C, s);
   for (const [x, z] of here.lamps) {
     if (!w.inside(x, z)) continue;
+    if (C.fix && inFront(plan, x, z)) continue;          // (with fix: never right in front of a door)
     const c = colAt(x, z);
     if (c.h < c.wl || w.get(x, c.h + 1, z) !== 0 && !soft(w.get(x, c.h + 1, z))) continue;
-    if (C.ruined) { put(w, x, c.h + 1, z, P.lampPost || mat('fence')); continue; }
-    E.build?.lamp ? E.build.lamp(w, x, c.h, z, C) : lampPost(w, x, c.h, z, P, 2);
+    // (with fix: on the ground as it is now, a road's cutting or a terrace lower than the land was)
+    let gy = c.h;
+    if (C.fix) while (gy > c.h - 8 && (w.get(x, gy, z) === 0 || soft(w.get(x, gy, z)))) gy--;
+    if (C.fix && C.site.variant === 'burned') continue;       // (with fix: the street lamps burned down too)
+    if (C.ruined) { put(w, x, gy + 1, z, P.lampPost || mat('fence')); continue; }
+    E.build?.lamp ? E.build.lamp(w, x, gy, z, C) : lampPost(w, x, gy, z, P, 2);
   }
 }
 
@@ -115,13 +129,27 @@ function road(w, rd, C) {
     }
     for (let yy = c.h + 1; yy <= c.h + 5; yy++) { const id = w.get(x, yy, z); if (id > 0 && (soft(id) || id === B.ashlog || id === B.pinelog)) w.set(x, yy, z, 0); }
     put(w, x, c.h, z, edge && rd.w >= 4 ? P.kerb || surf : (C.ruined && hash2(C.seed + 77, x, z) < 0.4) ? mat('turf') : surf);
+    // (with fix: over a cave's mouth, the road is built up from below rather than left hanging)
+    if (C.fix) for (let yy = c.h - 1; yy > c.h - 8 && (w.get(x, yy, z) === 0 || w.get(x, yy, z) === B.water || soft(w.get(x, yy, z))); yy--) put(w, x, yy, z, P.found);
   }
+}
+
+// Is (x, z) in front of a building's door (the step out and the cells beside it)?
+function inFront(plan, x, z) {
+  for (const L of plan.lots) {
+    if (x < L.x0 - 3 || x > L.x1 + 3 || z < L.z0 - 3 || z > L.z1 + 3) continue;
+    const [dx, dz] = DIRS[L.door ?? 2];
+    const fx = dz ? (L.doorAt?.[0] ?? (L.x0 + L.x1) >> 1) : dx > 0 ? L.x1 + 1 : L.x0 - 1;
+    const fz = dx ? (L.doorAt?.[1] ?? (L.z0 + L.z1) >> 1) : dz > 0 ? L.z1 + 1 : L.z0 - 1;
+    for (const k of [0, -1]) if (Math.abs(x - fx - dx * k) <= 1 && Math.abs(z - fz - dz * k) <= 1) return true;
+  }
+  return false;
 }
 
 // ---- the centre: paved, with the era's feature in the middle and the bell beside it
 function centre(w, s, c, C) {
   const { P, E } = C;
-  foundation(w, c, c.y, P, C.colAt, { floor: P.plaza || P.path, h: 12 });
+  foundation(w, c, c.y, P, C.colAt, { floor: P.plaza || P.path, h: 12, fix: C.fix });
   // a border and a pattern in the paving
   for (let x = c.x0; x <= c.x1; x++) for (let z = c.z0; z <= c.z1; z++) {
     if (x === c.x0 || x === c.x1 || z === c.z0 || z === c.z1) put(w, x, c.y, z, P.kerb || P.found);
@@ -131,9 +159,9 @@ function centre(w, s, c, C) {
   if (E.build?.centre) E.build.centre(w, c, C, s);
   else feature(w, c.feature, x, y, z, C);
   // the bell (ring it: everyone goes home) and lights at the corners
-  put(w, x + 3, y + 1, z + 3, P.found); w.set(x + 3, y + 2, z + 3, B.bell, 0);
+  put(w, x + 3, y + 1, z + 3, P.found); w.set(x + 3, y + 2, z + 3, B.bell, 0);      // (with fix: no corner lamp in its place)
   if (C.ruined) return;
-  for (const [a, b] of [[c.x0 + 1, c.z0 + 1], [c.x1 - 1, c.z0 + 1], [c.x0 + 1, c.z1 - 1], [c.x1 - 1, c.z1 - 1]]) E.build?.lamp ? E.build.lamp(w, a, y, b, C) : lampPost(w, a, y, b, P, 2);
+  for (const [a, b] of [[c.x0 + 1, c.z0 + 1], [c.x1 - 1, c.z0 + 1], [c.x0 + 1, c.z1 - 1], [c.x1 - 1, c.z1 - 1]]) if (!C.fix || a !== x + 3 || b !== z + 3) E.build?.lamp ? E.build.lamp(w, a, y, b, C) : lampPost(w, a, y, b, P, 2);
   if (s.variant === 'burned') put(w, x - 3, y + 1, z + 3, [B.memorial, MEMORIAL.burned]);
 }
 // The centre's feature: well, fountain, statue, obelisk, firepit, tree, pool, shrine

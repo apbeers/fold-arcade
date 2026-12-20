@@ -52,6 +52,13 @@ Once an era has shipped, its buildings are part of players' worlds: changing a b
 players already walk in (the parts they haven't edited move). Change a shipped era's look only for a new
 land version; add new kinds of building, props or variants instead.
 
+The fixes the bug sweep (`tools/tests/sweep/`) found in the shared builders (ladders into ceilings, furniture
+over ladder holes, lamps and awnings in doorways, washing lines through walls, wings with no way in, burned
+towns' bits left in the air, trees and ruins cut by a town) are behind `C.fix`: on from `FIXED_LAND`
+(`eras/common.js`), the next land version, so towns already in players' worlds keep their look. Write a new
+fix the same way (`if (C.fix) ...`) until that land ships; once it has, a further change needs the land after.
+`node tools/tests/sweep/run.mjs --era <key> --fix` sweeps an era with the fixes on.
+
 ## An era's fields
 
 Only `key`, `name` and `about` are required: everything else falls back to the shared defaults.
