@@ -10,8 +10,8 @@ import { generateChunk, setGen, chunkTints } from './gen.js';
 import { meshChunk } from './mesh.js';
 import { prepareWorld, confirmWorld } from './formats.js';
 import { decorKind, isDecor } from './furniture.js';
-import { realmsOn, realmPlanned, putRealmPlan, realmCellsNear } from './gen/realms.js';
-import { dungeonsOn, dungeonPlanned, putDungeonPlan, reindex, lookup as dungeonLookup } from './gen/dungeons.js';
+import { realmsOn, realmPlanned, putRealmPlan, realmCellsNear, knownRealm, CELL as RCELL } from './gen/realms.js';
+import { dungeonsOn, dungeonPlanned, putDungeonPlan, knownDungeon, reindex, lookup as dungeonLookup } from './gen/dungeons.js';
 import { genOf } from './worldgen.js';
 import { rle, unrle } from './sim/rle.js';
 import { makeSim } from './sim/link.js';
@@ -148,7 +148,32 @@ export class World {
 
   // The message that makes chunk (cx, cz) from the seed: the world's land settings, and its region's own
   // chunk-local ones (opts.localAt(cx, cz): a world changed for land not made yet, edit/history.js).
-  genJob(cx, cz) { return { op: 'gen', seed: this.seed, gen: this.gen, cx, cz, local: this.localAt?.(cx, cz) ?? null }; }
+  genJob(cx, cz) {
+    const j = { op: 'gen', seed: this.seed, gen: this.gen, cx, cz, local: this.localAt?.(cx, cz) ?? null };
+    if (this.backend instanceof Pool) { const p = this.plansFor(cx, cz); if (p) j.plans = p; }
+    return j;
+  }
+  // The realms' and dungeons' plans round chunk (cx, cz) this thread already has (planAhead): handed to the
+  // worker making it, which would otherwise plan them itself first (each worker keeps its own; ~50-150 ms).
+  // The same plans either way (pure from the seed), so the chunk is the same.
+  plansFor(cx, cz) {
+    const G = genOf(this.seed), d = [], r = [];
+    if (dungeonsOn(G)) {
+      const rx = Math.floor(cx / 8), rz = Math.floor(cz / 8);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const s = knownDungeon(this.seed, rx + dx, rz + dz);
+        if (s !== undefined) d.push([rx + dx, rz + dz, s, s?.ops || null]);
+      }
+    }
+    if (realmsOn(G)) {
+      const gx = Math.floor((cx * CHUNK + 8) / RCELL), gz = Math.floor((cz * CHUNK + 8) / RCELL);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const s = knownRealm(this.seed, gx + dx, gz + dz);
+        if (s !== undefined) r.push([gx + dx, gz + dz, s]);
+      }
+    }
+    return d.length || r.length ? { d, r } : null;
+  }
 
   // The world (converted from an older format, if it was) has been played: drop the old copies.
   confirm() { if (this.ready && !this.failed && this.format?.checked === false) confirmWorld(this.db, this.worldId, this.format).catch(() => {}); }

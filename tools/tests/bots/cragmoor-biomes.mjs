@@ -332,7 +332,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
   g.tap('a'); g.tap('a');
   run(g, 0.5);
-  check('a new world is land 6 (the newest), and saves its settings', d.S.phase === 'play' && d.landOf(SEED) === 6 && g.game.save(g.k).gen?.v === 6 && g.game.save(g.k).gen?.realms === 1);
+  check('a new world is land 7 (the newest), and saves its settings', d.S.phase === 'play' && d.landOf(SEED) === 7 && g.game.save(g.k).gen?.v === 7 && g.game.save(g.k).gen?.realms === 1 && g.game.save(g.k).gen?.dungeons === 1);
   // walk into a jungle: its name shows once
   setGen(SEED, 2);
   const P = d.S.player;
@@ -477,8 +477,11 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   check('…and a phone with land 4 but not land 5 is told to update for a land 5 world', welcomeWf({ ...islands, v: 5 }) === 402 && welcomeWf({ ...islands, v: 5 }) > land4Max && realWf(welcomeWf({ ...islands, v: 5 })) === 2);
   // and one with land 5 but not land 6 (the sweep's fixes): a land 6 host's 2 + 500 is past its land 5's
   const land5Max = 2 + LAND_WF * 4 + 50 + 25 + 12;     // (land 5 with a recipe's extras, giants and changes)
-  check('…and a phone with land 5 but not land 6 is told to update for a land 6 world', welcomeWf(islands) === 502 && welcomeWf(islands) > land5Max && realWf(welcomeWf(islands)) === 2);
-  check('…and from now on a land newer than the phone knows reads as a newer Cragmoor', realWf(welcomeWf({ ...islands, v: 6 }) + LAND_WF) > 2 && realWf(welcomeWf({ ...islands, v: 6 })) === 2);
+  check('…and a phone with land 5 but not land 6 is told to update for a land 6 world', welcomeWf({ ...islands, v: 6 }) === 502 && welcomeWf({ ...islands, v: 6 }) > land5Max && realWf(welcomeWf({ ...islands, v: 6 })) === 2);
+  // and one with land 6 but not land 7 (the dungeons): a land 7 host's 2 + 600 is past its land 6's
+  const land6Max = 2 + LAND_WF * 5 + 50 + 25 + 12;
+  check('…and a phone with land 6 but not land 7 is told to update for a land 7 world', welcomeWf(islands) === 602 && welcomeWf(islands) > land6Max && realWf(welcomeWf(islands)) === 2);
+  check('…and from now on a land newer than the phone knows reads as a newer Cragmoor', realWf(welcomeWf({ ...islands, v: 7 }) + LAND_WF) > 2 && realWf(welcomeWf({ ...islands, v: 7 })) === 2);
 }
 
 done();

@@ -59,6 +59,9 @@ export const FIXED_LAND = 5;
 // Land 6's fixes, the same way (`C.fix6`): shops always with their chest, doors never walled in or blocked, a
 // way up to every floor, burned villages' trees burned with them, nothing left hanging at a chunk's edge.
 export const FIX6_LAND = 6;
+// Land 7's (`C.fix7`): what land 6 still left: furniture clear of a way through rooms at a chunk's edge, ladders
+// on something, building lots levelled or terraced on steep ground, every workshop with a way in.
+export const FIX7_LAND = 7;
 // the natural ground a building's foundation cuts back round it (with fix; before: stone, dirt, turf, sand,
 // snowy turf and gravel)
 const GROUND = new Set(['stone', 'dirt', 'turf', 'sand', 'snowturf', 'gravel', 'sandstone', 'redsand', 'bandclay', 'granite', 'mud', 'moss',

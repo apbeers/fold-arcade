@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "1d0469ba4f33",
-   "size": 2964219,
+   "hash": "f53774b8c8ea",
+   "size": 2967547,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -867,6 +867,11 @@
      "bce871ec3e08"
     ],
     [
+     "games/cragmoor/guide/dungeons.js",
+     3121,
+     "e1ba16316a6a"
+    ],
+    [
      "games/cragmoor/guide/farm-animals.js",
      5125,
      "8e42e2fb27aa"
@@ -878,8 +883,8 @@
     ],
     [
      "games/cragmoor/guide/index.js",
-     1405,
-     "d6b0d30da477"
+     1463,
+     "6f6906b8b996"
     ],
     [
      "games/cragmoor/guide/lands.js",
@@ -1608,8 +1613,8 @@
     ],
     [
      "games/cragmoor/systems.js",
-     7453,
-     "e408a9149003"
+     7477,
+     "87a7cf770491"
     ],
     [
      "games/cragmoor/talk/actions.js",
@@ -1743,8 +1748,8 @@
     ],
     [
      "games/cragmoor/title/modes.js",
-     2955,
-     "a8037c25d4d4"
+     3080,
+     "7842773b45fe"
     ],
     [
      "games/cragmoor/title/pages-more.js",

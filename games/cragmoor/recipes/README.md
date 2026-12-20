@@ -90,6 +90,15 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   repaired in), `folk` who builds them (`deep` their own look, `eras` the world's eras, `mixed`, or an era's
   key), and `hidden` how many have no way in from the surface (0 to 1; the default 0.25). `"realms": 2`
   alone sets the count. `deep.js` (The Underhalls) is the world full of them.
+- **dungeons** (land 7, every new world; `../gen/dungeons.js`, `../dungeons/`): the eras' dungeons, rooms under
+  the ground with traps, a puzzle in front of a sealed vault and a boss in the deepest room. `count` how many
+  (0 none, 1 as designed: about a third of the regions of 8 × 8 chunks that have room, up to 3), `size` how many
+  rooms each (0.5 to 2), `traps` how many trapped rooms (0 to 2), `kinds` weighs the eras' kinds (`frontier` a
+  collapsed mine, `medieval` a crypt, `norse` a barrow, `roman` catacombs, `egyptian` a tomb, `samurai` a mountain
+  shrine, `aztec` temple depths, `dynasty` an underground palace, `pirates` a sea cave; none listed: the world's
+  own eras), `difficulty` how hard the bosses fight (`easy`, `normal`, `hard`) and `bosses` whether there are
+  any (true or false). Where they are is planned with the land (count, size, traps and kinds never change on a
+  made world); `difficulty` and `bosses` can. `"dungeons": 2` alone sets the count.
 - **story**: `"moor"` (the Moor Chronicle), `"none"` (free play), or a story written as data (below).
 - **weather** (`climate.js`, `weather.js`): `frequency` weighs each kind of weather, 0 never to 3 lots:
   `clear` (sunny and partly cloudy), `cloudy` (overcast), `rain` (drizzle and rain), `storm` (thunderstorms),

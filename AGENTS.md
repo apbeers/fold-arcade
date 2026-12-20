@@ -46,7 +46,7 @@ contributor:
    and add a conversion in `saveMigrations` (the kit chains them and keeps any save that fails to convert,
    so a fixed update can bring it back). Big games like Cragmoor always do this; never just drop old saves.
 8. **Cragmoor's worlds never change under a player.** Old land output never changes: a change to what world
-   generation makes goes behind a new land version (land 6 is live, so the next is 7). Every world feature
+   generation makes goes behind a new land version (land 7 is live, so the next is 8). Every world feature
    is configurable from the world recipe and the world maker. (`games/cragmoor/AGENTS.md`)
 9. **Original work only.** Games may be in a familiar genre, but names, characters, art, music and levels
    are our own. Never copy an existing game's look or content.

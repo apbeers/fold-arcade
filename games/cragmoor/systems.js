@@ -83,7 +83,7 @@ system('mapVaults', { order: 440, budget: 0.1, defer: true, tick: (dt) => noteVa
 system('growers', { order: 500, budget: 0.5, defer: true, tick: (dt) => tickGrowers(dt * (1 + wetness() * 0.6) * cropSeason()) });   // rain helps the crops, and summer most
 system('soil', { order: 510, budget: 0.3, defer: true, tick: (dt) => tickSoil(dt) });       // grass creeping back over bare dirt
 system('spawning', { order: 600, budget: 0.5, tick: (dt) => {
-  if (S.mobs.some((m) => MOBS[m.type].hostile) && everyonePeaceful(S, T.dedicated)) clearMonsters();   // every player Peaceful: no monsters
+  if (S.mobs.some((m) => MOBS[m.type].hostile && !MOBS[m.type].gentle) && everyonePeaceful(S, T.dedicated)) clearMonsters();   // every player Peaceful: no monsters
   spawnT -= dt;
   if (spawnT <= 0) { spawnT = 1; const at = T.spawnAround(); if (at) trySpawn(S, world, at); }   // monsters only near Survival players
 } });

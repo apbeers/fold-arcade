@@ -9,10 +9,10 @@ Node bots, and any chunk can be made on its own, in any order.
 - `worldgen.js` holds a world's land settings (`gen`: `{ v: <land>, ...settings }`, `DEFAULT_GEN` the newest
   land's) and `setGen(seed, gen)`, through which every generator file reads them (`genOf`, `landOf`).
 - `gen.js` `generateChunk(seed, cx, cz)` picks the land's code: land 1 its original body, land 2
-  `generateLand2` (`land2.js` shape and biomes), land 3 `gen3.js`, land 4 to 6 the stages in `gen/`
+  `generateLand2` (`land2.js` shape and biomes), land 3 `gen3.js`, land 4 to 7 the stages in `gen/`
   (`gen/index.js` `stageList()`: shape, ground, caves, underground, ores, plants, trees, wonders, ruins,
-  places, settlements, giants, realms, and land 6's tidy). A stage is `{ name, reads, plan?(seed, rx, rz, G), chunk(ctx) }`.
-- **Region plans:** big things (villages, towns, giant builds, realms, Emberhold, libraries) are planned whole
+  places, settlements, giants, realms, land 7's dungeons, and land 6's tidy). A stage is `{ name, reads, plan?(seed, rx, rz, G), chunk(ctx) }`.
+- **Region plans:** big things (villages, towns, giant builds, realms, dungeons, Emberhold, libraries) are planned whole
   per region of 8 × 8 chunks (or a cell of 3 × 3 regions), cached, then each chunk builds its slice
   (`sites.js` `bigSiteBase`, `gen/settlements.js`, `gen/giants.js`, `gen/realms.js`). Small places are per
   chunk. A plan must never depend on which chunk asked first.
@@ -21,9 +21,9 @@ Node bots, and any chunk can be made on its own, in any order.
 
 ## Rules
 
-- **NEVER change what an existing land makes.** Land 1–6 output is pinned by hash (`bots/cragmoor-biomes.mjs`,
+- **NEVER change what an existing land makes.** Land 1–7 output is pinned by hash (`bots/cragmoor-biomes.mjs`,
   `cragmoor-eras.mjs`, `cragmoor-giants.mjs`, `cragmoor-realms.mjs`, `cragmoor-land*.mjs`). A fix or a new
-  feature that changes output goes behind the next land, **7** (`docs/lands.md`: the new `v`, its defaults,
+  feature that changes output goes behind the next land, **8** (`docs/lands.md`: the new `v`, its defaults,
   `LAND_WF` so older phones are told to update). Code shared by several lands may only change in ways that
   leave the pinned lands identical (branch on `g.v`).
 - A new setting is a recipe section (`recipe/AGENTS.md`) and a key only the newest land's `gen` carries

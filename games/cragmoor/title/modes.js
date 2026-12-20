@@ -33,4 +33,5 @@ export function setMode(mode) {
   if (S.phase === 'play' && !T?.dedicated) kk?.store?.set('lastMode', mode);   // a world you join next starts in it
   return true;
 }
-export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); S.spits = []; }
+// (a dungeon's boss stays: it leaves Peaceful players alone unless they strike it, dungeons/boss.js)
+export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile || MOBS[m.type].gentle); S.spits = []; }

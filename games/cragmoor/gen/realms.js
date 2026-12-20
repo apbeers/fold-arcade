@@ -111,6 +111,8 @@ export function putRealmPlan(seed, gx, gz, s) {
   if (cache.size > 200) cache.clear();
   cache.set(key, s);
 }
+// A cell's plan if this thread has it (null: no realm there), else undefined (world.genJob, like dungeons')
+export const knownRealm = (seed, gx, gz) => cache.get(`${seed}:${gx},${gz}`);
 // The cells realmsNear(x, z, rad) looks at
 export function realmCellsNear(x, z, rad = 200) {
   const g = Math.ceil((rad + HEART_OFF) / CELL), gx = Math.floor(x / CELL), gz = Math.floor(z / CELL), out = [];

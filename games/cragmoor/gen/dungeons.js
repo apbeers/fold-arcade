@@ -62,6 +62,9 @@ function rawAt(seed, rx, rz, G) {
 // Plans made ahead in the world worker, like the realms' (world.planAhead)
 export const dungeonPlanned = (seed, rx, rz) => cache.has(`${seed}:${rx},${rz}`);
 export function putDungeonPlan(seed, rx, rz, s) { const k = `${seed}:${rx},${rz}`; if (!cache.has(k)) put(cache, k, s); }
+// The plan of region (rx, rz) if this thread has it (null: no dungeon there), else undefined: the world hands
+// its plans to the worker making a chunk (world.genJob), so a chunk never waits ~100 ms on planning one
+export const knownDungeon = (seed, rx, rz) => cache.get(`${seed}:${rx},${rz}`);
 // Dungeons whose ground reaches chunk (cx, cz)
 export function dungeonsTouching(seed, cx, cz, G) {
   if (!dungeonsOn(G)) return [];

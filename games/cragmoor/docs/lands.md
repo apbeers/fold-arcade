@@ -25,7 +25,13 @@ saved chunks and its villages, Emberhold and story places move. Each world saves
   fixes behind `C.fix6` (`FIX6_LAND`, `eras/common.js`; `w.v6` in `sites.js`, `G.v >= 6` in the stages and
   planners), and a last stage, `gen/tidy.js`, that takes away what's left hanging on nothing or loose in the
   air inside a chunk. Each fix is checked at a spot where land 5 shows the bug (`bots/cragmoor-land6.mjs`), and
-  the sweep bot keeps land 6's worlds clean. `DEFAULT_GEN` is the newest land's; `landDefaults(v)` is a land's defaults
+  the sweep bot keeps land 6's worlds clean. Land 6 is pinned as it shipped (`cragmoor-landpins.mjs` `6@5150`,
+  `cragmoor-eras.mjs` `PINNED6`). A new world now gets `{ v: 7, ... }`: **land 7**, land 6 with the eras'
+  dungeons (`gen/dungeons.js`: a stage after the realms, planned whole per region like them; `dungeons/` makes
+  them work in play) and four more settings, only in land 7's `gen`: `dungeons`, `dungeonSize`, `dungeonTraps`,
+  `dungeonKinds` (`RANGE7`, `LAND7_KEYS`; the recipe's `dungeons` section, whose `difficulty` and `bosses` are
+  live, not land), and what land 6 still left behind `C.fix7` (`FIX7_LAND`, `eras/common.js`; `G.v >= 7` in the
+  stages), checked where land 6 shows each (`bots/cragmoor-land7.mjs`). `DEFAULT_GEN` is the newest land's; `landDefaults(v)` is a land's defaults
   (a land 2 world saved as the number 2 gets land 2's). Changing land 2's or land 3's code or a default
   changes every world already made on it: add a new land version instead (`v: 4`, a `generateLand4`, the
   next `GEN_VERSION`), and keep the others as they are (`bots/cragmoor-biomes.mjs` hashes land 1 and 2).

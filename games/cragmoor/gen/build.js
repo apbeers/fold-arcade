@@ -5,7 +5,7 @@
 
 import { rng, hash2 } from '../noise.js';
 import { CHUNK, SEA, B, DIRS, MEMORIAL, CHARRED, BLOCKS, LOGS } from '../defs.js';
-import { mat, put, fill, clear, piece, foundation, lampPost, ship, soft, AIR, FIXED_LAND, FIX6_LAND } from '../eras/common.js';
+import { mat, put, fill, clear, piece, foundation, lampPost, ship, soft, AIR, FIXED_LAND, FIX6_LAND, FIX7_LAND } from '../eras/common.js';
 import { BUILD, pick } from '../eras/buildings.js';
 import { eraOf, paletteFor } from '../eras/index.js';
 import { K } from '../land2.js';
@@ -39,7 +39,7 @@ function contextOf(s, seed, colAt, G) {
   let C = s._ctx;
   if (!C) {
     const E = eraOf(s.era);
-    C = { E, P: paletteFor(E, s.kind2 ?? s.landKind, s.coast), seed, site: s, detail: G?.detail ?? 1, crews: G?.crews || 'friendly', snow: SNOWY.has(s.landKind) || s.variant === 'snowy', ruined: s.variant === 'ruined', fix: (G?.v ?? 4) >= FIXED_LAND, fix6: (G?.v ?? 4) >= FIX6_LAND };
+    C = { E, P: paletteFor(E, s.kind2 ?? s.landKind, s.coast), seed, site: s, detail: G?.detail ?? 1, crews: G?.crews || 'friendly', snow: SNOWY.has(s.landKind) || s.variant === 'snowy', ruined: s.variant === 'ruined', fix: (G?.v ?? 4) >= FIXED_LAND, fix6: (G?.v ?? 4) >= FIX6_LAND, fix7: (G?.v ?? 4) >= FIX7_LAND };
     Object.defineProperty(s, '_ctx', { value: C, enumerable: false });
   }
   return { ...C, colAt };

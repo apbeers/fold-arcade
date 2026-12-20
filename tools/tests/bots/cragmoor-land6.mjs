@@ -14,7 +14,7 @@ import { setGen, landDefaults, cleanGen, GEN_VERSION, LAND_MAX, DEFAULT_GEN } fr
 import { stageList } from '../../../games/cragmoor/gen/index.js';
 import { ERA_KEYS } from '../../../games/cragmoor/eras/index.js';
 
-check('new worlds are made on land 6', GEN_VERSION === 6 && LAND_MAX === 6 && DEFAULT_GEN.v === 6);
+check('land 6 is a shipped land (new worlds: land 7, cragmoor-land7.mjs)', GEN_VERSION >= 6 && LAND_MAX >= 6 && DEFAULT_GEN.v >= 6);
 check('land 6 tidies each chunk last (gen/tidy.js)', stageList().at(-1).name === 'tidy');
 
 // A world (an era's, as the sweep makes them, or a built-in recipe's) on land v, and a box round (x, z)

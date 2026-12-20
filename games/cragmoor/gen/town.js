@@ -126,6 +126,8 @@ export function planSettlement(seed, key, x, z, here, E, size, G, salt) {
     if (g.wet > (E.stilts ? 3 : 0) || g.hi - g.lo > slope) return null;
     const front = col(seed, X, Z), y = front.h >= front.wl ? front.h : front.wl;
     if (Math.abs(y - g.y) > slope || y <= SEA - 1 || y > HEIGHT - 30) return null;
+    // (land 7: no building perched high over the ground under it, or dug deep into a hillside)
+    if ((G?.v ?? 4) >= 7 && (g.hi - y > 7 || y - g.lo > 9)) return null;
     mark(b.x0, b.z0, b.x1, b.z1, 2);
     return { kind, ...b, y, door: dir, doorAt: [X - fx * back, Z - fz * back], n: lots.length };
   };

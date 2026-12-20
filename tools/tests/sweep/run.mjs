@@ -9,6 +9,7 @@
 //   node tools/tests/sweep/run.mjs --land 3           land 3 (the default and the land presets)
 //   node tools/tests/sweep/run.mjs --deep             more places per world, further out, two seeds
 //   node tools/tests/sweep/run.mjs --seed 5150        another seed
+//   node tools/tests/sweep/run.mjs --report <file>    the report written there instead (runs side by side)
 //   node tools/tests/sweep/run.mjs --play             also run the villagers and creatures a while (play.mjs)
 //   node tools/tests/sweep/run.mjs --only floating,no-entrance   report only these kinds
 //   node tools/tests/sweep/run.mjs --fix              land 4's worlds with the newest builders (eras/common.js FIXED_LAND)
@@ -90,6 +91,7 @@ for (const r of results) {
   }
   lines.push('');
 }
-writeFileSync(path.join(OUT, 'sweep-report.md'), lines.join('\n'));
-writeFileSync(path.join(OUT, 'sweep-spots.json'), JSON.stringify(all.map((i) => ({ kind: i.kind, recipe: i.recipe, era: i.era, land: i.land, seed: i.seed, at: i.at, what: i.what || i.msg, place: i.place, shot: i.shot })), null, 1));
-console.log(`${all.length} issues ${JSON.stringify(kinds)}\nreport: tools/tests/out/sweep-report.md`);
+const REPORT = opt('report') ? String(opt('report')) : path.join(OUT, 'sweep-report.md');     // (--report <file>: elsewhere, for runs side by side)
+writeFileSync(REPORT, lines.join('\n'));
+if (!opt('report')) writeFileSync(path.join(OUT, 'sweep-spots.json'), JSON.stringify(all.map((i) => ({ kind: i.kind, recipe: i.recipe, era: i.era, land: i.land, seed: i.seed, at: i.at, what: i.what || i.msg, place: i.place, shot: i.shot })), null, 1));
+console.log(`${all.length} issues ${JSON.stringify(kinds)}\nreport: ${opt('report') || 'tools/tests/out/sweep-report.md'}`);
