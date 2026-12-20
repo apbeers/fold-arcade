@@ -56,6 +56,7 @@ with the on-phone model (`maker.js`, `chatmaker.js`); the online server takes on
 | File | What it is |
 |---|---|
 | `sections/_example.js` | Recipe section 'example': a template. |
+| `sections/community.js` | Recipe section 'community': what players build together (games/cragmoor/community/): founding your own town with a town charter and how readily villagers move in,… |
 | `sections/creatures.js` | Recipe section 'creatures': monsters at night or not, how many animals and monsters, which creatures turn up. |
 | `sections/giants.js` | Recipe section 'giants': really big builds, from large to colossal (land 4 and later, gen/giants.js). |
 | `sections/index.js` | @registry each file is one section of the world recipe (recipe/sections/_example.js lists what it exports) The world recipe's sections, one file each; recipe.js orders… |

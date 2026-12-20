@@ -87,6 +87,7 @@ import { townsDebug } from './towns/index.js';   // living towns: villagers' day
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
 import * as edits from './edit/index.js';   // changing a world already made: the screen, the chat, playing together
+import * as community from './community/index.js';   // your own town, town projects, party roles, adding to the world (community/)
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 export * as recipes from './recipe.js';       // world recipes (recipe.js): the server makes worlds from them too
 
@@ -248,7 +249,7 @@ export const game = {
 
   // menu → New game asks Survival or Creative; the title screen can still switch it
   newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
-  menuItems: () => [...photoMenu(), ...edits.editMenu(), ...(S?.phase === 'play' ? [['Performance report', () => sharePerfReport()]] : [])],   // pause menu: Photo mode, Photo album (photo.js), the Performance report (perfreport.js)
+  menuItems: () => [...photoMenu(), ...edits.editMenu(), ...community.communityMenu(), ...(S?.phase === 'play' ? [['Performance report', () => sharePerfReport()]] : [])],   // pause menu: Photo mode, Photo album (photo.js), the Performance report (perfreport.js)
   init(k) {
     T?.end();
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
@@ -258,6 +259,7 @@ export const game = {
     setReseed((seed, gen) => reset(k, seed, gen));
     registerWorldChat();             // the helper chat's Make a world tab, on the title (chatmaker.js)
     edits.registerChangeChat();      // and its Change world tab (edit/chat.js)
+    community.registerAddChat();     // and its Add to world tab, in play (community/addchat.js)
   },
 
   update(dt, k) {
@@ -721,7 +723,7 @@ export const _debug = {
   // each player's own mode (title.js, mobs.js, player.js)
   harmPlayer: (p, dmg, source) => harmPlayer(p, dmg, source, kk), playerMode: (p) => playerMode(S, p), everyonePeaceful: () => everyonePeaceful(S, T?.dedicated), trySpawn: (p) => trySpawn(S, world, p), creativeAllowed, playerState,
   // the story (story.js, books.js, stories/)
-  talk: talkMod.talkDebug, towns: townsDebug,
+  talk: talkMod.talkDebug, towns: townsDebug, community: community.communityDebug,
   story: storyDebug, get ST() { return ST(); }, BOOKS, bookByN, STORIES,
   siege: siegeDebug, hitMob: (m, dmg, from = S.player) => damageMob(S, m, dmg, from, mobHooks(kk)), aftermath: aftermathDebug, emberholdPlan: () => emberholdPlan(S.seed), emberholdNear, EMBER, tickSiege: (dt) => tickSiege(dt, kk, mobHooks(kk)), tickAftermath,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },

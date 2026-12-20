@@ -4,7 +4,7 @@
 // buildings), the work in hand (repairs, growth, commissions, chores) and the world's own clock for towns.
 //
 //   S.towns = { d: last day the world's towns were stepped, n: next job id, t: { siteKey: town }, jobs: [job] }
-//   town    { n: name, x, y, z, era, kind: 'village' | 'hamlet' | 'ruin', d: day it was stepped to,
+//   town    { n: name, x, y, z, era, kind: 'village' | 'hamlet' | 'ruin' | 'own' (a player's: community/), d: day it was stepped to,
 //             pop, kids: [days old], food, safe, rich (0..2), stock: { food, wood, stone, ore, cloth }, sold,
 //             adds: [{ k, x0, z0, x1, z1, y, door, done, prof }], gone: [house], fallow, want: [kinds],
 //             hist: [[day, text]], dmg: { "x,y,z": [id, meta] ([0, 0]: a player's own) }, board: [x, y, z] | null, settled: day settlers came (a ruin), mend: its houses mended,
@@ -37,7 +37,7 @@ export function freshTown(o = {}) {
     food: 1, safe: 1, rich: 1, stock: { food: 1, wood: 1, stone: 1, ore: 1, cloth: 1 }, sold: {}, adds: [], gone: [], fallow: 0, want: [], hist: [], dmg: {}, board: null, settled: -1, mend: 0, credit: 0, lt: NaN };
 }
 export function cleanTown(v) {
-  const o = obj(v), t = freshTown({ n: str(o.n, 40) || 'a town', x: o.x, y: o.y, z: o.z, era: str(o.era, 20), kind: ['village', 'hamlet', 'ruin'].includes(o.kind) ? o.kind : 'village', d: o.d, pop: o.pop });
+  const o = obj(v), t = freshTown({ n: str(o.n, 40) || 'a town', x: o.x, y: o.y, z: o.z, era: str(o.era, 20), kind: ['village', 'hamlet', 'ruin', 'own'].includes(o.kind) ? o.kind : 'village', d: o.d, pop: o.pop });
   t.pop = Math.max(0, Math.min(200, Math.round(fin(o.pop))));
   t.kids = (Array.isArray(o.kids) ? o.kids : []).filter(Number.isFinite).slice(0, 12);
   for (const k of ['food', 'safe', 'rich']) t[k] = lvl(o[k]);
