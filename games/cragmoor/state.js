@@ -18,7 +18,7 @@ export let R = null;                       // the Renderer (3D only)
 export let kk = null;
 export let T = null;                       // playing together (together.js), made once
 export let quietDrops = false;             // the host applying a guest's digging: what falls is theirs
-export const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, textures: 'classic', track: true, growAway: false, weatherFx: 'full', render: 1, v: 4 };
+export const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, textures: 'classic', track: true, growAway: false, weatherFx: 'full', farLand: 2, render: 1, v: 4 };
 
 export function newState(seed) {
   return {

@@ -20,6 +20,7 @@ import { newWorldGen } from './worldgen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
+import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
 import { DAY, dayLength, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault, adoptWorlds } from './worlds.js';
@@ -72,6 +73,7 @@ import { updateReader, drawReader } from './reader.js';
 import { BOOKS, bookByN } from './books.js';
 import { STORIES } from './stories/index.js';
 import * as photo from './photo.js';
+import * as pets from './pets.js';   // pets: names, collars, commands, digging (pets.js)
 import * as share from './share.js';   // sharing worlds as files and codes (title.js's Share… and Import…)
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
@@ -168,6 +170,7 @@ function applyOpts(k) {
   if (R && (!prev || prev.shadows !== S.opts.shadows)) R.setShadows(S.opts.shadows);
   if (R && (!prev || prev.shaders !== S.opts.shaders)) R.setRich(S.opts.shaders);
   if (R && (!prev || prev.textures !== S.opts.textures)) R.setTextures(S.opts.textures);   // painted the first time it's picked
+  R?.farland?.setLevel(S.opts.farLand ?? 2);
   if (world) world.radius = viewRadius(S.opts);
 }
 
@@ -178,8 +181,9 @@ function reset(k, seed, gen = null) {   // gen: a new world's land settings (wor
   if (k.three && !R) {
     setR(new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false }));
     k.three.render = () => { R.render(); photoAfter(); };   // (the shutter keeps the frame just drawn)
+    R.farland = new FarLand(R);
   }
-  if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); }
+  if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); pets.petMessages(T); }
   setS(newState(seed));
   wire();
   const stored = k.store.get('opts', {}) || {};
@@ -369,6 +373,7 @@ export const game = {
       tickFire(dt, mobHooks(k));       // fire burning and spreading, creatures alight (fire.js)
       tickVaults(dt);
       tickSiege(dt, k, mobHooks(k));   // Emberhold's garrison and the siege (siege.js)
+      pets.tickPets(dt);               // pets digging up treasures (pets.js)
       tickAftermath(dt);               // what the story's ending changed (aftermath.js)
       tickSwitches(dt, k);
       tickBees(dt);
@@ -443,7 +448,7 @@ export const game = {
     else if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.reader) k.ui.fitMenu(ctx, () => drawReader(ctx));
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
-    else if (!S.hideHud) { T.drawNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }   // (F1 on a computer hides it)
+    else if (!S.hideHud) { T.drawNames(ctx); pets.drawPetNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }   // (F1 on a computer hides it)
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(-320, -225, 960, 675); }
   },
 
@@ -480,7 +485,7 @@ export const game = {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
     stopWorld();
     const opts = S.opts;
-    if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); }
+    if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); pets.petMessages(T); }
     setS(newState(d.seed));
     wire();
     S.opts = opts;
@@ -529,6 +534,7 @@ export const _debug = {
   lands: { noteBiome, resetLands, found: foundPlace, LAND_GAP },   // "You enter" banners (places.js)
   photo,                                   // photo mode and the album (photo.js)
   share,                                   // world files and codes (share.js)
+  pets,                                    // pets (pets.js)
   genOf, landOf, setGen, landLabel,        // the land settings of a seed (worldgen.js)
   get k() { return kk; },                  // the kit's k (its online.ui's files, for the browser tests)
   recipes, addRecipe, dayLength, DAY,                      // world recipes (recipe.js; title.js: one kept on the phone)

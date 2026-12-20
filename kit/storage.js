@@ -5,13 +5,48 @@
 
 const ROOT = 'fold-arcade.';
 
+import { storageFailed, storageOk, isReadOnly } from './health.js';
+
+// A write that fails (storage full or blocked) is never dropped: it's reported (health.js: a notice and a
+// note for Copy report), kept here, read back from here, and tried again with a growing wait until it lands.
+const dirty = new Map();          // key -> JSON text not yet written
+let retryTimer = 0, retryWait = 2000;
+const gameOf = (key) => (key.startsWith(ROOT) ? key.slice(ROOT.length).split('.')[0] : 'arcade');
+
 function read(key, fallback = null) {
+  if (dirty.has(key)) return JSON.parse(dirty.get(key));
   try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; }
 }
-function write(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; /* full or blocked */ }
+function writeText(key, json) {
+  try {
+    localStorage.setItem(key, json);
+    if (dirty.delete(key)) storageOk(gameOf(key), key);
+    return true;
+  } catch (e) {
+    dirty.set(key, json);
+    storageFailed(gameOf(key), key, e);
+    if (!retryTimer) retryTimer = setTimeout(retryDirty, retryWait);
+    return false;
+  }
 }
-function remove(key) { try { localStorage.removeItem(key); } catch { /* blocked */ } }
+function retryDirty() {
+  retryTimer = 0;
+  for (const [k, json] of [...dirty]) {
+    try { localStorage.setItem(k, json); dirty.delete(k); storageOk(gameOf(k), k); } catch { /* still can't */ }
+  }
+  if (dirty.size) { retryWait = Math.min(60e3, retryWait * 2); retryTimer = setTimeout(retryDirty, retryWait); } else retryWait = 2000;
+}
+function write(key, value) {
+  let json;
+  try { json = JSON.stringify(value); } catch (e) { console.warn('not saved: not plain data', key, e); return false; }
+  return writeText(key, json);
+}
+function remove(key) {
+  if (dirty.delete(key)) storageOk(gameOf(key), key);
+  try { localStorage.removeItem(key); } catch { /* blocked */ }
+}
+// Writes not yet landed (tests, Settings).
+export const unsavedKeys = () => [...dirty.keys()];
 
 export function requestPersistence() {
   try { navigator.storage?.persist?.(); } catch { /* not supported */ }
@@ -22,8 +57,8 @@ export function makeStore(id) {
   const prefix = `${ROOT}${id}.`;
   return {
     get: (key, fallback = null) => read(prefix + key, fallback),
-    set: (key, value) => write(prefix + key, value),
-    remove: (key) => remove(prefix + key),
+    set: (key, value) => (isReadOnly(id) ? false : write(prefix + key, value)),
+    remove: (key) => { if (!isReadOnly(id)) remove(prefix + key); },
   };
 }
 
@@ -59,7 +94,7 @@ export function makeSave(id, version = 1, migrations = {}) {
         if (s.v === version) return s;
         try {
           const up = upgrade(s);
-          if (up) { write(`${key}.backup.v${s.v}`, s); write(key, up); return up; }
+          if (up) { if (!isReadOnly(id)) { write(`${key}.backup.v${s.v}`, s); write(key, up); } return up; }
         } catch (e) { console.warn(`${id}: save conversion failed, kept for a later update`, e); }
         this.keep(s);
         return null;
@@ -68,19 +103,18 @@ export function makeSave(id, version = 1, migrations = {}) {
       for (const k of keptKeys()) {
         try {
           const up = upgrade(read(k));
-          if (up && up.v === version) { write(key, up); remove(k); return up; }
+          if (up && up.v === version) { if (!isReadOnly(id) && write(key, up)) remove(k); return up; }
         } catch { /* still can't: leave it kept */ }
       }
       return null;
     },
     // Put a save aside (its conversion or load failed) without losing it.
     keep(s = read(key)) {
-      if (!s) return;
-      write(`${key}.kept.v${s.v ?? 0}`, s);
-      remove(key);
+      if (!s || isReadOnly(id)) return;
+      if (write(`${key}.kept.v${s.v ?? 0}`, s)) remove(key);     // (couldn't put it aside: it stays where it is)
     },
-    write(data) { return write(key, { v: version, at: Date.now(), data }); },
-    clear() { remove(key); },
+    write(data) { return isReadOnly(id) ? false : write(key, { v: version, at: Date.now(), data }); },
+    clear() { if (!isReadOnly(id)) remove(key); },
     exists() { return !!read(key); },
   };
 }
@@ -110,10 +144,10 @@ export function makeScores(id, size = 10) {
       list.push(entry);
       list.sort((a, b) => b.score - a.score || a.at - b.at);
       list = list.slice(0, size);
-      write(key, list);
+      if (!isReadOnly(id)) write(key, list);
       return { rank: list.indexOf(entry), best };
     },
-    reset() { list = []; write(key, list); },
+    reset() { list = []; if (!isReadOnly(id)) write(key, list); },
   };
 }
 

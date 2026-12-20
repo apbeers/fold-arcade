@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "af3d7d179a23",
-  "size": 8551965,
+  "hash": "38383779c191",
+  "size": 8560167,
   "files": [
    [
     "index.html",
@@ -70,8 +70,8 @@
    ],
    [
     "kit/db.js",
-    6199,
-    "b14469adc7f1"
+    7168,
+    "a3b61bf6b295"
    ],
    [
     "kit/diagnostics.js",
@@ -82,6 +82,11 @@
     "kit/fx.js",
     1847,
     "b101019d8f61"
+   ],
+   [
+    "kit/health.js",
+    5568,
+    "31754567f1c1"
    ],
    [
     "kit/help.css",
@@ -185,8 +190,8 @@
    ],
    [
     "kit/storage.js",
-    6336,
-    "264c7b4dbaf8"
+    8001,
+    "2b34f4cda77c"
    ],
    [
     "kit/ui.js",
@@ -313,8 +318,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "acc74ed0345c",
-   "size": 1927162,
+   "hash": "fd546cfc8b5d",
+   "size": 1972826,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -393,8 +398,8 @@
     ],
     [
      "games/cragmoor/creatures.js",
-     8888,
-     "dd8441ed7c6a"
+     9008,
+     "2254f0f624a3"
     ],
     [
      "games/cragmoor/daily.js",
@@ -418,8 +423,8 @@
     ],
     [
      "games/cragmoor/defs.js",
-     62432,
-     "ad1b5722012e"
+     62791,
+     "f6defd0c5b75"
     ],
     [
      "games/cragmoor/desktop.js",
@@ -507,9 +512,24 @@
      "142d8d8123ad"
     ],
     [
+     "games/cragmoor/farland.js",
+     13449,
+     "b737f3b8298e"
+    ],
+    [
      "games/cragmoor/farm.js",
      15401,
      "a2581d608fe1"
+    ],
+    [
+     "games/cragmoor/farsample.js",
+     11400,
+     "d5daf4e4dda6"
+    ],
+    [
+     "games/cragmoor/farworker.js",
+     1074,
+     "f08afd8bd0e6"
     ],
     [
      "games/cragmoor/fire.js",
@@ -533,8 +553,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     42488,
-     "a2dc3dc32af6"
+     42900,
+     "252cc031abc6"
     ],
     [
      "games/cragmoor/gen/build.js",
@@ -633,8 +653,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     54545,
-     "64d68b50fb08"
+     55610,
+     "3db64bac73ff"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -658,8 +678,8 @@
     ],
     [
      "games/cragmoor/maker.js",
-     42114,
-     "43869d9f26a2"
+     42409,
+     "8e46554ac3f4"
     ],
     [
      "games/cragmoor/manual.js",
@@ -678,8 +698,8 @@
     ],
     [
      "games/cragmoor/mobs.js",
-     58772,
-     "90af9f7377da"
+     60682,
+     "f267f139e000"
     ],
     [
      "games/cragmoor/museum.js",
@@ -695,6 +715,11 @@
      "games/cragmoor/online.js",
      4036,
      "b49cc8e70341"
+    ],
+    [
+     "games/cragmoor/pets.js",
+     10524,
+     "79a8d5f90eaa"
     ],
     [
      "games/cragmoor/photo.js",
@@ -713,8 +738,8 @@
     ],
     [
      "games/cragmoor/player.js",
-     20849,
-     "dc951790eaf5"
+     21003,
+     "652764c87a19"
     ],
     [
      "games/cragmoor/post.js",
@@ -733,8 +758,8 @@
     ],
     [
      "games/cragmoor/recipe.js",
-     67217,
-     "eeabc8db2d44"
+     68799,
+     "a3a8098e415a"
     ],
     [
      "games/cragmoor/recipes/ages.js",
@@ -843,8 +868,8 @@
     ],
     [
      "games/cragmoor/render.js",
-     88484,
-     "b9ffd4a16498"
+     88957,
+     "4a7f7cd5c329"
     ],
     [
      "games/cragmoor/saved.js",
@@ -853,8 +878,8 @@
     ],
     [
      "games/cragmoor/screens.js",
-     47503,
-     "68141a7a19b9"
+     47791,
+     "a84929a84b7b"
     ],
     [
      "games/cragmoor/seasons.js",
@@ -883,8 +908,8 @@
     ],
     [
      "games/cragmoor/state.js",
-     3712,
-     "e3ab82280b4a"
+     3724,
+     "987cba3a567c"
     ],
     [
      "games/cragmoor/stories/index.js",
@@ -923,8 +948,8 @@
     ],
     [
      "games/cragmoor/textures.js",
-     86392,
-     "d0df21e13d3a"
+     86983,
+     "7d33eb913703"
     ],
     [
      "games/cragmoor/title.js",
@@ -933,8 +958,8 @@
     ],
     [
      "games/cragmoor/together.js",
-     35099,
-     "a93ec5210e63"
+     35225,
+     "f7102dfbf598"
     ],
     [
      "games/cragmoor/trees.js",
@@ -973,8 +998,8 @@
     ],
     [
      "games/cragmoor/world.js",
-     35601,
-     "3eb596f5183f"
+     37431,
+     "0eb16c6ccf44"
     ],
     [
      "games/cragmoor/worldgen.js",
