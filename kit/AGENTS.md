@@ -15,12 +15,13 @@ The game API (every field a game module can set) is documented at the top of `ki
 | Buttons and sticks (touch, keyboard, Bluetooth controller) | `k.input.pressed('a')`, `held('b')`, `dir()`, `axis('rx')`, `look()` (fps pad), `pointer()` (finger or mouse on the game screen, in game pixels: `{ x, y, down, pressed, released }`) | `input.js` |
 | Every screen and phone laid out | automatic; `k.width` 320, `k.height` 225, `k.insetTop` 40, `k.cover`, `k.hudRight` | `layout.js`, `docs/devices.md` |
 | Pause menu (Resume, New game, Sound, Adjust split, Home) | automatic on START, Escape, or Android's Back gesture (which never leaves the game), and when the phone is turned or folded mid-game; `inMenu(k)` returning true (the game is on its own title menu) stops the automatic pauses, so the player comes back to that menu; `newGameModes: [['Survival', 'survival'], ...]` adds a mode choice, read as `k.newGameMode` in `init`; `menuItems(k)` → `[[label, fn], ...]` adds the game's own entries after New game (asked each time the menu opens; the menu closes before `fn` runs: Cragmoor's Photo mode and Photo album) | `kit.js` |
-| Resume where you left off | `save()` returns plain JSON, `load(data, k, how)` restores it (`how.opening` is true when the app has just opened, so a game may show its own title menu first instead of `resumePlaying`); `saveVersion`; `k.save.clear()` at game over. The kit saves every 3 minutes of play (`k.saveReason === 'auto'`: spread heavy writes over the next frames) and on pause, leaving or switching apps (`'now'`: write everything). `k.autosaveSecs` is the interval; tests shorten it with `play.html?g=<id>&autosave=2` (bots: set `k.autosaveSecs`) | `storage.js` |
+| Resume where you left off | `save()` returns plain JSON, `load(data, k, how)` restores it (`how.opening` is true when the app has just opened, so a game may show its own title menu first instead of `resumePlaying`); `saveVersion`; `k.save.clear()` at game over. The kit saves every 3 minutes of play (`k.saveReason === 'auto'`: spread heavy writes over the next frames) and on pause, leaving or switching apps (`'now'`: write everything). `k.autosaveSecs` is the interval; tests shorten it with `play.html?g=<id>&autosave=2` (bots: set `k.autosaveSecs`). Kept in IndexedDB (read into memory before `init`, so reads stay synchronous; written in the background, read back and checked, the previous copy kept; old localStorage saves copied in and kept as a fallback): see "Where saves live" below. Tests read a landed save with `savedGame(p, id)` (`lib/browser.cjs`) | `storage.js`, `saves.js` |
 | High scores | `k.scores.submit(score)` → `{ rank, best }`, `k.scores.best` | `storage.js` |
 | Achievements and play stats (shown on the home screen) | list them in the game's `games.js` entry: `achievements: [[id, name, how, { score: N } \| { minutes: N } \| { plays: N }]]`; score, time and play-count ones unlock by themselves; for the rest call `k.achieve(id)` (safe to call every frame) | `achievements.js` |
 | Button remapping, left-handed controller | automatic, from Settings → Controls (`input.remap`, `createPad({ lefty, remap })`); games need do nothing | `input.js`, `pad.js` |
 | Backup and restore of every save and world | automatic, Settings → Backup (one JSON file; typed arrays as base64) | `backup.js` |
 | Storage that fails (full, blocked) | automatic, never silent: a refused `k.save`/`k.store` write is reported (a notice over the page, `k.problem`-style note for Copy report), kept in memory, read back from there and retried until it lands; a refused `k.db.set/del` is reported the same way and **rejects: the game must keep the data and retry** (Cragmoor: `World.put`). Never `.catch(() => {})` a save path without that | `health.js`, `storage.js`, `db.js` |
+| The same game in two tabs or windows | automatic: one writes (a Web Lock per game; a localStorage lease without), the other opens read only (every write skipped: `isReadOnly(id)`) with a notice and **Play here instead** (the writer saves, lets go and says so; the new one reloads from that save). Games need do nothing | `locks.js` |
 | Small settings and stats | `k.store.get(key, fallback)`, `k.store.set(key, value)` | `storage.js` |
 | Big data (worlds, levels) | `k.db.get/set/del/keys(prefix)` (IndexedDB, async; `null` where missing). A connection iOS closed under the page (back from the background or the back-forward cache) is opened again and the call retried once; `get(key, { timeout: ms })` also gives up on a read that never answers (iOS), retries once, then rejects with name `'StorageTimeout'` (for reads a player waits on; writes are never timed out) | `db.js` |
 | Text, HUD, title and game-over panels, menus beside the status bar | `k.ui.text`, `hud`, `panel`, `blink`, `fitMenu`, `menuPoint` | `ui.js` |
@@ -130,8 +131,20 @@ An extra on top of offline play: nothing needs it, and every call fails gently w
 
 - Games never touch the DOM or add event listeners; all input comes through `k.input`.
 - Games draw only in 320 × 225 game coordinates; the kit scales them.
-- Saved data is plain JSON. Storage keys are all `fold-arcade.*` in localStorage (`<id>.save`, `<id>.scores`,
-  `<id>.<key>`, `settings`); big data is in IndexedDB. Settings → Clear removes both.
+- Saved data is plain JSON. Small things are `fold-arcade.*` in localStorage (`<id>.scores`, `<id>.<key>`,
+  `settings`); the save slot and big data are in IndexedDB. Settings → Clear removes both.
+
+## Where saves live (`saves.js`, `storage.js`, `db.js`)
+
+- One IndexedDB database (`fold-arcade`, store `kv`): a game's `k.db` keys are `<id>:<key>`; the kit's own are
+  `@save/<id>/…` (the save slot: two alternating copies `a`/`b`, `ptr` the last good one, `kept.v<N>`,
+  `backup.v<N>`, broken copies kept aside) and `@store/<id>/<key>` (a `k.store` value over 48 KB; localStorage
+  holds `{ $idb: bytes }`). localStorage keeps `<id>.save.idb` (an index for the home screen's "game in
+  progress") and `<id>.save.moved`. The header of `saves.js` has the details.
+- **Never** delete or overwrite a player's only copy: write the new copy, read it back, then switch (saves.js
+  does); a copy that can't be read is kept aside, never dropped; the localStorage save from before stays.
+- Without IndexedDB (Node bots, some private modes) or if it fails to open, the kit uses localStorage as before.
+- Pages without the game open read a save with `peekSave(id)` (`online.js`); `hasSave(id)` is synchronous.
 
 ## Changing the kit
 

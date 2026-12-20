@@ -117,7 +117,10 @@ import * as sound from './sound.js';
 import * as music from './music.js';
 import { makeStore, makeSave, makeScores, settings, requestPersistence } from './storage.js';
 import { createFx } from './fx.js';
-import { makeDB } from './db.js';
+import { makeDB, idle as dbIdle } from './db.js';
+import { openSaves } from './saves.js';
+import { claimWriter } from './locks.js';
+import { isReadOnly } from './health.js';
 import { createUI } from './ui.js';
 import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
@@ -144,6 +147,9 @@ export async function boot() {
   const [mod, manual] = await Promise.all([import(`../games/${entry.id}/game.js`), loadManual(entry.id)]);
   const opts = { manual };
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
+  // One tab or window writes a game at a time (locks.js); its saves are read from IndexedDB before it starts (saves.js).
+  opts.writer = await claimWriter(entry.id).catch(() => null);
+  opts.saves = await openSaves(entry.id).catch(() => null);
   start(mod.default, entry, opts);
 }
 
@@ -196,8 +202,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     sound,
     music,
     newGameMode: null,
-    store: makeStore(entry.id),
-    save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}),
+    store: makeStore(entry.id, opts.saves || null),
+    save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}, opts.saves || null),
     scores: makeScores(entry.id),
     db: makeDB(entry.id),
     fx: createFx(),
@@ -264,7 +270,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // k.saveReason is 'auto' for the timed save during play (a game may spread heavy writes over the next
   // frames then), and 'now' when the player pauses, leaves or switches apps (write everything at once).
   function autosave(reason = 'now') {
-    if (!game.save || !started) return;
+    if (!game.save || !started || isReadOnly(entry.id)) return;     // (another tab or window is the one saving it)
     try {
       k.saveReason = reason;
       const data = game.save(k);
@@ -275,6 +281,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     lastSave = k.time;
     tracker.flush();
   }
+  // Another tab or window takes the game over (locks.js): save everything, and let it go once written.
+  if (opts.writer) opts.writer.beforeHandoff = async () => { autosave('now'); await Promise.all([k.save.flushed(), dbIdle()]); };
   function newGame(mode = null) {
     k.save.clear();
     k.fx.clear();

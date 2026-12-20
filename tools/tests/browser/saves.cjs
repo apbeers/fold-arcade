@@ -3,7 +3,7 @@
 //
 //   node tools/tests/browser/saves.cjs       (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, menu, check, done, press, until, gameReady } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, menu, check, done, press, until, gameReady, savedGame } = require('../lib/browser.cjs');
 
 const GAMES = ['snake', 'breakout', 'karts', 'trucks', 'rivet'];   // karts3d, cragmoor: see screens.cjs and cragmoor.cjs (WebGL)
 
@@ -14,7 +14,7 @@ async function one(b, g) {
   await p.goto(BASE + 'play.html?g=' + g); await gameReady(p);
   await press(p, 'z'); await press(p, 'z'); await p.waitForTimeout(1500);   // start (breakout: launch the ball), play a moment
   await press(p, 'Enter');                                    // START opens the pause menu
-  const save = await until(() => p.evaluate((g) => localStorage.getItem(`fold-arcade.${g}.save`), g), 3000);
+  const save = await until(() => savedGame(p, g), 3000);
   out.push([`${g}: pausing saves the game`, !!save, save ? `${save.length} bytes` : 'no save']);
   await press(p, 'Enter');                                    // Resume
   await p.reload();
@@ -35,9 +35,9 @@ async function one(b, g) {
   // The timed save during play (every 3 minutes for players) without pausing: ?autosave=2 shortens it for tests.
   await p.goto(BASE + 'play.html?g=karts&autosave=2'); await gameReady(p);
   await press(p, 'z'); await press(p, 'z');
-  const before = await p.evaluate(() => localStorage.getItem('fold-arcade.karts.save'));
+  const before = await savedGame(p, 'karts');
   await p.waitForTimeout(2600);
-  const after = await p.evaluate(() => localStorage.getItem('fold-arcade.karts.save'));
+  const after = await savedGame(p, 'karts');
   check('saves on its own while playing, without pausing (interval shortened for the test)', !before && !!after, `before: ${!!before}, after 2.6 s: ${!!after}`);
   await p.goto(BASE);
   await until(() => p.evaluate(() => document.querySelectorAll('#games a').length > 0), 5000);

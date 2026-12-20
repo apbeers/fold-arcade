@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "6f7af3f5ed9e",
-  "size": 8541723,
+  "hash": "11ea221d3185",
+  "size": 8562343,
   "files": [
    [
     "index.html",
@@ -65,8 +65,8 @@
    ],
    [
     "kit/db.js",
-    7168,
-    "a3b61bf6b295"
+    8236,
+    "a512b4400aae"
    ],
    [
     "kit/diagnostics.js",
@@ -115,13 +115,18 @@
    ],
    [
     "kit/kit.js",
-    42307,
-    "aac0c1f78fd6"
+    43042,
+    "a18a3d05468c"
    ],
    [
     "kit/layout.js",
     10885,
     "1ffbf912443a"
+   ],
+   [
+    "kit/locks.js",
+    4938,
+    "74b7fe9440b3"
    ],
    [
     "kit/lockstep.js",
@@ -155,8 +160,8 @@
    ],
    [
     "kit/online.js",
-    39028,
-    "effbc9bf7e90"
+    39126,
+    "61b6d8be85d2"
    ],
    [
     "kit/pad.js",
@@ -167,6 +172,11 @@
     "kit/problems.js",
     691,
     "b7b558c4acbc"
+   ],
+   [
+    "kit/saves.js",
+    11734,
+    "95fdc9f119da"
    ],
    [
     "kit/session.js",
@@ -185,8 +195,8 @@
    ],
    [
     "kit/storage.js",
-    8001,
-    "2b34f4cda77c"
+    10048,
+    "ca658aafa1bd"
    ],
    [
     "kit/ui.js",
@@ -241,7 +251,7 @@
    [
     "kit/version.js",
     562,
-    "49cd85ede31b"
+    "f463b8c0bcd4"
    ],
    [
     "games/games.js",
