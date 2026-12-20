@@ -11,6 +11,7 @@ import { erasOf, onGenChange, STORY_RANGE, kindWeight } from '../worldgen.js';
 import { ERA, eraOf, eraFit, paletteFor, groupOf } from '../eras/index.js';
 import { VILLAGE_KINDS } from '../sites.js';
 import { planSettlement } from './town.js';
+import { FIXED_LAND } from '../eras/common.js';
 import { buildSettlement } from './build.js';
 import { K } from '../land2.js';
 
@@ -130,7 +131,9 @@ function settlement(seed, rx, rz, x, z, here, size, G) {
   for (const L of plan.lots) grow(L.x0 - 2, L.z0 - 2, L.x1 + 2, L.z1 + 2);
   for (const rd of plan.roads) grow(Math.min(rd.a[0], rd.b[0]) - 3, Math.min(rd.a[1], rd.b[1]) - 3, Math.max(rd.a[0], rd.b[0]) + 3, Math.max(rd.a[1], rd.b[1]) + 3);
   for (const d of plan.docks) { grow(d.x0 - 1, d.z0 - 1, d.x1 + 1, d.z1 + 1); if (d.ship) grow(d.ship.x - d.ship.len, d.ship.z - d.ship.len, d.ship.x + d.ship.len, d.ship.z + d.ship.len); }
-  if (plan.wall) { const W = plan.wall; if (W.round) grow(W.x - W.r - 3, W.z - W.r - 3, W.x + W.r + 3, W.z + W.r + 3); else grow(W.x0 - 3, W.z0 - 3, W.x1 + 3, W.z1 + 3); }
+  // (from FIXED_LAND, room for the gate towers' roofs, which reach further out than the wall)
+  const wp = (G?.v ?? 4) >= FIXED_LAND ? 7 : 3;
+  if (plan.wall) { const W = plan.wall; if (W.round) grow(W.x - W.r - wp, W.z - W.r - wp, W.x + W.r + wp, W.z + W.r + wp); else grow(W.x0 - wp, W.z0 - wp, W.x1 + wp, W.z1 + wp); }
   // the people: every lot with a trade has someone; pens have animals; story places by kind
   const houses = residents.map((L) => ({ ...L, type: 'house' }));
   if (residents.length >= 4 && variant !== 'burned' && hash2(seed + 307, rx, rz) < 0.75) {

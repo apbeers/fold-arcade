@@ -19,6 +19,11 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
   outlast it. Poll for the condition (`until(fn, ms)`), let a pressed key reach the game with `press(p, key)`
   (waits for the next frames), both in `lib/browser.cjs`. Speed checks in bots time CPU (`cpuMs()` in
   `lib/kit-stub.mjs`), not the clock, so other tests running alongside don't fail them.
+- **Cragmoor's bug sweep** (`tools/tests/sweep/README.md`): `node tools/tests/sweep/run.mjs` builds every
+  built-in recipe's and era's world round spawn and a sample of its towns and places, and lists what's wrong
+  (floating blocks, unreachable doors, sealed rooms, ladders to nowhere, border cuts, stuck villagers, bad
+  spawns, errors, slow chunks) in `tools/tests/out/sweep-report.md`; `shots.cjs` photographs each spot. Deep
+  runs (`--deep`) go through `flock /tmp/fold-arcade-suite.lock`. `bots/cragmoor-sweep.mjs` is its quick part.
 - **Cragmoor in the browser is slow** (software WebGL). `page(..., { fast3d: true })` starts it with Shaders
   and Shadows off and draws at 1x: each frame about 8 times faster. Use it unless the test is about those looks
   (`browser/cragmoor.cjs` checks Shaders, and `screens.cjs` keeps the default look).

@@ -4,13 +4,13 @@
 // the way in, and reed boats at the landing.
 import { rng } from '../../noise.js';
 import { DIRS } from '../../defs.js';
-import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, AIR } from '../common.js';
+import { mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, AIR, doorStep } from '../common.js';
 import { feature } from '../../gen/build.js';
 
 // A pyramid: smooth sandstone faces stepping in, a gilded cap, a passage from the door to a burial chamber.
 function pyramid(w, L, C) {
   const r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, C.P, C.colAt, { h: 4, floor: mat('sandstone') });
+  foundation(w, L, L.y, C.P, C.colAt, { h: 4, floor: mat('sandstone'), fix: C.fix });
   const cx = (L.x0 + L.x1) >> 1, cz = (L.z0 + L.z1) >> 1, h = Math.min(L.x1 - L.x0, L.z1 - L.z0) >> 1;
   for (let k = 0; k <= h; k++) {
     const s = h - k;
@@ -36,7 +36,7 @@ export function warden(w, x, y, z, dir) {
 // A temple: a gateway of two tapering towers, painted columns down a hall, the sanctuary at the back.
 function temple(w, L, C) {
   const { P } = C, r = rng(L.seed | 0), [dx, dz] = DIRS[L.door];
-  foundation(w, L, L.y, P, C.colAt, { h: 14, floor: mat('sandstone') });
+  foundation(w, L, L.y, P, C.colAt, { h: 14, floor: mat('sandstone'), fix: C.fix });
   const b = { x0: L.x0 + 1, z0: L.z0 + 1, x1: L.x1 - 1, z1: L.z1 - 1 };
   const TP = { ...P, wall: mat('sandstone'), post: mat('sandstone'), column: mat('glyphstone'), trim: mat('glyphstone'), floor: mat('sandstone') };
   const top = walls(w, b, L.y, TP, r, { floors: 1, fh: 7, frame: 'banded', window: 'slit' });
@@ -48,14 +48,14 @@ function temple(w, L, C) {
     for (let k = 1; k <= 6; k++) put(w, x, L.y + k, z, mat('glyphstone'));
   }
   const [ex, ez] = dz ? [(b.x0 + b.x1) >> 1, dz > 0 ? b.z1 : b.z0] : [dx > 0 ? b.x1 : b.x0, (b.z0 + b.z1) >> 1];
-  doorway(w, ex, L.y, ez, L.door, TP, { wide: true, arch: true });
+  doorway(w, ex, L.y, ez, L.door, TP, { wide: true, arch: true }); if (C.fix) doorStep(w, ex, L.y, ez, L.door, TP);
   // the gateway's towers each side of the door, taller than the walls
   for (const s of [-3, 3]) for (let k = 1; k <= 10; k++) for (let a = -1; a <= 1; a++) for (let c = 0; c <= 1; c++) {
     const narrow = k > 7 && (Math.abs(a) === 1);
     if (narrow) continue;
     put(w, ex + (dz ? s + a : -dx * c), L.y + k, ez + (dz ? -dz * c : s + a), k === 10 ? mat('giltstone') : mat('sandstone'));
   }
-  furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y: L.y }, 'temple', r, { door: L.door, doorAt: [ex - dx, ez - dz], aisle: mat('carpet_blue'), templeLight: piece('brazier'), offering: piece('amphora') });
+  furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y: L.y }, 'temple', r, { fix: C.fix, door: L.door, doorAt: [ex - dx, ez - dz], aisle: mat('carpet_blue'), templeLight: piece('brazier'), offering: piece('amphora') });
   // the Sun Warden on the way in
   const gx = ex + dx * 3 + (dz ? 4 : 0), gz = ez + dz * 3 + (dx ? 4 : 0);
   if (L.x1 - L.x0 > 12) warden(w, gx, L.y, gz, L.door);
@@ -63,7 +63,7 @@ function temple(w, L, C) {
 // A grove of date palms with a pool (a park).
 function grove(w, L, C) {
   const r = rng(L.seed | 0);
-  foundation(w, L, L.y, C.P, C.colAt, { h: 10, floor: mat('turf') });
+  foundation(w, L, L.y, C.P, C.colAt, { h: 10, floor: mat('turf'), fix: C.fix });
   const cx = (L.x0 + L.x1) >> 1, cz = (L.z0 + L.z1) >> 1;
   fill(w, cx - 1, L.y, cz - 1, cx + 1, L.y, cz + 1, mat('water'));
   for (let i = 0; i < 6; i++) {
