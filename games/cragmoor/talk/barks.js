@@ -51,7 +51,7 @@ export function tickBarks(dt) {
   for (const [id, b] of bubbles) if ((b.t -= dt) <= 0) bubbles.delete(id);
   if (pending && (pending.t -= dt) <= 0) { bark(pending.m, pending.text); pending = null; }
   const ch = Math.max(0, Math.min(2, settings().chattiness ?? 1));
-  if (!ch || S.reader || S.ui) { stats.ms += clock() - t0; return; }
+  if (!ch || S.reader || S.ui || S.opts?.villagers === 'quiet') { stats.ms += clock() - t0; return; }
   gcd -= dt; chatT -= dt;
   if ((scanT -= dt) > 0) { stats.ms += clock() - t0; return; }
   scanT = 0.5;

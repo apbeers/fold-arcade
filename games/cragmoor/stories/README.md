@@ -164,7 +164,8 @@ a `type`, and:
 |---|---|
 | `journal` | The journal's Now page while it's the step to do, in the player's own voice. |
 | `learned` | Added to the Known page when it's done. |
-| `rumours` | What villagers say (their Chat row) while it's the step to do. |
+| `rumours` | What villagers say (their Chat row) while it's the step to do; also the step's lead when it has no `clues` (below). |
+| `clues` | Optional: the step's lead, plainer each time, `[rumour, which way, the place, they'll mark it]` (1 to 4 lines, templates allowed). See "Leads". |
 | `ink` | Story places inked on the Chronicle Map when it's done ("she marked it on my map"). |
 | `give` | What whoever did it gets: `[[spec, n], …]`. A spec is an item key (`'coal'`), `'book:<id>'`, or a tool or armor piece with an enchantment (`'pick:iron:keen'`, `'helm:iron:warded'`). |
 | `requires` | `{ flag: value }`: the step is skipped unless the flags match (steps after a choice). |
@@ -182,6 +183,19 @@ The step types (`STEP_TYPES` in `story.js`; each says which event completes it):
 | `rally` | `who`, `need`, `say`, `need_say` | talking to `who` with `need` allies or more (`allyCount`, from the story's `allies`); `need_say` (with `{count:allies}`) until then |
 | `win` | `goal` | a feature sends `{ type: 'win', goal }` (siege.js: `bell`, `gate`, `regent`, `beast`) |
 | `todo` | | never: a placeholder (the end of what's written) |
+
+### Leads (word of mouth)
+
+When a step becomes the one to do, its lead starts with **one** villager in the town nearest where it points
+(its `place`, `at`, or its `who`'s `at`) and spreads like any news (`talk/gossip.js`): through that town over a
+day or so, then to near towns. Talking to anyone who knows it counts as finding it: the journal's Now page
+writes "What I've heard", from whom and where. The longer the player is stuck, the plainer it gets: a rumour,
+then which way, then the place and how far, then they offer to mark it on the map. A step's `clues` lines
+are used for those levels in order; without them the game uses `rumours` (or a general line) and adds the
+direction and the place itself. The recipe's `talk.hints` sets how soon (0: no leads; 3: quickly) and
+`talk.unreliable` how many villagers are tale-tellers (they may point the wrong way and never name the
+place; their leads stay "unconfirmed" until a second villager says it or you get there). A `choose` step's
+lead only says who to see: big choices stay with the story's own characters. Recipe stories work the same.
 
 ### Text templates
 

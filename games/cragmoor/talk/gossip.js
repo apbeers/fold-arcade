@@ -88,6 +88,7 @@ onEvent((ev, site) => {
 const pace = () => Math.max(0, Math.min(3, settings().gossip ?? 1));
 // When villager (key) hears of an event their town knows, in days after the town first heard of it
 function delayFor(key, ev, src) {
+  if (src === 'clue') return key === TK().clue?.who ? 0 : 0.2 + hashOf(key, ev.i, 'hear') * (1.5 / Math.max(0.2, pace()));   // a story's lead: one teller first (clues.js)
   const h = hashOf(key, ev.i, 'hear');
   if (src === '' && h < 0.35) return 0;              // they saw it happen
   const g = pace();
@@ -100,7 +101,7 @@ export function knows(m, ev) {
   if (!h) return null;
   const key = vkey(m), wait = delayFor(key, ev, h[1]);
   if (now() < h[0] + wait) return null;
-  return { since: h[0] + wait, from: wait === 0 ? h[1] : tellerOf(t, m, ev, h, wait) };
+  return { since: h[0] + wait, from: wait === 0 ? (h[1] === 'clue' ? '' : h[1]) : tellerOf(t, m, ev, h, wait) };
 }
 // Who told them: the neighbour who heard it just before them, or the traveller who brought it to the town
 function tellerOf(t, m, ev, h, wait) {
@@ -110,13 +111,14 @@ function tellerOf(t, m, ev, h, wait) {
     const w = delayFor(`${m.village}#${house}`, ev, h[1]);
     if (w < wait && w > bw) { bw = w; best = `${name}${prof ? ` the ${prof}` : ''}`; }
   }
+  if (!best && h[1] === 'clue') { const w = TK().clue?.who, o = w && t.p[w.slice(w.lastIndexOf('#') + 1)]; return o ? `${o[0]}${o[1] ? ` the ${o[1]}` : ''}` : 'a neighbour'; }
   return best || h[1] || 'a neighbour';
 }
 // What villager m knows, most worth telling first (big and recent)
 export function newsFor(m, n = 5, kinds = null) {
   const out = [];
   for (const ev of TK().ev) {
-    if (kinds && !kinds.includes(ev.k)) continue;
+    if (kinds ? !kinds.includes(ev.k) : ev.k === 'clue') continue;   // a story's lead is told as a lead (clues.js), not news
     const k = knows(m, ev);
     if (k) out.push({ ev, ...k });
   }

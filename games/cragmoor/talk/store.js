@@ -4,7 +4,7 @@
 // leads is their own (S.heard, saved with the player).
 //
 //   S.talk = { n: next event id, ev: [event], towns: { siteKey: town }, bonds: { playerKey: { villagerKey: bond } },
-//              clue: { step, since, town } }
+//              clue: { step, since, town }, gifts: { villagerKey: day they last gave you something } }
 //   event  { i, k: kind, d: day (with the time), x, z, p: place, w: who (a player key), a: what, imp: 1-3, tn: town }
 //   town   { n: name, x, z, era, seen: day, p: { house: [name, prof] }, k: { eventId: [day heard, from] } }
 //   bond   { f: friendship -10..10, met, n: talks, g: gifts, h: help, x: harm, t: trades, last, gave: [likes found] }
@@ -23,7 +23,7 @@ const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const fin = (v, d = 0) => (Number.isFinite(v) ? v : d);
 const str = (v, n = 60) => (typeof v === 'string' ? v.slice(0, n) : '');
 
-export function freshTalk() { return { n: 1, ev: [], towns: {}, bonds: {}, clue: null }; }
+export function freshTalk() { return { n: 1, ev: [], towns: {}, bonds: {}, clue: null, gifts: {} }; }
 export function cleanTalk(v) {
   const o = obj(v), out = freshTalk();
   out.n = Math.max(1, Math.floor(fin(o.n, 1)));
@@ -47,7 +47,8 @@ export function cleanTalk(v) {
     out.bonds[str(pk, 40) || 'me'] = b;
   }
   const c = obj(o.clue);
-  out.clue = typeof c.step === 'string' ? { step: c.step, since: fin(c.since), town: str(c.town, 80) } : null;
+  for (const [k, d] of Object.entries(obj(o.gifts)).slice(-200)) if (Number.isFinite(d)) out.gifts[k] = d;
+  out.clue = typeof c.step === 'string' ? { step: c.step.slice(0, 60), since: fin(c.since), town: str(c.town, 80), who: str(c.who, 40), ev: fin(c.ev, -1) } : null;
   return out;
 }
 export function cleanBond(x) {

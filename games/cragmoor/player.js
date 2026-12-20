@@ -14,7 +14,7 @@ import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './cr
 import { usePet } from './pets.js';
 import { useRod } from './fishing.js';
 import { openMap } from './mapview.js';
-import { tradeWith } from './villagers.js';
+import { tradeWith, talk as villagerTalk } from './villagers.js';
 import { useStoryItem } from './story.js';
 import { updateHeldGear, shieldBlocks } from './combat.js';
 import { seatTick } from './decor.js';
@@ -339,7 +339,7 @@ export function updatePlayer(dt, k) {
     if (!done && usePress && slot && ITEMS[slot.id].kinds?.[slot.dmg]?.family === 'bottle') done = openBottle(k);
     if (!done && (slot?.id === I.map || slot?.id === I.chronmap) && usePress) { openMap(); done = true; }
     if (!done && P.riding && usePress) { dismount(); done = true; }
-    if (!done && mob && usePress && MOBS[mob.type].villager) done = tradeWith(mob, k);
+    if (!done && mob && usePress && MOBS[mob.type].villager) done = villagerTalk.chat(mob, k) || tradeWith(mob, k);   // a conversation first (talk/), else their trades
     if (!done && mob && usePress && mob.tame) done = usePet(mob, slot, k);   // your pet's menu, its collar (pets.js)
     if (!done && mob && slot && usePress) done = feedAnimal(mob, slot, k);
     if (!done && mob && usePress && (MOBS[mob.type].vehicle || (mob.tame && mob.saddled))) done = mount(mob);

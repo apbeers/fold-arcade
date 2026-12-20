@@ -1,4 +1,4 @@
-// Villagers' talk: voices (optional, off by default: Options → Villager voices, or the world recipe's
+// Villagers' talk: voices (optional, off by default: Options → Villagers → Bubbles + voices, or the world recipe's
 // talk.voices). The browser's own speech (speechSynthesis), with the voices already on the phone, so it works
 // offline; each villager keeps one voice and pitch (from their personality), different where the phone has
 // several. It never waits for anything: no voices, or speech not allowed yet, and it just stays quiet.
@@ -17,7 +17,7 @@ function voiceList() {
   }
   return voices;
 }
-export const voicesOn = () => (S?.opts?.voices ?? settings().voices) === true;
+export const voicesOn = () => (S?.opts?.villagers ? S.opts.villagers === 'voices' : settings().voices === true);
 export const canSpeak = () => !!synth();
 export const stats = { said: 0 };
 // Say text in villager m's voice (quiet: a bark, softer and only if nothing else is being said)
