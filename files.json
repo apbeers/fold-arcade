@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "919010f312d6",
-   "size": 2338980,
+   "hash": "837bd9ca5b15",
+   "size": 2368956,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -553,8 +553,8 @@
     ],
     [
      "games/cragmoor/farm.js",
-     15401,
-     "a2581d608fe1"
+     16681,
+     "022d40fa6eb9"
     ],
     [
      "games/cragmoor/farsample.js",
@@ -568,8 +568,8 @@
     ],
     [
      "games/cragmoor/fire.js",
-     17725,
-     "b6c0e52e6414"
+     18250,
+     "7086c1fdf10f"
     ],
     [
      "games/cragmoor/fishing.js",
@@ -588,8 +588,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     47186,
-     "d24dfd1d8140"
+     47357,
+     "a1f97732c9ab"
     ],
     [
      "games/cragmoor/gen/build.js",
@@ -908,8 +908,8 @@
     ],
     [
      "games/cragmoor/mobs.js",
-     34428,
-     "fbe337bfe34a"
+     34964,
+     "4d1b28febd0b"
     ],
     [
      "games/cragmoor/museum.js",
@@ -1277,6 +1277,46 @@
      "c0700d6c038c"
     ],
     [
+     "games/cragmoor/sim/jobs.js",
+     7615,
+     "7c3230ee8133"
+    ],
+    [
+     "games/cragmoor/sim/link.js",
+     5963,
+     "a33faaa50726"
+    ],
+    [
+     "games/cragmoor/sim/relevance.js",
+     1851,
+     "f4c8c428b6df"
+    ],
+    [
+     "games/cragmoor/sim/rle.js",
+     713,
+     "894f27285975"
+    ],
+    [
+     "games/cragmoor/sim/routes.js",
+     2403,
+     "ec8cc6a098d4"
+    ],
+    [
+     "games/cragmoor/sim/tiers.js",
+     1341,
+     "8360057acfe8"
+    ],
+    [
+     "games/cragmoor/sim/view.js",
+     1909,
+     "f7a57986d274"
+    ],
+    [
+     "games/cragmoor/sim/worker.js",
+     1443,
+     "34725ad40662"
+    ],
+    [
      "games/cragmoor/sites.js",
      66353,
      "aa36a8a62238"
@@ -1328,8 +1368,8 @@
     ],
     [
      "games/cragmoor/systems.js",
-     7269,
-     "6a2428fd3953"
+     7453,
+     "e408a9149003"
     ],
     [
      "games/cragmoor/talk/actions.js",
@@ -1483,8 +1523,8 @@
     ],
     [
      "games/cragmoor/together.js",
-     35730,
-     "d9d95ead7fa4"
+     37653,
+     "6a02cee55924"
     ],
     [
      "games/cragmoor/trees.js",
@@ -1523,8 +1563,8 @@
     ],
     [
      "games/cragmoor/world.js",
-     38431,
-     "913b9c7e355d"
+     40550,
+     "d7097c720a2e"
     ],
     [
      "games/cragmoor/worldgen.js",

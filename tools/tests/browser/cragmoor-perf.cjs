@@ -15,7 +15,8 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   const { p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: { shadows: false } });
   const dbg = (src) => p.evaluate(async (s) => {
     const m = await import('/games/cragmoor/game.js');
-    try { return new Function('d', 'm', s)(m._debug, m); } catch (e) { return 'ERR ' + e.message; }
+    const AsyncFunction = (async () => {}).constructor;     // (a snippet may await: the simulation worker's answers)
+    try { return await new AsyncFunction('d', 'm', s)(m._debug, m); } catch (e) { return 'ERR ' + e.message; }
   }, src);
   const middle = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
   await p.goto(BASE + 'play.html?g=cragmoor');
@@ -56,6 +57,20 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   check(`the 3D frame's main-thread work stays under 8 ms (${f.toFixed(2)} ms)`, f < 8);
   check(`draw calls stay under 600 (${calls}), triangles under 3 million (${Math.round(tris / 1000)}k)`, calls < 600 && tris < 3e6);
   check('the scheduler\'s numbers reach the Performance report', /mobs/.test(r.report) && /villagers/.test(r.report), r.report.slice(0, 160));
+  // the simulation worker (games/cragmoor/sim/) under the same load: 20 jobs (leaves round felled trees, routes),
+  // every answer back within a bound while the scene plays on, its load in the report
+  const sim = JSON.parse(await dbg(`const w = d.world, P = d.S.player, t0 = performance.now(), waits = [];
+    await Promise.all(Array.from({ length: 20 }, (_, i) => new Promise((res) => {
+      const a = performance.now(), kind = i % 2 ? 'route' : 'wither';
+      const args = kind === 'route' ? { from: [P.x, P.y, P.z], to: [P.x + 8 - i, null, P.z + i - 8], near: 1 } : { x: Math.floor(P.x) + i, y: Math.floor(P.y), z: Math.floor(P.z) };
+      w.sim.run(kind, args, () => { waits.push(performance.now() - a); res(); });
+    })));
+    waits.sort((a, b) => a - b);
+    w.sim.frame(d.kk.perf, 1);
+    return JSON.stringify({ mode: w.sim.mode, mid: waits[waits.length >> 1], worst: waits[waits.length - 1], report: d.kk.perf.report() })`));
+  console.log(`  simulation worker (${sim.mode}): 20 jobs asked at once, all answered within ${sim.worst.toFixed(1)} ms (${(sim.worst / 20).toFixed(1)} ms a job)`);
+  check(`the simulation worker answers 20 jobs asked at once within a bound under load (${sim.worst.toFixed(0)} ms, under 3 s on a busy test machine)`, sim.worst < 3000);
+  check('…and its load reaches the Performance report', /sim .*jobs/.test(sim.report));
   // shadows: drawn again only when something in them moved. A still scene (no creatures, no fire, the
   // sun stopped) with shadows on: the map is drawn on few frames; creatures walking: on most
   await dbg(`d.S.mobs.length = 0; for (const k of [...d.fire.queue()]) { const [x, y, z] = k.split(',').map(Number); d.world.set(x, y, z, 0, 0); }

@@ -16,6 +16,7 @@
 import { BLOCKS, B, I, DIRS, HEIGHT, BURN_CATCH, CHARRED, isLeaves, isLog } from './defs.js';
 import { S, world, R, T, kk, toast } from './state.js';
 import { saved } from './saved.js';
+import { tiers, watchers, farFromAll } from './sim/tiers.js';
 import { wetness, stormy, strikeNear } from './weather.js';
 import { damageMob } from './mobs.js';
 import { snd } from './sounds.js';
@@ -50,7 +51,8 @@ let queue = [];                    // the keys of S.fires, visited round-robin
 let cursor = 0, clock = 0, acc = 0, forS = null, lavaT = 0, strikeT = 30, changesLeft = CHANGES;
 const lastVisit = new Map();       // key -> clock at the last visit (not saved)
 let selfSet = false;               // the fire's own changes (noteFire leaves them alone)
-export const fireStats = { visits: 0, steps: 0, ms: 0, frame: 0, changes: 0 };
+export const fireStats = { visits: 0, steps: 0, ms: 0, frame: 0, changes: 0, skipped: 0 };
+const FAR_FIRE = 96;               // blocks from every player past which a fire is summarised (one turn in four)
 
 function sync() {
   if (forS === S) return;
@@ -218,9 +220,12 @@ export function tickFire(dt, hooks = null) {
   changesLeft = CHANGES;
   const spread = fireSpreads(), wet = wetness();
   let n = Math.min(BUDGET, queue.length);
+  // far from every player (sim/tiers.js), a fire takes its turn one step in four, with the time since its last
+  const who = tiers.on && fireStats.steps % 4 ? watchers() : null;
   while (n-- > 0 && queue.length) {
     if (cursor >= queue.length) cursor = 0;
     const key = queue[cursor];
+    if (who && farFromAll(+key.slice(0, key.indexOf(',')), +key.slice(key.lastIndexOf(',') + 1), who, FAR_FIRE)) { cursor++; fireStats.skipped++; continue; }
     const e = Math.min(30, clock - (lastVisit.get(key) ?? clock - STEP));
     const r = visit(cursor, e, spread, wet);
     fireStats.visits++; fireStats.frame++;

@@ -175,6 +175,43 @@ await both(host, guest, 0.6);
 check('what the guest puts in a chest is in it for the host', H().chests[`${cx},${cy},${cz}`]?.[0]?.id === I.apple);
 Gs().ui = null;
 
+// ---------------------------------------------------------------- what each guest hears (sim/relevance.js)
+// The host goes 300 blocks off: what it builds and the creatures round it there don't reach the guest (only
+// the changed chunk's key, so the guest fetches it fresh when it comes); the guest walking over sees both.
+{
+  const gid = guest.debug.T.s.me;
+  await both(host, guest, 0.3);
+  const f = host.debug.T.players.get(gid);
+  check('the guest tells the host how far it loads', f && f.r === guest.debug.world.radius, `${f?.r} vs ${guest.debug.world.radius}`);
+  const back = { h: [HP().x, HP().y, HP().z], g: [GP().x, GP().y, GP().z] };
+  Object.assign(HP(), { x: HP().x + 300, flying: true, vx: 0, vy: 0, vz: 0 });
+  await until(host, guest, () => host.debug.world.get(HP().x, 60, HP().z) >= 0, 10);
+  await both(host, guest, 1);
+  const fx = Math.floor(HP().x) + 2, fz = Math.floor(HP().z), fy = host.debug.world.surface(fx, fz) + 1;
+  // what the guest hears
+  const heard = [], gs = guest.debug.T.s, poll = gs.poll;
+  gs.poll = function () { const q = poll.call(this); for (const m of q) heard.push(m); return q; };
+  host.debug.world.set(fx, fy, fz, HB, 0);
+  const cow = host.debug.spawnMob('cow', HP().x - 2, fy, HP().z);
+  H().mobs.push(cow);
+  await both(host, guest, 0.5);
+  const key = `${Math.floor(fx / 16)},${Math.floor(fz / 16)}`;
+  gs.poll = poll;
+  const asSet = heard.some((m) => m.type === 'b' && m.data.some((v, i) => i % 5 === 0 && v === fx && m.data[i + 2] === fz && m.data[i + 1] === fy));
+  check('far from the guest, the host\'s building reaches it only as its chunk\'s key', !asSet && heard.some((m) => m.type === 'st' && m.data.includes(key)) && guest.debug.world.get(fx, fy, fz) === -1,
+    heard.map((m) => m.type).join(' ').slice(0, 120));
+  check('…and creatures round the host there aren\'t sent to it', !Gs().mobs.some((m) => m.id === cow.id) && H().mobs.includes(cow));
+  Object.assign(GP(), { x: HP().x - 4, y: fy + 1, z: HP().z + 1, vx: 0, vy: 0, vz: 0 });
+  const saw = await until(host, guest, () => guest.debug.world.get(fx, fy, fz) === HB, 10);
+  check('the guest walking over sees what was built', saw, `${guest.debug.world.get(fx, fy, fz)}`);
+  check('…and the creatures there', await until(host, guest, () => Gs().mobs.some((m) => m.id === cow.id), 3));
+  H().mobs = H().mobs.filter((m) => m !== cow);
+  [HP().x, HP().y, HP().z] = back.h; [GP().x, GP().y, GP().z] = back.g;
+  HP().flying = false;
+  await until(host, guest, () => host.debug.world.get(HP().x, HP().y - 1, HP().z) >= 0 && guest.debug.world.get(GP().x, GP().y - 1, GP().z) >= 0, 10);
+  await both(host, guest, 0.5);
+}
+
 // ---------------------------------------------------------------- each player's own mode
 // Survival or Peaceful is each player's: the host's monsters leave a Peaceful player alone (and don't
 // spawn round them); other creatures they provoke hurt them gently. Creative only if the host allows it.

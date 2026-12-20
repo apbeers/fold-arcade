@@ -28,6 +28,7 @@ import { genOf } from './worldgen.js';
 import { realmsNear, inRealm } from './gen/realms.js';
 import { MODULES } from './mobs/index.js';
 import { limits } from './sched.js';
+import { routeStep, dropRoute } from './sim/routes.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
 // Model parts: [name, w, h, d, x, y, z, colour, kind]. Positions are the part's centre,
@@ -250,8 +251,10 @@ export function updateMobs(S, world, dtStep, hooks) {
     } else if (!t.hostile && (goal = farmGoal(S, m, t, all))) {
       // in love: go to a partner; holding its food: follow the player; a baby: stay by an adult
       const gx = goal.x - m.x, gz = goal.z - m.z, gd = Math.hypot(gx, gz);
-      if (gd > goal.near) { tx = gx / gd; tz = gz / gd; speed *= goal.lure ? LURE_SPEED : goal.fast ? (t.pet ? 1.2 : 0.9) : 0.75; }
-      m.yaw = Math.atan2(gx, gz);
+      // a pet going home or to where it was told to stay takes a route round what's in the way (sim/routes.js)
+      const via = goal.home && gd > goal.near ? routeStep(world, m, goal, gd, dt) : null;
+      if (gd > goal.near) { tx = via ? via[0] : gx / gd; tz = via ? via[1] : gz / gd; speed *= goal.lure ? LURE_SPEED : goal.fast ? (t.pet ? 1.2 : 0.9) : 0.75; }
+      m.yaw = via ? Math.atan2(tx, tz) : Math.atan2(gx, gz);
       if (goal.lure) m.kept = true;
       if (goal.mate) {
         // close enough to touch noses (their fronts meet): stand still, face to face, then a baby
@@ -269,8 +272,10 @@ export function updateMobs(S, world, dtStep, hooks) {
     } else if (t.villager && (goal = villagerGoal(S, m))) {
       // a villager: home at night or when the bell rings, else back toward the square
       const gx = goal.x - m.x, gz = goal.z - m.z, gd = Math.hypot(gx, gz);
-      if (gd > goal.near) { tx = gx / gd; tz = gz / gd; speed *= goal.fast ? 1.3 : 0.8; m.yaw = Math.atan2(gx, gz); }
-      else if (goal.stay) { tx = tz = 0; }
+      if (gd > goal.near) {
+        const via = routeStep(world, m, goal, gd, dt);     // round a wall: a route from the simulation worker (sim/routes.js)
+        tx = via ? via[0] : gx / gd; tz = via ? via[1] : gz / gd; speed *= goal.fast ? 1.3 : 0.8; m.yaw = Math.atan2(tx, tz);
+      } else { dropRoute(m); if (goal.stay) { tx = tz = 0; } }
     } else {
       if (m.think <= 0) {
         m.think = 2 + Math.random() * 4;
@@ -381,7 +386,7 @@ function farmGoal(S, m, t, players) {
     if (spot) {
       const night = pt.md === 'home' && S.daylight < 0.35, r = night ? 0.45 : pt.md === 'stay' ? 3 : 7;
       const d = Math.hypot(spot[0] - m.x, spot[2] - m.z);
-      if (d > r) return { x: spot[0], z: spot[2], near: night ? 0.3 : r * 0.6, fast: d > 12 };
+      if (d > r) return { x: spot[0], y: spot[1], z: spot[2], near: night ? 0.3 : r * 0.6, fast: d > 12, home: true };
       if (night) return { x: spot[0] + Math.sin(m.yaw), z: spot[2] + Math.cos(m.yaw), near: 99 };
     }
     return null;
@@ -423,7 +428,7 @@ function villagerGoal(S, m) {
   if (m.prof === 'survivor') return { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 1.5, stay: true };   // waits by the well
   if (m.prof === 'story') return m.trading > 0 ? { x: m.x, z: m.z, near: 1, stay: true } : { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 2.5, stay: true };   // a story's character stays at home
   const night = S.daylight < 0.35 || (S.bellT?.[m.village] > 0);
-  if (night) return { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 0.6, stay: true, fast: S.bellT?.[m.village] > 0 };
+  if (night) return { x: m.home[0] + 0.5, y: m.home[1], z: m.home[2] + 0.5, near: 0.6, stay: true, fast: S.bellT?.[m.village] > 0 };
   if (m.trading > 0) return { x: m.x, z: m.z, near: 1, stay: true };
   const sq = m.square;
   const roam = m.roam || (m.prof === 'hermit' ? 4 : 26);
