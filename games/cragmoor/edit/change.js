@@ -56,7 +56,7 @@ const NOTES = {
   'rules.startKit': 'what players new to this world start with',
   'world.intro': 'shown to players new to this world',
 };
-const SECTION_NAMES = { world: 'World', land: 'Land', places: 'Places', settlements: 'Towns', realms: 'Deep realms', giants: 'Giant builds', creatures: 'Creatures', rules: 'Rules', story: 'Story', weather: 'Weather', seasons: 'Seasons', theme: 'Air' };
+const SECTION_NAMES = { world: 'World', land: 'Land', places: 'Places', settlements: 'Towns', realms: 'Deep realms', giants: 'Giant builds', creatures: 'Creatures', rules: 'Rules', story: 'Story', weather: 'Weather', seasons: 'Seasons', theme: 'Air', talk: 'Villagers talking' };
 const FIELD_NAMES = {
   'world.name': 'Name', 'world.intro': 'Opening words', 'world.seed': 'Seed', name: 'Recipe name', about: 'About',
   'land.trees': 'Trees', 'land.plants': 'Grass and flowers', 'land.ores': 'Ores', 'land.caves': 'Caves', 'land.underground': 'Kinds of cave',
