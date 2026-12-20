@@ -126,52 +126,66 @@ export const cloudNoise = (x, z) => vnoise(x, z) * 0.62 + vnoise(x * 2.3 + 17.3,
 // of LAYER blocks; 0 none), base (blocks below the usual cloud base), dark (0..255), rain (0..255: a
 // curtain under it) and tower (1: a thunderhead's top, which carries an anvil).
 export const LAYER = 6, BASE_Y = 118;
+// (Speed: styles are filled out to every key once, distances compared squared, and the tower's noise only
+// sampled where a cloud stands that may tower: the same field as plain sums, a phone builds it a few rows a frame.)
+const full = (a) => { const o = {}; for (const k of KEYS) o[k] = a?.[k] || 0; return o; };
+function mixFull(a, b, t, o) {
+  o.cov = a.cov + (b.cov - a.cov) * t; o.tall = a.tall + (b.tall - a.tall) * t; o.dark = a.dark + (b.dark - a.dark) * t;
+  o.base = a.base + (b.base - a.base) * t; o.layers = a.layers + (b.layers - a.layers) * t; o.precip = a.precip + (b.precip - a.precip) * t;
+  o.snow = a.snow + (b.snow - a.snow) * t; o.low = a.low + (b.low - a.low) * t; o.dust = a.dust + (b.dust - a.dust) * t;
+  return o;
+}
 export function fieldRows(F, from, to) {
-  const { n, size, ox, oz, drift, px, pz, here, next, prog, wind, cells, tallK = 1 } = F;
+  const { n, size, ox, oz, drift, px, pz, prog, wind, tallK = 1 } = F;
   const [wx, wz] = wind;
-  const st = {}, sc = {};
+  const here = full(F.here), next = F.next ? full(F.next) : null;
+  const cells = (F.cells || []).map((c) => ({ x: c.x, z: c.z, r: c.r, r2: c.r * c.r, r45: c.r * 0.45, env: c.env, look: full(c.look) }));
+  const st = full(null), sc = full(null);
   // the front: the next weather's clouds, a line coming down the wind toward the player (prog 0..1: far to here)
   const reach = 760, front = next ? -reach * (1 - prog) : -1e9;
+  const nextEdge = next ? next.tall + next.dark * 0.5 : 0;
   for (let j = from; j < to; j++) {
+    const cz = oz + j, z = cz * size + drift[1] + size / 2, dz = z - pz;
     for (let i = 0; i < n; i++) {
-      const cx = ox + i, cz = oz + j;
-      const x = cx * size + drift[0] + size / 2, z = cz * size + drift[1] + size / 2;   // world, cell's middle
-      const s = (x - px) * wx + (z - pz) * wz;           // along the wind from the player (upwind < 0)
+      const cx = ox + i;
+      const x = cx * size + drift[0] + size / 2;          // world, cell's middle
+      const s = (x - px) * wx + dz * wz;                   // along the wind from the player (upwind < 0)
       let look = here, edge = 0;
       if (next) {
         const t = 1 - sm(front - 40, front + 40, s);   // upwind of the front: what's coming
-        if (t > 0.001) look = mixStyle(here, next, t, st);
-        edge = Math.max(0, 1 - Math.abs(s - front + 30) / 90) * (next.tall + next.dark * 0.5);   // the shelf cloud: a wall on its leading edge
+        if (t > 0.001) look = mixFull(here, next, t, st);
+        edge = Math.max(0, 1 - Math.abs(s - front + 30) / 90) * nextEdge;   // the shelf cloud: a wall on its leading edge
       }
       // the systems near (beyond the weather here: they fade in from 220 blocks out)
-      let cl = null, cw = 0;
-      for (const c of cells) {
-        const d = Math.hypot(x - c.x, z - c.z);
-        if (d > c.r) continue;
-        const k = (1 - sm(c.r * 0.45, c.r, d)) * c.env * sm(180, 320, Math.hypot(x - px, z - pz));
+      let cl = null, cw = 0, near = -1;
+      for (let q = 0; q < cells.length; q++) {
+        const c = cells[q], ex = x - c.x, ez = z - c.z, d2 = ex * ex + ez * ez;
+        if (d2 > c.r2) continue;
+        if (near < 0) near = sm(180, 320, Math.hypot(x - px, dz));
+        const k = (1 - sm(c.r45, c.r, Math.hypot(ex, ez))) * c.env * near;
         if (k > cw) { cw = k; cl = c.look; }
       }
-      if (cl && cw > 0.02) look = mixStyle(look, cl, cw, sc);
-      const nz = cloudNoise(cx * 0.085, cz * 0.085);
+      if (cl && cw > 0.02) look = mixFull(look, cl, cw, sc);
       const cov = look.cov;
-      const fill = nz + cov * 1.05 - 0.98 + edge * 0.4;
       const o = j * n + i;
-      if (fill <= 0 || cov <= 0.01) { F.h[o] = 0; F.rain[o] = 0; F.tower[o] = 0; continue; }
+      if (cov <= 0.01) { F.h[o] = 0; F.rain[o] = 0; F.tower[o] = 0; continue; }
+      const fill = cloudNoise(cx * 0.085, cz * 0.085) + cov * 1.05 - 0.98 + edge * 0.4;
+      if (fill <= 0) { F.h[o] = 0; F.rain[o] = 0; F.tower[o] = 0; continue; }
       // towers: where the shape noise peaks, thunderheads climb (anvil tops where they're tallest)
-      const tw = cloudNoise(cx * 0.21 + 40, cz * 0.21 - 9);
       const tall = Math.min(1.6, look.tall * tallK + edge * 0.6);
       let h = Math.max(1, Math.round(look.layers * Math.min(1, fill * 3 + 0.3)));
       let tower = 0;
       if (tall > 0.05) {
+        const tw = cloudNoise(cx * 0.21 + 40, cz * 0.21 - 9);
         const peak = Math.max(0, tw - 0.42) / 0.58;
-        const up = Math.round(Math.pow(peak, 1.4) * tall * 22 * Math.min(1, fill * 2));
+        const up = peak > 0 ? Math.round(Math.pow(peak, 1.4) * tall * 22 * Math.min(1, fill * 2)) : 0;
         h += up;
         if (up >= 10 && tw > 0.8) tower = 1;
       }
       F.h[o] = Math.min(40, h > 4 ? h + (h & 1) : h);      // (towers in steps of two layers: neighbours merge into one box more often)
       F.base[o] = Math.round(Math.max(0, -look.base + (look.low ? 70 * look.low : 0)));
       F.dark[o] = Math.round(c01(look.dark * (0.75 + 0.25 * Math.min(1, h / 8)) + edge * 0.2) * 255);
-      F.rain[o] = look.precip > 0.2 && fill > 0.25 ? Math.round(c01(look.precip) * 255) | (look.snow ? 0 : 0) : 0;
+      F.rain[o] = look.precip > 0.2 && fill > 0.25 ? Math.round(c01(look.precip) * 255) : 0;
       F.snow[o] = look.snow ? 1 : look.dust ? 2 : 0;
       F.tower[o] = tower;
     }

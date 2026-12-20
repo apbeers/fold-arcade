@@ -35,6 +35,9 @@ export const methods = {
     const ev = s.event, night = v.daylight != null ? Math.max(0, Math.min(1, (0.4 - v.daylight) / 0.3)) : 0;
     su.uMoonCol.value.set(ev === 'red' ? 0xd0240a : ev === 'harvest' ? 0xe09a2a : 0xd8e4ff);
     su.uMoonSize.value = ev === 'harvest' ? 1.9 : ev === 'red' ? 1.3 : 1;
+    // (Shaders mode: a bright coloured moon blooms toward white and a blue halo turns it pink; a red moon glows
+    // dimmer, in a red halo, so it reads red)
+    if (su.uMoonGlow) { su.uMoonGlow.value = ev === 'red' ? 1.15 : ev === 'harvest' ? 2.2 : 3; su.uMoonHalo.value.setRGB(...(ev === 'red' ? [0.5, 0.05, 0.03] : ev === 'harvest' ? [0.5, 0.36, 0.14] : [0.35, 0.45, 0.7])); }
     if (ev === 'red' && night > 0) U.uSkyAmb.value.lerp(new T.Color(0.32, 0.06, 0.05).multiplyScalar(len(U.uSkyAmb.value) * 1.6 + 0.02), night * 0.45);
     // the sunset's sign: richer reds before fair weather, pale before a storm
     const e = v.sunDir?.y ?? 1, dusk = Math.max(0, 1 - Math.abs(e) / 0.25) * (v.daylight < 0.9 ? 1 : 0);

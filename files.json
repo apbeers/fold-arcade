@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "7d6ec5600eb6",
-   "size": 2558468,
+   "hash": "5e888f402ec0",
+   "size": 2561259,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -1318,13 +1318,13 @@
     ],
     [
      "games/cragmoor/render/sky.js",
-     16831,
-     "8a83eb0d22af"
+     16951,
+     "186c9be82552"
     ],
     [
      "games/cragmoor/render/skyfx.js",
-     9454,
-     "e6aaff81400c"
+     9836,
+     "47c3bf2ce7b0"
     ],
     [
      "games/cragmoor/render.js",
@@ -1633,8 +1633,8 @@
     ],
     [
      "games/cragmoor/weather/clouds.js",
-     5227,
-     "483c44c49d72"
+     6361,
+     "b2043aa54392"
     ],
     [
      "games/cragmoor/weather/events.js",
@@ -1673,8 +1673,8 @@
     ],
     [
      "games/cragmoor/weather/sky.js",
-     12166,
-     "55ef6e932af7"
+     13321,
+     "d5a954bb1463"
     ],
     [
      "games/cragmoor/weather/sounds.js",
