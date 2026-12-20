@@ -1184,8 +1184,8 @@
    ]
   },
   "strumline": {
-   "hash": "6cabacde4790",
-   "size": 46697,
+   "hash": "10ca7456c2ba",
+   "size": 46844,
    "files": [
     [
      "games/strumline/chart.js",
@@ -1194,8 +1194,8 @@
     ],
     [
      "games/strumline/game.js",
-     30813,
-     "58732d0a768e"
+     30960,
+     "eca7caaef101"
     ],
     [
      "games/strumline/manual.js",
