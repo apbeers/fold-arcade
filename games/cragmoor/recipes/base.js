@@ -28,6 +28,20 @@ export default {
   creatures: { hostile: true, animals: 1, monsters: 1, spawns: {} },
   // the mode, the day's length (2: twice as long), what you start with, keeping your things, fire, pets
   rules: { mode: 'survival', dayLength: 1, startKit: [['apple', 3]], guestCreative: false, keepInventory: false, goalHints: false, fireSpread: true, pets: { digging: true, digMinutes: 6 } },
+  // how hard surviving is (recipe/sections/survival.js): the difficulty scales monsterDamage, monsterHealth, hunger,
+  // regen and aggression; starvation hurts|kills|off; fightBack designed|all|none; deathDrops all|half|keep;
+  // respawnAt bed|spawn; spawnLight: monsters appear where light is at most this
+  survival: { difficulty: 'normal', monsterDamage: 1, monsterHealth: 1, hunger: 1, regen: 1, fallDamage: 1, drowning: 1, hazards: 1, starvation: 'hurts', aggression: 1, fightBack: 'designed', deathDrops: 'all', respawnHealth: 20, respawnFood: 20, respawnAt: 'bed', spawnLight: 5 },
+  // how fast things grow and live (speeds: 2 twice as fast, 0 never); cropKinds: one crop's own speed; water: crops need watered soil
+  nature: { crops: 1, water: true, trees: 1, berries: 1, leafDecay: 1, grass: 1, breeding: 1, babyGrowth: 1, eggs: 1, wool: 1, honey: 1, fire: 1, cropKinds: {} },
+  // fishing (how soon fish bite, time to reel, junk, treasure, each fish's share), bugs, the beach's shells and dig spots a day
+  collecting: { bite: 1, reelTime: 1, junk: 1, treasure: 1, bugs: 1, shells: 1, digs: 1, fish: {} },
+  // what chests hold: how full (and by kind of place), treasure maps, rare things
+  loot: { richness: 1, maps: 1, rare: 1, places: {} },
+  // horses (how hard to tame, how fast), boats and minecarts (how fast)
+  rides: { taming: 1, horseSpeed: 1, boatSpeed: 1, cartSpeed: 1 },
+  // the goals players are set: on, built-in goals hidden or put first, the world's own ({ id, name, how, check, what, n })
+  goals: { on: true, hide: [], first: [], custom: [] },
   // the story the world tells: a built-in story's key, 'none', or a story written as data
   story: 'moor',
   // how often each kind of weather comes, the wind, the climate (climate.js)

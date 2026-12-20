@@ -23,6 +23,7 @@ import { seatTick } from './decor.js';
 import { swingNet } from './bugs.js';
 import { openBottle } from './beach.js';
 import { useLighter } from './fire.js';
+import { tune, surv } from './tune.js';
 
 // The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
 export function openYaw(P) {
@@ -50,6 +51,7 @@ export function harmPlayer(p, dmg, source, k) {
   const peaceful = isPeaceful(S, who);
   const monster = isMonster(source);
   if (peaceful && monster) return false;
+  if (monster) dmg *= surv('monsterDamage');          // the world's survival settings (recipe.js), with its difficulty
   if (peaceful) dmg = gentleDmg(dmg);
   if (who === S.player) hurtPlayer(dmg, source, k, { gentle: peaceful });
   else T.hurtGuest?.(who, dmg, source, { gentle: peaceful, monster });
@@ -85,7 +87,9 @@ export function hurtPlayer(dmg, from, k, { armor = true, gentle = false } = {}) 
 export function die(k) {
   // Survival: everything you carry falls where you fell, to go back for
   // (unless the world's recipe keeps your things: recipe.js rules.keepInventory)
-  if (!S.creative && !S.peaceful && !S.recipe?.rules?.keepInventory) dropEverything();
+  // (or the world's survival.deathDrops: all, half, or keep)
+  const drops = tune('survival', 'deathDrops');
+  if (!S.creative && !S.peaceful && !S.recipe?.rules?.keepInventory && drops !== 'keep') dropEverything(drops === 'half');
   S.player.eating = null;
   S.player.seat = null;
   S.phase = 'dead';
@@ -97,8 +101,8 @@ export function die(k) {
 
 export function respawn() {
   const P = S.player;
-  const [x, y, z] = S.wakeAt?.() || S.bed || S.spawn;      // wakeAt: the siege's camp, while it's on (siege.js)
-  Object.assign(P, { x, y, z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, exhaust: 0, air: 10, fallPeak: null, frozen: true, hurtT: 0, mine: null, dead: false });
+  const [x, y, z] = S.wakeAt?.() || (tune('survival', 'respawnAt') !== 'spawn' && S.bed) || S.spawn;      // wakeAt: the siege's camp, while it's on (siege.js)
+  Object.assign(P, { x, y, z, vx: 0, vy: 0, vz: 0, hp: tune('survival', 'respawnHealth'), food: tune('survival', 'respawnFood'), exhaust: 0, air: 10, fallPeak: null, frozen: true, hurtT: 0, mine: null, dead: false });
   S.phase = 'play';
 }
 
@@ -270,7 +274,7 @@ export function updatePlayer(dt, k) {
   if (!P.onGround && !P.inWater && !P.climbing) P.fallPeak = P.fallPeak == null ? P.y : Math.max(P.fallPeak, P.y);
   if (P.onGround && !wasGround && P.fallPeak != null) {
     const h = P.fallPeak - P.y;
-    if (h > 3.3) hurtPlayer(Math.floor(h - 3), null, k, { armor: false });
+    if (h > 3.3) hurtPlayer(Math.floor(h - 3) * tune('survival', 'fallDamage'), null, k, { armor: false });
     // landing on a stalagmite's point hurts from any real height
     if (h > 1.4 && world.get(Math.floor(P.x), Math.floor(P.y + 0.1), Math.floor(P.z)) === B.stalagmite) hurtPlayer(Math.floor(h) + 2, null, k, { armor: false });
   }
@@ -419,23 +423,27 @@ export function updateSurvival(dt, k) {
     P.food = 20; P.exhaust = 0;
     if (P.hp < 20) { P.regenT += dt; if (P.regenT > 1.5) { P.regenT = 0; P.hp = Math.min(20, P.hp + 1); } }
   }
-  while (P.exhaust >= 4) { P.exhaust -= 4; P.food = Math.max(0, P.food - 1); }
+  // the world's survival settings (recipe.js): how fast you get hungry, health comes back, starving, air, hazards
+  const perFood = 4 / Math.max(1e-6, surv('hunger')), regenEvery = 3.5 / Math.max(1e-6, surv('regen'));
+  while (P.exhaust >= perFood) { P.exhaust -= perFood; P.food = Math.max(0, P.food - 1); }
   if (P.food >= 17 && P.hp < 20) {
     P.regenT += dt;
-    if (P.regenT > 3.5) { P.regenT = 0; P.hp = Math.min(20, P.hp + 1); P.exhaust += 3; }
+    if (P.regenT > regenEvery) { P.regenT = 0; P.hp = Math.min(20, P.hp + 1); P.exhaust += 3; }
   } else P.regenT = 0;
-  if (P.food <= 0) {
+  const starve = tune('survival', 'starvation');
+  if (P.food <= 0 && starve !== 'off') {
     P.starveT += dt;
-    if (P.starveT > 4) { P.starveT = 0; if (P.hp > 1) hurtPlayer(1, null, k, { armor: false }); }
+    if (P.starveT > 4) { P.starveT = 0; if (P.hp > 1 || starve === 'kills') hurtPlayer(1, null, k, { armor: false }); }
   }
   // air
   if (P.headWater) {
     P.drownT += dt;
-    if (P.drownT > 1.5) { P.drownT = 0; P.air = Math.max(0, P.air - 1); if (P.air <= 0) hurtPlayer(2, null, k, { armor: false }); }
+    if (P.drownT > 1.5 / Math.max(1e-6, tune('survival', 'drowning'))) { P.drownT = 0; P.air = Math.max(0, P.air - 1); if (P.air <= 0) hurtPlayer(2, null, k, { armor: false }); }
   } else { P.drownT = 0; P.air = Math.min(10, P.air + dt * 5); }
   // magma and spines
   P.burnT = Math.max(0, P.burnT - dt);
-  if (P.inMagma && P.burnT <= 0) { P.burnT = 0.5; hurtPlayer(P.inLava ? 4 : 3, null, k, { armor: false }); }
-  if (P.onCactus && P.burnT <= 0) { P.burnT = 0.6; hurtPlayer(1, null, k); }
-  if (P.y < -20) hurtPlayer(4, null, k, { armor: false });
+  const hz = tune('survival', 'hazards');
+  if (P.inMagma && P.burnT <= 0) { P.burnT = 0.5; hurtPlayer((P.inLava ? 4 : 3) * hz, null, k, { armor: false }); }
+  if (P.onCactus && P.burnT <= 0) { P.burnT = 0.6; hurtPlayer(1 * hz, null, k); }
+  if (P.y < -20) hurtPlayer(Math.max(4 * hz, 1), null, k, { armor: false });   // (falling out of the world always hurts)
 }

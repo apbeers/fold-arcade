@@ -6,6 +6,8 @@
 
 import { S } from './state.js';
 import BASE from './recipes/base.js';
+import { DIFFICULTY } from './recipe/sections/survival.js';
+export { DIFFICULTY };
 
 const walk = (o, path) => { for (const k of path) { if (o == null || typeof o !== 'object') return undefined; o = o[k]; } return o; };
 // The setting at sec.path...: the world's own if it's the same kind of value as the base game's, else the base game's.
@@ -22,12 +24,6 @@ export const weightOf = (sec, map, key) => { const v = walk(S?.recipe?.[sec], [m
 // ---------------------------------------------------------------- survival, with its difficulty
 // The difficulty scales the fine controls (recipe/sections/survival.js): monsters' damage and health, how fast
 // you get hungry, how fast health comes back, how far monsters notice you.
-export const DIFFICULTY = {
-  easy: { monsterDamage: 0.5, monsterHealth: 0.75, hunger: 0.5, regen: 1.5, aggression: 0.75 },
-  normal: {},
-  hard: { monsterDamage: 1.5, monsterHealth: 1.5, hunger: 1.5, regen: 0.75, aggression: 1.5 },
-  brutal: { monsterDamage: 2, monsterHealth: 2, hunger: 2, regen: 0.5, aggression: 2 },
-};
 export function surv(field) {
   const v = tune('survival', field), d = DIFFICULTY[tune('survival', 'difficulty')]?.[field];
   return typeof v === 'number' && d != null ? v * d : v;

@@ -122,7 +122,7 @@ export function feed(m, item) {
   if (t.tames && !m.tame) {
     m.fed++;
     m.angry = 0; m.foe = null;
-    const hard = tune('travel', 'taming');            // (the world's: 1 as designed, 2 twice as hard)
+    const hard = tune('rides', 'taming');            // (the world's: 1 as designed, 2 twice as hard)
     if (m.fed >= Math.max(1, Math.round(t.tameAfter * hard)) || Math.random() < 0.3 / hard + PERK.tame()) { m.tame = true; return 'tamed'; }   // (the taming skill: pastimes/)
     return 'more';
   }
@@ -350,7 +350,7 @@ function rideStep(world, m, t, r, dt) {
   const boat = t.boat;
   const wet = m.inWater || world.get(m.x, m.y - 0.1, m.z) === B.water;
   const down = boat && wet ? Math.max(0, r.x * WIND[0] + r.z * WIND[1]) * SAIL : 0;      // the wind behind you
-  const speed = boat ? (wet ? (t.sail || 7) * (1 + down * (t.sail ? 0.8 : 0.45)) * tune('travel', 'boatSpeed') : 1.5) : 9 * PERK.ride(m) * tune('travel', 'horseSpeed');   // (a road under a horse: pastimes/)
+  const speed = boat ? (wet ? (t.sail || 7) * (1 + down * (t.sail ? 0.8 : 0.45)) * tune('rides', 'boatSpeed') : 1.5) : 9 * PERK.ride(m) * tune('rides', 'horseSpeed');   // (a road under a horse: pastimes/)
   m.yaw = r.yaw;
   m.vx += (r.x * speed - m.vx) * Math.min(1, (boat ? 2.5 : 6) * dt);
   m.vz += (r.z * speed - m.vz) * Math.min(1, (boat ? 2.5 : 6) * dt);

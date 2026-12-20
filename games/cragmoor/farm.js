@@ -10,6 +10,7 @@ import { EYE, S, world, R, T, kk, give, toast, lookDir } from './state.js';
 import { snd } from './sounds.js';
 import { WX } from './weather/hooks.js';   // rain on soil, crops in the rain, snowballs
 import { tiers, watchers, farFromAll } from './sim/tiers.js';
+import { tune, weightOf } from './tune.js';
 
 // Saplings become trees; picked bushes grow berries back. With distance tiers on (sim/tiers.js) only the
 // growers near a player count down every frame; the rest count down once a second by the second gone (which
@@ -58,7 +59,7 @@ function grow(keys, dt) {
     }
     if (BLOCKS[id].crop?.next != null) {
       // crops only grow on watered soil
-      if (!soilWet(x, y - 1, z)) { moisten(x, y - 1, z); S.growers[key] = 15 + Math.random() * 15; continue; }
+      if (tune('nature', 'water') && !soilWet(x, y - 1, z)) { moisten(x, y - 1, z); S.growers[key] = 15 + Math.random() * 15; continue; }
       if (!(world.getMeta(x, y - 1, z) & 1)) moisten(x, y - 1, z);
       world.set(x, y, z, BLOCKS[id].crop.next, 0);
       plantGrower(x, y, z);
@@ -74,6 +75,11 @@ function grow(keys, dt) {
 
 // A crop's next stage comes in about 30-70 seconds, while its soil is watered.
 export function cropTime() { return 30 + Math.random() * 40; }
+// The world's nature settings (recipe.js nature): a wait t at rate r (2: twice as fast; 0: never, near enough).
+export const slowBy = (t, r) => (r > 0 ? (r === 1 ? t : t / r) : 1e9);
+// Which crop a crop block is (its key without the stage: grain, root, glowroot, tomato...).
+export const cropKind = (id) => BLOCKS[id]?.key?.replace(/\d+$/, '') || '';
+const cropRate = (id) => tune('nature', 'crops') * weightOf('nature', 'cropKinds', cropKind(id));
 
 // Tilled soil is wet with water within 4 blocks across, at its own level or one below, or from the rain
 // (weather/life.js: recent rain on it, or a rain-filled barrel near).
@@ -141,7 +147,9 @@ export function tickSoil(dt) {
   if (soilT < 1) return;
   const step = soilT;
   soilT = 0;
-  const p = 1 - Math.exp(-step / GRASS_TIME);
+  const g = tune('nature', 'grass');                     // the world's: 0 grass never spreads back
+  if (!(g > 0)) return;
+  const p = 1 - Math.exp(-step * g / GRASS_TIME);
   const sp = (S.sprout ||= {});
   for (const key of Object.keys(sp)) {
     const [x, y, z] = key.split(',').map(Number);
@@ -163,7 +171,7 @@ export function tickSoil(dt) {
 export function plantGrower(x, y, z) {
   const key = `${x},${y},${z}`;
   const id = world.get(x, y, z);
-  if (id > 0 && BLOCKS[id].crop?.next != null) S.growers[key] = cropTime();
+  if (id > 0 && BLOCKS[id].crop?.next != null) S.growers[key] = slowBy(cropTime(), cropRate(id));
   else delete S.growers[key];
   if (id > 0 && BLOCKS[id].crop) delete S.growers[`${x},${y - 1},${z}`];    // planted soil doesn't dry back to dirt
   else moisten(x, y - 1, z);                                                 // picked: bare soil again
@@ -179,7 +187,7 @@ export function logGone(x, y, z) {
     if (world !== w || !list || !S) return;
     for (let i = 0; i < list.length; i += 3) {
       const key = `${list[i]},${list[i + 1]},${list[i + 2]}`;
-      if (S.growers[key] == null && isLeaves(world.get(list[i], list[i + 1], list[i + 2]))) S.growers[key] = 1.5 + Math.random() * 10;
+      if (S.growers[key] == null && isLeaves(world.get(list[i], list[i + 1], list[i + 2])) && tune('nature', 'leafDecay') > 0) S.growers[key] = slowBy(1.5 + Math.random() * 10, tune('nature', 'leafDecay'));
     }
   });
 }
@@ -238,11 +246,17 @@ export function dropLoose(item, x, y, z, n = 1, { dmg = 0, keep = false, pop = f
   return l;
 }
 
-// Dying in Survival: your bag and armor scatter where you fell.
-export function dropEverything() {
+// Dying in Survival: your bag and armor scatter where you fell. half (the world's survival.deathDrops
+// 'half'): half of each stack in your bag (rounded up) falls, the rest and your armor stay with you.
+export function dropEverything(half = false) {
   const P = S.player, items = [];
-  P.inv.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0, s.ench || 0]); P.inv[i] = null; });
-  P.armor.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0, s.ench || 0]); P.armor[i] = null; });
+  P.inv.forEach((s, i) => {
+    if (!s) return;
+    const n = half ? Math.ceil(s.n / 2) : s.n;
+    items.push([s.id, n, s.dmg || 0, s.ench || 0]);
+    if (n < s.n) P.inv[i] = { ...s, n: s.n - n }; else P.inv[i] = null;
+  });
+  if (!half) P.armor.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0, s.ench || 0]); P.armor[i] = null; });
   if (!items.length) return 0;
   const at = { x: P.x, y: Math.max(1, P.y), z: P.z };
   if (T?.guest) T.s.send('drops', { ...at, items }, 0);

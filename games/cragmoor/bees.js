@@ -10,6 +10,7 @@ import { spawnMob } from './mobs.js';
 import { S, world, give, toast, heldSlot } from './state.js';
 import { removeItem, wear } from './inventory.js';
 import { snd } from './sounds.js';
+import { tune } from './tune.js';
 
 const FULL = 5, LOOK = 16, BEES_PER_HIVE = 2;
 let scanT = 0;
@@ -38,7 +39,7 @@ export function tickBees(dt) {
       if (seen.has(key)) continue;
       seen.add(key);
       const m = world.getMeta(x, y, z);
-      if (m < FULL && Math.random() < Math.min(0.5, flowers(x, y, z) * 0.03)) world.set(x, y, z, B.hive, m + 1);
+      if (m < FULL && Math.random() < Math.min(0.5, flowers(x, y, z) * 0.03) * tune('nature', 'honey')) world.set(x, y, z, B.hive, m + 1);
       if (!day) continue;
       const near = S.mobs.filter((b) => b.type === 'bee' && b.home?.key === key).length;
       if (near < BEES_PER_HIVE && Math.random() < 0.5) {

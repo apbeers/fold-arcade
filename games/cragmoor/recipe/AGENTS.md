@@ -74,19 +74,25 @@ default there and none is left in a section.
 | File | What it is |
 |---|---|
 | `sections/_example.js` | Recipe section 'example': a template. |
+| `sections/collecting.js` | Recipe section 'collecting': things to find and catch. |
 | `sections/community.js` | Recipe section 'community': what players build together (games/cragmoor/community/): founding your own town with a town charter and how readily villagers move in,… |
 | `sections/creatures.js` | Recipe section 'creatures': monsters at night or not, how many animals and monsters, which creatures turn up. |
 | `sections/giants.js` | Recipe section 'giants': really big builds, from large to colossal (land 4 and later, gen/giants.js). |
+| `sections/goals.js` | Recipe section 'goals': the goals a world sets its players (goals.js). |
 | `sections/index.js` | @registry each file is one section of the world recipe (recipe/sections/_example.js lists what it exports) The world recipe's sections, one file each; recipe.js orders… |
 | `sections/land.js` | Recipe section 'land': the shape of the ground (worldgen.js settings) and how much of each kind of land. |
+| `sections/loot.js` | Recipe section 'loot': what chests hold. |
+| `sections/nature.js` | Recipe section 'nature': how fast things grow and live. |
 | `sections/pastimes.js` | Recipe section 'pastimes': travel between waystones (on or off, what it costs, roads' speed), towns' noticeboards and their bounties, how much fruit trees bear and… |
 | `sections/places.js` | Recipe section 'places': which places stand in the world and how many, wonders of nature, place names, what village houses are built of. |
 | `sections/realms.js` | Recipe section 'realms': the deep realms, towns in huge caverns far under ground (land 5 and later). |
+| `sections/rides.js` | Recipe section 'rides': getting about. |
 | `sections/rules.js` | Recipe section 'rules': the mode, the day's length, what you start with, keeping your things, fire, pets. |
 | `sections/seasons.js` | Recipe section 'seasons': spring, summer, autumn and winter: on or off, how long, one that never changes. |
 | `sections/settlements.js` | Recipe section 'settlements': the eras' villages, towns and cities (land 4 and later). |
 | `sections/skies.js` | Recipe section 'skies': what the weather does beyond how often each kind comes (weather/): how tall storm clouds tower, weather systems crossing the map, fronts seen… |
 | `sections/story.js` | Recipe section 'story': the story the world tells: a built-in one, none, or one written right in the recipe as data (recipe/story.js). |
+| `sections/survival.js` | Recipe section 'survival': how hard surviving is. |
 | `sections/talk.js` | Recipe section 'talk': how villagers talk (games/cragmoor/talk/): how often they speak up as you pass, how fast news travels, how plainly they hint at the story's next… |
 | `sections/theme.js` | Recipe section 'theme': the colour of the air and how thick it is. |
 | `sections/towns.js` | Recipe section 'towns': living towns (games/cragmoor/towns/): how detailed villagers' days are, how fast towns mend what's broken, grow and decline, how often settlers… |

@@ -15,6 +15,7 @@ import { wetness } from './weather.js';
 import { BUGS, SPECIMEN } from './collect.js';
 import { snd } from './sounds.js';
 import { WX } from './weather/hooks.js';
+import { tune } from './tune.js';
 
 export const BUG_MAX = 8;
 const REACH = 3.6;
@@ -100,7 +101,8 @@ export function addBug(kind, at) {
 export function tickBugs(dt) {
   if (S.phase !== 'play' || !world) return;
   const P = S.player;
-  if ((spawnT -= dt) <= 0) { spawnT = 0.7; if (bugs.length < BUG_MAX) trySpawn(); }
+  const many = tune('collecting', 'bugs');               // the world's: 0 no bugs, 2 twice as many
+  if ((spawnT -= dt) <= 0) { spawnT = 0.7 / Math.max(0.05, many); if (bugs.length < Math.round(BUG_MAX * many)) trySpawn(); }
   bugs = bugs.filter((b) => {
     b.t += dt; b.life -= dt;
     const t = BUGS[b.kind], d = Math.hypot(b.x - P.x, b.z - P.z);

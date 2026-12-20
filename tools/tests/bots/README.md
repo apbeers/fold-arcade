@@ -63,6 +63,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `cragmoor-talk.mjs` | Cragmoor checks, in plain Node: villagers' talk (games/cragmoor/talk/). |
 | `cragmoor-talk2.mjs` | Cragmoor checks, in plain Node: conversations with villagers (games/cragmoor/talk/). |
 | `cragmoor-towns.mjs` | Cragmoor checks, in plain Node: living towns (games/cragmoor/towns/). |
+| `cragmoor-tuning.mjs` | World tuning (recipe sections survival, nature, collecting, loot, rides, goals; read as the game runs through games/cragmoor/tune.js), in plain Node: each setting… |
 | `cragmoor-weather.mjs` | Cragmoor checks, in plain Node: weather and seasons. |
 | `cragmoor-wonders.mjs` | Cragmoor checks, in plain Node: what the weather does beyond the sky (games/cragmoor/weather/). |
 | `cragmoor-world.mjs` | Cragmoor checks, in plain Node: world generation, light and meshes, items and recipes. |

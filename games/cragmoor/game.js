@@ -89,6 +89,7 @@ import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum,
 import * as edits from './edit/index.js';   // changing a world already made: the screen, the chat, playing together
 import * as pastimes from './pastimes/index.js';   // travel, noticeboards, cooking and orchards, skills (pastimes/)
 import * as community from './community/index.js';   // your own town, town projects, party roles, adding to the world (community/)
+import * as tuning from './tunedebug.js';
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 export * as recipes from './recipe.js';       // world recipes (recipe.js): the server makes worlds from them too
 
@@ -703,6 +704,7 @@ export const _debug = {
   },
   wonderAt: (cx, cz) => wonderAt(S.seed, cx, cz),
   get S() { return S; },
+  tuning,                   // the world's tuning at work (tunedebug.js)
   get world() { return world; },
   get R() { return R; },
   get T() { return T; },

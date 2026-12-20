@@ -73,3 +73,21 @@ export function boolOf(v, d, where, notes) {
 export const colour = (v) => (typeof v === 'string' && /^#?[0-9a-f]{6}$/i.test(v.trim()) ? `#${v.trim().replace('#', '').toLowerCase()}` : '');
 export const SIZE_WORDS = { small: 0.6, tiny: 0.5, little: 0.6, normal: 1, medium: 1, big: 1.5, bigger: 1.5, large: 1.5, vast: 2, great: 2, grand: 2, huge: 3, giant: 3, gigantic: 3.5, massive: 3, enormous: 3.5, immense: 3.5, colossal: 4, titanic: 4, mega: 4, epic: 3.5 };
 export const sizeWord = (t) => { let best = null; for (const w of String(t).toLowerCase().match(/[a-z]+/g) || []) if (SIZE_WORDS[w] != null) best = Math.max(best ?? 0, SIZE_WORDS[w]); return best; };
+// A flat section of plain settings, repaired field by field from a spec: { field: [lo, hi] (a number), 'bool',
+// or a list of words (one of them, matched loosely) }. Unknown fields are left out with a note; a field's
+// default is the base game's (D[key]). The fields named in `skip` are the section's own to repair.
+export function plainFields(out, ctx, key, spec, skip = []) {
+  const { sec, notes, D } = ctx, given = sec[key], o = out[key], d = D[key];
+  for (const [f, s] of Object.entries(spec)) {
+    if (s === 'bool') o[f] = boolOf(given[f], d[f], `${key}.${f}`, notes);
+    else if (typeof s[0] === 'number') o[f] = numberIn(given[f], d[f], s, `${key}.${f}`, notes);
+    else if (given[f] !== undefined) {
+      const m = matchKey(String(given[f]), s);
+      if (m) o[f] = m; else notes.push(`${key}.${f} is one of ${s.join(', ')}: left as ${d[f]}`);
+    }
+  }
+  for (const f of Object.keys(given)) if (!(f in spec) && !skip.includes(f)) notes.push(`${key}.${f} isn't a ${key} setting, so it was left out`);
+}
+// The JSON Schema of such a spec: number ranges, booleans and word lists, each with its words from `about`.
+export const plainSchema = (spec, about) => Object.fromEntries(Object.entries(spec).map(([f, s]) => [f,
+  s === 'bool' ? { type: 'boolean', description: about[f] } : typeof s[0] === 'number' ? num(s[0], s[1], about[f]) : { enum: s, description: about[f] }]));

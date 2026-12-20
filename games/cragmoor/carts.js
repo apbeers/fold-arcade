@@ -6,6 +6,7 @@
 
 import { B, DIRS, railLook } from './defs.js';
 import { step, GRAVITY } from './physics.js';
+import { tune } from './tune.js';
 
 const MAX = 8, PUSH = 9;
 // The two ways a rail leads, by its look (defs railLook): ns, ew, ne, nw, se, sw.
@@ -39,12 +40,12 @@ export function cartStep(world, m, dt, ride) {
     const [dx, dz] = DIRS[m.dir];
     const fx = -Math.sin(ride.look), fz = -Math.cos(ride.look);
     const along = fx * dx + fz * dz >= 0 ? 1 : -1;
-    m.v += ride.fwd * along * PUSH * dt;
+    m.v += ride.fwd * along * PUSH * tune('rides', 'cartSpeed') * dt;
     if (m.v < 0) { m.v = -m.v; m.dir = back(m.dir); }
   }
   m.v *= Math.max(0, 1 - (ride ? 0.25 : 0.8) * dt);
   if (m.v < 0.05 && !ride?.fwd) m.v = 0;
-  m.v = Math.min(m.v, MAX);
+  m.v = Math.min(m.v, MAX * tune('rides', 'cartSpeed'));   // (the world's: recipe.js travel)
   // keep to the track: on a straight, the dir must be one of its two ways
   if (!exits.includes(m.dir) && !exits.includes(back(m.dir))) m.dir = exits[0];
   let left = m.v * dt;

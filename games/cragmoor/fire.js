@@ -23,6 +23,7 @@ import { snd } from './sounds.js';
 import { wear, takeOne } from './inventory.js';
 import { feat } from './goals.js';
 import { WX } from './weather/hooks.js';
+import { tune } from './tune.js';
 
 // Fire's achievements (games.js)
 feat('firestarter', () => (S.stats.fires || 0) > 0);
@@ -43,6 +44,7 @@ export const STEP = 1;             // seconds between the host's fire steps (eac
 export const BUDGET = 240;         // fires visited a step at most (240 a second): a big fire just burns slower
 export const CHANGES = 40;         // blocks a step may burn or set alight (40 a second): the meshing a fire costs stays bounded
 export const MAX_FIRES = 1500;     // no new fire beyond this many at once
+let fireRate = 1;
 const SPREAD = 0.55;               // how fast fire jumps onto what's beside it (times the block's catch)
 const RAIN_OUT = 0.4;              // a fire under open sky in full rain goes out at this rate (per second)
 export const FIRE_SOURCE = Object.freeze({ fire: true, monster: false });   // what hurts you (harmPlayer): not a monster
@@ -184,7 +186,7 @@ function visit(i, e, spread, wet) {
       const dx = Math.floor(Math.random() * 3) - 1, dz = Math.floor(Math.random() * 3) - 1, dy = [-1, 0, 1, 1, 2][Math.floor(Math.random() * 5)];
       if (!dx && !dy && !dz) continue;
       const c = fuelAt(x + dx, y + dy, z + dz);
-      if (!c || Math.random() >= 1 - Math.exp(-e * c * SPREAD * damp / (dy > 1 ? 2 : 1))) continue;
+      if (!c || Math.random() >= 1 - Math.exp(-e * c * SPREAD * fireRate * damp / (dy > 1 ? 2 : 1))) continue;
       if (!canHold(x + dx, y + dy, z + dz)) continue;
       changesLeft--;
       selfSet = true;
@@ -220,6 +222,7 @@ export function tickFire(dt, hooks = null) {
   fireStats.steps++;
   changesLeft = CHANGES;
   const spread = fireSpreads(), wet = wetness();
+  fireRate = tune('nature', 'fire');                  // the world's: how fast fire spreads (recipe.js nature)
   let n = Math.min(BUDGET, queue.length);
   // far from every player (sim/tiers.js), a fire takes its turn one step in four, with the time since its last
   const who = tiers.on && fireStats.steps % 4 ? watchers() : null;

@@ -6,6 +6,7 @@ import { MOBS } from './mobs.js';
 import { removeItem, wear } from './inventory.js';
 import { S, R, T, toast } from './state.js';
 import { dropLoose } from './farm.js';
+import { tune } from './tune.js';
 
 export const REGROW = 120;          // seconds for shorn wool to grow back
 
@@ -45,5 +46,6 @@ export function shear(m) {
 
 // Host side, every step: shorn sheep grow their wool back.
 export function tickWool(dt) {
-  for (const m of S.mobs) if (m.shorn && (m.woolT -= dt) <= 0) { m.shorn = false; m.woolT = 0; }
+  const rate = tune('nature', 'wool');                 // (the world's nature: recipe.js)
+  for (const m of S.mobs) if (m.shorn && (m.woolT -= dt * rate) <= 0) { m.shorn = false; m.woolT = 0; }
 }

@@ -101,6 +101,8 @@ export const RECIPE_SCHEMA = buildSchema();
 // Fields a recipe's sections hold, so a field put in the wrong place (or at the top) finds its home.
 const HOME = Object.fromEntries(GROUPS.flatMap((s) => (s.homes || []).map((k) => [k, s.key])));
 const homeOf = (k, v, at) => HOME_SPECIAL(k, v, at) ?? HOME[k];
+// A section's own fields stay in it, even where another section's field has the same name (nature.trees, land.trees).
+const OWN = Object.fromEntries(GROUPS.map((s) => [s.key, new Set(Object.keys(s.schema()?.properties || {}))]));
 const TOP = new Set(['format', 'name', 'about', ...SECTIONS.map((s) => s.key)]);
 
 export function repairRecipe(input) {
@@ -121,7 +123,7 @@ export function repairRecipe(input) {
   }
   for (const s of GROUPS) {
     if (s.key === 'giants') continue;               // (its own words, like "kinds", stay its own)
-    for (const [k, v] of Object.entries(sec[s.key])) { const h = homeOf(k, v, s.key); if (h && h !== s.key) { sec[h][k] ??= v; delete sec[s.key][k]; notes.push(`${s.key}.${k} belongs in ${h}: moved there`); } }
+    for (const [k, v] of Object.entries(sec[s.key])) { const h = HOME_SPECIAL(k, v, s.key) ?? (OWN[s.key].has(k) ? s.key : HOME[k]); if (h && h !== s.key) { sec[h][k] ??= v; delete sec[s.key][k]; notes.push(`${s.key}.${k} belongs in ${h}: moved there`); } }
   }
   const D = DEFAULT_RECIPE, out = defaultRecipe();
   out.name = text(r.name, 40).trim() || (input && isObj(input) && Object.keys(input).length ? 'Custom' : D.name);

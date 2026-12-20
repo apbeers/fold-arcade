@@ -215,14 +215,44 @@ const RICHEST = ['vault', 'treasure', 'castle_vault', 'emberhold_vault', 'shrine
 // More things a chest may hold, added after its own (a story's books: story.js). Each: (kind, r, at) =>
 // a slot or null, r a random number source of its own (so a chest's own things never change).
 export const LOOT_EXTRA = [];
-export function chestLoot(seed, x, y, z, kind) {
+// The kinds of place a world's recipe weighs chests by (recipe.js loot.places): each chest kind's group.
+export const LOOT_GROUPS = {
+  villages: ['village_farmer', 'village_smith', 'village_fisher', 'village_shepherd', 'village_cartographer', 'village_cook', 'hamlet', 'cottage'],
+  ruins: ['ruin', 'village_ruined', 'village_burned', 'stones', 'realm_ruined'],
+  wrecks: ['wreck', 'dock', 'lighthouse', 'hermit'],
+  mines: ['mine', 'geode', 'caverns', 'icecave'],
+  temples: ['temple', 'temple_vault', 'shrine', 'monastery', 'witch', 'wizard', 'greatlib', 'skyisle', 'falls'],
+  castles: ['castle', 'castle_dungeon', 'castle_vault', 'tower', 'watchpost', 'hillfort', 'emberhold', 'emberhold_vault', 'warcamp', 'camp'],
+  dungeons: ['dungeon', 'vault'],
+  treasure: ['treasure'],
+  cities: ['city', 'city_vault'],
+  realms: ['realm'],
+};
+const GROUP_OF = Object.fromEntries(Object.entries(LOOT_GROUPS).flatMap(([g, ks]) => ks.map((k) => [k, g])));
+export const lootGroup = (kind) => GROUP_OF[kind] || 'ruins';
+// The rare things a chest may hold (recipe.js loot.rare weighs them): sunstone, crystal, curios, the best tools and armour.
+const RARE = new Set([I.sunstone, I.shard, I.curio, B.crystal, B.heartcrystal, ...['pick', 'axe', 'sword', 'shovel'].map((t) => toolId(t, 5)), ...['helm', 'coat', 'legs', 'boots'].map((a) => armorId(a, 'sunstone'))]);
+// A chest's things. tune (the world's recipe loot: { richness, places, maps, rare }): left out, or all 1, exactly
+// as designed (the same random numbers in the same order; a second source of its own decides the rest).
+export function chestLoot(seed, x, y, z, kind, tune = null) {
   const r = rng((seed ^ Math.imul(x, 7919) ^ Math.imul(y, 104729) ^ Math.imul(z, 1299709)) | 0);
   const pool = LOOT[kind] || LOOT.ruin;
   const slots = new Array(27).fill(null);
-  const n = (RICHEST.includes(kind) ? 6 : RICH.includes(kind) ? 4 : 3) + Math.floor(r() * 4);
+  let n = (RICHEST.includes(kind) ? 6 : RICH.includes(kind) ? 4 : 3) + Math.floor(r() * 4);
+  const rich = tune ? (tune.richness ?? 1) * (tune.places?.[lootGroup(kind)] ?? 1) : 1, maps = tune?.maps ?? 1, rare = tune?.rare ?? 1;
+  if (rich !== 1) n = Math.min(27, Math.round(n * rich));
+  const r3 = maps !== 1 || rare !== 1 ? rng((seed ^ Math.imul(x, 3613) ^ Math.imul(y, 9091) ^ Math.imul(z, 5869) ^ 0x1007) | 0) : null;
   for (let i = 0; i < n; i++) {
-    const [id, lo, hi, dmg, ench] = pool[Math.floor(r() * pool.length)];
+    let [id, lo, hi, dmg, ench] = pool[Math.floor(r() * pool.length)];
     if (id === I.sunstone && kind === 'ruin' && r() < 0.6) continue;
+    if (r3) {
+      if (id === I.tmap && maps < 1 && r3() >= maps) continue;                       // fewer treasure maps
+      if ((RARE.has(id) || ench) && rare < 1 && r3() >= rare) continue;              // fewer rare things
+      if (!RARE.has(id) && !ench && rare > 1 && r3() < (rare - 1) * 0.2) {            // more: a common thing becomes a rare one
+        const best = pool.filter((e) => RARE.has(e[0]) || e[4]);
+        if (best.length) [id, lo, hi, dmg, ench] = best[Math.floor(r3() * best.length)];
+      }
+    }
     const slot = { id, n: lo + Math.floor(r() * (hi - lo + 1)) };
     if (dmg) slot.dmg = dmg;
     if (ench) slot.ench = ench;
@@ -233,6 +263,11 @@ export function chestLoot(seed, x, y, z, kind) {
       slot.dmg = packSpot(t.cx, t.cz);
     }
     slots[Math.floor(r() * 27)] = slot;
+  }
+  // more treasure maps (loot.maps above 1): now and then one more, to the nearest buried chest
+  if (r3 && maps > 1 && kind !== 'treasure' && r3() < (maps - 1) * 0.35) {
+    const t = nearestTreasure(seed, x, z, 24), free = slots.findIndex((v) => !v);
+    if (t && free >= 0) slots[free] = { id: I.tmap, n: 1, dmg: packSpot(t.cx, t.cz) };
   }
   if (LOOT_EXTRA.length) {
     const r2 = rng((seed ^ Math.imul(x, 4111) ^ Math.imul(y, 7907) ^ Math.imul(z, 6151) ^ 0xb00c) | 0);

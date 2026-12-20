@@ -38,6 +38,8 @@ import { B, I, ITEMS, BLOCKS, COLORS, slotName, isBlock } from './defs.js';
 import { shear } from './wool.js';
 import { cleanWeather } from './climate.js';
 import { setsFor, mobsFor } from './sim/relevance.js';
+import { tune } from './tune.js';
+import { slowBy } from './farm.js';
 
 const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
 const ME_EVERY = 5;           // a guest's state to the host, for keeping
@@ -379,8 +381,8 @@ export function createTogether(G) {
           G.quietDrops = true;
           try { G.world.set(x, y, z, id, meta, { remote: true }); } finally { G.quietDrops = false; }
           if (id === 0 && (was === B.ashlog || was === B.pinelog)) G.logGone(x, y, z);
-          if (id === B.ashsapling || id === B.pinesapling) S.growers[key] ??= 120 + Math.random() * 240;
-          if (id === B.bush) S.growers[key] ??= 60 + Math.random() * 120;
+          if (id === B.ashsapling || id === B.pinesapling) S.growers[key] ??= slowBy(120 + Math.random() * 240, tune('nature', 'trees'));
+          if (id === B.bush) S.growers[key] ??= slowBy(60 + Math.random() * 120, tune('nature', 'berries'));
           if (BLOCKS[id]?.crop?.next != null && S.growers[key] == null) G.plantGrower(x, y, z);
           if ((id === B.chest || id === B.barrel) && !S.chests[key]) S.chests[key] = new Array(27).fill(null);
         }

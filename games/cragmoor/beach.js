@@ -17,6 +17,7 @@ import { takeOne } from './inventory.js';
 import { treasureSpot } from './places.js';
 import { daily } from './daily.js';
 import { saved } from './saved.js';
+import { tune } from './tune.js';
 
 // Saved with the world (saved.js): today's dig spots, the last 12
 saved('digSpots', { fresh: () => [], clean: (v) => (Array.isArray(v) ? v : []).filter((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)).slice(-12) });
@@ -34,9 +35,10 @@ export function tickShore(dt) {
   if ((scanT -= dt) > 0) return;
   scanT = 3;
   const d = daily();
+  const shells = Math.round(SHELLS_A_DAY * tune('collecting', 'shells')), digs = Math.round(DIGS_A_DAY * tune('collecting', 'digs'));   // the world's (recipe.js)
   for (const p of players()) {
-    for (let n = 0; n < 40 && d.shells < SHELLS_A_DAY; n++) if (washUp(p, d)) d.shells++;
-    for (let n = 0; n < 30 && d.digs < DIGS_A_DAY; n++) if (digSpot(p)) d.digs++;
+    for (let n = 0; n < 40 && d.shells < shells; n++) if (washUp(p, d)) d.shells++;
+    for (let n = 0; n < 30 && d.digs < digs; n++) if (digSpot(p)) d.digs++;
   }
 }
 

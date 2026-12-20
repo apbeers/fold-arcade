@@ -19,7 +19,7 @@ import { S, world, R, T, quietDrops, give, toast, heldSlot } from './state.js';
 import { snd } from './sounds.js';
 import { markChest } from './worlds.js';
 import { nearStations } from './player.js';
-import { plantGrower, logGone, dropLoose, soilWet, moisten } from './farm.js';
+import { plantGrower, logGone, dropLoose, soilWet, moisten, slowBy } from './farm.js';
 import { isDecor, CASE_BLOCK } from './furniture.js';
 import { useCase } from './museum.js';
 import { drinkBrew } from './brews.js';
@@ -28,6 +28,9 @@ import { shakeTree } from './daily.js';
 import { dugGround } from './beach.js';
 import { decorPlacement, placedDecor, useDecor } from './decor.js';
 import { isShelf, useShelf, useSign, signGone, writeSign } from './story.js';
+import { tune } from './tune.js';
+// The world's loot settings for a chest's things (recipe.js loot; structures.js chestLoot).
+const lootTune = () => ({ richness: tune('loot', 'richness'), places: S.recipe?.loot?.places || {}, maps: tune('loot', 'maps'), rare: tune('loot', 'rare') });
 
 export const EAT_TIME = 1.6;      // seconds of holding X to eat something
 
@@ -140,7 +143,7 @@ export function interact(t, k) {
       const t = templeAt(x, y, z, 'vault');
       if (t && !templeSolved(t)) { toast('Sealed by old magic. Solve the temple’s puzzle first.', '#ffd08a'); snd.door?.(k); return true; }
     }
-    if (!S.chests[key]) { S.chests[key] = chestLoot(S.seed, x, y, z, kind); if (kind === 'treasure') treasureOpened(x, y, z); }
+    if (!S.chests[key]) { S.chests[key] = chestLoot(S.seed, x, y, z, kind, lootTune()); if (kind === 'treasure') treasureOpened(x, y, z); }
     const json = JSON.stringify(S.chests[key]);
     openScreen(S, 'chest', { chest: { slots: S.chests[key], title: id === B.barrel ? 'Barrel' : 'Chest', key, base: json, orig: json } });
     snd.chest(k);
@@ -165,7 +168,7 @@ export function interact(t, k) {
   if (id === B.berrybush) {
     give(I.berries, 1 + (Math.random() < 0.5 ? 1 : 0));
     world.set(x, y, z, B.bush, 0);
-    S.growers[`${x},${y},${z}`] = 60 + Math.random() * 120;
+    S.growers[`${x},${y},${z}`] = slowBy(60 + Math.random() * 120, tune('nature', 'berries'));
     snd.pickup(k);
     return true;
   }
@@ -233,7 +236,7 @@ export function place(t, k) {
   world.set(x, y, z, id, meta);
   if (it.places === 'door') world.set(x, y + 1, z, B.doorhi, meta);
   if (id === B.chest || id === B.barrel) { S.chests[`${x},${y},${z}`] = new Array(27).fill(null); markChest(`${x},${y},${z}`); }
-  if (SAPLINGS.has(id)) S.growers[`${x},${y},${z}`] = 120 + Math.random() * 240;
+  if (SAPLINGS.has(id)) S.growers[`${x},${y},${z}`] = slowBy(120 + Math.random() * 240, tune('nature', 'trees'));   // (the world's nature: recipe.js)
   if (def.crop) {
     plantGrower(x, y, z);
     S.stats.planted = (S.stats.planted || 0) + 1;

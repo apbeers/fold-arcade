@@ -3,7 +3,7 @@
 // off unless turned on in Create New World, Edit World or Options), and a toast
 // when one is done. Progress is saved with the world (S.goals); what you've ever held is S.seen.
 
-import { B, I, toolId, LOGS } from './defs.js';
+import { B, I, toolId, LOGS, ITEMS, BLOCKS } from './defs.js';
 import { S, kk, toast } from './state.js';
 import { saved } from './saved.js';
 import { landOf } from './worldgen.js';
@@ -41,6 +41,35 @@ export const GOALS = [
   ['heart', 'Beat the Cragmaw', 'Find a sunken vault and beat its guardian. Its heart makes the Heartblade.', () => has(I.mawheart, I.heartblade) || (S.peaceful && S.seenVaults?.length > 0)],
 ];
 
+// ---------------------------------------------------------------- the world's own goals (recipe.js goals)
+// A world's recipe may turn the goals off, hide some, put some first, and add goals of its own, each checked
+// by one of a fixed set of conditions (CHECKS): what it is, the item, block, stat or place it names, how many.
+const KEY_ID = {};
+for (const d of [...BLOCKS, ...ITEMS]) if (d?.key && KEY_ID[d.key] == null) KEY_ID[d.key] = d.id;
+export const CHECKS = {
+  has: (w) => has(KEY_ID[w]),                                                     // has ever held an item or block
+  placed: (w) => !!S.placedKinds?.[KEY_ID[w]],                                    // has put a block down
+  stat: (w, n) => (S.stats?.[w] || 0) >= n,                                       // a count: eaten, planted, fish, bugs, decor, enchanted...
+  found: (w, n) => Object.values(S.found || {}).filter((f) => !w || f.k === w).length >= n,   // found places (of a kind)
+  lands: (w, n) => (S.biomesSeen?.length || 0) >= n,                              // kinds of land seen
+  wonders: (w, n) => (S.wondersSeen?.length || 0) >= n,                           // wonders of nature found
+  day: (w, n) => (S.day || 0) >= n,                                               // lived to day n
+  goals: (w, n) => GOALS.filter(([id]) => S.goals?.[id] === 1).length >= n,       // built-in goals done
+};
+let listFor, list = GOALS;
+// The goals of this world, in order: [id, name, how, done, applies, own] (own: one the recipe wrote).
+export function goalList() {
+  const G = S?.recipe?.goals;
+  if (G === listFor) return list;
+  listFor = G;
+  if (!G) return (list = GOALS);
+  if (G.on === false) return (list = []);
+  const hide = new Set(G.hide || []), first = (G.first || []).filter((id) => GOALS.some((g) => g[0] === id) && !hide.has(id));
+  const rest = GOALS.filter(([id]) => !hide.has(id) && !first.includes(id));
+  const own = (G.custom || []).map((c) => [`c:${c.id}`, c.name, c.how || '', () => !!CHECKS[c.check]?.(c.what || '', c.n ?? 1), null, true]);
+  return (list = [...first.map((id) => GOALS.find((g) => g[0] === id)), ...rest, ...own]);
+}
+
 let checkT = 0;
 // Every half second: note what you hold, and tick off goals that are done.
 export function tickGoals(dt) {
@@ -49,9 +78,9 @@ export function tickGoals(dt) {
   S.seen ||= {}; S.goals ||= {};
   for (const s of S.player.inv) if (s) S.seen[s.id] = 1;
   for (const s of S.player.armor || []) if (s) S.seen[s.id] = 1;
-  for (const [id, name, , done, applies] of GOALS) {
+  for (const [id, name, , done, applies, own] of goalList()) {
     if (S.goals[id] === 2) continue;                      // not in this world (see below)
-    if (S.goals[id]) { kk?.achieve?.(id); continue; }    // the arcade's achievements (games.js)
+    if (S.goals[id]) { if (!own) kk?.achieve?.(id); continue; }    // the arcade's achievements (games.js)
     if (applies && !applies()) { S.goals[id] = 2; continue; }
     if (!done()) continue;
     S.goals[id] = 1;
@@ -72,15 +101,16 @@ const FEATS = [
 // A feature's own achievements (listed in games.js) register their check from the feature's file:
 // `feat('my_id', () => done)`, checked twice a second with the goals (like fire.js's).
 export const feat = (id, done) => { FEATS.push([id, done]); };
-export const nextGoal = () => GOALS.find(([id, , , , applies]) => !S.goals?.[id] && (!applies || applies()));
-export const goalsDone = () => GOALS.filter(([id]) => S.goals?.[id] === 1).length;
-const goalsHere = () => GOALS.filter(([id]) => S.goals?.[id] !== 2);
+export const nextGoal = () => goalList().find(([id, , , , applies]) => !S.goals?.[id] && (!applies || applies()));
+export const goalsDone = () => goalsHere().filter(([id]) => S.goals?.[id] === 1).length;
+const goalsHere = () => goalList().filter(([id]) => S.goals?.[id] !== 2);
 
 // The Guide's first topic.
 export function goalsText() {
   const n = goalsDone();
   if (S.creative) return 'Goals are for Survival and Peaceful. In Creative, build whatever you like!';
   const here = goalsHere();
+  if (!here.length) return 'This world has no goals: go where you like.';
   const lines = [`${n} of ${here.length} done.`];
   for (const [id, name, how] of here) lines.push(S.goals?.[id] ? `✓ ${name}` : `○ ${name}: ${how}`);
   if (n === here.length) lines.push('', 'Every goal done. The world is yours!');

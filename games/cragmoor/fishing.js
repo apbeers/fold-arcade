@@ -9,8 +9,10 @@ import { column, BIOMES } from './gen.js';
 import { wear } from './inventory.js';
 import { snd } from './sounds.js';
 import { wetness } from './weather.js';
+import { tune, weightOf } from './tune.js';
 
 const BITE_WINDOW = 0.9;
+const biteRate = () => Math.max(0.05, tune('collecting', 'bite'));   // the world's: 2 fish bite twice as soon
 
 // Where the float landed decides the odds. place: { biome, deep, boat, night, kind (land 2's, land2.js K) }
 export function catchTable({ biome, deep, boat, night, kind }) {
@@ -25,6 +27,8 @@ export function catchTable({ biome, deep, boat, night, kind }) {
     ['junk', 8],
     ['treasure', deep || boat ? 10 : 3],
   ];
+  // the world's collecting settings (recipe.js): each fish's share, junk, treasure
+  for (const e of t) e[1] *= typeof e[0] === 'string' ? tune('collecting', e[0]) : weightOf('collecting', 'fish', ITEMS[e[0]]?.key);
   return t.filter(([, w]) => w > 0);
 }
 
@@ -103,7 +107,7 @@ export function updateFishing(dt, k) {
         const night = S.daylight < 0.35;
         const col = column(S.seed, Math.floor(f.x), Math.floor(f.z));
         f.place = { biome: col.biome, kind: col.kind, deep, boat: !!P.riding, night };
-        f.wait = (4 + Math.random() * 10) * (P.riding ? 0.7 : 1) * PERK.bite();   // (the fishing skill: pastimes/)
+        f.wait = (4 + Math.random() * 10) * (P.riding ? 0.7 : 1) * PERK.bite() / biteRate();   // (the fishing skill: pastimes/)
         snd.splash(k);
         R?.burst(f.x, f.y, f.z, BLOCKS[B.water].side, 6, 1.5);
         return;
@@ -114,10 +118,10 @@ export function updateFishing(dt, k) {
   } else if (f.state === 'wait') {
     f.bob += dt;
     f.wait -= dt * (1 + wetness() * 0.5);          // fish bite more in the rain
-    if (f.wait <= 0) { f.state = 'bite'; f.biteT = BITE_WINDOW; snd.bite(k); toast('A bite! Press X'); R?.burst(f.x, f.y, f.z, BLOCKS[B.water].side, 5, 1.2); }
+    if (f.wait <= 0) { f.state = 'bite'; f.biteT = BITE_WINDOW * tune('collecting', 'reelTime'); snd.bite(k); toast('A bite! Press X'); R?.burst(f.x, f.y, f.z, BLOCKS[B.water].side, 5, 1.2); }
   } else if (f.state === 'bite') {
     f.biteT -= dt;
-    if (f.biteT <= 0) { f.state = 'wait'; f.wait = 3 + Math.random() * 8; toast('It got away'); }
+    if (f.biteT <= 0) { f.state = 'wait'; f.wait = (3 + Math.random() * 8) / biteRate(); toast('It got away'); }
   }
 }
 
