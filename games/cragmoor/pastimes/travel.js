@@ -94,7 +94,8 @@ PLACED.push((x, y, z, id) => {
 });
 onAct('stone', (d) => {
   const x = Math.floor(+d.x), y = Math.floor(+d.y), z = Math.floor(+d.z);
-  if (![x, y, z].every(Number.isFinite) || world?.get(x, y, z) !== B.waystone) return null;
+  const id = world?.get(x, y, z);
+  if (![x, y, z].every(Number.isFinite) || (id !== B.waystone && id !== 0)) return null;   // (0: the guest's block on its way; checkStones forgets it if it never comes)
   if (!S.stones?.[keyOf(x, y, z)]) addStone(x, y, z, nameFor(x, z));
   return null;
 });
@@ -210,7 +211,7 @@ export function drawWay(ctx) {
   const [x, , z] = posOf(S.wayTo), P = S.player, d = Math.hypot(x - P.x, z - P.z);
   if (d < 6) { S.wayTo = null; toast('You\'ve arrived', '#9ae8ff'); return; }
   const n = S.stones?.[S.wayTo]?.n || 'Waystone';
-  text(ctx, `➤ ${n.length > 24 ? `${n.slice(0, 23)}…` : n}: ${Math.round(d)} m ${compass(x - P.x, z - P.z)}`, 160, 205, { size: 6.5, align: 'center', color: '#9ae8ff' });
+  text(ctx, `➤ ${n.length > 24 ? `${n.slice(0, 23)}…` : n}: ${Math.round(d)} m ${compass(x - P.x, z - P.z)}`, 160, 60, { size: 6.5, align: 'center', color: '#9ae8ff' });
 }
 
 // ---------------------------------------------------------------- achievements, talk, the frame
