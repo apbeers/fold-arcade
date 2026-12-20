@@ -20,7 +20,8 @@ Run only what your change touches: a game's own files (`run.sh <id>`) or its are
 
 **Sharing the machine** (agents in several worktrees at once): a run of more than 3 files queues for
 `/tmp/fold-arcade-suite.lock` (it says whose run it's waiting for; `FOLD_NO_LOCK=1` skips); how many files run
-at once follows the free CPUs (CPUs minus the load), and each file's 300 s limit grows with the load; a file
+at once follows the free CPUs (two per CPU that other processes leave idle, measured from `/proc`, not
+counting the run's own tests and browsers; capped by free memory), and each file's 300 s limit grows with the load; a file
 that fails is run again alone at the end, and the run fails only if it fails again (both outputs are shown:
 "passed alone" means a check that depends on the machine's speed, to fix). `run.sh` serves this checkout on a
 free port of its own. For one browser test by hand: `tools/test-server.sh start` (this worktree's own server,
@@ -37,6 +38,7 @@ on a free port; `lib/browser.cjs` finds it and refuses a server serving another 
 | `kit` | `kit/`, the pages, offline and updates | browser layout, desktop, touch, saves, updates, storage, backups, android, arcade, manual, screens; bots files, storage, saves, manual, monkey |
 | `games` | The 2D games | each game's bot, monkey, manual; browser screens, saves, arcade |
 | `server` | `server/` (also `cd server && uv run pytest -q`) | bots online; browser online, cloudworld |
+| `docs` | `AGENTS.md`, READMEs, `docs/`, file headers, registries | bots docs, files |
 
 Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions. Elsewhere:
 `npm i -D playwright && npx playwright install chromium`.

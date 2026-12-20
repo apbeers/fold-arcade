@@ -1,0 +1,70 @@
+# The 3D view (`render/`, `render.js` and the drawing files beside it)
+
+Three.js on the kit's scene (`k.three`). The HUD and menus are 2D, drawn on top by `screens.js`.
+
+## How it fits together
+
+- **Chunks:** the world worker (`worker.js`) lights each chunk (sky and block light, flood fill) and builds its
+  mesh (`mesh.js`: quads with smooth light and corner shade, a solid and a water mesh per chunk); `render.js`
+  `setChunk` turns the arrays into Three.js meshes. Light and tint are vertex attributes; the look is in the
+  shaders (`render/materials.js` `litMaterial`, `RELIEF_GLSL`, `SEASON_GLSL`).
+- **A frame:** `render/frame.js` `frame(view)` places the camera, sun, sky (`render/sky.js`, `atmos.js` for
+  Shaders mode), fog, weather, creatures and items (`render/models.js`), effects (`render/effects.js`), then
+  `post.js` (Shaders mode: bloom, grade) draws. `render.js` holds the Renderer class and mixes the parts in.
+- **Distant land:** `farland.js` draws height-field tiles past the chunks, sampled in their own worker
+  (`farworker.js`, `farsample.js`), masked where chunks are drawn.
+- **Textures:** one atlas of 16-pixel tiles painted in code (`textures.js`), swapped whole per texture pack.
+
+## Rules
+
+- Nothing per block per frame; anything heavy happens in the workers or once per chunk.
+- A change in the look must keep every texture pack, Shaders on and off, and phones (WebGL 2 on iOS Safari)
+  working: check with `node tools/cragmoor-shot.cjs` before and after.
+
+## Texture packs
+
+Options → Textures (`S.opts.textures`, saved per phone): **Classic** (the 16-pixel tiles), **Detailed**
+(32-pixel tiles: the main ground, stone, wood, leaves, bricks and ores have their own painters, `D.<tile>`
+in `textures.js`; every other tile is drawn up from Classic with Scale2x and soft shading) and **Relief**
+(Classic colours plus a height map from each pixel's brightness, `paintHeights`; `RELIEF_GLSL` in
+`render/materials.js` raises and lowers the pixels for the sun and, in `litMaterial`, for torchlight and sky light,
+with Shaders on or off). A pack is painted the first time it's picked; `R.setTextures(name)` swaps the
+picture of the one atlas texture, so nothing is rebuilt. HUD icons and flat item models stay Classic.
+
+To add a pack: add its name to `PACKS` and `PACK_NAMES` and build it in `paintPack()` (same tile order,
+16 tiles per row, any power-of-two tile size; art painted in code, no image files). A new block's tile
+appears in every pack (Detailed draws it up from Classic unless you add a `D.<tile>` painter too).
+
+
+## Files
+
+<!-- filemap: .. render.js atmos.js post.js mesh.js worker.js farland.js farsample.js farworker.js textures.js decorart.js collectart.js -->
+| File | What it is |
+|---|---|
+| `../atmos.js` | The sky for Shaders mode: single scattering through the air (Rayleigh for the blue, Mie for the haze around the sun), air mass from the sun's height (Kasten–Young), and… |
+| `../collectart.js` | The art for collecting (collect.js), painted in code: an icon for every bug, shell and fossil, the message bottle and the bug net, dig spots (cracked earth), and the… |
+| `../decorart.js` | The art for furniture and decorations (furniture.js), painted in code: the tiles the pieces are made of, twenty original paintings for picture frames, and the inventory… |
+| `../farland.js` | Distant land: past the loaded chunks, a cheap low-detail picture of the land out to half a kilometre or more (Options → Distant land, per phone), so mountains, seas,… |
+| `../farsample.js` | Distant land, sampled (pure; runs in the far-land worker, farworker.js, and in Node for the tests). |
+| `../farworker.js` | Far-land worker: samples tiles of distant land off the main thread (farsample.js; farland.js asks). |
+| `../mesh.js` | Lighting and meshing for one chunk. |
+| `../post.js` | Shaders mode, after the world is drawn: the scene goes into a high-range (half float) buffer, then bloom bright things (the sun, torches, glints on water) glow softly,… |
+| `../render.js` | 3D view, on the kit's Three.js scene. |
+| `../textures.js` | Art, painted in code: a 256 x (16 * ATLAS_ROWS) atlas of 16 x 16 tiles for blocks and items, and an icon sheet (blocks as little 3D cubes) for the inventory. |
+| `../worker.js` | World worker: generates chunks and builds their lit meshes off the main thread, so the game never stutters while the world loads around you. |
+<!-- /filemap -->
+
+<!-- filemap: . -->
+| File | What it is |
+|---|---|
+| `effects.js` | 3D view: small effects: torch and fire flames flickering, hearts floating up, and the particles of breaking blocks and steam. |
+| `frame.js` | 3D view: one frame (Renderer.frame): the camera, sun and shadows, sky and fog, chunks shown, creatures, items and players placed, the hand, water reflections and the… |
+| `materials.js` | 3D view: the block world's materials. |
+| `models.js` | 3D view: the models: creatures (box models from mobs.js, lit by where they stand), items as flat or block models, bugs, and the item in your hand. |
+| `sky.js` | 3D view: the sky (a dome through dawn, noon, sunset and a starry night; Shaders mode's scattering), the clouds, the fog by kind of land, the weather's light and what… |
+<!-- /filemap -->
+
+## Test
+
+`tools/tests/run.sh browser/cragmoor textures farland photo` (WebGL in headless Chromium);
+`bots/cragmoor-farland.mjs` for the far land's sampling.

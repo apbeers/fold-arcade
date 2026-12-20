@@ -19,8 +19,10 @@
 # Sharing the machine (several agents, each in its own worktree):
 # - A run of more than 3 files waits its turn for /tmp/fold-arcade-suite.lock, so big runs queue instead of
 #   all running at once (FOLD_NO_LOCK=1 skips that; a run inside `flock` on that lock already has it).
-# - How many files run at once follows the free CPUs (CPUs minus the 1-minute load, at least 1), looked at
-#   again as each file finishes; each file's time limit (300 s) grows with the load.
+# - How many files run at once follows the free CPUs: twice the CPUs less what other processes use (tests
+#   mostly wait on browsers and timers, so two per idle CPU is safe; this run's own tests and browsers don't
+#   count against it), capped by free memory; looked at again as each file finishes.
+#   Each file's time limit (300 s) grows with the load.
 # - A file that fails is run again alone at the end (not with REPEAT, or RETRY=0). Both results are shown;
 #   the run fails only if it fails again alone.
 
@@ -40,6 +42,7 @@ declare -A AREA=(
   [kit]="browser/layout browser/desktop browser/touch browser/saves browser/updates browser/storage browser/backups browser/android browser/arcade browser/manual browser/screens bots/files bots/storage bots/saves bots/manual bots/monkey"
   [games]="bots/breakout bots/snake bots/karts bots/karts-twophones bots/knockabout bots/rivet bots/rivet-twophones bots/strumline bots/trucks bots/monkey bots/manual browser/screens browser/saves browser/arcade"
   [server]="bots/online browser/online browser/cloudworld"
+  [docs]="bots/docs bots/files"
 )
 in_area() { local rel=${1#"$DIR"/} p; rel=${rel%.*}; for p in ${AREA[$2]}; do [[ $rel == $p ]] && return 0; done; return 1; }
 if [ "${1:-}" = --area ] && [ "${2:-list}" = list ]; then
@@ -122,12 +125,39 @@ if [ $needs_server = 1 ] && [ -z "${FOLD_BASE:-}" ]; then
 fi
 
 # ---- how many at once, and how long each may take, by the load on the machine
+# Free CPUs are the CPUs minus what OTHER processes use: the machine's busy time (/proc/stat) less this
+# run's own (this shell and every process under it, tests and their browsers, finished ones included),
+# over the last few seconds. So a lone run uses every CPU however hard its own WebGL tests work, and one
+# sharing the machine with other agents' tests backs off. Memory caps it too (MEM_PER_TEST MB per file).
 NPROC=$(nproc 2>/dev/null || echo 4)
+MEM_PER_TEST=${MEM_PER_TEST:-700}
 load1() { cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo 0; }
-# free CPUs: CPUs minus the load, counting this run's own running files as free (they're in the load)
-slots() {
-  if [ -n "${JOBS:-}" ]; then echo "$JOBS"; return; fi
-  awk -v n="$NPROC" -v l="$(load1)" -v r="$1" 'BEGIN { s = int(n - l + r + 0.5); print (s > n ? n : (s < 1 ? 1 : s)) }'
+tree_ticks() {   # CPU ticks used by this run: this shell's own and reaped children's, plus every live descendant
+  awk -v root=$$ '
+    FNR == 1 { line = $0; sub(/^[^)]*\) /, "", line); split(line, f, " "); pid = FILENAME; sub(/^\/proc\//, "", pid); sub(/\/stat$/, "", pid)
+               pp[pid] = f[2]; t[pid] = f[12] + f[13] + f[14] + f[15] }
+    END { for (p in t) { q = p; n = 0; while (q != "" && q != root && q > 1 && n++ < 64) q = pp[q]; if (q == root) s += t[p] } print s + 0 }' /proc/[0-9]*/stat 2>/dev/null
+}
+cpu_ticks() { awk '/^cpu / { print $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9, $5 + $6; exit }' /proc/stat 2>/dev/null; }
+FOREIGN=0 S_T=0 S_TOT=0 S_IDLE=0 S_OWN=0
+sample_load() {   # FOREIGN: CPUs busy with other processes, measured over at least 2 s
+  [ -r /proc/stat ] || { FOREIGN=$(awk -v l="$(load1)" 'BEGIN { print int(l) }'); return; }
+  local now tot idle own; now=$(date +%s)
+  [ $((now - S_T)) -lt 2 ] && return
+  read -r tot idle < <(cpu_ticks); own=$(tree_ticks)
+  if [ "$S_T" != 0 ] && [ $((tot - S_TOT)) -gt 0 ]; then
+    FOREIGN=$(awk -v n="$NPROC" -v dt=$((tot - S_TOT)) -v di=$((idle - S_IDLE)) -v dn=$((own - S_OWN)) \
+      'BEGIN { busy = n * (dt - di) / dt; mine = n * dn / dt; f = busy - mine; print (f < 0.5 ? 0 : int(f + 0.5)) }')
+  fi
+  S_T=$now S_TOT=$tot S_IDLE=$idle S_OWN=$own
+}
+SLOTS=1
+compute_slots() {   # SLOTS: how many files may run now, $1 of them running
+  if [ -n "${JOBS:-}" ]; then SLOTS=$JOBS; return; fi
+  sample_load
+  local mem; mem=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null || echo 99999)
+  SLOTS=$(awk -v n="$NPROC" -v f="$FOREIGN" -v r="$1" -v m="$mem" -v per="$MEM_PER_TEST" \
+    'BEGIN { s = int(2 * (n - f)); c = r + int(m / per); if (s > c) s = c; print (s < 1 ? 1 : s) }')
 }
 limit() { awk -v n="$NPROC" -v l="$(load1)" 'BEGIN { f = l / n; if (f < 1) f = 1; t = int(300 * f); print (t > 900 ? 900 : t) }'; }
 
@@ -141,9 +171,9 @@ run_one() {
   echo "$code $(( ($(date +%s%N) - s) / 1000000 ))" >"$out.status"
 }
 if [ -n "${JOBS:-}" ]; then echo "${#runs[@]} test runs, $JOBS at once"
-else echo "${#runs[@]} test runs, $(slots 0) at once to start with (load $(load1) on $NPROC CPUs), looked at again as each finishes"; fi
+else compute_slots 0; echo "${#runs[@]} test runs, $SLOTS at once to start with ($NPROC CPUs, $FOREIGN busy with other work), looked at again as each finishes"; fi
 for i in "${!runs[@]}"; do
-  while :; do n=$(jobs -rp | wc -l); [ "$n" -lt "$(slots "$n")" ] && break; wait -n; done
+  while :; do n=$(jobs -rp | wc -l); compute_slots "$n"; [ "$n" -lt "$SLOTS" ] && break; wait -n; done
   run_one "${runs[$i]}" "$i" &
 done
 wait

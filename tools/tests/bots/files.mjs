@@ -4,6 +4,6 @@ try {
   execFileSync('node', ['tools/precache.mjs', '--check'], { stdio: 'pipe' });
   console.log('PASS files.json lists every file as it is now\n1/1 passed');
 } catch (e) {
-  console.log('FAIL files.json is stale: run node tools/precache.mjs\n' + (e.stdout || '') + '0/1 passed');
+  console.log('FAIL files.json is stale: run node tools/precache.mjs\n' + (e.stdout || '') + (e.stderr || '') + '0/1 passed');
   process.exit(1);
 }

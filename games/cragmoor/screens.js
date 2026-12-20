@@ -17,13 +17,12 @@ let GUIDE = BASE_GUIDE;
 const guideTopics = () => (GUIDE = [['Goals', goalsText()], ...BASE_GUIDE]);
 const GUIDE_ROWS = 12;
 const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.cursor - GUIDE_ROWS + 2));
-import { cycleWeather } from './weather.js';
-import { WEATHER_NAMES } from './climate.js';
 import { seasonLabel } from './seasons.js';
-import { VIEW_NAMES, kk } from './state.js';
-import { FAR_NAMES } from './farland.js';
-import { fireSpreads } from './fire.js';
-import { PACKS, PACK_NAMES } from './textures.js';
+import { kk } from './state.js';
+import { MODULES as OPTION_MODULES } from './options/index.js';
+
+// Options rows, a file per feature in options/ (options/README.md), in their `order`.
+const OPTION_FILES = OPTION_MODULES.slice().sort((a, b) => a.order - b.order);
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
 const W = 320, H = 225;
@@ -589,48 +588,7 @@ export function optionY(S, label) {
 }
 
 function optionRows(S) {
-  const o = S.opts;
-  return [
-    // this world's setting (goals.js), not the phone's: not on the main menu, where no world is open
-    ...(S.phase === 'title' ? [] : [{ label: 'Goal hints (Goal: …)', value: S.goalHints ? 'On' : 'Off', change: () => { S.goalHints = !S.goalHints; } }]),
-    // this world's setting (fire.js; unset: as its recipe says), the host's to change
-    ...(S.phase === 'title' || S.isGuest?.() ? [] : [{ label: 'Fire spreads', value: fireSpreads() ? 'On' : 'Off', change: () => { S.fireSpread = !fireSpreads(); } }]),
-    { label: 'Shaders', value: o.shaders ? 'On' : 'Off', change: () => { o.shaders = !o.shaders; } },
-    { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
-    // the phone's: how much rain, snow, fog and sky the weather draws (the weather itself is the same)
-    { label: 'Weather effects', value: { full: 'Full', light: 'Light', off: 'Off' }[o.weatherFx] || 'Full', change: (d) => { const f = ['full', 'light', 'off'], i = Math.max(0, f.indexOf(o.weatherFx)); o.weatherFx = f[(i + (d < 0 ? 2 : 1)) % 3]; } },
-    { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
-    { label: 'View distance', value: VIEW_NAMES[o.view] || 'Normal', change: (d) => { const n = VIEW_NAMES.length; o.view = ((o.view || 0) + (d > 0 ? 1 : n - 1)) % n; } },
-    // the land past the view distance, drawn simply (farland.js)
-    { label: 'Distant land', value: FAR_NAMES[o.farLand ?? 2] || 'Far', change: (d) => { const n = FAR_NAMES.length; o.farLand = ((o.farLand ?? 2) + (d > 0 ? 1 : n - 1)) % n; } },
-    { label: 'Look speed', value: String(o.sens), change: (d) => { o.sens = ((o.sens - 1 + (d < 0 ? 9 : 1)) % 10) + 1; } },
-    { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
-    { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
-    { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
-    // a computer: the 3D view's sharpness (the kit's renderScale; lower is faster on a big screen) in place of
-    // Debug info, which F3 turns on and off there (the list is full)
-    kk?.desktop ? { label: 'Resolution', value: `${Math.round((o.render || 1) * 100)}%`, change: (d) => { const f = [1, 0.75, 0.5], i = Math.max(0, f.indexOf(o.render || 1)); o.render = f[(i + (d < 0 ? 2 : 1)) % 3]; } }
-      : { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
-    { label: 'Grow while away', value: o.growAway ? 'On' : 'Off', change: () => { o.growAway = !o.growAway; } },
-    { label: 'Fast forward', value: S.isGuest?.() ? 'Host only' : S.fast > 1 ? `${S.fast}×` : 'Off', change: (d) => {
-      if (S.isGuest?.()) return;
-      const f = [1, 4, 16], i = f.indexOf(S.fast || 1);
-      S.fast = f[(i + (d < 0 ? 2 : 1)) % 3];
-    } },
-    // your own mode (each player has theirs: title.js); Creative in someone else's world only if they allow it
-    { label: 'Your mode', value: S.creative ? 'Creative' : S.peaceful ? 'Peaceful' : 'Survival', change: (d) => {
-      const modes = S.creativeAllowed?.() === false ? ['survival', 'peaceful'] : ['survival', 'peaceful', 'creative'];
-      const i = Math.max(0, modes.indexOf(S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival'));
-      S.setMode(modes[(i + (d < 0 ? modes.length - 1 : 1)) % modes.length]);
-    } },
-    // the host: whether guests may play Creative here (a world's setting, saved with it; also Edit World)
-    ...(!S.isHosting?.() ? [] : [{ label: 'Creative for guests', value: S.guestCreative ? 'Allowed' : 'Off', change: () => { S.guestCreative = !S.guestCreative; } }]),
-    ...(S.creative && !S.isGuest?.() ? [
-      { label: 'Time', value: clock(S.time), change: (d) => { S.time = ((S.time + d / 24) % 1 + 1) % 1; } },
-      { label: 'Day cycle', value: S.timeLock ? 'Stopped' : 'Runs', change: () => { S.timeLock = !S.timeLock; } },
-      { label: 'Weather', value: WEATHER_NAMES[S.weather?.kind || 'clear'] || 'Clear skies', change: (d) => cycleWeather(d) },
-    ] : []),
-  ];
+  return OPTION_FILES.flatMap((m) => m.rows(S));
 }
 
 function panel(ctx, x, y, w, h) {

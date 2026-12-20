@@ -12,6 +12,7 @@ import { GAMES } from '../../../games/games.js';
 import { loadManual, normalize, rankSections, searchManual, contextFor, manualAnswer, systemPrompt } from '../../../kit/manual-data.js';
 
 const root = new URL('../../../', import.meta.url).pathname;
+const { ASK: CRAG_ASK } = await import('../../../games/cragmoor/guide.js');   // Cragmoor's guide files add their own
 
 // Questions a player might ask, and the title of the section that answers each.
 const ASK = {
@@ -38,7 +39,7 @@ for (const id of new Set([...GAMES.map((g) => g.id), ...folders])) {
   check(`${id}: section titles are unique and short`, new Set(titles).size === titles.length && titles.every((t) => t.length <= 40), titles.join(' | ').slice(0, 120));
   const m = await loadManual(id);
   check(`${id}: the kit loads it`, m && m.length === raw.length);
-  for (const [q, want] of ASK[id] || []) {
+  for (const [q, want] of [...(ASK[id] || []), ...(id === 'cragmoor' ? CRAG_ASK : [])]) {
     const top = rankSections(m, q)[0];
     check(`${id}: "${q}" ranks "${want}" first`, top.section.title === want && top.score > 0, `got "${top.section.title}"`);
   }

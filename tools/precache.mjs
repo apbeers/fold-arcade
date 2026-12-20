@@ -7,6 +7,8 @@
 //   node tools/precache.mjs           write files.json (run after adding, removing or changing files;
 //                                     the deploy runs it too, so a stale copy never ships)
 //   node tools/precache.mjs --check   exit 1 if files.json is out of date (tests run this)
+//   (it first rewrites the generated registry indexes, tools/registries.mjs, and the file maps in the
+//   AGENTS.md files, tools/filemap.mjs, so one command after any file change keeps all three current)
 //   node tools/precache.mjs --stamp   also stamp each group's version (number of commits that touched
 //                                     it), last commit and date from git: the deploy does this
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
@@ -14,13 +16,24 @@ import { join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
+import { registries } from './registries.mjs';
+import { filemaps } from './filemap.mjs';
+
 const root = new URL('..', import.meta.url).pathname;
 const args = process.argv.slice(2);
+{
+  // generated code and maps first: the registries are files players get, so they're in files.json
+  const stale = [...registries(), ...filemaps()].filter((g) => g.stale);
+  if (args.includes('--check')) {
+    if (stale.length) { console.error(`stale: ${stale.map((g) => g.path).join(', ')}: run node tools/precache.mjs`); process.exit(1); }
+  } else for (const g of stale) { writeFileSync(g.file, g.text); console.log(`wrote ${g.path}`); }
+}
 const OUT = join(root, 'files.json');
 
 // What the platform group holds (paths from the repo root; folders are walked).
 const PLATFORM = ['index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest', 'icons', 'kit', 'games/games.js'];
-const SKIP = (p) => /(^|\/)(AGENTS|CLAUDE|README)\.md$|\.md$|(^|\/)\.|\.map$/.test(p);
+// (docs and `_example/` folders or `_example.js` files, the copy-me templates beside code, never go to phones)
+const SKIP = (p) => /(^|\/)(AGENTS|CLAUDE|README)\.md$|\.md$|(^|\/)\.|\.map$|(^|\/)_example(\.js)?(\/|$)/.test(p);
 
 function walk(p) {
   const full = join(root, p);

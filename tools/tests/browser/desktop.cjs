@@ -138,7 +138,10 @@ const fakeLock = () => {
 
     // WASD walks, the mouse turns
     const p0 = await dbg('return [d.S.player.x, d.S.player.z]');
-    await p.keyboard.down('KeyS'); await p.waitForTimeout(900); await p.keyboard.up('KeyS');
+    // held until it has walked (a loaded machine draws fewer frames in a fixed time), at most 8 s
+    await p.keyboard.down('KeyS');
+    await until(() => dbg(`return Math.hypot(d.S.player.x - ${p0[0]}, d.S.player.z - ${p0[1]}) > 0.5`), 8000, 100);
+    await p.keyboard.up('KeyS');
     const p1 = await dbg('return [d.S.player.x, d.S.player.z]');
     check('S walks you backwards', Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 0.5, `${p0.map((v) => v.toFixed(1))} → ${p1.map((v) => v.toFixed(1))}`);
     const y0 = await dbg('return d.S.player.yaw');

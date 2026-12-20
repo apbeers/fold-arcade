@@ -21,6 +21,25 @@ endings). See "The Moor Chronicle's act 2" below for the parts outside the data 
 | `../aftermath.js` | What each ending changes in the world afterwards (festival, relit lamps, Emberhold at peace). |
 | `steps.js` | The kinds of step in words, the fields each uses, and which work in a story that is only data (a world recipe's). |
 
+## Files
+
+<!-- filemap: .. story.js books.js aftermath.js -->
+| File | What it is |
+|---|---|
+| `../aftermath.js` | What stays changed in the world after a story's ending (the Moor Chronicle's choice at the keep of Emberhold, its `siege.ends` choice). |
+| `../books.js` | Every book in the game, by number. |
+| `../story.js` | The story engine. It runs a story written as data (stories/<id>.js, explained in stories/README.md): chapters of steps (talk to someone, read a book, visit a place,… |
+<!-- /filemap -->
+
+<!-- filemap: . -->
+| File | What it is |
+|---|---|
+| `index.js` | Every story the game knows, and the land's own books. |
+| `library.js` | The land's own books, on library shelves and in chests whether a story is on or not: poems, recipes, almanacs, local legends. |
+| `moor.js` | "The Moor Chronicle", the first story. |
+| `steps.js` | The kinds of story step, in words, with the fields each one uses. |
+<!-- /filemap -->
+
 ## How it plays
 
 - A new world asks **Story** in Create New World: a story, or None (free play). `S.story.id` is the story's

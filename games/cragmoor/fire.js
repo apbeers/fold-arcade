@@ -20,6 +20,11 @@ import { wetness, stormy, strikeNear } from './weather.js';
 import { damageMob } from './mobs.js';
 import { snd } from './sounds.js';
 import { wear, takeOne } from './inventory.js';
+import { feat } from './goals.js';
+
+// Fire's achievements (games.js)
+feat('firestarter', () => (S.stats.fires || 0) > 0);
+feat('firefighter', () => (S.stats.doused || 0) > 0);
 
 const cleanFires = (v) => {
   const out = {};

@@ -1,4 +1,4 @@
-// Land 4: the world generator as stages (gen/README in games/cragmoor/AGENTS.md → "Land 4"). A chunk is made by
+// Land 4 and 5: the world generator as stages (gen/AGENTS.md). A chunk is made by
 // running every stage in STAGES, in order, on one shared chunk (gen/chunk.js ctx). A stage is a module:
 //
 //   export default {

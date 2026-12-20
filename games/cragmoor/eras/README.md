@@ -19,6 +19,26 @@ shared:
 | `gen/build.js` | Building a plan a chunk at a time: roads (bridges, canals, causeways), the centre, each lot, walls, docks, lamps |
 | `gen/settlements.js` | Where settlements go: a city on a coarse grid, towns and villages by the recipe's numbers; the era by weight and land |
 
+## Files
+
+<!-- filemap: . -->
+| File | What it is |
+|---|---|
+| `buildings.js` | The kinds of building every era has (eras/README.md), built from an era's data with the shared builders (eras/common.js): homes, shops by trade, workshops, taverns,… |
+| `common.js` | The eras' shared builders (eras/README.md): everything an era's buildings are made with, so an era is mostly data. |
+| `index.js` | The eras (eras/README.md): every era a land 4 world's villages, towns and cities can be built in, by key. |
+| `trades.js` | The trades of the eras' towns and cities (eras/README.md): who keeps a shop, what they buy and sell, what stands in their shop and what their chests hold. |
+| `aztec/` | Aztec (the Sun Temple lakes): cities on lakes and marsh, canals for streets and causeways over the water, flat-roofed houses of plaster and red stone, a great stepped… |
+| `dynasty/` | The Jade Dynasty: walled cities in a grid with gate towers over the gates, red-pillared houses under green and dark tiled roofs curving up at the corners, pagodas, a… |
+| `egyptian/` | Egyptian (the River Kings): towns of mud brick and sandstone along the river, flat roofs with terraces, palm groves, an obelisk in the square, temples behind a great… |
+| `frontier/` | Frontier: the classic villages of Cragmoor's first worlds, and the default era: timber houses with thatch, a well and a bell in a little square, fields and pens at the… |
+| `medieval/` | Medieval: walled market towns of timber-framed houses on stone ground floors under slate and thatch, a cathedral with a spire, a guildhall, mills turning in the fields,… |
+| `norse/` | Norse: steadings of longhouses under turf roofs round a mead hall, rune stones at the crossings, a palisade of logs, and harbours where longships with striped sails are… |
+| `pirates/` | Pirates and ships (the Pirate Isles): port towns on the coast with a harbour of piers and ships at anchor you can board (captain's cabin, hold, crow's nest), a tavern,… |
+| `roman/` | Roman: straight paved streets on a grid, a forum with a colonnade and a statue, column temples on podiums, houses round an open atrium with a pool, tall plastered… |
+| `samurai/` | Samurai (the Blossom Shogunate): towns climbing hillsides in terraces, dark timber and paper-screen houses under curved tiled roofs, a castle keep of stacked roofs on a… |
+<!-- /filemap -->
+
 ## Adding an era, step by step
 
 1. **Pick a key and a name.** The key is a short lower-case word (`roman`). It never changes once shipped:

@@ -7,7 +7,7 @@
 //
 //   node tools/tests/bots/cragmoor-eras.mjs
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadGame, check, done, cpuMs } from '../lib/kit-stub.mjs';
 import { fakeNet, fakeDb, joinCopies, until } from '../lib/twocopies.mjs';
@@ -209,11 +209,13 @@ function settlementsOf(seed, G, R = 6) {
   check('every land preset is a built-in recipe', PRESETS.every((p) => { const r = builtinRecipe(p.key); return r && same(recipeGen(r), presetGen(p.key)); }), PRESETS.filter((p) => !builtinRecipe(p.key) || !same(recipeGen(builtinRecipe(p.key)), presetGen(p.key))).map((p) => p.key).join(' '));
   // the code that makes worlds: only these set a world's land, each from a recipe (or a saved world's own)
   const src = (f) => readFileSync(fileURLToPath(new URL(`../../../${f}`, import.meta.url)), 'utf8');
-  const gameFiles = ['game.js', 'worlds.js', 'title.js', 'online.js', 'dedicated.js', 'together.js'].map((f) => [f, src(`games/cragmoor/${f}`)]);
+  // title.js and its parts (title/*.js)
+  const titleSrc = [src('games/cragmoor/title.js'), ...readdirSync(fileURLToPath(new URL('../../../games/cragmoor/title/', import.meta.url))).filter((f) => f.endsWith('.js')).map((f) => src(`games/cragmoor/title/${f}`))].join('\n');
+  const gameFiles = [...['game.js', 'worlds.js', 'online.js', 'dedicated.js', 'together.js'].map((f) => [f, src(`games/cragmoor/${f}`)]), ['title.js', titleSrc]];
   const sets = gameFiles.flatMap(([f, t]) => t.split('\n').filter((l) => /\bS\.gen = /.test(l)).map((l) => `${f}: ${l.trim().slice(0, 60)}`));
   const allowed = sets.every((l) => /newWorldGen\(\)|landField\(w\.gen\)|newWorldGen/.test(l));
   check('every new world’s land comes from a recipe (game.js, worlds.js: the default recipe; a guest: the host’s)', allowed && sets.length === 3, sets.join(' | '));
-  check('Create New World makes the world from its recipe (title.js create, createFromRecipe)', /S\.recipe = repairRecipe\(worldRecipe\(\)\)\.recipe/.test(src('games/cragmoor/title.js')) && /function genFor[^\n]*recipeGen\(worldRecipe/.test(src('games/cragmoor/title.js')));
+  check('Create New World makes the world from its recipe (title.js create, createFromRecipe)', /S\.recipe = repairRecipe\(worldRecipe\(\)\)\.recipe/.test(titleSrc) && /function genFor[^\n]*recipeGen\(worldRecipe/.test(titleSrc));
   check('online servers and the dedicated host make their world from a recipe', /recipeGen\(recipe\)/.test(src('server/world/cragmoor.mjs')) && /recipeGen\(r\)/.test(src('games/cragmoor/dedicated.js')));
 }
 
