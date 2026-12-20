@@ -43,7 +43,7 @@ declare -A AREA=(
   [games]="bots/breakout bots/snake bots/karts bots/karts-twophones bots/knockabout bots/rivet bots/rivet-twophones bots/strumline bots/trucks bots/monkey bots/manual browser/screens browser/saves browser/arcade"
   [server]="bots/online browser/online browser/cloudworld"
   [docs]="bots/docs bots/files"
-  [perf]="bots/cragmoor-perf bots/cragmoor-sim bots/cragmoor-talk browser/cragmoor-sim browser/cragmoor-perf browser/cragmoor-farland bots/cragmoor-fire"
+  [perf]="bots/cragmoor-perf bots/cragmoor-mesh bots/cragmoor-sim bots/cragmoor-talk browser/cragmoor-sim browser/cragmoor-perf browser/cragmoor-farland bots/cragmoor-fire"
 )
 in_area() { local rel=${1#"$DIR"/} p; rel=${rel%.*}; for p in ${AREA[$2]}; do [[ $rel == $p ]] && return 0; done; return 1; }
 if [ "${1:-}" = --area ] && [ "${2:-list}" = list ]; then
