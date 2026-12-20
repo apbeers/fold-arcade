@@ -126,20 +126,31 @@ export function stashWorld() {
 // stops it says why (a toast). From the main menu a session left over from before is ended first
 // (you're on the menu, so it's over); while really playing together, leave first.
 let switching = null;
+export let openingName = null;      // a world being opened from the menu: the title shows "Opening …"
+// Said where the player will see it: on the main menu as its notice (a toast isn't drawn there), else a
+// toast; and noted for Settings → Copy report.
+function tell(text, color = '#ffd08a') {
+  if (S?.phase === 'title') S.notice = { text, t: 8 };
+  else toast(text, color);
+  try { kk?.problem?.(`Cragmoor: ${text}`); } catch { /* no diagnostics (bots) */ }
+}
 export function switchWorld(id) {
   if (switching) return switching;
+  openingName = worldList().find((w) => w.id === id)?.name || 'the world';
   switching = openWorld(id).catch((e) => {
     console.warn('Cragmoor: world not opened', id, e);
-    toast(`Couldn’t open that world: ${e?.message || e}`, '#ff9a8a');
+    tell(e?.name === 'StorageTimeout' ? 'The phone’s storage isn’t answering, so the world didn’t open. Try again, or close Cragmoor and open it again: your world is safe.'
+      : `Couldn’t open that world: ${e?.message || e}`, '#ff9a8a');
     return false;
-  }).finally(() => { switching = null; });
+  }).finally(() => { switching = null; openingName = null; });
   return switching;
 }
 async function openWorld(id) {
-  if (T && !T.clearStale()) { toast('Stop playing together first (Players tab)', '#ffd08a'); return false; }
+  if (T && !T.clearStale()) { tell('Stop playing together first (Players tab)'); return false; }
   if (id === S.worldId && S.phase !== 'title') return true;         // it's the one you're in
-  const raw = await vault.get(`save:${id}`);
-  if (!raw) { toast('That world isn’t on this phone any more', '#ff9a8a'); return false; }
+  // (a read iOS leaves hanging after the app was in the background is given up on and tried again: db.js)
+  const raw = await (kk?.db ? kk.db.get(`save:${id}`, { timeout: 6000 }) : vault.get(`save:${id}`));
+  if (!raw) { tell('That world isn’t on this phone any more', '#ff9a8a'); return false; }
   // convert its save first; if that can't be done yet it stays as it is, for a later update
   let d;
   try {
@@ -151,7 +162,7 @@ async function openWorld(id) {
     const why = keptMessage(entry?.name || raw.name || 'This world', e);
     console.warn('Cragmoor: world save kept safe', id, e);
     markKept(id, why);
-    toast(why, '#ffd08a');
+    tell(why);
     return false;
   }
   if (d !== raw) await vault.set(`save:${id}.v${Number.isInteger(raw.sv) ? raw.sv : 1}`, raw);   // the original, until it's played
@@ -164,6 +175,7 @@ async function openWorld(id) {
     game.init(kk);
     markKept(id, why);
     S.notice = { text: why, t: 12 };
+    kk?.problem?.(`Cragmoor: ${why}`);
     return false;
   }
   toast(S.name);

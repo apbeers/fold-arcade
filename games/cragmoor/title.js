@@ -30,7 +30,7 @@ import { MOBS, everyonePeaceful } from './mobs.js';
 import { saved } from './saved.js';
 import { text } from './screens.js';
 import { S, T, kk, toast } from './state.js';
-import { worldName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, landField, NAME_A, NAME_B } from './worlds.js';
+import { worldName, openingName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, landField, NAME_A, NAME_B } from './worlds.js';
 import { openScreen } from './screens.js';
 import { createServer, joinServer } from './online.js';
 import { freshStory, cleanStory, CUSTOM_STORY } from './story.js';
@@ -1172,7 +1172,20 @@ export function drawTitle(ctx, k, covered = false) {   // covered: Options or Gu
   if (covered) return;
   if (k?.ui?.fitMenu) k.ui.fitMenu(ctx, () => drawPage(ctx)); else drawPage(ctx);
 
-  // a world that couldn't be opened (worlds.js parkWorld): say so, and that it's kept
+  // a world being opened (worlds.js switchWorld): say so, so Play never looks like it did nothing
+  if (openingName) {
+    ctx.fillStyle = '#0b0f18e8'; ctx.fillRect(60, 96, 200, 30);
+    text(ctx, fit(ctx, `Opening ${openingName}…`, 186, 9), 160, 107, { size: 9, align: 'center', color: '#f4f6fa' });
+    ctx.fillStyle = '#ffd34d'; ctx.fillRect(110 + Math.abs(((performance.now() / 8) % 160) - 80), 117, 20, 2);
+  }
+  // a short message (Recipe saved, …) as in play
+  if (S.toast && S.toast.t > 0 && !S.notice) {
+    ctx.globalAlpha = Math.min(1, S.toast.t * 2);
+    ctx.fillStyle = '#0b0f18d0'; ctx.fillRect(20, 44, 280, 13);
+    text(ctx, fit(ctx, S.toast.text, 272, 7), 160, 51, { size: 7, align: 'center', color: S.toast.color || '#f4f6fa' });
+    ctx.globalAlpha = 1;
+  }
+  // a world that couldn't be opened (worlds.js parkWorld, switchWorld): say so, and that it's kept
   if (S.notice) {
     ctx.font = 'bold 7px system-ui, sans-serif';
     const lines = [''];
