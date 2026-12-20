@@ -47,7 +47,8 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
   to the perf tests (`bots/cragmoor-perf.mjs`, `browser/cragmoor-perf.cjs`), which fail on regressions.
   Caps by device tier: `limits()`. Far from every player, creatures think every 2nd or 4th step
   (`farTiers` in `mobs.js`); pure planning (a realm's plan) is made ahead in the world worker
-  (`world.planAhead`). Heavy pure work belongs in a worker the same way.
+  (`world.planAhead`). Heavy pure work over the blocks is a job of the simulation worker (`sim/`, below:
+  `world.sim.run(kind, args, cb)`, the answer applied through `world.set`); in Node it runs in-process.
 
 ## Areas
 
@@ -89,6 +90,25 @@ Areas are independent enough for agents to work on them in parallel (`docs/paral
 | `together.js` | Playing Cragmoor together: one phone hosts its world, up to three more join it (paired with QR codes through the kit's k.net.session). |
 | `world.js` | The world on the main thread: the loaded chunks, reading and changing blocks, loading and unloading around the player, saving edited chunks, and the slow world rules… |
 | `worlds.js` | Worlds on this phone: starting and stopping one, the list of worlds, shared worlds (copies on every phone, merged when they meet). |
+<!-- /filemap -->
+
+## The simulation worker (`sim/`)
+
+Jobs over the loaded blocks off the main thread (leaves withering, walking routes, packing chunks for
+saves). The worker sees the loaded chunks in shared memory when the page is cross-origin isolated, else
+through copies kept current change by change; in Node (bots, the online server) the same jobs run
+in-process. A job returns plain data; the main thread applies it through the world's own paths. Its load
+shows in k.perf ("sim"). Tests: `bots/cragmoor-sim.mjs`, `browser/cragmoor-sim.cjs`.
+
+<!-- filemap: sim -->
+| File | What it is |
+|---|---|
+| `sim/jobs.js` | The simulation's jobs: pure work over the blocks (a reader with get(x, y, z) -> id, -1 where nothing is loaded, and getMeta), run in the simulation worker… |
+| `sim/link.js` | The main thread's end of the simulation worker (sim/worker.js): world.js keeps it told which chunks are loaded and sends it jobs (sim/jobs.js: leaves withering, walking… |
+| `sim/rle.js` | Run-length coding of a chunk's blocks and meta for saves (pure, no imports: world.js and the simulation worker use it). |
+| `sim/routes.js` | Walking routes for creatures that know where they're going (villagers going home or back to the square, pets going home or to where they were told to stay). |
+| `sim/view.js` | The simulation worker's view of the loaded chunks (pure): the same reads as the world (get, getMeta: -1 where nothing is loaded, mantle under the world, air over it). |
+| `sim/worker.js` | The simulation worker: heavy pure work over the loaded world, off the main thread (sim/jobs.js has the jobs, sim/link.js is its other end). |
 <!-- /filemap -->
 
 ## Features (one file each, called from `game.js`'s loop)

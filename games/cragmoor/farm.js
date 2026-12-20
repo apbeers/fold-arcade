@@ -143,14 +143,18 @@ export function plantGrower(x, y, z) {
 }
 
 // A log is gone: leaves with no log left within 4 blocks wither soon after, dropping
-// what leaves drop (now and then a sapling or a crabapple) onto the ground.
+// what leaves drop (now and then a sapling or a crabapple) onto the ground. Which leaves is the simulation
+// worker's job (sim/jobs.js wither: a cube of reads round the log, off the main thread); here they get
+// their few seconds, if they're still leaves and not already withering.
 export function logGone(x, y, z) {
-  for (let dy = -4; dy <= 4; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
-    const id = world.get(x + dx, y + dy, z + dz);
-    if (!isLeaves(id)) continue;
-    const key = `${x + dx},${y + dy},${z + dz}`;
-    if (S.growers[key] == null && !nearLog(x + dx, y + dy, z + dz)) S.growers[key] = 1.5 + Math.random() * 10;
-  }
+  const sim = world.sim, w = world;
+  sim.run('wither', { x, y, z }, (list) => {
+    if (world !== w || !list || !S) return;
+    for (let i = 0; i < list.length; i += 3) {
+      const key = `${list[i]},${list[i + 1]},${list[i + 2]}`;
+      if (S.growers[key] == null && isLeaves(world.get(list[i], list[i + 1], list[i + 2]))) S.growers[key] = 1.5 + Math.random() * 10;
+    }
+  });
 }
 export function nearLog(x, y, z) {
   for (let dy = -4; dy <= 4; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {

@@ -12,6 +12,8 @@ import { prepareWorld, confirmWorld } from './formats.js';
 import { decorKind, isDecor } from './furniture.js';
 import { realmsOn, realmPlanned, putRealmPlan, realmCellsNear } from './gen/realms.js';
 import { genOf } from './worldgen.js';
+import { rle, unrle } from './sim/rle.js';
+import { makeSim } from './sim/link.js';
 
 const S = CHUNK * CHUNK;
 const IDX = (x, y, z) => x + z * CHUNK + y * S;
@@ -20,25 +22,9 @@ const CHUNK_KEY = /^-?\d+,-?\d+$/;
 const DROP = Symbol('delete');     // put(key, DROP): delete the key, with the same retries as a write
 
 // ---------------------------------------------------------------- run-length coding for saves
-// A saved chunk is { b, m }: blocks and meta, each as [value, count, value, count, ...] in a
-// Uint16Array (every world format has stored them so). In memory, blocks are a Uint16Array
-// (ids up to 4095, defs.js) and meta a Uint8Array.
-export function rle(a) {
-  const out = [];
-  for (let i = 0; i < a.length;) {
-    const v = a[i]; let n = 1;
-    while (i + n < a.length && a[i + n] === v && n < 65535) n++;
-    out.push(v, n);
-    i += n;
-  }
-  return Uint16Array.from(out);
-}
-export function unrle(r, len, Type = Uint8Array) {
-  const a = new Type(len);
-  let p = 0;
-  for (let i = 0; i < r.length; i += 2) { a.fill(r[i], p, p + r[i + 1]); p += r[i + 1]; }
-  return a;
-}
+// A saved chunk is { b, m }: blocks and meta, run-length coded (sim/rle.js). In memory, blocks are a
+// Uint16Array (ids up to 4095, defs.js) and meta a Uint8Array.
+export { rle, unrle };
 // A saved chunk ({ b, m }, run-length coded) back to blocks and meta; throws if it's damaged,
 // so a chunk that can't be read is never taken for empty ground (and saved over).
 export function decodeChunk(s, len = S * HEIGHT) {
@@ -93,6 +79,15 @@ class Inline {
 
 // ---------------------------------------------------------------- world
 
+// The loaded chunks: a Map that counts its changes, so reads can keep the last chunk they found (most reads
+// fall in the chunk the last one did: a creature's physics, a scan) without it going stale.
+class ChunkMap extends Map {
+  constructor() { super(); this.gen = 0; }
+  set(k, v) { this.gen++; return super.set(k, v); }
+  delete(k) { this.gen++; return super.delete(k); }
+  clear() { this.gen++; super.clear(); }
+}
+
 const WRITE_EVERY = 180;   // seconds between timed saves of changed ground
 const LIGHT_LAG = 0.4;     // seconds a chunk whose light alone changed waits before it's meshed again (dirty)
 
@@ -109,10 +104,13 @@ export class World {
     Object.assign(this, { radius: 4, onMesh: () => {}, onUnload: () => {}, onPop: () => {} }, opts);
     this.gen = opts.gen ?? null;      // the world's land settings (worldgen.js; null: land 1, as worlds were before lands)
     setGen(this.seed, this.gen);
-    this.chunks = new Map();
+    this.chunks = new ChunkMap();
+    this.lcx = NaN; this.lcz = NaN; this.lc = undefined; this.lgen = -1;   // the last chunk a read found
     this.backend = opts.workers && typeof Worker !== 'undefined'
       ? new Pool(Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)))
       : new Inline();
+    // the simulation worker (sim/link.js): jobs over the loaded blocks off the main thread; in Node, in-process
+    this.sim = makeSim(this, opts.workers && opts.sim !== false);
     this.saved = new Set();            // keys of edited chunks in the database
     this.memSaved = new Map();         // edited chunks kept in memory when there's no database
     this.retry = new Map();            // db key -> value (DROP: a delete) whose write failed: kept and tried again
@@ -160,15 +158,20 @@ export class World {
   }
   get writable() { return !this.failed && !this.stopped; }
 
-  stop() { this.stopped = true; this.backend.stop(); }
+  stop() { this.stopped = true; this.backend.stop(); this.sim.stop(); }
 
-  chunkAt(x, z) { return this.chunks.get(ckey(Math.floor(x / CHUNK), Math.floor(z / CHUNK))); }
+  chunkAt(x, z) {
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+    if (cx === this.lcx && cz === this.lcz && this.lgen === this.chunks.gen) return this.lc;
+    this.lcx = cx; this.lcz = cz; this.lgen = this.chunks.gen;
+    return (this.lc = this.chunks.get(ckey(cx, cz)));
+  }
 
   get(x, y, z) {
     if (y < 0) return B.mantle;
     if (y >= HEIGHT) return 0;
     x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
-    const c = this.chunks.get(ckey(Math.floor(x / CHUNK), Math.floor(z / CHUNK)));
+    const c = this.chunkAt(x, z);
     if (!c || !c.blocks) return -1;    // not loaded
     return c.blocks[IDX(x - c.cx * CHUNK, y, z - c.cz * CHUNK)];
   }
@@ -202,6 +205,8 @@ export class World {
     c.blocks[i] = id;
     c.meta[i] = meta;
     c.edited = true;
+    c.wn = (c.wn || 0) + 1;                                   // its own changes, counted (writeLater)
+    if (this.sim.copies) this.sim.set(x, y, z, id, meta);     // the simulation worker's copy (shared memory needs nothing)
     this.pendingWrites.add(c.key);
     this.dirty(x, y, z, old, id);
     if ((old === B.chest || old === B.barrel || old === B.display) && id !== old) delete this.chests[`${x},${y},${z}`];
@@ -488,7 +493,7 @@ export class World {
     // changed ground is saved every 3 minutes, a chunk a frame so it never stutters (and in full on pause/leave)
     this.writeTimer += dt;
     if (this.writeTimer > (this.writeEvery || WRITE_EVERY)) { this.writeTimer = 0; this.flush(true); }
-    if (this.writeQueue?.length) { const c = this.chunks.get(this.writeQueue.shift()); if (c) this.writeChunk(c); }
+    if (this.writeQueue?.length) { const c = this.chunks.get(this.writeQueue.shift()); if (c) this.writeLater(c); }
   }
 
   nearExtra(c, r = 3) {
@@ -510,7 +515,8 @@ export class World {
     this.chunks.set(key, c);
     const done = ({ blocks, meta }) => {
       if (this.chunks.get(key) !== c) return;
-      c.blocks = blocks; c.meta = meta;
+      ({ blocks: c.blocks, meta: c.meta } = this.sim.adopt(blocks, meta));   // (shared memory, when the page is isolated)
+      this.sim.loaded(c);
       if (c.queued) { const q = c.queued; c.queued = null; this.applyRemote(q); }
     };
     if (this.remote) {
@@ -558,13 +564,16 @@ export class World {
 
   mesh(c) {
     this.meshCount = (this.meshCount || 0) + 1;     // (the tests count remeshes: bots/cragmoor-fire.mjs)
+    // the 9 chunks' blocks: copied and handed over, or (shared memory, sim/link.js) handed over as they are:
+    // the mesher only reads them, and a change made meanwhile bumps the version, which meshes it again
+    const shared = this.sim.shared && this.backend instanceof Pool;
     const chunks = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) chunks.push(this.chunks.get(ckey(c.cx + dx, c.cz + dz)).blocks.slice());
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const b = this.chunks.get(ckey(c.cx + dx, c.cz + dz)).blocks; chunks.push(shared ? b : b.slice()); }
     const version = c.version;
     c.meshing = true;
     c.urgent = false; c.lagT = 0;
-    const meta = c.meta.slice();
-    this.backend.run({ op: 'mesh', chunks, meta, seed: this.seed, gen: this.gen, cx: c.cx, cz: c.cz }, [...chunks.map((b) => b.buffer), meta.buffer], (r) => {
+    const meta = shared ? c.meta : c.meta.slice();
+    this.backend.run({ op: 'mesh', chunks, meta, seed: this.seed, gen: this.gen, cx: c.cx, cz: c.cz }, shared ? [] : [...chunks.map((b) => b.buffer), meta.buffer], (r) => {
       c.meshing = false;
       if (r.error) { console.error(r.error); c.meshed = version; return; }
       if (this.chunks.get(c.key) !== c) return;
@@ -577,6 +586,7 @@ export class World {
   unload(c) {
     if (c.edited) this.writeChunk(c);
     this.chunks.delete(c.key);
+    if (c.blocks) this.sim.unloaded(c);
     this.onUnload(c);
   }
 
@@ -618,6 +628,24 @@ export class World {
     if (!this.db) { this.memSaved.set(c.key, { blocks: c.blocks.slice(), meta: c.meta.slice() }); return; }
     this.saved.add(c.key);
     this.put(c.key, { b: rle(c.blocks), m: rle(c.meta) });
+  }
+
+  // The timed save's write of a loaded chunk: packed by the simulation worker (sim/link.js), so the main
+  // thread only stores what comes back. If the chunk changed while it was packed (its count of changes
+  // moved: the copy may be half old), or went away (unloading wrote it), the answer is dropped and the chunk waits for
+  // the next save as changed ground; without a worker it's written here, as before.
+  writeLater(c) {
+    if (!c.blocks || !this.writable) return;
+    if (!this.db || this.sim.mode === 'inline') { this.writeChunk(c); return; }
+    const v = c.wn;
+    this.sim.run('pack', { keys: [c.key] }, (r) => {
+      const d = r?.[c.key];
+      if (this.chunks.get(c.key) !== c || !this.writable) return;
+      if (!d) { this.writeChunk(c); return; }
+      if (c.wn !== v) { this.pendingWrites.add(c.key); return; }
+      this.saved.add(c.key);
+      this.put(c.key, { b: d.b, m: d.m });
+    });
   }
 
   // Write every chunk changed since the last flush.

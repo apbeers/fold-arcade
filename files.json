@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "6e196e6afc57",
-   "size": 2220149,
+   "hash": "b9f58cd5e5fa",
+   "size": 2243273,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -553,8 +553,8 @@
     ],
     [
      "games/cragmoor/farm.js",
-     15401,
-     "a2581d608fe1"
+     15640,
+     "b7f91998a285"
     ],
     [
      "games/cragmoor/farsample.js",
@@ -903,8 +903,8 @@
     ],
     [
      "games/cragmoor/mobs.js",
-     34428,
-     "fbe337bfe34a"
+     34964,
+     "4d1b28febd0b"
     ],
     [
      "games/cragmoor/museum.js",
@@ -1262,6 +1262,36 @@
      "c0700d6c038c"
     ],
     [
+     "games/cragmoor/sim/jobs.js",
+     7615,
+     "7c3230ee8133"
+    ],
+    [
+     "games/cragmoor/sim/link.js",
+     5963,
+     "a33faaa50726"
+    ],
+    [
+     "games/cragmoor/sim/rle.js",
+     713,
+     "894f27285975"
+    ],
+    [
+     "games/cragmoor/sim/routes.js",
+     2403,
+     "ec8cc6a098d4"
+    ],
+    [
+     "games/cragmoor/sim/view.js",
+     1909,
+     "f7a57986d274"
+    ],
+    [
+     "games/cragmoor/sim/worker.js",
+     1443,
+     "34725ad40662"
+    ],
+    [
      "games/cragmoor/sites.js",
      66353,
      "aa36a8a62238"
@@ -1313,8 +1343,8 @@
     ],
     [
      "games/cragmoor/systems.js",
-     7269,
-     "6a2428fd3953"
+     7453,
+     "e408a9149003"
     ],
     [
      "games/cragmoor/textures.js",
@@ -1413,8 +1443,8 @@
     ],
     [
      "games/cragmoor/world.js",
-     38431,
-     "913b9c7e355d"
+     40550,
+     "d7097c720a2e"
     ],
     [
      "games/cragmoor/worldgen.js",
