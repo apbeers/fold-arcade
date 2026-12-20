@@ -151,7 +151,7 @@ export class Post {
     u.tex.value = this.rt.texture; u.bloomA.value = this.q1.texture; u.bloomB.value = this.e1.texture; u.rays.value = this.raysRT.texture;
     u.exposure.value = g.exposure; u.bloom.value = g.bloom; u.rayAmt.value = g.sunUV ? g.rayAmt : 0; u.rayCol.value.copy(g.rayCol);
     u.lift.value.copy(g.lift); u.gain.value.copy(g.gain); u.sat.value = g.sat; u.frame.value = (u.frame.value + 1) % 64;
-    u.shimmer.value = g.shimmer || 0; u.time.value = g.time || 0;
+    u.shimmer.value = g.shimmer || 0; u.time.value = g.time || 0; u.vignette.value = g.vignette ?? 0.28;
     this.pass(this.grade, null);
     r.autoClear = auto;
   }

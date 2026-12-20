@@ -34,7 +34,7 @@ import { tickVaults, bossInView } from './vault.js';
 import { tickSwitches } from './switches.js';
 import { tickBees } from './bees.js';
 import { tickVillagers, tradeWith, offersOf, tradeRows, talk } from './villagers.js';
-import { tickPlaces, drawBanner, noteBiome } from './places.js';
+import { tickPlaces, drawBanner, noteBiome, resetLands, found as foundPlace, LAND_GAP } from './places.js';
 import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
 import { nearestStructure } from './structures.js';
@@ -72,6 +72,9 @@ import { emberholdPlan, emberholdNear, EMBER } from './emberhold.js';
 import { updateReader, drawReader } from './reader.js';
 import { BOOKS, bookByN } from './books.js';
 import { STORIES } from './stories/index.js';
+import * as photo from './photo.js';
+import * as share from './share.js';   // sharing worlds as files and codes (title.js's Share… and Import…)
+import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 export * as recipes from './recipe.js';       // world recipes (recipe.js): the server makes worlds from them too
 
@@ -171,9 +174,10 @@ function applyOpts(k) {
 function reset(k, seed, gen = null) {   // gen: a new world's land settings (worldgen.js; default: the defaults)
   setKk(k);
   stopWorld();
+  resetLands();
   if (k.three && !R) {
     setR(new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false }));
-    k.three.render = () => R.render();
+    k.three.render = () => { R.render(); photoAfter(); };   // (the shutter keeps the frame just drawn)
   }
   if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); }
   setS(newState(seed));
@@ -203,6 +207,7 @@ export const game = {
   mouseLook: true,
   music: true,                  // k.music, chosen by ambient.js
   resumePlaying: true,          // no pause menu: opening the app shows the main menu (load, how.opening), switching back keeps playing
+  inMenu: () => S?.phase === 'title',   // on the main menu the kit never pauses by itself: coming back finds that menu
   background: '#0b0f18',
   // Saves that survive updates: formats.js holds the version and every conversion (see AGENTS.md → Saves)
   saveVersion: F.save,
@@ -210,6 +215,7 @@ export const game = {
 
   // menu → New game asks Survival or Creative; the title screen can still switch it
   newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
+  menuItems: () => photoMenu(),   // pause menu: Photo mode, Photo album (photo.js)
   init(k) {
     T?.end();
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
@@ -250,7 +256,7 @@ export const game = {
         else if (go) { switchWorld(go); return; }
       }
     }
-    k.mouseLook = !S.ui && !S.mapView && !S.reader;
+    k.mouseLook = !S.ui && !S.mapView && !S.reader && !S.album;
 
     // A new world on its way (title.js shows it): how much of the ground round the start is made and lit
     if (S.phase === 'title' && S.startQueued) {
@@ -321,7 +327,11 @@ export const game = {
     // a chest you closed with something moved: a change to share with the other copies
     if (openChest && S.ui?.chest !== openChest) { if (JSON.stringify(openChest.slots) !== openChest.orig) markChest(openChest.key); openChest = null; }
     if (S.ui?.chest?.key) openChest = S.ui.chest;
-    if (S.reader && !S.ui) {
+    if ((S.photo || S.album) && !S.ui) {
+      if (S.album) updateAlbum(dt, k); else updatePhoto(dt, k);   // photo mode or the album (photo.js): you stand still
+      P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
+      if (!holdSeat()) step(world, P, dt);
+    } else if (S.reader && !S.ui) {
       updateReader(k, dt);           // a book, the journal, a sign, someone talking (reader.js)
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
       if (!holdSeat()) step(world, P, dt);
@@ -402,7 +412,7 @@ export const game = {
       const hid = held ? held.id : -1;
       const sd = sunDir(S.time);
       const eyeY = P.y + EYE + (P.onGround ? Math.sin(P.bob) * 0.04 : 0);
-      r.frame({
+      r.frame(photoFrame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
         bits: [...S.loose.map((l) => ({ id: l.id, item: modelOf(l.item, l.dmg), x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 })), ...displayBits(1 / 60, kk.time)],
@@ -413,8 +423,8 @@ export const game = {
         nightSight: (P.fx?.sight || 0) > 0,
         biomeFog: S.recipe?.theme?.fog && S.recipe.theme.haze > 0 ? [S.recipe.theme.fog, S.recipe.theme.haze] : landOf(S.seed) >= 2 ? LAND_KINDS[S.biomeKind]?.fog || null : null,   // (a recipe's own air: recipe.js theme)
         viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
-      }, world);
-      r.hand.visible = S.phase === 'play';
+      }), world);
+      r.hand.visible = S.phase === 'play' && !S.photo;
     }
     const icons = r ? r.icons : null;
 
@@ -433,7 +443,9 @@ export const game = {
       if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', 160, 164, { size: 9, align: 'center' });
       return;
     }
-    if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
+    if (S.album && !S.ui) k.ui.fitMenu(ctx, () => drawAlbum(ctx));
+    else if (S.photo && !S.ui) drawPhoto(ctx);
+    else if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.reader) k.ui.fitMenu(ctx, () => drawReader(ctx));
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
     else { T.drawNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }
@@ -487,6 +499,7 @@ export const game = {
     S.player.fx = cleanFx(S.player.fx);
     clearBugs();
     resetGeysers();
+    resetLands();
     S.mobs = unpackAnimals(d.animals);
     // Grow while away: crops, saplings and bushes count the time the game was closed (up to a day)
     if (S.opts.growAway && d.savedAt > 0) {
@@ -518,6 +531,9 @@ export function cleanFx(fx) {
 }
 
 export const _debug = {
+  lands: { noteBiome, resetLands, found: foundPlace, LAND_GAP },   // "You enter" banners (places.js)
+  photo,                                   // photo mode and the album (photo.js)
+  share,                                   // world files and codes (share.js)
   genOf, landOf, setGen, landLabel,        // the land settings of a seed (worldgen.js)
   get k() { return kk; },                  // the kit's k (its online.ui's files, for the browser tests)
   recipes, addRecipe, dayLength, DAY,                      // world recipes (recipe.js; title.js: one kept on the phone)
