@@ -17,6 +17,7 @@
 import { S, world, R, toast, T } from './state.js';
 import { B, OPAQUE, SOLID, DECIDUOUS, isLeaves } from './defs.js';
 import { saved } from './saved.js';
+import { skiesOf } from './weather/sky.js';
 import { seasonNow, climateHere, localClimate, windNow, fxLevel } from './weather.js';
 import { seasonsOf, leafLook, snowCover, cropSeason as cropOf, formAt, SEASON_TOASTS, LOOK } from './climate.js';
 
@@ -79,10 +80,12 @@ export function tickSeasons(dt) {
 }
 const sky = (x, y, z) => world.light(x, y, z).sky >= 15;
 // Land (not water or ice) within 3 blocks: ponds freeze right over, lakes and the sea only round their shores.
-function shore(x, y, z) {
-  for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const b = world.get(x + dx, y, z + dz); if (b > 0 && b !== B.water && b !== B.ice) return true; }
+// In deep winter (skies.water on: weather/sky.js) lakes freeze right across, walkable: land within 9 blocks.
+function shore(x, y, z, r = 3) {
+  for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { const b = world.get(x + dx, y, z + dz); if (b > 0 && b !== B.water && b !== B.ice) return true; }
   return false;
 }
+const reachOf = (temp) => (temp <= -6 && skiesOf(S.recipe).water !== false ? 9 : 3);
 function groundAround(p) {
   const c = climateHere(p.x, p.z, p.y), s = seasonNow();
   const w = S.weather, kind = w?.kind || 'clear', amt = w?.amt || 0;
@@ -103,20 +106,21 @@ function groundAround(p) {
   if (c.temp >= 1.5) melt(S2, B.snowlayer, 0, 6, p);
   // still water freezes from its edges in (never the open sea far from shore), and thaws
   if (c.temp <= -1 && !(LOOK[form]?.form === 'rain')) {
+    const reach = reachOf(c.temp);
     for (let i = 0; i < 4 && Object.keys(F).length < MAX; i++) {
       const x = Math.floor(p.x + (Math.random() - 0.5) * 40), z = Math.floor(p.z + (Math.random() - 0.5) * 40);
       const y = world.surface(x, z);
       if (y <= 0 || world.get(x, y, z) !== B.water || world.getMeta(x, y, z) !== 0 || world.get(x, y + 1, z) !== 0 || !sky(x, y + 1, z)) continue;
       let edge = false;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = world.get(x + dx, y, z + dz); if (n > 0 && n !== B.water) { edge = true; break; } }
-      if (edge && shore(x, y, z) && world.set(x, y, z, B.ice, 0)) { F[`${x},${y},${z}`] = 1; Z.ice.push([x, y, z]); }
+      if (edge && shore(x, y, z, reach) && world.set(x, y, z, B.ice, 0)) { F[`${x},${y},${z}`] = 1; Z.ice.push([x, y, z]); }
     }
     // the ice creeps on from where it formed, a few blocks a tick
     for (let n = 0; n < 2 && Z.ice.length; n++) {
       const [x, y, z] = Z.ice.shift();
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const ax = x + dx, az = z + dz;
-        if (Object.keys(F).length >= MAX || world.get(ax, y, az) !== B.water || world.getMeta(ax, y, az) !== 0 || world.get(ax, y + 1, az) !== 0 || !shore(ax, y, az)) continue;
+        if (Object.keys(F).length >= MAX || world.get(ax, y, az) !== B.water || world.getMeta(ax, y, az) !== 0 || world.get(ax, y + 1, az) !== 0 || !shore(ax, y, az, reach)) continue;
         if (world.set(ax, y, az, B.ice, 0)) { F[`${ax},${y},${az}`] = 1; if (Z.ice.length < 64) Z.ice.push([ax, y, az]); }
       }
     }

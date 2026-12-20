@@ -18,6 +18,9 @@ export { SKY_GLSL } from './render/sky.js';
 import { methods as m2 } from './render/effects.js';
 import { methods as m3 } from './render/models.js';
 import { methods as m4 } from './render/frame.js';
+import { methods as m5 } from './render/clouds.js';
+import { methods as m6 } from './render/precip.js';
+import { methods as m7 } from './render/skyfx.js';
 
 export const WATER_TILE = BLOCKS[B.water].side;
 export const WATER_PLANE = SEA - 0.17;     // sea surface: top of a source block (0.88) less the wave offset
@@ -337,4 +340,4 @@ export class Renderer {
   }
 }
 // the rest of Renderer's methods live in render/materials.js, render/sky.js, render/effects.js, render/models.js, render/frame.js
-Object.assign(Renderer.prototype, m0, m1, m2, m3, m4);
+Object.assign(Renderer.prototype, m0, m1, m2, m3, m4, m5, m6, m7);

@@ -1,6 +1,7 @@
 // Cragmoor: What the player does to blocks: break, place, use (doors, chests, beds, crops...), eat, till.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
+import { WX } from './weather/hooks.js';
 import { blockHitsEntity } from './physics.js';
 import { BLOCKS, ITEMS, B, I, HEIGHT, DIRS, breakInfo, SOLID, dropsOf, kindOf, isLog, SAPLINGS } from './defs.js';
 import { column } from './gen.js';
@@ -108,6 +109,7 @@ export function interact(t, k) {
   if ((id === B.ashlog || id === B.pinelog) && shakeTree(x, y, z, id, k)) return true;
   if (id === B.hive) return useHive(x, y, z, k);
   if (id === B.bell) return ringBell(x, y, z, k);
+  if (id === B.weathervane) return WX.readVane();                     // weather/forecast.js
   if (id === B.gate) {
     const m = world.getMeta(x, y, z) ^ 4;
     world.set(x, y, z, B.gate, m);

@@ -65,6 +65,7 @@ with the on-phone model (`maker.js`, `chatmaker.js`); the online server takes on
 | `sections/rules.js` | Recipe section 'rules': the mode, the day's length, what you start with, keeping your things, fire, pets. |
 | `sections/seasons.js` | Recipe section 'seasons': spring, summer, autumn and winter: on or off, how long, one that never changes. |
 | `sections/settlements.js` | Recipe section 'settlements': the eras' villages, towns and cities (land 4 and later). |
+| `sections/skies.js` | Recipe section 'skies': what the weather does beyond how often each kind comes (weather/): how tall storm clouds tower, weather systems crossing the map, fronts seen… |
 | `sections/story.js` | Recipe section 'story': the story the world tells: a built-in one, none, or one written right in the recipe as data (recipe/story.js). |
 | `sections/talk.js` | Recipe section 'talk': how villagers talk (games/cragmoor/talk/): how often they speak up as you pass, how fast news travels, how plainly they hint at the story's next… |
 | `sections/theme.js` | Recipe section 'theme': the colour of the air and how thick it is. |

@@ -64,6 +64,7 @@ export function closestRecipe(text) {
   if (/\b(always sunny|no rain|sunny|dry weather)\b/.test(t)) { recipe.weather = { ...recipe.weather, frequency: { ...recipe.weather?.frequency, clear: 2.5, rain: 0.2, storm: 0.2 } }; notes.push('Mostly sunny, as you asked.'); }
   else if (/\b(stormy|storms|thunderstorms?|rainy|lots of rain)\b/.test(t)) { recipe.weather = { ...recipe.weather, frequency: { ...recipe.weather?.frequency, rain: 2, storm: 2 } }; notes.push('Plenty of rain and storms, as you asked.'); }
   if (/\b(windy|gales?|blustery)\b/.test(t)) { recipe.weather = { ...recipe.weather, wind: 2.5 }; notes.push('Windy, as you asked.'); }
+  for (const n of skyWords(t, recipe)) notes.push(`${n}, as you asked.`);
   // an age or people named that the recipe hasn't got: its settlements too; towns and cities if asked
   const era = ERA_KEYS.find((k) => k !== 'frontier' && words(MATCH_WORDS[k]).slice(0, 4).some((w) => new RegExp(`\\b${w}\\b`).test(t)));
   if (era && !Object.keys(recipe.settlements?.eras || {}).length) { recipe.settlements = { ...recipe.settlements, eras: { [era]: 1 } }; notes.push(`${ERA[era].name} settlements, as you asked.`); }
@@ -79,3 +80,16 @@ export function closestRecipe(text) {
 }
 // The themed recipes to offer without the model (the land presets are on Create New World already).
 export const THEMED = BUILTIN_RECIPES.filter((b) => ['frozen', 'volcanic', 'cozy', 'lantern', 'roman', 'norse', 'pirates', 'dynasty', 'egyptian', 'aztec', 'samurai', 'medieval', 'ages', 'deep', 'islands', 'mountains', 'wild', 'bustling', 'compact', 'empty', 'default'].includes(b.key)).map((b) => b.key);
+
+// The skies in plain words (closestRecipe and the chat's changes, maker/revise.js): "endless storms", "gentle
+// weather only", "weather doesn't matter", "meteor showers", "no snowball fights"... Changes r; returns notes.
+export function skyWords(t, r) {
+  const out = [], sk = (o) => { r.skies = { ...r.skies, ...o }; }, fq = (o) => { r.weather = { ...r.weather, frequency: { ...r.weather?.frequency, ...o } }; };
+  if (/\b(endless|constant|non-?stop|eternal|always) (storms?|thunderstorms?|rain)\b|\bworld of (endless )?storms\b/.test(t)) { fq({ storm: 3, rain: 2.5, clear: 0.3, hail: 2 }); sk({ clouds: 2, systems: 3 }); out.push('Endless storms'); }
+  if (/\bgentle weather\b|\bmild weather\b|\bcalm weather\b|\bno (bad|harsh) weather\b/.test(t)) { r.weather = { ...r.weather, climate: 'calm' }; fq({ storm: 0, blizzard: 0, hail: 0, sandstorm: 0 }); sk({ clouds: 0.5, systems: 0.4, weatherMatters: false }); out.push('Gentle weather only'); }
+  if (/\bweather (doesn.?t|does not|won.?t) (matter|hurt)\b|\bno (cold|freezing)\b/.test(t)) { sk({ weatherMatters: false }); out.push('The weather won\'t hurt you'); }
+  if (/\b(harsh|deadly|survival) weather\b|\bweather (matters|hurts)\b/.test(t)) { sk({ weatherMatters: true }); out.push('The weather matters'); }
+  if (/\b(meteor|shooting star|eclipse|red moon|harvest moon)s?\b/.test(t)) { sk({ events: 2.5 }); out.push('Lots of sky events'); }
+  if (/\b(towering|huge|giant) (storm )?clouds\b|\bthunderheads\b/.test(t)) { sk({ clouds: 2.5 }); out.push('Towering clouds'); }
+  return out;
+}

@@ -12,10 +12,11 @@ import * as m6 from './night.js';
 import * as m7 from './pirates.js';
 import * as m8 from './players.js';
 import * as m9 from './shambler.js';
-import * as m10 from './soldiers.js';
-import * as m11 from './tame.js';
-import * as m12 from './villager.js';
-import * as m13 from './wild.js';
+import * as m10 from './snowman.js';
+import * as m11 from './soldiers.js';
+import * as m12 from './tame.js';
+import * as m13 from './villager.js';
+import * as m14 from './wild.js';
 
-export const MODULES = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13];
-export const FILES = ['bandit.js', 'bee.js', 'boat.js', 'cart.js', 'cragmaw.js', 'farm.js', 'night.js', 'pirates.js', 'players.js', 'shambler.js', 'soldiers.js', 'tame.js', 'villager.js', 'wild.js'];
+export const MODULES = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14];
+export const FILES = ['bandit.js', 'bee.js', 'boat.js', 'cart.js', 'cragmaw.js', 'farm.js', 'night.js', 'pirates.js', 'players.js', 'shambler.js', 'snowman.js', 'soldiers.js', 'tame.js', 'villager.js', 'wild.js'];

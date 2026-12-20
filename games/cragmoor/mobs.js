@@ -28,6 +28,7 @@ import { genOf } from './worldgen.js';
 import { realmsNear, inRealm } from './gen/realms.js';
 import { MODULES } from './mobs/index.js';
 import { limits } from './sched.js';
+import { skiesOf } from './weather/sky.js';
 import { routeStep, dropRoute } from './sim/routes.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
@@ -154,14 +155,14 @@ export function everyonePeaceful(S, dedicated = false) {
 // lay(hen), born(type, x, y, z) }. They go for the nearest player: you, or one of S.others
 // when playing together. A player's `held` is the item in their hand (for luring animals).
 // The weather's wind (weather.js S.weather: wind 0..1, dir): it pushes a boat on the water a little.
-let WIND = [0, 0];
+let WIND = [0, 0], SAIL = 1;      // SAIL: the recipe's skies.sea (weather/sky.js): running before the wind is faster
 // Distance tiers (below): on in a browser; bots in Node run every creature every step unless a test turns it on
 let farTiers = typeof window !== 'undefined', tierStep = 0;
 export const setFarTiers = (on) => { farTiers = !!on; };
 export function updateMobs(S, world, dtStep, hooks) {
   tierStep++;
   const dt0 = dtStep;
-  { const w = S.weather, s = Math.max(0, Math.min(1, w?.wind || 0)); WIND = [Math.cos(w?.dir || 0) * s, Math.sin(w?.dir || 0) * s]; }
+  { const w = S.weather, s = Math.max(0, Math.min(1, w?.wind || 0)); WIND = [Math.cos(w?.dir || 0) * s, Math.sin(w?.dir || 0) * s]; SAIL = skiesOf(S.recipe).sea ? 1 : 0; }
   const all = [S.player, ...(S.others || [])];
   for (const m of S.mobs) {
     let dt = dt0;
@@ -248,7 +249,7 @@ export function updateMobs(S, world, dtStep, hooks) {
     } else if (m.fleeT > 0) {
       tx = -dx / (d || 1); tz = -dz / (d || 1); speed *= 1.7;
       m.yaw = Math.atan2(tx, tz);
-    } else if (!t.hostile && (goal = farmGoal(S, m, t, all))) {
+    } else if (!t.hostile && (goal = farmGoal(S, m, t, all, hooks))) {
       // in love: go to a partner; holding its food: follow the player; a baby: stay by an adult
       const gx = goal.x - m.x, gz = goal.z - m.z, gd = Math.hypot(gx, gz);
       // a pet going home or to where it was told to stay takes a route round what's in the way (sim/routes.js)
@@ -269,7 +270,7 @@ export function updateMobs(S, world, dtStep, hooks) {
           }
         } else m.kissT = 0;
       }
-    } else if (t.villager && (goal = villagerGoal(S, m))) {
+    } else if (t.villager && (goal = villagerGoal(S, m, hooks))) {
       // a villager: home at night or when the bell rings, else back toward the square
       const gx = goal.x - m.x, gz = goal.z - m.z, gd = Math.hypot(gx, gz);
       if (gd > goal.near) {
@@ -343,7 +344,8 @@ export function updateMobs(S, world, dtStep, hooks) {
 function rideStep(world, m, t, r, dt) {
   const boat = t.boat;
   const wet = m.inWater || world.get(m.x, m.y - 0.1, m.z) === B.water;
-  const speed = boat ? (wet ? t.sail || 7 : 1.5) : 9;
+  const down = boat && wet ? Math.max(0, r.x * WIND[0] + r.z * WIND[1]) * SAIL : 0;      // the wind behind you
+  const speed = boat ? (wet ? (t.sail || 7) * (1 + down * (t.sail ? 0.8 : 0.45)) : 1.5) : 9;
   m.yaw = r.yaw;
   m.vx += (r.x * speed - m.vx) * Math.min(1, (boat ? 2.5 : 6) * dt);
   m.vz += (r.z * speed - m.vz) * Math.min(1, (boat ? 2.5 : 6) * dt);
@@ -377,7 +379,7 @@ export function alertPets(S, from) {
 }
 
 // Where an animal wants to go, or null to wander.
-function farmGoal(S, m, t, players) {
+function farmGoal(S, m, t, players, hooks) {
   const pt = m.tame && !m.love ? m.pet : null;
   if (pt && pt.md !== 'follow') {
     // told to sit (it holds still), stay (near where it was told) or go home (its pet bed: on it at night)
@@ -413,7 +415,7 @@ function farmGoal(S, m, t, players) {
     for (const o of S.mobs) if (o.type === m.type && !o.baby && o.hp > 0) { const d = dist2(o, m); if (d < bd) { bd = d; mom = o; } }
     if (mom && bd > 3 * 3) return { x: mom.x, z: mom.z, near: 2 };
   }
-  return null;
+  return hooks?.shelter?.(m) || null;                     // out in the rain: under the trees (weather/life.js)
 }
 
 // A deep realm's folk keep their halls and tunnels free of night monsters (not a ruined one's: that's the danger).
@@ -423,13 +425,14 @@ export function keptRealm(S, x, y, z) {
   return realmsNear(S.seed, x, z, G, 300).some((r) => r.variant !== 'ruined' && inRealm(r, x, y, z));
 }
 // Where a villager wants to be (m.home: its bed, m.square: the village's well), or null to wander.
-function villagerGoal(S, m) {
+function villagerGoal(S, m, hooks) {
   if (!m.home) return null;
   if (m.prof === 'survivor') return { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 1.5, stay: true };   // waits by the well
   if (m.prof === 'story') return m.trading > 0 ? { x: m.x, z: m.z, near: 1, stay: true } : { x: m.home[0] + 0.5, z: m.home[2] + 0.5, near: 2.5, stay: true };   // a story's character stays at home
+  const storm = !!hooks?.keepIn?.();   // home through a storm too (weather/life.js)
   // a lively town's own plans for them (towns/life.js: work, meals, the tavern, bed; towns/work.js: building)
-  if (m.life && !(m.trading > 0)) return m.life;
-  const night = S.daylight < 0.35 || (S.bellT?.[m.village] > 0);
+  if (m.life && !(m.trading > 0) && !storm) return m.life;
+  const night = S.daylight < 0.35 || (S.bellT?.[m.village] > 0) || storm;
   if (night) return { x: m.home[0] + 0.5, y: m.home[1], z: m.home[2] + 0.5, near: 0.6, stay: true, fast: S.bellT?.[m.village] > 0 };
   if (m.trading > 0) return { x: m.x, z: m.z, near: 1, stay: true };
   const sq = m.square;
@@ -545,10 +548,13 @@ function wildSpawn(S, world, x, y, z, below) {
   return type;
 }
 
+// A red moon (weather/events.js) brings more monsters: how many times the usual.
+let monsterBoost = 1;
+export const setMonsterBoost = (k) => { monsterBoost = Math.max(1, Math.min(3, Number(k) || 1)); };
 export function trySpawn(S, world, P = S.player) {
   if (S.mobs.length >= limits().mobs) return null;   // a cap on creatures in all, by the device's tier (sched.js)
   const C = spawnRules(S);
-  const maxHostile = C ? Math.round(10 * (C.monsters ?? 1)) : 10, maxPassive = C ? Math.round(6 * (C.animals ?? 1)) : 6;
+  const maxHostile = Math.round((C ? 10 * (C.monsters ?? 1) : 10) * monsterBoost), maxPassive = C ? Math.round(6 * (C.animals ?? 1)) : 6;
   const hostiles = S.mobs.filter((m) => MOBS[m.type].hostile).length;
   // kept animals don't count: a farm doesn't stop wild ones turning up
   const passives = S.mobs.filter((m) => !MOBS[m.type].hostile && !m.kept && dist2(m, P) < 64 * 64).length;

@@ -55,6 +55,8 @@ export const GROUP_WORDS = {
   blizzard: 'blizzards (cold lands)', hail: 'hail and sleet', fog: 'fog: morning mist and sea fog', sandstorm: 'sandstorms (deserts and badlands)',
 };
 const GROUP_OF = Object.fromEntries(Object.entries(WEATHER_GROUPS).flatMap(([g, ks]) => ks.map((k) => [k, g])));
+// Whether the recipe's weather still lets a kind come (a frequency of 0 for its group turns it off).
+export const kindAllowed = (kind, rw) => rw?.frequency?.[GROUP_OF[kind]] !== 0;
 // How long each lasts, in seconds [least, most].
 const LASTS = { clear: [300, 800], partly: [240, 600], overcast: [180, 420], fog: [120, 300], sandstorm: [90, 220], blizzard: [120, 300], storm: [100, 260] };
 export const lastsOf = (kind, r = Math.random) => { const [a, b] = LASTS[kind] || [120, 320]; return a + r() * (b - a); };
@@ -128,14 +130,19 @@ const MOD_MIX = {
   stormy: { storm: 3, blizzard: 3, hail: 3, sandstorm: 3, clear: 0.6 },
   calm: { storm: 0.15, blizzard: 0.15, hail: 0.15, sandstorm: 0.15, clear: 1.3 },
 };
-// The chance of each kind (weights), for a climate in a season (null: no seasons), by the recipe's weather.
-export function weatherMix(c, season, rw) {
+// Each season's character (the recipe's skies.seasonal, weather/sky.js): spring thunderstorms, winter blizzards
+// (summer's heatwaves and autumn's gales are in weather.js: heat and wind).
+export const SEASON_CHARACTER = [{ storm: 1.7, hail: 1.3 }, {}, { rain: 1.15 }, { blizzard: 1.9, snow: 1.2 }];
+// The chance of each kind (weights), for a climate in a season (null: no seasons), by the recipe's weather
+// (extra: more multipliers, by kind).
+export function weatherMix(c, season, rw, extra = null) {
   const d = CLASS[c?.cls] || CLASS.temperate;
   const out = {};
   for (const [k, w0] of Object.entries(d.mix)) {
     let w = w0;
     if (season && d.seasons !== false) w *= SEASON_MIX[season.idx]?.[k] ?? 1;
     w *= MOD_MIX[c?.mod]?.[k] ?? 1;
+    if (extra?.[k]) w *= extra[k];
     const f = rw?.frequency?.[GROUP_OF[k]];
     if (f != null) w *= f;
     if (w > 0) out[k] = w;
@@ -144,8 +151,8 @@ export function weatherMix(c, season, rw) {
 }
 // The next weather: drawn from the mix, then in the form it takes here (rain as snow in the cold...).
 // Nothing at all in the mix (every kind turned off): clear skies.
-export function pickWeather(c, season, rw, temp, r = Math.random) {
-  const mix = weatherMix(c, season, rw);
+export function pickWeather(c, season, rw, temp, r = Math.random, extra = null) {
+  const mix = weatherMix(c, season, rw, extra);
   let total = 0;
   for (const w of Object.values(mix)) total += w;
   if (!(total > 0)) return 'clear';
@@ -226,6 +233,8 @@ export function cleanWeather(v) {
   return {
     kind: WEATHER.includes(v.kind) ? v.kind : 'clear', t: +v.t || 300, amt: c01w(+v.amt || 0), from: WEATHER.includes(v.from) ? v.from : null,
     wind: c01w(+v.wind || 0), windT: c01w(+(v.windT ?? v.wind) || 0), dir: Number.isFinite(+v.dir) ? +v.dir : 0,
+    // (newer: the weather coming next, and the direction the wind is turning to; older saves have neither)
+    next: WEATHER.includes(v.next) ? v.next : null, dirT: Number.isFinite(v.dirT) ? v.dirT : (Number.isFinite(+v.dir) ? +v.dir : 0),
   };
 }
-export function newWeather() { return { kind: 'clear', t: 300 + Math.random() * 500, amt: 0, from: null, wind: 0.2, windT: 0.2, dir: Math.random() * Math.PI * 2 }; }
+export function newWeather() { return { kind: 'clear', t: 300 + Math.random() * 500, amt: 0, from: null, wind: 0.2, windT: 0.2, dir: Math.random() * Math.PI * 2, next: null, dirT: null }; }

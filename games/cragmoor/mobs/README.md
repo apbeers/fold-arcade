@@ -37,6 +37,7 @@ generated: never edit it, run `node tools/precache.mjs`.
 | `pirates.js` | Creatures: land 4's ports (eras/pirates, villagers.js crewAt): a hostile recipe's corsairs, who guard their ships and forts, and the sloop: a bigger, faster boat with a… |
 | `players.js` | Creatures: other players, when playing together: drawn like creatures, never spawned. |
 | `shambler.js` | Creatures: The Shambler: a night monster, slow and hitting hard. |
+| `snowman.js` | Creatures: the Snowman, built by players (weather/winter.js: a snowball on two Snow blocks stacked): it stands where it was built, is kept with the world, and melts… |
 | `soldiers.js` | Creatures: soldiers (siege.js): the players' allies in blue and green, the Ashen Regent's guards in ash grey and ember red, swordsmen and archers. |
 | `tame.js` | Creatures: Animals you can tame (`tames`): Horses (ridden with a saddle), Dogs and Cats (follow you and fight for you; pets.js makes them pets). |
 | `villager.js` | Creatures: Villagers: they live in villages and towns (villagers.js); the robe is the colour of their trade. |
