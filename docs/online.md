@@ -119,3 +119,56 @@ restored from its page. `manage.py createsuperuser` makes the owner's staff acco
   no host player is drawn or sent, creatures chase guests, chunks load around guests, the host never dies.
 - Its world lives on the server (`WorldEntry`); each guest's own copy is kept on their phone as a shared
   world, as with phone-hosted play.
+
+## The kit's side (`kit/online.js`)
+
+An extra on top of offline play: nothing needs it, and every call fails gently with no connection.
+
+- **The account.** A random id (UUID) and character name from the server (`POST /api/devices`), made the first
+  time it's needed (Settings → Account makes it as soon as it opens online). Kept in localStorage
+  `fold-arcade.account`; no password, the id is the account. Settings shows it (Copy), renames it, saves the
+  recovery file `fold-arcade-account.json` (`{ id, name, exported }`) and loads one (`importRecovery`: adopts the
+  id, pulls the preferences and cloud saves). The arcade settings follow the account (`onSettingsChange` in
+  `storage.js` → `PATCH prefs`).
+- **Cloud saves** (on by default once there's an account; Settings → Cloud saves). After each kit save, the game's
+  slot (the localStorage save JSON) is sent at most once a minute (`PUT …/saves/<game>/save`), and on `pagehide`
+  with `fetch keepalive` if under 60 KB. A game's `cloudWorld(k)` (Cragmoor) returns `{ id, prefixes }`: those
+  `k.db` entries go up as slot `world:<id>` (typed arrays as base64, `backup.js` `encode`) at most every 5 minutes,
+  or on leaving, and only when changed; over 5 MB they are skipped with a console note. `restoreSaves()` brings
+  slots back when newer and worlds the phone doesn't have.
+- **Worlds backed up in parts** (opt-in: Settings → Back up worlds to the cloud, `account().worldBackup`):
+  `pushWorldParts` replaces the 5 MB world snapshot: chunks grouped by region (8 × 8, split at 1.5 MB) as slots
+  `wb:<id>:r<x>,<z>.<n>`, the rest `wb:<id>:meta.<n>`, then the index `wb:<id>` (`{ groups, probe, meta }`)
+  once all are up; only parts whose contents changed, at most 24 a run, resuming where a run stopped.
+  `restoreSaves` brings a world back from its index when the phone lacks it (`probe`). The server lists by
+  `?game=&prefix=` and refuses an account's saves over `DEVICE_SAVES_MAX_BYTES` (413 "cloud storage full").
+- **Text boxes.** `k.online.ui.askName({ title, value, help, button, placeholder, inputMode })` shows a text box
+  over the game and resolves to the text (or null if closed); games use it for any short name (Cragmoor: world
+  names and seeds). `button` and `placeholder` default to a server's ('Create', 'Server name').
+  `k.online.ui.askText({ title, value, help, button, placeholder, maxLength, examples, toggles })` is the bigger
+  one: a several-line box (Enter makes a new line, the button sends), `examples` as chips that fill it (a
+  controller's d-pad moves between them, A picks), `toggles: [{ id, label, on }]` as tick boxes; resolves to
+  `{ text, toggles: { id: bool } }` or null (Cragmoor's Describe a world).
+- **Files.** `k.online.ui.saveFile({ title, help, name, text, type })` shows a Save button over the game that
+  shares the file (the phone's share sheet) or downloads it; `k.online.ui.openFile({ title, help, accept })` a
+  Choose file button, resolving to `{ name, text }` or null (`maxBytes`, default 1 MB). `text` may also be a
+  `Blob` (a picture: Cragmoor's photos). Behind a button because phones only share, download or open the file
+  picker on a tap. Work offline. Cragmoor saves and loads world recipes and shared worlds with them.
+- **Codes.** `k.online.ui.showCode({ title, help, code, qr })` shows a short code as text with Copy and as a QR
+  code (the kit's `qrCanvas`; a code too long for one shows as text only); `ui.scanCode({ title, help,
+  placeholder, button, check })` scans a QR code with the camera or takes a typed / pasted one, resolving to
+  `check(text)`'s answer (null: not a code, keep asking) or null when closed. Cragmoor's world codes.
+- **Servers.** `k.online.ui.create(defaultName, settings)` asks a name, makes the server (`POST /api/servers`, with
+  the game's own `settings` if given: Cragmoor sends `{ seed, mode, recipe }`, checked by `server/games/<id>.py`) and shows its QR code
+  (a link to `play.html?g=<game>&join=<id>`) and the id as text with Copy. `ui.join()` scans a QR or takes a typed
+  id. `k.online.session(id, opts)` is a `Session` whose `pair(false)` opens `/ws/play/<id>/?device=<account>` and
+  resolves once the server's world speaks (`{ m }` frames; `{ sys: 'waiting' }` while it opens). Its link closes
+  when the socket does, and also when the page comes back (shown again, focused, or restored from the
+  back-forward cache) to find the socket no longer open, as iOS can drop it without a close event: the
+  `Session` then ends for the guest. Joined servers are remembered on the phone too (`fold-arcade.online-servers`).
+- **The server** lives at `ONLINE_URL` (`online.js`); `localStorage['fold-arcade.online-url']` or `?online=<url>`
+  override it. Browser tests never reach the real one (`tools/tests/lib/browser.cjs` blocks it);
+  `browser/online.cjs` uses a pretend server, `bots/online.mjs` the world worker, `online-e2e.sh` the real thing.
+- `Session.accept(link)` takes a link that arrived by itself (the world worker's players), and
+  `new Session(null, { dedicated: true, max })` is a host with no player of its own.
+

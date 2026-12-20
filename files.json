@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "a508c896043a",
-   "size": 2977101,
+   "hash": "b8a6673d9f9c",
+   "size": 2989113,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -958,18 +958,23 @@
     ],
     [
      "games/cragmoor/maker/patch.js",
-     5952,
-     "c6e94c1b1db1"
+     7396,
+     "1ff162116e20"
     ],
     [
      "games/cragmoor/maker/prompts.js",
-     16247,
-     "8a490bc3e5ee"
+     17316,
+     "dd3ea6eaaed8"
     ],
     [
      "games/cragmoor/maker/revise.js",
-     10234,
-     "902a87011182"
+     11156,
+     "7bb34d615c80"
+    ],
+    [
+     "games/cragmoor/maker/route.js",
+     4797,
+     "046d2814b619"
     ],
     [
      "games/cragmoor/maker/summary.js",
@@ -978,8 +983,8 @@
     ],
     [
      "games/cragmoor/maker.js",
-     3851,
-     "c0db653af8f3"
+     4158,
+     "f3b18e39d6e3"
     ],
     [
      "games/cragmoor/manual.js",
@@ -1258,8 +1263,8 @@
     ],
     [
      "games/cragmoor/recipe/sections/community.js",
-     4364,
-     "9fd2293b0081"
+     4560,
+     "812d817f9306"
     ],
     [
      "games/cragmoor/recipe/sections/creatures.js",
@@ -1268,8 +1273,8 @@
     ],
     [
      "games/cragmoor/recipe/sections/giants.js",
-     4807,
-     "49d3460d544c"
+     5269,
+     "ab2006835f68"
     ],
     [
      "games/cragmoor/recipe/sections/index.js",
@@ -1283,8 +1288,8 @@
     ],
     [
      "games/cragmoor/recipe/sections/pastimes.js",
-     3407,
-     "aa0e2018aa93"
+     3662,
+     "6a779a510870"
     ],
     [
      "games/cragmoor/recipe/sections/places.js",
@@ -1293,8 +1298,8 @@
     ],
     [
      "games/cragmoor/recipe/sections/realms.js",
-     5856,
-     "9563defb1b36"
+     6294,
+     "427bd138b457"
     ],
     [
      "games/cragmoor/recipe/sections/rules.js",
@@ -1303,18 +1308,18 @@
     ],
     [
      "games/cragmoor/recipe/sections/seasons.js",
-     3507,
-     "88be3cdf3f5e"
+     3916,
+     "836f294be073"
     ],
     [
      "games/cragmoor/recipe/sections/settlements.js",
-     6106,
-     "974ec6141d23"
+     6671,
+     "f67b6c9cc862"
     ],
     [
      "games/cragmoor/recipe/sections/skies.js",
-     4153,
-     "a7e5293473ee"
+     4373,
+     "28b3c72f14bc"
     ],
     [
      "games/cragmoor/recipe/sections/story.js",
@@ -1323,8 +1328,8 @@
     ],
     [
      "games/cragmoor/recipe/sections/talk.js",
-     5358,
-     "bf38142bcf81"
+     5582,
+     "22ecd615c1a0"
     ],
     [
      "games/cragmoor/recipe/sections/theme.js",
@@ -1333,13 +1338,13 @@
     ],
     [
      "games/cragmoor/recipe/sections/towns.js",
-     3780,
-     "5e619f0a53ac"
+     4002,
+     "1d410a8aaca1"
     ],
     [
      "games/cragmoor/recipe/sections/weather.js",
-     4406,
-     "069fc8cabbb1"
+     4888,
+     "1e54c5eef494"
     ],
     [
      "games/cragmoor/recipe/sections/world.js",

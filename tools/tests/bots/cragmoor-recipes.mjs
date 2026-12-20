@@ -22,7 +22,7 @@ import { STEP_TYPES } from '../../../games/cragmoor/story.js';
 import { STEP_DOCS, DATA_STEPS } from '../../../games/cragmoor/stories/steps.js';
 import {
   RECIPE_SCHEMA, DEFAULT_RECIPE, repairRecipe, recipeCatalog, compactSchema, roughTokens, recipeGen, recipeFromGen,
-  BUILTIN_RECIPES, builtinRecipe, BIOMES, PLACE_KINDS, ITEM_KEYS, recipeFile, recipeSeed,
+  BUILTIN_RECIPES, builtinRecipe, BIOMES, PLACE_KINDS, ITEM_KEYS, recipeFile, recipeSeed, SECTIONS,
 } from '../../../games/cragmoor/recipe.js';
 import { MOBS, SPAWNABLE } from '../../../games/cragmoor/mobs.js';
 
@@ -90,7 +90,10 @@ function valid(schema, v, path = '$', errs = [], root = schema) {
   const cat = recipeCatalog(), small = recipeCatalog({ compact: true });
   check('the catalog names every part, one line each, for a model’s prompt', [...BIOMES.map((b) => b.key), ...PLACE_KINDS, ...DATA_STEPS].every((k) => cat.includes(k)) && cat.length > small.length && PLACE_KINDS.every((k) => small.includes(k)));
   const sizes = { schema: roughTokens(text), compactSchema: roughTokens(compactSchema()), catalog: roughTokens(cat), compactCatalog: roughTokens(small) };
-  check('the compact schema and catalog fit a small model’s prompt', sizes.compactSchema + sizes.compactCatalog < 4000 && !valid(compactSchema(), copy(DEFAULT_RECIPE)).length, JSON.stringify(sizes));
+  // A prompt carries only the sections a request is about (maker/route.js; bots/cragmoor-maker.mjs checks every
+  // mode fits with 30 more sections), so the budget is each section's own share, not the whole recipe's.
+  const cs = compactSchema(), big = SECTIONS.map((x) => ({ key: x.key, lines: roughTokens((x.makerLines?.() || []).join('\n')), schema: roughTokens(cs.properties[x.key] || '') })).filter((x) => x.lines > 500 || x.schema > 600);
+  check('each section’s share of a small model’s prompt stays small (maker lines ≤ 500 tokens, compact schema ≤ 600)', !big.length && !valid(cs, copy(DEFAULT_RECIPE)).length, JSON.stringify(big.length ? big : sizes));
   const f = recipeFile(builtinRecipe('frozen'));
   check('a recipe saves as a .cragmoor-recipe.json file that loads back the same', f.name === 'frozen-isles.cragmoor-recipe.json' && same(repairRecipe(f.text).recipe, builtinRecipe('frozen')), f.name);
 }

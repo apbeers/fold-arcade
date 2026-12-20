@@ -32,7 +32,7 @@ TIMES=$DIR/out/times.txt LOCK=/tmp/fold-arcade-suite.lock
 all=("$DIR"/bots/*.mjs "$DIR"/browser/*.cjs)
 
 # Areas: the files that matter while building one part (patterns under tools/tests/, no extension).
-# Run an area while you work, the whole suite once before pushing. Keep the table in README.md in step.
+# Run an area while you work, the whole suite once before pushing. A new area gets a row in README.md.
 declare -A AREA=(
   [cragmoor-gen]="bots/cragmoor-mesh bots/cragmoor-biomes bots/cragmoor-geology bots/cragmoor-eras bots/cragmoor-giants bots/cragmoor-land* bots/cragmoor-world bots/cragmoor-places* bots/cragmoor-structures bots/cragmoor-explore bots/cragmoor-sweep bots/cragmoor-recipes bots/cragmoor-farland bots/cragmoor-realms bots/cragmoor-story bots/cragmoor-siege browser/cragmoor-farland browser/cragmoor-textures bots/cragmoor-edit-world"
   [cragmoor-play]="bots/cragmoor-perf bots/cragmoor-sim bots/cragmoor-talk bots/cragmoor-talk2 bots/cragmoor-towns browser/cragmoor-towns bots/cragmoor-community browser/cragmoor-community bots/cragmoor-animals bots/cragmoor-farm bots/cragmoor-bees bots/cragmoor-collect bots/cragmoor-combat bots/cragmoor-decor bots/cragmoor-fire bots/cragmoor-fishing bots/cragmoor-grass bots/cragmoor-goals bots/cragmoor-moves bots/cragmoor-pets bots/cragmoor-sheep bots/cragmoor-switches bots/cragmoor-weather bots/cragmoor-modes bots/cragmoor-play bots/cragmoor-photo bots/cragmoor-map bots/cragmoor-realms bots/cragmoor-skies bots/cragmoor-wonders browser/cragmoor-skies bots/cragmoor-pastimes"

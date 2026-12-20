@@ -9,6 +9,8 @@ import { DEFAULT_PASTIMES, PASTIME_RANGES } from '../../pastimes/settings.js';
 export const key = 'pastimes';
 export const order = 107;
 export const existing = 'live';
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'travel waystone fast road noticeboard rumour bounty cook cooking dish food fruit orchard tree garden skill skills perk';
 export const homes = ['fastTravel', 'travelCost', 'bounties', 'skillPace'];
 export const defaults = () => ({ ...DEFAULT_PASTIMES });
 // "pastimes": false turns them all off; true leaves them as designed

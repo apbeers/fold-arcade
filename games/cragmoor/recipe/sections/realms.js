@@ -63,3 +63,7 @@ export function fromGen(g, r) {
 }
 const REALM_HINT = { forge: 'smiths, dwarven halls', ruined: 'empty: loot and danger' };
 export const makerLines = () => [`realms (towns in huge caverns deep under ground, homes cut into the walls): count 0-3, size 0.5-2, depth 0.5-2, hidden 0-1 (no way in from above), folk deep/eras/mixed or an era; kinds (0-3) ${REALM_KINDS.map((k) => `${k}${REALM_HINT[k] ? ` (${REALM_HINT[k]})` : ''}`).join(', ')}`];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'dwarf dwarves dwarven underground beneath below delve cavern caves hall halls mine miner gem tunnel subterranean';
+// Lines added to the maker's rules when this section is in its prompt.
+export const makerHints = () => ['Dwarves, mines or folk living under ground: realms count 2-3, with their kinds.'];

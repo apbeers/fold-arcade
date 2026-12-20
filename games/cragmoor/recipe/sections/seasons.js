@@ -46,3 +46,7 @@ export function repair(out, ctx) {
 }
 export const catalog = () => [`## seasons: on true/false, length 1-56 (days each; 7 makes a 28-day year), fixed null|${SEASONS.join('|')} (always that season), start ${SEASONS.join('|')}, winterCrops 0-1 (crop growth in winter)`];
 export const makerLines = () => [`seasons: on true/false, length (days each, 7), fixed null or ${SEASONS.join('/')} (always that season), start, winterCrops 0-1`];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'season spring summer autumn fall winter year endless eternal';
+// Lines added to the maker's rules when this section is in its prompt.
+export const makerHints = () => ['Weather and seasons only when the wish speaks of them ("always winter", "stormy coast", "no seasons").'];

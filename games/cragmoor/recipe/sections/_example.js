@@ -41,6 +41,10 @@ export const catalog = ({ compact }) => [`## example: on true/false, strength 0-
 // export function compact(s) {}         // optional: make s.properties.example shorter for a small model's prompt
 // The world maker's one line (maker.js worldCatalog); `export const maker = false` keeps it out of the maker.
 export const makerLines = () => ['example: on true/false, strength 0-3'];
+// The maker's prompts carry only the sections a request is about (maker/route.js): the required ones, then
+// those whose words it uses: your key, the words of makerLines, your fields' names, and these (synonyms).
+export const words = 'example sample';
+// export const makerHints = () => ['…'];   // a rule for the model, added only when this section is in the prompt
 // export function makerSchema(p, s, full) {}   // optional: tighten the maker's schema (required fields...)
 // export const makerRequired = true;    // the maker must always write this section
 // export function gen(r, g, D) {}       // only if world generation reads it: copy it into the land settings
