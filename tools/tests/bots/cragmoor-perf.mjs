@@ -116,6 +116,45 @@ function frameMs(n = 180) {
   S().mobs.length = 0;
 }
 
+// ---------------------------------------------------------------- the weather: a blizzard and a storm at night
+{
+  // a storm's frame at night with its front, the systems round, the weather on you, drifts and sounds; and
+  // the cloud field (a phone builds it a few rows a frame: here a whole field at once, then per frame)
+  const wx = d.wx, P = S().player;
+  S().setMode?.('survival'); d.setTime(0.95);
+  d.setWeather('storm', { now: true }); S().weather.next = 'blizzard'; S().weather.t = 60;
+  const storm = frameMs(120);
+  const wNames = ['weather', 'weatherFx', 'weatherSound', 'weatherBody', 'drifts', 'life', 'skyEvents', 'winter'];
+  const per = wNames.map((n) => g.k.perf.get(n)?.ms ?? 0), wMs = per.reduce((a, b) => a + b, 0);
+  // (warmed up first, as a phone is after a minute of play: the first builds run the sums before the engine
+  // has compiled them, several times slower)
+  for (let i = 0; i < 8; i++) wx.clouds.buildCloudsNow();
+  const builds = [];
+  for (let i = 0; i < 5; i++) { const t0 = cpuMs(); wx.clouds.buildCloudsNow(); builds.push(cpuMs() - t0); }
+  // frame by frame: each step's middle cost over 7 builds, and the dearest step (what a phone's frame pays)
+  const runs = []; for (let i = 0; i < 7; i++) runs.push(wx.clouds.buildCloudsSliced((f) => { const t0 = cpuMs(); f(); return cpuMs() - t0; }));
+  const slice = Math.max(...runs[0].map((_, s) => median(runs.map((r) => r[s] ?? 0))));
+  const field = median(builds), boxes = wx.clouds.cloudsView().boxes.length / 8;
+  const sys = []; for (let i = 0; i < 5; i++) { const t0 = cpuMs(); wx.systemsNear(P.x, P.z, 1100); sys.push(cpuMs() - t0); }
+  report.push(`a night storm with a front coming: frame ${storm.toFixed(2)} ms (weather systems ${wMs.toFixed(2)} ms: ${wNames.map((n, i) => `${n} ${per[i].toFixed(2)}`).join(', ')}); a cloud field ${field.toFixed(1)} ms whole (${boxes} boxes, built over ~8 frames: the dearest frame ${slice.toFixed(2)} ms), weather systems near ${median(sys).toFixed(2)} ms`);
+  check('a storm frame\'s simulation stays under 2 ms', storm < 2, `${storm.toFixed(2)} ms`);
+  check('the weather\'s systems take under 0.6 ms a frame together', wMs < 0.6, `${wMs.toFixed(2)} ms`);
+  check('a whole cloud field builds in under 24 ms (a phone spreads it over frames: under 3 ms a frame)', field < 24, `${field.toFixed(1)} ms`);
+  check('building the cloud field frame by frame costs a phone\'s frame under 3 ms', slice < 3, `${slice.toFixed(2)} ms`);
+  check('the cloud field stays under 9000 boxes (one draw call: instances of one cube)', boxes > 0 && boxes < 9000, boxes);
+  check('the weather systems round you are found in under 2 ms (every 2 s)', median(sys) < 2, `${median(sys).toFixed(2)} ms`);
+  // a meteor-shower night: stars streaking and landing, the sky's look (weatherView sky) every frame
+  const mday = Array.from({ length: 300 }, (_, i) => wx.events.eventsOf(i)).findIndex((n) => n.night === 'meteors');
+  d.setWeather('clear', { now: true }); S().day = mday; d.setTime(0.75);
+  const meteors = frameMs(120), ev = (g.k.perf.get('skyEvents')?.ms ?? 0);
+  const views = []; for (let i = 0; i < 50; i++) { const t0 = cpuMs(); d.weatherView(); views.push(cpuMs() - t0); }
+  report.push(`a meteor-shower night: frame ${meteors.toFixed(2)} ms (sky events ${ev.toFixed(3)} ms), the weather's look ${median(views).toFixed(3)} ms`);
+  check('a meteor-shower night\'s frame stays under 2 ms, its sky events under 0.1 ms', meteors < 2 && ev < 0.1, `${meteors.toFixed(2)} ms, ${ev.toFixed(3)} ms`);
+  check('the weather\'s look for the renderer takes under 0.1 ms', median(views) < 0.1, `${median(views).toFixed(3)} ms`);
+  S().day = 3;
+  d.setWeather('clear', { now: true }); S().setMode?.('peaceful'); d.setTime(0.3);
+}
+
 // ---------------------------------------------------------------- crops far away (sim/tiers.js)
 {
   // 3000 growers (crops, saplings, leaves counting down) far from the player: with tiers on they count down

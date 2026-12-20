@@ -311,7 +311,7 @@ block(307, 'crystalbud', 'Crystal Bud', { shape: 'cross', hardness: 0.6, tool: '
 block(308, 'fire', 'Fire', { shape: 'cross', solid: false, light: 15, hardness: 0, replace: true, drop: null, place: false });
 // Snow lying on the ground in cold weather and winter (seasons.js: it settles while it snows, and melts in the
 // warmth); kicked away by hand, nothing to carry
-block(309, 'snowlayer', 'Snow Layer', { shape: 'carpet', tex: 'snow', opaque: false, filter: 0, solid: false, hardness: 0.1, tool: 'shovel', replace: true, needsSupport: true, drop: null, place: false });
+block(309, 'snowlayer', 'Snow Layer', { shape: 'carpet', tex: 'snow', opaque: false, filter: 0, solid: false, hardness: 0.1, tool: 'shovel', replace: true, needsSupport: true, drop: (r) => (r() < 0.5 ? [4202, 1] : null), place: false });   // a snowball, now and then
 // Building blocks of the eras (land 4's towns and cities, eras/): plasters, roof tiles, marble and columns,
 // mud brick and painted stone, paving, timber frame, lacquer and paper screens, jade, carved relief, woven mats
 block(310, 'plaster', 'White Plaster', { hardness: 1.2, tool: 'pick', tier: 0 });
@@ -345,6 +345,10 @@ glowroot(334, 1, 335, 5, [4200, 1]);
 glowroot(335, 2, 336, 7, [4200, 1]);
 glowroot(336, 3, null, 10, (r) => [4200, 2 + Math.floor(r() * 3)]);       // one to eat, the rest to plant
 block(337, 'sporeloam', 'Spore Loam', { tex: { top: 'sporeloam', side: 'sporeloam_side', bottom: 'dirt' }, hardness: 0.6, tool: 'shovel', drop: 2 });
+// the weather (weather/AGENTS.md): glass lightning makes of sand, a rod that takes the strikes near it, a vane
+block(338, 'stormglass', 'Storm Glass', { shape: 'cutout', light: 4, hardness: 0.5, filter: 1 });
+block(339, 'lightningrod', 'Lightning Rod', { shape: 'torch', tex: { side: 'lightningrod', top: 'lightningrod_top' }, hardness: 1.5, tool: 'pick', needsSupport: true });
+block(340, 'weathervane', 'Weather Vane', { shape: 'torch', tex: { side: 'weathervane', top: 'weathervane_top' }, hardness: 1, tool: 'pick', needsSupport: true });
 // pets (pets.js): a bed your cat or dog goes back to when told to (blocks 400 up: see AGENTS.md)
 block(400, 'petbed', 'Pet Bed', { shape: 'bed', tex: { top: 'petbed_top', side: 'petbed_side', bottom: 'ashplanks' }, opaque: false, filter: 0, hardness: 0.5, needsSupport: true });
 export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
@@ -580,6 +584,12 @@ item(4111, 'firecharge', 'Fire Charge', { stack: 16, lights: true });
 // (4112-4199: the eras' furniture, below, and any more pieces after them)
 // the deep realms (land 5): glowroot, the deep folk's crop: eat it, or plant it on watered soil
 item(4200, 'glowroot', 'Glowroot', { food: 4, plants: 333 });
+// the weather (weather/AGENTS.md): what falls from the sky on a meteor night, snowballs, a sled, instruments
+item(4201, 'starfragment', 'Star Fragment');
+item(4202, 'snowball', 'Snowball', { stack: 16, throws: true });
+item(4203, 'sled', 'Sled', { stack: 1, sled: true });
+item(4204, 'barometer', 'Barometer', { stack: 1, instrument: 'barometer' });
+item(4205, 'almanac', 'Sky Almanac', { stack: 1, instrument: 'almanac' });
 
 // Furniture (furniture.js): one item per piece, placed as its decor block facing you (the first 22: items
 // 227-248; the eras' pieces from 4112 up).
@@ -803,6 +813,13 @@ recipe(SKYIRON.axe, 1, [[4102, 3], [128, 2]], 'forge');
 recipe(SKYIRON.shovel, 1, [[4102, 1], [128, 2]], 'forge');
 recipe(SKYIRON.sword, 1, [[4102, 2], [128, 1]], 'forge');
 recipe(42, 3, [[4102, 1], [20, 1]], 'forge');                 // skyiron lanterns burn bright
+recipe(339, 1, [[130, 3]], 'forge');                              // the weather's (weather/AGENTS.md)
+recipe(340, 1, [[130, 2], [128, 2]], 'forge');
+recipe(4204, 1, [[19, 1], [130, 2]], 'forge');
+recipe(4205, 1, [[289, 3], [137, 1]]);
+recipe(4203, 1, [['planks', 3], [128, 2]]);
+recipe(4102, 1, [[4201, 2]], 'forge');                            // star fragments melt into skyiron
+recipe(21, 1, [[4202, 4]]);                                        // four snowballs pack into snow
 COLORS.forEach((_, c) => {
   if (c) recipe(WOOL0 + c, 1, [[WOOL0, 1], [DYE0 + c, 1]]);
   recipe(CARPET0 + c, 3, [[WOOL0 + c, 2]]);

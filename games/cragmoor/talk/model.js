@@ -13,13 +13,13 @@ export const REPLY_TOKENS = 170;
 export const SYSTEM = 'You voice one villager in a cosy block-building game. Answer the player in 1-3 short sentences, in character (their manner and quirk), plain and warm, no lists. '
   + 'Use ONLY the facts given: never invent places, people, items, events or directions; if they ask something the facts don\'t cover, say you don\'t know. '
   + 'When you pass on news, say who told you. Then give 2-3 short things the player might say next (under 7 words each). '
-  + `actions (optional, at most 2): ${ACTIONS.join(', ')}; "mark"/"way" need a "place" from PLACES or the ANSWER, "give" an "item" you sell. Never anything else.`;
+  + `actions (optional, at most 2): ${ACTIONS.join(', ')}; "mark"/"way" need a "place" from PLACES or the ANSWER, "give" an "item" you sell, "build"/"chore" a "what" from CAN BUILD/CAN DO (only if listed). Never anything else.`;
 export function replySchema() {
   return { type: 'object', additionalProperties: false, required: ['say', 'suggestions', 'actions'], properties: {
     say: { type: 'string', maxLength: 300 },
     suggestions: { type: 'array', minItems: 2, maxItems: 3, items: { type: 'string', maxLength: 48 } },
     actions: { type: 'array', maxItems: 2, items: { type: 'object', additionalProperties: false, required: ['type'], properties: {
-      type: { enum: ACTIONS }, place: { type: 'string', maxLength: 40 }, item: { type: 'string', maxLength: 30 } } } },
+      type: { enum: ACTIONS }, place: { type: 'string', maxLength: 40 }, item: { type: 'string', maxLength: 30 }, what: { type: 'string', maxLength: 20 } } } },
   } };
 }
 // The prompt: the facts, then the conversation so far (the last few turns), then what they just said

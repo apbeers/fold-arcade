@@ -70,6 +70,7 @@ export const methods = {
     if (this.rich) this.richLight(v, day, amb);
     this.biomeFog(v, day);
     this.weatherLight(v);
+    this.skyLight(v);                                     // sky events: eclipse, moons, golden calm, the sunset's sign (render/skyfx.js)
     this.farland?.frame(v, world);                   // the distant land, and the fog reaching out to it
     if (v.wind) U.uWind.value.set(v.wind[0], v.wind[1], v.wind[2] * (v.gust ?? 1));
     if (v.season) U.uSeason.value.set(v.season.fresh || 0, v.season.autumn || 0, v.season.bare || 0, v.season.snow || 0);
@@ -77,23 +78,8 @@ export const methods = {
     // ---- held torch lights the way
     U.uHand.value.set(v.eye.x, v.eye.y - 0.3, v.eye.z, v.handTorch ? 0.85 + 0.06 * Math.sin(U.uTime.value * 9) : 0);
 
-    // ---- clouds
-    {
-      const C = this.clouds.userData, tl = C.tile, drift = U.uTime.value * 1.1;
-      const ox = Math.floor((cam.position.x - drift) / tl) * tl + drift, oz = Math.floor(cam.position.z / tl) * tl;
-      this.clouds.children.forEach((m, i) => m.position.set(ox + ((i % 3) - 1) * tl, 0, oz + (Math.floor(i / 3) - 1) * tl));
-      const cu = C.mat.uniforms;
-      if (this.rich) cu.uColor.value.copy(this.cloudCol);
-      else {
-        cu.uColor.value.copy(mixc('#2a3040', '#ffffff', day)).lerp(new T.Color('#ffc09a'), sunset * 0.4);
-        const wet = v.wet || 0, c = cu.uColor.value, l = (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) * 0.6;
-        if (wet > 0.001) c.lerp(new T.Color(l * 0.92, l * 0.96, l * 1.06), wet);
-      }
-      cu.uGlow.value.copy(this.sun.color).multiplyScalar(up ? (0.12 + 0.35 * sunset) * Math.min(1, elev * 6) * (1 - (v.wet || 0)) : 0);
-      cu.uFog.value.copy(this.scene.fog.color);
-      cu.uFar.value = Math.max(200, v.viewDist * 2.4); cu.uNear.value = cu.uFar.value * 0.5;
-      this.clouds.visible = !v.underwater;
-    }
+    // ---- clouds (render/clouds.js)
+    this.drawClouds(v, world, { day, sunset, up, elev, mixc });
 
     // ---- selection and cracks
     const tg = v.target;
@@ -134,6 +120,11 @@ export const methods = {
       const g = this.mobMesh(m);
       g.position.set(m.x, m.y + (MOBS[m.type].flies ? Math.sin(U.uTime.value * 2 + m.id) * 0.08 : 0), m.z);
       g.rotation.y = m.yaw;
+      if (MOBS[m.type].boat) {                               // boats rock and heave in a rough sea (weather.js weatherView sea)
+        const t = U.uTime.value, sea = v.sea || 0;
+        g.rotation.z = Math.sin(t * 1.3 + m.id) * 0.16 * sea; g.rotation.x = Math.sin(t * 1.7 + m.id * 2) * 0.1 * sea;
+        g.position.y += Math.sin(t * 1.3 + m.x * 0.23 + m.z * 0.17) * 0.11 * sea;
+      }
       const look = babyLook(m);
       g.scale.setScalar(look.body);
       if (g.userData.head) g.userData.head.scale.setScalar(look.head);
@@ -225,6 +216,8 @@ export const methods = {
     }
 
     this.precipitation(v, world);
+    this.skyFx(v, world);
+    if (this.waterU) this.waterU.uSea.value = v.sea || 0;   // storm swell (weather.js weatherView sea)
 
     // ---- a fishing float and its line back to the rod tip
     if (v.fish && !this.floatMesh) {

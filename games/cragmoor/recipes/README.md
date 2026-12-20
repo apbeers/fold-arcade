@@ -50,6 +50,8 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
                    "ports": 1, "detail": 1, "crews": "friendly" },
   "weather":   { "climate": "cold", "wind": 2, "frequency": { "blizzard": 2, "sandstorm": 0 }, "biomes": { "taiga": "stormy" } },
   "seasons":   { "on": true, "length": 7, "fixed": null, "start": "winter", "winterCrops": 0.4 },
+  "skies":     { "clouds": 1, "systems": 1, "events": 1, "fronts": true, "weatherMatters": true, "life": true,
+                 "water": true, "sea": true, "redMoon": true, "winter": true, "microclimates": true, "seasonal": true },
   "theme":     { "fog": "#c8dcf0", "haze": 0.3 }
 }
 ```
@@ -100,6 +102,14 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   1 to 56), `fixed` (one season always: `"winter"`; null: they change), `start` (a new world's first season)
   and `winterCrops` (how fast crops grow in winter, 0 to 1: 0 they wait for spring). Words are repaired in:
   `"seasons": "always winter"` keeps winter, `"seasons": false` turns them off, `"wind": "gale"` is 3.
+- **skies** (`../weather/`, every field live on an existing world): `clouds` (0 flat to 3 huge thunderheads),
+  `systems` (storms crossing the map, 0 none to 3 lots), `events` (meteor showers, harvest and red moons,
+  eclipses, waterspouts, golden calm: 0 none to 3 often), and true/false: `fronts` (storms seen coming),
+  `weatherMatters` (cold, wet, heat and lightning in Survival), `life` (rain on crops, barrels, animals and
+  villagers sheltering, bugs), `water` (lakes freezing over in deep winter), `sea` (storm waves, rocking boats,
+  sailing downwind), `redMoon`, `winter` (snowballs, snowmen, sleds, skating), `microclimates` (windy peaks,
+  coastal fog, jungle downpours, dust devils), `seasonal` (spring storms, summer heatwaves, autumn gales,
+  winter blizzards). Words: `"skies": "wild"` or `"gentle"`, `true`/`false` (weather matters or not).
 - **theme**: the colour of the air (`fog`, `#rrggbb`) and how thick it is (`haze`, 0 to 1).
 - **talk** (`talk/`): how villagers talk. `chattiness` 0 to 2 (how often they speak up as you pass; 0 never),
   `gossip` 0 to 3 (how fast news spreads through a town and between towns; 0 only those who saw it), `hints`
@@ -108,6 +118,13 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   lines, never the on-phone model), and `people`: personalities by a villager's or story character's name,
   `{ "Bram": { "job", "manner", "quirk", "likes": ["honeycake"], "dislikes": [], "secret", "unreliable" } }`
   (up to 12). `"talk": "off"` keeps villagers quiet. Every part can change on a world already made.
+- **towns** (`towns/`): living towns. `life` 0 to 2 (villagers' days: work, meals, the tavern, their own beds;
+  0 they wander as before), `repair` 0 to 3 (how fast builders mend broken blocks), `growth` and `decline` 0 to 3
+  (thriving towns build new houses, farms, stalls and towers; struggling ones lose families and fields),
+  `settlers` 0 to 3 (ruins resettled, hamlets founded by the roads), `commissions` (friendly villagers build for
+  the player and do favours), `trust` 0 to 10 (the friendship that takes), `traders` and `bandits` 0 to 3 (on the
+  roads; bandits 0 by default), `economy` 0 to 2 (how much prices follow a town's stock; 0 fixed) and `festivals`.
+  `"towns": "off"` keeps towns as they were made. Every part can change on a world already made.
 - **giants** (land 4, `../gen/giants.js`): really big builds, one at most in each 3 × 3 regions, away from
   cities, Emberhold and where you start: `amount` (0 none, the default; 1 some; up to 3), `scale` (1 large,
   2 huge, 3 colossal) and `kinds` weighing each (0 to 3): `citadel`, `pyramid`, `temple`, `statue`, `wall`,

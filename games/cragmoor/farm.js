@@ -8,6 +8,7 @@ import { spawnMob } from './mobs.js';
 import { removeItem } from './inventory.js';
 import { EYE, S, world, R, T, kk, give, toast, lookDir } from './state.js';
 import { snd } from './sounds.js';
+import { WX } from './weather/hooks.js';   // rain on soil, crops in the rain, snowballs
 import { tiers, watchers, farFromAll } from './sim/tiers.js';
 
 // Saplings become trees; picked bushes grow berries back. With distance tiers on (sim/tiers.js) only the
@@ -50,7 +51,8 @@ function grow(keys, dt) {
     if (id === B.farmland) {
       // bare soil left dry goes back to dirt
       const up = world.get(x, y + 1, z);
-      if (!soilWet(x, y, z) && (up === 0 || (up > 0 && BLOCKS[up].shape === 'none'))) world.set(x, y, z, B.dirt, 0);
+      // (soil the rain wet that has just dried shows dry first: moisten)
+      if (!soilWet(x, y, z) && !(world.getMeta(x, y, z) & 1) && (up === 0 || (up > 0 && BLOCKS[up].shape === 'none'))) world.set(x, y, z, B.dirt, 0);
       else moisten(x, y, z);
       continue;
     }
@@ -60,6 +62,7 @@ function grow(keys, dt) {
       if (!(world.getMeta(x, y - 1, z) & 1)) moisten(x, y - 1, z);
       world.set(x, y, z, BLOCKS[id].crop.next, 0);
       plantGrower(x, y, z);
+      if (S.growers[key] != null) S.growers[key] *= WX.growRate(x, y, z);   // sooner in the rain
       if (S.opts.growAway && S.growers[key] != null) S.growers[key] += over;   // several stages at once
       continue;
     }
@@ -72,18 +75,21 @@ function grow(keys, dt) {
 // A crop's next stage comes in about 30-70 seconds, while its soil is watered.
 export function cropTime() { return 30 + Math.random() * 40; }
 
-// Tilled soil is wet with water within 4 blocks across, at its own level or one below.
-export function soilWet(x, y, z) {
+// Tilled soil is wet with water within 4 blocks across, at its own level or one below, or from the rain
+// (weather/life.js: recent rain on it, or a rain-filled barrel near).
+function waterNear(x, y, z) {
   for (let dy = -1; dy <= 0; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) if (world.get(x + dx, y + dy, z + dz) === B.water) return true;
   return false;
 }
+export function soilWet(x, y, z) { return waterNear(x, y, z) || WX.rainWatered(x, y, z); }
 // Show tilled soil wet (dark) or dry (light): meta bit 1. Dry and bare, it starts drying back to dirt.
 export function moisten(x, y, z) {
   if (world.get(x, y, z) !== B.farmland) return;
-  const wet = soilWet(x, y, z), m = world.getMeta(x, y, z);
+  const water = waterNear(x, y, z), wet = water || WX.rainWatered(x, y, z), m = world.getMeta(x, y, z);
   if (!!(m & 1) !== wet) world.set(x, y, z, B.farmland, wet ? m | 1 : m & ~1, { quiet: true });
-  const key = `${x},${y},${z}`;
-  if (!wet && world.get(x, y + 1, z) === 0) { if (S.growers[key] == null) S.growers[key] = 240 + Math.random() * 240; }
+  const key = `${x},${y},${z}`, bare = world.get(x, y + 1, z) === 0;
+  if (!wet && bare) { if (S.growers[key] == null) S.growers[key] = 240 + Math.random() * 240; }
+  else if (!water && bare) { if (S.growers[key] == null) S.growers[key] = 300; }   // wet only from the rain: look again later
   else if (S.growers[key] != null) delete S.growers[key];
 }
 
@@ -185,14 +191,15 @@ export function nearLog(x, y, z) {
   return false;
 }
 
-// Throw an egg: now and then one hatches where it breaks.
-export function throwEgg(k) {
+// Throw an egg (now and then one hatches where it breaks) or a snowball (it bowls a creature back: weather/winter.js).
+export function throwEgg(k, id = I.egg) {
   const P = S.player;
   const [dx, dy, dz] = lookDir(P);
   const e = { id: Math.random(), x: P.x + dx * 0.4, y: P.y + EYE - 0.1, z: P.z + dz * 0.4, vx: dx * 14, vy: dy * 14 + 1.5, vz: dz * 14, life: 4 };
+  if (id !== I.egg) e.item = id;
   if (T.guest) T.s.send('throw', e, 0);
   else S.eggs.push(e);
-  if (!S.creative) removeItem(P.inv, I.egg, 1);
+  if (!S.creative) removeItem(P.inv, id, 1);
   k.sound.tone({ freq: 500, to: 300, dur: 0.08, type: 'triangle', vol: 0.06 });
   return true;
 }
@@ -204,7 +211,8 @@ export function updateEggs(dt) {
     e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
     const mob = S.mobs.find((m) => Math.abs(m.x - e.x) < m.w + 0.15 && e.y > m.y && e.y < m.y + m.h && Math.abs(m.z - e.z) < m.w + 0.15);
     if (!mob && !world.isSolid(e.x, e.y, e.z) && e.life > 0) return true;
-    R?.burst(e.x, e.y, e.z, ITEMS[I.egg].icon, 6, 2);
+    R?.burst(e.x, e.y, e.z, ITEMS[e.item || I.egg].icon, 6, 2);
+    if (e.item === I.snowball) { WX.snowballHit(e, mob); return false; }
     if (Math.random() < 1 / 6) {
       // back out of the block it hit, onto open ground
       let x = e.x - e.vx * dt, y = e.y - e.vy * dt, z = e.z - e.vz * dt;

@@ -110,7 +110,7 @@ function oldRle(a) {
     goals: { wood: 1, bench: 1 }, seen: { 1: 1, 14: 1 }, placedKinds: { chair: 1 },
     seenVaults: ['3,4'], daily: { day: base.day, shaken: { '1,2,3': 1 }, gifts: { 'v1#2': 1 }, talked: { a: 1 } },
     friends: { 'v1#2': 3 }, bdays: { 'v1#2': 5 }, rating: { stars: 3, day: 7 },
-    digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5, from: 'storm', wind: 0.4, windT: 0.6, dir: 1.5 }, snowed: { '1,41,2': 1 }, frozen: { '5,40,6': 1 }, fires: { '1,40,2': 12.5 }, fireSpread: false,
+    digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5, from: 'storm', wind: 0.4, windT: 0.6, dir: 1.5, next: 'storm', dirT: 1.7 }, snowed: { '1,41,2': 1 }, drifted: { '2,41,2': 1 }, rainedAt: 4321.5, weatherBody: false, frozen: { '5,40,6': 1 }, fires: { '1,40,2': 12.5 }, fireSpread: false,
     vaults: { '3,4': { dead: true } }, found: { 'village:1,2': { n: 'Amber Vale', x: 10, z: 20 } },
     trades: { 'v1#2': { 0: 2 } }, penned: { v1: 1 }, rebuilt: { v2: 1 }, villageGone: { v3: 1 }, crewed: { 'c1#0': 3 },
     goalHints: true, from: { kind: 'nearby', host: 'Amber Fox' }, gen: 1, biomesSeen: [7, 12, 25], wondersSeen: ['geyser', 'lush'],
@@ -127,11 +127,15 @@ function oldRle(a) {
       clue: { step: 'c1.light', since: 3, town: 'v1', who: 'v1#2', ev: 2 }, gifts: { 'v1#2': 4 } },
     heard: [{ i: 2, s: 'c1.light', t: 'The old lamp on the cliff has gone dark.', from: 'Ada the farmer', at: 'Amber Vale', d: 4, ok: false, u: false }],
     marks: [{ n: 'Gull Light', k: 'lighthouse', x: 40, z: -12, by: 'Ada', d: 4 }],
+    towns: { d: 4, n: 3, t: { 'village:1,2': { n: 'Amber Vale', x: 10, y: 60, z: 20, era: '', kind: 'village', d: 4, pop: 6, kids: [2], food: 1.2, safe: 0.9, rich: 1, stock: { food: 1.1, wood: 1, stone: 0.8, ore: 1, cloth: 1 }, sold: { food: 12 },
+      adds: [{ k: 'well', x0: 14, z0: 22, x1: 18, z1: 26, y: 60, door: 2, done: true, prof: '', by: 'me' }], gone: [5], fallow: 0, want: ['house'], hist: [[0, 'Amber Vale stood here long before anyone remembers'], [3, 'Ada built a well for Sam']],
+      dmg: { '11,61,20': [13, 0] }, board: [14, 61, 20], settled: -1, mend: 0, credit: 2.5, lt: 4.4 } },
+      jobs: [{ i: 2, k: 'house', tn: 'village:1,2', w: '', by: '', nm: '', d: 4, what: '', o: [30, 60, 30], ops: [0, 0, 0, 13, 0, 1, 0, 0, 13, 0], n0: 2, add: 1 }] },
   };
   const old = { ...base, ...FEATURES, sv: 1, futureThing: { a: [1, 2] }, player: { ...base.player, futureStat: 9 } };
   db.m.set(`save:${id}`, structuredClone(old));
   check('every saved feature field is in this check', same(d.savedFields().map(([k]) => k).sort(), Object.keys(FEATURES).sort()), d.savedFields().map(([k]) => k).join(' '));
-  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['biomesSeen', 'book', 'heard', 'marks', 'pmode', 'quests', 'reading', 'wondersSeen']));
+  check('the book, quests, your mode and what you’ve read are the player’s own (carried into shared worlds)', same(d.savedFields().filter(([, sc]) => sc === 'player').map(([k]) => k).sort(), ['biomesSeen', 'book', 'heard', 'marks', 'pmode', 'quests', 'reading', 'weatherBody', 'wondersSeen']));
 
   await d.switchWorld(id);
   const loaded = g.game.save(g.k);                     // straight after loading, before any play
@@ -139,7 +143,7 @@ function oldRle(a) {
   // the weather as saves before winds and seasons had it (kind, t, amt) loads into today's shape
   const { cleanWeather } = await import('../../../games/cragmoor/climate.js');
   const was = cleanWeather({ kind: 'rain', t: 120, amt: 0.5 });
-  check('an older save\'s weather (no wind) loads, calm', was.kind === 'rain' && was.t === 120 && was.amt === 0.5 && was.wind === 0 && was.from === null && Number.isFinite(was.dir) && cleanWeather({ kind: 'frogs' }).kind === 'clear');
+  check('an older save\'s weather (no wind) loads, calm', was.kind === 'rain' && was.t === 120 && was.amt === 0.5 && was.wind === 0 && was.from === null && Number.isFinite(was.dir) && was.next === null && cleanWeather({ kind: 'frogs' }).kind === 'clear');
   check('keys from a newer version are kept, at the top and in the player', same(loaded.futureThing, { a: [1, 2] }) && loaded.player.futureStat === 9);
   const opened = await untilOpen();
   check('a format 1 world opens', opened && d.S.worldId === id);

@@ -10,8 +10,8 @@ file's `order` (and draws, scrolls and taps them). `options/index.js` is generat
    as `S.opts.<name>`. A world's own setting (like Goal hints): a saved field in the feature's file
    (`saved.js`), with the row hidden on the main menu (`S.phase === 'title'`) and, if it's the host's to
    change, hidden for guests (`S.isGuest?.()`).
-3. The list is nearly full (about 20 rows fit; a Creative host sees the most): prefer a value on an
-   existing row, or the pause menu (`menuItems` in `game.js`) for an action. Labels are short (the screen is 320 game pixels wide); tests find rows by the start of their label
-   (`optionY`), so never rename one a test uses without updating it.
+3. Twelve rows show at once and the list scrolls past that (▲▼, the wheel or a drag; `browser/cragmoor-towns.cjs`
+   checks every row can be reached), but a long list is slow to use: prefer a value on an existing row, or the pause menu (`menuItems` in `game.js`) for an action. Labels are short (the screen is 320 game pixels wide); tests find rows by their label or its start
+   (`optionY`, which scrolls the row into view), so never rename one a test uses without updating it.
 4. If the world maker or a recipe should set it too, it belongs in the recipe (`recipe/sections/`), not here.
 5. `node tools/precache.mjs`, then `tools/tests/run.sh --area cragmoor-ui`.

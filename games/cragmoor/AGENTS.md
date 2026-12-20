@@ -60,6 +60,7 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
 | Stories, books, the story engine | [`stories/README.md`](stories/README.md) | `run.sh cragmoor-story cragmoor-siege` |
 | Creatures, villagers, pets, bosses | [`mobs/README.md`](mobs/README.md) | `run.sh --area cragmoor-play` |
 | 3D view, meshes, textures, distant land, shaders | [`render/AGENTS.md`](render/AGENTS.md) | `run.sh browser/cragmoor textures farland` |
+| Weather: clouds, fronts, systems, sounds, the weather on you | [`weather/AGENTS.md`](weather/AGENTS.md) | `run.sh cragmoor-weather cragmoor-skies cragmoor-wonders` |
 | Menus, HUD, Options, Guide, keyboard and mouse | [`title/AGENTS.md`](title/AGENTS.md) | `run.sh --area cragmoor-ui` |
 | Saves, worlds, sharing | `docs/saves.md` | `run.sh --area cragmoor-saves` |
 | Playing together, online servers | `docs/online.md`, `docs/multiplayer.md` (repo root) | `run.sh --area multiplayer` |
@@ -138,7 +139,7 @@ made with, so made land never changes (`world.localAt` → the gen job's `local`
 
 ## Features (one file each, called from `game.js`'s loop)
 
-<!-- filemap: . player.js actions.js farm.js fishing.js combat.js fire.js weather.js climate.js seasons.js beach.js museum.js daily.js quests.js brews.js enchant.js decor.js furniture.js collect.js switches.js geysers.js places.js goals.js talk/ -->
+<!-- filemap: . player.js actions.js farm.js fishing.js combat.js fire.js weather.js climate.js seasons.js beach.js museum.js daily.js quests.js brews.js enchant.js decor.js furniture.js collect.js switches.js geysers.js places.js goals.js talk/ towns/ -->
 | File | What it is |
 |---|---|
 | `actions.js` | What the player does to blocks: break, place, use (doors, chests, beds, crops...), eat, till. |
@@ -164,6 +165,7 @@ made with, so made land never changes (`world.localAt` → the gen job's `local`
 | `switches.js` | Levers, buttons and pressure plates: while one is on, every door and fence gate within 2 blocks of it stands open; when the last one near a door goes off, the door… |
 | `weather.js` | Weather. Sunny, partly cloudy and overcast days, morning mist and sea fog, drizzle, rain and thunderstorms, snow flurries, snow and blizzards, hail and sleet,… |
 | `talk/` | Villagers' talk (games/cragmoor/talk/): villagers who know what happens in the world and talk about it. |
+| `towns/` | Living towns (games/cragmoor/towns/): villages, towns and cities that live and change. |
 <!-- /filemap -->
 
 ## To add…

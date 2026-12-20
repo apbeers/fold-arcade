@@ -1,6 +1,6 @@
 // Cragmoor's 3D view: the sky (a dome through dawn, noon, sunset and a starry night; Shaders mode's scattering),
-// the clouds, the fog by kind of land, the weather's light and what falls (rain, snow, hail, sand), falling
-// leaves, and Shaders mode's richer light.
+// the fog by kind of land, the weather's light, falling leaves, and Shaders mode's richer light. (The blocky
+// clouds: render/clouds.js; what falls: render/precip.js.)
 
 import { ATMOS_GLSL, atmos, sunTransmit, NIGHT_SKY } from '../atmos.js';
 
@@ -23,11 +23,12 @@ export const methods = {
       side: T.BackSide, depthWrite: false, fog: false,
       uniforms: { uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uSunDir: this.U.uSunDir, uGlow: { value: new T.Color() }, uNight: { value: 0 }, uTime: this.U.uTime,
         uRich: this.U.uRich, uMoon: this.U.uMoon, uNightSky: this.U.uNightSky, uWet: this.U.uWet, uBolt: this.U.uBolt,
-        uCloud: this.U.uCloud, uFogTint: this.U.uFogTint, uRainbow: this.U.uRainbow },
+        uCloud: this.U.uCloud, uFogTint: this.U.uFogTint, uRainbow: this.U.uRainbow,
+        uMoonCol: { value: new T.Color(0xd8e4ff) }, uMoonSize: { value: 1 }, uEclipse: { value: 0 }, uMoonGlow: { value: 3 }, uMoonHalo: { value: new T.Color(0.35, 0.45, 0.7) } },   // the moon's look, an eclipse (render/skyfx.js)
       vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
         uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uGlow; uniform float uNight; uniform float uTime;
-        uniform float uRich; uniform float uCloud; uniform float uRainbow;
+        uniform float uRich; uniform float uCloud; uniform float uRainbow; uniform vec3 uMoonCol; uniform float uMoonSize; uniform float uEclipse; uniform float uMoonGlow; uniform vec3 uMoonHalo;
         varying vec3 vDir;
         ${SKY_GLSL}
         // a rainbow: a ring 40 to 42.5 degrees round the point opposite the sun, red outside, violet in
@@ -53,10 +54,11 @@ export const methods = {
             float ds = dot(d, s), dm = dot(d, -s);
             // the sun, as bright as the sun (it blooms), coloured by the air it shines through
             vec3 st = sunTransmit(s.y);
-            col += st * 80.0 * smoothstep(0.9984, 0.9988, ds) * step(0.0, d.y + 0.01) * (1.0 - max(uWet, uCloud * 0.85)) * (1.0 - uFogTint.a);
-            col += st * (pow(max(ds, 0.0), 400.0) * 1.8 + pow(max(ds, 0.0), 40.0) * 0.15) * step(-0.05, s.y);
-            col += vec3(0.8, 0.86, 1.0) * 3.0 * smoothstep(0.9982, 0.9986, dm) * (0.1 + 0.9 * uNight);
-            col += vec3(0.35, 0.45, 0.7) * (pow(max(dm, 0.0), 300.0) * 0.5 + pow(max(dm, 0.0), 30.0) * 0.03) * uNight;
+            col += st * 80.0 * smoothstep(0.9984, 0.9988, ds) * step(0.0, d.y + 0.01) * (1.0 - max(uWet, uCloud * 0.85)) * (1.0 - uFogTint.a) * (1.0 - uEclipse * smoothstep(0.9985, 0.9988, ds));   // an eclipse: the moon's dark disc on the sun
+            col += st * (pow(max(ds, 0.0), 400.0) * 1.8 + pow(max(ds, 0.0), 40.0) * 0.15) * step(-0.05, s.y) * (1.0 - uEclipse * 0.9);
+            col += st * 14.0 * uEclipse * (smoothstep(0.9978, 0.9984, ds) - smoothstep(0.9984, 0.9986, ds)) * step(0.0, d.y + 0.01);   // the corona round it
+            col += uMoonCol * uMoonGlow * smoothstep(1.0 - 0.0018 * uMoonSize * uMoonSize, 1.0 - 0.0014 * uMoonSize * uMoonSize, dm) * (0.1 + 0.9 * uNight);
+            col += uMoonHalo * (pow(max(dm, 0.0), 300.0) * 0.5 + pow(max(dm, 0.0), 30.0) * 0.03) * uNight;
             // soft clouds on a layer high above, lit by the sun's colour (gold at sunset),
             // brightest toward the sun (silver linings), grey-blue at night
             float cl = max(uCloud, uWet);
@@ -88,9 +90,9 @@ export const methods = {
           float ds = dot(d, s);
           col += uGlow * pow(max(ds, 0.0), 6.0) * 0.55 + uGlow * pow(max(ds, 0.0), 60.0) * 0.6;
           // sun and moon
-          col = mix(col, vec3(1.0, 0.96, 0.84) * 1.6, smoothstep(0.9988, 0.9992, ds) * (1.0 - max(uWet, uCloud * 0.85)) * (1.0 - uFogTint.a));
+          col = mix(col, vec3(1.0, 0.96, 0.84) * 1.6 * (1.0 - uEclipse * 0.97), smoothstep(0.9988, 0.9992, ds) * (1.0 - max(uWet, uCloud * 0.85)) * (1.0 - uFogTint.a));
           float dm = dot(d, -s);
-          col = mix(col, vec3(0.85, 0.9, 1.0), smoothstep(0.9993, 0.9996, dm) * (0.25 + 0.75 * uNight));
+          col = mix(col, uMoonCol, smoothstep(1.0 - 0.0007 * uMoonSize * uMoonSize, 1.0 - 0.0004 * uMoonSize * uMoonSize, dm) * (0.25 + 0.75 * uNight));
           if (uRainbow > 0.001) col += rainbow(d, s) * uRainbow * 0.35;
           // stars
           if (uNight > 0.01 && d.y > 0.0) {
@@ -106,60 +108,6 @@ export const methods = {
     m.renderOrder = -10;
     m.frustumCulled = false;
     return m;
-  },
-  // Blocky clouds: flat slabs of chunky cells, drifting slowly. One pattern tile of CELLS x CELLS
-  // cells, drawn as 3 x 3 copies around you; faces between filled cells are left out. Lit in
-  // the shader: the colour of the sky's light (gold at sunset, grey in rain), sun-facing sides
-  // brighter, bottoms in shade, fading out into the distance.
-  makeClouds() {
-    const T = this.T, CELLS = 64, SIZE = 12, THICK = 4;
-    const cells = new Uint8Array(CELLS * CELLS);
-    let seed = 7;
-    const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 46; i++) {
-      const cx = Math.floor(r() * CELLS), cy = Math.floor(r() * CELLS), w = 2 + Math.floor(r() * 7), h = 2 + Math.floor(r() * 5);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (r() < 0.82) cells[((cy + y) % CELLS) * CELLS + ((cx + x) % CELLS)] = 1;
-    }
-    const at = (x, z) => cells[((z + CELLS) % CELLS) * CELLS + ((x + CELLS) % CELLS)];
-    const pos = [], nor = [];
-    const quad = (p, n) => { for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...p[k]); nor.push(...n); } };
-    for (let z = 0; z < CELLS; z++) for (let x = 0; x < CELLS; x++) {
-      if (!at(x, z)) continue;
-      const x0 = x * SIZE, x1 = x0 + SIZE, z0 = z * SIZE, z1 = z0 + SIZE, y0 = 0, y1 = THICK;
-      quad([[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]], [0, 1, 0]);
-      quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0]);
-      if (!at(x + 1, z)) quad([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], [1, 0, 0]);
-      if (!at(x - 1, z)) quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0]);
-      if (!at(x, z + 1)) quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1]);
-      if (!at(x, z - 1)) quad([[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]], [0, 0, -1]);
-    }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
-    geo.boundingSphere = new T.Sphere(new T.Vector3(CELLS * SIZE / 2, 0, CELLS * SIZE / 2), CELLS * SIZE * 0.75);
-    const mat = new T.ShaderMaterial({
-      transparent: true, depthWrite: false, fog: false, side: T.DoubleSide,
-      uniforms: { uColor: { value: new T.Color(1, 1, 1) }, uGlow: { value: new T.Color(0, 0, 0) }, uSunDir: this.U.uSunDir, uFog: { value: new T.Color() },
-        uNear: { value: 120 }, uFar: { value: 260 }, uOpacity: { value: 0.88 } },
-      vertexShader: `varying vec3 vN; varying vec3 vW;
-        void main() { vN = normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform vec3 uColor; uniform vec3 uGlow; uniform vec3 uSunDir; uniform vec3 uFog; uniform float uNear; uniform float uFar; uniform float uOpacity;
-        varying vec3 vN; varying vec3 vW;
-        void main() {
-          vec3 n = normalize(vN);
-          float sh = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.66 : (abs(n.x) > 0.5 ? 0.86 : 0.78);
-          vec3 c = uColor * sh + uGlow * max(dot(n, normalize(uSunDir)), 0.0);
-          float d = length(vW.xz - cameraPosition.xz);
-          c = mix(c, uFog, smoothstep(uNear * 0.4, uFar, d) * 0.7);
-          gl_FragColor = vec4(c, uOpacity * (1.0 - smoothstep(uNear, uFar, d)));
-          #include <colorspace_fragment>
-        }`,
-    });
-    const g = new T.Group();
-    for (let i = 0; i < 9; i++) { const m = new T.Mesh(geo, mat); m.renderOrder = -5; g.add(m); }
-    g.userData = { tile: CELLS * SIZE, mat };
-    g.position.y = 116;
-    return g;
   },
   // Light colours from the same sky the player sees: the sun's colour is what gets through
   // the air (gold, then orange and red as it sets), sky light takes the sky's hue, clouds
@@ -194,8 +142,9 @@ export const methods = {
     if (wet <= 0.001 && fl <= 0.001 && cloud <= 0.001 && fog <= 0.001) return;
     const grey = (c, k, dim = 1) => { const l = (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) * dim; c.lerp(new T.Color(l * 0.92, l * 0.96, l * 1.06), k); };
     // the sun behind passing clouds: in and out when partly cloudy, gone when overcast
-    const t = U.uTime.value, pass = 0.5 + 0.5 * Math.sin(t * 0.07) * Math.sin(t * 0.031 + 1.3);
-    const shade = Math.max(wet, cloud * (cloud < 0.9 ? 0.75 * pass : 0.7), fog * 0.6);
+    // (the blocky clouds passing over the sun where you stand: render/clouds.js cloudSun)
+    const t = U.uTime.value, pass = this.cloudSun ?? (0.5 + 0.5 * Math.sin(t * 0.07) * Math.sin(t * 0.031 + 1.3));
+    const shade = Math.max(wet, cloud * (cloud < 0.9 ? 0.75 * pass : 0.7), fog * 0.6, pass * 0.55);
     this.sun.intensity *= 1 - 0.85 * shade;
     U.uSunCol.value.multiplyScalar(1 - 0.85 * shade);
     grey(U.uSkyAmb.value, wet * 0.6);
@@ -227,70 +176,6 @@ export const methods = {
       G.rayAmt *= 1 - Math.max(wet, cloud * 0.8, fog);
       G.bloom *= 1 - 0.3 * wet;
     }
-  },
-  // What falls, in a box around the camera, stopping at the first solid block below each drop (so not indoors):
-  // rain (streaks), snow (drifting flakes), sleet (both), hail (white pellets that bounce), dust (a sandstorm's
-  // grains, blown along). The wind slants and carries it. Options → Weather effects draws less, or none.
-  precipitation(v, world) {
-    const T = this.T, N = 700, amt = v.precip || 0, form = v.form || (v.snow ? 'snow' : 'rain');
-    if (!this.precip) {
-      const rg = new T.BufferGeometry();
-      rg.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(N * 6), 3));
-      const rain = new T.LineSegments(rg, new T.LineBasicMaterial({ color: 0xa9b6cc, transparent: true, opacity: 0.55, fog: false }));
-      const sg = new T.BufferGeometry();
-      sg.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(N * 3), 3));
-      const snow = new T.Points(sg, new T.PointsMaterial({ color: 0xf4f8ff, size: 0.13, transparent: true, opacity: 0.9, fog: true }));
-      rain.frustumCulled = snow.frustumCulled = false;
-      this.scene.add(rain, snow);
-      this.precip = { rain, snow, drops: Array.from({ length: N }, () => ({ x: 0, y: -999, z: 0, ground: -999, s: Math.random(), vy: 0 })) };
-    }
-    const Pp = this.precip, n = Math.floor(N * Math.min(1, amt * 1.2));
-    const lines = form === 'rain' || form === 'sleet', points = form !== 'rain';
-    Pp.rain.visible = lines && n > 0; Pp.snow.visible = points && n > 0;
-    if (!n) return;
-    const cx = v.eye.x, cy = v.eye.y, cz = v.eye.z, R = 14, t = this.U.uTime.value;
-    const rp = Pp.rain.geometry.attributes.position.array, sp = Pp.snow.geometry.attributes.position.array;
-    const [wx, wz, ws] = v.wind || [0, 0, 0], g = v.gust ?? 1, dt = v.dt;
-    const sm = Pp.snow.material;
-    sm.size = form === 'hail' ? 0.1 : form === 'dust' ? 0.07 : 0.13;
-    sm.color.set(form === 'dust' ? 0xd2aa72 : form === 'hail' ? 0xe8f0fa : 0xf4f8ff);
-    for (let i = 0; i < N; i++) {
-      const d = Pp.drops[i];
-      if (i >= n) { rp.fill(0, i * 6, i * 6 + 6); sp[i * 3 + 1] = -999; continue; }
-      const f = form === 'sleet' ? (i & 1 ? 'snow' : 'rain') : form;
-      if (f === 'dust') {
-        // blown along the ground, rising and falling a little
-        d.x += wx * (6 + 10 * ws) * g * dt * (0.7 + d.s * 0.6); d.z += wz * (6 + 10 * ws) * g * dt * (0.7 + d.s * 0.6);
-        d.y += Math.sin(t * 2.3 + d.s * 40) * dt * 0.8;
-      } else if (f === 'hail') {
-        d.vy = (d.vy || -14) - 20 * dt; d.y += d.vy * dt;
-        d.x += wx * ws * 3 * dt; d.z += wz * ws * 3 * dt;
-        if (d.y < d.ground && !d.b) { d.y = d.ground; d.vy = 2.2 + d.s * 2; d.b = 1; }     // a bounce
-      } else {
-        const fall = f === 'snow' ? 1.6 : 20, blow = f === 'snow' ? 5 : 7;
-        d.y -= fall * dt * (0.8 + d.s * 0.4);
-        d.x += wx * ws * blow * g * dt; d.z += wz * ws * blow * g * dt;
-        if (f === 'snow') { d.x += Math.sin(t * 0.9 + d.s * 20) * dt * 0.5; d.z += Math.cos(t * 0.7 + d.s * 13) * dt * 0.5; }
-      }
-      if (d.y < d.ground - (d.b ? 0 : 0.01) && (f !== 'hail' || d.b) || d.y < cy - 10 || d.y > cy + 16 || Math.abs(d.x - cx) > R || Math.abs(d.z - cz) > R) {
-        d.x = cx + (Math.random() * 2 - 1) * R; d.z = cz + (Math.random() * 2 - 1) * R;
-        if (f === 'dust') { d.x -= wx * R * 0.9 * Math.random(); d.z -= wz * R * 0.9 * Math.random(); }
-        d.y = f === 'dust' ? cy - 2 + Math.random() * 6 : cy + 4 + Math.random() * 10;
-        d.vy = -14 - d.s * 4; d.b = 0;
-        d.ground = world.surface(Math.floor(d.x), Math.floor(d.z)) + 1;
-        if (d.ground > d.y) d.y = -999;          // under a roof or a cliff: none here
-      }
-      if (f !== 'rain') { sp[i * 3] = d.x; sp[i * 3 + 1] = d.y; sp[i * 3 + 2] = d.z; if (lines) rp.fill(0, i * 6, i * 6 + 6); }
-      else {
-        // a streak, leaning with the wind
-        rp[i * 6] = d.x; rp[i * 6 + 1] = d.y; rp[i * 6 + 2] = d.z;
-        rp[i * 6 + 3] = d.x - wx * ws * 0.4; rp[i * 6 + 4] = d.y + 0.7; rp[i * 6 + 5] = d.z - wz * ws * 0.4 + 0.02;
-        if (points) sp[i * 3 + 1] = -999;
-      }
-    }
-    const L = world.light(cx, cy, cz), lit = 0.25 + 0.75 * Math.max(v.daylight, (v.flash || 0));
-    if (lines) { Pp.rain.geometry.attributes.position.needsUpdate = true; Pp.rain.material.opacity = 0.6 * lit * (0.4 + 0.6 * L.sky / 15); }
-    if (points) { Pp.snow.geometry.attributes.position.needsUpdate = true; sm.opacity = (form === 'dust' ? 0.75 : 0.9) * lit * (0.4 + 0.6 * L.sky / 15); }
   },
   // A leaf falling from a tree in autumn (seasons.js): it drifts down slowly and goes with the wind.
   leaf(x, y, z, rgb, wind) {

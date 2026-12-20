@@ -39,9 +39,11 @@ import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap } from './mapview.js';
 import { nearestStructure } from './structures.js';
 import { tickWeather, weatherView, wetness, cycleWeather, setWeather, seasonNow, climateHere, weatherHere, weatherName, showRainbow, settleWeatherView, windNow, localClimate } from './weather.js';
+import * as wx from './weather/index.js';   // the weather's parts (weather/): their systems, and the bots' _debug.wx
 import { tickSeasons, seasonView, cropSeason, seasonLabel, groundState, settleSeasonView } from './seasons.js';   // seasons: leaves, snow and ice (seasons.js)
 import { arrowsView } from './combat.js';
 import { drawBurning, fireDebug, fireSpreads, fireCount } from './fire.js';
+import { drawWeather } from './weather/index.js';   // the weather on you, the barometer
 import { plantGrower, logGone, throwEgg, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, placeBoat, mobHooks } from './creatures.js';
@@ -81,6 +83,7 @@ import { noteFrameMs, renderScale as renderScaleFor } from './dynres.js';
 import { beginFrame, runSystems, noteFrame, tier } from './sched.js';
 import './systems.js';   // the game's systems, in order (last: every module they use is loaded by now)
 import * as talkMod from './talk/index.js';   // villagers' talk: events, gossip, barks, conversations (talk/)
+import { townsDebug } from './towns/index.js';   // living towns: villagers' days, repairs, growth, commissions (towns/)
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
 import * as edits from './edit/index.js';   // changing a world already made: the screen, the chat, playing together
@@ -414,7 +417,7 @@ export const game = {
       r.frame(photoFrame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
-        bits: [...S.loose.map((l) => ({ id: l.id, item: modelOf(l.item, l.dmg), x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 })), ...displayBits(1 / 60, kk.time)],
+        bits: [...S.loose.map((l) => ({ id: l.id, item: modelOf(l.item, l.dmg), x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: e.item || I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 })), ...displayBits(1 / 60, kk.time)],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? (held ? modelOf(held.id, held.dmg) : -1) : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
         fish: fishView(), arrows: arrowsView(), bugs: bugsView(), ...weatherView(), ...seasonView(),
@@ -432,6 +435,7 @@ export const game = {
     // underwater tint and hurt flash
     if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(-320, -225, 960, 675); }
     drawBurning(ctx, k);
+    drawWeather(ctx, text);
     if (P.hurtT > 0.3) { ctx.fillStyle = `rgba(200,20,30,${(P.hurtT - 0.3) * 1.2})`; ctx.fillRect(-320, -225, 960, 675); }
     if (S.phase === 'dead') {
       ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(-320, -225, 960, 675);
@@ -530,6 +534,7 @@ export function cleanFx(fx) {
 }
 
 export const _debug = {
+  wx,
   sched,                           // the frame scheduler: systems, budgets, tiers (sched.js)
   get kk() { return kk; },         // the kit's k (k.perf: the systems' times)
   setFarTiers,                     // creatures far from everyone think less often (mobs.js; on in a browser)
@@ -716,7 +721,7 @@ export const _debug = {
   // each player's own mode (title.js, mobs.js, player.js)
   harmPlayer: (p, dmg, source) => harmPlayer(p, dmg, source, kk), playerMode: (p) => playerMode(S, p), everyonePeaceful: () => everyonePeaceful(S, T?.dedicated), trySpawn: (p) => trySpawn(S, world, p), creativeAllowed, playerState,
   // the story (story.js, books.js, stories/)
-  talk: talkMod.talkDebug,
+  talk: talkMod.talkDebug, towns: townsDebug,
   story: storyDebug, get ST() { return ST(); }, BOOKS, bookByN, STORIES,
   siege: siegeDebug, hitMob: (m, dmg, from = S.player) => damageMob(S, m, dmg, from, mobHooks(kk)), aftermath: aftermathDebug, emberholdPlan: () => emberholdPlan(S.seed), emberholdNear, EMBER, tickSiege: (dt) => tickSiege(dt, kk, mobHooks(kk)), tickAftermath,
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
