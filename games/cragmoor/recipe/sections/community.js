@@ -50,3 +50,5 @@ export function repair(out, ctx) {
 }
 export const catalog = ({ compact }) => [`## community: charters, movers/projects 0-3, projectSize 0.5-2, roles, perks 0-2, addWorld off/creative/on, addPieces 1-12${compact ? '' : ' (true/false: charters, roles)'}${compact ? '' : ' (player towns, town projects, co-op roles, adding builds from the chat)'}`];
 export const makerLines = () => ['community: charters, movers 0-3, projects 0-3, roles, addWorld off/creative/on'];
+// The world maker's router (maker/route.js): words that mean a request is about this section, besides its own.
+export const words = 'charter found founding together project role move neighbour';

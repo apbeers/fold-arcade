@@ -19,8 +19,16 @@ with the on-phone model (`maker.js`, `chatmaker.js`); the online server takes on
   when the world was made: anything planned across chunks, with `lockedWhy` in player words).
   `existingClass(key, field)` reads it; `edit/` (Change this world, the Change world chat, `maker/patch.js`)
   uses it to change an existing world.
-- The model reads and writes 4,096 tokens at most: each pass's prompt stays under `PROMPT_BUDGET` (3,000;
-  `bots/cragmoor-maker.mjs` checks it). Keep catalog lines short.
+- **Prompts carry only the sections a request is about** (`maker/route.js`): the model reads and writes 4,096
+  tokens at most, too few for every section. A keyword router (no model pass) scores each section by its key,
+  its `words`, its maker line's words and its fields' names; Make a world and Change something always carry
+  the `makerRequired` sections, then the asked-for ones while the prompt fits `ROUTE_BUDGET` (2,400, under
+  `PROMPT_BUDGET` 3,000); Change world (`maker/patch.js`) only the asked-for ones. A section left out keeps its
+  defaults (Make) or stays as it is (Change), and the model's schema leaves it out too. So a new section
+  needs no maker code: give it `makerLines`, `words` (synonyms players use) and, for a rule the model must
+  follow when it's in, `makerHints`. `bots/cragmoor-maker.mjs` adds 30 made-up sections and checks every mode
+  still fits; `bots/cragmoor-recipes.mjs` keeps each section's own share small (maker lines ≤ 500 tokens,
+  compact schema ≤ 600).
 
 ## Rules
 
