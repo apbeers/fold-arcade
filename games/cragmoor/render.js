@@ -710,20 +710,21 @@ export class Renderer {
   // ------------------------------------------------------------ creatures
   mobMesh(m) {
     let g = this.mobMeshes.get(m.id);
-    if (g && (g.userData.color ?? 0) === (m.color || 0)) return g;
-    if (g) { this.scene.remove(g); this.mobMeshes.delete(m.id); }   // a sheep was dyed: build it again
+    const tint = (m.color || 0) + (m.pet?.c >= 0 ? 100 * (m.pet.c + 1) : 0);   // a sheep's wool, a pet's collar
+    if (g && (g.userData.color ?? 0) === tint) return g;
+    if (g) { this.scene.remove(g); this.mobMeshes.delete(m.id); }   // a sheep was dyed, a collar too: build it again
     const T = this.T;
     const t = MOBS[m.type];
     g = new T.Group();
     const mat = this.litMaterial(new T.MeshLambertMaterial({ vertexColors: true }));
-    g.userData = { mat, limbs: [], color: m.color || 0 };
+    g.userData = { mat, limbs: [], color: tint };
     // the head and what's on it turn into one group, so a baby's head can be big and cute
     const hp = t.model.find((p) => p[0] === 'head');
     let head = null;
     if (hp && !t.hostile && !t.figure) { head = new T.Group(); head.position.set(hp[4], hp[5], hp[6]); g.add(head); g.userData.head = head; }
     for (const [name, w, h, d, x, y, z, col, kind] of t.model) {
       const geo = new T.BoxGeometry(w, h, d);
-      const c = new T.Color(kind === 'wool' ? COLORS[m.color || 0][2] : col);
+      const c = new T.Color(kind === 'wool' ? COLORS[m.color || 0][2] : name === 'collar' && m.pet?.c >= 0 ? COLORS[m.pet.c][2] : col);
       const cols = [];
       for (let i = 0; i < geo.attributes.position.count; i++) {
         const k = 0.92 + ((i * 7919) % 13) / 100;

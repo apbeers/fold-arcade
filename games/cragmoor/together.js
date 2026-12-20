@@ -258,7 +258,7 @@ export function createTogether(G) {
       if (!T.dedicated) s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1, m: S.creative ? 2 : S.peaceful ? 1 : 0 });
       if (T.host) {
         s.send('mobs', {
-          m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0) | (m.yielded ? 64 : 0) | (m.swingT > 0 ? 128 : 0), m.color || 0, m.village ? [m.village, m.house, m.prof, m.name] : 0, Math.ceil(m.hp)]),
+          m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0) | (m.yielded ? 64 : 0) | (m.swingT > 0 ? 128 : 0), m.color || 0, m.village ? [m.village, m.house, m.prof, m.name] : 0, Math.ceil(m.hp), m.pet || 0]),
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
           lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z), l.dmg || 0]),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
@@ -442,7 +442,7 @@ export function createTogether(G) {
       G.world?.flush();
     } else if (type === 'mobs') {
       const live = new Set();
-      for (const [id, mt, x, y, z, yaw, vx, vz, hurt, baby, kept, fl, color, vil, hp] of d.m) {
+      for (const [id, mt, x, y, z, yaw, vx, vz, hurt, baby, kept, fl, color, vil, hp, pet] of d.m) {
         live.add(id);
         const t = MOBS[mt];
         if (!t) continue;
@@ -452,6 +452,7 @@ export function createTogether(G) {
         Object.assign(m, { baby: baby || 0, kept: !!kept, w: t.w * k, h: t.h * k, tame: !!(fl & 1), saddled: !!(fl & 2), angry: fl & 4 ? 1 : 0, shorn: !!(fl & 8), love: fl & 16 ? 1 : 0, kissT: fl & 32 ? 1 : 0, color: color || 0, yielded: !!(fl & 64) });
         if (fl & 128 && !(m.swingT > 0)) m.swingT = 0.3;          // a soldier's blow (siege.js)
         if (Number.isFinite(hp)) m.hp = hp;                       // for a boss's bar
+        m.pet = pet && typeof pet === 'object' ? pet : null;     // a pet's name, collar and owner (pets.js)
         if (Array.isArray(vil)) [m.village, m.house, m.prof, m.name] = vil;   // a villager: who it is, for trading
         T.mobSmooth.push(id, { x, y, z, yaw, vx, vz, hurt });
       }

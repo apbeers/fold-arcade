@@ -1,6 +1,7 @@
 // Cragmoor: The player and creatures: feeding and taming, riding horses and boats, the hooks creatures call (hurting players, laying, births, deaths), spit.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
+import { applyPet } from './pets.js';
 import { slam, bossDied } from './vault.js';
 import { soldierStep, soldierDown, provoke } from './siege.js';
 import { BLOCKS, ITEMS, B, I, SOLID, WOOL0 } from './defs.js';
@@ -35,6 +36,7 @@ export function feedAnimal(m, slot, k) {
   else hearts(m);
   if (res === 'tamed') {
     hearts(m); hearts(m);
+    applyPet(m, 'claim');                                  // yours now (pets.js)
     toast(`The ${name} likes you!${t.pet ? ' It will follow you and look after you.' : t.rideable ? ' Put a saddle on it to ride.' : ''}`, '#ffb0c8');
   }
   snd.eat(k);

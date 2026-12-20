@@ -72,6 +72,7 @@ import { updateReader, drawReader } from './reader.js';
 import { BOOKS, bookByN } from './books.js';
 import { STORIES } from './stories/index.js';
 import * as photo from './photo.js';
+import * as pets from './pets.js';   // pets: names, collars, commands, digging (pets.js)
 import * as share from './share.js';   // sharing worlds as files and codes (title.js's Share… and Import…)
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
@@ -177,7 +178,7 @@ function reset(k, seed, gen = null) {   // gen: a new world's land settings (wor
     setR(new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false }));
     k.three.render = () => { R.render(); photoAfter(); };   // (the shutter keeps the frame just drawn)
   }
-  if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); }
+  if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); pets.petMessages(T); }
   setS(newState(seed));
   wire();
   const stored = k.store.get('opts', {}) || {};
@@ -362,6 +363,7 @@ export const game = {
       tickFire(dt, mobHooks(k));       // fire burning and spreading, creatures alight (fire.js)
       tickVaults(dt);
       tickSiege(dt, k, mobHooks(k));   // Emberhold's garrison and the siege (siege.js)
+      pets.tickPets(dt);               // pets digging up treasures (pets.js)
       tickAftermath(dt);               // what the story's ending changed (aftermath.js)
       tickSwitches(dt, k);
       tickBees(dt);
@@ -436,7 +438,7 @@ export const game = {
     else if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.reader) k.ui.fitMenu(ctx, () => drawReader(ctx));
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
-    else { T.drawNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }
+    else { T.drawNames(ctx); pets.drawPetNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(0, 0, 320, 225); }
   },
 
@@ -473,7 +475,7 @@ export const game = {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
     stopWorld();
     const opts = S.opts;
-    if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); }
+    if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); pets.petMessages(T); }
     setS(newState(d.seed));
     wire();
     S.opts = opts;
@@ -520,6 +522,7 @@ export function cleanFx(fx) {
 export const _debug = {
   photo,                                   // photo mode and the album (photo.js)
   share,                                   // world files and codes (share.js)
+  pets,                                    // pets (pets.js)
   genOf, landOf, setGen, landLabel,        // the land settings of a seed (worldgen.js)
   get k() { return kk; },                  // the kit's k (its online.ui's files, for the browser tests)
   recipes, addRecipe, dayLength, DAY,                      // world recipes (recipe.js; title.js: one kept on the phone)

@@ -19,7 +19,7 @@
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
 import { cartStep } from './carts.js';
-import { B, I, SOLID, HEIGHT, CHUNK, SEA, isLeaves } from './defs.js';
+import { B, I, SOLID, HEIGHT, CHUNK, SEA, isLeaves, COLORS } from './defs.js';
 import { sitesNear } from './sites.js';
 import { column } from './gen.js';
 import { K } from './land2.js';
@@ -582,17 +582,34 @@ function naturalWool() { const r = Math.random(); return r < 0.8 ? 0 : r < 0.88 
 export function packAnimals(mobs) {
   const r = (v) => Math.round(v * 100) / 100;
   return mobs.filter((m) => m.kept && !MOBS[m.type].hostile && !MOBS[m.type].figure && m.hp > 0)
-    .map((m) => [m.type, r(m.x), r(m.y), r(m.z), r(m.yaw), m.hp, Math.round(m.baby), Math.round(m.breedT), Math.round(m.layT), (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.shorn ? 4 : 0), m.color || 0, Math.round(m.woolT || 0)]);
+    .map((m) => [m.type, r(m.x), r(m.y), r(m.z), r(m.yaw), m.hp, Math.round(m.baby), Math.round(m.breedT), Math.round(m.layT), (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.shorn ? 4 : 0), m.color || 0, Math.round(m.woolT || 0), m.pet ? cleanPet(m.pet) : 0]);
 }
 export function unpackAnimals(list) {
   const out = [];
   for (const a of Array.isArray(list) ? list : []) {
-    const [type, x, y, z, yaw, hp, baby, breedT, layT, flags, color, woolT] = a;
+    const [type, x, y, z, yaw, hp, baby, breedT, layT, flags, color, woolT, pet] = a;
     if (!MOBS[type] || MOBS[type].hostile || MOBS[type].figure || ![x, y, z].every(Number.isFinite)) continue;
     const m = spawnMob(type, x, y, z, { baby: baby > 0, kept: true });
     Object.assign(m, { yaw: yaw || 0, hp: hp || MOBS[type].hp, baby: baby || 0, breedT: breedT || 0, layT: layT || m.layT, tame: !!(flags & 1), saddled: !!(flags & 2), shorn: !!(flags & 4), color: color || 0, woolT: woolT || 0 });
+    if (pet && typeof pet === 'object') m.pet = cleanPet(pet);
     out.push(m);
   }
+  return out;
+}
+
+// A pet's own things (pets.js), saved as the kept animal's 13th element and sent to guests: o its owner (a
+// player's id), n its name, c its collar's colour (defs COLORS, -1 none), md what it was told (follow, sit,
+// stay, home), sp where to stay, h its pet bed, dg seconds until it next digs something up.
+export const PET_MODES = ['follow', 'sit', 'stay', 'home'];
+export function cleanPet(p) {
+  const v3 = (a) => (Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) ? a.map((x) => Math.round(x * 100) / 100) : undefined);
+  const out = { md: PET_MODES.includes(p?.md) ? p.md : 'follow', c: Number.isInteger(p?.c) && p.c >= 0 && p.c < COLORS.length ? p.c : -1 };
+  if (typeof p?.o === 'string' && p.o) out.o = p.o.slice(0, 64);
+  if (typeof p?.n === 'string' && p.n.trim()) out.n = p.n.trim().slice(0, 20);
+  const sp = v3(p?.sp), h = v3(p?.h);
+  if (sp) out.sp = sp;
+  if (h) out.h = h;
+  if (Number.isFinite(p?.dg)) out.dg = Math.round(p.dg);
   return out;
 }
 
@@ -856,10 +873,23 @@ export function alertPets(S, from) {
 
 // Where an animal wants to go, or null to wander.
 function farmGoal(S, m, t, players) {
+  const pt = m.tame && !m.love ? m.pet : null;
+  if (pt && pt.md !== 'follow') {
+    // told to sit (it holds still), stay (near where it was told) or go home (its pet bed: on it at night)
+    if (pt.md === 'sit') return { x: m.x + Math.sin(m.yaw), z: m.z + Math.cos(m.yaw), near: 99 };
+    const spot = pt.md === 'stay' ? pt.sp : pt.h;
+    if (spot) {
+      const night = pt.md === 'home' && S.daylight < 0.35, r = night ? 0.45 : pt.md === 'stay' ? 3 : 7;
+      const d = Math.hypot(spot[0] - m.x, spot[2] - m.z);
+      if (d > r) return { x: spot[0], z: spot[2], near: night ? 0.3 : r * 0.6, fast: d > 12 };
+      if (night) return { x: spot[0] + Math.sin(m.yaw), z: spot[2] + Math.cos(m.yaw), near: 99 };
+    }
+    return null;
+  }
   if (m.tame && t.pet && !m.love) {
-    // pets stay close to the nearest player, and catch up if left far behind
+    // pets stay close to the nearest player (their owner, once they have one), and catch up if left far behind
     let p = null, pd = Infinity;
-    for (const o of players) if (!o.dead) { const d = dist2(o, m) + (o.y - m.y) ** 2; if (d < pd) { pd = d; p = o; } }
+    for (const o of players) if (!o.dead && (!pt?.o || (o === S.player ? S.pid : o.pid) === pt.o)) { const d = dist2(o, m) + (o.y - m.y) ** 2; if (d < pd) { pd = d; p = o; } }
     if (p && pd > 20 * 20 && p.onGround !== false) { m.x = p.x + (Math.random() - 0.5); m.z = p.z + (Math.random() - 0.5); m.y = p.y; m.vx = m.vz = m.vy = 0; }
     else if (p && pd > 3.5 * 3.5) return { x: p.x, z: p.z, near: 2.2, fast: pd > 8 * 8 };
     else if (p) return { x: p.x, z: p.z, near: 99 };

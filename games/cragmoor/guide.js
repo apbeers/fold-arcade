@@ -45,6 +45,10 @@ export const GUIDE = [
   ['Pets',
     'Wild dogs and cats leave you alone unless you hit them. Feed a dog meat, or a cat meat or eggs, a few times: hearts mean it likes you.\n' +
     'A tame pet follows you around and goes for anything that attacks you.'],
+  ['Your pet: commands, names, beds',
+    'A dog or cat you tame is yours. X on it with nothing it eats in hand opens its menu: Follow me, Sit (it waits right there), Stay here (it keeps near that spot), Go home to bed and Name…. Its name shows over its head.\n' +
+    'A dye in hand gives it a collar of that colour. A Pet Bed is made at a workbench from 2 wool and 1 planks; put one down within 32 blocks, tell your pet Go home to bed, and it stays round its home by day and sleeps on the bed at night.\n' +
+    'A dog or cat following you now and then digs up a little treasure: a shell, an unknown fossil, a few moorcoins, flint, and once in a while a rare curio (some worlds turn this off). A tame horse can be named and told to stay or roam too (take its saddle off first). In a shared world each pet follows only its owner.'],
   ['Horses and boats',
     'Feed a horse crabapples until it likes you, then put a Saddle on it (made at a Workbench from hide and iron). Tap it with X to ride; steer with the stick, A jumps, X gets off.\n' +
     'A Boat (5 planks at a Workbench) goes on water with X. Get in with X; hit a boat to pick it back up.'],
