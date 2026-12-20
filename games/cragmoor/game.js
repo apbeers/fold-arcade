@@ -20,6 +20,7 @@ import { newWorldGen } from './worldgen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
+import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
 import { DAY, dayLength, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault, adoptWorlds } from './worlds.js';
@@ -164,6 +165,7 @@ function applyOpts(k) {
   if (R && (!prev || prev.shadows !== S.opts.shadows)) R.setShadows(S.opts.shadows);
   if (R && (!prev || prev.shaders !== S.opts.shaders)) R.setRich(S.opts.shaders);
   if (R && (!prev || prev.textures !== S.opts.textures)) R.setTextures(S.opts.textures);   // painted the first time it's picked
+  R?.farland?.setLevel(S.opts.farLand ?? 2);
   if (world) world.radius = viewRadius(S.opts);
 }
 
@@ -173,6 +175,7 @@ function reset(k, seed, gen = null) {   // gen: a new world's land settings (wor
   if (k.three && !R) {
     setR(new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false }));
     k.three.render = () => R.render();
+    R.farland = new FarLand(R);
   }
   if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); }
   setS(newState(seed));
