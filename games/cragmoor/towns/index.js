@@ -47,11 +47,13 @@ villagerTalk.traded = noteTrade;
 useHooks.push((hit) => useMark(hit), (hit) => useBoard(hit));
 lifeHooks.harvest = (m) => { const t = S.towns?.t?.[m.village]; if (t) t.stock.food = Math.min(2, t.stock.food + 0.01); };
 
-// Systems: the host's towns (a few ms at most, mostly far less: bots/cragmoor-towns.mjs times each)
+// Systems: the host's towns (a few ms at most, mostly far less: bots/cragmoor-towns.mjs times each). A world
+// whose recipe turns living towns off (the Plain preset) doesn't run them at all: towns stay as they were made.
+const townsOn = () => { const s = settings(); return s.life > 0 || s.repair > 0 || s.growth > 0 || s.decline > 0 || s.settlers > 0 || !!s.commissions || s.traders > 0 || s.bandits > 0 || !!s.festivals; };
 system('townLife', { order: 401, budget: 0.3, tick: (dt) => tickLife(dt) });
-system('towns', { order: 402, budget: 0.3, defer: true, tick: (dt) => { lively(dt); tickGrow(dt); tickBoards(dt); tickPeople(dt); } });
-system('townWork', { order: 403, budget: 0.4, defer: true, tick: (dt) => tickWork(dt) });
-system('townRoads', { order: 404, budget: 0.1, defer: true, tick: (dt) => tickRoads(dt) });
+system('towns', { order: 402, budget: 0.3, defer: true, when: townsOn, tick: (dt) => { lively(dt); tickGrow(dt); tickBoards(dt); tickPeople(dt); } });
+system('townWork', { order: 403, budget: 0.4, defer: true, when: townsOn, tick: (dt) => tickWork(dt) });
+system('townRoads', { order: 404, budget: 0.1, defer: true, when: townsOn, tick: (dt) => tickRoads(dt) });
 system('townDeals', { phase: 'frame', order: 337, budget: 0.1, tick: (dt) => { tickDeals(dt); tickTownSync(dt); } });
 
 // Achievements (games.js): something built for you; a town building something new

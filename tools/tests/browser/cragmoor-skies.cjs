@@ -19,7 +19,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   const frames = async (n) => { for (let i = 0; i < n; i++) await frame(p); };
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 30000, 300);
-  await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');
+  await p.keyboard.press('z'); await frame(p); await dbg('d.homePage("create")'); await frame(p); await p.keyboard.press('z');   // Singleplayer, then Create New World straight (the base game: every system, as before presets) → Create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 30000, 300);
   // up in the air facing upwind, at midday, a storm's front on its way
   const look = `const P = d.S.player, w = d.S.weather; P.flying = true; P.y = Math.max(d.world.surface(Math.floor(P.x), Math.floor(P.z)) + 24, 110); P.yaw = Math.atan2(Math.cos(w.dir), Math.sin(w.dir)); P.vx = P.vy = P.vz = 0;`;

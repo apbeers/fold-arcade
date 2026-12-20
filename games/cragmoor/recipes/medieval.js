@@ -21,6 +21,5 @@ export default {
     "towns": 1.5,
     "cities": 1,
     "walls": 1.5
-  },
-  "story": "moor"
+  }
 };

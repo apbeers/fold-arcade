@@ -32,7 +32,12 @@ const LAYOUTS = [   // (rubble is block 14: docs/ids.md)
     const shot = (name) => p.screenshot({ path: path.join(OUT, `cragmoor-community-${name}-${tag}.png`) });
     await p.goto(BASE + 'play.html?g=cragmoor');
     await until(() => dbg('return d.world.chunks.size >= 9'), 20000);
-    for (let i = 0; i < 6 && (await dbg('return d.S.phase')) === 'title'; i++) { await press(p, 'z'); await until(() => dbg("return d.S.phase !== 'title'"), 1500); }
+    // Singleplayer, then Create New World straight (the base game: every system on, as these checks need), pressed
+    // again if the menu wasn't listening yet; the preset page is skipped by going to Create New World directly
+    for (let i = 0; i < 8 && (await dbg("return d.S?.phase ?? 'title'")) === 'title'; i++) {
+      if ((await dbg('return d.home.page')) === 'preset') await dbg('d.homePage("create")');
+      await press(p, 'z'); await until(() => dbg("return (d.S?.phase ?? 'title') !== 'title' || d.home.page !== 'main'"), 1500);
+    }
     check(`${where}: a new world starts`, await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 30000));
     const cdp = await ctx.newCDPSession(p);
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });

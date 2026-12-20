@@ -30,7 +30,7 @@ const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
   const frames = async (n) => { for (let i = 0; i < n; i++) await frame(p); };
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 60000, 300);
-  await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');
+  await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');   // Singleplayer → New world: Plain → Create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 60000, 300);
   // a still world: the clock stopped, clear skies, no wind, nothing growing, spawning or burning; the shaders' clock
   // held still too, so two pictures differ only by what was turned on

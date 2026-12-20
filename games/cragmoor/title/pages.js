@@ -8,10 +8,10 @@ import { worldName, editWorld } from '../worlds.js';
 import { editSaved } from '../edit/index.js';
 import { CUSTOM_STORY } from '../story.js';
 import { STORY_CHOICES } from '../stories/index.js';
-import { DEFAULT_RECIPE } from '../recipe.js';
+import { DEFAULT_RECIPE, PRESETS, presetInfo, DEFAULT_PRESET } from '../recipe.js';
 import { shareFile, shareCode, importFile, importCode } from '../share.js';
 import { box, ROW1, ROW2, MODE_COLOR } from './layout.js';
-import { H, recipeOfKey, homePage, savedWorlds, play, create, cycleName, nextRecipe, pickRecipe, loadRecipe, genFor, setSeed, saveRecipe, landLabel, createFromRecipe } from './menu.js';
+import { H, recipeOfKey, homePage, savedWorlds, play, create, cycleName, nextRecipe, pickRecipe, loadRecipe, genFor, setSeed, saveRecipe, landLabel, createFromRecipe, choosePreset } from './menu.js';
 import { openEdit, deleteOwn, openLand, canType, typeText, seedOf, viewLand, saveEdit } from './land.js';
 import { MODES, MODE_NAMES, MODE_HELP, modeOf, setMode } from './modes.js';
 import { describeWorld, cancelMaking, leaveMaker, createMade, tweakMade, saveMade, serverMade, retryMade, nextMatch } from './describe.js';
@@ -53,16 +53,32 @@ function singlePage() {
     title: H.host ? 'Host which world?' : 'Select World',
     list: { rows: list, open: (i) => play(list[i].id) },
     items: [
-      ...rowOf(ROW1, [{ label: H.host ? 'Host Selected World' : 'Play Selected World', off: !has, go: () => has && play(w.id) }, { label: 'Create New World', go: () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } }) }]),
+      ...rowOf(ROW1, [{ label: H.host ? 'Host Selected World' : 'Play Selected World', off: !has, go: () => has && play(w.id) }, { label: 'Create New World', go: () => homePage('preset', { host: H.host, back: { page: 'single', host: H.host } }) }]),
       ...rowOf(ROW2, [{ label: 'Edit', off: !has || w.kept, go: () => openEdit(w) }, { label: 'Delete', off: !has, danger: true, go: () => deleteOwn(w) }, ...(H.host ? [] : [{ label: 'Import…', go: () => homePage('import') }]), { label: 'Back', go: () => homePage(H.host ? 'multi' : 'main') }]),
     ],
-    keys: { y: () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } }), x: () => has && !w.kept && openEdit(w), b: () => homePage(H.host ? 'multi' : 'main') },
+    keys: { y: () => homePage('preset', { host: H.host, back: { page: 'single', host: H.host } }), x: () => has && !w.kept && openEdit(w), b: () => homePage(H.host ? 'multi' : 'main') },
     hint: H.host ? 'A host it · others scan its code · B back' : '▲▼ choose · A play · Y create · X edit · B back',
     empty: ['No worlds of your own yet.', 'Create New World (Y) makes one.'],
   };
 }
+// New World's first page: how much the world has, Plain (highlighted, first) to Everything, a card each with
+// what it adds (recipes/presets/: a preset file added there shows up here). A picks it: Create New World.
+function presetPage() {
+  const back = () => (H.back ? homePage(H.back.page, H.back) : homePage('main'));
+  const n = PRESETS.length, h = Math.min(24, Math.floor(134 / n) - 3);
+  const items = PRESETS.map((p, i) => ({ label: p.recipe.name, sub: p.adds, card: true, best: p.key === DEFAULT_PRESET, key: p.key, go: () => choosePreset(p.key), b: box(26, 57 + i * (h + 3), 268, h) }));
+  items.push({ label: 'Cancel', go: back, b: box(120, 194, 80, 14) });
+  return {
+    title: 'New world: how much is in it?',
+    items,
+    keys: { b: back },
+    hint: 'A pick · B back · Plain is a calm, regular game; you can add more later',
+    panel: box(20, 41, 280, 172),
+  };
+}
 function createPage() {
   const mode = modeOf(), back = () => (H.back ? homePage(H.back.page, H.back) : homePage('main'));
+  const preset = presetInfo(H.preset);
   const items = [
       settingRow(60, 'Name', H.name || worldName(S.seed), (d) => { H.name = cycleName(H.name || worldName(S.seed), d); },
         { type: () => typeText({ title: 'World name', value: H.name || worldName(S.seed), help: 'What this world is called on your phone.', placeholder: 'World name' }, (v) => { H.name = v; }) }),
@@ -71,12 +87,13 @@ function createPage() {
         { type: () => typeText({ title: 'Seed', value: String(S.seed), help: 'The same seed makes the same land. A number, or any word.', placeholder: 'Seed', inputMode: 'text' }, (v) => setSeed(seedOf(v))) }),
       settingRow(122, 'Goal hints', H.hints ? 'On' : 'Off', () => { H.hints = !H.hints; }),
       settingRow(140, 'Story', storyName(H.story), (d) => { const st = nextStory(H.story, d); if (JSON.stringify(genFor(H.land, st)) !== JSON.stringify(genFor(H.land, H.story))) setSeed(S.seed, H.land, st); else H.story = st; }),
-      settingRow(158, 'Recipe', H.custom ? 'Custom' : recipeOfKey(H.land).name, (d) => pickRecipe(nextRecipe(H.land, d || 1)), { land: true }),
+      settingRow(158, 'Theme', H.custom ? 'Custom' : H.land === 'default' && H.preset ? 'None' : recipeOfKey(H.land).name, (d) => pickRecipe(nextRecipe(H.land, d || 1)), { land: true }),
       { label: 'Customise…', go: () => openLand(), b: box(48, 177, 57, 13), small: true },
       { label: 'Load recipe…', go: loadRecipe, b: box(211, 177, 61, 13), small: true },
       { label: 'Describe…', go: () => describeWorld(), b: box(108, 177, 54, 13), small: true, accent: true },
       { label: 'Chat…', go: () => { if (!openWorldChat()) describeWorld(); }, b: box(165, 177, 43, 13), small: true, accent: true },
-      { label: 'Create New World', go: create, main: true, b: box(46, 193, 116, 16) }, { label: 'Import…', go: () => homePage('import', { back: { page: 'create', back: H.back } }), b: box(166, 193, 52, 16) }, { label: 'Cancel', go: back, b: box(222, 193, 52, 16) },
+      { label: `${preset ? preset.recipe.name : 'Preset'} ›`, go: () => homePage('preset', { host: H.host, back: H.back?.page === 'preset' ? H.back.back : H.back }), b: box(222, 45, 56, 11), small: true, preset: true },
+      { label: 'Create New World', go: create, main: true, b: box(46, 193, 116, 16) }, { label: 'Import…', go: () => homePage('import', { back: { page: 'create', back: H.back, preset: H.preset, host: H.host } }), b: box(166, 193, 52, 16) }, { label: 'Cancel', go: back, b: box(222, 193, 52, 16) },
   ];
   return {
     title: 'Create New World',
@@ -84,7 +101,7 @@ function createPage() {
     notes: [[MODE_HELP[mode], 99.5]],
     keys: { a: create, b: back, y: () => openLand() },
     // on the Land row, what the land is like
-    hint: items[H.focus]?.land ? (H.custom ? `Your own settings, from ${recipeOfKey(H.land).name}: Customise (Y) to see or change them` : recipeOfKey(H.land).about || recipeOfKey(H.land).name)
+    hint: items[H.focus]?.preset ? (preset ? `${preset.recipe.name}: ${preset.adds} (A: another)` : 'A: pick how much the world has in it') : items[H.focus]?.land ? (H.custom ? `Your own settings, from ${recipeOfKey(H.land).name}: Customise (Y) to see or change them` : H.land === 'default' && preset ? `No theme: ${preset.recipe.name} as it is. ◀▶ a theme on top of it` : `${recipeOfKey(H.land).about || recipeOfKey(H.land).name}${preset ? ` (on ${preset.recipe.name})` : ''}`)
       : canType() ? 'A create · B cancel · ◀▶ change · X type a name or seed · Y land' : 'A create · B cancel · ◀▶ change · Y customise land',
     panel: box(36, 44, 248, 168),
   };
@@ -177,7 +194,7 @@ function importPage() {
     panel: box(36, 41, 248, 168),
   };
 }
-const PAGES = { main: mainPage, single: singlePage, create: createPage, making: makingPage, made: madePage, edit: editPage, share: sharePage, import: importPage, land: landPage, biomes: landPage, kinds: landPage, eras: landPage, giants: landPage, realms: landPage, server: serverPage, confirm: confirmPage, multi: multiPage, direct: directPage, nearby: nearbyPage };
+const PAGES = { main: mainPage, single: singlePage, preset: presetPage, create: createPage, making: makingPage, made: madePage, edit: editPage, share: sharePage, import: importPage, land: landPage, biomes: landPage, kinds: landPage, eras: landPage, giants: landPage, realms: landPage, server: serverPage, confirm: confirmPage, multi: multiPage, direct: directPage, nearby: nearbyPage };
 export function pageOf() {
   const f = PAGES[H.page];
   if (f) return f();

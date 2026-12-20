@@ -7,7 +7,7 @@
 //
 //   node tools/tests/browser/cragmoor-sim.cjs    (server: tools/test-server.sh start)
 
-const { BASE, launch, page, check, done, until } = require('../lib/browser.cjs');
+const { BASE, launch, page, check, done, until, frame } = require('../lib/browser.cjs');
 
 async function play(b, sw) {
   const { p } = await page(b, { width: 800, height: 600 }, { desktop: true, sw, fast3d: true });
@@ -23,7 +23,7 @@ async function play(b, sw) {
     await p.goto(BASE + 'play.html?g=cragmoor');
   }
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 30000, 300);
-  await p.keyboard.press('z'); await p.keyboard.press('z');     // Singleplayer → Create
+  await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');     // Singleplayer → New world: Plain → Create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play' && d.world.chunks.size >= 25"), 40000, 300);
   return { p, dbg };
 }

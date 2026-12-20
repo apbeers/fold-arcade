@@ -24,7 +24,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const overlay = (re) => p.evaluate((src) => { const o = document.querySelector('#fa-online'); return !!o && !o.hidden && new RegExp(src).test(o.textContent); }, re.source);
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world.chunks.size >= 9'), 20000);
-  await press(p, 'z'); await press(p, 'z');
+  await press(p, 'z', 3);                                 // Singleplayer → New world: Plain → Create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 20000);
   // a build: a column of gold over where you stand
   const spot = await dbg(`const P = d.S.player, x = Math.floor(P.x) + 2, z = Math.floor(P.z), y = Math.floor(P.y) + 3;

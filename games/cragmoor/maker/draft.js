@@ -2,7 +2,7 @@
 // (pass 2's simple story draft into the stories/ format: places, people, chapters of data-only steps, a choice
 // with its endings) and makeRecipe (both passes into a repaired recipe).
 
-import { repairRecipe } from '../recipe.js';
+import { repairRecipe, onPreset } from '../recipe.js';
 import { clip, isObj, copy } from './prompts.js';
 
 // The words in a description that ask for a story.
@@ -115,8 +115,9 @@ export function draftToStory(d0) {
 }
 
 // The recipe from the two passes: the world, its story (or none), repaired. { recipe, notes }.
-export function makeRecipe(world, draft = null) {
-  const w = isObj(world) ? copy(world) : {};
+// preset: the preset it starts from (recipes/presets/): whatever the words leave out is as it has it.
+export function makeRecipe(world, draft = null, { preset = null } = {}) {
+  const w = isObj(world) ? onPreset(world, preset) : onPreset({}, preset);
   delete w.story;
   let extraKit = [];
   if (draft) {

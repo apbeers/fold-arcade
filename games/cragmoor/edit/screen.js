@@ -9,8 +9,8 @@
 
 import { S, kk, toast } from '../state.js';
 import { ownScreen, openScreen, text } from '../screens.js';
-import { RECIPE_SCHEMA, SECTIONS, DEFAULT_RECIPE } from '../recipe.js';
-import { recipeOf, proposeChange, classOf, whyLocked, labelOf, fieldName, sectionName, valueWords, CLASS_WORDS, changeCount, revisionLine } from './change.js';
+import { RECIPE_SCHEMA, SECTIONS, DEFAULT_RECIPE, PRESET_KEYS, movePreset } from '../recipe.js';
+import { recipeOf, proposeChange, classOf, whyLocked, labelOf, fieldName, sectionName, valueWords, CLASS_WORDS, changeCount, revisionLine, presetName } from './change.js';
 import { revisionRecipe } from './history.js';
 import { whyNot, applyTo } from './target.js';
 import { openChangeChat, forgetChatTarget } from './chat.js';
@@ -57,7 +57,8 @@ function rowFor(path, sc, label, cls, dflt) {
   return { path, sc, label, cls, kind, opts, dflt };
 }
 function mainRows(W) {
-  const rows = [];
+  // first, the preset: moving it up or down turns its systems on or off at once (what was built stays)
+  const rows = [{ path: ['preset'], label: 'Preset', cls: 'live', kind: 'preset', opts: PRESET_KEYS }];
   for (const sec of SECTIONS) {
     const sc = RECIPE_SCHEMA.properties[sec.key];
     if (sec.key === 'story' || !sc?.properties) { rows.push({ path: [sec.key], label: sectionName(sec.key), cls: classOf(sec.key, null, W), kind: 'locked' }); continue; }
@@ -82,6 +83,7 @@ function groupRows(row) {
 const valueOf = (ui, row) => { const v = dig(ui.draft, row.path); return v === undefined ? row.dflt : v; };
 function shown(ui, row) {
   if (row.kind === 'locked') return 'fixed';
+  if (row.kind === 'preset') return presetName(ui.draft.preset);
   if (row.kind === 'group') { const v = dig(ui.draft, row.path); const n = isObj(v) ? Object.keys(v).length : 0; return n ? `${n} changed ›` : 'as designed ›'; }
   if (row.kind === 'fog') return valueOf(ui, row) || 'the land’s own';
   if (row.kind === 'text' && row.path.join('.') === 'world.name' && !valueOf(ui, row)) return ui.t.W.name || 'none';
@@ -90,6 +92,12 @@ function shown(ui, row) {
 }
 function step(ui, row, d) {
   if (!row.opts) return false;
+  if (row.kind === 'preset') {                         // a preset up or down: its settings, keeping your own
+    const i = row.opts.indexOf(ui.draft.preset), n = row.opts[i < 0 ? (d > 0 ? row.opts.length - 1 : 0) : Math.max(0, Math.min(row.opts.length - 1, i + d))];
+    if (!n || n === ui.draft.preset) return false;
+    ui.draft = movePreset(ui.draft, n);
+    return true;
+  }
   const v = valueOf(ui, row), o = row.opts;
   let i = o.findIndex((x) => x === v);
   if (i < 0 && typeof v === 'number') i = o.reduce((b, x, j) => (Math.abs(x - v) < Math.abs(o[b] - v) ? j : b), 0);

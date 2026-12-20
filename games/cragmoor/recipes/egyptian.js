@@ -30,7 +30,6 @@ export default {
     "cities": 0.8,
     "ports": 1.5
   },
-  "story": "moor",
   "weather": {
     "climate": "dry"
   },

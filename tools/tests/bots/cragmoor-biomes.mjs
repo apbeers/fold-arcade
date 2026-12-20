@@ -330,7 +330,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   const d = g.debug;
   d.reset(g.k, SEED);                                      // a new world, as the title makes it: land 2
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  g.tap('a'); g.tap('a');
+  d.homePage('create'); g.tap('a');                       // Create New World straight from this land (the base game, no preset), then Create
   run(g, 0.5);
   check('a new world is land 6 (the newest), and saves its settings', d.S.phase === 'play' && d.landOf(SEED) === 6 && g.game.save(g.k).gen?.v === 6 && g.game.save(g.k).gen?.realms === 1);
   // walk into a jungle: its name shows once
@@ -408,7 +408,8 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   const d = g.debug, step = (n = 1) => { for (let i = 0; i < n; i++) g.game.update(1 / 60, g.k); };
   const ptr = (x, y, down, pressed = false, released = false) => { g.ctl.ptr = { x, y, down, pressed, released }; step(); };
   g.game.init(g.k); d.reset(g.k, SEED); step(10);         // as the app opens (init: the title remakes its world), on this seed
-  g.tap('a');                                              // Singleplayer: no worlds yet, so Create New World
+  g.tap('a');                                              // Singleplayer: no worlds yet, so the new world's preset choice
+  g.tap('a');                                              // Plain (picked first) → Create New World
   g.tap('y');                                              // Y: Customise land
   check('Create New World → Y opens Customise land, starting from the Default land', d.home.page === 'land' && !d.home.custom);
   // drag the Villages slider (right column, fifth row) by touch from its left end to its right

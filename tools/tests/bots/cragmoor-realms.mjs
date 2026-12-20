@@ -153,7 +153,7 @@ for (const kind of REALM_KINDS) {
   const ach = g.k.achieve; g.k.achieve = (id) => { got.push(id); return ach?.(id); };
   d.reset(g.k, 12345, D5);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  g.tap('a'); g.tap('a');
+  d.homePage('create'); g.tap('a');                       // Create New World straight from this land (no preset), then Create
   for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);
   const s = d.goToRealm('any', 'heart');
   check('a land 5 world plays, and a realm is near enough to visit', d.S.phase === 'play' && d.S.gen.v === 5 && !!s, s?.name);

@@ -76,7 +76,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   await until(() => dbg('return !!d.R?.farland'), 30000, 50);
   await timeIt();                                  // before its first batches come
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 30000, 300);
-  await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');     // Singleplayer → Create
+  await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');   // Singleplayer → New world: Plain → Create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 30000, 300);
   check('Distant land is on (Far) by default', await dbg('return d.S.opts.farLand') === 2);
   await dbg("d.S.setMode('creative'); Object.assign(d.S.player, { y: d.S.player.y + 20, flying: true, pitch: -0.05, vx: 0, vy: 0, vz: 0 }); d.S.time = 0.25; d.S.timeLock = true; d.setWeather('clear', { now: true });");

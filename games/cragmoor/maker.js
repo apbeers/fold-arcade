@@ -27,9 +27,9 @@ export { ROUTE_BUDGET, makerParts, routeParts, pickParts } from './maker/route.j
 
 // ---------------------------------------------------------------- the whole thing, with the model
 // Writes a world from a description with helper (k.helper): pass 1, then pass 2 if story. onStep({ pass,
-// of, phase, progress, tokens, text }) follows along. Resolves to { recipe, notes, storyNote }; rejects
+// of, phase, progress, tokens, text }) follows along; preset: the one New World has picked (recipes/presets/). Resolves to { recipe, notes, storyNote }; rejects
 // like helper.generate (AbortError, HelperUnavailable, HelperJSONError: pass 1's answer unreadable).
-export async function makeWorld(helper, { text, story = wantsStory(text), signal = null, onStep = null } = {}) {
+export async function makeWorld(helper, { text, story = wantsStory(text), preset = null, signal = null, onStep = null } = {}) {
   const of = story ? 2 : 1;
   const { messages, schema } = worldPrompt(text);      // only the sections the words are about (maker/route.js)
   const world = await helper.generate({
@@ -48,7 +48,7 @@ export async function makeWorld(helper, { text, story = wantsStory(text), signal
       storyNote = e?.name === 'HelperJSONError' ? 'The story came out garbled, so this world has none: Try again for another.' : `The story couldn’t be written (${e?.message || e}), so this world has none.`;
     }
   }
-  const out = makeRecipe(world, draft);
+  const out = makeRecipe(world, draft, { preset });  // on the preset picked: only what was asked for is added
   if (story && draft && typeof out.recipe.story !== 'object') storyNote = 'The story had nothing the game could use, so this world has none: Try again for another.';
   return { ...out, storyNote };
 }

@@ -21,7 +21,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const pack = () => dbg('return [d.S.opts.textures, d.R.pack, d.R.atlas.image.width, d.R.U.uRelief.value, !!d.R.U.uHeight.value]');
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world.chunks.size >= 9'), 20000, 250);
-  await press(p, 'z'); await press(p, 'z');   // Singleplayer (no worlds yet: Create New World), then Create
+  await press(p, 'z', 3);   // Singleplayer (no worlds yet: a new world) → Plain → Create
   const playing = await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 20000, 250);
   check('Singleplayer → Create New World → Create starts the game', !!playing);
   await dbg("d.S.opts.shaders = false; d.S.player.pitch = -0.4; d.openScreen(d.S, 'options');");

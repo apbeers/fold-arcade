@@ -42,7 +42,7 @@ function startMaking(text, story) {
   const ctl = new AbortController();
   const mk = { text, story, ctl, pass: 1, of: story ? 2 : 1, phase: 'loading', progress: 0, tokens: 0, tail: '', t0: Date.now() };
   Object.assign(H, { page: 'making', focus: 0, mk });
-  makeWorld(helper, { text, story, signal: ctl.signal, onStep: (p) => {
+  makeWorld(helper, { text, story, preset: H.preset, signal: ctl.signal, onStep: (p) => {
     if (H.mk !== mk) return;
     Object.assign(mk, { pass: p.pass, of: p.of, phase: p.phase, progress: p.progress ?? mk.progress, tokens: p.tokens ?? mk.tokens, tail: p.text != null ? tailOf(p.text) : mk.tail });
   } }).then((out) => {
@@ -58,7 +58,7 @@ function startMaking(text, story) {
 export function cancelMaking() { H.mk?.ctl?.abort(); }
 // Without the model (or when it failed): the closest ready-made world, with plain wishes applied.
 function showMatch(text, story, reason, retry = false) {
-  const m = closestRecipe(text);
+  const m = closestRecipe(text, { preset: H.preset });
   Object.assign(H, { page: 'made', focus: 0, mk: { text, story, result: { recipe: m.recipe, notes: m.notes, storyNote: '', source: 'match', key: m.key, reason, retry } } });
 }
 export function leaveMaker() { Object.assign(H, { page: 'create', focus: 0, mk: null }); }
@@ -66,8 +66,8 @@ export function leaveMaker() { Object.assign(H, { page: 'create', focus: 0, mk: 
 function takeMade() {
   const r = H.mk?.result;
   if (!r) return false;
-  const back = H.back;
-  homePage('create', { back });
+  const back = H.back, preset = H.preset;
+  homePage('create', { back, preset });
   if (r.source === 'match' && !r.notes.length) pickRecipe(r.key);
   else addRecipe(r.recipe);
   return true;
@@ -100,5 +100,5 @@ export function nextMatch(d) {
   if (!r) return;
   const i = Math.max(0, THEMED.indexOf(r.key));
   const key = THEMED[(i + d + THEMED.length * 2) % THEMED.length];
-  Object.assign(r, { key, recipe: builtinRecipe(key), notes: [] });
+  Object.assign(r, { key, recipe: builtinRecipe(key, H.preset), notes: [] });
 }

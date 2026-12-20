@@ -16,6 +16,12 @@
 //   recipeGen(recipe)       the world's land settings (worldgen.js `gen`) it makes
 //   recipeFromGen(gen, base)  a recipe with these land settings (Customise land's sliders)
 //   BUILTIN_RECIPES         the ready-made ones (recipes/)
+//   PRESETS                 the presets a world starts from (recipes/presets/: Plain ... Everything), by rank
+//
+// A recipe may build on a preset: `"preset": "plain"` means "everything as the Plain preset has it, then what
+// this recipe says". The layers are resolved by repairRecipe (presetLayer), section by section: a field the
+// recipe names replaces the preset's (a map, like places.kinds, whole), so repairing a whole recipe again
+// changes nothing. No preset: recipes/base.js alone, as every recipe from before presets.
 //
 // A world keeps its recipe (S.recipe, the saved field 'recipe', world scope); a world from before recipes has
 // none and plays exactly as it always did. The recipe goes to guests in the welcome (together.js) and to an
@@ -36,7 +42,8 @@ import { saved } from './saved.js';
 import { BUILTIN } from './recipes/index.js';
 import BASE from './recipes/base.js';
 import { MODULES } from './recipe/sections/index.js';
-import { copy, isObj, slug, text, str as STR, TOOL_TIERS } from './recipe/util.js';
+import { MODULES as PRESET_FILES } from './recipes/presets/index.js';
+import { copy, isObj, slug, text, str as STR, TOOL_TIERS, matchKey } from './recipe/util.js';
 import { ITEM_KEYS } from './recipe/parts.js';
 import { HOME_SPECIAL } from './recipe/homes.js';
 
@@ -74,6 +81,60 @@ export const DEFAULT_RECIPE = Object.freeze({
 });
 export const defaultRecipe = () => copy(DEFAULT_RECIPE);
 
+// ---------------------------------------------------------------- the presets (recipes/presets/)
+// [{ key, rank, adds, recipe }] by rank: the raw files, layered by presetLayer. A preset may build on another.
+export const PRESETS = PRESET_FILES.filter((m) => m.key && isObj(m.default)).map((m) => ({ key: m.key, rank: m.rank ?? 99, adds: m.adds || '', recipe: m.default }))
+  .sort((a, b) => a.rank - b.rank);
+export const PRESET_KEYS = PRESETS.map((p) => p.key);
+export const DEFAULT_PRESET = 'plain';               // what a new world starts as
+const PRESET_NAMES = Object.fromEntries(PRESETS.map((p) => [p.key, p.recipe.name]));
+export const presetInfo = (key) => PRESETS.find((p) => p.key === key) || null;
+// A recipe's preset key, from anything ('Living World', 'classic plus'): a key, or null.
+export const presetKey = (v) => (typeof v === 'string' && v.trim() ? matchKey(v.trim(), PRESET_KEYS, PRESET_NAMES) : null);
+// The settings a preset gives, as raw recipe data: its own fields over those of the preset it builds on.
+const LAYER_GROUPS = new Set(MODULES.filter((m) => !m.top).map((m) => m.key));
+export function presetLayer(key, seen = new Set()) {
+  const p = presetInfo(key);
+  if (!p || seen.has(key)) return {};
+  seen.add(key);
+  const under = presetLayer(presetKey(p.recipe.preset), seen), out = { ...under };
+  for (const [k, v] of Object.entries(p.recipe)) {
+    if (k === 'preset' || k === 'format') continue;
+    out[k] = LAYER_GROUPS.has(k) && isObj(v) && isObj(under[k]) ? { ...under[k], ...copy(v) } : copy(v);
+  }
+  return out;
+}
+
+// A recipe someone wrote (the world maker, the chat) put on a preset: `preset` set, and a weighted map it
+// names (places.kinds, creatures.spawns, weather.frequency...) added to the preset's map instead of replacing
+// it, so the world has what the preset has plus only what was asked for. Raw data in, raw data out.
+export function onPreset(raw, key) {
+  const p = presetKey(key), r = isObj(raw) ? copy(raw) : {};
+  if (!p) return r;
+  const L = presetLayer(p);
+  for (const [k, v] of Object.entries(r)) {
+    if (!LAYER_GROUPS.has(k) || !isObj(v) || !isObj(L[k])) continue;
+    for (const [f, x] of Object.entries(v)) if (isObj(x) && isObj(L[k][f]) && Object.keys(L[k][f]).length) v[f] = { ...L[k][f], ...x };
+  }
+  r.preset = p;
+  return r;
+}
+
+// A world's recipe moved up or down to another preset (Change this world): every setting it has as its own
+// preset (or the base game, with none) has it becomes the new preset's; a setting someone changed stays.
+export function movePreset(recipe, to) {
+  const t = presetKey(to), r = repairRecipe(recipe).recipe;
+  if (!t) return r;
+  const from = presetKey(r.preset), A = from ? repairRecipe({ preset: from }).recipe : DEFAULT_RECIPE, B = repairRecipe({ preset: t }).recipe;
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  for (const s of SECTIONS) {
+    if (s.top || !isObj(r[s.key])) { if (same(r[s.key], A[s.key])) r[s.key] = copy(B[s.key]); continue; }
+    for (const f of Object.keys(B[s.key] || {})) if (same(r[s.key][f], A[s.key]?.[f])) r[s.key][f] = copy(B[s.key][f]);
+  }
+  const { format, name, about, preset: _p, ...rest } = r;
+  return { format, name, about, preset: t, ...rest };
+}
+
 // ---------------------------------------------------------------- the JSON Schema
 const ITEM_DEF = { oneOf: [{ enum: ITEM_KEYS }, { type: 'string', pattern: '^book:[a-z0-9_]{1,40}$' },
   { type: 'string', pattern: `^((pick|axe|shovel|sword|hoe):(${TOOL_TIERS.join('|')})|(helm|coat|legs|boots):[a-z]+)(:[a-z]+)?$` }] };
@@ -90,6 +151,7 @@ function buildSchema() {
     properties: {
       format: { const: RECIPE_FORMAT },
       name: STR('the recipe\'s name', 40), about: STR('one line about it', 160),
+      preset: { enum: PRESET_KEYS, description: 'the preset it builds on (anything it leaves out is as that preset has it); none: the base game' },
       ...Object.fromEntries(by('schema').map((s) => [s.key, s.schema()])),
     },
     additionalProperties: false,
@@ -101,7 +163,7 @@ export const RECIPE_SCHEMA = buildSchema();
 // Fields a recipe's sections hold, so a field put in the wrong place (or at the top) finds its home.
 const HOME = Object.fromEntries(GROUPS.flatMap((s) => (s.homes || []).map((k) => [k, s.key])));
 const homeOf = (k, v, at) => HOME_SPECIAL(k, v, at) ?? HOME[k];
-const TOP = new Set(['format', 'name', 'about', ...SECTIONS.map((s) => s.key)]);
+const TOP = new Set(['format', 'name', 'about', 'preset', ...SECTIONS.map((s) => s.key)]);
 
 export function repairRecipe(input) {
   const notes = [];
@@ -123,9 +185,18 @@ export function repairRecipe(input) {
     if (s.key === 'giants') continue;               // (its own words, like "kinds", stay its own)
     for (const [k, v] of Object.entries(sec[s.key])) { const h = homeOf(k, v, s.key); if (h && h !== s.key) { sec[h][k] ??= v; delete sec[s.key][k]; notes.push(`${s.key}.${k} belongs in ${h}: moved there`); } }
   }
+  // the preset it builds on: whatever this recipe leaves out, as the preset has it (presetLayer)
+  const preset = presetKey(r.preset);
+  if (r.preset != null && r.preset !== '' && !preset) notes.push(`preset "${r.preset}" isn't one the game has: built on the base game`);
+  if (preset) {
+    const L = presetLayer(preset);
+    for (const s of GROUPS) if (isObj(L[s.key])) sec[s.key] = { ...L[s.key], ...sec[s.key] };
+    for (const k of ['name', 'about', ...SECTIONS.filter((x) => x.top).map((x) => x.key)]) if ((r[k] === undefined || r[k] === null) && L[k] !== undefined) r[k] = copy(L[k]);
+  }
   const D = DEFAULT_RECIPE, out = defaultRecipe();
   out.name = text(r.name, 40).trim() || (input && isObj(input) && Object.keys(input).length ? 'Custom' : D.name);
   out.about = text(r.about, 160).trim() || (out.name === D.name ? D.about : '');
+  if (preset) { const { format: f, name: n, about: a, ...rest } = out; Object.keys(out).forEach((k) => delete out[k]); Object.assign(out, { format: f, name: n, about: a, preset }, rest); }
   if (r.format != null && r.format !== RECIPE_FORMAT) notes.push(`format ${r.format} isn't one this version knows: read as format ${RECIPE_FORMAT}`);
   const ctx = { sec, notes, D, r, books: [] };
   for (const s of by('repair')) s.repair(out, ctx);
@@ -172,7 +243,17 @@ export function recipeFile(r) {
 // ---------------------------------------------------------------- the built-in recipes (recipes/)
 // [{ key, recipe }]: key never changes once shipped (a world made from one keeps its recipe whole anyway)
 export const BUILTIN_RECIPES = BUILTIN.map((b) => ({ key: b.key, recipe: repairRecipe(b.recipe).recipe }));
-export const builtinRecipe = (key) => { const b = BUILTIN_RECIPES.find((x) => x.key === key); return b ? copy(b.recipe) : null; };
+// One of them; on a preset (a theme on Plain, on Living World...): the file as it is, built on that preset
+// ('default', the theme without a theme, is the preset itself).
+export function builtinRecipe(key, preset = null) {
+  const b = BUILTIN.find((x) => x.key === key), p = presetKey(preset);
+  if (!b) return null;
+  if (!p) return copy(BUILTIN_RECIPES.find((x) => x.key === key).recipe);
+  const id = `${key}:${p}`;
+  if (!ON_PRESET.has(id)) { const { preset: _own, ...raw } = key === 'default' ? {} : copy(b.recipe); ON_PRESET.set(id, repairRecipe({ ...raw, preset: p }).recipe); }
+  return copy(ON_PRESET.get(id));
+}
+const ON_PRESET = new Map();
 
 // ---------------------------------------------------------------- saved with the world
 // The recipe a world was made from (world scope): null for worlds from before recipes (today's rules).

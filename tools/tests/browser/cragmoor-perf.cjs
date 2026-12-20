@@ -22,7 +22,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   const middle = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 30000, 300);
-  await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');     // Singleplayer → Create
+  await p.keyboard.press('z'); await frame(p); await dbg('d.homePage("create")'); await frame(p); await p.keyboard.press('z');   // Singleplayer, then Create New World straight (the base game: every system, as before presets) → Create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 30000, 300);
   // night, a thunderstorm
   await dbg("d.S.setMode('creative'); d.S.time = 0.9; d.S.timeLock = true; d.setWeather('storm', { now: true }); return true");

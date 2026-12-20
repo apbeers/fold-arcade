@@ -28,7 +28,7 @@ g.k.db = fakeDB();
 const run = async (secs) => { for (let i = 0; i < secs * 60; i++) { g.game.update(1 / 60, g.k); if (i % 4 === 0) await tick(); } };
 g.debug.reset(g.k, SEED, LAND);
 for (let i = 0; i < 20; i++) { g.game.update(1 / 60, g.k); await tick(); }
-g.tap('a'); g.tap('a');     // Singleplayer → Create New World → Create
+g.tap('a'); g.tap('a'); g.tap('a');   // Singleplayer → New world: Plain (picked first) → Create
 for (let i = 0; i < 200 && (g.debug.S.player.frozen || !g.debug.world.ready); i++) { g.game.update(1 / 60, g.k); await tick(); }
 await run(0.5);
 const d = g.debug, { museumRows, tradeRows } = d;

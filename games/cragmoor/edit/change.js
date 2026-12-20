@@ -10,7 +10,7 @@
 //   applyChange(W, proposal, how)   keeps a revision and makes it (how: 'screen', 'chat', 'undo')
 //   entry = { sec, field, path, label, words, cls, why?, note? }
 
-import { SECTIONS, sectionOf, existingClass, repairRecipe, RECIPE_SCHEMA, recipeFromGen, DEFAULT_RECIPE } from '../recipe.js';
+import { SECTIONS, sectionOf, existingClass, repairRecipe, RECIPE_SCHEMA, recipeFromGen, DEFAULT_RECIPE, presetInfo } from '../recipe.js';
 import { STORIES } from '../stories/index.js';
 import { editsOf, addRevision, useLand, localOfRecipe, genObj } from './history.js';
 
@@ -39,7 +39,7 @@ export function whyNotChange(W, { guest = false } = {}) {
 
 // ---------------------------------------------------------------- classes and words
 export function classOf(sec, field, W) {
-  if (sec === 'name' || sec === 'about') return 'live';
+  if (sec === 'name' || sec === 'about' || sec === 'preset') return 'live';
   const c = existingClass(sec, field);
   return c === 'new-land' && land1(W) ? 'locked' : c;
 }
@@ -56,7 +56,7 @@ const NOTES = {
   'rules.startKit': 'what players new to this world start with',
   'world.intro': 'shown to players new to this world',
 };
-const SECTION_NAMES = { world: 'World', land: 'Land', places: 'Places', settlements: 'Towns', realms: 'Deep realms', giants: 'Giant builds', creatures: 'Creatures', rules: 'Rules', story: 'Story', weather: 'Weather', seasons: 'Seasons', theme: 'Air', talk: 'Villagers talking' };
+const SECTION_NAMES = { preset: 'Preset', world: 'World', land: 'Land', places: 'Places', settlements: 'Towns', realms: 'Deep realms', giants: 'Giant builds', creatures: 'Creatures', rules: 'Rules', story: 'Story', weather: 'Weather', seasons: 'Seasons', theme: 'Air', talk: 'Villagers talking' };
 const FIELD_NAMES = {
   'world.name': 'Name', 'world.intro': 'Opening words', 'world.seed': 'Seed', name: 'Recipe name', about: 'About',
   'land.trees': 'Trees', 'land.plants': 'Grass and flowers', 'land.ores': 'Ores', 'land.caves': 'Caves', 'land.underground': 'Kinds of cave',
@@ -70,7 +70,7 @@ const FIELD_NAMES = {
 const human = (k) => String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()).toLowerCase().replace(/^./, (c) => c.toUpperCase());
 export const sectionName = (sec) => SECTION_NAMES[sec] || human(sec);
 export const fieldName = (sec, field) => FIELD_NAMES[field == null ? sec : `${sec}.${field}`] || (field == null ? sectionName(sec) : human(field));
-export const labelOf = (sec, field) => (sec === 'name' || sec === 'about' ? fieldName(sec) : field == null ? sectionName(sec) : `${sectionName(sec)}: ${fieldName(sec, field)}`);
+export const labelOf = (sec, field) => (sec === 'name' || sec === 'about' || sec === 'preset' ? fieldName(sec) : field == null ? sectionName(sec) : `${sectionName(sec)}: ${fieldName(sec, field)}`);
 export const schemaOf = (sec, field) => (field == null ? RECIPE_SCHEMA.properties[sec] : RECIPE_SCHEMA.properties[sec]?.properties?.[field]) || null;
 
 const isAmount = (sc) => sc && sc.type === 'number' && sc.minimum === 0 && sc.maximum <= 3;
@@ -100,18 +100,21 @@ function changeWords(a, b, sc) {
   return `${valueWords(a, sc)} → ${valueWords(b, sc)}`;
 }
 
+// A preset's name (none: the base game, as worlds from before presets were made).
+export const presetName = (k) => presetInfo(k)?.recipe.name || 'None';
+
 // ---------------------------------------------------------------- what differs
 // Every part that differs between recipes a and b: [{ sec, field, path, label, words, cls, why?, note? }].
 export function diffRecipes(a, b, W) {
   const out = [];
   const add = (sec, field, x, y) => {
     const path = field == null ? sec : `${sec}.${field}`, cls = classOf(sec, field, W);
-    const e = { sec, field, path, label: labelOf(sec, field), words: sec === 'story' ? 'another story' : changeWords(x, y, schemaOf(sec, field)), cls };
+    const e = { sec, field, path, label: labelOf(sec, field), words: sec === 'story' ? 'another story' : sec === 'preset' ? `${presetName(x)} → ${presetName(y)}` : changeWords(x, y, schemaOf(sec, field)), cls };
     if (cls === 'locked') e.why = whyLocked(sec, field, W);
     if (NOTES[path]) e.note = NOTES[path];
     out.push(e);
   };
-  for (const k of ['name', 'about']) if (!same(a?.[k], b?.[k])) add(k, null, a?.[k], b?.[k]);
+  for (const k of ['name', 'about', 'preset']) if (!same(a?.[k], b?.[k])) add(k, null, a?.[k], b?.[k]);
   for (const s of SECTIONS) {
     const x = a?.[s.key], y = b?.[s.key];
     if (same(x, y)) continue;

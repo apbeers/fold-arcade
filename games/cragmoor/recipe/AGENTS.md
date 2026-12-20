@@ -40,6 +40,19 @@ running code that needs one reads it from base (as `talk/store.js` `DEFAULTS` do
 `recipes/` are only what they change on top of base. `bots/cragmoor-recipes.mjs` checks every field has a
 default there and none is left in a section.
 
+## Presets: Plain by default
+
+`recipes/presets/` (a registry: one recipe file each, ordered by `rank`) holds what a new world starts from:
+**Plain** (the default: a calm, regular game, every extra system off), Classic Plus, Explorer, Living World,
+Everything. A recipe's `preset` field builds it on one (`presetLayer`: each preset on the one it names,
+section by section, a field replacing the one below); `repairRecipe` resolves it, so a saved recipe is always
+whole. No `preset`: base alone (every recipe and world from before presets). Themes (`recipes/<key>.js`)
+carry no preset: New World puts them on the one picked (`builtinRecipe(key, preset)`); the maker and the chat
+start from it (`onPreset`: maps merged, so only what was asked is added); Change this world moves a world up or
+down (`movePreset`). **To add a preset: copy `recipes/presets/_example.js`** (nothing else; the New World
+page, Change world's Preset row, the schema and `bots/cragmoor-presets.mjs` pick it up). Presets stack: one
+never turns off what the one it builds on has (the test checks).
+
 ## Rules
 
 - **Every world feature is configurable from the recipe and the world maker**: add a section, not code in
@@ -47,6 +60,8 @@ default there and none is left in a section.
   byte: `bots/cragmoor-recipes.mjs`).
 - `repairRecipe` never throws and never loses a valid part; a model's mistakes are repaired with a note.
 - The recipe is saved whole as the world's `recipe`; `gen` stays the land's truth.
+- A system that a recipe can switch off doesn't run when it's off (a `when` on its `system()`): Plain must be
+  cheap. Items, blocks and crafting are fixed game content, never a recipe's.
 
 ## Files
 
@@ -98,5 +113,5 @@ How to write a recipe, every part: `recipes/README.md`.
 
 ## Test
 
-`tools/tests/run.sh recipes maker chat` (`bots/cragmoor-recipes.mjs`, `bots/cragmoor-maker.mjs`,
+`tools/tests/run.sh recipes presets maker chat` (`bots/cragmoor-recipes.mjs`, `bots/cragmoor-presets.mjs`, `bots/cragmoor-maker.mjs`,
 `browser/cragmoor-maker.cjs`, `browser/cragmoor-chat.cjs`, with a stand-in for the model).

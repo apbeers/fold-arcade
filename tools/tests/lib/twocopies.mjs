@@ -34,7 +34,7 @@ export async function startCopy(seed, land = LAND) {   // land: its land setting
   p.k.net = fakeNet(); p.k.db = fakeDb();
   p.debug.reset(p.k, seed, land);
   for (let i = 0; i < 10; i++) { p.game.update(1 / 60, p.k); await sleep(); }
-  p.tap('a'); p.tap('a');
+  p.debug.homePage('create'); p.tap('a');                  // Create New World straight from this land (the base game: every system, no preset), then Create
   for (let i = 0; i < 40; i++) { p.game.update(1 / 60, p.k); if (i % 5 === 0) await sleep(); }
   return p;
 }

@@ -38,7 +38,6 @@ export default {
     "walls": 0.5,
     "crews": "hostile"
   },
-  "story": "moor",
   "weather": {
     "climate": "wet",
     "wind": 1.6

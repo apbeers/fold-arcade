@@ -22,7 +22,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   }, src);
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 60000, 300);
-  await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');
+  await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z'); await frame(p); await p.keyboard.press('z');   // Singleplayer → New world: Plain → Create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 60000, 300);
   // a still world; the game's frames draw nothing (software WebGL is slow): only the pictures taken here are drawn
   await dbg(`d.S.setMode('creative'); d.S.timeLock = true; d.S.time = 0.3;

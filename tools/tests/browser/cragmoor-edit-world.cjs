@@ -35,7 +35,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world.chunks.size >= 9'), 20000);
-  await press(p, 'z'); await press(p, 'z');              // Singleplayer → Create
+  await press(p, 'z', 3);                                 // Singleplayer → New world: Plain → Create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 20000);
   const id = await dbg('return d.S.worldId');
   const day0 = await dbg('return d.S.recipe.rules.dayLength');

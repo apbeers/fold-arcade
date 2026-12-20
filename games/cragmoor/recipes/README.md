@@ -24,6 +24,14 @@ one from any world (**Edit World → Save recipe…**). **Add Server** makes an 
 | `../maker.js` | Describe a world: the prompts, the schemas the model writes to, turning its story into chapters, the closest built-in recipe without the model |
 | `tools/tests/bots/cragmoor-recipes.mjs` | The test: the format, repair, every built-in recipe, a data-only story played to its end, saving, a guest, a server |
 
+## Presets
+
+`presets/` holds the presets a new world starts from, one recipe file each (`presets/_example.js` says how to
+add one): Plain (what Create New World picks first), Classic Plus, Explorer, Living World and Everything.
+`"preset": "plain"` in any recipe means "as Plain has it, then what this recipe says"; without one, a recipe
+builds on `base.js` (as every recipe from before presets does). The themes here carry no preset: Create New
+World puts the one picked under them.
+
 ## The format
 
 Every field is optional. Anything left out is as designed, so `{}` is the default world. Numbers that are

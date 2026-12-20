@@ -29,6 +29,8 @@ import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
     g3.ctl.ptr = null;
   };
   const page0 = g3.debug.home.page;
+  g3.tap('a');                                             // New world: Plain (picked first) → Create New World
+  const page1 = g3.debug.home.page, c1b = g3.debug.S.creative;
   tapAt(250, 88);                                          // Create New World: the Game mode row, right side
   const c2 = g3.debug.S.creative;
   g3.tap('right');
@@ -36,12 +38,12 @@ import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
   g3.tap('right');
   const c3 = g3.debug.S.creative, ph = g3.debug.S.phase;
   g3.tap('a'); for (let i = 0; i < 30; i++) g3.game.update(1 / 60, g3.k);
-  check('New Creative game opens Create a new world, which cycles Survival / Peaceful / Creative', page0 === 'create' && c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
+  check('New Creative game opens a new world (its preset first, the mode kept), which cycles Survival / Peaceful / Creative', page0 === 'preset' && page1 === 'create' && c1b && c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
   // Peaceful: monsters go, none come at night, no hunger, health comes back
   const g4 = await loadGame('cragmoor');
   g4.k.newGameMode = 'peaceful'; g4.game.init(g4.k);
   for (let i = 0; i < 10; i++) g4.game.update(1 / 60, g4.k);
-  g4.tap('a'); for (let i = 0; i < 60; i++) g4.game.update(1 / 60, g4.k);
+  g4.tap('a'); g4.tap('a'); for (let i = 0; i < 60; i++) g4.game.update(1 / 60, g4.k);   // Plain → Create
   const S4 = g4.debug.S, P4 = S4.player;
   S4.mobs.push(g4.debug.spawnMob('shambler', P4.x + 3, P4.y, P4.z));
   g4.debug.setTime(0.75);
@@ -177,7 +179,9 @@ import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
   check('Worlds → Save and go to the main menu shows your worlds', d.S.phase === 'title' && H.page === 'single' && d.savedWorlds()[0]?.id === first);
   // Y: Create New World, with a name, a mode, a seed and goal hints (off unless turned on)
   g.tap('y');
-  check('Y on Select World opens Create New World', H.page === 'create');
+  check('Y on Select World opens a new world: its preset first, Plain picked', H.page === 'preset' && H.focus === 0 && d.titlePage().items[0].key === 'plain');
+  g.tap('a');
+  check('A on Plain opens Create New World, on Plain', H.page === 'create' && H.preset === 'plain');
   check('goal hints start off', H.hints === false);
   const seed0 = d.S.seed;
   g.tap('down'); g.tap('down'); g.tap('right');           // Seed: a new one

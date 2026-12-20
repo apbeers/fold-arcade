@@ -83,7 +83,7 @@ async function guest(name, device, seed) {
   g.k.online = fakeOnline(name, device);
   g.debug.reset(g.k, seed);
   for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
-  g.tap('a'); g.tap('a');            // Singleplayer → Create New World → Create
+  g.tap('a'); g.tap('a'); g.tap('a');   // Singleplayer → New world: Plain (picked first) → Create
   for (let i = 0; i < 30; i++) { g.game.update(1 / 60, g.k); if (i % 5 === 0) await sleep(); }
   return g;
 }

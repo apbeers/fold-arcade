@@ -224,7 +224,8 @@ function pageSetup(mock) {
     await press(p, 'z');                    // Join
     await until('return !!d.T.s', 3);
     await dbg('d.homePage("main")');
-    await press(p, 'z');                    // Singleplayer: none yet, so Create New World
+    await press(p, 'z');                    // Singleplayer: none yet, so the new world's presets
+    await press(p, 'z');                    // Plain → Create New World
     await press(p, 'z');                    // Create
     const opened = await until('return d.S.phase === "play" && !d.S.player.frozen', 15);
     check('picking a world while a join hangs ends the join and opens the world', mock.asked.includes(`GET /api/servers/${OLD}`) && opened && !(await dbg('return !!d.T.s')));

@@ -27,7 +27,7 @@
 // X and Y are shortcuts shown on each page. The menu's state is `H`, not `S` (it lives through a new seed).
 
 export { MODES, MODE_NAMES, MODE_HELP, modeOf, creativeAllowed, setMode, clearMonsters } from './title/modes.js';
-export { homePage, homeState, takePendingHost, setReseed, savedWorlds, refreshServers, multiRows, addRecipe, createFromRecipe, landLabel } from './title/menu.js';
+export { homePage, homeState, takePendingHost, setReseed, savedWorlds, refreshServers, multiRows, addRecipe, createFromRecipe, landLabel, chosenPreset } from './title/menu.js';
 export { DESCRIBE_EXAMPLES } from './title/describe.js';
 export { SLIDERS, BIOME_LIST, KIND_LIST, ERA_LIST, REALM_LIST, GIANT_LIST } from './title/land.js';
 export { titlePage } from './title/pages.js';

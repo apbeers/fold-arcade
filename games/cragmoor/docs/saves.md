@@ -33,6 +33,9 @@ What is saved, and where:
   land revisions, and which land revision each 8-chunk region was made with). An old world gets revision 0
   for its own land and an `old` box round every place it knew (players, spawn, bed, found places) plus a
   margin, widened at open by the regions of its saved chunks, so the land it had made stays at revision 0.
+  **3** gives every world without a recipe of its own a copy of the base game's settings as they were then
+  (`EVERYTHING_3`, preset `everything`), its land parts from its own `gen`, so it keeps every feature now that
+  new worlds start Plain (`recipes/presets/`).
 
 **What keeps saves safe** (keep it that way when changing `world.js`, `worlds.js` or `together.js`):
 

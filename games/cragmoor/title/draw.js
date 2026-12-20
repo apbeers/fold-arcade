@@ -52,6 +52,16 @@ function biomeButton(ctx, o, on, g) {
   text(ctx, fit(ctx, o.label, b.w - 26, size), b.x + 3, b.y + b.h / 2 + 0.5, { size, color: w ? '#e8ecf2' : '#6a7385' });
   text(ctx, o.words[w], b.x + b.w - 3, b.y + b.h / 2 + 0.5, { size, align: 'right', color: w === 0 ? '#ff9a8a' : w === o.norm ? '#9aa3b5' : w < o.norm ? '#e8d090' : '#ffd070' });
 }
+// A preset on New World's first page: its name, what it adds, and the one recommended to start with.
+function cardButton(ctx, o, on) {
+  const b = o.b;
+  button(ctx, { ...o, label: '', main: o.best }, on);
+  if (o.best) { ctx.fillStyle = on ? '#ffe28a' : '#8fd07a'; ctx.fillRect(b.x + 1, b.y + 1, 2.5, b.h - 2); }
+  const big = b.h >= 20;
+  text(ctx, o.label, b.x + 9, b.y + (big ? 7.5 : b.h / 2 + 0.5), { size: 8.5, color: on ? '#ffe28a' : '#f4f6fa' });
+  if (o.best) text(ctx, 'Start here', b.x + b.w - 6, b.y + (big ? 7.5 : b.h / 2 + 0.5), { size: 6, align: 'right', color: '#a8f090' });
+  if (big) text(ctx, fit(ctx, o.sub, b.w - 16, 6, 'normal'), b.x + 9, b.y + 16.5, { size: 6, weight: 'normal', color: '#b8c0d0' });
+}
 function fit(ctx, s, w, size, weight = 'bold') {
   s = String(s ?? '');
   ctx.font = `${weight} ${size}px ui-rounded, system-ui, sans-serif`;
@@ -199,7 +209,7 @@ function drawPage(ctx) {
   pg.draw?.(ctx);
   for (const [t, y] of pg.notes || []) text(ctx, fit(ctx, t, 236, 6.5, 'normal'), 160, y, { size: 6.5, align: 'center', color: '#9aa3b5' });
   const g = pg.linear ? shownGen() : null;
-  pg.items.forEach((o, i) => (o.slider ? sliderButton(ctx, o, i === H.focus, g, pg.ro) : o.biome ? biomeButton(ctx, o, i === H.focus, g)
+  pg.items.forEach((o, i) => (o.card ? cardButton(ctx, o, i === H.focus) : o.slider ? sliderButton(ctx, o, i === H.focus, g, pg.ro) : o.biome ? biomeButton(ctx, o, i === H.focus, g)
     : o.row || o.view ? settingButton(ctx, o, i === H.focus)
       : button(ctx, o, i === H.focus, { size: o.main ? 8.5 : o.small ? 7 : 7.5, color: o.small && i !== H.focus ? (o.accent ? '#a8e4ff' : '#e8d090') : undefined })));
   // the line at the bottom: keys, or a join under way (with Cancel)

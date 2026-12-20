@@ -41,7 +41,8 @@ const { BASE, launch, page, menu, check, done, press, until, gameReady } = requi
   await p.goto(BASE + 'play.html?g=cragmoor');
   await gameReady(p);
   await until(() => dbg('return d.world && d.world.chunks.size >= 4'), 30000);
-  await press(p, 'z');                                   // Singleplayer: no worlds yet, so Create New World
+  await press(p, 'z');                                   // Singleplayer: no worlds yet, so a new world
+  await press(p, 'z');                                   // Plain → Create New World
   await press(p, 'z');                                   // Create
   await until(async () => (await phase()) === 'play', 30000);
   const wid = await dbg('return d.S.worldId');

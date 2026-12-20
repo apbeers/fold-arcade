@@ -27,7 +27,6 @@ export default {
     "cities": 0.8,
     "walls": 1.2
   },
-  "story": "moor",
   "seasons": {
     "start": "spring"
   }

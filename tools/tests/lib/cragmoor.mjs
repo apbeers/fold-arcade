@@ -17,7 +17,7 @@ export async function startGame() {
   const g = await loadGame('cragmoor');
   g.debug.reset(g.k, SEED, LAND);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  g.tap('a'); g.tap('a');                                  // Singleplayer (no worlds yet: Create New World), then Create
+  g.debug.homePage('create'); g.tap('a');                  // Create New World straight from LAND (the base game: every system, no preset), then Create
   for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);
   return g;
 }

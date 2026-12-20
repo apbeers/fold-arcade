@@ -17,6 +17,5 @@ export default {
     },
     "towns": 1.5,
     "cities": 1.2
-  },
-  "story": "moor"
+  }
 };

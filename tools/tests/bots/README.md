@@ -49,6 +49,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `cragmoor-places.mjs` | Cragmoor checks, in plain Node: places to discover (sites.js) and what goes with them: villages and mines built the same every time and across chunk edges, places… |
 | `cragmoor-places2.mjs` | Cragmoor checks, in plain Node: the second batch of places (landmarks.js, sites.js): village kinds (ruined, burned, fishing, snowy, desert), castles with a working… |
 | `cragmoor-play.mjs` | Cragmoor checks, in plain Node: walking, mining, placing, survival, creatures, world rules, saving, touch menus. |
+| `cragmoor-presets.mjs` | Presets (games/cragmoor/recipes/presets/), in plain Node: every preset makes a valid world; Plain (what a new world starts as) really has the extras off, and its world… |
 | `cragmoor-realms.mjs` | Land 5's deep realms (games/cragmoor/gen/realms.js): towns of the deep folk in huge caverns far under ground. |
 | `cragmoor-recipes.mjs` | World recipes (games/cragmoor/recipe.js, recipes/), in plain Node: the format (its JSON Schema made from the game's own parts, the catalog for a model's prompt),… |
 | `cragmoor-saves.mjs` | Cragmoor saves that survive updates (games/cragmoor/formats.js): old worlds and saves convert through a chain of conversions; a conversion that throws leaves the world… |

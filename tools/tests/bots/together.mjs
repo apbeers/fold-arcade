@@ -53,7 +53,7 @@ async function startGame(seed) {
   g.k.db = fakeDb();
   g.debug.reset(g.k, seed, LAND);
   for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
-  g.tap('a'); g.tap('a');            // Singleplayer → Create New World → Create
+  g.tap('a'); g.tap('a'); g.tap('a');   // Singleplayer → New world: Plain (picked first) → Create
   for (let i = 0; i < 60; i++) { g.game.update(1 / 60, g.k); if (i % 5 === 0) await sleep(); }
   return g;
 }

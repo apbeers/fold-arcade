@@ -8,19 +8,21 @@ import { createServer } from '../online.js';
 import { freshStory, CUSTOM_STORY } from '../story.js';
 import { DEFAULT_STORY } from '../stories/index.js';
 import { cleanGen, PRESETS, presetGen } from '../worldgen.js';
-import { repairRecipe, BUILTIN_RECIPES, recipeField, recipeFromGen, recipeStory, recipeSeed, DEFAULT_RECIPE, recipeFile, recipeGen } from '../recipe.js';
+import { repairRecipe, BUILTIN_RECIPES, recipeField, recipeFromGen, recipeStory, recipeSeed, DEFAULT_RECIPE, recipeFile, recipeGen, builtinRecipe, DEFAULT_PRESET, presetKey } from '../recipe.js';
 import { setMode, modeOf } from './modes.js';
 
 // ---------------------------------------------------------------- the menu's own state
 let pendingHost = false;     // Host for nearby phones: invite once the picked world is open
-// (land: the key of the recipe picked, recipeChoices(); custom: its land settings once changed, or null;
+// (preset: the preset the new world starts from (recipes/presets/), picked on New World's first page (Plain is
+// the one picked first); null: none, the base game (a world made straight from a recipe); land: the key of the
+// recipe picked on top of it, recipeChoices(); custom: its land settings once changed, or null;
 // sc: Add Server's Creative for everyone)
-const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, land: 'default', custom: null, sc: false, view: null, from: null, slide: null, pending: 0, target: null, edit: null, confirm: null, back: null, info: null, mk: null });
+const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, hints: false, story: DEFAULT_STORY, preset: null, land: 'default', custom: null, sc: false, view: null, from: null, slide: null, pending: 0, target: null, edit: null, confirm: null, back: null, info: null, mk: null });
 export const H = { page: 'main', ...fresh() };
 export function homePage(page = 'main', extra = {}) {
   pendingHost = false;
   Object.assign(H, fresh(), { page, focus: LIST_PAGES.has(page) ? -1 : 0 }, extra);
-  if (page === 'single' && !H.host && !ownWorlds().length) Object.assign(H, { page: 'create', focus: 0, back: { page: 'main' } });   // nothing to pick yet
+  if (page === 'single' && !H.host && !ownWorlds().length) Object.assign(H, { page: 'preset', focus: 0, back: { page: 'main' } });   // nothing to pick yet: a new world
   if (page === 'multi') refreshServers();
 }
 export function homeState() { return H; }
@@ -118,7 +120,21 @@ function recipeChoices() {
   const mine = (kk?.store?.get(LOADED, []) || []).map((r, i) => ({ key: `file:${i}`, recipe: recipeField(r) })).filter((c) => c.recipe);
   return [...BUILTIN_RECIPES, ...mine];
 }
-export const recipeOfKey = (key) => (recipeChoices().find((c) => c.key === key) || BUILTIN_RECIPES[0]).recipe;
+// A built-in recipe is built on the preset picked (a theme on Plain, on Living World...); one from a file is
+// whole already (it says its own preset, or none).
+export function recipeOfKey(key, preset = H.preset) {
+  const c = recipeChoices().find((x) => x.key === key) || BUILTIN_RECIPES[0];
+  return (presetKey(preset) && BUILTIN_RECIPES.some((b) => b.key === c.key) && builtinRecipe(c.key, preset)) || c.recipe;
+}
+// New World's first page: the preset picked, then Create New World with its settings (the world behind remade).
+export function choosePreset(key) {
+  const host = H.host, back = H.back, mode = modeOf();
+  homePage('create', { host, preset: presetKey(key) || DEFAULT_PRESET, back: { page: 'preset', host, back } });
+  pickRecipe(H.land);
+  setMode(mode);                                       // (the mode already picked: Menu → New game → Creative)
+}
+// The preset New World starts from (the world maker and the chat start from it too).
+export const chosenPreset = () => presetKey(H.preset) || DEFAULT_PRESET;
 export const nextRecipe = (key, d) => { const l = recipeChoices(), i = Math.max(0, l.findIndex((c) => c.key === key)); return l[(i + d + l.length * 2) % l.length].key; };
 // The recipe the new world is made from: the one picked, its land as changed on the Customise pages, and the
 // story picked (a built-in one, none, or the recipe's own).

@@ -27,7 +27,6 @@ export default {
     "walls": 1,
     "ports": 1
   },
-  "story": "moor",
   "weather": {
     "climate": "dry"
   }

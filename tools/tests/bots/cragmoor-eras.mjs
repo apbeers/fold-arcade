@@ -254,7 +254,7 @@ async function untilOpen(max = 10) {
 }
 d.reset(g.k, 4242, recipeGen(DEFAULT_RECIPE));
 for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-g.tap('a'); g.tap('a');                                  // Singleplayer (no worlds yet: Create New World), then Create
+d.homePage('create'); g.tap('a');                        // Create New World straight from this land (the base game, no preset), then Create
 await untilOpen();
 check('Create New World’s first world is the default recipe, on the newest land (land 4’s eras and more)', d.S.recipe?.name === DEFAULT_RECIPE.name && same(d.S.gen, recipeGen(d.S.recipe)) && d.S.gen.v === GEN_VERSION && GEN_VERSION >= 4, `${d.S.recipe?.name} ${d.S.gen?.v}`);
 for (const key of ['roman', 'norse', 'pirates', 'dynasty', 'egyptian', 'aztec', 'samurai', 'medieval', 'ages', 'bustling']) {

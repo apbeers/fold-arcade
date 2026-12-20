@@ -4,6 +4,7 @@
 import { repairRecipe, BIOMES, BUILTIN_RECIPES, builtinRecipe } from '../recipe.js';
 import { ERA, ERA_KEYS } from '../eras/index.js';
 import { bigWishes } from './summary.js';
+import { wantsStory } from './draft.js';
 
 const THEMES = new Set(['frozen', 'volcanic', 'cozy', 'lantern', 'roman', 'norse', 'pirates', 'dynasty', 'egyptian', 'aztec', 'samurai', 'medieval', 'ages', 'deep']);
 
@@ -38,7 +39,7 @@ const stem = (w) => w.replace(/(ies|es|s|y)$/, '');
 
 // The built-in recipe nearest a description, by its words: { key, recipe, score, notes }; plain wishes in the
 // words ("no monsters", "peaceful", "creative", "no story") are applied on top (notes say which).
-export function closestRecipe(text) {
+export function closestRecipe(text, { preset = null } = {}) {
   const asked = words(text).map(stem);
   let best = { key: 'default', score: 0 };
   for (const { key, recipe } of BUILTIN_RECIPES) {
@@ -50,13 +51,14 @@ export function closestRecipe(text) {
     if (score && THEMES.has(key)) score += 1;      // a themed world wins a tie with a land preset
     if (score > best.score) best = { key, score };
   }
-  const recipe = builtinRecipe(best.key);
+  const recipe = builtinRecipe(best.key, preset);     // (on the preset picked, if any)
   const notes = [];
   const t = String(text || '').toLowerCase();
   if (/\b(no|without) (monsters|enemies|mobs)\b|\bpeaceful\b|\bsafe\b/.test(t) && recipe.creatures.hostile !== false) { recipe.creatures.hostile = false; notes.push('No monsters, as you asked.'); }
   if (/\bcreative\b/.test(t) && recipe.rules.mode !== 'creative') { recipe.rules.mode = 'creative'; notes.push('Creative mode, as you asked.'); }
   else if (/\bpeaceful\b/.test(t) && recipe.rules.mode === 'survival') { recipe.rules.mode = 'peaceful'; notes.push('Peaceful mode, as you asked.'); }
   if (/\b(no|without) (story|quest)\b|\bfree play\b/.test(t) && recipe.story !== 'none') { recipe.story = 'none'; notes.push('No story, as you asked.'); }
+  else if (recipe.story === 'none' && wantsStory(t)) { recipe.story = 'moor'; recipe.places.storyPlaces = true; notes.push('The Moor Chronicle for a story, as you asked.'); }
   // the weather and the seasons, in plain words
   const ever = t.match(/\b(?:always|endless|eternal|forever|everlasting|never-ending) (winter|summer|spring|autumn|fall)\b/);
   if (ever) { recipe.seasons = { ...recipe.seasons, fixed: ever[1] === 'fall' ? 'autumn' : ever[1] }; notes.push(`Always ${recipe.seasons.fixed}, as you asked.`); }

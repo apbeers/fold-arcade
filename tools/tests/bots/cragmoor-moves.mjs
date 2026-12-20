@@ -170,7 +170,7 @@ const stand = (x, z) => { Object.assign(P, { x, y: fy + 1, z, vx: 0, vy: 0, vz: 
   const g = await loadGame('cragmoor');
   g.debug.reset(g.k, 1148561195, LAND);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  g.tap('a'); g.tap('a');                                  // Singleplayer → Create New World → Create
+  g.tap('a'); g.tap('a'); g.tap('a');   // Singleplayer → New world: Plain (picked first) → Create
   const P = g.debug.S.player;
   for (let i = 0; i < 180; i++) g.game.update(1 / 60, g.k);
   check('a new world never starts with a fall: you arrive on the ground', g.debug.S.phase === 'play' && !P.frozen && P.onGround && P.hp === 20, `y ${P.y.toFixed(1)}, health ${P.hp}`);

@@ -27,7 +27,6 @@ export default {
     "citySize": 1.2,
     "walls": 1.6
   },
-  "story": "moor",
   "theme": {
     "fog": "#e8e2d0",
     "haze": 0.1

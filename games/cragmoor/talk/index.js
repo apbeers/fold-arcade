@@ -33,7 +33,7 @@ import { noteBond, bondOf, townBond, bondsDebug, othersKnown } from './bonds.js'
 import { tickBarks, drawBarks, bark, barksDebug, bubbles, stats as barkStats } from './barks.js';
 import { tickSync, talkMessages } from './sync.js';
 import { personOf } from './people.js';
-import { meKey, TK, settings, now } from './store.js';
+import { meKey, TK, settings, now, DEFAULTS } from './store.js';
 import { eventText, newsLine } from './lines.js';
 import { openChat, convoDebug, stats as convoStats } from './convo.js';
 import { tickWalks, checkAction, runAction, actionsDebug, stats as actionStats } from './actions.js';
@@ -55,18 +55,20 @@ hooks.harmed = (ev, animal) => { const tn = ev.tn; if (tn && ev.w) townBond(tn, 
 villagerTalk.chat = openChat;           // using a villager opens a conversation (player.js)
 
 const player = () => !T?.dedicated;
+// A world whose recipe keeps villagers quiet (the Plain preset) doesn't run what talking needs at all.
+const said = (k) => S?.recipe?.talk?.[k] ?? DEFAULTS[k];
 let heardT = 0;
 system('talkLocal', { phase: 'frame', order: 330, budget: 0.1, tick: (dt) => { watchLocal(dt); tickSync(dt); if ((heardT -= dt) <= 0) { heardT = 2; confirmHeard(); } } });
-system('barks', { phase: 'frame', order: 335, budget: 0.2, when: player, tick: (dt) => tickBarks(dt) });
-system('talkWatch', { order: 405, budget: 0.2, defer: true, tick: (dt) => watchWorld(dt) });
+system('barks', { phase: 'frame', order: 335, budget: 0.2, when: () => player() && said('chattiness') > 0, tick: (dt) => tickBarks(dt) });
+system('talkWatch', { order: 405, budget: 0.2, defer: true, when: () => said('chattiness') > 0 || said('gossip') > 0 || said('hints') > 0, tick: (dt) => watchWorld(dt) });
 system('walks', { order: 407, budget: 0.05, tick: (dt) => tickWalks(dt) });   // villagers walking with you
-system('clues', { order: 408, budget: 0.1, defer: true, tick: (dt) => tickClues(dt) });   // the story's leads, by word of mouth
+system('clues', { order: 408, budget: 0.1, defer: true, when: () => said('hints') > 0, tick: (dt) => tickClues(dt) });   // the story's leads, by word of mouth
 // Achievements (games.js): a first chat, a friend, a lead heard
 const myBonds = () => (S?.talk?.bonds?.[meKey()]) || {};
 feat('chatty', () => Object.values(myBonds()).some((b) => b.n > 0));
 feat('friend', () => Object.values(myBonds()).some((b) => b.f >= 3));
 feat('rumour', () => (S?.heard || []).length > 0);
-system('gossip', { order: 406, budget: 0.3, defer: true, tick: (dt) => tickGossip(dt, 0.25) });
+system('gossip', { order: 406, budget: 0.3, defer: true, when: () => said('gossip') > 0, tick: (dt) => tickGossip(dt, 0.25) });
 
 export { drawBarks, noteEvent, talkMessages };
 // For the tests and _debug

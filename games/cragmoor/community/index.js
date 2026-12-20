@@ -48,9 +48,11 @@ useHooks.push((hit) => own.useCharter(hit));
 
 // Systems: the host's own towns and projects (small, deferrable: bots/cragmoor-community.mjs times each), each
 // phone's party perks and placing, and the messages playing together
-system('ownTowns', { order: 405, budget: 0.3, defer: true, tick: (dt) => own.tickOwn(dt) });
-system('projects', { order: 406, budget: 0.2, defer: true, tick: (dt) => projects.tickProjects(dt) });
-system('party', { phase: 'frame', order: 338, budget: 0.1, tick: (dt) => party.tickParty(dt) });
+// (a world whose recipe turns them off, like the Plain preset, doesn't run them at all)
+const on = (k) => S?.recipe?.community?.[k] ?? DEFAULTS[k];
+system('ownTowns', { order: 405, budget: 0.3, defer: true, when: () => !!on('charters'), tick: (dt) => own.tickOwn(dt) });
+system('projects', { order: 406, budget: 0.2, defer: true, when: () => on('projects') > 0, tick: (dt) => projects.tickProjects(dt) });
+system('party', { phase: 'frame', order: 338, budget: 0.1, when: () => !!on('roles'), tick: (dt) => party.tickParty(dt) });
 system('addWorld', { phase: 'frame', order: 339, budget: 0.5, defer: true, tick: () => place.tickAdd() });
 system('commSync', { phase: 'frame', order: 341, budget: 0.1, tick: (dt) => sync.tickCommSync(dt) });
 

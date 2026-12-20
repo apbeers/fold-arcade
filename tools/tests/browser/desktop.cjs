@@ -135,8 +135,11 @@ const fakeLock = () => {
     await p.mouse.move(...at(single.x + single.w / 2, single.y + single.h / 2)); await frame(p); await frame(p);
     const focus = await dbg('return d.titlePage().items[d.home.focus]?.label');
     await p.mouse.click(...at(single.x + single.w / 2, single.y + single.h / 2));
-    const pg = await until(() => dbg("return d.home.page === 'create' ? 'create' : null"), 5000);
-    check('the title: the mouse picks what it is over, a click opens Singleplayer (Create New World)', focus === 'Singleplayer' && pg === 'create', `${focus}, ${pg}`);
+    const pg = await until(() => dbg("return d.home.page === 'preset' ? 'preset' : null"), 5000);
+    check('the title: the mouse picks what it is over, a click opens Singleplayer (a new world: its preset first)', focus === 'Singleplayer' && pg === 'preset', `${focus}, ${pg}`);
+    await p.keyboard.press('Enter');
+    const pg2 = await until(() => dbg("return d.home.page === 'create' ? d.home.preset : null"), 5000);
+    check('…Enter picks Plain, the preset in focus, and opens Create New World', pg2 === 'plain', pg2);
     await dbg("d.S.creative = false");
     await p.keyboard.press('Enter');
     const ph = await until(() => dbg("return d.S.phase === 'play' && !d.S.player.frozen ? 'play' : null"), 30000);

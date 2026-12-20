@@ -259,7 +259,7 @@ export const game = {
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
     reset(k, Math.floor(Math.random() * 2 ** 31));
     setMode(k.newGameMode || 'survival');
-    homePage(k.newGameMode ? 'create' : 'main');   // menu → New game: straight to Create a new world
+    homePage(k.newGameMode ? 'preset' : 'main');   // menu → New game: straight to a new world (its preset first)
     setReseed((seed, gen) => reset(k, seed, gen));
     registerWorldChat();             // the helper chat's Make a world tab, on the title (chatmaker.js)
     edits.registerChangeChat();      // and its Change world tab (edit/chat.js)

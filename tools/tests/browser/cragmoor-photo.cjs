@@ -21,7 +21,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const shot = (name) => p.screenshot({ path: path.join(OUT, `cragmoor-photo-${name}.png`), clip: TOP });
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world.chunks.size >= 9'), 20000);
-  await press(p, 'z'); await press(p, 'z');              // Singleplayer → Create
+  await press(p, 'z', 3);                                 // Singleplayer → New world: Plain → Create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 20000);
   await p.keyboard.press('Escape');
   await until(() => menu(p).then((m) => m !== 'closed'), 4000);

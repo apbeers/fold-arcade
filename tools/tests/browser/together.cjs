@@ -19,7 +19,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     await P.p.goto(BASE + 'play.html?g=cragmoor');
     await until(() => dbg(P, 'return !!d.S && !!d.world'), 15000);
     await dbg(P, 'd.S.opts.shaders = false; d.S.opts.shadows = false; d.S.opts.view = 0;');
-    await press(P.p, 'z');                                          // Singleplayer → Create New World
+    await press(P.p, 'z');                                          // Singleplayer → the new world's presets
+    await press(P.p, 'z');                                          // Plain → Create New World
     await press(P.p, 'z');                                          // Create
   }
   let ready = false;

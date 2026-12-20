@@ -10,7 +10,7 @@
 
 import { S, kk } from './state.js';
 import { makeWorld, closestRecipe, summarize, wantsStory, reviseWorld, tweakRecipe, giantsLine, storySteps } from './maker.js';
-import { createFromRecipe, DESCRIBE_EXAMPLES } from './title.js';
+import { createFromRecipe, DESCRIBE_EXAMPLES, chosenPreset } from './title.js';
 
 const CHANGE_EXAMPLES = ['More snow and mountains', 'A colossal citadel', 'Bigger cities', 'No monsters', 'Call it Ashenmere'];
 const BIG_EXAMPLES = ['A colossal citadel above a mega-city of knights', 'Giant statues and pyramids along a desert river', 'Pirate seas with huge ships and a great sea wall'];
@@ -95,7 +95,7 @@ async function write(api, text) {
   if (!helper?.generate || st.state !== 'ready') return matched(api, text, `${whyNot(st)} Here’s the closest ready-made world, changed where your words were plain.`);
   const line = api.thinking('Starting the helper…');
   try {
-    const out = await makeWorld(helper, { text, story, signal: api.signal, onStep: (p) => line.text(progressLine(p)) });
+    const out = await makeWorld(helper, { text, story, preset: chosenPreset(), signal: api.signal, onStep: (p) => line.text(progressLine(p)) });
     line.remove();
     Object.assign(C, { recipe: out.recipe, notes: out.notes, source: 'model' });
     const n = [...(out.storyNote ? [out.storyNote] : []), ...(out.notes.length ? [`${out.notes.length} thing${out.notes.length > 1 ? 's' : ''} fixed to fit the game.`] : [])];
@@ -108,7 +108,7 @@ async function write(api, text) {
   }
 }
 function matched(api, text, why) {
-  const m = closestRecipe(text);
+  const m = closestRecipe(text, { preset: chosenPreset() });
   Object.assign(C, { recipe: m.recipe, notes: m.notes, source: 'match' });
   card(api, why, m.notes);
 }

@@ -30,8 +30,15 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   check('Shaders mode renders through post-processing', rich);
   await dbg('d.S.opts.shaders = false; d.S.optsChanged = true;');
 
-  await p.keyboard.press('z'); await p.waitForTimeout(150);   // Singleplayer: no worlds yet, so Create New World
+  await p.keyboard.press('z'); await p.waitForTimeout(150);   // Singleplayer: no worlds yet, so a new world: its preset first
+  const presetPage = await dbg('const pg = d.titlePage(); return [d.home.page, d.home.focus, pg.items.filter((o) => o.card).map((o) => o.key)]');
+  await p.screenshot({ path: path.join(OUT, 'cragmoor-preset.png'), clip: TOP });
+  check('a new world asks how much is in it first: Plain picked, then the presets with more', presetPage && presetPage[0] === 'preset' && presetPage[1] === 0 && presetPage[2][0] === 'plain' && presetPage[2].length >= 5, JSON.stringify(presetPage));
+  await p.keyboard.press('z'); await p.waitForTimeout(300);   // A: Plain → Create New World
+  const onPlain = await dbg('return [d.home.page, d.home.preset]');
+  check('…A takes Plain to Create New World', onPlain && onPlain[0] === 'create' && onPlain[1] === 'plain', JSON.stringify(onPlain));
   await p.screenshot({ path: path.join(OUT, 'cragmoor-create.png'), clip: TOP });
+  const gen0 = await dbg('return JSON.stringify(d.S.gen)');
 
   // Customise land (Y): drag the Villages slider with a real finger on the game screen, then look at the
   // kinds of land, then Reset (the rest of this test plays the default land)
@@ -53,8 +60,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await p.keyboard.press('x'); await p.waitForTimeout(100);   // B: back to the sliders
   await finger('touchStart', [at(100, 199)]); await p.waitForTimeout(60); await finger('touchEnd', []); await p.waitForTimeout(150);   // Reset
   await p.keyboard.press('x'); await p.waitForTimeout(300);   // B: back to Create New World, the world behind remade
-  const reset = await dbg('return [d.home.page, d.home.custom, d.landLabel(d.S.gen)]');
-  check('…Reset and back: the Default land again', reset && reset[0] === 'create' && reset[1] === null && reset[2] === 'Default', JSON.stringify(reset));
+  const reset = await dbg('return [d.home.page, d.home.custom, JSON.stringify(d.S.gen)]');
+  check('…Reset and back: Plain’s own land again', reset && reset[0] === 'create' && reset[1] === null && reset[2] === gen0, JSON.stringify(reset).slice(0, 200));
   await p.keyboard.press('z');                                  // Create
   let ph = '';
   for (let i = 0; i < 20 && ph !== 'play'; i++) { await p.waitForTimeout(500); ph = await dbg('return d.S.player.frozen ? \'frozen\' : d.S.phase'); }
