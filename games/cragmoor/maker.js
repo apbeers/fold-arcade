@@ -671,6 +671,7 @@ export function tweakRecipe(recipe0, text) {
       if (landKey) return set(r.land, landKey, val(r.land[landKey], landKey === 'lakes' || landKey === 'ores' || landKey === 'volcanic' || landKey === 'wonders' ? 3 : 2), say(nn));
       if (n === 'monster' || n === 'enemy') { if (how === 'none') { r.creatures.hostile = false; notes.push('No monsters.'); } else { r.creatures.hostile = true; r.creatures.monsters = val(r.creatures.monsters); notes.push(say('monsters')); } return; }
       if (n === 'animal') return set(r.creatures, 'animals', val(r.creatures.animals), say('animals'));
+      if (n === 'realm' || n === 'dwarf' || n === 'dwarve' || n === 'underground' || n === 'cavern') { r.realms = { ...copy(DEFAULT_RECIPE.realms), ...r.realms }; return set(r.realms, 'count', val(r.realms.count), say('deep realms')); }
       if (n === 'village') return set(r.places, 'villages', val(r.places.villages), say('villages'));
       if (n === 'town') return set(r.settlements, 'towns', val(r.settlements.towns), say('towns'));
       if (n === 'city' || nn === 'cities') return set(r.settlements, 'cities', val(r.settlements.cities), say('cities'));
@@ -694,6 +695,7 @@ export function tweakRecipe(recipe0, text) {
   if (bigger) {
     const gk = giantKey(bigger[2]);
     if (/^(city|cities|towns?)$/.test(bigger[2])) set(r.settlements, 'citySize', Math.min(4, (r.settlements.citySize || 1) + 1), 'Bigger cities.');
+    else if (/^(realms?|caverns?|caves?)$/.test(bigger[2])) { r.realms = { ...copy(DEFAULT_RECIPE.realms), ...r.realms }; set(r.realms, 'size', Math.min(2, (r.realms.size || 1) + 0.5), 'Bigger deep realms.'); }
     else if (gk || /^(castles?|builds?|buildings?|structures?|things?)$/.test(bigger[2])) {
       const g = r.giants = { ...copy(DEFAULT_RECIPE.giants), ...r.giants };
       if (gk) g.kinds = { ...g.kinds, [gk]: Math.max(1, g.kinds[gk] || 0) };

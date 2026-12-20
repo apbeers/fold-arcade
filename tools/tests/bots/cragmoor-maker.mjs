@@ -12,10 +12,10 @@ import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { fakeDb } from '../lib/twocopies.mjs';
 import { parseLooseJSON } from '../../../kit/helper.js';
 import { DATA_STEPS } from '../../../games/cragmoor/stories/steps.js';
-import { repairRecipe, roughTokens, ITEM_KEYS, STORY_PLACE_KINDS, BUILTIN_RECIPES, builtinRecipe } from '../../../games/cragmoor/recipe.js';
+import { repairRecipe, roughTokens, ITEM_KEYS, STORY_PLACE_KINDS, BUILTIN_RECIPES, builtinRecipe, DEFAULT_RECIPE } from '../../../games/cragmoor/recipe.js';
 import {
   worldSchema, storySchema, worldMessages, storyMessages, promptTokens, draftToStory, makeRecipe, makeWorld, closestRecipe, summarize,
-  wantsStory, orderLike, WORLD_EXAMPLE, WORLD_EXAMPLE2, STORY_EXAMPLE, STORY_KINDS, STORY_STEP_TYPES, BRING_ITEMS, PROMPT_BUDGET, CONTEXT, WORLD_TOKENS, STORY_TOKENS, storySteps,
+  wantsStory, orderLike, tweakRecipe, WORLD_EXAMPLE, WORLD_EXAMPLE2, STORY_EXAMPLE, STORY_KINDS, STORY_STEP_TYPES, BRING_ITEMS, PROMPT_BUDGET, CONTEXT, WORLD_TOKENS, STORY_TOKENS, storySteps,
 } from '../../../games/cragmoor/maker.js';
 import { I } from '../../../games/cragmoor/defs.js';
 
@@ -174,6 +174,8 @@ function valid(schema, v, path = '$', errs = []) {
   check('…and "underground" on another world adds deep realms to it, said', ug.key === 'frozen' && ug.recipe.realms.count >= 2 && ug.notes.some((n) => /deep realms/i.test(n)), `${ug.key} ${ug.notes.join(' | ')}`);
   const wm = worldMessages('dwarves')[0].content;
   check('pass 1 lists the realms and their kinds', /realms \(/.test(wm) && ['miners', 'mushroom', 'crystal', 'forge', 'ruined'].every((k) => wm.includes(k)) && worldSchema().properties.realms?.properties?.kinds);
+  const tw = tweakRecipe(DEFAULT_RECIPE, 'more dwarves and bigger caverns'), tw0 = tweakRecipe(DEFAULT_RECIPE, 'no realms');
+  check('changing a written world in plain words: "more dwarves and bigger caverns", "no realms"', tw.recipe.realms.count >= 2 && tw.recipe.realms.size > DEFAULT_RECIPE.realms.size && tw0.recipe.realms.count === 0, `${JSON.stringify(tw.recipe.realms)} ${tw0.recipe.realms.count}`);
   const out5 = repairRecipe({ realms: { count: 9, kinds: ['dwarven', 'gems', 'ruins'], folk: 'vikings' } });
   check('…and a realms part the model writes loosely is fixed to fit', out5.recipe.realms.count === 3 && out5.recipe.realms.kinds.forge === 1 && out5.recipe.realms.kinds.crystal === 1 && out5.recipe.realms.kinds.ruined === 1 && out5.recipe.realms.folk === 'norse', JSON.stringify(out5.recipe.realms));
   const s = summarize(builtinRecipe('frozen'));
