@@ -535,6 +535,53 @@ for (let s = 0; s < 4; s++) P[`glowroot${s}`] = (t) => {
   if (s >= 1) for (const x of [3, 8, 12]) { t.blob(x, 13.5, 0.8 + s * 0.45, hex(s === 3 ? '#8affd8' : '#4ac8a8'), 0.1); if (s === 3) t.set(x, 12, hex('#e8fff8')); }
 };
 P.glowroot = (t) => { t.clear(); for (let i = 0; i < 8; i++) t.blob(6 + i * 0.6, 12 - i * 0.9, 2.3 - i * 0.18, hex('#5ae0c0'), 0.06); for (const [x, y] of [[7, 9], [9, 7], [10, 10]]) t.set(x, y, hex('#e8fff8')); for (const [x, y] of [[11, 3], [12, 2], [13, 1], [12, 4], [14, 3], [13, 5]]) t.set(x, y, hex('#2f6a6a')); };
+// pastimes (pastimes/AGENTS.md): the waystone, the noticeboard, the stove, garden crops, fruit trees, dishes
+P.waystone = (t) => { bricks(t, hex('#8f949b'), hex('#5c6067'), 8, 8); for (const [x, y] of [[7, 3], [8, 4], [7, 5], [8, 6], [6, 7], [9, 7], [7, 8], [8, 9], [7, 10], [8, 11], [7, 12]]) { t.set(x, y, hex('#9ae8ff')); t.set(x + 1, y, hex('#4ab0d8')); } };
+P.waystone_top = (t) => { t.fill(hex('#8f949b'), 0.05); t.blob(7.5, 7.5, 3.2, hex('#5ac8f0'), 0.1); t.set(7, 6, hex('#e8fbff')); t.outline(hex('#5c6067')); };
+P.noticeboard = (t) => { planks(t, hex('#a8824e')); const papers = [[1, 2, 6, 5, '#f0e8d0'], [9, 1, 5, 6, '#e8dcc0'], [2, 9, 5, 5, '#f4ecd8'], [9, 9, 6, 5, '#efe0b8']];
+  for (const [x0, y0, w, h, c] of papers) { t.rect(x0, y0, w, h, hex(c), 0.03); for (let y = y0 + 1; y < y0 + h - 1; y += 2) for (let x = x0 + 1; x < x0 + w - 1; x++) if (t.r() < 0.7) t.set(x, y, hex('#6a5a48')); t.set(x0 + (w >> 1), y0, hex('#c03020')); } };
+P.stove = (t) => { bricks(t, hex('#7a7c82'), hex('#4a4c50'), 4, 8); t.rect(3, 7, 10, 7, hex('#2a2224'), 0.05); for (let x = 4; x < 12; x++) { t.set(x, 12, hex(x & 1 ? '#ff9a2a' : '#ffd060')); t.set(x, 11, hex(x % 3 ? '#e85a1a' : '#ff9a2a')); } t.rect(3, 6, 10, 1, hex('#5a5c62'), 0); };
+P.stove_top = (t) => { t.fill(hex('#3a3c42'), 0.05); for (const [cx, cy] of [[4.5, 4.5], [11, 11]]) { t.blob(cx, cy, 2.6, hex('#26262a'), 0.05); t.blob(cx, cy, 1.2, hex('#e85a1a'), 0.1); } };
+const gardenCrop = (stage, leaf, fruit, kind) => (t) => {
+  stalks(t, Math.min(stage, 2), hex(leaf), null);
+  if (kind === 'tomato' && stage >= 2) for (const [x, y] of [[4, 8], [9, 6], [12, 10], [6, 11], [10, 12]]) { t.blob(x, y, stage === 3 ? 1.5 : 1, hex(stage === 3 ? fruit : '#7ac04a'), 0.1); if (stage === 3) t.set(x - 1, y - 1, hex('#ff9a80')); }
+  if (kind === 'onion' && stage >= 1) for (const x of [3, 8, 12]) { t.blob(x, 14, 0.8 + stage * 0.5, hex(fruit), 0.1); if (stage === 3) t.set(x, 13, hex('#f8e8d8')); }
+  if (kind === 'herbs' && stage >= 2) for (let i = 0; i < (stage === 3 ? 9 : 4); i++) t.set(2 + Math.floor(t.r() * 12), 2 + Math.floor(t.r() * 8) + (3 - stage) * 3, hex(stage === 3 ? fruit : '#9ad87a'));
+};
+for (let s = 0; s < 4; s++) {
+  P[`tomato${s}`] = gardenCrop(s, '#4a8a32', '#e0402a', 'tomato');
+  P[`onion${s}`] = gardenCrop(s, '#6ab04a', '#d8b0a0', 'onion');
+  P[`herbs${s}`] = gardenCrop(s, '#3f8a4a', '#b89aff', 'herbs');
+}
+P.tomato = (t) => { t.clear().blob(7.5, 9, 4.6, hex('#e0402a'), 0.08); t.set(6, 7, hex('#ff9a80')); for (const [x, y] of [[7, 4], [8, 4], [6, 5], [9, 5], [8, 3]]) t.set(x, y, hex('#3f8a32')); t.outline(hex('#6a1a10')); };
+P.onion = (t) => { t.clear(); for (let i = 0; i < 6; i++) t.blob(7.5, 10 - i * 0.6, 4.4 - i * 0.6, hex('#d8a888'), 0.08); for (let y = 1; y < 5; y++) t.set(8, y, hex('#6ab04a')); t.line([[6, 8], [6, 11]], hex('#b8805a')); t.outline(hex('#6a4028')); };
+P.herbs = (t) => { t.clear(); for (const x of [5, 8, 11]) { for (let y = 6; y < 15; y++) t.set(x + (y < 10 ? 1 : 0), y, hex('#3f7c35')); for (const [dx, dy] of [[-1, 6], [2, 7], [-1, 9], [2, 10], [0, 4]]) t.set(x + dx, dy, hex('#6ac04a')); } t.set(8, 3, hex('#b89aff')); t.line([[4, 14], [12, 14]], hex('#c8a060')); };
+P.fruitsapling = (t) => { sapling(t, hex('#5aa848')); t.set(6, 5, hex('#ffffff')); t.set(9, 7, hex('#ffd0e0')); };
+P.fruitsapling_icon = P.fruitsapling;
+P.orchardleaves = (t) => leaves(t, hex('#5a9a3a'));
+const blossomT = (petal) => (t) => { leaves(t, hex('#5a9a3a')); for (let i = 0; i < 22; i++) { const x = Math.floor(t.r() * 16), y = Math.floor(t.r() * 16); t.set(x, y, hex(petal)); if (t.r() < 0.4) t.set((x + 1) & 15, y, hex('#ffffff')); } };
+P.blossom_white = blossomT('#f4f0ee');
+P.blossom_pink = blossomT('#f8b8d0');
+const fruitT = (c, hi, big) => (t) => { leaves(t, hex('#4f8f34')); for (const [x, y] of [[3, 3], [11, 2], [7, 7], [2, 11], [12, 10], [8, 13]]) { t.blob(x, y, big, hex(c), 0.06); t.set(x - 1, y - 1, hex(hi)); } };
+P.fruit_apple = fruitT('#d8302a', '#ff9a80', 1.5);
+P.fruit_pear = fruitT('#c8c040', '#f4f0a0', 1.5);
+P.fruit_cherry = fruitT('#a01828', '#f06070', 1);
+P.fruit_plum = fruitT('#6a2a7a', '#b88ad0', 1.3);
+P.orchardapple = (t) => { t.clear().blob(7.5, 9, 4.6, hex('#d8302a'), 0.08); t.blob(9, 10, 2, hex('#f0c040'), 0.1); t.set(6, 7, hex('#ff9a80')); t.line([[8, 3], [8, 4]], hex('#5e3e24')); t.set(9, 3, hex('#4f9238')); t.outline(hex('#5a1010')); };
+P.pear = (t) => { t.clear(); t.blob(7.5, 10, 4.2, hex('#c8c040'), 0.08); t.blob(7.5, 6, 2.6, hex('#c8c040'), 0.08); t.set(6, 6, hex('#f4f0a0')); t.line([[8, 1], [8, 3]], hex('#5e3e24')); t.outline(hex('#5a5010')); };
+P.cherries = (t) => { t.clear(); t.line([[5, 3], [6, 5], [6, 8]], hex('#3f7c35')); t.line([[7, 3], [9, 5], [10, 8]], hex('#3f7c35')); t.blob(6, 10, 2.2, hex('#a01828'), 0.08); t.blob(10.5, 10, 2.2, hex('#a01828'), 0.08); t.set(5, 9, hex('#f06070')); t.set(10, 9, hex('#f06070')); t.outline(hex('#3a0810')); };
+P.plum = (t) => { t.clear().blob(7.5, 9, 4.6, hex('#6a2a7a'), 0.08); t.set(6, 7, hex('#b88ad0')); t.line([[8, 3], [8, 4]], hex('#5e3e24')); t.outline(hex('#200a28')); };
+const dishT = (soup, bits) => (t) => { bowl(t, soup); for (const [x, y, c] of bits) t.set(x, y, hex(c)); };
+P.gardenstew = dishT('#9a5a2a', [[5, 7, '#e0402a'], [8, 8, '#6ab04a'], [11, 7, '#f0c060']]);
+P.tomatosoup = dishT('#d8402a', [[6, 7, '#ff9a80'], [10, 8, '#6ab04a']]);
+P.onionsoup = dishT('#c89a5a', [[5, 8, '#f8e8d8'], [9, 7, '#f8e8d8'], [11, 8, '#6ab04a']]);
+P.fishchowder = dishT('#ece0c4', [[6, 7, '#e8a080'], [9, 8, '#d8a888'], [11, 7, '#6ab04a']]);
+P.herbbread = (t) => { P.bread(t); for (const [x, y] of [[5, 8], [8, 7], [11, 8], [7, 10]]) t.set(x, y, hex('#4f9238')); };
+const pieT = (fill) => (t) => { t.clear(); t.rect(2, 7, 12, 6, hex('#c8873a'), 0.05); t.rect(3, 6, 10, 2, hex('#e8a858'), 0.05); for (const x of [4, 7, 10]) { t.set(x, 7, hex(fill)); t.set(x + 1, 8, hex(fill)); } t.rect(2, 13, 12, 1, hex('#8a5a28'), 0); t.outline(hex('#5a3410')); };
+P.applepie = pieT('#f0c040');
+P.cherrypie = pieT('#a01828');
+P.peartart = (t) => { t.clear(); t.rect(2, 9, 12, 4, hex('#d8a050'), 0.05); for (const x of [3, 6, 9, 12]) t.blob(x, 9, 1.4, hex('#c8c040'), 0.05); t.outline(hex('#5a3410')); };
+P.plumjam = (t) => { t.clear(); t.rect(4, 5, 8, 10, hex('#5a1a6a'), 0.08); t.rect(4, 3, 8, 2, hex('#e8e0c8'), 0.02); t.rect(5, 7, 2, 5, hex('#9a5ab8'), 0); t.outline(hex('#200a28')); };
 // the weather's (weather/AGENTS.md)
 P.stormglass = (t) => { t.clear(); const f = hex('#cfe4ff'); for (let i = 0; i < 16; i++) { t.set(i, 0, f, 210); t.set(i, 15, f, 210); t.set(0, i, f, 210); t.set(15, i, f, 210); }
   for (const [x, y] of [[3, 2], [4, 4], [6, 5], [7, 7], [6, 9], [8, 10], [10, 12], [9, 8], [11, 6], [12, 4]]) { t.set(x, y, hex('#f4f8ff'), 230); t.set(x + 1, y, hex('#9ab8ff'), 160); }

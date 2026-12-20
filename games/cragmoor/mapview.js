@@ -21,6 +21,11 @@ import { markList } from './talk/marks.js';   // places villagers marked for you
 saved('seenVaults', { fresh: () => [], clean: (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []) });
 
 const MINI = 56, BIG = 150;
+// What features add to the big map: buttons left of it ({ label, key: a controller button, go }: Travel,
+// pastimes/travel.js) and marks on it (() => [{ x, z, color, label }]: attuned waystones)
+export const MAP_BUTTONS = [];
+export const MAP_MARKS = [];
+const mapButton = (i) => ({ x: 160 - BIG / 2 - 50, y: 48 + BIG - 16 - i * 18, w: 46, h: 15 });
 const cache = { key: '', t: 0, cols: null, n: 0, scale: 1 };
 const blockCol = [];
 
@@ -115,6 +120,7 @@ function overlay(ctx, x0, y0, size, n, big) {
     }
     if (chronicle()) inkMarks(ctx, x0, y0, size, n);
     for (const f of markList()) { const at = toMap(f.x, f.z, x0, y0, size, n); if (at) { ring(ctx, at, '#2a7a8a'); label(ctx, f.n, at[0], at[1] - 7); } }   // told of by villagers
+    for (const marks of MAP_MARKS) for (const f of marks()) { const at = toMap(f.x, f.z, x0, y0, size, n); if (at) { ring(ctx, at, f.color || '#5ac8f0'); if (f.label) label(ctx, f.label, at[0], at[1] - 7); } }
     // treasure maps in your bag: an X where each leads
     for (const s of S.player.inv) {
       const t = mapTarget(s);
@@ -174,6 +180,7 @@ export function updateMap(k, dt) {
   const inp = k.input, mv = S.mapView;
   if (inp.pressed('b') || inp.pressed('x') || !held(I.map)) { S.mapView = null; return; }
   if (inp.pressed('y')) mv.list = !mv.list;
+  for (const b of MAP_BUTTONS) if (b.key && inp.pressed(b.key)) { S.mapView = null; b.go(); return; }
   const d = inp.dir?.(), list = mv.list ? placeList() : null;
   mv.scrollT = Math.max(0, (mv.scrollT || 0) - dt);
   const dy = inp.pressed('down') ? 1 : inp.pressed('up') ? -1 : d && Math.abs(d.y) > 0.6 && mv.scrollT <= 0 ? Math.sign(d.y) : 0;
@@ -182,6 +189,8 @@ export function updateMap(k, dt) {
   const tap = inp.pointer?.();
   if (tap && tap.pressed) {
     const x0 = 160 - BIG / 2, y0 = 48;
+    const bi = MAP_BUTTONS.findIndex((_, i) => { const b = mapButton(i); return tap.x >= b.x && tap.x < b.x + b.w && tap.y >= b.y && tap.y < b.y + b.h; });
+    if (bi >= 0) { S.mapView = null; MAP_BUTTONS[bi].go(); return; }
     if (tap.y >= y0 + BIG + 3 && tap.y < y0 + BIG + 15 && Math.abs(tap.x - 160) < 60) mv.list = !mv.list;   // the Places button
     else if (tap.x < x0 || tap.x > x0 + BIG || tap.y < y0 || tap.y > y0 + BIG) S.mapView = null;
     else if (mv.list) { if (tap.x > x0 + BIG - 16 && tap.y < y0 + 16) S.mapView = null; }
@@ -199,6 +208,7 @@ export function drawMap(ctx) {
   text(ctx, '✕', x0 + BIG - 7, y0 + 10.5, { size: 9, align: 'center' });
   text(ctx, 'N', x0 + BIG / 2, y0 + 9, { size: 8, align: 'center', color: '#ffd0a0' });
   if (S.mapView.list) drawPlaces(ctx, x0, y0);
+  MAP_BUTTONS.forEach((b, i) => { const r = mapButton(i); ctx.fillStyle = '#2b3550'; ctx.fillRect(r.x, r.y, r.w, r.h); text(ctx, b.label, r.x + r.w / 2, r.y + 8, { size: 6.5, align: 'center' }); if (b.key) text(ctx, b.key.toUpperCase(), r.x + r.w / 2, r.y - 4, { size: 5, align: 'center', color: '#7d879a' }); });
   const n2 = placeList().length;
   text(ctx, S.mapView.list ? 'Y: back to the map' : `Y: Places (${n2})  ·  A zoom ${S.mapView.zoom}×  ·  ${Math.round(S.player.x)}, ${Math.round(S.player.z)}`, 160, y0 + BIG + 11, { size: 7, align: 'center', color: '#c8d0dc' });
 }

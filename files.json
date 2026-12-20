@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "52cdf0b73dd0",
-  "size": 8639697,
+  "hash": "c778edafe65b",
+  "size": 8640210,
   "files": [
    [
     "index.html",
@@ -275,8 +275,8 @@
    ],
    [
     "games/games.js",
-    7051,
-    "d9cc2bd3fc1b"
+    7564,
+    "9753a33f8189"
    ],
    [
     "games/breakout/thumb.png",
@@ -343,13 +343,13 @@
    ]
   },
   "cragmoor": {
-   "hash": "5e888f402ec0",
-   "size": 2561259,
+   "hash": "269315b0e456",
+   "size": 2663580,
    "files": [
     [
      "games/cragmoor/actions.js",
-     12343,
-     "47286604c811"
+     12931,
+     "1d257900fedd"
     ],
     [
      "games/cragmoor/aftermath.js",
@@ -388,8 +388,8 @@
     ],
     [
      "games/cragmoor/brews.js",
-     3825,
-     "4e8dddc0b4a1"
+     3889,
+     "baa370ef6887"
     ],
     [
      "games/cragmoor/bugs.js",
@@ -428,8 +428,8 @@
     ],
     [
      "games/cragmoor/creatures.js",
-     9192,
-     "41f756a4a065"
+     9372,
+     "e78b1d65fe44"
     ],
     [
      "games/cragmoor/daily.js",
@@ -453,8 +453,8 @@
     ],
     [
      "games/cragmoor/defs.js",
-     65897,
-     "f8c1c09f2ebe"
+     70020,
+     "032f0da9ecb3"
     ],
     [
      "games/cragmoor/desktop.js",
@@ -608,8 +608,8 @@
     ],
     [
      "games/cragmoor/fishing.js",
-     5432,
-     "721b4cec01f1"
+     5526,
+     "264f38cc1088"
     ],
     [
      "games/cragmoor/formats.js",
@@ -623,8 +623,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     47970,
-     "8869fb5b95c6"
+     48243,
+     "429242888a7b"
     ],
     [
      "games/cragmoor/gen/build.js",
@@ -758,13 +758,33 @@
     ],
     [
      "games/cragmoor/guide/index.js",
-     1293,
-     "4c5e933b5bc8"
+     1583,
+     "7e5e1fcdb671"
     ],
     [
      "games/cragmoor/guide/lands.js",
      17110,
      "7be0d4413d42"
+    ],
+    [
+     "games/cragmoor/guide/pastimes-boards.js",
+     916,
+     "a06615dd9320"
+    ],
+    [
+     "games/cragmoor/guide/pastimes-kitchen.js",
+     1779,
+     "4f377e11535c"
+    ],
+    [
+     "games/cragmoor/guide/pastimes-skills.js",
+     674,
+     "268b306f4282"
+    ],
+    [
+     "games/cragmoor/guide/pastimes-travel.js",
+     1279,
+     "c006799f99cb"
     ],
     [
      "games/cragmoor/guide/places.js",
@@ -878,8 +898,8 @@
     ],
     [
      "games/cragmoor/mapview.js",
-     17519,
-     "b8f65d0c0a92"
+     18722,
+     "b5f8bd297d6e"
     ],
     [
      "games/cragmoor/mesh.js",
@@ -968,8 +988,8 @@
     ],
     [
      "games/cragmoor/mobs.js",
-     35713,
-     "5a8a9a916086"
+     35860,
+     "f841e80ec96b"
     ],
     [
      "games/cragmoor/museum.js",
@@ -1032,6 +1052,61 @@
      "11358916cd40"
     ],
     [
+     "games/cragmoor/pastimes/boards.js",
+     14256,
+     "934941bcaab0"
+    ],
+    [
+     "games/cragmoor/pastimes/hooks.js",
+     1558,
+     "e882cf400503"
+    ],
+    [
+     "games/cragmoor/pastimes/index.js",
+     1728,
+     "a9f1a4c6d76f"
+    ],
+    [
+     "games/cragmoor/pastimes/kitchen.js",
+     9250,
+     "2575b2901af2"
+    ],
+    [
+     "games/cragmoor/pastimes/orchard.js",
+     8570,
+     "7ff373545a91"
+    ],
+    [
+     "games/cragmoor/pastimes/panel.js",
+     11250,
+     "615786f23683"
+    ],
+    [
+     "games/cragmoor/pastimes/settings.js",
+     1588,
+     "1a9a1ff1e40b"
+    ],
+    [
+     "games/cragmoor/pastimes/skills.js",
+     8849,
+     "84349e4b4cce"
+    ],
+    [
+     "games/cragmoor/pastimes/sync.js",
+     3278,
+     "42b637756975"
+    ],
+    [
+     "games/cragmoor/pastimes/towns.js",
+     5874,
+     "70dbfdaf83c0"
+    ],
+    [
+     "games/cragmoor/pastimes/travel.js",
+     13549,
+     "32b5d2363c1b"
+    ],
+    [
      "games/cragmoor/perfreport.js",
      2156,
      "3aec4e01c1a6"
@@ -1058,8 +1133,8 @@
     ],
     [
      "games/cragmoor/player.js",
-     21939,
-     "2fed844f9870"
+     22252,
+     "3176e5ec8a1d"
     ],
     [
      "games/cragmoor/post.js",
@@ -1098,13 +1173,18 @@
     ],
     [
      "games/cragmoor/recipe/sections/index.js",
-     1234,
-     "d859cd674ece"
+     1292,
+     "c33269ba0c7a"
     ],
     [
      "games/cragmoor/recipe/sections/land.js",
      3654,
      "8782c78c1c9f"
+    ],
+    [
+     "games/cragmoor/recipe/sections/pastimes.js",
+     3136,
+     "c5dd751b2c2d"
     ],
     [
      "games/cragmoor/recipe/sections/places.js",
@@ -1343,8 +1423,8 @@
     ],
     [
      "games/cragmoor/screens.js",
-     44089,
-     "5e9914e86879"
+     44757,
+     "9cf07334326c"
     ],
     [
      "games/cragmoor/seasons.js",
@@ -1518,8 +1598,8 @@
     ],
     [
      "games/cragmoor/talk/people.js",
-     5234,
-     "e4e5e24e935d"
+     5508,
+     "0d5b447d0a02"
     ],
     [
      "games/cragmoor/talk/reply.js",
@@ -1528,8 +1608,8 @@
     ],
     [
      "games/cragmoor/talk/sheet.js",
-     4795,
-     "3341f8bf5d56"
+     4949,
+     "1e0696c516c8"
     ],
     [
      "games/cragmoor/talk/store.js",
@@ -1553,8 +1633,8 @@
     ],
     [
      "games/cragmoor/textures.js",
-     91856,
-     "190c01fcd5ba"
+     98214,
+     "2319586c1776"
     ],
     [
      "games/cragmoor/title/describe.js",

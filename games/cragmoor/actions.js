@@ -1,6 +1,7 @@
 // Cragmoor: What the player does to blocks: break, place, use (doors, chests, beds, crops...), eat, till.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
+import { USE, PLACED, PERK, EAT } from './pastimes/hooks.js';
 import { WX } from './weather/hooks.js';
 import { blockHitsEntity } from './physics.js';
 import { BLOCKS, ITEMS, B, I, HEIGHT, DIRS, breakInfo, SOLID, dropsOf, kindOf, isLog, SAPLINGS } from './defs.js';
@@ -89,6 +90,7 @@ export function breakBlock(t, k) {
 export function interact(t, k) {
   const P = S.player;
   const { id, x, y, z } = t;
+  for (const use of USE) if (use(t, k)) return true;      // the pastimes' blocks (pastimes/hooks.js)
   if (id === B.doorlo || id === B.doorhi) {
     const by = id === B.doorlo ? y : y - 1;
     if (templeAt(x, by, z, 'door')) { toast('It won’t budge. Perhaps the levers…', '#ffd08a'); snd.door?.(k); return true; }
@@ -116,6 +118,8 @@ export function interact(t, k) {
   if (BLOCKS[id].crop && BLOCKS[id].crop.next == null) {
     // tap a ripe crop: pick it. You get the crop and 1-3 seeds; the soil is left bare to plant again.
     const got = dropsOf(id);
+    const more = PERK.harvest();                            // the farming skill (pastimes/)
+    if (more && got[0]) got[0] = [got[0][0], got[0][1] + more];
     for (const [gid, n] of got) { give(gid, n); toast(`+${n} ${ITEMS[gid].name}`, '#c8f0a0'); }
     world.set(x, y, z, 0, 0);
     plantGrower(x, y, z);
@@ -172,10 +176,12 @@ export function eat(slot, k) {
   if (P.food >= 20) { toast('You’re full'); return false; }
   P.food = Math.min(20, P.food + food);
   P.exhaust = Math.max(0, P.exhaust - food * 0.5);
-  removeItem(P.inv, slot.id, 1);
-  toast(`${ITEMS[slot.id].name} +${food}`, '#ffd08a');
+  const id = slot.id;
+  removeItem(P.inv, id, 1);
+  toast(`${ITEMS[id].name} +${food}`, '#ffd08a');
   snd.gulp(k);
   S.stats.eaten = (S.stats.eaten || 0) + 1;
+  for (const f of EAT) f(id);                             // (a dish's buff: pastimes/kitchen.js)
   return true;
 }
 
@@ -192,7 +198,7 @@ export function place(t, k) {
   if (here < 0 || !(here === 0 || BLOCKS[here].replace)) return false;
   if (y <= 0 || y >= HEIGHT - 1) return false;
   const yawDir = ((Math.round(-P.yaw / (Math.PI / 2)) % 4) + 4) % 4;   // 0 = facing -z
-  let id = it.block, meta = 0;
+  let id = it.block, meta = it.placeMeta ?? 0;           // (placeMeta: a kind of one block, like a fruit sapling)
   if (it.places === 'door') {
     id = B.doorlo;
     meta = (yawDir + 2) % 4;
@@ -232,8 +238,9 @@ export function place(t, k) {
   }
   if (it.places === 'decor') placedDecor();
   if (id === B.sign) { signGone(x, y, z); writeSign(x, y, z); }     // a new sign: what to write on it
-  if (!S.creative) takeOne(P.inv, P.hand);
+  if (!S.creative && !PERK.keep()) takeOne(P.inv, P.hand);
   S.stats.placed++;
+  for (const f of PLACED) f(x, y, z, id, meta, slot.id);
   (S.placedKinds ||= {})[id] = 1;
   snd.place(k);
   return true;

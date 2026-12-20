@@ -1,6 +1,7 @@
 // Cragmoor: The player each step: looking, moving, jumping, swimming, mining, using; health, hunger, damage, death and respawn.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
+import { PERK } from './pastimes/hooks.js';
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
 import { BLOCKS, ITEMS, B, I, breakInfo, SOLID, slotName, ENCH } from './defs.js';
 import { MOBS, damageMob, alertPets, isPeaceful, isMonster } from './mobs.js';
@@ -146,7 +147,7 @@ export function nearStations(P) {
     const b = world.get(P.x + x, P.y + 1 + y, P.z + z);
     if (b === B.workbench) st.add('bench');
     else if (b === B.forge) st.add('forge');
-    else if (b === B.pot) st.add('pot');
+    else if (b === B.pot || b === B.stove) st.add('pot');   // (a stove cooks what a pot does: pastimes/kitchen.js)
   }
   return st;
 }
@@ -206,6 +207,7 @@ export function updatePlayer(dt, k) {
   if (P.sneaking) speed *= 0.32;
   if (P.mine) speed *= 0.85;
   if (P.fx?.swift > 0 && !P.flying) speed *= 1.3;        // a Swiftfoot Brew
+  if (!P.flying && !P.inWater) speed *= PERK.walk(P);    // roads and the exploring skill (pastimes/)
   if (P.blocking || P.draw > 0) speed *= 0.45;      // a raised shield or a drawn bow slows you down
   const gf = WX.groundFeel(P, wx, wz, dt);                   // ice skates, a sled on snow (weather/winter.js)
   speed *= gf.speed;
@@ -303,7 +305,7 @@ export function updatePlayer(dt, k) {
     if (P.attackT <= 0) {
       const held = heldSlot();
       const tool = held && ITEMS[held.id].tool;
-      const dmg = (tool ? tool.dmg : 1) + (ENCH[held?.ench]?.dmg || 0);    // a Sharp sword
+      const dmg = (tool ? tool.dmg : 1) + (ENCH[held?.ench]?.dmg || 0) + PERK.hit();    // a Sharp sword; the combat skill (pastimes/)
       if (T.guest) { T.s.send('hit', { id: mob.id, dmg, x: P.x, z: P.z }, 0); mob.hurtT = 0.35; snd.mob(k, 'mobhurt', mob); }
       else { mob.lastHit = null; damageMob(S, mob, dmg, P, mobHooks(k)); alertPets(S, mob); }
       if (held && tool && wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
@@ -315,7 +317,7 @@ export function updatePlayer(dt, k) {
     }
   } else if (hit && mining && !P.foe) {
     const held = heldSlot();
-    const time = S.creative ? 0.16 : breakInfo(hit.id, held?.id ?? null, held?.ench).time;
+    const time = S.creative ? 0.16 : breakInfo(hit.id, held?.id ?? null, held?.ench).time * PERK.mine();   // (the mining skill: pastimes/)
     if (!P.mine || P.mine.x !== hit.x || P.mine.y !== hit.y || P.mine.z !== hit.z || P.mine.id !== hit.id) P.mine = { x: hit.x, y: hit.y, z: hit.z, id: hit.id, t: 0, tick: 0 };
     P.mine.t += dt;
     P.mine.tick -= dt;

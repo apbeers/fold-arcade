@@ -60,6 +60,7 @@ with the on-phone model (`maker.js`, `chatmaker.js`); the online server takes on
 | `sections/giants.js` | Recipe section 'giants': really big builds, from large to colossal (land 4 and later, gen/giants.js). |
 | `sections/index.js` | @registry each file is one section of the world recipe (recipe/sections/_example.js lists what it exports) The world recipe's sections, one file each; recipe.js orders… |
 | `sections/land.js` | Recipe section 'land': the shape of the ground (worldgen.js settings) and how much of each kind of land. |
+| `sections/pastimes.js` | Recipe section 'pastimes': travel between waystones (on or off, what it costs, roads' speed), towns' noticeboards and their bounties, how much fruit trees bear and… |
 | `sections/places.js` | Recipe section 'places': which places stand in the world and how many, wonders of nature, place names, what village houses are built of. |
 | `sections/realms.js` | Recipe section 'realms': the deep realms, towns in huge caverns far under ground (land 5 and later). |
 | `sections/rules.js` | Recipe section 'rules': the mode, the day's length, what you start with, keeping your things, fire, pets. |
