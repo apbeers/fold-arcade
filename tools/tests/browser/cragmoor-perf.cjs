@@ -104,11 +104,12 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
     same = g === gen ? same + 1 : 0; gen = g;
   }
   const still = JSON.parse(await dbg(`const R = d.R, s0 = R.shadowDraws, f0 = R.drawn; return JSON.stringify([s0, f0, R.shadowGen || 0])`));
-  for (let i = 0; i < 40; i++) await frame(p);
+  const keys = new Set();          // what the shadow map's key was (frame.js: box, sun, chunks, casters): says what moved
+  for (let i = 0; i < 40; i++) { await frame(p); if (keys.size < 4) keys.add(await dbg('return d.R.shadowKey')); }
   const still2 = JSON.parse(await dbg('return JSON.stringify([d.R.shadowDraws, d.R.drawn, d.R.shadowGen || 0])'));
   const sd = still2[0] - still[0], fd = still2[1] - still[1], gd = still2[2] - still[2];
   console.log(`  shadows in a still scene: drawn on ${sd} of ${fd} frames (every frame before); ${gd} chunks came or went meanwhile`);
-  check('with nothing moving, the shadow map is drawn on under a quarter of the frames', fd > 20 && sd < fd / 4, `${sd} of ${fd}, ${gd} chunks came or went`);
+  check('with nothing moving, the shadow map is drawn on under a quarter of the frames', fd > 20 && sd < fd / 4, `${sd} of ${fd}, ${gd} chunks came or went; keys: ${[...keys].join(' / ')}`);
   check('no errors', !p.errors.length, p.errors.join(' | '));
   await b.close();
   done();
