@@ -1,5 +1,5 @@
 // Cragmoor's shipped lands, pinned place by place: a land never changes once worlds are made on it
-// (games/cragmoor/docs/lands.md). For land 5 (and each land after it, as it ships), every era's towns
+// (games/cragmoor/docs/lands.md). For land 5 and land 6 (and each land after them, as it ships), every era's towns
 // (burned and ruined ones too), the giant builds of a giants world at each scale, the deep realms of The
 // Underhalls, the big and small places and the wonders near spawn: each place's chunks are made and hashed,
 // and the hash of each world must be what it was when the land shipped. A change to what a shipped land
@@ -63,8 +63,9 @@ function worldHash(key, v, seed = 9001) {
 }
 
 const WORLDS = [...ERA_KEYS, 'default', 'deep', 'ages', 'giants-1', 'giants-3'];
-// Taken as each land shipped. Land 5: before land 6 was added.
+// Taken as each land shipped. Land 5: before land 6 was added; land 6: as it shipped (the sweep's fixes).
 const PINS = {
+  6: {"frontier":"423e07e31cb947ca","medieval":"acdba5e3eefe9e87","norse":"398e6ef8697bd663","roman":"ddb9ced9a3f55794","egyptian":"796342f306f0b91c","samurai":"7cb32c97a8bd17c6","aztec":"608e5f3529dc98f4","dynasty":"a3eef873f1f5ae20","pirates":"9a8435c3c50912d6","default":"4f4bafee2907d59d","deep":"f06607919333e775","ages":"4f6a9bf0c5623caa","giants-1":"1468246f27c9a4b5","giants-3":"7ea0e287eb0effbe"},
   5: {"frontier":"4bda6d78507c06df","medieval":"fae7bf6d22cb113a","norse":"5662f9d2cc017d67","roman":"ee96b053566ce2c7","egyptian":"9b0c32a1892aceef","samurai":"af4ddfc244cc3494","aztec":"455e97c11c556c68","dynasty":"ea3756414e08eff0","pirates":"268d679f9a8bdffc","default":"7320af2a148f3591","deep":"68ec45b5e4d96e24","ages":"baa0567ee7457e6e","giants-1":"e27ef2f66a1d16b0","giants-3":"223694cd376bb649"},
 };
 for (const [v, pins] of Object.entries(PINS)) {
