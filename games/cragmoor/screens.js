@@ -600,8 +600,6 @@ function optionRows(S) {
     // the phone's: how much rain, snow, fog and sky the weather draws (the weather itself is the same)
     { label: 'Weather effects', value: { full: 'Full', light: 'Light', off: 'Off' }[o.weatherFx] || 'Full', change: (d) => { const f = ['full', 'light', 'off'], i = Math.max(0, f.indexOf(o.weatherFx)); o.weatherFx = f[(i + (d < 0 ? 2 : 1)) % 3]; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
-    // the 3D view's sharpness (the kit's renderScale): lower is faster on a big screen or a busy phone
-    { label: 'Resolution', value: `${Math.round((o.render || 1) * 100)}%`, change: (d) => { const f = [1, 0.75, 0.5], i = Math.max(0, f.indexOf(o.render || 1)); o.render = f[(i + (d < 0 ? 2 : 1)) % 3]; } },
     { label: 'View distance', value: VIEW_NAMES[o.view] || 'Normal', change: (d) => { const n = VIEW_NAMES.length; o.view = ((o.view || 0) + (d > 0 ? 1 : n - 1)) % n; } },
     // the land past the view distance, drawn simply (farland.js)
     { label: 'Distant land', value: FAR_NAMES[o.farLand ?? 2] || 'Far', change: (d) => { const n = FAR_NAMES.length; o.farLand = ((o.farLand ?? 2) + (d > 0 ? 1 : n - 1)) % n; } },
@@ -609,7 +607,10 @@ function optionRows(S) {
     { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
     { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
-    { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
+    // a computer: the 3D view's sharpness (the kit's renderScale; lower is faster on a big screen) in place of
+    // Debug info, which F3 turns on and off there (the list is full)
+    kk?.desktop ? { label: 'Resolution', value: `${Math.round((o.render || 1) * 100)}%`, change: (d) => { const f = [1, 0.75, 0.5], i = Math.max(0, f.indexOf(o.render || 1)); o.render = f[(i + (d < 0 ? 2 : 1)) % 3]; } }
+      : { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
     { label: 'Grow while away', value: o.growAway ? 'On' : 'Off', change: () => { o.growAway = !o.growAway; } },
     { label: 'Fast forward', value: S.isGuest?.() ? 'Host only' : S.fast > 1 ? `${S.fast}×` : 'Off', change: (d) => {
       if (S.isGuest?.()) return;
