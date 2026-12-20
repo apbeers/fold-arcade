@@ -54,10 +54,13 @@ export const RECIPE_WF = 50;
 // A world with giants or huge towns (worldgen.js genBeyond) adds GIANT_WF: a phone from before them is told
 // to update too.
 export const GIANT_WF = 25;
-export const welcomeWf = (gen) => (gen && gen !== 1 ? F.world + LAND_WF * ((gen.v || 2) - 1) + (genExtras(gen) ? RECIPE_WF : 0) + (genBeyond(gen) ? GIANT_WF : 0) : F.world);
+// A world changed for land not made yet (edit/history.js: more than one land revision) adds EDIT_WF: a phone
+// from before changes would make that land with the world's first settings, so it's told to update.
+export const EDIT_WF = 12;
+export const welcomeWf = (gen, edits = null) => (gen && gen !== 1 ? F.world + LAND_WF * ((gen.v || 2) - 1) + (genExtras(gen) ? RECIPE_WF : 0) + (genBeyond(gen) ? GIANT_WF : 0) + (edits?.lands?.length > 1 ? EDIT_WF : 0) : F.world);
 // (From land 5 on, a land newer than this phone can build reads as a newer format: "update this phone", rather
 // than other ground under the host's. Phones from before land 5 don't know to look.)
-export const realWf = (wf) => { if ((wf ?? 1) < LAND_WF) return wf ?? 1; if (Math.floor(wf / LAND_WF) + 1 > LAND_MAX) return F.world + 1; let r = wf % LAND_WF; if (r >= RECIPE_WF) r -= RECIPE_WF; return r >= GIANT_WF ? r - GIANT_WF : r; };
+export const realWf = (wf) => { if ((wf ?? 1) < LAND_WF) return wf ?? 1; if (Math.floor(wf / LAND_WF) + 1 > LAND_MAX) return F.world + 1; let r = wf % LAND_WF; if (r >= RECIPE_WF) r -= RECIPE_WF; if (r >= GIANT_WF) r -= GIANT_WF; return r >= EDIT_WF ? r - EDIT_WF : r; };
 
 // G: what the game lends us (see G in game.js).
 export function createTogether(G) {
@@ -326,7 +329,7 @@ export function createTogether(G) {
       // an online server: back where they left, or at the world's spawn
       const was = T.dedicated ? (S.guests || {})[d?.pid] : null;
       const at = !T.dedicated ? [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)] : was && [was.x, was.y, was.z].every(Number.isFinite) ? [r2(was.x), r2(was.y), r2(was.z)] : S.spawn.map(r2);
-      s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, wf: welcomeWf(S.gen), gen: S.gen ?? 1, recipe: S.recipe || undefined, at, id: from, dedicated: T.dedicated || undefined }, from);
+      s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, wf: welcomeWf(S.gen, S.edits), gen: S.gen ?? 1, recipe: S.recipe || undefined, edits: S.edits || undefined, at, id: from, dedicated: T.dedicated || undefined }, from);
       T.players.get(from).pid = d?.pid;
       G.toast(`${name(from)} joined`, '#c8f0a0');
       return;

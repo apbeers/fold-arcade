@@ -120,6 +120,7 @@ function oldRle(a) {
     shelves: { '1,2,3': 1 }, signs: { '4,5,6': 'Turnips for sale' }, reading: [1002, 3],
     aftermath: { done: 'quiet', day: 9, lanterns: { v1: [[1, 60, 2]] }, relit: { '3,4': 1 }, banners: false },
     recipe: d.recipes.builtinRecipe('default'),
+    edits: { revs: [{ n: 0, at: 0, how: 'made', r: null }], lands: [null], cur: 0, land: { '0,0': 0 }, old: [-8, -8, 8, 8] },
     talk: { n: 3, ev: [{ i: 2, k: 'fire', d: 4.5, x: 10, z: 20, p: '', w: 'me', a: '', imp: 3, tn: 'v1' }],
       towns: { v1: { n: 'Amber Vale', x: 10, z: 20, era: '', seen: 4, p: { 2: ['Ada', 'farmer'] }, k: { 2: [4.6, '2'] } } },
       bonds: { me: { 'v1#2': { f: 3, met: 1, n: 4, g: 1, h: 0, x: 0, t: 2, last: 4, gave: ['bread'] } } },
@@ -240,20 +241,21 @@ function oldRle(a) {
     changes(list) { for (let i = 3; i < list.length; i += 5) if (list[i] === B.brick) list[i] = B.stonebrick; },
   };
   let converted = null;
-  F.save = 3;
-  F.saveSteps[2] = (s) => ({ ...s, testA: 1 });
-  F.saveSteps[3] = (s) => { converted = { ...s, testB: s.testA + 1 }; return converted; };
+  const SV = F.save;                                      // the save version today; two updates later:
+  F.save = SV + 2;
+  F.saveSteps[SV + 1] = (s) => ({ ...s, testA: 1 });
+  F.saveSteps[SV + 2] = (s) => { converted = { ...s, testB: s.testA + 1 }; return converted; };
 
   await d.switchWorld(id);
   const opened = await untilOpen();
   check('the old world opens after two world conversions, in order', opened && d.S.worldId === id && order.join('') === '12', `order ${order.join('')}`);
   check('its block went planks → bricks → stone bricks', d.world.get(x, y + 1, z) === B.stonebrick, `block ${d.world.get(x, y + 1, z)}`);
-  check('its save went through both save conversions', converted?.testB === 2 && converted.sv === 3 && d.S.player.hp === 13);
+  check('its save went through both save conversions', converted?.testB === 2 && converted.sv === SV + 2 && d.S.player.hp === 13);
   const ch = db.m.get(`${id}:changes`);
   check('the shared-world change list was converted too', Array.isArray(ch) && ch[3] === B.stonebrick, JSON.stringify(ch));
   const fmt = db.m.get(`${id}:format`);
   check('the world records its new format, not yet confirmed', fmt?.v === W + 2 && fmt.from === W && fmt.checked === false);
-  check('the originals are kept while it is new', blockIn(db.m.get(`${id}:was${W}:${key}`), x, y + 1, z) === B.ashplanks && db.m.get(`${id}:was${W}:changes`)?.[3] === B.ashplanks && db.m.get(`save:${id}.v1`)?.hp === undefined && !!db.m.get(`save:${id}.v1`)?.player);
+  check('the originals are kept while it is new', blockIn(db.m.get(`${id}:was${W}:${key}`), x, y + 1, z) === B.ashplanks && db.m.get(`${id}:was${W}:changes`)?.[3] === B.ashplanks && db.m.get(`save:${id}.v${SV}`)?.hp === undefined && !!db.m.get(`save:${id}.v${SV}`)?.player);
   await play(32);
   await tick(); await tick();
   check('after playing a while the old copies go', db.m.get(`${id}:format`)?.checked === true && ![...db.m.keys()].some((k) => k.startsWith(`${id}:was`)));
@@ -261,9 +263,9 @@ function oldRle(a) {
   // the kit's save slot uses the same conversions (game.saveMigrations)
   const slotSave = g.game.save(g.k);
   delete slotSave.sv;
-  makeSave('cragmoor', 1).write(slotSave);
+  makeSave('cragmoor', SV).write(slotSave);
   const up = makeSave('cragmoor', F.save, g.game.saveMigrations).read();
-  check('the kit converts the save slot with the same chain', up?.v === 3 && up.data.testB === 2);
+  check('the kit converts the save slot with the same chain', up?.v === SV + 2 && up.data.testB === 2);
 }
 
 // ---------------------------------------------------------------- 2. a conversion that throws
@@ -314,13 +316,13 @@ function oldRle(a) {
   await d.stashWorld();
   await newWorld();
   const here = d.S.worldId;
-  F.save = 4;
-  F.saveSteps[4] = () => { throw new Error('bad save conversion'); };
+  F.save += 1;
+  F.saveSteps[F.save] = () => { throw new Error('bad save conversion'); };
   const raw = JSON.stringify(db.m.get(`save:${id}`));
   await d.switchWorld(id);
   check('a save whose conversion fails isn’t opened, and the game carries on', d.S.worldId === here && d.world && /kept safe/.test(d.worldList().find((w) => w.id === id)?.kept || ''));
   check('…its save is untouched', JSON.stringify(db.m.get(`save:${id}`)) === raw);
-  F.saveSteps[4] = (s) => s;
+  F.saveSteps[F.save] = (s) => s;
   await d.switchWorld(id);
   check('…and opens once fixed', await untilOpen() && d.S.worldId === id);
 }

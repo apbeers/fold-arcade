@@ -199,6 +199,45 @@ export function presetOf(g) {
 }
 // Settings in a short stable string (caches compare worlds by it).
 export const genKey = (g) => (g ? JSON.stringify(g) : 'land1');
+// ---------------------------------------------------------------- chunk-local settings (changing a world)
+// The settings read only inside one chunk's own making (gen/ stages trees, plants, ores, caves, underground;
+// gen3.js and gen.js likewise), never by the land's shape (land2.js column) or by anything that plans places
+// over many chunks (sites.js, settlements, giants, realms, wonders). So a world may change them for land not
+// made yet (edit/history.js: each region of land keeps the settings it was first made with) without moving
+// anything planned: a chunk is made from the world's own settings with its region's values of these.
+// bots/cragmoor-edit-world.mjs checks that nothing but those stages reads them.
+export const LOCAL_KEYS = ['trees', 'plants', 'ores', 'caves', 'underground'];
+// A world's chunk-local settings ({ trees, ... }), or null for land 1 (it has none).
+export function localOf(g) {
+  if (!g || typeof g !== 'object') return null;
+  return Object.fromEntries(LOCAL_KEYS.map((k) => [k, num(g[k], DEFAULT_GEN[k], RANGE[k])]));
+}
+// The settings a chunk is made with: g, with a region's own chunk-local values. g itself (the same object)
+// when there are none or they're g's own, so a world never changed makes exactly what it always made.
+const localMade = new WeakMap();          // g -> Map(local key -> settings)
+export function withLocal(g, local) {
+  if (!g || !local || typeof local !== 'object' || LOCAL_KEYS.every((k) => local[k] == null || local[k] === g[k])) return g;
+  let m = localMade.get(g);
+  if (!m) { m = new Map(); localMade.set(g, m); }
+  const key = LOCAL_KEYS.map((k) => local[k] ?? g[k]).join(',');
+  let out = m.get(key);
+  if (!out) {
+    out = { ...g };
+    for (const k of LOCAL_KEYS) if (local[k] != null) out[k] = num(local[k], g[k], RANGE[k]);
+    if (m.size > 16) m.clear();
+    m.set(key, out);
+  }
+  return out;
+}
+// genKey without the chunk-local settings: what the land's shape depends on (land2.js keeps its lakes and
+// craters by it, so a chunk made with other chunk-local values doesn't throw them away).
+const shapeKeys = new WeakMap();
+export function shapeKey(g) {
+  if (!g || typeof g !== 'object') return genKey(g);
+  let k = shapeKeys.get(g);
+  if (k === undefined) { const c = { ...g }; for (const x of LOCAL_KEYS) delete c[x]; k = JSON.stringify(c); shapeKeys.set(g, k); }
+  return k;
+}
 // The weight of a biome kind (land2.js), 1 when not set.
 export const biomeWeight = (g, kind) => { const k = BIOME_KEYS[kind]; return k && g?.biomes && g.biomes[k] != null ? g.biomes[k] : 1; };
 // Are these settings just the defaults (no biome weights, every number 1)? land2.js takes a faster path.

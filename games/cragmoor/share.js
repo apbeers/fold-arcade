@@ -141,7 +141,10 @@ export async function addSharedWorld(w, { name = null, onProgress = () => {} } =
 const CODE = /CRAG([01])\.([A-Za-z0-9_-]{4,})/;
 export async function worldCode(save) {
   // its recipe, or one made from its land (a world from before recipes)
-  const recipe = recipeField(save?.recipe) || (() => { const g = landField(save?.gen); return g && typeof g === 'object' ? repairRecipe(recipeFromGen(g, DEFAULT_RECIPE)).recipe : null; })();
+  // (a world changed for land not made yet: the code makes the land as it was first made, edit/history.js,
+  // so the friend's land round the start is this one's)
+  const kept = recipeField(save?.recipe), g0 = landField(save?.gen);
+  const recipe = (kept && save?.edits?.lands?.length > 1 && g0 && typeof g0 === 'object' ? repairRecipe(recipeFromGen(g0, kept)).recipe : kept) || (() => { const g = landField(save?.gen); return g && typeof g === 'object' ? repairRecipe(recipeFromGen(g, DEFAULT_RECIPE)).recipe : null; })();
   const bare = (r) => JSON.stringify({ ...r, world: { ...r.world, name: '', seed: '' } });   // (its name and seed aside)
   const same = recipe && BUILTIN_RECIPES.find((b) => bare(b.recipe) === bare(recipe));
   const data = { s: save.seed, ...(same ? { k: same.key } : recipe ? { r: recipe } : {}), n: String(save.name || '').slice(0, 32) };

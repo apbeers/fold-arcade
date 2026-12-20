@@ -71,7 +71,7 @@ class Pool {
 class Inline {
   get idle() { return 1; }
   run(msg, transfer, cb) {
-    if (msg.op === 'gen') cb(generateChunk(msg.seed, msg.cx, msg.cz, msg.gen));
+    if (msg.op === 'gen') cb(generateChunk(msg.seed, msg.cx, msg.cz, msg.gen, msg.local));
     else cb(meshChunk(msg.chunks, msg.meta, msg.cx === undefined ? null : chunkTints(msg.seed, msg.cx, msg.cz, msg.gen)));
   }
   stop() {}
@@ -93,7 +93,12 @@ const LIGHT_LAG = 0.4;     // seconds a chunk whose light alone changed waits be
 
 export class World {
   // opts: { seed, worldId, db (k.db or null), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
+<<<<<<< HEAD
   // onChange(x, y, z, id, old, oldMeta) (every change: grass and soil watch it, farm.js; towns their buildings) }
+=======
+  // onChange(x, y, z, id, old) (every change: grass and soil watch it, farm.js), localAt(cx, cz) (the chunk-local
+  // settings its land is made with, edit/history.js) }
+>>>>>>> origin/main
   // Playing together: onSet(x, y, z, id, meta, primary, remote) hears every change (primary:
   // made directly, not a knock-on like falling sand); remote(cx, cz) -> Promise<{ b, m } | null>
   // fetches a chunk from the host instead of the database (a guest's world, which also leaves
@@ -142,6 +147,10 @@ export class World {
       })
       .catch((e) => { this.failed = e || new Error('world did not open'); console.warn('Cragmoor: world kept safe, not opened', e); });
   }
+
+  // The message that makes chunk (cx, cz) from the seed: the world's land settings, and its region's own
+  // chunk-local ones (opts.localAt(cx, cz): a world changed for land not made yet, edit/history.js).
+  genJob(cx, cz) { return { op: 'gen', seed: this.seed, gen: this.gen, cx, cz, local: this.localAt?.(cx, cz) ?? null }; }
 
   // The world (converted from an older format, if it was) has been played: drop the old copies.
   confirm() { if (this.ready && !this.failed && this.format?.checked === false) confirmWorld(this.db, this.worldId, this.format).catch(() => {}); }
@@ -522,14 +531,14 @@ export class World {
     if (this.remote) {
       this.remote(cx, cz).then((s) => {
         if (s) { done(decodeChunk(s)); c.edited = true; this.pendingWrites.add(key); }
-        else if (this.saved.has(key) || this.memSaved.has(key)) { this.forget(key); this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done); }
-        else this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done);
-      }).catch(() => this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done));
+        else if (this.saved.has(key) || this.memSaved.has(key)) { this.forget(key); this.backend.run(this.genJob(cx, cz), [], done); }
+        else this.backend.run(this.genJob(cx, cz), [], done);
+      }).catch(() => this.backend.run(this.genJob(cx, cz), [], done));
       return;
     }
     if (this.memSaved.has(key)) { const s = this.memSaved.get(key); done({ blocks: s.blocks.slice(), meta: s.meta.slice() }); c.edited = true; return; }
     if (this.saved.has(key) && this.db) {
-      const gen = () => this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done);
+      const gen = () => this.backend.run(this.genJob(cx, cz), [], done);
       this.db.get(`${this.worldId}:${key}`).then((s) => {
         if (s == null) { gen(); return; }
         let d;
@@ -541,7 +550,7 @@ export class World {
       });
       return;
     }
-    this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done);
+    this.backend.run(this.genJob(cx, cz), [], done);
   }
 
   // Land 5's deep realms near (x, z): their plans made in a world worker before the game asks for them
@@ -716,7 +725,7 @@ export class World {
       else if (this.saved.has(key) && this.db && await this.db.get(`${this.worldId}:${key}`).then((d) => {
         try { ({ blocks, meta } = decodeChunk(d)); return true; } catch (e) { if (d != null) this.keepBad(key, d, e); return false; }
       })) { /* edited here before */ }
-      else ({ blocks, meta } = await new Promise((res) => (this.backend.stopped ? res(generateChunk(this.seed, cx, cz, this.gen)) : this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], res))));
+      else ({ blocks, meta } = await new Promise((res) => (this.backend.stopped ? res(generateChunk(this.seed, cx, cz, this.gen, this.localAt?.(cx, cz))) : this.backend.run(this.genJob(cx, cz), [], res))));
       for (const [x, y, z, id, m] of sets) {
         if (y < 0 || y >= HEIGHT) continue;
         const i = IDX(x - cx * CHUNK, y, z - cz * CHUNK);

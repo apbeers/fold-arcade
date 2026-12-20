@@ -84,6 +84,7 @@ import * as talkMod from './talk/index.js';   // villagers' talk: events, gossip
 import { townsDebug } from './towns/index.js';   // living towns: villagers' days, repairs, growth, commissions (towns/)
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
+import * as edits from './edit/index.js';   // changing a world already made: the screen, the chat, playing together
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 export * as recipes from './recipe.js';       // world recipes (recipe.js): the server makes worlds from them too
 
@@ -204,7 +205,7 @@ function reset(k, seed, gen = null) {   // gen: a new world's land settings (wor
     k.three.render = () => { R.render(); photoAfter(); };   // (the shutter keeps the frame just drawn)
     R.farland = new FarLand(R);
   }
-  if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); pets.petMessages(T); }
+  if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); pets.petMessages(T); edits.editMessages(T); }
   setS(newState(seed));
   wire();
   const stored = k.store.get('opts', {}) || {};
@@ -245,7 +246,7 @@ export const game = {
 
   // menu → New game asks Survival or Creative; the title screen can still switch it
   newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
-  menuItems: () => [...photoMenu(), ...(S?.phase === 'play' ? [['Performance report', () => sharePerfReport()]] : [])],   // pause menu: Photo mode, Photo album (photo.js), the Performance report (perfreport.js)
+  menuItems: () => [...photoMenu(), ...edits.editMenu(), ...(S?.phase === 'play' ? [['Performance report', () => sharePerfReport()]] : [])],   // pause menu: Photo mode, Photo album (photo.js), the Performance report (perfreport.js)
   init(k) {
     T?.end();
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
@@ -254,6 +255,7 @@ export const game = {
     homePage(k.newGameMode ? 'create' : 'main');   // menu → New game: straight to Create a new world
     setReseed((seed, gen) => reset(k, seed, gen));
     registerWorldChat();             // the helper chat's Make a world tab, on the title (chatmaker.js)
+    edits.registerChangeChat();      // and its Change world tab (edit/chat.js)
   },
 
   update(dt, k) {
@@ -483,7 +485,7 @@ export const game = {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
     stopWorld();
     const opts = S.opts;
-    if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); pets.petMessages(T); }
+    if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); pets.petMessages(T); edits.editMessages(T); }
     setS(newState(d.seed));
     wire();
     S.opts = opts;
@@ -536,6 +538,7 @@ export const _debug = {
   lands: { noteBiome, resetLands, found: foundPlace, LAND_GAP },   // "You enter" banners (places.js)
   photo,                                   // photo mode and the album (photo.js)
   share,                                   // world files and codes (share.js)
+  edits,                                   // changing a made world (edit/: .parts for the tests)
   pets,                                    // pets (pets.js)
   genOf, landOf, setGen, landLabel,        // the land settings of a seed (worldgen.js)
   get k() { return kk; },                  // the kit's k (its online.ui's files, for the browser tests)

@@ -14,10 +14,11 @@ export const order = 115;                 // where it sits (10 world ... 120 gia
 // export const orders = { repair, catalog, schema, maker, makerSchema };   // only to place it differently in one of those
 // What changing it means for a world already made (the "change this world" feature reads this):
 //   'live'      read as the game runs: a change applies at once (weather, creatures, rules)
-//   'new-land'  only land made from now on could follow it (needs a record of where the change began: not
-//               supported yet, so treated as locked)
+//   'new-land'  only land made from now on follows it: ONLY for settings read inside one chunk's own making
+//               (worldgen.js LOCAL_KEYS; edit/history.js keeps which land each region was made with)
 //   'locked'    fixed when the world was made (anything world generation reads: the land, places, towns)
-// or an object per field: { name: 'live', seed: 'locked' }
+// or an object per field: { name: 'live', seed: 'locked' } (a field not named is locked)
+// export const lockedWhy = '…';   // why a locked part can't change, in a player's words (Change this world shows it)
 export const existing = 'live';
 export const homes = ['strength'];       // fields that belong here when someone writes them at the top or elsewhere
 export const defaults = () => ({ on: true, strength: 1 });

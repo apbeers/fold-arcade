@@ -178,6 +178,11 @@ const IT_COLS = 9, IT_ROWS = 6;
 const IT_CELL = (j) => ({ x: 75 + (j % IT_COLS) * 19, y: 62 + Math.floor(j / IT_COLS) * 19, s: 18 });
 const DEBUG_DIR = ['north (-z)', 'west (-x)', 'south (+z)', 'east (+x)'];
 
+// Screens that draw and take input themselves (a feature's own, like Change this world: edit/screen.js):
+// ownScreen(name, { update(S, k, dt) -> stays open, draw(ctx, S, icons) }); open one with openScreen(S, name).
+const OWN = {};
+export function ownScreen(name, impl) { OWN[name] = impl; }
+
 export function openScreen(S, screen, extra = {}) {
   S.ui = { screen, cursor: 0, held: null, drag: null, scroll: 0, repeat: 0, ...extra };
 }
@@ -273,6 +278,7 @@ function slotAccepts(cell, item) {
 
 // Controller input for an open screen. Returns true while it stays open.
 export function updateScreen(S, k, dt, ctx) {
+  if (OWN[S.ui?.screen]) return OWN[S.ui.screen].update(S, k, dt);
   const ui = S.ui, inp = k.input;
   const tabs = tabsFor(ui, S);
   if (!tabs.includes(ui.screen)) ui.screen = 'bag';
@@ -636,6 +642,7 @@ function describe(slot) {
 }
 
 export function drawScreen(ctx, S, icons) {
+  if (OWN[S.ui?.screen]) { OWN[S.ui.screen].draw(ctx, S, icons); return; }
   const ui = S.ui, tabs = tabsFor(ui, S), tw = TAB_W(tabs.length);
   ctx.fillStyle = '#000000a0';
   ctx.fillRect(-W, -H, W * 3, H * 3);   // the whole screen, even when drawn scaled (k.ui.fitMenu)

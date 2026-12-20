@@ -11,6 +11,7 @@ import { REALM_FOLK, REALM_NUMS, REALM_WORDS, REALM_ALIAS, ERA_ALIAS } from '../
 export const key = 'realms';
 export const order = 50;
 export const existing = 'locked';   // planned from the seed with the land
+export const lockedWhy = 'The deep realms are planned from the seed with the land: changed, they would move under land already made.';
 export const homes = ['realmSize', 'realmDepth', 'realmKinds', 'realmFolk', 'realmHidden', 'folk'];
 export const defaults = () => ({ count: DEFAULT_GEN.realms, size: DEFAULT_GEN.realmSize, depth: DEFAULT_GEN.realmDepth, kinds: {}, folk: DEFAULT_GEN.realmFolk, hidden: DEFAULT_GEN.realmHidden });
 export function before(r) { if (typeof r.realms === 'number' || typeof r.realms === 'boolean') r.realms = { count: typeof r.realms === 'boolean' ? (r.realms ? 1 : 0) : r.realms }; }   // ("realms": 2, how many)
