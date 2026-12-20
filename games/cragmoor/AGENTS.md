@@ -256,7 +256,7 @@ saved chunks and its villages, Emberhold and story places move. Each world saves
   now gets `{ v: 5, ... }`: **land 5**, land 4 with the deep realms (`gen/realms.js`) and six more settings, only in
   land 5's `gen`: `realms`, `realmSize`, `realmDepth`, `realmKinds`, `realmFolk`, `realmHidden` (`RANGE5`,
   `LAND5_KEYS`). Land 4 is pinned by hash too (chunks round towns and cities, and its places), so a land 4 world
-  is made exactly as before. `DEFAULT_GEN` is the newest land's; `landDefaults(v)` is a land's defaults
+  is made exactly as before; land 5 likewise, as it shipped (chunks round realms too, and the realms' plans). `DEFAULT_GEN` is the newest land's; `landDefaults(v)` is a land's defaults
   (a land 2 world saved as the number 2 gets land 2's). Changing land 2's or land 3's code or a default
   changes every world already made on it: add a new land version instead (`v: 4`, a `generateLand4`, the
   next `GEN_VERSION`), and keep the others as they are (`bots/cragmoor-biomes.mjs` hashes land 1 and 2).

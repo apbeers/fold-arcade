@@ -12,6 +12,7 @@ import { PRESETS, presetGen, cleanGen, DEFAULT_GEN } from '../../../games/cragmo
 import { recipeGen, builtinRecipe, DEFAULT_RECIPE } from '../../../games/cragmoor/recipe.js';
 import { bigSite, smallSite } from '../../../games/cragmoor/sites.js';
 import { emberholdPlan } from '../../../games/cragmoor/emberhold.js';
+import { realmAt } from '../../../games/cragmoor/gen/realms.js';
 import { spawnPoint, homeChunk } from '../../../games/cragmoor/libraries.js';
 import { vaultAt } from '../../../games/cragmoor/structures.js';
 import { meshChunk } from '../../../games/cragmoor/mesh.js';
@@ -235,6 +236,39 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
     for (let cx = -24; cx <= 24; cx += 1) for (let cz = -24; cz <= 24; cz += 3) h.update(JSON.stringify(smallSite(seed, cx, cz), (k, v) => (v instanceof Map ? [...v] : v)) || 'null');
   }
   check('land 4 places, Emberhold and spawns are where they were', h.digest('hex').slice(0, 16) === 'd2b3bbacc1a67ae4');
+}
+
+// ---------------------------------------------------------------- land 5: exactly as it ships
+// Land 5 (land 4 with the deep realms, gen/realms.js, and the bug sweep's fixed builders, eras/common.js
+// FIXED_LAND) is what new worlds are made of; once worlds are made on it, its chunks and places must never change.
+// Hashes taken as it first shipped: the default recipe, the deep recipe and Crossroads of Ages, round towns, realm
+// hearts, side caverns and ways down. A change to land 5's output is a new land (land 6), never an edit.
+{
+  const GENS = { d: recipeGen(DEFAULT_RECIPE), p: recipeGen(builtinRecipe('deep')), a: recipeGen(builtinRecipe('ages')) };
+  check('the default, deep and Ages recipes make land 5 worlds', Object.values(GENS).every((g) => g.v === 5), JSON.stringify(Object.values(GENS).map((g) => g.v)));
+  const SHIPPED = {
+    'd:12345:0,0': '2ef9e4c781197b4c', 'd:12345:3,4': '3b57790df8bce21d', 'd:99:-5,35': '76936ea379ab8ab7', 'a:4242:2,2': 'f86e133a706bd936',
+    'a:4242:-20,8': 'f7467708f9685753', 'd:12345:-12,13': '9a950e0af9ab91b3', 'd:12345:-10,12': '398634f10a9a6e2e', 'd:12345:-18,13': '5d8d441a92bdc2f1',
+    'd:12345:13,33': '2a102a68304f829f', 'd:12345:15,32': 'a623cfe46d55b2f0', 'd:12345:18,33': 'b912a8cedb5c6e33', 'p:9001:-11,-10': '5f6bc64e51ad8789',
+    'p:9001:-9,-11': '06ef795e6d71b926', 'p:9001:-11,-3': '23141b86be93b049', 'p:9001:-10,13': '6de59266eab68c69', 'p:9001:-8,12': '6caf8ff7aa14b2dc',
+    'p:777:11,14': 'edd28d81fefc2291', 'p:777:13,13': '05204b142baf8710', 'p:777:20,14': '25eaba02406bea86', 'p:777:-10,-11': '5ea5f154641efdfa',
+    'p:777:-8,-12': '0d6597716f3f606d' };
+  const changed = Object.keys(SHIPPED).filter((key) => {
+    const [g, s, c] = key.split(':'), [cx, cz] = c.split(',').map(Number);
+    setGen(+s, GENS[g]);
+    const ch = generateChunk(+s, cx, cz, GENS[g]);
+    return hashOf(ch.blocks, ch.meta) !== SHIPPED[key];
+  });
+  check('land 5 chunks are byte for byte what they were when it shipped (deep realms too)', !changed.length, changed.join(' '));
+  const h = createHash('sha256');
+  for (const [seed, g] of [[12345, GENS.d], [9001, GENS.p], [4242, GENS.a]]) {
+    setGen(seed, g);
+    h.update(JSON.stringify(emberholdPlan(seed))); h.update(JSON.stringify(spawnPoint(seed)));
+    for (let rx = -4; rx <= 4; rx++) for (let rz = -4; rz <= 4; rz++) h.update(JSON.stringify(bigSite(seed, rx, rz), (k, v) => (v instanceof Map ? [...v] : v)) || 'null');
+    for (let cx = -24; cx <= 24; cx += 1) for (let cz = -24; cz <= 24; cz += 3) h.update(JSON.stringify(smallSite(seed, cx, cz), (k, v) => (v instanceof Map ? [...v] : v)) || 'null');
+    for (let gx = -2; gx <= 2; gx++) for (let gz = -2; gz <= 2; gz++) h.update(JSON.stringify(realmAt(seed, gx, gz, g), (k, v) => (v instanceof Map ? [...v] : v)) || 'null');
+  }
+  check('land 5 places, deep realms, Emberhold and spawns are where they were', h.digest('hex').slice(0, 16) === '5a251788b7dfb198');
 }
 
 // ---------------------------------------------------------------- settings and presets
