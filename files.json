@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "6adf1dd773c1",
-  "size": 8511566,
+  "hash": "088990c34c0c",
+  "size": 8511568,
   "files": [
    [
     "index.html",
@@ -110,8 +110,8 @@
    ],
    [
     "kit/kit.js",
-    38643,
-    "62200bde7981"
+    38645,
+    "624b9e1b5a4f"
    ],
    [
     "kit/layout.js",
@@ -151,7 +151,7 @@
    [
     "kit/online.js",
     39028,
-    "351b85c2b236"
+    "effbc9bf7e90"
    ],
    [
     "kit/pad.js",
@@ -303,8 +303,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "1afb08c5efaf",
-   "size": 1892401,
+   "hash": "9ad02cee35e7",
+   "size": 1909892,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -518,8 +518,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     41130,
-     "7532201683d2"
+     41321,
+     "d7f3fe0d88a4"
     ],
     [
      "games/cragmoor/gen/build.js",
@@ -618,8 +618,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     52682,
-     "175b72e80749"
+     53470,
+     "bcf964d49fac"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -847,6 +847,11 @@
      "66309e02c489"
     ],
     [
+     "games/cragmoor/share.js",
+     14063,
+     "0da07c2e86cc"
+    ],
+    [
      "games/cragmoor/siege.js",
      25324,
      "c0700d6c038c"
@@ -908,8 +913,8 @@
     ],
     [
      "games/cragmoor/title.js",
-     73390,
-     "71dd18c9f0b6"
+     75839,
+     "cf2c4cfacd45"
     ],
     [
      "games/cragmoor/together.js",

@@ -72,6 +72,7 @@ import { updateReader, drawReader } from './reader.js';
 import { BOOKS, bookByN } from './books.js';
 import { STORIES } from './stories/index.js';
 import * as photo from './photo.js';
+import * as share from './share.js';   // sharing worlds as files and codes (title.js's Share… and Import…)
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 export * as recipes from './recipe.js';       // world recipes (recipe.js): the server makes worlds from them too
@@ -518,6 +519,7 @@ export function cleanFx(fx) {
 
 export const _debug = {
   photo,                                   // photo mode and the album (photo.js)
+  share,                                   // world files and codes (share.js)
   genOf, landOf, setGen, landLabel,        // the land settings of a seed (worldgen.js)
   get k() { return kk; },                  // the kit's k (its online.ui's files, for the browser tests)
   recipes, addRecipe, dayLength, DAY,                      // world recipes (recipe.js; title.js: one kept on the phone)

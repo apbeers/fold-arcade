@@ -604,7 +604,7 @@ export function createOnlineUI({ parent, placeOver, onOpenChange = () => {} }) {
   // with scanCode. qr: what the QR holds (default the code). Resolves true when closed.
   function showCode({ title = 'Code', help = '', code = '', qr = null } = {}) {
     return open((ui) => {
-      const text = h('textarea', { className: 'fa-online-id', readOnly: true, value: code, rows: Math.min(4, Math.ceil(code.length / 40)) });
+      const text = h('textarea', { className: 'fa-online-id', readOnly: true, value: code, rows: Math.min(3, Math.ceil(code.length / 34)) });
       text.onclick = () => text.select();
       const copy = btn('Copy', () => {
         text.select();

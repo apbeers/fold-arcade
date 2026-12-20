@@ -318,6 +318,10 @@ export const GUIDE = [
   ['Photo album',
     'Pause (START) → Photo album shows your pictures one at a time, with the world each was taken in. L / R (or ◀ ▶) go through them. Save to phone (X) shares the picture or saves it to the phone; Delete (Y, twice) removes it.\n' +
     'The album keeps up to 60 photos on this phone (the space they take is shown at the top); delete some to make room. Photos are kept with the arcade\'s backup.'],
+  ['Sharing worlds',
+    'To give a friend your world, open Singleplayer, pick it, Edit → Share…. Share as a file… saves one file with everything you built; send it any way you like. Your things: Keep them sends your bag and where you stand, Fresh start sends the world with a new player\'s bag at the start.\n' +
+    'World code… shows a short code and a QR code: the world\'s recipe and seed, but not your builds, so your friend gets the same land and places fresh.\n' +
+    'To open one: Singleplayer → Import… (or Create New World → Import…) → From a file… or From a world code… (type it, paste it or scan the QR code). It becomes a new world called "… (shared)"; your own worlds are never touched, and a file from a newer version asks you to update first.'],
 ];
 
 // Wrap a topic's text to lines that fit `width` (measured with the canvas).
