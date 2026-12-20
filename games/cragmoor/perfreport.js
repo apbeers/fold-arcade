@@ -1,4 +1,4 @@
-// The Performance report (Options → Performance report, and the kit's Settings → Copy report through
+// The Performance report (the pause menu → Performance report, and the kit's Settings → Copy report through
 // k.perf.publish): what this phone is doing each frame as plain text to share: frames a second and the
 // worst frame, each system's ms and budget (sched.js), counts (creatures, chunks, fires, the world workers'
 // load), the device tier and what it allows, the 3D view's draw calls and triangles, the options that cost.

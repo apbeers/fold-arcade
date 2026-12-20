@@ -55,6 +55,8 @@ const realErrors = (p) => p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR
   await p.goto(BASE + 'settings.html');
   await until(() => p.evaluate(() => !!document.getElementById('versions')), 8000);
   check('offline: Settings opens', await p.evaluate(() => !!document.getElementById('versions')));
+  // served by the service worker, pages are cross-origin isolated (its COOP/COEP headers: workers may share memory)
+  check('pages served from the phone are cross-origin isolated (SharedArrayBuffer for workers)', await p.evaluate(() => crossOriginIsolated === true && typeof SharedArrayBuffer === 'function'));
   for (const id of GAME_IDS) {
     p.errors.length = 0;
     await p.goto(`${BASE}play.html?g=${id}`);

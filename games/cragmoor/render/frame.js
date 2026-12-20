@@ -52,11 +52,16 @@ export const methods = {
     this.sun.intensity = strength;
     this.sun.color.copy(up ? mixc('#ffd8a8', '#fff6e6', Math.min(1, elev * 3)) : new T.Color('#9fb4ff'));
     U.uSunCol.value.copy(this.sun.color).multiplyScalar(up ? Math.min(1, elev * 4) : 0.15);
-    // shadow box follows the player, snapped to shadow texels so edges don't crawl
-    const snap = 72 / 2048;
+    // shadow box follows the player, snapped to shadow texels so edges don't crawl, in steps of 57 texels
+    // (2 blocks: the box reaches 36 each way, so a step leaves plenty round you) so it stays put as you walk
+    const snap = 72 / 2048 * 57;
     const px = Math.round(v.player.x / snap) * snap, py = Math.round(v.player.y / snap) * snap, pz = Math.round(v.player.z / snap) * snap;
     this.sun.target.position.set(px, py, pz);
     this.sun.position.set(px + dir.x * 120, py + dir.y * 120, pz + dir.z * 120);
+    // the shadow map is drawn again only when something in it changed: the box moved, the sun moved a
+    // little (a tenth of a degree), chunks in it changed, or something that casts a shadow moved
+    const key = `${px},${py},${pz},${Math.round(dir.x * 600)},${Math.round(dir.y * 600)},${Math.round(dir.z * 600)},${this.shadowGen || 0},${this.castersKey(px, pz)}`;
+    if (key !== this.shadowKey) { this.shadowKey = key; this.shadowDirty = true; }
 
     U.uUnder.value = v.underwater ? 1 : 0;
     if (this.rich) this.richLight(v, day, amb);

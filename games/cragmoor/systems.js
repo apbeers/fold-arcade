@@ -54,6 +54,8 @@ system('book', { phase: 'frame', order: 400, budget: 0.1, when: player, tick: (d
 system('bugs', { phase: 'frame', order: 410, budget: 0.3, when: player, tick: (dt) => tickBugs(dt) });
 system('rating', { phase: 'frame', order: 420, budget: 0.1, when: player, tick: (dt) => tickRating(dt) });
 system('brews', { phase: 'frame', order: 430, budget: 0.1, when: player, tick: (dt, k) => tickBrews(dt, k) });
+let planT = 0;
+system('planAhead', { phase: 'frame', order: 450, budget: 0.1, tick: (dt) => { if ((planT -= dt) <= 0) { planT = 0.5; world.planAhead(S.player.x, S.player.z); } } });   // realms planned in a worker before they're needed
 system('geysers', { phase: 'frame', order: 440, budget: 0.2, when: player, tick: (dt, k) => tickGeysers(dt, k) });
 
 // ---------------------------------------------------------------- the host's world, once per fast-forward step

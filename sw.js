@@ -11,6 +11,13 @@
 // Update checks (?check=...) always go to the network. Old builds' caches ("fold-arcade-v*") are
 // kept as a last resort until offline.js has finished its first full download, then removed.
 //
+// Pages and scripts it serves get the headers that make the page cross-origin isolated (COOP same-origin,
+// COEP require-corp: GitHub Pages can't send them itself), so workers can share memory (SharedArrayBuffer)
+// where the browser allows it (`crossOriginIsolated`; Safari from 15.2). Nothing on the platform loads from
+// another site without CORS (the helper's model and the online server are fetched with CORS), so nothing
+// breaks; where isolation isn't on (the very first visit, before this worker runs, or a browser without
+// it) everything works as before and games fall back to passing messages.
+//
 // The probe has its own service worker under probe/.
 
 const META = 'fa-meta';
@@ -49,7 +56,20 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(answer(e.request, path, page));
 });
 
+// The isolation headers on a page or script of ours (other files need nothing: same-origin always loads)
+function isolate(res, path) {
+  if (!res || res.type === 'opaque' || res.status !== 200 || !/\.(html|m?js)$/.test(path)) return res;
+  const h = new Headers(res.headers);
+  h.set('Cross-Origin-Opener-Policy', 'same-origin');
+  h.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  h.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
 async function answer(request, path, page) {
+  return isolate(await answerRaw(request, path, page), path);
+}
+async function answerRaw(request, path, page) {
   await metaReady;
   const key = new URL(path, scope).href;
   const name = meta.groups?.[groupOf(path)]?.cache;

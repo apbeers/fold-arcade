@@ -14,7 +14,7 @@ export const topics = [
     "Left click (hold): mine or attack. Right click (hold): use, place, eat. Middle click: pick the block you look at. Mouse wheel or 1 to 9: what you hold. Q: drop one (Ctrl+Q: the stack).\n" +
     "E: your bag. C: crafting. B: the book. M: the map (one in your hotbar). T or Enter: Ask. Tab: players, playing together. F1: hide the HUD. F2: a photo into the album. F3: debug info. F11: full screen.\n" +
     "In the bag: click to take and put, drag to move, right click to take half or put one, shift-click to move a stack between the bag and the hotbar (or a chest), or to wear armor. Hover over a slot to see what it is.\n" +
-    "Change any key in the pause menu → Controls. Options → Resolution makes a big window faster."],
+    "Change any key, and the mouse's speed, in the pause menu → Controls (Options → Stick speed is a controller's). Options → Resolution: Auto lowers the sharpness a little while frames are slow; a number fixes it. Controls → Interface size makes the menus and HUD smaller on a big screen."],
   ["First day",
     "Punch a tree (hold B) to get logs. Open crafting (SELECT) and turn logs into planks, then planks into a Workbench and sticks.\n" +
     "Place the Workbench (X) and stand near it to craft wooden tools. A pickaxe lets you mine stone; stone tools are better.\n" +

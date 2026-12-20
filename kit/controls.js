@@ -4,8 +4,10 @@
 // game's, kept on this device (input.setKeys); Settings → Keyboard and mouse changes the kit's
 // buttons for every game. Mouse speed and invert are here too.
 //
-//   createControls({ parent, input, gameId, title, labels, area, onClose, onMouse, mouse, look })
-//     mouse: false hides mouse buttons and wheel (the game doesn't get them); look: false hides mouse speed
+//   createControls({ parent, input, gameId, title, labels, area, onClose, onMouse, mouse, look, ui })
+//     mouse: false hides mouse buttons and wheel (the game doesn't get them); look: false hides mouse speed;
+//     ui: true shows Interface size (a wideView game: its HUD and menus smaller on a big screen; kept with
+//     the keys as `ui`, 1 to 0.5, for every such game on this device; onMouse is called on a change)
 //     .show() / .close(force) / .open / .key(e) (a key while open: true when used)
 //   keySection(input, padLabels, mouse) -> { title, body }   the manual's "Keyboard and mouse" page
 
@@ -45,7 +47,7 @@ export function keySection(input, padLabels, mouse = true) {
 
 function h(tag, attrs = {}, ...kids) { const n = document.createElement(tag); Object.assign(n, attrs); n.append(...kids); return n; }
 
-export function createControls({ parent, input, gameId, title, labels = {}, area, onClose, onMouse, mouse = true, look = true }) {
+export function createControls({ parent, input, gameId, title, labels = {}, area, onClose, onMouse, mouse = true, look = true, ui = false }) {
   const box = h('div', { id: 'fa-controls', hidden: true });
   parent.append(box);
   let list = [], sel = 0, listening = null, mouseAt = -1e9;
@@ -92,11 +94,14 @@ export function createControls({ parent, input, gameId, title, labels = {}, area
     sens.addEventListener('input', () => { const s = loadKeys(); s.sens = +sens.value; saveKeys(s); onMouse?.(); });
     const inv = h('input', { type: 'checkbox', checked: !!st.invert });
     inv.addEventListener('change', () => { const s = loadKeys(); s.invert = inv.checked; saveKeys(s); onMouse?.(); });
-    const mouseRow = h('div', { className: 'fa-ctl-mouse' }, h('label', {}, 'Mouse speed ', sens), h('label', {}, inv, ' Invert mouse'));
+    const size = h('select', { className: 'fa-ctl-ui' }, ...[1, 0.85, 0.7, 0.55].map((v) => h('option', { value: v, textContent: `${Math.round(v * 100)}%`, selected: Math.abs((+st.ui || 1) - v) < 0.01 })));
+    size.addEventListener('change', () => { const s = loadKeys(); s.ui = +size.value; saveKeys(s); onMouse?.(); });
+    const mouseRow = h('div', { className: 'fa-ctl-mouse' }, h('label', {}, 'Mouse speed ', sens), h('label', {}, inv, ' Invert mouse'),
+      ...(ui ? [h('label', {}, 'Interface size ', size)] : []));
     const reset = h('button', { textContent: 'Reset keys', onclick: () => { input.resetKeys(gameId); render(); } });
     box.append(close, h('div', { className: 'fa-ctl-title', textContent: `${title}: controls` }),
       h('div', { className: 'fa-ctl-help', textContent: listening ? (mouse ? 'Press the new key, or click a mouse button' : 'Press the new key') + ' · Backspace: no key · Esc: cancel' : 'Click a row (or Enter) to change its key' }),
-      table, ...(look ? [mouseRow] : []), h('div', { className: 'fa-ctl-bar' }, reset));
+      table, ...(look || ui ? [mouseRow] : []), h('div', { className: 'fa-ctl-bar' }, reset));
     scrollSel();
   }
   const mark = () => box.querySelectorAll('.fa-ctl-row').forEach((b, i) => b.classList.toggle('sel', i === sel));

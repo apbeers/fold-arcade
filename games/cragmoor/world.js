@@ -10,6 +10,8 @@ import { generateChunk, setGen, chunkTints } from './gen.js';
 import { meshChunk } from './mesh.js';
 import { prepareWorld, confirmWorld } from './formats.js';
 import { decorKind, isDecor } from './furniture.js';
+import { realmsOn, realmPlanned, putRealmPlan, realmCellsNear } from './gen/realms.js';
+import { genOf } from './worldgen.js';
 
 const S = CHUNK * CHUNK;
 const IDX = (x, y, z) => x + z * CHUNK + y * S;
@@ -534,6 +536,24 @@ export class World {
       return;
     }
     this.backend.run({ op: 'gen', seed: this.seed, gen: this.gen, cx, cz }, [], done);
+  }
+
+  // Land 5's deep realms near (x, z): their plans made in a world worker before the game asks for them
+  // (realmsNear, a realm's people and creatures), so the main thread never stops ~30 ms to plan one. Only
+  // with real workers: inline (Node) the game plans them when it asks, as before.
+  planAhead(x, z) {
+    if (!(this.backend instanceof Pool) || !realmsOn(genOf(this.seed))) return;
+    this.planning ||= new Set();
+    for (const [gx, gz] of realmCellsNear(x, z, 260)) {
+      const key = `${gx},${gz}`;
+      if (this.planning.has(key) || realmPlanned(this.seed, gx, gz)) continue;
+      this.planning.add(key);
+      const seed = this.seed;
+      this.backend.run({ op: 'realm', seed, gen: this.gen, gx, gz }, [], (r) => {
+        this.planning.delete(key);
+        if (!r.error && seed === this.seed) putRealmPlan(seed, gx, gz, r.plan);
+      });
+    }
   }
 
   mesh(c) {

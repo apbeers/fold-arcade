@@ -102,6 +102,23 @@ export function realmAt(seed, gx, gz, G) {
   cache.set(key, s);
   return s;
 }
+// Plans made ahead in the world worker (world.js planAhead): the main thread takes the worker's copy of a
+// cell's plan (the same plan: it's pure from the seed) instead of spending ~30 ms making it mid-game.
+export const realmPlanned = (seed, gx, gz) => cache.has(`${seed}:${gx},${gz}`);
+export function putRealmPlan(seed, gx, gz, s) {
+  const key = `${seed}:${gx},${gz}`;
+  if (cache.has(key)) return;
+  if (cache.size > 200) cache.clear();
+  cache.set(key, s);
+}
+// The cells realmsNear(x, z, rad) looks at
+export function realmCellsNear(x, z, rad = 200) {
+  const g = Math.ceil((rad + HEART_OFF) / CELL), gx = Math.floor(x / CELL), gz = Math.floor(z / CELL), out = [];
+  for (let dz = -g; dz <= g; dz++) for (let dx = -g; dx <= g; dx++) {
+    if (near(x, gx + dx, rad + HEART_OFF) && near(z, gz + dz, rad + HEART_OFF)) out.push([gx + dx, gz + dz]);
+  }
+  return out;
+}
 // Is a cell's middle within d of v (along one axis)?
 const near = (v, g, d) => Math.abs((g + 0.5) * CELL - v) <= d;
 // Realms whose ground reaches chunk (cx, cz).

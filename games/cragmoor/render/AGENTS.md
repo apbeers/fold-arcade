@@ -38,12 +38,13 @@ appears in every pack (Detailed draws it up from Classic unless you add a `D.<ti
 
 ## Files
 
-<!-- filemap: .. render.js atmos.js post.js mesh.js worker.js farland.js farsample.js farworker.js textures.js decorart.js collectart.js -->
+<!-- filemap: .. render.js atmos.js post.js mesh.js worker.js farland.js farsample.js farworker.js textures.js decorart.js collectart.js dynres.js -->
 | File | What it is |
 |---|---|
 | `../atmos.js` | The sky for Shaders mode: single scattering through the air (Rayleigh for the blue, Mie for the haze around the sun), air mass from the sun's height (Kasten–Young), and… |
 | `../collectart.js` | The art for collecting (collect.js), painted in code: an icon for every bug, shell and fossil, the message bottle and the bug net, dig spots (cracked earth), and the… |
 | `../decorart.js` | The art for furniture and decorations (furniture.js), painted in code: the tiles the pieces are made of, twenty original paintings for picture frames, and the inventory… |
+| `../dynres.js` | Dynamic resolution: when frames keep coming slower than about 50 a second, the 3D view draws at a little less than the screen's sharpness (the kit's k.renderScale)… |
 | `../farland.js` | Distant land: past the loaded chunks, a cheap low-detail picture of the land out to half a kilometre or more (Options → Distant land, per phone), so mountains, seas,… |
 | `../farsample.js` | Distant land, sampled (pure; runs in the far-land worker, farworker.js, and in Node for the tests). |
 | `../farworker.js` | Far-land worker: samples tiles of distant land off the main thread (farsample.js; farland.js asks). |

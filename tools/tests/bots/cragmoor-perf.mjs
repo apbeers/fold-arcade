@@ -92,6 +92,30 @@ function frameMs(n = 180) {
   run(g, 1);
 }
 
+// ---------------------------------------------------------------- distance tiers
+{
+  // 60 hens 60 blocks off (past the near tier), one beside you: with tiers on, the far ones think every 2nd
+  // step and cost less, and still age as much (the time they missed comes with their next turn)
+  S().mobs.length = 0;
+  const P = S().player;
+  for (let i = 0; i < 60; i++) { const m = d.spawnMob('hen', P.x + 58 + (i % 6), P.y, P.z + Math.floor(i / 6) - 5); m.kept = false; S().mobs.push(m); }
+  const near = d.spawnMob('hen', P.x + 2, P.y, P.z); S().mobs.push(near);
+  const spawning = d.sched.systems('host').find((x) => x.name === 'spawning'), when = spawning.when;
+  spawning.when = () => false;
+  const mobsMs = (on, n = 120) => { d.setFarTiers(on); run(g, 0.25); const t0 = cpuMs(); for (let i = 0; i < n; i++) g.game.update(1 / 60, g.k); return (cpuMs() - t0) / n; };
+  const turns = [];
+  for (let r = 0; r < 3; r++) turns.push([mobsMs(false), mobsMs(true)]);
+  const off = Math.min(...turns.map((t) => t[0])), on = Math.min(...turns.map((t) => t[1]));
+  const far = S().mobs.find((m) => m !== near && m.type === 'hen');
+  d.setFarTiers(true); const a0 = far?.age ?? 0, n0 = near.age; run(g, 1); const fa = (far?.age ?? 0) - a0, na = near.age - n0;
+  d.setFarTiers(false);
+  spawning.when = when;
+  report.push(`60 creatures far away: ${off.toFixed(2)} ms a frame, ${on.toFixed(2)} ms with distance tiers`);
+  check('far creatures with distance tiers cost less a frame', on < off, `${on.toFixed(2)} vs ${off.toFixed(2)} ms`);
+  check('…and lose no time: a far creature ages as much as a near one', far && Math.abs(fa - na) < 0.05, `${fa?.toFixed(3)} vs ${na.toFixed(3)}`);
+  S().mobs.length = 0;
+}
+
 // ---------------------------------------------------------------- chunks: making and meshing
 {
   const gen = [], mesh = [];

@@ -162,6 +162,7 @@ export class Renderer {
   plainTint(n) { return new Uint8Array(n).fill(128); }
 
   setChunk(c, data) {
+    this.shadowGen = (this.shadowGen || 0) + 1;   // the shadow map is drawn again (frame.js)
     const T = this.T;
     this.removeChunk(c);
     const meshes = {};
@@ -194,12 +195,30 @@ export class Renderer {
     this.chunkFlames.delete(c.key);
     const m = this.chunkMeshes.get(c.key);
     if (!m) return;
+    this.shadowGen = (this.shadowGen || 0) + 1;
     this.farland?.chunk(c, false);
     for (const mesh of [m.solid, m.water]) if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
     this.chunkMeshes.delete(c.key);
   }
 
+  // What moves that casts a shadow in the shadow box (creatures, loose items, the hand), as a number that
+  // changes when any of them moves (frame.js redraws the shadow map only then)
+  castersKey(px, pz) {
+    let h = 0;
+    const add = (o) => { if (!o.visible || !o.castShadow && !o.isGroup) return false; const p = o.position; if (Math.abs(p.x - px) > 40 || Math.abs(p.z - pz) > 40) return false;
+      h = (h * 31 + Math.round(p.x * 32) * 7 + Math.round(p.y * 32) * 13 + Math.round(p.z * 32) * 17 + Math.round(o.rotation.y * 64)) | 0; return true; };
+    for (const g of this.mobMeshes.values()) if (add(g)) for (const c of g.children) if (c.rotation.x) h = (h * 31 + Math.round(c.rotation.x * 64)) | 0;
+    // loose items bob and spin all the time: only where they lie counts (their small shadows turn with the
+    // next redraw), else one dropped item would redraw the shadows every frame
+    for (const m of this.bitMeshes?.values() || []) {
+      const p = m.position;
+      if (m.visible && Math.abs(p.x - px) <= 40 && Math.abs(p.z - pz) <= 40) h = (h * 31 + Math.floor(p.x * 4) * 7 + Math.floor(p.z * 4) * 17) | 0;
+    }
+    return h;
+  }
+
   setShadows(on) {
+    this.shadowDirty = true;
     this.renderer.shadowMap.enabled = on;
     this.sun.castShadow = on;
     this.worldMat.needsUpdate = true;
@@ -263,6 +282,11 @@ export class Renderer {
   render() {
     const r = this.renderer, scene = this.scene, cam = this.camera;
     this.drawn = (this.drawn || 0) + 1;     // frames really drawn (photo.js's shutter keeps one just drawn)
+    // the shadow map only when something in it changed (frame.js: shadowDirty), else last frame's is kept
+    r.shadowMap.autoUpdate = false;
+    r.shadowMap.needsUpdate = this.shadowDirty !== false;
+    this.shadowDirty = false;
+    this.shadowDraws = (this.shadowDraws || 0) + (r.shadowMap.needsUpdate ? 1 : 0);
     if (!this.rich) { r.render(scene, cam); return; }
     // mirror image for still water at sea level, when you're above it and it's in view
     const W = this.waterU;
@@ -298,7 +322,7 @@ export class Renderer {
         r.setRenderTarget(this.reflRT);
         r.render(scene, mc);
         r.clippingPlanes = [];
-        r.shadowMap.autoUpdate = false;       // the main pass reuses the shadow map just drawn
+        r.shadowMap.needsUpdate = false;      // the main pass reuses the shadow map just drawn
         hidden.forEach((o, i) => { o.visible = vis[i]; });
         for (const m of this.chunkMeshes.values()) if (m.water) m.water.visible = true;
         this.sky.position.copy(cam.position);
@@ -309,8 +333,7 @@ export class Renderer {
     // photo mode's look (photo.js): a filter's grade and the vignette, for this frame only
     const v = this.photoGrade, T = this.T;
     const G = v ? { ...this.grading, ...v, ...(v.gain ? { gain: new T.Color(...v.gain), lift: new T.Color(...v.lift) } : {}) } : this.grading;
-    this.post.render((target) => { r.setRenderTarget(target); r.render(scene, cam); }, G);
-    r.shadowMap.autoUpdate = true;
+    this.post.render((target) => { r.setRenderTarget(target); r.render(scene, cam); r.shadowMap.needsUpdate = false; }, G);
   }
 }
 // the rest of Renderer's methods live in render/materials.js, render/sky.js, render/effects.js, render/models.js, render/frame.js

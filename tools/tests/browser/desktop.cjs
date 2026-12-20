@@ -112,6 +112,23 @@ const fakeLock = () => {
     const gl = await p.evaluate(() => { const r = document.querySelector('canvas.fa-gl').getBoundingClientRect(); return [r.width, r.height]; });
     check('Cragmoor: the 3D world fills the whole window round the game screen', gl[0] === 1440 && gl[1] === 900, gl.join('×'));
     await p.screenshot({ path: path.join(OUT, 'desktop-cragmoor-title.png') });
+    // Controls → Interface size: the 320 × 225 smaller on a big screen, the view reaching further; then back
+    {
+      const viewW = () => p.evaluate(async () => (await import('/games/cragmoor/game.js'))._debug.k.view.w);
+      const w0 = await viewW();
+      await p.keyboard.press('Escape');
+      const opened = await until(() => p.evaluate(() => !document.getElementById('fa-menu').hidden), 5000);
+      if (opened) await p.click('#fa-menu button:text("Controls")');
+      const sel = opened && await until(() => p.$('.fa-ctl-ui'), 5000);
+      if (sel) await p.selectOption('.fa-ctl-ui', '0.7');
+      const w1 = await until(async () => { const w = await viewW(); return w > w0 * 1.3 ? w : null; }, 5000);
+      if (sel) await p.selectOption('.fa-ctl-ui', '1');
+      const w2 = await until(async () => { const w = await viewW(); return Math.abs(w - w0) < 0.5 ? w : null; }, 5000);
+      check('Controls → Interface size 70%: the game\'s screen smaller, the view reaching further; 100% puts it back', !!w1 && !!w2, `${w0}, ${w1}, ${w2}`);
+      await p.keyboard.press('Escape'); await frame(p);
+      if (await p.evaluate(() => !document.getElementById('fa-menu').hidden)) await p.keyboard.press('Escape');
+      await frame(p); await frame(p);
+    }
 
     // the title by mouse: hovering picks, a click opens; Enter works as A
     const single = await dbg("return d.titlePage().items.find((o) => o.label === 'Singleplayer').b");

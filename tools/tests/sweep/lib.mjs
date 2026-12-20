@@ -395,7 +395,17 @@ function sweepSettlement(area, s, box, add) {
     }
     // (the space under the roof, over the top floor's ceiling, has no way up on purpose: an attic)
     const runs = (X, y, Z) => { let n = 0, was = false; for (let u = y + 2; u < HEIGHT; u++) { const sd = !!(SOLID[box.get(X, u, Z)] || OPAQUE[box.get(X, u, Z)]); if (sd && !was) n++; was = sd; } return n; };
-    for (const g of groups) if (g.length >= 4 && g.filter((p) => runs(...p) <= 1).length < g.length * 0.6) add('sealed-room', g[0], `${lname}: ${g.length} floor spots${g[0][1] > L.y + 2 ? ` upstairs (y ${g[0][1]})` : ''} you can't get to`, { lot: L.n });
+    // (a balcony or a roof terrace is open to the air on a side: from it you look out past the lot without
+    // meeting a wall. A room is walled in: a group with most spots open like that isn't one)
+    const open = (X, y, Z) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => {
+      for (let k = 1; k <= 12; k++) {
+        const x = X + dx * k, z = Z + dz * k;
+        if (x < L.x0 - 1 || x > L.x1 + 1 || z < L.z0 - 1 || z > L.z1 + 1) return true;
+        if (SOLID[box.get(x, y, z)] || OPAQUE[box.get(x, y, z)] || SOLID[box.get(x, y + 1, z)]) return false;
+      }
+      return true;
+    });
+    for (const g of groups) if (g.length >= 4 && g.filter((p) => runs(...p) <= 1).length < g.length * 0.6 && g.filter((p) => open(...p)).length < g.length * 0.5) add('sealed-room', g[0], `${lname}: ${g.length} floor spots${g[0][1] > L.y + 2 ? ` upstairs (y ${g[0][1]})` : ''} you can't get to`, { lot: L.n });
     // water or lava inside
     if (!WET_LOTS.has(L.kind)) {
       let wetIn = 0, lava = 0;

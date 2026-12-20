@@ -320,8 +320,14 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // Keyboard and mouse (input.js): the kit's keys, the game's own (game.keys) and the player's.
   // (the game's own keys on a computer; phones and tablets with a keyboard keep the kit's, like a controller)
   input.setBindings(entry.id, {});
-  const applyMouse = () => { const st = loadKeys(); input.mouseSens = 2 ** (((+st.sens || 5) - 5) / 2.5); input.mouseInvert = !!st.invert; };
-  applyMouse();
+  // the mouse's speed and invert, and (a wideView game) the interface size: Controls, kept with the keys
+  let uiScale = 1;
+  const applyMouse = (relay = true) => {
+    const st = loadKeys(); input.mouseSens = 2 ** (((+st.sens || 5) - 5) / 2.5); input.mouseInvert = !!st.invert;
+    const u = Math.max(0.5, Math.min(1, +st.ui || 1));
+    if (u !== uiScale) { uiScale = u; if (relay) { lastGl = ''; lastKey = ''; relayout(); } }
+  };
+  applyMouse(false);   // (before the first layout, which reads it)
   const pad = createPad(padEl, input, {
     layout: game.pad || 'dpad-ab', fourWay: !!game.fourWay, labels: game.padLabels || {}, onMenu: () => toggleMenu(),
     lefty: !!settings.get('lefty'), remap: input.remap,
@@ -438,8 +444,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     parent: document.body, input, gameId: entry.id, title: game.title || entry.title, labels: game.padLabels || {},
     area: () => menuArea(),
     onClose: () => { if (menuOpen) { buildMenu(); placeMenu(); menu.hidden = false; } input.reset(); },
-    onMouse: applyMouse,
-    mouse: !!(game.mouseLook || game.mouseButtons), look: !!game.mouseLook,
+    onMouse: () => applyMouse(),
+    mouse: !!(game.mouseLook || game.mouseButtons), look: !!game.mouseLook, ui: !!(three && game.wideView),
   });
 
   input.onSystem = (what, how) => {
@@ -530,12 +536,13 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     }
 
     const g = L.game;
-    const scale = Math.min(g.w / W, g.h / H);
+    // wideView (a 3D game on a computer): the view, and the 2D layer with it, fill the whole window;
+    // the game's 320 x 225 stays in the middle and k.view says how far past it they reach. Interface size
+    // (Controls) makes the 320 x 225 smaller, for a big monitor: k.view just reaches further.
+    const wide = !!(three && game.wideView && L.mode === 'desktop');
+    const scale = Math.min(g.w / W, g.h / H) * (wide ? uiScale : 1);
     const cw = W * scale, ch = H * scale;
     Object.assign(gameBox.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
-    // wideView (a 3D game on a computer): the view, and the 2D layer with it, fill the whole window;
-    // the game's 320 x 225 stays in the middle and k.view says how far past it they reach
-    const wide = !!(three && game.wideView && L.mode === 'desktop');
     k.view = wide ? { x: -(g.w - cw) / 2 / scale, y: -(g.h - ch) / 2 / scale, w: g.w / scale, h: g.h / scale } : { x: 0, y: 0, w: W, h: H };
     Object.assign(canvas.style, wide ? { left: '0px', top: '0px', width: `${g.w}px`, height: `${g.h}px` }
       : { left: `${(g.w - cw) / 2}px`, top: `${(g.h - ch) / 2}px`, width: `${cw}px`, height: `${ch}px` });

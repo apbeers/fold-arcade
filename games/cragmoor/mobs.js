@@ -20,7 +20,7 @@
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
 import { cartStep } from './carts.js';
-import { B, I, SOLID, HEIGHT, CHUNK, SEA, isLeaves, COLORS } from './defs.js';
+import { B, SOLID, HEIGHT, CHUNK, SEA, isLeaves, COLORS } from './defs.js';
 import { sitesNear } from './sites.js';
 import { column } from './gen.js';
 import { K } from './land2.js';
@@ -154,10 +154,16 @@ export function everyonePeaceful(S, dedicated = false) {
 // when playing together. A player's `held` is the item in their hand (for luring animals).
 // The weather's wind (weather.js S.weather: wind 0..1, dir): it pushes a boat on the water a little.
 let WIND = [0, 0];
-export function updateMobs(S, world, dt, hooks) {
+// Distance tiers (below): on in a browser; bots in Node run every creature every step unless a test turns it on
+let farTiers = typeof window !== 'undefined', tierStep = 0;
+export const setFarTiers = (on) => { farTiers = !!on; };
+export function updateMobs(S, world, dtStep, hooks) {
+  tierStep++;
+  const dt0 = dtStep;
   { const w = S.weather, s = Math.max(0, Math.min(1, w?.wind || 0)); WIND = [Math.cos(w?.dir || 0) * s, Math.sin(w?.dir || 0) * s]; }
   const all = [S.player, ...(S.others || [])];
   for (const m of S.mobs) {
+    let dt = dt0;
     const t = MOBS[m.type];
     // night monsters go for the nearest Survival (or Creative) player; Peaceful ones they leave be
     const picky = t.hostile && !t.boss;
@@ -170,6 +176,15 @@ export function updateMobs(S, world, dt, hooks) {
     if (!P) P = picky ? { x: m.x, y: m.y, z: m.z, dead: true } : S.player;    // nobody to go for: it wanders
     // A kept animal far away, or on ground that isn't loaded, waits where it is.
     if (m.kept && (best > 64 * 64 || world.get(m.x, m.y, m.z) < 0 || world.get(m.x, m.y - 1, m.z) < 0)) { m.vx = m.vy = m.vz = 0; continue; }
+    // Distance tiers: past 48 blocks from every player a creature thinks and moves every 2nd step, past 96
+    // every 4th, with the time it missed (nobody's near enough to see the difference). Not one that's
+    // ridden, fighting, a boss or a soldier.
+    if (farTiers && best > 48 * 48 && !m.ride && !m.foe && !t.boss && !t.soldier && !t.boat && !t.cart) {
+      const every = best > 96 * 96 ? 4 : 2;
+      m.farDt = (m.farDt || 0) + dt;
+      if (((m.id + tierStep) % every) !== 0) continue;
+      dt = m.farDt; m.farDt = 0;
+    } else if (m.farDt) { dt += m.farDt; m.farDt = 0; }
     m.age += dt;
     if (!t.hostile) {
       if (m.baby > 0 && (m.baby -= dt) <= 0) { m.baby = 0; m.w = t.w; m.h = t.h; }
@@ -314,7 +329,7 @@ export function updateMobs(S, world, dt, hooks) {
     const far = Math.min(...all.map((o) => dist2(m, o)));
     if (far > 80 * 80 && !m.kept) return false;
     const t = MOBS[m.type];
-    if (t.hostile && !t.boss && S.daylight > 0.6 && storminess(S) < 0.5 && far > 24 * 24 && world.light(m.x, m.y + 1, m.z).sky > 12 && Math.random() < dt * 0.2) return false;
+    if (t.hostile && !t.boss && S.daylight > 0.6 && storminess(S) < 0.5 && far > 24 * 24 && world.light(m.x, m.y + 1, m.z).sky > 12 && Math.random() < dt0 * 0.2) return false;
     return true;
   });
 }

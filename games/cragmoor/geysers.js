@@ -15,6 +15,7 @@ import { snd } from './sounds.js';
 import { saved } from './saved.js';
 import { WONDERS } from './collect.js';
 import { inLavaTube } from './gen3.js';
+import { realmsNear, inRealm } from './gen/realms.js';
 
 // Everything the book's Wonders set counts (collect.js WONDERS): the small wonders (wonders.js), the big ones
 // (kinds of land) and the kinds of cave.
@@ -98,7 +99,8 @@ function noteCave(P) {
   if (crys >= 2) noteWonder('crystal');
   if (lava >= 3 && y < 16) noteWonder('lavapool');
   if (water >= 30 && y < 34) noteWonder('cavelake');
-  if (inLavaTube(S.seed, x, y, z, genOf(S.seed)?.underground ?? 1)) noteWonder('tube');
+  // (a deep realm's caverns are carved through where a lava tube would run: inside one, it's the realm)
+  if (inLavaTube(S.seed, x, y, z, genOf(S.seed)?.underground ?? 1) && !realmsNear(S.seed, x, z, genOf(S.seed), 300).some((r) => inRealm(r, x, y, z))) noteWonder('tube');
 }
 
 export function resetGeysers() { near = []; scanT = 0; caveT = 0; was.clear(); }

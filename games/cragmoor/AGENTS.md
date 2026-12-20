@@ -45,7 +45,9 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
   `sched.js`, from its own file: a name, an order, a budget in ms, `defer` if it may wait a frame), keeps
   to its budget (work in slices: stop when `left()` is spent, carry the queue over) and adds its numbers
   to the perf tests (`bots/cragmoor-perf.mjs`, `browser/cragmoor-perf.cjs`), which fail on regressions.
-  Caps by device tier: `limits()`.
+  Caps by device tier: `limits()`. Far from every player, creatures think every 2nd or 4th step
+  (`farTiers` in `mobs.js`); pure planning (a realm's plan) is made ahead in the world worker
+  (`world.planAhead`). Heavy pure work belongs in a worker the same way.
 
 ## Areas
 
@@ -76,7 +78,7 @@ Areas are independent enough for agents to work on them in parallel (`docs/paral
 | `game.js` | An endless block world to explore, dig, build in and survive. |
 | `inventory.js` | Carrying things: the bag (36 slots, the first 9 are the hotbar), the 4 armor slots, chests, and crafting. |
 | `online.js` | Online servers (docs/online.md): creating a server, joining one (scan its QR code or type its id), and the screen of rows over the game (in play: the Worlds tab's… |
-| `perfreport.js` | The Performance report (Options → Performance report, and the kit's Settings → Copy report through k.perf.publish): what this phone is doing each frame as plain text to… |
+| `perfreport.js` | The Performance report (the pause menu → Performance report, and the kit's Settings → Copy report through k.perf.publish): what this phone is doing each frame as plain… |
 | `physics.js` | Moving boxes through the block world: the player and every creature. |
 | `saved.js` | The features' saved data, declared where each feature lives. |
 | `sched.js` | Frame scheduler: every system the game runs each frame (creatures, villagers, fire, weather, crops…) is registered here with a name, an order, a budget in ms and… |

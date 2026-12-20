@@ -18,7 +18,7 @@ import { column, BIOMES, generateChunk, biomeName, landOf, setGen, genOf } from 
 import { KINDS as LAND_KINDS } from './land2.js';
 import { newWorldGen } from './worldgen.js';
 import { realmAt, CELL as REALM_CELL } from './gen/realms.js';
-import { MOBS, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
+import { MOBS, setFarTiers, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
 import { FarLand } from './farland.js';
@@ -75,6 +75,8 @@ import * as photo from './photo.js';
 import * as pets from './pets.js';   // pets: names, collars, commands, digging (pets.js)
 import * as share from './share.js';   // sharing worlds as files and codes (title.js's Share… and Import…)
 import * as sched from './sched.js';
+import { sharePerfReport } from './perfreport.js';
+import { noteFrameMs, renderScale as renderScaleFor } from './dynres.js';
 import { beginFrame, runSystems, noteFrame, tier } from './sched.js';
 import './systems.js';   // the game's systems, in order (last: every module they use is loaded by now)
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse
@@ -142,7 +144,7 @@ function countFrame() {
   const now = performance.now(), m = fpsMeter;
   if (now - m.last > 1000) { m.n = 0; m.t0 = 0; m.worst = 0; }   // back from the pause menu
   else m.worst = Math.max(m.worst, now - m.last);
-  if (now - m.last <= 1000) noteFrame(now - m.last);   // slow frames step the device tier down (sched.js)
+  if (now - m.last <= 1000) { noteFrame(now - m.last); if (S.phase === 'play' && !S.photo) noteFrameMs(now - m.last, now, kk?.desktop); }   // slow frames: a lower tier (sched.js), a little less sharpness (dynres.js)
   m.last = now; m.n++;
   if (!m.t0) m.t0 = now;
   else if (now - m.t0 >= 500) {
@@ -209,7 +211,9 @@ function reset(k, seed, gen = null) {   // gen: a new world's land settings (wor
   if (!(stored.v >= 3)) delete stored.autoJump;
   // v4: Show position and Show FPS became one Debug info option, off
   delete stored.coords; delete stored.fps;
-  stored.v = 4;
+  // v5: Resolution on a computer gained Auto (dynres.js), the new default: 100% was the old default
+  if (!(stored.v >= 5) && (stored.render == null || stored.render === 1)) stored.render = 'auto';
+  stored.v = 5;
   S.opts = { ...DEFAULT_OPTS, ...stored };
   lastOpts = '';
   S.gen = gen || newWorldGen();          // (the default recipe's land: recipe.js)
@@ -238,7 +242,7 @@ export const game = {
 
   // menu → New game asks Survival or Creative; the title screen can still switch it
   newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
-  menuItems: () => photoMenu(),   // pause menu: Photo mode, Photo album (photo.js)
+  menuItems: () => [...photoMenu(), ...(S?.phase === 'play' ? [['Performance report', () => sharePerfReport()]] : [])],   // pause menu: Photo mode, Photo album (photo.js), the Performance report (perfreport.js)
   init(k) {
     T?.end();
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
@@ -281,7 +285,8 @@ export const game = {
       }
     }
     k.mouseLook = !wantsMouse();   // (a computer: the mouse is free on the menus and our screens)
-    if (k.renderScale !== undefined && k.renderScale !== (S.opts.render || 1)) k.renderScale = S.opts.render || 1;
+    // the 3D view's sharpness: the player's Resolution, or Auto (phones always): lower while frames are slow (dynres.js)
+    if (k.renderScale !== undefined) { const rs = renderScaleFor(k.desktop ? S.opts.render : 'auto'); if (k.renderScale !== rs) k.renderScale = rs; }
 
     // A new world on its way (title.js shows it): how much of the ground round the start is made and lit
     if (S.phase === 'title' && S.startQueued) {
@@ -523,6 +528,7 @@ export function cleanFx(fx) {
 export const _debug = {
   sched,                           // the frame scheduler: systems, budgets, tiers (sched.js)
   get kk() { return kk; },         // the kit's k (k.perf: the systems' times)
+  setFarTiers,                     // creatures far from everyone think less often (mobs.js; on in a browser)
   lands: { noteBiome, resetLands, found: foundPlace, LAND_GAP },   // "You enter" banners (places.js)
   photo,                                   // photo mode and the album (photo.js)
   share,                                   // world files and codes (share.js)

@@ -156,13 +156,15 @@ export function nearStations(P) {
 export function updatePlayer(dt, k) {
   const P = S.player, inp = k.input, o = S.opts;
   // ---- look
-  const lk = inp.look();
-  const sens = (0.5 + o.sens * 0.15) * Math.PI;
+  // On a computer the mouse has one speed and invert, the kit's (pause menu → Controls → Mouse speed), and
+  // Options' Stick speed and Invert stick are a controller's; on a phone they're the look pad's.
+  const lk = inp.look(), desk = !!k.desktop;
+  const sens = (0.5 + (desk ? 5 : o.sens) * 0.15) * Math.PI;
   P.yaw -= lk.x * sens;
-  P.pitch -= lk.y * sens * (o.invert ? -1 : 1);
-  const rx = inp.axis('rx'), ry = inp.axis('ry');
-  P.yaw -= Math.sign(rx) * rx * rx * 3.2 * dt;
-  P.pitch -= Math.sign(ry) * ry * ry * 2.4 * dt * (o.invert ? -1 : 1);
+  P.pitch -= lk.y * sens * (!desk && o.invert ? -1 : 1);
+  const rx = inp.axis('rx'), ry = inp.axis('ry'), stick = desk ? (0.5 + o.sens * 0.15) / 1.25 : 1;
+  P.yaw -= Math.sign(rx) * rx * rx * 3.2 * dt * stick;
+  P.pitch -= Math.sign(ry) * ry * ry * 2.4 * dt * stick * (o.invert ? -1 : 1);
   P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch));
   trackFoe(P, inp, dt);
 

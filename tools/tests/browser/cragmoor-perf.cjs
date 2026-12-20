@@ -56,6 +56,19 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   check(`the 3D frame's main-thread work stays under 8 ms (${f.toFixed(2)} ms)`, f < 8);
   check(`draw calls stay under 600 (${calls}), triangles under 3 million (${Math.round(tris / 1000)}k)`, calls < 600 && tris < 3e6);
   check('the scheduler\'s numbers reach the Performance report', /mobs/.test(r.report) && /villagers/.test(r.report), r.report.slice(0, 160));
+  // shadows: drawn again only when something in them moved. A still scene (no creatures, no fire, the
+  // sun stopped) with shadows on: the map is drawn on few frames; creatures walking: on most
+  await dbg(`d.S.mobs.length = 0; for (const k of [...d.fire.queue()]) { const [x, y, z] = k.split(',').map(Number); d.world.set(x, y, z, 0, 0); }
+    d.setWeather('clear', { now: true }); d.S.time = 0.3; d.S.opts.shadows = true; d.S.optsChanged = true; Object.assign(d.S.player, { vx: 0, vy: 0, vz: 0 }); return true`);
+  // nothing wanders in or drops: spawning paused (the scheduler's system), the creatures and loose things gone
+  await dbg("const s = d.sched.systems('host').find((x) => x.name === 'spawning'); s.when = () => false; d.S.mobs.length = 0; d.S.loose.length = 0; return true");
+  for (let i = 0; i < 20; i++) await frame(p);
+  const still = JSON.parse(await dbg(`const R = d.R, s0 = R.shadowDraws, f0 = R.drawn; return JSON.stringify([s0, f0])`));
+  for (let i = 0; i < 40; i++) await frame(p);
+  const still2 = JSON.parse(await dbg('return JSON.stringify([d.R.shadowDraws, d.R.drawn])'));
+  const sd = still2[0] - still[0], fd = still2[1] - still[1];
+  console.log(`  shadows in a still scene: drawn on ${sd} of ${fd} frames (every frame before)`);
+  check('with nothing moving, the shadow map is drawn on under a quarter of the frames', fd > 20 && sd < fd / 4, `${sd} of ${fd}`);
   check('no errors', !p.errors.length, p.errors.join(' | '));
   await b.close();
   done();
