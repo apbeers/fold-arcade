@@ -56,6 +56,7 @@ system('rating', { phase: 'frame', order: 420, budget: 0.1, when: player, tick: 
 system('brews', { phase: 'frame', order: 430, budget: 0.1, when: player, tick: (dt, k) => tickBrews(dt, k) });
 let planT = 0;
 system('planAhead', { phase: 'frame', order: 450, budget: 0.1, tick: (dt) => { if ((planT -= dt) <= 0) { planT = 0.5; world.planAhead(S.player.x, S.player.z); } } });   // realms planned in a worker before they're needed
+system('sim', { phase: 'frame', order: 460, budget: 0.1, tick: (dt, k) => world?.sim?.frame(k?.perf, dt) });   // the simulation worker: this frame's changes to it, its load to k.perf
 system('geysers', { phase: 'frame', order: 440, budget: 0.2, when: player, tick: (dt, k) => tickGeysers(dt, k) });
 
 // ---------------------------------------------------------------- the host's world, once per fast-forward step

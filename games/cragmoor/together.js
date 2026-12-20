@@ -14,11 +14,13 @@
 //                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items } (they fell) ·
 //                  display: { k, put: slot } or { k, take } (decor.js; answered with chest, displayback)
 //   host -> guest  welcome: { worldId, name, seed, wf (world format; + LAND_WF for land 2), gen (land settings), recipe (the world's recipe, recipe.js; none: today's rules), at } · merged: time, chests, mode, … ·
-//                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
-//                  chunk: { k, d } · mobs: creatures, spit, time · hurt: { dmg, x, z, g (gentle: weighed for a
+//                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes (in ground it has
+//                  loaded) · st: [chunk key] (changed ground it hasn't: sim/relevance.js) ·
+//                  chunk: { k, d } · mobs: creatures (those near it), spit, time · hurt: { dmg, x, z, g (gentle: weighed for a
 //                  Peaceful player), mo (a monster's) } · give · mode: the host's mode and, pp, the world's
 //                  rules (timeLock, gc: Creative for guests) · morning
-//   everyone       p: where you are, m: your own mode (0 Survival, 1 Peaceful, 2 Creative) · chest: { k, slots }
+//   everyone       p: where you are, m: your own mode (0 Survival, 1 Peaceful, 2 Creative), r: chunks you
+//                  load round you (the host sends a guest what's there) · chest: { k, slots }
 //
 // Each player has their own mode (title.js): the host's creatures treat each by theirs (mobs.js
 // playerMode, player.js harmPlayer). A guest from before that takes the host's mode, as it always did.
@@ -35,6 +37,7 @@ import { genExtras, genBeyond, LAND_MAX } from './worldgen.js';
 import { B, ITEMS, BLOCKS, COLORS, slotName, isBlock } from './defs.js';
 import { shear } from './wool.js';
 import { cleanWeather } from './climate.js';
+import { setsFor, mobsFor } from './sim/relevance.js';
 
 const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
 const ME_EVERY = 5;           // a guest's state to the host, for keeping
@@ -252,7 +255,7 @@ export function createTogether(G) {
     }
 
     // changes we made (host: everything that changed)
-    if (T.sets.length) { s.send(T.host ? 'b' : 'set', T.sets, T.host ? undefined : 0); T.sets = []; }
+    if (T.sets.length) { if (T.host) sendSets(s, T.sets); else s.send('set', T.sets, 0); T.sets = []; }
 
     T.t += dt;
     if (T.t >= SEND_EVERY) {
@@ -260,15 +263,21 @@ export function createTogether(G) {
       const P = S.player;
       const held = P.inv[P.hand];
       // m: your own mode (0 Survival, 1 Peaceful, 2 Creative): the host's creatures treat you by it
-      if (!T.dedicated) s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1, m: S.creative ? 2 : S.peaceful ? 1 : 0 });
+      // r: how many chunks round you this phone loads (the host sends you what's in them: sim/relevance.js)
+      if (!T.dedicated) s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1, m: S.creative ? 2 : S.peaceful ? 1 : 0, r: G.world?.radius });
       if (T.host) {
-        s.send('mobs', {
-          m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0) | (m.yielded ? 64 : 0) | (m.swingT > 0 ? 128 : 0), m.color || 0, m.village ? [m.village, m.house, m.prof, m.name] : 0, Math.ceil(m.hp), m.pet || 0]),
+        // each guest hears of the creatures and loose things near them (sim/relevance.js)
+        const rows = S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0) | (m.yielded ? 64 : 0) | (m.swingT > 0 ? 128 : 0), m.color || 0, m.village ? [m.village, m.house, m.prof, m.name] : 0, Math.ceil(m.hp), m.pet || 0]);
+        const lo = S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z), l.dmg || 0]);
+        const rest = {
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
-          lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z), l.dmg || 0]),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
           t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100, Math.round((S.weather.wind || 0) * 100) / 100, Math.round((S.weather.dir || 0) * 100) / 100, S.weather.from || 0] : null, va: Object.keys(S.vaults || {}),
-        });
+        };
+        for (const id of s.peers.keys()) {
+          const g = relevantTo(id);
+          s.send('mobs', { ...rest, m: mobsFor(S.mobs, rows, g, alwaysSent), lo: mobsFor(S.loose, lo, g, () => false) }, id);
+        }
         const key = `${S.creative}${S.peaceful}${S.timeLock}${!!S.guestCreative}`;
         if (key !== T.modeKey) { T.modeKey = key; s.send('mode', modeOf(S)); }
       }
@@ -332,6 +341,7 @@ export function createTogether(G) {
       if (!T.players.has(from)) T.addPlayer(from);
       const f = T.players.get(from);
       if (f && MODE_OF[d?.m]) f.mode = MODE_OF[d.m];       // their own mode (an older phone sends none)
+      if (f && Number.isFinite(d?.r) && Number.isFinite(d.x) && Number.isFinite(d.z)) Object.assign(f, { r: Math.max(1, Math.min(16, d.r)), rx: d.x, rz: d.z });   // what they load (sim/relevance.js)
       T.smooth.push(from, d);
       return;
     }
@@ -435,6 +445,9 @@ export function createTogether(G) {
       // nothing else makes sense before the welcome
     } else if (type === 'b') {
       G.world?.applyRemote(d);
+    } else if (type === 'st') {
+      // the host changed ground we haven't loaded (sim/relevance.js): fetched fresh when we come near
+      if (Array.isArray(d)) for (const key of d) if (typeof key === 'string' && !G.world?.chunks.get(key)?.blocks) G.world?.stale.add(key);
     } else if (type === 'chunk') {
       const r = T.want.get(d.k);
       if (r) { T.want.delete(d.k); r(d.d); } else G.world?.storeChunk(d.k, d.d);
@@ -537,6 +550,18 @@ export function createTogether(G) {
   // ---------------------------------------------------------------- the host's side of things
   // A creature of the host's hurts a guest.
   // (player.js harmPlayer weighs it by their mode first: gentle for a Peaceful player, monster's or not)
+  // Per-player relevance (sim/relevance.js): where a guest is and how far it loads, from its last position
+  // message (null: an older phone that doesn't say, which hears everything)
+  const relevantTo = (id) => { const f = T.players.get(id); return f && Number.isFinite(f.r) ? { x: f.rx, z: f.rz, r: f.r } : null; };
+  const alwaysSent = (m) => !!(MOBS[m.type]?.boss || m.ride || m.rider);
+  // the host's block changes: each guest the ones in ground it has loaded, the chunk keys of the rest
+  function sendSets(s, list) {
+    for (const id of s.peers.keys()) {
+      const { sets, stale } = setsFor(list, relevantTo(id));
+      if (sets.length) s.send('b', sets, id);
+      if (stale.length) s.send('st', stale, id);
+    }
+  }
   T.hurtGuest = (who, dmg, from, { gentle = false, monster = false } = {}) => T.s?.send('hurt', { dmg, x: r2(from.x), z: r2(from.z), ...(gentle ? { g: 1 } : {}), ...(monster ? { mo: 1 } : {}) }, who.id);
   // A guest killed something: its drops go to them.
   T.giveTo = (id, items) => { if (items.length) T.s?.send('give', items, id); };

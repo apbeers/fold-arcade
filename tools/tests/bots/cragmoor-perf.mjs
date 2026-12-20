@@ -116,6 +116,25 @@ function frameMs(n = 180) {
   S().mobs.length = 0;
 }
 
+// ---------------------------------------------------------------- crops far away (sim/tiers.js)
+{
+  // 3000 growers (crops, saplings, leaves counting down) far from the player: with tiers on they count down
+  // once a second, not every frame; the frame's growers time drops, and they lose no time
+  const P = S().player, keys = [];
+  for (let i = 0; i < 3000; i++) { const k = `${Math.floor(P.x) + 200 + (i % 60)},70,${Math.floor(P.z) + Math.floor(i / 60)}`; S().growers[k] = 1e6; keys.push(k); }
+  const growers = d.sched.systems('host').find((x) => x.name === 'growers');
+  const per = (on, n = 120) => { d.setTiers(on); const t0 = cpuMs(); for (let i = 0; i < n; i++) growers.tick(1 / 60, g.k); return (cpuMs() - t0) / n; };
+  const turns = [];
+  for (let r = 0; r < 3; r++) turns.push([per(false), per(true)]);
+  const off = Math.min(...turns.map((t) => t[0])), on = Math.min(...turns.map((t) => t[1]));
+  const left = S().growers[keys[0]];
+  d.setTiers(false);
+  for (const k of keys) delete S().growers[k];
+  report.push(`3000 crops far away: growers ${off.toFixed(3)} ms a frame, ${on.toFixed(3)} ms with distance tiers`);
+  check('far crops with distance tiers cost the frame less (under half)', on < off / 2, `${on.toFixed(3)} vs ${off.toFixed(3)} ms`);
+  check('…and lose no time (a far crop counted down the same seconds, give or take one)', Math.abs((1e6 - left) - 6 * 120 / 60) <= 1.01, `${(1e6 - left).toFixed(2)} s of ${6 * 120 / 60}`);
+}
+
 // ---------------------------------------------------------------- chunks: making and meshing
 {
   const gen = [], mesh = [], tris = [], plain = [], bytes = [];

@@ -8,10 +8,31 @@ import { spawnMob } from './mobs.js';
 import { removeItem } from './inventory.js';
 import { EYE, S, world, R, T, kk, give, toast, lookDir } from './state.js';
 import { snd } from './sounds.js';
+import { tiers, watchers, farFromAll } from './sim/tiers.js';
 
-// Saplings become trees; picked bushes grow berries back.
+// Saplings become trees; picked bushes grow berries back. With distance tiers on (sim/tiers.js) only the
+// growers near a player count down every frame; the rest count down once a second by the second gone (which
+// are which is worked out again each second, so a grower added meanwhile starts at most a second late).
+let farT = 0, splitT = 0, forS = null, nearKeys = [], farKeys = [];
 export function tickGrowers(dt) {
-  for (const key of Object.keys(S.growers)) {
+  if (!tiers.on) { grow(Object.keys(S.growers), dt); return; }
+  if (forS !== S) { forS = S; splitT = 0; farT = 0; }
+  farT += dt;
+  if ((splitT -= dt) <= 0) {
+    splitT = 1;
+    const who = watchers();
+    nearKeys = []; farKeys = [];
+    for (const key of Object.keys(S.growers)) {
+      const i = key.indexOf(','), j = key.lastIndexOf(',');
+      (farFromAll(+key.slice(0, i), +key.slice(j + 1), who) ? farKeys : nearKeys).push(key);
+    }
+  }
+  grow(nearKeys, dt);
+  if (farT >= 1) { const t = farT; farT = 0; grow(farKeys, t); }
+}
+function grow(keys, dt) {
+  for (const key of keys) {
+    if (tiers.on && S.growers[key] == null) continue;     // (a list up to a second old: done meanwhile)
     S.growers[key] -= dt;
     if (S.growers[key] > 0) continue;
     const [x, y, z] = key.split(',').map(Number);
@@ -143,14 +164,18 @@ export function plantGrower(x, y, z) {
 }
 
 // A log is gone: leaves with no log left within 4 blocks wither soon after, dropping
-// what leaves drop (now and then a sapling or a crabapple) onto the ground.
+// what leaves drop (now and then a sapling or a crabapple) onto the ground. Which leaves is the simulation
+// worker's job (sim/jobs.js wither: a cube of reads round the log, off the main thread); here they get
+// their few seconds, if they're still leaves and not already withering.
 export function logGone(x, y, z) {
-  for (let dy = -4; dy <= 4; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
-    const id = world.get(x + dx, y + dy, z + dz);
-    if (!isLeaves(id)) continue;
-    const key = `${x + dx},${y + dy},${z + dz}`;
-    if (S.growers[key] == null && !nearLog(x + dx, y + dy, z + dz)) S.growers[key] = 1.5 + Math.random() * 10;
-  }
+  const sim = world.sim, w = world;
+  sim.run('wither', { x, y, z }, (list) => {
+    if (world !== w || !list || !S) return;
+    for (let i = 0; i < list.length; i += 3) {
+      const key = `${list[i]},${list[i + 1]},${list[i + 2]}`;
+      if (S.growers[key] == null && isLeaves(world.get(list[i], list[i + 1], list[i + 2]))) S.growers[key] = 1.5 + Math.random() * 10;
+    }
+  });
 }
 export function nearLog(x, y, z) {
   for (let dy = -4; dy <= 4; dy++) for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {

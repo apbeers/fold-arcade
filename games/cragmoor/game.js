@@ -18,6 +18,7 @@ import { column, BIOMES, generateChunk, biomeName, landOf, setGen, genOf } from 
 import { KINDS as LAND_KINDS } from './land2.js';
 import { newWorldGen } from './worldgen.js';
 import { realmAt, CELL as REALM_CELL } from './gen/realms.js';
+import { setTiers } from './sim/tiers.js';
 import { MOBS, setFarTiers, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
@@ -529,6 +530,7 @@ export const _debug = {
   sched,                           // the frame scheduler: systems, budgets, tiers (sched.js)
   get kk() { return kk; },         // the kit's k (k.perf: the systems' times)
   setFarTiers,                     // creatures far from everyone think less often (mobs.js; on in a browser)
+  setTiers,                        // crops and fires far from everyone counted in bigger steps (sim/tiers.js; on in a browser)
   lands: { noteBiome, resetLands, found: foundPlace, LAND_GAP },   // "You enter" banners (places.js)
   photo,                                   // photo mode and the album (photo.js)
   share,                                   // world files and codes (share.js)
