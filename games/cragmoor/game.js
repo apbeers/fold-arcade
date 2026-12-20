@@ -34,7 +34,7 @@ import { tickVaults, bossInView } from './vault.js';
 import { tickSwitches } from './switches.js';
 import { tickBees } from './bees.js';
 import { tickVillagers, tradeWith, offersOf, tradeRows, talk } from './villagers.js';
-import { tickPlaces, drawBanner, noteBiome } from './places.js';
+import { tickPlaces, drawBanner, noteBiome, resetLands, found as foundPlace, LAND_GAP } from './places.js';
 import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
 import { nearestStructure } from './structures.js';
@@ -173,6 +173,7 @@ function applyOpts(k) {
 function reset(k, seed, gen = null) {   // gen: a new world's land settings (worldgen.js; default: the defaults)
   setKk(k);
   stopWorld();
+  resetLands();
   if (k.three && !R) {
     setR(new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false }));
     k.three.render = () => { R.render(); photoAfter(); };   // (the shutter keeps the frame just drawn)
@@ -205,6 +206,7 @@ export const game = {
   mouseLook: true,
   music: true,                  // k.music, chosen by ambient.js
   resumePlaying: true,          // no pause menu: opening the app shows the main menu (load, how.opening), switching back keeps playing
+  inMenu: () => S?.phase === 'title',   // on the main menu the kit never pauses by itself: coming back finds that menu
   background: '#0b0f18',
   // Saves that survive updates: formats.js holds the version and every conversion (see AGENTS.md → Saves)
   saveVersion: F.save,
@@ -487,6 +489,7 @@ export const game = {
     S.player.fx = cleanFx(S.player.fx);
     clearBugs();
     resetGeysers();
+    resetLands();
     S.mobs = unpackAnimals(d.animals);
     // Grow while away: crops, saplings and bushes count the time the game was closed (up to a day)
     if (S.opts.growAway && d.savedAt > 0) {
@@ -518,6 +521,7 @@ export function cleanFx(fx) {
 }
 
 export const _debug = {
+  lands: { noteBiome, resetLands, found: foundPlace, LAND_GAP },   // "You enter" banners (places.js)
   photo,                                   // photo mode and the album (photo.js)
   share,                                   // world files and codes (share.js)
   genOf, landOf, setGen, landLabel,        // the land settings of a seed (worldgen.js)

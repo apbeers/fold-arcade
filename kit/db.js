@@ -33,24 +33,48 @@ function open() {
   return opening;
 }
 
-function once(db, mode, fn) {
+// A read that never answers (iOS can leave a connection hanging after the app was in the background, so a
+// world never opens and nothing says why): get(key, { timeout: ms }) gives up on it after that long, tries
+// once more on a fresh connection, and if that hangs too fails with name 'StorageTimeout', so the game can
+// say so. Only for reads a player is waiting on: writes are never timed out (a slow one must still land).
+function once(db, mode, fn, wait = 0) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, mode);      // throws (InvalidStateError) if the connection closed
     const req = fn(tx.objectStore(STORE));
-    tx.oncomplete = () => resolve(req?.result);
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
+    let timer = 0;
+    const end = (f, v) => { clearTimeout(timer); f(v); };
+    tx.oncomplete = () => end(resolve, req?.result);
+    tx.onerror = () => end(reject, tx.error);
+    tx.onabort = () => end(reject, tx.error || hung());
+    if (wait) timer = setTimeout(() => {
+      try { tx.abort(); } catch { return; }       // already finishing: its own answer is on the way
+      reject(hung());
+    }, wait);
+  });
+}
+function hung() { const e = new Error('The phone’s storage isn’t answering'); e.name = 'StorageTimeout'; return e; }
+// A connection that never opens is given up on the same way.
+function opened(wait) {
+  if (!wait) return open();
+  const p = open();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { if (opening === p) opening = null; reject(hung()); }, wait);
+    p.then((db) => { clearTimeout(timer); resolve(db); }, (e) => { clearTimeout(timer); reject(e); });
   });
 }
 
-async function run(mode, fn) {
-  const db = await open();
-  try { return await once(db, mode, fn); } catch (e) {
-    // a lost connection ("Connection to Indexed Database server lost", InvalidStateError): open
-    // a fresh one and try once more
-    if (!/InvalidState|UnknownError|lost|closing|closed/i.test(`${e?.name} ${e?.message}`)) throw e;
-    if (opening) { const was = await opening.catch(() => null); if (was === db) opening = null; }
-    return once(await open(), mode, fn);
+async function run(mode, fn, wait = 0) {
+  let db;
+  try {
+    db = await opened(wait);
+    return await once(db, mode, fn, wait);
+  } catch (e) {
+    // a lost connection ("Connection to Indexed Database server lost", InvalidStateError) or one that
+    // stopped answering: open a fresh one and try once more
+    if (!/InvalidState|UnknownError|lost|closing|closed|StorageTimeout/i.test(`${e?.name} ${e?.message}`)) throw e;
+    // (a stuck one is left as it is, for any write still on it; the next calls use the fresh one)
+    if (db && opening) { const was = await opening.catch(() => null); if (was === db) opening = null; }
+    return once(await opened(wait), mode, fn, wait);
   }
 }
 
@@ -60,7 +84,7 @@ export function makeDB(id) {
   if (typeof indexedDB === 'undefined') return null;
   const p = `${id}:`;
   return {
-    get: (key) => run('readonly', (s) => s.get(p + key)),
+    get: (key, o) => run('readonly', (s) => s.get(p + key), o?.timeout || 0),
     set: (key, value) => run('readwrite', (s) => s.put(value, p + key)),
     del: (key) => run('readwrite', (s) => s.delete(p + key)),
     keys: async (prefix = '') => (await run('readonly', (s) => s.getAllKeys(range(p + prefix)))).map((k) => k.slice(p.length)),
