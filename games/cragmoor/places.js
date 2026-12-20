@@ -48,6 +48,7 @@ export function found(s) {
   S.found[s.key] = { n: s.name, k: s.kind, x: Math.round(s.x), z: Math.round(s.z), ...(s.kind === 'realm' ? { v: s.variant } : {}) };
   S.banner = { title: s.kind === 'treasure' ? 'Treasure found!' : 'Discovered', name: s.kind === 'treasure' ? 'Buried treasure' : s.name, kind: s.kindName || KIND_NAMES[s.kind] || '', t: 4 };
   if (kk) snd.discover(kk);
+  placeShown();
   const n = Object.keys(S.found).length;
   kk?.achieve?.('explorer');
   if (n >= 10) kk?.achieve?.('wanderer');
@@ -97,16 +98,37 @@ export function mapTarget(slot) {
   return s?.kind === 'treasure' ? { x: s.x, z: s.z, key: s.key, dug: !!S.found?.[s.key] } : null;
 }
 
-// The first time you walk into a new kind of land (land 2 worlds; you've been in it a couple of
-// seconds, so a river's edge doesn't count), its name shows in the banner. kind: land2.js K.
+// Kinds of land (land 2 on): a kind counts once you've been in it a couple of seconds (a river's edge
+// doesn't), and goes into S.biomesSeen. Its name shows in the banner the first time; after that only
+// when you come into it after a long while in another land (LAND_AWAY seconds and LAND_FAR blocks in the
+// land you left). Never more than one land banner per LAND_GAP seconds (counting places found):
+// one that has to wait shows once the gap is over, if you're still there. Going back and forth over a
+// border shows nothing: the land you settled in only changes after LAND_SETTLE seconds in another.
+export const LAND_SETTLE = 2, LAND_GAP = 30, LAND_AWAY = 90, LAND_FAR = 150;
+let landClock = 0, lastBannerAt = -Infinity, settled = -1, awayT = 0, awayD = 0, lastXZ = null, pending = null;
 export function noteBiome(kind, name, dt) {
-  if (kind !== biomeHere) { biomeHere = kind; biomeT = 0; return; }
-  if ((biomeT += dt) < 2 || S.banner) return;
-  S.biomesSeen ||= [];
-  if (S.biomesSeen.includes(kind)) return;
-  S.biomesSeen.push(kind);
-  S.banner = { title: 'You enter', name, kind: '', t: 4 };
+  landClock += dt;
+  const P = S.player;
+  if (lastXZ) { const d = Math.hypot(P.x - lastXZ[0], P.z - lastXZ[1]); if (d < 20) { awayT += dt; awayD += d; } }   // (not a teleport)
+  lastXZ = [P.x, P.z];
+  if (kind !== biomeHere) { biomeHere = kind; biomeT = 0; }
+  else biomeT += dt;
+  if (biomeT >= LAND_SETTLE && kind !== settled) {
+    settled = kind;
+    S.biomesSeen ||= [];
+    const fresh = !S.biomesSeen.includes(kind);
+    if (fresh) S.biomesSeen.push(kind);
+    pending = fresh || (awayT >= LAND_AWAY && awayD >= LAND_FAR) ? { kind, name } : null;
+    awayT = 0; awayD = 0;                                       // (from here on: time in this land)
+  }
+  if (pending && pending.kind !== settled) pending = null;      // left before it could show
+  if (!pending || S.banner || landClock - lastBannerAt < LAND_GAP) return;
+  S.banner = { title: 'You enter', name: pending.name, kind: '', t: 4 };
+  lastBannerAt = landClock; pending = null;
 }
+// (a place found counts for the gap too; a new world starts afresh)
+function placeShown() { lastBannerAt = landClock; }
+export function resetLands() { landClock = 0; lastBannerAt = -Infinity; settled = -1; awayT = 0; awayD = 0; lastXZ = null; pending = null; biomeHere = -1; biomeT = 0; }
 
 // The banner across the screen when you find somewhere.
 export function drawBanner(ctx) {

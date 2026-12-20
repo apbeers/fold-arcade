@@ -26,21 +26,24 @@
 // the d-pad moves (▲▼ in a list, then on to the buttons), ◀▶ change a setting, A picks, B goes back,
 // X and Y are shortcuts shown on each page. The menu's state is `H`, not `S` (it lives through a new seed).
 
+import { openWorldChat } from './chatmaker.js';
 import { MOBS, everyonePeaceful } from './mobs.js';
 import { saved } from './saved.js';
 import { text } from './screens.js';
 import { S, T, kk, toast } from './state.js';
-import { worldName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, landField, NAME_A, NAME_B } from './worlds.js';
+import { worldName, openingName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, landField, NAME_A, NAME_B } from './worlds.js';
 import { openScreen } from './screens.js';
 import { createServer, joinServer } from './online.js';
 import { freshStory, cleanStory, CUSTOM_STORY } from './story.js';
 import { STORY_CHOICES, DEFAULT_STORY } from './stories/index.js';
 import { PRESETS, presetGen, cleanGen, RANGE, BIOME_KEYS, DEFAULT_GEN, REALM_KINDS } from './worldgen.js';
 import { ERAS } from './eras/index.js';
+import { GIANT_KINDS, GIANT_NAMES } from './gen/giants.js';
 import { KINDS as LAND_KINDS } from './land2.js';
 import { KIND_NAMES } from './sites.js';
 import { WONDER_NAMES, WONDER_ROLLS } from './wonders.js';
 import { BUILTIN_RECIPES, DEFAULT_RECIPE, repairRecipe, recipeField, recipeGen, recipeFromGen, recipeStory, recipeSeed, recipeFile, builtinRecipe, PLACE_KINDS, BIG_PLACES } from './recipe.js';
+import { shareFile, shareCode, importFile, importCode } from './share.js';   // Share… and Import… (share.js)
 import { makeWorld, closestRecipe, wantsStory, summarize, storySteps, THEMED } from './maker.js';
 
 // Your mode: Survival, Peaceful (no monsters or hunger) or Creative. It's each player's own: S.creative
@@ -424,7 +427,7 @@ export const ERA_LIST = [
   ...ERAS.map((e) => ({ key: e.key, name: e.name, era: true, levels: [0, 0.4, 1, 2], words: ['Off', 'Few', 'On', 'More'], norm: 2 })),
   { key: 'towns', name: 'Towns', levels: [0, 0.5, 1, 2], words: ['None', 'Few', 'Some', 'Lots'], norm: 0 },
   { key: 'cities', name: 'Cities', levels: [0, 0.5, 1, 2], words: ['None', 'Few', 'Some', 'Lots'], norm: 0 },
-  { key: 'citySize', name: 'Town size', levels: [0.6, 1, 1.5, 2], words: ['Small', 'Normal', 'Big', 'Vast'], norm: 1 },
+  { key: 'citySize', name: 'Town size', levels: [0.6, 1, 1.5, 2, 3, 4], words: ['Small', 'Normal', 'Big', 'Vast', 'Huge', 'Colossal'], norm: 1 },
   { key: 'walls', name: 'Town walls', levels: [0, 0.5, 1, 2], words: ['None', 'Few', 'Some', 'All'], norm: 2 },
   { key: 'ports', name: 'Harbours, ships', levels: [0, 1, 2], words: ['None', 'Some', 'Lots'], norm: 1 },
   { key: 'detail', name: 'Detail', levels: [0, 1, 2], words: ['Plain', 'Normal', 'Rich'], norm: 1 },
@@ -460,6 +463,23 @@ function setRealm(e, v) {
     const w = { ...(g.realmKinds || {}) };
     if (v === 1) delete w[e.key]; else w[e.key] = v;
     g.realmKinds = w;
+  });
+}
+// The giants (gen/giants.js, worldgen.js giants { k, n, s }): how many, how big, which. Changing the size or a
+// kind turns them on.
+export const GIANT_LIST = [
+  { key: 'n', name: 'Giant builds', levels: [0, 0.5, 1, 2, 3], words: ['None', 'Few', 'Some', 'Lots', 'Loads'], norm: 0 },
+  { key: 's', name: 'How big', levels: [1, 2, 3], words: ['Large', 'Huge', 'Colossal'], norm: 1 },
+  ...GIANT_KINDS.map((k) => ({ key: k, kind: true, name: GIANT_NAMES[k][0].toUpperCase() + GIANT_NAMES[k].slice(1), levels: [0, 1, 2, 3], words: ['Off', 'On', 'More', 'Lots'], norm: 1 })),
+];
+const giantValue = (g, e) => { const gi = g?.giants; return e.kind ? (gi ? gi.k[e.key] ?? 0 : 1) : e.key === 'n' ? gi?.n ?? 0 : gi?.s ?? 2; };
+function setGiant(e, v) {
+  changeGen((g) => {
+    g.v = Math.max(g.v || 0, 4);
+    const gi = g.giants ? { ...g.giants, k: { ...g.giants.k } } : { k: Object.fromEntries(GIANT_KINDS.map((k) => [k, 1])), n: 0, s: 2 };
+    if (e.kind) { if (v > 0) gi.k[e.key] = v; else delete gi.k[e.key]; } else gi[e.key] = v;
+    if (e.key !== 'n' && !gi.n) gi.n = 1;
+    if (!gi.n || !Object.values(gi.k).some((w) => w > 0)) delete g.giants; else g.giants = gi;
   });
 }
 function setKind(field, key, v) { changeGen((g) => { g[field] = { ...(g[field] || {}) }; if (v === 1) delete g[field][key]; else g[field][key] = v; }); }
@@ -589,7 +609,7 @@ function pageOf() {
       list: { rows: list, open: (i) => play(list[i].id) },
       items: [
         ...rowOf(ROW1, [{ label: H.host ? 'Host Selected World' : 'Play Selected World', off: !has, go: () => has && play(w.id) }, { label: 'Create New World', go: () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } }) }]),
-        ...rowOf(ROW2, [{ label: 'Edit', off: !has || w.kept, go: () => openEdit(w) }, { label: 'Delete', off: !has, danger: true, go: () => deleteOwn(w) }, { label: 'Back', go: () => homePage(H.host ? 'multi' : 'main') }]),
+        ...rowOf(ROW2, [{ label: 'Edit', off: !has || w.kept, go: () => openEdit(w) }, { label: 'Delete', off: !has, danger: true, go: () => deleteOwn(w) }, ...(H.host ? [] : [{ label: 'Import…', go: () => homePage('import') }]), { label: 'Back', go: () => homePage(H.host ? 'multi' : 'main') }]),
       ],
       keys: { y: () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } }), x: () => has && !w.kept && openEdit(w), b: () => homePage(H.host ? 'multi' : 'main') },
       hint: H.host ? 'A host it · others scan its code · B back' : '▲▼ choose · A play · Y create · X edit · B back',
@@ -607,10 +627,11 @@ function pageOf() {
         settingRow(122, 'Goal hints', H.hints ? 'On' : 'Off', () => { H.hints = !H.hints; }),
         settingRow(140, 'Story', storyName(H.story), (d) => { const st = nextStory(H.story, d); if (JSON.stringify(genFor(H.land, st)) !== JSON.stringify(genFor(H.land, H.story))) setSeed(S.seed, H.land, st); else H.story = st; }),
         settingRow(158, 'Recipe', H.custom ? 'Custom' : recipeOfKey(H.land).name, (d) => pickRecipe(nextRecipe(H.land, d || 1)), { land: true }),
-        { label: 'Customise…', go: () => openLand(), b: box(50, 177, 71, 13), small: true },
-        { label: 'Load recipe…', go: loadRecipe, b: box(199, 177, 71, 13), small: true },
-        { label: 'Describe…', go: () => describeWorld(), b: box(124.5, 177, 71, 13), small: true, accent: true },
-        ...rowOf(193, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
+        { label: 'Customise…', go: () => openLand(), b: box(48, 177, 57, 13), small: true },
+        { label: 'Load recipe…', go: loadRecipe, b: box(211, 177, 61, 13), small: true },
+        { label: 'Describe…', go: () => describeWorld(), b: box(108, 177, 54, 13), small: true, accent: true },
+        { label: 'Chat…', go: () => { if (!openWorldChat()) describeWorld(); }, b: box(165, 177, 43, 13), small: true, accent: true },
+        { label: 'Create New World', go: create, main: true, b: box(46, 193, 116, 16) }, { label: 'Import…', go: () => homePage('import', { back: { page: 'create', back: H.back } }), b: box(166, 193, 52, 16) }, { label: 'Cancel', go: back, b: box(222, 193, 52, 16) },
     ];
     return {
       title: 'Create New World',
@@ -639,7 +660,7 @@ function pageOf() {
     if (!r) { leaveMaker(); return pageOf(); }
     const match = r.source === 'match', on = !!kk?.online;
     const items = [
-      ...(match ? [settingRow(66, 'Ready-made', r.recipe.name, (d) => nextMatch(d || 1), { land: true })] : []),
+      ...(match ? [settingRow(71, 'Ready-made', r.recipe.name, (d) => nextMatch(d || 1), { land: true })] : []),
       ...rowOf(172, [{ label: 'Create', go: createMade, main: true }, { label: 'Tweak…', go: tweakMade }, { label: match && !r.retry ? 'Describe again' : 'Try again', go: retryMade }, { label: 'Save…', go: saveMade }], 14, 292),
       ...rowOf(191, [{ label: 'Create online server', off: !on, go: serverMade }, { label: 'Back', go: leaveMaker }], 14, 292),
     ];
@@ -666,8 +687,9 @@ function pageOf() {
         settingRow(134, 'Story', !e.loaded ? '…' : !e.storyOn ? 'Off' : e.storyId === CUSTOM_STORY ? e.recipe?.story?.title || 'Its own' : storyName(e.storyId), () => { if (e.loaded) e.storyOn = !e.storyOn; }),
         // its recipe and land, to look at: they never change once a world is made
         { label: 'Recipe', value: !e.loaded ? '…' : e.recipe ? e.recipe.name : landLabel(e.gen), view: true, go: () => viewLand(e), b: box(50, 151, 220, 17) },
-        { label: 'Host nearby', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 171, 108, 14), off: !e.loaded },
-        { label: 'Save recipe…', go: () => saveRecipe(e), b: box(162, 171, 108, 14), off: !e.loaded },
+        { label: 'Host nearby', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 171, 72, 14), off: !e.loaded },
+        { label: 'Save recipe…', go: () => saveRecipe(e), b: box(124, 171, 72, 14), off: !e.loaded },
+        { label: 'Share…', go: () => { if (e.loaded) saveEditQuiet().then(() => homePage('share', { target: id, edit: e, fresh: false })); }, b: box(198, 171, 72, 14), off: !e.loaded },
         ...rowOf(189, [{ label: 'Save', go: saveEdit, main: true, off: !e.loaded }, { label: 'Cancel', go: back }], 46, 228),
       ],
       notes: [[MODE_HELP[e.mode] || '', 96]],
@@ -676,7 +698,40 @@ function pageOf() {
       panel: box(36, 41, 248, 168),
     };
   }
-  if (p === 'land' || p === 'biomes' || p === 'kinds' || p === 'eras' || p === 'realms') {
+  if (p === 'share') {
+    // Edit World → Share…: the whole world as a file, or a world code (share.js)
+    const id = H.target, e = H.edit || {}, back = () => openEdit(savedWorlds().find((w) => w.id === id));
+    return {
+      title: `Share ${e.name || 'world'}`,
+      items: [
+        settingRow(62, 'Your things', H.fresh ? 'Fresh start' : 'Keep them', () => { H.fresh = !H.fresh; }),
+        { label: 'Share as a file…', go: () => shareFile(id, { fresh: H.fresh }), b: box(50, 104, 220, 17), main: true },
+        { label: 'World code…', go: () => shareCode(id), b: box(50, 148, 220, 17) },
+        ...rowOf(189, [{ label: 'Back', go: back }], 120, 80),
+      ],
+      notes: [[H.fresh ? 'Your friend starts with an empty bag at the start.' : 'Your friend starts with your things, where you were.', 87], ['Everything: the land, your builds, chests and animals.', 128], ['The seed and recipe only: the same land, none of your builds.', 172]],
+      keys: { b: back },
+      hint: 'A choose · ◀▶ change · B back',
+      panel: box(36, 41, 248, 168),
+    };
+  }
+  if (p === 'import') {
+    const back = () => (H.back ? homePage(H.back.page, H.back) : homePage('single'));
+    const made = (c) => createFromRecipe(c.recipe || DEFAULT_RECIPE, { seed: c.seed, name: c.name ? `${c.name} (shared)` : null });
+    return {
+      title: 'Import a world',
+      items: [
+        { label: 'From a file…', go: () => importFile(() => homePage('single')), b: box(50, 80, 220, 17), main: true },
+        { label: 'From a world code…', go: () => importCode(made), b: box(50, 124, 220, 17) },
+        ...rowOf(189, [{ label: 'Back', go: back }], 120, 80),
+      ],
+      notes: [['A world a friend shared, with everything they built.', 104], ['The same land from a friend’s code: scan it or type it.', 148]],
+      keys: { b: back },
+      hint: 'A choose · B back',
+      panel: box(36, 41, 248, 168),
+    };
+  }
+  if (p === 'land' || p === 'biomes' || p === 'kinds' || p === 'eras' || p === 'giants' || p === 'realms') {
     const g = shownGen(), ro = !!H.view, done = () => (p === 'land' ? leaveLand()
       : p === 'kinds' ? Object.assign(H, { page: 'biomes', focus: BIOME_LIST.length + (H.view ? 0 : 1) })
         : Object.assign(H, { page: 'land', focus: SLIDERS.length + (H.view ? 0 : 1) }));
@@ -692,6 +747,22 @@ function pageOf() {
         hint: ro ? 'A world’s land is set when it’s made · B back' : 'Drag a slider · ▲▼ pick · ◀▶ change · Y kinds of land · B done',
       };
     }
+    if (p === 'giants') {
+      // really big builds: how many, how big, which (gen/giants.js)
+      const items = GIANT_LIST.map((e, i) => {
+        const wOf = (q) => levelOf(e.levels, giantValue(q, e)), set = (w) => setGiant(e, e.levels[w]);
+        return { biome: e, label: e.name, words: e.words, norm: e.norm, wOf, set, size: 5.5,
+          b: box(14 + Math.floor(i / 5) * 148, 60 + (i % 5) * 17, 146, 16), change: (d) => set(Math.max(0, Math.min(e.levels.length - 1, wOf(g) + d))) };
+      });
+      const back = () => Object.assign(H, { page: 'eras', focus: ERA_LIST.length + (H.view ? 0 : 1) });
+      items.push(...rowOf(ROW2 + 3, ro ? [{ label: 'Back', go: back }] : [{ label: 'None', go: () => changeGen((q) => { delete q.giants; }) }, { label: 'Done', go: back, main: true }], 60, 200));
+      return {
+        title: ro ? title : 'Giant builds', items, linear: true, ro,
+        notes: [['Huge castles, pyramids, temples, statues, walls, bridges, ships and ruins', 150]],
+        keys: { b: back },
+        hint: ro ? 'A world’s land is set when it’s made · B back' : '▲▼ pick · ◀▶ or tap to change · B done',
+      };
+    }
     if (p === 'eras') {
       // the eras the settlements are built in, and how many towns and cities (land 4: eras/, gen/)
       const items = ERA_LIST.map((e, i) => {
@@ -700,12 +771,13 @@ function pageOf() {
           b: box(14 + Math.floor(i / 8) * 148, 57 + (i % 8) * 16, 146, 15), change: (d) => set(Math.max(0, Math.min(e.levels.length - 1, wOf(g) + d))) };
       });
       const back = () => Object.assign(H, { page: 'kinds', focus: KIND_LIST.length + (H.view ? 0 : 1) });
+      const giants = { label: 'Giants…', go: () => Object.assign(H, { page: 'giants', focus: 0 }) };
       const realms = { label: 'Deep realms…', go: () => Object.assign(H, { page: 'realms', focus: 0 }) };
-      items.push(...rowOf(ROW2 + 3, ro ? [realms, { label: 'Back', go: back }] : [{ label: 'Frontier only', go: () => changeGen((q) => { q.eras = {}; q.towns = 0; q.cities = 0; }) }, realms, { label: 'Done', go: back, main: true }], 30, 260));
+      items.push(...rowOf(ROW2 + 3, ro ? [giants, realms, { label: 'Back', go: back }] : [{ label: 'Frontier only', go: () => changeGen((q) => { q.eras = {}; q.towns = 0; q.cities = 0; }) }, giants, realms, { label: 'Done', go: back, main: true }], 16, 288));
       return {
         title: ro ? title : 'Towns and eras', items, linear: true, ro,
-        keys: { b: back, y: () => Object.assign(H, { page: 'realms', focus: 0 }) },
-        hint: ro ? 'A world’s land is set when it’s made · Y deep realms · B back' : '▲▼ pick · ◀▶ or tap to change · Y deep realms · B done',
+        keys: { b: back, y: () => Object.assign(H, { page: 'giants', focus: 0 }), x: () => Object.assign(H, { page: 'realms', focus: 0 }) },
+        hint: ro ? 'A world’s land is set when it’s made · Y giants · X deep realms · B back' : '▲▼ pick · ◀▶ or tap to change · Y giants · X deep realms · B done',
       };
     }
     if (p === 'realms') {
@@ -715,7 +787,7 @@ function pageOf() {
         return { biome: e, label: e.name, words: e.words, norm: e.norm, wOf, set, size: 5.5,
           b: box(14 + Math.floor(i / 5) * 148, 57 + (i % 5) * 18, 146, 16), change: (d) => set(Math.max(0, Math.min(e.levels.length - 1, wOf(g) + d))) };
       });
-      const back = () => Object.assign(H, { page: 'eras', focus: ERA_LIST.length + (H.view ? 0 : 1) });
+      const back = () => Object.assign(H, { page: 'eras', focus: ERA_LIST.length + (H.view ? 0 : 1) + 1 });
       items.push(...rowOf(ROW2 + 3, ro ? [{ label: 'Back', go: back }] : [{ label: 'None', go: () => changeGen((q) => { q.v = Math.max(q.v || 0, 5); q.realms = 0; }) }, { label: 'Done', go: back, main: true }], 60, 200));
       return {
         title: ro ? title : 'Deep realms', items, linear: true, ro,
@@ -861,6 +933,7 @@ function nearest(items, cur, dx, dy) {
 // ◀ ▶ / ▲ ▼ / A / B / X / Y and taps. Returns 'start' (a new world) or null; playing a saved world
 // happens here (switchWorld).
 export function titleInput(k) {
+  if (S.startQueued) return 'start';            // a world on its way: no second press
   const inp = k.input, raw = k.input.pointer(), ptr = k.ui?.menuPoint ? k.ui.menuPoint(raw) : raw;
   if (ptr.pressed) { H.drag = { y: ptr.y, scroll: H.scroll }; H.dragged = false; }
   const tap = ptr.released && !H.dragged ? ptr : null;
@@ -1127,8 +1200,10 @@ function drawMade(ctx, r, match) {
   const rec = r.recipe, sum = summarize(rec);
   let y = 61;
   if (match) {
-    text(ctx, fit(ctx, r.reason ? `${r.reason} The closest ready-made world:` : 'The closest ready-made world to your words:', 288, 6, 'normal'), 160, 59, { size: 6, align: 'center', color: '#ffd08a', weight: 'normal' });
-    y = 92;
+    // why (wrapped, never cut off), then the ready-made row under it
+    wrap(ctx, r.reason ? `${r.reason} The closest ready-made world:` : 'The closest ready-made world to your words:', 290, 6, 2)
+      .forEach((l, i) => text(ctx, l, 160, 59 + i * 7, { size: 6, align: 'center', color: '#ffd08a', weight: 'normal' }));
+    y = 96;
   }
   for (const l of wrap(ctx, rec.world.intro || rec.about, 284, 6.5, match ? 2 : 3)) { text(ctx, l, 160, y, { size: 6.5, align: 'center', color: '#c8cede' }); y += 8; }
   y += 3;
@@ -1168,14 +1243,41 @@ function drawPage(ctx) {
   } else if (pg.hint) text(ctx, fit(ctx, pg.hint, 296, 6.5), 160, H.page === 'main' ? 200 : 215, { size: 6.5, align: 'center', color: '#8a93a8' });
 }
 
+// Starting a world: what's being made, by the ground made round where you begin (S.making, game.js).
+export const startingStep = (p) => (p < 0.45 ? 'Making the land…' : p < 0.85 ? 'Building the places…' : 'Almost ready…');
+function drawStarting(ctx) {
+  const p = Math.max(0, Math.min(1, S.making?.p || 0));
+  ctx.fillStyle = '#0b0f18e8'; ctx.fillRect(60, 92, 200, 62);
+  ctx.strokeStyle = '#3a4560'; ctx.lineWidth = 1; ctx.strokeRect(60.5, 92.5, 199, 61);
+  text(ctx, S.name || 'Your world', 160, 106, { size: 9, align: 'center', color: '#ffd34d' });
+  text(ctx, startingStep(p), 160, 120, { size: 7, align: 'center', color: '#dfe4ec' });
+  ctx.fillStyle = '#1a2232'; ctx.fillRect(80, 130, 160, 7);
+  ctx.fillStyle = '#7fdc95'; ctx.fillRect(80, 130, Math.round(160 * Math.max(0.04, p)), 7);
+  text(ctx, `${Math.floor(p * 100)}%`, 160, 148, { size: 6, align: 'center', color: '#9aa3b5' });
+}
 export function drawTitle(ctx, k, covered = false) {   // covered: Options or Guide is open over it
   const g = ctx.createLinearGradient(0, 40, 0, 225);
   g.addColorStop(0, '#0b0f1800'); g.addColorStop(0.5, '#0b0f1850'); g.addColorStop(1, '#0b0f18e0');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 320, 225);
   if (covered) return;
+  // a new world on its way (Create, Make world): its progress, in place of the menu
+  if (S.startQueued) { if (k?.ui?.fitMenu) k.ui.fitMenu(ctx, () => drawStarting(ctx)); else drawStarting(ctx); return; }
   if (k?.ui?.fitMenu) k.ui.fitMenu(ctx, () => drawPage(ctx)); else drawPage(ctx);
 
-  // a world that couldn't be opened (worlds.js parkWorld): say so, and that it's kept
+  // a world being opened (worlds.js switchWorld): say so, so Play never looks like it did nothing
+  if (openingName) {
+    ctx.fillStyle = '#0b0f18e8'; ctx.fillRect(60, 96, 200, 30);
+    text(ctx, fit(ctx, `Opening ${openingName}…`, 186, 9), 160, 107, { size: 9, align: 'center', color: '#f4f6fa' });
+    ctx.fillStyle = '#ffd34d'; ctx.fillRect(110 + Math.abs(((performance.now() / 8) % 160) - 80), 117, 20, 2);
+  }
+  // a short message (Recipe saved, …) as in play
+  if (S.toast && S.toast.t > 0 && !S.notice) {
+    ctx.globalAlpha = Math.min(1, S.toast.t * 2);
+    ctx.fillStyle = '#0b0f18d0'; ctx.fillRect(20, 44, 280, 13);
+    text(ctx, fit(ctx, S.toast.text, 272, 7), 160, 51, { size: 7, align: 'center', color: S.toast.color || '#f4f6fa' });
+    ctx.globalAlpha = 1;
+  }
+  // a world that couldn't be opened (worlds.js parkWorld, switchWorld): say so, and that it's kept
   if (S.notice) {
     ctx.font = 'bold 7px system-ui, sans-serif';
     const lines = [''];

@@ -33,8 +33,13 @@
 //     music: true,                 // the game plays k.music: adds Music On/Off to the menu
 //     resumePlaying: true,         // reopening a saved game goes straight back to playing,
 //                                  // not to the pause menu (and so does coming back to the app)
+//     inMenu(k) {},                // true while the game shows its own menu (a title screen): the kit
+//                                  // then doesn't pause by itself (folding, turning, the mouse let go);
+//                                  // the player comes back to that menu. START still opens the kit's.
 //     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
 //                                  // set k.mouseLook = false while showing a screen to click on
+//     menuItems(k) {},             // extra pause menu entries after New game: [[label, fn], ...] (asked each
+//                                  // time the menu opens; the menu closes before fn runs), e.g. Photo mode
 //     cloudWorld(k) {},            // a world kept in k.db to copy to the account's cloud saves too:
 //                                  // return { id, prefixes: ['<id>:', 'save:<id>'] } or null (online.js)
 //   }
@@ -62,7 +67,10 @@
 //               several-line text box with example chips and tick boxes; resolves to { text, toggles } or null),
 //               ui.saveFile({ title, help, name, text, type }) (share or download a file the game made,
 //               behind a Save button) and ui.openFile({ title, help, accept }) (pick a file: resolves to
-//               { name, text } or null), takeJoin() (a server id the game was opened with). Fails gently
+//               { name, text } or null), ui.showCode({ title, help, code, qr }) (a short code as text with Copy,
+//               and as a QR code), ui.scanCode({ title, help, placeholder, check }) (scan a QR code or type /
+//               paste a code; resolves to the text check(text) accepts, or null), takeJoin() (a server id
+//               the game was opened with). Fails gently
 //               offline (the files work offline too).
 //   k.helper    the on-device language model (helper.js; Qwen2.5 1.5B through WebLLM, in a worker, offline once
 //               downloaded) writing JSON for the game: status() -> { state: 'ready' | 'downloading' |
@@ -72,6 +80,13 @@
 //               (rejects with name 'AbortError', 'HelperUnavailable' (.reason) or 'HelperJSONError' (.text));
 //               parseJSON(text) (forgiving: fences, trailing commas, a cut-off answer). The context is 4,096
 //               tokens (contextTokens): prompt and answer together. Cragmoor's world maker uses it (maker.js).
+//   k.chat      the helper chat (chat.js) for the game's own uses: addMode({ id, label, title, when(), intro(api),
+//               reply(text, api), placeholder }) adds a tab next to Ask (api: say(text, { title, about, rows,
+//               notes, chips, buttons: [{ label, go, main }] }) -> { text(), thinking(), buttons(), remove() },
+//               thinking(), send(text) (as if typed), signal (Stop), setPlaceholder, setSize, collapse, close, clear); removeMode(id);
+//               refresh(); open({ mode, size: 'max' | 'full' | 'mini', question }); close(); isOpen, size, mode;
+//               menus (set it true while the game shows its own menus: the size kept for them is apart from
+//               play's, maximized by default). Sizes: max (the whole screen), full (the game screen), mini.
 //   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
 //               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
@@ -102,7 +117,11 @@ import * as sound from './sound.js';
 import * as music from './music.js';
 import { makeStore, makeSave, makeScores, settings, requestPersistence } from './storage.js';
 import { createFx } from './fx.js';
-import { makeDB } from './db.js';
+import { makeDB, idle as dbIdle } from './db.js';
+import { openSaves } from './saves.js';
+import { claimWriter } from './locks.js';
+import { quotaNotice } from './storage-info.js';
+import { isReadOnly } from './health.js';
 import { createUI } from './ui.js';
 import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
@@ -117,6 +136,7 @@ import { helperApi } from './helper.js';
 
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
+import { noteProblem } from './problems.js';
 export { KIT_VERSION };
 const AUTOSAVE_SECS = 180;   // while playing; also on pause, leaving and switching apps. Tests: play.html?g=<id>&autosave=2
 
@@ -128,6 +148,9 @@ export async function boot() {
   const [mod, manual] = await Promise.all([import(`../games/${entry.id}/game.js`), loadManual(entry.id)]);
   const opts = { manual };
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
+  // One tab or window writes a game at a time (locks.js); its saves are read from IndexedDB before it starts (saves.js).
+  opts.writer = await claimWriter(entry.id).catch(() => null);
+  opts.saves = await openSaves(entry.id).catch(() => null);
   start(mod.default, entry, opts);
 }
 
@@ -180,8 +203,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     sound,
     music,
     newGameMode: null,
-    store: makeStore(entry.id),
-    save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}),
+    store: makeStore(entry.id, opts.saves || null),
+    save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}, opts.saves || null),
     scores: makeScores(entry.id),
     db: makeDB(entry.id),
     fx: createFx(),
@@ -204,6 +227,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const submitScore = k.scores.submit.bind(k.scores);
   k.scores.submit = (score, extra) => { const r = submitScore(score, extra); tracker.score(score); return r; };
   k.achieve = (id) => tracker.achieve(id);
+  k.problem = (text) => { console.warn(`${entry.id}:`, text); noteProblem(entry.id, text); };
   k.achieved = (id) => tracker.has(id);
   tracker.opened();
   // Screens over the game (pairing, online): the game screen's box, and --fa-top (how far down the
@@ -247,7 +271,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // k.saveReason is 'auto' for the timed save during play (a game may spread heavy writes over the next
   // frames then), and 'now' when the player pauses, leaves or switches apps (write everything at once).
   function autosave(reason = 'now') {
-    if (!game.save || !started) return;
+    if (!game.save || !started || isReadOnly(entry.id)) return;     // (another tab or window is the one saving it)
     try {
       k.saveReason = reason;
       const data = game.save(k);
@@ -258,6 +282,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     lastSave = k.time;
     tracker.flush();
   }
+  // Another tab or window takes the game over (locks.js): save everything, and let it go once written.
+  if (opts.writer) opts.writer.beforeHandoff = async () => { autosave('now'); await Promise.all([k.save.flushed(), dbIdle()]); };
   function newGame(mode = null) {
     k.save.clear();
     k.fx.clear();
@@ -304,7 +330,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     gameBox.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockchange', () => {
       if (releasing) { releasing = false; return; }
-      if (!locked() && started && !menuOpen && L?.mode === 'desktop') openMenu();
+      if (!locked() && started && !menuOpen && L?.mode === 'desktop' && !ownMenu()) openMenu();
     });
   }
   input.onSystem = (what) => { if (what === 'menu') toggleMenu(); };
@@ -367,7 +393,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     // (inner screen to outer or back): save, and come back paused.
     if (started && (wasBlocked || (before && before !== L.screen))) {
       if (!wasBlocked) { autosave(); input.reset(); pad.releaseAll(); }
-      openMenu();
+      if (!ownMenu()) openMenu();          // (on the game's own menu: back to that menu)
     }
 
     const g = L.game;
@@ -455,11 +481,42 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // the minimized helper sits in a corner while the game runs.
   let overlayStep = null;
   let help = createHelp({ manual: null });
+  // k.chat: the game's own uses of the helper chat (its modes, opening it from its own menus).
+  const chatModes = [];
+  k.chat = {
+    menus: false,          // the game sets it true while it shows its own menus (not playing): the chat's
+                           // size is kept apart for them, maximized unless the player changes it
+    addMode(m) {
+      if (!m?.id || m.id === 'ask') throw new Error('k.chat.addMode needs an id (not "ask")');
+      const i = chatModes.findIndex((x) => x.id === m.id);
+      if (i >= 0) chatModes[i] = m; else chatModes.push(m);
+      help.refreshModes();
+    },
+    removeMode(id) { const i = chatModes.findIndex((x) => x.id === id); if (i >= 0) chatModes.splice(i, 1); help.refreshModes(); },
+    // what's offered changed (a mode's when()): the tabs follow
+    refresh() { help.refreshModes(); },
+    // open({ mode, size: 'max' | 'full' | 'mini', question }): false when the game has no manual (no chat)
+    open(o = {}) { if (!help.has || !started) return false; return help.openChat({ ...o, from: 'game' }); },
+    close() { help.closeChat(); },
+    get has() { return !!help.has; },
+    get isOpen() { return !!help.chat?.open; },
+    get size() { return help.chat?.open ? help.chat.mode : null; },
+    get mode() { return help.chat?.open ? help.chat.conversation : null; },
+  };
   (opts.manual !== undefined ? Promise.resolve(opts.manual) : loadManual(entry.id)).then((manual) => {
     help = createHelp({
       title: game.title || entry.title, manual,
       fullArea: menuArea,
+      // the chat's normal size: the game screen and the top of the controller, down to about where the phone's
+      // keyboard comes up (it fits above the keyboard while typing: chat.js), so a conversation has room to read
+      chatArea: () => (L.mode === 'split' ? { ...L.game, h: Math.max(L.game.h, Math.round(L.height * 0.6) - L.game.y) } : menuArea()),
+      // maximized: the whole screen inside the side safe areas (the panel keeps clear of the top and bottom ones)
+      maxArea: () => ({ x: L.safe?.left || 0, y: 0, w: L.width - (L.safe?.left || 0) - (L.safe?.right || 0), h: L.height }),
+      coverArea: () => L.cover || null,
       gameArea: () => L.game || menuArea(),
+      modes: () => chatModes.filter((m) => { try { return !m.when || m.when(); } catch { return false; } }),
+      store: k.store,
+      context: () => (k.chat.menus ? 'menus' : 'play'),
       hold: (step) => {
         if (!menuOpen) { autosave(); sound.pauseLoops(true); menuOpen = true; }
         menu.hidden = true;
@@ -472,18 +529,20 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (menuOpen && !overlayStep && !menu.hidden && !menuSub) buildMenu();
   });
 
-  let menuSub = null;
+  let menuSub = null, newIndex = 1;
   function buildMenu(sub = null) {
     menuSub = sub;
     if (sub === 'new') {
       // New game with a choice of modes (game.newGameModes)
       menuItems = [...game.newGameModes.map(([label, mode]) => [`New ${label} game`, () => { closeMenu(); newGame(mode); }]),
-        ['Back', () => { menuIndex = 1; buildMenu(); }]];
+        ['Back', () => { menuIndex = newIndex; buildMenu(); }]];
       return showMenu('New game');
     }
     const items = [
       ['Resume', closeMenu],
       ['New game', game.newGameModes?.length ? () => { menuIndex = 0; buildMenu('new'); } : () => { closeMenu(); newGame(); }],
+      // the game's own entries (game.menuItems(k) → [[label, fn]]), each closing the menu first
+      ...(game.menuItems?.(k) || []).map(([label, fn]) => [label, () => { closeMenu(); fn(); }]),
       [`Sound: ${settings.get('sound') ? 'On' : 'Off'}`, () => {
         settings.set('sound', !settings.get('sound'));
         sound.setMuted(!settings.get('sound'));
@@ -495,6 +554,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
     if (help.has) items.push(['Manual', () => help.openManual(), 'help'], ['Ask', () => help.openChat(), 'help']);
     items.push(['Home', () => { autosave(); location.href = './'; }]);
+    newIndex = items.findIndex((it) => it[0] === 'New game');
     menuItems = items;
     showMenu();
   }
@@ -522,6 +582,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   function highlightMenu() {
     menu.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === menuIndex));
   }
+
+  // The game is on its own menu (inMenu): nothing to pause.
+  function ownMenu() { try { return !!game.inMenu?.(k); } catch { return false; } }
 
   function openMenu(note = '') {
     if (menuOpen || !calib.hidden || blocked) return;
@@ -552,7 +615,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     const g = menuItems[menuIndex]?.[2], d = input.pressed('right') ? 1 : input.pressed('left') ? -1 : 0;
     if (g && d && menuItems[menuIndex + d]?.[2] === g) { menuIndex += d; highlightMenu(); }
     if (input.pressed('a') || input.pressed('start')) menuItems[menuIndex][1]();
-    else if (input.pressed('b')) { if (menuSub) { menuIndex = 1; buildMenu(); } else closeMenu(); }
+    else if (input.pressed('b')) { if (menuSub) { menuIndex = newIndex; buildMenu(); } else closeMenu(); }
   }
 
   // ---------------------------------------------------------------- crease calibration
@@ -678,7 +741,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       sound.suspend();
       input.reset();
       pad.releaseAll();
-      if (!game.resumePlaying) openMenu();
+      if (!game.resumePlaying && !ownMenu()) openMenu();
     } else {
       last = performance.now();
       acc = 0;
@@ -737,5 +800,6 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     }
   }
   requestAnimationFrame(frame);
+  setTimeout(() => quotaNotice().catch(() => {}), 8000);   // storage nearly full: a gentle notice, once a day
   return k;
 }

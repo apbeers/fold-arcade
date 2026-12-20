@@ -39,6 +39,7 @@ import { STORIES } from './stories/index.js';
 import { STEP_DOCS, DATA_STEPS, CUSTOM_STORY } from './stories/steps.js';
 import { saved } from './saved.js';
 import { BUILTIN } from './recipes/index.js';
+import { GIANT_KINDS, GIANT_ABOUT } from './gen/giants.js';
 import { WEATHER_GROUPS, GROUP_WORDS, CLIMATES, CLIMATE_WORDS, SEASONS, DEFAULT_SEASONS } from './climate.js';
 
 export const RECIPE_FORMAT = 1;
@@ -98,7 +99,7 @@ export const ROLE_KEYS = Object.keys(ERA_ROLES);
 const ERA_ALIAS = { classic: 'frontier', village: 'frontier', villages: 'frontier', western: 'frontier', castle: 'medieval', castles: 'medieval', knights: 'medieval', knight: 'medieval', viking: 'norse', vikings: 'norse', nordic: 'norse', rome: 'roman', romans: 'roman', egypt: 'egyptian', pharaoh: 'egyptian', pharaohs: 'egyptian', pyramids: 'egyptian', japan: 'samurai', japanese: 'samurai', shogun: 'samurai', shogunate: 'samurai', ninja: 'samurai', aztecs: 'aztec', mesoamerican: 'aztec', maya: 'aztec', mayan: 'aztec', china: 'dynasty', chinese: 'dynasty', imperial: 'dynasty', pirate: 'pirates', piracy: 'pirates', buccaneer: 'pirates', buccaneers: 'pirates', ships: 'pirates', corsairs: 'pirates' };
 export const STONE_KINDS = Object.keys(MEMORIAL);
 export const STORY_KEYS = ['moor', ...Object.keys(STORIES).filter((k) => k !== 'moor'), 'none'];
-export const NUM_RANGE = { ...RANGE, dayLength: [0.25, 4], animals: [0, 3], monsters: [0, 3], haze: [0, 1], wind: [0, 3], seasonLength: [1, 56], winterCrops: [0, 1] };
+export const NUM_RANGE = { ...RANGE, dayLength: [0.25, 4], animals: [0, 3], monsters: [0, 3], haze: [0, 1], wind: [0, 3], seasonLength: [1, 56], winterCrops: [0, 1], digMinutes: [1, 30] };
 // Weather a recipe weighs (climate.js WEATHER_GROUPS), climates, seasons.
 export const WEATHER_KEYS = Object.keys(WEATHER_GROUPS);
 export { CLIMATES, SEASONS };
@@ -120,11 +121,12 @@ export const DEFAULT_RECIPE = Object.freeze({
   settlements: { eras: {}, ...Object.fromEntries(Object.keys(RANGE4).map((k) => [k, DEFAULT_GEN[k]])), crews: 'friendly' },
   realms: { count: DEFAULT_GEN.realms, size: DEFAULT_GEN.realmSize, depth: DEFAULT_GEN.realmDepth, kinds: {}, folk: DEFAULT_GEN.realmFolk, hidden: DEFAULT_GEN.realmHidden },
   creatures: { hostile: true, animals: 1, monsters: 1, spawns: {} },
-  rules: { mode: 'survival', dayLength: 1, startKit: [['apple', 3]], guestCreative: false, keepInventory: false, goalHints: false, fireSpread: true },
+  rules: { mode: 'survival', dayLength: 1, startKit: [['apple', 3]], guestCreative: false, keepInventory: false, goalHints: false, fireSpread: true, pets: { digging: true, digMinutes: 6 } },
   story: 'moor',
   weather: { frequency: {}, wind: 1, climate: 'normal', biomes: {} },
   seasons: { ...DEFAULT_SEASONS },
   theme: { fog: '', haze: 0 },
+  giants: { amount: 0, scale: 2, kinds: {} },
 });
 const copy = (v) => JSON.parse(JSON.stringify(v));
 export const defaultRecipe = () => copy(DEFAULT_RECIPE);
@@ -203,7 +205,7 @@ function buildSchema() {
       } },
       settlements: { type: 'object', additionalProperties: false, description: 'villages, towns and cities of the eras (new worlds)', properties: {
         eras: weights(ERA_KEYS, 3, `era -> weight: which eras the settlements are built in (none: frontier, the classic villages): ${ERAS.map((e) => `${e.key} (${e.about})`).join('; ')}`),
-        towns: num(...RANGE4.towns, 'walled market towns'), cities: num(...RANGE4.cities, 'great cities with districts, a centre, shops and walls'), citySize: num(...RANGE4.citySize, 'how big towns and cities are'),
+        towns: num(...RANGE4.towns, 'walled market towns'), cities: num(...RANGE4.cities, 'great cities with districts, a centre, shops and walls'), citySize: num(...RANGE4.citySize, 'how big towns and cities are: 0.5 small, 1 normal, 2 vast, 3 huge, 4 colossal'),
         walls: num(...RANGE4.walls, 'how often towns and cities are walled'), ports: num(...RANGE4.ports, 'harbours, piers and ships at anchor on the water'), detail: num(...RANGE4.detail, 'how much is in and around each building'),
         crews: { enum: CREWS, description: 'pirate crews: friendly traders or hostile raiders' },
       } },
@@ -221,6 +223,9 @@ function buildSchema() {
         mode: { enum: MODES }, dayLength: num(0.25, 4, 'how long a day lasts (2: twice as long)'), startKit: kit('what you start with (not in Creative)'),
         guestCreative: { type: 'boolean', description: 'guests may play Creative' }, keepInventory: { type: 'boolean', description: 'keep your things when you die' }, goalHints: { type: 'boolean', description: 'hints for new players' },
         fireSpread: { type: 'boolean', description: 'fire spreads and burns things away (off: it only burns where lit)' },
+        pets: { type: 'object', additionalProperties: false, description: 'tamed cats and dogs (pets.js)', properties: {
+          digging: { type: 'boolean', description: 'a pet following you digs up small finds now and then' }, digMinutes: num(1, 30, 'about how many minutes between finds'),
+        } },
       } },
       story: { description: 'a built-in story, none, or a story written here', oneOf: [{ enum: STORY_KEYS }, storySchema()] },
       weather: { type: 'object', additionalProperties: false, properties: {
@@ -235,6 +240,11 @@ function buildSchema() {
         fixed: { enum: [null, ...SEASONS], description: 'always this season (null: they change)' },
         start: { enum: SEASONS, description: 'the season a new world begins in' },
         winterCrops: num(0, 1, 'how fast crops grow in winter (0.4 as designed; 0 they wait for spring)'),
+      } },
+      giants: { type: 'object', additionalProperties: false, description: 'really big builds, from large to colossal (new worlds)', properties: {
+        amount: num(0, 3, 'how many (0 none, 1 some, 3 lots)'),
+        scale: { type: 'integer', minimum: 1, maximum: 3, description: 'how big: 1 large, 2 huge, 3 colossal' },
+        kinds: weights(GIANT_KINDS, 3, `which, by weight (0 never, 1 some, 3 most): ${GIANT_KINDS.map((k) => `${k} (${GIANT_ABOUT[k]})`).join('; ')}`),
       } },
       theme: { type: 'object', additionalProperties: false, properties: { fog: { type: 'string', pattern: '^(#[0-9a-fA-F]{6})?$', description: 'the colour of the air, #rrggbb (empty: as the land has it)' }, haze: num(0, 1, 'how thick that air is') } },
     },
@@ -347,7 +357,7 @@ const HOME = {
   ...Object.fromEntries(LAND_KEYS.map((k) => [k, 'land'])), biomes: 'land',
   ...Object.fromEntries(PLACE_NUMS.map((k) => [k, 'places'])), storyPlaces: 'places', kinds: 'places', wonderKinds: 'places', names: 'places', palette: 'places',
   hostile: 'creatures', monsters: 'creatures', animals: 'creatures', spawns: 'creatures',
-  mode: 'rules', dayLength: 'rules', startKit: 'rules', guestCreative: 'rules', keepInventory: 'rules', goalHints: 'rules', fireSpread: 'rules',
+  mode: 'rules', dayLength: 'rules', startKit: 'rules', guestCreative: 'rules', keepInventory: 'rules', goalHints: 'rules', fireSpread: 'rules', pets: 'rules', digging: 'rules', digMinutes: 'rules',
   fog: 'theme', haze: 'theme', intro: 'world', seed: 'world',
   realmSize: 'realms', realmDepth: 'realms', realmKinds: 'realms', realmFolk: 'realms', realmHidden: 'realms', folk: 'realms',
   eras: 'settlements', era: 'settlements', ...Object.fromEntries(Object.keys(RANGE4).map((k) => [k, 'settlements'])), crews: 'settlements', pirates: 'settlements',
@@ -360,7 +370,51 @@ const REALM_OWN = new Set(['count', 'size', 'depth', 'hidden', 'kinds', 'kind', 
 const homeOf = (k, v, at) => (at === 'realms' && REALM_OWN.has(k) ? 'realms' : k === 'wonders' ? (isObj(v) || Array.isArray(v) ? 'places' : 'land')
   : k === 'biomes' ? (isObj(v) && (Object.values(v).some((x) => typeof x === 'string' && toNum(x) == null) || (at && !Object.keys(v).length)) ? at && !Object.keys(v).length ? at : 'weather' : 'land') : HOME[k]);
 const SECTIONS = ['world', 'land', 'places', 'settlements', 'realms', 'creatures', 'rules', 'weather', 'seasons', 'theme'];
+SECTIONS.push('giants');          // (a section added later: the giants, gen/giants.js)
 const TOP = new Set(['format', 'name', 'about', 'story', ...SECTIONS]);
+
+// ---- the giants (gen/giants.js): { amount, scale, kinds }, from numbers, words or a list of kinds
+const GIANT_ALIAS = { castle: 'citadel', castles: 'citadel', fortress: 'citadel', fortresses: 'citadel', fort: 'citadel', keep: 'citadel', stronghold: 'citadel', palace: 'citadel', citadels: 'citadel',
+  pyramids: 'pyramid', ziggurat: 'pyramid', ziggurats: 'pyramid', temples: 'temple', cathedral: 'temple', cathedrals: 'temple', shrine: 'temple', parthenon: 'temple',
+  statues: 'statue', colossus: 'statue', monument: 'statue', monuments: 'statue', idol: 'statue', idols: 'statue', figure: 'statue',
+  walls: 'wall', greatwall: 'wall', rampart: 'wall', ramparts: 'wall', bridges: 'bridge', viaduct: 'bridge', viaducts: 'bridge', aqueduct: 'bridge',
+  ships: 'ship', galleon: 'ship', galleons: 'ship', ark: 'ship', boat: 'ship', boats: 'ship', warship: 'ship', ruin: 'ruins', arena: 'ruins', arenas: 'ruins', colosseum: 'ruins', amphitheatre: 'ruins', amphitheater: 'ruins', coliseum: 'ruins' };
+const SIZE_WORDS = { small: 0.6, tiny: 0.5, little: 0.6, normal: 1, medium: 1, big: 1.5, bigger: 1.5, large: 1.5, vast: 2, great: 2, grand: 2, huge: 3, giant: 3, gigantic: 3.5, massive: 3, enormous: 3.5, immense: 3.5, colossal: 4, titanic: 4, mega: 4, epic: 3.5 };
+const sizeWord = (t) => { let best = null; for (const w of String(t).toLowerCase().match(/[a-z]+/g) || []) if (SIZE_WORDS[w] != null) best = Math.max(best ?? 0, SIZE_WORDS[w]); return best; };
+export const giantKey = (k) => (GIANT_KINDS.includes(k) ? k : GIANT_ALIAS[squash(k)] || GIANT_KINDS.find((g) => squash(k).startsWith(g)) || null);
+// "a colossal castle and pyramids" / ["castle", "ship"] / true
+function giantsFromWords(v) {
+  if (typeof v === 'boolean' || typeof v === 'number') return { amount: Number(v) || 0 };
+  const list = Array.isArray(v) ? v.map(String) : String(v).split(/[^a-z]+/i);
+  const kinds = {};
+  for (const w of list) { const k = giantKey(w.trim().toLowerCase()); if (k) kinds[k] = 1; }
+  const sz = Array.isArray(v) ? null : sizeWord(v);
+  return { kinds, ...(sz ? { scale: sz >= 3.5 ? 3 : sz >= 2.5 ? 2 : 1 } : {}) };
+}
+function repairGiants(Gi, out, notes) {
+  if (!isObj(Gi) || !Object.keys(Gi).length) return;
+  const D = DEFAULT_RECIPE.giants;
+  let kinds = Gi.kinds ?? Gi.kind;
+  if (typeof kinds === 'string' || Array.isArray(kinds)) kinds = giantsFromWords(kinds).kinds;
+  const k = {};
+  if (isObj(kinds)) for (const [name, w] of Object.entries(kinds)) {
+    const key = giantKey(name);
+    if (!key) { notes.push(`giants.kinds: "${name}" isn't a giant the game builds (${GIANT_KINDS.join(', ')}), so it was left out`); continue; }
+    let n = toNum(w);
+    if (n == null) n = toBool(w) ? 1 : 0;
+    if (n > 3 || n < 0) { notes.push(`giants.kinds: ${key} ${n} is outside 0 to 3: set to ${Math.max(0, Math.min(3, n))}`); n = Math.max(0, Math.min(3, n)); }
+    if (n > 0) k[key] = Math.round(Math.max(k[key] || 0, n) * 100) / 100;
+  } else if (kinds != null) notes.push('giants.kinds should be giants and their weights, like { "citadel": 1 }: every kind');
+  let scale = Gi.scale ?? Gi.size;
+  if (typeof scale === 'string' && toNum(scale) == null) { const w = sizeWord(scale); scale = w == null ? undefined : w >= 3.5 ? 3 : w >= 2.5 ? 2 : 1; }
+  out.giants.scale = Math.round(numberIn(scale, D.scale, [1, 3], 'giants.scale', notes));
+  // kinds named but no amount: some of them; an amount and no kinds: every kind
+  const amount = Gi.amount ?? Gi.count ?? Gi.many;
+  out.giants.amount = numberIn(amount, Object.keys(k).length ? 1 : D.amount, [0, 3], 'giants.amount', notes);
+  if (out.giants.amount > 0 && !Object.keys(k).length) for (const g of GIANT_KINDS) k[g] = 1;
+  out.giants.kinds = Object.fromEntries(GIANT_KINDS.filter((g) => k[g]).map((g) => [g, k[g]]));
+  for (const key of Object.keys(Gi)) if (!['kinds', 'kind', 'scale', 'size', 'amount', 'count', 'many'].includes(key)) notes.push(`giants.${key} isn't a giants setting, so it was left out`);
+}
 
 export function repairRecipe(input) {
   const notes = [];
@@ -374,6 +428,7 @@ export function repairRecipe(input) {
     r.seasons = b != null ? { on: b } : typeof r.seasons === 'string' ? { fixed: r.seasons } : r.seasons;
   }
   if (typeof r.weather === 'string') r.weather = { climate: r.weather };
+  if (r.giants != null && !isObj(r.giants)) r.giants = giantsFromWords(r.giants);
   // fields at the top or in the wrong section: moved to their own
   const sec = {};
   if (typeof r.realms === 'number' || typeof r.realms === 'boolean') r.realms = { count: typeof r.realms === 'boolean' ? (r.realms ? 1 : 0) : r.realms };   // ("realms": 2, how many)
@@ -384,7 +439,7 @@ export function repairRecipe(input) {
     const h = homeOf(k, v);
     if (h) { sec[h][k] ??= v; notes.push(`${k} belongs in ${h}: moved there`); } else notes.push(`"${k}" isn't part of a recipe, so it was left out`);
   }
-  for (const s of SECTIONS) for (const [k, v] of Object.entries(sec[s])) { const h = homeOf(k, v, s); if (h && h !== s) { sec[h][k] ??= v; delete sec[s][k]; notes.push(`${s}.${k} belongs in ${h}: moved there`); } }
+  for (const s of SECTIONS) for (const [k, v] of Object.entries(sec[s])) { if (s === 'giants') continue; const h = homeOf(k, v, s); if (h && h !== s) { sec[h][k] ??= v; delete sec[s][k]; notes.push(`${s}.${k} belongs in ${h}: moved there`); } }
   const D = DEFAULT_RECIPE, out = defaultRecipe();
   out.name = text(r.name, 40).trim() || (input && isObj(input) && Object.keys(input).length ? 'Custom' : D.name);
   out.about = text(r.about, 160).trim() || (out.name === D.name ? D.about : '');
@@ -438,6 +493,7 @@ export function repairRecipe(input) {
     for (const [k, v] of Object.entries(eras)) { const key = ERA_KEYS.includes(k) ? k : eraKey(k); if (key) named[key] = Math.max(named[key] || 0, toNum(v) ?? (toBool(v) ? 1 : 0)); else notes.push(`settlements.eras: "${k}" isn't an era the game has (${ERA_KEYS.join(', ')}), so it was left out`); }
     for (const k of ERA_KEYS) if (named[k] != null) { let n = named[k]; if (n > 3 || n < 0) { notes.push(`settlements.eras: ${k} ${n} is outside 0 to 3: set to ${Math.max(0, Math.min(3, n))}`); n = Math.max(0, Math.min(3, n)); } if (n > 0) out.settlements.eras[k] = Math.round(n * 100) / 100; }
   } else if (eras != null) notes.push('settlements.eras should be eras and their weights, like { "roman": 1 }: frontier villages');
+  if (typeof St.citySize === 'string' && toNum(St.citySize) == null) { const w = sizeWord(St.citySize); if (w != null) St.citySize = Math.max(0.5, w); }
   for (const k of SETTLE_NUMS) out.settlements[k] = numberIn(St[k], D.settlements[k], RANGE4[k], `settlements.${k}`, notes);
   const crew = St.crews ?? (isObj(St.pirates) ? (toBool(St.pirates.hostile) ? 'hostile' : 'friendly') : undefined);
   if (crew != null) { const c = typeof crew === 'boolean' ? (crew ? 'hostile' : 'friendly') : /host|raid|enem|attack|fight|danger|mean|cruel/i.test(String(crew)) ? 'hostile' : 'friendly'; out.settlements.crews = c; }
@@ -494,7 +550,13 @@ export function repairRecipe(input) {
   out.rules.dayLength = numberIn(R.dayLength, 1, NUM_RANGE.dayLength, 'rules.dayLength', notes);
   if (R.startKit !== undefined) out.rules.startKit = kitList(R.startKit, 'rules.startKit', notes, books);
   for (const k of ['guestCreative', 'keepInventory', 'goalHints', 'fireSpread']) out.rules[k] = boolOf(R[k], D.rules[k], `rules.${k}`, notes);
-  for (const k of Object.keys(R)) if (!['mode', 'dayLength', 'startKit', 'guestCreative', 'keepInventory', 'goalHints', 'fireSpread'].includes(k)) notes.push(`rules.${k} isn't a rule, so it was left out`);
+  // pets: an object, or just true / false for their digging; its fields at rules' top level find their way in
+  const PR = isObj(R.pets) ? { ...R.pets } : R.pets !== undefined ? { digging: R.pets } : {};
+  if (R.digging !== undefined) PR.digging ??= R.digging;
+  if (R.digMinutes !== undefined) PR.digMinutes ??= R.digMinutes;
+  out.rules.pets = { digging: boolOf(PR.digging, D.rules.pets.digging, 'rules.pets.digging', notes), digMinutes: numberIn(PR.digMinutes, D.rules.pets.digMinutes, NUM_RANGE.digMinutes, 'rules.pets.digMinutes', notes) };
+  for (const k of Object.keys(PR)) if (!['digging', 'digMinutes'].includes(k)) notes.push(`rules.pets.${k} isn't a pet rule, so it was left out`);
+  for (const k of Object.keys(R)) if (!['mode', 'dayLength', 'startKit', 'guestCreative', 'keepInventory', 'goalHints', 'fireSpread', 'pets', 'digging', 'digMinutes'].includes(k)) notes.push(`rules.${k} isn't a rule, so it was left out`);
 
   // weather
   const Wt = sec.weather;
@@ -544,6 +606,7 @@ export function repairRecipe(input) {
   for (const k of Object.keys(Th)) if (!['fog', 'haze'].includes(k)) notes.push(`theme.${k} isn't a theme setting, so it was left out`);
   // a story's places stay where places are thinned out, unless the recipe says not
   if (out.story !== 'none' && Pl.storyPlaces === undefined) out.places.storyPlaces = true;
+  repairGiants(sec.giants, out, notes);
   return { recipe: out, notes };
 }
 
@@ -736,6 +799,8 @@ export function recipeGen(recipe) {
   // land 5's deep realms (the same: only in a land 5 world's)
   const rm = r.realms || DEFAULT_RECIPE.realms;
   if (g.v >= 5) { for (const [k, gk] of Object.entries(REALM_NUMS)) g[gk] = rm[k]; g.realmKinds = { ...rm.kinds }; g.realmFolk = rm.folk; }
+  const gi = r.giants;
+  if (g.v >= 4 && gi?.amount > 0 && Object.keys(gi.kinds || {}).length) g.giants = { k: { ...gi.kinds }, n: gi.amount, s: gi.scale };
   // a recipe's own story: the places it sends you to stay, like the Moor Chronicle's
   if (typeof r.story === 'object') {
     const keep = new Set();
@@ -758,6 +823,7 @@ export function recipeFromGen(gen, base = DEFAULT_RECIPE) {
   if (g.names) r.places.names = { first: g.names.a, second: g.names.b };
   if (g.v >= 4) { r.settlements = { eras: { ...g.eras }, ...Object.fromEntries(SETTLE_NUMS.map((k) => [k, g[k]])), crews: g.crews }; }
   if (g.v >= 5) r.realms = { count: g.realms, size: g.realmSize, depth: g.realmDepth, kinds: { ...g.realmKinds }, folk: g.realmFolk, hidden: g.realmHidden };   // (DEFAULT_RECIPE's order)
+  if (g.v >= 4) r.giants = g.giants ? { amount: g.giants.n, scale: g.giants.s, kinds: { ...g.giants.k } } : { ...copy(DEFAULT_RECIPE.giants), scale: r.giants?.scale ?? 2 };
   return r;
 }
 // The story a recipe tells: a built-in's id, 'none', or CUSTOM_STORY (its own).
@@ -814,7 +880,7 @@ export function recipeCatalog({ compact = false } = {}) {
   for (const k of REALM_KINDS) line(k, REALM_WORDS[k]);
   out.push('', '## creatures: hostile true/false, animals 0-3, monsters 0-3', '## creatures.spawns (0 never, 1 normal, 3 lots)');
   for (const k of SPAWNABLE) line(k, `${MOBS[k]?.name || k}${SPAWNS.monsters[k] != null ? ' (monster, at night)' : SPAWNS.wild.includes(k) ? ' (wild lands only)' : ''}`);
-  out.push('', '## rules: mode survival|peaceful|creative, dayLength 0.25-4, startKit [[item, count]], guestCreative, keepInventory, goalHints, fireSpread (true/false)');
+  out.push('', '## rules: mode survival|peaceful|creative, dayLength 0.25-4, startKit [[item, count]], guestCreative, keepInventory, goalHints, fireSpread (true/false), pets { digging true/false, digMinutes 1-30 }');
   out.push(`## items: ${(compact ? COMMON_ITEMS : ITEM_KEYS).join(', ')}`);
   out.push('', `## story: ${STORY_KEYS.map((k) => (k === 'none' ? 'none (free play)' : `${k} (${STORIES[k]?.title})`)).join(', ')}, or a story written as data`);
   out.push(`## weather: frequency { ${WEATHER_KEYS.join(', ')}: 0 never, 1 normal, 3 lots }, wind 0-3 (0 calm, 3 gales), climate ${CLIMATES.join('|')}, biomes { land: climate }`);
@@ -822,6 +888,7 @@ export function recipeCatalog({ compact = false } = {}) {
   if (!compact) for (const k of CLIMATES) line(`climate ${k}`, CLIMATE_WORDS[k]);
   out.push(`## seasons: on true/false, length 1-56 (days each; 7 makes a 28-day year), fixed null|${SEASONS.join('|')} (always that season), start ${SEASONS.join('|')}, winterCrops 0-1 (crop growth in winter)`);
   out.push('## theme: fog #rrggbb, haze 0-1', '## world: name, intro (text shown at the start), seed');
+  out.push(compact ? `## giants: amount 0-3, scale 1 large|2 huge|3 colossal, kinds { ${GIANT_KINDS.join('|')}: 0-3 }` : `## giants (really big builds): amount 0-3 (0 none), scale 1 large|2 huge|3 colossal, kinds { kind: 0-3 }: ${GIANT_KINDS.map((k) => `${k} (${GIANT_ABOUT[k]})`).join(', ')}`);
   if (!compact) {
     out.push('', '## writing a story: { title, start: { letter: bookId }, books: [{ n, id, title, pages: [...] }], places: { id: { kinds: [...] } | { home: true } }, characters: { id: { name, at: placeId, talk: { chapterId: [...] } } }, chapters: [{ id, title, steps: [...] }], end }');
     out.push('Each step: { id, type, journal, learned, rumours, give, requires } and its type\'s fields:');
@@ -842,6 +909,13 @@ export function compactSchema() {
   s.$defs.item = { enum: COMMON_ITEMS };      // (the common ones: any other item key is still repaired in)
   s.properties.weather.properties.biomes = { type: 'object', additionalProperties: { enum: CLIMATES } };   // (a land kind's key, as land.biomes)
   s.properties.settlements.properties.eras = { type: 'object', propertyNames: { enum: ERA_KEYS }, additionalProperties: { type: 'number', minimum: 0, maximum: 3 } };   // (shorter: the same eras)
+  // weights by key, shorter (the same keys and range: this keeps the compact schema in a small model's budget)
+  const byKey = (w) => ({ type: 'object', propertyNames: { enum: Object.keys(w.properties) }, additionalProperties: Object.values(w.properties)[0] });
+  s.properties.land.properties.biomes = byKey(s.properties.land.properties.biomes);
+  if (s.properties.giants) s.properties.giants.properties.kinds = { type: 'object', propertyNames: { enum: GIANT_KINDS }, additionalProperties: { type: 'number', minimum: 0, maximum: 3 } };
+  // the house blocks' list once, not four times (wall, post, floor, roof): room in the prompt for more
+  const pal = s.properties.places.properties.palette?.properties;
+  if (pal?.wall?.enum) { s.$defs.block = { enum: pal.wall.enum }; for (const k of ['wall', 'post', 'floor', 'roof']) if (JSON.stringify(pal[k]) === JSON.stringify(s.$defs.block)) pal[k] = { $ref: '#/$defs/block' }; }
   s.properties.realms.properties.kinds = { type: 'object', propertyNames: { enum: REALM_KINDS }, additionalProperties: { type: 'number', minimum: 0, maximum: 3 } };
   // (shorter: the same kinds of place; the world maker's schema lists them one by one again, maker.js worldSchema)
   s.properties.places.properties.kinds = { type: 'object', propertyNames: { enum: [...PLACE_KINDS, ...VILLAGE_VARIANTS] }, additionalProperties: { type: 'number', minimum: 0, maximum: 2 } };

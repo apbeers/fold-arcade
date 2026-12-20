@@ -11,6 +11,7 @@ import { snd } from './sounds.js';
 import { breakBlock, interact, eat, place, till, EAT_TIME } from './actions.js';
 import { throwEgg, trample, dropEverything } from './farm.js';
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
+import { usePet } from './pets.js';
 import { useRod } from './fishing.js';
 import { openMap } from './mapview.js';
 import { tradeWith } from './villagers.js';
@@ -325,6 +326,7 @@ export function updatePlayer(dt, k) {
     if (!done && (slot?.id === I.map || slot?.id === I.chronmap) && usePress) { openMap(); done = true; }
     if (!done && P.riding && usePress) { dismount(); done = true; }
     if (!done && mob && usePress && MOBS[mob.type].villager) done = tradeWith(mob, k);
+    if (!done && mob && usePress && mob.tame) done = usePet(mob, slot, k);   // your pet's menu, its collar (pets.js)
     if (!done && mob && slot && usePress) done = feedAnimal(mob, slot, k);
     if (!done && mob && usePress && (MOBS[mob.type].vehicle || (mob.tame && mob.saddled))) done = mount(mob);
     if (!done && hit && usePress) done = interact(hit, k);

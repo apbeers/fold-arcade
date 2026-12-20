@@ -15,6 +15,7 @@ const S = CHUNK * CHUNK;
 const IDX = (x, y, z) => x + z * CHUNK + y * S;
 export const ckey = (cx, cz) => `${cx},${cz}`;
 const CHUNK_KEY = /^-?\d+,-?\d+$/;
+const DROP = Symbol('delete');     // put(key, DROP): delete the key, with the same retries as a write
 
 // ---------------------------------------------------------------- run-length coding for saves
 // A saved chunk is { b, m }: blocks and meta, each as [value, count, value, count, ...] in a
@@ -112,6 +113,8 @@ export class World {
       : new Inline();
     this.saved = new Set();            // keys of edited chunks in the database
     this.memSaved = new Map();         // edited chunks kept in memory when there's no database
+    this.retry = new Map();            // db key -> value (DROP: a delete) whose write failed: kept and tried again
+    this.wgen = new Map();             // db key -> the newest write's number (an older one failing doesn't come back)
     this.ready = !this.db;
     this.water = new Set();            // cells whose water needs an update
     this.waterTimer = 0;
@@ -150,7 +153,7 @@ export class World {
     this.bad.add(key);
     console.warn(`Cragmoor: chunk ${key} couldn't be read, kept aside`, e);
     const at = `${this.worldId}:bad:${key}`;
-    this.db?.get(at).then((had) => (had == null ? this.db.set(at, raw) : null)).catch(() => {});
+    this.db?.get(at).then((had) => (had == null ? this.put(`bad:${key}`, raw) : null)).catch(() => {});
     this.onBad?.(key);
   }
   get writable() { return !this.failed && !this.stopped; }
@@ -557,11 +560,44 @@ export class World {
     this.onUnload(c);
   }
 
+  // Every write to the world's database goes through here: a write that fails (storage full or blocked)
+  // is reported by the kit (a notice, k.problem), kept in memory and tried again with a growing wait,
+  // until it lands or a newer write of the same key replaces it. Never throws.
+  put(key, value) {
+    const k = `${this.worldId}:${key}`, n = (this.wgen.get(k) || 0) + 1;
+    this.wgen.set(k, n);
+    this.retry.delete(k);
+    const p = value === DROP ? this.db.del(k) : this.db.set(k, value);
+    return p.then(() => { if (this.wgen.get(k) === n) this.wgen.delete(k); }, () => {
+      if (this.wgen.get(k) !== n) return;
+      this.retry.set(k, value);
+      if (!this.retryTimer) this.retryTimer = setTimeout(() => this.retryWrites(), this.retryWait ||= 2000);
+    });
+  }
+  async retryWrites() {
+    this.retryTimer = 0;
+    const items = [...this.retry];
+    this.retry.clear();
+    let failed = false;
+    for (const [k, value] of items) {
+      if (this.retry.has(k) || !this.wgen.has(k)) continue;      // written again meanwhile
+      const n = this.wgen.get(k);
+      try { await (value === DROP ? this.db.del(k) : this.db.set(k, value)); if (this.wgen.get(k) === n) this.wgen.delete(k); }
+      catch { if (this.wgen.get(k) === n) { this.retry.set(k, value); failed = true; } }
+    }
+    if (failed || this.retry.size) {
+      this.retryWait = Math.min(60e3, (this.retryWait || 2000) * 2);
+      if (!this.retryTimer) this.retryTimer = setTimeout(() => this.retryWrites(), this.retryWait);
+    } else this.retryWait = 0;
+  }
+  // Writes not yet landed (tests).
+  get unsaved() { return this.retry.size; }
+
   writeChunk(c) {
     if (!c.blocks || !this.writable) return;
     if (!this.db) { this.memSaved.set(c.key, { blocks: c.blocks.slice(), meta: c.meta.slice() }); return; }
     this.saved.add(c.key);
-    this.db.set(`${this.worldId}:${c.key}`, { b: rle(c.blocks), m: rle(c.meta) }).catch((e) => console.warn('chunk save failed', e));
+    this.put(c.key, { b: rle(c.blocks), m: rle(c.meta) });
   }
 
   // Write every chunk changed since the last flush.
@@ -576,7 +612,7 @@ export class World {
       this.changesDirty = false;
       const flat = [];
       for (const [k, [id, meta]] of this.changes) flat.push(...k.split(',').map(Number), id, meta);
-      this.db.set(`${this.worldId}:changes`, flat).catch(() => {});
+      this.put('changes', flat);
     }
   }
 
@@ -601,14 +637,14 @@ export class World {
     if (!d) { this.forget(key); return; }
     if (!this.db) { try { this.memSaved.set(key, decodeChunk(d)); } catch (e) { console.warn('Cragmoor: a chunk from the host could not be read', key, e); } return; }
     this.saved.add(key);
-    this.db.set(`${this.worldId}:${key}`, { b: Uint16Array.from(d.b), m: Uint16Array.from(d.m) }).catch(() => {});
+    this.put(key, { b: Uint16Array.from(d.b), m: Uint16Array.from(d.m) });
   }
 
   forget(key) {
     if (!this.writable) return;
     if (this.db && !this.ready) { this.opened.then(() => this.ready && this.forget(key)); return; }
     this.memSaved.delete(key);
-    if (this.saved.delete(key) && this.db) this.db.del(`${this.worldId}:${key}`).catch(() => {});
+    if (this.saved.delete(key) && this.db) this.put(key, DROP);
   }
 
   // Another copy's changes, applied wherever the chunk is (loaded or not): [x, y, z, id, meta, ...].
@@ -641,7 +677,7 @@ export class World {
       }
       if (this.chunks.get(key)?.blocks) { for (const [x, y, z, id, m] of sets) this.set(x, y, z, id, m); continue; }   // it loaded meanwhile
       if (!this.db) this.memSaved.set(key, { blocks, meta });
-      else { this.saved.add(key); await this.db.set(`${this.worldId}:${key}`, { b: rle(blocks), m: rle(meta) }); }
+      else { this.saved.add(key); await this.put(key, { b: rle(blocks), m: rle(meta) }); }
     }
     this.flush();
   }
@@ -655,7 +691,7 @@ export class World {
     for (const k of keys) {
       // chunks, changes, format, old copies (was<v>:), unreadable chunks (bad:), saves and their backups
       const m = /^(w\w+):/.exec(k) || /^save:(w\w+)(\.v\d+)?$/.exec(k);
-      if (m && !keep.has(m[1])) this.db.del(k);
+      if (m && !keep.has(m[1])) this.db.del(k).catch(() => {});   // (reported by the kit; tried again next launch)
     }
   }
 

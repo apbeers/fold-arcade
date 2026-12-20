@@ -49,6 +49,12 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
   to its ending), and the closest built-in recipe by keyword. `browser/cragmoor-maker.cjs` drives the pages with
   a stand-in model (`window.__FA_HELPER_ENGINE__`): canned, slow and garbled answers, Cancel, Try again, Save,
   Tweak, an online server, Create, and the no-model path.
+- **Making a world in the chat, and the chat's sizes:** `browser/cragmoor-chat.cjs` (a stand-in model):
+  Create New World → Chat… maximized, a described world's card, Change something (with the model and by plain
+  words), Cancel, Make world, the sizes by touch and controller and remembered apart for menus and play, Ask
+  in the same chat. **Giant builds and huge cities:** `bots/cragmoor-giants.mjs` finds and builds every kind
+  at every scale, checks nothing floats (a flood from the ground through every block), the level base, chests,
+  chunk cost (≤ 1.3 ×), pinned hashes of land 4 without them, the recipe and the maker's words.
 - **In an agent session, run one test file per command** so each finishes inside the 2-minute tool limit:
   `node tools/tests/bots/cragmoor-farm.mjs`, `node tools/tests/browser/layout.cjs`, and so on; or `run.sh`
   with names, which runs them in parallel within the limit.

@@ -71,7 +71,8 @@ export const RANGE = {
   volcanic: [0, 3], wonders: [0, 3], underground: [0, 2],
 };
 // Land 4's own numbers (only in land 4 settings).
-export const RANGE4 = { towns: [0, 3], cities: [0, 3], citySize: [0.5, 2], walls: [0, 2], ports: [0, 2], detail: [0, 2] };
+// citySize over 2 (huge and colossal towns and cities) came later: only recipes that ask for it reach it.
+export const RANGE4 = { towns: [0, 3], cities: [0, 3], citySize: [0.5, 4], walls: [0, 2], ports: [0, 2], detail: [0, 2] };
 export const LAND4_KEYS = ['eras', ...Object.keys(RANGE4), 'crews'];
 // Land 5's own (only in land 5 settings).
 export const RANGE5 = { realms: [0, 3], realmSize: [0.5, 2], realmDepth: [0.5, 2], realmHidden: [0, 1] };
@@ -109,6 +110,8 @@ export function cleanGen(g) {
     out.eras = weights(g.eras && typeof g.eras === 'object' ? Object.fromEntries(Object.entries(g.eras).sort()) : null, 3, true) || {};
     for (const [k, r] of Object.entries(RANGE4)) out[k] = num(g[k], DEFAULT_GEN[k], r);
     out.crews = g.crews === 'hostile' ? 'hostile' : 'friendly';
+    const gi = cleanGiants(g.giants);
+    if (gi) out.giants = gi;
   }
   if (out.v >= 5) {
     for (const [k, r] of Object.entries(RANGE5)) out[k] = num(g[k], DEFAULT_GEN[k], r);
@@ -160,6 +163,18 @@ function cleanExtras(g, out) {
   }
   if (Array.isArray(g.keep)) { const keep = [...new Set(g.keep.filter((k) => word(k)))].slice(0, 32).sort(); if (keep.length) out.keep = keep; }
 }
+// Land 4's giants (gen/giants.js), only when a recipe asks for them: { k: { kind: weight 0-3 }, n: how many
+// (0-3), s: scale 1 large, 2 huge, 3 colossal }. None, or none of any kind: no key at all (the land as before).
+export function cleanGiants(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const k = weights(v.k, 3, true);
+  const n = num(v.n, 1, [0, 3]), sc = Math.round(num(v.s, 2, [1, 3]));
+  if (!k || !n || !Object.values(k).some((w) => w > 0)) return null;
+  return { k: Object.fromEntries(Object.entries(k).sort()), n: Math.round(n * 100) / 100, s: sc };
+}
+// Do these settings reach past what the first land 4 phones could build (giants, or towns and cities over
+// size 2)? together.js tells such phones to update rather than build another world.
+export const genBeyond = (g) => !!g && typeof g === 'object' && (!!g.giants || g.citySize > 2);
 // Do these settings have any of a recipe's extras?
 export const genExtras = (g) => !!g && typeof g === 'object' && GEN_EXTRAS.some((k) => g[k] != null);
 // A place kind's weight (kinds; a village's kind of village too), 1 when not set.

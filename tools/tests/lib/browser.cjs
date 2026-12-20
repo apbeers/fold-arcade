@@ -96,6 +96,17 @@ const menu = (p) => p.evaluate(() => {
   return m.hidden ? 'closed' : m.innerText.replace(/\n+/g, ' | ');
 });
 
+// The game's save as it landed on the phone (kit/saves.js: IndexedDB, the last good slot; else the older
+// localStorage save), as JSON text, or null.
+const savedGame = (p, g) => p.evaluate(async (g) => {
+  const { kitDB } = await import('./kit/db.js');
+  const ptr = await kitDB.get(`@save/${g}/ptr`);
+  const rec = ptr && !ptr.cleared ? await kitDB.get(`@save/${g}/${ptr.slot}`) : null;
+  if (rec?.json) return rec.json;
+  if (rec?.gz) return new Response(new Blob([rec.gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return ptr?.cleared ? null : localStorage.getItem(`fold-arcade.${g}.save`);
+}, g);
+
 const results = [];
 function check(name, ok, detail = '') {
   results.push({ name, ok });
@@ -107,4 +118,4 @@ function done() {
   process.exitCode = failed ? 1 : 0;
 }
 
-module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, frame, press, until, gameReady };
+module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, frame, press, until, gameReady, savedGame };

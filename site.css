@@ -33,6 +33,9 @@ h1 { margin: 8px 0 4px; font-size: 28px; letter-spacing: .02em; }
 .install[hidden] { display: none; }
 .notice { margin: -6px 0 18px; padding: 12px 14px; border-radius: 12px; background: #2a2414; color: #ffd34d; font-size: 15px; }
 .notice[hidden] { display: none; }
+#tab-warn { position: relative; padding-right: 40px; line-height: 1.4; }
+.note-x { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: inherit; font-size: 18px; padding: 6px 8px; }
+.note-btn { display: inline-block; margin-top: 8px; padding: 6px 12px; border-radius: 9px; background: #ffd34d; color: #2a2414; font-weight: 700; text-decoration: none; }
 
 /* Header with the settings button */
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

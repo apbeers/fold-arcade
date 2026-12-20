@@ -345,6 +345,8 @@ glowroot(334, 1, 335, 5, [4200, 1]);
 glowroot(335, 2, 336, 7, [4200, 1]);
 glowroot(336, 3, null, 10, (r) => [4200, 2 + Math.floor(r() * 3)]);       // one to eat, the rest to plant
 block(337, 'sporeloam', 'Spore Loam', { tex: { top: 'sporeloam', side: 'sporeloam_side', bottom: 'dirt' }, hardness: 0.6, tool: 'shovel', drop: 2 });
+// pets (pets.js): a bed your cat or dog goes back to when told to (blocks 400 up: see AGENTS.md)
+block(400, 'petbed', 'Pet Bed', { shape: 'bed', tex: { top: 'petbed_top', side: 'petbed_side', bottom: 'ashplanks' }, opaque: false, filter: 0, hardness: 0.5, needsSupport: true });
 export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
 export const LEAVES = new Set([9, 11, ...WOODS.map((w) => w.leaves)]);
 // Broadleaf trees: their leaves turn in autumn and fall in winter (render.js, by a mark in the mesh: mesh.js).
@@ -806,6 +808,7 @@ COLORS.forEach((_, c) => {
   recipe(CARPET0 + c, 3, [[WOOL0 + c, 2]]);
   recipe(BED0 + c, 1, [[WOOL0 + c, 3], ['planks', 3]], 'bench');
 });
+recipe(400, 1, [[WOOL0, 2], ['planks', 1]], 'bench');   // a Pet Bed (pets.js)
 recipe(207, 1, [[131, 2]]);
 recipe(208, 1, [[128, 3], [138, 3]], 'bench');
 recipe(209, 4, [[128, 1], [210, 1], [14, 1]]);

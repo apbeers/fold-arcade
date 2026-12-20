@@ -21,6 +21,7 @@ import { realmAt, CELL as REALM_CELL } from './gen/realms.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
+import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
 import { DAY, dayLength, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault, adoptWorlds } from './worlds.js';
@@ -35,7 +36,7 @@ import { tickVaults, bossInView } from './vault.js';
 import { tickSwitches } from './switches.js';
 import { tickBees } from './bees.js';
 import { tickVillagers, tradeWith, offersOf, tradeRows, talk } from './villagers.js';
-import { tickPlaces, drawBanner, noteBiome } from './places.js';
+import { tickPlaces, drawBanner, noteBiome, resetLands, found as foundPlace, LAND_GAP } from './places.js';
 import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
 import { nearestStructure } from './structures.js';
@@ -46,6 +47,7 @@ import { tickFire, updateFireFx, updateBurning, drawBurning, fireDebug, fireSpre
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
+import { registerWorldChat } from './chatmaker.js';
 import { MODES, modeOf, setMode, creativeAllowed, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows, landLabel, createFromRecipe, addRecipe } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
@@ -59,7 +61,7 @@ import { wonderAt } from './wonders.js';
 import { tickShore, openBottle, rollShell, dugGround } from './beach.js';
 import { useCase, donate, donateAll, identify, museumAt, casesOf, shownCount, tickMuseums, museumWay, museumRows } from './museum.js';
 import { daily, shakeTree, rateHome, announceRating, greet, birthday, birthdayText, sellerOffers, sellerDay, tickTraveller, tickRating, decoratorRows } from './daily.js';
-import { museumCases } from './sites.js';
+import { museumCases, bigSite } from './sites.js';
 import { questRows, cleanQuests, makeQuest, finishQuest, questReady, questText } from './quests.js';
 import { enchantRows, enchant, canEnchant, openEnchanting } from './enchant.js';
 import { tickBrews, drinkBrew, springAt, fxLine } from './brews.js';
@@ -72,6 +74,10 @@ import { emberholdPlan, emberholdNear, EMBER } from './emberhold.js';
 import { updateReader, drawReader } from './reader.js';
 import { BOOKS, bookByN } from './books.js';
 import { STORIES } from './stories/index.js';
+import * as photo from './photo.js';
+import * as pets from './pets.js';   // pets: names, collars, commands, digging (pets.js)
+import * as share from './share.js';   // sharing worlds as files and codes (title.js's Share… and Import…)
+import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 export * as recipes from './recipe.js';       // world recipes (recipe.js): the server makes worlds from them too
 
@@ -165,17 +171,20 @@ function applyOpts(k) {
   if (R && (!prev || prev.shadows !== S.opts.shadows)) R.setShadows(S.opts.shadows);
   if (R && (!prev || prev.shaders !== S.opts.shaders)) R.setRich(S.opts.shaders);
   if (R && (!prev || prev.textures !== S.opts.textures)) R.setTextures(S.opts.textures);   // painted the first time it's picked
+  R?.farland?.setLevel(S.opts.farLand ?? 2);
   if (world) world.radius = viewRadius(S.opts);
 }
 
 function reset(k, seed, gen = null) {   // gen: a new world's land settings (worldgen.js; default: the defaults)
   setKk(k);
   stopWorld();
+  resetLands();
   if (k.three && !R) {
     setR(new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false }));
-    k.three.render = () => R.render();
+    k.three.render = () => { R.render(); photoAfter(); };   // (the shutter keeps the frame just drawn)
+    R.farland = new FarLand(R);
   }
-  if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); }
+  if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); pets.petMessages(T); }
   setS(newState(seed));
   wire();
   const stored = k.store.get('opts', {}) || {};
@@ -203,6 +212,7 @@ export const game = {
   mouseLook: true,
   music: true,                  // k.music, chosen by ambient.js
   resumePlaying: true,          // no pause menu: opening the app shows the main menu (load, how.opening), switching back keeps playing
+  inMenu: () => S?.phase === 'title',   // on the main menu the kit never pauses by itself: coming back finds that menu
   background: '#0b0f18',
   // Saves that survive updates: formats.js holds the version and every conversion (see AGENTS.md → Saves)
   saveVersion: F.save,
@@ -210,6 +220,7 @@ export const game = {
 
   // menu → New game asks Survival or Creative; the title screen can still switch it
   newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
+  menuItems: () => photoMenu(),   // pause menu: Photo mode, Photo album (photo.js)
   init(k) {
     T?.end();
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
@@ -217,6 +228,7 @@ export const game = {
     setMode(k.newGameMode || 'survival');
     homePage(k.newGameMode ? 'create' : 'main');   // menu → New game: straight to Create a new world
     setReseed((seed, gen) => reset(k, seed, gen));
+    registerWorldChat();             // the helper chat's Make a world tab, on the title (chatmaker.js)
   },
 
   update(dt, k) {
@@ -228,6 +240,7 @@ export const game = {
     // a world that can't be opened yet (it needs a conversion): kept as it is, back to the title
     if (world.failed) { parkWorld(world.failed); return; }
     world.writeEvery = kk.autosaveSecs;   // the kit's save interval (shorter in tests)
+    if (k.chat) k.chat.menus = S.phase === 'title';   // the chat's size is kept apart for the menus
     world.update(P.x, P.z, dt);
     if (S.notice && (S.notice.t -= dt) <= 0) S.notice = null;
     // played a while since it opened: a world converted from an older format drops its old copies
@@ -248,8 +261,15 @@ export const game = {
         else if (go) { switchWorld(go); return; }
       }
     }
-    k.mouseLook = !S.ui && !S.mapView && !S.reader;
+    k.mouseLook = !S.ui && !S.mapView && !S.reader && !S.album;
 
+    // A new world on its way (title.js shows it): how much of the ground round the start is made and lit
+    if (S.phase === 'title' && S.startQueued) {
+      const cx = Math.floor(P.x / CHUNK), cz = Math.floor(P.z / CHUNK);
+      let n = 0, m = 0;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { n += 2; const ch = world.chunks.get(`${cx + a},${cz + b}`); if (ch?.blocks) m++; if (ch?.blocks && (!R || ch.light)) m++; }
+      S.making = { p: Math.max(S.making?.p || 0, m / n) };
+    } else if (S.making) S.making = null;
     // Wait for the ground under the player before letting physics run.
     const c = world.chunkAt(P.x, P.z);
     const ready = c && c.blocks && (!R || c.light);
@@ -312,7 +332,11 @@ export const game = {
     // a chest you closed with something moved: a change to share with the other copies
     if (openChest && S.ui?.chest !== openChest) { if (JSON.stringify(openChest.slots) !== openChest.orig) markChest(openChest.key); openChest = null; }
     if (S.ui?.chest?.key) openChest = S.ui.chest;
-    if (S.reader && !S.ui) {
+    if ((S.photo || S.album) && !S.ui) {
+      if (S.album) updateAlbum(dt, k); else updatePhoto(dt, k);   // photo mode or the album (photo.js): you stand still
+      P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
+      if (!holdSeat()) step(world, P, dt);
+    } else if (S.reader && !S.ui) {
       updateReader(k, dt);           // a book, the journal, a sign, someone talking (reader.js)
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
       if (!holdSeat()) step(world, P, dt);
@@ -355,6 +379,7 @@ export const game = {
       tickFire(dt, mobHooks(k));       // fire burning and spreading, creatures alight (fire.js)
       tickVaults(dt);
       tickSiege(dt, k, mobHooks(k));   // Emberhold's garrison and the siege (siege.js)
+      pets.tickPets(dt);               // pets digging up treasures (pets.js)
       tickAftermath(dt);               // what the story's ending changed (aftermath.js)
       tickSwitches(dt, k);
       tickBees(dt);
@@ -393,7 +418,7 @@ export const game = {
       const hid = held ? held.id : -1;
       const sd = sunDir(S.time);
       const eyeY = P.y + EYE + (P.onGround ? Math.sin(P.bob) * 0.04 : 0);
-      r.frame({
+      r.frame(photoFrame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
         bits: [...S.loose.map((l) => ({ id: l.id, item: modelOf(l.item, l.dmg), x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 })), ...displayBits(1 / 60, kk.time)],
@@ -404,8 +429,8 @@ export const game = {
         nightSight: (P.fx?.sight || 0) > 0,
         biomeFog: S.recipe?.theme?.fog && S.recipe.theme.haze > 0 ? [S.recipe.theme.fog, S.recipe.theme.haze] : landOf(S.seed) >= 2 ? LAND_KINDS[S.biomeKind]?.fog || null : null,   // (a recipe's own air: recipe.js theme)
         viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
-      }, world);
-      r.hand.visible = S.phase === 'play';
+      }), world);
+      r.hand.visible = S.phase === 'play' && !S.photo;
     }
     const icons = r ? r.icons : null;
 
@@ -424,10 +449,12 @@ export const game = {
       if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', 160, 164, { size: 9, align: 'center' });
       return;
     }
-    if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
+    if (S.album && !S.ui) k.ui.fitMenu(ctx, () => drawAlbum(ctx));
+    else if (S.photo && !S.ui) drawPhoto(ctx);
+    else if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.reader) k.ui.fitMenu(ctx, () => drawReader(ctx));
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
-    else { T.drawNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }
+    else { T.drawNames(ctx); pets.drawPetNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(0, 0, 320, 225); }
   },
 
@@ -464,7 +491,7 @@ export const game = {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
     stopWorld();
     const opts = S.opts;
-    if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); }
+    if (!T) { setT(createTogether(G)); storyMessages(T); siegeMessages(T); pets.petMessages(T); }
     setS(newState(d.seed));
     wire();
     S.opts = opts;
@@ -478,6 +505,7 @@ export const game = {
     S.player.fx = cleanFx(S.player.fx);
     clearBugs();
     resetGeysers();
+    resetLands();
     S.mobs = unpackAnimals(d.animals);
     // Grow while away: crops, saplings and bushes count the time the game was closed (up to a day)
     if (S.opts.growAway && d.savedAt > 0) {
@@ -509,6 +537,10 @@ export function cleanFx(fx) {
 }
 
 export const _debug = {
+  lands: { noteBiome, resetLands, found: foundPlace, LAND_GAP },   // "You enter" banners (places.js)
+  photo,                                   // photo mode and the album (photo.js)
+  share,                                   // world files and codes (share.js)
+  pets,                                    // pets (pets.js)
   genOf, landOf, setGen, landLabel,        // the land settings of a seed (worldgen.js)
   get k() { return kk; },                  // the kit's k (its online.ui's files, for the browser tests)
   recipes, addRecipe, dayLength, DAY,                      // world recipes (recipe.js; title.js: one kept on the phone)
@@ -554,6 +586,22 @@ export const _debug = {
       Object.assign(P, { x: px, z: pz, y: eye, vx: 0, vy: 0, vz: 0, flying: true, frozen: false,
         yaw: Math.atan2(-(w.x - px), -(w.z - pz)), pitch: -Math.atan2(eye - w.y - 1, back) });
       return [w.x, w.y, w.z];
+    }
+    return null;
+  },
+  // Looking at the nearest giant build of a kind (gen/giants.js), from `back` blocks off and `up` above its base,
+  // in a world whose recipe has them. Returns the site, or null.
+  goToGiant(kind = null, back = null, up = null, turn = 0.7) {
+    const P = S.player, rx0 = Math.floor(P.x / (8 * CHUNK)), rz0 = Math.floor(P.z / (8 * CHUNK));
+    for (let r = 0; r < 12; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      const g = bigSite(S.seed, rx0 + dx, rz0 + dz);
+      if (!g?.giant || (kind && g.giant !== kind)) continue;
+      const span = Math.max(g.x1 - g.x0, g.z1 - g.z0), b = back ?? span * 0.75, u = up ?? span * 0.3;
+      const px = g.x + Math.cos(turn) * b, pz = g.z + Math.sin(turn) * b, eye = Math.min(HEIGHT - 2, g.y + u);
+      Object.assign(P, { x: px, z: pz, y: eye, vx: 0, vy: 0, vz: 0, flying: true, frozen: false,
+        yaw: Math.atan2(-(g.x - px), -(g.z - pz)), pitch: -Math.atan2(eye - g.y - span * 0.08, b) });
+      return { name: g.name, kindName: g.kindName, x: g.x, y: g.y, z: g.z, span };
     }
     return null;
   },

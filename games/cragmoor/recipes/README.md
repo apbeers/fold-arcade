@@ -74,7 +74,8 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   cities are built in (0 to 3: `frontier`, `medieval`, `norse`, `roman`, `egyptian`, `samurai`, `aztec`,
   `dynasty`, `pirates`; none listed: the Frontier's light villages, as the first worlds had). A single
   `"era": "roman"`, a list, or other words (`viking`, `rome`, `japan`, `china`, `pirate`) are repaired in.
-  `towns` and `cities` are how many (0 none, the default; 1 some; up to 3), `citySize` how big (0.5 to 2),
+  `towns` and `cities` are how many (0 none, the default; 1 some; up to 3), `citySize` how big (0.5 to 4: 1 normal, 2 vast, 3 huge, 4 colossal, cities up to 220 blocks across with a
+  second ring of streets; words like `"enormous"` are repaired in),
   `walls` how many towns are walled (0 to 2), `ports` harbours and ships where towns meet water (0 to 2),
   `detail` how much is in and round each building (0 plain to 2 rich), `crews` whether pirate ports' crews
   are `"friendly"` (sailors to trade with) or `"hostile"` (corsairs; `"pirates": { "hostile": true }` too).
@@ -100,6 +101,14 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   and `winterCrops` (how fast crops grow in winter, 0 to 1: 0 they wait for spring). Words are repaired in:
   `"seasons": "always winter"` keeps winter, `"seasons": false` turns them off, `"wind": "gale"` is 3.
 - **theme**: the colour of the air (`fog`, `#rrggbb`) and how thick it is (`haze`, 0 to 1).
+- **giants** (land 4, `../gen/giants.js`): really big builds, one at most in each 3 × 3 regions, away from
+  cities, Emberhold and where you start: `amount` (0 none, the default; 1 some; up to 3), `scale` (1 large,
+  2 huge, 3 colossal) and `kinds` weighing each (0 to 3): `citadel`, `pyramid`, `temple`, `statue`, `wall`,
+  `bridge`, `ship` (in deep sea), `ruins` (a ruined arena). Words are repaired in: `"giants": "a colossal
+  castle and pyramids"`, `"kinds": ["fortress", "colosseum"]` (castle, fortress and keep are a citadel; arena
+  and colosseum the ruins), `"scale": "huge"`; kinds without an amount make some, an amount without kinds
+  every kind. A world with giants or a town size over 2 is new to phones from before them: they're told to
+  update to join it.
 
 ## Writing a story into a recipe
 

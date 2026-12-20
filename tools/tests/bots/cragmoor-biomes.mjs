@@ -316,6 +316,41 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   run(g, 3);
   check('…only the first time', seenBanner === 'Jungle' && !d.S.banner, `${seenBanner} then ${JSON.stringify(d.S.banner)}`);
   check('the stats line knows the biome', d.S.biome === 'Forest' && d.S.biomeName === 'Jungle');
+  // "You enter" banners, not too often: walk (10 blocks a second) through lands A and B, counting banners
+  {
+    const { noteBiome, resetLands, found, LAND_GAP } = d.lands, A = K.JUNGLE, Bk = K.DESERT, shown = [], was = [P.x, P.z, [...d.S.biomesSeen]];
+    resetLands(); d.S.biomesSeen = []; d.S.banner = null;
+    const walk = (kind, secs, speed = 10) => {
+      for (let i = 0; i < secs * 10; i++) {
+        P.x += speed / 10;
+        noteBiome(kind, kind === A ? 'Jungle' : 'Desert', 0.1);
+        if (d.S.banner) { shown.push(d.S.banner.name); d.S.banner = null; }
+      }
+    };
+    for (let i = 0; i < 30; i++) walk(i % 2 ? A : Bk, 1);        // along a border, a second each side
+    check('“You enter”: going back and forth over a border shows nothing', shown.length === 0 && !d.S.biomesSeen.length, shown.join());
+    walk(A, 3);
+    check('…a new kind of land shows the first time', shown.join() === 'Jungle' && d.S.biomesSeen.includes(A), shown.join());
+    walk(Bk, 10);
+    check('…another new one soon after waits (one banner per half minute), but is counted as seen', shown.length === 1 && d.S.biomesSeen.includes(Bk), shown.join());
+    walk(Bk, LAND_GAP);
+    check('…and shows once the gap is over, if you’re still there', shown.join() === 'Jungle,Desert', shown.join());
+    walk(A, 20); walk(Bk, 20); walk(A, 20);
+    check('…coming back into a land you’ve seen after a short while shows nothing', shown.length === 2, shown.join());
+    walk(Bk, 100);
+    walk(A, 5);
+    check('…but after a long while far off in another land it shows again', shown.join() === 'Jungle,Desert,Jungle', shown.join());
+    walk(Bk, 100, 0.5);
+    walk(A, 5);
+    check('…not when you stayed near (time alone isn’t enough)', shown.length === 3, shown.join());
+    resetLands(); d.S.biomesSeen = [];
+    found({ key: 'test:place', name: 'Testford', kind: 'village', x: P.x, z: P.z });
+    const placeBanner = d.S.banner?.name; d.S.banner = null;
+    walk(A, 5);
+    check('…a place just found shows at once, and a land waits its turn after it', placeBanner === 'Testford' && shown.length === 3, `${placeBanner} ${shown.join()}`);
+    delete d.S.found['test:place']; d.S.banner = null;
+    [P.x, P.z, d.S.biomesSeen] = was; resetLands();
+  }
   // the woods: planks from every log, and every planks works where planks are asked for
   const inv = newBag();
   for (const w of WOODS) addItem(inv, w.log, 1);
