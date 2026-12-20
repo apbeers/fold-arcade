@@ -3,6 +3,7 @@
 
 import { tile, blockBoxes, ATLAS_ROWS, B } from '../defs.js';
 import { MOBS, babyLook } from '../mobs.js';
+import { swayFor } from './looks.js';
 const WATER_ID = B.water;
 
 // Renderer's methods (Object.assign onto its prototype in render.js)
@@ -32,6 +33,7 @@ export const methods = {
     const T = this.T, cam = this.camera, U = this.U;
     if (this.looksOverride) v.looks = { ...v.looks, ...this.looksOverride };     // (the tests: dawn mist, wet ground... now)
     this.lastView = v;
+    this.skyOpenAt(v, world);                             // under open sky or underground: fog, fog banks and mist (render/looks.js)
     U.uTime.value += v.dt;
     this.photoGrade = v.grade || null;      // photo mode's filter and vignette (photo.js), used by render()
     U.uMinLight.value += ((v.nightSight ? 0.32 : 0.025) - U.uMinLight.value) * Math.min(1, v.dt * 3);   // a Glowsight Brew
@@ -97,6 +99,11 @@ export const methods = {
     this.waterPlane(v, world);
     this.farland?.frame(v, world);                   // the distant land, and the fog reaching out to it
     if (v.wind) U.uWind.value.set(v.wind[0], v.wind[1], v.wind[2] * (v.gust ?? 1));
+    {   // the sway's own clock (a little faster in wind) and how far it swings and leans, eased (render/looks.js swayFor)
+      const s = swayFor(U.uWind.value.z), q = U.uSway.value, k = Math.min(1, (v.dt || 0.016) * 1.5);
+      q.x = (q.x + (v.dt || 0.016) * s.speed) % 6283.1853;     // (2π × 1000: every sway's frequency repeats there)
+      q.y += (s.amp - q.y) * k; q.z += (s.lean - q.z) * k;
+    }
     if (v.season) U.uSeason.value.set(v.season.fresh || 0, v.season.autumn || 0, v.season.bare || 0, v.season.snow || 0);
 
     // ---- held torch lights the way

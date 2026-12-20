@@ -11,7 +11,7 @@ import { check, done, cpuMs } from '../lib/kit-stub.mjs';
 import { meshChunk, MARK, DEPTH_STEP, POS_SCALE, POS_OFF } from '../../../games/cragmoor/mesh.js';
 import { B, HEIGHT, EMIT } from '../../../games/cragmoor/defs.js';
 import { encodeLamp, decodeLamp, lampRGB, lampTable, lampCode, codeRGB, LAMP_BITS, NEUTRAL } from '../../../games/cragmoor/render/lamps.js';
-import { lookLevel, effectsFor, EFFECTS, stepWet, moonPhase } from '../../../games/cragmoor/render/looks.js';
+import { lookLevel, effectsFor, EFFECTS, stepWet, moonPhase, swayFor } from '../../../games/cragmoor/render/looks.js';
 import { tuftAt } from '../../../games/cragmoor/render/grass.js';
 import { startGame, run } from '../lib/cragmoor.mjs';
 
@@ -108,6 +108,18 @@ const near = (vs, x, y, z) => vs.filter((v) => v.ny > 100 && Math.abs(v.y - y) <
   check(`about half the grass has a tuft (${n} of 10000), a few of them flowers (${fl})`, same && n > 4800 && n < 6200 && fl > 200 && fl < 800);
   let l = 0; for (let x = 0; x < 100; x++) for (let z = 0; z < 100; z++) if (tuftAt(x, z, 0.35)) l++;
   check('Light has fewer', l < n * 0.75);
+}
+
+// ---------------------------------------------------------------- wind in the leaves and grass
+{
+  const ws = [0, 0.1, 0.2, 0.35, 0.5, 0.7, 0.85, 1, 1.4], S0 = swayFor(0);
+  const sp = ws.map((w) => swayFor(w));
+  const maxRatio = Math.max(...sp.map((s) => s.speed / S0.speed));
+  let grows = true;
+  for (let i = 1; i < sp.length; i++) if (sp[i].amp < sp[i - 1].amp || sp[i].lean < sp[i - 1].lean) grows = false;
+  check(`a stronger wind sways the leaves and grass only a little faster (at most ${maxRatio.toFixed(2)}x, from calm to a gale)`, maxRatio <= 1.3 + 1e-9 && sp.every((s) => s.speed >= S0.speed), maxRatio);
+  check('…but bends them farther and leans them downwind, more the stronger it blows', grows && swayFor(1).amp >= 1.5 * S0.amp && swayFor(1).lean > 0.25 && swayFor(0.5).lean > swayFor(0.25).lean * 2, JSON.stringify(sp.map((s) => [s.amp.toFixed(2), s.lean.toFixed(2)])));
+  check('…and a calm day stays gentle', swayFor(0.15).lean < 0.02 && swayFor(0.15).amp < 0.8, JSON.stringify(swayFor(0.15)));
 }
 
 // ---------------------------------------------------------------- levels, wet ground, the moon

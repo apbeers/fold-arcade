@@ -90,6 +90,7 @@ export class Renderer {
       uCloud: { value: 0 },                      // how much of the sky is cloud: partly cloudy, overcast
       uFogTint: { value: new THREE.Vector4(0.8, 0.8, 0.8, 0) },   // the weather's fog: colour (linear) and how much
       uRainbow: { value: 0 },                    // after rain, with the sun out
+      uSway: { value: new THREE.Vector4(0, 0.8, 0.02, 0) },          // the sway's clock, swing and lean downwind (render/looks.js swayFor)
       uWind: { value: new THREE.Vector3(1, 0, 0.2) },              // direction (x, z) and strength 0..1: leaves and grass sway
       uSeason: { value: new THREE.Vector4(0, 0, 0, 0) },           // seasons.js: spring's fresh green, autumn colour, bare twigs, snow cover
       uRelief: { value: 0 },                     // the Relief texture pack: raised and lowered pixels

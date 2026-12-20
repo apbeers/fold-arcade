@@ -34,6 +34,13 @@ const LEVELS = {
 };
 export const effectsFor = (level) => ({ ...(LEVELS[level] || LEVELS.full) });
 
+// Wind in the leaves and grass: a stronger wind sways them only a little faster (at most 1.3 times, calm to gale)
+// but bends them farther, and leans them steadily downwind, more in the gusts. speed: the sway's clock rate; amp:
+// how far they swing; lean: the steady lean downwind (blocks at the top of a plant).
+export function swayFor(wind) {
+  const w = Math.max(0, Math.min(1, wind || 0));
+  return { speed: 1 + 0.3 * w, amp: 0.6 + 1.0 * w, lean: 0.05 * w + 0.32 * w * w };
+}
 const CASTS = { dry: [1.06, 1.0, 0.9], tropical: [0.98, 1.05, 0.94], cold: [0.94, 0.98, 1.08], boreal: [0.96, 0.99, 1.04], moor: [0.98, 1.0, 0.97] };
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const G = { wet: 0, last: 0 };
@@ -98,7 +105,7 @@ export const methods = {
     U.uGroundWet.value = (L.groundWet || 0) * (fx.wet ? 1 : 0) * (v.underwater ? 0 : 1);
     // mist lying in the low ground at dawn, lit by the sky (gold where the sun comes through)
     const mist = (L.mist || 0) * fx.mist * (v.underwater ? 0 : 1);
-    U.uMist.value.set(mist, L.mistBase ?? 66, 9, 0);
+    U.uMist.value.set(mist, L.mistBase ?? 66, 9, this.skyOpen ?? 1);
     if (mist > 0.001) {   // the sky's light and a little of the sun's, toward grey (mist is pale, not coloured)
       const c = U.uMistCol.value.copy(U.uSkyAmb.value).multiplyScalar(1.5), sc = U.uSunCol.value;
       c.r += sc.r * 0.3; c.g += sc.g * 0.3; c.b += sc.b * 0.3;
@@ -111,6 +118,14 @@ export const methods = {
     su.uAurora.value = (L.aurora || 0) * fx.night * (1 - Math.max(v.wet || 0, (v.cloud || 0) * 0.8));
     this.gradeLooks(v, fx);
   },
+  // How open to the sky the camera is (0 deep in a cave or a closed room, 1 outside), eased: weather fog, the
+  // low fog banks (render/clouds.js) and valley mist fade out underground instead of filling caves.
+  skyOpenAt(v, world) {
+    const e = v.eye, L = world && e ? world.light(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)) : null;
+    const want = !L || L.sky == null ? 1 : Math.max(0, Math.min(1, (L.sky - 3) / 8));
+    const k = this.skyOpen == null ? 1 : Math.min(1, (v.dt || 0.016) * 2);
+    this.skyOpen = (this.skyOpen ?? want) + (want - (this.skyOpen ?? want)) * k;
+  },
   // the colour grade (Shaders): blue hour after sunset and before sunrise, stormy grey, and each land's own cast
   gradeLooks(v, fx) {
     const G = this.grading, T = this.T, C = (this.gradeC ||= { blue: new T.Color(0.82, 0.92, 1.18), lift: new T.Color(0.004, 0.01, 0.03), storm: new T.Color(0.94, 0.97, 1.03), cast: new T.Color() });
@@ -122,7 +137,7 @@ export const methods = {
     const e = v.sunDir?.y ?? 1;
     const blue = Math.max(0, 1 - Math.abs(e + 0.07) / 0.09);           // the sun just under the horizon
     if (blue > 0) { G.gain.lerp(C.blue, blue * 0.6); G.lift.lerp(C.lift, blue * 0.6); }
-    const storm = Math.max(v.wet || 0, v.fog ? v.fog * 0.5 : 0);
+    const storm = Math.max(v.wet || 0, v.fog ? v.fog * 0.5 : 0) * (this.skyOpen ?? 1);
     G.sat *= 1 - 0.18 * storm;
     G.gain.lerp(C.storm, storm * 0.5);
     const land = v.looks?.land, day = Math.min(1, Math.max(0, e * 4 + 0.3));

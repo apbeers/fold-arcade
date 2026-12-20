@@ -144,7 +144,7 @@ export const methods = {
       Object.assign(sh.uniforms, U, own);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-          ${world ? 'attribute vec4 lightData; attribute vec3 tintData; attribute float tileData; varying float vTile; varying vec3 vTint; varying float vKind; varying vec2 vLamp; varying float vMark; uniform vec3 uWind;' : 'uniform vec4 uLight;'}
+          ${world ? 'attribute vec4 lightData; attribute vec3 tintData; attribute float tileData; varying float vTile; varying vec3 vTint; varying float vKind; varying vec2 vLamp; varying float vMark; uniform vec3 uWind; uniform vec4 uSway;' : 'uniform vec4 uLight;'}
           uniform float uTime;
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;`)
         .replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -157,13 +157,13 @@ export const methods = {
           vMark = mk > 2.5 && mk < 5.5 ? mk - 2.0 : 0.0;     // 3..5: glass, under water, glowing (no sway)
           float lc = floor(tileData / ${(1 << LAMP_BITS).toFixed(1)}); vLamp = vec2(mod(lc, 11.0), floor(lc / 11.0));
           if (mk > 5.5) {
-            // sway: a little in still air, hard in a gale, leaning downwind in the gusts (in blocks: the chunk's own
-            // units are POS_SCALE to a block, mesh.js)
+            // sway: gentle in still air; in a wind a little faster but bending farther, and leaning downwind,
+            // deeper in the gusts (uSway: its clock, swing and lean, render/looks.js swayFor; in blocks: the chunk's
+            // own units are POS_SCALE to a block, mesh.js)
             vec3 wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
-            float amp = 0.55 + 1.9 * uWind.z, gust = 0.55 + 0.45 * sin(uTime * 1.3 + wp0.x * 0.11 + wp0.z * 0.07);
-            float sp = 1.0 + uWind.z * 1.6;
-            transformed.x += (sin(uTime * 1.6 * sp + wp0.x * 0.7 + wp0.z * 0.4) * 0.045 * amp + uWind.x * uWind.z * uWind.z * gust * 0.16) * lightData.w * ${POS_SCALE.toFixed(1)};
-            transformed.z += (cos(uTime * 1.2 * sp + wp0.z * 0.6 + wp0.y * 0.3) * 0.035 * amp + uWind.y * uWind.z * uWind.z * gust * 0.16) * lightData.w * ${POS_SCALE.toFixed(1)};
+            float gust = 0.7 + 0.3 * sin(uTime * 0.9 + wp0.x * 0.05 + wp0.z * 0.035);
+            transformed.x += (sin(uSway.x * 1.6 + wp0.x * 0.7 + wp0.z * 0.4) * 0.045 * uSway.y + uWind.x * uSway.z * gust) * lightData.w * ${POS_SCALE.toFixed(1)};
+            transformed.z += (cos(uSway.x * 1.2 + wp0.z * 0.6 + wp0.y * 0.3) * 0.035 * uSway.y + uWind.y * uSway.z * gust) * lightData.w * ${POS_SCALE.toFixed(1)};
           }` : 'vLight = uLight;'}
           vWN = normalize(mat3(modelMatrix) * objectNormal);`)
         .replace('#include <project_vertex>', `#include <project_vertex>
@@ -237,7 +237,8 @@ export const methods = {
             gl_FragColor.rgb = mix(gl_FragColor.rgb, fogC, fogF);
             if (uRich > 0.5 && uMist.x > 0.001) {
               // mist lying in the low ground (render/looks.js): thick below its height, thinning above, more with distance
-              float mh = exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z);
+              // (only out under the sky: none in caves or under roofs, and none while you are underground, uMist.w)
+              float mh = exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z) * smoothstep(0.25, 0.7, vLight.x) * uMist.w;
               gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistCol, clamp(uMist.x * mh * (1.0 - exp(-length(vWorldP - cameraPosition) * 0.025)), 0.0, 0.7));
             }
           #endif`);
@@ -353,7 +354,7 @@ export const methods = {
             float f = smoothstep(uFogNear, uFogFar, vDist);
             vec3 fc = uUnder > 0.5 ? uFogColor : skyCol(normalize(vec3(-v.x, max(-v.y, 0.0) * 0.35 + 0.015, -v.z)), s);
             col = mix(col, fc, f);
-            if (uMist.x > 0.001) col = mix(col, uMistCol, clamp(uMist.x * exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z) * (1.0 - exp(-vDist * 0.025)), 0.0, 0.7));
+            if (uMist.x > 0.001) col = mix(col, uMistCol, clamp(uMist.x * uMist.w * smoothstep(0.25, 0.7, sky) * exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z) * (1.0 - exp(-vDist * 0.025)), 0.0, 0.7));
           } else {
             // waves and a sun glint
             vec3 n = normalize(vec3(sin(vWorldP.x * 1.7 + uTime * 1.9) * 0.08 + sin(vWorldP.z * 2.3 + uTime) * 0.05, 1.0, cos(vWorldP.z * 1.9 + uTime * 1.5) * 0.08));

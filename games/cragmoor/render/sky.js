@@ -176,7 +176,7 @@ export const methods = {
   // clouds (cloud), fog closing in (mist, sea fog, a blizzard, a sandstorm), lightning; with Shaders, a flatter,
   // greyer grade under cloud and the heat's shimmer over a hot desert.
   weatherLight(v) {
-    const T = this.T, U = this.U, wet = v.wet || 0, fl = v.flash || 0, cloud = v.cloud || 0, fog = v.underwater ? 0 : (v.fog || 0);
+    const T = this.T, U = this.U, wet = v.wet || 0, fl = v.flash || 0, cloud = v.cloud || 0, fog = v.underwater ? 0 : (v.fog || 0) * (this.skyOpen ?? 1);   // (none in caves: render/looks.js skyOpenAt)
     U.uWet.value = wet; U.uBolt.value = fl; U.uCloud.value = cloud;
     U.uRainbow.value = v.rainbow || 0;
     const fc = v.fogCol || [0.8, 0.8, 0.8], day = Math.max(0.08, v.daylight ?? 1);
@@ -214,8 +214,8 @@ export const methods = {
       su.uNight.value *= 1 - Math.max(wet, fog);
     } else {
       if (this.cloudCol) grey(this.cloudCol, Math.max(wet, cloud * 0.25), 0.6);
-      const G = this.grading;
-      G.sat *= 1 - 0.28 * Math.max(wet, cloud * 0.5);
+      const G = this.grading, open = this.skyOpen ?? 1;     // (underground, the weather's grade is gone too)
+      G.sat *= 1 - 0.28 * Math.max(wet, cloud * 0.5) * open;
       G.rayAmt *= 1 - Math.max(wet, cloud * 0.8, fog);
       G.bloom *= 1 - 0.3 * wet;
     }

@@ -48,11 +48,11 @@ export const methods = {
     const mat = new T.ShaderMaterial({
       side: T.DoubleSide,
       uniforms: { map: { value: this.atlas }, uCenter: { value: new T.Vector3() }, uRadius: { value: 22 },
-        uTime: U.uTime, uWind: U.uWind, uSkyAmb: U.uSkyAmb, uTorch: U.uTorch, uMinLight: U.uMinLight, uSunCol: U.uSunCol, uSeason: U.uSeason,
+        uTime: U.uTime, uWind: U.uWind, uSway: U.uSway, uSkyAmb: U.uSkyAmb, uTorch: U.uTorch, uMinLight: U.uMinLight, uSunCol: U.uSunCol, uSeason: U.uSeason,
         uFogColor: U.uFogColor, uFogNear: U.uFogNear, uFogFar: U.uFogFar, uGroundWet: U.uGroundWet },
       vertexShader: `
         attribute vec4 iPos; attribute vec4 iData; attribute vec3 iTint;
-        uniform vec3 uCenter; uniform float uRadius; uniform float uTime; uniform vec3 uWind;
+        uniform vec3 uCenter; uniform float uRadius; uniform float uTime; uniform vec3 uWind; uniform vec4 uSway;
         varying vec2 vUv; varying vec4 vData; varying vec3 vTint; varying float vDist; varying float vTileN;
         void main() {
           float rnd = iData.w, flower = step(0.5, iData.z);
@@ -60,9 +60,10 @@ export const methods = {
           float grow = smoothstep(uRadius, uRadius - 5.0, d) * (flower > 0.5 ? 0.75 + 0.2 * rnd : 0.42 + 0.3 * rnd);
           float ang = rnd * 6.2831;
           vec3 p = vec3(position.x * cos(ang) - position.z * sin(ang), position.y * grow, position.x * sin(ang) + position.z * cos(ang));
-          float amp = 0.55 + 1.9 * uWind.z;
-          p.x += (sin(uTime * 1.7 + iPos.x * 0.7 + iPos.z * 0.4) * 0.05 * amp + uWind.x * uWind.z * uWind.z * 0.15) * position.y;
-          p.z += (cos(uTime * 1.3 + iPos.z * 0.6) * 0.04 * amp + uWind.y * uWind.z * uWind.z * 0.15) * position.y;
+          // (as the leaves: render/looks.js swayFor; the tip bends, the root stays, a little more for a tuft than a flower)
+          float gust = 0.7 + 0.3 * sin(uTime * 0.9 + iPos.x * 0.05 + iPos.z * 0.035), bend = position.y * position.y * (1.2 - 0.3 * flower);
+          p.x += (sin(uSway.x * 1.7 + iPos.x * 0.7 + iPos.z * 0.4) * 0.05 * uSway.y + uWind.x * uSway.z * gust) * bend;
+          p.z += (cos(uSway.x * 1.3 + iPos.z * 0.6) * 0.04 * uSway.y + uWind.y * uSway.z * gust) * bend;
           vec4 wp = vec4(iPos.xyz + p, 1.0);
           vec4 mv = viewMatrix * wp;
           vDist = -mv.z; vUv = uv; vData = iData; vTint = iTint * (255.0 / 128.0); vTileN = iPos.w;

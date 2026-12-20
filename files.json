@@ -348,8 +348,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "e709e137ab52",
-   "size": 2920493,
+   "hash": "ef3269d0a054",
+   "size": 2925901,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -1398,8 +1398,8 @@
     ],
     [
      "games/cragmoor/render/clouds.js",
-     11741,
-     "0eb3e94c58f1"
+     14692,
+     "994ed79f87b6"
     ],
     [
      "games/cragmoor/render/effects.js",
@@ -1408,13 +1408,13 @@
     ],
     [
      "games/cragmoor/render/frame.js",
-     18757,
-     "ef2a4c2a86ab"
+     19336,
+     "47a85097cbd8"
     ],
     [
      "games/cragmoor/render/grass.js",
-     8970,
-     "497296cf5e5a"
+     9208,
+     "70f8c7f3d50a"
     ],
     [
      "games/cragmoor/render/lamps.js",
@@ -1423,13 +1423,13 @@
     ],
     [
      "games/cragmoor/render/looks.js",
-     8043,
-     "21c6236fd778"
+     9156,
+     "fe80ec81eb8f"
     ],
     [
      "games/cragmoor/render/materials.js",
-     26019,
-     "e951880c5452"
+     26249,
+     "4e3e27cf4e9e"
     ],
     [
      "games/cragmoor/render/models.js",
@@ -1448,8 +1448,8 @@
     ],
     [
      "games/cragmoor/render/sky.js",
-     20126,
-     "3ca0ca265243"
+     20283,
+     "7e2a34bc24b2"
     ],
     [
      "games/cragmoor/render/skyfx.js",
@@ -1463,8 +1463,8 @@
     ],
     [
      "games/cragmoor/render.js",
-     18984,
-     "2df640dc2b1e"
+     19124,
+     "b8f98d8d0228"
     ],
     [
      "games/cragmoor/saved.js",

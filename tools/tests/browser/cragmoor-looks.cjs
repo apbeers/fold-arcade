@@ -37,14 +37,17 @@ const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
   await dbg(`d.S.setMode('creative'); d.S.timeLock = true; d.setWeather('clear', { now: true }); d.S.weather.wind = d.S.weather.windT = 0; d.settleWeatherView();
     for (const s of d.sched.systems('host')) s.when = () => false;
     d.S.mobs.length = 0; d.S.player.flying = true; d.S.banner = null;
-    const R = d.R, fr = R.frame;
+    const R = d.R, fr = R.frame, draw = R.render;
     R.frame = function (v, w) { this.U.uTime.value = 40 - (v.dt || 0); const r = fr.call(this, v, w); this.clouds.visible = false; return r; };
+    // the game's own frames run on but draw nothing (software WebGL takes about a second a picture): only the
+    // pictures taken here are drawn
+    R.render = function () {};
     window.__pics = {};
     // a picture of what's drawn now (with Shaders: after the bloom and grade), straight from the canvas
     // (still: without the torch flames and points, which flicker by chance)
     window.__cap = (name, still) => { const r = R.renderer, gl = r.getContext();
       const hide = still ? [...(R.flames || []), ...R.scene.children.filter((o) => o.isPoints)] : [], vis = hide.map((o) => o.visible); hide.forEach((o) => { o.visible = false; });
-      R.render(); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
+      draw.call(R); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); hide.forEach((o, i) => { o.visible = vis[i]; }); window.__pics[name] = { px, w, h }; return name; };
     window.__diff = (a, b) => { const A = window.__pics[a].px, B = window.__pics[b].px; let sum = 0, n = 0, ch = 0;
       for (let i = 0; i < A.length; i += 4) { const dd = Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]); sum += dd; n++; if (dd > 12) ch++; }
@@ -124,7 +127,7 @@ const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
   await effect('wet', 'Wet ground and leaves after rain, and puddles');
   // ---- grass and flowers near you
   // (a lawn of turf, 3, away from the pool and the room, with nothing on it)
-  await scene(`${ground.replace('Math.floor(P.z)', 'Math.floor(P.z) + 24')} for (let x = -9; x <= 9; x++) for (let z = -9; z <= 9; z++) { w.set(x0 + x, y0, z0 + z, 3, 0); for (let h = 1; h <= 6; h++) w.set(x0 + x, y0 + h, z0 + z, 0, 0); }
+  await scene(`${ground.replace('Math.floor(P.z)', 'Math.floor(P.z) + 24')} for (let x = -21; x <= 21; x++) for (let z = -21; z <= 21; z++) { w.set(x0 + x, y0, z0 + z, 3, 0); for (let h = 1; h <= 6; h++) w.set(x0 + x, y0 + h, z0 + z, 0, 0); }
     d.S.time = 0.3; Object.assign(P, { x: x0 + 0.5, y: y0 + 2.6, z: z0 + 0.5, yaw: 2.2, pitch: -0.45 })`);
   await settle(4);
   await until(() => dbg('d.R.lastView && window.__cpu(1); return (d.R.grassCount?.() || 0) > 0'), 30000, 200);
@@ -149,6 +152,8 @@ const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
   await scene(`${ground} d.S.time = 0.43; const an = 0.43 * Math.PI * 2, s = { x: Math.cos(an), z: 0.3 }; Object.assign(P, { x: x0 + 0.5, y: y0 + 30, z: z0 + 0.5, yaw: Math.atan2(-s.x, -s.z), pitch: 0.3 })`);
   await settle(4);
   await effect('rays', 'Light shafts round the sun, through leaves and clouds', 0.1);
+  // (the grade at golden hour itself: the sun low)
+  await dbg('d.S.time = 0.47; return 1'); await settle(3);
   await effect('grade', 'The colour grade: golden hour, blue hour, each land its own');
   // ---- fireflies at dusk over grass (on a warm evening)
   await scene(`${ground} d.S.time = 0.76; Object.assign(P, { x: x0 + 0.5, y: y0 + 2.6, z: z0 + 0.5, yaw: 0, pitch: -0.1 })`, { dusk: 1, warm: 1 });
