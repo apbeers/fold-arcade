@@ -9,6 +9,8 @@
 // clearing a game clears its keys too (clearGameDB). Unavailable (private mode, Node):
 // k.db is null, so check before using it.
 
+import { storageFailed, storageOk, isReadOnly } from './health.js';
+
 const NAME = 'fold-arcade';
 const STORE = 'kv';
 let opening = null;
@@ -80,13 +82,25 @@ async function run(mode, fn, wait = 0) {
 
 const range = (prefix) => IDBKeyRange.bound(prefix, prefix + '\uffff');
 
+// Writes still on their way (idle() waits for them: a tab handing the game to another window, locks.js).
+let inFlight = 0, idleWaiters = [];
+function tracked(game, key, p) {
+  inFlight++;
+  const end = () => { if (--inFlight === 0) { const w = idleWaiters; idleWaiters = []; w.forEach((f) => f()); } };
+  return p.then((v) => { end(); storageOk(game, key); return v; }, (e) => { end(); storageFailed(game, key, e); throw e; });
+}
+export const idle = () => (inFlight ? new Promise((r) => idleWaiters.push(r)) : Promise.resolve());
+
+// Every failed write is reported (health.js: a notice, and a note for Copy report) and still rejects, so the
+// game keeps the data and tries again. While another tab or window is the one writing this game (locks.js),
+// writes are skipped and resolve.
 export function makeDB(id) {
   if (typeof indexedDB === 'undefined') return null;
   const p = `${id}:`;
   return {
     get: (key, o) => run('readonly', (s) => s.get(p + key), o?.timeout || 0),
-    set: (key, value) => run('readwrite', (s) => s.put(value, p + key)),
-    del: (key) => run('readwrite', (s) => s.delete(p + key)),
+    set: (key, value) => (isReadOnly(id) ? Promise.resolve() : tracked(id, key, run('readwrite', (s) => s.put(value, p + key)))),
+    del: (key) => (isReadOnly(id) ? Promise.resolve() : tracked(id, key, run('readwrite', (s) => s.delete(p + key)))),
     keys: async (prefix = '') => (await run('readonly', (s) => s.getAllKeys(range(p + prefix)))).map((k) => k.slice(p.length)),
     clear: () => clearGameDB(id),
   };
