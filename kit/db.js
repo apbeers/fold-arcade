@@ -106,9 +106,24 @@ export function makeDB(id) {
   };
 }
 
+// The kit's own records for a game, outside the game's keys (saves.js): "@save/<id>/…" (the save slot) and
+// "@store/<id>/…" (big k.store values). Not reported here: saves.js reports and retries itself.
+export const kitDB = {
+  ok: () => typeof indexedDB !== 'undefined',
+  get: (key, timeout = 0) => run('readonly', (s) => s.get(key), timeout),
+  put: (key, value) => run('readwrite', (s) => s.put(value, key)),
+  del: (key) => run('readwrite', (s) => s.delete(key)),
+  delPrefix: (prefix) => run('readwrite', (s) => s.delete(range(prefix))),
+  entries: async (prefix, timeout = 0) => {
+    const keys = await run('readonly', (s) => s.getAllKeys(range(prefix)), timeout);
+    const values = await run('readonly', (s) => s.getAll(range(prefix)), timeout);
+    return keys.map((k, i) => [k, values[i]]);
+  },
+};
+
 export function clearGameDB(id) {
   if (typeof indexedDB === 'undefined') return Promise.resolve();
-  return run('readwrite', (s) => s.delete(range(`${id}:`))).catch(() => {});
+  return run('readwrite', (s) => { s.delete(range(`@save/${id}/`)); s.delete(range(`@store/${id}/`)); return s.delete(range(`${id}:`)); }).catch(() => {});
 }
 
 export function clearAllDB() {
@@ -119,7 +134,7 @@ export function clearAllDB() {
 // How many keys a game has (Settings shows whether there is anything to clear).
 export function countGameDB(id) {
   if (typeof indexedDB === 'undefined') return Promise.resolve(0);
-  return run('readonly', (s) => s.count(range(`${id}:`))).catch(() => 0);
+  return run('readonly', (s) => s.count(range(`${id}:`))).then(async (n) => n + await run('readonly', (s) => s.count(range(`@save/${id}/`)))).catch(() => 0);
 }
 
 // Every key and value (Settings → back up), and putting them back (restore).
@@ -147,5 +162,9 @@ export async function gameDBBytes(id) {
     for (const [k, x] of Object.entries(v)) n += k.length + size(x);
     return n;
   };
-  try { return (await run('readonly', (s) => s.getAll(range(`${id}:`)))).reduce((n, v) => n + size(v), 0); } catch { return 0; }
+  try {
+    let n = 0;
+    for (const p of [`${id}:`, `@save/${id}/`, `@store/${id}/`]) n += (await run('readonly', (s) => s.getAll(range(p)))).reduce((t, v) => t + size(v), 0);
+    return n;
+  } catch { return 0; }
 }

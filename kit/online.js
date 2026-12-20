@@ -28,6 +28,7 @@ import { Session } from './session.js';
 import { settings, onSettingsChange } from './storage.js';
 import { makeDB, putDB } from './db.js';
 import { encode, decode } from './backup.js';
+import { peekSave } from './saves.js';
 
 // The Heroku app 'fold-arcade'. Empty would mean online play says it isn't set up yet and sends nothing.
 export const ONLINE_URL = 'https://fold-arcade-01fd476582a6.herokuapp.com';
@@ -192,10 +193,10 @@ function putSave(game, slot, data, version, { keepalive = false } = {}) {
   return api(`/api/devices/${a.id}/saves/${encodeURIComponent(game)}/${encodeURIComponent(slot)}`, { method: 'PUT', body: { data, version }, keepalive, timeout: 30000 });
 }
 
-// The game's save slot (as the kit keeps it in localStorage), if it changed since it was last sent.
+// The game's save slot (as the kit keeps it: saves.js), if it changed since it was last sent.
 async function pushSlot(game, { keepalive = false } = {}) {
   if (!cloudOn()) return false;
-  const raw = localStorage.getItem(slotKey(game));
+  const raw = await peekSave(game);
   if (!raw) return false;
   let slot;
   try { slot = JSON.parse(raw); } catch { return false; }
@@ -254,7 +255,8 @@ export async function restoreSaves() {
       const data = got?.data;
       if (!data) continue;
       if (s.slot === 'save') {
-        const here = read(slotKey(s.game));
+        let here = null;
+        try { here = JSON.parse(await peekSave(s.game) || 'null'); } catch { /* none readable */ }
         if (!here || !(here.at >= data.at)) { write(slotKey(s.game), data); n++; }
         noteSynced(`${s.game}/save`, hash(JSON.stringify(data.data)));
       } else if (s.slot.startsWith('world:') && Array.isArray(data.entries)) {
