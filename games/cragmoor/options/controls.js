@@ -1,7 +1,7 @@
-// Cragmoor Options rows: looking and moving: look speed, invert look, auto jump, facing what you hit; on a computer the 3D view's resolution (Auto: dynres.js), elsewhere Debug info.
+// Cragmoor Options rows: looking and moving: look speed, invert look, auto jump, facing what you hit; on a computer the 3D view's resolution (Auto: the graphics level's, quality.js), elsewhere Debug info.
 // One file of the Options registry (options/README.md): screens.js lists every file's rows by `order`.
 import { kk } from '../state.js';
-import { dynScale } from '../dynres.js';
+import { inEffect } from '../quality.js';
 
 export const order = 300;
 
@@ -15,7 +15,7 @@ export function rows(S) {
     { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
     // a computer: the 3D view's sharpness (the kit's renderScale; lower is faster on a big screen) in place of
     // Debug info, which F3 turns on and off there (the list is full)
-    kk?.desktop ? { label: 'Resolution', value: o.render === 'auto' || o.render == null ? `Auto (${Math.round(dynScale() * 100)}%)` : `${Math.round((o.render || 1) * 100)}%`, change: (d) => { const f = ['auto', 1, 0.75, 0.5], i = Math.max(0, f.indexOf(o.render ?? 'auto')); o.render = f[(i + (d < 0 ? 3 : 1)) % 4]; } }
+    kk?.desktop ? { label: 'Resolution', value: o.render === 'auto' || o.render == null ? `Auto (${Math.round((inEffect(o).scale ?? 1) * 100)}%)` : `${Math.round((o.render || 1) * 100)}%`, change: (d) => { const f = ['auto', 1, 0.75, 0.5], i = Math.max(0, f.indexOf(o.render ?? 'auto')); o.render = f[(i + (d < 0 ? 3 : 1)) % 4]; } }
       : { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
   ];
 }

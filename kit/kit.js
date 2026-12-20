@@ -106,6 +106,9 @@
 //   k.desktop   true on a computer (the game fills the window; keyboard and mouse)
 //   k.view      the 3D view in game pixels { x, y, w, h }: { 0, 0, 320, 225 } unless wideView reaches past it
 //   k.renderScale  the 3D view's resolution, 0.25..1 of the screen's (a game's quality option); default 1
+//   k.quality   Auto graphics quality (quality.js): define(levels, { start, onChange }) a ladder best first,
+//               setMode('auto' | index | name), setTarget(hz | null) (VR: the headset's rate), hold(on),
+//               level / current / target / info(); measured from the kit's frames of play
 //   k.openHelp('chat' | 'manual')  opens Ask or the Manual from the game (a key for it on a computer)
 //   k.cover     what the phone draws over the game, in game pixels ({ x, y, w, h }), or null:
 //               on the outer screen, the status bar pill in the top-right corner. Keep text
@@ -148,6 +151,7 @@ import * as util from './util.js';
 import { createTracker } from './achievements.js';
 import { createStats } from './stats.js';
 import { createPerf } from './perf.js';
+import { createQuality } from './quality.js';
 import { loadManual } from './manual-data.js';
 import { createHelp } from './help.js';
 import { helperApi } from './helper.js';
@@ -242,8 +246,10 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     desktop: false,
     view: { x: 0, y: 0, w: W, h: H },
     perf: createPerf(entry.id),   // the game's own numbers for the stats overlay and Copy report (perf.js)
+    quality: createQuality(),     // Auto graphics quality: the game's levels stepped by measured frames (quality.js)
   };
   stats.perf = k.perf;
+  stats.quality = k.quality;
   k.ui = createUI(k);
   // Achievements and play stats (achievements.js): rules in games.js; k.achieve(id) for the game's own.
   let banner = null;
@@ -504,7 +510,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     L = next;
     lastScreen = L.screen;
     k.layout = L;
-    if (k.desktop !== (L.mode === 'desktop')) { k.desktop = L.mode === 'desktop'; input.setBindings(entry.id, k.desktop ? game.keys || {} : {}); }
+    if (k.desktop !== (L.mode === 'desktop')) { k.desktop = L.mode === 'desktop'; k.quality.desktop = k.desktop; input.setBindings(entry.id, k.desktop ? game.keys || {} : {}); }
     // Stretch the page over the dead band iOS leaves in installed apps (see layoutHeight).
     const stretch = L.height > innerHeight ? `${L.height}px` : '';
     document.documentElement.style.height = stretch;
@@ -825,11 +831,15 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     requestAnimationFrame(frame);
     frames++;
     const w0 = stats.on ? performance.now() : 0;
+    const q0 = performance.now();
     frameInner(now);
+    if (running && !blocked && !menuOpen) k.quality.work(performance.now() - q0);
     if (stats.on && running && !blocked) stats.frame(performance.now() - w0);
   }
   function frameInner(now) {
     const dt = Math.min(0.25, (now - last) / 1000);
+    // Auto quality measures the frames of play only (not the pause menu, nor a game's own hold)
+    if (running && !blocked && !menuOpen) k.quality.frame(now - last, now);
     last = now;
     if (!running || blocked) return;
     acc += dt;

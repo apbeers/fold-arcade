@@ -3,6 +3,7 @@
 // worst frame, each system's ms and budget (sched.js), counts (creatures, chunks, fires, the world workers'
 // load), the device tier and what it allows, the 3D view's draw calls and triangles, the options that cost.
 
+import { qualityLine } from './quality.js';
 import { S, kk, toast } from './state.js';
 import { tier, limits, MAIN_BUDGET } from './sched.js';
 
@@ -16,7 +17,8 @@ export function perfReport() {
       (typeof navigator !== 'undefined' ? `, ${navigator.hardwareConcurrency || '?'} cores, ${navigator.deviceMemory || '?'} GB` : ''),
     `isolated: ${typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated ? 'yes (shared memory for workers)' : 'no'}`,
     info ? `3D: ${info.render.calls} draw calls, ${(info.render.triangles / 1000).toFixed(0)}k triangles, ${info.memory.geometries} meshes, ${info.memory.textures} textures` : '3D: off',
-    `options: view ${o.view ?? '?'}, distant land ${o.farLand ?? '?'}, shaders ${o.shaders ? 'on' : 'off'}, shadows ${o.shadows ? 'on' : 'off'}, resolution ${Math.round((k?.renderScale || 1) * 100)}%`,
+    `options (yours, before the graphics level): view ${o.view ?? '?'}, distant land ${o.farLand ?? '?'}, shaders ${o.shaders ? 'on' : 'off'}, shadows ${o.shadows ? 'on' : 'off'}, resolution ${Math.round((k?.renderScale || 1) * 100)}%`,
+    k?.quality ? qualityLine(k) + (o.graphics && o.graphics !== 'auto' ? ` (chosen: ${o.graphics})` : '') : '',
     k?.perf ? k.perf.report() : '',
   ];
   return lines.filter(Boolean).join('\n');

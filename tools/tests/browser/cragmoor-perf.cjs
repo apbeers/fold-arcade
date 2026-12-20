@@ -32,6 +32,9 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
     for (let i = 0; i < 24; i++) d.S.mobs.push(d.spawnMob('villager', x0 - 12 + (i % 6) * 4, y0 + 1, z0 + 6 + Math.floor(i / 6) * 3));
     const kinds = ['cow', 'sheep', 'hen', 'pig', 'shambler', 'skitter'];
     for (let i = 0; i < 40; i++) d.S.mobs.push(d.spawnMob(kinds[i % 6], x0 - 15 + (i % 10) * 3, y0 + 1, z0 - 15 + Math.floor(i / 10) * 3));
+    // the crowd is fire-proof (it still walks through the fire, which still burns): a creature burning to death
+    // would thin the crowd the scene is measured with
+    for (const mob of d.S.mobs) Object.defineProperty(mob, 'burnT', { get: () => 0, set() {}, configurable: true });
     // a plank hall (12: ash planks) with a roof (rain puts out fires under the open sky)
     for (let dz = 0; dz < 10; dz++) for (let dx = 0; dx < 10; dx++) { w.set(x0 + 8 + dx, y0, z0 - 5 + dz, 12, 0); for (let h = 1; h <= 3; h++) w.set(x0 + 8 + dx, y0 + h, z0 - 5 + dz, 0, 0); w.set(x0 + 8 + dx, y0 + 4, z0 - 5 + dz, 12, 0); }
     for (let i = 0; i < 30; i++) d.fire.setFire(x0 + 8 + (i % 10), y0 + 1, z0 - 5 + Math.floor(i / 10) * 3);
@@ -58,6 +61,27 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   check(`the 3D frame's main-thread work stays under 8 ms (${f.toFixed(2)} ms)`, f < 8);
   check(`draw calls stay under 600 (${calls}), triangles under 3 million (${Math.round(tris / 1000)}k)`, calls < 600 && tris < 3e6);
   check('the scheduler\'s numbers reach the Performance report', /mobs/.test(r.report) && /villagers/.test(r.report), r.report.slice(0, 160));
+  // the same scene with every effect on (Shaders, the looks at Full: coloured light, water, mist, sun rays, the
+  // night sky, wet ground, fireflies, glow, grading, grass): still within the same budgets
+  await dbg("d.S.opts.shaders = true; d.S.opts.looks = 'full'; d.S.optsChanged = true; return true");
+  for (let i = 0; i < 30; i++) await frame(p);
+  await dbg('const t = window.__perf; for (const k in t) t[k].length = 0; return true');
+  for (let i = 0; i < 60; i++) await frame(p);
+  const all = JSON.parse(await dbg(`const R = d.R, r = R.renderer, i = r.info, auto = i.autoReset; i.autoReset = false; i.reset();
+    r.setRenderTarget(null); r.render(R.scene, R.camera); const out = [i.render.calls, i.render.triangles]; i.autoReset = auto; i.reset();
+    return JSON.stringify({ ...window.__perf, drawn: out, rich: !!R.rich, grass: R.grassCount?.() || 0, mobs: d.S.mobs.length })`));
+  const ua = middle(all.update), fa = middle(all.frame), [callsA, trisA] = all.drawn;
+  console.log(`  every effect on: update ${ua.toFixed(2)} ms, 3D frame ${fa.toFixed(2)} ms (+${(fa - f).toFixed(2)}), ${callsA} draw calls (+${callsA - calls}), ${Math.round(trisA / 1000)}k triangles, ${all.grass} grass tufts`);
+  check(`every effect on: the 3D frame stays under 8 ms (${fa.toFixed(2)} ms), the update under 5 ms (${ua.toFixed(2)} ms)`, all.rich && fa < 8 && ua < 5, all);
+  check(`every effect on: draw calls under 600 (${callsA}), triangles under 3 million (${Math.round(trisA / 1000)}k)`, callsA < 600 && trisA < 3e6);
+  check('…and the crowd is all still there', all.mobs >= 60, all.mobs);
+  // Auto graphics quality (kit/quality.js, games/cragmoor/quality.js): the kit measures the frames of play, the
+  // game's ladder is defined, and the level in use shows in the Performance report and the stats overlay
+  const q = JSON.parse(await dbg(`const q = d.kk.quality; return JSON.stringify({ i: q.info(), n: q.levels.length, report: d.kk.perf ? (await import('/games/cragmoor/perfreport.js')).perfReport?.() || '' : '' })`));
+  check(`Auto graphics: the kit measures play (${q.i.fps} fps, target ${q.i.target}), Cragmoor's ${q.n} levels, now ${q.i.name}`, q.i.mode === 'auto' && q.n >= 8 && q.i.fps > 0 && q.i.target >= 60, JSON.stringify(q.i));
+  check('…and the Performance report says which', /graphics Auto: /.test(q.report), q.report.split('\n').find((l) => /graphics/.test(l)) || q.report.slice(0, 200));
+  await dbg("d.S.opts.shaders = false; d.S.opts.looks = undefined; d.S.optsChanged = true; return true");
+  for (let i = 0; i < 5; i++) await frame(p);
   // cave culling (render/visibility.js): the same frame drawn with it and without it, into a picture each: fewer
   // triangles and draw calls, and not one pixel different; its search is timed by the scheduler ('culling')
   const cull = JSON.parse(await dbg(`const R = d.R, r = R.renderer, T = R.T, i = r.info, auto = i.autoReset, c = R.camera;

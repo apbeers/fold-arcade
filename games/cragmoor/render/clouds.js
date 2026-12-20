@@ -22,6 +22,9 @@ const BAYER = `float bayer(vec2 p) { vec2 q = mod(floor(p), 4.0); int i = int(q.
   float m[16]; m[0]=0.;m[1]=8.;m[2]=2.;m[3]=10.;m[4]=12.;m[5]=4.;m[6]=14.;m[7]=6.;m[8]=3.;m[9]=11.;m[10]=1.;m[11]=9.;m[12]=15.;m[13]=7.;m[14]=13.;m[15]=5.;
   for (int k = 0; k < 16; k++) if (k == i) return (m[k] + 0.5) / 16.0; return 0.5; }`;
 
+// below this, a cloud box is a fog bank on the land (weather/sky.js STYLE fog: low), drawn as a haze
+const BANK_Y = 100;
+
 // Renderer's methods (Object.assign onto its prototype in render.js)
 export const methods = {
   makeClouds() {
@@ -42,12 +45,13 @@ export const methods = {
     const own = {
       uColor: { value: new T.Color(1, 1, 1) }, uGlow: { value: new T.Color(0, 0, 0) }, uSunDir: U.uSunDir, uFog: { value: new T.Color() },
       uNear: { value: 400 }, uFar: { value: 800 }, uDrift: { value: new T.Vector2() }, uBolt: { value: new T.Vector4(0, 0, 0, 0) }, uDark: { value: new T.Color(0.3, 0.32, 0.36) },
-      uTime: U.uTime, uRain: { value: 0 },
+      uTime: U.uTime, uRain: { value: 0 }, uLowVis: { value: 1 },
     };
     const vert = `attribute vec4 iA; attribute vec4 iB; uniform vec2 uDrift;
       varying vec3 vN; varying vec3 vW; varying float vY; varying float vDark; varying float vKind; varying float vH;
       void main() {
-        vec3 p = vec3(iA.x + uDrift.x + position.x * iA.z, iB.x + position.y * iB.y, iA.y + uDrift.y + position.z * iA.w);
+        // (a fog bank, low down, raised a little off whole blocks: its faces never lie in the ground's, which flickered)
+        vec3 p = vec3(iA.x + uDrift.x + position.x * iA.z, iB.x + (iB.x < 100.0 ? 0.37 : 0.0) + position.y * iB.y, iA.y + uDrift.y + position.z * iA.w);
         vN = normal; vW = p; vY = position.y; vDark = iB.z; vKind = iB.w; vH = iB.y;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`;
@@ -93,20 +97,38 @@ export const methods = {
           #include <colorspace_fragment>
         }`,
     });
-    const boxes = new T.Mesh(inst(2048), mat), shafts = new T.Mesh(inst(512), shaftMat);
-    boxes.frustumCulled = shafts.frustumCulled = false;
-    boxes.renderOrder = -5; shafts.renderOrder = 5;
+    // Fog banks (the low boxes of foggy weather, down on the land): not solid like the clouds above but a soft
+    // haze: see-through, fading out at the bottom where they meet the ground (never a hard line through it),
+    // near you (overhead or round you, the weather's own fog does that), far off, and while you're underground;
+    // in the fog's own colour. Lifted on loading over the ground they lie on (loadClouds).
+    const bankMat = new T.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false, uniforms: own, vertexShader: vert,
+      fragmentShader: `uniform vec3 uColor; uniform vec3 uFog; uniform float uNear; uniform float uFar; uniform float uLowVis;
+        varying vec3 vN; varying vec3 vW; varying float vY; varying float vDark; varying float vKind; varying float vH;
+        void main() {
+          float d = length(vW - cameraPosition);
+          float a = 0.38 * uLowVis * smoothstep(0.0, 5.0, vY * vH) * smoothstep(1.0, 0.6, vY) * smoothstep(16.0, 70.0, d) * (1.0 - smoothstep(uNear, uFar, length(vW.xz - cameraPosition.xz)));
+          if (a < 0.004) discard;
+          vec3 n = normalize(vN);
+          vec3 c = mix(uColor * (n.y > 0.5 ? 1.0 : 0.88), uFog, 0.7);
+          gl_FragColor = vec4(c, a);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const boxes = new T.Mesh(inst(2048), mat), shafts = new T.Mesh(inst(512), shaftMat), banks = new T.Mesh(inst(512), bankMat);
+    boxes.frustumCulled = shafts.frustumCulled = banks.frustumCulled = false;
+    boxes.renderOrder = -5; shafts.renderOrder = 5; banks.renderOrder = 6;
     const boltGeo = new T.BufferGeometry();
     boltGeo.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(3 * 2 * 24), 3));
     const boltLine = new T.LineSegments(boltGeo, new T.LineBasicMaterial({ color: 0xeef2ff, fog: false, transparent: true }));
     boltLine.frustumCulled = false; boltLine.visible = false;
     const g = new T.Group();
-    g.add(boxes, shafts, boltLine);
-    g.userData = { boxes, shafts, mat, shaftMat, own, ver: -1, boltLine, boltSeed: -1 };
+    g.add(boxes, shafts, banks, boltLine);
+    g.userData = { boxes, shafts, banks, mat, shaftMat, bankMat, own, ver: -1, boltLine, boltSeed: -1 };
     return g;
   },
   // Load a finished field into the instances (only when weather/clouds.js made a new one).
-  loadClouds(cv) {
+  loadClouds(cv, world) {
     const T = this.T, C = this.clouds.userData;
     const put = (mesh, data) => {
       const n = data.length / 8;
@@ -124,7 +146,19 @@ export const methods = {
       g.attributes.iA.needsUpdate = g.attributes.iB.needsUpdate = true;
       g.instanceCount = n;
     };
-    put(C.boxes, cv.boxes); put(C.shafts, cv.shafts);
+    // the fog banks apart from the clouds above (BANK_Y), each lifted to sit no deeper than a block into the
+    // highest ground under it (a few points: corners and middle), so it never stands as a wall in the land
+    const hi = [], lo = [];
+    for (let i = 0; i < cv.boxes.length; i += 8) (cv.boxes[i + 4] < BANK_Y ? lo : hi).push(i);
+    const pick = (list) => { const out = new Float32Array(list.length * 8); list.forEach((src, j) => out.set(cv.boxes.subarray(src, src + 8), j * 8)); return out; };
+    const banks = pick(lo);
+    if (world) for (let j = 0; j < banks.length; j += 8) {
+      const x = banks[j] + cv.drift[0], z = banks[j + 1] + cv.drift[1], w = banks[j + 2], dz = banks[j + 3];
+      let top = -1;
+      for (const [fx, fz] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.5]]) top = Math.max(top, world.surface(Math.floor(x + w * fx), Math.floor(z + dz * fz)));
+      if (top > 0) banks[j + 4] = Math.max(banks[j + 4], top);
+    }
+    put(C.boxes, lo.length ? pick(hi) : cv.boxes); put(C.banks, banks); put(C.shafts, cv.shafts);
     const U = this.U, n = cv.n;
     let tex = U.uCloudTex.value;
     if (tex.image.width !== n) { tex.dispose(); tex = U.uCloudTex.value = new T.DataTexture(new Uint8Array(n * n), n, n, T.RedFormat); tex.magFilter = tex.minFilter = T.LinearFilter; }
@@ -134,7 +168,7 @@ export const methods = {
   // Each frame: colours from the sky's light, the drift, the shade's place, lightning.
   drawClouds(v, world, { day, sunset, up, elev, mixc }) {
     const T = this.T, U = this.U, C = this.clouds.userData, cv = v.clouds;
-    if (cv && cv.ver !== C.ver) this.loadClouds(cv);
+    if (cv && cv.ver !== C.ver) this.loadClouds(cv, world);
     const cu = C.own;
     if (cv) cu.uDrift.value.set(cv.drift[0], cv.drift[1]);
     if (this.rich && this.cloudCol) cu.uColor.value.copy(this.cloudCol);
@@ -150,6 +184,7 @@ export const methods = {
     const far = Math.max(380, (C.span || 1152) * 0.5);
     cu.uFar.value = far; cu.uNear.value = far * 0.78;
     cu.uRain.value = Math.min(1, 0.4 + day);
+    cu.uLowVis.value = this.skyOpen ?? 1;     // (fog banks: none underground, render/looks.js skyOpenAt)
     // lightning: the cloud it came from lights up, and a near-enough bolt is drawn down to the ground
     const b = v.bolt, bl = C.boltLine;
     if (b && v.fx) {
@@ -186,5 +221,6 @@ export const methods = {
     } else { U.uCloudMap.value.w = 0; this.cloudSun = 0; }
     C.boxes.visible = !v.underwater && !!cv;
     C.shafts.visible = !v.underwater && !!cv && (v.fx || 0) > 0.5;
+    C.banks.visible = C.boxes.visible && (this.skyOpen ?? 1) > 0.01 && C.banks.geometry.instanceCount > 0;
   },
 };

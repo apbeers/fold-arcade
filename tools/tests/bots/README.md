@@ -36,6 +36,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `cragmoor-land4.mjs` | Land 4 (new worlds: land 3's ground with the eras' settlements, gen/ and eras/): the Cragmoor bots play land 3 (LAND in lib/cragmoor.mjs: most of their checks are about… |
 | `cragmoor-land6.mjs` | Land 6 (games/cragmoor/docs/lands.md): land 5 with what the generation sweep found fixed, each fix checked at a spot where land 5 shows the bug (so the spot still means… |
 | `cragmoor-landpins.mjs` | Shipped lands, pinned place by place: a land never changes once worlds are made on it (games/cragmoor/docs/lands.md). |
+| `cragmoor-looks.mjs` | Shaders looks, the sums behind them, in plain Node (games/cragmoor/render/lamps.js, looks.js, grass.js, mesh.js): each light's colour spreads with its light and mixes… |
 | `cragmoor-maker.mjs` | World maker (games/cragmoor/maker.js), in plain Node: the prompts fit the helper model's 4,096 tokens with room to write; the schemas the model is held to (the world… |
 | `cragmoor-map.mjs` | Cragmoor checks, in plain Node: the compass and the map: crafting them, holding them (the dial and the small map draw), opening the big map with X, zooming with A,… |
 | `cragmoor-mesh.mjs` | Chunk meshes (games/cragmoor/mesh.js): faces joined into bigger quads (greedy meshing) draw exactly what the faces one by one drew (at every block face's middle the… |
@@ -74,6 +75,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `manual.mjs` | Game manuals and the helper's retrieval, in plain Node (no browser, no model). |
 | `monkey.mjs` | Monkey test for every 2D game except Cragmoor (which has its own bots): random buttons, stick moves and taps on the game screen for several minutes of play each,… |
 | `online.mjs` | Online servers, in plain Node with no Django: the world worker's host (server/world/host.mjs, the headless Cragmoor of server/world/cragmoor.mjs) behind a fake relay… |
+| `quality.mjs` | Auto graphics quality (kit/quality.js, k.quality) and Cragmoor's ladder on it (games/cragmoor/quality.js), with pretend frames: Auto holds full quality while frames are… |
 | `rivet-twophones.mjs` | Rivet Raid on two phones. |
 | `rivet.mjs` | Rivet Raid bot. Plays the game in Node through the kit stub: shooting, the knife, shields, grenades, captives and pickups, the Strider walker, dying and continuing,… |
 | `saves.mjs` | The kit's save slot (kit/storage.js): old saves are converted step by step, and a save whose conversion fails is kept aside, never lost, and comes back once a fixed… |

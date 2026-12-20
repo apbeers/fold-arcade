@@ -22,6 +22,9 @@ import { methods as m5 } from './render/clouds.js';
 import { methods as m6 } from './render/precip.js';
 import { methods as m7 } from './render/skyfx.js';
 import { methods as m8, CULL_LAYER } from './render/visibility.js';
+import { methods as m9 } from './render/looks.js';
+import { methods as m10 } from './render/motes.js';
+import { methods as m11 } from './render/grass.js';
 import { POS_SCALE, POS_OFF } from './mesh.js';
 
 export const WATER_TILE = BLOCKS[B.water].side;
@@ -87,11 +90,19 @@ export class Renderer {
       uCloud: { value: 0 },                      // how much of the sky is cloud: partly cloudy, overcast
       uFogTint: { value: new THREE.Vector4(0.8, 0.8, 0.8, 0) },   // the weather's fog: colour (linear) and how much
       uRainbow: { value: 0 },                    // after rain, with the sun out
+      uSway: { value: new THREE.Vector4(0, 0.8, 0.02, 0) },          // the sway's clock, swing and lean downwind (render/looks.js swayFor)
       uWind: { value: new THREE.Vector3(1, 0, 0.2) },              // direction (x, z) and strength 0..1: leaves and grass sway
       uSeason: { value: new THREE.Vector4(0, 0, 0, 0) },           // seasons.js: spring's fresh green, autumn colour, bare twigs, snow cover
       uRelief: { value: 0 },                     // the Relief texture pack: raised and lowered pixels
       uReliefAmt: { value: 2.6 },
       uHeight: { value: null },                  // its height map
+      // Shaders' looks (render/looks.js): x coloured light, y water's depth and caustics, z glowing blocks, w wet ground;
+      // x mist, y the night sky, z puddles, w the grade
+      uLooks: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uLooks2: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uGroundWet: { value: 0 },
+      uMist: { value: new THREE.Vector4(0, 66, 9, 0) },          // amount, height, how fast it thins above
+      uMistCol: { value: new THREE.Color(0.6, 0.65, 0.7) },
     };
     this.rich = false;
     this.post = null;
@@ -202,11 +213,13 @@ export class Renderer {
     this.chunkMeshes.set(c.key, meshes);
     this.sectionsOf(c, meshes, data);               // cave culling (render/visibility.js)
     if (data.flames?.length) this.chunkFlames.set(c.key, { x: c.cx * CHUNK, z: c.cz * CHUNK, f: data.flames });
+    this.grassChunk(c, data.tufts);                  // where grass and flowers grow near you (render/grass.js)
     this.farland?.chunk(c, true);                    // the distant land isn't drawn where this is (farland.js)
   }
 
   removeChunk(c) {
     this.chunkFlames.delete(c.key);
+    this.grassChunk(c, null);
     const m = this.chunkMeshes.get(c.key);
     if (!m) return;
     this.sectionsGone(c);
@@ -304,10 +317,12 @@ export class Renderer {
     this.shadowDraws = (this.shadowDraws || 0) + (r.shadowMap.needsUpdate ? 1 : 0);
     if (!this.rich) { r.render(scene, cam); return; }
     // mirror image for still water at sea level, when you're above it and it's in view
-    const W = this.waterU;
+    const W = this.waterU, PY = this.planeY ?? WATER_PLANE;     // the mirror's height (render/frame.js waterPlane)
     W.uReflOn.value = 0;
+    W.uPlaneY.value = PY;
+    this.clipPlane.constant = -(PY - 0.15);
     cam.updateMatrixWorld();
-    if (!this.U.uUnder.value && cam.position.y > WATER_PLANE + 0.05) {
+    if (!this.U.uUnder.value && cam.position.y > PY + 0.05) {
       this.frustum.setFromProjectionMatrix(this.tmpM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       let any = false;
       for (const m of this.chunkMeshes.values()) {
@@ -324,7 +339,7 @@ export class Renderer {
         }
         const mc = this.mirrorCam;
         mc.fov = Math.min(150, cam.fov * 1.6); mc.aspect = size.x / size.y; mc.near = cam.near; mc.far = cam.far;
-        mc.position.set(cam.position.x, 2 * WATER_PLANE - cam.position.y, cam.position.z);
+        mc.position.set(cam.position.x, 2 * PY - cam.position.y, cam.position.z);
         mc.rotation.set(-cam.rotation.x, cam.rotation.y, 0);
         mc.updateProjectionMatrix(); mc.updateMatrixWorld();
         W.uReflVP.value.multiplyMatrices(mc.projectionMatrix, mc.matrixWorldInverse);
@@ -352,5 +367,5 @@ export class Renderer {
   }
 }
 // the rest of Renderer's methods live in render/materials.js, render/sky.js, render/effects.js, render/models.js, render/frame.js,
-// render/clouds.js, render/precip.js, render/skyfx.js, render/visibility.js
-Object.assign(Renderer.prototype, m0, m1, m2, m3, m4, m5, m6, m7, m8);
+// render/clouds.js, render/precip.js, render/skyfx.js, render/visibility.js, render/looks.js, render/motes.js, render/grass.js
+Object.assign(Renderer.prototype, m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11);

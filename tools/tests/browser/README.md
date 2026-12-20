@@ -19,6 +19,8 @@ the header (what it checks, one paragraph), never edit the table.
 | `cragmoor-community.cjs` | Community screens in a real browser, on the open Duo and an upright phone: your town's screen (from the pause menu's Your town…, its people and needs shown, closed by a… |
 | `cragmoor-edit-world.cjs` | Change this world screen (edit/screen.js) in a real browser, on the Duo with real touch: the pause menu's Change this world…, each setting with what a change does… |
 | `cragmoor-farland.cjs` | Distant land (games/cragmoor/farland.js) in the browser: with Options → Distant land on, the far land's big blocks come from their worker in a few batches and are drawn… |
+| `cragmoor-fog.cjs` | Fog in the browser: a fog bank lying on the land (the weather's low clouds, render/clouds.js) doesn't flicker where it meets the ground (its faces used to lie exactly… |
+| `cragmoor-looks.cjs` | Shaders looks in the browser (games/cragmoor/render/looks.js and the files it names): coloured block light, water's depth, foam and caustics, valley mist, light shafts,… |
 | `cragmoor-maker.cjs` | "Describe a world…" (title.js, maker.js, kit/helper.js generate, kit/online.js askText) in a real browser, by keys (the controller) and taps. |
 | `cragmoor-pastimes.cjs` | Pastimes screens in a real browser (games/cragmoor/pastimes/), on the open Duo and an upright phone: the travel screen (a tap picks a waystone, Travel takes you there;… |
 | `cragmoor-perf.cjs` | Stress scene in the browser: a village at night in a thunderstorm with a fire burning, its people and a crowd of creatures about. |

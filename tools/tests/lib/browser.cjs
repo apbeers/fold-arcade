@@ -43,7 +43,9 @@ async function launch({ gl = false, args = [] } = {}) {
 //      WebGL draws a frame in about 1 s instead of 4, so waiting on the game takes a quarter of the time;
 //      at 1x resolution, under half a second; and only every third frame is drawn.
 //      Only for tests that don't check those looks; it never overrides options the game saved.
-//      An object instead of true sets just those options, e.g. { shadows: false }) }
+//      An object instead of true sets just those options, e.g. { shadows: false };
+//      quality: let Auto graphics quality (kit/quality.js) change levels: software WebGL misses every frame,
+//      so by default it measures but stays at its start, and the looks a test sets are the ones drawn) }
 async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   const ctx = await browser.newContext({
     viewport, hasTouch: !o.desktop, isMobile: !o.desktop, deviceScaleFactor: o.dpr || 1,
@@ -58,6 +60,7 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     }
     if (o.standalone) Object.defineProperty(navigator, 'standalone', { get: () => true });
     if (o.inner) Object.defineProperty(window, 'innerHeight', { get: () => o.inner });
+    if (!o.quality) window.__FA_QUALITY_STILL__ = true;
     try {
       const key = 'fold-arcade.cragmoor.opts';
       if (o.fast3d && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: 4, ...(o.fast3d === true ? { shaders: false, shadows: false } : o.fast3d) }));
