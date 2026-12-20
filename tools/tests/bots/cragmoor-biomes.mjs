@@ -244,8 +244,9 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
 // Hashes taken as it first shipped: the default recipe, the deep recipe and Crossroads of Ages, round towns, realm
 // hearts, side caverns and ways down. A change to land 5's output is a new land (land 6), never an edit.
 {
-  const GENS = { d: recipeGen(DEFAULT_RECIPE), p: recipeGen(builtinRecipe('deep')), a: recipeGen(builtinRecipe('ages')) };
-  check('the default, deep and Ages recipes make land 5 worlds', Object.values(GENS).every((g) => g.v === 5), JSON.stringify(Object.values(GENS).map((g) => g.v)));
+  // (the recipes' land settings as land 5 made them: new worlds are land 6 now)
+  const GENS = { d: cleanGen({ ...recipeGen(DEFAULT_RECIPE), v: 5 }), p: cleanGen({ ...recipeGen(builtinRecipe('deep')), v: 5 }), a: cleanGen({ ...recipeGen(builtinRecipe('ages')), v: 5 }) };
+  check('the default, deep and Ages recipes make land 5 worlds (as land 5)', Object.values(GENS).every((g) => g.v === 5), JSON.stringify(Object.values(GENS).map((g) => g.v)));
   const SHIPPED = {
     'd:12345:0,0': '2ef9e4c781197b4c', 'd:12345:3,4': '3b57790df8bce21d', 'd:99:-5,35': '76936ea379ab8ab7', 'a:4242:2,2': 'f86e133a706bd936',
     'a:4242:-20,8': 'f7467708f9685753', 'd:12345:-12,13': '9a950e0af9ab91b3', 'd:12345:-10,12': '398634f10a9a6e2e', 'd:12345:-18,13': '5d8d441a92bdc2f1',
@@ -331,7 +332,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
   g.tap('a'); g.tap('a');
   run(g, 0.5);
-  check('a new world is land 5 (the newest), and saves its settings', d.S.phase === 'play' && d.landOf(SEED) === 5 && g.game.save(g.k).gen?.v === 5 && g.game.save(g.k).gen?.realms === 1);
+  check('a new world is land 6 (the newest), and saves its settings', d.S.phase === 'play' && d.landOf(SEED) === 6 && g.game.save(g.k).gen?.v === 6 && g.game.save(g.k).gen?.realms === 1);
   // walk into a jungle: its name shows once
   setGen(SEED, 2);
   const P = d.S.player;
@@ -456,7 +457,7 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   const host = await startCopy(5150, islands), guest = await startCopy(6160, 1);
   const ok = await joinCopies(host, guest);
   check('a guest joins a land 2 world', ok);
-  check('…and builds the host\'s land, not its own', JSON.stringify(guest.debug.S.gen) === JSON.stringify(islands) && guest.debug.landOf(5150) === 5 && guest.debug.genOf(5150).ocean === islands.ocean);
+  check('…and builds the host\'s land, not its own', JSON.stringify(guest.debug.S.gen) === JSON.stringify(islands) && guest.debug.landOf(5150) === 6 && guest.debug.genOf(5150).ocean === islands.ocean);
   const hx = Math.floor(host.debug.S.player.x), hz = Math.floor(host.debug.S.player.z);
   let same = true;
   for (let dx = -20; dx <= 20; dx += 5) for (let dz = -20; dz <= 20; dz += 5) { const a = host.debug.world.surface(hx + dx, hz + dz), b = guest.debug.world.surface(hx + dx, hz + dz); if (a >= 0 && b >= 0 && a !== b) same = false; }
@@ -473,8 +474,11 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
   check('…and a phone with land 3 but not land 4 is told to update for a land 4 world', welcomeWf({ ...islands, v: 4 }) === 302 && land3Phone(welcomeWf({ ...islands, v: 4 })) > 2);
   // and one with land 4 but not land 5 (the deep realms) reads 2 + 300 from a land 5 host's 2 + 400
   const land4Max = 2 + LAND_WF * 3 + 50;     // the biggest format a land 4 phone knows (land 4 with a recipe's extras)
-  check('…and a phone with land 4 but not land 5 is told to update for a land 5 world', welcomeWf(islands) === 402 && welcomeWf(islands) > land4Max && realWf(welcomeWf(islands)) === 2);
-  check('…and from now on a land newer than the phone knows reads as a newer Cragmoor', realWf(welcomeWf({ ...islands, v: 5 }) + LAND_WF) > 2 && realWf(welcomeWf({ ...islands, v: 5 })) === 2);
+  check('…and a phone with land 4 but not land 5 is told to update for a land 5 world', welcomeWf({ ...islands, v: 5 }) === 402 && welcomeWf({ ...islands, v: 5 }) > land4Max && realWf(welcomeWf({ ...islands, v: 5 })) === 2);
+  // and one with land 5 but not land 6 (the sweep's fixes): a land 6 host's 2 + 500 is past its land 5's
+  const land5Max = 2 + LAND_WF * 4 + 50 + 25 + 12;     // (land 5 with a recipe's extras, giants and changes)
+  check('…and a phone with land 5 but not land 6 is told to update for a land 6 world', welcomeWf(islands) === 502 && welcomeWf(islands) > land5Max && realWf(welcomeWf(islands)) === 2);
+  check('…and from now on a land newer than the phone knows reads as a newer Cragmoor', realWf(welcomeWf({ ...islands, v: 6 }) + LAND_WF) > 2 && realWf(welcomeWf({ ...islands, v: 6 })) === 2);
 }
 
 done();

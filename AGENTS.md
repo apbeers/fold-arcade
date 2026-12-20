@@ -46,7 +46,7 @@ contributor:
    and add a conversion in `saveMigrations` (the kit chains them and keeps any save that fails to convert,
    so a fixed update can bring it back). Big games like Cragmoor always do this; never just drop old saves.
 8. **Cragmoor's worlds never change under a player.** Old land output never changes: a change to what world
-   generation makes goes behind a new land version (land 5 is live, so the next is 6). Every world feature
+   generation makes goes behind a new land version (land 6 is live, so the next is 7). Every world feature
    is configurable from the world recipe and the world maker. (`games/cragmoor/AGENTS.md`)
 9. **Original work only.** Games may be in a familiar genre, but names, characters, art, music and levels
    are our own. Never copy an existing game's look or content.
@@ -64,7 +64,7 @@ contributor:
 | `sw.js`, `files.json` | Offline: the service worker serves every file from the phone; `files.json` lists them (generated) | `kit/AGENTS.md` → "Offline and updates" |
 | `probe/` | Fold Probe, a tool that measures the phone's screen | |
 | `tools/tests/` | Game bots (Node) and browser tests (Playwright) | `tools/tests/README.md`, `docs/testing.md` |
-| `docs/` | Topic guides: `devices.md` (screens and phones), `testing.md` (tests, server, deploys), `multiplayer.md`, `parallel-work.md` (several agents at once) | |
+| `docs/` | Topic guides: `devices.md` (screens and phones), `testing.md` (tests, server, deploys), `multiplayer.md`, `online.md`, `helper.md` (the on-phone model), `parallel-work.md` (several agents at once) | |
 | `tools/` | `precache.mjs` (the offline list, and the generated registries and file maps), `filemap.mjs`, `registries.mjs`, `deploy-wait.sh`, screenshot tools | |
 
 ## The usual workflow

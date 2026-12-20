@@ -1,8 +1,9 @@
 // The world maker's prompts (pure): the schemas the model is held to (worldSchema from the recipe's sections,
-// storySchema for pass 2), the parts lists, the system texts and worked examples, the messages of each pass,
+// only those the wish is about: route.js; storySchema for pass 2), the parts lists, the system texts and worked examples, the messages of each pass,
 // and the token budget they must fit (PROMPT_BUDGET, checked by bots/cragmoor-maker.mjs).
 
-import { compactSchema, makerSchemaRules, STORY_PLACE_KINDS, COMMON_ITEMS, makerCatalogLines, BIOMES, roughTokens } from '../recipe.js';
+import { STORY_PLACE_KINDS, COMMON_ITEMS, BIOMES, roughTokens } from '../recipe.js';
+import { makerParts, fullWorldSchema, pickParts } from './route.js';
 import { PLACE_WORDS } from '../recipe/sections/places.js';
 import { KIND_NAMES, VILLAGE_KINDS } from '../sites.js';
 import { DATA_STEPS } from '../stories/steps.js';
@@ -28,20 +29,18 @@ export function orderLike(schema, v) {
   return out;
 }
 
-// Pass 1: the recipe's compact schema, without the story (pass 2) or a seed, with the parts that make a world
-// feel like the description required, so a small model can't stop at `{}`.
-export function worldSchema() {
-  const s = compactSchema();
-  delete s.properties.story;
-  delete s.properties.format;
-  const { required, order } = makerSchemaRules(s);   // each section's own rules (recipe/sections/)
-  delete s.$defs;
-  const p = s.properties;
-  p.name = { type: 'string', maxLength: 32 };
-  p.about = { type: 'string', maxLength: 120 };
-  s.required = required;
-  s.properties = orderLike({ properties: Object.fromEntries(order.map((k) => [k, 1])) }, p);
-  return s;
+// Pass 1: the recipe's compact schema without the story or a seed, with the parts that make a world feel like
+// the description required, so a small model can't stop at `{}` (route.js fullWorldSchema). `keys`: only those
+// sections (the ones a request is about, route.js); `parts`: the sections (a test adds made-up ones).
+export function worldSchema(keys = null, parts = makerParts()) {
+  const full = fullWorldSchema(), use = parts.filter((p) => !keys || keys.includes(p.key));
+  const has = new Set(['name', 'about', ...use.map((p) => p.key)]);
+  const props = {};
+  for (const k of Object.keys(full.properties)) if (has.has(k)) props[k] = full.properties[k];
+  for (const p of use) if (!(p.key in props)) props[p.key] = copy(p.schema);
+  const required = full.required.filter((k) => has.has(k));
+  for (const p of use) if (p.core && !required.includes(p.key)) required.push(p.key);
+  return { ...full, properties: props, required };
 }
 
 // The kinds of place a story can send you to: the cottage where the world begins ('home'), and any kind of
@@ -90,9 +89,16 @@ export function storySchema() {
 // ---------------------------------------------------------------- the prompts
 // The parts a world can use, short: what the model needs to pick well, nothing more (each section's line,
 // recipe/sections/).
-export function worldCatalog() {
-  return ['PARTS (use only these keys):', ...makerCatalogLines()].join('\n');
+export function worldCatalog(keys = null, parts = makerParts()) {
+  return ['PARTS (use only these keys):', ...parts.filter((p) => !keys || keys.includes(p.key)).flatMap((p) => p.lines)].join('\n');
 }
+// The rules of writing a world, with the hints of the sections in this prompt (a section's `makerHints`).
+export function worldSystem(keys = null, parts = makerParts()) {
+  const hints = [...new Set(parts.filter((p) => !keys || keys.includes(p.key)).flatMap((p) => p.hints))];
+  return [WORLD_SYSTEM, ...hints.map((h) => `- ${h}`)].join('\n');
+}
+// A worked example's recipe, only the sections in this prompt.
+export const onlyKeys = (r, keys) => (keys ? Object.fromEntries(Object.entries(r).filter(([k]) => k === 'name' || k === 'about' || keys.includes(k))) : r);
 
 export const WORLD_SYSTEM = `You design worlds for Cragmoor, a block game of exploring, digging, building, farming and village life. Turn the player's wish into a world recipe in JSON.
 
@@ -101,12 +107,8 @@ How to write it:
 - Make the wish strong and clear: set the lands that fit to 2 or 3, and set lands, places and creatures that clash with it to 0.
 - A theme needs more than biomes: pick its places, wonders, animals, house blocks (palette) and the colour of the air (fog).
 - Invent everything: an original world name of 2 or 3 words, an intro of two vivid sentences spoken to the player ("You..."), and place-name halves that suit the theme (first halves like Frost, Gull, Ember; endings like holm, wick, ford), never names from books, films or other games.
-- A people or age (Romans, Vikings, knights, pirates, pharaohs...) goes in settlements.eras; towns and cities when the wish has them.
-- Dwarves, mines or folk living under ground: realms count 2-3, with their kinds.
 - "No monsters", "cozy" or "peaceful" means hostile false. Creative only if asked.
-- startKit: two to four things that suit the world.
-- Weather and seasons only when the wish speaks of them ("always winter", "stormy coast", "no seasons").
-- Giant, huge or colossal buildings (a giant castle, colossal statues, a great wall) go in giants, with scale 2 or 3. An enormous city: cities 1 or more and citySize 3 or 4.`;
+- startKit: two to four things that suit the world.`;
 
 // A worked example (original, not a built-in): its wish and the recipe a good answer is.
 export const WORLD_EXAMPLE = {
@@ -144,15 +146,22 @@ export const WORLD_EXAMPLE2 = {
 };
 
 export const clip = (t, n) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-// Pass 1's messages: the rules and parts, the example as a turn before, then the wish.
-export function worldMessages(wish) {
-  const sch = worldSchema();
-  return [
-    { role: 'system', content: `${WORLD_SYSTEM}\n\n${worldCatalog()}` },
-    ...[WORLD_EXAMPLE, WORLD_EXAMPLE2].flatMap((ex) => [{ role: 'user', content: `Wish: ${ex.wish}` }, { role: 'assistant', content: JSON.stringify(orderLike(sch, ex.recipe)) }]),
-    { role: 'user', content: `Wish: ${clip(wish, 500)}` },
-  ];
+// Pass 1: the rules and the parts of the sections this wish is about (route.js: the required ones, then the
+// asked-for ones while the prompt fits), the examples as turns before (those sections only), then the wish.
+// { keys, messages, schema }: the model is held to those sections; the rest keep their defaults.
+export function worldPrompt(wish, { parts = makerParts() } = {}) {
+  const build = (keys) => {
+    const sch = worldSchema(keys, parts);
+    return [
+      { role: 'system', content: `${worldSystem(keys, parts)}\n\n${worldCatalog(keys, parts)}` },
+      ...[WORLD_EXAMPLE, WORLD_EXAMPLE2].flatMap((ex) => [{ role: 'user', content: `Wish: ${ex.wish}` }, { role: 'assistant', content: JSON.stringify(orderLike(sch, onlyKeys(ex.recipe, keys))) }]),
+      { role: 'user', content: `Wish: ${clip(wish, 500)}` },
+    ];
+  };
+  const keys = pickParts(wish, { parts, size: (k) => promptTokens(build(k)) });
+  return { keys, messages: build(keys), schema: worldSchema(keys, parts) };
 }
+export const worldMessages = (wish, opts) => worldPrompt(wish, opts).messages;
 
 export const STORY_SYSTEM = `You write short quests for Cragmoor, a block game of exploring and village life. Write one small story for the world below, as JSON.
 

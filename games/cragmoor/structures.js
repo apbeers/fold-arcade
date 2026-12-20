@@ -30,9 +30,9 @@ export const hamletRoll = (seed, cx, cz) => hash2(seed + 43, cx, cz) < 0.03 * mu
 export const ruinRoll = (seed, cx, cz) => hash2(seed + 21, cx, cz) < 0.05 * much(seed);
 
 // Build what belongs in this chunk. cols: the 256 columns from gen.js ({h, biome}).
-export function buildStructures(seed, cx, cz, blocks, meta, cols, biomes, { hamlet: hamlets = true } = {}) {
+export function buildStructures(seed, cx, cz, blocks, meta, cols, biomes, { hamlet: hamlets = true, fix6 = false } = {}) {
   const v = vaultAt(seed, cx, cz);
-  if (v) vault(blocks, meta, cols, rng((seed ^ (cx * 73856093) ^ (cz * 19349663)) | 0));
+  if (v) vault(blocks, meta, cols, rng((seed ^ (cx * 73856093) ^ (cz * 19349663)) | 0), fix6, fix6 && !hamlets);
   const d = dungeonAt(seed, cx, cz);
   if (d && cols[8 + 8 * CHUNK].h > d.y + 10) dungeon(blocks, d.y, rng((seed + cx * 131 + cz * 71) | 0));
   if (hamlets && hamletRoll(seed, cx, cz)) hamlet(blocks, cols, biomes, rng((seed + cx * 57 + cz * 93) | 0));
@@ -113,7 +113,8 @@ function dungeon(blocks, y0, r) {
 }
 
 // ---------------------------------------------------------------- the sunken vault
-function vault(blocks, meta, cols, r) {
+// town (land 6): a town is built over it, so no marker posts on top (they stood in front of its doors)
+function vault(blocks, meta, cols, r, fix6 = false, town = false) {
   const y0 = VAULT_FLOOR, y1 = VAULT_TOP;
   for (let z = 1; z <= 14; z++) for (let x = 1; x <= 14; x++) for (let y = y0 - 1; y <= y1; y++) {
     const shell = x === 1 || x === 14 || z === 1 || z === 14 || y <= y0 || y === y1;
@@ -123,6 +124,7 @@ function vault(blocks, meta, cols, r) {
   for (const [x, z] of [[4, 4], [11, 4], [4, 11], [11, 11]]) {
     for (let y = y0 + 1; y < y1; y++) blocks[IDX(x, y, z)] = B.stonebrick;
     blocks[IDX(x, y0 + 4, z + (z < 8 ? 1 : -1))] = B.lantern;
+    if (fix6) blocks[IDX(x, y0 + 3, z + (z < 8 ? 1 : -1))] = B.stonebrick;     // (land 6: on a bracket, not hung in the air)
   }
   for (const [x, z] of [[7, 7], [8, 8], [7, 8], [8, 7]]) blocks[IDX(x, y0, z)] = B.glowgel;
   blocks[IDX(6, y0 + 1, 13)] = B.chest; blocks[IDX(9, y0 + 1, 13)] = B.chest;
@@ -136,7 +138,7 @@ function vault(blocks, meta, cols, r) {
     blocks[IDX(3, y, 3)] = y <= top ? B.ladder : 0;
     meta[IDX(3, y, 3)] = 0;                                   // against the wall at z - 1
   }
-  for (const [x, z] of [[2, 2], [4, 2], [2, 4], [4, 4]]) { blocks[IDX(x, top + 1, z)] = B.mossrubble; blocks[IDX(x, top + 2, z)] = (x + z) % 4 === 0 ? B.lantern : 0; }
+  if (!town) for (const [x, z] of [[2, 2], [4, 2], [2, 4], [4, 4]]) { blocks[IDX(x, top + 1, z)] = B.mossrubble; blocks[IDX(x, top + 2, z)] = (x + z) % 4 === 0 ? B.lantern : 0; }
   void r;
 }
 

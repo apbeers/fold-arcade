@@ -137,6 +137,13 @@ const hashes = Object.fromEntries(Object.entries(built).map(([k, t]) => [k, t.ha
 if (process.env.ERAS_PIN) console.log('PINNED', JSON.stringify(hashes));
 const moved = Object.keys(PINNED).filter((k) => PINNED[k] !== hashes[k]);
 check('every shipped era builds its towns exactly as it shipped (bots/cragmoor-eras.mjs PINNED)', Object.keys(PINNED).length >= 9 && !moved.length, moved.join(' ') || `${Object.keys(PINNED).length} pinned`);
+// …and land 5's (the sweep's fixed builders, eras/common.js FIXED_LAND): the same towns as land 5 builds them (a copy of
+// the plan: its build context is cached on it)
+const PINNED5 = {"frontier":"bbfe8b2e","medieval":"680c57ad","norse":"73eaccb","roman":"43a890bd","egyptian":"7336f303","samurai":"65daddcd","aztec":"354a3601","dynasty":"a33a18fd","pirates":"8f53efca"};
+const hashes5 = Object.fromEntries(Object.entries(built).map(([k, t]) => [k, buildAll(t.seed, { ...t.s }, { ...landDefaults(5), ...t.G, v: 5 }).hash]));
+if (process.env.ERAS_PIN) console.log('PINNED5', JSON.stringify(hashes5));
+const moved5 = Object.keys(PINNED5).filter((k) => PINNED5[k] !== hashes5[k]);
+check('…and land 5 builds them exactly as it shipped (PINNED5)', Object.keys(PINNED5).length >= 9 && !moved5.length, moved5.join(' ') || `${Object.keys(PINNED5).length} pinned`);
 check('building the towns stays quick', buildMs / buildN < 12, `${(buildMs / buildN).toFixed(1)} ms of building a chunk, ${buildN} chunks`);
 
 // ---------------------------------------------------------------- cities: roads, shops, rooms, lamps, variety

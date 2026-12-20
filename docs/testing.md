@@ -1,12 +1,14 @@
 # Tests, the test server and deploys
 
-The full list of tests and what each checks is in `tools/tests/README.md`.
+How to run the tests and the areas are in `tools/tests/README.md`; what each test file checks, in the maps
+generated from their headers: `tools/tests/bots/README.md`, `tools/tests/browser/README.md`. A new test file
+writes its header comment (what it checks); its row follows (`node tools/precache.mjs`).
 
 ## Running tests
 
 - **The full suite only through `run.sh`** (`npm test`; it queues itself behind other worktrees' big runs);
   single files and `run.sh <name>` or `run.sh --area <area>` freely. Run your area while building
-  (`tools/tests/README.md` has the table), the full suite once before pushing.
+  (`tools/tests/README.md` has the areas), the full suite once before pushing.
 - `tools/tests/run.sh <name>` runs every test file whose name contains `<name>`; it prints only failures and a
   one-line summary per file, with its time, slowest first (`tools/tests/out/times.txt`). How many run at once
   follows the free CPUs, time limits grow with the load, and a failed file runs again alone at the end:

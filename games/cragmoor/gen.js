@@ -103,6 +103,25 @@ export function caveField(seed, cx, cz) {
   return sample;
 }
 
+// The cave field at one block (x, y, z) in world coordinates, exactly as caveColumn gives it in the block's own
+// chunk (its grid's nodes lie on world multiples of CS and CY, so any chunk's grid has the same values there):
+// for land 6's trees, which keep off ground a cave has opened, even in the next chunk.
+function caveNode(N, x, y, z) {
+  const cav = N.cave1.fbm3(x / 48, y / 26, z / 48, 2) + (y < 30 ? (30 - y) * 0.006 : 0);
+  const t1 = N.cave2.n3(x / 64, y / 40, z / 64), t2 = N.cave3.n3(x / 64, y / 40, z / 64);
+  return Math.fround(Math.max(cav - 0.52, (0.09 - Math.sqrt(t1 * t1 + t2 * t2)) * 2.2));
+}
+export function caveAt(seed, x, y, z) {
+  const N = noiseFor(seed), ny = HEIGHT / CY + 1;
+  const lx = ((x % CHUNK) + CHUNK) % CHUNK, lz = ((z % CHUNK) + CHUNK) % CHUNK;
+  const fx = lx / CS, fz = lz / CS, xa = Math.floor(fx), za = Math.floor(fz), tx = fx - xa, tz = fz - za;
+  const X0 = x - lx + xa * CS, Z0 = z - lz + za * CS, X1 = X0 + CS, Z1 = Z0 + CS;     // (nx - 1 never caps: lx < CHUNK)
+  const gy = (y / CY) | 0, Ya = gy * CY, Yb = Math.min(gy + 1, ny - 1) * CY;
+  const lay = (Y) => { const f00 = caveNode(N, X0, Y, Z0), f10 = caveNode(N, X1, Y, Z0), f01 = caveNode(N, X0, Y, Z1), f11 = caveNode(N, X1, Y, Z1); return (f00 + (f10 - f00) * tx) * (1 - tz) + (f01 + (f11 - f01) * tx) * tz; };
+  const lo = lay(Ya), hi = lay(Yb);
+  return lo + (hi - lo) * (y / CY - gy);
+}
+
 // The same field as caveField's sampler, a column at a time from y0 to y1, into out[y] (land 2's faster loop).
 export function caveColumn(grid, x, z, y0, y1, out) {
   const { f, nx } = grid, L = nx * nx;

@@ -1,48 +1,56 @@
 // Changing a world already written (pure): with the model (recipeBrief, the recipe's differences from the default;
-// reviseMessages; reviseWorld) or by plain words without it (tweakRecipe: "more villages", "no monsters").
+// revisePrompt, only the sections the change is about; reviseWorld) or by plain words without it (tweakRecipe: "more villages", "no monsters").
 
 import { DEFAULT_RECIPE, repairRecipe, BIOMES, PLACE_KINDS, BIG_PLACES, giantKey } from '../recipe.js';
 import { GIANT_KINDS, GIANT_NAMES, SCALE_WORDS } from '../gen/giants.js';
 import { KIND_NAMES } from '../sites.js';
 import { SPAWNABLE, MOBS } from '../mobs.js';
 import { ERA, ERA_KEYS } from '../eras/index.js';
-import { copy, isObj, orderLike, worldSchema, worldCatalog, WORLD_SYSTEM, WORLD_EXAMPLE, clip, WORLD_TOKENS } from './prompts.js';
+import { copy, isObj, orderLike, worldSchema, worldCatalog, worldSystem, onlyKeys, WORLD_EXAMPLE, clip, WORLD_TOKENS, promptTokens } from './prompts.js';
+import { makerParts, pickParts, sectionKeys } from './route.js';
 import { bigWishes, placeName, plural } from './summary.js';
 import { MATCH_WORDS, words, skyWords } from './closest.js';
 
 // ---------------------------------------------------------------- changing a world that's already written
-// The parts of a recipe that differ from the default, for a prompt: what the world is, short (no story, no seed).
-export function recipeBrief(r) {
+// The parts of a recipe that differ from the default, for a prompt: what the world is, short (no story, no seed;
+// keys: only those sections).
+export function recipeBrief(r, keys = null) {
   const diff = (a, d) => {
     if (!isObj(a)) return JSON.stringify(a) === JSON.stringify(d) ? undefined : a;
     const out = {};
     for (const [k, v] of Object.entries(a)) { const x = diff(v, isObj(d) ? d[k] : undefined); if (x !== undefined && !(isObj(x) && !Object.keys(x).length)) out[k] = x; }
     return out;
   };
-  const r2 = copy(r || {});
+  const r2 = onlyKeys(copy(r || {}), keys);
   delete r2.story; delete r2.format;
   if (r2.world) delete r2.world.seed;
   const out = diff(r2, DEFAULT_RECIPE);
   for (const k of ['name', 'about']) if (r2[k]) out[k] = r2[k];
   return orderLike(worldSchema(), out);
 }
-// Messages to change a world: the rules and parts, one example, the world as it is, and the change.
-export function reviseMessages(recipe, request) {
-  const sch = worldSchema();
-  return [
-    { role: 'system', content: `${WORLD_SYSTEM}\n- When asked to change a world: write the whole world again with the change made, keeping everything else (its name too, unless asked).\n\n${worldCatalog()}` },
-    { role: 'user', content: `Wish: ${WORLD_EXAMPLE.wish}` }, { role: 'assistant', content: JSON.stringify(orderLike(sch, WORLD_EXAMPLE.recipe)) },
-    { role: 'user', content: `The world now: ${JSON.stringify(recipeBrief(recipe))}\nChange: ${clip(request, 400)}` },
+// Changing a world: the rules and the parts of the sections the change is about (route.js: the required ones,
+// then the asked-for ones while it fits), one example, the world as it is in those sections, and the change.
+// { keys, messages, schema }: the sections left out stay as they are (reviseWorld).
+export function revisePrompt(recipe, request, { parts = makerParts() } = {}) {
+  const build = (keys) => [
+    { role: 'system', content: `${worldSystem(keys, parts)}\n- When asked to change a world: write the whole world again with the change made, keeping everything else (its name too, unless asked).\n\n${worldCatalog(keys, parts)}` },
+    { role: 'user', content: `Wish: ${WORLD_EXAMPLE.wish}` }, { role: 'assistant', content: JSON.stringify(orderLike(worldSchema(keys, parts), onlyKeys(WORLD_EXAMPLE.recipe, keys))) },
+    { role: 'user', content: `The world now: ${JSON.stringify(recipeBrief(recipe, keys))}\nChange: ${clip(request, 400)}` },
   ];
+  const keys = pickParts(request, { parts, size: (k) => promptTokens(build(k)) });
+  return { keys, messages: build(keys), schema: worldSchema(keys, parts) };
 }
-// Changes a written world with the model: { recipe, notes } (the story is kept as it was). Rejects like
-// helper.generate.
+export const reviseMessages = (recipe, request, opts) => revisePrompt(recipe, request, opts).messages;
+// Changes a written world with the model: { recipe, notes } (the story, and the sections the change isn't
+// about, are kept as they were). Rejects like helper.generate.
 export async function reviseWorld(helper, recipe, request, { signal = null, onStep = null } = {}) {
+  const { messages, schema, keys } = revisePrompt(recipe, request);
   const world = await helper.generate({
-    messages: reviseMessages(recipe, request), schema: worldSchema(), maxTokens: WORLD_TOKENS, temperature: 0.6, signal,
+    messages, schema, maxTokens: WORLD_TOKENS, temperature: 0.6, signal,
     onProgress: (p) => onStep?.({ pass: 1, of: 1, ...p }),
   });
   const w = isObj(world) ? copy(world) : {};
+  for (const k of sectionKeys()) if (!keys.includes(k) && !(k in w) && recipe?.[k] !== undefined) w[k] = copy(recipe[k]);
   w.story = recipe.story;
   if (recipe.world?.seed != null) w.world = { ...(isObj(w.world) ? w.world : {}), seed: recipe.world.seed };
   const out = repairRecipe({ ...w, format: 1 });

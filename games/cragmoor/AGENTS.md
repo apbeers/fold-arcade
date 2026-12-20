@@ -11,7 +11,7 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
   Shared live state is `state.js`: `S` (the game), `world`, `R` (renderer), `kk` (the kit's `k`), `T` (together).
 - **The world:** `world.js` holds loaded chunks (16 × 16 × 128, block ids `Uint16Array`, meta `Uint8Array`)
   and the block rules. Unedited chunks are made from the seed by the generator of the world's **land**
-  (`gen.js` → land 1–3 code, `gen/` for land 4 and 5) in the world worker (`worker.js`, which also lights and
+  (`gen.js` → land 1–3 code, `gen/` for land 4 to 6) in the world worker (`worker.js`, which also lights and
   meshes them: `mesh.js`); edited chunks are saved to `k.db`.
 - **A world is made from a recipe** (`recipe.js`, JSON): its land settings (`gen`), places, creatures, rules,
   story, weather. The world maker (`maker.js`) writes recipes from a player's words with the on-phone model.
@@ -24,9 +24,9 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
 
 - **NEVER change old land output.** Unedited chunks are rebuilt from the seed every time, so a world must be
   built byte for byte by the generator it was made with (hash pins in `bots/cragmoor-biomes.mjs`,
-  `cragmoor-eras.mjs`, `cragmoor-giants.mjs`, `cragmoor-realms.mjs`). Any change to generated output goes
-  behind a **new land version**: land 5 is the newest shipped land, so the next is **6** (pin 5's hashes
-  first). Read `docs/lands.md`.
+  `cragmoor-eras.mjs`, `cragmoor-giants.mjs`, `cragmoor-realms.mjs`, `cragmoor-landpins.mjs`). Any change to
+  generated output goes behind a **new land version**: land 6 is the newest shipped land, so the next is **7**
+  (pin 6's hashes first). Read `docs/lands.md`.
 - **Saves MUST survive every update**: a save from any older version still opens, nothing ever destroys one.
   A changed saved shape bumps `F.save` with a step in `formats.js`; never change or remove a shipped step,
   never rename a saved key or a shipped id. Read `docs/saves.md`.
@@ -47,7 +47,7 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
   to the perf tests (`bots/cragmoor-perf.mjs`, `browser/cragmoor-perf.cjs`), which fail on regressions.
   Caps by device tier: `limits()`. Far from every player, creatures think every 2nd or 4th step
   (`farTiers` in `mobs.js`); pure planning (a realm's plan) is made ahead in the world worker
-  (`world.planAhead`). Heavy pure work over the blocks is a job of the simulation worker (`sim/`, below:
+  (`world.planAhead`). Heavy pure work over the blocks is a job of the simulation worker (`sim/README.md`:
   `world.sim.run(kind, args, cb)`, the answer applied through `world.set`); in Node it runs in-process.
 
 ## Areas
@@ -55,7 +55,7 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
 | Area | Map (read it before changing the area) | Test while working |
 |---|---|---|
 | World generation: lands, places, towns, realms, giants | [`gen/AGENTS.md`](gen/AGENTS.md) | `tools/tests/run.sh --area cragmoor-gen` |
-| Eras (the peoples land 4 and 5 towns are built in) | [`eras/README.md`](eras/README.md) | `run.sh cragmoor-eras` |
+| Eras (the peoples land 4 to 6 towns are built in) | [`eras/README.md`](eras/README.md) | `run.sh cragmoor-eras` |
 | World recipes, the world maker, the chat maker | [`recipe/AGENTS.md`](recipe/AGENTS.md) | `run.sh recipes maker chat` |
 | Stories, books, the story engine | [`stories/README.md`](stories/README.md) | `run.sh cragmoor-story cragmoor-siege` |
 | Creatures, villagers, pets, bosses | [`mobs/README.md`](mobs/README.md) | `run.sh --area cragmoor-play` |
@@ -63,6 +63,8 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
 | Weather: clouds, fronts, systems, sounds, the weather on you | [`weather/AGENTS.md`](weather/AGENTS.md) | `run.sh cragmoor-weather cragmoor-skies cragmoor-wonders` |
 | Menus, HUD, Options, Guide, keyboard and mouse | [`title/AGENTS.md`](title/AGENTS.md) | `run.sh --area cragmoor-ui` |
 | Saves, worlds, sharing | `docs/saves.md` | `run.sh --area cragmoor-saves` |
+| Changing a made world: live, new-land and locked parts, History | [`edit/README.md`](edit/README.md) | `run.sh edit-world` |
+| The simulation worker: heavy pure work off the main thread, distance tiers | [`sim/README.md`](sim/README.md) | `run.sh cragmoor-sim` |
 | Playing together, online servers | `docs/online.md`, `docs/multiplayer.md` (repo root) | `run.sh --area multiplayer` |
 | The core and the features below | this file | `run.sh --area cragmoor-play` |
 
@@ -93,53 +95,9 @@ Areas are independent enough for agents to work on them in parallel (`docs/paral
 | `worlds.js` | Worlds on this phone: starting and stopping one, the list of worlds, shared worlds (copies on every phone, merged when they meet). |
 <!-- /filemap -->
 
-## The simulation worker (`sim/`)
-
-Jobs over the loaded blocks off the main thread (leaves withering, walking routes, packing chunks for
-saves). The worker sees the loaded chunks in shared memory when the page is cross-origin isolated, else
-through copies kept current change by change; in Node (bots, the online server) the same jobs run
-in-process. A job returns plain data; the main thread applies it through the world's own paths. Its load
-shows in k.perf ("sim"). Also here: distance tiers for the world's slow work (`tiers.js`: crops and fires far
-from every player in bigger, rarer steps) and what each guest hears when playing together (`relevance.js`).
-Tests: `bots/cragmoor-sim.mjs` (tiers on and off give the same days), `browser/cragmoor-sim.cjs`.
-
-<!-- filemap: sim -->
-| File | What it is |
-|---|---|
-| `sim/jobs.js` | The simulation's jobs: pure work over the blocks (a reader with get(x, y, z) -> id, -1 where nothing is loaded, and getMeta), run in the simulation worker… |
-| `sim/link.js` | The main thread's end of the simulation worker (sim/worker.js): world.js keeps it told which chunks are loaded and sends it jobs (sim/jobs.js: leaves withering, walking… |
-| `sim/relevance.js` | What each guest needs to hear, playing together (together.js): the host sends every guest the creatures near them and the block changes in the ground they have loaded,… |
-| `sim/rle.js` | Run-length coding of a chunk's blocks and meta for saves (pure, no imports: world.js and the simulation worker use it). |
-| `sim/routes.js` | Walking routes for creatures that know where they're going (villagers going home or back to the square, pets going home or to where they were told to stay). |
-| `sim/tiers.js` | Distance tiers for the world's slow work: what's far from every player (all of them, when playing together: each one's surroundings get full detail) is summarised,… |
-| `sim/view.js` | The simulation worker's view of the loaded chunks (pure): the same reads as the world (get, getMeta: -1 where nothing is loaded, mantle under the world, air over it). |
-| `sim/worker.js` | The simulation worker: heavy pure work over the loaded world, off the main thread (sim/jobs.js has the jobs, sim/link.js is its other end). |
-<!-- /filemap -->
-
-## Changing a made world (`edit/`)
-
-The Change this world screen (pause menu → Change this world…, title → Edit → Change…), the chat's
-Change world mode, and History (undo). A change is a new **revision** of the recipe (`edits` in the save):
-`live` fields apply at once; `new-land` fields (only chunk-local land settings, `LOCAL_KEYS` in
-`worldgen.js`) start a new **land revision**, and each 8-chunk region is pinned to the revision it was first
-made with, so made land never changes (`world.localAt` → the gen job's `local`). Tests:
-`bots/cragmoor-edit-world.mjs`, `browser/cragmoor-edit-world.cjs`.
-
-<!-- filemap: edit -->
-| File | What it is |
-|---|---|
-| `edit/change.js` | Changing a world already made: what a change means, in a player's words, and making it. |
-| `edit/chat.js` | Changing a world by talking: the helper chat's "Change world" tab (k.chat.addMode), while a world is played (the host's, or your own) or open on Change this world's… |
-| `edit/history.js` | Changing a world already made, the record (saved with the world as `edits`, world scope): the recipe's revisions (for going back), and which settings each region of… |
-| `edit/index.js` | Changing a world already made (the feature's front door: game.js registers it from here). |
-| `edit/screen.js` | The Change this world screen (screens.js ownScreen 'world'): from the pause menu (the world being played) or the main menu's Edit World (a world on the phone). |
-| `edit/sync.js` | Changing a world, playing together (together.js T.extra): the host's change goes to every guest at once ('edits': the recipe and the whole record, edit/history.js), and… |
-| `edit/target.js` | Changing a world: which world. |
-<!-- /filemap -->
-
 ## Features (one file each, called from `game.js`'s loop)
 
-<!-- filemap: . player.js vr.js actions.js farm.js fishing.js combat.js fire.js weather.js climate.js seasons.js beach.js museum.js daily.js quests.js brews.js enchant.js decor.js furniture.js collect.js switches.js geysers.js places.js goals.js talk/ towns/ -->
+<!-- filemap: . player.js vr.js actions.js farm.js fishing.js combat.js fire.js weather.js climate.js seasons.js beach.js museum.js daily.js quests.js brews.js enchant.js decor.js furniture.js collect.js switches.js geysers.js places.js goals.js talk/ towns/ community/ -->
 | File | What it is |
 |---|---|
 | `actions.js` | What the player does to blocks: break, place, use (doors, chests, beds, crops...), eat, till. |
@@ -165,6 +123,7 @@ made with, so made land never changes (`world.localAt` → the gen job's `local`
 | `switches.js` | Levers, buttons and pressure plates: while one is on, every door and fence gate within 2 blocks of it stands open; when the last one near a door goes off, the door… |
 | `vr.js` | Cragmoor in a VR headset (the kit's k.xr, kit/xr.js): you stand in the world. |
 | `weather.js` | Weather. Sunny, partly cloudy and overcast days, morning mist and sea fog, drizzle, rain and thunderstorms, snow flurries, snow and blizzards, hail and sleet,… |
+| `community/` | Community (games/cragmoor/community/): what players build together with the world's people. |
 | `talk/` | Villagers' talk (games/cragmoor/talk/): villagers who know what happens in the world and talk about it. |
 | `towns/` | Living towns (games/cragmoor/towns/): villages, towns and cities that live and change. |
 <!-- /filemap -->
