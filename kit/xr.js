@@ -213,8 +213,8 @@ export function createXR(o) {
     try { q.setTarget?.(s.target); if (s.mode != null) q.setMode?.(s.mode); } catch (e) { console.warn(e); }
   }
   // Each second: how many of the last frames came late (more than 1.5 frames apart). Auto: more than 1 in 7
-  // late raises foveation a step; under 1 in 50 late with the frame's own work under half the budget, for
-  // three seconds, lowers it again. A fixed level is never changed; badly late for three seconds shows a notice.
+  // late, two seconds running, raises foveation a step (one hitch doesn't); under 1 in 50 late with the frame's
+  // own work under half the budget, for three seconds, lowers it again. A fixed level is never changed; badly late for three seconds shows a notice.
   function measure(t, work) {
     if (st.lastT) { st.times.push(t - st.lastT); st.works.push(work); } else st.since = t;
     st.lastT = t;
@@ -228,7 +228,7 @@ export function createXR(o) {
     const auto = vrSettings().quality === 'auto';
     if (missed > 0.15) { st.slowFor++; st.okFor = 0; } else if (missed < 0.02 && busy < period * 0.5) { st.okFor++; st.slowFor = 0; } else { st.slowFor = 0; st.okFor = 0; }
     if (auto) {
-      if (st.slowFor >= 1 && st.fovLevel < AUTO_FOV.length - 1) { st.fovLevel++; st.slowFor = 0; setFov(AUTO_FOV[st.fovLevel]); }
+      if (st.slowFor >= 2 && st.fovLevel < AUTO_FOV.length - 1) { st.fovLevel++; st.slowFor = 0; setFov(AUTO_FOV[st.fovLevel]); }
       else if (st.okFor >= 3 && st.fovLevel > 0) { st.fovLevel--; st.okFor = 0; setFov(AUTO_FOV[st.fovLevel]); }
       api.stats.level = st.fovLevel;
       st.struggling = false;
@@ -330,6 +330,7 @@ export function createXR(o) {
   const v3 = () => new T.Vector3();
   let tmp = null;
   function loop(t, frame) {
+    if (!frame) return;              // (Three.js also calls this from the page's own frames: only the headset's count)
     const w0 = performance.now();
     st.frames++;
     tmp ||= { m: new T.Matrix4(), o: v3(), d: v3(), q: new T.Quaternion(), ray: new T.Raycaster() };
