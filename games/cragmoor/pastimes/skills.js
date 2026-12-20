@@ -104,11 +104,11 @@ PERK.mine = () => 1 - lv('mining') * 0.03;
 PERK.hit = () => lv('combat') * 0.1;
 PERK.tame = () => lv('taming') * 0.03;
 PERK.bite = () => 1 - lv('fishing') * 0.04;
-PERK.harvest = () => (Math.random() < lv('farming') * 0.06 ? 1 : 0);
+PERK.harvest = () => (lv('farming') > 0 && Math.random() < lv('farming') * 0.06 ? 1 : 0);   // (no draw at level 0: chance stays as it was)
 PERK.keep = () => lv('building') > 0 && Math.random() < lv('building') * 0.02;
 export const walkPerk = () => 1 + lv('exploring') * 0.01;
 export const ridePerk = () => 1 + lv('taming') * 0.01;
-export const cookPerk = () => Math.random() < lv('cooking') * 0.05;
+export const cookPerk = () => lv('cooking') > 0 && Math.random() < lv('cooking') * 0.05;
 
 // ---------------------------------------------------------------- achievements
 feat('skilled', () => KEYS.some((key) => level(key) >= 3));
