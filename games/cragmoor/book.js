@@ -33,7 +33,7 @@ const book = () => (S.book ||= newBook());
 // Has the player got (or, for Lands and Wonders, seen) this entry?
 export const hasEntry = (set, e) => set.seen === 'lands' ? !!S.biomesSeen?.includes(e.land) : set.seen === 'wonders' ? !!S.wondersSeen?.includes(e.wonder) : !!book().got[entryKey(e.id, e.dmg)];
 export const setCount = (set) => set.entries.filter((e) => hasEntry(set, e)).length;
-export const foundCount = () => SETS.reduce((n, s) => n + (s.seen ? 0 : setCount(s)), 0);    // things found (as ENTRY_COUNT)
+export const foundCount = () => SETS.reduce((n, s) => n + (s.seen || s.optional ? 0 : setCount(s)), 0);    // things found (as ENTRY_COUNT)
 export const donatedCount = () => Object.keys(book().donated).length;
 
 let scanT = 0, lastSeen = -1;
@@ -71,7 +71,7 @@ export function checkSets() {
   const b = book();
   let all = true;
   for (const set of SETS) {
-    if (setCount(set) < set.entries.length) { all = false; continue; }
+    if (setCount(set) < set.entries.length) { if (!set.optional) all = false; continue; }
     if (b.rewards[set.key]) continue;
     b.rewards[set.key] = 1;
     reward(`${set.name}: set complete!`, set.reward);

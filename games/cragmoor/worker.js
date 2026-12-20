@@ -5,11 +5,13 @@
 //                                            chunk-local settings, edit/history.js)              -> { job, blocks, meta }
 //   { op: 'mesh', job, chunks: [9], meta, seed, gen, cx, cz } -> { job, solid, water, light, flames, vis }   (seed..cz: biome colours)
 //   { op: 'realm', job, seed, gen, gx, gz }    a deep realm's plan (gen/realms.js), made here ahead of need -> { job, plan }
+//   { op: 'dungeon', job, seed, gen, rx, rz }  a dungeon's plan (gen/dungeons.js), the same way -> { job, plan, ops }
 
 import { generateChunk, chunkTints } from './gen.js';
 import { meshChunk } from './mesh.js';
 import { setGen, genOf } from './worldgen.js';
 import { realmAt } from './gen/realms.js';
+import { dungeonAt } from './gen/dungeons.js';
 
 const buffers = (m) => [m.pos.buffer, m.uv.buffer, m.tile.buffer, m.light.buffer, m.normal.buffer, m.tint.buffer, m.index.buffer, m.sections.buffer];
 
@@ -22,6 +24,10 @@ self.onmessage = (e) => {
     } else if (d.op === 'realm') {
       setGen(d.seed, d.gen);
       self.postMessage({ job: d.job, plan: realmAt(d.seed, d.gx, d.gz, genOf(d.seed)) });
+    } else if (d.op === 'dungeon') {
+      setGen(d.seed, d.gen);
+      const plan = dungeonAt(d.seed, d.rx, d.rz, genOf(d.seed));
+      self.postMessage({ job: d.job, plan, ops: plan?.ops || null });
     } else if (d.op === 'mesh') {
       const r = meshChunk(d.chunks, d.meta, d.cx === undefined ? null : chunkTints(d.seed, d.cx, d.cz, d.gen));
       self.postMessage({ job: d.job, ...r }, [...buffers(r.solid), ...buffers(r.water), r.light.buffer, r.flames.buffer, r.vis.buffer]);

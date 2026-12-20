@@ -23,8 +23,11 @@ function survey() {
   return { sky, under: sky < 0.25 && ey < SEA + 2, high: Math.max(0, Math.min(1, (ey - SEA - 8) / 60)), water: water / 24, night: S.daylight < 0.3 };
 }
 
+// Other features' moods, asked first: fn() -> a mood (a name or a k.music mood object) or null (dungeons/: a boss fight)
+export const moodHooks = [];
 export function moodNow() {
   if (S.phase !== 'play') return 'title';
+  for (const f of moodHooks) { const m = f(); if (m) return m; }
   const e = A.env;
   if (e?.under) return 'cave';
   return S.daylight < 0.3 ? 'night' : 'day';

@@ -213,9 +213,11 @@ export function updateMobs(S, world, dtStep, hooks) {
     const chase = (t.hostile && !P.dead && d < (t.ranged ? 20 : 18) && Math.abs(P.y - m.y) < 12) || !!m.foe;
     if (t.shy && d < 5 && !m.foe && !P.dead && !P.type) m.fleeT = Math.max(m.fleeT, 1.5);   // a fox keeps its distance
 
-    if (t.soldier) {
-      // a soldier (siege.js) picks its own fight: whom to go for, where to stand, when to strike or shoot
-      const g = m.yielded || !hooks.soldier ? null : hooks.soldier(m, t, dt, hooks);
+    if (t.soldier || t.fights) {
+      // a soldier (siege.js) or a dungeon's boss (dungeons/boss.js) picks its own fight: whom to go for, where
+      // to stand, when to strike, its moves
+      const fn = t.soldier ? hooks.soldier : hooks.fight;
+      const g = m.yielded || !fn ? null : fn(m, t, dt, hooks);
       if (g) { tx = g.tx; tz = g.tz; speed *= g.speed ?? 1; if (g.yaw != null) m.yaw = g.yaw; }
     } else if (chase && m.foe) {
       tx = dx / (d || 1); tz = dz / (d || 1);
@@ -454,6 +456,8 @@ export function damageMob(S, m, dmg, from, hooks) {
   // a soldier struck by a player goes for them, Peaceful or not (siege.js)
   if (t0.soldier && from && (from === S.player || MOBS[from.type]?.figure)) { m.foe = from; m.angry = 30; hooks.provoked?.(from === S.player ? null : from); }
   if (from && from.type && t0.side && MOBS[from.type]?.side === t0.side) return false;
+  // a dungeon's boss: who struck it (a Peaceful player who does is fought), and its guard (dungeons/boss.js)
+  if (t0.fights && hooks.struck) { dmg = hooks.struck(m, from, dmg); if (!(dmg > 0)) return false; }
   // one that yields kneels at its last hit point (the Regent, the young Cragmaw, a guard who gives up)
   if ((t0.yields || m.surrenders) && m.hp - dmg < 1) {
     m.hp = 1; m.hurtT = 0.35; m.yielded = true; m.vx = m.vz = 0;

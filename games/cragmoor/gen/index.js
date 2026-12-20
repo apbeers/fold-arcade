@@ -14,7 +14,7 @@
 // (gen.js, gen3.js), never this, so their worlds stay exactly as they were. To add a stage: a module here and
 // its place in STAGES; anything it changes in the ground needs a new land version (worldgen.js LAND_MAX): land 5's
 // realms stage builds only in land 5 worlds (G.v >= 5), so land 4's chunks are exactly as they were; land 6's
-// tidy stage likewise only in land 6 worlds.
+// tidy stage likewise only in land 6 worlds, and land 7's dungeons only in land 7 worlds.
 // A stage that only builds when the world's settings ask for it (giants: a recipe's giants) leaves every world
 // without them as it was, so it needs no new land version: a setting that wasn't there before is the switch.
 
@@ -31,13 +31,14 @@ import places from './places.js';
 import settlements from './settlements.js';
 import giants from './giants.js';
 import realms from './realms.js';
+import dungeons from './dungeons.js';
 import tidy from './tidy.js';
 import { makeChunk } from './chunk.js';
 
 // (filled on first use: the stages import sites.js, which imports gen.js, which imports this, so the list
 // can't be made while the modules are still loading)
 export const STAGES = [];
-export function stageList() { if (!STAGES.length) STAGES.push(shape, ground, caves, underground, ores, plants, trees, wonders, ruins, places, settlements, giants, realms, tidy); return STAGES; }
+export function stageList() { if (!STAGES.length) STAGES.push(shape, ground, caves, underground, ores, plants, trees, wonders, ruins, places, settlements, giants, realms, dungeons, tidy); return STAGES; }
 
 // Time spent in each stage (ms), when timing is on (the tests' speed checks): STAGE_MS[name].
 export const STAGE_MS = {};

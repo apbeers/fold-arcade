@@ -69,6 +69,6 @@ export function bossInView() {
     const d = (m.x - S.player.x) ** 2 + (m.z - S.player.z) ** 2;
     if (d < bd) { bd = d; best = m; }
   }
-  return best && { name: MOBS[best.type].name, hp: best.hp, max: MOBS[best.type].hp };
+  return best && { name: MOBS[best.type].name, hp: best.hp, max: best.maxHp || best.bfx?.mx || MOBS[best.type].hp, phase: best.bfx?.p || 0, phases: MOBS[best.type].moves ? 3 : 0 };
 }
 export const MAW_HEART = I.mawheart;

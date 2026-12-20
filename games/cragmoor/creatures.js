@@ -4,6 +4,7 @@
 import { applyPet } from './pets.js';
 import { slam, bossDied } from './vault.js';
 import { soldierStep, soldierDown, provoke } from './siege.js';
+import { fight, struck, bossDown } from './dungeons/boss.js';
 import { BLOCKS, ITEMS, B, I, SOLID, WOOL0 } from './defs.js';
 import { useOnSheep } from './wool.js';
 import { MOBS, spawnMob, feed, wants, isMonster } from './mobs.js';
@@ -122,6 +123,8 @@ export function mobHooks(k) {
   return {
     hurtPlayer: (dmg, m, who) => harmPlayer(who, dmg, m, k),       // each player's mode counts (player.js)
     soldier: (m, t, dt, hooks) => soldierStep(m, t, dt, hooks),     // the siege's fighters (siege.js)
+    fight: (m, t, dt, hooks) => fight(m, t, dt, hooks),            // a dungeon's boss (dungeons/boss.js)
+    struck: (m, from, dmg) => struck(m, from, dmg),
     yielded: (m) => soldierDown(m),
     provoked: (p) => provoke(p),
     spit: (m, P) => {
@@ -143,6 +146,7 @@ export function mobHooks(k) {
     landed: (m) => trample(Math.floor(m.x), Math.floor(m.y - 0.05), Math.floor(m.z)),
     died: (m) => {
       bossDied(m);
+      bossDown(m);
       soldierDown(m);
       if (m.type === 'villager') (S.villageGone ||= {})[`${m.village}#${m.house}`] = S.day || 0;   // someone new moves in tomorrow
       const t0 = MOBS[m.type];
@@ -171,10 +175,10 @@ export function updateSpits(dt, k) {
   const P = S.player;
   S.spits = S.spits.filter((s) => {
     s.life -= dt;
-    s.vy -= 4 * dt;
+    s.vy -= (s.grav ?? 4) * dt;                 // (a dungeon's darts and a boss's shots: their own fall and sting, dungeons/)
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
-    if (Math.abs(s.x - P.x) < 0.5 && s.y > P.y && s.y < P.y + 1.9 && Math.abs(s.z - P.z) < 0.5 && harmPlayer(P, 3, s, k)) return false;
-    for (const o of S.others || []) if (Math.abs(s.x - o.x) < 0.5 && s.y > o.y && s.y < o.y + 1.9 && Math.abs(s.z - o.z) < 0.5 && harmPlayer(o, 3, s, k)) return false;
+    if (Math.abs(s.x - P.x) < 0.5 && s.y > P.y && s.y < P.y + 1.9 && Math.abs(s.z - P.z) < 0.5 && harmPlayer(P, s.dmg ?? 3, s, k)) return false;
+    for (const o of S.others || []) if (Math.abs(s.x - o.x) < 0.5 && s.y > o.y && s.y < o.y + 1.9 && Math.abs(s.z - o.z) < 0.5 && harmPlayer(o, s.dmg ?? 3, s, k)) return false;
     if (world.isSolid(s.x, s.y, s.z)) { R?.burst(s.x, s.y, s.z, BLOCKS[B.glowgel].side, 6); return false; }
     return s.life > 0;
   });

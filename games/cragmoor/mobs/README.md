@@ -29,6 +29,7 @@ generated: never edit it, run `node tools/precache.mjs`.
 | `bandit.js` | Creatures: bandits. Highwaymen who wait on the roads between towns in worlds whose recipe allows them (towns.bandits; towns/roads.js brings them out near players and… |
 | `bee.js` | Creatures: Bees: they fly about near their hive (bees.js) and sting back if you hit them or take their honey. |
 | `boat.js` | Creatures: The rowing boat: a "creature" that only floats, ridden with the stick (creatures.js). |
+| `bosses.js` | Creatures: the dungeons' bosses (land 7, gen/dungeons.js: one waits in the deepest room of each era's dungeon): the Gravelgut, the Hollow Abbot, the Barrow Jarl, the… |
 | `cart.js` | Creatures: The minecart: a "creature" that rolls along rails (carts.js `cartStep`) and can be ridden. |
 | `cragmaw.js` | Creatures: The Cragmaw: the underground mini-boss that guards a sunken vault (structures.js, vault.js). |
 | `farm.js` | Creatures: Farm animals that wander the meadows by day: Tuskers, Hoppers, Cows, Sheep, Hens and Pigs. |

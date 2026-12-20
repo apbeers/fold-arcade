@@ -114,6 +114,11 @@ export function drawHUD(ctx, S, icons, k) {
     ctx.fillStyle = '#4a1a14'; ctx.fillRect(bx, by, bw, 4);
     ctx.fillStyle = '#e8573a'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp / boss.max), 4);
     ctx.fillStyle = '#ffffff40'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp / boss.max), 1);
+    // a dungeon's boss: where its phases change (60%, 30%), and a pip for each phase reached
+    if (boss.phases) {
+      ctx.fillStyle = '#000c'; for (const f of [0.6, 0.3]) ctx.fillRect(bx + Math.round(bw * f), by, 1, 4);
+      for (let i = 0; i <= boss.phase; i++) { ctx.fillStyle = i === 2 ? '#ff5a3a' : '#ffb47a'; ctx.fillRect(bx + bw + 4 + i * 4, by, 3, 4); }
+    }
   }
 
   // hotbar

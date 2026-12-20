@@ -14,14 +14,15 @@
 // where it matters (only in a new land version, if it would change an older land's ground), and a line in the
 // Guide's "Lands and biomes" topic. To add a preset: an entry in PRESETS (only what differs).
 
-export const GEN_VERSION = 6;            // the land a new world gets: `v` of a new world
-export const LAND_MAX = 6;               // the newest land this version can build (land 6: land 5 with the sweep's fixes)
+export const GEN_VERSION = 7;            // the land a new world gets: `v` of a new world
+export const LAND_MAX = 7;               // the newest land this version can build (land 7: land 6 with the eras' dungeons)
 
 // Every setting, its default and what it does. Numbers are multipliers unless said: 1 is as designed.
 export const DEFAULT_GEN = {
-  v: 6,             // the land version (generator): 2 = land2.js, 3 = land2.js's land 3 shape and gen3.js, 4 = land 3's
+  v: 7,             // the land version (generator): 2 = land2.js, 3 = land2.js's land 3 shape and gen3.js, 4 = land 3's
                     // shape built by gen/'s stages, with the eras' villages, towns and cities (eras/), 5 = land 4 and
-                    // the deep realms (gen/realms.js), 6 = land 5 with the generation sweep's fixes (docs/lands.md)
+                    // the deep realms (gen/realms.js), 6 = land 5 with the generation sweep's fixes, 7 = land 6 with
+                    // the eras' dungeons (gen/dungeons.js) and the sweep's next fixes (docs/lands.md)
   size: 1,          // how big everything is: continents, mountain ranges, rivers and biomes (0.5 compact, 2 vast)
   variety: 1,       // how fast one biome gives way to the next, apart from size (2: twice as many, smaller)
   ocean: 1,         // how much of the world is sea (0 nearly none, 2 islands in open sea)
@@ -58,6 +59,12 @@ export const DEFAULT_GEN = {
   realmKinds: {},   // land 5: a kind of realm (REALM_KINDS) -> weight 0..3; none set: every kind alike
   realmFolk: 'deep',// land 5: who lives there: 'deep' the deep folk's own look, 'eras' the world's eras, or an era's key
   realmHidden: 0.25,// land 5: how many have no way in from the surface, found only by digging (0 none, 1 all)
+  // land 7 (gen/dungeons.js): the eras' dungeons, rooms under the ground with traps, puzzles, loot and a boss.
+  // Only in a land 7 world's settings (cleanGen), so land 6's settings are exactly what they were.
+  dungeons: 1,      // land 7: how many dungeons (0 none, 1 about one in every four or five stretches of land, 3 most)
+  dungeonSize: 1,   // land 7: how many rooms each has (0.5 a handful, 2 a maze of them)
+  dungeonTraps: 1,  // land 7: how many of their rooms are trapped (0 none, 2 most)
+  dungeonKinds: {}, // land 7: an era's key -> weight 0..3 for which kinds of dungeon (none set: the world's own eras)
   story: true,      // the story's places stay even where places or villages are thinned out (STORY_KINDS);
                     // with story false and places 0 there is no Emberhold either
   biomes: {},       // a biome's key (BIOME_KEYS) -> weight: 0 off (its neighbours take its ground),
@@ -78,6 +85,9 @@ export const LAND4_KEYS = ['eras', ...Object.keys(RANGE4), 'crews'];
 export const RANGE5 = { realms: [0, 3], realmSize: [0.5, 2], realmDepth: [0.5, 2], realmHidden: [0, 1] };
 export const REALM_KINDS = ['miners', 'mushroom', 'crystal', 'forge', 'ruined'];
 export const LAND5_KEYS = [...Object.keys(RANGE5), 'realmKinds', 'realmFolk'];
+// Land 7's own (only in land 7 settings).
+export const RANGE7 = { dungeons: [0, 3], dungeonSize: [0.5, 2], dungeonTraps: [0, 2] };
+export const LAND7_KEYS = [...Object.keys(RANGE7), 'dungeonKinds'];
 // Biome keys for `biomes`, by kind number (land2.js KINDS). Rivers, lakes and the open sea go by their own
 // settings, not here.
 export const BIOME_KEYS = ['meadow', 'forest', 'desert', 'tundra', 'highlands', 'shore', null, 'birch', 'gloamwood', 'taiga', 'blossom',
@@ -119,6 +129,10 @@ export function cleanGen(g) {
     if (g.realmKinds && typeof g.realmKinds === 'object') for (const k of REALM_KINDS) if (typeof g.realmKinds[k] === 'number' && Number.isFinite(g.realmKinds[k])) rk[k] = Math.round(Math.max(0, Math.min(3, g.realmKinds[k])) * 100) / 100;
     out.realmKinds = rk;
     out.realmFolk = word(g.realmFolk) ? g.realmFolk : 'deep';
+  }
+  if (out.v >= 7) {
+    for (const [k, r] of Object.entries(RANGE7)) out[k] = num(g[k], DEFAULT_GEN[k], r);
+    out.dungeonKinds = weights(g.dungeonKinds && typeof g.dungeonKinds === 'object' ? Object.fromEntries(Object.entries(g.dungeonKinds).sort()) : null, 3, true) || {};
   }
   out.story = g.story !== false;
   out.biomes = {};

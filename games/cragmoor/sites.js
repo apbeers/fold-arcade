@@ -32,6 +32,7 @@ import { homeChunk, homeSite, buildCottage, planGreatLibrary, buildGreatLibrary,
 import { emberholdIn, emberholdPlan, emberholdNear, buildEmberhold, emberholdClear, emberholdChestKind } from './emberhold.js';
 import { settleRegion } from './gen/settlements.js';
 import { realmRegion, realmsNear, inRealm } from './gen/realms.js';
+import { dungeonsNear, dungeonChestKind } from './gen/dungeons.js';
 import { giantRegion, giantOverlaps, giantClear, giantChestKind } from './gen/giants.js';
 import { TRADES } from './eras/trades.js';
 
@@ -88,7 +89,7 @@ export const KIND_NAMES = {
   castle: 'Castle', monastery: 'Mountain monastery', watchpost: 'Mountain watch post', hillfort: 'Hill fort', icecave: 'Ice cave', shrine: 'Frozen shrine',
   museum: 'Museum', temple: 'Ancient temple', witch: 'Witch hut', spring: 'Hot spring', hermit: "Hermit's isle", skyisle: 'Sky island',
   falls: 'Hidden falls', wizard: "Wizard's tower", city: 'Buried city', caverns: 'Mushroom caverns',
-  cottage: 'Cottage', greatlib: 'Great Library', emberhold: 'Fortress', warcamp: 'Camp', realm: 'Deep realm',
+  cottage: 'Cottage', greatlib: 'Great Library', emberhold: 'Fortress', warcamp: 'Camp', realm: 'Deep realm', dungeon: 'Dungeon',
 };
 // The kinds of village (s.variant), as the banner and the Places list say them.
 export const VILLAGE_KINDS = { plain: 'Village', desert: 'Desert village', snowy: 'Snowy village', ruined: 'Ruined village', burned: 'Burned village', fishing: 'Fishing village',
@@ -440,6 +441,8 @@ export function sitesNear(seed, cx, cz, rad = 2) {
   }
   // land 5: the deep realms (gen/realms.js) whose heart is near
   for (const s of realmsNear(seed, cx * CHUNK + 8, cz * CHUNK + 8, genOf(seed), (rad + 1) * CHUNK + 140)) out.push(s);
+  // land 7: the eras' dungeons (gen/dungeons.js) whose gate is near
+  for (const s of dungeonsNear(seed, cx * CHUNK + 8, cz * CHUNK + 8, genOf(seed), (rad + 1) * CHUNK + 24)) out.push(s);
   return out;
 }
 // The nearest buried treasure to block (x, z), searching rad chunks round; for treasure maps.
@@ -479,6 +482,8 @@ export function siteClear(seed, x, z) {
 
 // What kind of chest is at (x, y, z), if a place put one there: village houses by trade, 'mine', 'dock', ...
 export function siteChestKind(seed, x, y, z) {
+  // land 7: a dungeon's chests by tier (gen/dungeons.js)
+  { const k = dungeonChestKind(seed, x, y, z, genOf(seed)); if (k) return k; }
   // land 5: a deep realm's chests first (gen/realms.js; a geode or a ruin in the rock beside one has its own)
   for (const r of realmsNear(seed, x, z, genOf(seed), 260)) if (inRealm(r, x, y, z)) {
     const c = r.chests.find(([a, b, d]) => a === x && b === y && d === z);

@@ -11,6 +11,7 @@ import { meshChunk } from './mesh.js';
 import { prepareWorld, confirmWorld } from './formats.js';
 import { decorKind, isDecor } from './furniture.js';
 import { realmsOn, realmPlanned, putRealmPlan, realmCellsNear } from './gen/realms.js';
+import { dungeonsOn, dungeonPlanned, putDungeonPlan, reindex, lookup as dungeonLookup } from './gen/dungeons.js';
 import { genOf } from './worldgen.js';
 import { rle, unrle } from './sim/rle.js';
 import { makeSim } from './sim/link.js';
@@ -110,6 +111,7 @@ export class World {
     this.backend = opts.workers && typeof Worker !== 'undefined'
       ? new Pool(Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)))
       : new Inline();
+    dungeonLookup.lazy = this.backend instanceof Pool;      // dungeons: only the worker's plans on this thread (planAhead)
     // the simulation worker (sim/link.js): jobs over the loaded blocks off the main thread; in Node, in-process
     this.sim = makeSim(this, opts.workers && opts.sim !== false);
     this.saved = new Set();            // keys of edited chunks in the database
@@ -553,8 +555,25 @@ export class World {
   // (realmsNear, a realm's people and creatures), so the main thread never stops ~30 ms to plan one. Only
   // with real workers: inline (Node) the game plans them when it asks, as before.
   planAhead(x, z) {
-    if (!(this.backend instanceof Pool) || !realmsOn(genOf(this.seed))) return;
+    if (!(this.backend instanceof Pool)) return;
     this.planning ||= new Set();
+    // the dungeons of the regions round you (land 7: gen/dungeons.js), so neither the game nor a chunk waits on one
+    if (dungeonsOn(genOf(this.seed))) {
+      const rx0 = Math.floor(x / (8 * CHUNK)), rz0 = Math.floor(z / (8 * CHUNK));
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+        const rx = rx0 + dx, rz = rz0 + dz, key = `d${rx},${rz}`;
+        if (this.planning.has(key) || dungeonPlanned(this.seed, rx, rz)) continue;
+        this.planning.add(key);
+        const seed = this.seed;
+        this.backend.run({ op: 'dungeon', seed, gen: this.gen, rx, rz }, [], (r) => {
+          this.planning.delete(key);
+          if (r.error || seed !== this.seed) return;
+          if (r.plan) Object.defineProperty(r.plan, 'ops', { value: r.ops || [], enumerable: false, configurable: true });
+          putDungeonPlan(seed, rx, rz, r.plan ? reindex(r.plan) : null);
+        });
+      }
+    }
+    if (!realmsOn(genOf(this.seed))) return;
     for (const [gx, gz] of realmCellsNear(x, z, 260)) {
       const key = `${gx},${gz}`;
       if (this.planning.has(key) || realmPlanned(this.seed, gx, gz)) continue;

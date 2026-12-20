@@ -73,6 +73,7 @@ FOSSILS.forEach((f, i) => { SPECIMEN_KINDS[FOSSIL0 + i] = { key: 'fossil_' + f.k
 // it sits in (furniture.js); parts: its box model, like furniture.js's KINDS (sixteenths of a block, front south).
 const box = (x0, y0, z0, x1, y1, z1, t, o = {}) => ({ b: [x0, y0, z0, x1, y1, z1], t, ...o });
 const PINE = 'pineplanks';
+const PLINTH = (t) => [box(2, 0, 2, 14, 2, 14, t), box(3, 2, 3, 13, 3, 13, 'gilt')];
 export const CURIOS = [
   { key: 'fishtank', name: 'Fish Tank', block: 'decor', parts: [
     box(0, 0, 2, 16, 3, 14, PINE), box(0.5, 3, 2.5, 15.5, 4, 13.5, 'sand'),
@@ -126,7 +127,27 @@ export const CURIOS = [
   { key: 'geodelamp', name: 'Geode Lamp', block: 'decorlit', parts: [
     box(3, 0, 3, 13, 2, 13, 'basalt'), box(2, 2, 2, 14, 9, 14, 'geode'), box(4, 9, 4, 12, 11, 12, 'geode'),
     box(4.5, 3, 1.5, 11.5, 8, 2, 'crystal'), box(5, 9, 5, 11, 14, 11, 'crystal', { cross: true }), box(2, 9, 7, 14, 13, 9, 'crystalbud', { cross: true })] },
+  // the dungeons' bosses' trophies (mobs/bosses.js `trophy`, dungeons/boss.js): one each, on a plinth
+  { key: 'tr_gravelgut', name: 'Gravelgut’s Lamp-eye', block: 'decorlit', trophy: 'gravelgut', parts: [...PLINTH('darkplanks'),
+    box(4, 3, 4, 12, 7, 12, 'rubble'), box(5, 7, 5, 11, 10, 11, 'oldplanks'), box(6, 8, 11, 10, 11, 12, { side: 'lantern', top: 'lantern', bottom: 'lantern' })] },
+  { key: 'tr_hollowabbot', name: 'Hollow Abbot’s Censer', block: 'decorlit', trophy: 'hollowabbot', parts: [...PLINTH('stonebrick'),
+    box(7.5, 3, 7.5, 8.5, 13, 8.5, 'gilt'), box(5, 13, 7.5, 11, 14, 8.5, 'gilt'), box(5.5, 6, 5.5, 10.5, 10, 10.5, { side: 'gilt', top: 'glowgel', bottom: 'gilt' })] },
+  { key: 'tr_barrowjarl', name: 'Barrow Jarl’s Horned Helm', block: 'decor', trophy: 'barrowjarl', parts: [...PLINTH('pinelog'),
+    box(4.5, 3, 4.5, 11.5, 9, 11.5, 'wool_silver'), box(4, 3, 4, 12, 4, 12, 'iron_helm'), box(2, 7, 7, 4.5, 12, 9, 'bone'), box(11.5, 7, 7, 14, 12, 9, 'bone')] },
+  { key: 'tr_bonelegate', name: 'Bone Legate’s Standard', block: 'decor', trophy: 'bonelegate', parts: [...PLINTH('marble'),
+    box(7.5, 3, 7.5, 8.5, 15, 8.5, PINE), box(4, 10, 7.6, 12, 14, 8.4, 'wool_red'), box(6, 14, 7, 10, 16, 9, 'gilt')] },
+  { key: 'tr_gildedsleeper', name: 'Gilded Death Mask', block: 'decor', trophy: 'gildedsleeper', parts: [...PLINTH('sandstone'),
+    box(5, 3, 6, 11, 12, 10, 'gilt'), box(3.5, 5, 6.5, 5, 11, 9.5, 'wool_blue'), box(11, 5, 6.5, 12.5, 11, 9.5, 'wool_blue'), box(6, 8, 10, 10, 9, 10.3, 'jade')] },
+  { key: 'tr_ashblade', name: 'Ashblade’s Broken Sword', block: 'decor', trophy: 'ashblade', parts: [...PLINTH('lacquer'),
+    box(3, 3, 7, 13, 4, 9, 'darkplanks'), box(4, 4, 7.6, 12, 5, 8.4, 'iron_sword'), box(3, 4, 7.4, 5, 6, 8.6, 'wool_red'), box(9, 5, 7.6, 12, 6, 8.4, 'charred')] },
+  { key: 'tr_jadecoatl', name: 'Jade Serpent Mask', block: 'decor', trophy: 'jadecoatl', parts: [...PLINTH('relief'),
+    box(4.5, 3, 5, 11.5, 10, 11, 'jade'), box(3, 9, 6, 13, 13, 7, 'wool_red'), box(4, 12, 5.5, 12, 14, 6.5, 'wool_yellow'), box(6, 5, 11, 10, 6, 11.4, 'gilt')] },
+  { key: 'tr_kilnheart', name: 'Kilnheart Ember', block: 'decorlit', trophy: 'kilnheart', parts: [...PLINTH('jadetile'),
+    box(4, 3, 4, 12, 4, 12, 'terracotta'), box(5, 4, 5, 11, 10, 11, { side: 'terracotta', top: 'magma', bottom: 'terracotta' }), box(6.5, 10, 6.5, 9.5, 13, 9.5, 'magma')] },
+  { key: 'tr_brineharrow', name: 'Brineharrow’s Anchor', block: 'decor', trophy: 'brineharrow', parts: [...PLINTH('oldplanks'),
+    box(7.3, 3, 7.3, 8.7, 15, 8.7, 'iron_helm'), box(4, 3, 7.3, 12, 4.5, 8.7, 'iron_helm'), box(3, 4.5, 7.3, 4.5, 7, 8.7, 'iron_helm'), box(11.5, 4.5, 7.3, 13, 7, 8.7, 'iron_helm'), box(5.5, 13, 7.3, 10.5, 14, 8.7, 'iron_helm')] },
 ];
+export const TROPHIES = CURIOS.map((c, i) => (c.trophy ? i : -1)).filter((i) => i >= 0);
 // Brews (item 252, explore.js's witch huts, the hermit, the Cooking Pot): drunk like food (hold X), each with its
 // effect (brews.js). Only ever add to the end.
 export const BREW = 252;
@@ -169,11 +190,14 @@ export const SETS = [
   // nature and kind of cave you've found (S.wondersSeen, geysers.js); book.js reads them, not your bag
   { key: 'lands', name: 'Lands', reward: 15, seen: 'lands', entries: Array.from({ length: LAND_KINDS }, (_, i) => ({ id: 0, dmg: i, land: i })) },
   { key: 'wonders', name: 'Wonders', reward: 16, seen: 'wonders', entries: Object.keys(WONDERS).map((w, i) => ({ id: 0, dmg: i, wonder: w })) },
+  // the dungeons' bosses' trophies (land 7): `optional`, so it never stands between you and every set done (book.js)
+  { key: 'trophies', name: 'Trophies', reward: 14, optional: true, entries: [] },
 ];
+SETS.find((x) => x.key === 'trophies').entries = CURIOS.flatMap((c, i) => (c.trophy ? [{ id: CURIO, dmg: i }] : []));
 export const ALL_SETS_REWARD = 5;
 export const entryKey = (id, dmg = 0) => `${id}:${dmg || 0}`;
 // The set a stack belongs to, or null.
 const SET_OF = new Map();
 SETS.forEach((s) => { if (!s.seen) s.entries.forEach((e, i) => SET_OF.set(entryKey(e.id, e.dmg), { set: s, i })); });
 export const bookEntry = (slot) => (slot ? SET_OF.get(entryKey(slot.id, slot.dmg)) || null : null);
-export const ENTRY_COUNT = SETS.reduce((n, s) => n + (s.seen ? 0 : s.entries.length), 0);   // things to collect (Lands and Wonders aren't things)
+export const ENTRY_COUNT = SETS.reduce((n, s) => n + (s.seen || s.optional ? 0 : s.entries.length), 0);   // things to collect (Lands and Wonders aren't things)

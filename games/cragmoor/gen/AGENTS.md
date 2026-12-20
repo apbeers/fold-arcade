@@ -57,6 +57,7 @@ Node bots, and any chunk can be made on its own, in any order.
 | `build.js` | Land 4: building a planned settlement (gen/town.js) a chunk at a time: its roads (bridges over water, canals), its centre and the centre's feature, every building… |
 | `caves.js` | Stage 'caves': the caves (never under water), lava (or magma) at the very bottom; ctx.tops, the highest a cave may reach in each column, for the stages after. |
 | `chunk.js` | Land 4: one chunk being made, handed from stage to stage (gen/index.js). |
+| `dungeons.js` | Stage 'dungeons' (land 7): the eras' dungeons, rooms under the ground reached by a stairway from a gate on the surface: a Frontier collapsed mine, a Medieval crypt, a… |
 | `giants.js` | Stage 'giants' (land 4, only in worlds whose recipe asks for them: `giants`, worldgen.js): really big builds, from large to colossal. |
 | `ground.js` | Stage 'ground': rock, soil and the top of each column by its kind of land, water and ice, a volcano's ash, basalt and obsidian with its crater's lava and the flows down… |
 | `index.js` | Land 4 and 5: the world generator as stages (gen/AGENTS.md). |

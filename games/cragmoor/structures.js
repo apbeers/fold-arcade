@@ -190,6 +190,10 @@ export const LOOT = {
   hillfort: [[I.arrow, 6, 16], [I.bow, 1, 1], [I.roast, 1, 4], [I.bread, 1, 3], [B.torch, 4, 10], [I.coin, 2, 6], [I.shield, 1, 1], [toolId('sword', 3), 1, 1], [I.tmap, 1, 1], [I.hide, 2, 5]],
   // the fourth batch (explore.js): [id, lo, hi, dmg, ench] (a brew's or curio's kind in dmg; an enchantment)
   temple: [[I.coin, 3, 9], [I.shard, 1, 3], [I.gel, 1, 3], [I.bread, 1, 3], [I.arrow, 4, 10], [I.tmap, 1, 1], [I.sunstone, 1, 2], [I.brew, 1, 1, 1]],
+  // the eras' dungeons (land 7, gen/dungeons.js): a room's chest, the vault behind the puzzle, the boss's hoard
+  dgn_room: [[I.coin, 3, 9], [I.arrow, 6, 14], [I.bread, 1, 3], [I.iron, 1, 4], [I.copper, 2, 6], [I.coal, 3, 8], [I.shard, 1, 2], [I.gel, 1, 3], [I.brew, 1, 1, 0], [I.tmap, 1, 1], [toolId('sword', 3), 1, 1]],
+  dgn_vault: [[I.coin, 12, 28], [I.sunstone, 2, 5], [I.shard, 3, 7], [toolId('pick', 4), 1, 1, 0, 'keen'], [toolId('sword', 4), 1, 1, 0, 'sharp'], [armorId('coat', 'iron'), 1, 1, 0, 'warded'], [armorId('helm', 'iron'), 1, 1], [I.curio, 1, 1, 8], [I.curio, 1, 1, 9], [I.brew, 1, 2, 0], [I.brew, 1, 2, 2], [I.honeycake, 1, 3]],
+  dgn_boss: [[I.coin, 20, 40], [I.sunstone, 3, 7], [I.shard, 4, 9], [I.skyiron, 1, 3], [toolId('sword', 5), 1, 1, 0, 'sharp'], [toolId('axe', 5), 1, 1, 0, 'sturdy'], [armorId('coat', 'sunstone'), 1, 1, 0, 'warded'], [armorId('legs', 'sunstone'), 1, 1], [I.curio, 1, 1, 6], [I.curio, 1, 1, 7], [I.brew, 2, 3, 0]],
   temple_vault: [[I.coin, 14, 32], [I.sunstone, 3, 6], [I.shard, 4, 9], [toolId('sword', 5), 1, 1, 0, 'sharp'], [toolId('pick', 4), 1, 1, 0, 'keen'], [armorId('helm', 'sunstone'), 1, 1], [armorId('coat', 'iron'), 1, 1, 0, 'warded'], [I.curio, 1, 1, 6], [I.curio, 1, 1, 7], [I.brew, 1, 2, 0], [I.honeycake, 1, 3], [B.crystal, 1, 3]],
   witch: [[I.brew, 1, 2, 0], [I.brew, 1, 2, 1], [I.brew, 1, 2, 2], [I.brew, 1, 2, 3], [I.honey, 1, 3], [I.feather, 2, 5], [I.gel, 1, 4], [I.silk, 2, 5], [I.coin, 2, 6], [I.curio, 1, 1, 11]],
   hermit: [[I.grilledfish, 2, 4], [I.coin, 3, 8], [I.tmap, 1, 1], [I.rod, 1, 1], [I.compass, 1, 1], [I.shard, 1, 3], [I.silverfin, 1, 4]],
@@ -211,7 +215,7 @@ export const LOOT = {
   realm_ruined: [[I.coin, 6, 16], [I.shard, 3, 7], [I.sunstone, 1, 3], [I.iron, 2, 6], [toolId('pick', 5), 1, 1], [toolId('sword', 4), 1, 1, 0, 'sharp'], [armorId('helm', 'iron'), 1, 1], [I.tmap, 1, 1], [B.heartcrystal, 1, 2], [I.glowroot, 1, 3], [I.curio, 1, 1, 12]],
   vault: [[I.sunstone, 2, 6], [I.iron, 4, 10], [I.gel, 3, 8], [I.arrow, 8, 16], [I.saddle, 1, 1], [toolId('pick', 5), 1, 1], [toolId('sword', 5), 1, 1], [I.shield, 1, 1]],
 };
-const RICHEST = ['vault', 'treasure', 'castle_vault', 'emberhold_vault', 'shrine', 'temple_vault', 'city_vault', 'skyisle'], RICH = ['dungeon', 'wreck', 'emberhold', 'warcamp', 'village_ruined', 'castle', 'monastery', 'falls', 'wizard', 'city', 'witch', 'greatlib', 'realm_ruined'];
+const RICHEST = ['vault', 'treasure', 'castle_vault', 'emberhold_vault', 'shrine', 'temple_vault', 'city_vault', 'skyisle', 'dgn_vault', 'dgn_boss'], RICH = ['dungeon', 'dgn_room', 'wreck', 'emberhold', 'warcamp', 'village_ruined', 'castle', 'monastery', 'falls', 'wizard', 'city', 'witch', 'greatlib', 'realm_ruined'];
 // More things a chest may hold, added after its own (a story's books: story.js). Each: (kind, r, at) =>
 // a slot or null, r a random number source of its own (so a chest's own things never change).
 export const LOOT_EXTRA = [];
