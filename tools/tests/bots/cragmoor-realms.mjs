@@ -22,7 +22,7 @@ import { OFFERS } from '../../../games/cragmoor/villagers.js';
 import { keptRealm } from '../../../games/cragmoor/mobs.js';
 
 const G5 = (realms = {}) => recipeGen(repairRecipe({ realms }).recipe);
-const D5 = recipeGen(DEFAULT_RECIPE);
+const D6 = recipeGen(DEFAULT_RECIPE), D5 = cleanGen({ ...D6, v: 5 });   // (new worlds are land 6: land 5 with the sweep's fixes, the same realms)
 const realmsIn = (seed, G, R = 4) => {
   setGen(seed, G);
   const out = [];
@@ -33,7 +33,9 @@ const realmsIn = (seed, G, R = 4) => {
 // ---------------------------------------------------------------- only in land 5, and every kind
 {
   const five = realmsIn(12345, D5);
-  check('a new world (land 5) has deep realms', D5.v === 5 && five.length >= 4, `${five.length} in 81 cells of ${CELL} blocks`);
+  check('a land 5 world has deep realms', D5.v === 5 && five.length >= 4, `${five.length} in 81 cells of ${CELL} blocks`);
+  const six = realmsIn(12345, D6);
+  check('…and a new world (land 6) the same ones', D6.v === 6 && JSON.stringify(six.map((r) => [r.key, r.variant, r.x, r.z])) === JSON.stringify(five.map((r) => [r.key, r.variant, r.x, r.z])));
   const four = { ...D5, v: 4 };
   check('a land 4 world has none (its ground stays as it was: cragmoor-biomes.mjs)', realmsIn(12345, cleanGen(four)).length === 0 && !('realms' in cleanGen(four)));
   const kinds = new Set();

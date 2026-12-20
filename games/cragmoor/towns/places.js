@@ -39,7 +39,7 @@ function trimTowns() {
   const tw = TW(), keys = Object.keys(tw.t);
   if (keys.length <= 60) return;
   const P = S.player, busy = new Set(tw.jobs.map((j) => j.tn));
-  const far = keys.filter((k) => !busy.has(k) && !tw.t[k].adds.length && tw.t[k].kind !== 'hamlet')
+  const far = keys.filter((k) => !busy.has(k) && !tw.t[k].adds.length && tw.t[k].kind !== 'hamlet' && tw.t[k].kind !== 'own')
     .sort((a, b) => Math.hypot(tw.t[b].x - P.x, tw.t[b].z - P.z) - Math.hypot(tw.t[a].x - P.x, tw.t[a].z - P.z));
   for (const k of far.slice(0, keys.length - 60)) delete tw.t[k];
 }
@@ -74,9 +74,9 @@ export function lively(dt = 0, force = false) {
       seen.set(s.key, { key: s.key, site: s, t });
     }
   }
-  // hamlets (and anything else with no site of its own)
+  // hamlets and players' own towns (anything with no site of its own)
   for (const [key, t] of Object.entries(tw.t)) {
-    if (t.kind !== 'hamlet' || seen.has(key)) continue;
+    if ((t.kind !== 'hamlet' && t.kind !== 'own') || seen.has(key)) continue;
     if (watchers().some((p) => Math.hypot(t.x - p.x, t.z - p.z) < NEAR)) seen.set(key, { key, site: null, t });
   }
   list = [...seen.values()];

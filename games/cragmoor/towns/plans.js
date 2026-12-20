@@ -6,6 +6,7 @@
 // the ground it stands on, and a builder only ever puts a block where there's air, a plant or bare ground
 // (never over anyone's building: work.js checks each block when it's placed).
 //
+//   PLANS                       other features' own plans (community/pieces.js), by kind
 //   KINDS                       what can be built: { name, size: [w, d], wood, stone, coins, era (lot kind) }
 //   planFor(kind, L, ctx)       -> [x, y, z, id, meta, ...] in the order to build (bottom up)
 //   L: { x0, z0, x1, z1, y, door } (y: the ground's top), ctx: { site, era, style, seed, get, to: [x, z] }
@@ -30,6 +31,8 @@ export const KINDS = {
   road: { name: 'a road', size: [3, 120], wood: 0, stone: 0, coins: 8 },
   stall: { name: 'a market stall', size: [5, 5], wood: 14, stone: 0, coins: 4 },
 };
+// Plans of other features (community/pieces.js: lighthouses, halls, statues, harbours...): kind -> (w, L, M, ctx, lot)
+export const PLANS = {};
 export const BUILDS = ['house', 'farm', 'pen', 'well', 'tower', 'wall', 'bridge', 'road'];
 
 // Record what a builder function writes, chunk by chunk (the builders clip to a chunk, as in generation)
@@ -89,6 +92,7 @@ export function planFor(kind, L, ctx) {
       case 'wall': wall(w, L, M); break;
       case 'bridge': bridge(w, L, M); break;
       case 'road': road(w, L, ctx); break;
+      default: PLANS[kind]?.(w, L, M, ctx, lot);
     }
   });
   return ordered(map, get);

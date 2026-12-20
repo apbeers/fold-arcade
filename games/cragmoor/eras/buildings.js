@@ -10,7 +10,7 @@
 import { rng } from '../noise.js';
 import { B, DIRS, WOOL0, CARPET0 } from '../defs.js';
 import { TRADES } from './trades.js';
-import { doorStep, mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, props, wear, ruin, AIR, lampPost } from './common.js';
+import { doorStep, stepsDown, mat, put, fill, clear, piece, foundation, walls, roof, doorway, furnish, props, wear, ruin, AIR, lampPost } from './common.js';
 
 // a weighted pick: { gable: 3, hip: 1 } or ['gable', 'hip']
 export function pick(r, opts) {
@@ -71,6 +71,7 @@ export function building(w, L, C, o = {}) {
   const [doorX, doorZ] = doorIn(body, L.door, L.doorAt);
   doorway(w, doorX, L.y, doorZ, L.door, P, { open: o.open ?? E.openDoors, wide: o.wide });
   if (C.fix && !ruined) doorStep(w, doorX, L.y, doorZ, L.door, P);
+  if (C.fix6 && !ruined) stepsDown(w, doorX, L.y, doorZ, L.door, P, colAt);
   const snow = C.snow;
   const rshape = shape === 'dome' && Math.abs(W - D) > 3 ? 'hip' : shape;
   roof(w, body, top, rshape, P, r, { snow, holes: ruined ? 0.5 : 0, over: o.over ?? (rshape === 'flat' || rshape === 'stepped' ? 0 : 1), tip: o.tip });
@@ -80,6 +81,11 @@ export function building(w, L, C, o = {}) {
     // open between the wing and the main part
     for (let x = Math.max(wing.x0, body.x0) + 1; x < Math.min(wing.x1, body.x1); x++) for (let z = Math.max(wing.z0, body.z0) + 1; z < Math.min(wing.z1, body.z1); z++) for (let yy = L.y + 1; yy < L.y + fh; yy++) put(w, x, yy, z, AIR);
     roof(w, wing, wy, rshape === 'dome' || rshape === 'cone' ? 'hip' : rshape === 'tiered' ? 'hip' : rshape, P, r, { snow, over: 1 });
+    // (land 6: the wing's eaves kept out of the main part's upper floors, which they cut in two)
+    if (C.fix6 && floors > 1) {
+      const ids = new Set([P.roof?.[0], P.roof2?.[0], B.snow].filter((v) => v != null)), I = inner(body);
+      for (let f = 1; f < floors; f++) for (let yy = L.y + f * fh + 1; yy < L.y + (f + 1) * fh; yy++) for (let x = I.x0; x <= I.x1; x++) for (let z = I.z0; z <= I.z1; z++) if (ids.has(w.get(x, yy, z))) put(w, x, yy, z, AIR);
+    }
   }
   // a chimney on homes, taverns and workshops (by era)
   if ((o.chimney ?? E.chimney ?? true) && (L.kind === 'house' || L.kind === 'tavern' || L.kind === 'workshop') && r() < 0.6) {
@@ -93,7 +99,7 @@ export function building(w, L, C, o = {}) {
   for (let f = 0; f < floors; f++) {
     const y = L.y + f * fh, use = f === 0 ? (L.library ? 'library' : o.use || 'home') : 'home';   // (a village's library: shelves of the land's books)
     // (upper floors: with fix, nothing over the ladder's hole)
-    furnish(w, { ...inner(body), y }, use, r, { fix: C.fix, door: L.door, doorAt: f === 0 ? [doorX - DIRS[L.door][0], doorZ - DIRS[L.door][1]] : C.fix && ladder ? [ladder[0], ladder[1]] : [-9999, -9999], trade, bed: L.color, light, rich: C.detail > 1 || L.kind === 'hall', family: L.kind === 'house', table: E.table ? piece(E.table) : null, seat: E.seat, rug: P.rug });
+    furnish(w, { ...inner(body), y }, use, r, { fix: C.fix, fix6: C.fix6 && f === 0, door: L.door, doorAt: f === 0 ? [doorX - DIRS[L.door][0], doorZ - DIRS[L.door][1]] : C.fix && ladder ? [ladder[0], ladder[1]] : [-9999, -9999], trade, bed: L.color, light, rich: C.detail > 1 || L.kind === 'hall', family: L.kind === 'house', table: E.table ? piece(E.table) : null, seat: E.seat, rug: P.rug });
   }
   if (wing) furnish(w, { ...inner(wing), y: L.y }, o.wingUse || (L.kind === 'house' ? 'home' : 'store'), r, { fix: C.fix, door: L.door, doorAt: [-9999, -9999], trade, bed: L.color + 2, light });
   // (with fix: a doorway from the main part into the wing, which shares only a wall with it, so was shut off)
@@ -105,6 +111,12 @@ export function building(w, L, C, o = {}) {
     const mid = (a + b) >> 1, t = [mid, mid + 1, mid - 1, mid + 2, mid - 2].find((u) => u >= a && u <= b && free(u));
     if (t != null) for (const k of [-1, 0, 1]) { const [x, z] = at(t, k); put(w, x, L.y + 1, z, AIR); put(w, x, L.y + 2, z, AIR); }
   }
+  // (land 6: a clear way in from the door to the foot of the ladder; the furniture could wall it off)
+  if (C.fix6 && ladder) clearWay(w, L.y, [doorX - DIRS[L.door][0], doorZ - DIRS[L.door][1]], ladder);
+  if (C.fix6) {
+    openUp(w, inner(body), L.y, [doorX - DIRS[L.door][0], doorZ - DIRS[L.door][1]]);
+    if (ladder && !ruined) for (let f = 1; f < floors; f++) openUp(w, inner(body), L.y + f * fh, [ladder[0], ladder[1]]);   // upstairs, from the ladder
+  }
   // outside: a light by the door, then what this kind of building has, by detail
   const d = C.detail;
   const list = ['lamp', ...(o.props || E.props?.[L.kind] || E.props?.any || ['barrel', 'flowers'])];
@@ -114,6 +126,63 @@ export function building(w, L, C, o = {}) {
   // age: moss, cracks, vines
   wear(w, body, L.y, top, (E.wear ?? 0.4) * L.age * (0.5 + d * 0.5), r);
   return { body, top, door: [doorX, doorZ], wing, r };
+}
+
+// Land 6: clear the furniture off a path one wide on the floor at y, from a (inside the door) to beside b (a
+// ladder's foot): along x then z, or z then x, whichever moves no chest or bed (else the one moving fewer).
+function clearWay(w, y, a, b) {
+  const paths = [0, 1].map((zFirst) => {
+    const out = [];
+    let [x, z] = a;
+    const step = (axis) => { while (axis ? z !== b[1] : x !== b[0]) { out.push([x, z]); if (axis) z += Math.sign(b[1] - z); else x += Math.sign(b[0] - x); } };
+    if (zFirst) { step(1); step(0); } else { step(0); step(1); }
+    return out;
+  });
+  const keep = (id) => id === B.chest || (id >= B.bed_white && id <= B.bed_pink);
+  const cost = (p) => p.filter(([x, z]) => keep(w.get(x, y + 1, z))).length;
+  const best = cost(paths[0]) <= cost(paths[1]) ? paths[0] : paths[1];
+  for (const [x, z] of best) for (const yy of [y + 1, y + 2]) {
+    const id = w.get(x, yy, z);
+    if (id > 0 && id !== B.ladder && !keep(id)) put(w, x, yy, z, AIR);
+  }
+}
+
+// Land 6: no part of a floor (b, the room inside the walls, floor at y) shut off from the door by furniture:
+// while some free spot can't be walked to from `from`, the furniture beside what can that walls it off goes
+// (never a chest or a bed), a piece at a time.
+function openUp(w, b, y, from) {
+  const W = b.x1 - b.x0 + 1, D = b.z1 - b.z0 + 1, at = (x, z) => (x - b.x0) + (z - b.z0) * W;
+  const inside = (x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
+  const free = (x, z) => { const id = w.get(x, y + 1, z); return (id === 0 || id === B.ladder || id === B.torch) && w.get(x, y + 2, z) <= 0; };
+  const keep = (id) => id === B.chest || (id >= B.bed_white && id <= B.bed_pink) || id === B.ladder;
+  const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  if (!inside(...from) || !w.inside(b.x0, b.z0) || !w.inside(b.x1, b.z1)) return;   // (whole rooms only: the chunk sees all of it)
+  for (let tries = 0; tries < 8; tries++) {
+    const seen = new Uint8Array(W * D), q = [from];
+    if (!free(...from)) return;
+    seen[at(...from)] = 1;
+    while (q.length) { const [x, z] = q.pop(); for (const [dx, dz] of N4) { const X = x + dx, Z = z + dz; if (inside(X, Z) && !seen[at(X, Z)] && free(X, Z)) { seen[at(X, Z)] = 1; q.push([X, Z]); } } }
+    // a free spot left out, and the furniture between it and the rest
+    let cut = null;
+    for (let z = b.z0; z <= b.z1 && !cut; z++) for (let x = b.x0; x <= b.x1 && !cut; x++) {
+      if (seen[at(x, z)] || !free(x, z)) continue;
+      // walk back toward the reached part: the first piece of furniture beside a reached spot
+      const todo = [[x, z]], been = new Set([at(x, z)]);
+      while (todo.length && !cut) {
+        const [a, c] = todo.shift();
+        for (const [dx, dz] of N4) {
+          const X = a + dx, Z = c + dz;
+          if (!inside(X, Z) || been.has(at(X, Z))) continue;
+          been.add(at(X, Z));
+          const id = w.get(X, y + 1, Z);
+          if (!free(X, Z) && !keep(id) && N4.some(([ex, ez]) => inside(X + ex, Z + ez) && seen[at(X + ex, Z + ez)])) { cut = [X, Z]; break; }
+          todo.push([X, Z]);
+        }
+      }
+    }
+    if (!cut) return;
+    for (const yy of [y + 1, y + 2]) if (!keep(w.get(cut[0], yy, cut[1]))) put(w, cut[0], yy, cut[1], AIR);
+  }
 }
 
 // ---------------------------------------------------------------- the kinds

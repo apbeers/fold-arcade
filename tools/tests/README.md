@@ -4,15 +4,15 @@ Automated checks for the kit and the games. Run them before pushing anything tha
 touches `kit/` or a game.
 
 ```sh
-npm test                           # everything, in parallel, slowest files first (once before pushing)
-tools/tests/run.sh --area kit      # the files that matter for one part (table below), while building
+npm test                           # everything, in parallel (once before pushing)
+tools/tests/run.sh --area kit      # one part's files (table below), while building
 tools/tests/run.sh bots            # game bots only: plain Node, no browser
 tools/tests/run.sh browser         # browser tests only
-tools/tests/run.sh cragmoor        # every file whose name contains "cragmoor"
+tools/tests/run.sh cragmoor        # files named *cragmoor*
 tools/tests/run.sh rivet layout    # several at once
-JOBS=2 tools/tests/run.sh          # a fixed number at once (default: by the free CPUs)
+JOBS=2 tools/tests/run.sh          # a fixed number at once (default: by free CPUs)
 VERBOSE=1 tools/tests/run.sh karts # print every PASS line too
-REPEAT=5 tools/tests/run.sh siege  # each file 5 times at once: hunting a flaky check
+REPEAT=5 tools/tests/run.sh siege  # each file 5 times at once (flaky checks)
 TEST_SEED=random tools/tests/run.sh bots   # bots with other random numbers (default: the same every run)
 ```
 
@@ -20,8 +20,8 @@ Run only what your change touches: a game's own files (`run.sh <id>`) or its are
 
 **Sharing the machine** (agents in several worktrees at once): a run of more than 3 files queues for
 `/tmp/fold-arcade-suite.lock` (it says whose run it's waiting for; `FOLD_NO_LOCK=1` skips); how many files run
-at once follows the free CPUs (two per CPU that other processes leave idle, measured from `/proc`, not
-counting the run's own tests and browsers; capped by free memory), and each file's 300 s limit grows with the load; a file
+at once follows the free CPUs (two per CPU other processes leave idle, from `/proc`;
+capped by free memory), and each file's 300 s limit grows with the load; a file
 that fails is run again alone at the end, and the run fails only if it fails again (both outputs are shown:
 "passed alone" means a check that depends on the machine's speed, to fix). `run.sh` serves this checkout on a
 free port of its own. For one browser test by hand: `tools/test-server.sh start` (this worktree's own server,
@@ -32,14 +32,14 @@ on a free port; `lib/browser.cjs` finds it and refuses a server serving another 
 |---|---|---|
 | `cragmoor-gen` | Cragmoor's world generation: lands, places, eras, recipes, the story's places; chunk meshes | mesh, biomes, geology, eras, giants, land1/2/4, world, places, structures, explore, sweep, recipes, farland, story, siege, edit-world |
 | `cragmoor-play` | Cragmoor's play: creatures, towns, farming, fire, weather, modes | towns, animals, farm, bees, collect, combat, decor, fire, fishing, grass, goals, moves, pets, sheep, switches, weather, modes, play, photo, map |
-| `cragmoor-ui` | Cragmoor's menus, chat, world maker, looks | looks (bots and browser), quality; browser cragmoor, towns, desktop, chat, edit-world, maker, photo, textures; bots maker, modes, goals, manual |
+| `cragmoor-ui` | Cragmoor's menus, chat, world maker, looks | looks, quality; browser cragmoor, towns, desktop, chat, edit-world, maker, photo, textures; bots maker, modes, goals, manual |
 | `cragmoor-saves` | Saves, sharing, storage | cragmoor-saves, edit-world, share, moves, recipes, saves; browser saves, backups, storage, cragmoor-share, rejoin |
 | `multiplayer` | Playing together, online | together, online, twophones (bots and browser), cloudworld, cragmoor-rejoin |
-| `kit` | `kit/`, the pages, offline and updates | bots quality; browser layout, desktop, touch, saves, updates, storage, backups, android, arcade, manual, screens; bots files, storage, saves, manual, monkey |
+| `kit` | `kit/`, the pages, offline and updates | browser layout, desktop, touch, saves, updates, storage, backups, android, arcade, manual, screens; bots files, storage, saves, manual, monkey |
 | `games` | The 2D games | each game's bot, monkey, manual; browser screens, saves, arcade |
 | `server` | `server/` (also `cd server && uv run pytest -q`) | bots online; browser online, cloudworld |
 | `docs` | `AGENTS.md`, READMEs, `docs/`, file headers, registries | bots docs, files |
-| `perf` | Speed: the scheduler, budgets, anything per frame, chunk meshes and cave culling, graphics quality and the looks' costs | quality, cragmoor-looks (bots and browser), cragmoor-perf and cragmoor-sim (bots and browser: the simulation worker), cragmoor-mesh, farland, fire |
+| `perf` | Speed: the scheduler, budgets, anything per frame, chunk meshes and cave culling | quality, looks, cragmoor-perf and cragmoor-sim (bots and browser: the simulation worker), cragmoor-mesh, farland, fire |
 
 Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions. Elsewhere:
 `npm i -D playwright && npx playwright install chromium`.
@@ -63,9 +63,7 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
 | `bots/cragmoor-eras.mjs` | Land 4's eras: each era complete and building in every kind of land it allows; cities with every street joined to the centre, shops with traders, furnished rooms, lamps and no two buildings alike; the light default and busier recipes; every era recipe makes a world that plays; every world made from a recipe; lands 1–3 unmoved; the world maker within budget; pirate crews and sloops; a guest building the same town |
 | `bots/cragmoor-recipes.mjs` | World recipes: the JSON Schema made from the game's parts, repairing junk and broken stories, the default recipe making a light land 4 world (its settings on land 3 make land 3 byte for byte), every built-in recipe making a world that plays (rules too: no monsters, a longer day, keeping your things), a story written only as data played to its ending with a choice, and the recipe kept through save and load, a guest joining and an online server |
 | `bots/cragmoor-giants.mjs` | Giant builds and huge cities (land 4): every kind (citadel, pyramid, temple, statue, wall, bridge, ship, ruins) found and built at every scale, nothing built floating (a flood from the ground through every block), a level base on solid ground, chests and no trees inside, a chunk's cost within 1.3 × round a colossal citadel and in colossal cities, land 4 without them pinned by hash, the recipe's giants and the maker's words ("a giant castle", "an enormous city") |
-| `bots/quality.mjs` | Auto graphics quality (`k.quality`): holds on time, steps down when slow, up on headroom, no flicker; fixed levels kept; targets; Cragmoor's ladder |
-| `bots/cragmoor-looks.mjs` | The looks' logic: coloured light, mesh marks, water depth, grass tufts, drying, moon phases |
-| `browser/cragmoor-looks.cjs` | The looks: Shaders off unchanged pixel for pixel; each effect seen and cheap (`out/looks-*.png`) |
+| `bots/quality.mjs`, `*/cragmoor-looks.*` | Graphics quality (`k.quality`); the looks, Shaders off unchanged |
 | `bots/cragmoor-mesh.mjs` | Chunk meshes: faces joined into bigger quads (greedy meshing) draw exactly what faces one by one drew (tile, place in it, light, shade, biome colour at every block face), with fewer triangles and packed, smaller vertices; triangles kept by section of height; each section's open sides; cave culling leaves out no section a ray from the eye meets (in a cave and on the land), skips many, and searches quickly |
 | `bots/cragmoor-farland.mjs` | Distant land: far tiles' heights match the real chunks (lands 1, 3 and 4), sampling leaves generation as it was, the tiles cover the distance once with few meshes, neighbouring edges meet, a changed chunk's real heights show, and a tile samples quickly |
 | `bots/cragmoor-fire.mjs` | Fire: a plank house burns down and sets the next alight but not across a stone wall, charred wood left, rain (not under a roof), water and a hit put it out, Fire spreads off keeps it where it was lit, fire and lava hurt you (gently in Peaceful, not in Creative) and water puts you out, creatures burn, flint and steel and fire charges, a guest sees and lights fires, a world saved mid-fire opens still burning, and a forest fire's cost stays within its budgets |
@@ -81,6 +79,8 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
 | `bots/cragmoor-talk.mjs` | Villagers' talk: the event log (watched from the game, capped, saved), gossip (witnesses at once, a town over a day or two, near towns by traders, far ones only big news; who told whom; the recipe's pace), bonds per player, personalities from the seed or the recipe, barks (rain, harm to a town's hen, rate limits, chattiness 0), a guest's messages checked, the recipe's talk section, and the cost a frame |
 | `bots/cragmoor-talk2.mjs` | Talking with villagers: the fact sheet (and its size in the model's prompt), where-answers from the real map, every action the model may ask for checked by the game (bad places, unsafe gifts, story characters), a conversation with no model (controller, gift, Trade), a stand-in model (streaming, repairs, refusals, falling back, aborting, the recipe turning it off), the story's leads spreading and getting plainer (journal, tale-tellers, hints 0), and towns asking for help after a fire or a drought |
 | `bots/cragmoor-towns.mjs` | Living towns: the recipe's towns section; a town's summary and noticeboard; villagers' days (work, the evening, bed, festivals, a friend's wave, towns.life 0); a broken house mended by builders over a minute (a player's own blocks kept) and a far town caught up a day later; growing and declining over the days (caught up at once the same as day by day); a commission and a favour through the conversation (refused to strangers, a stand-in model's checked action, marking the spot, built visibly, news, achievement); prices from stock and standing; traders and bandits on a road; saves, old saves and damaged data; a guest's messages; the cost a frame with a big town |
+| `bots/cragmoor-community.mjs` | Community: recipe section, your own town, town projects, roles and goals, adding to the world (stand-in model, placing, commission, taking back), cost, saves, a guest's messages |
+| `bots/cragmoor-community-twophones.mjs` | Community with a guest: roles, the host's town and project on the guest's screens, a guest's gift, charter and addition |
 | `bots/cragmoor-geology.mjs` | Land 3: every wonder of nature appears and is built, the new kinds of land and of cave, rivers ending in the sea or a lake, geysers, lava and stalagmites, the wild creatures spawning in their lands, the book's Lands and Wonders sets, saving, and land 3 no slower than land 1 |
 | `bots/rivet.mjs` | Rivet Raid: each mechanic (moving, aiming, guns, grenades, knife, captives, pickups, the Strider), the same seed replaying identically, save round-trip and a broken save refused, random play on every mission without errors, and a run through all three missions and bosses |
 | `bots/knockabout.mjs` | Knockabout: hard CPU matches finish with KOs and no fighter dominates, 4-fighter matches on every stage, the match is deterministic, two fake phones over a laggy link (through `kit/lockstep.js`) play the identical match frame by frame, smash attacks, shields, ledges, Wisp's three jumps, and the menus |
@@ -103,6 +103,7 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
 | `browser/cragmoor-chat.cjs` | The helper chat's sizes and a game's own chat modes (`k.chat`), through Cragmoor's Make a world tab with a stand-in model: maximized on the menus, ⤡ normal, ▾ collapsed and ⤢ back, each remembered apart for the menus and for play; X collapses, ◀▶ picks, B closes; a described world's card, Change something (with the model and by plain words without it), Cancel, Make world playing the world it showed; Ask answering in the same chat; no Make a world tab while playing |
 | `browser/cragmoor-talk.cjs` | The conversation screen in a real page with a stand-in model: X on a villager opens it, 2-3 suggestions, Trade and "Say something else…" (a text box, typed words answered), ▲▼ and A, the number keys, a tap, B closes, speech bubbles over villagers |
 | `browser/cragmoor-towns.cjs` | Living towns and the Options list: in Creative and Survival, on the open Duo and an upright phone, every Options row is reached with ▼ (the chosen row always shown), by dragging the list and by a tap, and ✕ still closes; then a commission in the conversation screen (a friend's offer, the menu, the price, the deal) and X on the ground starts it |
+| `browser/cragmoor-community.cjs` | Community screens (Duo and upright): your town, giving to a project, the party panel, the add-to-world ghost, by tap and controller |
 | `browser/manual.cjs` | The pause menu's Manual and Ask: the manual opens, moves by controller keys, searches and closes (B, ✕, Escape); the helper opens, minimizes to every corner and back, answers offline from the manual with no model, streams and stops with a fake model; the background model download (fake network and GPU) resumes, shows in Settings and deletes. The real model is never downloaded or run here |
 
 ## How they work

@@ -39,7 +39,7 @@ const facts = new Map();
 function factsOf(key, t) {
   let f = facts.get(key);
   if (f) return f;
-  const site = key.startsWith('hamlet:') ? null : sitesNear(S.seed, Math.floor(t.x / CHUNK), Math.floor(t.z / CHUNK), 0).find((s) => s.key === key) || null;
+  const site = key.startsWith('hamlet:') || key.startsWith('own:') ? null : sitesNear(S.seed, Math.floor(t.x / CHUNK), Math.floor(t.z / CHUNK), 0).find((s) => s.key === key) || null;
   const lots = site?.plan?.lots || [];
   f = { site, houses: site?.houses?.length || 0, farms: (site?.parts || []).filter((p) => p.type === 'farm').length + lots.filter((L) => L.kind === 'farm').length,
     fishers: (site?.houses || []).filter((h) => h.prof === 'fisher').length, guards: (site?.houses || []).filter((h) => h.prof === 'guard').length };
@@ -72,6 +72,7 @@ export function stepDay(key, t, day) {
   for (const k of Object.keys(t.stock)) t.stock[k] = c01(t.stock[k] + (1 - t.stock[k]) * 0.2);
   t.stock.food = c01((t.stock.food + t.food) / 2);
   for (const k of Object.keys(t.sold)) { t.sold[k] *= 0.7; if (t.sold[k] < 0.5) delete t.sold[k]; }
+  if (t.kind === 'own') return;                         // a player's town: its people come and go by community/owntown.js
   const p = (t.food + t.safe + t.rich) / 3;
   const homes = homesOf(t, f);
   if (t.fallow && t.food > 0.9) { t.fallow = 0; addHist(t, 'The fields were sown again', day); }

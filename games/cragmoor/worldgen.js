@@ -14,14 +14,14 @@
 // where it matters (only in a new land version, if it would change an older land's ground), and a line in the
 // Guide's "Lands and biomes" topic. To add a preset: an entry in PRESETS (only what differs).
 
-export const GEN_VERSION = 5;            // the land a new world gets: `v` of a new world
-export const LAND_MAX = 5;               // the newest land this version can build (land 5: land 4 and the deep realms)
+export const GEN_VERSION = 6;            // the land a new world gets: `v` of a new world
+export const LAND_MAX = 6;               // the newest land this version can build (land 6: land 5 with the sweep's fixes)
 
 // Every setting, its default and what it does. Numbers are multipliers unless said: 1 is as designed.
 export const DEFAULT_GEN = {
-  v: 5,             // the land version (generator): 2 = land2.js, 3 = land2.js's land 3 shape and gen3.js, 4 = land 3's
+  v: 6,             // the land version (generator): 2 = land2.js, 3 = land2.js's land 3 shape and gen3.js, 4 = land 3's
                     // shape built by gen/'s stages, with the eras' villages, towns and cities (eras/), 5 = land 4 and
-                    // the deep realms (gen/realms.js)
+                    // the deep realms (gen/realms.js), 6 = land 5 with the generation sweep's fixes (docs/lands.md)
   size: 1,          // how big everything is: continents, mountain ranges, rivers and biomes (0.5 compact, 2 vast)
   variety: 1,       // how fast one biome gives way to the next, apart from size (2: twice as many, smaller)
   ocean: 1,         // how much of the world is sea (0 nearly none, 2 islands in open sea)
