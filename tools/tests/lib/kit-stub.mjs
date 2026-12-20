@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as nodeModule from 'node:module';
 import { join, dirname } from 'node:path';
 import { createPerf } from '../../../kit/perf.js';
+import { createQuality } from '../../../kit/quality.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -62,6 +63,7 @@ export async function loadGame(id, file = 'game.js') {
     db: null, save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49, menuFit: () => null, fitMenu: (ctx, fn) => fn(), menuPoint: (p) => p }, shake() {},
     width: 320, height: 225, insetTop: 40, cover: null, hudRight: 320, time: 0,
     perf: createPerf(id),   // as the kit's (kit/perf.js)
+    quality: createQuality(),   // as the kit's (kit/quality.js): bots never feed it frames, so it stays at its start
   };
   // Press a button for one frame.
   const tap = (b) => { ctl.pressed = new Set([b]); mod.default.update(1 / 60, k); ctl.pressed = new Set(); };

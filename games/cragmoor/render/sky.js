@@ -24,11 +24,14 @@ export const methods = {
       uniforms: { uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uSunDir: this.U.uSunDir, uGlow: { value: new T.Color() }, uNight: { value: 0 }, uTime: this.U.uTime,
         uRich: this.U.uRich, uMoon: this.U.uMoon, uNightSky: this.U.uNightSky, uWet: this.U.uWet, uBolt: this.U.uBolt,
         uCloud: this.U.uCloud, uFogTint: this.U.uFogTint, uRainbow: this.U.uRainbow,
-        uMoonCol: { value: new T.Color(0xd8e4ff) }, uMoonSize: { value: 1 }, uEclipse: { value: 0 }, uMoonGlow: { value: 3 }, uMoonHalo: { value: new T.Color(0.35, 0.45, 0.7) } },   // the moon's look, an eclipse (render/skyfx.js)
+        uMoonCol: { value: new T.Color(0xd8e4ff) }, uMoonSize: { value: 1 },
+        uLooks2: this.U.uLooks2, uPhase: { value: 0 }, uStarRot: { value: 0 }, uAurora: { value: 0 },      // Shaders' night sky (render/looks.js)
+        uEclipse: { value: 0 }, uMoonGlow: { value: 3 }, uMoonHalo: { value: new T.Color(0.35, 0.45, 0.7) } },   // the moon's look, an eclipse (render/skyfx.js)
       vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
         uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uGlow; uniform float uNight; uniform float uTime;
         uniform float uRich; uniform float uCloud; uniform float uRainbow; uniform vec3 uMoonCol; uniform float uMoonSize; uniform float uEclipse; uniform float uMoonGlow; uniform vec3 uMoonHalo;
+        uniform vec4 uLooks2; uniform float uPhase; uniform float uStarRot; uniform float uAurora;
         varying vec3 vDir;
         ${SKY_GLSL}
         // a rainbow: a ring 40 to 42.5 degrees round the point opposite the sun, red outside, violet in
@@ -52,13 +55,25 @@ export const methods = {
             vec3 col = skyCol(normalize(vec3(d.x, max(d.y, 0.0) * (1.0 - 0.0) + 0.015, d.z)), s);
             if (d.y < 0.0) col *= mix(1.0, 0.3, min(1.0, -d.y * 5.0));
             float ds = dot(d, s), dm = dot(d, -s);
+            bool looks = uLooks2.y > 0.5;
+            // the moon's phase (render/looks.js): the disc lit from the side as the days go round, a faint earthshine on the rest
+            float moonLit = 1.0;
+            if (looks && dm > 0.99) {
+              vec3 md = -s, rt = normalize(cross(md, abs(md.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), upv = cross(rt, md);
+              float rad = 0.0566 * uMoonSize;
+              vec2 q = vec2(dot(d, rt), dot(d, upv)) / rad;
+              vec3 N = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q))));
+              float ph = uPhase * 6.2831853;
+              moonLit = 0.06 + 0.94 * smoothstep(-0.06, 0.06, dot(N, vec3(sin(ph), 0.0, cos(ph))));
+            }
+            float moonHalo = looks ? 0.3 + 0.7 * pow(cos(uPhase * 3.14159), 2.0) : 1.0;
             // the sun, as bright as the sun (it blooms), coloured by the air it shines through
             vec3 st = sunTransmit(s.y);
             col += st * 80.0 * smoothstep(0.9984, 0.9988, ds) * step(0.0, d.y + 0.01) * (1.0 - max(uWet, uCloud * 0.85)) * (1.0 - uFogTint.a) * (1.0 - uEclipse * smoothstep(0.9985, 0.9988, ds));   // an eclipse: the moon's dark disc on the sun
             col += st * (pow(max(ds, 0.0), 400.0) * 1.8 + pow(max(ds, 0.0), 40.0) * 0.15) * step(-0.05, s.y) * (1.0 - uEclipse * 0.9);
             col += st * 14.0 * uEclipse * (smoothstep(0.9978, 0.9984, ds) - smoothstep(0.9984, 0.9986, ds)) * step(0.0, d.y + 0.01);   // the corona round it
-            col += uMoonCol * uMoonGlow * smoothstep(1.0 - 0.0018 * uMoonSize * uMoonSize, 1.0 - 0.0014 * uMoonSize * uMoonSize, dm) * (0.1 + 0.9 * uNight);
-            col += uMoonHalo * (pow(max(dm, 0.0), 300.0) * 0.5 + pow(max(dm, 0.0), 30.0) * 0.03) * uNight;
+            col += uMoonCol * uMoonGlow * smoothstep(1.0 - 0.0018 * uMoonSize * uMoonSize, 1.0 - 0.0014 * uMoonSize * uMoonSize, dm) * (0.1 + 0.9 * uNight) * moonLit;
+            col += uMoonHalo * (pow(max(dm, 0.0), 300.0) * 0.5 + pow(max(dm, 0.0), 30.0) * 0.03) * uNight * moonHalo;
             // soft clouds on a layer high above, lit by the sun's colour (gold at sunset),
             // brightest toward the sun (silver linings), grey-blue at night
             float cl = max(uCloud, uWet);
@@ -76,9 +91,37 @@ export const methods = {
             }
             if (uRainbow > 0.001) col += rainbow(d, s) * uRainbow * 0.45;
             if (uNight > 0.01 && d.y > 0.0 && uWet < 0.5) {
-              vec3 cell = floor(d * 220.0);
+              // with the looks the stars turn round the pole star through the night, twinkle more near the horizon, and
+              // the Milky Way crosses them
+              vec3 dr = d;
+              if (looks) {
+                vec3 P = normalize(vec3(0.0, 0.75, -0.66));
+                float ca = cos(uStarRot), sa = sin(uStarRot);
+                dr = d * ca + cross(P, d) * sa + P * dot(P, d) * (1.0 - ca);
+              }
+              vec3 cell = floor(dr * 220.0);
               float st = hash(cell);
-              if (st > 0.997) col += vec3(0.8, 0.86, 1.0) * uNight * (0.7 + 0.6 * sin(uTime * 2.0 + st * 100.0)) * smoothstep(0.0, 0.3, d.y) * (st - 0.997) * 900.0 * 0.4;
+              float tw = looks ? 0.6 + 0.4 * sin(uTime * (2.0 + st * 6.0) + st * 100.0) * (0.5 + 0.5 * (1.0 - smoothstep(0.0, 0.5, d.y))) : 0.7 + 0.6 * sin(uTime * 2.0 + st * 100.0);
+              if (st > 0.997) col += vec3(0.8, 0.86, 1.0) * uNight * tw * smoothstep(0.0, 0.3, d.y) * (st - 0.997) * 900.0 * 0.4;
+              if (looks) {
+                float clear = (1.0 - uWet) * (1.0 - uCloud * 0.9) * smoothstep(0.0, 0.25, d.y) * uNight;
+                float faint = hash(floor(dr * 480.0));
+                if (faint > 0.994) col += vec3(0.75, 0.8, 1.0) * (faint - 0.994) * 30.0 * clear * tw;
+                vec3 Nm = normalize(vec3(0.35, 0.42, 0.84));
+                float b = dot(dr, Nm);
+                vec2 mp = vec2(atan(dr.z, dr.x) * 4.0, b * 10.0);
+                float band = exp(-b * b * 22.0) * (0.45 + 0.9 * cfbm(mp * 1.3)) * (1.0 - 0.75 * smoothstep(0.5, 0.68, cfbm(mp * 2.6 + 7.0)) * exp(-b * b * 120.0));
+                col += vec3(0.5, 0.56, 0.78) * band * 0.022 * clear * (1.0 - 0.7 * moonHalo * step(0.5, uMoonGlow) * smoothstep(0.0, 0.5, -s.y));
+              }
+            }
+            if (uAurora > 0.01 && d.y > 0.0) {
+              // the aurora, some cold nights: green curtains to the north, violet at their tops, rippling slowly
+              float a = atan(d.x, -d.z), h = d.y;
+              float wave = 0.2 + 0.06 * sin(a * 2.0 + uTime * 0.05) + 0.03 * sin(a * 5.3 - uTime * 0.11);
+              float cur = smoothstep(wave - 0.02, wave + 0.015, h) * exp(-max(h - wave, 0.0) * 6.0);
+              float rays = 0.5 + 0.5 * sin(a * 38.0 + sin(a * 9.0 + uTime * 0.3) * 3.0 + uTime * 0.4);
+              vec3 ac = mix(vec3(0.1, 1.0, 0.45), vec3(0.65, 0.2, 0.95), smoothstep(0.0, 0.2, h - wave));
+              col += ac * cur * (0.35 + 0.65 * rays) * smoothstep(-0.3, 0.5, -d.z) * uAurora * 0.07;
             }
             gl_FragColor = vec4(col, 1.0);
             return;

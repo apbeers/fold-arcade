@@ -1,15 +1,37 @@
 // Cragmoor's 3D view: one frame (Renderer.frame): the camera, sun and shadows, sky and fog, chunks shown,
 // creatures, items and players placed, the hand, water reflections and the post-processing's grade.
 
-import { tile, blockBoxes, ATLAS_ROWS } from '../defs.js';
+import { tile, blockBoxes, ATLAS_ROWS, B } from '../defs.js';
 import { MOBS, babyLook } from '../mobs.js';
+const WATER_ID = B.water;
 
 // Renderer's methods (Object.assign onto its prototype in render.js)
 export const methods = {
+  // The water's mirror (Shaders): at sea level, or with the looks (render/looks.js) at the level of the lake or river
+  // nearest below you, looked for twice a second in a few columns round you
+  waterPlane(v, world) {
+    if (!this.fx?.water) { this.planeY = null; return; }
+    if ((this.planeT = (this.planeT || 0) - (v.dt || 0.016)) > 0) return;
+    this.planeT = 0.5;
+    const ex = Math.floor(v.eye.x), ey = Math.floor(v.eye.y), ez = Math.floor(v.eye.z);
+    let best = null;
+    for (const [dx, dz] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4], [9, 9], [-9, 9], [9, -9], [-9, -9]]) {
+      for (let y = ey; y > ey - 32 && y > 0; y--) {
+        const b = world.get(ex + dx, y, ez + dz);
+        if (b < 0) break;
+        if (b === 0) continue;
+        if (b === WATER_ID) { const d = Math.hypot(dx, dz) + (ey - y) * 0.3; if (!best || d < best.d) best = { y, d }; }
+        break;
+      }
+    }
+    this.planeY = best ? best.y + 1 - 0.17 : null;
+  },
   // ------------------------------------------------------------ every frame
   // v: { player, eye, yaw, pitch, time (0..1), daylight, sunDir, mobs, spits, target, crack, hand, handTorch, underwater, viewDist, bob, fov, dt }
   frame(v, world) {
     const T = this.T, cam = this.camera, U = this.U;
+    if (this.looksOverride) v.looks = { ...v.looks, ...this.looksOverride };     // (the tests: dawn mist, wet ground... now)
+    this.lastView = v;
     U.uTime.value += v.dt;
     this.photoGrade = v.grade || null;      // photo mode's filter and vignette (photo.js), used by render()
     U.uMinLight.value += ((v.nightSight ? 0.32 : 0.025) - U.uMinLight.value) * Math.min(1, v.dt * 3);   // a Glowsight Brew
@@ -71,6 +93,8 @@ export const methods = {
     this.biomeFog(v, day);
     this.weatherLight(v);
     this.skyLight(v);                                     // sky events: eclipse, moons, golden calm, the sunset's sign (render/skyfx.js)
+    this.applyLooks(v);                                   // Shaders' looks: coloured light, mist, the night sky, wet ground, the grade (render/looks.js)
+    this.waterPlane(v, world);
     this.farland?.frame(v, world);                   // the distant land, and the fog reaching out to it
     if (v.wind) U.uWind.value.set(v.wind[0], v.wind[1], v.wind[2] * (v.gust ?? 1));
     if (v.season) U.uSeason.value.set(v.season.fresh || 0, v.season.autumn || 0, v.season.bare || 0, v.season.snow || 0);
@@ -217,6 +241,8 @@ export const methods = {
 
     this.precipitation(v, world);
     this.skyFx(v, world);
+    this.drawMotes(v, world);                             // fireflies and dust motes (render/motes.js)
+    this.drawGrass(v);                                    // grass and flowers near you (render/grass.js)
     if (this.waterU) this.waterU.uSea.value = v.sea || 0;   // storm swell (weather.js weatherView sea)
 
     // ---- a fishing float and its line back to the rod tip

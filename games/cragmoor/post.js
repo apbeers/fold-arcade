@@ -3,7 +3,7 @@
 //   bloom      bright things (the sun, torches, glints on water) glow softly, two blur sizes
 //   sun rays   the sun's own light, smeared toward it, so trees and hills cut shafts through it
 //   grade      soft tone shoulder, exposure, a warm or cool tint by time of day, a little extra
-//              colour, a soft vignette, and dither so sky gradients don't band; the heat's shimmer
+//              colour, a vignette (photo mode's), and dither so sky gradients don't band; the heat's shimmer
 //              over hot deserts (a small wobble of the lower half of the view, by weather.js)
 // Everything runs in a few full-screen passes; bloom and rays work at a half / quarter size.
 
@@ -145,6 +145,7 @@ export class Post {
     if (g.sunUV) {
       this.rays.uniforms.tex.value = this.half.texture;
       this.rays.uniforms.sun.value.copy(g.sunUV);
+      this.rays.uniforms.thresh.value = g.rayThresh ?? 14;      // lower with the looks: shafts through leaves and cloud gaps (render/looks.js)
       this.pass(this.rays, this.raysRT);
     } else { r.setRenderTarget(this.raysRT); r.setClearColor(0x000000, 1); r.clear(); }
     const u = this.grade.uniforms;

@@ -39,8 +39,9 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   await frames(10);
   await shot('front-near');
   check('the sky darkens as the front comes near', (await dbg('return d.weatherView().wet')) > sky0 + 0.2);
-  // the storm: towers and anvils, rain curtains far off, driving rain
-  await dbg(`d.setWeather('storm', { now: true }); d.settleWeatherView(); ${look} d.S.player.pitch = 0.35; return 1`);
+  // the storm: towers and anvils, rain curtains far off, driving rain (a storm's wind is picked by chance between
+  // its kind's bounds: set to a strong one here, so the rain's lean is checked against the same wind every run)
+  await dbg(`d.setWeather('storm', { now: true }); d.S.weather.wind = d.S.weather.windT = 0.85; d.settleWeatherView(); ${look} d.S.player.pitch = 0.35; return 1`);
   await until(() => dbg('return d.R.clouds.userData.shafts.geometry.instanceCount > 0'), 20000, 300);
   await frames(20);
   await dbg(`${look} const P = d.S.player; let bx = P.x, bz = P.z, by = 999; for (let dz = -60; dz <= 60; dz += 6) for (let dx = -60; dx <= 60; dx += 6) { const y = d.world.surface(Math.floor(P.x + dx), Math.floor(P.z + dz)); if (y > 0 && y < by) { by = y; bx = P.x + dx; bz = P.z + dz; } } P.x = bx; P.z = bz; P.y = by + 3; P.pitch = 0.3; return 1`);   // down in the lowest ground near, under the storm, looking up at it

@@ -24,6 +24,11 @@ Three.js on the kit's scene (`k.three`). The HUD and menus are 2D, drawn on top 
 - **A frame:** `render/frame.js` `frame(view)` places the camera, sun, sky (`render/sky.js`, `atmos.js` for
   Shaders mode), fog, weather, creatures and items (`render/models.js`), effects (`render/effects.js`), then
   `post.js` (Shaders mode: bloom, grade) draws. `render.js` holds the Renderer class and mixes the parts in.
+- **Looks (Shaders on only):** `render/looks.js` turns the world's state (weather, hour, land) into the shaders'
+  numbers for coloured light (`render/lamps.js`: each lamp's colour, carried by the mesh in the tile's spare bits),
+  water, mist, sun rays, the night sky, wet ground, glow and grade; `render/grass.js` and `render/motes.js` draw grass
+  tufts and fireflies. Levels Full and Light; all off with Shaders off, which stays pixel for pixel the old look.
+  The graphics level (`../quality.js`, the kit's `k.quality`) caps the options when frames run slow.
 - **Distant land:** `farland.js` draws height-field tiles past the chunks, sampled in their own worker
   (`farworker.js`, `farsample.js`), masked where chunks are drawn.
 - **Textures:** one atlas of 16-pixel tiles painted in code (`textures.js`), swapped whole per texture pack.
@@ -52,18 +57,18 @@ appears in every pack (Detailed draws it up from Classic unless you add a `D.<ti
 
 ## Files
 
-<!-- filemap: .. render.js atmos.js post.js mesh.js worker.js farland.js farsample.js farworker.js textures.js decorart.js collectart.js dynres.js -->
+<!-- filemap: .. render.js atmos.js post.js mesh.js worker.js farland.js farsample.js farworker.js textures.js decorart.js collectart.js quality.js -->
 | File | What it is |
 |---|---|
 | `../atmos.js` | The sky for Shaders mode: single scattering through the air (Rayleigh for the blue, Mie for the haze around the sun), air mass from the sun's height (Kasten–Young), and… |
 | `../collectart.js` | The art for collecting (collect.js), painted in code: an icon for every bug, shell and fossil, the message bottle and the bug net, dig spots (cracked earth), and the… |
 | `../decorart.js` | The art for furniture and decorations (furniture.js), painted in code: the tiles the pieces are made of, twenty original paintings for picture frames, and the inventory… |
-| `../dynres.js` | Dynamic resolution: when frames keep coming slower than about 50 a second, the 3D view draws at a little less than the screen's sharpness (the kit's k.renderScale)… |
 | `../farland.js` | Distant land: past the loaded chunks, a cheap low-detail picture of the land out to half a kilometre or more (Options → Distant land, per phone), so mountains, seas,… |
 | `../farsample.js` | Distant land, sampled (pure; runs in the far-land worker, farworker.js, and in Node for the tests). |
 | `../farworker.js` | Far-land worker: samples tiles of distant land off the main thread (farsample.js; farland.js asks). |
 | `../mesh.js` | Lighting and meshing for one chunk. |
 | `../post.js` | Shaders mode, after the world is drawn: the scene goes into a high-range (half float) buffer, then bloom bright things (the sun, torches, glints on water) glow softly,… |
+| `../quality.js` | Graphics quality (Options → Graphics: Auto, Low, Medium, High, Ultra), on the kit's Auto quality controller (k.quality, kit/quality.js). |
 | `../render.js` | 3D view, on the kit's Three.js scene. |
 | `../textures.js` | Art, painted in code: a 256 x (16 * ATLAS_ROWS) atlas of 16 x 16 tiles for blocks and items, and an icon sheet (blocks as little 3D cubes) for the inventory. |
 | `../worker.js` | World worker: generates chunks and builds their lit meshes off the main thread, so the game never stutters while the world loads around you. |
@@ -75,8 +80,12 @@ appears in every pack (Detailed draws it up from Classic unless you add a `D.<ti
 | `clouds.js` | 3D view: the blocky clouds (weather/clouds.js plans them). |
 | `effects.js` | 3D view: small effects: torch and fire flames flickering, hearts floating up, and the particles of breaking blocks and steam. |
 | `frame.js` | 3D view: one frame (Renderer.frame): the camera, sun and shadows, sky and fog, chunks shown, creatures, items and players placed, the hand, water reflections and the… |
+| `grass.js` | 3D view, Shaders' looks (render/looks.js): short tufts of grass and a few flowers on the grass blocks near you, swaying in the wind, drawn as instances of one small… |
+| `lamps.js` | 3D view: the colours of block light (pure, no imports: mesh.js in the world worker and the bots read it). |
+| `looks.js` | 3D view: Shaders mode's looks (Options → Shaders: Auto, Full or Light), and what the world is like for them. |
 | `materials.js` | 3D view: the block world's materials. |
 | `models.js` | 3D view: the models: creatures (box models from mobs.js, lit by where they stand), items as flat or block models, bugs, and the item in your hand. |
+| `motes.js` | 3D view, Shaders' looks (render/looks.js): fireflies at dusk and on warm nights over grass, thickest near water, blinking slowly as they drift; and dust motes hanging… |
 | `precip.js` | 3D view: what falls, in a box round the camera, driven by the wind (weather.js weatherView). |
 | `sky.js` | 3D view: the sky (a dome through dawn, noon, sunset and a starry night; Shaders mode's scattering), the fog by kind of land, the weather's light, falling leaves, and… |
 | `skyfx.js` | 3D view: the sky's events and the weather's small wonders (weather/events.js skyFx, in weatherView().sky): meteors streaking over on a meteor-shower night and stars… |

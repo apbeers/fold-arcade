@@ -3,7 +3,7 @@
 //
 //   { op: 'gen', job, seed, gen, cx, cz, local }    (gen: the world's land settings, worldgen.js; local: its region's
 //                                            chunk-local settings, edit/history.js)              -> { job, blocks, meta }
-//   { op: 'mesh', job, chunks: [9], meta, seed, gen, cx, cz } -> { job, solid, water, light, flames, vis }   (seed..cz: biome colours)
+//   { op: 'mesh', job, chunks: [9], meta, seed, gen, cx, cz } -> { job, solid, water, light, flames, tufts, vis }   (seed..cz: biome colours)
 //   { op: 'realm', job, seed, gen, gx, gz }    a deep realm's plan (gen/realms.js), made here ahead of need -> { job, plan }
 
 import { generateChunk, chunkTints } from './gen.js';
@@ -24,7 +24,7 @@ self.onmessage = (e) => {
       self.postMessage({ job: d.job, plan: realmAt(d.seed, d.gx, d.gz, genOf(d.seed)) });
     } else if (d.op === 'mesh') {
       const r = meshChunk(d.chunks, d.meta, d.cx === undefined ? null : chunkTints(d.seed, d.cx, d.cz, d.gen));
-      self.postMessage({ job: d.job, ...r }, [...buffers(r.solid), ...buffers(r.water), r.light.buffer, r.flames.buffer, r.vis.buffer]);
+      self.postMessage({ job: d.job, ...r }, [...buffers(r.solid), ...buffers(r.water), r.light.buffer, r.flames.buffer, r.tufts.buffer, r.vis.buffer]);
     }
   } catch (err) {
     self.postMessage({ job: d.job, error: String(err && err.stack || err) });

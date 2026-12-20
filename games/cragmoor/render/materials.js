@@ -6,13 +6,52 @@ import { ATLAS_ROWS } from '../defs.js';
 import { SKY_GLSL } from './sky.js';
 import { CLOUD_SHADE_GLSL } from './clouds.js';
 import { WATER_TILE, WATER_PLANE } from '../render.js';
-import { POS_SCALE, UV_OFF } from '../mesh.js';
+import { POS_SCALE, UV_OFF, DEPTH_STEP } from '../mesh.js';
+import { LAMP_GLSL, LAMP_BITS } from './lamps.js';
+
+// Shaders mode's looks on the world's blocks (render/looks.js sets the numbers; with Shaders off none of this runs):
+// glowing blocks and lit windows, caustics on the floor of shallow water, ground and leaves wet after rain with
+// puddles that mirror the sky. vMark: 1 glass, 2 under water, 3 glowing (mesh.js MARK 3..5).
+export const LOOKS_GLSL = `
+  float caus(vec2 p, float t) {
+    vec2 q = p * 1.3;
+    float a = sin(q.x * 1.7 + t * 1.1 + sin(q.y * 1.3 + t * 0.7) * 1.5);
+    float b = sin(q.y * 1.9 - t * 0.9 + sin(q.x * 1.1 - t * 0.6) * 1.5);
+    return pow(clamp(1.0 - abs(a + b) * 0.5, 0.0, 1.0), 6.0);
+  }
+  float lh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float lnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(lh(i), lh(i + vec2(1.0, 0.0)), f.x), mix(lh(i + vec2(0.0, 1.0)), lh(i + vec2(1.0, 1.0)), f.x), f.y); }`;
+export const LOOKS_LIGHT_GLSL = `
+          if (uRich > 0.5) {
+            if (vMark > 2.5 && uLooks.z > 0.5) totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0), lampC, 0.5) * 1.25;   // glowing blocks bloom
+            if (vMark > 0.5 && vMark < 1.5 && uLooks.z > 0.5) totalEmissiveRadiance += diffuseColor.rgb * lampC * uTorch.r * pow(blkL, 2.0) * 1.6 * (1.0 - smoothstep(0.1, 0.5, length(uSunCol)));   // lit windows at night
+            if (vMark > 1.5 && vMark < 2.5 && uLooks.y > 0.5) totalEmissiveRadiance += diffuseColor.rgb * uSunCol * caus(vWorldP.xz + vWorldP.y * 0.35, uTime) * smoothstep(0.15, 0.7, skyL) * 0.9;   // caustics under water
+            if (uGroundWet > 0.001) {
+              // after rain: what the rain reached darkens and shines, and puddles lie on flat ground
+              float leafy = vKind > 0.5 && vKind < 2.5 ? 0.8 : 0.0;
+              float wetK = uGroundWet * smoothstep(0.72, 0.95, skyL) * max(smoothstep(0.5, 0.9, wn.y), leafy);
+              float pud = 0.0;
+              if (uLooks2.z > 0.5 && vKind < 0.5 && wn.y > 0.9) {
+                float n = lnoise(vWorldP.xz * 0.21) * 0.7 + lnoise(vWorldP.xz * 0.9) * 0.3;
+                pud = smoothstep(0.66 - 0.18 * uGroundWet, 0.7 - 0.18 * uGroundWet, n) * smoothstep(0.35, 0.8, uGroundWet);
+              }
+              reflectedLight.indirectDiffuse *= 1.0 - (0.36 + 0.4 * pud) * wetK;
+              reflectedLight.directDiffuse *= 1.0 - (0.28 + 0.5 * pud) * wetK;
+              vec3 vd = normalize(vWorldP - cameraPosition), sd = normalize(uSunDir);
+              vec3 r = reflect(vd, mix(wn, vec3(0.0, 1.0, 0.0), pud));
+              float fr = 0.04 + 0.96 * pow(1.0 - max(dot(-vd, wn), 0.0), 5.0);
+              vec3 sk = skyCol(normalize(vec3(r.x, max(r.y, 0.02), r.z)), sd) * smoothstep(0.6, 0.95, skyL);
+              totalEmissiveRadiance += (sk * fr * mix(0.35, 0.9, pud) + uSunCol * pow(max(dot(r, sd), 0.0), mix(60.0, 400.0, pud)) * mix(0.8, 5.0, pud)) * wetK;
+            }
+          }`;
 
 // The chunks' texture coordinates (mesh.js Buf): each vertex has its tile (tileData) and where in it, in tiles
 // (uv, in 256ths, plus UV_OFF). A face joined from several blocks runs past 1, and the tile repeats: mapUv is the
 // place in the atlas (inset a little from the tile's edges, as ever), contUv the same without the repeat, whose
 // rate of change picks the mipmap, so a joined face is sampled exactly as its blocks were one by one.
-export const TILE_UV_VERT = `vMapUv = vMapUv * ${(1 / POS_SCALE).toFixed(8)} - ${UV_OFF.toFixed(1)}; vTile = tileData;`;
+// (the tile number's high bits are the light's colour, render/lamps.js: split off here)
+export const TILE_UV_VERT = `vMapUv = vMapUv * ${(1 / POS_SCALE).toFixed(8)} - ${UV_OFF.toFixed(1)}; vTile = mod(tileData, ${(1 << LAMP_BITS).toFixed(1)});`;
 export const TILE_UV_GLSL = `
   float tileN = floor(vTile + 0.5);
   vec2 tileC = vec2(mod(tileN, 16.0), floor(tileN / 16.0));
@@ -105,7 +144,7 @@ export const methods = {
       Object.assign(sh.uniforms, U, own);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-          ${world ? 'attribute vec4 lightData; attribute vec3 tintData; attribute float tileData; varying float vTile; varying vec3 vTint; varying float vKind; uniform vec3 uWind;' : 'uniform vec4 uLight;'}
+          ${world ? 'attribute vec4 lightData; attribute vec3 tintData; attribute float tileData; varying float vTile; varying vec3 vTint; varying float vKind; varying vec2 vLamp; varying float vMark; uniform vec3 uWind;' : 'uniform vec4 uLight;'}
           uniform float uTime;
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;`)
         .replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -115,7 +154,9 @@ export const methods = {
           // what it is, by the mark in its 4th light byte (mesh.js MARK): 1 broadleaf leaves, 2 evergreen, 3 a plant, 4 grass
           float mk = lightData.w * 255.0;
           vKind = abs(mk - 247.0) < 0.5 ? 1.0 : abs(mk - 253.0) < 0.5 ? 2.0 : (abs(mk - 160.0) < 0.5 || abs(mk - 1.0) < 0.5) ? 3.0 : abs(mk - 2.0) < 0.5 ? 4.0 : 0.0;
-          if (mk > 2.5) {
+          vMark = mk > 2.5 && mk < 5.5 ? mk - 2.0 : 0.0;     // 3..5: glass, under water, glowing (no sway)
+          float lc = floor(tileData / ${(1 << LAMP_BITS).toFixed(1)}); vLamp = vec2(mod(lc, 11.0), floor(lc / 11.0));
+          if (mk > 5.5) {
             // sway: a little in still air, hard in a gale, leaning downwind in the gusts (in blocks: the chunk's own
             // units are POS_SCALE to a block, mesh.js)
             vec3 wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -132,8 +173,10 @@ export const methods = {
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;
           uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform vec4 uHand; uniform float uMinLight; uniform float uFlash;
           uniform float uRich; uniform float uUnder; uniform vec3 uSunDir; uniform vec3 uSunCol;
-          ${world ? 'uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight; varying vec3 vTint; varying float vKind; varying float vTile; uniform vec4 uSeason;' : ''}
+          uniform vec4 uLooks; uniform vec4 uLooks2; uniform float uGroundWet; uniform vec4 uMist; uniform vec3 uMistCol; uniform float uTime;
+          ${world ? 'uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight; varying vec3 vTint; varying float vKind; varying float vTile; varying vec2 vLamp; varying float vMark; uniform vec4 uSeason;' : ''}
           ${SKY_GLSL}
+          ${world ? LAMP_GLSL + LOOKS_GLSL : ''}
           ${world ? CLOUD_SHADE_GLSL : ''}`)
         .replace('#include <map_fragment>', `${world ? TILE_UV_GLSL : '#include <map_fragment>'}
           ${world ? `// biome colours: only the green of grass and leaves takes them (dirt and bark stay as painted)
@@ -152,7 +195,11 @@ export const methods = {
           float handL = uHand.w * clamp(1.0 - hd / 11.0, 0.0, 1.0);
           float torchL = max(pow(blkL, 1.7), handL * handL);
           if (uRich > 0.5) torchL = max(pow(blkL, 2.6) * 1.9, handL * handL * 1.5);   // warm pools that fall off
-          vec3 amb = uSkyAmb * skyL * skyL + uTorch * torchL + vec3(uMinLight);
+          vec3 torchC = uTorch * torchL;
+          ${world ? `// Shaders: each light its own colour (render/lamps.js), the torch in your hand still a torch's
+          vec3 lampC = uLooks.x > 0.5 ? lampCol(vLamp) : vec3(1.0, 0.5, 0.17);
+          if (uRich > 0.5 && uLooks.x > 0.5) torchC = max(lampC * uTorch.r * pow(blkL, 2.6) * 1.9, uTorch * handL * handL * 1.5);` : ''}
+          vec3 amb = uSkyAmb * skyL * skyL + torchC + vec3(uMinLight);
           ${world ? `if (rK > 0.0) {
             // Relief: torchlight (from the held torch, or from the front and above for torches
             // nearby) and sky light lean on the raised pixels' sides; hollows get a little less
@@ -161,7 +208,7 @@ export const methods = {
             float rel = (0.45 + 0.55 * dot(rN, Lt)) / max(0.2, 0.45 + 0.55 * dot(rG, Lt));
             float relS = (0.6 + 0.4 * rN.y) / max(0.2, 0.6 + 0.4 * rG.y);
             float cav = mix(1.0, 0.7 + 0.6 * rH, rK);
-            amb = (uSkyAmb * skyL * skyL * relS + uTorch * torchL * rel) * cav + vec3(uMinLight);
+            amb = (uSkyAmb * skyL * skyL * relS + torchC * rel) * cav + vec3(uMinLight);
             reflectedLight.directDiffuse *= cav;
           }` : ''}
           reflectedLight.indirectDiffuse = diffuseColor.rgb * amb * ao * face;
@@ -177,7 +224,8 @@ export const methods = {
               float tr = pow(max(dot(vd, normalize(uSunDir)), 0.0), 5.0);
               reflectedLight.indirectDiffuse += diffuseColor.rgb * uSunCol * tr * 1.4 * smoothstep(0.5, 1.0, skyL);
             }` : ''}
-          }`)
+          }
+          ${world ? LOOKS_LIGHT_GLSL : ''}`)
         .replace('#include <fog_fragment>', `
           #ifdef USE_FOG
             float fogF = smoothstep(fogNear, fogFar, vFogDepth);
@@ -187,6 +235,11 @@ export const methods = {
               fogC = skyCol(normalize(vec3(fd.x, max(fd.y, 0.0) * 0.35 + 0.015, fd.z)), normalize(uSunDir));
             }
             gl_FragColor.rgb = mix(gl_FragColor.rgb, fogC, fogF);
+            if (uRich > 0.5 && uMist.x > 0.001) {
+              // mist lying in the low ground (render/looks.js): thick below its height, thinning above, more with distance
+              float mh = exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z);
+              gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistCol, clamp(uMist.x * mh * (1.0 - exp(-length(vWorldP - cameraPosition) * 0.025)), 0.0, 0.7));
+            }
           #endif`);
     };
     mat.customProgramCacheKey = () => (world ? 'cm-world' : 'cm-obj');
@@ -233,8 +286,10 @@ export const methods = {
         uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform float uMinLight; uniform vec3 uSunDir; uniform vec3 uSunCol;
         uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar;
         uniform float uRich; uniform float uUnder; uniform sampler2D uRefl; uniform float uReflOn; uniform mat4 uReflVP; uniform float uPlaneY; uniform float uSea;
+        uniform vec4 uLooks; uniform vec4 uMist; uniform vec3 uMistCol;
         varying vec4 vLight; varying vec3 vWorldP; varying vec3 vN; varying float vDist; varying vec3 vTint;
         ${SKY_GLSL}
+        float wh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         vec3 waveN(vec2 p) {
           float t = uTime;
           vec2 g = vec2(0.0);
@@ -276,14 +331,29 @@ export const methods = {
             }
             float fr = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
             vec3 deep = vec3(0.015, 0.07, 0.1) * (uSkyAmb * sky * 2.0 + uTorch * pow(blk, 1.7) + uMinLight) + col * 0.3;
-            col = mix(deep, refl, clamp(fr * 1.3 + 0.3, 0.0, 1.0));
+            // Shaders' looks (render/looks.js): shallow water clear and green-blue over its floor, deep water dark
+            // (mesh.js keeps how deep it is under each corner of the surface)
+            float dep = vN.y > 0.5 ? vLight.z * ${(255 / DEPTH_STEP).toFixed(4)} : 12.0;
+            float deepK = smoothstep(0.6, 6.0, dep);
+            if (uLooks.y > 0.5) deep = mix(col * vec3(0.6, 1.05, 0.95) * 0.9, deep * vec3(0.8, 0.9, 1.15), deepK);
+            col = mix(deep, refl, clamp(fr * 1.3 + 0.3 - (1.0 - deepK) * 0.15 * uLooks.y, 0.0, 1.0));
             // the sun on the water (the mirror image already has it where it reaches)
             float glint = pow(max(dot(r, s), 0.0), 900.0) * 60.0 + pow(max(dot(r, s), 0.0), 60.0) * 0.6;
             col += uSunCol * glint * smoothstep(0.6, 1.0, sky) * (1.0 - planar * 0.7);
             a = mix(0.72, 0.97, fr);
+            if (uLooks.y > 0.5) {
+              a = mix(mix(0.42, 0.82, deepK), 0.97, fr);
+              // foam along the shore, in blocky flecks that come and go with the waves
+              float edge = (1.0 - smoothstep(0.2, 0.95, dep)) * step(0.5, vN.y);   // (where the land meets it: water a block deep all over has none)
+              vec2 cell = floor(vWorldP.xz * 8.0);
+              float fo = step(1.0 - edge * (0.55 + 0.25 * sin(uTime * 1.7 + dot(cell, vec2(0.37, 0.21)))), wh(cell + floor(uTime * 1.5 + wh(cell) * 3.0)));
+              col = mix(col, (uSkyAmb * sky * 1.6 + uSunCol * 0.6 * sky + uTorch * pow(blk, 1.7) + uMinLight) * 0.95, fo * 0.85);
+              a = max(a, fo * 0.92);
+            }
             float f = smoothstep(uFogNear, uFogFar, vDist);
             vec3 fc = uUnder > 0.5 ? uFogColor : skyCol(normalize(vec3(-v.x, max(-v.y, 0.0) * 0.35 + 0.015, -v.z)), s);
             col = mix(col, fc, f);
+            if (uMist.x > 0.001) col = mix(col, uMistCol, clamp(uMist.x * exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z) * (1.0 - exp(-vDist * 0.025)), 0.0, 0.7));
           } else {
             // waves and a sun glint
             vec3 n = normalize(vec3(sin(vWorldP.x * 1.7 + uTime * 1.9) * 0.08 + sin(vWorldP.z * 2.3 + uTime) * 0.05, 1.0, cos(vWorldP.z * 1.9 + uTime * 1.5) * 0.08));

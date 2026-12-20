@@ -41,6 +41,7 @@ import { nearestStructure } from './structures.js';
 import { tickWeather, weatherView, wetness, cycleWeather, setWeather, seasonNow, climateHere, weatherHere, weatherName, showRainbow, settleWeatherView, windNow, localClimate } from './weather.js';
 import * as wx from './weather/index.js';   // the weather's parts (weather/): their systems, and the bots' _debug.wx
 import { tickSeasons, seasonView, cropSeason, seasonLabel, groundState, settleSeasonView } from './seasons.js';   // seasons: leaves, snow and ice (seasons.js)
+import { looksView } from './render/looks.js';                // Shaders' looks: what the weather, the day and the land are like for them
 import { arrowsView } from './combat.js';
 import { drawBurning, fireDebug, fireSpreads, fireCount } from './fire.js';
 import { drawWeather } from './weather/index.js';   // the weather on you, the barometer
@@ -79,7 +80,7 @@ import * as pets from './pets.js';   // pets: names, collars, commands, digging 
 import * as share from './share.js';   // sharing worlds as files and codes (title.js's Share… and Import…)
 import * as sched from './sched.js';
 import { sharePerfReport } from './perfreport.js';
-import { noteFrameMs, renderScale as renderScaleFor } from './dynres.js';
+import { syncQuality, effective, inEffect } from './quality.js';
 import { beginFrame, runSystems, noteFrame, tier } from './sched.js';
 import './systems.js';   // the game's systems, in order (last: every module they use is loaded by now)
 import * as talkMod from './talk/index.js';   // villagers' talk: events, gossip, barks, conversations (talk/)
@@ -150,7 +151,7 @@ function countFrame() {
   const now = performance.now(), m = fpsMeter;
   if (now - m.last > 1000) { m.n = 0; m.t0 = 0; m.worst = 0; }   // back from the pause menu
   else m.worst = Math.max(m.worst, now - m.last);
-  if (now - m.last <= 1000) { noteFrame(now - m.last); if (S.phase === 'play' && !S.photo) noteFrameMs(now - m.last, now, kk?.desktop); }   // slow frames: a lower tier (sched.js), a little less sharpness (dynres.js)
+  if (now - m.last <= 1000) noteFrame(now - m.last);   // slow frames: fewer creatures (sched.js); the graphics follow the kit's k.quality (quality.js)
   m.last = now; m.n++;
   if (!m.t0) m.t0 = now;
   else if (now - m.t0 >= 500) {
@@ -185,17 +186,19 @@ function sunDir(t) {
   return { x: v[0] / l, y: v[1] / l, z: v[2] / l };
 }
 
-function applyOpts(k) {
-  const key = JSON.stringify(S.opts);
+function applyOpts(k) {   // the player's options, capped by the graphics level in use (quality.js)
+  syncQuality(k, S, () => { S.optsChanged = true; });
+  const E = effective(k, S.opts), key = JSON.stringify(E);
   if (key === lastOpts) return;
   const prev = lastOpts ? JSON.parse(lastOpts) : null;
   lastOpts = key;
   k.store.set('opts', S.opts);
-  if (R && (!prev || prev.shadows !== S.opts.shadows)) R.setShadows(S.opts.shadows);
-  if (R && (!prev || prev.shaders !== S.opts.shaders)) R.setRich(S.opts.shaders);
-  if (R && (!prev || prev.textures !== S.opts.textures)) R.setTextures(S.opts.textures);   // painted the first time it's picked
-  R?.farland?.setLevel(S.opts.farLand ?? 2);
-  if (world) world.radius = viewRadius(S.opts);
+  if (R && (!prev || prev.shadows !== E.shadows)) R.setShadows(E.shadows);
+  if (R && (!prev || prev.shaders !== E.shaders)) R.setRich(E.shaders);
+  if (R && (!prev || prev.textures !== E.textures)) R.setTextures(E.textures);   // painted the first time it's picked
+  R?.farland?.setLevel(E.farLand ?? 2);
+  if (world) world.radius = viewRadius(E);
+  if (k.renderScale !== undefined && k.renderScale !== E.scale) k.renderScale = E.scale;
 }
 
 function reset(k, seed, gen = null) {   // gen: a new world's land settings (worldgen.js; default: the defaults)
@@ -217,7 +220,7 @@ function reset(k, seed, gen = null) {   // gen: a new world's land settings (wor
   if (!(stored.v >= 3)) delete stored.autoJump;
   // v4: Show position and Show FPS became one Debug info option, off
   delete stored.coords; delete stored.fps;
-  // v5: Resolution on a computer gained Auto (dynres.js), the new default: 100% was the old default
+  // v5: Resolution on a computer gained Auto (now the graphics level: quality.js), the new default: 100% was the old default
   if (!(stored.v >= 5) && (stored.render == null || stored.render === 1)) stored.render = 'auto';
   stored.v = 5;
   S.opts = { ...DEFAULT_OPTS, ...stored };
@@ -292,8 +295,7 @@ export const game = {
       }
     }
     k.mouseLook = !wantsMouse();   // (a computer: the mouse is free on the menus and our screens)
-    // the 3D view's sharpness: the player's Resolution, or Auto (phones always): lower while frames are slow (dynres.js)
-    if (k.renderScale !== undefined) { const rs = renderScaleFor(k.desktop ? S.opts.render : 'auto'); if (k.renderScale !== rs) k.renderScale = rs; }
+    syncQuality(k, S, () => { S.optsChanged = true; });   // the graphics level: measured only in play (quality.js)
 
     // A new world on its way (title.js shows it): how much of the ground round the start is made and lit
     if (S.phase === 'title' && S.startQueued) {
@@ -420,11 +422,11 @@ export const game = {
         bits: [...S.loose.map((l) => ({ id: l.id, item: modelOf(l.item, l.dmg), x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: e.item || I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 })), ...displayBits(1 / 60, kk.time)],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? (held ? modelOf(held.id, held.dmg) : -1) : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
-        fish: fishView(), arrows: arrowsView(), bugs: bugsView(), ...weatherView(), ...seasonView(),
+        fish: fishView(), arrows: arrowsView(), bugs: bugsView(), ...weatherView(), ...seasonView(), ...looksView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
         nightSight: (P.fx?.sight || 0) > 0,
         biomeFog: S.recipe?.theme?.fog && S.recipe.theme.haze > 0 ? [S.recipe.theme.fog, S.recipe.theme.haze] : landOf(S.seed) >= 2 ? LAND_KINDS[S.biomeKind]?.fog || null : null,   // (a recipe's own air: recipe.js theme)
-        view: k.view, viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
+        view: k.view, viewDist: viewDistance(inEffect(S.opts)), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }), world);
       r.hand.visible = S.phase === 'play' && !S.photo && !S.hideHud;
     }
@@ -539,6 +541,7 @@ export const _debug = {
   get kk() { return kk; },         // the kit's k (k.perf: the systems' times)
   setFarTiers,                     // creatures far from everyone think less often (mobs.js; on in a browser)
   setTiers,                        // crops and fires far from everyone counted in bigger steps (sim/tiers.js; on in a browser)
+  looksView,                       // what Shaders' looks are told each frame (render/looks.js)
   lands: { noteBiome, resetLands, found: foundPlace, LAND_GAP },   // "You enter" banners (places.js)
   photo,                                   // photo mode and the album (photo.js)
   share,                                   // world files and codes (share.js)
