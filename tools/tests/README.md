@@ -4,22 +4,39 @@ Automated checks for the kit and the games. Run them before pushing anything tha
 touches `kit/` or a game.
 
 ```sh
-npm test                           # everything, in parallel, slowest files first
+npm test                           # everything, in parallel, slowest files first (once before pushing)
+tools/tests/run.sh --area kit      # the files that matter for one part (table below), while building
 tools/tests/run.sh bots            # game bots only: plain Node, no browser
 tools/tests/run.sh browser         # browser tests only
 tools/tests/run.sh cragmoor        # every file whose name contains "cragmoor"
 tools/tests/run.sh rivet layout    # several at once
-JOBS=2 tools/tests/run.sh          # fewer at once (default: one per CPU)
+JOBS=2 tools/tests/run.sh          # a fixed number at once (default: by the free CPUs)
 VERBOSE=1 tools/tests/run.sh karts # print every PASS line too
 REPEAT=5 tools/tests/run.sh siege  # each file 5 times at once: hunting a flaky check
 TEST_SEED=random tools/tests/run.sh bots   # bots with other random numbers (default: the same every run)
 ```
 
-Run only what your change touches: a game's own files (`run.sh <id>`), plus `run.sh browser` for kit changes.
+Run only what your change touches: a game's own files (`run.sh <id>`) or its area, plus `run.sh browser` for kit changes.
 
-`run.sh` starts and stops a server of its own (on a free port) when a browser test needs it. Each file prints `PASS`/`FAIL` lines and finishes in under 2 minutes, so
-an agent can also run them one per command: `node tools/tests/browser/layout.cjs`
-(with the server started).
+**Sharing the machine** (agents in several worktrees at once): a run of more than 3 files queues for
+`/tmp/fold-arcade-suite.lock` (it says whose run it's waiting for; `FOLD_NO_LOCK=1` skips); how many files run
+at once follows the free CPUs (CPUs minus the load), and each file's 300 s limit grows with the load; a file
+that fails is run again alone at the end, and the run fails only if it fails again (both outputs are shown:
+"passed alone" means a check that depends on the machine's speed, to fix). `run.sh` serves this checkout on a
+free port of its own. For one browser test by hand: `tools/test-server.sh start` (this worktree's own server,
+on a free port; `lib/browser.cjs` finds it and refuses a server serving another checkout), then
+`node tools/tests/browser/layout.cjs`. Each file finishes in under 2 minutes.
+
+| Area (`--area`) | For changes to | Files (`run.sh --area list` shows them all) |
+|---|---|---|
+| `cragmoor-gen` | Cragmoor's world generation: lands, places, eras, recipes, the story's places | biomes, geology, eras, giants, land1/2/4, world, places, structures, explore, sweep, recipes, farland, story, siege |
+| `cragmoor-play` | Cragmoor's play: creatures, farming, fire, weather, modes | animals, farm, bees, collect, combat, decor, fire, fishing, grass, goals, moves, pets, sheep, switches, weather, modes, play, photo, map |
+| `cragmoor-ui` | Cragmoor's menus, chat, world maker, looks | browser cragmoor, desktop, chat, maker, photo, textures; bots maker, modes, goals, manual |
+| `cragmoor-saves` | Saves, sharing, storage | cragmoor-saves, share, moves, recipes, saves; browser saves, backups, storage, cragmoor-share, rejoin |
+| `multiplayer` | Playing together, online | together, online, twophones (bots and browser), cloudworld, cragmoor-rejoin |
+| `kit` | `kit/`, the pages, offline and updates | browser layout, desktop, touch, saves, updates, storage, backups, android, arcade, manual, screens; bots files, storage, saves, manual, monkey |
+| `games` | The 2D games | each game's bot, monkey, manual; browser screens, saves, arcade |
+| `server` | `server/` (also `cd server && uv run pytest -q`) | bots online; browser online, cloudworld |
 
 Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions. Elsewhere:
 `npm i -D playwright && npx playwright install chromium`.
@@ -59,6 +76,7 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
 | `browser/together.cjs` | Two Cragmoor pages pair over real WebRTC: the second joins the first's world, each sees the other's block and the other player, the Worlds tab lists both; the guest leaves with the world saved in IndexedDB and switches back to their own world from the Worlds tab |
 | `browser/cragmoor.cjs` | Cragmoor on software WebGL with real touch: the world loads, A starts, Shaders renders through its passes (then goes off: too slow here), dragging the look pad turns, holding it still mines, tapping the top screen works the bag and options, and an edited block survives a reload (IndexedDB) |
 | `browser/cragmoor-rejoin.cjs` | Opening a world again from the main menu: "Opening …" shows, a storage read that never answers (iOS after the background) is retried and the world opens, a world that can't open says why on the menu and in Settings → Copy report, turning the phone on the menu comes back to the menu (while playing it still pauses) |
+| `browser/desktop.cjs` | A computer at 1440 × 900 with no touch: Snake fills the window, Esc menu, keyboard and hover in menus, Controls rebinding kept after reload, resizing, Settings → Keyboard and mouse, the home screen; Cragmoor fills the window, title by mouse and Enter, mouse capture, walking, turning, mining, placing, wheel and number keys, drop, the bag by drag and drop, right-click split and shift-click, Esc and the pause menu, typing a world name without moving. Screenshots `out/desktop-*.png` |
 | `browser/layout.cjs` | Layout on an open Duo (installed app and Safari tab), the closed Duo (outer screen: game on top, controller below), sideways, a regular iPhone (upright and sideways), an iPad and a computer. Split at 476; folding mid-game saves, pauses and carries on outside; resizing without a real change doesn't redraw (no flicker) |
 | `browser/cloudworld.cjs` | Worlds backed up to the cloud in parts (pretend server): off until turned on, a 7 MB world in parts by region under 2 MB each, only the changed part sent again, a run cut short carrying on, a second phone getting the world back whole with the recovery file |
 | `browser/backups.cjs` | Backups: a 40 MB world backed up and put back within a memory budget (streamed), everything back whole; a world's and a game's own backups; cut-short, damaged and wrong files refused with nothing written; old single-JSON backups still restore; Settings → Storage (kept safe, space, each world) and Clean up (never the helper, saves or worlds); the Safari-tab note on iOS (once, not when installed) |

@@ -5,7 +5,7 @@
 //   node tools/tests/bots/cragmoor-biomes.mjs
 
 import { createHash } from 'node:crypto';
-import { check, done, cpuMs } from '../lib/kit-stub.mjs';
+import { check, done, timeInTurns } from '../lib/kit-stub.mjs';
 import { generateChunk, column, setGen, genOf, landOf, chunkTints } from '../../../games/cragmoor/gen.js';
 import { K, KINDS } from '../../../games/cragmoor/land2.js';
 import { PRESETS, presetGen, cleanGen, DEFAULT_GEN } from '../../../games/cragmoor/worldgen.js';
@@ -281,12 +281,9 @@ const SEAS = new Set([K.SEA, K.DEEP, K.REEF]);
 
 // ---------------------------------------------------------------- speed
 {
-  const t1 = [], t2 = [];
-  for (let i = 0; i < 48; i++) {
-    const cx = (i % 8) - 4 + 300, cz = Math.floor(i / 8) - 3 - 200;
-    let t = cpuMs(); generateChunk(31337, cx, cz, 1); t1.push(cpuMs() - t);
-    t = cpuMs(); generateChunk(31338, cx, cz, 2); t2.push(cpuMs() - t);
-  }
+  // the same spots on both lands, in turns, each chunk's fastest of 3 (timeInTurns in kit-stub.mjs)
+  const at = (i) => [(i % 8) - 4 + 300, Math.floor(i / 8) - 3 - 200];
+  const [t1, t2] = timeInTurns([(i) => generateChunk(31337, ...at(i), 1), (i) => generateChunk(31338, ...at(i), 2)], 48);
   const avg = (a) => a.slice(8).reduce((s, v) => s + v, 0) / (a.length - 8);   // after warming up
   const a1 = avg(t1), a2 = avg(t2);
   check('land 2 chunks generate about as fast as land 1', a2 < a1 * 1.7 && a2 < 8, `land 1 ${a1.toFixed(2)} ms, land 2 ${a2.toFixed(2)} ms per chunk`);

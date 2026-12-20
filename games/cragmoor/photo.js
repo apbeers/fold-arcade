@@ -173,14 +173,16 @@ export function photoFrame(v) {
 }
 
 // Right after the frame is drawn (draw()): the shutter keeps it.
-let lastDrawn = -1;
+let lastDrawn = -1, quick = false;
+// A picture of the view as it is, straight into the album (a computer's F2: desktop.js)
+export function snapPhoto() { if (R) quick = true; }
 export function photoAfter() {
   const ph = S?.photo, n = R?.drawn ?? 0;
   if (n === lastDrawn && R) return;        // (nothing new drawn this time)
   lastDrawn = n;
-  if (!ph?.snap) return;
-  ph.snap = false;
-  ph.flash = 0.35;
+  if (!ph?.snap && !quick) return;
+  quick = false;
+  if (ph) { ph.snap = false; ph.flash = 0.35; }
   let url = null;
   try { url = R?.renderer?.domElement?.toDataURL('image/jpeg', 0.9); } catch { url = null; }
   if (!url || !url.startsWith('data:image/jpeg')) { toast('This phone couldn’t take the picture'); return; }
@@ -262,7 +264,7 @@ async function exportPhoto(A, e) {
 
 export function drawAlbum(ctx) {
   const A = S.album, list = albumList();
-  ctx.fillStyle = '#0b0f18'; ctx.fillRect(0, 0, 320, 225);
+  ctx.fillStyle = '#0b0f18'; ctx.fillRect(-320, -225, 960, 675);
   const btn = (name, label, on = true) => {
     const [, x, y, w, h] = ABTN.find((b) => b[0] === name);
     ctx.fillStyle = on ? '#24304a' : '#1a2030'; ctx.fillRect(x, y, w, h);
@@ -295,7 +297,7 @@ export function drawAlbum(ctx) {
 // ---------------------------------------------------------------- photo mode's bar
 export function drawPhoto(ctx) {
   const ph = S.photo;
-  if (ph.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, ph.flash * 3)})`; ctx.fillRect(0, 0, 320, 225); }
+  if (ph.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, ph.flash * 3)})`; ctx.fillRect(-320, -225, 960, 675); }
   if (ph.hideUI) return;
   const [key, label, names] = SETTINGS[ph.sel];
   // a strip of the settings, the chosen one bright

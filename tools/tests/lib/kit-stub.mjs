@@ -67,8 +67,21 @@ export async function loadGame(id, file = 'game.js') {
 }
 
 // Milliseconds of this process's CPU time: speed checks time with it, not the clock, so a machine
-// busy with other tests (in parallel) doesn't make the game look slow. Same work, same time.
+// busy with other tests (in parallel) doesn't make the game look slow. Same work, same time. (Not
+// process.threadCpuUsage: on these machines it counts in whole scheduler ticks, often 0 for a chunk.)
 export const cpuMs = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
+// Speed comparisons: time several kinds of work in turns, so a busy moment slows them all alike. For each
+// i of n, every fns[k](i) runs `tries` times, interleaved, and keeps its fastest (noise only ever adds
+// time); returns, per kind, the n times in ms. Compare the means after a warm-up: slow cases still count.
+export function timeInTurns(fns, n, tries = 3) {
+  const out = fns.map(() => []);
+  for (let i = 0; i < n; i++) {
+    const best = fns.map(() => Infinity);
+    for (let r = 0; r < tries; r++) fns.forEach((fn, k) => { const t = cpuMs(); fn(i); best[k] = Math.min(best[k], cpuMs() - t); });
+    best.forEach((ms, k) => out[k].push(ms));
+  }
+  return out;
+}
 
 // Tiny test reporting: check() records, done() prints a summary and sets the exit code.
 const results = [];

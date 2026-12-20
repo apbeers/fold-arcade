@@ -6,7 +6,7 @@
 //
 //   node tools/tests/bots/cragmoor-fire.mjs
 
-import { check, done } from '../lib/kit-stub.mjs';
+import { check, done, cpuMs } from '../lib/kit-stub.mjs';
 import { flatSpot, levelGround } from '../lib/cragmoor.mjs';
 import { startCopy, joinCopies, until, both, sleep } from '../lib/twocopies.mjs';
 import { B, I, BLOCKS, BURN_CATCH, dropsOf, RECIPES } from '../../../games/cragmoor/defs.js';
@@ -198,9 +198,13 @@ w().set(X, Y + 1, Z - 6, 0, 0);
   for (let i = 0; i < 40; i++) d.fire.setFire(cx + 2 + (i % 8) * 5, Y + 7, cz + 2 + Math.floor(i / 8) * 7);
   const v0 = d.fire.stats.visits, s0 = d.fire.stats.steps, ms0 = d.fire.stats.ms, c0 = d.fire.stats.changes, m0 = w().meshCount || 0;
   let most = 0;
-  const t0 = performance.now();
-  for (let i = 0; i < 30; i++) { await play(1); most = Math.max(most, fires()); }
-  const real = performance.now() - t0;
+  // fire.js times its steps with performance.now(): here it reads CPU time, so its cost a second is the work
+  // done, not how long a busy machine (other tests alongside) took to get round to it
+  const clock = performance.now;
+  performance.now = cpuMs;
+  const t0 = cpuMs();
+  try { for (let i = 0; i < 30; i++) { await play(1); most = Math.max(most, fires()); } } finally { performance.now = clock; }
+  const real = cpuMs() - t0;
   const visits = d.fire.stats.visits - v0, steps = d.fire.stats.steps - s0, ms = d.fire.stats.ms - ms0;
   const changes = d.fire.stats.changes - c0, meshes = (w().meshCount || 0) - m0;
   console.log(`  big fire: ${(meshes / 30).toFixed(1)} chunk meshes a second for ${(changes / 30).toFixed(0)} blocks changed a second`);

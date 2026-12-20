@@ -19,7 +19,7 @@ import { KINDS as LAND_KINDS } from './land2.js';
 import { newWorldGen } from './worldgen.js';
 import { realmAt, CELL as REALM_CELL } from './gen/realms.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
-import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
+import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
 import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
@@ -48,7 +48,7 @@ import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, g
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { registerWorldChat } from './chatmaker.js';
-import { MODES, modeOf, setMode, creativeAllowed, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows, landLabel, createFromRecipe, addRecipe } from './title.js';
+import { MODES, modeOf, setMode, creativeAllowed, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, multiRows, landLabel, createFromRecipe, addRecipe, titlePage } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { openOnline, onlineRows, onlineHelp, joinFromLink } from './online.js';
 import { tickDedicated } from './dedicated.js';
@@ -77,6 +77,7 @@ import { STORIES } from './stories/index.js';
 import * as photo from './photo.js';
 import * as pets from './pets.js';   // pets: names, collars, commands, digging (pets.js)
 import * as share from './share.js';   // sharing worlds as files and codes (title.js's Share… and Import…)
+import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse
 import { photoMenu, updatePhoto, photoFrame, photoAfter, drawPhoto, updateAlbum, drawAlbum } from './photo.js';   // photo mode and the album
 export * as dedicated from './dedicated.js';   // the server's headless host (server/world/cragmoor.mjs)
 export * as recipes from './recipe.js';       // world recipes (recipe.js): the server makes worlds from them too
@@ -210,6 +211,9 @@ export const game = {
   padLabels: { a: 'JUMP', b: 'MINE', x: 'USE', y: 'BAG', l: '◀ ITEM', r: 'ITEM ▶' },
   renderer: 'three',
   mouseLook: true,
+  keys: DESKTOP_KEYS,           // a computer's keys and mouse (desktop.js); Controls in the pause menu changes them
+  wideView: true,               // on a computer the world fills the window round the 320 x 225 HUD
+  escape: () => escapeKey(),    // Esc closes the bag, a book, the map... before the pause menu
   music: true,                  // k.music, chosen by ambient.js
   resumePlaying: true,          // no pause menu: opening the app shows the main menu (load, how.opening), switching back keeps playing
   inMenu: () => S?.phase === 'title',   // on the main menu the kit never pauses by itself: coming back finds that menu
@@ -261,7 +265,8 @@ export const game = {
         else if (go) { switchWorld(go); return; }
       }
     }
-    k.mouseLook = !S.ui && !S.mapView && !S.reader && !S.album;
+    k.mouseLook = !wantsMouse();   // (a computer: the mouse is free on the menus and our screens)
+    if (k.renderScale !== undefined && k.renderScale !== (S.opts.render || 1)) k.renderScale = S.opts.render || 1;
 
     // A new world on its way (title.js shows it): how much of the ground round the start is made and lit
     if (S.phase === 'title' && S.startQueued) {
@@ -313,7 +318,7 @@ export const game = {
     if (S.phase === 'play' && takePendingHost()) T.invite();   // Multiplayer → Host a world: show its code
     if (S.phase === 'dead') {
       S.deadT += dt;
-      if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || tapped)) respawn();
+      if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || k.input.pressed('zr') || tapped)) respawn();
       return;
     }
 
@@ -352,7 +357,7 @@ export const game = {
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
       if (!holdSeat()) step(world, P, dt);
     } else if (T.dedicated) tickDedicated();     // an online server's host: no player of its own
-    else updatePlayer(dt, k);
+    else { if (k.desktop) desktopKeys(k); if (!S.ui && !S.reader && !S.mapView) updatePlayer(dt, k); }
     if (!T.dedicated) {
       updateSurvival(dt, k);
       updateBurning(dt, k, harmPlayer);   // alight from fire or lava (fire.js)
@@ -417,7 +422,7 @@ export const game = {
       const held = heldSlot();
       const hid = held ? held.id : -1;
       const sd = sunDir(S.time);
-      const eyeY = P.y + EYE + (P.onGround ? Math.sin(P.bob) * 0.04 : 0);
+      const eyeY = P.y + EYE + (P.onGround ? Math.sin(P.bob) * 0.04 : 0) - (P.sneaking ? 0.18 : 0);
       r.frame(photoFrame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
@@ -428,20 +433,20 @@ export const game = {
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
         nightSight: (P.fx?.sight || 0) > 0,
         biomeFog: S.recipe?.theme?.fog && S.recipe.theme.haze > 0 ? [S.recipe.theme.fog, S.recipe.theme.haze] : landOf(S.seed) >= 2 ? LAND_KINDS[S.biomeKind]?.fog || null : null,   // (a recipe's own air: recipe.js theme)
-        viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
+        view: k.view, viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }), world);
-      r.hand.visible = S.phase === 'play' && !S.photo;
+      r.hand.visible = S.phase === 'play' && !S.photo && !S.hideHud;
     }
     const icons = r ? r.icons : null;
 
     if (S.phase === 'title') { drawTitle(ctx, k, !!S.ui); if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons)); return; }
-    if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(0, 0, 320, 225); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
+    if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(-320, -225, 960, 675); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
     // underwater tint and hurt flash
-    if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(0, 0, 320, 225); }
+    if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(-320, -225, 960, 675); }
     drawBurning(ctx, k);
-    if (P.hurtT > 0.3) { ctx.fillStyle = `rgba(200,20,30,${(P.hurtT - 0.3) * 1.2})`; ctx.fillRect(0, 0, 320, 225); }
+    if (P.hurtT > 0.3) { ctx.fillStyle = `rgba(200,20,30,${(P.hurtT - 0.3) * 1.2})`; ctx.fillRect(-320, -225, 960, 675); }
     if (S.phase === 'dead') {
-      ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(0, 0, 320, 225);
+      ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(-320, -225, 960, 675);
       text(ctx, 'You were overcome', 160, 112, { size: 18, align: 'center', color: '#ffd0d0' });
       const keep = S.creative || S.peaceful;
       text(ctx, `You’ll wake ${S.bed ? 'at your bedroll' : 'where you began'}${keep ? ', with all your things.' : '.'}`, 160, 136, { size: 8, align: 'center', color: '#e6c6c6' });
@@ -454,8 +459,8 @@ export const game = {
     else if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.reader) k.ui.fitMenu(ctx, () => drawReader(ctx));
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
-    else { T.drawNames(ctx); pets.drawPetNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }
-    if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(0, 0, 320, 225); }
+    else if (!S.hideHud) { T.drawNames(ctx); pets.drawPetNames(ctx); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); drawBanner(ctx); }   // (F1 on a computer hides it)
+    if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(-320, -225, 960, 675); }
   },
 
   save() {
@@ -701,7 +706,7 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, multiRows, homePage, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
+  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, multiRows, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, tickWeather, weatherView, wetness, seasonNow, climateHere, weatherHere, weatherName, showRainbow, settleWeatherView, windNow, localClimate, tickSeasons, seasonView, cropSeason, seasonLabel, groundState, settleSeasonView, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   tradeWith, setDisplay, guestDisplay, holdSeat, displayBits, offersOf,
   // collecting (bugs.js, beach.js, museum.js, daily.js, book.js)

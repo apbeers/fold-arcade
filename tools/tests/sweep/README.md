@@ -16,7 +16,7 @@ node tools/tests/sweep/run.mjs --giants             # the giant builds: worlds g
 node tools/tests/sweep/run.mjs --only floating,ladder
 flock /tmp/fold-arcade-suite.lock node tools/tests/sweep/run.mjs --deep    # more places, two seeds (minutes)
 node tools/tests/sweep/run.mjs --era roman --play   # also plays the world a while (villagers stuck or falling)
-FOLD_BASE=http://localhost:8765/ node tools/tests/sweep/shots.cjs --max 40  # screenshots of the spots (server on)
+node tools/tests/sweep/shots.cjs --max 40   # screenshots of the spots (tools/test-server.sh start first)
 node tools/tests/sweep/look.mjs --era roman --at -341,47,-58 --r 6 --up 3   # a spot's layers as letters
 ```
 

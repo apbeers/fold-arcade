@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Online play end to end on this machine: Django (server/, sqlite in a temp folder) on port 8790,
+# Online play end to end on this machine: Django (server/, sqlite in a temp folder) on a free port,
 # the world worker (server/world/main.mjs) connected to it, and two headless Cragmoor guests
 # (tools/tests/online-e2e.mjs) joining a server, seeing each other and building.
 # Skips (exit 0) if uv or server/ isn't set up. Stops what it started by PID, never by pattern.
 #
-#   tools/tests/online-e2e.sh            PORT=8791 tools/tests/online-e2e.sh
+#   tools/tests/online-e2e.sh            PORT=8791 tools/tests/online-e2e.sh   (a port of your choice)
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 ROOT=$PWD
-PORT=${PORT:-8790}
+# a free port unless given, so runs in other worktrees at the same time don't meet
+PORT=${PORT:-$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')}
 skip() { echo "SKIP  online end-to-end: $*"; exit 0; }
 command -v uv >/dev/null 2>&1 || skip "uv isn't installed"
 [ -f server/pyproject.toml ] && [ -f server/manage.py ] || skip "server/ isn't there"
