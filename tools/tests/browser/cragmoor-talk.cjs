@@ -84,9 +84,10 @@ function installFake() {
   check('B closes the conversation', await until(() => dbg('return !d.S.reader'), 3000));
   // a bubble over their head
   await dbg('d.talk.barks.reset(); d.talk.bark(window.__m, "Lovely day for it!")');
-  await until(() => dbg('return d.talk.bubbles.size > 0'), 2000);
+  // (their own bubble with those words: others may call out too, and a slow machine may take a while)
+  const said = await until(() => dbg('return [...d.talk.bubbles.values()].some((b) => /Lovely day/.test(b.text)) || null'), 4000);
   await shot('bubble');
-  check('a bubble shows over a villager as you pass', await dbg('return d.talk.bubbles.size === 1'));
+  check('a bubble shows over a villager as you pass', !!said);
   check('no page errors', errors.length === 0, errors.join(' | '));
   await b.close();
   done();
