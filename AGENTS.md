@@ -64,7 +64,7 @@ contributor:
 | `sw.js`, `files.json` | Offline: the service worker serves every file from the phone; `files.json` lists them (generated) | `kit/AGENTS.md` → "Offline and updates" |
 | `probe/` | Fold Probe, a tool that measures the phone's screen | |
 | `tools/tests/` | Game bots (Node) and browser tests (Playwright) | `tools/tests/README.md`, `docs/testing.md` |
-| `docs/` | Topic guides: `devices.md` (screens and phones), `testing.md` (tests, server, deploys), `multiplayer.md`, `online.md`, `helper.md` (the on-phone model), `parallel-work.md` (several agents at once) | |
+| `docs/` | Topic guides: `devices.md` (screens and phones), `testing.md` (tests, server, deploys), `multiplayer.md`, `online.md`, `helper.md` (the on-phone model), `parallel-work.md` (several agents at once), `roadmap.md` (paused and queued work: read when resuming) | |
 | `tools/` | `precache.mjs` (the offline list, and the generated registries and file maps), `filemap.mjs`, `registries.mjs`, `deploy-wait.sh`, screenshot tools | |
 
 ## The usual workflow
