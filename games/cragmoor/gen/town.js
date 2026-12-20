@@ -24,7 +24,11 @@ const dirOf = (dx, dz) => (Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 1 : 3) : dz 
 export function planSettlement(seed, key, x, z, here, E, size, G, salt) {
   const r = rng((seed ^ Math.imul(x, 7919) ^ Math.imul(z, 104729) ^ salt) | 0);
   const [lo, hi] = SIZES[size];
-  const R = Math.round(Math.min(60, (lo + r() * (hi - lo)) * (size === 'village' ? 1 : G.citySize)));
+  let R = Math.round(Math.min(60, (lo + r() * (hi - lo)) * (size === 'village' ? 1 : G.citySize)));
+  // huge and colossal towns and cities (citySize over 2, only in recipes that ask: worlds made before keep theirs)
+  const mega = size !== 'village' && G.citySize > 2;
+  if (mega) R = Math.round(Math.min(size === 'city' ? 110 : 80, (size === 'city' ? 60 : 50) + (G.citySize - 2) * (size === 'city' ? 25 : 15)));
+  const grow = mega ? (R / 60) ** 2 : 1;          // (more streets and lots for the ground)
   const style = E.plan || 'organic';
   // an occupancy grid round the middle: 0 free, 1 road, 2 building, 3 centre, 4 wall
   const M = R + 14, N = M * 2 + 1, occ = new Uint8Array(N * N);
@@ -62,6 +66,7 @@ export function planSettlement(seed, key, x, z, here, E, size, G, salt) {
     const rr = Math.round(R * (size === 'village' ? 0.7 : 0.55));
     addRoad([x - rr, z - rr], [x + rr, z - rr], 3, 'street'); addRoad([x + rr, z - rr], [x + rr, z + rr], 3, 'street');
     addRoad([x + rr, z + rr], [x - rr, z + rr], 3, 'street'); addRoad([x - rr, z + rr], [x - rr, z - rr], 3, 'street');
+    if (mega) { const r2 = Math.round(R * 0.85); addRoad([x - r2, z - r2], [x + r2, z - r2], 3, 'street'); addRoad([x + r2, z - r2], [x + r2, z + r2], 3, 'street'); addRoad([x + r2, z + r2], [x - r2, z + r2], 3, 'street'); addRoad([x - r2, z + r2], [x - r2, z - r2], 3, 'street'); }
     if (size !== 'village') for (const [ax, az, ox, oz] of [[1, 0, 0, 1], [-1, 0, 0, -1], [0, 1, -1, 0], [0, -1, 1, 0]]) {
       const o = Math.round(rr * (0.4 + r() * 0.3));
       addRoad([x + ax * rr + ox * o, z + az * rr + oz * o], [x + ax * (R - 3) + ox * o, z + az * (R - 3) + oz * o], 3, 'lane');
@@ -73,7 +78,7 @@ export function planSettlement(seed, key, x, z, here, E, size, G, salt) {
     const jog = Math.round((r() - 0.5) * 8), jt = Math.round((r() - 0.5) * R * 0.6);
     addRoad(A(-R, 0), A(jt, 0), wide, 'main'); addRoad(A(jt, 0), A(jt, jog), wide, 'main'); addRoad(A(jt, jog), A(R, jog), wide, 'main');
     spokes.push(ax ? [1, 0] : [0, 1], ax ? [-1, 0] : [0, -1]);
-    const nb = size === 'city' ? 7 : size === 'town' ? 5 : 2;
+    const nb = Math.round((size === 'city' ? 7 : size === 'town' ? 5 : 2) * Math.sqrt(grow));
     const used = [];
     for (let i = 0; i < nb; i++) {
       let u = Math.round((r() * 2 - 1) * R * 0.75);
@@ -207,7 +212,7 @@ export function planSettlement(seed, key, x, z, here, E, size, G, salt) {
   }
   // ---- infill: every free spot beside a road that's still empty gets a lot facing it (crooked roads leave
   // gaps the pass above can't reach)
-  const cap = size === 'city' ? 110 : size === 'town' ? 48 : 14;
+  const cap = Math.round((size === 'city' ? 110 : size === 'town' ? 48 : 14) * grow);
   for (let j = -R; j <= R && lots.length < cap; j += 2) for (let i = -R; i <= R && lots.length < cap; i += 2) {
     const X = x + i, Z = z + j, k = gi(X, Z);
     if (k < 0 || occ[k] || !within(X, Z, 3)) continue;
@@ -226,7 +231,7 @@ export function planSettlement(seed, key, x, z, here, E, size, G, salt) {
     }
   }
   // ---- a town or city keeps shops: the houses nearest the middle become shops until it has enough
-  const minShops = size === 'city' ? 6 : size === 'town' ? 3 : 0;
+  const minShops = Math.round((size === 'city' ? 6 : size === 'town' ? 3 : 0) * Math.sqrt(grow));
   let shops = lots.filter((L) => L.kind === 'shop').length;
   if (shops < minShops) for (const L of lots.filter((q) => q.kind === 'house').sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - x, (a.z0 + a.z1) / 2 - z) - Math.hypot((b.x0 + b.x1) / 2 - x, (b.z0 + b.z1) / 2 - z))) {
     if (shops >= minShops) break;
@@ -256,10 +261,10 @@ export function planSettlement(seed, key, x, z, here, E, size, G, salt) {
   if (walled && E.wall !== false) {
     const wr = R + 3;
     wall = round ? { round: true, x, z, r: wr } : { round: false, x0: x - wr, z0: z - wr, x1: x + wr, z1: z + wr };
-    wall.h = (E.wall?.h || 6) + (size === 'city' ? 2 : 0);
+    wall.h = (E.wall?.h || 6) + (size === 'city' ? 2 : 0) + (mega ? 3 : 0);
     wall.gates = spokes.map(([dx, dz]) => { const m = Math.max(Math.abs(dx), Math.abs(dz)) || 1, k = round ? wr : wr / m; return [Math.round(x + dx * k), Math.round(z + dz * k), dirOf(dx, dz)]; });
     wall.towers = [];
-    if (round) { const n = size === 'city' ? 10 : 6; for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n + 0.3; wall.towers.push([Math.round(x + Math.cos(a) * wr), Math.round(z + Math.sin(a) * wr)]); } }
+    if (round) { const n = Math.round((size === 'city' ? 10 : 6) * Math.sqrt(grow)); for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n + 0.3; wall.towers.push([Math.round(x + Math.cos(a) * wr), Math.round(z + Math.sin(a) * wr)]); } }
     else for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) wall.towers.push([x + a * wr, z + b * wr]);
   }
   // ---- lamps along the main streets

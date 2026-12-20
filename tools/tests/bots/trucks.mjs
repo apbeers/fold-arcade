@@ -43,4 +43,26 @@ for (const level of [0, 2, 5]) {
 }
 const f = await drive(1, 2, { flip: true, seconds: 60 });
 check('flips are scored', f.flips > 0 && !f.nan, `${f.flips} flips`);
+
+// The menus by touch: taps on the game screen
+{
+  const { game, debug, k, ctl, store } = await loadGame('trucks');
+  store.unlocked = 4; store.stage = 0; store.coins = 500;
+  game.init(k);
+  const tapAt = (x, y) => { ctl.ptr = { x, y, down: false, pressed: false, released: true }; game.update(1 / 60, k); ctl.ptr = null; game.update(1 / 60, k); };
+  const s = debug.state;
+  tapAt(300, 130);
+  check('touch: a tap at the right edge picks the next stage', s.stageIndex === 1 && s.state === 'title');
+  tapAt(160, 212);
+  check('touch: the GARAGE button opens the garage', s.state === 'garage');
+  const top = k.ui.hudY() + 9;
+  tapAt(160, top + 42 + 2 * 30);
+  check('touch: a tap picks an upgrade', s.garageIndex === 2 && !(s.up.susp > 0));
+  tapAt(160, top + 42 + 2 * 30);
+  check('touch: a second tap buys it', s.up.susp === 1 && s.wallet === 470, `suspension ${s.up.susp}, coins ${s.wallet}`);
+  tapAt(320 - 21, k.ui.hudY() + 24);
+  check('touch: ✕ closes the garage', s.state === 'title');
+  tapAt(160, 120);
+  check('touch: a tap in the middle drives', s.state === 'run' && s.stageIndex === 1);
+}
 done();
