@@ -16,6 +16,7 @@
 import { K } from './land2.js';
 import { BIOME_KEYS } from './worldgen.js';
 import { SEA } from './defs.js';
+import BASE from './recipes/base.js';
 
 // ---------------------------------------------------------------- weather
 // The order Creative's Weather option goes through (clear, rain and storm first, as they always were).
@@ -175,7 +176,7 @@ export const windVec = (w) => { const s = Math.max(0, Math.min(1, w?.wind || 0))
 // ---------------------------------------------------------------- seasons
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 export const SEASON_NAMES = ['Spring', 'Summer', 'Autumn', 'Winter'];
-export const DEFAULT_SEASONS = Object.freeze({ on: true, length: 7, fixed: null, start: 'spring', winterCrops: 0.4 });
+export const DEFAULT_SEASONS = Object.freeze({ ...BASE.seasons });   // (the base game's: recipes/base.js)
 // A recipe's seasons, with defaults (a world without a recipe has the default year: 7 days a season).
 export function seasonsOf(recipe) {
   const s = recipe?.seasons || {};

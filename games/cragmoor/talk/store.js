@@ -13,6 +13,7 @@
 
 import { S, T, kk } from '../state.js';
 import { saved } from '../saved.js';
+import BASE from '../recipes/base.js';
 
 export const EVENTS_MAX = 60;           // the event log's cap (oldest and smallest go first)
 export const TOWNS_MAX = 40;            // towns kept track of (the farthest from everyone forgotten first)
@@ -82,7 +83,7 @@ export function playerName(key) {
   return key || 'someone';
 }
 // The world's talk settings (recipe/sections/talk.js), as the game reads them
-export const DEFAULTS = Object.freeze({ chattiness: 1, gossip: 1, hints: 1, unreliable: 0.1, voices: false, model: true, people: {} });
+export const DEFAULTS = Object.freeze({ ...BASE.talk });   // (the base game's: recipes/base.js)
 export function settings() {
   const r = S?.recipe?.talk;
   return r && typeof r === 'object' ? { ...DEFAULTS, ...r } : DEFAULTS;

@@ -30,6 +30,16 @@ with the on-phone model (`maker.js`, `chatmaker.js`); the online server takes on
   still fits; `bots/cragmoor-recipes.mjs` keeps each section's own share small (maker lines ≤ 500 tokens,
   compact schema ≤ 600).
 
+## The base game: one file
+
+`recipes/base.js` is the base game: every section's settings as designed, as plain data. **To change the base
+game, edit `recipes/base.js`** (nothing else: every world whose recipe leaves a setting out follows it; land
+fields change new worlds' land, and the land pins will say so). **To add a setting, add the field to its
+section (schema, repair, catalog) plus its default in `recipes/base.js`**. Sections never keep defaults;
+running code that needs one reads it from base (as `talk/store.js` `DEFAULTS` does). Built-in recipes in
+`recipes/` are only what they change on top of base. `bots/cragmoor-recipes.mjs` checks every field has a
+default there and none is left in a section.
+
 ## Rules
 
 - **Every world feature is configurable from the recipe and the world maker**: add a section, not code in

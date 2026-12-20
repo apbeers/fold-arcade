@@ -1,6 +1,6 @@
 // Recipe section 'settlements': the eras' villages, towns and cities (land 4 and later).
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { DEFAULT_GEN, RANGE4 } from '../../worldgen.js';
@@ -13,7 +13,6 @@ export const order = 40;
 export const existing = 'locked';   // planned from the seed with the land
 export const lockedWhy = 'Towns and cities are planned across the whole world from the seed: changed, they would move in land already made.';
 export const homes = ['eras', 'era', ...Object.keys(RANGE4), 'crews', 'pirates'];
-export const defaults = () => ({ eras: {}, ...Object.fromEntries(Object.keys(RANGE4).map((k) => [k, DEFAULT_GEN[k]])), crews: 'friendly' });
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'villages, towns and cities of the eras (new worlds)', properties: {
   eras: weights(ERA_KEYS, 3, `era -> weight: which eras the settlements are built in (none: frontier, the classic villages): ${ERAS.map((e) => `${e.key} (${e.about})`).join('; ')}`),
   towns: num(...RANGE4.towns, 'walled market towns'), cities: num(...RANGE4.cities, 'great cities with districts, a centre, shops and walls'), citySize: num(...RANGE4.citySize, 'how big towns and cities are: 0.5 small, 1 normal, 2 vast, 3 huge, 4 colossal'),

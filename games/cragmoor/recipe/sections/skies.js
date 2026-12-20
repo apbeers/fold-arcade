@@ -11,7 +11,6 @@ export const key = 'skies';
 export const order = 95;
 export const existing = 'live';      // weather/ reads it each time it's needed: a change applies at once
 export const homes = ['weatherMatters', 'clouds', 'systems', 'fronts', 'microclimates', 'redMoon'];
-export const defaults = () => ({ ...DEFAULT_SKIES });
 const NUMS = ['clouds', 'systems', 'events'], BOOLS = Object.keys(DEFAULT_SKIES).filter((k) => typeof DEFAULT_SKIES[k] === 'boolean');
 const ABOUT = {
   clouds: 'how tall storm clouds tower: 0 flat decks, 1 as designed, 3 huge thunderheads',

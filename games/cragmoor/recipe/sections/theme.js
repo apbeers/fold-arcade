@@ -1,6 +1,6 @@
 // Recipe section 'theme': the colour of the air and how thick it is.
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { num, numberIn, colour } from '../util.js';
@@ -11,7 +11,6 @@ export const order = 110;
 export const orders = { maker: 85, makerSchema: 85 };
 export const existing = 'live';
 export const homes = ['fog', 'haze'];
-export const defaults = () => ({ fog: '', haze: 0 });
 export const schema = () => ({ type: 'object', additionalProperties: false, properties: { fog: { type: 'string', pattern: '^(#[0-9a-fA-F]{6})?$', description: 'the colour of the air, #rrggbb (empty: as the land has it)' }, haze: num(0, 1, 'how thick that air is') } });
 export function repair(out, ctx) {
   const { sec, notes } = ctx;

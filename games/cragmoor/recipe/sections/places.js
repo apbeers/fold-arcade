@@ -1,6 +1,6 @@
 // Recipe section 'places': which places stand in the world and how many, wonders of nature, place names, what village houses are built of.
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { RANGE } from '../../worldgen.js';
@@ -16,7 +16,6 @@ export const order = 30;
 export const existing = 'locked';
 export const lockedWhy = 'Places are planned across the whole world from the seed: changed, places would move in land already made.';
 export const homes = [...PLACE_NUMS, 'storyPlaces', 'kinds', 'wonderKinds', 'names', 'palette'];
-export const defaults = () => ({ places: 1, villages: 1, structures: 1, storyPlaces: true, kinds: {}, wonders: {}, names: { first: [], second: [] }, palette: { wall: '', post: '', floor: '', roof: '', shape: '' } });
 export const schema = () => ({ type: 'object', additionalProperties: false, properties: {
   places: num(0, 3, 'places to find: camps, towers, temples, castles, deep places'), villages: num(0, 3, 'villages and their people'), structures: num(0, 3, 'old ruins, hamlets, dungeons, sunken vaults'),
   storyPlaces: { type: 'boolean', description: 'keep the places a story needs even where places are thinned out' },

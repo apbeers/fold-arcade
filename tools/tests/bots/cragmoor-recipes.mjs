@@ -25,6 +25,13 @@ import {
   BUILTIN_RECIPES, builtinRecipe, BIOMES, PLACE_KINDS, ITEM_KEYS, recipeFile, recipeSeed, SECTIONS,
 } from '../../../games/cragmoor/recipe.js';
 import { MOBS, SPAWNABLE } from '../../../games/cragmoor/mobs.js';
+import BASE from '../../../games/cragmoor/recipes/base.js';
+import { DEFAULTS as TALK_D } from '../../../games/cragmoor/talk/store.js';
+import { DEFAULTS as TOWNS_D } from '../../../games/cragmoor/towns/store.js';
+import { DEFAULTS as COMM_D } from '../../../games/cragmoor/community/store.js';
+import { DEFAULT_SKIES } from '../../../games/cragmoor/weather/sky.js';
+import { DEFAULT_SEASONS } from '../../../games/cragmoor/climate.js';
+import { readFileSync } from 'node:fs';
 
 const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -94,6 +101,26 @@ function valid(schema, v, path = '$', errs = [], root = schema) {
   // mode fits with 30 more sections), so the budget is each section's own share, not the whole recipe's.
   const cs = compactSchema(), big = SECTIONS.map((x) => ({ key: x.key, lines: roughTokens((x.makerLines?.() || []).join('\n')), schema: roughTokens(cs.properties[x.key] || '') })).filter((x) => x.lines > 500 || x.schema > 600);
   check('each section’s share of a small model’s prompt stays small (maker lines ≤ 500 tokens, compact schema ≤ 600)', !big.length && !valid(cs, copy(DEFAULT_RECIPE)).length, JSON.stringify(big.length ? big : sizes));
+  // The base game (recipes/base.js): every setting's default in one file, none left in the sections.
+  {
+    const missing = [], stray = [], extra = [];
+    const fieldsOf = (sc) => Object.keys(sc?.properties || {});
+    for (const x of SECTIONS) {
+      if (!(x.key in BASE)) { missing.push(x.key); continue; }
+      if ('defaults' in x || /export\s+(const|function)\s+defaults\b/.test(readFileSync(new URL(`../../../games/cragmoor/recipe/sections/${x.key}.js`, import.meta.url), 'utf8'))) stray.push(x.key);
+      if (x.top) continue;
+      const sc = x.schema();
+      for (const f of fieldsOf(sc)) if (!(f in BASE[x.key])) missing.push(`${x.key}.${f}`);
+      for (const f of Object.keys(BASE[x.key])) if (!fieldsOf(sc).includes(f)) extra.push(`${x.key}.${f}`);
+    }
+    for (const k of Object.keys(BASE)) if (!['format', 'name', 'about'].includes(k) && !SECTIONS.some((x) => x.key === k)) extra.push(k);
+    check('the base game is one file: every section field has its default in recipes/base.js', !missing.length && !extra.length, `missing ${missing.join(' ')} / not a setting ${extra.join(' ')}`);
+    check('…and no section keeps a default of its own', !stray.length, stray.join(' '));
+    check('…and the default recipe is the base game, untouched', same(DEFAULT_RECIPE, { ...BASE, format: DEFAULT_RECIPE.format }) && same(repairRecipe(copy(BASE)).recipe, DEFAULT_RECIPE) && !repairRecipe(copy(BASE)).notes.length);
+    const genKeys = (o, keys) => keys.every((k) => o[k] === DEFAULT_GEN[k]);
+    check('…its land is the default land exactly (worldgen DEFAULT_GEN)', genKeys(BASE.land, Object.keys(BASE.land).filter((k) => k !== 'biomes')) && same(recipeGen(DEFAULT_RECIPE), recipeGen(BASE)));
+    check('…and the game\'s running parts read their defaults from it', same(TALK_D, BASE.talk) && same(TOWNS_D, BASE.towns) && same(COMM_D, BASE.community) && same(DEFAULT_SKIES, BASE.skies) && same(DEFAULT_SEASONS, BASE.seasons));
+  }
   const f = recipeFile(builtinRecipe('frozen'));
   check('a recipe saves as a .cragmoor-recipe.json file that loads back the same', f.name === 'frozen-isles.cragmoor-recipe.json' && same(repairRecipe(f.text).recipe, builtinRecipe('frozen')), f.name);
 }

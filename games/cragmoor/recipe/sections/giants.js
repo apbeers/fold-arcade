@@ -1,6 +1,6 @@
 // Recipe section 'giants': really big builds, from large to colossal (land 4 and later, gen/giants.js).
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { GIANT_KINDS, GIANT_ABOUT } from '../../gen/giants.js';
@@ -13,7 +13,6 @@ export const orders = { schema: 105, makerSchema: 45 };
 export const existing = 'locked';   // planned from the seed with the land
 export const lockedWhy = 'Giant builds are planned from the seed with the land: changed, they would move in land already made.';
 export const homes = [];
-export const defaults = () => ({ amount: 0, scale: 2, kinds: {} });
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'really big builds, from large to colossal (new worlds)', properties: {
   amount: num(0, 3, 'how many (0 none, 1 some, 3 lots)'),
   scale: { type: 'integer', minimum: 1, maximum: 3, description: 'how big: 1 large, 2 huge, 3 colossal' },

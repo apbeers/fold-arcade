@@ -14,6 +14,7 @@ one from any world (**Edit World → Save recipe…**). **Add Server** makes an 
 | File | What it is |
 |---|---|
 | `../recipe.js` | The format: `RECIPE_SCHEMA`, `DEFAULT_RECIPE`, `repairRecipe`, `recipeCatalog`, `recipeGen` and the rest. Pure: loads in Node |
+| `base.js` | **The base game**: every setting of every section as designed, as plain data. Tune the base game here; every recipe (built-in or written) is only what it changes on top of it |
 | `index.js` | The built-in recipes, in the order Create New World shows them (`BUILTIN`, `{ key, recipe }`; a key never changes once shipped) |
 | `default.js` … `compact.js` | The land presets that were there before recipes (Default, Empty, Wild, Bustling, Islands, Mountains, Compact): they make exactly the land they always did |
 | `frozen.js`, `volcanic.js`, `cozy.js`, `lantern.js` | Themed worlds: Frozen Isles, Volcanic Wastes, Cozy Village Life (no story, no monsters, you keep your things), Lantern Coast (a story of its own, written as data) |

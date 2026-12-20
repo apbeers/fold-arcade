@@ -17,6 +17,7 @@
 
 import { S, T } from '../state.js';
 import { saved } from '../saved.js';
+import BASE from '../recipes/base.js';
 
 export const JOBS_MAX = 12;           // jobs in hand in the whole world
 export const DMG_MAX = 800;           // broken blocks (and players' own) a town remembers
@@ -93,7 +94,7 @@ export const today = () => S?.day || 0;
 export const now = () => (S?.day || 0) + (S?.time || 0);
 
 // The world's town settings (recipe/sections/towns.js), as the game reads them
-export const DEFAULTS = Object.freeze({ life: 1, repair: 1, growth: 1, decline: 1, settlers: 1, commissions: true, trust: 3, traders: 1, bandits: 0, economy: 1, festivals: true });
+export const DEFAULTS = Object.freeze({ ...BASE.towns });   // (the base game's: recipes/base.js)
 let setFrom = null, setNow = DEFAULTS;
 export function settings() {
   const r = S?.recipe?.towns;

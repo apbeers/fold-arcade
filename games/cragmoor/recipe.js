@@ -24,7 +24,7 @@
 // start, story.js a recipe's own story).
 //
 //
-// The format is built from its sections, one file each in recipe/sections/ (a section owns its defaults,
+// The format is built from its sections, one file each in recipe/sections/ (a section owns its
 // schema, repair, catalog lines, the world maker's line and the land settings it makes); recipe/parts.js
 // holds the lists they share, recipe/util.js the helpers, recipe/story.js a story written as data.
 // To add a part to recipes: a section file (copy recipe/sections/_example.js), never a line here.
@@ -34,6 +34,7 @@ import { STORIES } from './stories/index.js';
 import { CUSTOM_STORY } from './stories/steps.js';
 import { saved } from './saved.js';
 import { BUILTIN } from './recipes/index.js';
+import BASE from './recipes/base.js';
 import { MODULES } from './recipe/sections/index.js';
 import { copy, isObj, slug, text, str as STR, TOOL_TIERS } from './recipe/util.js';
 import { ITEM_KEYS } from './recipe/parts.js';
@@ -62,11 +63,14 @@ export function existingClass(key, field = null) {
 }
 
 // ---------------------------------------------------------------- the default
+// The base game (recipes/base.js): every section's settings as designed, in one file. Tuning the base game is
+// editing that file; a section keeps only its meaning (schema, repair, catalog), never a default of its own.
+export const BASE_RECIPE = BASE;
 export const DEFAULT_RECIPE = Object.freeze({
   format: RECIPE_FORMAT,
-  name: 'Default',
-  about: 'Every land and every place, as designed.',
-  ...Object.fromEntries(SECTIONS.map((s) => [s.key, s.defaults()])),
+  name: BASE.name,
+  about: BASE.about,
+  ...Object.fromEntries(SECTIONS.map((s) => [s.key, copy(BASE[s.key])])),
 });
 export const defaultRecipe = () => copy(DEFAULT_RECIPE);
 

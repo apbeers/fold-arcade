@@ -1,6 +1,6 @@
 // Recipe section 'land': the shape of the ground (worldgen.js settings) and how much of each kind of land.
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { DEFAULT_GEN, RANGE, BIOME_KEYS } from '../../worldgen.js';
@@ -14,7 +14,6 @@ export const existing = { trees: 'new-land', plants: 'new-land', ores: 'new-land
 // (trees, plants, ores, caves and kinds of cave are made inside each chunk alone: worldgen.js LOCAL_KEYS)
 export const lockedWhy = 'The shape of the land is made from the seed every time you come near: changed, land you have already seen would change too.';
 export const homes = [...LAND_KEYS, 'biomes'];
-export const defaults = () => ({ ...Object.fromEntries(LAND_KEYS.map((k) => [k, DEFAULT_GEN[k]])), biomes: {} });
 export const schema = () => ({ type: 'object', additionalProperties: false, properties: {
   ...Object.fromEntries(LAND_KEYS.map((k) => [k, num(RANGE[k][0], RANGE[k][1], LAND_WORDS[k])])),
   biomes: weights(BIOME_KEYS.filter(Boolean), 3, 'kind of land -> 0 off, 1 normal, 2 more, 3 lots'),

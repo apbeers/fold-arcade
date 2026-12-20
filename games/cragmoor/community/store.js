@@ -16,6 +16,7 @@
 
 import { S, T } from '../state.js';
 import { saved } from '../saved.js';
+import BASE from '../recipes/base.js';
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const fin = (v, d = 0) => (Number.isFinite(v) ? v : d);
@@ -96,7 +97,7 @@ export const isHost = () => !T?.guest;
 export const today = () => S?.day || 0;
 
 // The world's community settings (recipe/sections/community.js), as the game reads them
-export const DEFAULTS = Object.freeze({ charters: true, movers: 1, projects: 1, projectSize: 1, roles: true, perks: 1, addWorld: 'on', addPieces: 8 });
+export const DEFAULTS = Object.freeze({ ...BASE.community });   // (the base game's: recipes/base.js)
 export function settings() {
   const r = S?.recipe?.community;
   return r && typeof r === 'object' ? { ...DEFAULTS, ...r } : DEFAULTS;

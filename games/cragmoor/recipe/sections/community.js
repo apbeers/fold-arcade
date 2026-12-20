@@ -14,7 +14,6 @@ export const existing = 'live';      // read as the game runs (community/store.j
 export const homes = ['charters', 'movers', 'projects', 'projectSize', 'roles', 'perks', 'addWorld', 'addPieces'];
 export const ADD_MODES = ['off', 'creative', 'on'];
 // (the same as community/store.js DEFAULTS: bots/cragmoor-community.mjs checks)
-export const defaults = () => ({ charters: true, movers: 1, projects: 1, projectSize: 1, roles: true, perks: 1, addWorld: 'on', addPieces: 8 });
 const NUMS = { movers: [0, 3], projects: [0, 3], projectSize: [0.5, 2], perks: [0, 2], addPieces: [1, 12] };
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'player towns, shared town projects, co-op roles, adding things to the world from the chat', properties: {
   charters: { type: 'boolean', description: 'players may found their own town with a town charter' },

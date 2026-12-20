@@ -13,7 +13,6 @@ export const order = 106;
 export const existing = 'live';      // read as the game runs (towns/store.js settings())
 export const homes = ['repair', 'growth', 'decline', 'settlers', 'commissions', 'bandits', 'traders', 'economy', 'festivals'];
 // (the same as towns/store.js DEFAULTS: bots/cragmoor-towns.mjs checks)
-export const defaults = () => ({ life: 1, repair: 1, growth: 1, decline: 1, settlers: 1, commissions: true, trust: 3, traders: 1, bandits: 0, economy: 1, festivals: true });
 const NUMS = { life: [0, 2], repair: [0, 3], growth: [0, 3], decline: [0, 3], settlers: [0, 3], trust: [0, 10], traders: [0, 3], bandits: [0, 3], economy: [0, 2] };
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'living towns: villagers\' days, repairs, growth, settlers, commissions, roads, prices', properties: {
   life: num(0, 2, 'villagers\' days: 0 wander as before, 1 work, meals, tavern, bed, 2 the same with more of it'),

@@ -1,6 +1,6 @@
 // Recipe section 'realms': the deep realms, towns in huge caverns far under ground (land 5 and later).
 // One section of the world recipe (recipe/sections/index.js gathers them; recipe.js builds the whole format
-// from them): its defaults, schema, repair, catalog lines, the world maker's line, the land settings it
+// from them; its default is in recipes/base.js): its schema, repair, catalog lines, the world maker's line, the land settings it
 // makes, and `existing`: what changing it means for a world already made (recipe/sections/_example.js).
 
 import { DEFAULT_GEN, RANGE5, REALM_KINDS } from '../../worldgen.js';
@@ -13,7 +13,6 @@ export const order = 50;
 export const existing = 'locked';   // planned from the seed with the land
 export const lockedWhy = 'The deep realms are planned from the seed with the land: changed, they would move under land already made.';
 export const homes = ['realmSize', 'realmDepth', 'realmKinds', 'realmFolk', 'realmHidden', 'folk'];
-export const defaults = () => ({ count: DEFAULT_GEN.realms, size: DEFAULT_GEN.realmSize, depth: DEFAULT_GEN.realmDepth, kinds: {}, folk: DEFAULT_GEN.realmFolk, hidden: DEFAULT_GEN.realmHidden });
 export function before(r) { if (typeof r.realms === 'number' || typeof r.realms === 'boolean') r.realms = { count: typeof r.realms === 'boolean' ? (r.realms ? 1 : 0) : r.realms }; }   // ("realms": 2, how many)
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'deep realms: towns in huge caverns far under ground, homes cut into the walls (new worlds)', properties: {
   count: num(...RANGE5.realms, 'how many deep realms'), size: num(...RANGE5.realmSize, 'how big their caverns are, and how many'), depth: num(...RANGE5.realmDepth, 'how deep they lie (2: down near the lava)'),
