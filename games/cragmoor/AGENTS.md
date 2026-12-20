@@ -60,6 +60,7 @@ the map of the area you'll change. Don't read whole big files; the maps say whic
 | Stories, books, the story engine | [`stories/README.md`](stories/README.md) | `run.sh cragmoor-story cragmoor-siege` |
 | Creatures, villagers, pets, bosses | [`mobs/README.md`](mobs/README.md) | `run.sh --area cragmoor-play` |
 | 3D view, meshes, textures, distant land, shaders | [`render/AGENTS.md`](render/AGENTS.md) | `run.sh browser/cragmoor textures farland` |
+| Weather: clouds, fronts, systems, sounds, the weather on you | [`weather/AGENTS.md`](weather/AGENTS.md) | `run.sh cragmoor-weather cragmoor-skies cragmoor-wonders` |
 | Menus, HUD, Options, Guide, keyboard and mouse | [`title/AGENTS.md`](title/AGENTS.md) | `run.sh --area cragmoor-ui` |
 | Saves, worlds, sharing | `docs/saves.md` | `run.sh --area cragmoor-saves` |
 | Playing together, online servers | `docs/online.md`, `docs/multiplayer.md` (repo root) | `run.sh --area multiplayer` |

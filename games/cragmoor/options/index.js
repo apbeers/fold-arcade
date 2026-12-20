@@ -8,7 +8,8 @@ import * as m2 from './graphics.js';
 import * as m3 from './modes.js';
 import * as m4 from './talk.js';
 import * as m5 from './time.js';
-import * as m6 from './world.js';
+import * as m6 from './weather.js';
+import * as m7 from './world.js';
 
-export const MODULES = [m0, m1, m2, m3, m4, m5, m6];
-export const FILES = ['controls.js', 'creative.js', 'graphics.js', 'modes.js', 'talk.js', 'time.js', 'world.js'];
+export const MODULES = [m0, m1, m2, m3, m4, m5, m6, m7];
+export const FILES = ['controls.js', 'creative.js', 'graphics.js', 'modes.js', 'talk.js', 'time.js', 'weather.js', 'world.js'];

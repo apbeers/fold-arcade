@@ -4,6 +4,7 @@
 //
 //   k.music.play({ mood: 'day' })          // start (or keep playing) with this mood
 //   k.music.set({ mood: 'night' })         // change mood; the next chord picks it up
+//   k.music.set({ duck: 0.4 })             // play quieter (0..1 of full; 1 again to come back): a storm, a cutscene
 //   k.music.stop()                         // fade out
 //
 // Moods: 'day', 'night', 'cave', 'title' (see MOODS), or your own object of the same shape.
@@ -84,7 +85,7 @@ function tick() {
   if (!ac) return;
   if (!bus) bus = makeBus(ac);
   const now = ac.currentTime;
-  bus.master.gain.setTargetAtTime(on && !state.stopping ? 0.9 : 0, now, on ? 0.8 : 0.25);
+  bus.master.gain.setTargetAtTime(on && !state.stopping ? 0.9 * (state.duck ?? 1) : 0, now, on ? 0.8 : 0.25);
   if (!on) { state.nextBeat = Math.max(state.nextBeat, now + 0.2); return; }
   if (state.stopping) return;
 
@@ -143,7 +144,7 @@ export function play({ mood = 'day', restFirst = 0 } = {}) {
   tick();
 }
 
-export function set({ mood } = {}) { if (state && mood) state.mood = mood; }
+export function set({ mood, duck } = {}) { if (state && mood) state.mood = mood; if (state && duck != null) state.duck = Math.max(0, Math.min(1, +duck || 0)); }
 
 export function stop() {
   if (!state) return;

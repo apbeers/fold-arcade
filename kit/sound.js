@@ -27,28 +27,35 @@ export const quiet = () => muted || loopsPaused;
 export function suspend() { if (ac && ac.state === 'running') ac.suspend(); }
 export function resume() { if (ac && ac.state === 'suspended') ac.resume(); }
 
-function envelope(vol, dur, at) {
+// Where a sound goes: straight out, or through a stereo pan (-1 left .. 1 right) where the browser has one.
+function out(node, pan) {
+  if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); node.connect(p).connect(ac.destination); }
+  else node.connect(ac.destination);
+}
+function envelope(vol, dur, at, pan = 0, attack = 0.005) {
   const g = ac.createGain();
   g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(vol, at + 0.005);
+  g.gain.exponentialRampToValueAtTime(vol, at + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  g.connect(ac.destination);
+  out(g, pan);
   return g;
 }
 
-export function tone({ freq = 440, to = null, dur = 0.1, type = 'square', vol = 0.15, delay = 0 } = {}) {
+// pan: -1 (left) .. 1 (right), optional; attack: seconds to full volume (a soft swell), optional.
+export function tone({ freq = 440, to = null, dur = 0.1, type = 'square', vol = 0.15, delay = 0, pan = 0, attack = 0.005 } = {}) {
   if (muted || !ac || ac.state !== 'running') return;
   const at = ac.currentTime + delay;
   const osc = ac.createOscillator();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, at);
   if (to) osc.frequency.exponentialRampToValueAtTime(to, at + dur);
-  osc.connect(envelope(vol, dur, at));
+  osc.connect(envelope(vol, dur, at, pan, Math.min(attack, dur * 0.8)));
   osc.start(at);
   osc.stop(at + dur + 0.02);
 }
 
-export function noise({ dur = 0.25, vol = 0.2, delay = 0 } = {}) {
+// filter: a low-pass cutoff in Hz (a distant rumble, a muffled thud), optional; pan and attack as for tone.
+export function noise({ dur = 0.25, vol = 0.2, delay = 0, filter = 0, pan = 0, attack = 0.005 } = {}) {
   if (muted || !ac || ac.state !== 'running') return;
   const at = ac.currentTime + delay;
   const len = Math.max(1, Math.floor(ac.sampleRate * dur));
@@ -57,7 +64,9 @@ export function noise({ dur = 0.25, vol = 0.2, delay = 0 } = {}) {
   for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
   const src = ac.createBufferSource();
   src.buffer = buf;
-  src.connect(envelope(vol, dur, at));
+  const env = envelope(vol, dur, at, pan, Math.min(attack, dur * 0.8));
+  if (filter > 0) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = filter; src.connect(lp).connect(env); }
+  else src.connect(env);
   src.start(at);
 }
 
@@ -90,15 +99,17 @@ export const PRESET_NAMES = Object.keys(PRESETS);
 const loops = new Set();
 let loopsPaused = false;
 
-// noise: true makes a hiss (wind, water, rain) instead of a note; filter is its low-pass cutoff in Hz.
+// noise: true makes a hiss (wind, water, rain) instead of a note; filter is its low-pass cutoff in Hz;
+// pan (-1 left .. 1 right, optional) places it, and can change with set() (wind from one side).
 let noiseBuf = null;
-export function loop({ type = 'sawtooth', freq = 80, vol = 0.05, filter = 900, noise: isNoise = false } = {}) {
+export function loop({ type = 'sawtooth', freq = 80, vol = 0.05, filter = 900, noise: isNoise = false, pan = 0 } = {}) {
   const l = {
-    type, freq, vol, filter, osc: null, gain: null, lp: null,
-    set({ freq: f, vol: v, filter: fl } = {}) {
+    type, freq, vol, filter, pan, osc: null, gain: null, lp: null, pn: null,
+    set({ freq: f, vol: v, filter: fl, pan: pa } = {}) {
       if (f != null) l.freq = f;
       if (v != null) l.vol = v;
       if (fl != null) l.filter = fl;
+      if (pa != null) l.pan = pa;
       l.apply();
     },
     apply() {
@@ -121,10 +132,13 @@ export function loop({ type = 'sawtooth', freq = 80, vol = 0.05, filter = 900, n
         l.lp.frequency.value = l.filter;
         l.gain = ac.createGain();
         l.gain.gain.value = 0;
-        l.osc.connect(l.lp).connect(l.gain).connect(ac.destination);
+        l.osc.connect(l.lp).connect(l.gain);
+        if (ac.createStereoPanner) { l.pn = ac.createStereoPanner(); l.gain.connect(l.pn).connect(ac.destination); }
+        else l.gain.connect(ac.destination);
         l.osc.start();
       }
       const t = ac.currentTime;
+      if (l.pn) l.pn.pan.setTargetAtTime(Math.max(-1, Math.min(1, l.pan || 0)), t, 0.2);
       if (!isNoise) l.osc.frequency.setTargetAtTime(Math.max(20, l.freq), t, 0.03);
       l.lp.frequency.setTargetAtTime(Math.max(40, l.filter), t, 0.1);
       l.gain.gain.setTargetAtTime(muted || loopsPaused ? 0 : l.vol, t, 0.04);

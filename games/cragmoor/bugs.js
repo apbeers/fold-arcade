@@ -14,6 +14,7 @@ import { wear } from './inventory.js';
 import { wetness } from './weather.js';
 import { BUGS, SPECIMEN } from './collect.js';
 import { snd } from './sounds.js';
+import { WX } from './weather/hooks.js';
 
 export const BUG_MAX = 8;
 const REACH = 3.6;
@@ -77,7 +78,8 @@ function trySpawn() {
     if (!bugTime(b.when) || (b.biome && !b.biome.includes(biome)) || (b.kinds && !b.kinds.includes(c.kind))) return;
     if (b.when === 'rain' && biome === 'Tundra') return;
     if (b.home === 'trunk' && !(top === B.ashleaves || top === B.pineleaves || top === LOG_OF[b.tree])) return;
-    options.push([i, b.rare ? 0.22 : b.kinds ? 4 : 1]);      // in its own land, a land's bug is the common one
+    const w = (b.rare ? 0.22 : b.kinds ? 4 : 1) * WX.bugWeather(b);   // in its own land, a land's bug is the common one; the weather counts too
+    if (w > 0) options.push([i, w]);
   });
   if (!options.length) return null;
   let roll = Math.random() * options.reduce((n, [, w]) => n + w, 0), kind = options[0][0];
