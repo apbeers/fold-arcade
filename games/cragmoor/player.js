@@ -191,11 +191,15 @@ export function updatePlayer(dt, k) {
   if (fwd && !P.fwd) P.sprintOn = P.flickGap > 0;
   else if (!fwd && P.fwd) { P.flickGap = 0.35; P.sprintOn = false; }
   P.fwd = fwd;
-  const sprint = (fwd && P.sprintOn) || (!P.flying && inp.held('select') && d.y < 0);
+  // (a keyboard: Ctrl sprints, Shift sneaks: slow, and you don't step off an edge)
+  const sprintKey = inp.held('sprint');
+  P.sneaking = inp.held('sneak') && !P.flying && !P.inWater && !P.climbing;
+  const sprint = (fwd && P.sprintOn) || (!P.flying && (inp.held('select') || sprintKey) && d.y < 0 && !P.sneaking);
   P.sprinting = sprint && (P.food > 6 || S.creative || S.peaceful) && !P.inWater;
   let speed = P.sprinting ? 5.6 : 4.3;
   if (P.inWater) speed = 2.4;
-  if (P.flying) speed = P.sprintOn && fwd ? 16 : 9;
+  if (P.flying) speed = (P.sprintOn || sprintKey) && fwd ? 16 : 9;
+  if (P.sneaking) speed *= 0.32;
   if (P.mine) speed *= 0.85;
   if (P.fx?.swift > 0 && !P.flying) speed *= 1.3;        // a Swiftfoot Brew
   if (P.blocking || P.draw > 0) speed *= 0.45;      // a raised shield or a drawn bow slows you down
@@ -212,7 +216,7 @@ export function updatePlayer(dt, k) {
   }
   if (!S.creative) P.flying = false;
   if (P.flying) {
-    const want = (jump ? 7.5 : 0) - (inp.held('select') ? 7.5 : 0);
+    const want = (jump ? 7.5 : 0) - (inp.held('select') || inp.held('sneak') ? 7.5 : 0);
     P.vy += (want - P.vy) * Math.min(1, 18 * dt);
     if (!want && Math.abs(P.vy) < 0.05) P.vy = 0;
     P.fallPeak = null;
@@ -240,11 +244,19 @@ export function updatePlayer(dt, k) {
   P.jumpCool = Math.max(0, (P.jumpCool || 0) - dt);
   P.vy = Math.max(P.vy, -50);
   const wasWater = P.inWater, wasGround = P.onGround;
-  const x0 = P.x, z0 = P.z, vy0 = P.vy;
+  const x0 = P.x, y0 = P.y, z0 = P.z, vy0 = P.vy;
   step(world, P, dt);
+  // sneaking: walking off the edge of a block stops you at it instead
+  if (P.sneaking && wasGround && !P.onGround && !jump && vy0 <= 0) {
+    const r = P.w - 0.02, under = (x, z) => [[-r, -r], [r, -r], [-r, r], [r, r]].some(([a, c]) => world.isSolid(x + a, y0 - 0.1, z + c));
+    if (!under(P.x, P.z)) {
+      if (under(P.x, z0)) { P.z = z0; P.vz = 0; } else if (under(x0, P.z)) { P.x = x0; P.vx = 0; } else { P.x = x0; P.z = z0; P.vx = P.vz = 0; }
+      P.y = y0; P.vy = 0; P.onGround = true;
+    }
+  }
   // landing hard from a jump or a fall tramples tilled soil (and what grows on it)
   if (P.onGround && !wasGround && vy0 < -7.6 && !P.flying) trample(Math.floor(P.x), Math.floor(P.y - 0.05), Math.floor(P.z));
-  if (P.flying && P.onGround && inp.held('select')) { P.flying = false; toast('Landed'); }
+  if (P.flying && P.onGround && (inp.held('select') || inp.held('sneak'))) { P.flying = false; toast('Landed'); }
   if (P.inWater && !wasWater && P.vy < -6) snd.splash(k);
   // falling damage
   if (!P.onGround && !P.inWater && !P.climbing) P.fallPeak = P.fallPeak == null ? P.y : Math.max(P.fallPeak, P.y);

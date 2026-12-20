@@ -1,12 +1,12 @@
 {
  "platform": {
-  "hash": "99edcfd933a2",
-  "size": 8514487,
+  "hash": "af3d7d179a23",
+  "size": 8551965,
   "files": [
    [
     "index.html",
-    9095,
-    "847fd0cd959d"
+    11094,
+    "c2c852e4b6a0"
    ],
    [
     "play.html",
@@ -15,13 +15,13 @@
    ],
    [
     "settings.html",
-    28330,
-    "b88a3bb55a11"
+    32140,
+    "ac319545c031"
    ],
    [
     "site.css",
-    7316,
-    "4f00bc53a284"
+    8277,
+    "94db9fc69f61"
    ],
    [
     "manifest.webmanifest",
@@ -64,6 +64,11 @@
     "3160426118e0"
    ],
    [
+    "kit/controls.js",
+    7820,
+    "2ae7792f6526"
+   ],
+   [
     "kit/db.js",
     6199,
     "b14469adc7f1"
@@ -100,23 +105,23 @@
    ],
    [
     "kit/input.js",
-    7808,
-    "d20b9900b551"
+    16981,
+    "de0436c99dbc"
    ],
    [
     "kit/kit.css",
-    11093,
-    "ae72c6b5a453"
+    13933,
+    "5af5239fbb27"
    ],
    [
     "kit/kit.js",
-    39344,
-    "9a59bbfb3c16"
+    49828,
+    "2c9644c3ec99"
    ],
    [
     "kit/layout.js",
-    10885,
-    "1ffbf912443a"
+    11276,
+    "5e76f6ab8adc"
    ],
    [
     "kit/lockstep.js",
@@ -236,7 +241,7 @@
    [
     "kit/version.js",
     562,
-    "db8fcdab6f1e"
+    "49cd85ede31b"
    ],
    [
     "games/games.js",
@@ -308,8 +313,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "7503ca2bdeb1",
-   "size": 1913512,
+   "hash": "acc74ed0345c",
+   "size": 1927162,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -415,6 +420,11 @@
      "games/cragmoor/defs.js",
      62432,
      "ad1b5722012e"
+    ],
+    [
+     "games/cragmoor/desktop.js",
+     5180,
+     "ae9fd03914f5"
     ],
     [
      "games/cragmoor/emberhold.js",
@@ -523,8 +533,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     41620,
-     "1963791f19ad"
+     42488,
+     "a2dc3dc32af6"
     ],
     [
      "games/cragmoor/gen/build.js",
@@ -623,8 +633,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     53470,
-     "bcf964d49fac"
+     54545,
+     "64d68b50fb08"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -688,8 +698,8 @@
     ],
     [
      "games/cragmoor/photo.js",
-     17218,
-     "e42858cc3f5c"
+     17424,
+     "60bf0e5f744d"
     ],
     [
      "games/cragmoor/physics.js",
@@ -703,8 +713,8 @@
     ],
     [
      "games/cragmoor/player.js",
-     20011,
-     "3b7472e5734a"
+     20849,
+     "dc951790eaf5"
     ],
     [
      "games/cragmoor/post.js",
@@ -833,8 +843,8 @@
     ],
     [
      "games/cragmoor/render.js",
-     87636,
-     "5d6e392113ba"
+     88484,
+     "b9ffd4a16498"
     ],
     [
      "games/cragmoor/saved.js",
@@ -843,8 +853,8 @@
     ],
     [
      "games/cragmoor/screens.js",
-     44043,
-     "e9456f20f305"
+     47503,
+     "68141a7a19b9"
     ],
     [
      "games/cragmoor/seasons.js",
@@ -873,8 +883,8 @@
     ],
     [
      "games/cragmoor/state.js",
-     3701,
-     "c3cedaa969b7"
+     3712,
+     "e3ab82280b4a"
     ],
     [
      "games/cragmoor/stories/index.js",
@@ -918,8 +928,8 @@
     ],
     [
      "games/cragmoor/title.js",
-     76647,
-     "9accaf5289a6"
+     77811,
+     "ba372e5da859"
     ],
     [
      "games/cragmoor/together.js",

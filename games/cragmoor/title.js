@@ -546,6 +546,8 @@ const storyName = (id) => storyChoices().find(([s]) => s === id)?.[1] || 'None';
 const nextStory = (id, d) => { const l = storyChoices(), i = Math.max(0, l.findIndex(([s]) => s === id)); return l[(i + (d || 1) + l.length * 2) % l.length][0]; };
 const settingRow = (y, label, value, change, more = {}) => ({ label, value, change, b: box(50, y, 220, 17), row: true, ...more });
 
+// (tests: the page's items and their boxes)
+export const titlePage = () => pageOf();
 function pageOf() {
   const p = H.page;
   if (p === 'main') {
@@ -858,7 +860,10 @@ function nearest(items, cur, dx, dy) {
 // ◀ ▶ / ▲ ▼ / A / B / X / Y and taps. Returns 'start' (a new world) or null; playing a saved world
 // happens here (switchWorld).
 export function titleInput(k) {
-  const inp = k.input, raw = k.input.pointer(), ptr = k.ui?.menuPoint ? k.ui.menuPoint(raw) : raw;
+  // a keyboard's Enter picks like A (a computer)
+  const base = k.input, enter = base.keyPressed?.('Enter') || base.keyPressed?.('NumpadEnter');
+  const inp = enter ? Object.assign(Object.create(base), { pressed: (b) => b === 'a' || base.pressed(b) }) : base;
+  const raw = k.input.pointer(), ptr = k.ui?.menuPoint ? k.ui.menuPoint(raw) : raw;
   if (ptr.pressed) { H.drag = { y: ptr.y, scroll: H.scroll }; H.dragged = false; }
   const tap = ptr.released && !H.dragged ? ptr : null;
   if (!ptr.down && !ptr.released) H.drag = null;
@@ -881,6 +886,20 @@ export function titleInput(k) {
       return null;
     }
   }
+
+  // a mouse (a computer): what it's over is picked, the wheel scrolls a list
+  const hv = base.hover?.(), hp = hv?.over && k.ui?.menuPoint ? k.ui.menuPoint(hv) : hv;
+  if (hp?.over && !ptr.down && (hp.x !== H.hoverX || hp.y !== H.hoverY)) {
+    H.hoverX = hp.x; H.hoverY = hp.y;
+    const i = items.findIndex((o) => !o.off && o.b && inside(hp, o.b));
+    if (i >= 0 && i !== H.focus) H.focus = i;
+    else if (i < 0 && list) {
+      const area = box(LIST.x, LIST.y, LIST.w, LIST.rowH * LIST.rows), r = H.scroll + Math.floor((hp.y - LIST.y) / LIST.rowH);
+      if (inside(hp, area) && r < list.rows.length && (r !== H.sel || H.focus !== -1)) { H.sel = r; H.focus = -1; }
+    }
+  }
+  const wheel = base.wheel?.() || 0;
+  if (wheel && list) { H.sel = Math.max(0, Math.min(list.rows.length - 1, H.sel + wheel)); H.focus = -1; }
 
   // a join under way: B or its Cancel stops it
   if (joining() && (inp.pressed('b') || (tap && inside(tap, CANCEL)))) { run(cancelJoin); return null; }
@@ -1168,7 +1187,7 @@ function drawPage(ctx) {
 export function drawTitle(ctx, k, covered = false) {   // covered: Options or Guide is open over it
   const g = ctx.createLinearGradient(0, 40, 0, 225);
   g.addColorStop(0, '#0b0f1800'); g.addColorStop(0.5, '#0b0f1850'); g.addColorStop(1, '#0b0f18e0');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 320, 225);
+  ctx.fillStyle = g; ctx.fillRect(-320, -225, 960, 675);
   if (covered) return;
   if (k?.ui?.fitMenu) k.ui.fitMenu(ctx, () => drawPage(ctx)); else drawPage(ctx);
 
