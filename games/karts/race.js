@@ -612,7 +612,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
 
     if (s.state === 'results') {
       engine.set({ vol: 0 });
-      if (inp.pressed('a')) { s.state = 'title'; s.karts = makeKarts(); s.camA = s.karts[0].a; k.save.clear(); }
+      if (inp.pressed('a') || inp.pointer().released) { s.state = 'title'; s.karts = makeKarts(); s.camA = s.karts[0].a; k.save.clear(); }
       return;
     }
 
@@ -662,7 +662,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
         [`YOU FINISHED ${ordinal(s.place)}`, s.place === 1 ? '#ffd34d' : '#e6e9ef'],
         [`TIME ${fmt(you.time)}${s.newRace ? '  NEW RECORD!' : ''}`, s.newRace ? '#ffd34d' : '#8a93a8'],
         [`BEST LAP ${fmt(Math.min(...you.laps))}${s.newLap ? '  NEW RECORD!' : ''}`, s.newLap ? '#ffd34d' : '#8a93a8'],
-        ['PRESS A TO CONTINUE', '#e6e9ef', true],
+        ['PRESS A OR TAP TO CONTINUE', '#e6e9ef', true],
       ];
       k.ui.panel(ctx, { title: s.place === 1 ? 'YOU WIN!' : 'RACE OVER', color: s.place === 1 ? '#ffd34d' : color, lines });
     }

@@ -979,8 +979,8 @@
    ]
   },
   "karts": {
-   "hash": "4494ef370d45",
-   "size": 37055,
+   "hash": "f50f477f0b7e",
+   "size": 37088,
    "files": [
     [
      "games/karts/game.js",
@@ -994,8 +994,8 @@
     ],
     [
      "games/karts/race.js",
-     30426,
-     "7dde246a643b"
+     30459,
+     "dc5f0a8aaa99"
     ]
    ]
   },
