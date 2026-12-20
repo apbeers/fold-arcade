@@ -93,8 +93,9 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   // sun stopped) with shadows on: the map is drawn on few frames; creatures walking: on most
   await dbg(`d.S.mobs.length = 0; for (const k of [...d.fire.queue()]) { const [x, y, z] = k.split(',').map(Number); d.world.set(x, y, z, 0, 0); }
     d.setWeather('clear', { now: true }); d.S.time = 0.3; d.S.opts.shadows = true; d.S.optsChanged = true; Object.assign(d.S.player, { vx: 0, vy: 0, vz: 0 }); return true`);
-  // nothing wanders in or drops: spawning paused (the scheduler's system), the creatures and loose things gone
-  await dbg("const s = d.sched.systems('host').find((x) => x.name === 'spawning'); s.when = () => false; d.S.mobs.length = 0; d.S.loose.length = 0; return true");
+  // nothing wanders in or drops: the host's systems paused (spawning, and the others that bring creatures: villages
+  // filling up again, bees, travellers...), then the creatures and loose things gone
+  await dbg("for (const s of d.sched.systems('host')) s.when = () => false; d.S.mobs.length = 0; d.S.loose.length = 0; return true");
   for (let i = 0; i < 20; i++) await frame(p);
   // a new chunk shown draws the shadows again (rightly): on a busy machine chunks still arrive, so wait
   // till none has come for 10 frames (at most 300 frames)
