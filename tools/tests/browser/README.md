@@ -17,6 +17,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `cloudworld.cjs` | Worlds backed up to the cloud in parts (kit/online.js, Settings → Back up worlds to the cloud), against a pretend server: off unless turned on; a world over 5 MB goes… |
 | `cragmoor-chat.cjs` | The helper chat's sizes and a game's own chat modes (k.chat, kit/chat.js), through Cragmoor's "Make a world" tab (chatmaker.js): maximized on the menus, normal and… |
 | `cragmoor-community.cjs` | Community screens in a real browser, on the open Duo and an upright phone: your town's screen (from the pause menu's Your town…, its people and needs shown, closed by a… |
+| `cragmoor-eco.cjs` | Battery saver in Cragmoor, measured (games/cragmoor/eco.js, kit/eco.js): a busy scene (a village at night in a storm, a fire, 60 creatures and people, Shaders and… |
 | `cragmoor-edit-world.cjs` | Change this world screen (edit/screen.js) in a real browser, on the Duo with real touch: the pause menu's Change this world…, each setting with what a change does… |
 | `cragmoor-farland.cjs` | Distant land (games/cragmoor/farland.js) in the browser: with Options → Distant land on, the far tiles come from their worker and are drawn past the chunks, the fog and… |
 | `cragmoor-maker.cjs` | "Describe a world…" (title.js, maker.js, kit/helper.js generate, kit/online.js askText) in a real browser, by keys (the controller) and taps. |
@@ -32,6 +33,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `cragmoor-towns.cjs` | Living towns in a real browser. |
 | `cragmoor.cjs` | Cragmoor in the browser, on the Duo with real touch events: the world loads and renders (software WebGL, so slowly), dragging on the look pad turns the view, holding it… |
 | `desktop.cjs` | Playing on a computer (1440 × 900, no touch screen, mouse and keyboard): the game fills the window, the pause menu by keyboard and mouse, Controls (changing a key, kept… |
+| `eco.cjs` | Battery saver (kit/eco.js) in the browser: Settings → Battery saver (Off, On, Auto) is kept; with it on a game draws at most 30 frames a second while it still steps 60… |
 | `layout.cjs` | Screen layout on every kind of phone. |
 | `manual.cjs` | The Manual viewer and the game helper (kit/manual.js, kit/chat.js, kit/help.js) in a real browser: every game's manual loads; the pause menu has Manual and Ask; the… |
 | `online.cjs` | Online play's screens, against a pretend server (the API answered by Playwright, the websocket faked in the page): Settings → Account (the id shown, rename, the… |

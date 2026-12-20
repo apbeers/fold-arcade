@@ -151,6 +151,6 @@ function tickOrchard(dt) {
   }
   stats.ms = (performance.now?.() ?? 0) - t0;
 }
-system('orchard', { phase: 'host', order: 481, budget: 0.2, defer: true, tick: (dt) => tickOrchard(dt) });
+system('orchard', { phase: 'host', eco: 'slower', order: 481, budget: 0.2, defer: true, tick: (dt) => tickOrchard(dt) });
 feat('orchardist', () => (S.stats?.picked || 0) >= 10);
 export const orchardDebug = { plant, growTree, lookOf, fruitShare, dress, pick, tickOrchard, stats, KINDS, resetSlow: () => { slowT = 0; } };

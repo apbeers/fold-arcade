@@ -148,6 +148,7 @@ import * as util from './util.js';
 import { createTracker } from './achievements.js';
 import { createStats } from './stats.js';
 import { createPerf } from './perf.js';
+import { createEco, ECO_PIXEL_RATIO } from './eco.js';
 import { loadManual } from './manual-data.js';
 import { createHelp } from './help.js';
 import { helperApi } from './helper.js';
@@ -242,8 +243,21 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     desktop: false,
     view: { x: 0, y: 0, w: W, h: H },
     perf: createPerf(entry.id),   // the game's own numbers for the stats overlay and Copy report (perf.js)
+    eco: createEco(entry.id),     // battery saver (eco.js): 30 fps, fewer pixels, no idle redraws; games read k.eco.on
   };
   stats.perf = k.perf;
+  stats.eco = k.eco;
+  // Battery saver turned on or off (Settings, the pause menu, the battery running low): the view's
+  // sharpness follows at once, and the menu shows it.
+  music.setLean(k.eco.on);
+  document.body.dataset.eco = k.eco.on ? '1' : '';   // (for tests)
+  k.eco.onChange(() => {
+    music.setLean(k.eco.on);
+    document.body.dataset.eco = k.eco.on ? '1' : '';
+    lastKey = ''; lastGl = ''; pausedDrawn = false;
+    if (started && L) relayout();
+    if (menuOpen && !menuSub && !overlayStep && !menu.hidden) buildMenu();
+  });
   k.ui = createUI(k);
   // Achievements and play stats (achievements.js): rules in games.js; k.achieve(id) for the game's own.
   let banner = null;
@@ -559,7 +573,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     document.body.dataset.hudRight = k.hudRight;   // for tests
     // Resizing a canvas clears it: only when the size really changed, and then draw the
     // frame again straight away so there's never an empty one on screen.
-    const bw = Math.round((wide ? g.w : cw) * devicePixelRatio), bh = Math.round((wide ? g.h : ch) * devicePixelRatio);
+    const dpr = k.eco.on ? Math.min(devicePixelRatio, 2) : devicePixelRatio;   // battery saver: the HUD at most 2x
+    const bw = Math.round((wide ? g.w : cw) * dpr), bh = Math.round((wide ? g.h : ch) * dpr);
     const resized = canvas.width !== bw || canvas.height !== bh;
     if (resized) { canvas.width = bw; canvas.height = bh; }
     const glKey = three && (wide ? `w${g.w}x${g.h}` : `${canvas.style.left}${canvas.style.top}${cw}x${ch}`);
@@ -568,7 +583,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       lastGl = glKey;
       Object.assign(three.canvas.style, { left: canvas.style.left, top: canvas.style.top, width: canvas.style.width, height: canvas.style.height });
       // Full sharpness, but capped at 2x: 3x costs a lot of battery for little gain (and the game's own scale)
-      three.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * renderScale);
+      // (battery saver: one pixel per screen point, eco.js)
+      const ratio = Math.min(devicePixelRatio, 2) * renderScale;
+      three.renderer.setPixelRatio(k.eco.on ? Math.min(ratio, ECO_PIXEL_RATIO) : ratio);
       three.renderer.setSize(Math.round(wide ? g.w : cw), Math.round(wide ? g.h : ch), false);
     }
     gameBox.style.background = game.background || '#000';
@@ -714,7 +731,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       }],
     ];
     if (game.music) items.push([`Music: ${settings.get('music') ? 'On' : 'Off'}`, () => { settings.set('music', !settings.get('music')); buildMenu(); }]);
-    items.push([`Stats: ${stats.on ? 'On' : 'Off'}`, () => { stats.set(!stats.on); buildMenu(); }]);
+    items.push([`Stats: ${stats.on ? 'On' : 'Off'}`, () => { stats.set(!stats.on); buildMenu(); }, 'view'],
+      // battery saver for this game (eco.js), until Settings → Battery saver changes
+      [`Eco: ${k.eco.on ? 'On' : 'Off'}`, () => { k.eco.set(!k.eco.on); buildMenu(); }, 'view']);
     if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
     if (L.mode === 'desktop') {
       items.push(['Controls', () => { menu.hidden = true; controls.show(); }, 'desk']);
@@ -733,6 +752,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     const list = h('div', { className: 'fa-menu-list' },
       h('div', { className: 'fa-menu-title', textContent: game.title || entry.title }),
       h('div', { className: 'fa-menu-info', textContent: `${KIT_VERSION} · ${L.mode} · ${L.width}×${L.height}${L.crease ? ` · split ${Math.round(L.crease.y)} (${L.crease.source})` : ''}` }));
+    if (k.eco.on) list.append(h('div', { className: 'fa-menu-eco', textContent: `🔋 Eco: battery saver is on${k.eco.source === 'battery' ? ' (battery low)' : ''}` }));
     let row = null;   // items with the same third value (a group) share a row: Manual | Ask
     items.forEach(([label, fn, group], i) => {
       const b = h('button', { textContent: label });
@@ -820,13 +840,21 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let acc = 0;
   let running = true;
 
-  let frames = 0;
+  let frames = 0, lastDrawn = -Infinity, pausedDrawn = false;
+  // What the loop has done, for tests and the stats overlay: frames drawn, steps run, ms spent in them.
+  k.loopStats = { frames: 0, steps: 0, workMs: 0, skipped: 0 };
+  window.__faLoop = k.loopStats;   // (tests read it: browser/eco.cjs, cragmoor-eco.cjs)
   function frame(now) {
     requestAnimationFrame(frame);
     frames++;
-    const w0 = stats.on ? performance.now() : 0;
+    // Battery saver: at most k.eco.fps frames a second, skipping screen refreshes evenly (2 ms of slack
+    // so a 60 Hz screen draws every other one). The game still steps 60 times a second (frameInner).
+    if (k.eco.on && now - lastDrawn < 1000 / k.eco.fps - 2) { k.loopStats.skipped++; return; }
+    lastDrawn = now;
+    const w0 = performance.now();
     frameInner(now);
-    if (stats.on && running && !blocked) stats.frame(performance.now() - w0);
+    const ms = performance.now() - w0;
+    if (running && !blocked) { k.loopStats.workMs += ms; if (stats.on) stats.frame(ms); }
   }
   function frameInner(now) {
     const dt = Math.min(0.25, (now - last) / 1000);
@@ -850,7 +878,12 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       steps++;
     }
     if (steps === 8) acc = 0;
+    k.loopStats.steps += steps;
     if (game.mouseLook) showClickHint();
+    // Battery saver: a paused game doesn't change, so it's drawn once and then left (the menu is HTML on top)
+    if (k.eco.on && menuOpen && !banner && !k.shakeAmount) { if (pausedDrawn) return; pausedDrawn = true; }
+    else pausedDrawn = false;
+    k.loopStats.frames++;
     render();
   }
 

@@ -91,7 +91,7 @@ function tickKitchen(dt) {
   if (!P || S.phase === 'title') return;
   if (P.fx?.well && !P.dead && P.hp < 20 && (wellT += dt) >= 6) { wellT = 0; P.hp = Math.min(20, P.hp + 1); }
 }
-system('kitchen', { phase: 'frame', order: 478, budget: 0.02, defer: true, tick: (dt) => tickKitchen(dt) });
+system('kitchen', { phase: 'frame', eco: 'slower', order: 478, budget: 0.02, defer: true, tick: (dt) => tickKitchen(dt) });
 
 // ---------------------------------------------------------------- the kitchen screen
 const TABS = ['Cook', 'Recipe book'];
@@ -132,7 +132,7 @@ useHooks.push((t) => {
   return true;
 });
 let discT = 0;
-system('recipeIdeas', { phase: 'frame', order: 479, budget: 0.02, defer: true, tick: (dt) => { if (S && S.phase !== 'title' && (discT -= dt) <= 0) { discT = 2; discover(); } } });
+system('recipeIdeas', { phase: 'frame', eco: 'slower', order: 479, budget: 0.02, defer: true, tick: (dt) => { if (S && S.phase !== 'title' && (discT -= dt) <= 0) { discT = 2; discover(); } } });
 
 feat('home_cook', () => (S.cookedKinds?.length || 0) >= 3);
 feat('cookbook', () => (S.recipesKnown?.length || 0) >= DISHES.length);

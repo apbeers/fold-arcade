@@ -54,6 +54,7 @@
         <div class="row"><span>Fold position<small id="crease-note"></small></span><span class="val" id="crease"></span></div>
         <div class="row" id="crease-reset-row" hidden><span>Use the measured fold<small>Undo Adjust split for this screen</small></span><button id="crease-reset">Reset</button></div>
         <label class="row"><span>Show stats<small>Frames per second, frame time and memory in every game's corner. A game can turn its own on or off from its pause menu until you change this.</small></span><span class="switch"><input type="checkbox" id="stats"><span></span></span></label>
+        <label class="row"><span>Battery saver<small id="eco-note">Games draw 30 frames a second at fewer pixels, skip effects that drain the battery and pause downloads that can wait. A game can turn its own on or off from its pause menu (Eco) until you change this.</small></span><select class="pick" id="eco"><option value="off">Off</option><option value="on">On</option><option value="auto">Auto</option></select></label>
         <a class="row" href="probe/"><span>Fold Probe<small>Measure the screen, safe areas and the fold</small></span></a>
       </div>
     </section>
@@ -111,6 +112,7 @@
       <div class="group">
         <div class="row"><span>Helper model<small id="helper-note">Checking…</small></span><span class="val" id="helper-state"></span></div>
         <label class="row"><span>Download the helper<small id="helper-dl-note">About 900 MB, in the background over any connection, once. Needs a phone with WebGPU.</small></span><span class="switch"><input type="checkbox" id="helper-on"><span></span></span></label>
+        <div class="row" id="helper-now-row" hidden><span>Download now<small>Battery saver is on, so the helper waits; this starts it anyway</small></span><button id="helper-now">Download</button></div>
         <div class="row"><span>Delete the helper<small id="helper-size">Frees its space; the manuals still answer</small></span><button class="danger" id="helper-delete">Delete</button></div>
       </div>
     </section>
@@ -153,6 +155,7 @@
     import { backupFile, readBackupFile, restoreBackupFile } from './kit/archive.js';
     import { storageSummary, askPersist, cacheList, cleanCaches } from './kit/storage-info.js';
     import { setGlobalStats } from './kit/stats.js';
+    import { ecoSetting, setGlobalEco, batteryAvailable, waitForBattery, batteryState, ecoActive } from './kit/eco.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
     import * as online from './kit/online.js';
 
@@ -243,6 +246,18 @@
       $('mouse-invert').addEventListener('change', (e) => { const s = loadKeys(); s.invert = e.target.checked; saveKeys(s); });
       showKeys();
     }
+
+    // Battery saver everywhere (kit/eco.js): Auto turns it on while the battery is low, where the browser says
+    function showEco() {
+      const b = batteryState(), v = ecoSetting();
+      $('eco').value = v;
+      const auto = !batteryAvailable() ? 'This browser doesn’t tell the battery level (iPhones don’t), so Auto stays off here.'
+        : b.known ? `Battery ${Math.round(b.level * 100)}%${b.charging ? ', charging' : ''}: ${ecoActive() ? 'saving now' : 'not saving now'}.` : '';
+      $('eco-note').textContent = `Games draw 30 frames a second at fewer pixels, skip effects that drain the battery and pause downloads that can wait. A game can turn its own on or off from its pause menu (Eco) until you change this.${v === 'auto' ? ` Auto: on at 20% battery or less, not charging. ${auto}` : ''}`;
+    }
+    $('eco').addEventListener('change', (e) => { setGlobalEco(e.target.value); showEco(); });
+    showEco();
+    waitForBattery().then(showEco);
 
     // Stats overlay everywhere (kit/stats.js)
     $('stats').checked = !!settings.get('stats');
@@ -587,7 +602,8 @@
   </script>
   <!-- Game helper (kit/helper.js): its download switch, progress and size. -->
   <script type="module">
-    import { onHelperStatus, helperDownloadEnabled, setHelperDownloadEnabled, deleteHelper, refreshStatus, MODEL_LABEL, MODELS, SMALL_MODELS } from './kit/helper.js';
+    import { onHelperStatus, helperDownloadEnabled, setHelperDownloadEnabled, deleteHelper, refreshStatus, startHelperDownload, MODEL_LABEL, MODELS, SMALL_MODELS } from './kit/helper.js';
+    import { ecoActive } from './kit/eco.js';
     const $ = (id) => document.getElementById(id);
     const mb = (n) => `${Math.round((n || 0) / 1048576)} MB`;
     const on = $('helper-on');
@@ -618,7 +634,10 @@
       $('helper-size').textContent = s.bytes ? `Uses ${mb(s.bytes)} on this phone (${s.state === 'ready' ? 'all of it' : `${mb(s.total)} when whole`})` : 'Nothing stored';
       $('helper-dl-note').textContent = `About ${s.fallback ? `${mb(SMALL_MODELS.f16.bytes)}` : `${(MODELS.f16.bytes / 1e9).toFixed(1)} GB`}, in the background over any connection, once. Needs a phone with WebGPU.`;
       $('helper-delete').disabled = !s.bytes;
+      // battery saver leaves the background download until the player starts it (kit/eco.js)
+      $('helper-now-row').hidden = !(ecoActive() && helperDownloadEnabled() && (s.state === 'none' || s.state === 'paused'));
     });
+    $('helper-now').addEventListener('click', () => { $('helper-now-row').hidden = true; startHelperDownload(); });
     refreshStatus();
   </script>
 </body>

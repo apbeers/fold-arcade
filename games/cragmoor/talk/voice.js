@@ -6,6 +6,7 @@
 import { S } from '../state.js';
 import { personOf } from './people.js';
 import { settings } from './store.js';
+import { ecoOn } from '../eco.js';
 
 const synth = () => (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : null);
 let voices = null;
@@ -17,7 +18,7 @@ function voiceList() {
   }
   return voices;
 }
-export const voicesOn = () => (S?.opts?.villagers ? S.opts.villagers === 'voices' : settings().voices === true);
+export const voicesOn = () => !ecoOn() && (S?.opts?.villagers ? S.opts.villagers === 'voices' : settings().voices === true);   // (battery saver: quiet)
 export const canSpeak = () => !!synth();
 export const stats = { said: 0 };
 // Say text in villager m's voice (quiet: a bark, softer and only if nothing else is being said)

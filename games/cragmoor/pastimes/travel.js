@@ -227,5 +227,5 @@ function tickTravel(dt) {
   checkStones(dt);
   stats.ms = (performance.now?.() ?? 0) - t0;
 }
-system('travel', { phase: 'frame', order: 475, budget: 0.05, defer: true, tick: (dt) => tickTravel(dt) });
+system('travel', { phase: 'frame', eco: 'run', order: 475, budget: 0.05, defer: true, tick: (dt) => tickTravel(dt) });
 export const travelDebug = { destinations, travelTo, whyNot, costOf, inCombat, attune, addStone, nameFor, checkStones, stats, ROADS, onRoad, keyOf };

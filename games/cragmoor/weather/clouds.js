@@ -9,6 +9,7 @@ import { S, R, T } from '../state.js';
 import { system, left, tier } from '../sched.js';
 import { fieldRows, cellsNear, styleOf, mixStyle, LAYER, BASE_Y } from './sky.js';
 import { skyNow } from '../weather.js';
+import { ecoOn } from '../eco.js';
 
 const SIZE = 14;
 const SIDE = { low: 60, mid: 80, high: 100 };     // cells a side: 840 to 1400 blocks across
@@ -82,7 +83,7 @@ export function tickClouds(dt) {
     C.cells = (sk.systems || []).filter((c) => c.d < n * SIZE * 0.75).map((c) => ({ ...c, look: styleOf(c.form) }));
   }
   C.buildT -= dt;
-  if (!C.busy && C.buildT <= 0) { begin(); C.buildT = 1.5; }
+  if (!C.busy && C.buildT <= 0) { begin(); C.buildT = ecoOn() ? 4 : 1.5; }   // (battery saver: rebuilt less often)
   if (!C.busy) return;
   const F = C.F, per = Math.max(6, F.n >> 3);
   let did = false;
@@ -115,4 +116,4 @@ export function cloudShadeAt(x, z) {
   return r.shade[j * r.n + i] / 255;
 }
 
-system('clouds', { phase: 'frame', order: 212, budget: 0.6, defer: true, when: () => !!R && !T?.dedicated, tick: (dt) => tickClouds(dt) });
+system('clouds', { phase: 'frame', eco: 'slower', order: 212, budget: 0.6, defer: true, when: () => !!R && !T?.dedicated, tick: (dt) => tickClouds(dt) });

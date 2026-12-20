@@ -82,4 +82,4 @@ export function tickLife(dt) {
   L.t = 2;
   if (raining()) S.rainedAt = worldSeconds();
 }
-system('life', { order: 213, budget: 0.05, defer: true, tick: (dt) => tickLife(dt) });
+system('life', { eco: 'slower', order: 213, budget: 0.05, defer: true, tick: (dt) => tickLife(dt) });

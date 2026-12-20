@@ -80,7 +80,7 @@ export function editMessages(T) {
 
 // Every couple of seconds: the regions made here since, to the others.
 system('edits', {
-  phase: 'frame', order: 960, budget: 0.05, defer: true,
+  phase: 'frame', eco: 'run', order: 960, budget: 0.05, defer: true,
   tick(dt) {
     pinT -= dt;
     if (pinT > 0 || !pinLog.length) return;

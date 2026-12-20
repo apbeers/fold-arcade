@@ -36,6 +36,7 @@ export function createStats({ parent, id, three = null, perf = null }) {
   let on = statsOn(id), frames = 0, t0 = performance.now(), work = 0, workN = 0, worst = 0, last = '';
   const api = {
     perf,
+    eco: null,   // the game's k.eco (kit.js sets it)
     get on() { return on; },
     set(v) { on = v; setGameStats(id, v); el.hidden = !on; },
     refresh() { on = statsOn(id); el.hidden = !on; },
@@ -46,9 +47,10 @@ export function createStats({ parent, id, three = null, perf = null }) {
       if (!on) return;
       frames++; work += ms; workN++; worst = Math.max(worst, ms);
       const now = performance.now();
-      if (now - t0 < 500) return;
+      const eco = !!api.eco?.on;
+      if (now - t0 < (eco ? 2000 : 500)) return;
       const fps = (frames * 1000) / (now - t0);
-      const parts = [`${fps.toFixed(0)} fps`, `${(work / workN).toFixed(1)} ms (max ${worst.toFixed(0)})`];
+      const parts = [`${fps.toFixed(0)} fps${eco ? ` · Eco (battery saver, ${api.eco.fps} fps)` : ''}`, `${(work / workN).toFixed(1)} ms (max ${worst.toFixed(0)})`];
       const mem = performance.memory;
       if (mem?.usedJSHeapSize) parts.push(`heap ${mb(mem.usedJSHeapSize)} / ${mb(mem.jsHeapSizeLimit)}`);
       else parts.push('heap n/a on this browser');

@@ -78,6 +78,7 @@ import * as photo from './photo.js';
 import * as pets from './pets.js';   // pets: names, collars, commands, digging (pets.js)
 import * as share from './share.js';   // sharing worlds as files and codes (title.js's Share… and Import…)
 import * as sched from './sched.js';
+import { ecoOn, effOpts, setEco } from './eco.js';   // battery saver: this phone's side does less (eco.js)
 import { sharePerfReport } from './perfreport.js';
 import { noteFrameMs, renderScale as renderScaleFor } from './dynres.js';
 import { beginFrame, runSystems, noteFrame, tier } from './sched.js';
@@ -178,7 +179,7 @@ function countEntities(k) {
 // ---------------------------------------------------------------- the game
 // Fast forward (Options): the host runs the world this many times a frame. Not saved.
 const fastBy = () => (T?.guest ? 1 : S.fast || 1);
-let titleSpin = 0, lastOpts = '', openChest = null;
+let titleSpin = 0, lastOpts = '', lastStored = '', openChest = null;
 
 function sunDir(t) {
   const a = t * Math.PI * 2;
@@ -188,16 +189,18 @@ function sunDir(t) {
 }
 
 function applyOpts(k) {
-  const key = JSON.stringify(S.opts);
+  // what this phone draws with: the player's options, with battery saver's caps over them (eco.js); the
+  // player's own options are what's kept
+  const o = effOpts(S.opts), key = JSON.stringify(o);
   if (key === lastOpts) return;
   const prev = lastOpts ? JSON.parse(lastOpts) : null;
   lastOpts = key;
-  k.store.set('opts', S.opts);
-  if (R && (!prev || prev.shadows !== S.opts.shadows)) R.setShadows(S.opts.shadows);
-  if (R && (!prev || prev.shaders !== S.opts.shaders)) R.setRich(S.opts.shaders);
-  if (R && (!prev || prev.textures !== S.opts.textures)) R.setTextures(S.opts.textures);   // painted the first time it's picked
-  R?.farland?.setLevel(S.opts.farLand ?? 2);
-  if (world) world.radius = viewRadius(S.opts);
+  if (JSON.stringify(S.opts) !== lastStored) { lastStored = JSON.stringify(S.opts); k.store.set('opts', S.opts); }
+  if (R && (!prev || prev.shadows !== o.shadows)) R.setShadows(o.shadows);
+  if (R && (!prev || prev.shaders !== o.shaders)) R.setRich(o.shaders);
+  if (R && (!prev || prev.textures !== o.textures)) R.setTextures(o.textures);   // painted the first time it's picked
+  R?.farland?.setLevel(o.farLand ?? 2);
+  if (world) world.radius = viewRadius(o);
 }
 
 function reset(k, seed, gen = null) {   // gen: a new world's land settings (worldgen.js; default: the defaults)
@@ -223,7 +226,7 @@ function reset(k, seed, gen = null) {   // gen: a new world's land settings (wor
   if (!(stored.v >= 5) && (stored.render == null || stored.render === 1)) stored.render = 'auto';
   stored.v = 5;
   S.opts = { ...DEFAULT_OPTS, ...stored };
-  lastOpts = '';
+  lastOpts = ''; lastStored = '';
   S.gen = gen || newWorldGen();          // (the default recipe's land: recipe.js)
   startWorld(k);
   const P = S.player;
@@ -427,7 +430,7 @@ export const game = {
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
         nightSight: (P.fx?.sight || 0) > 0,
         biomeFog: S.recipe?.theme?.fog && S.recipe.theme.haze > 0 ? [S.recipe.theme.fog, S.recipe.theme.haze] : landOf(S.seed) >= 2 ? LAND_KINDS[S.biomeKind]?.fog || null : null,   // (a recipe's own air: recipe.js theme)
-        view: k.view, viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
+        eco: ecoOn(), view: k.view, viewDist: viewDistance(effOpts(S.opts)), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }), world);
       r.hand.visible = S.phase === 'play' && !S.photo && !S.hideHud;
     }
@@ -539,6 +542,7 @@ export function cleanFx(fx) {
 export const _debug = {
   wx,
   sched,                           // the frame scheduler: systems, budgets, tiers (sched.js)
+  eco: { ecoOn, effOpts, setEco }, // battery saver (eco.js): setEco(true) in tests
   get kk() { return kk; },         // the kit's k (k.perf: the systems' times)
   setFarTiers,                     // creatures far from everyone think less often (mobs.js; on in a browser)
   setTiers,                        // crops and fires far from everyone counted in bigger steps (sim/tiers.js; on in a browser)

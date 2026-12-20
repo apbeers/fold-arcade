@@ -209,7 +209,7 @@ function tickBoards(dt) {
   }
   stats.ms = (performance.now?.() ?? 0) - t0;
 }
-system('boards', { phase: 'frame', order: 477, budget: 0.1, defer: true, tick: (dt) => tickBoards(dt) });
+system('boards', { phase: 'frame', eco: 'slower', order: 477, budget: 0.1, defer: true, tick: (dt) => tickBoards(dt) });
 MAP_MARKS.push(() => {
   if (!settings().boards || !(settings().bounties > 0)) return [];
   const P = S.player, out = [];

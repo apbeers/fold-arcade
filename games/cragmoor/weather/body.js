@@ -133,4 +133,4 @@ export function drawBody(ctx) {
   if (Bd.zap > 0) { ctx.fillStyle = `rgba(255,250,200,${0.08 + 0.06 * Math.sin(S.playT * 30)})`; ctx.fillRect(-320, -225, 960, 675); }
 }
 
-system('weatherBody', { phase: 'frame', order: 105, budget: 0.2, when: () => !T?.dedicated, tick: (dt, k) => tickBody(dt, k) });
+system('weatherBody', { phase: 'frame', eco: 'run', order: 105, budget: 0.2, when: () => !T?.dedicated, tick: (dt, k) => tickBody(dt, k) });

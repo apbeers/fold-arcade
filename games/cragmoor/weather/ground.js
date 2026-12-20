@@ -64,4 +64,4 @@ export function tickDrifts(dt) {
 }
 export const driftCount = () => Object.keys(S.drifted || {}).length;
 
-system('drifts', { order: 212, budget: 0.3, defer: true, tick: (dt) => tickDrifts(dt) });
+system('drifts', { eco: 'slower', order: 212, budget: 0.3, defer: true, tick: (dt) => tickDrifts(dt) });

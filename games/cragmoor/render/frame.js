@@ -216,7 +216,7 @@ export const methods = {
     }
 
     this.precipitation(v, world);
-    this.skyFx(v, world);
+    this.skyFx(v.eco ? { ...v, fx: 0 } : v, world);   // (battery saver: no meteors, glints or dust devils drawn, eco.js)
     if (this.waterU) this.waterU.uSea.value = v.sea || 0;   // storm swell (weather.js weatherView sea)
 
     // ---- a fishing float and its line back to the rod tip

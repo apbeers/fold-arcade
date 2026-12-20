@@ -62,5 +62,5 @@ function tickPastSync(dt) {
   T.s.send('pastst', d);
   stats.sent++;
 }
-system('pastimesSync', { phase: 'frame', order: 480, budget: 0.1, tick: (dt) => tickPastSync(dt) });
+system('pastimesSync', { phase: 'frame', eco: 'run', order: 480, budget: 0.1, tick: (dt) => tickPastSync(dt) });
 export const syncDebug = { ACTS, RESES, SHARED, reset: () => { syncT = 0; last = ''; fullT = 0; } };

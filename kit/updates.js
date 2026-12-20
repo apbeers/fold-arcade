@@ -17,6 +17,7 @@
 
 import { buildInfo } from './version.js';
 import { fetchManifest, offlineState, syncAll, syncGroup, compare } from './offline.js';
+import { ecoActive } from './eco.js';
 
 const LOG_KEY = 'fold-arcade.updates';
 const MAX_LOG = 20;
@@ -101,9 +102,10 @@ export function startApp({ home = false } = {}) {
   if (!home) return Promise.resolve({ status: 'skipped' });
   const run = (reason) => checkForUpdates({ reason }).then((r) => { maybeReload(home); return r; }).catch(() => {});
   const launch = run('launch');
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && Date.now() - lastCheck > GAP_MS) run('resume');
-  });
-  addEventListener('pageshow', (e) => { if (e.persisted && Date.now() - lastCheck > GAP_MS) run('resume'); });
+  // Coming back to the page checks again, unless battery saver is on (eco.js): then the check at launch
+  // (and Settings → Check now) is enough
+  const again = () => { if (Date.now() - lastCheck > GAP_MS && !ecoActive()) run('resume'); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') again(); });
+  addEventListener('pageshow', (e) => { if (e.persisted) again(); });
   return launch;
 }

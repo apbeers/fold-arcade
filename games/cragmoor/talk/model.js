@@ -8,6 +8,7 @@
 import { kit, settings } from './store.js';
 import { sheetText } from './sheet.js';
 import { ACTIONS } from './actions.js';
+import { ecoOn } from '../eco.js';
 
 export const REPLY_TOKENS = 170;
 export const SYSTEM = 'You voice one villager in a cosy block-building game. Answer the player in 1-3 short sentences, in character (their manner and quirk), plain and warm, no lists. '
@@ -32,7 +33,7 @@ export function replyMessages(sh, turns, said) {
 let down = '';             // why the model can't be used this session (it failed to load)
 export function modelReady() {
   const k = kit();
-  if (settings().model === false || down || !k?.helper?.status) return false;
+  if (settings().model === false || down || !k?.helper?.status || ecoOn()) return false;   // battery saver: the game's own lines (eco.js)
   try { return k.helper.status().state === 'ready'; } catch { return false; }
 }
 export const modelState = () => { const k = kit(); try { return down ? 'unavailable' : k?.helper?.status?.().state || 'unavailable'; } catch { return 'unavailable'; } };

@@ -20,6 +20,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `cragmoor-community-twophones.mjs` | Cragmoor checks: community playing together, two copies of the game in one Node process joined by a fake link (lib/twocopies.mjs). |
 | `cragmoor-community.mjs` | Cragmoor checks, in plain Node: community (games/cragmoor/community/). |
 | `cragmoor-decor.mjs` | Cragmoor checks, in plain Node: decorating a home (furniture.js, decor.js). |
+| `cragmoor-eco.mjs` | Cragmoor checks, in plain Node: battery saver (games/cragmoor/eco.js, the scheduler's eco policies in sched.js). |
 | `cragmoor-edit-world.mjs` | Cragmoor checks, in plain Node: changing a world already made (games/cragmoor/edit/). |
 | `cragmoor-eras.mjs` | Land 4 (gen/, eras/): the eras' villages, towns and cities. |
 | `cragmoor-explore.mjs` | Cragmoor checks, in plain Node: the fourth batch of places (explore.js) and what comes with them. |

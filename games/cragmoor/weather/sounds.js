@@ -121,4 +121,4 @@ export function hushWeather() { if (A.loops) for (const l of Object.values(A.loo
 // The bots: what would play now.
 export const weatherSoundState = () => ({ thunder: A.thunder.length, duck: A.duck, ...Object.fromEntries(Object.entries(A.loops || {}).map(([k, l]) => [k, l.vol || 0])) });
 
-system('weatherSound', { phase: 'frame', order: 211, budget: 0.2, when: () => !!S && !T?.dedicated, tick: (dt, k) => updateWeatherSound(dt, k) });
+system('weatherSound', { phase: 'frame', eco: 'slower', order: 211, budget: 0.2, when: () => !!S && !T?.dedicated, tick: (dt, k) => updateWeatherSound(dt, k) });

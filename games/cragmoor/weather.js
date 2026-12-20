@@ -23,6 +23,7 @@ import { cloudsView } from './weather/clouds.js';
 import { microWeather, coastMist, windUp } from './weather/micro.js';
 import { WX } from './weather/hooks.js';
 import { thunder } from './weather/sounds.js';
+import { effOpts } from './eco.js';
 
 const c01 = (v) => Math.max(0, Math.min(1, v));
 // Saved with the world (saved.js); none yet (a new world) stays none until the host picks one
@@ -146,7 +147,7 @@ export const localClimate = () => W.here;
 const sm = (a, b, x) => { const t = c01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const FX = { full: 1, light: 0.45, off: 0 };
-export const fxLevel = () => FX[S.opts?.weatherFx] ?? 1;
+export const fxLevel = () => FX[effOpts(S.opts)?.weatherFx] ?? 1;   // (battery saver: at most Light, eco.js)
 
 // What's where you are, once a second: the climate, the weather's form here, the morning's mist.
 function lookAround() {

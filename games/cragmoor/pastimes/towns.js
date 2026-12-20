@@ -105,5 +105,5 @@ function tickTowns(dt) {
   }
   stats.ms = (performance.now?.() ?? 0) - t0;
 }
-system('pastimeTowns', { phase: 'host', order: 476, budget: 0.3, defer: true, tick: (dt) => tickTowns(dt) });
+system('pastimeTowns', { phase: 'host', eco: 'slower', order: 476, budget: 0.3, defer: true, tick: (dt) => tickTowns(dt) });
 export const townsDebug = { spotsFor, settleTown, townAt, stats, groundAt, open };

@@ -93,7 +93,7 @@ export function tickWinter(dt) {
   }
   if (S.mobs.some((m) => m.gone)) S.mobs = S.mobs.filter((m) => !m.gone);
 }
-system('winter', { order: 215, budget: 0.05, defer: true, tick: (dt) => tickWinter(dt) });
+system('winter', { eco: 'slower', order: 215, budget: 0.05, defer: true, tick: (dt) => tickWinter(dt) });
 
 feat('snowman', () => (S.stats.snowmen || 0) > 0);
 feat('sledding', () => GO.sledding);

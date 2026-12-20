@@ -6,8 +6,11 @@
 // (mobs.js farTiers). On in a browser; off in Node unless a test turns them on (bots stay frame-exact).
 
 import { S, T } from '../state.js';
+import { ecoOn } from '../eco.js';
 
 export const FAR = 64;                   // blocks (across, from every player) past which work is summarised
+export const ECO_FAR = 32;               // the same with battery saver on (eco.js): summarised from nearer
+export const farRadius = () => (ecoOn() ? ECO_FAR : FAR);
 export const tiers = { on: typeof window !== 'undefined' };
 export const setTiers = (on) => { tiers.on = !!on; };
 
@@ -18,7 +21,7 @@ export function watchers() {
   return out;
 }
 // (x, z) is more than `far` blocks from every player
-export function farFromAll(x, z, who = watchers(), far = FAR) {
+export function farFromAll(x, z, who = watchers(), far = farRadius()) {
   for (const p of who) if (Math.abs(p.x - x) < far && Math.abs(p.z - z) < far) return false;
   return true;
 }

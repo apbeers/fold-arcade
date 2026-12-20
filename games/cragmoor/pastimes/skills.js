@@ -96,7 +96,7 @@ export function tickSkills(dt, k) {
   if (base.walked >= 40) { addXp('exploring', Math.floor(base.walked / 40), k); base.walked %= 40; }
   stats.ms = (performance.now?.() ?? 0) - t0;
 }
-system('skills', { phase: 'frame', order: 470, budget: 0.05, tick: (dt, k) => tickSkills(dt, k) });
+system('skills', { phase: 'frame', eco: 'run', order: 470, budget: 0.05, tick: (dt, k) => tickSkills(dt, k) });
 
 // ---------------------------------------------------------------- the perks
 const lv = (key) => level(key);

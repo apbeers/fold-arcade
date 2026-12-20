@@ -191,10 +191,14 @@
     startApp({ home: true });
   </script>
   <!-- Game helper (kit/helper.js): download its language model in the background, once,
-       resumable; it never blocks the arcade. Settings → Game helper turns it off or deletes it. -->
+       resumable; it never blocks the arcade. Settings → Game helper turns it off or deletes it.
+       Battery saver (kit/eco.js) leaves it until it's off, or the player starts it in Settings. -->
   <script type="module">
     import { startHelperDownload } from './kit/helper.js';
-    setTimeout(() => startHelperDownload(), 4000);   // after the arcade's own files
+    import { ecoActive, waitForBattery, onEcoChange } from './kit/eco.js';
+    const go = () => { if (!ecoActive()) startHelperDownload(); };
+    setTimeout(() => waitForBattery().then(go), 4000);   // after the arcade's own files
+    onEcoChange(go);
   </script>
 </body>
 </html>

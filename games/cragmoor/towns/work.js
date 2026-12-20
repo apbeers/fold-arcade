@@ -21,6 +21,7 @@ import { isNatural } from '../sim/jobs.js';
 import { TW, JOBS_MAX, settings, now, setBlock, isHost } from './store.js';
 import { lively } from './places.js';
 import { mendable, repairsOf } from './damage.js';
+import { ecoOn } from '../eco.js';
 
 export const RATE = 0.5;                       // blocks a second, a builder, by day
 const BUILDERS = { low: 1, mid: 2, high: 3 };
@@ -135,6 +136,8 @@ export function tickWork(dt) {
     let n = 0;
     while (op && t.credit >= 8 + op.cost && n < CATCH && left() > -2) { t.credit -= op.cost; place(op, c); n++; op = nextOp(e, c); }
     if (!op || !day) { if (!day) releaseBuilders(e.key); continue; }
+    // battery saver (eco.js): no builders walking about; what they'd put up goes up as it's earned (the summary)
+    if (ecoOn()) { releaseBuilders(e.key); if (t.credit >= op.cost) { t.credit -= op.cost; place(op, c); } continue; }
     const crew = buildersOf(e);
     if (!crew.length) { if (t.credit >= op.cost) { t.credit -= op.cost; place(op, c); } continue; }   // nobody about: it goes up all the same
     for (const m of crew) builderStep(m, e, c, dt);

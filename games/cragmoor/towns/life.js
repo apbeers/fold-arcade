@@ -22,6 +22,7 @@ import { bondOf } from '../talk/bonds.js';
 import { bark } from '../talk/barks.js';
 import { settings, setBlock, isHost, hashOf, today } from './store.js';
 import { lively, livelyTown } from './places.js';
+import { ecoOn } from '../eco.js';
 
 const THINK = 2;                // seconds between a villager's plans
 const PER_STEP = 6;             // plans made a step at most
@@ -221,7 +222,8 @@ export function tickLife(dt) {
   if (!S || !isHost()) return;
   const on = settings().life > 0;
   const vs = S.mobs.filter((m) => m.type === 'villager' && m.village && m.home && !['story', 'survivor', 'hermit', 'curator'].includes(m.prof));
-  if (!on) { for (const m of vs) if (m.life && !m.work) m.life = null; return; }
+  // off in the recipe, or battery saver (eco.js): villagers keep no daily rounds (they wander as before towns lived)
+  if (!on || ecoOn()) { for (const m of vs) if (m.life && !m.work) m.life = null; return; }
   lively(0);
   let n = 0;
   for (let i = 0; i < vs.length; i++) {

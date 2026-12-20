@@ -134,4 +134,4 @@ export { CULL_LAYER };
 
 // Each frame: search again if the camera moved to another section or chunks changed (cheap otherwise)
 // (with the player's eye and view: frame.js checks again with the camera's own, in case it is elsewhere)
-system('culling', { phase: 'frame', order: 470, budget: 0.5, tick: () => { const P = S?.player; if (P && R?.secInfo) R.cullSections(P.x, P.y + EYE, P.z, P.yaw, P.pitch); } });
+system('culling', { phase: 'frame', eco: 'slower', order: 470, budget: 0.5, tick: () => { const P = S?.player; if (P && R?.secInfo) R.cullSections(P.x, P.y + EYE, P.z, P.yaw, P.pitch); } });

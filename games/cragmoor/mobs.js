@@ -29,6 +29,7 @@ import { genOf } from './worldgen.js';
 import { realmsNear, inRealm } from './gen/realms.js';
 import { MODULES } from './mobs/index.js';
 import { limits } from './sched.js';
+import { ecoOn } from './eco.js';
 import { skiesOf } from './weather/sky.js';
 import { routeStep, dropRoute } from './sim/routes.js';
 
@@ -162,7 +163,7 @@ let farTiers = typeof window !== 'undefined', tierStep = 0;
 export const setFarTiers = (on) => { farTiers = !!on; };
 export function updateMobs(S, world, dtStep, hooks) {
   tierStep++;
-  const dt0 = dtStep;
+  const dt0 = dtStep, eco = ecoOn(), tierNear = eco ? 24 : 48;
   { const w = S.weather, s = Math.max(0, Math.min(1, w?.wind || 0)); WIND = [Math.cos(w?.dir || 0) * s, Math.sin(w?.dir || 0) * s]; SAIL = skiesOf(S.recipe).sea ? 1 : 0; }
   const all = [S.player, ...(S.others || [])];
   for (const m of S.mobs) {
@@ -182,8 +183,9 @@ export function updateMobs(S, world, dtStep, hooks) {
     // Distance tiers: past 48 blocks from every player a creature thinks and moves every 2nd step, past 96
     // every 4th, with the time it missed (nobody's near enough to see the difference). Not one that's
     // ridden, fighting, a boss or a soldier.
-    if (farTiers && best > 48 * 48 && !m.ride && !m.foe && !t.boss && !t.soldier && !t.boat && !t.cart) {
-      const every = best > 96 * 96 ? 4 : 2;
+    // (battery saver, eco.js: from 24 blocks, and one step in 4 or 8)
+    if (farTiers && best > tierNear * tierNear && !m.ride && !m.foe && !t.boss && !t.soldier && !t.boat && !t.cart) {
+      const every = (best > tierNear * tierNear * 4 ? 4 : 2) * (eco ? 2 : 1);
       m.farDt = (m.farDt || 0) + dt;
       if (((m.id + tierStep) % every) !== 0) continue;
       dt = m.farDt; m.farDt = 0;

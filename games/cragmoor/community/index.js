@@ -48,11 +48,11 @@ useHooks.push((hit) => own.useCharter(hit));
 
 // Systems: the host's own towns and projects (small, deferrable: bots/cragmoor-community.mjs times each), each
 // phone's party perks and placing, and the messages playing together
-system('ownTowns', { order: 405, budget: 0.3, defer: true, tick: (dt) => own.tickOwn(dt) });
-system('projects', { order: 406, budget: 0.2, defer: true, tick: (dt) => projects.tickProjects(dt) });
-system('party', { phase: 'frame', order: 338, budget: 0.1, tick: (dt) => party.tickParty(dt) });
-system('addWorld', { phase: 'frame', order: 339, budget: 0.5, defer: true, tick: () => place.tickAdd() });
-system('commSync', { phase: 'frame', order: 341, budget: 0.1, tick: (dt) => sync.tickCommSync(dt) });
+system('ownTowns', { eco: 'slower', order: 405, budget: 0.3, defer: true, tick: (dt) => own.tickOwn(dt) });
+system('projects', { eco: 'slower', order: 406, budget: 0.2, defer: true, tick: (dt) => projects.tickProjects(dt) });
+system('party', { phase: 'frame', eco: 'run', order: 338, budget: 0.1, tick: (dt) => party.tickParty(dt) });
+system('addWorld', { phase: 'frame', eco: 'run', order: 339, budget: 0.5, defer: true, tick: () => place.tickAdd() });
+system('commSync', { phase: 'frame', eco: 'run', order: 341, budget: 0.1, tick: (dt) => sync.tickCommSync(dt) });
 
 export { registerAddChat } from './addchat.js';
 // The pause menu's rows: only what can be used now

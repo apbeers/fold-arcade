@@ -149,7 +149,7 @@ export function tickEvents(dt) {
   if (ev === 'meteors' && S.daylight < 0.3) starFalls(dt);
   else E.falls = E.falls.filter((f) => (f.t += dt) < 1.6);
 }
-system('skyEvents', { phase: 'frame', order: 214, budget: 0.05, tick: (dt) => tickEvents(dt) });
+system('skyEvents', { phase: 'frame', eco: 'run', order: 214, budget: 0.05, tick: (dt) => tickEvents(dt) });
 
 feat('stargazer', () => Object.keys(S.stats.skyEvents || {}).length > 0);
 feat('starcatcher', () => countItem(S.player.inv, I.starfragment) > 0);

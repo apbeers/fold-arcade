@@ -39,7 +39,7 @@ import { openChat, convoDebug, stats as convoStats } from './convo.js';
 import { tickWalks, checkAction, runAction, actionsDebug, stats as actionStats } from './actions.js';
 import { sheetOf, sheetText } from './sheet.js';
 import { askWhere, placesKnown } from './where.js';
-import { modelDebug, repairReply, partialSay, replyMessages, replySchema } from './model.js';
+import { modelDebug, modelReady, repairReply, partialSay, replyMessages, replySchema } from './model.js';
 import { gameReply, gameSuggestions } from './reply.js';
 import { markList, addMark } from './marks.js';
 import { talk as villagerTalk } from '../villagers.js';
@@ -56,17 +56,17 @@ villagerTalk.chat = openChat;           // using a villager opens a conversation
 
 const player = () => !T?.dedicated;
 let heardT = 0;
-system('talkLocal', { phase: 'frame', order: 330, budget: 0.1, tick: (dt) => { watchLocal(dt); tickSync(dt); if ((heardT -= dt) <= 0) { heardT = 2; confirmHeard(); } } });
-system('barks', { phase: 'frame', order: 335, budget: 0.2, when: player, tick: (dt) => tickBarks(dt) });
-system('talkWatch', { order: 405, budget: 0.2, defer: true, tick: (dt) => watchWorld(dt) });
-system('walks', { order: 407, budget: 0.05, tick: (dt) => tickWalks(dt) });   // villagers walking with you
-system('clues', { order: 408, budget: 0.1, defer: true, tick: (dt) => tickClues(dt) });   // the story's leads, by word of mouth
+system('talkLocal', { phase: 'frame', eco: 'run', order: 330, budget: 0.1, tick: (dt) => { watchLocal(dt); tickSync(dt); if ((heardT -= dt) <= 0) { heardT = 2; confirmHeard(); } } });
+system('barks', { phase: 'frame', eco: 'off', order: 335, budget: 0.2, when: player, tick: (dt) => tickBarks(dt) });
+system('talkWatch', { eco: 'slower', order: 405, budget: 0.2, defer: true, tick: (dt) => watchWorld(dt) });
+system('walks', { eco: 'run', order: 407, budget: 0.05, tick: (dt) => tickWalks(dt) });   // villagers walking with you
+system('clues', { eco: 'slower', order: 408, budget: 0.1, defer: true, tick: (dt) => tickClues(dt) });   // the story's leads, by word of mouth
 // Achievements (games.js): a first chat, a friend, a lead heard
 const myBonds = () => (S?.talk?.bonds?.[meKey()]) || {};
 feat('chatty', () => Object.values(myBonds()).some((b) => b.n > 0));
 feat('friend', () => Object.values(myBonds()).some((b) => b.f >= 3));
 feat('rumour', () => (S?.heard || []).length > 0);
-system('gossip', { order: 406, budget: 0.3, defer: true, tick: (dt) => tickGossip(dt, 0.25) });
+system('gossip', { eco: 'slower', order: 406, budget: 0.3, defer: true, tick: (dt) => tickGossip(dt, 0.25) });
 
 export { drawBarks, noteEvent, talkMessages };
 // For the tests and _debug
@@ -74,7 +74,7 @@ export const talkDebug = {
   get TK() { return TK(); }, settings, now, meKey, events, eventText, newsLine, noteEvent, newsFor, knows, seeTowns, personOf, bondOf, noteBond, othersKnown, bark, bubbles,
   ev: eventsDebug, gossip: gossipDebug, gossipStats, barks: barksDebug, barkStats, bonds: bondsDebug, watchWorld, watchLocal, tickGossip, tickBarks, talkMessages,
   openChat, convo: convoDebug, convoStats, checkAction, runAction, actions: actionsDebug, actionStats, sheetOf, sheetText, askWhere, placesKnown,
-  model: modelDebug, repairReply, partialSay, replyMessages, replySchema, gameReply, gameSuggestions, markList, addMark,
+  model: modelDebug, modelReady, repairReply, partialSay, replyMessages, replySchema, gameReply, gameSuggestions, markList, addMark,
   clues: cluesDebug, clueStats, tickClues,
   get S() { return S; },
 };
