@@ -5,7 +5,8 @@
 
 import { rng, hash2 } from '../noise.js';
 import { CHUNK, SEA, B, DIRS, MEMORIAL, CHARRED, BLOCKS, LOGS } from '../defs.js';
-import { mat, put, fill, clear, piece, foundation, lampPost, ship, soft, AIR, FIXED_LAND, FIX6_LAND, FIX7_LAND } from '../eras/common.js';
+import { mat, put, fill, clear, piece, foundation, lampPost, ship, soft, AIR, FIXED_LAND, FIX6_LAND, FIX7_LAND, stepsDown, doorCut } from '../eras/common.js';
+const OPEN7 = new Set(['park', 'farm', 'pen', 'market']);
 import { BUILD, pick } from '../eras/buildings.js';
 import { eraOf, paletteFor } from '../eras/index.js';
 import { K } from '../land2.js';
@@ -79,6 +80,7 @@ export function buildSettlement(w0, s, colAt, seed, G) {
   const w = s.variant === 'burned' ? burnedWriter(w0, seed, s, (G?.v ?? 4) >= FIXED_LAND) : w0;
   const cx = Math.floor(w.X0 / CHUNK), cz = Math.floor(w.Z0 / CHUNK);
   const C = contextOf(s, seed, colAt, G), { P, E } = C, plan = s.plan;
+  w.fix7 = C.fix7;              // (furnish: a room across a chunk's side furnished the same from both chunks)
   const here = partsIn(s, cx, cz);
   // roads first (buildings stand beside them, the centre over them)
   for (const rd of here.roads) road(w, rd, C);
@@ -88,6 +90,9 @@ export function buildSettlement(w0, s, colAt, seed, G) {
     const f = E.build?.[L.kind] || BUILD[L.kind] || BUILD.house;
     f(w, L, C);
   }
+  // (land 7: steps down from every building's door to the ground before it, whoever built it, once all are
+  // built (a neighbour's foundation cuts the slope round it): an era's halls and temples had doors over drops)
+  if (C.fix7 && !C.ruined) for (const L of here.lots) if (!L.ruined && L.doorAt && !OPEN7.has(L.kind) && w.touches(L.x0 - 3, L.z0 - 3, L.x1 + 3, L.z1 + 3)) { doorCut(w, L.doorAt[0], L.y, L.doorAt[1], L.door, P); stepsDown(w, L.doorAt[0], L.y, L.doorAt[1], L.door, P, colAt, 0, true); }
   if (plan.wall && touchesWall(w, plan.wall)) cityWall(w, plan.wall, C, s);
   for (const d of here.docks) dock(w, d, C, s);
   for (const [x, z] of here.lamps) {

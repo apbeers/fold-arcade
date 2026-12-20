@@ -129,6 +129,8 @@ export function planSettlement(seed, key, x, z, here, E, size, G, salt) {
     // (land 7: no building perched high over the ground under it, or dug deep into a hillside)
     if ((G?.v ?? 4) >= 7 && (g.hi - y > 7 || y - g.lo > 9)) return null;
     mark(b.x0, b.z0, b.x1, b.z1, 2);
+    // (land 7: the way from its door to the road kept clear: another lot was put in a door's yard before)
+    if ((G?.v ?? 4) >= 7) for (let k = 1; k <= back; k++) { const cx = X - fx * (back - k), cz = Z - fz * (back - k); mark(cx - sx, cz - sz, cx + sx, cz + sz, 1); }
     return { kind, ...b, y, door: dir, doorAt: [X - fx * back, Z - fz * back], n: lots.length };
   };
   const SIZE = { house: [5, 9, 6, 9], shop: [5, 8, 7, 9], workshop: [7, 10, 7, 10], tavern: [8, 11, 8, 11], temple: [9, 15, 11, 17], hall: [9, 13, 13, 17], bath: [9, 13, 9, 13], tower: [5, 7, 5, 7], store: [6, 9, 6, 9], park: [9, 13, 9, 13], farm: [7, 9, 7, 9], pen: [6, 8, 6, 8], market: [9, 13, 9, 11] };

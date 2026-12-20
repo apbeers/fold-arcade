@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "3e91b045ae25",
-   "size": 2982483,
+   "hash": "b0ff56a8f27b",
+   "size": 2986651,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -628,8 +628,8 @@
     ],
     [
      "games/cragmoor/eras/common.js",
-     41782,
-     "e072a06b4b63"
+     44983,
+     "7dcc84784c1c"
     ],
     [
      "games/cragmoor/eras/dynasty/index.js",
@@ -733,8 +733,8 @@
     ],
     [
      "games/cragmoor/gen/build.js",
-     20926,
-     "7ed4cc6d14af"
+     21621,
+     "682b2a3562d0"
     ],
     [
      "games/cragmoor/gen/caves.js",
@@ -808,8 +808,8 @@
     ],
     [
      "games/cragmoor/gen/town.js",
-     23246,
-     "2696497ba2d5"
+     23518,
+     "d8d40ee12a8d"
     ],
     [
      "games/cragmoor/gen/trees.js",

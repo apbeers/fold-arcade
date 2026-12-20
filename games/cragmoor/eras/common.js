@@ -101,9 +101,24 @@ export function doorStep(w, x, y, z, dir, P, n = 3) {
     if (g === 0 || g === B.water || (g > 0 && soft(g))) put(w, X, y, Z, P.path || mat('path'));
   }
 }
+// Land 7: the two blocks in front of a door cut to its floor's level through the ground or a road laid higher
+// (the road beside a house on a slope could pass a block over its doorstep), so the door is never walled off
+const ROADISH = new Set(['path', 'flagstone', 'cobbles', 'cobble', 'stonebrick', 'gravel'].map((k) => B[k]).filter((id) => id > 0));
+export function doorCut(w, x, y, z, dir, P, n = 2) {
+  const [dx, dz] = DIRS[dir], road = new Set([P.road, P.lane, P.street, P.path].filter(Array.isArray).map((m) => m[0]));
+  for (let k = 1; k <= n; k++) {
+    const X = x + dx * k, Z = z + dz * k;
+    if (!w.inside(X, Z)) continue;
+    let stop = false;
+    for (let yy = y + 1; yy <= y + 2; yy++) { const id = w.get(X, yy, Z); if (id > 0 && (GROUND.has(id) || soft(id) || ROADISH.has(id) || road.has(id))) w.set(X, yy, Z, 0); else if (id > 0) stop = true; }
+    if (stop) break;
+    const g = w.get(X, y, Z);
+    if (g === 0 || g === B.water || (g > 0 && soft(g))) put(w, X, y, Z, P.path || mat('path'));
+  }
+}
 // Land 6: past a door's step (doorStep, n long), steps down to the ground where it lies lower, so the door
 // can be walked up to (a house on a slope's edge had its door over a drop).
-export function stepsDown(w, x, y, z, dir, P, colAt, n = 3) {
+export function stepsDown(w, x, y, z, dir, P, colAt, n = 3, under = false) {
   const [dx, dz] = DIRS[dir];
   let cur = y;                                       // the top of the last step
   for (let j = 1; j <= 12; j++) {
@@ -115,6 +130,7 @@ export function stepsDown(w, x, y, z, dir, P, colAt, n = 3) {
     cur--;
     if (!w.inside(X, Z)) continue;
     put(w, X, cur, Z, P.path || mat('path'));
+    if (under) for (let yy = cur - 1; yy > t; yy--) put(w, X, yy, Z, P.found || mat('cobble'));     // (land 7: on something, not a lone step)
     for (let yy = cur + 1; yy <= cur + 2; yy++) if (soft(w.get(X, yy, Z))) w.set(X, yy, Z, 0);
   }
 }
@@ -286,8 +302,33 @@ export function furnish(w, room, use, r, o = {}) {
   const [ddx, ddz] = DIRS[door];
   const doorAt = o.doorAt || [(x0 + x1) >> 1, (z0 + z1) >> 1];
   const used = new Set();
-  const free = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && !used.has(x * 4096 + z) && Math.abs(x - doorAt[0]) + Math.abs(z - doorAt[1]) > 1 && w.get(x, y + 1, z) === 0;
-  const at = (x, z, m, yy = y + 1) => { if (!free(x, z)) return false; used.add(x * 4096 + z); put(w, x, yy, z, m); return true; };
+  // (land 7, w.fix7: a spot in the next chunk (-1: not seen from here) counts as free and a wall there as a wall,
+  // so both chunks a room crosses place the same things in the same spots; before, each filled its own half)
+  const f7 = !!w.fix7, open = (g) => g === 0 || (f7 && g === -1);
+  const free = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && !used.has(x * 4096 + z) && Math.abs(x - doorAt[0]) + Math.abs(z - doorAt[1]) > 1 && open(w.get(x, y + 1, z));
+  // (land 7: nothing put where it would cut a spot of the floor, or a piece already there, off from the way in;
+  // a small room filled up with a row of furniture across it before)
+  const entry = doorAt[0] >= x0 && doorAt[0] <= x1 && doorAt[1] >= z0 && doorAt[1] <= z1 ? doorAt : null;
+  const low = new Set();        // (a shop's counter: a slab, stepped over)
+  const keepsWay = (bx, bz) => {
+    if (!f7 || !entry || process.env.NOKW) return true;
+    const W = x1 - x0 + 1, H = z1 - z0 + 1, seen = new Uint8Array(W * H), q = [entry];
+    const shut = (x, z) => (x === bx && z === bz) || (used.has(x * 4096 + z) && !low.has(x * 4096 + z));
+    let n = 0, want = 0;
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (!shut(x, z)) want++;
+    seen[(entry[0] - x0) + (entry[1] - z0) * W] = 1;
+    while (q.length) {
+      const [x, z] = q.pop(); n++;
+      for (const [dx, dz] of DIRS) { const X = x + dx, Z = z + dz, i = (X - x0) + (Z - z0) * W; if (X < x0 || X > x1 || Z < z0 || Z > z1 || seen[i] || shut(X, Z)) continue; seen[i] = 1; q.push([X, Z]); }
+    }
+    if (n < want) return false;
+    // and every piece beside the way (a bed or a chest with the floor before it taken can't be reached)
+    const by = (x, z) => DIRS.some(([dx, dz]) => { const X = x + dx, Z = z + dz; return X >= x0 && X <= x1 && Z >= z0 && Z <= z1 && seen[(X - x0) + (Z - z0) * W]; });
+    if (!by(bx, bz)) return false;
+    for (const k of used) { if (low.has(k)) continue; const x = Math.floor((k + 2048) / 4096), z = k - x * 4096; if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && !by(x, z)) return false; }
+    return true;
+  };
+  const at = (x, z, m, yy = y + 1) => { if (!free(x, z) || !keepsWay(x, z)) return false; used.add(x * 4096 + z); put(w, x, yy, z, m); return true; };
   // spots against the walls, the back wall (away from the door) first
   const ring = [];
   for (let x = x0; x <= x1; x++) { ring.push([x, ddz > 0 ? z0 : z1, ddz > 0 ? 0 : 2]); ring.push([x, ddz > 0 ? z1 : z0, ddz > 0 ? 2 : 0]); }
@@ -296,7 +337,7 @@ export function furnish(w, room, use, r, o = {}) {
   let k = 0;
   // facing into the room: the wall it stands on is `wd`, it faces the opposite way
   // (with fix: only against a wall that is there, not a window or a doorway, where it had nothing to hang on)
-  const walled = (x, z, wd) => !o.fix || !!SOLID[w.get(x + DIRS[wd][0], y + 1, z + DIRS[wd][1])];
+  const walled = (x, z, wd) => { if (!o.fix) return true; const g = w.get(x + DIRS[wd][0], y + 1, z + DIRS[wd][1]); return !!SOLID[g] || (f7 && g === -1); };
   const wallPut = (key, mm) => { for (let t = 0; t < ring.length; t++) { const [x, z, wd] = ring[(k + t) % ring.length]; if (walled(x, z, wd) && at(x, z, mm || piece(key, (wd + 2) & 3))) { k = (k + t + 1 + Math.floor(r() * 2)) % ring.length; return [x, z, wd]; } } return null; };
   const mid = [(x0 + x1) >> 1, (z0 + z1) >> 1];
   const light = o.light || piece('lamp');
@@ -313,7 +354,7 @@ export function furnish(w, room, use, r, o = {}) {
       chestFirst();
       if (use === 'shop' && (ddz ? z1 - z0 : x1 - x0) >= 3) {
         const cz = ddz > 0 ? z1 - 2 : ddz < 0 ? z0 + 2 : null, cx = ddx > 0 ? x1 - 2 : ddx < 0 ? x0 + 2 : null;
-        for (let t = (cz != null ? x0 : z0) + 1; t < (cz != null ? x1 : z1); t++) { const X = cz != null ? t : cx, Z = cz != null ? cz : t; if (free(X, Z) && Math.abs(X - doorAt[0]) + Math.abs(Z - doorAt[1]) > 2) { used.add(X * 4096 + Z); put(w, X, y + 1, Z, o.counter || mat('plankslab:1')); } }
+        for (let t = (cz != null ? x0 : z0) + 1; t < (cz != null ? x1 : z1); t++) { const X = cz != null ? t : cx, Z = cz != null ? cz : t; if (free(X, Z) && Math.abs(X - doorAt[0]) + Math.abs(Z - doorAt[1]) > 2) { used.add(X * 4096 + Z); low.add(X * 4096 + Z); put(w, X, y + 1, Z, o.counter || mat('plankslab:1')); } }
       }
       for (const t of chest6 ? T.filter((t) => t !== 'chest') : T) wallPut(null, mat(t));
       for (let i = 0; i < (use === 'store' ? 8 : 3); i++) wallPut(null, r() < 0.5 ? mat('barrel') : r() < 0.5 ? piece('crate') : mat('chest'));

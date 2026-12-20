@@ -17,6 +17,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `cloudworld.cjs` | Worlds backed up to the cloud in parts (kit/online.js, Settings → Back up worlds to the cloud), against a pretend server: off unless turned on; a world over 5 MB goes… |
 | `cragmoor-chat.cjs` | The helper chat's sizes and a game's own chat modes (k.chat, kit/chat.js), through Cragmoor's "Make a world" tab (chatmaker.js): maximized on the menus, normal and… |
 | `cragmoor-community.cjs` | Community screens in a real browser, on the open Duo and an upright phone: your town's screen (from the pause menu's Your town…, its people and needs shown, closed by a… |
+| `cragmoor-dungeons.cjs` | Dungeons in a real browser (land 7, games/cragmoor/dungeons/): a new world made with a known seed has its dungeons planned by the world worker (none waits on the main… |
 | `cragmoor-edit-world.cjs` | Change this world screen (edit/screen.js) in a real browser, on the Duo with real touch: the pause menu's Change this world…, each setting with what a change does… |
 | `cragmoor-farland.cjs` | Distant land (games/cragmoor/farland.js) in the browser: with Options → Distant land on, the far tiles come from their worker and are drawn past the chunks, the fog and… |
 | `cragmoor-maker.cjs` | "Describe a world…" (title.js, maker.js, kit/helper.js generate, kit/online.js askText) in a real browser, by keys (the controller) and taps. |
