@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "183a6d44e0dd",
-   "size": 2439693,
+   "hash": "cda87b6ec3e1",
+   "size": 2439727,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -483,8 +483,8 @@
     ],
     [
      "games/cragmoor/edit/index.js",
-     1652,
-     "cfe51de373f0"
+     1644,
+     "44266eac6b52"
     ],
     [
      "games/cragmoor/edit/screen.js",
@@ -743,8 +743,8 @@
     ],
     [
      "games/cragmoor/guide/changeworld.js",
-     1826,
-     "77f35319c859"
+     1821,
+     "eb6635ae685e"
     ],
     [
      "games/cragmoor/guide/farm-animals.js",
@@ -1558,8 +1558,8 @@
     ],
     [
      "games/cragmoor/title/pages.js",
-     13839,
-     "721f9489c800"
+     13886,
+     "096d335099bd"
     ],
     [
      "games/cragmoor/title.js",

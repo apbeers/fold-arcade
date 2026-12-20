@@ -18,7 +18,7 @@ import * as sync from './sync.js';
 export { editMessages, registerChangeChat, openWorldScreen, liveTarget, savedTarget };
 // The pause menu's entry, while playing (a guest is told only the host can).
 export const editMenu = () => (S?.phase === 'play' && !T?.dedicated ? [['Change this world…', () => openWorldScreen(liveTarget())]] : []);
-// The main menu's Edit World → World settings…: a world on the phone. done(target) once the screen closes.
+// The main menu's Edit World → Change…: a world on the phone. done(target) once the screen closes.
 export function editSaved(id, done = null) {
   return savedTarget(id).then((t) => (t ? openWorldScreen(t, { onClose: done }) : false)).catch((e) => { console.warn('Cragmoor: world not read for changing', e); return false; });
 }

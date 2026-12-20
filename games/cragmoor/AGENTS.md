@@ -117,7 +117,7 @@ Tests: `bots/cragmoor-sim.mjs` (tiers on and off give the same days), `browser/c
 
 ## Changing a made world (`edit/`)
 
-The World settings screen (pause menu → Change this world…, title → Edit → World settings…), the chat's
+The Change this world screen (pause menu → Change this world…, title → Edit → Change…), the chat's
 Change world mode, and History (undo). A change is a new **revision** of the recipe (`edits` in the save):
 `live` fields apply at once; `new-land` fields (only chunk-local land settings, `LOCAL_KEYS` in
 `worldgen.js`) start a new **land revision**, and each 8-chunk region is pinned to the revision it was first

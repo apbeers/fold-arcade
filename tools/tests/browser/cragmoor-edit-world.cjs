@@ -2,7 +2,7 @@
 // menu's Change this world…, each setting with what a change does (Changes now, New land only, Fixed), a value
 // changed with the controller and by tapping ◀▶, Review showing the change before it's made, Apply, History
 // and going back, the ✕ and B ways out, and changing a world on the phone that isn't open (the main menu's
-// Edit World → World settings…).
+// Edit World → Change…).
 //
 //   node tools/tests/browser/cragmoor-edit-world.cjs    (server: tools/test-server.sh start)
 
@@ -116,8 +116,12 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   // ---- a world on the phone, from the main menu
   await dbg('d.toTitle()');
   await until(() => dbg("return d.S.phase === 'title'"), 5000);
-  await dbg('return d.edits.editSaved(a)', id);
-  check('Edit World → World settings… opens it for a world on the phone', await until(() => page_().then((x) => x === 'main'), 4000));
+  await dbg("d.homePage('single')");
+  await press(p, 'c');                                    // X: Edit World (the newest world is picked)
+  await until(() => dbg("return d.home.page === 'edit' && !!(d.home.edit && d.home.edit.loaded)"), 4000);
+  await shot('editworld');
+  await tapGame(237, 159.5);                              // Change…
+  check('Edit World → Change… opens it for a world on the phone', await until(() => page_().then((x) => x === 'main'), 4000));
   it = await items();
   const ri = it.rows.findIndex((r) => /Day length/.test(r.label));
   await press(p, 'ArrowDown', ri - it.cursor);
