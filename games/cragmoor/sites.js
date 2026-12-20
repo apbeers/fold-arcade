@@ -557,6 +557,7 @@ function fenceRing(w, x0, z0, x1, z1, y, door, keep = () => true) {
 export function buildSites(seed, cx, cz, blocks, meta, cols) {
   const w = writer(cx, cz, blocks, meta);
   w.v3 = (genOf(seed)?.v || 1) >= 3;                // land 3's fixes (stilts to the ground)
+  w.v6 = (genOf(seed)?.v || 1) >= 6;                // land 6's (the sweep's: nothing left hanging in the air)
   const colAt = (x, z) => (w.inside(x, z) ? cols[(x - w.X0) + (z - w.Z0) * CHUNK] : col(seed, x, z));
   for (const [a, b] of roadsNear(seed, cx, cz)) road(w, a, b, colAt);
   for (const s of bigSitesTouching(seed, cx, cz, true)) {
@@ -875,6 +876,8 @@ function mine(w, s, colAt, seed) {
     }
     for (const [x, z] of [[s.x - 2, s.z - 2], [s.x + 2, s.z - 2], [s.x - 2, s.z + 2], [s.x + 2, s.z + 2]]) for (let yy = top + 1; yy <= top + 4; yy++) w.set(x, yy, z, B.pinelog);
     w.box(s.x - 2, top + 5, s.z, s.x + 2, top + 5, s.z, B.pinelog);
+    // (land 6: the beam rests on beams across the posts' tops; it hung in the air between them)
+    if (w.v6) for (const a of [-2, 2]) w.box(s.x + a, top + 5, s.z - 2, s.x + a, top + 5, s.z + 2, B.pinelog);
     w.set(s.x + 2, top + 1, s.z, B.lantern);
     w.set(s.x - 2, top + 1, s.z, B.barrel);
   }
@@ -1047,7 +1050,9 @@ const SMALL = {
     // the portico: steps, two columns and a roof over the door
     for (let dx = -2; dx <= 2; dx++) { w.set(x + dx, y, z + 6, B.stonebrick); w.set(x + dx, y, z + 7, B.stonebrick); w.set(x + dx, y + 4, z + 6, B.stoneslab); w.set(x + dx, y + 4, z + 7, B.stoneslab); }
     for (const dx of [-2, 2]) for (let yy = y + 1; yy <= y + 3; yy++) w.set(x + dx, yy, z + 7, B.sandstone);
-    w.set(x - 1, y + 3, z + 6, B.lantern); w.set(x + 1, y + 3, z + 6, B.lantern);
+    // (land 6: lights set in the portico's roof; its lanterns hung in the air under the slabs)
+    if (w.v6) { w.set(x - 1, y + 4, z + 6, B.glowgel); w.set(x + 1, y + 4, z + 6, B.glowgel); }
+    else { w.set(x - 1, y + 3, z + 6, B.lantern); w.set(x + 1, y + 3, z + 6, B.lantern); }
     for (const c of museumCases(s)) w.set(c.x, c.y, c.z, 123, 2);
   },
 };

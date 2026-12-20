@@ -2,7 +2,8 @@
 // growing (farm.js). Pure: each builder writes through put(x, y, z, id, leafy), where leafy means "only
 // into air or plants" (leaves and vines never replace ground or a build). r: a random 0..1 source.
 //
-//   TREES[kind](put, x, y, z, r)   y: the first block above the ground
+//   TREES[kind](put, x, y, z, r, sea, o)   y: the first block above the ground; o.joined (land 6): no part only
+//                                          touching the rest at a corner
 //
 // Kinds: ash, pine, spruce (taiga), birch, dark, giantdark (2 x 2 trunk), cherry, jungle, giantjungle,
 // acacia, swamp, mangrove (roots standing in shallow water), toadstool, icespike. The old ash and pine of
@@ -76,10 +77,12 @@ export const TREES = {
     blob(put, x + 0.5, y + h, z + 0.5, 4.6, 0.45, w.leaves, r);
     blob(put, x + 0.5, y + h + 2, z + 0.5, 3, 0.5, w.leaves, r);
   },
-  cherry(put, x, y, z, r) {
+  cherry(put, x, y, z, r, sea, o = {}) {
     const h = 4 + Math.floor(r() * 2), w = W.cherry;
     // a short trunk that forks into two or three arms, each with a wide pink crown
     trunk(put, x, y, z, h, w.log);
+    // (o.joined, land 6: the trunk reaches the fork, so every arm joins it; the arms stood a corner off its top)
+    if (o.joined) put(x, y + h, z, w.log, false);
     const arms = 2 + (r() < 0.4 ? 1 : 0), a0 = r() * Math.PI * 2;
     for (let i = 0; i < arms; i++) {
       const a = a0 + (i / arms) * Math.PI * 2, dx = Math.round(Math.cos(a) * 2), dz = Math.round(Math.sin(a) * 2);
@@ -148,9 +151,10 @@ export const TREES = {
     blob(put, x, base + h, z, 3, 0.55, w.leaves, r);
     vines(put, x, base + h - 2, z, 3, 2, r, 4);
   },
-  toadstool(put, x, y, z, r) {
+  toadstool(put, x, y, z, r, sea, o = {}) {
     const h = 4 + Math.floor(r() * 3);
-    for (let i = 0; i < h; i++) put(x, y + i, z, B.mushstem, false);
+    // (o.joined, land 6: the stem reaches the cap; it stopped a block short and the cap hung in the air)
+    for (let i = 0; i < h + (o.joined ? 1 : 0); i++) put(x, y + i, z, B.mushstem, false);
     const rad = 2 + (r() < 0.5 ? 1 : 0);
     for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
       const d = Math.hypot(dx, dz);

@@ -297,6 +297,13 @@ export function planSettlement(seed, key, x, z, here, E, size, G, salt) {
       if (shipping) {
         const len = E.ships.len || 19, off = (E.ships.beam || 3) + 3;
         dock.ship = { x: ex - sx * off - fx * Math.round(len / 3), z: ez - sz * off - fz * Math.round(len / 3), y: best.wl, dir: (dir + 2) & 3, len, style: E.ships.style || 'galleon', colors: E.ships.colors || [0, 4] };
+        // (land 6: the ship lies in open water clear of the houses, on either side of the pier, or there's
+        // none; it could lie across the shore, through the houses there)
+        if ((G?.v ?? 4) >= 6) {
+          const beam = E.ships.beam || 3, fits = (X, Z) => afloat(seed, X, Z, (dir + 2) & 3, len, beam, best.wl, lots);
+          const other = { x: ex + sx * off - fx * Math.round(len / 3), z: ez + sz * off - fz * Math.round(len / 3) };
+          if (!fits(dock.ship.x, dock.ship.z)) dock.ship = fits(other.x, other.z) ? { ...dock.ship, ...other } : null;
+        }
       }
       docks.push(dock);
       // the road down to it from the middle
@@ -307,5 +314,18 @@ export function planSettlement(seed, key, x, z, here, E, size, G, salt) {
     }
   }
   return { R, style, roads, centre, lots, wall, docks, lamps, spots, size };
+}
+// Land 6: does a ship (centre X, Z, pointing dir, len long, beam wide each side) lie on water deep enough at
+// level wl, clear of every lot?
+function afloat(seed, X, Z, dir, len, beam, wl, lots) {
+  const [fx, fz] = DIRS[dir], half = len >> 1, b = beam + 1;
+  const x0 = X - Math.abs(fx) * half - Math.abs(fz) * b, x1 = X + Math.abs(fx) * half + Math.abs(fz) * b;
+  const z0 = Z - Math.abs(fz) * half - Math.abs(fx) * b, z1 = Z + Math.abs(fz) * half + Math.abs(fx) * b;
+  if (lots.some((L) => L.x1 >= x0 - 1 && L.x0 <= x1 + 1 && L.z1 >= z0 - 1 && L.z0 <= z1 + 1)) return false;
+  for (let a = -half; a <= half; a += 2) for (const s of [-b, 0, b]) {
+    const c = col(seed, X + fx * a - fz * s, Z + fz * a + fx * s);
+    if (c.h >= wl - 1 || c.wl !== wl) return false;
+  }
+  return true;
 }
 void CHUNK;

@@ -21,6 +21,8 @@ function keep(w, L, C) {
   for (let t = 0; t < 4; t++) clear(w, ex - dx * t, L.y + 1, ez - dz * t, ex - dx * t, L.y + 2, ez - dz * t);
   doorway(w, ex - dx * 2, L.y, ez - dz * 2, L.door, P, {}); if (C.fix) doorStep(w, ex - dx * 2, L.y, ez - dz * 2, L.door, P);
   for (let k = 1; k <= base; k++) put(w, ex - dx * 4, L.y + k, ez - dz * 4, [mat('ladder')[0], (L.door + 2) & 3]);
+  // (land 6: a pillar behind it; the base is hollow, and the ladder leaned on nothing)
+  if (C.fix6) for (let k = 1; k < base; k++) put(w, ex - dx * 5, L.y + k, ez - dz * 5, mat('granite'));
   clear(w, ex - dx * 4, y, ez - dz * 4, ex - dx * 4, y, ez - dz * 4);
   const KP = { ...P, wall: mat('plaster'), post: mat('darkplanks'), roof: mat('inktile'), roof2: mat('inktile'), floor: mat('darkplanks') };
   let came = C.fix ? [ex - dx * 4, ez - dz * 4] : null;       // where the last ladder came up
@@ -30,12 +32,19 @@ function keep(w, L, C) {
     const last = s === 2 || b.x1 - b.x0 - 4 < 4 || b.z1 - b.z0 - 4 < 4;
     const lad = C.fix ? (last ? null : [b.x0 + 3, b.z0 + 3]) : [b.x0 + 1, b.z0 + 1];
     const top = walls(w, b, y, KP, r, { floors: 1, fh: 4, frame: 'banded', window: 'slit' });
+    // (land 6: a way out onto the roof below, on the door's side; it could only be looked at)
+    let out = null;
+    if (C.fix6 && s > 0) {
+      out = dz ? [(b.x0 + b.x1) >> 1, dz > 0 ? b.z1 : b.z0] : [dx > 0 ? b.x1 : b.x0, (b.z0 + b.z1) >> 1];
+      clear(w, out[0], y + 1, out[1], out[0], y + 2, out[1]);
+    }
     // (with fix: the ladder first, so the furniture keeps off it, and nothing round where the last one came up)
     if (C.fix && lad) for (let k = y + 1; k < top; k++) { put(w, lad[0] - 1, k, lad[1], KP.post); put(w, lad[0], k, lad[1], [mat('ladder')[0], 3]); }
     const keep = C.fix ? (came || lad || [-9999, -9999]) : [-9999, -9999];
     if (s === 0) furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y }, 'barracks', r, { fix: C.fix, door: L.door, doorAt: keep });
     else furnish(w, { x0: b.x0 + 1, z0: b.z0 + 1, x1: b.x1 - 1, z1: b.z1 - 1, y }, s === 2 ? 'hall' : 'store', r, { fix: C.fix, door: L.door, doorAt: keep, rich: true, rug: mat('tatami') });
     if (!C.fix) for (let k = y + 1; k < top; k++) put(w, lad[0], k, lad[1], [mat('ladder')[0], 3]);
+    if (out) clear(w, out[0] - dx, y + 1, out[1] - dz, out[0] - dx, y + 2, out[1] - dz);   // nothing in front of it
     came = lad;
     roof(w, b, top, s === 2 ? 'hip' : 'tiered', KP, r, { over: 2, curl: true, tip: s === 2 ? mat('giltstone') : null });
     y = top; b = { x0: b.x0 + 2, z0: b.z0 + 2, x1: b.x1 - 2, z1: b.z1 - 2 };

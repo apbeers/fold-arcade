@@ -20,6 +20,6 @@ export default {
       const c = cols[8 + 8 * CHUNK];
       if (c.h > SEA + 1 && c.biome !== HIGH && c.biome !== LAKE && c.h >= c.wl) ruin(blocks, meta, c.h, rng((seed + cx * 31 + cz * 17) | 0));
     }
-    buildStructures(seed, cx, cz, blocks, meta, cols, { MEADOW, FOREST, DESERT, TUNDRA }, { hamlet: !town });
+    buildStructures(seed, cx, cz, blocks, meta, cols, { MEADOW, FOREST, DESERT, TUNDRA }, { hamlet: !town, fix6: (G?.v ?? 4) >= 6 });
   },
 };

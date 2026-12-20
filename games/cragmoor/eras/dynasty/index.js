@@ -19,7 +19,8 @@ function pagoda(w, L, C) {
     if (s === 0) { doorway(w, dz ? cx : (dx > 0 ? b.x1 : b.x0), y, dz ? (dz > 0 ? b.z1 : b.z0) : cz, L.door, PP, { arch: true }); if (C.fix) doorStep(w, dz ? cx : (dx > 0 ? b.x1 : b.x0), y, dz ? (dz > 0 ? b.z1 : b.z0) : cz, L.door, PP); put(w, cx, y + 1, cz, piece('pedestal')); }
     // (with fix: the ladder climbs through the ceiling into the next storey, on a post of its own: the next
     // storey is a block smaller all round, so its wall stands where the old ladder came out)
-    const up = C.fix && R - 1 >= 2 && b.x1 - b.x0 >= 4 ? [b.x0 + 2, b.z0 + 2] : null;
+    // (land 6: none from the top storey, where it climbed into the roof)
+    const up = C.fix && R - 1 >= 2 && b.x1 - b.x0 >= 4 && !(C.fix6 && s === 4) ? [b.x0 + 2, b.z0 + 2] : null;
     if (!C.fix) { put(w, b.x0 + 1, y + 1, b.z0 + 1, [mat('ladder')[0], 3]); put(w, b.x0 + 1, y + 2, b.z0 + 1, [mat('ladder')[0], 3]); }
     else if (up) for (let k = y + 1; k <= y + 3; k++) { put(w, up[0] - 1, k, up[1], PP.post); put(w, up[0], k, up[1], [mat('ladder')[0], 3]); }
     roof(w, b, top, 'tiered', PP, r, { over: 1, curl: true });

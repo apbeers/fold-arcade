@@ -45,10 +45,10 @@ creatures, Options rows: a file each) rather than editing shared lists, so two f
 ## Land versions (Cragmoor)
 
 Old land output never changes. A change to what world generation makes goes behind a **new land version**;
-land 5 is live, so the next is **6**. Only one new land is open at a time: the first agent to need it adds
-land 6 (and pins land 5's hashes first); another agent changing generation before land 6 ships puts its change
-into that same land 6 (merge first, then add to it). Once land 6 is pushed and live it is pinned too, and the
-next change opens land 7.
+land 6 is live, so the next is **7**. Only one new land is open at a time: the first agent to need it adds
+land 7 (and pins land 6's hashes first); another agent changing generation before land 7 ships puts its change
+into that same land 7 (merge first, then add to it). Once land 7 is pushed and live it is pinned too, and the
+next change opens land 8.
 
 ## Tests: run locally, take turns for the big run
 
