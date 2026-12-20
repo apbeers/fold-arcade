@@ -16,9 +16,21 @@ repeat that.
 
 ## Paused part-way
 
-These were running when work paused. Each one either pushed its finished parts to `main`, or left
-`WIP:` commits on its worktree branch under `.claude/worktrees/` (local to the session that made them). If
-that worktree is gone, start the item again from this brief.
+These were running when work paused. Their finished parts are on `main`. The rest is on draft branches on
+GitHub, each with a `WIP-STATUS.md` at its root saying what's done, what's untested and the next steps.
+None of them is live. To resume one: check out its branch, merge `main`, finish the tests and push to
+`main`.
+
+| Item | Branch |
+|---|---|
+| 1. Graphics looks, fog fix, wind, `k.quality` | `claude/wip-graphics-fog` |
+| 2. VR headsets | `claude/wip-vr-headsets` |
+| 3. Dungeons, bosses, land 7 | `claude/wip-land7-dungeons` |
+| 4. Survival, nature, collecting, loot, rides, goals settings | `claude/wip-world-tuning` |
+| 5. Eco mode | `claude/wip-eco-mode` |
+| 6. Blocky distant land (only the sampler is written; don't merge alone) | `claude/wip-blocky-farland` |
+
+Items 4's base-settings file and 7 are already live.
 
 1. **Graphics looks, part A:**
    - Coloured light, water reflections, mist and light shafts, night sky with moon phases and aurora, wet
