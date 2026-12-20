@@ -211,7 +211,7 @@ function bumpKarts(kit) {
         a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
         a.speed *= 0.97; b.speed *= 0.97;
         const you = s.karts[s.me];
-        if ((a === you || b === you) && s.bumpCool <= 0) { kit.sound.play('bump'); s.bumpCool = 0.25; }
+        if ((a === you || b === you) && s.bumpCool <= 0) { kit.sound.play('bump'); kit.shake?.(1.5); s.bumpCool = 0.25; }   // looks only: not part of the shared race
       }
     }
   }

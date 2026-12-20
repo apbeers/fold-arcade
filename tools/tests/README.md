@@ -28,6 +28,7 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
 
 | File | Checks |
 |---|---|
+| `bots/monkey.mjs` | Every 2D game but Cragmoor: four minutes each of random buttons, sticks and taps, calling update and draw (a stand-in canvas) every frame. No errors, no NaN in the game's state, and saves taken along the way load back (`MONKEY_SECS`, `MONKEY_SEED` for longer or other runs) |
 | `bots/snake.mjs` | Snake: a bot chases apples (score, growth, speed-up), the wall ends the game, game over submits the score and A plays again, saves resume and a save with no snake is refused, a completely full field ends the game cleanly |
 | `bots/breakout.mjs` | Breakout: a bot follows the ball and clears levels (Clean Sweep, Deep Wall at level 5), the ball never escapes or goes flat, combos build, a missed ball costs a life, game over submits the score, saves resume with the ball on the paddle |
 | `bots/trucks.mjs` | Mud Monster: a bot drives all 4 stages at upgrade levels 0, 2 and 5. Each must finish with no wrecks. The truck must hop over Dusty Hills bumps, jump coins must be reachable, and flips must score |

@@ -979,8 +979,8 @@
    ]
   },
   "karts": {
-   "hash": "e5b58d961605",
-   "size": 36992,
+   "hash": "4494ef370d45",
+   "size": 37055,
    "files": [
     [
      "games/karts/game.js",
@@ -994,8 +994,8 @@
     ],
     [
      "games/karts/race.js",
-     30363,
-     "cffb0e58cf81"
+     30426,
+     "7dde246a643b"
     ]
    ]
   },
@@ -1016,8 +1016,8 @@
    ]
   },
   "knockabout": {
-   "hash": "7e829e7e6d74",
-   "size": 91293,
+   "hash": "89376012d214",
+   "size": 91431,
    "files": [
     [
      "games/knockabout/ai.js",
@@ -1026,8 +1026,8 @@
     ],
     [
      "games/knockabout/draw.js",
-     22857,
-     "ac2396673cf5"
+     22975,
+     "122cfe88051e"
     ],
     [
      "games/knockabout/fighters.js",
@@ -1036,8 +1036,8 @@
     ],
     [
      "games/knockabout/game.js",
-     22502,
-     "5ec3619eb3ef"
+     22522,
+     "0e4e6094f05a"
     ],
     [
      "games/knockabout/manual.js",
@@ -1057,8 +1057,8 @@
    ]
   },
   "rivet": {
-   "hash": "c405ded55f88",
-   "size": 158246,
+   "hash": "da1f79394336",
+   "size": 158662,
    "files": [
     [
      "games/rivet/draw.js",
@@ -1082,8 +1082,8 @@
     ],
     [
      "games/rivet/scenery.js",
-     39056,
-     "7c6b3af3e551"
+     39472,
+     "a7b282d5af8a"
     ],
     [
      "games/rivet/sim.js",
@@ -1103,13 +1103,13 @@
    ]
   },
   "snake": {
-   "hash": "ba6a4f458886",
-   "size": 11219,
+   "hash": "51669e1d8fb0",
+   "size": 11781,
    "files": [
     [
      "games/snake/game.js",
-     9012,
-     "c19785228f4d"
+     9574,
+     "11fe129b893c"
     ],
     [
      "games/snake/manual.js",

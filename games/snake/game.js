@@ -122,6 +122,14 @@ function tick(k) {
   }
 }
 
+let field = null;   // the checkerboard, drawn once
+function drawField(g) {
+  g.fillStyle = '#0f141c';
+  g.fillRect(0, FY, W, H - FY);
+  g.fillStyle = '#121925';
+  for (let y = 0; y < ROWS; y++) for (let x = (y % 2); x < COLS; x += 2) g.fillRect(x * CELL, FY + y * CELL, CELL, CELL);
+}
+
 export default {
   title: 'Snake',
   pad: 'dpad-ab',
@@ -195,11 +203,18 @@ export default {
   },
 
   draw(ctx, k) {
-    // field
-    ctx.fillStyle = '#0f141c';
-    ctx.fillRect(0, FY, W, H - FY);
-    ctx.fillStyle = '#121925';
-    for (let y = 0; y < ROWS; y++) for (let x = (y % 2); x < COLS; x += 2) ctx.fillRect(x * CELL, FY + y * CELL, CELL, CELL);
+    // field: the checkerboard is drawn once into a picture, then copied each frame
+    if (!field) {
+      field = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(W, H) : null;
+      if (!field) drawField(ctx);
+      else drawField(field.getContext('2d'));
+    }
+    if (field) {
+      const smooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;   // crisp squares when scaled up to the screen
+      ctx.drawImage(field, 0, 0);
+      ctx.imageSmoothingEnabled = smooth;
+    }
 
     // food
     const pulse = 1 + Math.sin(s.t * 8) * 0.08;
