@@ -11,6 +11,7 @@ import { SETTLE_NUMS, CREWS, ERA_ALIAS } from '../parts.js';
 export const key = 'settlements';
 export const order = 40;
 export const existing = 'locked';   // planned from the seed with the land
+export const lockedWhy = 'Towns and cities are planned across the whole world from the seed: changed, they would move in land already made.';
 export const homes = ['eras', 'era', ...Object.keys(RANGE4), 'crews', 'pirates'];
 export const defaults = () => ({ eras: {}, ...Object.fromEntries(Object.keys(RANGE4).map((k) => [k, DEFAULT_GEN[k]])), crews: 'friendly' });
 export const schema = () => ({ type: 'object', additionalProperties: false, description: 'villages, towns and cities of the eras (new worlds)', properties: {

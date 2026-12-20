@@ -23,6 +23,12 @@ saved chunks and its villages, Emberhold and story places move. Each world saves
   (a land 2 world saved as the number 2 gets land 2's). Changing land 2's or land 3's code or a default
   changes every world already made on it: add a new land version instead (`v: 4`, a `generateLand4`, the
   next `GEN_VERSION`), and keep the others as they are (`bots/cragmoor-biomes.mjs` hashes land 1 and 2).
+- **Changing a made world** (`edit/`) never changes `gen`. Only the chunk-local settings (`LOCAL_KEYS`:
+  trees, plants, ores, caves, underground; read by chunk stages only, never by the planners or `column()`)
+  may change, as a land revision: `generateChunk(seed, cx, cz, gen, local)` merges `local` with `withLocal`
+  (the same `G` when nothing differs, so revision 0 is byte for byte the world's own land), and each
+  8-chunk region keeps the revision it was first made with (`edits.land`), also when rebuilt from the seed.
+  Everything planned across chunks (places, towns, realms, giants, the shape of the ground) stays locked.
 - The settings reach everything that asks the seed about the ground through `setGen(seed, gen)`
   (`World` calls it; the world worker gets `gen` with every message; the online server's `server:meta`
   keeps `gen`, none = land 1). The host's welcome carries `gen`; a land N world's `wf` is the world format

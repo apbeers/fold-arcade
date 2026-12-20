@@ -16,6 +16,7 @@ import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.
 import { rle, decodeChunk } from './world.js';
 import { cleanGen, presetGen, landDefaults, newWorldGen } from './worldgen.js';
 import { recipeField } from './recipe.js';
+import { landLocalAt, watchWorld, cleanEdits } from './edit/history.js';
 
 // The world's land settings (worldgen.js), fixed when it's made: its chunks were built with them. A save
 // from before lands has none: land 1 (1 here, so it's written back as 1 and never becomes land 2). A new
@@ -40,7 +41,9 @@ export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges
     onPop: (x, y, z, id, meta, held) => popDrop(x, y, z, id, meta, held),
     onChange: (x, y, z, id, old) => { noteChange(x, y, z, id, old); noteFire(x, y, z, id, old); },
     onBad: () => { if (!S.badNoted) { S.badNoted = true; toast('A piece of this world couldn’t be read: it’s kept safe, made fresh for now', '#ffd08a'); } },
+    localAt: landLocalAt,                        // each region's land as it was first made (edit/history.js)
   }));
+  watchWorld(world);
   if (!S.spawn) S.spawn = findSpawn(S.seed);
   world.track = !!S.shared;
   T?.attach(world);
@@ -194,6 +197,20 @@ export async function editWorld(id, change) {
   kk.store.set('worlds', worldList().map((w) => (w.id === id ? { ...w, ...(change.name ? { name: change.name } : {}), mode: d.creative ? 'creative' : d.peaceful ? 'peaceful' : 'survival' } : w)));
   return true;
 }
+// Change a world on the phone that isn't open, whole (Change this world, edit/): its save brought up to this
+// version first (the original kept, as when it's opened), fn(save) changes it, then it's written back.
+// Resolves to the changed save, or null.
+export async function changeSaved(id, fn) {
+  const raw = await vault.get(`save:${id}`);
+  if (!raw) { toast('That world isn’t on this phone any more', '#ff9a8a'); return null; }
+  const d = upgradeSave(raw);
+  if (d !== raw) await vault.set(`save:${id}.v${Number.isInteger(raw.sv) ? raw.sv : 1}`, raw);
+  fn(d);
+  await vault.set(`save:${id}`, d);
+  forgetSlot(id);
+  kk.store.set('worlds', worldList().map((w) => (w.id === id ? { ...w, name: d.name || w.name } : w)));
+  return d;
+}
 // The kit's resume slot still holding a world that was changed or deleted from the menu: let it go,
 // or reopening the app would bring the old one back (the world itself is in k.db).
 function forgetSlot(id) {
@@ -281,6 +298,7 @@ export function enterShared(w, m, copy, from = null) {
   S.from = from;
   S.gen = landField(w.gen);                          // the host's land (an older host sends none: land 1)
   S.recipe = recipeField(w.recipe);                  // and its recipe (none: a world from before recipes, today's rules)
+  S.edits = cleanEdits(w.edits);                     // and how it was changed since (edit/history.js; none: never)
   S.goalHints = copy?.save?.goalHints === true;     // this phone's choice for this world
   applyMode(m.mode, { joining: true });
   const P = S.player;

@@ -16,7 +16,7 @@
 
 import { makeNoise, hash2 } from './noise.js';
 import { HEIGHT, SEA } from './defs.js';
-import { DEFAULT_GEN, biomeWeight, genKey } from './worldgen.js';
+import { DEFAULT_GEN, biomeWeight, genKey, shapeKey } from './worldgen.js';
 
 // Biome kinds. 0-6 are land 1's own (and its families); each later kind belongs to one of them, so the
 // places (sites.js and the rest) pick sensible spots without knowing every kind.
@@ -82,8 +82,9 @@ function noise2(seed, g) {
     noiseCache.set(seed, N);
   }
   if (N.g !== g) {
-    // other settings for this seed: the lakes worked out for the old ones don't hold
-    const key = genKey(g);
+    // other settings for this seed: the lakes worked out for the old ones don't hold (the chunk-local
+    // settings aside: a region of land made with other trees or caves has the same lakes, worldgen.js)
+    const key = shapeKey(g);
     if (N.gk !== key) { N.lakes.clear(); N.vol.clear(); N.crat.clear(); N.gk = key; }
     N.g = g;
   }

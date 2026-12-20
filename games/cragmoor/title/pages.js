@@ -5,6 +5,7 @@ import { openWorldChat } from '../chatmaker.js';
 import { openScreen } from '../screens.js';
 import { S, kk } from '../state.js';
 import { worldName, editWorld } from '../worlds.js';
+import { editSaved } from '../edit/index.js';
 import { CUSTOM_STORY } from '../story.js';
 import { STORY_CHOICES } from '../stories/index.js';
 import { DEFAULT_RECIPE } from '../recipe.js';
@@ -129,16 +130,16 @@ function editPage() {
       settingRow(100, 'Goal hints', !e.loaded ? '…' : e.hints ? 'On' : 'Off', () => { if (e.loaded) e.hints = !e.hints; }),
       settingRow(117, 'Creative for guests', !e.loaded ? '…' : e.gc ? 'Allowed' : 'Off', () => { if (e.loaded) e.gc = !e.gc; }),
       settingRow(134, 'Story', !e.loaded ? '…' : !e.storyOn ? 'Off' : e.storyId === CUSTOM_STORY ? e.recipe?.story?.title || 'Its own' : storyName(e.storyId), () => { if (e.loaded) e.storyOn = !e.storyOn; }),
-      // its recipe and land, to look at: they never change once a world is made
-      { label: 'Recipe', value: !e.loaded ? '…' : e.recipe ? e.recipe.name : landLabel(e.gen), view: true, go: () => viewLand(e), b: box(50, 151, 220, 17) },
+      // its recipe: what can change in a world already made, and what can't (edit/screen.js); Y its land, to look at
+      { label: 'World settings…', value: !e.loaded ? '…' : e.recipe ? e.recipe.name : landLabel(e.gen), view: true, go: () => { if (e.loaded) editSaved(id, (t) => { if (H.edit === e && t?.W) { e.recipe = t.W.recipe || e.recipe; e.name = t.W.name || e.name; e.hints = t.W.goalHints === true; e.gc = !!t.W.guestCreative; } }); }, b: box(50, 151, 220, 17) },
       { label: 'Host nearby', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 171, 72, 14), off: !e.loaded },
       { label: 'Save recipe…', go: () => saveRecipe(e), b: box(124, 171, 72, 14), off: !e.loaded },
       { label: 'Share…', go: () => { if (e.loaded) saveEditQuiet().then(() => homePage('share', { target: id, edit: e, fresh: false })); }, b: box(198, 171, 72, 14), off: !e.loaded },
       ...rowOf(189, [{ label: 'Save', go: saveEdit, main: true, off: !e.loaded }, { label: 'Cancel', go: back }], 46, 228),
     ],
     notes: [[MODE_HELP[e.mode] || '', 96]],
-    keys: { a: saveEdit, b: back },
-    hint: 'A save · B cancel',
+    keys: { a: saveEdit, b: back, y: () => viewLand(e) },
+    hint: 'A save · B cancel · Y look at its land',
     panel: box(36, 41, 248, 168),
   };
 }

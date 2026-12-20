@@ -6,6 +6,7 @@
 // Cheap: the wonders near you are looked up once a second (wonderAt is cached), and only the few within
 // sight make steam; the cave check samples the blocks round you once a second, underground only.
 
+import { localAtBlock } from './edit/history.js';   // (kinds of cave: this land's own, a changed world's)
 import { S, world, R, dayLength } from './state.js';
 import { CHUNK, B } from './defs.js';
 import { wonderAt } from './wonders.js';
@@ -100,7 +101,7 @@ function noteCave(P) {
   if (lava >= 3 && y < 16) noteWonder('lavapool');
   if (water >= 30 && y < 34) noteWonder('cavelake');
   // (a deep realm's caverns are carved through where a lava tube would run: inside one, it's the realm)
-  if (inLavaTube(S.seed, x, y, z, genOf(S.seed)?.underground ?? 1) && !realmsNear(S.seed, x, z, genOf(S.seed), 300).some((r) => inRealm(r, x, y, z))) noteWonder('tube');
+  if (inLavaTube(S.seed, x, y, z, localAtBlock(x, z)?.underground ?? genOf(S.seed)?.underground ?? 1) && !realmsNear(S.seed, x, z, genOf(S.seed), 300).some((r) => inRealm(r, x, y, z))) noteWonder('tube');
 }
 
 export function resetGeysers() { near = []; scanT = 0; caveT = 0; was.clear(); }

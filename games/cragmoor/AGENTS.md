@@ -115,6 +115,27 @@ Tests: `bots/cragmoor-sim.mjs` (tiers on and off give the same days), `browser/c
 | `sim/worker.js` | The simulation worker: heavy pure work over the loaded world, off the main thread (sim/jobs.js has the jobs, sim/link.js is its other end). |
 <!-- /filemap -->
 
+## Changing a made world (`edit/`)
+
+The World settings screen (pause menu → Change this world…, title → Edit → World settings…), the chat's
+Change world mode, and History (undo). A change is a new **revision** of the recipe (`edits` in the save):
+`live` fields apply at once; `new-land` fields (only chunk-local land settings, `LOCAL_KEYS` in
+`worldgen.js`) start a new **land revision**, and each 8-chunk region is pinned to the revision it was first
+made with, so made land never changes (`world.localAt` → the gen job's `local`). Tests:
+`bots/cragmoor-edit-world.mjs`, `browser/cragmoor-edit-world.cjs`.
+
+<!-- filemap: edit -->
+| File | What it is |
+|---|---|
+| `edit/change.js` | Changing a world already made: what a change means, in a player's words, and making it. |
+| `edit/chat.js` | Changing a world by talking: the helper chat's "Change world" tab (k.chat.addMode), while a world is played (the host's, or your own) or open on Change this world's… |
+| `edit/history.js` | Changing a world already made, the record (saved with the world as `edits`, world scope): the recipe's revisions (for going back), and which settings each region of… |
+| `edit/index.js` | Changing a world already made (the feature's front door: game.js registers it from here). |
+| `edit/screen.js` | The Change this world screen (screens.js ownScreen 'world'): from the pause menu (the world being played) or the main menu's Edit World (a world on the phone). |
+| `edit/sync.js` | Changing a world, playing together (together.js T.extra): the host's change goes to every guest at once ('edits': the recipe and the whole record, edit/history.js), and… |
+| `edit/target.js` | Changing a world: which world. |
+<!-- /filemap -->
+
 ## Features (one file each, called from `game.js`'s loop)
 
 <!-- filemap: . player.js actions.js farm.js fishing.js combat.js fire.js weather.js climate.js seasons.js beach.js museum.js daily.js quests.js brews.js enchant.js decor.js furniture.js collect.js switches.js geysers.js places.js goals.js -->

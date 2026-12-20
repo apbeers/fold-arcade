@@ -16,6 +16,7 @@ export const order = 80;
 export const orders = { repair: 65 };
 export const top = true;             // a value, not a group of settings: 'moor', 'none' or a story object
 export const existing = 'locked';    // a story under way keeps its own state (S.story)
+export const lockedWhy = 'A story under way keeps going as it began (its places were planned with the land).';
 export const defaults = () => 'moor';
 export const schema = () => ({ description: 'a built-in story, none, or a story written here', oneOf: [{ enum: STORY_KEYS }, storySchema()] });
 export function repair(out, ctx) {
