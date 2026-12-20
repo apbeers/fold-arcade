@@ -79,7 +79,8 @@ async function bench(label, only) {
     const settled = await until(() => dbg(`const w = d.world, P = d.S.player, c0 = window.__cam; Object.assign(P, c0, { vx: 0, vy: 0, vz: 0 }); d.S.mobs.length = 0;
       const R = w.radius, pcx = Math.floor(P.x / 16), pcz = Math.floor(P.z / 16); let n = 0;
       for (const c of w.chunks.values()) { const dx = c.cx - pcx, dz = c.cz - pcz; if (dx * dx + dz * dz > (R + 0.5) * (R + 0.5)) continue; if (c.blocks && !w.neighboursReady(c)) continue; if (!c.blocks || c.meshing || c.meshed !== c.version) { window.__why = 'chunk ' + c.key + ' ' + !!c.blocks + c.meshing + c.meshed + '/' + c.version; return false; } n++; }
-      const f = d.R.farland; if (f && f.want && !f.want.every((q) => f.tiles.get(q.key)?.mesh)) { window.__why = 'farland ' + f.want.filter((q) => !f.tiles.get(q.key)?.mesh).length; return false; }
+      const f = d.R.farland, built = (q) => { const b = f.batches.get(q.key); return b?.mesh && b.sig === q.sig; };
+      if (f && f.dist && (f.changed || !f.want.every(built))) { window.__why = 'farland ' + f.want.filter((q) => !built(q)).length; return false; }
       window.__why = 'n ' + n;
       const key = n + ':' + d.R.chunkMeshes.size; if (window.__last === key) { window.__same = (window.__same || 0) + 1; } else { window.__last = key; window.__same = 0; }
       return window.__same >= 4 && n >= 9`), +process.env.SETTLE || 240000, 500);

@@ -1,22 +1,44 @@
-// Far-land worker: samples tiles of distant land off the main thread (farsample.js; farland.js asks).
-//   { op: 'palette', palette }                      the blocks' colours (once, and when the texture pack changes)
-//   { op: 'known', list: [[x, z, y], ...] }         real heights where players changed the land
-//   { op: 'tile', job, seed, gen, x0, z0, step }    -> { job, pos, nor, col, ymin, ymax, ms }
+// Far-land worker: builds the big-block tiles of distant land off the main thread (farsample.js), keeps the
+// ones it built (a tile comes back in many batches as you move), and joins each batch's tiles into one mesh
+// for farland.js, which asks.
+//   { op: 'world' }                                  another world: forget everything built and known
+//   { op: 'palette', palette }                       the blocks' colours (once, and when the texture pack changes)
+//   { op: 'known', list: [[x, z, y], ...] }          real heights where players changed the land
+//   { op: 'batch', job, seed, gen, bx, bz, tiles: [{ x0, z0, size, flags }] }
+//     -> { job, pos, col, quads, ymin, ymax, ms, built }   (pos Int16 x y z w in eighths from (bx, bz), col rgba)
 
-import { sampleTile } from './farsample.js';
+import { sampleTile, joinTiles } from './farsample.js';
 
+const KEEP = 240;                    // tiles kept built
 let palette = {};
 const known = new Map();
+const cache = new Map();             // "x0,z0,size,flags" -> mesh (oldest first)
 
 self.onmessage = (e) => {
   const d = e.data;
   try {
-    if (d.op === 'palette') palette = d.palette || {};
-    else if (d.op === 'known') for (const [x, z, y] of d.list) known.set(x + ',' + z, y);
-    else if (d.op === 'tile') {
+    if (d.op === 'world') { cache.clear(); known.clear(); } else if (d.op === 'palette') { palette = d.palette || {}; cache.clear(); } else if (d.op === 'known') {
+      for (const [x, z, y] of d.list) {
+        known.set(x + ',' + z, y);
+        for (const key of [...cache.keys()]) {
+          const [x0, z0, size] = key.split(',').map(Number), m = size / 16 + 8;     // (and the ring round it: its walls)
+          if (x >= x0 - m && x <= x0 + size + m && z >= z0 - m && z <= z0 + size + m) cache.delete(key);
+        }
+      }
+    } else if (d.op === 'batch') {
       const t0 = performance.now();
-      const r = sampleTile(d.seed, d.gen, d.x0, d.z0, d.step, palette, known);
-      self.postMessage({ job: d.job, ...r, ms: performance.now() - t0 }, [r.pos.buffer, r.nor.buffer, r.col.buffer]);
+      let built = 0;
+      const list = d.tiles.map((t) => {
+        const key = `${t.x0},${t.z0},${t.size},${t.flags}`;
+        let m = cache.get(key);
+        if (m) cache.delete(key);
+        else { m = sampleTile(d.seed, d.gen, t.x0, t.z0, t.size, palette, known, t.flags); built++; }
+        cache.set(key, m);
+        return { m, x0: t.x0, z0: t.z0 };
+      });
+      while (cache.size > KEEP) cache.delete(cache.keys().next().value);
+      const r = joinTiles(list, d.bx, d.bz);
+      self.postMessage({ job: d.job, ...r, ms: performance.now() - t0, built }, [r.pos.buffer, r.col.buffer]);
     }
   } catch (err) {
     self.postMessage({ job: d.job, error: String(err && err.stack || err) });

@@ -23,7 +23,7 @@ the header (what it checks, one paragraph), never edit the table.
 | `cragmoor-edit-world.mjs` | Cragmoor checks, in plain Node: changing a world already made (games/cragmoor/edit/). |
 | `cragmoor-eras.mjs` | Land 4 (gen/, eras/): the eras' villages, towns and cities. |
 | `cragmoor-explore.mjs` | Cragmoor checks, in plain Node: the fourth batch of places (explore.js) and what comes with them. |
-| `cragmoor-farland.mjs` | Distant land (games/cragmoor/farland.js, farsample.js): the far tiles sampled from the world's own generator match the ground the chunks are really made with (land 3,… |
+| `cragmoor-farland.mjs` | Distant land (games/cragmoor/farland.js, farsample.js): the far land is made of big blocks sampled from the world's own generator. |
 | `cragmoor-farm.mjs` | Cragmoor checks, in plain Node: farming: crops, fences, breeding, eggs. |
 | `cragmoor-fire.mjs` | Cragmoor checks, in plain Node: fire (fire.js). |
 | `cragmoor-fishing.mjs` | Cragmoor checks, in plain Node: fishing from the shore and from a boat, what bites where, cooking fish. |

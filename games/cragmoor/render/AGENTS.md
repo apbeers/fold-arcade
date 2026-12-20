@@ -24,8 +24,9 @@ Three.js on the kit's scene (`k.three`). The HUD and menus are 2D, drawn on top 
 - **A frame:** `render/frame.js` `frame(view)` places the camera, sun, sky (`render/sky.js`, `atmos.js` for
   Shaders mode), fog, weather, creatures and items (`render/models.js`), effects (`render/effects.js`), then
   `post.js` (Shaders mode: bloom, grade) draws. `render.js` holds the Renderer class and mixes the parts in.
-- **Distant land:** `farland.js` draws height-field tiles past the chunks, sampled in their own worker
-  (`farworker.js`, `farsample.js`), masked where chunks are drawn.
+- **Distant land:** `farland.js` draws the land past the chunks as big blocks (2 to 64 blocks across, bigger
+  further out), built from the generator's columns in their own worker (`farworker.js`, `farsample.js`: tiles of
+  32 x 32 big blocks, joined into a few batches), masked where chunks are drawn. It only reads the generator.
 - **Textures:** one atlas of 16-pixel tiles painted in code (`textures.js`), swapped whole per texture pack.
 
 ## Rules
@@ -59,9 +60,9 @@ appears in every pack (Detailed draws it up from Classic unless you add a `D.<ti
 | `../collectart.js` | The art for collecting (collect.js), painted in code: an icon for every bug, shell and fossil, the message bottle and the bug net, dig spots (cracked earth), and the… |
 | `../decorart.js` | The art for furniture and decorations (furniture.js), painted in code: the tiles the pieces are made of, twenty original paintings for picture frames, and the inventory… |
 | `../dynres.js` | Dynamic resolution: when frames keep coming slower than about 50 a second, the 3D view draws at a little less than the screen's sharpness (the kit's k.renderScale)… |
-| `../farland.js` | Distant land: past the loaded chunks, a cheap low-detail picture of the land out to half a kilometre or more (Options → Distant land, per phone), so mountains, seas,… |
-| `../farsample.js` | Distant land, sampled (pure; runs in the far-land worker, farworker.js, and in Node for the tests). |
-| `../farworker.js` | Far-land worker: samples tiles of distant land off the main thread (farsample.js; farland.js asks). |
+| `../farland.js` | Distant land: past the loaded chunks, the land out to half a kilometre or more (Options → Distant land, per phone), still made of blocks: big blocks, 2 across next to… |
+| `../farsample.js` | Distant land, sampled and built as big blocks (pure; runs in the far-land worker, farworker.js, and in Node for the tests). |
+| `../farworker.js` | Far-land worker: builds the big-block tiles of distant land off the main thread (farsample.js), keeps the ones it built (a tile comes back in many batches as you move),… |
 | `../mesh.js` | Lighting and meshing for one chunk. |
 | `../post.js` | Shaders mode, after the world is drawn: the scene goes into a high-range (half float) buffer, then bloom bright things (the sun, torches, glints on water) glow softly,… |
 | `../render.js` | 3D view, on the kit's Three.js scene. |

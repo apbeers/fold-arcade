@@ -1,20 +1,22 @@
-// Distant land: past the loaded chunks, a cheap low-detail picture of the land out to half a kilometre or
-// more (Options → Distant land, per phone), so mountains, seas, coasts, forests, snowy peaks and deserts
-// show on the horizon. Tiles of a height field (farsample.js: the world's own column(), sampled in the
-// far-land worker, farworker.js), coarser further out (farTiles), a few meshes in one group with one
-// material: lit by the same sun and sky, fogged by the same fog, snow in winter. Where real chunks are
-// drawn the far land isn't (a small map of meshed chunks, `uMask`), and it sits a little under the ground.
+// Distant land: past the loaded chunks, the land out to half a kilometre or more (Options → Distant land, per
+// phone), still made of blocks: big blocks, 2 across next to the loaded land, then 4, 8, 16, 32 and 64 further
+// out (farsample.js: the world's own column(), built in the far-land worker, farworker.js), so mountains, seas,
+// coasts, forests, snowy peaks and deserts show on the horizon the way the near land looks, never as smooth
+// slopes. Tiles (farTiles, coarser further out) are drawn in a few batches, one mesh each, with one material:
+// shaded like the near blocks (face shades, the same sun and sky, a little light and dark from block to block),
+// fogged by the same fog, snow in winter. Where real chunks are drawn the far land isn't (a small map of meshed
+// chunks, `uMask`), and along the chunk lines near you its walls hang down so no gap shows where they meet.
 // render.js calls chunk() as chunks come and go and frame() each frame; game.js sets the level.
 
 import { CHUNK, HEIGHT, SEA } from './defs.js';
 import { SKY_GLSL } from './render.js';
-import { farTiles, farIndex, farPalette, FAR_N } from './farsample.js';
+import { farPlan, farIndex, farPalette, FAR_UNIT } from './farsample.js';
 import { column } from './gen.js';
 
 export const FAR_NAMES = ['Off', 'Near', 'Far', 'Very far'];
 export const FAR_DIST = [0, 512, 1024, 2048];
 const MASK = 32;              // chunks across the map of meshed chunks round you
-const KEEP = 90;              // tiles kept built (those in view, and some to come back to)
+const KEEP = 40;              // batches kept built (those in view, and some to come back to)
 
 export class FarLand {
   constructor(R) {
@@ -24,10 +26,10 @@ export class FarLand {
     this.group = new T.Group();
     this.group.name = 'farland';
     R.scene.add(this.group);
-    this.index = new T.BufferAttribute(farIndex(), 1);
-    this.tiles = new Map();           // key -> { mesh, x0, z0, size, stale, used }
-    this.pending = new Map();         // job -> key
-    this.want = [];                   // the tiles the view wants (farTiles)
+    this.indexQuads = 0; this.index = null;
+    this.batches = new Map();         // key -> { mesh, sig, bx, bz, size, stale, used, quads }
+    this.pending = new Map();         // job -> { key, sig }
+    this.want = [];                   // the batches the view wants: [{ key, bx, bz, size, sig, tiles }]
     this.shown = new Set();
     this.job = 0; this.token = ''; this.at = null;
     this.meshed = new Set();          // chunks drawn ("cx,cz")
@@ -37,7 +39,7 @@ export class FarLand {
     this.mask.needsUpdate = true;
     this.maskO = new T.Vector2(1e6, 1e6); this.maskDirty = true;
     this.knownNew = [];
-    this.stats = { tiles: 0, shown: 0, drawn: 0, sampleMs: 0, sampled: 0, buildMs: 0, frameMs: 0, frames: 0 };
+    this.stats = { batches: 0, shown: 0, drawn: 0, tiles: 0, quads: 0, bytes: 0, built: 0, sampleMs: 0, sampled: 0, buildMs: 0, frameMs: 0, frames: 0 };
     this.mat = this.material();
     this.worker = null;
   }
@@ -47,35 +49,47 @@ export class FarLand {
     this.own = { uLDir: { value: new T.Vector3(0, 1, 0) }, uLCol: { value: new T.Color(1, 1, 1) }, uEnd: { value: 1000 },
       uMask: { value: this.mask }, uMaskO: { value: new T.Vector2() } };
     return new T.ShaderMaterial({
-      side: T.DoubleSide, fog: false,
+      side: T.FrontSide, fog: false,
       uniforms: { ...U, ...this.own },
       vertexShader: `
-        attribute vec4 fcol;
-        varying vec4 vCol; varying vec3 vWorldP; varying vec3 vN;
+        attribute vec4 fcol; attribute float fw;
+        varying vec4 vCol; varying vec3 vWorldP; varying vec3 vN; varying float vS;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldP = wp.xyz; vN = normal; vCol = fcol;
+          float f = mod(fw, 8.0);
+          vS = exp2(floor(fw / 8.0 + 0.01));
+          vN = f < 0.5 ? vec3(1.0, 0.0, 0.0) : f < 1.5 ? vec3(-1.0, 0.0, 0.0) : f < 2.5 ? vec3(0.0, 1.0, 0.0) : f < 3.5 ? vec3(0.0, -1.0, 0.0) : f < 4.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 0.0, -1.0);
+          vWorldP = wp.xyz; vCol = fcol;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
       fragmentShader: `
         uniform vec3 uSkyAmb; uniform float uMinLight; uniform vec3 uSunDir; uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar;
         uniform float uRich; uniform float uUnder; uniform vec4 uSeason;
         uniform vec3 uLDir; uniform vec3 uLCol; uniform float uEnd; uniform sampler2D uMask; uniform vec2 uMaskO;
-        varying vec4 vCol; varying vec3 vWorldP; varying vec3 vN;
+        varying vec4 vCol; varying vec3 vWorldP; varying vec3 vN; varying float vS;
         ${SKY_GLSL}
+        float farHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
         void main() {
+          vec3 n = vN;
+          vec3 probe = vWorldP - n * 0.25;           // a point inside the big block this face belongs to
           // the real chunks are drawn here
-          vec2 cc = floor(vWorldP.xz / ${CHUNK.toFixed(1)}) - uMaskO;
+          vec2 cc = floor(probe.xz / ${CHUNK.toFixed(1)}) - uMaskO;
           if (cc.x >= 0.0 && cc.y >= 0.0 && cc.x < ${MASK.toFixed(1)} && cc.y < ${MASK.toFixed(1)} && texelFetch(uMask, ivec2(cc), 0).r > 0.5) discard;
           vec3 V = vWorldP - cameraPosition;
           float dist = length(V);
           if (dist > uEnd) discard;
-          vec3 vd = V / dist, n = normalize(vN), s = normalize(uSunDir);
+          vec3 vd = V / dist, s = normalize(uSunDir);
           bool water = vCol.a > 0.99;
           vec3 alb = pow(vCol.rgb, vec3(2.2));
-          if (!water) alb = mix(alb, vec3(0.86, 0.88, 0.93), clamp(uSeason.w * vCol.a * 1.3, 0.0, 1.0) * smoothstep(0.55, 0.85, n.y));   // winter snow
-          vec3 col = alb * (uSkyAmb * 0.85 + vec3(uMinLight) + uLCol * 0.9 * max(dot(n, uLDir), 0.0));
+          if (!water) {
+            alb *= 0.93 + 0.14 * farHash(floor(probe / vS));                                    // each big block a little lighter or darker
+            alb = mix(alb, vec3(0.86, 0.88, 0.93), clamp(uSeason.w * vCol.a * 1.3, 0.0, 1.0) * step(0.5, n.y));   // winter snow
+          }
+          // as the near blocks are lit: a shade by the way the face looks, the sky's light, the sun's
+          float face = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.55 : abs(n.x) > 0.5 ? 0.74 : 0.86;
+          vec3 col = alb * ((uSkyAmb + vec3(uMinLight)) * face + uLCol * max(dot(n, uLDir), 0.0));
           if (water) {
+            col = alb * (uSkyAmb * 0.85 + vec3(uMinLight) + uLCol * 0.9 * max(n.y * uLDir.y, 0.0));   // (as the water has always been lit)
             vec3 r = vec3(vd.x, abs(vd.y), vd.z);
             vec3 refl = uRich > 0.5 ? skyCol(normalize(vec3(r.x, max(r.y, 0.02), r.z)), s) : uFogColor;
             float fr = 0.04 + 0.96 * pow(1.0 - abs(vd.y), 5.0);
@@ -102,7 +116,7 @@ export class FarLand {
     const avg = this.R.tileAvg;
     this.palette = farPalette((t) => avg?.[t]);
     this.worker?.postMessage({ op: 'palette', palette: this.palette });
-    for (const t of this.tiles.values()) t.stale = true;
+    for (const b of this.batches.values()) b.stale = true;
     this.changed = true;
   }
 
@@ -116,11 +130,11 @@ export class FarLand {
   }
 
   clear() {
-    for (const t of this.tiles.values()) this.drop(t);
-    this.tiles.clear(); this.pending.clear(); this.shown.clear(); this.want = [];
-    this.stats.tiles = this.stats.shown = 0;
+    for (const b of this.batches.values()) this.drop(b);
+    this.batches.clear(); this.pending.clear(); this.shown.clear(); this.want = [];
+    Object.assign(this.stats, { batches: 0, shown: 0, drawn: 0, tiles: 0, quads: 0, bytes: 0 });
   }
-  drop(t) { if (t.mesh) { this.group.remove(t.mesh); t.mesh.geometry.dispose(); } }
+  drop(b) { if (b.mesh) { this.group.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh = null; } }
 
   // A chunk drawn (on) or taken away. A chunk someone changed tells the far land its real heights.
   chunk(c, on) {
@@ -137,34 +151,48 @@ export class FarLand {
       const wx = c.cx * CHUNK + x, wz = c.cz * CHUNK + z, g = column(this.seed, wx, wz);
       if (Math.abs(y - Math.max(g.h, g.wl ?? SEA - 1)) < 3) continue;
       this.knownNew.push([wx, wz, y]);
-      for (const t of this.tiles.values()) if (wx >= t.x0 && wx <= t.x0 + t.size && wz >= t.z0 && wz <= t.z0 + t.size) { t.stale = true; this.changed = true; }
+      for (const b of this.batches.values()) if (wx >= b.bx - 64 && wx <= b.bx + b.size + 64 && wz >= b.bz - 64 && wz <= b.bz + b.size + 64) { b.stale = true; this.changed = true; }
     }
   }
 
+  // The triangles every batch shares (two a quad), grown as a bigger batch comes.
+  indexFor(quads) {
+    if (quads <= this.indexQuads) return this.index;
+    let n = Math.max(32768, this.indexQuads);
+    while (n < quads) n *= 2;
+    this.indexQuads = n;
+    this.index = new this.T.BufferAttribute(farIndex(n), 1);
+    for (const b of this.batches.values()) if (b.mesh) b.mesh.geometry.setIndex(this.index);
+    return this.index;
+  }
+
   got(d) {
-    const key = this.pending.get(d.job);
+    const p = this.pending.get(d.job);
     this.pending.delete(d.job);
-    if (!key || d.error) { if (d.error) console.warn('far land:', d.error); return; }
-    const t = this.tiles.get(key);
-    if (!t) return;
+    if (!p || d.error) { if (d.error) console.warn('far land:', d.error); return; }
+    const b = this.batches.get(p.key);
+    if (!b) return;
     const t0 = performance.now(), T = this.T;
     const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.BufferAttribute(d.pos, 3));
-    g.setAttribute('normal', new T.BufferAttribute(d.nor, 3, true));
+    const ib = new T.InterleavedBuffer(d.pos, 4);
+    g.setAttribute('position', new T.InterleavedBufferAttribute(ib, 3, 0, false));
+    g.setAttribute('fw', new T.InterleavedBufferAttribute(ib, 1, 3, false));
     g.setAttribute('fcol', new T.BufferAttribute(d.col, 4, true));
-    g.setIndex(this.index);
-    const h = t.size / 2, mid = (d.ymin + d.ymax) / 2;
-    g.boundingSphere = new T.Sphere(new T.Vector3(h, mid, h), Math.hypot(h, h, (d.ymax - d.ymin) / 2));
-    if (t.mesh) this.drop(t);
+    g.setIndex(this.indexFor(d.quads));
+    g.setDrawRange(0, d.quads * 6);
+    const h = b.size / 2 * FAR_UNIT, mid = (d.ymin + d.ymax) / 2 * FAR_UNIT;
+    g.boundingSphere = new T.Sphere(new T.Vector3(h, mid, h), Math.hypot(h * 1.1, h * 1.1, (d.ymax - d.ymin) / 2 * FAR_UNIT));
+    if (b.mesh) this.drop(b);
     const m = new T.Mesh(g, this.mat);
-    m.position.set(t.x0, 0, t.z0);
+    m.position.set(b.bx, 0, b.bz);
+    m.scale.setScalar(1 / FAR_UNIT);
     m.matrixAutoUpdate = false; m.updateMatrix();
     m.visible = false;
     m.frustumCulled = true;
     this.group.add(m);
-    t.mesh = m; t.stale = false;
+    b.mesh = m; b.sig = p.sig; b.stale = false; b.quads = d.quads; b.bytes = d.pos.byteLength + d.col.byteLength;
     this.changed = true;
-    this.stats.sampleMs += d.ms || 0; this.stats.sampled++;
+    this.stats.sampleMs += d.ms || 0; this.stats.sampled++; this.stats.built += d.built || 0;
     this.stats.buildMs += performance.now() - t0;
   }
 
@@ -173,45 +201,39 @@ export class FarLand {
     if (!this.worker || this.broken) return;
     if (this.knownNew.length) { this.worker.postMessage({ op: 'known', list: this.knownNew }); this.knownNew = []; }
     if (this.pending.size >= 2 || !this.changed) return;
-    const missing = this.want.filter((w) => { const t = this.tiles.get(w.key); return !t || t.stale; })
-      .filter((w) => ![...this.pending.values()].includes(w.key));
-    missing.sort((a, b) => Math.hypot(a.x0 + a.size / 2 - px, a.z0 + a.size / 2 - pz) - Math.hypot(b.x0 + b.size / 2 - px, b.z0 + b.size / 2 - pz));
+    const asked = new Set([...this.pending.values()].map((p) => p.key + '|' + p.sig));
+    const missing = this.want.filter((w) => { const b = this.batches.get(w.key); return (!b || b.stale || b.sig !== w.sig) && !asked.has(w.key + '|' + w.sig); });
+    const dist = (w) => Math.hypot(Math.max(w.bx - px, 0, px - w.bx - w.size), Math.max(w.bz - pz, 0, pz - w.bz - w.size));
+    missing.sort((a, b) => dist(a) - dist(b));
     for (const w of missing.slice(0, 2 - this.pending.size)) {
-      if (!this.tiles.has(w.key)) this.tiles.set(w.key, { mesh: null, x0: w.x0, z0: w.z0, size: w.size, stale: true, used: 0 });
+      if (!this.batches.has(w.key)) this.batches.set(w.key, { mesh: null, sig: '', bx: w.bx, bz: w.bz, size: w.size, stale: true, used: 0, quads: 0, bytes: 0 });
       const job = ++this.job;
-      this.pending.set(job, w.key);
-      this.worker.postMessage({ op: 'tile', job, seed: this.seed, gen: this.gen, x0: w.x0, z0: w.z0, step: w.size / FAR_N });
+      this.pending.set(job, { key: w.key, sig: w.sig });
+      this.worker.postMessage({ op: 'batch', job, seed: this.seed, gen: this.gen, bx: w.bx, bz: w.bz, tiles: w.tiles });
     }
   }
 
-  // Show the wanted tiles once they're all built (until then, what was shown stays); forget old ones.
+  // Show the wanted batches once they're all built (until then, what was shown stays); forget old ones.
   commit() {
     if (!this.changed) return;
-    const ready = this.want.every((w) => this.tiles.get(w.key)?.mesh && !this.tiles.get(w.key).stale);
+    const ready = this.want.every((w) => { const b = this.batches.get(w.key); return b?.mesh && !b.stale && b.sig === w.sig; });
     if (!ready) return;
     this.changed = false;
     const now = performance.now();
     this.shown = new Set(this.want.map((w) => w.key));
-    for (const [key, t] of this.tiles) {
-      if (!t.mesh) continue;
+    let quads = 0, bytes = 0;
+    for (const [key, b] of this.batches) {
+      if (!b.mesh) continue;
       const on = this.shown.has(key);
-      t.mesh.visible = on && !this.covered(t);
-      if (on) t.used = now;
+      b.mesh.visible = on;
+      if (on) { b.used = now; quads += b.quads; }
+      bytes += b.bytes;
     }
-    if (this.tiles.size > KEEP) {
-      const old = [...this.tiles.entries()].filter(([k, t]) => !this.shown.has(k) && t.mesh).sort((a, b) => a[1].used - b[1].used);
-      for (const [k, t] of old.slice(0, this.tiles.size - KEEP)) { this.drop(t); this.tiles.delete(k); }
+    if (this.batches.size > KEEP) {
+      const old = [...this.batches.entries()].filter(([k]) => !this.shown.has(k) && ![...this.pending.values()].some((p) => p.key === k)).sort((a, b) => a[1].used - b[1].used);
+      for (const [k, b] of old.slice(0, this.batches.size - KEEP)) { bytes -= b.bytes; this.drop(b); this.batches.delete(k); }
     }
-    this.stats.tiles = this.tiles.size; this.stats.shown = this.shown.size;
-    this.countDrawn();
-  }
-  countDrawn() { let n = 0; for (const k of this.shown) if (this.tiles.get(k)?.mesh?.visible) n++; this.stats.drawn = n; }
-  // Every chunk under the tile is drawn for real: no need for it.
-  covered(t) {
-    const c0x = Math.floor(t.x0 / CHUNK), c0z = Math.floor(t.z0 / CHUNK), n = t.size / CHUNK;
-    if (n * n > this.meshed.size) return false;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (!this.meshed.has((c0x + i) + ',' + (c0z + j))) return false;
-    return true;
+    Object.assign(this.stats, { batches: this.batches.size, shown: this.shown.size, drawn: this.shown.size, quads, bytes });
   }
 
   updateMask(pcx, pcz) {
@@ -224,7 +246,6 @@ export class FarLand {
       if (x >= 0 && z >= 0 && x < MASK && z < MASK) this.maskData[x + z * MASK] = 255;
     }
     this.mask.needsUpdate = true;
-    if (this.maskDirty) { for (const k of this.shown) { const t = this.tiles.get(k); if (t?.mesh) t.mesh.visible = !this.covered(t); } this.countDrawn(); }
     this.maskDirty = false;
   }
 
@@ -241,14 +262,16 @@ export class FarLand {
     if (world !== this.world || world.gen !== this.wgen) { this.world = world; this.wgen = world.gen; this.tokenNow = world.seed + '/' + JSON.stringify(world.gen ?? null); }
     const token = this.tokenNow;
     if (token !== this.token) {
-      this.clear(); this.token = token; this.at = null; this.meshed.clear(); this.maskDirty = true;
+      this.clear(); this.token = token; this.at = null; this.meshed.clear(); this.maskDirty = true; this.knownNew = [];
       this.seed = world.seed; this.gen = world.gen ?? null;
+      this.worker?.postMessage({ op: 'world' });
       for (const c of world.chunks.values()) if (R.chunkMeshes.has(c.key)) this.meshed.add(c.cx + ',' + c.cz);
     }
-    const px = v.eye.x, pz = v.eye.z;
-    if (!this.at || Math.hypot(px - this.at[0], pz - this.at[1]) > 48) {
-      this.at = [px, pz];
-      this.want = farTiles(px, pz, this.dist, 0.8);
+    const px = v.eye.x, pz = v.eye.z, view = v.viewDist || 64;
+    if (!this.at || Math.hypot(px - this.at[0], pz - this.at[1]) > 32 || view !== this.at[2]) {
+      this.at = [px, pz, view];
+      this.want = farPlan(px, pz, this.dist, view);
+      this.stats.tiles = this.want.reduce((n, w) => n + w.tiles.length, 0);
       this.changed = true;
     }
     this.request(px, pz);

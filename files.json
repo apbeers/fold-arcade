@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "674ef394ffb3",
-   "size": 2992157,
+   "hash": "e508d4bb4829",
+   "size": 3009469,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -658,8 +658,8 @@
     ],
     [
      "games/cragmoor/farland.js",
-     13449,
-     "b737f3b8298e"
+     15581,
+     "37eb7d35da96"
     ],
     [
      "games/cragmoor/farm.js",
@@ -668,13 +668,13 @@
     ],
     [
      "games/cragmoor/farsample.js",
-     11400,
-     "d5daf4e4dda6"
+     25262,
+     "f50460b530a6"
     ],
     [
      "games/cragmoor/farworker.js",
-     1074,
-     "f08afd8bd0e6"
+     2363,
+     "90f03f48efe1"
     ],
     [
      "games/cragmoor/fire.js",
@@ -918,8 +918,8 @@
     ],
     [
      "games/cragmoor/guide/worlds.js",
-     7098,
-     "088eaa253cd5"
+     7126,
+     "fa07c2bc1639"
     ],
     [
      "games/cragmoor/guide.js",
@@ -1118,8 +1118,8 @@
     ],
     [
      "games/cragmoor/options/graphics.js",
-     1659,
-     "2c1aefc5b807"
+     1660,
+     "5ada21d9baed"
     ],
     [
      "games/cragmoor/options/index.js",

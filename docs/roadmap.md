@@ -28,9 +28,8 @@ None of them is live. To resume one: check out its branch, merge `main`, finish 
 | 3. Dungeons, bosses, land 7 | `claude/wip-land7-dungeons` |
 | 4. Survival, nature, collecting, loot, rides, goals settings | `claude/wip-world-tuning` |
 | 5. Eco mode | `claude/wip-eco-mode` |
-| 6. Blocky distant land (only the sampler is written; don't merge alone) | `claude/wip-blocky-farland` |
 
-Items 4's base-settings file and 7 are already live.
+Items 4's base-settings file and 7 are already live, and so is blocky distant land (formerly item 6).
 
 1. **Graphics looks, part A:**
    - Coloured light, water reflections, mist and light shafts, night sky with moon phases and aurora, wet
@@ -65,9 +64,6 @@ Items 4's base-settings file and 7 are already live.
    - `k.eco`: 30 fps cap, lower resolution, no idle redraws, background downloads paused.
    - In Cragmoor, systems declare an eco policy (off / slower / summary). The world's own settings don't
      change. Target: at least 50% less work per second.
-6. **Blocky distant land:**
-   - Replace the smooth far mesh with voxel rings at 2, 4, 8 and 16 blocks per cell, stepped like near land,
-     with no seams.
 7. **Room in the world maker:**
    - The maker's prompt picks only the recipe sections relevant to the request, so prompts stay under budget
      however many sections there are.
