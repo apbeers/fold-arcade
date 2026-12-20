@@ -14,9 +14,21 @@ import frozen from './frozen.js';
 import volcanic from './volcanic.js';
 import cozy from './cozy.js';
 import lantern from './lantern.js';
+import roman from './roman.js';
+import norse from './norse.js';
+import pirates from './pirates.js';
+import dynasty from './dynasty.js';
+import egyptian from './egyptian.js';
+import aztec from './aztec.js';
+import samurai from './samurai.js';
+import medieval from './medieval.js';
+import ages from './ages.js';
 
 export const BUILTIN = [
   { key: 'default', recipe: def }, { key: 'empty', recipe: empty }, { key: 'wild', recipe: wild }, { key: 'bustling', recipe: bustling },
   { key: 'islands', recipe: islands }, { key: 'mountains', recipe: mountains }, { key: 'compact', recipe: compact },
   { key: 'frozen', recipe: frozen }, { key: 'volcanic', recipe: volcanic }, { key: 'cozy', recipe: cozy }, { key: 'lantern', recipe: lantern },
+  // the eras' worlds (land 4: eras/)
+  { key: 'roman', recipe: roman }, { key: 'norse', recipe: norse }, { key: 'pirates', recipe: pirates }, { key: 'dynasty', recipe: dynasty },
+  { key: 'egyptian', recipe: egyptian }, { key: 'aztec', recipe: aztec }, { key: 'samurai', recipe: samurai }, { key: 'medieval', recipe: medieval }, { key: 'ages', recipe: ages },
 ];

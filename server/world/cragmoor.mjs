@@ -22,14 +22,16 @@ export async function openWorld({ room, name, settings = {}, db, root = gameRoot
   const save = await db.get('server:save');
   if (!meta || typeof meta !== 'object') {
     // a server made from a world recipe (the PWA's Add Server sends one): its land, story and rules
-    const recipe = settings.recipe && typeof settings.recipe === 'object' ? mod.recipes.repairRecipe(settings.recipe).recipe : null;
+    // (a world is always made from a recipe: none sent, the land settings sent as one, else the default recipe)
+    const recipe = settings.recipe && typeof settings.recipe === 'object' ? mod.recipes.repairRecipe(settings.recipe).recipe
+      : settings.gen && typeof settings.gen === 'object' ? mod.recipes.recipeFromGen(settings.gen) : mod.recipes.defaultRecipe();
     const rseed = recipe ? mod.recipes.recipeSeed(recipe) : null;
     meta = {
       worldId: 's' + String(room).replace(/[^a-z0-9]/gi, '').slice(0, 16).toLowerCase(),
       seed: Number.isFinite(+settings.seed) ? Math.floor(+settings.seed) : rseed ?? Math.floor(Math.random() * 2 ** 31),
       mode: ['survival', 'peaceful', 'creative'].includes(settings.mode) ? settings.mode : recipe?.rules.mode || 'survival',
-      gen: recipe ? mod.recipes.recipeGen(recipe) : settings.gen && typeof settings.gen === 'object' ? settings.gen : 2,     // the land (games/cragmoor/worldgen.js): 2 = its defaults
-      ...(recipe ? { recipe } : {}),
+      gen: mod.recipes.recipeGen(recipe),     // the land (games/cragmoor/worldgen.js), from the recipe
+      recipe,
       created: new Date().toISOString(),
     };
     await db.set('server:meta', meta);

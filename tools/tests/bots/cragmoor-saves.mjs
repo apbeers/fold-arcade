@@ -19,7 +19,7 @@ const { B, CHUNK, HEIGHT } = defs;
 const { decodeChunk } = await import('../../../games/cragmoor/world.js');
 const { meshChunk } = await import('../../../games/cragmoor/mesh.js');
 const { SEED, flatSpot, LAND } = await import('../lib/cragmoor.mjs');
-const { presetGen } = await import('../../../games/cragmoor/worldgen.js');
+const { presetGen, landDefaults } = await import('../../../games/cragmoor/worldgen.js');
 
 // k.db in memory, with IndexedDB's async answers and copies
 function fakeDB() {
@@ -112,7 +112,7 @@ function oldRle(a) {
     friends: { 'v1#2': 3 }, bdays: { 'v1#2': 5 }, rating: { stars: 3, day: 7 },
     digSpots: [[1, 40, 2], [5, 41, 6]], weather: { kind: 'rain', t: 120, amt: 0.5, from: 'storm', wind: 0.4, windT: 0.6, dir: 1.5 }, snowed: { '1,41,2': 1 }, frozen: { '5,40,6': 1 }, fires: { '1,40,2': 12.5 }, fireSpread: false,
     vaults: { '3,4': { dead: true } }, found: { 'village:1,2': { n: 'Amber Vale', x: 10, z: 20 } },
-    trades: { 'v1#2': { 0: 2 } }, penned: { v1: 1 }, rebuilt: { v2: 1 }, villageGone: { v3: 1 },
+    trades: { 'v1#2': { 0: 2 } }, penned: { v1: 1 }, rebuilt: { v2: 1 }, villageGone: { v3: 1 }, crewed: { 'c1#0': 3 },
     goalHints: true, from: { kind: 'nearby', host: 'Amber Fox' }, gen: 1, biomesSeen: [7, 12, 25], wondersSeen: ['geyser', 'lush'],
     pmode: base.creative ? 'creative' : base.peaceful ? 'peaceful' : 'survival', guestCreative: true,
     story: { id: 'moor', off: false, on: true, done: false, step: 'c1.light', flags: { shard: 'monks' }, choices: [{ id: 'shard', opt: 'monks', by: 'Sam', day: 4 }], learned: ['p.wren', 'c1.read'],
@@ -351,13 +351,13 @@ function oldRle(a) {
   const wild = presetGen('wild');
   const { id } = await newWorld(wild);
   const saved = g.game.save(g.k);
-  check('a new world saves its land settings (land 3)', same(saved.gen, wild) && saved.gen.v === 3, JSON.stringify(saved.gen));
+  check('a new world saves its land settings (land 4)', same(saved.gen, wild) && saved.gen.v === 4, JSON.stringify(saved.gen));
   await d.stashWorld();
   await newWorld(1);
   check('…and another world with land 1 sets the seed back to land 1', d.landOf(SEED) === 1 && d.genOf(SEED) === null);
   await d.switchWorld(id);
   await untilOpen();
-  check('opening it again brings its land back', same(d.S.gen, wild) && d.landOf(SEED) === 3 && d.genOf(SEED).trees === wild.trees, JSON.stringify(d.S.gen));
+  check('opening it again brings its land back', same(d.S.gen, wild) && d.landOf(SEED) === 4 && d.genOf(SEED).trees === wild.trees, JSON.stringify(d.S.gen));
   // a land 2 world (made before land 3) stays land 2 through a save and back
   {
     const two = { ...wild, v: 2 };
@@ -369,6 +369,19 @@ function oldRle(a) {
     await d.switchWorld(id2);
     await untilOpen();
     check('a land 2 world saves and opens again as land 2', saved2.gen.v === 2 && d.landOf(SEED) === 2 && d.S.gen.v === 2, JSON.stringify(d.S.gen));
+    await d.stashWorld();
+    await d.switchWorld(id);
+    await untilOpen();
+  }
+  // a land 3 world (made before land 4) stays land 3, without land 4's settings
+  {
+    const three = landDefaults(3);
+    const { id: id3 } = await newWorld(three);
+    const saved3 = g.game.save(g.k);
+    await d.stashWorld();
+    await d.switchWorld(id3);
+    await untilOpen();
+    check('a land 3 world saves and opens again as land 3, without land 4’s settings', saved3.gen.v === 3 && d.landOf(SEED) === 3 && same(d.S.gen, three) && !('eras' in d.S.gen), JSON.stringify(d.S.gen));
     await d.stashWorld();
     await d.switchWorld(id);
     await untilOpen();

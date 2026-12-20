@@ -30,6 +30,8 @@ import { planCastle, planFishing, planMountain, buildCastle, buildFishing, build
 import { planDeep, buildDeep, smallExplore, SMALL_EXPLORE, EXPLORE_SMALL, exploreChestKind, exploreClear } from './explore.js';
 import { homeChunk, homeSite, buildCottage, planGreatLibrary, buildGreatLibrary, greatLibraryClear, libraryInside } from './libraries.js';
 import { emberholdIn, emberholdPlan, buildEmberhold, emberholdClear, emberholdChestKind } from './emberhold.js';
+import { settleRegion } from './gen/settlements.js';
+import { TRADES } from './eras/trades.js';
 
 const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
 const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
@@ -154,13 +156,20 @@ export function bigSiteBase(seed, rx, rz) {
   if (c.has(key)) return c.get(key);
   let site = null;
   const roll = hash2(seed + 301, rx, rz), G = genOf(seed);
+  // land 4: the eras' villages, towns and cities first (gen/settlements.js); the region's other places as
+  // before where there's none (but no classic villages: those are the Frontier era's now)
+  const v4 = G?.v >= 4;
+  if (v4) {
+    const s4 = settleRegion(seed, rx, rz, G);
+    if (s4 !== undefined) { if (c.size > 4000) c.clear(); c.set(key, s4); return s4; }
+  }
   // (more villages: some regions that would have had a mine or a castle get one)
   const vcut = G && G.villages > 1 ? Math.min(0.75, 0.5 * G.villages) : 0.5;
   // a few places in the region to try, so hilly regions still get a village on a flat bit
   for (let t = 0; t < 4 && !site; t++) {
     const cx = rx * REGION + 2 + Math.floor(hash2(seed + 302 + t * 7, rx, rz) * 4), cz = rz * REGION + 2 + Math.floor(hash2(seed + 303 + t * 7, rx, rz) * 4);
     const x = cx * CHUNK + 8, z = cz * CHUNK + 8, here = col(seed, x, z);
-    if (roll < vcut && [MEADOW, FOREST, DESERT, TUNDRA].includes(here.biome) && here.h > SEA + 1 && here.h < HEIGHT - 24 && flatEnough(seed, x - 10, z - 10, x + 10, z + 10, 4)) site = planVillage(seed, rx, rz, x, z, here);
+    if (!v4 && roll < vcut && [MEADOW, FOREST, DESERT, TUNDRA].includes(here.biome) && here.h > SEA + 1 && here.h < HEIGHT - 24 && flatEnough(seed, x - 10, z - 10, x + 10, z + 10, 4)) site = planVillage(seed, rx, rz, x, z, here);
     if (!site && t === 0 && roll >= 0.35 && roll < 0.75 && here.biome !== LAKE && here.biome !== SHORE && here.h > 34 && here.h < HEIGHT - 20) site = planMine(seed, rx, rz, x, z, here);
   }
   // the regions left over (rolls 0.75 up, so older worlds keep their villages and mines): castles,
@@ -175,7 +184,7 @@ export function bigSiteBase(seed, rx, rz) {
   // and some of the regions left after that: a Great Library (libraries.js)
   if (!site) site = planGreatLibrary(seed, rx, rz);
   // the world's settings may thin them out (villages and fishing villages by villages, the rest by places)
-  if (site && G && !kept(seed, G, site.kind === 'village' ? G.villages : G.places, 309, rx, rz, site)) site = null;
+  if (site && G && !kept(seed, G, site.kind === 'village' ? G.villages : G.places * (v4 ? 0.7 : 1), 309, rx, rz, site)) site = null;
   if (c.size > 4000) c.clear();
   c.set(key, site);
   return site;
@@ -470,7 +479,8 @@ export function siteChestKind(seed, x, y, z) {
     if (b.kind === 'mine' && Math.abs(y - b.floor) < 5) return 'mine';
     if (b.kind === 'village') {
       const h = b.parts.find((p) => p.type === 'house' && x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1);
-      if (h && Math.abs(y - h.y) < 6) return b.variant === 'ruined' || b.variant === 'burned' ? `village_${b.variant}` : `village_${h.prof}`;
+      if (h && Math.abs(y - h.y) < (b.era ? 14 : 6)) return b.variant === 'ruined' || b.variant === 'burned' ? `village_${b.variant}` : `village_${b.era ? TRADES[h.prof]?.loot || 'farmer' : h.prof}`;
+      if (b.era && b.plan.docks.some((d) => d.ship && Math.abs(x - d.ship.x) <= d.ship.len && Math.abs(z - d.ship.z) <= d.ship.len)) return 'wreck';
     }
     if (b.kind === 'castle' && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && Math.abs(y - b.y) < 16) {
       const v = b.vault;
@@ -532,6 +542,7 @@ export function buildSites(seed, cx, cz, blocks, meta, cols) {
   for (const [a, b] of roadsNear(seed, cx, cz)) road(w, a, b, colAt);
   for (const s of bigSitesTouching(seed, cx, cz, true)) {
     if (s.deep) buildDeep(w, s);
+    else if (s.era) continue;                       // land 4's settlements: the settlements stage builds them (gen/)
     else if (s.kind === 'village') { if (s.variant === 'fishing') buildFishing(w, s, colAt, seed); else village(w, s, colAt, seed); }
     else if (s.kind === 'mine') mine(w, s, colAt, seed);
     else if (s.kind === 'castle') buildCastle(w, s, colAt);
@@ -554,7 +565,7 @@ function road(w, a, b, colAt) {
   const done = new Set();
   for (let i = 0; i <= n; i++) {
     const px = Math.round(a.x + (b.x - a.x) * i / n), pz = Math.round(a.z + (b.z - a.z) * i / n);
-    if (Math.hypot(px - a.x, pz - a.z) < 24 || Math.hypot(px - b.x, pz - b.z) < 24) continue;   // the villages have their own paths
+    if (Math.hypot(px - a.x, pz - a.z) < (a.era ? a.r + 2 : 24) || Math.hypot(px - b.x, pz - b.z) < (b.era ? b.r + 2 : 24)) continue;   // the villages have their own paths
     for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
       const x = px + ox, z = pz + oz;
       if (!w.inside(x, z) || done.has(x * 65536 + z)) continue;

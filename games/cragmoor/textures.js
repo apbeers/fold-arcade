@@ -481,6 +481,42 @@ P.carve_sun = (t) => carving(t, hex('#8f949b'), hex('#4c5057'), true);
 P.carve_moon = (t) => carving(t, hex('#8f949b'), hex('#4c5057'), false);
 P.carve_sandsun = (t) => carving(t, hex('#d6bd7e'), hex('#8a6a34'), true);
 P.carve_sandmoon = (t) => carving(t, hex('#d6bd7e'), hex('#8a6a34'), false);
+// the eras' building blocks (defs.js 310-329, eras/)
+const plasterT = (t, c, k = 0.04) => { t.fill(c, k); for (let i = 0; i < 10; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), shade(c, -0.08 - t.r() * 0.06)); for (let i = 0; i < 6; i++) t.set(Math.floor(t.r() * 16), Math.floor(t.r() * 16), shade(c, 0.08)); };
+P.plaster = (t) => plasterT(t, hex('#e8e2d4'));
+P.ochreplaster = (t) => plasterT(t, hex('#d8a456'));
+P.lacquer = (t) => { planks(t, hex('#b0302a')); for (let x = 0; x < T; x++) { t.set(x, 0, hex('#5a1410')); t.set(x, 15, hex('#5a1410')); } for (let y = 0; y < T; y++) { t.set(0, y, hex('#d8b04a')); t.set(15, y, hex('#7a2018')); } };
+const tilesT = (t, c, dark) => { t.fill(c, 0.05); for (let y = 0; y < T; y += 4) { const off = (y / 4) % 2 ? 2 : 0; for (let x = 0; x < T; x++) { t.set(x, y + 3, shade(dark, (t.r() - 0.5) * 0.1)); if ((x + off) % 4 === 0) { t.set(x, y, shade(dark, 0.1)); t.set(x, y + 1, shade(dark, 0.2)); } } for (let x = 0; x < T; x++) t.set(x, y + 1, shade(c, 0.12)); } };
+P.rooftile = (t) => tilesT(t, hex('#b45a34'), hex('#7a3418'));
+P.slatetile = (t) => tilesT(t, hex('#5c6470'), hex('#363c46'));
+P.jadetile = (t) => tilesT(t, hex('#3f8a5e'), hex('#1e5236'));
+P.inktile = (t) => tilesT(t, hex('#34363e'), hex('#16171c'));
+P.marble = (t) => { t.fill(hex('#ecebe6'), 0.03); for (let i = 0; i < 3; i++) { let x = Math.floor(t.r() * 16), y = 0; while (y < 16) { t.set(x, y, hex('#c4c2ba')); y++; x = Math.max(0, Math.min(15, x + Math.floor(t.r() * 3) - 1)); } } };
+P.column = (t) => { t.fill(hex('#ecebe6'), 0.03); for (const x of [1, 4, 7, 10, 13]) for (let y = 0; y < T; y++) { t.set(x, y, hex('#c8c6be')); t.set(x + 1, y, hex('#f8f8f4')); } };
+P.marblebrick = (t) => bricks(t, hex('#e6e4dc'), hex('#b4b2aa'), 8, 8);
+P.mudbrick = (t) => bricks(t, hex('#9a7048'), hex('#6e4e30'), 4, 8);
+P.glyphstone = (t) => {
+  t.fill(hex('#dcc488'), 0.04);
+  for (let x = 0; x < T; x++) { t.set(x, 0, hex('#2e6aa8')); t.set(x, 1, hex('#c8a040')); t.set(x, 14, hex('#c8a040')); t.set(x, 15, hex('#2e6aa8')); }
+  // a figure in profile, a sun disc and a reed: painted, our own shapes
+  t.rect(3, 5, 2, 7, hex('#a0402a')); t.rect(3, 3, 2, 2, hex('#3a2a20')); t.set(5, 4, hex('#3a2a20')); t.rect(2, 7, 1, 3, hex('#c8a040'));
+  t.blob(10.5, 5.5, 1.8, hex('#d84a20'), 0); t.rect(10, 8, 1, 5, hex('#2e8a5a')); t.set(9, 9, hex('#2e8a5a')); t.set(11, 10, hex('#2e8a5a'));
+};
+P.cobbles = (t) => { t.fill(hex('#6e6a64'), 0.03); for (let y = 1; y < 16; y += 4) for (let x = (y % 8 === 1 ? 1 : 3); x < 16; x += 4) t.blob(x, y, 1.6, shade(hex('#9a948a'), (t.r() - 0.5) * 0.2), 0.05); };
+P.flagstone = (t) => { t.fill(hex('#a8a49a'), 0.05); for (let x = 0; x < T; x++) { t.set(x, 7, hex('#76726a')); t.set(x, 15, hex('#76726a')); } for (let y = 0; y < 7; y++) t.set(5, y, hex('#76726a')); for (let y = 8; y < 15; y++) t.set(11, y, hex('#76726a')); };
+P.timberframe = (t) => { plasterT(t, hex('#eae2cc')); const b = hex('#4a3020'); for (let i = 0; i < T; i++) { t.set(0, i, b); t.set(1, i, b); t.set(i, 0, b); t.set(i, 15, b); t.set(i, 14, b); t.set(i, i, b); if (i < 15) t.set(i + 1, i, b); } };
+P.paperscreen = (t) => { t.fill(hex('#f4ecd8'), 0.02); const f = hex('#6a4a2a'); for (let i = 0; i < T; i++) { t.set(0, i, f); t.set(15, i, f); t.set(i, 0, f); t.set(i, 15, f); t.set(5, i, f); t.set(10, i, f); t.set(i, 5, f); t.set(i, 10, f); } };
+P.jade = (t) => { t.fill(hex('#4aa07a'), 0.06).speckle(hex('#8ad0aa'), 0.08).speckle(hex('#2a6a4c'), 0.1); };
+P.relief = (t) => {
+  bricks(t, hex('#8a9088'), hex('#5a5e58'), 16, 16);
+  const d = hex('#4e544c');
+  // a coiled pattern and steps, carved: our own design
+  for (const [x, y] of [[3, 3], [4, 3], [5, 3], [6, 3], [6, 4], [6, 5], [6, 6], [5, 6], [4, 6], [4, 5], [10, 3], [11, 3], [12, 3], [12, 4], [12, 5], [11, 5], [10, 5], [10, 6], [10, 7], [11, 7], [12, 7]]) t.set(x, y, d);
+  for (let i = 0; i < 4; i++) for (let x = 2 + i * 3; x < 14; x++) t.set(x, 13 - i * 1, d);
+};
+P.tatami = (t) => { t.fill(hex('#c8c08a'), 0.03); for (let y = 0; y < T; y += 2) for (let x = 0; x < T; x++) t.set(x, y, hex('#b4ac76')); for (let y = 0; y < T; y++) { t.set(0, y, hex('#3a4a3a')); t.set(15, y, hex('#3a4a3a')); } };
+P.tatami_side = (t) => { t.fill(hex('#b4ac76'), 0.03); for (let x = 0; x < T; x++) for (let y = 0; y < 3; y++) t.set(x, y, hex('#3a4a3a')); };
+P.giltstone = (t) => { t.fill(hex('#e0be5a'), 0.04); for (let x = 0; x < T; x++) { t.set(x, 0, hex('#a07a24')); t.set(x, 15, hex('#a07a24')); } for (let y = 0; y < T; y++) { t.set(0, y, hex('#a07a24')); t.set(15, y, hex('#a07a24')); } t.speckle(hex('#fff0b0'), 0.06); };
 P.oldplanks = (t) => { planks(t, hex('#8a7c68')); for (let i = 0; i < 5; i++) { const x = Math.floor(t.r() * 14), y = Math.floor(t.r() * 16); t.set(x, y, hex('#5a5044')); t.set(x + 1, y, hex('#5a5044')); } };
 // fire (fire.js): tongues of flame, red at the edges, orange, then yellow and a pale core low down; drawn on
 // four planes like a crop, with flickering flame cubes on top (mesh.js, render.js)

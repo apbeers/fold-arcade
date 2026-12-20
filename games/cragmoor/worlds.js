@@ -14,14 +14,14 @@ import { clearMonsters, modeOf, MODES, MODE_NAMES } from './title.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
-import { cleanGen, presetGen, landDefaults } from './worldgen.js';
+import { cleanGen, presetGen, landDefaults, newWorldGen } from './worldgen.js';
 import { recipeField } from './recipe.js';
 
 // The world's land settings (worldgen.js), fixed when it's made: its chunks were built with them. A save
 // from before lands has none: land 1 (1 here, so it's written back as 1 and never becomes land 2). A new
 // world gets the Create page's choice (title.js), else the defaults.
 export const landField = (v) => (typeof v === 'number' && v >= 2 ? landDefaults(Math.floor(v)) : v == null || v === 1 || typeof v !== 'object' || Array.isArray(v) ? 1 : cleanGen(v));
-saved('gen', { fresh: () => presetGen('default'), clean: (v) => landField(v) });
+saved('gen', { fresh: () => newWorldGen(), clean: (v) => landField(v) });
 
 // ---------------------------------------------------------------- world setup
 
@@ -31,7 +31,7 @@ export function findSpawn(seed) { return spawnPoint(seed).slice(); }
 export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges: a copy just merged
   if (world) stopWorld();
   S.name ||= worldName(S.seed);
-  if (S.gen === undefined) S.gen = presetGen('default');   // a world just made
+  if (S.gen === undefined) S.gen = newWorldGen();   // a world just made (the default recipe's land)
   setWorld(new World({
     seed: S.seed, gen: S.gen, worldId: S.worldId, db: k.db, freshChanges, radius: viewRadius(S.opts), workers: !!R,
     chests: S.chests, growers: S.growers,

@@ -312,6 +312,28 @@ block(308, 'fire', 'Fire', { shape: 'cross', solid: false, light: 15, hardness: 
 // Snow lying on the ground in cold weather and winter (seasons.js: it settles while it snows, and melts in the
 // warmth); kicked away by hand, nothing to carry
 block(309, 'snowlayer', 'Snow Layer', { shape: 'carpet', tex: 'snow', opaque: false, filter: 0, solid: false, hardness: 0.1, tool: 'shovel', replace: true, needsSupport: true, drop: null, place: false });
+// Building blocks of the eras (land 4's towns and cities, eras/): plasters, roof tiles, marble and columns,
+// mud brick and painted stone, paving, timber frame, lacquer and paper screens, jade, carved relief, woven mats
+block(310, 'plaster', 'White Plaster', { hardness: 1.2, tool: 'pick', tier: 0 });
+block(311, 'ochreplaster', 'Ochre Plaster', { hardness: 1.2, tool: 'pick', tier: 0 });
+block(312, 'lacquer', 'Red Lacquer', { hardness: 1.5, tool: 'axe' });
+block(313, 'rooftile', 'Clay Roof Tiles', { hardness: 1.2, tool: 'pick', tier: 0 });
+block(314, 'slatetile', 'Slate Roof Tiles', { hardness: 1.4, tool: 'pick', tier: 0 });
+block(315, 'jadetile', 'Jade Roof Tiles', { hardness: 1.4, tool: 'pick', tier: 0 });
+block(316, 'inktile', 'Ink Roof Tiles', { hardness: 1.4, tool: 'pick', tier: 0 });
+block(317, 'marble', 'Marble', { hardness: 1.8, tool: 'pick', tier: 1 });
+block(318, 'column', 'Marble Column', { tex: { top: 'marble', side: 'column' }, hardness: 1.8, tool: 'pick', tier: 1 });
+block(319, 'marblebrick', 'Marble Bricks', { hardness: 1.8, tool: 'pick', tier: 1 });
+block(320, 'mudbrick', 'Mud Brick', { hardness: 1.0, tool: 'pick', tier: 0 });
+block(321, 'glyphstone', 'Painted Stone', { tex: { top: 'sandstone_top', side: 'glyphstone' }, hardness: 1.6, tool: 'pick', tier: 1 });
+block(322, 'cobbles', 'Cobbles', { hardness: 1.6, tool: 'pick', tier: 0 });
+block(323, 'flagstone', 'Flagstones', { hardness: 1.6, tool: 'pick', tier: 0 });
+block(324, 'timberframe', 'Timber Frame', { hardness: 1.4, tool: 'axe' });
+block(325, 'paperscreen', 'Paper Screen', { hardness: 0.6, tool: 'axe' });
+block(326, 'jade', 'Jade Stone', { hardness: 2, tool: 'pick', tier: 1 });
+block(327, 'relief', 'Carved Relief', { hardness: 1.8, tool: 'pick', tier: 1 });
+block(328, 'tatami', 'Woven Mat', { tex: { top: 'tatami', side: 'tatami_side' }, hardness: 0.6, tool: 'axe' });
+block(329, 'giltstone', 'Gilded Stone', { hardness: 2, tool: 'pick', tier: 1 });
 export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
 export const LEAVES = new Set([9, 11, ...WOODS.map((w) => w.leaves)]);
 // Broadleaf trees: their leaves turn in autumn and fall in winter (render.js, by a mark in the mesh: mesh.js).
@@ -543,8 +565,9 @@ item(4109, 'flint', 'Flint');
 item(4110, 'flintsteel', 'Flint and Steel', { stack: 1, lights: true, tool: { kind: 'lighter', tier: 0, speed: 1, dur: 64, dmg: 1 } });
 item(4111, 'firecharge', 'Fire Charge', { stack: 16, lights: true });
 
-// Furniture (furniture.js): one item per piece, placed as its decor block facing you.
-KINDS.forEach((k, i) => item(227 + i, k.key, k.name, { stack: 16, places: 'decor', decor: k, icon: k.parts[0].t.front || k.parts[0].t.side || k.parts[0].t }));
+// Furniture (furniture.js): one item per piece, placed as its decor block facing you (the first 22: items
+// 227-248; the eras' pieces from 4112 up).
+KINDS.forEach((k, i) => item(i < 22 ? 227 + i : 4112 + i - 22, k.key, k.name, { stack: 16, places: 'decor', decor: k, icon: k.parts[0].t.front || k.parts[0].t.side || k.parts[0].t }));
 // Collecting (collect.js): the bug net, and two items whose kind is the stack's dmg: specimens (bugs, shells,
 // a message bottle, fossils) and curios (special furniture). kinds[dmg]: { name, tile or decor }.
 item(NET, 'net', 'Bug Net', { stack: 1, net: true, tool: { kind: 'net', tier: 0, speed: 1, dur: 96, dmg: 1 } });
@@ -736,6 +759,27 @@ recipe(B.stonebrick, 4, [[B.basalt, 4]], 'bench');
 recipe(B.stonebrick, 4, [[B.dripstone, 4]], 'bench');
 recipe(19, 1, [[B.ash, 2], ['fuel', 1]], 'forge');
 recipe(B.dripstone, 1, [[B.stalagmite, 4]]);
+// the eras' building blocks (eras/): all made at the bench from what the land has
+recipe(B.plaster, 4, [[B.sand, 2], [B.clay, 1]], 'bench');
+recipe(B.ochreplaster, 4, [[B.plaster, 4], [B.redsand, 1]], 'bench');
+recipe(B.lacquer, 4, [[B.ashplanks, 4], [DY.red, 1]], 'bench');
+recipe(B.rooftile, 4, [[B.clay, 2], [B.brick, 1]], 'bench');
+recipe(B.slatetile, 4, [[B.stoneslab, 3], [B.basalt, 1]], 'bench');
+recipe(B.jadetile, 4, [[B.rooftile, 4], [DY.green, 1]], 'bench');
+recipe(B.inktile, 4, [[B.rooftile, 4], [DY.charcoal, 1]], 'bench');
+recipe(B.marble, 2, [[B.stone, 1], [B.sand, 1]], 'forge');
+recipe(B.column, 2, [[B.marble, 2]], 'bench');
+recipe(B.marblebrick, 4, [[B.marble, 4]], 'bench');
+recipe(B.mudbrick, 4, [[B.mud, 2], [B.cane, 1]], 'bench');
+recipe(B.glyphstone, 4, [[B.sandstone, 4], [DY.blue, 1]], 'bench');
+recipe(B.cobbles, 4, [[B.rubble, 4]], 'bench');
+recipe(B.flagstone, 4, [[B.stone, 4]], 'bench');
+recipe(B.timberframe, 4, [[B.plaster, 2], [B.darklog, 1]], 'bench');
+recipe(B.paperscreen, 4, [[B.ashplanks, 1], [B.wool_white, 1]], 'bench');
+recipe(B.jade, 2, [[B.stone, 2], [DY.green, 1]], 'bench');
+recipe(B.relief, 4, [[B.stonebrick, 4]], 'bench');
+recipe(B.tatami, 4, [[B.tallgrass, 4]], 'bench');
+recipe(B.giltstone, 4, [[B.sandstone, 4], [I.sunstone, 1]], 'forge');
 recipe(SKYIRON.pick, 1, [[4102, 3], [128, 2]], 'forge');
 recipe(SKYIRON.axe, 1, [[4102, 3], [128, 2]], 'forge');
 recipe(SKYIRON.shovel, 1, [[4102, 1], [128, 2]], 'forge');
@@ -796,6 +840,13 @@ FUR('painting', 1, [[128, 4], ['wool', 1], ['dye', 1]]);
 FUR('itemframe', 1, [[128, 4], [137, 1]], null);
 FUR('stand', 1, [[39, 2], [128, 1]]);
 FUR('pedestal', 1, [[38, 2], [40, 1]]);
+FUR('crate', 1, [['planks', 5]]);
+FUR('amphora', 1, [[23, 3]], 'forge');
+FUR('cannon', 1, [[I.iron, 5], ['planks', 2]], 'forge');
+FUR('lowtable', 1, [[39, 2], [128, 2]]);
+FUR('stonelantern', 1, [[40, 3], [20, 1]]);
+FUR('brazier', 1, [[I.iron, 2], [I.coal, 2]], 'forge');
+FUR('banner', 1, [['wool', 2], [128, 1]], null);
 // the Enchanting Table: a bookshelf, crystal and stone brick; brews in the Cooking Pot, each in a glass jar
 recipe(124, 1, [[I.bookshelf, 1], [226, 4], [38, 4]], 'bench');
 recipe(256, 3, [['planks', 3], [128, 1]], 'bench');                // signs
@@ -824,7 +875,9 @@ burns([108, 50], { catch: 0.75, last: 5 });                                     
 burns([...COLORS.map((_, c) => WOOL0 + c)], { catch: 0.5, last: 6 });
 burns([...COLORS.map((_, c) => CARPET0 + c), ...COLORS.map((_, c) => BED0 + c), 41, 286], { catch: 0.6, last: 3 });
 burns([116, 117, 118, 102], { catch: 0.35, last: 8 });                                                // furniture, lamps, rugs and curtains, hives
-burns([119], { catch: 0.6, last: 3 });                                                                // paintings
+burns([119], { catch: 0.6, last: 3 });
+burns([312, 324], { catch: 0.25, last: 14, char: CHARRED.planks });                                  // lacquer, timber frame
+burns([325, 328], { catch: 0.6, last: 4 });                                                           // paper screens, woven mats                                                                // paintings
 burns([31, 32, 33, 34, 35, 44, 45, 48, 98, 285, 288, 289, 291, 293, 306, ...WOODS.map((w) => w.sapling), 52, 53, 54, 55, 56, 57, 58, 59],
   { catch: 0.9, last: 1.5 });                                                                          // grass, flowers, bushes, vines, canes, crops
 export const BURN_CATCH = new Float32Array(BLOCK_ID_MAX);

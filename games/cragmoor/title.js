@@ -36,6 +36,7 @@ import { createServer, joinServer } from './online.js';
 import { freshStory, cleanStory, CUSTOM_STORY } from './story.js';
 import { STORY_CHOICES, DEFAULT_STORY } from './stories/index.js';
 import { PRESETS, presetGen, cleanGen, RANGE, BIOME_KEYS, DEFAULT_GEN } from './worldgen.js';
+import { ERAS } from './eras/index.js';
 import { KINDS as LAND_KINDS } from './land2.js';
 import { KIND_NAMES } from './sites.js';
 import { WONDER_NAMES, WONDER_ROLLS } from './wonders.js';
@@ -418,6 +419,28 @@ export const KIND_LIST = [
   ...PLACE_KINDS.map((key) => ({ key, field: 'kinds', name: KIND_NAMES[key] || key })),
   ...WONDER_ROLLS.map((key) => ({ key, field: 'wkinds', name: WONDER_NAMES[key] || key })),
 ];
+// Land 4's towns and eras (worldgen.js eras, towns, cities, ...): each era Off, Few, On, More; the numbers by level.
+export const ERA_LIST = [
+  ...ERAS.map((e) => ({ key: e.key, name: e.name, era: true, levels: [0, 0.4, 1, 2], words: ['Off', 'Few', 'On', 'More'], norm: 2 })),
+  { key: 'towns', name: 'Towns', levels: [0, 0.5, 1, 2], words: ['None', 'Few', 'Some', 'Lots'], norm: 0 },
+  { key: 'cities', name: 'Cities', levels: [0, 0.5, 1, 2], words: ['None', 'Few', 'Some', 'Lots'], norm: 0 },
+  { key: 'citySize', name: 'Town size', levels: [0.6, 1, 1.5, 2], words: ['Small', 'Normal', 'Big', 'Vast'], norm: 1 },
+  { key: 'walls', name: 'Town walls', levels: [0, 0.5, 1, 2], words: ['None', 'Few', 'Some', 'All'], norm: 2 },
+  { key: 'ports', name: 'Harbours, ships', levels: [0, 1, 2], words: ['None', 'Some', 'Lots'], norm: 1 },
+  { key: 'detail', name: 'Detail', levels: [0, 1, 2], words: ['Plain', 'Normal', 'Rich'], norm: 1 },
+  { key: 'crews', name: 'Pirate crews', levels: ['friendly', 'hostile'], words: ['Friendly', 'Hostile'], norm: 0 },
+];
+const eraWeights = (g) => (Object.keys(g?.eras || {}).length ? g.eras : { frontier: 1 });
+function eraValue(g, e) { return e.era ? eraWeights(g)[e.key] ?? 0 : g?.[e.key] ?? DEFAULT_GEN[e.key]; }
+function setEra(e, v) {
+  changeGen((g) => {
+    g.v = Math.max(g.v || 0, 4);
+    if (!e.era) { g[e.key] = v; return; }
+    const w = { ...eraWeights(g) };
+    if (v > 0) w[e.key] = v; else delete w[e.key];
+    g.eras = Object.keys(w).length ? w : { frontier: 1 };
+  });
+}
 function setKind(field, key, v) { changeGen((g) => { g[field] = { ...(g[field] || {}) }; if (v === 1) delete g[field][key]; else g[field][key] = v; }); }
 // Opening and leaving the pages: back where you came from, the world remade if anything changed.
 function openLand(view = null) { Object.assign(H, { from: { page: H.page, focus: H.focus }, page: 'land', focus: 0, view }); }
@@ -632,7 +655,7 @@ function pageOf() {
       panel: box(36, 41, 248, 168),
     };
   }
-  if (p === 'land' || p === 'biomes' || p === 'kinds') {
+  if (p === 'land' || p === 'biomes' || p === 'kinds' || p === 'eras') {
     const g = shownGen(), ro = !!H.view, done = () => (p === 'land' ? leaveLand()
       : p === 'kinds' ? Object.assign(H, { page: 'biomes', focus: BIOME_LIST.length + (H.view ? 0 : 1) })
         : Object.assign(H, { page: 'land', focus: SLIDERS.length + (H.view ? 0 : 1) }));
@@ -648,6 +671,21 @@ function pageOf() {
         hint: ro ? 'A world’s land is set when it’s made · B back' : 'Drag a slider · ▲▼ pick · ◀▶ change · Y kinds of land · B done',
       };
     }
+    if (p === 'eras') {
+      // the eras the settlements are built in, and how many towns and cities (land 4: eras/, gen/)
+      const items = ERA_LIST.map((e, i) => {
+        const wOf = (q) => (e.key === 'crews' ? e.levels.indexOf(eraValue(q, e)) : levelOf(e.levels, eraValue(q, e))), set = (w) => setEra(e, e.levels[w]);
+        return { biome: e, label: e.name, words: e.words, norm: e.norm, wOf, set, size: 5.5,
+          b: box(14 + Math.floor(i / 8) * 148, 57 + (i % 8) * 16, 146, 15), change: (d) => set(Math.max(0, Math.min(e.levels.length - 1, wOf(g) + d))) };
+      });
+      const back = () => Object.assign(H, { page: 'kinds', focus: KIND_LIST.length + (H.view ? 0 : 1) });
+      items.push(...rowOf(ROW2 + 3, ro ? [{ label: 'Back', go: back }] : [{ label: 'Frontier only', go: () => changeGen((q) => { q.eras = {}; q.towns = 0; q.cities = 0; }) }, { label: 'Done', go: back, main: true }], 60, 200));
+      return {
+        title: ro ? title : 'Towns and eras', items, linear: true, ro,
+        keys: { b: back },
+        hint: ro ? 'A world’s land is set when it’s made · B back' : '▲▼ pick · ◀▶ or tap to change · B done',
+      };
+    }
     if (p === 'kinds') {
       // each kind of place and wonder of nature: Off, Few, On, More (worldgen.js kinds, wkinds)
       const items = KIND_LIST.map((kd, i) => {
@@ -655,11 +693,12 @@ function pageOf() {
         return { biome: kd, label: kd.name, words: KIND_WORDS.slice(0, levels.length), norm: 2, wOf, set, size: 5.5,
           b: box(10 + Math.floor(i / 10) * 75.5, 57 + (i % 10) * 13, 74, 12), change: (d) => set(Math.max(0, Math.min(levels.length - 1, wOf(g) + d))) };
       });
-      items.push(...rowOf(ROW2 + 3, ro ? [{ label: 'Back', go: done }] : [{ label: 'All on', go: () => changeGen((q) => { delete q.kinds; delete q.wkinds; }) }, { label: 'Done', go: done, main: true }], 60, 200));
+      const eras = { label: 'Towns and eras…', go: () => Object.assign(H, { page: 'eras', focus: 0 }) };
+      items.push(...rowOf(ROW2 + 3, ro ? [eras, { label: 'Back', go: done }] : [{ label: 'All on', go: () => changeGen((q) => { delete q.kinds; delete q.wkinds; }) }, eras, { label: 'Done', go: done, main: true }], 30, 260));
       return {
         title: ro ? title : 'Kinds of place', items, linear: true, ro,
-        keys: { b: done },
-        hint: ro ? 'A world’s land is set when it’s made · B back' : '▲▼ pick · ◀▶ or tap: off, few, on, more · B done',
+        keys: { b: done, y: () => Object.assign(H, { page: 'eras', focus: 0 }) },
+        hint: ro ? 'A world’s land is set when it’s made · Y towns and eras · B back' : '▲▼ pick · ◀▶ or tap: off, few, on, more · Y towns and eras · B done',
       };
     }
     // each kind of land: Off, Normal, More, Lots (its weight, worldgen.js biomes)

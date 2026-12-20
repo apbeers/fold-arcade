@@ -151,8 +151,12 @@ function valid(schema, v, path = '$', errs = [], root = schema) {
   };
   const keys = [];
   for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) keys.push([i * 5, j * 5]);
-  const diffs = [4242, 12345].filter((seed) => hashOf(seed, 3, keys) !== hashOf(seed, recipeGen(DEFAULT_RECIPE), keys));
-  check(`a world from the default recipe has exactly land 3’s ground and places (${keys.length} chunks, 2 seeds)`, !diffs.length, diffs.join(' '));
+  // new worlds are land 4 (gen/, eras/); the default recipe's settings on land 3 are still exactly land 3's
+  // (land 3's own ground is pinned by hash in cragmoor-biomes.mjs)
+  const dg = recipeGen(DEFAULT_RECIPE);
+  check('the default recipe makes a land 4 world (the newest land) with the light defaults', dg.v === 4 && dg.towns === 0 && dg.cities === 0 && !Object.keys(dg.eras).length && dg.villages === 1, JSON.stringify(dg));
+  const diffs = [4242, 12345].filter((seed) => hashOf(seed, 3, keys) !== hashOf(seed, { ...dg, v: 3 }, keys));
+  check(`the default recipe's settings on land 3 make exactly land 3’s ground and places (${keys.length} chunks, 2 seeds)`, !diffs.length, diffs.join(' '));
   const ex = recipeGen(builtinRecipe('lantern'));
   check('a recipe with weighed places or names is sent with a format phones from before recipes refuse', !!genExtras(ex) && realWf(welcomeWf(ex)) === F.world && welcomeWf(ex) % LAND_WF >= 50);
   const wild = { ...recipeFromGen(presetGen('wild')), story: 'none' };
@@ -411,7 +415,8 @@ check(`every built-in recipe makes a world that plays (${results.length})`, resu
   host.handle({ op: 'open', room: ROOM2, game: 'cragmoor', name: 'Old', settings: { seed: 4242, mode: 'survival' } });
   for (let i = 0; i < 400 && !ready && !failed; i++) await sleep(25);
   const meta2 = JSON.parse(store.get(ROOM2)?.get('server:meta') || 'null');
-  check('a server made without a recipe is made as before: no recipe, today’s rules', !!meta2 && meta2.gen === 2 && !('recipe' in meta2) && host.rooms.get(ROOM2)?.world?.S.recipe == null && host.rooms.get(ROOM2)?.world?.debug.ST?.id === 'moor', JSON.stringify(meta2)?.slice(0, 200));
+  // every world is made from a recipe: a server sent none is made from the default one (land 4, the Moor Chronicle)
+  check('a server made without a recipe is made from the default recipe', !!meta2 && meta2.recipe?.name === DEFAULT_RECIPE.name && same(meta2.gen, recipeGen(DEFAULT_RECIPE)) && meta2.gen.v === 4 && host.rooms.get(ROOM2)?.world?.S.recipe?.name === DEFAULT_RECIPE.name && host.rooms.get(ROOM2)?.world?.debug.ST?.id === 'moor', JSON.stringify(meta2)?.slice(0, 200));
   host.handle({ op: 'close', room: ROOM2 });
   for (let i = 0; i < 200 && host.rooms.has(ROOM2); i++) await sleep(25);
 }

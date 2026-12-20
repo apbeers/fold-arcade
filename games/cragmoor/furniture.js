@@ -79,6 +79,20 @@ export const KINDS = [
     box(4, 0, 4, 12, 1, 12, PINE), box(7, 1, 7, 9, 6, 9, PINE), box(3, 6, 3, 13, 7, 13, { side: PINE, top: 'wool_red', bottom: PINE })] },
   { key: 'pedestal', name: 'Pedestal', block: 'display', shows: { x: 8, y: 14, z: 8 }, parts: [
     box(1, 0, 1, 15, 2, 15, 'stonebrick'), box(3, 2, 3, 13, 12, 13, { side: 'stoneslab', top: 'stoneslab_top', bottom: 'stoneslab_top' }), box(2, 12, 2, 14, 14, 14, { side: 'stoneslab_top', top: 'stoneslab_top', bottom: 'stoneslab_top' })] },
+  // the eras' pieces (eras/: towns, cities, ships), items 4112 up (defs.js)
+  { key: 'crate', name: 'Crate', block: 'decor', parts: [box(1, 0, 1, 15, 13, 15, 'oldplanks'), box(0.5, 0, 0.5, 15.5, 2, 15.5, 'darkplanks'), box(0.5, 11, 0.5, 15.5, 13, 15.5, 'darkplanks')] },
+  { key: 'amphora', name: 'Amphora', block: 'decor', parts: [
+    box(6, 0, 6, 10, 2, 10, 'terracotta'), box(4, 2, 4, 12, 10, 12, 'terracotta'), box(5.5, 10, 5.5, 10.5, 13, 10.5, 'terracotta'), box(5, 13, 5, 11, 14.5, 11, 'terracotta'), box(3, 8, 7.5, 4, 12, 8.5, 'terracotta'), box(12, 8, 7.5, 13, 12, 8.5, 'terracotta')] },
+  { key: 'cannon', name: 'Cannon', block: 'decor', parts: [
+    box(2, 0, 3, 14, 3, 13, 'darkplanks'), box(1, 0, 2, 3, 5, 5, 'darkplanks'), box(13, 0, 2, 15, 5, 5, 'darkplanks'), box(1, 0, 11, 3, 5, 14, 'darkplanks'), box(13, 0, 11, 15, 5, 14, 'darkplanks'),
+    box(5, 3, 1, 11, 9, 16, 'basalt'), box(6, 4, 0, 10, 8, 1, 'obsidian')] },
+  { key: 'lowtable', name: 'Low Table', block: 'decor', parts: [box(1, 5, 1, 15, 7, 15, 'darkplanks'), ...legs(1, 15, 5, 'lacquer')] },
+  { key: 'stonelantern', name: 'Stone Lantern', block: 'decorlit', parts: [
+    box(4, 0, 4, 12, 2, 12, 'stoneslab_top'), box(6.5, 2, 6.5, 9.5, 7, 9.5, 'stoneslab_top'), box(4.5, 7, 4.5, 11.5, 11, 11.5, { side: 'paperlantern', top: 'stoneslab_top', bottom: 'stoneslab_top' }), box(3, 11, 3, 13, 13, 13, 'stoneslab_top'), box(6, 13, 6, 10, 15, 10, 'stoneslab_top')] },
+  { key: 'brazier', name: 'Brazier', block: 'decorlit', parts: [
+    ...legs(4, 12, 6, 'basalt', 1.5), box(3, 6, 3, 13, 10, 13, { side: 'basalt', top: 'magma', bottom: 'basalt' })] },
+  { key: 'banner', name: 'Banner', block: 'decorsoft', wall: true, parts: [
+    box(1, 15, 0, 15, 16, 2, 'darkplanks'), box(3, 1, 1, 13, 15, 1.6, { side: 'wool_red', top: 'wool_red', bottom: 'wool_red', front: 'wool_red' }), box(6, 6, 1.6, 10, 10, 1.8, 'gilt')] },
 ];
 // The pieces of each decor block, in meta order (kind = meta >> 2). Only ever add to the end of a list.
 export const DECOR = {};

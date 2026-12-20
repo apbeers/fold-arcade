@@ -88,6 +88,17 @@ within 2600 blocks; then the nearest of a fixed list of notable kinds. The resul
 - A kind is a place kind from `sites.js` `KIND_NAMES` (`'lighthouse'`, `'monastery'`, `'wizard'`, `'shrine'`,
   `'icecave'`, `'caverns'`, `'city'`, `'greatlib'`, …), a kind of village (`'village:fishing'`), or
   `'library'` (a village with a library house).
+- **A place in an era's town or city** (land 4, `eras/`): a town's centre and its special buildings are
+  places too, by the kinds their era names (`ERA_PLACE_KINDS` in `eras/index.js`): `square`, `inn`, `hall`,
+  `market`, `chapel`, `marketsquare`, `cathedral`, `keep`, `guildhall`, `tavern`, `mill` (Frontier and
+  Medieval); `thingstead`, `meadhall`, `grove`, `boathouse` (Norse); `forum`, `temple`, `basilica`, `arena`,
+  `baths`, `aqueduct` (Roman); `obelisksquare`, `pyramid`, `palmgrove`, `house of records` (Egyptian);
+  `shrineyard`, `castle`, `dojo`, `teahouse`, `blossom court`, `shrine` (Samurai); `templeplaza`,
+  `ball court`, `floating garden`, `house of eagles` (Aztec); `palacesquare`, `palace`, `pagoda`,
+  `examination hall`, `silk market` (Dynasty); `harbourfront`, `fort`, `governor's house` (Pirates); and in
+  any port, `harbour` and `ship` (a ship at anchor you can board). `nearestPlace` finds them inside the
+  settlements, like any place: `{ kinds: ['forum'], then: ['village'] }`. A world with no town of that era
+  falls back to `then`.
 - `{ home: true }`: the cottage near where you begin (`libraries.js` homeChunk: always 4 to 12 chunks from
   spawn, on land no other place uses).
 - `{ one: 'emberhold', part }`: a place there's only one of in a world (`sites.js` `oneSite`): the fortress
@@ -109,6 +120,12 @@ within 2600 blocks; then the nearest of a fixed list of notable kinds. The resul
 - `requires: { flag: value }`: only there while the flags are so (Ismay, after The Crown Mended); `gone:
   { flag: value }`: gone once any is so (Maudry, once the deserters are turned in). The host takes them
   away when it stops fitting.
+- `role` (in a story written as data): one of the eras' roles (`ERA_ROLES` in `eras/index.js`, listed in the
+  recipe catalog: `elder`, `innkeeper`, `knight`, `abbot`, `guildmaster`, `jarl`, `skald`, `seer`, `senator`,
+  `centurion`, `augur`, `pharaoh`, `priestess`, `scribe`, `daimyo`, `sensei`, `teamaster`, `speaker`,
+  `sunpriest`, `ballplayer`, `magistrate`, `scholar`, `merchant`, `captain`, `governor`, `quartermaster`). It gives
+  the character the role's title and colour when the story gives none, and when `at` is left out, a place of
+  the role's kind (a senator at a `forum`, a captain on a `ship`), else a village.
 - `talk`: what they say when no step wants them: the latest chapter at or before the story's.
 - Talking to them (using them, like any villager) does `talk` and `bring` steps that name them, and
   offers a `choose` step's options that name them.

@@ -303,8 +303,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "deac874ce62e",
-   "size": 1631024,
+   "hash": "8fc6865c3256",
+   "size": 1871936,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -408,8 +408,8 @@
     ],
     [
      "games/cragmoor/defs.js",
-     58520,
-     "6d91bf603849"
+     62432,
+     "ad1b5722012e"
     ],
     [
      "games/cragmoor/emberhold.js",
@@ -420,6 +420,71 @@
      "games/cragmoor/enchant.js",
      3554,
      "de2fa6ae452d"
+    ],
+    [
+     "games/cragmoor/eras/aztec/index.js",
+     7168,
+     "d80599fe1a1e"
+    ],
+    [
+     "games/cragmoor/eras/buildings.js",
+     13284,
+     "1ce91e234799"
+    ],
+    [
+     "games/cragmoor/eras/common.js",
+     35861,
+     "83a4811e9518"
+    ],
+    [
+     "games/cragmoor/eras/dynasty/index.js",
+     8098,
+     "56a7d0432c0e"
+    ],
+    [
+     "games/cragmoor/eras/egyptian/index.js",
+     7876,
+     "aafaace3c02e"
+    ],
+    [
+     "games/cragmoor/eras/frontier/index.js",
+     2477,
+     "becdacc57115"
+    ],
+    [
+     "games/cragmoor/eras/index.js",
+     3815,
+     "664f5bb0ed7e"
+    ],
+    [
+     "games/cragmoor/eras/medieval/index.js",
+     8511,
+     "bafe738f99e7"
+    ],
+    [
+     "games/cragmoor/eras/norse/index.js",
+     5413,
+     "07af94192785"
+    ],
+    [
+     "games/cragmoor/eras/pirates/index.js",
+     6246,
+     "0bcbf89634b6"
+    ],
+    [
+     "games/cragmoor/eras/roman/index.js",
+     8117,
+     "0b3d6fde9450"
+    ],
+    [
+     "games/cragmoor/eras/samurai/index.js",
+     8740,
+     "ca5c327add00"
+    ],
+    [
+     "games/cragmoor/eras/trades.js",
+     7326,
+     "b1a1f56f5cd8"
     ],
     [
      "games/cragmoor/explore.js",
@@ -448,23 +513,98 @@
     ],
     [
      "games/cragmoor/furniture.js",
-     11954,
-     "71ab28a74975"
+     13842,
+     "182c982d1cf0"
     ],
     [
      "games/cragmoor/game.js",
-     40225,
-     "195d67798e2f"
+     40271,
+     "fa581f0ba588"
+    ],
+    [
+     "games/cragmoor/gen/build.js",
+     17231,
+     "417776ba1b0c"
+    ],
+    [
+     "games/cragmoor/gen/caves.js",
+     1377,
+     "9bb62670f070"
+    ],
+    [
+     "games/cragmoor/gen/chunk.js",
+     1475,
+     "cd32218960fe"
+    ],
+    [
+     "games/cragmoor/gen/ground.js",
+     5609,
+     "583e70adf9f7"
+    ],
+    [
+     "games/cragmoor/gen/index.js",
+     2607,
+     "6a451c1449bd"
+    ],
+    [
+     "games/cragmoor/gen/ores.js",
+     2506,
+     "fa71079b81b2"
+    ],
+    [
+     "games/cragmoor/gen/places.js",
+     619,
+     "5a2f175a79aa"
+    ],
+    [
+     "games/cragmoor/gen/plants.js",
+     4581,
+     "beda1141f551"
+    ],
+    [
+     "games/cragmoor/gen/ruins.js",
+     860,
+     "fa6776332c85"
+    ],
+    [
+     "games/cragmoor/gen/settlements.js",
+     11117,
+     "ecb654ab1cda"
+    ],
+    [
+     "games/cragmoor/gen/shape.js",
+     698,
+     "14f81e259cda"
+    ],
+    [
+     "games/cragmoor/gen/town.js",
+     20885,
+     "b291a15dc0cc"
+    ],
+    [
+     "games/cragmoor/gen/trees.js",
+     3321,
+     "1b9d2193ac18"
+    ],
+    [
+     "games/cragmoor/gen/underground.js",
+     448,
+     "71913c271e97"
+    ],
+    [
+     "games/cragmoor/gen/wonders.js",
+     448,
+     "8d780250a04f"
     ],
     [
      "games/cragmoor/gen.js",
-     31750,
-     "dca02c8c7384"
+     31926,
+     "78cd17c1cc7a"
     ],
     [
      "games/cragmoor/gen3.js",
-     24839,
-     "c903429ecf9c"
+     24906,
+     "a3ba3e501eb6"
     ],
     [
      "games/cragmoor/geysers.js",
@@ -478,8 +618,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     48256,
-     "91899c8a086c"
+     51465,
+     "2d33e501b27c"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -498,13 +638,13 @@
     ],
     [
      "games/cragmoor/libraries.js",
-     17843,
-     "b2fc7f9849ad"
+     18414,
+     "c1ee44ab4ec6"
     ],
     [
      "games/cragmoor/maker.js",
-     38589,
-     "6014ef5fb456"
+     42114,
+     "43869d9f26a2"
     ],
     [
      "games/cragmoor/manual.js",
@@ -523,8 +663,8 @@
     ],
     [
      "games/cragmoor/mobs.js",
-     57491,
-     "2ddc80e07f97"
+     58772,
+     "90af9f7377da"
     ],
     [
      "games/cragmoor/museum.js",
@@ -573,13 +713,23 @@
     ],
     [
      "games/cragmoor/recipe.js",
-     61144,
-     "c444ca8c9355"
+     67217,
+     "eeabc8db2d44"
+    ],
+    [
+     "games/cragmoor/recipes/ages.js",
+     578,
+     "4e1122221ae3"
+    ],
+    [
+     "games/cragmoor/recipes/aztec.js",
+     886,
+     "3fe3cdddff6d"
     ],
     [
      "games/cragmoor/recipes/bustling.js",
-     235,
-     "06f1bcbfdd38"
+     387,
+     "927d1b23e883"
     ],
     [
      "games/cragmoor/recipes/compact.js",
@@ -597,6 +747,16 @@
      "4056d3bce04b"
     ],
     [
+     "games/cragmoor/recipes/dynasty.js",
+     862,
+     "2b3bbcbb04ca"
+    ],
+    [
+     "games/cragmoor/recipes/egyptian.js",
+     988,
+     "e5baa2d3dee9"
+    ],
+    [
      "games/cragmoor/recipes/empty.js",
      308,
      "d3e9ea1d107d"
@@ -608,8 +768,8 @@
     ],
     [
      "games/cragmoor/recipes/index.js",
-     1233,
-     "18b7be35d9fa"
+     1904,
+     "16b4310c091e"
     ],
     [
      "games/cragmoor/recipes/islands.js",
@@ -622,9 +782,34 @@
      "f4bef53e5add"
     ],
     [
+     "games/cragmoor/recipes/medieval.js",
+     726,
+     "be4839fb5788"
+    ],
+    [
      "games/cragmoor/recipes/mountains.js",
      441,
      "569980604e18"
+    ],
+    [
+     "games/cragmoor/recipes/norse.js",
+     921,
+     "d8242bb40d6b"
+    ],
+    [
+     "games/cragmoor/recipes/pirates.js",
+     1147,
+     "b6ea320fa085"
+    ],
+    [
+     "games/cragmoor/recipes/roman.js",
+     854,
+     "ba41283395b6"
+    ],
+    [
+     "games/cragmoor/recipes/samurai.js",
+     894,
+     "d4c0f415fd1a"
     ],
     [
      "games/cragmoor/recipes/volcanic.js",
@@ -663,8 +848,8 @@
     ],
     [
      "games/cragmoor/sites.js",
-     63904,
-     "eaef413f7efb"
+     64760,
+     "65ecd637a117"
     ],
     [
      "games/cragmoor/sounds.js",
@@ -713,13 +898,13 @@
     ],
     [
      "games/cragmoor/textures.js",
-     81803,
-     "2c30c6a93723"
+     86392,
+     "d0df21e13d3a"
     ],
     [
      "games/cragmoor/title.js",
-     70427,
-     "20b27b158063"
+     73390,
+     "71dd18c9f0b6"
     ],
     [
      "games/cragmoor/together.js",
@@ -738,8 +923,8 @@
     ],
     [
      "games/cragmoor/villagers.js",
-     20965,
-     "686d99e8537a"
+     24898,
+     "2a504a1b6273"
     ],
     [
      "games/cragmoor/weather.js",
@@ -768,13 +953,13 @@
     ],
     [
      "games/cragmoor/worldgen.js",
-     13157,
-     "84f9b467fa6e"
+     15560,
+     "bdc168e75786"
     ],
     [
      "games/cragmoor/worlds.js",
-     18013,
-     "106349d655be"
+     18040,
+     "1c5bc295b4ce"
     ]
    ]
   },

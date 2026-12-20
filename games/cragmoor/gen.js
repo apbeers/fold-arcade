@@ -15,6 +15,7 @@ import { column2, K, KINDS, biomeTints } from './land2.js';
 import { landDefaults, setGen, genOf, landOf, genMap } from './worldgen.js';
 import { TREES, TREE_REACH } from './trees.js';
 import { generateLand3 } from './gen3.js';
+import { generateLand4 } from './gen/index.js';
 
 export const BIOMES = ['Meadow', 'Forest', 'Desert', 'Tundra', 'Highlands', 'Shore', 'Lake'];
 const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE = 6;
@@ -27,7 +28,7 @@ const MEADOW = 0, FOREST = 1, DESERT = 2, TUNDRA = 3, HIGH = 4, SHORE = 5, LAKE 
 // the map, the spawn) goes through column(seed, ...), which reads the seed's settings here: setGen() when
 // a world opens (worlds.js), and in the world worker with every chunk it makes (each message carries them).
 export { setGen, genOf, landOf, onGenChange } from './worldgen.js';
-const DEFAULT_LANDS = [null, null, landDefaults(2), landDefaults(3)];
+const DEFAULT_LANDS = [null, null, landDefaults(2), landDefaults(3), landDefaults(4)];
 // A biome's own name (land 2 has many more kinds than the seven families).
 export const biomeName = (c) => (c.kind != null && KINDS[c.kind] ? KINDS[c.kind].name : BIOMES[c.biome]);
 
@@ -132,7 +133,8 @@ export function chunkTints(seed, cx, cz, gen) {
 export function generateChunk(seed, cx, cz, gen) {
   if (gen !== undefined) setGen(seed, gen);
   const land = landOf(seed);
-  if (land >= 3) return generateLand3(seed, cx, cz, genOf(seed));
+  if (land >= 4) return generateLand4(seed, cx, cz, genOf(seed));     // land 4: gen/'s stages (gen/index.js)
+  if (land === 3) return generateLand3(seed, cx, cz, genOf(seed));
   if (land === 2) return generateLand2(seed, cx, cz, genOf(seed));
   const S = CHUNK * CHUNK;
   const blocks = new Uint16Array(S * HEIGHT);    // block ids (defs.js: up to 4095)

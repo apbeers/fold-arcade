@@ -16,7 +16,7 @@ import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK, isLog, isLeaves } from './defs.js';
 import { column, BIOMES, generateChunk, biomeName, landOf, setGen, genOf } from './gen.js';
 import { KINDS as LAND_KINDS } from './land2.js';
-import { presetGen } from './worldgen.js';
+import { newWorldGen } from './worldgen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals, everyonePeaceful, playerMode, damageMob } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
@@ -187,7 +187,7 @@ function reset(k, seed, gen = null) {   // gen: a new world's land settings (wor
   stored.v = 4;
   S.opts = { ...DEFAULT_OPTS, ...stored };
   lastOpts = '';
-  S.gen = gen || presetGen('default');
+  S.gen = gen || newWorldGen();          // (the default recipe's land: recipe.js)
   startWorld(k);
   const P = S.player;
   [P.x, P.y, P.z] = S.spawn;

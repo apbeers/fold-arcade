@@ -10,7 +10,9 @@
 // home. Fishing villages have boats tied up at their piers (spawned once, kept like pen animals).
 
 import { S, world, kk, T, toast } from './state.js';
-import { sitesNear } from './sites.js';
+import { sitesNear, col } from './sites.js';
+import { rebuildLot } from './gen/build.js';
+import { genOf } from './worldgen.js';
 import { spawnMob } from './mobs.js';
 import { B, I, CHUNK, SEA, WOOL0, BED0, toolId, ITEMS, CHARRED, DIRS } from './defs.js';
 import { addItem, removeItem, countItem } from './inventory.js';
@@ -21,9 +23,11 @@ import { treasureSpot } from './places.js';
 import { greatLibrarianSpot } from './libraries.js';
 import { NET } from './collect.js';
 import { saved } from './saved.js';
+import { TRADES } from './eras/trades.js';
+import { eraOf } from './eras/index.js';
 
 // Saved with the world (saved.js): stock traded today, pen animals, rebuilt and gone villages
-for (const key of ['trades', 'penned', 'rebuilt', 'villageGone']) saved(key, { fresh: () => ({}), clean: (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) });
+for (const key of ['trades', 'penned', 'rebuilt', 'villageGone', 'crewed']) saved(key, { fresh: () => ({}), clean: (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) });
 
 // The parts of talking to a villager that live elsewhere (museum.js, daily.js), set by game.js so this file
 // doesn't import them: a greeting first (a birthday or a gift), the travelling seller's offers, more rows on
@@ -57,6 +61,20 @@ export const OFFERS = {
   quartermaster: [[I.coal, 8, C, 1], [C, 1, I.arrow, 8], [C, 3, I.bow, 1], [C, 4, I.shield, 1], [C, 9, ITEMS.findIndex((it) => it?.key === 'iron_coat'), 1]],
   steward: [[I.bread, 4, C, 1], [C, 1, B.lantern, 2], [C, 2, WOOL0 + 9, 4], [C, 3, BED0 + 9, 1], [C, 2, I.book, 1, 1017]],
 };
+// The eras' trades (eras/trades.js): their offers by key ('coin', 'bread', 'helm:hide', 'sword:3'), resolved to
+// ids here; an offer naming something the game doesn't have is left out. The classic trades keep their own.
+function thing(key) {
+  if (key === 'coin') return C;
+  const [k, t] = String(key).split(':');
+  if (t && /^\d$/.test(t)) return toolId(k, +t);
+  if (t) return ITEMS.findIndex((it) => it?.key === `${t}_${k}`);
+  return I[k] ?? B[k] ?? -1;
+}
+for (const [key, T] of Object.entries(TRADES)) {
+  if (T.classic || OFFERS[key]) continue;
+  PROF_NAMES[key] = T.name; PROF_COLOR[key] = T.color;
+  OFFERS[key] = T.offers.map(([g, n, w, m, kind]) => { const a = thing(g), b = thing(w); return a > 0 && b > 0 ? (kind != null ? [a, n, b, m, kind] : [a, n, b, m]) : null; }).filter(Boolean);
+}
 // The decorator (a village's seventh house) sells furniture: a few pieces a day, different each morning
 // (the cook keeps one piece for sale too, for villages too small for a decorator). [item, price in coins]
 export const FURNITURE_STOCK = [['chair', 2], ['table', 3], ['shelf', 2], ['bookshelf', 4], ['sofa', 5], ['stool', 1], ['cupboard', 4],
@@ -64,6 +82,7 @@ export const FURNITURE_STOCK = [['chair', 2], ['table', 3], ['shelf', 2], ['book
   ['rug', 2], ['curtains', 2], ['clock', 4], ['painting', 3], ['itemframe', 2], ['stand', 3], ['pedestal', 4]];
 OFFERS.decorator = [[WOOL0, 6, C, 1], [I.dye_red, 4, C, 1]];      // what the decorator buys; the furniture follows
 const DECORATOR_HOUSE = 6;
+const VILLAGE_CAP = 24;           // people at once in an era's town or city (only the houses near players)
 function dayPick(m, n) {
   let h = (today() + 1) * 2654435761;
   for (const ch of String(m.village)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
@@ -136,6 +155,35 @@ function populateLoner(site) {
 
 function loaded(x, y, z) { return world.get(x, y, z) >= 0; }
 
+// A port's crew (eras/pirates: ships at anchor and forts, site.crew): sailors to trade with, or, in a world
+// whose recipe makes crews hostile (settlements.crews), corsairs who guard them. Each post gets its crew
+// when someone comes near, once a day (the ones you beat are back the next morning).
+const CREW_NEAR = 40;
+function crewAt(site) {
+  const hostile = genOf(S.seed)?.crews === 'hostile';
+  const players = [S.player, ...(S.others || [])];
+  S.crewed ||= {};
+  site.crew.forEach(([x, y, z], i) => {
+    const key = `${site.key}#${i}`;
+    if (S.crewed[key] === S.day || !players.some((p) => !p.dead && Math.hypot(p.x - x, p.z - z) < CREW_NEAR)) return;
+    if (!loaded(Math.floor(x), y, Math.floor(z))) return;
+    // a spot to stand on near the post
+    let at = null;
+    for (let r = 0; r <= 3 && !at; r++) for (let a = -r; a <= r && !at; a++) for (let b = -r; b <= r && !at; b++) for (let yy = y + 2; yy >= y - 2 && !at; yy--) {
+      const X = Math.floor(x) + a, Z = Math.floor(z) + b;
+      if (world.get(X, yy, Z) === 0 && world.get(X, yy + 1, Z) === 0 && world.isSolid(X, yy - 1, Z)) at = [X, yy, Z];
+    }
+    if (!at) return;
+    S.crewed[key] = S.day;
+    if (hostile) for (let n = 0; n < 2; n++) { const m = spawnMob('corsair', at[0] + 0.5 + n * 0.6, at[1], at[2] + 0.5); m.crew = key; S.mobs.push(m); }
+    else if (!S.mobs.some((m) => m.crew === key)) {
+      const m = spawnMob('villager', at[0] + 0.5, at[1], at[2] + 0.5);
+      Object.assign(m, { village: site.key, house: -30 - i, prof: 'sailor', color: PROF_COLOR.sailor ?? 9, home: at, square: [at[0] + 0.5, at[2] + 0.5], roam: 4, name: villagerName(site, 40 + i), crew: key, era: site.era });
+      S.mobs.push(m);
+    }
+  });
+}
+
 function populate(site) {
   if (site.variant === 'ruined') return;                  // nobody lives here any more
   const here = S.mobs.filter((m) => m.village === site.key);
@@ -148,26 +196,40 @@ function populate(site) {
       S.mobs.push(m);
     }
   }
+  // an era's town or city: only the houses near someone, and not too many people at once
+  const near = site.era ? [S.player, ...(S.others || [])] : null;
+  let count = here.length;
   site.houses.forEach((h, i) => {
     if (here.some((m) => m.house === i)) return;
+    if (near && (count >= VILLAGE_CAP || !near.some((p) => Math.hypot(p.x - (h.x0 + h.x1) / 2, p.z - (h.z0 + h.z1) / 2) < 44))) return;
     if (burned && i >= (S.rebuilt?.[site.key] || 0)) return;       // not rebuilt yet
-    const [hx, hz] = [(h.x0 + h.x1) >> 1, (h.z0 + h.z1) >> 1];
-    if (!loaded(hx, h.y + 1, hz) || world.get(hx, h.y + 1, hz) !== 0 && world.get(hx, h.y + 1, hz) !== B.torch) return;
+    let [hx, hz] = [(h.x0 + h.x1) >> 1, (h.z0 + h.z1) >> 1];
+    if (!loaded(hx, h.y + 1, hz)) return;
+    const free = (x, z) => [0, B.torch].includes(world.get(x, h.y + 1, z)) && world.get(x, h.y + 2, z) === 0;
+    if (!free(hx, hz)) {
+      if (!site.era) return;
+      // an era's house may have furniture in the middle: the nearest free floor inside
+      const spot = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [-2, 0], [0, 2], [0, -2]].find(([a, b]) => free(hx + a, hz + b));
+      if (!spot) return;
+      hx += spot[0]; hz += spot[1];
+    }
     const gone = S.villageGone?.[`${site.key}#${i}`];
     if (gone != null && gone >= S.day) return;       // back the next morning
     const m = spawnMob('villager', hx + 0.5, h.y + 1, hz + 0.5);
     m.village = site.key; m.house = i; m.prof = i === DECORATOR_HOUSE ? 'decorator' : h.library ? 'librarian' : h.prof; m.color = PROF_COLOR[m.prof];
     m.home = [hx, h.y + 1, hz]; m.square = [site.x + 0.5, site.z + 0.5];
     m.name = villagerName(site, i);
-    S.mobs.push(m);
+    if (site.era) { m.color = h.color ?? m.color; m.era = site.era; }
+    S.mobs.push(m); count++;
   });
   // the pens' animals (or a fishing village's boats), once per village
   S.penned ||= {};
   if (burned) return;
+  if (site.crew) crewAt(site);
   if (site.boats && !S.penned[site.key]) {
     if (site.boats.every(([x, y, z]) => loaded(Math.floor(x), y, Math.floor(z)))) {
       S.penned[site.key] = 1;
-      for (const [x, y, z] of site.boats) S.mobs.push(spawnMob('boat', x, y, z, { kept: true }));
+      for (const [x, y, z, type] of site.boats) S.mobs.push(spawnMob(type || 'boat', x, y, z, { kept: true }));
     }
     return;
   }
@@ -187,7 +249,8 @@ const FIRST = ['Ada', 'Bram', 'Corin', 'Dell', 'Edda', 'Fen', 'Gil', 'Hesk', 'Iv
 function villagerName(site, i) {
   let h = 7;
   for (const ch of site.key) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  return FIRST[Math.abs(h + i * 13) % FIRST.length];
+  const names = site.era && eraOf(site.era).names?.people || FIRST;
+  return names[Math.abs(h + i * 13) % names.length];
 }
 
 // Villagers open a door they're walking into, and shut it behind them.
@@ -327,6 +390,8 @@ export function rebuildHouse(site, i) {
   talk.rebuilt(site);
   const p = site.houses[i], st = site.style;
   if (!p || world.get(p.x0, p.y, p.z0) < 0) return;            // not loaded: just the villager comes back
+  // an era's settlement (land 4): the building is put up again as it was built, fresh (gen/build.js)
+  if (site.era) { rebuildLot(world, site, p.n, (x, z) => col(S.seed, x, z), S.seed, genOf(S.seed)); return; }
   const [ddx, ddz] = DIRS[p.door];
   const mx = (p.x0 + p.x1) >> 1, mz = (p.z0 + p.z1) >> 1;
   const doorX = ddx ? (ddx > 0 ? p.x1 : p.x0) : mx, doorZ = ddz ? (ddz > 0 ? p.z1 : p.z0) : mz;

@@ -20,6 +20,7 @@ import { column } from './gen.js';
 import { col, flatEnough, placeName, groundUnder, bigSite, REGION, planSmallBase, bigSitesTouching } from './sites.js';
 import { frame } from './landmarks.js';
 import { onGenChange } from './worldgen.js';
+import { ERA_PLACE_KINDS } from './eras/index.js';
 
 const MEADOW = 0, FOREST = 1, TUNDRA = 3, HIGH = 4, LAKE = 6;
 // A piece of furniture as [block, meta] facing world direction f (furniture.js: meta = kind << 2 | facing).
@@ -258,6 +259,7 @@ export function shelfKind(seed, x, y, z, smallSite) {
 // Big places are one a region; small ones one a chunk, searched ring by ring outward, so a near find
 // stops early. Pure, from the seed: the host calls it once a story place is first needed (story.js).
 export const BIG_KINDS = new Set(['village', 'mine', 'castle', 'city', 'caverns', 'greatlib', 'monastery', 'watchpost']);
+const ERA_KINDS = new Set(ERA_PLACE_KINDS);
 export function nearestPlace(seed, x, z, kinds, max = 1200, smallSite) {
   const want = (s) => kinds.some((k) => {
     if (k === 'library') return s.kind === 'village' && s.variant !== 'ruined' && s.variant !== 'burned' && s.houses.some((h) => h.library);
@@ -265,8 +267,18 @@ export function nearestPlace(seed, x, z, kinds, max = 1200, smallSite) {
     return s.kind === k;
   });
   let best = null, bestD = max;
-  const consider = (s) => { if (!s || !want(s)) return; const d = Math.hypot(s.x - x, s.z - z); if (d < bestD) { best = s; bestD = d; } };
-  const bigWanted = kinds.some((k) => k === 'library' || k.startsWith('village') || BIG_KINDS.has(k));
+  const consider = (s) => {
+    if (!s) return;
+    // a land 4 settlement's own places (its era's: forum, longhouse, fort, ship, ...; eras/ story.places)
+    if (s.era && s.spots) s.spots.forEach((sp, i) => {
+      if (!kinds.includes(sp.kind)) return;
+      const d = Math.hypot(sp.x - x, sp.z - z);
+      if (d < bestD) { best = { kind: sp.kind, key: `${s.key}#${sp.kind}${i}`, name: sp.name, x: sp.x, y: sp.y, z: sp.z, r: sp.r, era: s.era, site: s.key }; bestD = d; }
+    });
+    if (!want(s)) return;
+    const d = Math.hypot(s.x - x, s.z - z); if (d < bestD) { best = s; bestD = d; }
+  };
+  const bigWanted = kinds.some((k) => k === 'library' || k.startsWith('village') || BIG_KINDS.has(k) || ERA_KINDS.has(k));
   const smallWanted = kinds.some((k) => k !== 'library' && !k.startsWith('village') && !BIG_KINDS.has(k));
   if (bigWanted) {
     const span = REGION * CHUNK, R = Math.ceil(max / span) + 1, rx0 = Math.floor(x / span), rz0 = Math.floor(z / span);

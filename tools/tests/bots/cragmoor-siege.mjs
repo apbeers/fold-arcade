@@ -207,7 +207,13 @@ check('a Peaceful player takes a gentle hit from a guard (a quarter), a Survival
 check('guards aren’t night monsters: they still fight a Peaceful player in the siege', !!guard && siege.enemiesOf(guard, MOBS.guard).includes(S().player));
 
 // the keep: the Regent wakes, cracks the seal half beaten, the young Cragmaw climbs out
-go(e.throne[0], e.throne[1] + 1, e.throne[2] + 5);
+// (five blocks from the throne, toward the keep's middle: inside the keep whichever way it faces)
+function inKeep(e) {
+  const mx = (e.keep.x0 + e.keep.x1) / 2, mz = (e.keep.z0 + e.keep.z1) / 2, dx = mx - e.throne[0], dz = mz - e.throne[2];
+  const [sx, sz] = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx) * 5, 0] : [0, Math.sign(dz) * 5];
+  return [e.throne[0] + sx, e.throne[1] + 1, e.throne[2] + sz];
+}
+go(...inKeep(e));
 for (let i = 0; i < 8 && !S().mobs.some((m) => m.type === 'regent'); i++) run(g, 0.5);
 const regent = S().mobs.find((m) => m.type === 'regent');
 P().hp = 20;
@@ -285,7 +291,7 @@ st().flags.shard = 'monks';
 choose(/sleep/);
 loaded(...e.seal[0]);
 check('singing the beast to sleep: the flag, the book, the seal closed again', st().flags.seal === 'quiet' && has(I.book, bookN('quiet1')) && (d.aftermath.tick(), e.seal.every(([x, y, z]) => d.world.get(x, y, z) === B.carving)));
-const vil = nearestPlace(seed, sx, sz, ['village:plain', 'village'], 2600, smallSite);
+const vil = nearestPlace(seed, sx, sz, ['village:plain'], 2600, smallSite);
 go(vil.x, vil.y + 2, vil.z);
 loaded(vil.x, vil.y, vil.z);
 S().day = S().aftermath.day + 1;
@@ -337,7 +343,7 @@ gd.interact({ id: B.bell, x: camp.bell[0], y: camp.bell[1], z: camp.bell[2] }, g
 check('a guest rings the bell: the host starts the siege round them', await until(host, guest, () => hd.siege.SG().on, 4) && hd.S.mobs.filter((m) => MOBS[m.type].side === 'ally').some((m) => Math.hypot(m.x - gd.S.player.x, m.z - gd.S.player.z) < 10));
 check('…and the guest sees the siege, and its allies', await until(host, guest, () => gd.siege.SG().on && gd.S.mobs.some((m) => m.type === 'ally'), 4));
 // the guest walks into the keep: the Regent's bar shows on the guest too
-hgo(gd, e.throne[0], e.throne[1] + 1, e.throne[2] + 5); hgo(hd, e.gateOut[0], e.gateOut[1] + 1, e.gateOut[2]);
+hgo(gd, ...inKeep(e)); hgo(hd, e.gateOut[0], e.gateOut[1] + 1, e.gateOut[2]);
 await until(host, guest, () => hd.world.get(...e.throne) >= 0 && hd.S.mobs.some((m) => m.type === 'regent'), 20);
 const hreg = hd.S.mobs.find((m) => m.type === 'regent');
 if (hreg) hreg.hp = 90;

@@ -22,6 +22,7 @@ import { KIND_NAMES, VILLAGE_KINDS } from './sites.js';
 import { WONDER_ROLLS as WONDER_KINDS } from './wonders.js';
 import { SPAWNABLE, SPAWNS, MOBS } from './mobs.js';
 import { DATA_STEPS } from './stories/steps.js';
+import { ERAS, ERA, ERA_KEYS } from './eras/index.js';
 
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -73,7 +74,7 @@ export function worldSchema() {
   p.theme.required = ['fog', 'haze'];
   s.required = ['name', 'about', 'world', 'land', 'places', 'creatures', 'rules', 'theme'];
   // name, about and world first: the model decides what the world is before its numbers
-  s.properties = orderLike({ properties: { name: 1, about: 1, world: 1, land: 1, places: 1, creatures: 1, rules: 1, theme: 1 } }, p);
+  s.properties = orderLike({ properties: { name: 1, about: 1, world: 1, land: 1, places: 1, settlements: 1, creatures: 1, rules: 1, theme: 1 } }, p);
   return s;
 }
 
@@ -128,6 +129,7 @@ const PLACE_WORDS = {
   museum: 'museum', temple: 'jungle temple or desert pyramid', witch: "witch's hut", spring: 'hot spring', hermit: "hermit's island", skyisle: 'floating sky island',
   falls: 'room behind a waterfall', wizard: "wizard's tower", city: 'buried city', caverns: 'mushroom caverns', greatlib: 'Great Library', emberhold: 'Emberhold fortress',
 };
+const ERA_WORDS = { frontier: 'classic timber villages', medieval: 'castles, walled towns, cathedrals', norse: 'Vikings: longhouses, longships', roman: 'Rome: forums, temples, aqueducts', egyptian: 'Egypt: pyramids, obelisks', samurai: 'Japan: castles, tea houses, blossom', aztec: 'stepped pyramids, lake cities', dynasty: 'China: pagodas, walled cities, canals', pirates: 'ports, forts, ships' };
 const WONDER_WORDS = { geyser: 'geysers', vent: 'hot vents', sinkhole: 'sinkholes', arch: 'stone arches', bridge: 'stone bridges', stack: 'sea stacks', falls: 'waterfalls', boulder: 'boulders', log: 'fallen logs' };
 const LAND_LINES = {
   size: 'size 0.4-2.5 (how big lands are)', variety: 'variety 0.25-3 (how fast lands change)', ocean: 'ocean 0-2 (2 = islands)', mountains: 'mountains 0-2',
@@ -146,6 +148,7 @@ export function worldCatalog() {
     `places.kinds (0-2; * = 0 or 1 only): ${PLACE_KINDS.map((k) => `${k}${BIG_PLACES.has(k) ? '*' : ''} (${PLACE_WORDS[k] || KIND_NAMES[k]})`).join(', ')}; village kinds* ${VILLAGE_VARIANTS.join(', ')}`,
     `places.wonders: ${WONDER_KINDS.map((k) => `${k} (${WONDER_WORDS[k] || k})`).join(', ')}`,
     `places.palette (house blocks): wall, post, floor, roof from ${BUILD_BLOCKS.filter((b) => !/^wool_(silver|charcoal|brown|orange|yellow|green|teal|purple|pink)$/.test(b)).join(', ')}; shape gable or flat`,
+    `settlements: eras { era: weight } from ${ERAS.map((e) => `${e.key} (${ERA_WORDS[e.key] || e.name})`).join(', ')}; towns 0-3, cities 0-3, citySize 0.5-2, walls 0-2, ports 0-2 (harbours, ships), crews friendly/hostile (pirates)`,
     `creatures: hostile true/false, animals 0-3, monsters 0-3; spawns: ${SPAWNABLE.map(creature).join(', ')}`,
     `rules: mode survival/peaceful/creative, dayLength 0.25-4, startKit [[item, count]] from ${COMMON_ITEMS.filter((k) => !['journal', 'chronmap', 'sunstone', 'shard'].includes(k)).join(', ')}, keepInventory, goalHints`,
     'theme: fog #rrggbb (the colour of the air), haze 0-1',
@@ -161,19 +164,21 @@ How to write it:
 - Make the wish strong and clear: set the lands that fit to 2 or 3, and set lands, places and creatures that clash with it to 0.
 - A theme needs more than biomes: pick its places, wonders, animals, house blocks (palette) and the colour of the air (fog).
 - Invent everything: an original world name of 2 or 3 words, an intro of two vivid sentences spoken to the player ("You..."), and place-name halves that suit the theme (first halves like Frost, Gull, Ember; endings like holm, wick, ford), never names from books, films or other games.
+- A people or age (Romans, Vikings, knights, pirates, pharaohs...) goes in settlements.eras; towns and cities when the wish has them.
 - "No monsters", "cozy" or "peaceful" means hostile false. Creative only if asked.
 - startKit: two to four things that suit the world.
 - Weather and seasons only when the wish speaks of them ("always winter", "stormy coast", "no seasons").`;
 
 // A worked example (original, not a built-in): its wish and the recipe a good answer is.
 export const WORLD_EXAMPLE = {
-  wish: 'Red canyons and dunes with a few lonely oasis towns, and no monsters.',
+  wish: 'Red canyons and dunes with a few lonely oasis towns of pyramid builders, and no monsters.',
   recipe: {
     name: 'Rustwater Reach', about: 'Red canyons and dunes, a few oasis towns, and quiet nights.',
     world: { name: 'Rustwater Reach', intro: 'You step down from the caravan into red dust and the smell of rain that never comes. Somewhere past the canyons, a spring keeps a town alive.' },
     land: { rivers: 0.4, lakes: 2.5, trees: 0.3, biomes: { badlands: 3, desert: 3, dunes: 2, savanna: 1, forest: 0, taiga: 0, snowy: 0, tundra: 0, icespikes: 0, glacier: 0, swamp: 0, jungle: 0 } },
     places: { places: 1, villages: 0.5, kinds: { temple: 2, spring: 0, icecave: 0, shrine: 0, lighthouse: 0, 'village:snowy': 0, 'village:fishing': 0 }, wonders: { arch: 3, sinkhole: 2, boulder: 0 },
       names: { first: ['Rust', 'Ochre', 'Dust', 'Ember', 'Sun', 'Kiln'], second: ['water', 'well', 'rock', 'gulch', 'reach', 'mesa'] }, palette: { wall: 'sandstone', roof: 'acaciaplanks', shape: 'flat' } },
+    settlements: { eras: { egyptian: 1 }, towns: 1 },
     creatures: { hostile: false, spawns: { goat: 2, horse: 2, sheep: 0.3, frog: 0 } },
     rules: { mode: 'survival', startKit: [['bread', 3], ['torch', 4], ['iron_pick', 1]] },
     theme: { fog: '#e8b98a', haze: 0.25 },
@@ -278,7 +283,7 @@ export function storyMessages(wish, recipe) {
 // A prompt's size, roughly (recipe.js roughTokens), with a few tokens per message for the chat template.
 export const promptTokens = (messages) => messages.reduce((n, m) => n + roughTokens(m.content) + 6, 0);
 
-const THEMES = new Set(['frozen', 'volcanic', 'cozy', 'lantern']);
+const THEMES = new Set(['frozen', 'volcanic', 'cozy', 'lantern', 'roman', 'norse', 'pirates', 'dynasty', 'egyptian', 'aztec', 'samurai', 'medieval', 'ages']);
 // The words in a description that ask for a story.
 export const wantsStory = (text) => /\b(story|stories|quest|quests|mystery|mysteries|tale|legend|adventure|plot|saga|ghost|haunt\w*|missing|lost|curse\w*|rescue|treasure hunt|who ?dunn?it)\b/i.test(String(text || ''));
 
@@ -407,17 +412,26 @@ export function makeRecipe(world, draft = null) {
 // ---------------------------------------------------------------- without the model: the closest built-in recipe
 // Words that point at each built-in recipe (besides the words of its own name, about and intro).
 const MATCH_WORDS = {
-  frozen: 'snow snowy ice icy frozen frost cold winter arctic polar glacier tundra blizzard north northern isles island fjord viking seal',
+  frozen: 'snow snowy ice icy frozen frost cold winter arctic polar glacier tundra blizzard north northern isles island seal',
   volcanic: 'volcano volcanic lava fire fiery ash ember embers magma obsidian basalt hot burning scorched hell inferno smoke dragon',
   cozy: 'cozy cosy peaceful calm gentle farm farming farms village villages villagers cottage cottages friendly cute relaxing quiet easy kids children safe garden',
   lantern: 'coast coastal sea seaside ocean lighthouse lighthouses fog foggy mist misty fishing harbour harbor port wreck shipwreck sailor mystery story',
-  islands: 'islands island archipelago tropical beach beaches sea ocean water boat boats sailing reef pirates',
+  islands: 'islands island archipelago tropical beach beaches sea ocean water boat boats sailing reef',
   mountains: 'mountain mountains peak peaks alpine cliffs cliff highlands climbing tall valley valleys',
   empty: 'empty nothing blank plain simple bare quiet alone solitude no villages',
   wild: 'wild wilderness untamed nature jungle forest forests survival lonely no people uninhabited',
   bustling: 'busy bustling towns town cities city crowded lots of villages many villages castles trade traders',
   compact: 'small tiny compact close together short walk varied variety mixed',
   default: 'normal default classic standard everything',
+  roman: 'roman romans rome empire legion legions forum forums senate aqueduct aqueducts arena gladiator gladiators toga column columns villa latin',
+  norse: 'viking vikings norse longship longships longhouse mead hall fjord fjords rune runes jarl saga nordic',
+  pirates: 'pirate pirates ship ships galleon treasure buccaneer corsair cannon cannons port ports harbour harbor sailing captain parrot plunder cove',
+  dynasty: 'chinese china dynasty emperor pagoda pagodas jade silk tea lantern lanterns imperial dragon palace canal canals moon gate',
+  egyptian: 'egypt egyptian pharaoh pharaohs pyramid pyramids sphinx obelisk obelisks nile river kings desert sand mummy tomb tombs',
+  aztec: 'aztec aztecs maya mayan temple temples jungle pyramid causeway causeways lake chinampa ball court sun feathered',
+  samurai: 'samurai japan japanese shogun shogunate ninja castle blossom cherry dojo tea house torii katana rice paddy',
+  medieval: 'medieval castle castles knight knights king kingdom kingdoms cathedral walled town towns market middle ages mill',
+  ages: 'every era eras ages history historical all mixed civilisations civilizations crossroads',
 };
 const STOP = new Set('a an the and or of with in on to for some lots lot more less few no not world worlds land lands place places full where there is are be very really'.split(' '));
 const words = (t) => String(t || '').toLowerCase().match(/[a-z]+/g)?.filter((w) => w.length > 2 && !STOP.has(w)) || [];
@@ -451,11 +465,17 @@ export function closestRecipe(text) {
   if (/\b(always sunny|no rain|sunny|dry weather)\b/.test(t)) { recipe.weather = { ...recipe.weather, frequency: { ...recipe.weather?.frequency, clear: 2.5, rain: 0.2, storm: 0.2 } }; notes.push('Mostly sunny, as you asked.'); }
   else if (/\b(stormy|storms|thunderstorms?|rainy|lots of rain)\b/.test(t)) { recipe.weather = { ...recipe.weather, frequency: { ...recipe.weather?.frequency, rain: 2, storm: 2 } }; notes.push('Plenty of rain and storms, as you asked.'); }
   if (/\b(windy|gales?|blustery)\b/.test(t)) { recipe.weather = { ...recipe.weather, wind: 2.5 }; notes.push('Windy, as you asked.'); }
+  // an age or people named that the recipe hasn't got: its settlements too; towns and cities if asked
+  const era = ERA_KEYS.find((k) => k !== 'frontier' && words(MATCH_WORDS[k]).slice(0, 4).some((w) => new RegExp(`\\b${w}\\b`).test(t)));
+  if (era && !Object.keys(recipe.settlements?.eras || {}).length) { recipe.settlements = { ...recipe.settlements, eras: { [era]: 1 } }; notes.push(`${ERA[era].name} settlements, as you asked.`); }
+  if (/\b(city|cities)\b/.test(t) && !(recipe.settlements?.cities >= 1)) { recipe.settlements = { ...recipe.settlements, cities: 1.2, towns: Math.max(1, recipe.settlements?.towns || 0) }; notes.push('Cities, as you asked.'); }
+  else if (/\btowns?\b/.test(t) && !(recipe.settlements?.towns >= 1)) { recipe.settlements = { ...recipe.settlements, towns: 1.4 }; notes.push('Towns, as you asked.'); }
+  if (/\b(hostile|dangerous|raiding|enemy) (pirates?|crews?)\b/.test(t)) recipe.settlements = { ...recipe.settlements, crews: 'hostile' };
   if (/\bkeep (my|your) (things|stuff|items)\b/.test(t)) { recipe.rules.keepInventory = true; notes.push('You keep your things when you fall.'); }
   return { key: best.key, recipe: repairRecipe(recipe).recipe, score: best.score, notes };
 }
 // The themed recipes to offer without the model (the land presets are on Create New World already).
-export const THEMED = BUILTIN_RECIPES.filter((b) => ['frozen', 'volcanic', 'cozy', 'lantern', 'islands', 'mountains', 'wild', 'bustling', 'compact', 'empty', 'default'].includes(b.key)).map((b) => b.key);
+export const THEMED = BUILTIN_RECIPES.filter((b) => ['frozen', 'volcanic', 'cozy', 'lantern', 'roman', 'norse', 'pirates', 'dynasty', 'egyptian', 'aztec', 'samurai', 'medieval', 'ages', 'islands', 'mountains', 'wild', 'bustling', 'compact', 'empty', 'default'].includes(b.key)).map((b) => b.key);
 
 // ---------------------------------------------------------------- a recipe in a few plain lines (the summary page)
 const amount = (v) => (v <= 0 ? 'no' : v < 0.75 ? 'few' : v < 1.4 ? null : v < 2.2 ? 'more' : 'lots of');
@@ -469,7 +489,10 @@ export function summarize(r) {
   const off = Object.values(r.land.biomes || {}).filter((w) => w === 0).length;
   const p = r.places, places = [];
   const va = amount(p.villages), pa = amount(p.places);
-  places.push(va ? `${va} villages` : 'villages');
+  const st = r.settlements || {}, eraNames = Object.keys(st.eras || {}).map((k) => ERA[k]?.name).filter(Boolean);
+  places.push(`${va ? `${va} ` : ''}${eraNames.length ? `${eraNames.slice(0, 3).join(', ')} ` : ''}villages`);
+  if (st.towns > 0) places.push(`${amount(st.towns) || 'some'} towns`);
+  if (st.cities > 0) places.push(`${amount(st.cities) || 'some'} cities`);
   if (pa) places.push(`${pa} places`);
   const more = Object.entries(p.kinds || {}).filter(([k, w]) => w >= 1.5 && !BIG_PLACES.has(k)).map(([k]) => placeName(k)).slice(0, 4);
   const wonders = Object.entries(p.wonders || {}).filter(([, w]) => w >= 2).map(([k]) => WONDER_WORDS[k] || k).slice(0, 3);

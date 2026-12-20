@@ -22,9 +22,13 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 - **Cragmoor in the browser is slow** (software WebGL). `page(..., { fast3d: true })` starts it with Shaders
   and Shadows off and draws at 1x: each frame about 8 times faster. Use it unless the test is about those looks
   (`browser/cragmoor.cjs` checks Shaders, and `screens.cjs` keeps the default look).
-- **Cragmoor's lands:** the Cragmoor bots make their worlds with land 3 (`LAND` in `lib/cragmoor.mjs`), the
-  land every new world gets, since that is what players start today. Land 1 (every world made before lands)
-  and land 2 must keep working too, without running the whole suite three times: `bots/cragmoor-biomes.mjs`
+- **Cragmoor's lands:** the Cragmoor bots make their worlds with land 3 (`LAND` in `lib/cragmoor.mjs`), whose
+  ground land 4 (every new world) shares; land 4's own part, the eras' villages, towns and cities, is checked
+  by `bots/cragmoor-eras.mjs`, and `bots/cragmoor-land4.mjs` runs the story, places, exploring, playing and
+  structures bots on land 4 (`CRAG_LAND=4` runs them all there; the land 3 checks of `cragmoor-geology.mjs`
+  and the siege's chunk-speed check, which compares Emberhold with land 3's slower ordinary chunks, are land
+  3's own). Land 1 (every world made before lands) and land 2 must keep working too, without running the
+  whole suite three times: `bots/cragmoor-biomes.mjs`
   checks land 1's ground, places and spawns byte for byte (and land 2's, as it shipped), `bots/cragmoor-geology.mjs`
   checks land 3's wonders, caves, creatures and generation speed, and `bots/cragmoor-land1.mjs` and
   `bots/cragmoor-land2.mjs` run the bots whose places depend most on the land (story and Emberhold, places,

@@ -319,7 +319,7 @@ export function generateLand3(seed, cx, cz, G) {
 // Lava tubes (carved, lined with basalt, a glowing magma spot now and then on the floor), underground lakes
 // (cave air below the lake level filled with still water) and the kinds of cave (their floors, roofs and
 // what hangs and grows in them).
-function underground(seed, cx, cz, blocks, cols, tops, U) {
+export function underground(seed, cx, cz, blocks, cols, tops, U) {   // (land 4's underground stage uses it too: gen/caves.js)
   const N = cn(seed), x0 = cx * CHUNK, z0 = cz * CHUNK;
   // lava tubes
   const T = tubeField(N, cx, cz, U), tube = new Uint8Array(LAYER * (TUBE_HI - TUBE_LO + 1));

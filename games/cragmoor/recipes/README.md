@@ -17,6 +17,7 @@ one from any world (**Edit World → Save recipe…**). **Add Server** makes an 
 | `index.js` | The built-in recipes, in the order Create New World shows them (`BUILTIN`, `{ key, recipe }`; a key never changes once shipped) |
 | `default.js` … `compact.js` | The land presets that were there before recipes (Default, Empty, Wild, Bustling, Islands, Mountains, Compact): they make exactly the land they always did |
 | `frozen.js`, `volcanic.js`, `cozy.js`, `lantern.js` | Themed worlds: Frozen Isles, Volcanic Wastes, Cozy Village Life (no story, no monsters, you keep your things), Lantern Coast (a story of its own, written as data) |
+| `roman.js`, `norse.js`, `pirates.js`, `dynasty.js`, `egyptian.js`, `aztec.js`, `samurai.js`, `medieval.js`, `ages.js` | The eras' worlds (land 4, `../eras/`): Roman Frontier, Norse Fjords, Pirate Isles (hostile crews), Jade Dynasty, Sands of the River Kings, Sun Temple Lakes, Blossom Shogunate, Castle Kingdoms, and Crossroads of Ages (every era) |
 | `../stories/steps.js` | The kinds of story step, which work in a story written as data, and their fields |
 | `../maker.js` | Describe a world: the prompts, the schemas the model writes to, turning its story into chapters, the closest built-in recipe without the model |
 | `tools/tests/bots/cragmoor-recipes.mjs` | The test: the format, repair, every built-in recipe, a data-only story played to its end, saving, a guest, a server |
@@ -44,6 +45,8 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   "rules":     { "mode": "survival", "dayLength": 1, "startKit": [["apple", 3], ["torch", 4]],
                  "guestCreative": false, "keepInventory": false, "goalHints": false, "fireSpread": true },
   "story": "moor",
+  "settlements": { "eras": { "roman": 2, "egyptian": 1 }, "towns": 1.5, "cities": 1, "citySize": 1.2, "walls": 1,
+                   "ports": 1, "detail": 1, "crews": "friendly" },
   "weather":   { "climate": "cold", "wind": 2, "frequency": { "blizzard": 2, "sandstorm": 0 }, "biomes": { "taiga": "stormy" } },
   "seasons":   { "on": true, "length": 7, "fixed": null, "start": "winter", "winterCrops": 0.4 },
   "theme":     { "fog": "#c8dcf0", "haze": 0.3 }
@@ -66,6 +69,15 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
   enchanted tool), Creative for guests, keeping your things when you die, goal hints, and whether fire spreads
   (`fireSpread`, on unless set false: off, fire burns only where it's lit and never burns anything away; the
   world's Options → Fire spreads changes it later, `fire.js`).
+- **settlements** (land 4, every new world; `../eras/README.md`): `eras` weighs the eras villages, towns and
+  cities are built in (0 to 3: `frontier`, `medieval`, `norse`, `roman`, `egyptian`, `samurai`, `aztec`,
+  `dynasty`, `pirates`; none listed: the Frontier's light villages, as the first worlds had). A single
+  `"era": "roman"`, a list, or other words (`viking`, `rome`, `japan`, `china`, `pirate`) are repaired in.
+  `towns` and `cities` are how many (0 none, the default; 1 some; up to 3), `citySize` how big (0.5 to 2),
+  `walls` how many towns are walled (0 to 2), `ports` harbours and ships where towns meet water (0 to 2),
+  `detail` how much is in and round each building (0 plain to 2 rich), `crews` whether pirate ports' crews
+  are `"friendly"` (sailors to trade with) or `"hostile"` (corsairs; `"pirates": { "hostile": true }` too).
+  An era's settlement is more likely in the lands it suits.
 - **story**: `"moor"` (the Moor Chronicle), `"none"` (free play), or a story written as data (below).
 - **weather** (`climate.js`, `weather.js`): `frequency` weighs each kind of weather, 0 never to 3 lots:
   `clear` (sunny and partly cloudy), `cloudy` (overcast), `rain` (drizzle and rain), `storm` (thunderstorms),
@@ -85,6 +97,9 @@ amounts are 1 for "as designed", 0 for "none", and more for more.
 `story` may be a whole story in the `stories/` format (`../stories/README.md`), with no code: its own
 books, places chosen by kind, characters, chapters of steps, choices and endings. `recipes/lantern.js`
 uses every part. The engine runs it as the story `custom`; its books are numbered from 9001.
+In a land 4 world its places may be the eras' (a `forum`, a `meadhall`, a `ship`: `ERA_PLACE_KINDS`) and
+its characters may take an era's `role` (`"role": "captain"`: the title, colour and a place of the role's
+kind come with it; `../stories/README.md`).
 
 - **Steps that work as data:** `talk`, `read`, `visit`, `bring`, `choose` (by a person, or `at` a place),
   `rebuild` and `rally` (`../stories/steps.js`, `DATA_STEPS`). `win` needs code written for one story (the
