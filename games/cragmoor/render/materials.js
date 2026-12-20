@@ -5,6 +5,22 @@
 import { ATLAS_ROWS } from '../defs.js';
 import { SKY_GLSL } from './sky.js';
 import { WATER_TILE, WATER_PLANE } from '../render.js';
+import { POS_SCALE, UV_OFF } from '../mesh.js';
+
+// The chunks' texture coordinates (mesh.js Buf): each vertex has its tile (tileData) and where in it, in tiles
+// (uv, in 256ths, plus UV_OFF). A face joined from several blocks runs past 1, and the tile repeats: mapUv is the
+// place in the atlas (inset a little from the tile's edges, as ever), contUv the same without the repeat, whose
+// rate of change picks the mipmap, so a joined face is sampled exactly as its blocks were one by one.
+export const TILE_UV_VERT = `vMapUv = vMapUv * ${(1 / POS_SCALE).toFixed(8)} - ${UV_OFF.toFixed(1)}; vTile = tileData;`;
+export const TILE_UV_GLSL = `
+  float tileN = floor(vTile + 0.5);
+  vec2 tileC = vec2(mod(tileN, 16.0), floor(tileN / 16.0));
+  vec2 contUv = vec2((tileC.x + 0.02 + vMapUv.x * 0.96) / 16.0, 1.0 - (tileC.y + 0.02 + (1.0 - vMapUv.y) * 0.96) / ${ATLAS_ROWS.toFixed(1)});
+  vec2 tileF = fract(vMapUv);
+  vec2 mapUv = vec2((tileC.x + 0.02 + tileF.x * 0.96) / 16.0, 1.0 - (tileC.y + 0.02 + (1.0 - tileF.y) * 0.96) / ${ATLAS_ROWS.toFixed(1)});
+  vec2 mapDx = dFdx(contUv), mapDy = dFdy(contUv);
+  diffuseColor *= textureGrad(map, mapUv, mapDx, mapDy);`;
+
 
 // The Relief texture pack (world blocks only): every pixel of a tile stands a little proud or sits
 // a little low, by the height map (textures.js paintHeights). Each pixel is a flat plateau with
@@ -18,11 +34,11 @@ export const RELIEF_GLSL = `
   vec3 rG = normalize(vWN), rN = rG;
   float rH = 0.5, rK = 0.0;
   if (uRelief > 0.5) {
-    vec2 uvp = vMapUv * vec2(256.0, ATLAS_H);
-    vec2 d1 = dFdx(uvp), d2 = dFdy(uvp);
+    vec2 uvp = mapUv * vec2(256.0, ATLAS_H);
+    vec2 d1 = mapDx * vec2(256.0, ATLAS_H), d2 = mapDy * vec2(256.0, ATLAS_H);
     rK = 1.0 - smoothstep(0.35, 0.9, max(length(d1), length(d2)));
     if (rK > 0.0) {
-      vec2 tileO = floor(vMapUv * vec2(16.0, ATLAS_H / 16.0));
+      vec2 tileO = floor(mapUv * vec2(16.0, ATLAS_H / 16.0));
       vec2 tx = clamp(floor(uvp - tileO * 16.0), 0.0, 15.0);
       vec2 f = clamp(uvp - tileO * 16.0 - tx, 0.0, 1.0);
       #define RH(o) textureLod(uHeight, (tileO * 16.0 + mod(tx + (o), 16.0) + 0.5) / vec2(256.0, ATLAS_H), 0.0).r
@@ -56,7 +72,7 @@ export const SEASON_GLSL = `
       diffuseColor.rgb = mix(diffuseColor.rgb, min(aut * sl * 2.3, vec3(1.0)), turn);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.9, 1.12, 0.78), uSeason.x * greenM);
       if (uSeason.z > 0.001) {
-        vec2 tp = floor(vMapUv * 1024.0);
+        vec2 tp = floor(mapUv * 1024.0);
         float bh = fract(sin(dot(tp, vec2(12.9898, 78.233)) + th * 91.7) * 43758.5453);
         float far = smoothstep(6.0, 18.0, length(vWorldP - cameraPosition));   // (far off, twigs would shimmer: none)
         if (bh < uSeason.z * (0.95 + 0.05 * far)) discard;     // bare: a few dark twigs left
@@ -88,21 +104,24 @@ export const methods = {
       Object.assign(sh.uniforms, U, own);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-          ${world ? 'attribute vec4 lightData; attribute vec3 tintData; varying vec3 vTint; varying float vKind; uniform vec3 uWind;' : 'uniform vec4 uLight;'}
+          ${world ? 'attribute vec4 lightData; attribute vec3 tintData; attribute float tileData; varying float vTile; varying vec3 vTint; varying float vKind; uniform vec3 uWind;' : 'uniform vec4 uLight;'}
           uniform float uTime;
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;`)
+        .replace('#include <uv_vertex>', `#include <uv_vertex>
+          ${world ? TILE_UV_VERT : ''}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           ${world ? `vLight = lightData; vTint = tintData * (255.0 / 128.0);
           // what it is, by the mark in its 4th light byte (mesh.js MARK): 1 broadleaf leaves, 2 evergreen, 3 a plant, 4 grass
           float mk = lightData.w * 255.0;
           vKind = abs(mk - 247.0) < 0.5 ? 1.0 : abs(mk - 253.0) < 0.5 ? 2.0 : (abs(mk - 160.0) < 0.5 || abs(mk - 1.0) < 0.5) ? 3.0 : abs(mk - 2.0) < 0.5 ? 4.0 : 0.0;
           if (mk > 2.5) {
-            // sway: a little in still air, hard in a gale, leaning downwind in the gusts
+            // sway: a little in still air, hard in a gale, leaning downwind in the gusts (in blocks: the chunk's own
+            // units are POS_SCALE to a block, mesh.js)
             vec3 wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
             float amp = 0.55 + 1.9 * uWind.z, gust = 0.55 + 0.45 * sin(uTime * 1.3 + wp0.x * 0.11 + wp0.z * 0.07);
             float sp = 1.0 + uWind.z * 1.6;
-            transformed.x += (sin(uTime * 1.6 * sp + wp0.x * 0.7 + wp0.z * 0.4) * 0.045 * amp + uWind.x * uWind.z * uWind.z * gust * 0.16) * lightData.w;
-            transformed.z += (cos(uTime * 1.2 * sp + wp0.z * 0.6 + wp0.y * 0.3) * 0.035 * amp + uWind.y * uWind.z * uWind.z * gust * 0.16) * lightData.w;
+            transformed.x += (sin(uTime * 1.6 * sp + wp0.x * 0.7 + wp0.z * 0.4) * 0.045 * amp + uWind.x * uWind.z * uWind.z * gust * 0.16) * lightData.w * ${POS_SCALE.toFixed(1)};
+            transformed.z += (cos(uTime * 1.2 * sp + wp0.z * 0.6 + wp0.y * 0.3) * 0.035 * amp + uWind.y * uWind.z * uWind.z * gust * 0.16) * lightData.w * ${POS_SCALE.toFixed(1)};
           }` : 'vLight = uLight;'}
           vWN = normalize(mat3(modelMatrix) * objectNormal);`)
         .replace('#include <project_vertex>', `#include <project_vertex>
@@ -112,9 +131,9 @@ export const methods = {
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;
           uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform vec4 uHand; uniform float uMinLight; uniform float uFlash;
           uniform float uRich; uniform float uUnder; uniform vec3 uSunDir; uniform vec3 uSunCol;
-          ${world ? 'uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight; varying vec3 vTint; varying float vKind; uniform vec4 uSeason;' : ''}
+          ${world ? 'uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight; varying vec3 vTint; varying float vKind; varying float vTile; uniform vec4 uSeason;' : ''}
           ${SKY_GLSL}`)
-        .replace('#include <map_fragment>', `#include <map_fragment>
+        .replace('#include <map_fragment>', `${world ? TILE_UV_GLSL : '#include <map_fragment>'}
           ${world ? `// biome colours: only the green of grass and leaves takes them (dirt and bark stay as painted)
           float greenM = smoothstep(0.0, 0.06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
           diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb * vTint, vec3(1.0)), greenM);
@@ -169,6 +188,21 @@ export const methods = {
           #endif`);
     };
     mat.customProgramCacheKey = () => (world ? 'cm-world' : 'cm-obj');
+    return mat;
+  },
+  // The chunks' shadows: the depth material reads their tiles the same way (leaves' holes let the sun through)
+  tileDepthMaterial() {
+    const T = this.T;
+    const mat = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: this.atlas, alphaTest: 0.5 });
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float tileData; varying float vTile;')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\n${TILE_UV_VERT}`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vTile;')
+        .replace('#include <map_fragment>', TILE_UV_GLSL);
+    };
+    mat.customProgramCacheKey = () => 'cm-world-depth';
     return mat;
   },
   makeWaterMaterial() {

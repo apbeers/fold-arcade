@@ -3,7 +3,8 @@
 // work, each timed one by one, the middle counted: a frame the busy machine paused says nothing) and the draw
 // calls stay within budgets, the scheduler's numbers reach the stats overlay and the Performance report, and
 // nothing errors. Budgets sit well above today's numbers on software WebGL: a failure means something got
-// several times slower. (Per-system budgets in Node: bots/cragmoor-perf.mjs.)
+// several times slower. Cave culling draws fewer triangles and the same picture. (Per-system budgets in Node:
+// bots/cragmoor-perf.mjs; the meshes and the culling's correctness: bots/cragmoor-mesh.mjs.)
 //
 //   node tools/tests/browser/cragmoor-perf.cjs    (server: tools/test-server.sh start)
 
@@ -56,6 +57,23 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   check(`the 3D frame's main-thread work stays under 8 ms (${f.toFixed(2)} ms)`, f < 8);
   check(`draw calls stay under 600 (${calls}), triangles under 3 million (${Math.round(tris / 1000)}k)`, calls < 600 && tris < 3e6);
   check('the scheduler\'s numbers reach the Performance report', /mobs/.test(r.report) && /villagers/.test(r.report), r.report.slice(0, 160));
+  // cave culling (render/visibility.js): the same frame drawn with it and without it, into a picture each: fewer
+  // triangles and draw calls, and not one pixel different; its search is timed by the scheduler ('culling')
+  const cull = JSON.parse(await dbg(`const R = d.R, r = R.renderer, T = R.T, i = r.info, auto = i.autoReset, c = R.camera;
+    const rt = new T.WebGLRenderTarget(320, 225), W = 320 * 225 * 4;
+    const draw = (on) => { R.cullingEnabled = on; R.cullDirty = true; R.cullSections(c.position.x, c.position.y, c.position.z, c.rotation.y, c.rotation.x);
+      r.shadowMap.needsUpdate = false; i.reset(); r.setRenderTarget(rt); r.render(R.scene, c); const px = new Uint8Array(W); r.readRenderTargetPixels(rt, 0, 0, 320, 225, px); r.setRenderTarget(null);
+      return { calls: i.render.calls, tris: i.render.triangles, px }; };
+    i.autoReset = false;
+    const off = draw(false), on = draw(true);
+    i.autoReset = auto; i.reset(); rt.dispose();
+    let diff = 0; for (let k = 0; k < W; k += 4) if (Math.abs(on.px[k] - off.px[k]) + Math.abs(on.px[k + 1] - off.px[k + 1]) + Math.abs(on.px[k + 2] - off.px[k + 2]) > 6) diff++;
+    let bytes = 0, verts = 0; for (const m of R.chunkMeshes.values()) if (m.solid) { for (const a of Object.values(m.solid.geometry.attributes)) bytes += a.array.byteLength; verts += m.solid.geometry.attributes.position.count; }
+    return JSON.stringify({ on: [on.calls, on.tris], off: [off.calls, off.tris], diff, seen: R.cullSeen, sections: R.secInfo.size * 8, perVert: bytes / verts, timed: d.kk.perf.systems().some((s) => s.name === 'culling') })`));
+  console.log(`  cave culling: ${cull.on[0]} draw calls and ${Math.round(cull.on[1] / 1000)}k triangles (${cull.off[0]} and ${Math.round(cull.off[1] / 1000)}k without), ${cull.seen} of ${cull.sections} sections; ${cull.perVert} bytes a vertex`);
+  check('cave culling draws fewer triangles (a fifth fewer at least) and no more draw calls', cull.on[1] < cull.off[1] * 0.8 && cull.on[0] <= cull.off[0], JSON.stringify(cull));
+  check('…and the picture is the same, pixel for pixel', cull.diff === 0, `${cull.diff} pixels differ`);
+  check('…its search is timed by the scheduler, and the chunks\' vertices are packed (22 bytes each)', cull.timed && cull.perVert <= 22, `${cull.timed}, ${cull.perVert}`);
   // shadows: drawn again only when something in them moved. A still scene (no creatures, no fire, the
   // sun stopped) with shadows on: the map is drawn on few frames; creatures walking: on most
   await dbg(`d.S.mobs.length = 0; for (const k of [...d.fire.queue()]) { const [x, y, z] = k.split(',').map(Number); d.world.set(x, y, z, 0, 0); }

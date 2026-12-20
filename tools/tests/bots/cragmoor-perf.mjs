@@ -118,7 +118,7 @@ function frameMs(n = 180) {
 
 // ---------------------------------------------------------------- chunks: making and meshing
 {
-  const gen = [], mesh = [];
+  const gen = [], mesh = [], tris = [], plain = [], bytes = [];
   for (let i = 0; i < 24; i++) {
     const cx = 40 + i * 3, cz = -20;
     let t0 = cpuMs();
@@ -127,12 +127,21 @@ function frameMs(n = 180) {
     const around = [];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) around.push(dx || dz ? generateChunk(SEED, cx + dx, cz + dz).blocks : c.blocks.slice());
     t0 = cpuMs();
-    meshChunk(around, c.meta);
+    const m = meshChunk(around, c.meta);
     mesh.push(cpuMs() - t0);
+    tris.push((m.solid.index.length + m.water.index.length) / 3);
+    const p0 = meshChunk(around, c.meta, null, { greedy: false });
+    plain.push((p0.solid.index.length + p0.water.index.length) / 3);
+    const verts = m.solid.tile.length + m.water.tile.length;
+    if (verts) bytes.push(['solid', 'water'].reduce((n, k) => n + ['pos', 'uv', 'tile', 'light', 'normal', 'tint'].reduce((q, a) => q + m[k][a].byteLength, 0), 0) / verts);
   }
   report.push(`land ${LAND}: a chunk made in ${median(gen).toFixed(1)} ms, meshed and lit in ${median(mesh).toFixed(1)} ms (middles of 24)`);
   check('a chunk is made in under 15 ms (the middle of 24)', median(gen) < 15, `${median(gen).toFixed(1)} ms`);
   check('a chunk is lit and meshed in under 40 ms (the middle of 24)', median(mesh) < 40, `${median(mesh).toFixed(1)} ms`);
+  // greedy meshing and packed vertices (mesh.js): a chunk's triangles and its bytes a vertex for the GPU
+  report.push(`a chunk's mesh: ${median(tris)} triangles (the middle of 24), ${Math.max(...bytes)} bytes a vertex`);
+  check('a chunk\'s mesh stays under 5000 triangles, faces alike joined: 7% fewer at least', median(tris) < 5000 && median(tris) < median(plain) * 0.93, `${median(tris)}, ${median(plain)} face by face`);
+  check('a chunk\'s vertices are packed: 22 bytes each (they were 30)', Math.max(...bytes) <= 22, `${Math.max(...bytes)}`);
 }
 
 for (const l of report) console.log(`  ${l}`);

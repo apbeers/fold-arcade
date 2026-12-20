@@ -343,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "6e196e6afc57",
-   "size": 2220149,
+   "hash": "be2cfac4de87",
+   "size": 2242406,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -823,8 +823,8 @@
     ],
     [
      "games/cragmoor/mesh.js",
-     24497,
-     "c5437f3df0ce"
+     34459,
+     "9c7d765f416e"
     ],
     [
      "games/cragmoor/mobs/_soldier.js",
@@ -1208,13 +1208,13 @@
     ],
     [
      "games/cragmoor/render/frame.js",
-     17262,
-     "b6ccfc88fc5a"
+     17547,
+     "c7a8734bbfb5"
     ],
     [
      "games/cragmoor/render/materials.js",
-     17306,
-     "0a524e4a494f"
+     19642,
+     "e8818973f9b2"
     ],
     [
      "games/cragmoor/render/models.js",
@@ -1227,9 +1227,14 @@
      "3320828253ef"
     ],
     [
+     "games/cragmoor/render/visibility.js",
+     8690,
+     "e2f7ad6cc9e5"
+    ],
+    [
      "games/cragmoor/render.js",
-     16845,
-     "e48c18b18a4b"
+     17768,
+     "712ca6f93675"
     ],
     [
      "games/cragmoor/saved.js",
@@ -1408,8 +1413,8 @@
     ],
     [
      "games/cragmoor/worker.js",
-     1598,
-     "3ec4a1a84601"
+     1659,
+     "a481b36c72bf"
     ],
     [
      "games/cragmoor/world.js",

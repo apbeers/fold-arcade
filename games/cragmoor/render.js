@@ -18,6 +18,8 @@ export { SKY_GLSL } from './render/sky.js';
 import { methods as m2 } from './render/effects.js';
 import { methods as m3 } from './render/models.js';
 import { methods as m4 } from './render/frame.js';
+import { methods as m5, CULL_LAYER } from './render/visibility.js';
+import { POS_SCALE, POS_OFF } from './mesh.js';
 
 export const WATER_TILE = BLOCKS[B.water].side;
 export const WATER_PLANE = SEA - 0.17;     // sea surface: top of a source block (0.88) less the wave offset
@@ -125,7 +127,11 @@ export class Renderer {
     this.chunkFlames = new Map();        // chunk key -> where its torches burn
     this.makeFlames();
     this.makeHearts();
-    this.chunkSphere = new THREE.Sphere(new THREE.Vector3(CHUNK / 2, HEIGHT / 2, CHUNK / 2), Math.hypot(CHUNK / 2, HEIGHT / 2, CHUNK / 2));
+    // (in the meshes' own packed units: mesh.js POS_SCALE, POS_OFF)
+    this.chunkSphere = new THREE.Sphere(new THREE.Vector3((CHUNK / 2 + POS_OFF) * POS_SCALE, (HEIGHT / 2 + POS_OFF) * POS_SCALE, (CHUNK / 2 + POS_OFF) * POS_SCALE), Math.hypot(CHUNK / 2, HEIGHT / 2, CHUNK / 2) * POS_SCALE);
+    this.worldDepthMat = this.tileDepthMaterial();
+    sun.shadow.camera.layers.enable(CULL_LAYER);      // chunks culled from view still cast shadows (render/visibility.js)
+    this.mirrorCam.layers.enable(CULL_LAYER);
 
     // ---- selection outline and mining cracks
     this.outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x101010, transparent: true, opacity: 0.55 }));
@@ -169,16 +175,20 @@ export class Renderer {
     const build = (m, mat, cast) => {
       if (!m.index.length) return null;
       const g = new T.BufferGeometry();
+      // packed small (mesh.js Buf): positions and uvs in 256ths, the mesh scaled back
       g.setAttribute('position', new T.BufferAttribute(m.pos, 3));
       g.setAttribute('uv', new T.BufferAttribute(m.uv, 2));
+      g.setAttribute('tileData', new T.BufferAttribute(m.tile, 1));
       g.setAttribute('normal', new T.BufferAttribute(m.normal, 3, true));
       g.setAttribute('lightData', new T.BufferAttribute(m.light, 4, true));
       g.setAttribute('tintData', new T.BufferAttribute(m.tint || this.plainTint(m.pos.length), 3, true));   // biome colours (mesh.js)
       g.setIndex(new T.BufferAttribute(m.index, 1));
       g.boundingSphere = this.chunkSphere;
       const mesh = new T.Mesh(g, mat);
-      mesh.position.set(c.cx * CHUNK, 0, c.cz * CHUNK);
+      mesh.position.set(c.cx * CHUNK - POS_OFF, -POS_OFF, c.cz * CHUNK - POS_OFF);
+      mesh.scale.setScalar(1 / POS_SCALE);
       mesh.castShadow = cast; mesh.receiveShadow = cast;
+      if (cast) mesh.customDepthMaterial = this.worldDepthMat;
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       this.scene.add(mesh);
@@ -187,6 +197,7 @@ export class Renderer {
     meshes.solid = build(data.solid, this.worldMat, true);
     meshes.water = build(data.water, this.waterMat, false);
     this.chunkMeshes.set(c.key, meshes);
+    this.sectionsOf(c, meshes, data);               // cave culling (render/visibility.js)
     if (data.flames?.length) this.chunkFlames.set(c.key, { x: c.cx * CHUNK, z: c.cz * CHUNK, f: data.flames });
     this.farland?.chunk(c, true);                    // the distant land isn't drawn where this is (farland.js)
   }
@@ -195,6 +206,7 @@ export class Renderer {
     this.chunkFlames.delete(c.key);
     const m = this.chunkMeshes.get(c.key);
     if (!m) return;
+    this.sectionsGone(c);
     this.shadowGen = (this.shadowGen || 0) + 1;
     this.farland?.chunk(c, false);
     for (const mesh of [m.solid, m.water]) if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
@@ -336,5 +348,6 @@ export class Renderer {
     this.post.render((target) => { r.setRenderTarget(target); r.render(scene, cam); r.shadowMap.needsUpdate = false; }, G);
   }
 }
-// the rest of Renderer's methods live in render/materials.js, render/sky.js, render/effects.js, render/models.js, render/frame.js
-Object.assign(Renderer.prototype, m0, m1, m2, m3, m4);
+// the rest of Renderer's methods live in render/materials.js, render/sky.js, render/effects.js, render/models.js, render/frame.js,
+// render/visibility.js
+Object.assign(Renderer.prototype, m0, m1, m2, m3, m4, m5);

@@ -16,6 +16,9 @@ export const methods = {
     cam.position.set(v.eye.x, v.eye.y, v.eye.z);
     cam.rotation.set(v.pitch, v.yaw, v.roll || 0);
     this.fitView(v.view);
+    // cave culling (render/visibility.js): the 'culling' system searches each frame; if the camera got into another
+    // section since (or chunks came), search now, so nothing seen is ever left out
+    if (this.secInfo) this.cullSections(v.eye.x, v.eye.y, v.eye.z, v.yaw, v.pitch);
     const fov = this.fovK === 1 ? v.fov : 2 * Math.atan(Math.tan(v.fov * Math.PI / 360) * this.fovK) * 180 / Math.PI;
     if (Math.abs(cam.fov - fov) > 0.1) { cam.fov += (fov - cam.fov) * Math.min(1, v.dt * 10); cam.updateProjectionMatrix(); }
 

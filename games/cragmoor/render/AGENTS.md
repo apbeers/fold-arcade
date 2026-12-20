@@ -8,6 +8,19 @@ Three.js on the kit's scene (`k.three`). The HUD and menus are 2D, drawn on top 
   mesh (`mesh.js`: quads with smooth light and corner shade, a solid and a water mesh per chunk); `render.js`
   `setChunk` turns the arrays into Three.js meshes. Light and tint are vertex attributes; the look is in the
   shaders (`render/materials.js` `litMaterial`, `RELIEF_GLSL`, `SEASON_GLSL`).
+- **Meshes, small and few:** faces alike side by side are joined into bigger quads only where that draws exactly
+  the same (greedy meshing: same tile, light, shade and colour, or light changing one way only; never swaying
+  leaves, plants or water). Vertices are packed (`mesh.js` `Buf`: positions and uvs in 256ths, the mesh scaled
+  back); a vertex holds its tile and its place in it, and the shader repeats the tile (`TILE_UV_GLSL`, also in
+  the shadows' depth material). Any new vertex attribute or shape goes through `Buf.vert`.
+- **Cave culling:** triangles are kept by 16-block section of height, and each section says which of its sides
+  see each other (`sectionVis`, in the worker). `render/visibility.js` searches from the camera's section in a cone
+  round the view and draws each chunk's run of seen sections (or hides it); the shadow map draws whole chunks
+  less the sections no sky light reaches. Checked against rays through the blocks (`bots/cragmoor-mesh.mjs`) and
+  pixel for pixel (`browser/cragmoor-perf.cjs`).
+- **Measuring:** `node tools/cragmoor-renderbench.cjs <label>` draws five fixed scenes (village, city, mountains,
+  cave, deep realm) and writes counts, times and pictures; `--diff <a> <b>` compares two runs' pictures. Use it
+  before and after any change to the meshes or shaders.
 - **A frame:** `render/frame.js` `frame(view)` places the camera, sun, sky (`render/sky.js`, `atmos.js` for
   Shaders mode), fog, weather, creatures and items (`render/models.js`), effects (`render/effects.js`), then
   `post.js` (Shaders mode: bloom, grade) draws. `render.js` holds the Renderer class and mixes the parts in.
@@ -18,6 +31,7 @@ Three.js on the kit's scene (`k.three`). The HUD and menus are 2D, drawn on top 
 ## Rules
 
 - Nothing per block per frame; anything heavy happens in the workers or once per chunk.
+- A speed change must not change the look: compare the bench's pictures before and after (`--diff`).
 - A change in the look must keep every texture pack, Shaders on and off, and phones (WebGL 2 on iOS Safari)
   working: check with `node tools/cragmoor-shot.cjs` before and after.
 
@@ -63,6 +77,7 @@ appears in every pack (Detailed draws it up from Classic unless you add a `D.<ti
 | `materials.js` | 3D view: the block world's materials. |
 | `models.js` | 3D view: the models: creatures (box models from mobs.js, lit by where they stand), items as flat or block models, bugs, and the item in your hand. |
 | `sky.js` | 3D view: the sky (a dome through dawn, noon, sunset and a starry night; Shaders mode's scattering), the clouds, the fog by kind of land, the weather's light and what… |
+| `visibility.js` | 3D view: cave culling. Each chunk is 8 sections of 16 blocks of height; its mesh keeps each section's triangles together (mesh.js `sections`) and says which of a… |
 <!-- /filemap -->
 
 ## Test
