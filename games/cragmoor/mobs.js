@@ -30,6 +30,7 @@ import { MODULES } from './mobs/index.js';
 import { limits } from './sched.js';
 import { skiesOf } from './weather/sky.js';
 import { routeStep, dropRoute } from './sim/routes.js';
+import { tune, surv } from './tune.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
 // Model parts: [name, w, h, d, x, y, z, colour, kind]. Positions are the part's centre,
@@ -52,10 +53,12 @@ export function babyLook(m) {
 }
 export const BREED_REST = 240;       // seconds before a parent will pair up again
 const layTime = () => 150 + Math.random() * 150;
+// A monster's health in this world (the world's survival.monsterHealth and difficulty: recipe.js).
+const monsterHp = (hp) => { const k = surv('monsterHealth'); return k === 1 ? hp : Math.max(1, Math.round(hp * k)); };
 export function spawnMob(type, x, y, z, { baby = false, kept = false } = {}) {
   const t = MOBS[type];
   const k = baby ? 0.5 : 1;
-  return { id: nextId++, type, x, y, z, vx: 0, vy: 0, vz: 0, w: t.w * k, h: t.h * k, hp: t.hp, yaw: Math.random() * Math.PI * 2,
+  return { id: nextId++, type, x, y, z, vx: 0, vy: 0, vz: 0, w: t.w * k, h: t.h * k, hp: t.hostile && !t.boss && !t.soldier ? monsterHp(t.hp) : t.hp, yaw: Math.random() * Math.PI * 2,
     walk: 0, think: 0, wx: 0, wz: 0, fleeT: 0, hurtT: 0, attackT: 0, onGround: false, age: 0,
     baby: baby ? GROW_UP : 0, kept, love: 0, breedT: 0, kissT: 0, layT: t.lays ? layTime() : 0,
     tame: false, fed: 0, saddled: false, angry: 0, foe: null, ride: null,
@@ -118,7 +121,8 @@ export function feed(m, item) {
   if (t.tames && !m.tame) {
     m.fed++;
     m.angry = 0; m.foe = null;
-    if (m.fed >= t.tameAfter || Math.random() < 0.3) { m.tame = true; return 'tamed'; }
+    const hard = tune('travel', 'taming');            // (the world's: 1 as designed, 2 twice as hard)
+    if (m.fed >= Math.max(1, Math.round(t.tameAfter * hard)) || Math.random() < 0.3 / hard) { m.tame = true; return 'tamed'; }
     return 'more';
   }
   if (m.baby > 0) { m.baby *= 0.8; return 'grow'; }
@@ -189,11 +193,11 @@ export function updateMobs(S, world, dtStep, hooks) {
     } else if (m.farDt) { dt += m.farDt; m.farDt = 0; }
     m.age += dt;
     if (!t.hostile) {
-      if (m.baby > 0 && (m.baby -= dt) <= 0) { m.baby = 0; m.w = t.w; m.h = t.h; }
+      if (m.baby > 0 && (m.baby -= dt * tune('nature', 'babyGrowth')) <= 0) { m.baby = 0; m.w = t.w; m.h = t.h; }   // (the world's nature: recipe.js)
       m.love = Math.max(0, m.love - dt);
       if (!m.love) m.kissT = 0;
-      m.breedT = Math.max(0, m.breedT - dt);
-      if (t.lays && !m.baby && (m.layT -= dt) <= 0) { m.layT = layTime(); hooks.lay?.(m); }
+      m.breedT = Math.max(0, m.breedT - dt * tune('nature', 'breeding'));
+      if (t.lays && !m.baby && (m.layT -= dt * tune('nature', 'eggs')) <= 0) { m.layT = layTime(); hooks.lay?.(m); }
     }
     m.hurtT = Math.max(0, m.hurtT - dt);
     m.attackT = Math.max(0, m.attackT - dt);
@@ -210,7 +214,7 @@ export function updateMobs(S, world, dtStep, hooks) {
     if (m.foe) P = m.foe;
     const dx = P.x - m.x, dz = P.z - m.z, d = Math.hypot(dx, dz);
     let tx = 0, tz = 0, speed = t.speed, goal = null;
-    const chase = (t.hostile && !P.dead && d < (t.ranged ? 20 : 18) && Math.abs(P.y - m.y) < 12) || !!m.foe;
+    const chase = (t.hostile && !P.dead && d < (t.ranged ? 20 : 18) * (t.boss || t.soldier ? 1 : surv('aggression')) && Math.abs(P.y - m.y) < 12) || !!m.foe;
     if (t.shy && d < 5 && !m.foe && !P.dead && !P.type) m.fleeT = Math.max(m.fleeT, 1.5);   // a fox keeps its distance
 
     if (t.soldier) {
@@ -345,7 +349,7 @@ function rideStep(world, m, t, r, dt) {
   const boat = t.boat;
   const wet = m.inWater || world.get(m.x, m.y - 0.1, m.z) === B.water;
   const down = boat && wet ? Math.max(0, r.x * WIND[0] + r.z * WIND[1]) * SAIL : 0;      // the wind behind you
-  const speed = boat ? (wet ? (t.sail || 7) * (1 + down * (t.sail ? 0.8 : 0.45)) : 1.5) : 9;
+  const speed = boat ? (wet ? (t.sail || 7) * (1 + down * (t.sail ? 0.8 : 0.45)) * tune('travel', 'boatSpeed') : 1.5) : 9 * tune('travel', 'horseSpeed');
   m.yaw = r.yaw;
   m.vx += (r.x * speed - m.vx) * Math.min(1, (boat ? 2.5 : 6) * dt);
   m.vz += (r.z * speed - m.vz) * Math.min(1, (boat ? 2.5 : 6) * dt);
@@ -469,7 +473,8 @@ export function damageMob(S, m, dmg, from, hooks) {
     m.vx = dx / d * 7 * k; m.vz = dz / d * 7 * k; m.vy = t.flies ? 2 : 4.5 * k;
     // wild dogs and cats bite back; other animals run (a pet just takes it)
     const byPlayer = !from.type || MOBS[from.type]?.figure;
-    if (t.neutral && !m.tame && byPlayer) { m.angry = 20; m.foe = from; }
+    const back = tune('survival', 'fightBack');      // the world's: as designed, every animal, or none
+    if ((back === 'all' ? !t.hostile && !t.vehicle && !t.villager : t.neutral && back !== 'none') && !m.tame && byPlayer) { m.angry = 20; m.foe = from; }
     else if (!t.hostile && !m.tame && !t.vehicle) m.fleeT = 5;
   }
   hooks.sound?.(m.hp <= 0 ? 'mobdie' : 'mobhurt', m);
@@ -580,7 +585,8 @@ export function trySpawn(S, world, P = S.player) {
       if (world.get(x, y, z) !== 0 || world.get(x, y + 1, z) !== 0) continue;
       const L = world.light(x, y, z);
       const sun = L.sky * S.daylight * (1 - storminess(S));   // thunderstorms are dark enough for monsters
-      if (hostiles < maxHostile && L.blk <= 3 && sun <= 5 && monsters && !keptRealm(S, x, y, z)) {
+      const dark = tune('survival', 'spawnLight');   // the world's: monsters where light is at most this
+      if (hostiles < maxHostile && L.blk <= Math.min(3, dark) && sun <= dark && monsters && !keptRealm(S, x, y, z)) {
         const roll = Math.random();
         const type = C ? pickSpawn(S, SPAWNS.monsters) : roll < 0.5 ? 'shambler' : roll < 0.8 ? 'skitter' : 'spitter';
         if (!type) break;
