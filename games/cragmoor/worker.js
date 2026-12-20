@@ -1,14 +1,9 @@
 // World worker: generates chunks and builds their lit meshes off the main thread, so
 // the game never stutters while the world loads around you.
 //
-<<<<<<< HEAD
-//   { op: 'gen', job, seed, gen, cx, cz }    (gen: the world's land settings, worldgen.js)            -> { job, blocks, meta }
-//   { op: 'mesh', job, chunks: [9], meta, seed, gen, cx, cz } -> { job, solid, water, light, flames, vis }   (seed..cz: biome colours)
-=======
 //   { op: 'gen', job, seed, gen, cx, cz, local }    (gen: the world's land settings, worldgen.js; local: its region's
 //                                            chunk-local settings, edit/history.js)              -> { job, blocks, meta }
-//   { op: 'mesh', job, chunks: [9], meta, seed, gen, cx, cz } -> { job, solid, water, light }   (seed..cz: biome colours)
->>>>>>> origin/main
+//   { op: 'mesh', job, chunks: [9], meta, seed, gen, cx, cz } -> { job, solid, water, light, flames, vis }   (seed..cz: biome colours)
 //   { op: 'realm', job, seed, gen, gx, gz }    a deep realm's plan (gen/realms.js), made here ahead of need -> { job, plan }
 
 import { generateChunk, chunkTints } from './gen.js';

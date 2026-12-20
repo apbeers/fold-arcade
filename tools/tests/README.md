@@ -30,11 +30,7 @@ on a free port; `lib/browser.cjs` finds it and refuses a server serving another 
 
 | Area (`--area`) | For changes to | Files (`run.sh --area list` shows them all) |
 |---|---|---|
-<<<<<<< HEAD
-| `cragmoor-gen` | Cragmoor's world generation: lands, places, eras, recipes, the story's places; chunk meshes | mesh, biomes, geology, eras, giants, land1/2/4, world, places, structures, explore, sweep, recipes, farland, story, siege |
-=======
-| `cragmoor-gen` | Cragmoor's world generation: lands, places, eras, recipes, the story's places | biomes, geology, eras, giants, land1/2/4, world, places, structures, explore, sweep, recipes, farland, story, siege, edit-world |
->>>>>>> origin/main
+| `cragmoor-gen` | Cragmoor's world generation: lands, places, eras, recipes, the story's places; chunk meshes | mesh, biomes, geology, eras, giants, land1/2/4, world, places, structures, explore, sweep, recipes, farland, story, siege, edit-world |
 | `cragmoor-play` | Cragmoor's play: creatures, farming, fire, weather, modes | animals, farm, bees, collect, combat, decor, fire, fishing, grass, goals, moves, pets, sheep, switches, weather, modes, play, photo, map |
 | `cragmoor-ui` | Cragmoor's menus, chat, world maker, looks | browser cragmoor, desktop, chat, edit-world, maker, photo, textures; bots maker, modes, goals, manual |
 | `cragmoor-saves` | Saves, sharing, storage | cragmoor-saves, edit-world, share, moves, recipes, saves; browser saves, backups, storage, cragmoor-share, rejoin |
