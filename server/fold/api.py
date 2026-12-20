@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import RequestDataTooBig
 from django.db import transaction
+from django.db.models import Sum
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -126,6 +127,11 @@ def saves_list(request, device_id):
     if d is None:
         return not_found()
     rows = CloudSave.objects.filter(device=d).order_by("game", "slot")
+    # ?game=<id>&prefix=<slot start>: just those (a world backed up in parts: "wb:<world>")
+    if request.GET.get("game"):
+        rows = rows.filter(game=request.GET["game"])
+    if request.GET.get("prefix"):
+        rows = rows.filter(slot__startswith=request.GET["prefix"])
     return JsonResponse(
         [{"game": s.game, "slot": s.slot, "version": s.version, "updated": iso(s.updated_at), "size": s.size} for s in rows],
         safe=False,
@@ -156,6 +162,10 @@ def save(request, device_id, game, slot):
         return error(400, "version must be a whole number")
     if len(json.dumps(body["data"], separators=(",", ":"))) > settings.SAVE_MAX_BYTES:
         return error(413, "save too big (5 MB at most)")
+    size = len(json.dumps(body["data"], separators=(",", ":")))
+    used = CloudSave.objects.filter(device=d).exclude(game=game, slot=slot).aggregate(n=Sum("size"))["n"] or 0
+    if used + size > settings.DEVICE_SAVES_MAX_BYTES:
+        return error(413, "cloud storage full")
     s = store_save(d, game, slot, body["data"], version)
     Device.objects.filter(id=d.id).update(last_seen=timezone.now())
     return JsonResponse({"updated": iso(s.updated_at)})
