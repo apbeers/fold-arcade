@@ -312,6 +312,17 @@ export const GUIDE = [
     'Add Server makes a server: name it, and it shows a QR code and the server id. Others choose Direct Connect → An online server and scan the code, or type or paste the id (Copy it and send it in a message). To rejoin, pick a server in the list and Join. Delete takes one off your list (the server stays on); Refresh checks them again.\n' +
     'There is no password: the server id is the key, so share it only with people you want there. Your character name is shown over your player; change it in the arcade\'s Settings → Account.\n' +
     'The world lives on the server and keeps time and growing crops while you\'re away; your phone also keeps a copy to play alone, like a shared world. Online play needs the internet; everything else works offline.'],
+  ['Photo mode',
+    'Pause (START) → Photo mode hides the HUD and your hand and gives you a free camera. Drag on the picture or use the look pad to aim. The camera orbits round you (the stick moves round and nearer or further) or flies (the stick moves, ZL / ZR go down and up), staying near you.\n' +
+    'Along the bottom: tap a setting\'s name (or L / R) to pick Camera, Time, Weather, Zoom, Filter, Vignette, Depth haze or You, and ◀ ▶ (or X / Y) to change it. Time and Weather only change the picture: the world\'s own clock and weather carry on and are back when you leave. You can be hidden, standing, waving, cheering or sitting.\n' +
+    'Tap the round shutter (or A) to take the picture; Hide (or SELECT) clears the bar for a look, and a tap brings it back. ✕ or B leaves.'],
+  ['Photo album',
+    'Pause (START) → Photo album shows your pictures one at a time, with the world each was taken in. L / R (or ◀ ▶) go through them. Save to phone (X) shares the picture or saves it to the phone; Delete (Y, twice) removes it.\n' +
+    'The album keeps up to 60 photos on this phone (the space they take is shown at the top); delete some to make room. Photos are kept with the arcade\'s backup.'],
+  ['Sharing worlds',
+    'To give a friend your world, open Singleplayer, pick it, Edit → Share…. Share as a file… saves one file with everything you built; send it any way you like. Your things: Keep them sends your bag and where you stand, Fresh start sends the world with a new player\'s bag at the start.\n' +
+    'World code… shows a short code and a QR code: the world\'s recipe and seed, but not your builds, so your friend gets the same land and places fresh.\n' +
+    'To open one: Singleplayer → Import… (or Create New World → Import…) → From a file… or From a world code… (type it, paste it or scan the QR code). It becomes a new world called "… (shared)"; your own worlds are never touched, and a file from a newer version asks you to update first.'],
 ];
 
 // Wrap a topic's text to lines that fit `width` (measured with the canvas).

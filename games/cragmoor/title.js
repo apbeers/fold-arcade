@@ -30,7 +30,7 @@ import { MOBS, everyonePeaceful } from './mobs.js';
 import { saved } from './saved.js';
 import { text } from './screens.js';
 import { S, T, kk, toast } from './state.js';
-import { worldName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, landField, NAME_A, NAME_B } from './worlds.js';
+import { worldName, openingName, switchWorld, deleteWorld, editWorld, ownWorlds, copiedWorlds, originOf, onlineWorldId, vault, landField, NAME_A, NAME_B } from './worlds.js';
 import { openScreen } from './screens.js';
 import { createServer, joinServer } from './online.js';
 import { freshStory, cleanStory, CUSTOM_STORY } from './story.js';
@@ -41,6 +41,7 @@ import { KINDS as LAND_KINDS } from './land2.js';
 import { KIND_NAMES } from './sites.js';
 import { WONDER_NAMES, WONDER_ROLLS } from './wonders.js';
 import { BUILTIN_RECIPES, DEFAULT_RECIPE, repairRecipe, recipeField, recipeGen, recipeFromGen, recipeStory, recipeSeed, recipeFile, builtinRecipe, PLACE_KINDS, BIG_PLACES } from './recipe.js';
+import { shareFile, shareCode, importFile, importCode } from './share.js';   // Share… and Import… (share.js)
 import { makeWorld, closestRecipe, wantsStory, summarize, storySteps, THEMED } from './maker.js';
 
 // Your mode: Survival, Peaceful (no monsters or hunger) or Creative. It's each player's own: S.creative
@@ -568,7 +569,7 @@ function pageOf() {
       list: { rows: list, open: (i) => play(list[i].id) },
       items: [
         ...rowOf(ROW1, [{ label: H.host ? 'Host Selected World' : 'Play Selected World', off: !has, go: () => has && play(w.id) }, { label: 'Create New World', go: () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } }) }]),
-        ...rowOf(ROW2, [{ label: 'Edit', off: !has || w.kept, go: () => openEdit(w) }, { label: 'Delete', off: !has, danger: true, go: () => deleteOwn(w) }, { label: 'Back', go: () => homePage(H.host ? 'multi' : 'main') }]),
+        ...rowOf(ROW2, [{ label: 'Edit', off: !has || w.kept, go: () => openEdit(w) }, { label: 'Delete', off: !has, danger: true, go: () => deleteOwn(w) }, ...(H.host ? [] : [{ label: 'Import…', go: () => homePage('import') }]), { label: 'Back', go: () => homePage(H.host ? 'multi' : 'main') }]),
       ],
       keys: { y: () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } }), x: () => has && !w.kept && openEdit(w), b: () => homePage(H.host ? 'multi' : 'main') },
       hint: H.host ? 'A host it · others scan its code · B back' : '▲▼ choose · A play · Y create · X edit · B back',
@@ -589,7 +590,7 @@ function pageOf() {
         { label: 'Customise…', go: () => openLand(), b: box(50, 177, 71, 13), small: true },
         { label: 'Load recipe…', go: loadRecipe, b: box(199, 177, 71, 13), small: true },
         { label: 'Describe…', go: () => describeWorld(), b: box(124.5, 177, 71, 13), small: true, accent: true },
-        ...rowOf(193, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
+        { label: 'Create New World', go: create, main: true, b: box(46, 193, 116, 16) }, { label: 'Import…', go: () => homePage('import', { back: { page: 'create', back: H.back } }), b: box(166, 193, 52, 16) }, { label: 'Cancel', go: back, b: box(222, 193, 52, 16) },
     ];
     return {
       title: 'Create New World',
@@ -645,13 +646,47 @@ function pageOf() {
         settingRow(134, 'Story', !e.loaded ? '…' : !e.storyOn ? 'Off' : e.storyId === CUSTOM_STORY ? e.recipe?.story?.title || 'Its own' : storyName(e.storyId), () => { if (e.loaded) e.storyOn = !e.storyOn; }),
         // its recipe and land, to look at: they never change once a world is made
         { label: 'Recipe', value: !e.loaded ? '…' : e.recipe ? e.recipe.name : landLabel(e.gen), view: true, go: () => viewLand(e), b: box(50, 151, 220, 17) },
-        { label: 'Host nearby', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 171, 108, 14), off: !e.loaded },
-        { label: 'Save recipe…', go: () => saveRecipe(e), b: box(162, 171, 108, 14), off: !e.loaded },
+        { label: 'Host nearby', go: () => { if (e.loaded) saveEditQuiet().then(() => play(id, true)); }, b: box(50, 171, 72, 14), off: !e.loaded },
+        { label: 'Save recipe…', go: () => saveRecipe(e), b: box(124, 171, 72, 14), off: !e.loaded },
+        { label: 'Share…', go: () => { if (e.loaded) saveEditQuiet().then(() => homePage('share', { target: id, edit: e, fresh: false })); }, b: box(198, 171, 72, 14), off: !e.loaded },
         ...rowOf(189, [{ label: 'Save', go: saveEdit, main: true, off: !e.loaded }, { label: 'Cancel', go: back }], 46, 228),
       ],
       notes: [[MODE_HELP[e.mode] || '', 96]],
       keys: { a: saveEdit, b: back },
       hint: 'A save · B cancel',
+      panel: box(36, 41, 248, 168),
+    };
+  }
+  if (p === 'share') {
+    // Edit World → Share…: the whole world as a file, or a world code (share.js)
+    const id = H.target, e = H.edit || {}, back = () => openEdit(savedWorlds().find((w) => w.id === id));
+    return {
+      title: `Share ${e.name || 'world'}`,
+      items: [
+        settingRow(62, 'Your things', H.fresh ? 'Fresh start' : 'Keep them', () => { H.fresh = !H.fresh; }),
+        { label: 'Share as a file…', go: () => shareFile(id, { fresh: H.fresh }), b: box(50, 104, 220, 17), main: true },
+        { label: 'World code…', go: () => shareCode(id), b: box(50, 148, 220, 17) },
+        ...rowOf(189, [{ label: 'Back', go: back }], 120, 80),
+      ],
+      notes: [[H.fresh ? 'Your friend starts with an empty bag at the start.' : 'Your friend starts with your things, where you were.', 87], ['Everything: the land, your builds, chests and animals.', 128], ['The seed and recipe only: the same land, none of your builds.', 172]],
+      keys: { b: back },
+      hint: 'A choose · ◀▶ change · B back',
+      panel: box(36, 41, 248, 168),
+    };
+  }
+  if (p === 'import') {
+    const back = () => (H.back ? homePage(H.back.page, H.back) : homePage('single'));
+    const made = (c) => createFromRecipe(c.recipe || DEFAULT_RECIPE, { seed: c.seed, name: c.name ? `${c.name} (shared)` : null });
+    return {
+      title: 'Import a world',
+      items: [
+        { label: 'From a file…', go: () => importFile(() => homePage('single')), b: box(50, 80, 220, 17), main: true },
+        { label: 'From a world code…', go: () => importCode(made), b: box(50, 124, 220, 17) },
+        ...rowOf(189, [{ label: 'Back', go: back }], 120, 80),
+      ],
+      notes: [['A world a friend shared, with everything they built.', 104], ['The same land from a friend’s code: scan it or type it.', 148]],
+      keys: { b: back },
+      hint: 'A choose · B back',
       panel: box(36, 41, 248, 168),
     };
   }
@@ -1137,7 +1172,20 @@ export function drawTitle(ctx, k, covered = false) {   // covered: Options or Gu
   if (covered) return;
   if (k?.ui?.fitMenu) k.ui.fitMenu(ctx, () => drawPage(ctx)); else drawPage(ctx);
 
-  // a world that couldn't be opened (worlds.js parkWorld): say so, and that it's kept
+  // a world being opened (worlds.js switchWorld): say so, so Play never looks like it did nothing
+  if (openingName) {
+    ctx.fillStyle = '#0b0f18e8'; ctx.fillRect(60, 96, 200, 30);
+    text(ctx, fit(ctx, `Opening ${openingName}…`, 186, 9), 160, 107, { size: 9, align: 'center', color: '#f4f6fa' });
+    ctx.fillStyle = '#ffd34d'; ctx.fillRect(110 + Math.abs(((performance.now() / 8) % 160) - 80), 117, 20, 2);
+  }
+  // a short message (Recipe saved, …) as in play
+  if (S.toast && S.toast.t > 0 && !S.notice) {
+    ctx.globalAlpha = Math.min(1, S.toast.t * 2);
+    ctx.fillStyle = '#0b0f18d0'; ctx.fillRect(20, 44, 280, 13);
+    text(ctx, fit(ctx, S.toast.text, 272, 7), 160, 51, { size: 7, align: 'center', color: S.toast.color || '#f4f6fa' });
+    ctx.globalAlpha = 1;
+  }
+  // a world that couldn't be opened (worlds.js parkWorld, switchWorld): say so, and that it's kept
   if (S.notice) {
     ctx.font = 'bold 7px system-ui, sans-serif';
     const lines = [''];
