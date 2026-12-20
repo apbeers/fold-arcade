@@ -35,6 +35,8 @@
 //                                  // not to the pause menu (and so does coming back to the app)
 //     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
 //                                  // set k.mouseLook = false while showing a screen to click on
+//     menuItems(k) {},             // extra pause menu entries after New game: [[label, fn], ...] (asked each
+//                                  // time the menu opens; the menu closes before fn runs), e.g. Photo mode
 //     cloudWorld(k) {},            // a world kept in k.db to copy to the account's cloud saves too:
 //                                  // return { id, prefixes: ['<id>:', 'save:<id>'] } or null (online.js)
 //   }
@@ -62,7 +64,10 @@
 //               several-line text box with example chips and tick boxes; resolves to { text, toggles } or null),
 //               ui.saveFile({ title, help, name, text, type }) (share or download a file the game made,
 //               behind a Save button) and ui.openFile({ title, help, accept }) (pick a file: resolves to
-//               { name, text } or null), takeJoin() (a server id the game was opened with). Fails gently
+//               { name, text } or null), ui.showCode({ title, help, code, qr }) (a short code as text with Copy,
+//               and as a QR code), ui.scanCode({ title, help, placeholder, check }) (scan a QR code or type /
+//               paste a code; resolves to the text check(text) accepts, or null), takeJoin() (a server id
+//               the game was opened with). Fails gently
 //               offline (the files work offline too).
 //   k.helper    the on-device language model (helper.js; Qwen2.5 1.5B through WebLLM, in a worker, offline once
 //               downloaded) writing JSON for the game: status() -> { state: 'ready' | 'downloading' |
@@ -472,18 +477,20 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (menuOpen && !overlayStep && !menu.hidden && !menuSub) buildMenu();
   });
 
-  let menuSub = null;
+  let menuSub = null, newIndex = 1;
   function buildMenu(sub = null) {
     menuSub = sub;
     if (sub === 'new') {
       // New game with a choice of modes (game.newGameModes)
       menuItems = [...game.newGameModes.map(([label, mode]) => [`New ${label} game`, () => { closeMenu(); newGame(mode); }]),
-        ['Back', () => { menuIndex = 1; buildMenu(); }]];
+        ['Back', () => { menuIndex = newIndex; buildMenu(); }]];
       return showMenu('New game');
     }
     const items = [
       ['Resume', closeMenu],
       ['New game', game.newGameModes?.length ? () => { menuIndex = 0; buildMenu('new'); } : () => { closeMenu(); newGame(); }],
+      // the game's own entries (game.menuItems(k) → [[label, fn]]), each closing the menu first
+      ...(game.menuItems?.(k) || []).map(([label, fn]) => [label, () => { closeMenu(); fn(); }]),
       [`Sound: ${settings.get('sound') ? 'On' : 'Off'}`, () => {
         settings.set('sound', !settings.get('sound'));
         sound.setMuted(!settings.get('sound'));
@@ -495,6 +502,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
     if (help.has) items.push(['Manual', () => help.openManual(), 'help'], ['Ask', () => help.openChat(), 'help']);
     items.push(['Home', () => { autosave(); location.href = './'; }]);
+    newIndex = items.findIndex((it) => it[0] === 'New game');
     menuItems = items;
     showMenu();
   }
@@ -552,7 +560,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     const g = menuItems[menuIndex]?.[2], d = input.pressed('right') ? 1 : input.pressed('left') ? -1 : 0;
     if (g && d && menuItems[menuIndex + d]?.[2] === g) { menuIndex += d; highlightMenu(); }
     if (input.pressed('a') || input.pressed('start')) menuItems[menuIndex][1]();
-    else if (input.pressed('b')) { if (menuSub) { menuIndex = 1; buildMenu(); } else closeMenu(); }
+    else if (input.pressed('b')) { if (menuSub) { menuIndex = newIndex; buildMenu(); } else closeMenu(); }
   }
 
   // ---------------------------------------------------------------- crease calibration
