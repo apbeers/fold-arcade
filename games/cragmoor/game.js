@@ -178,7 +178,7 @@ function countEntities(k) {
 // ---------------------------------------------------------------- the game
 // Fast forward (Options): the host runs the world this many times a frame. Not saved.
 const fastBy = () => (T?.guest ? 1 : S.fast || 1);
-let titleSpin = 0, lastOpts = '', openChest = null;
+let titleSpin = 0, lastOpts = '', lastE = null, openChest = null;
 
 function sunDir(t) {
   const a = t * Math.PI * 2;
@@ -187,11 +187,11 @@ function sunDir(t) {
   return { x: v[0] / l, y: v[1] / l, z: v[2] / l };
 }
 
-function applyOpts(k) {   // the player's options, capped by the graphics level in use (quality.js)
+function applyOpts(k) {   // every frame: the player's options, capped by the graphics level in use (quality.js)
   syncQuality(k, S, () => { S.optsChanged = true; });
-  const E = effective(k, S.opts), key = JSON.stringify(E);
+  const key = `${JSON.stringify(S.opts)}|${k.quality?.level ?? 0}|${!!k.desktop}`;
   if (key === lastOpts) return;
-  const prev = lastOpts ? JSON.parse(lastOpts) : null;
+  const prev = lastOpts ? lastE : null, E = lastE = effective(k, S.opts);
   lastOpts = key;
   k.store.set('opts', S.opts);
   if (R && (!prev || prev.shadows !== E.shadows)) R.setShadows(E.shadows);
@@ -297,7 +297,6 @@ export const game = {
       }
     }
     k.mouseLook = !wantsMouse();   // (a computer: the mouse is free on the menus and our screens)
-    syncQuality(k, S, () => { S.optsChanged = true; });   // the graphics level: measured only in play (quality.js)
 
     // A new world on its way (title.js shows it): how much of the ground round the start is made and lit
     if (S.phase === 'title' && S.startQueued) {
