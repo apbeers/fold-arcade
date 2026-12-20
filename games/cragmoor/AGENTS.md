@@ -74,6 +74,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint (`S.goalHints`, a world's setting saved with it, off unless turned on) and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
+| `farland.js`, `farsample.js`, `farworker.js` | Distant land (Options → Distant land, `S.opts.farLand`: Off, Near, Far, Very far; `FAR_DIST`): past the chunks, height-field tiles sampled from `column()` in their own worker (`sampleTile`: colour by kind, trees, snow; `farTiles`: a quadtree, finer near you), one material lit and fogged like the blocks; skipped where chunks are drawn (`uMask`); render.js calls `chunk()` and `frame()` (which also reaches the fog out) |
 | `textures.js` | Every texture and icon, drawn in code into one atlas; the texture packs (`PACKS`, `paintPack`) |
 | `saved.js` | The features' saved data: each feature declares its fields (`saved(key, { fresh, clean, scope })`) in its own file; `game.js`'s save/load and shared worlds walk the list (`saveFields`, `loadFields`); keys from a newer version are kept (`keepUnknown`) |
 | `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |

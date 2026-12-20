@@ -21,7 +21,7 @@ export const WATER_PLANE = SEA - 0.17;     // sea surface: top of a source block
 
 // The sky as Shaders mode sees it (for fog and reflections): sunlit air, a little moonlit
 // air, and the night.
-const SKY_GLSL = `${ATMOS_GLSL}
+export const SKY_GLSL = `${ATMOS_GLSL}
 uniform float uMoon; uniform vec3 uNightSky; uniform float uWet; uniform float uBolt; uniform vec4 uFogTint;
 vec3 skyCol(vec3 d, vec3 s) {
   vec3 c = atmos(d, s) + atmos(d, -s) * uMoon * vec3(0.55, 0.7, 1.0) + uNightSky;
@@ -689,12 +689,14 @@ export class Renderer {
     meshes.water = build(data.water, this.waterMat, false);
     this.chunkMeshes.set(c.key, meshes);
     if (data.flames?.length) this.chunkFlames.set(c.key, { x: c.cx * CHUNK, z: c.cz * CHUNK, f: data.flames });
+    this.farland?.chunk(c, true);                    // the distant land isn't drawn where this is (farland.js)
   }
 
   removeChunk(c) {
     this.chunkFlames.delete(c.key);
     const m = this.chunkMeshes.get(c.key);
     if (!m) return;
+    this.farland?.chunk(c, false);
     for (const mesh of [m.solid, m.water]) if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
     this.chunkMeshes.delete(c.key);
   }
@@ -1009,6 +1011,7 @@ export class Renderer {
     if (this.rich) this.richLight(v, day, amb);
     this.biomeFog(v, day);
     this.weatherLight(v);
+    this.farland?.frame(v, world);                   // the distant land, and the fog reaching out to it
     if (v.wind) U.uWind.value.set(v.wind[0], v.wind[1], v.wind[2] * (v.gust ?? 1));
     if (v.season) U.uSeason.value.set(v.season.fresh || 0, v.season.autumn || 0, v.season.bare || 0, v.season.snow || 0);
 
@@ -1498,7 +1501,7 @@ export class Renderer {
         mc.rotation.set(-cam.rotation.x, cam.rotation.y, 0);
         mc.updateProjectionMatrix(); mc.updateMatrixWorld();
         W.uReflVP.value.multiplyMatrices(mc.projectionMatrix, mc.matrixWorldInverse);
-        const hidden = [this.hand, this.outline, this.crack];
+        const hidden = [this.hand, this.outline, this.crack, ...(this.farland ? [this.farland.group] : [])];
         const vis = hidden.map((o) => o.visible);
         hidden.forEach((o) => { o.visible = false; });
         for (const m of this.chunkMeshes.values()) if (m.water) m.water.visible = false;
