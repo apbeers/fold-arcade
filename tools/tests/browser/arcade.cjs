@@ -82,7 +82,7 @@ const path = require('path');
     const gone = !localStorage.getItem('fold-arcade.snake.save') && !(await db.get('chunk:1,2'));
     const r = await importBackup(text);
     const back = await db.get('chunk:1,2');
-    return { gone, r, save: localStorage.getItem('fold-arcade.snake.save'), blocks: back && [...back.blocks], meta: back && [...back.meta], ta: back?.blocks?.constructor.name, size: text.length };
+    return { gone, r, save: await (await import('/kit/saves.js')).peekSave('snake'), blocks: back && [...back.blocks], meta: back && [...back.meta], ta: back?.blocks?.constructor.name, size: text.length };
   });
   check('backup: cleared data comes back from the file', round.gone && round.save === '{"v":1,"data":{"x":5}}' && round.r.records >= 1, JSON.stringify(round.r));
   check('backup: typed arrays survive', round.ta === 'Uint8Array' && round.blocks.join() === '1,2,3,250' && round.meta.join() === '9,65535', JSON.stringify(round));

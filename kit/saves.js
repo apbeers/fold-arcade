@@ -229,3 +229,27 @@ function makeBackend(id, st) {
     bigDel(k) { st.big.delete(k); kitDB.del(`@store/${id}/${k}`).catch(() => {}); },
   };
 }
+
+// Put a save back from a backup (archive.js, backup.js), replacing the one in use: written as the next copy
+// (the one it replaces stays as the other), read back, then made the good one. k: the save's key or a kept /
+// backup copy's ("fold-arcade.<id>.save.kept.v2"). The older localStorage copy is removed, so it can't win
+// over what was put back. Throws if it can't be written.
+export async function restoreSave(id, k, text) {
+  const key = `${ROOT}${id}.save`;
+  if (!kitDB.ok() || live.has(id)) { if (!lsSet(k, text)) throw new Error('The phone’s storage is full: the backup couldn’t all be put back'); return; }
+  const P = `@save/${id}/`;
+  if (k !== key) {
+    const m = /\.(kept|backup)\.v(\d+)$/.exec(k);
+    if (m) await kitDB.put(`${P}${m[1]}.v${m[2]}`, { json: text, at: Date.now() });
+    return;
+  }
+  const s = parseSave(text);
+  if (!s) throw new Error('That backup file is damaged');
+  const st = await readState(id);
+  const n = st.n + 1, slot = st.best?.slot === 'a' ? 'b' : 'a';
+  await kitDB.put(P + slot, { n, v: s.v, at: s.at, json: text });
+  if ((await kitDB.get(P + slot))?.json?.length !== text.length) throw verifyError();
+  await kitDB.put(P + 'ptr', { slot, n, at: s.at });
+  lsSet(`${key}.idb`, JSON.stringify({ n, v: s.v, at: s.at, bytes: text.length }));
+  lsDel(key);
+}

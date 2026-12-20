@@ -120,6 +120,7 @@ import { createFx } from './fx.js';
 import { makeDB, idle as dbIdle } from './db.js';
 import { openSaves } from './saves.js';
 import { claimWriter } from './locks.js';
+import { quotaNotice } from './storage-info.js';
 import { isReadOnly } from './health.js';
 import { createUI } from './ui.js';
 import { createNet } from './net.js';
@@ -799,5 +800,6 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     }
   }
   requestAnimationFrame(frame);
+  setTimeout(() => quotaNotice().catch(() => {}), 8000);   // storage nearly full: a gentle notice, once a day
   return k;
 }
