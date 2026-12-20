@@ -16,7 +16,7 @@ import { column } from './gen.js';
 export const FAR_NAMES = ['Off', 'Near', 'Far', 'Very far'];
 export const FAR_DIST = [0, 512, 1024, 2048];
 const MASK = 32;              // chunks across the map of meshed chunks round you
-const KEEP = 40;              // batches kept built (those in view, and some to come back to)
+const KEEP = 24;              // batches kept built (those in view, and some to come back to)
 
 export class FarLand {
   constructor(R) {
@@ -27,7 +27,7 @@ export class FarLand {
     this.group.name = 'farland';
     R.scene.add(this.group);
     this.indexQuads = 0; this.index = null;
-    this.batches = new Map();         // key -> { mesh, sig, bx, bz, size, stale, used, quads }
+    this.batches = new Map();         // key -> { mesh, sig, bx, bz, size, stale, ver (counts the times it went stale), used, quads }
     this.pending = new Map();         // job -> { key, sig }
     this.want = [];                   // the batches the view wants: [{ key, bx, bz, size, sig, tiles }]
     this.shown = new Set();
@@ -116,7 +116,7 @@ export class FarLand {
     const avg = this.R.tileAvg;
     this.palette = farPalette((t) => avg?.[t]);
     this.worker?.postMessage({ op: 'palette', palette: this.palette });
-    for (const b of this.batches.values()) b.stale = true;
+    for (const b of this.batches.values()) { b.stale = true; b.ver++; }
     this.changed = true;
   }
 
@@ -134,7 +134,10 @@ export class FarLand {
     this.batches.clear(); this.pending.clear(); this.shown.clear(); this.want = [];
     Object.assign(this.stats, { batches: 0, shown: 0, drawn: 0, tiles: 0, quads: 0, bytes: 0 });
   }
-  drop(b) { if (b.mesh) { this.group.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh = null; } }
+  drop(b) { this.dropMesh(b.mesh); this.dropMesh(b.next?.mesh); b.mesh = null; b.next = null; }
+  dropMesh(m) { if (m) { this.group.remove(m); m.geometry.dispose(); } }
+  // a batch as it will be once shown (the one just built, or the one shown now)
+  latest(b) { return b?.next || b; }
 
   // A chunk drawn (on) or taken away. A chunk someone changed tells the far land its real heights.
   chunk(c, on) {
@@ -151,7 +154,7 @@ export class FarLand {
       const wx = c.cx * CHUNK + x, wz = c.cz * CHUNK + z, g = column(this.seed, wx, wz);
       if (Math.abs(y - Math.max(g.h, g.wl ?? SEA - 1)) < 3) continue;
       this.knownNew.push([wx, wz, y]);
-      for (const b of this.batches.values()) if (wx >= b.bx - 64 && wx <= b.bx + b.size + 64 && wz >= b.bz - 64 && wz <= b.bz + b.size + 64) { b.stale = true; this.changed = true; }
+      for (const b of this.batches.values()) if (wx >= b.bx - 64 && wx <= b.bx + b.size + 64 && wz >= b.bz - 64 && wz <= b.bz + b.size + 64) { b.stale = true; b.ver++; this.changed = true; }
     }
   }
 
@@ -162,7 +165,7 @@ export class FarLand {
     while (n < quads) n *= 2;
     this.indexQuads = n;
     this.index = new this.T.BufferAttribute(farIndex(n), 1);
-    for (const b of this.batches.values()) if (b.mesh) b.mesh.geometry.setIndex(this.index);
+    for (const b of this.batches.values()) for (const m of [b.mesh, b.next?.mesh]) if (m) m.geometry.setIndex(this.index);
     return this.index;
   }
 
@@ -182,7 +185,6 @@ export class FarLand {
     g.setDrawRange(0, d.quads * 6);
     const h = b.size / 2 * FAR_UNIT, mid = (d.ymin + d.ymax) / 2 * FAR_UNIT;
     g.boundingSphere = new T.Sphere(new T.Vector3(h, mid, h), Math.hypot(h * 1.1, h * 1.1, (d.ymax - d.ymin) / 2 * FAR_UNIT));
-    if (b.mesh) this.drop(b);
     const m = new T.Mesh(g, this.mat);
     m.position.set(b.bx, 0, b.bz);
     m.scale.setScalar(1 / FAR_UNIT);
@@ -190,7 +192,10 @@ export class FarLand {
     m.visible = false;
     m.frustumCulled = true;
     this.group.add(m);
-    b.mesh = m; b.sig = p.sig; b.stale = false; b.quads = d.quads; b.bytes = d.pos.byteLength + d.col.byteLength;
+    // (what's shown stays until everything wanted is built: commit)
+    this.dropMesh(b.next?.mesh);
+    b.next = { mesh: m, sig: p.sig, quads: d.quads, bytes: d.pos.byteLength + d.col.byteLength };
+    b.stale = p.ver !== b.ver;
     this.changed = true;
     this.stats.sampleMs += d.ms || 0; this.stats.sampled++; this.stats.built += d.built || 0;
     this.stats.buildMs += performance.now() - t0;
@@ -201,14 +206,14 @@ export class FarLand {
     if (!this.worker || this.broken) return;
     if (this.knownNew.length) { this.worker.postMessage({ op: 'known', list: this.knownNew }); this.knownNew = []; }
     if (this.pending.size >= 2 || !this.changed) return;
-    const asked = new Set([...this.pending.values()].map((p) => p.key + '|' + p.sig));
-    const missing = this.want.filter((w) => { const b = this.batches.get(w.key); return (!b || b.stale || b.sig !== w.sig) && !asked.has(w.key + '|' + w.sig); });
+    const asked = new Set([...this.pending.values()].map((p) => p.key + '|' + p.sig + '|' + p.ver));
+    const missing = this.want.filter((w) => { const b = this.batches.get(w.key); return (!b || b.stale || this.latest(b).sig !== w.sig) && !asked.has(w.key + '|' + w.sig + '|' + (b?.ver ?? 0)); });
     const dist = (w) => Math.hypot(Math.max(w.bx - px, 0, px - w.bx - w.size), Math.max(w.bz - pz, 0, pz - w.bz - w.size));
     missing.sort((a, b) => dist(a) - dist(b));
     for (const w of missing.slice(0, 2 - this.pending.size)) {
-      if (!this.batches.has(w.key)) this.batches.set(w.key, { mesh: null, sig: '', bx: w.bx, bz: w.bz, size: w.size, stale: true, used: 0, quads: 0, bytes: 0 });
+      if (!this.batches.has(w.key)) this.batches.set(w.key, { mesh: null, sig: '', bx: w.bx, bz: w.bz, size: w.size, stale: true, ver: 0, used: 0, quads: 0, bytes: 0 });
       const job = ++this.job;
-      this.pending.set(job, { key: w.key, sig: w.sig });
+      this.pending.set(job, { key: w.key, sig: w.sig, ver: this.batches.get(w.key).ver });
       this.worker.postMessage({ op: 'batch', job, seed: this.seed, gen: this.gen, bx: w.bx, bz: w.bz, tiles: w.tiles });
     }
   }
@@ -216,13 +221,14 @@ export class FarLand {
   // Show the wanted batches once they're all built (until then, what was shown stays); forget old ones.
   commit() {
     if (!this.changed) return;
-    const ready = this.want.every((w) => { const b = this.batches.get(w.key); return b?.mesh && !b.stale && b.sig === w.sig; });
+    const ready = this.want.every((w) => { const b = this.batches.get(w.key), l = this.latest(b); return l?.mesh && !b.stale && l.sig === w.sig; });
     if (!ready) return;
     this.changed = false;
     const now = performance.now();
     this.shown = new Set(this.want.map((w) => w.key));
     let quads = 0, bytes = 0;
     for (const [key, b] of this.batches) {
+      if (b.next) { this.dropMesh(b.mesh); Object.assign(b, b.next); b.next = null; }
       if (!b.mesh) continue;
       const on = this.shown.has(key);
       b.mesh.visible = on;
