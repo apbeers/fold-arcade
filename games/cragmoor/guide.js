@@ -95,15 +95,16 @@ export const GUIDE = [
     'Chests (8 planks) store things: tap one with X. Drag items between slots; dropping one on another swaps them.'],
   ['Modes and worlds',
     'Survival: health, hunger and monsters. Peaceful: no monsters and no hunger, for building and farming. Creative: every item, flying, no harm, and you can set the time of day.\n' +
-    'Change the mode in Options. Every world stays on this phone: pick one on the title screen (◀ ▶), or use the Worlds tab to switch between them or delete old ones. Menu → New game starts another.\n' +
-    'Game updates keep your worlds: an old world is brought up to date when you open it. If one can\'t be opened yet, it says it needs an update and is kept safe, untouched; open it again after the next update.'],
+    'Cragmoor opens on its main menu. Continue goes back to the world you played last. Singleplayer lists every world on this phone, newest first, with its mode, day and when you last played it: play one, create a new one (pick its name, mode and seed), edit one (rename it, change its mode) or delete one (it asks first).\n' +
+    'While playing, Options → Main menu (or X there) saves and goes back to the menu. Change the mode of the world you are in in Options.\n' +
+    'Game updates keep your worlds: an old world is brought up to date when you open it. A world that can\'t be opened yet (made by a newer Cragmoor, or needing an update) stays in the list marked "kept safe", untouched; open it again after the next update.'],
   ['Looks',
     'Options → Textures picks how blocks look. Classic: the original pixels. Detailed: finer, sharper textures in the same colours. Relief: the classic pixels, each one a little raised or sunk, so sunlight and torchlight pick out their edges, with Shaders on or off.\n' +
     'Graphics keeps the game smooth: Auto (the start) uses the best look your phone can draw at full speed, and steps down by itself only when frames are being missed. Low, Medium, High or Ultra fix it instead; your own options below are kept and used again at the higher levels.\n' +
     'Shaders turns on the richer light, sky and water: torches, magma and glowgel light rooms in their own colours, light dances under clear water, mist lies in the valleys at dawn, the ground shines after rain, grass and flowers grow on the turf near you and bend in a storm, the moon goes through its phases, fireflies come out on warm evenings. Shadows and View distance trade looks for speed on older phones.\n' +
     'Distant land shows the far-off hills, lakes and snow as big blocks past the loaded world, so you can see where to go. Off, Near, Far or Very far: lower it if an older phone runs slowly.'],
   ['Playing together',
-    'Up to four phones can share a world. In Worlds, one phone taps Host and shows a code; the others tap Join and scan it. The phones talk directly, so be on the same Wi-Fi or a hotspot.\n' +
+    'Up to four phones can share a world. On the main menu, Multiplayer → Host a game: pick a world and your phone shows a code. On the other phone, Multiplayer → Join a game and scan it. The phones talk directly, so be on the same Wi-Fi or a hotspot. While together, the Players tab shows who is here, invites another phone, or ends the game.\n' +
     'Each phone keeps a copy of a shared world and can play it alone. When you meet again, the changes are merged; where you both changed the same block, the host\'s version wins.'],
 ];
 

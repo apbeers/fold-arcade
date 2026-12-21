@@ -19,7 +19,9 @@
 //     // optional
 //     save(k) {},                  // return plain JSON data for the game in progress, or null
 //                                  // when there's nothing to resume (title, game over)
-//     load(data, k) {},            // restore what save() returned; throw if it doesn't fit
+//     load(data, k, { opening }) {},  // restore what save() returned; throw if it doesn't fit.
+//                                  // opening: true when the app has just opened (a game may show
+//                                  // its own title first instead of dropping straight back in)
 //     saveVersion: 1,              // bump when the saved shape changes, and add a conversion:
 //     saveMigrations: { 2: (data) => newData },   // from the version before; chained for old
 //                                  // saves. A save that fails to convert or load is kept
@@ -33,6 +35,10 @@
 //     music: true,                 // the game plays k.music: adds Music On/Off to the menu
 //     resumePlaying: true,         // reopening a saved game goes straight back to playing,
 //                                  // not to the pause menu (and so does coming back to the app)
+//     inMenu(k) {},                // true while the game shows its own menu (a title screen): the kit
+//                                  // then doesn't pause by itself (folding, turning, the mouse let go,
+//                                  // coming back to the app); the player comes back to that menu.
+//                                  // START still opens the kit's.
 //     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
 //                                  // set k.mouseLook = false while showing a screen to click on
 //   }
@@ -49,7 +55,12 @@
 //   k.util      clamp, lerp, collisions, timers (util.js)
 //   k.achieve(id)  unlock one of the game's achievements (listed in games/games.js; score, play time
 //               and play-count ones unlock by themselves). k.achieved(id) says if it's unlocked.
-//   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable
+//   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable. A connection iOS
+//               dropped (back from the background) is opened again by itself; get(key, { timeout })
+//               gives up on a read that never answers. A write that fails is reported and rejects
+//   k.problem(text)  note something that went wrong for the player (Settings → Copy report)
+//   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
+//               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //   k.cover     what the phone draws over the game, in game pixels ({ x, y, w, h }), or null:
 //               on the outer screen, the status bar pill in the top-right corner. Keep text
@@ -83,7 +94,11 @@ import * as sound from './sound.js';
 import * as music from './music.js';
 import { makeStore, makeSave, makeScores, settings, requestPersistence } from './storage.js';
 import { createFx } from './fx.js';
-import { makeDB } from './db.js';
+import { makeDB, idle as dbIdle } from './db.js';
+import { openSaves } from './saves.js';
+import { claimWriter } from './locks.js';
+import { isReadOnly } from './health.js';
+import { noteProblem } from './problems.js';
 import { createUI } from './ui.js';
 import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
@@ -108,6 +123,9 @@ export async function boot() {
   const [mod, manual] = await Promise.all([import(`../games/${entry.id}/game.js`), loadManual(entry.id)]);
   const opts = { manual };
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
+  // One tab or window writes a game at a time (locks.js); its saves are read from IndexedDB before it starts (saves.js).
+  opts.writer = await claimWriter(entry.id).catch(() => null);
+  opts.saves = await openSaves(entry.id).catch(() => null);
   start(mod.default, entry, opts);
 }
 
@@ -160,8 +178,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     sound,
     music,
     newGameMode: null,
-    store: makeStore(entry.id),
-    save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}),
+    store: makeStore(entry.id, opts.saves || null),
+    save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}, opts.saves || null),
     scores: makeScores(entry.id),
     db: makeDB(entry.id),
     fx: createFx(),
@@ -198,15 +216,21 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.scores.submit = (score, extra) => { const r = submitScore(score, extra); tracker.score(score); return r; };
   k.achieve = (id) => tracker.achieve(id);
   k.achieved = (id) => tracker.has(id);
+  k.problem = (text) => { console.warn(`${entry.id}:`, text); noteProblem(entry.id, text); };
   tracker.opened();
+  // Screens over the game (pairing): the game screen's box, and --fa-top (how far down the status bar
+  // reaches) so their ✕ and text stay below it.
+  function placeOverGame(el) {
+    const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
+    const top = L.mode === 'split' ? Math.max((L.safe?.top || 0) - r.y, r.h * GAME_INSET_TOP / GAME_H) : (L.safe?.top || 0);
+    Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, paddingTop: `${Math.round(top) + 4}px` });
+    el.style.setProperty('--fa-top', `${Math.round(top)}px`);
+  }
   // Two phones: k.net.host() / join() pair over QR codes (see net.js); k.net.Lockstep runs a
   // deterministic game on both (see lockstep.js). The pairing screen sits over the game screen.
   k.net = createNet({
     parent: document.body,
-    placeOver: (el) => {
-      const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
-      Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
-    },
+    placeOver: placeOverGame,
     onOpenChange: (open) => { input.reset(); pad.releaseAll?.(); if (open && document.pointerLockElement) document.exitPointerLock?.(); },
   });
   k.net.Lockstep = Lockstep;
@@ -222,7 +246,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // k.saveReason is 'auto' for the timed save during play (a game may spread heavy writes over the next
   // frames then), and 'now' when the player pauses, leaves or switches apps (write everything at once).
   function autosave(reason = 'now') {
-    if (!game.save || !started) return;
+    if (!game.save || !started || isReadOnly(entry.id)) return;     // (another tab or window is the one saving it)
     try {
       k.saveReason = reason;
       const data = game.save(k);
@@ -231,6 +255,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     lastSave = k.time;
     tracker.flush();
   }
+  // Another tab or window takes the game over (locks.js): save everything, and let it go once written.
+  if (opts.writer) opts.writer.beforeHandoff = async () => { autosave('now'); await Promise.all([k.save.flushed(), dbIdle()]); };
   function newGame(mode = null) {
     k.save.clear();
     k.fx.clear();
@@ -277,7 +303,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     gameBox.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockchange', () => {
       if (releasing) { releasing = false; return; }
-      if (!locked() && started && !menuOpen && L?.mode === 'desktop') openMenu();
+      if (!locked() && started && !menuOpen && L?.mode === 'desktop' && !ownMenu()) openMenu();
     });
   }
   input.onSystem = (what) => { if (what === 'menu') toggleMenu(); };
@@ -341,7 +367,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     // (inner screen to outer or back): save, and come back paused.
     if (started && (wasBlocked || (before && before !== L.screen))) {
       if (!wasBlocked) { autosave(); input.reset(); pad.releaseAll(); }
-      openMenu();
+      if (!ownMenu()) openMenu();          // (on the game's own menu: back to that menu)
     }
 
     const g = L.game;
@@ -496,6 +522,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   function highlightMenu() {
     menu.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === menuIndex));
   }
+
+  // The game is on its own menu (inMenu): nothing to pause.
+  function ownMenu() { try { return !!game.inMenu?.(k); } catch { return false; } }
 
   function openMenu(note = '') {
     if (menuOpen || !calib.hidden || blocked) return;
@@ -656,7 +685,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       sound.suspend();
       input.reset();
       pad.releaseAll();
-      if (!game.resumePlaying) openMenu();
+      if (!game.resumePlaying && !ownMenu()) openMenu();
     } else {
       last = performance.now();
       acc = 0;
@@ -705,7 +734,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const saved = game.load && k.save.read();
   if (saved) {
     try {
-      game.load(saved.data, k);
+      game.load(saved.data, k, { opening: true });   // the app has just opened (a game may show its own title first)
       if (!game.resumePlaying) openMenu('Game restored');
     } catch (e) {
       // keep it (a later update can fix and load it), then start fresh

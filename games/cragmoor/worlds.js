@@ -7,7 +7,7 @@ import { column } from './gen.js';
 import { viewRadius, S, world, R, kk, T, quietDrops, newState, toast, setS, setWorld, setQuietDrops } from './state.js';
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
-import { clearMonsters } from './title.js';
+import { clearMonsters, modeOf, homePage } from './title.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
@@ -62,12 +62,29 @@ export function keptMessage(name, e) {
     : `${name} needs an update to open; it’s kept safe.`;
 }
 function markKept(id, why) {
-  kk.store.set('worlds', worldList().map((w) => (w.id === id ? { ...w, kept: why } : w)));
+  if (!why && !worldList().some((w) => w.id === id && w.kept)) return;
+  kk.store.set('worlds', worldList().map((w) => (w.id !== id ? w : why ? { ...w, kept: why } : (({ kept, ...rest }) => rest)(w))));
+}
+// Look over the worlds on the phone once the menu is up: one saved by a newer Cragmoor (a bigger
+// version this phone once had) is marked kept safe before anyone picks it, so the list says so and
+// Continue passes it by. Only reads; never changes a save.
+let checked = false;
+export async function checkWorlds(again = false) {
+  if ((checked && !again) || !kk) return;
+  checked = true;
+  for (const w of worldList()) {
+    if (w.kept) continue;
+    try {
+      const d = await vault.get(`save:${w.id}`);
+      const fmt = kk.db ? await kk.db.get(`${w.id}:format`) : null;
+      if ((Number.isInteger(d?.sv) && d.sv > F.save) || (fmt?.v > F.world)) markKept(w.id, keptMessage(w.name || d?.name || 'This world', { newer: true }));
+    } catch (e) { console.warn('Cragmoor: world not checked', w.id, e); }
+  }
 }
 export function listWorld() {
   if (!S || S.phase === 'title') return;
   const list = worldList().filter((w) => w.id !== S.worldId);
-  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared });
+  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared, mode: modeOf(), day: (S.day || 0) + 1, at: Date.now() });
   kk.store.set('worlds', list);
 }
 // Put the world being played away (it stays in the list).
@@ -77,10 +94,35 @@ export function stashWorld() {
   listWorld();
   return vault.set(`save:${S.worldId}`, d);
 }
-export async function switchWorld(id) {
-  if (T.active || id === S.worldId) return;
-  const raw = await vault.get(`save:${id}`);
-  if (!raw) { toast('That world isn’t on this phone any more', '#ff9a8a'); return; }
+// Open a world from the phone. Resolves true once it's open. Never fails silently: anything that
+// stops it says why. From the main menu a two-phone game left over from before is ended first
+// (you're on the menu, so it's over); while really playing together, leave first.
+let switching = null;
+export let openingName = null;      // a world being opened from the menu: the title shows "Opening …"
+// Said where the player will see it: on the main menu as its notice, else a toast; and noted for
+// Settings → Copy report.
+function tell(text, color = '#ffd08a') {
+  if (S?.phase === 'title') S.notice = { text, t: 8 };
+  else toast(text, color);
+  try { kk?.problem?.(`Cragmoor: ${text}`); } catch { /* no diagnostics (bots) */ }
+}
+export function switchWorld(id) {
+  if (switching) return switching;
+  openingName = worldList().find((w) => w.id === id)?.name || 'the world';
+  switching = openWorld(id).catch((e) => {
+    console.warn('Cragmoor: world not opened', id, e);
+    tell(e?.name === 'StorageTimeout' ? 'The phone’s storage isn’t answering, so the world didn’t open. Try again, or close Cragmoor and open it again: your world is safe.'
+      : `Couldn’t open that world: ${e?.message || e}`, '#ff9a8a');
+    return false;
+  }).finally(() => { switching = null; openingName = null; });
+  return switching;
+}
+async function openWorld(id) {
+  if (T && !T.clearStale()) { tell('Stop playing together first (Players tab)'); return false; }
+  if (id === S.worldId && S.phase !== 'title') return true;         // it's the one you're in
+  // (a read iOS leaves hanging after the app was in the background is given up on and tried again: db.js)
+  const raw = await (kk?.db ? kk.db.get(`save:${id}`, { timeout: 6000 }) : vault.get(`save:${id}`));
+  if (!raw) { tell('That world isn’t on this phone any more', '#ff9a8a'); return false; }
   // convert its save first; if that can't be done yet it stays as it is, for a later update
   let d;
   try {
@@ -92,22 +134,45 @@ export async function switchWorld(id) {
     const why = keptMessage(entry?.name || raw.name || 'This world', e);
     console.warn('Cragmoor: world save kept safe', id, e);
     markKept(id, why);
-    toast(why, '#ffd08a');
-    return;
+    tell(why);
+    return false;
   }
   if (d !== raw) await vault.set(`save:${id}.v${Number.isInteger(raw.sv) ? raw.sv : 1}`, raw);   // the original, until it's played
   await stashWorld();
   try { game.load(d, kk); } catch (e) {
-    // it didn't load after all: its save stays as it is on the phone; back to a new world
+    // it didn't load after all: its save stays as it is on the phone; back to the menu
     console.warn('Cragmoor: world did not load, kept safe', id, e);
     const why = keptMessage(d.name || 'This world', e);
     stopWorld();
     game.init(kk);
     markKept(id, why);
     S.notice = { text: why, t: 12 };
-    return;
+    kk?.problem?.(`Cragmoor: ${why}`);
+    return false;
   }
+  markKept(id, null);
   toast(S.name);
+  return true;
+}
+
+// Change a world on the phone that isn't open (Edit World): its name or mode. Only those top-level
+// fields of its save change (they mean the same in every version), and its list entry.
+export async function editWorld(id, change) {
+  if (id === S.worldId && S.phase !== 'title') { Object.assign(S, change); listWorld(); return true; }
+  const raw = await vault.get(`save:${id}`);
+  if (!raw) { toast('That world isn’t on this phone any more', '#ff9a8a'); return false; }
+  if (upgradeProblem(raw)) { toast('That world needs an update before it can be changed', '#ffd08a'); return false; }
+  const d = { ...raw, ...change };
+  await vault.set(`save:${id}`, d);
+  forgetSlot(id);
+  kk.store.set('worlds', worldList().map((w) => (w.id === id ? { ...w, ...(change.name ? { name: change.name } : {}), mode: d.creative ? 'creative' : d.peaceful ? 'peaceful' : 'survival' } : w)));
+  return true;
+}
+function upgradeProblem(raw) { try { upgradeSave(raw); return null; } catch (e) { return e; } }
+// The kit's resume slot still holding a world that was changed or deleted from the menu: let it go,
+// or reopening the app would bring the old one back (the world itself is in k.db).
+function forgetSlot(id) {
+  try { if (kk?.save?.read?.()?.data?.worldId === id) kk.save.clear(); } catch { /* nothing to forget */ }
 }
 
 // The world being opened couldn't be (its blocks need a conversion this version doesn't have,
@@ -121,13 +186,17 @@ export function parkWorld(e) {
   const d = game.save(kk);
   if (d) vault.get(`save:${id}`).then((had) => (had == null ? vault.set(`save:${id}`, d) : null)).catch(() => {});
   stopWorld();
-  game.init(kk);                  // a new world on the title (the kept one is stopped, so not stashed)
-  kk.store.set('worlds', [{ id, name, seed: d?.seed ?? 0, shared: !!d?.shared, kept: why }, ...worldList().filter((w) => w.id !== id)]);
+  const old = worldList().find((w) => w.id === id) || {};
+  game.init(kk);                  // the main menu, with a new world behind it (the kept one is stopped, so not stashed)
+  kk.store.set('worlds', [{ ...old, id, name, seed: d?.seed ?? old.seed ?? 0, shared: !!d?.shared, kept: why }, ...worldList().filter((w) => w.id !== id)]);
+  homePage('single');
   S.notice = { text: why, t: 12 };
   toast(why, '#ffd08a');
+  try { kk?.problem?.(`Cragmoor: ${why}`); } catch { /* bots */ }
 }
 export async function deleteWorld(id) {
-  if (id === S.worldId) return;
+  if (id === S.worldId && S.phase !== 'title') return;
+  forgetSlot(id);
   kk.store.set('worlds', worldList().filter((w) => w.id !== id));
   await vault.del(`save:${id}`);
   world?.prune(worldList().map((w) => w.id));

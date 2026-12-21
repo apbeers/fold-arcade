@@ -21,7 +21,7 @@ import { Renderer } from './render.js';
 import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
-import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault } from './worlds.js';
+import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault, checkWorlds } from './worlds.js';
 import { F } from './formats.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
@@ -39,7 +39,7 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput } from './title.js';
+import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { syncQuality, effective, inEffect } from './quality.js';
 import { looksView } from './looks.js';
@@ -54,7 +54,9 @@ const G = {
   markChest: (key) => markChest(key), listWorld: () => listWorld(),
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
-  closeMenu: () => closeScreen(S), mobHooks: () => mobHooks(kk),
+  closeMenu: () => closeScreen(S),
+  toTitle: () => { closeScreen(S); kk.newGameMode = null; game.init(kk); homePage('single'); },   // the world stays on the phone
+  mobHooks: () => mobHooks(kk),
   plantGrower: (x, y, z) => plantGrower(x, y, z), hearts: (m) => hearts(m), logGone: (x, y, z) => logGone(x, y, z),
   set quietDrops(v) { setQuietDrops(v); },
 };
@@ -65,6 +67,8 @@ export function wire() {
   S.isGuest = () => !!T?.guest;
   S.togetherRows = () => T.rows();
   S.togetherHelp = () => T.help();
+  S.playingTogether = () => !!T?.s;
+  S.toTitle = () => { if (T?.s) T.end('Left'); G.toTitle(); };
 }
 
 
@@ -146,19 +150,23 @@ export const game = {
   renderer: 'three',
   mouseLook: true,
   music: true,                  // k.music, chosen by ambient.js
-  resumePlaying: true,          // reopening the app drops you back into the world
+  resumePlaying: true,          // no pause menu: opening the app shows the main menu (load, how.opening), switching back keeps playing
+  inMenu: () => S?.phase === 'title',   // on the main menu the kit never pauses by itself: coming back finds that menu
   background: '#0b0f18',
   // Saves that survive updates: formats.js holds the version and every conversion (see AGENTS.md → Saves)
   saveVersion: F.save,
   saveMigrations: F.saveSteps,
 
-  // menu → New game asks Survival or Creative; the title screen can still switch it
+  // menu → New game asks Survival, Peaceful or Creative, then opens Create New World
   newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
   init(k) {
     T?.end();
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
     reset(k, Math.floor(Math.random() * 2 ** 31));
     setMode(k.newGameMode || 'survival');
+    homePage(k.newGameMode ? 'create' : 'main');   // menu → New game: straight to Create New World
+    setReseed((seed) => reset(k, seed));
+    checkWorlds();                   // worlds from a newer Cragmoor are marked kept safe on the list
   },
 
   update(dt, k) {
@@ -180,12 +188,11 @@ export const game = {
     const ptr = k.input.pointer();
     const tapped = ptr.released;
     if (S.phase === 'title') {
-      // pick a world (new, or one on this phone) and the new one's mode; anything else starts
-      const go = titleInput(k);
-      if (go === 'start') S.startQueued = true;
-      else if (go) { switchWorld(go); return; }
+      // the main menu (title.js): worlds on this phone, a new one, two phones; Options or Guide over it
+      if (S.ui) updateScreen(S, k, dt);
+      else if (titleInput(k) === 'start') S.startQueued = true;
     }
-    k.mouseLook = !S.ui && !S.mapView;
+    k.mouseLook = S.phase !== 'title' && !S.ui && !S.mapView;
 
     // Wait for the ground under the player before letting physics run.
     const c = world.chunkAt(P.x, P.z);
@@ -195,6 +202,11 @@ export const game = {
         // stand on the first free spot at or above where we are
         let y = Math.max(1, Math.floor(P.y));
         while (y < HEIGHT - 2 && (world.isSolid(P.x, y, P.z) || world.isSolid(P.x, y + 1, P.z))) y++;
+        // and never arrive over a drop that hurts (a new world's spawn can sit over a hole carved after it
+        // was picked): down through open air to whatever is below
+        let g = y;
+        while (g > 1 && world.get(P.x, g - 1, P.z) === 0) g--;
+        if (y - g > 3) y = g;
         P.y = y;
         P.frozen = false;
       } else return;
@@ -214,6 +226,7 @@ export const game = {
       }
       return;
     }
+    if (S.phase === 'play' && takePendingHost()) T.invite();   // Multiplayer → Host a game: show its code
     if (S.phase === 'dead') {
       S.deadT += dt;
       if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || tapped)) respawn();
@@ -304,7 +317,7 @@ export const game = {
     }
     const icons = r ? r.icons : null;
 
-    if (S.phase === 'title') { drawTitle(ctx, k); return; }
+    if (S.phase === 'title') { drawTitle(ctx, k, !!S.ui); if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons)); return; }
     if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(0, 0, 320, 225); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
     // underwater tint and hurt flash
     if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(0, 0, 320, 225); }
@@ -346,7 +359,7 @@ export const game = {
     return d;
   },
 
-  load(d, k) {
+  load(d, k, how) {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
     stopWorld();
     const opts = S.opts;
@@ -374,6 +387,8 @@ export const game = {
     S.phase = d.dead ? 'dead' : 'play';
     S.deadT = 2;
     startWorld(k);
+    // opening the app: the main menu first (Continue is on it), not straight into the world
+    if (how?.opening) { G.toTitle(); homePage('main'); }
   },
 };
 export default game;
@@ -386,7 +401,7 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList, copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
+  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   looksView, optionRows: () => optionRows(S), get kk() { return kk; },

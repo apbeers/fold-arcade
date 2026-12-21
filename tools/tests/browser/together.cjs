@@ -19,7 +19,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     await P.p.goto(BASE + 'play.html?g=cragmoor');
     await P.p.waitForTimeout(1500);
     await dbg(P, 'd.S.opts.shaders = false; d.S.opts.shadows = false; d.S.opts.view = 0;');
-    await P.p.keyboard.press('z');
+    for (let i = 0; i < 4 && (await dbg(P, 'return d.S.phase')) === 'title'; i++) { await P.p.keyboard.press('z'); await P.p.waitForTimeout(400); }   // main menu → Singleplayer → Create → create
   }
   let ready = false;
   for (let i = 0; i < 60 && !ready; i++) {
@@ -78,7 +78,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await A.p.waitForTimeout(300);
   await A.p.screenshot({ path: path.join(OUT, 'together-tab.png'), clip: TOP });
   const rows = await dbg(A, 'return d.S.togetherRows().map((r) => r.label)');
-  check('the host’s Worlds tab lists both players', rows.includes('Player 2') && rows.some((r) => /Stop playing together/.test(r)), rows.join(' | '));
+  check('the host’s Players tab lists both players', rows.includes('Player 2') && rows.some((r) => /Stop playing together/.test(r)), rows.join(' | '));
   await dbg(A, 'd.S.ui = null; return 1');
 
   // the guest leaves: they play on in the shared world, which their phone has saved
@@ -88,18 +88,32 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const wid = await dbg(B, 'return d.S.worldId');
   const saved = await B.p.evaluate(async (wid) => (await (await import('/kit/db.js')).makeDB('cragmoor').keys(wid + ':')).length, wid);
   check('its changed chunks are saved on the guest’s phone', saved > 0, `${saved} chunks`);
-  // the Worlds tab: tap their own world to go back to it
-  await dbg(B, 'd.S.ui = { screen: "together", cursor: 0, held: null, scroll: 0 }; return 1');
-  await B.p.waitForTimeout(400);
+  // Options → Main menu (X), the worlds list has their own world: A plays it
+  await dbg(B, 'd.openScreen(d.S, "options"); return 1');
+  await B.p.waitForTimeout(300);
+  await B.p.keyboard.press('c');                     // C is the X button
+  let menu = null;
+  for (let i = 0; i < 20 && menu?.[0] !== 'title'; i++) { await B.p.waitForTimeout(250); menu = await dbg(B, 'return [d.S.phase, d.home.page, d.T.role || null, !!d.T.s]'); }
+  check('Options → Main menu takes the guest to the worlds list, not still playing together', menu[0] === 'title' && menu[1] === 'single' && !menu[2] && !menu[3], String(menu));
+  const own = await dbg(B, `return d.savedWorlds().findIndex((w) => w.seed === ${ownSeed})`);
+  await dbg(B, `d.home.sel = ${own}; return 1`);
   await B.p.screenshot({ path: path.join(OUT, 'together-worlds.png'), clip: TOP });
-  const own = await dbg(B, `return d.S.togetherRows().findIndex((r) => r.value === 'Play ›')`);
-  await dbg(B, `d.S.togetherRows()[${own}].change(1); return 1`);
+  await B.p.keyboard.press('z');
   let back = 0;
-  for (let i = 0; i < 20 && back !== ownSeed; i++) { await B.p.waitForTimeout(250); back = await dbg(B, 'return d.S.seed'); }
-  check('the Worlds tab switches the guest back to their own world', own > 0 && back === ownSeed, `row ${own}, seed ${back}`);
-  let count = 0;
-  for (let i = 0; i < 20; i++) { await A.p.waitForTimeout(250); count = await dbg(A, 'return d.T.s ? d.T.s.count : 0'); if (count === 1) break; }
-  check('the host sees them go', count === 1, `${count} playing`);
+  for (let i = 0; i < 20 && back !== ownSeed; i++) { await B.p.waitForTimeout(250); back = await dbg(B, 'return d.S.phase === "play" ? d.S.seed : 0'); }
+  check('the worlds list opens the guest’s own world again', own >= 0 && back === ownSeed, `row ${own}, seed ${back}`);
+  let ended = null;
+  for (let i = 0; i < 40; i++) { await A.p.waitForTimeout(250); ended = await dbg(A, 'return [!!d.T.s, d.T.role || null, d.S.toast?.text || ""]'); if (!ended[0]) break; }
+  check('the host sees them go: its game together ends cleanly', !ended[0] && !ended[1], String(ended));
+  // the host goes back to the main menu and opens the shared world again, on its own
+  const hostWorld = await dbg(A, 'return d.S.worldId');
+  await dbg(A, 'd.toTitle(); return 1');
+  await A.p.waitForTimeout(400);
+  await dbg(A, `d.home.sel = Math.max(0, d.savedWorlds().findIndex((w) => w.id === '${hostWorld}')); return 1`);
+  await A.p.keyboard.press('z');
+  let again = null;
+  for (let i = 0; i < 20 && again?.[0] !== 'play'; i++) { await A.p.waitForTimeout(250); again = await dbg(A, 'return [d.S.phase, d.S.worldId, !!d.T.s]'); }
+  check('the host opens that world again from the menu, on its own', again[0] === 'play' && again[1] === hostWorld && !again[2], String(again));
   check('no errors', !A.p.errors.length && !B.p.errors.length, [...A.p.errors, ...B.p.errors].join('; '));
   await b.close();
   done();

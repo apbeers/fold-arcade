@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "81be9ed746f6",
-  "size": 8451160,
+  "hash": "310fc4f71c45",
+  "size": 8488846,
   "files": [
    [
     "index.html",
@@ -55,8 +55,8 @@
    ],
    [
     "kit/backup.js",
-    2995,
-    "6f9d23eda8df"
+    3634,
+    "8b169b6e8c76"
    ],
    [
     "kit/chat.js",
@@ -65,18 +65,23 @@
    ],
    [
     "kit/db.js",
-    3691,
-    "4c7051c7e988"
+    9382,
+    "d4d4479b7052"
    ],
    [
     "kit/diagnostics.js",
-    3133,
-    "4f70d20608e5"
+    3218,
+    "b491fa4a339a"
    ],
    [
     "kit/fx.js",
     1847,
     "b101019d8f61"
+   ],
+   [
+    "kit/health.js",
+    5568,
+    "31754567f1c1"
    ],
    [
     "kit/help.css",
@@ -105,18 +110,23 @@
    ],
    [
     "kit/kit.css",
-    9108,
-    "e9f4ad1b5698"
+    9163,
+    "94a27a9cc2b6"
    ],
    [
     "kit/kit.js",
-    35391,
-    "bd517a1f2179"
+    38100,
+    "05b0cd95e9bf"
    ],
    [
     "kit/layout.js",
     10885,
     "1ffbf912443a"
+   ],
+   [
+    "kit/locks.js",
+    4938,
+    "74b7fe9440b3"
    ],
    [
     "kit/lockstep.js",
@@ -154,14 +164,24 @@
     "5ce3d870acce"
    ],
    [
+    "kit/problems.js",
+    691,
+    "b7b558c4acbc"
+   ],
+   [
     "kit/quality.js",
     7055,
     "d49b15eecabf"
    ],
    [
+    "kit/saves.js",
+    12997,
+    "067ca7502cf6"
+   ],
+   [
     "kit/session.js",
-    6813,
-    "7b0ed758c023"
+    7414,
+    "79de135d50c3"
    ],
    [
     "kit/sound.js",
@@ -175,8 +195,8 @@
    ],
    [
     "kit/storage.js",
-    5739,
-    "b3793c10cb2f"
+    9451,
+    "b4fcb8c44487"
    ],
    [
     "kit/ui.js",
@@ -287,24 +307,24 @@
  },
  "games": {
   "breakout": {
-   "hash": "5dd041a195d2",
-   "size": 15792,
+   "hash": "1dd15c4f09a4",
+   "size": 17477,
    "files": [
     [
      "games/breakout/game.js",
-     13551,
-     "cfdd0edbe016"
+     14753,
+     "c8b604526d17"
     ],
     [
      "games/breakout/manual.js",
-     2241,
-     "e3e4c907180b"
+     2724,
+     "d53a0628d28b"
     ]
    ]
   },
   "cragmoor": {
-   "hash": "5c82b4e98dcc",
-   "size": 619976,
+   "hash": "d91b3a111fdf",
+   "size": 648447,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -378,8 +398,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     21293,
-     "80462f16b7c5"
+     22748,
+     "434932c16ffd"
     ],
     [
      "games/cragmoor/gen.js",
@@ -393,8 +413,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     13220,
-     "3cf07ae71f71"
+     13690,
+     "9a4169599747"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -463,8 +483,8 @@
     ],
     [
      "games/cragmoor/screens.js",
-     38531,
-     "8ccdc80189f1"
+     39839,
+     "68a502d6b962"
     ],
     [
      "games/cragmoor/sounds.js",
@@ -493,13 +513,13 @@
     ],
     [
      "games/cragmoor/title.js",
-     6583,
-     "e3f216aefc7f"
+     24707,
+     "d423f1416016"
     ],
     [
      "games/cragmoor/together.js",
-     21684,
-     "2e8aabb14cda"
+     22721,
+     "e8cc0beb9ee6"
     ],
     [
      "games/cragmoor/tufts.js",
@@ -533,19 +553,19 @@
     ],
     [
      "games/cragmoor/world.js",
-     31572,
-     "3059f9f7ce0c"
+     33402,
+     "3c5829156c01"
     ],
     [
      "games/cragmoor/worlds.js",
-     10327,
-     "ecf654365d0c"
+     14574,
+     "a75e81e1e864"
     ]
    ]
   },
   "karts": {
-   "hash": "d2d7a8435cc7",
-   "size": 36251,
+   "hash": "4494ef370d45",
+   "size": 37055,
    "files": [
     [
      "games/karts/game.js",
@@ -559,19 +579,19 @@
     ],
     [
      "games/karts/race.js",
-     29622,
-     "6f2b6853367a"
+     30426,
+     "7dde246a643b"
     ]
    ]
   },
   "karts3d": {
-   "hash": "e969f55bd395",
-   "size": 37309,
+   "hash": "da1cf1ae15fa",
+   "size": 37326,
    "files": [
     [
      "games/karts3d/game.js",
-     34534,
-     "5d4f53d0c92f"
+     34551,
+     "f63d0a9c3753"
     ],
     [
      "games/karts3d/manual.js",
@@ -581,8 +601,8 @@
    ]
   },
   "knockabout": {
-   "hash": "7e829e7e6d74",
-   "size": 91293,
+   "hash": "89376012d214",
+   "size": 91431,
    "files": [
     [
      "games/knockabout/ai.js",
@@ -591,8 +611,8 @@
     ],
     [
      "games/knockabout/draw.js",
-     22857,
-     "ac2396673cf5"
+     22975,
+     "122cfe88051e"
     ],
     [
      "games/knockabout/fighters.js",
@@ -601,8 +621,8 @@
     ],
     [
      "games/knockabout/game.js",
-     22502,
-     "5ec3619eb3ef"
+     22522,
+     "0e4e6094f05a"
     ],
     [
      "games/knockabout/manual.js",
@@ -622,8 +642,8 @@
    ]
   },
   "rivet": {
-   "hash": "c405ded55f88",
-   "size": 158246,
+   "hash": "da1f79394336",
+   "size": 158662,
    "files": [
     [
      "games/rivet/draw.js",
@@ -647,8 +667,8 @@
     ],
     [
      "games/rivet/scenery.js",
-     39056,
-     "7c6b3af3e551"
+     39472,
+     "a7b282d5af8a"
     ],
     [
      "games/rivet/sim.js",
@@ -668,18 +688,18 @@
    ]
   },
   "snake": {
-   "hash": "d66666451992",
-   "size": 9641,
+   "hash": "c939b73e9c73",
+   "size": 11874,
    "files": [
     [
      "games/snake/game.js",
-     7523,
-     "2a3620ebe38b"
+     9642,
+     "d8708e6792e1"
     ],
     [
      "games/snake/manual.js",
-     2118,
-     "3967edc5c507"
+     2232,
+     "a34f64c3f002"
     ]
    ]
   },
@@ -710,18 +730,18 @@
    ]
   },
   "trucks": {
-   "hash": "51e8e44bb296",
-   "size": 38461,
+   "hash": "9bbb1db3363c",
+   "size": 41141,
    "files": [
     [
      "games/trucks/game.js",
-     35177,
-     "4232f5d4009d"
+     37562,
+     "91ad5d1fcdb8"
     ],
     [
      "games/trucks/manual.js",
-     3284,
-     "9ace85e856dc"
+     3579,
+     "17e186e3c5d1"
     ]
    ]
   }

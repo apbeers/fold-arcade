@@ -14,14 +14,16 @@ The game API (every field a game module can set) is documented at the top of `ki
 | Touch controller on screen | `pad: 'dpad-ab' \| 'dpad-abxy' \| 'dpad' \| 'stick-ab' \| 'stick-abxy' \| 'dual-stick' \| 'fps' \| 'frets'`, `padLabels: { a: 'JUMP' }` | `pad.js` |
 | Buttons and sticks (touch, keyboard, Bluetooth controller) | `k.input.pressed('a')`, `held('b')`, `dir()`, `axis('rx')`, `look()` (fps pad), `pointer()` (finger or mouse on the game screen, in game pixels: `{ x, y, down, pressed, released }`) | `input.js` |
 | Every screen and phone laid out | automatic; `k.width` 320, `k.height` 225, `k.insetTop` 40, `k.cover`, `k.hudRight` | `layout.js`, `docs/devices.md` |
-| Pause menu (Resume, New game, Sound, Adjust split, Home) | automatic on START, Escape, or Android's Back gesture (which never leaves the game); `newGameModes: [['Survival', 'survival'], ...]` adds a mode choice, read as `k.newGameMode` in `init` | `kit.js` |
-| Resume where you left off | `save()` returns plain JSON, `load(data)` restores it; `saveVersion`; `k.save.clear()` at game over. The kit saves every 3 minutes of play (`k.saveReason === 'auto'`: spread heavy writes over the next frames) and on pause, leaving or switching apps (`'now'`: write everything). `k.autosaveSecs` is the interval; tests shorten it with `play.html?g=<id>&autosave=2` (bots: set `k.autosaveSecs`) | `storage.js` |
+| Pause menu (Resume, New game, Sound, Adjust split, Home) | automatic on START, Escape, or Android's Back gesture (which never leaves the game), and when the phone is turned or folded mid-game; `inMenu(k)` returning true (the game is on its own title menu) stops the automatic pauses, so the player comes back to that menu; `newGameModes: [['Survival', 'survival'], ...]` adds a mode choice, read as `k.newGameMode` in `init` | `kit.js` |
+| Resume where you left off | `save()` returns plain JSON, `load(data, k, how)` restores it (`how.opening`: the app has just opened, so a game may show its own title menu first); `saveVersion`; `k.save.clear()` at game over. The kit saves every 3 minutes of play (`k.saveReason === 'auto'`: spread heavy writes over the next frames) and on pause, leaving or switching apps (`'now'`: write everything). `k.autosaveSecs` is the interval; tests shorten it with `play.html?g=<id>&autosave=2` (bots: set `k.autosaveSecs`). Kept in IndexedDB, read into memory before `init` (reads stay synchronous), written in the background, read back and checked: see "Where saves live". Tests read a landed save with `savedGame(p, id)` (`lib/browser.cjs`) | `storage.js`, `saves.js` |
 | High scores | `k.scores.submit(score)` → `{ rank, best }`, `k.scores.best` | `storage.js` |
 | Achievements and play stats (shown on the home screen) | list them in the game's `games.js` entry: `achievements: [[id, name, how, { score: N } \| { minutes: N } \| { plays: N }]]`; score, time and play-count ones unlock by themselves; for the rest call `k.achieve(id)` (safe to call every frame) | `achievements.js` |
 | Button remapping, left-handed controller | automatic, from Settings → Controls (`input.remap`, `createPad({ lefty, remap })`); games need do nothing | `input.js`, `pad.js` |
 | Backup and restore of every save and world | automatic, Settings → Backup (one JSON file; typed arrays as base64) | `backup.js` |
+| Storage that fails (full, blocked) | automatic, never silent: a refused `k.save`/`k.store` write is reported (a notice over the page, a note for Copy report), kept in memory and retried until it lands; a refused `k.db.set/del` is reported the same way and **rejects: the game must keep the data and retry** (Cragmoor: `World.put`). Never `.catch(() => {})` a save path without that | `health.js`, `storage.js`, `db.js` |
+| The same game in two tabs or windows | automatic: one writes (a Web Lock per game; a localStorage lease without), the other opens read only (`isReadOnly(id)`) with a notice and **Play here instead**. Games need do nothing | `locks.js` |
 | Small settings and stats | `k.store.get(key, fallback)`, `k.store.set(key, value)` | `storage.js` |
-| Big data (worlds, levels) | `k.db.get/set/del/keys(prefix)` (IndexedDB, async; `null` where missing) | `db.js` |
+| Big data (worlds, levels) | `k.db.get/set/del/keys(prefix)` (IndexedDB, async; `null` where missing). A connection iOS closed under the page is opened again and the call retried once; `get(key, { timeout: ms })` gives up on a read that never answers, retries once, then rejects with name `'StorageTimeout'` (for reads a player waits on) | `db.js` |
 | Text, HUD, title and game-over panels, menus beside the status bar | `k.ui.text`, `hud`, `panel`, `blink`, `fitMenu`, `menuPoint` | `ui.js` |
 | Particles and floating text | `k.fx.burst(x, y, color)`, `k.fx.text(x, y, '+50')` | `fx.js` |
 | Sound effects without audio files | `k.sound.play('coin' \| 'hit' \| 'jump' \| 'shoot' \| 'explode' \| 'power' \| 'die' \| 'clear' \| 'start' \| 'select' \| 'bump')`, `tone()`, `noise()`, `loop()` | `sound.js` |
@@ -32,8 +34,8 @@ The game API (every field a game module can set) is documented at the top of `ki
 | 3D | `renderer: 'three'` → `k.three = { THREE, scene, camera, renderer }`; set `k.three.render` to draw the frame yourself | `vendor/three.min.js` |
 | Rhythm games (guitar-style) | `pad: 'frets'`: four coloured fret buttons in a row (`a b x y`, green red yellow blue; hold several for chords) and a strum zone: touching it presses `down`, each swipe back the other way presses `up` or `down` (the keyboard's arrows and a controller's d-pad strum the same way); L / R on top | `pad.js` |
 | First-person controls | `pad: 'fps'` + `mouseLook: true`: stick, look pad (`k.input.look()`), hold = `zr`, tap = `zl`, drag on a held button keeps it held and looks | `pad.js`, `input.js` |
-| Two or more phones | `k.net.host()/join()`, `k.net.Lockstep`, `k.net.session()`, `k.net.Smooth` | `net.js`, `lockstep.js`, `session.js`, `docs/multiplayer.md` |
-| Updates, offline play, diagnostics | automatic: see "Offline and updates" below; Settings → Copy report | `offline.js`, `updates.js`, `diagnostics.js`, `../sw.js` |
+| Two or more phones | `k.net.host()/join()`, `k.net.Lockstep`, `k.net.session()` (`s.connected`: open and someone still linked; a host whose guests all left, or a guest whose link died, isn't), `k.net.Smooth` | `net.js`, `lockstep.js`, `session.js`, `docs/multiplayer.md` |
+| Updates, offline play, diagnostics | automatic: see "Offline and updates" below; Settings → Copy report (with the last problems games noted: `k.problem(text)`, `problems.js`) | `offline.js`, `updates.js`, `diagnostics.js`, `../sw.js` |
 | Auto graphics quality | `k.quality.define(levels, { start, onChange })` (a ladder, best first), `setMode('auto' \| level)`, `level`, `current`; Auto aims for 60 fps on phones (a computer: its display's rate), steps down only after missed frames and back up after steady headroom; a level picked by hand never changes. `k.renderScale` (0.25–1) sharpens or softens the 3D view | `quality.js`, `kit.js` |
 | Stats overlay (fps, frame time, memory, GPU) | automatic: Settings → Show stats, or each game's pause menu → Stats | `stats.js` |
 | Bluetooth / USB controller | automatic: when one is connected the touch controller hides and the game fills the screen in any orientation, on either screen | `layout.js` (`controller` mode), `input.js` |
@@ -50,8 +52,21 @@ top. Pixel ratio is capped at 2 for battery. Kart Rally 3D shares its race logic
 
 - Games never touch the DOM or add event listeners; all input comes through `k.input`.
 - Games draw only in 320 × 225 game coordinates; the kit scales them.
-- Saved data is plain JSON. Storage keys are all `fold-arcade.*` in localStorage (`<id>.save`, `<id>.scores`,
-  `<id>.<key>`, `settings`); big data is in IndexedDB. Settings → Clear removes both.
+- Saved data is plain JSON. Small things are `fold-arcade.*` in localStorage (`<id>.scores`, `<id>.<key>`,
+  `settings`); the save slot and big data are in IndexedDB. Settings → Clear removes both.
+
+## Where saves live (`saves.js`, `storage.js`, `db.js`)
+
+- One IndexedDB database (`fold-arcade`, store `kv`): a game's `k.db` keys are `<id>:<key>`; the kit's own are
+  `@save/<id>/…` (the save slot: two alternating copies `a`/`b`, `ptr` the last good one, `kept.v<N>`,
+  `backup.v<N>`, broken copies kept aside) and `@store/<id>/<key>` (a `k.store` value over 48 KB; localStorage
+  holds `{ $idb: bytes }`). localStorage keeps `<id>.save.idb` (an index for the home screen's "game in
+  progress") and `<id>.save.moved`. The header of `saves.js` has the details.
+- **Never** delete or overwrite a player's only copy: write the new copy, read it back, then switch (saves.js
+  does); a copy that can't be read is kept aside, never dropped; the localStorage save from before stays.
+- Without IndexedDB (Node bots, some private modes) or if it fails to open, the kit uses localStorage as before.
+- Pages without the game open read a save with `peekSave(id)`; `hasSave(id)` is synchronous. A backup from
+  before (save slot in localStorage only) is put back with `restoreSave`, so it's the save that opens.
 
 ## Changing the kit
 

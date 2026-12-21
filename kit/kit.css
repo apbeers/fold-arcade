@@ -168,7 +168,7 @@ body[data-mode="overlay"] .pad > * { opacity: 0.55; }
 .fa-net-code { height: 18px; resize: none; }
 .fa-net-row { display: flex; gap: 8px; }
 #fa-net button { font: inherit; font-weight: 700; color: #e6e9ef; background: #263048; border: 2px solid #3a4766; border-radius: 10px; padding: 8px 14px; }
-#fa-net .fa-net-close { position: absolute; top: 8px; right: 10px; padding: 4px 12px; background: #3a2228; border-color: #5a3238; color: #ffb0b0; }
+#fa-net .fa-net-close { position: absolute; top: calc(var(--fa-top, 0px) + 6px); left: 10px; z-index: 2; font-size: 18px; padding: 6px 16px; background: #3a2228; border-color: #5a3238; color: #ffb0b0; }
 
 /* Stats overlay (kit/stats.js) */
 #fa-stats { position: fixed; z-index: 30; pointer-events: none; white-space: pre; font: 600 10px/1.35 ui-monospace, Menlo, monospace; color: #d8ffd8; background: #000a; padding: 3px 6px; border-radius: 6px; }

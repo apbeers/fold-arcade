@@ -16,7 +16,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const g = await loadGame('cragmoor');
   g.debug.reset(g.k, SEED);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  g.tap('a');
+  g.tap('a'); g.tap('a');        // Singleplayer (no worlds: Create New World), then Create
   run(g, 0.5);
   const d = g.debug, S = d.S, P = S.player, w = d.world;
   S.setMode('peaceful');         // farming runs for minutes: no monsters to end it at night

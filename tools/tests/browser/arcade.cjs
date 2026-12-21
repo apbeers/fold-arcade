@@ -82,10 +82,23 @@ const path = require('path');
     const gone = !localStorage.getItem('fold-arcade.snake.save') && !(await db.get('chunk:1,2'));
     const r = await importBackup(text);
     const back = await db.get('chunk:1,2');
-    return { gone, r, save: localStorage.getItem('fold-arcade.snake.save'), blocks: back && [...back.blocks], meta: back && [...back.meta], ta: back?.blocks?.constructor.name, size: text.length };
+    const { peekSave } = await import('/kit/saves.js');
+    const game = await peekSave('snake');                  // what the game will open (kit/saves.js)
+    return { gone, r, game, save: localStorage.getItem('fold-arcade.snake.save'), blocks: back && [...back.blocks], meta: back && [...back.meta], ta: back?.blocks?.constructor.name, size: text.length };
   });
   check('backup: cleared data comes back from the file', round.gone && round.save === '{"v":1,"data":{"x":5}}' && round.r.records >= 1, JSON.stringify(round.r));
+  check('backup: a save from an older backup is the one the game opens', round.game === '{"v":1,"data":{"x":5}}', round.game);
   check('backup: typed arrays survive', round.ta === 'Uint8Array' && round.blocks.join() === '1,2,3,250' && round.meta.join() === '9,65535', JSON.stringify(round));
+  // a backup from before saves moved to IndexedDB, put back over a newer save: the backup's is the one that opens
+  const older = await p.evaluate(async () => {
+    const { importBackup } = await import('/kit/backup.js');
+    const { restoreSave, peekSave } = await import('/kit/saves.js');
+    await restoreSave('snake', 'fold-arcade.snake.save', JSON.stringify({ v: 1, at: Date.now(), data: { x: 'newer' } }));
+    const text = JSON.stringify({ kind: 'fold-arcade-backup', version: 1, at: '2026-01-01', local: { 'fold-arcade.snake.save': '{"v":1,"at":5,"data":{"x":"old"}}' }, db: [] });
+    await importBackup(text);
+    return peekSave('snake');
+  });
+  check('backup: an older backup’s save wins over the newer one it replaces', /"old"/.test(older || ''), older);
   const bad = await p.evaluate(async () => { const { importBackup } = await import('/kit/backup.js'); try { await importBackup('{"hello":1}'); return 'accepted'; } catch (e) { return e.message; } });
   check('backup: a wrong file is refused', /isn’t a Fold Arcade backup/.test(bad), bad);
   check('no errors', !p.errors.length, p.errors.join('; '));

@@ -30,11 +30,11 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `weather.js` | Rain, thunderstorms and snow: when they come (host), lightning and the rain sound, what `render.js` draws (`weatherView`); `wetness()` for the rest of the game |
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
-| `worlds.js` | Starting a world, the list of worlds on the phone, switching and deleting, merging shared worlds |
-| `title.js` | Game modes (Survival, Creative, Peaceful) and the title screen |
+| `worlds.js` | Starting a world, the list of worlds on the phone, opening one from the menu (`switchWorld`, never stuck: a timeout and a message), editing, deleting, parking a world that can't open, merging shared worlds |
+| `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu: Singleplayer (the worlds list: play, create, edit, delete), Multiplayer (host or join a two-phone game), Options, Guide, Continue; worlds kept safe shown greyed with why |
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
-| `screens.js` | HUD and the touch menus: Bag, Craft, Items (Creative), Options, Worlds, Guide; what's under the crosshair |
+| `screens.js` | HUD and the touch menus: Bag, Craft, Items (Creative), Options (with Main menu), Players (while playing together), Guide; what's under the crosshair |
 | `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
@@ -86,7 +86,7 @@ What is saved, and where:
 
 | What | Where | Version |
 |---|---|---|
-| The world being played: player, chests, creatures, time… (`game.save()`'s JSON) | the kit's save slot (localStorage), and a copy in `k.db` `save:<id>` once the world has opened | `F.save` (`game.saveVersion`), also written as `sv` |
+| The world being played: player, chests, creatures, time… (`game.save()`'s JSON) | the kit's save slot (IndexedDB, `kit/AGENTS.md` → Where saves live), and a copy in `k.db` `save:<id>` once the world has opened | `F.save` (`game.saveVersion`), also written as `sv` |
 | Other worlds on the phone, same JSON | `k.db` `save:<id>`; the list in `k.store` `worlds` | `sv` |
 | Edited chunks, a shared world's change list | `k.db` `<id>:<cx>,<cz>` (`{ b, m }`, run-length coded), `<id>:changes` | `<id>:format` (`{ v }`; none = 1) |
 | Kept copies | `<id>:was<v>:<key>` (before a conversion), `<id>:bad:<key>` (a chunk that couldn't be read), `save:<id>.v<n>` (a save before conversion) | |
@@ -109,9 +109,11 @@ What is saved, and where:
   from the copies. The copies are deleted after the converted world has been played for 30 seconds
   (`world.confirm()`).
 - If a conversion throws, or the world is from a newer version, nothing is written: `world.failed` is set,
-  the world never loads chunks or writes, and `parkWorld()` takes the player back to the title with
-  "… needs an update to open; it's kept safe". The world stays in the list, marked; picking it again
-  (after an update) tries again. A save conversion that throws does the same from `switchWorld()`.
+  the world never loads chunks or writes, and `parkWorld()` takes the player back to the worlds list with
+  "… needs an update to open; it's kept safe". The world stays in the list, greyed ("Made by a newer
+  Cragmoor · kept safe"); Continue skips it, Edit refuses it; picking it again (after an update) tries again.
+  A save conversion that throws does the same from `switchWorld()`.
+- A chunk write the phone refuses stays in memory and is retried (`World.put`); the kit shows its notice.
 - A chunk record that can't be decoded (`decodeChunk` checks its length and block ids) is copied to
   `bad:` before anything can save over it, and the chunk is made fresh from the seed meanwhile. A
   database error while loading a chunk never makes it look like untouched ground.
