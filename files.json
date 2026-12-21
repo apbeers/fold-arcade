@@ -298,8 +298,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "06fa9cd36b68",
-   "size": 500752,
+   "hash": "503b7bae8d23",
+   "size": 572825,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -337,9 +337,24 @@
      "1dfba0870732"
     ],
     [
+     "games/cragmoor/farland.js",
+     18551,
+     "0bf7eac189a7"
+    ],
+    [
      "games/cragmoor/farm.js",
      14126,
      "b3c68affb178"
+    ],
+    [
+     "games/cragmoor/farsample.js",
+     25012,
+     "349cae2be4ce"
+    ],
+    [
+     "games/cragmoor/farworker.js",
+     2516,
+     "78260a26070a"
     ],
     [
      "games/cragmoor/fishing.js",
@@ -353,8 +368,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     20615,
-     "8e7c6a98d688"
+     20732,
+     "e1587c2ff0b9"
     ],
     [
      "games/cragmoor/gen.js",
@@ -368,8 +383,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     12446,
-     "af77682d0639"
+     12642,
+     "8c625139b566"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -388,8 +403,8 @@
     ],
     [
      "games/cragmoor/mesh.js",
-     17306,
-     "d8792b5dd142"
+     26231,
+     "d451da6760ae"
     ],
     [
      "games/cragmoor/mobs.js",
@@ -418,13 +433,13 @@
     ],
     [
      "games/cragmoor/render.js",
-     68028,
-     "a73525552fc1"
+     76223,
+     "f452530d3301"
     ],
     [
      "games/cragmoor/screens.js",
-     37767,
-     "4d0da735b86a"
+     38039,
+     "1d9148fc199c"
     ],
     [
      "games/cragmoor/sounds.js",
@@ -433,8 +448,8 @@
     ],
     [
      "games/cragmoor/state.js",
-     3488,
-     "6215ef9e9da0"
+     3500,
+     "15fe364f2a2e"
     ],
     [
      "games/cragmoor/structures.js",
@@ -467,6 +482,11 @@
      "e57161ad6406"
     ],
     [
+     "games/cragmoor/visibility.js",
+     8192,
+     "e5c1fb2956dd"
+    ],
+    [
      "games/cragmoor/weather.js",
      3514,
      "15147ad3685f"
@@ -478,8 +498,8 @@
     ],
     [
      "games/cragmoor/worker.js",
-     1031,
-     "6d5220de65c4"
+     1116,
+     "3b31d02ccb75"
     ],
     [
      "games/cragmoor/world.js",

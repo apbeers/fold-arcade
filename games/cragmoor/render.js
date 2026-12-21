@@ -7,25 +7,46 @@
 //  - a sky that goes through dawn, noon, sunset and a starry night, with fog to match
 //  - water with waves, sun glints and depth tint; leaves and plants sway in the wind
 // Day and night only change shader uniforms: nothing is rebuilt as time passes.
+// Speed: chunk meshes are packed small and joined (mesh.js), caves and land that can't be seen aren't drawn
+// (visibility.js), and the shadow map is drawn again only when something in it changes.
 
 import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS } from './defs.js';
 import { MOBS, babyLook, HEAD_PARTS } from './mobs.js';
 import { paintAtlas, paintIcons, tilePixels, paintPack, PACKS } from './textures.js';
 import { ATMOS_GLSL, atmos, sunTransmit, NIGHT_SKY } from './atmos.js';
 import { Post } from './post.js';
+import { POS_SCALE, POS_OFF, UV_OFF } from './mesh.js';
+import { methods as cullMethods, CULL_LAYER } from './visibility.js';
 
 const WATER_TILE = BLOCKS[B.water].side;
 export const WATER_PLANE = SEA - 0.17;     // sea surface: top of a source block (0.88) less the wave offset
 
 // The sky as Shaders mode sees it (for fog and reflections): sunlit air, a little moonlit
 // air, and the night.
-const SKY_GLSL = `${ATMOS_GLSL}
+export const SKY_GLSL = `${ATMOS_GLSL}
 uniform float uMoon; uniform vec3 uNightSky; uniform float uWet; uniform float uBolt;
 vec3 skyCol(vec3 d, vec3 s) {
   vec3 c = atmos(d, s) + atmos(d, -s) * uMoon * vec3(0.55, 0.7, 1.0) + uNightSky;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   return mix(c, vec3(l * 0.3, l * 0.32, l * 0.37), uWet * 0.9) + vec3(0.55, 0.6, 0.75) * uBolt;   // overcast, lightning
 }`;
+
+// The chunks' texture coordinates (mesh.js Buf): each vertex has its tile (tileData) and where in it, in tiles
+// (uv, in 256ths, plus UV_OFF). A face joined from several blocks runs past 1 and the tile repeats: the blocks are
+// read from the same pictures as one tile per layer of a texture array (uTiles, made from the atlas: tileArray),
+// which repeats by itself, so the mipmap and filtering are picked exactly as for a lone block (inset a little from
+// the tile's edges and scaled as the atlas always was). mapUv is the place in the atlas (for Relief's height map),
+// mapDx and mapDy how fast it changes on screen.
+const TILE_UV_VERT = `vMapUv = vMapUv * ${(1 / POS_SCALE).toFixed(8)} - ${UV_OFF.toFixed(1)}; vTile = tileData;`;
+const TILE_UV_HEAD = 'uniform mediump sampler2DArray uTiles; varying float vTile;';
+const TILE_UV_GLSL = `
+  float tileN = floor(vTile + 0.5);
+  vec2 tileQ = floor(vMapUv) + 0.02 + fract(vMapUv) * 0.96;
+  diffuseColor *= texture(uTiles, vec3(tileQ, tileN));`;
+const TILE_UV_ATLAS = `
+  vec2 tileC = vec2(mod(tileN, 16.0), floor(tileN / 16.0));
+  vec2 mapUv = vec2((tileC.x + 0.02 + fract(vMapUv.x) * 0.96) / 16.0, 1.0 - (tileC.y + 0.02 + (1.0 - fract(vMapUv.y)) * 0.96) / 16.0);
+  vec2 mapDx = dFdx(vMapUv) * (0.96 / 16.0), mapDy = dFdy(vMapUv) * (0.96 / 16.0);`;
 
 // The Relief texture pack (world blocks only): every pixel of a tile stands a little proud or sits
 // a little low, by the height map (textures.js paintHeights). Each pixel is a flat plateau with
@@ -38,11 +59,11 @@ const RELIEF_GLSL = `
   vec3 rG = normalize(vWN), rN = rG;
   float rH = 0.5, rK = 0.0;
   if (uRelief > 0.5) {
-    vec2 uvp = vMapUv * 256.0;
-    vec2 d1 = dFdx(uvp), d2 = dFdy(uvp);
+    vec2 uvp = mapUv * 256.0;
+    vec2 d1 = mapDx * 256.0, d2 = mapDy * 256.0;
     rK = 1.0 - smoothstep(0.35, 0.9, max(length(d1), length(d2)));
     if (rK > 0.0) {
-      vec2 tileO = floor(vMapUv * 16.0);
+      vec2 tileO = floor(mapUv * 16.0);
       vec2 tx = clamp(floor(uvp - tileO * 16.0), 0.0, 15.0);
       vec2 f = clamp(uvp - tileO * 16.0 - tx, 0.0, 1.0);
       #define RH(o) textureLod(uHeight, (tileO * 16.0 + mod(tx + (o), 16.0) + 0.5) / 256.0, 0.0).r
@@ -120,6 +141,7 @@ export class Renderer {
       uRelief: { value: 0 },                     // the Relief texture pack: raised and lowered pixels
       uReliefAmt: { value: 2.6 },
       uHeight: { value: null },                  // its height map
+      uTiles: { value: null },                   // the atlas as a texture array, a tile a layer (the chunks' blocks: tileArray)
     };
     this.rich = false;
     this.post = null;
@@ -132,6 +154,7 @@ export class Renderer {
     this.grading = { exposure: 1.0, bloom: 0.28, rayAmt: 0.5, rayCol: new THREE.Color(), lift: new THREE.Color(), gain: new THREE.Color(1, 1, 1), sat: 1.1, sunUV: null };
     this.sunUV = new THREE.Vector2();
 
+    this.U.uTiles.value = this.tileArray(this.packs.classic);
     this.worldMat = this.litMaterial(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 }), { world: true });
     this.waterMat = this.makeWaterMaterial();
 
@@ -158,7 +181,11 @@ export class Renderer {
     this.chunkFlames = new Map();        // chunk key -> where its torches burn
     this.makeFlames();
     this.makeHearts();
-    this.chunkSphere = new THREE.Sphere(new THREE.Vector3(CHUNK / 2, HEIGHT / 2, CHUNK / 2), Math.hypot(CHUNK / 2, HEIGHT / 2, CHUNK / 2));
+    // (in the meshes' own packed units: mesh.js POS_SCALE, POS_OFF)
+    this.chunkSphere = new THREE.Sphere(new THREE.Vector3((CHUNK / 2 + POS_OFF) * POS_SCALE, (HEIGHT / 2 + POS_OFF) * POS_SCALE, (CHUNK / 2 + POS_OFF) * POS_SCALE), Math.hypot(CHUNK / 2, HEIGHT / 2, CHUNK / 2) * POS_SCALE);
+    this.worldDepthMat = this.tileDepthMaterial();
+    sun.shadow.camera.layers.enable(CULL_LAYER);      // chunks culled from view still cast shadows (visibility.js)
+    this.mirrorCam.layers.enable(CULL_LAYER);
 
     // ---- selection outline and mining cracks
     this.outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x101010, transparent: true, opacity: 0.55 }));
@@ -201,15 +228,18 @@ export class Renderer {
       Object.assign(sh.uniforms, U, own);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-          ${world ? 'attribute vec4 lightData;' : 'uniform vec4 uLight;'}
+          ${world ? 'attribute vec4 lightData; attribute float tileData; varying float vTile;' : 'uniform vec4 uLight;'}
           uniform float uTime;
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;`)
+        .replace('#include <uv_vertex>', `#include <uv_vertex>
+          ${world ? TILE_UV_VERT : ''}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           ${world ? `vLight = lightData;
           if (lightData.w > 0.0) {
             vec3 wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
-            transformed.x += sin(uTime * 1.6 + wp0.x * 0.7 + wp0.z * 0.4) * 0.045 * lightData.w;
-            transformed.z += cos(uTime * 1.2 + wp0.z * 0.6 + wp0.y * 0.3) * 0.035 * lightData.w;
+            // (in blocks: the chunk's own units are POS_SCALE to a block, mesh.js)
+            transformed.x += sin(uTime * 1.6 + wp0.x * 0.7 + wp0.z * 0.4) * 0.045 * lightData.w * ${POS_SCALE.toFixed(1)};
+            transformed.z += cos(uTime * 1.2 + wp0.z * 0.6 + wp0.y * 0.3) * 0.035 * lightData.w * ${POS_SCALE.toFixed(1)};
           }` : 'vLight = uLight;'}
           vWN = normalize(mat3(modelMatrix) * objectNormal);`)
         .replace('#include <project_vertex>', `#include <project_vertex>
@@ -219,8 +249,9 @@ export class Renderer {
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;
           uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform vec4 uHand; uniform float uMinLight; uniform float uFlash;
           uniform float uRich; uniform float uUnder; uniform vec3 uSunDir; uniform vec3 uSunCol;
-          ${world ? 'uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight;' : ''}
+          ${world ? `uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight; ${TILE_UV_HEAD}` : ''}
           ${SKY_GLSL}`)
+        .replace('#include <map_fragment>', world ? TILE_UV_GLSL + TILE_UV_ATLAS : '#include <map_fragment>')
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           ${world ? RELIEF_GLSL : ''}`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -271,6 +302,48 @@ export class Renderer {
           #endif`);
     };
     mat.customProgramCacheKey = () => (world ? 'cm-world' : 'cm-obj');
+    return mat;
+  }
+
+  // A texture pack's atlas as a texture array, one tile a layer (the chunks' blocks read it: TILE_UV_GLSL), its
+  // rows bottom up (v up), with mipmaps of each tile on its own. Made once a pack.
+  tileArray(p) {
+    if (p.tiles) return p.tiles;
+    const T = this.T, c = p.canvas, n = c.width / 16;
+    const src = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, data = new Uint8Array(n * n * 4 * 256);
+    for (let t = 0; t < 256; t++) {
+      const tx = (t % 16) * n, ty = Math.floor(t / 16) * n;
+      for (let r = 0; r < n; r++) {
+        const from = ((ty + n - 1 - r) * c.width + tx) * 4;
+        data.set(src.subarray(from, from + n * 4), ((t * n + r) * n) * 4);
+      }
+    }
+    const tex = new T.DataArrayTexture(data, n, n, 256);
+    tex.colorSpace = T.SRGBColorSpace;
+    tex.magFilter = T.NearestFilter;
+    tex.minFilter = T.NearestMipmapLinearFilter;
+    tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    tex.generateMipmaps = true;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    p.tiles = tex;
+    return tex;
+  }
+
+  // The chunks' shadows: the depth material reads their tiles the same way (leaves' holes let the sun through)
+  tileDepthMaterial() {
+    const T = this.T;
+    const mat = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: this.atlas, alphaTest: 0.5 });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTiles = this.U.uTiles;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float tileData; varying float vTile;')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\n${TILE_UV_VERT}`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>\n${TILE_UV_HEAD}`)
+        .replace('#include <map_fragment>', TILE_UV_GLSL);
+    };
+    mat.customProgramCacheKey = () => 'cm-world-depth';
     return mat;
   }
 
@@ -591,21 +664,26 @@ export class Renderer {
 
   // ------------------------------------------------------------ chunks
   setChunk(c, data) {
+    this.shadowGen = (this.shadowGen || 0) + 1;   // the shadow map is drawn again (frame)
     const T = this.T;
     this.removeChunk(c);
     const meshes = {};
     const build = (m, mat, cast) => {
       if (!m.index.length) return null;
       const g = new T.BufferGeometry();
+      // packed small (mesh.js Buf): positions and uvs in 256ths, the mesh scaled back
       g.setAttribute('position', new T.BufferAttribute(m.pos, 3));
       g.setAttribute('uv', new T.BufferAttribute(m.uv, 2));
+      g.setAttribute('tileData', new T.BufferAttribute(m.tile, 1));
       g.setAttribute('normal', new T.BufferAttribute(m.normal, 3, true));
       g.setAttribute('lightData', new T.BufferAttribute(m.light, 4, true));
       g.setIndex(new T.BufferAttribute(m.index, 1));
       g.boundingSphere = this.chunkSphere;
       const mesh = new T.Mesh(g, mat);
-      mesh.position.set(c.cx * CHUNK, 0, c.cz * CHUNK);
+      mesh.position.set(c.cx * CHUNK - POS_OFF, -POS_OFF, c.cz * CHUNK - POS_OFF);
+      mesh.scale.setScalar(1 / POS_SCALE);
       mesh.castShadow = cast; mesh.receiveShadow = cast;
+      if (cast) mesh.customDepthMaterial = this.worldDepthMat;
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       this.scene.add(mesh);
@@ -614,6 +692,8 @@ export class Renderer {
     meshes.solid = build(data.solid, this.worldMat, true);
     meshes.water = build(data.water, this.waterMat, false);
     this.chunkMeshes.set(c.key, meshes);
+    this.sectionsOf(c, meshes, data);               // cave culling (visibility.js)
+    this.farland?.chunk(c, true);                    // the distant land isn't drawn where this is (farland.js)
     if (data.flames?.length) this.chunkFlames.set(c.key, { x: c.cx * CHUNK, z: c.cz * CHUNK, f: data.flames });
   }
 
@@ -621,11 +701,34 @@ export class Renderer {
     this.chunkFlames.delete(c.key);
     const m = this.chunkMeshes.get(c.key);
     if (!m) return;
+    this.sectionsGone(c);
+    this.shadowGen = (this.shadowGen || 0) + 1;
+    this.farland?.chunk(c, false);
     for (const mesh of [m.solid, m.water]) if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
     this.chunkMeshes.delete(c.key);
   }
 
+  // What moves that casts a shadow in the shadow box (creatures, loose items), as a number that changes when
+  // any of them moves (frame() redraws the shadow map only then)
+  castersKey(px, pz) {
+    let h = 0;
+    const add = (o) => { if (!o.visible) return false; const p = o.position; if (Math.abs(p.x - px) > 40 || Math.abs(p.z - pz) > 40) return false;
+      h = (h * 31 + Math.round(p.x * 32) * 7 + Math.round(p.y * 32) * 13 + Math.round(p.z * 32) * 17 + Math.round(o.rotation.y * 64)) | 0; return true; };
+    for (const g of this.mobMeshes.values()) if (add(g)) {
+      h = (h * 31 + Math.round(g.scale.x * 64)) | 0;
+      g.traverse((c) => { if (c !== g) h = (h * 31 + Math.round(c.rotation.x * 64) + (c.visible ? 1 : 0)) | 0; });
+    }
+    // loose items bob and spin all the time: only where they lie counts (their small shadows turn with the
+    // next redraw), else one dropped item would redraw the shadows every frame
+    for (const m of this.bitMeshes?.values() || []) {
+      const p = m.position;
+      if (m.visible && Math.abs(p.x - px) <= 40 && Math.abs(p.z - pz) <= 40) h = (h * 31 + Math.floor(p.x * 4) * 7 + Math.floor(p.z * 4) * 17) | 0;
+    }
+    return h;
+  }
+
   setShadows(on) {
+    this.shadowDirty = true;
     this.renderer.shadowMap.enabled = on;
     this.sun.castShadow = on;
     this.worldMat.needsUpdate = true;
@@ -781,6 +884,9 @@ export class Renderer {
     cam.position.set(v.eye.x, v.eye.y, v.eye.z);
     cam.rotation.set(v.pitch, v.yaw, v.roll || 0);
     if (Math.abs(cam.fov - v.fov) > 0.1) { cam.fov += (v.fov - cam.fov) * Math.min(1, v.dt * 10); cam.updateProjectionMatrix(); }
+    // cave culling (visibility.js): searched again only if the camera got into another section, chunks came or
+    // went, or the view turned past its margin
+    if (this.secInfo) this.cullSections(v.eye.x, v.eye.y, v.eye.z, v.yaw, v.pitch);
 
     // ---- sky colours
     const e = v.sunDir.y;
@@ -815,15 +921,20 @@ export class Renderer {
     this.sun.intensity = strength;
     this.sun.color.copy(up ? mixc('#ffd8a8', '#fff6e6', Math.min(1, elev * 3)) : new T.Color('#9fb4ff'));
     U.uSunCol.value.copy(this.sun.color).multiplyScalar(up ? Math.min(1, elev * 4) : 0.15);
-    // shadow box follows the player, snapped to shadow texels so edges don't crawl
-    const snap = 72 / 2048;
+    // shadow box follows the player, snapped to shadow texels so edges don't crawl, in steps of 57 texels
+    // (2 blocks: the box reaches 36 each way, so a step leaves plenty round you) so it stays put as you walk
+    const snap = 72 / 2048 * 57;
     const px = Math.round(v.player.x / snap) * snap, py = Math.round(v.player.y / snap) * snap, pz = Math.round(v.player.z / snap) * snap;
     this.sun.target.position.set(px, py, pz);
     this.sun.position.set(px + dir.x * 120, py + dir.y * 120, pz + dir.z * 120);
+    // the shadow map is drawn again only when something in it changed: the box moved, the sun moved a little (a
+    // tenth of a degree), chunks changed, or something that casts a shadow moved (render() reads shadowDirty)
+    this.shadowKeyNext = `${px},${py},${pz},${Math.round(dir.x * 600)},${Math.round(dir.y * 600)},${Math.round(dir.z * 600)},${this.shadowGen || 0}`;
 
     U.uUnder.value = v.underwater ? 1 : 0;
     if (this.rich) this.richLight(v, day, amb);
     this.weatherLight(v);
+    this.farland?.frame(v, world);                   // the distant land, and the fog reaching out to it
 
     // ---- held torch lights the way
     U.uHand.value.set(v.eye.x, v.eye.y - 0.3, v.eye.z, v.handTorch ? 0.85 + 0.06 * Math.sin(U.uTime.value * 9) : 0);
@@ -1013,6 +1124,8 @@ export class Renderer {
 
     this.updateFlames(v);
     this.updateHearts(v.dt);
+    const sk = this.shadowKeyNext + ',' + this.castersKey(this.sun.target.position.x, this.sun.target.position.z);
+    if (sk !== this.shadowKey) { this.shadowKey = sk; this.shadowDirty = true; }
 
     // ---- the hand
     this.setHandItem(v.hand);
@@ -1034,6 +1147,7 @@ export class Renderer {
   // gets the pack's picture, so no mesh or material is rebuilt. A pack is painted once, the
   // first time it's picked.
   setTextures(name) {
+    this.shadowDirty = true;                        // (leaves' holes may differ: the shadow map reads the atlas)
     if (!PACKS.includes(name)) name = 'classic';
     if (name === this.pack) return;
     const p = (this.packs[name] ||= paintPack(name, this.classic));
@@ -1049,6 +1163,7 @@ export class Renderer {
       h.colorSpace = T.NoColorSpace; h.flipY = true;
       p.heightTex = h;
     }
+    this.U.uTiles.value = this.tileArray(p);
     this.U.uHeight.value = p.heightTex || null;
     this.U.uRelief.value = p.height ? 1 : 0;
     this.pack = name;
@@ -1200,6 +1315,12 @@ export class Renderer {
   // Draw the frame (the kit calls this instead of its plain render when the game sets it).
   render() {
     const r = this.renderer, scene = this.scene, cam = this.camera;
+    this.drawn = (this.drawn || 0) + 1;     // frames really drawn (the tests count shadow map draws against them)
+    // the shadow map only when something in it changed (frame(): shadowDirty), else last frame's is kept
+    r.shadowMap.autoUpdate = false;
+    r.shadowMap.needsUpdate = this.shadowDirty !== false;
+    this.shadowDirty = false;
+    this.shadowDraws = (this.shadowDraws || 0) + (r.shadowMap.needsUpdate ? 1 : 0);
     if (!this.rich) { r.render(scene, cam); return; }
     // mirror image for still water at sea level, when you're above it and it's in view
     const W = this.waterU;
@@ -1226,7 +1347,7 @@ export class Renderer {
         mc.rotation.set(-cam.rotation.x, cam.rotation.y, 0);
         mc.updateProjectionMatrix(); mc.updateMatrixWorld();
         W.uReflVP.value.multiplyMatrices(mc.projectionMatrix, mc.matrixWorldInverse);
-        const hidden = [this.hand, this.outline, this.crack];
+        const hidden = [this.hand, this.outline, this.crack, ...(this.farland ? [this.farland.group] : [])];
         const vis = hidden.map((o) => o.visible);
         hidden.forEach((o) => { o.visible = false; });
         for (const m of this.chunkMeshes.values()) if (m.water) m.water.visible = false;
@@ -1235,7 +1356,7 @@ export class Renderer {
         r.setRenderTarget(this.reflRT);
         r.render(scene, mc);
         r.clippingPlanes = [];
-        r.shadowMap.autoUpdate = false;       // the main pass reuses the shadow map just drawn
+        r.shadowMap.needsUpdate = false;      // the main pass reuses the shadow map just drawn
         hidden.forEach((o, i) => { o.visible = vis[i]; });
         for (const m of this.chunkMeshes.values()) if (m.water) m.water.visible = true;
         this.sky.position.copy(cam.position);
@@ -1243,7 +1364,8 @@ export class Renderer {
         W.uReflOn.value = 1;
       }
     }
-    this.post.render((target) => { r.setRenderTarget(target); r.render(scene, cam); }, this.grading);
-    r.shadowMap.autoUpdate = true;
+    this.post.render((target) => { r.setRenderTarget(target); r.render(scene, cam); r.shadowMap.needsUpdate = false; }, this.grading);
   }
 }
+// cave culling's methods live in visibility.js
+Object.assign(Renderer.prototype, cullMethods);

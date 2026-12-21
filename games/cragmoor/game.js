@@ -18,6 +18,7 @@ import { column, BIOMES, generateChunk } from './gen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
 import { Renderer } from './render.js';
+import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault } from './worlds.js';
@@ -103,6 +104,7 @@ function applyOpts(k) {
   if (R && (!prev || prev.shaders !== S.opts.shaders)) R.setRich(S.opts.shaders);
   if (R && (!prev || prev.textures !== S.opts.textures)) R.setTextures(S.opts.textures);   // painted the first time it's picked
   if (world) world.radius = viewRadius(S.opts);
+  R?.farland?.setLevel(S.opts.farLand ?? 2);
 }
 
 function reset(k, seed) {
@@ -110,6 +112,7 @@ function reset(k, seed) {
   stopWorld();
   if (k.three && !R) {
     setR(new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false }));
+    R.farland = new FarLand(R);
     k.three.render = () => R.render();
   }
   if (!T) setT(createTogether(G));

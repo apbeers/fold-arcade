@@ -99,7 +99,8 @@ export const GUIDE = [
     'Game updates keep your worlds: an old world is brought up to date when you open it. If one can\'t be opened yet, it says it needs an update and is kept safe, untouched; open it again after the next update.'],
   ['Looks',
     'Options → Textures picks how blocks look. Classic: the original pixels. Detailed: finer, sharper textures in the same colours. Relief: the classic pixels, each one a little raised or sunk, so sunlight and torchlight pick out their edges, with Shaders on or off.\n' +
-    'Shaders turns on the richer light, sky and water; Shadows and View distance trade looks for speed on older phones.'],
+    'Shaders turns on the richer light, sky and water; Shadows and View distance trade looks for speed on older phones.\n' +
+    'Distant land shows the far-off hills, lakes and snow as big blocks past the loaded world, so you can see where to go. Off, Near, Far or Very far: lower it if an older phone runs slowly.'],
   ['Playing together',
     'Up to four phones can share a world. In Worlds, one phone taps Host and shows a code; the others tap Join and scan it. The phones talk directly, so be on the same Wi-Fi or a hotspot.\n' +
     'Each phone keeps a copy of a shared world and can play it alone. When you meet again, the changes are merged; where you both changed the same block, the host\'s version wins.'],
