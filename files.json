@@ -448,8 +448,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "382bb7bc5ae9",
-   "size": 627114,
+   "hash": "2e8baeef8e45",
+   "size": 636583,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -473,13 +473,13 @@
     ],
     [
      "games/cragmoor/combat.js",
-     4952,
-     "11899f111392"
+     4983,
+     "ab6f8a328ec4"
     ],
     [
      "games/cragmoor/creatures.js",
-     7517,
-     "c5bc61d866c9"
+     7564,
+     "2349bd21c34e"
     ],
     [
      "games/cragmoor/defs.js",
@@ -513,8 +513,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     26356,
-     "3154f72ca808"
+     26764,
+     "148703bb2331"
     ],
     [
      "games/cragmoor/gen.js",
@@ -528,8 +528,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     15360,
-     "d2374ecc1d34"
+     15815,
+     "2a4843652036"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -563,8 +563,8 @@
     ],
     [
      "games/cragmoor/mobs.js",
-     34872,
-     "9622ac0a7225"
+     36779,
+     "9a27bfdd6d34"
     ],
     [
      "games/cragmoor/noise.js",
@@ -578,8 +578,8 @@
     ],
     [
      "games/cragmoor/player.js",
-     18234,
-     "0f21c4359ccf"
+     19435,
+     "b0196a951655"
     ],
     [
      "games/cragmoor/post.js",
@@ -598,8 +598,8 @@
     ],
     [
      "games/cragmoor/screens.js",
-     45594,
-     "8e63d422ab1d"
+     45901,
+     "5a97191ac17e"
     ],
     [
      "games/cragmoor/sounds.js",
@@ -608,8 +608,8 @@
     ],
     [
      "games/cragmoor/state.js",
-     4474,
-     "9e7595f03953"
+     4639,
+     "6dd57769a7ae"
     ],
     [
      "games/cragmoor/structures.js",
@@ -628,13 +628,13 @@
     ],
     [
      "games/cragmoor/title.js",
-     18513,
-     "b43c8608bef6"
+     19722,
+     "a93bb689d0ae"
     ],
     [
      "games/cragmoor/together.js",
-     34372,
-     "22d81ca170ec"
+     35016,
+     "89468f7e912e"
     ],
     [
      "games/cragmoor/tufts.js",
@@ -643,8 +643,8 @@
     ],
     [
      "games/cragmoor/vault.js",
-     2767,
-     "e57161ad6406"
+     2883,
+     "a20fdb9e0d6a"
     ],
     [
      "games/cragmoor/visibility.js",
@@ -673,8 +673,8 @@
     ],
     [
      "games/cragmoor/worlds.js",
-     15371,
-     "a690ca939972"
+     18350,
+     "b6265e30e742"
     ]
    ]
   },

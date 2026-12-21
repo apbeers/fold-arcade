@@ -107,7 +107,8 @@ export const GUIDE = [
   ['Modes and worlds',
     'Survival: health, hunger and monsters. Peaceful: no monsters and no hunger, for building and farming. Creative: every item, flying, no harm, and you can set the time of day.\n' +
     'Cragmoor opens on its main menu. Continue goes back to the world you played last. Singleplayer lists every world on this phone, newest first, with its mode, day and when you last played it: play one, create a new one (pick its name, mode and seed), edit one (rename it, change its mode) or delete one (it asks first).\n' +
-    'While playing, Options → Main menu (or X there) saves and goes back to the menu. Change the mode of the world you are in in Options.\n' +
+    'While playing, Options → Main menu (or X there) saves and goes back to the menu. Your own mode (Survival or Peaceful) is picked in Options and stays yours in every world and on every phone of yours.\n' +
+    'Playing together, each player has their own mode: night monsters ignore a Peaceful player unless that player hits them, and come out only near Survival players (with everyone Peaceful there are none). Other creatures, like wolves, bees or the Cragmaw, only nibble a Peaceful player. When you join a game you choose to start next to a player already there, or where you left off.\n' +
     'Game updates keep your worlds: an old world is brought up to date when you open it. A world that can\'t be opened yet (made by a newer Cragmoor, or needing an update) stays in the list marked "kept safe", untouched; open it again after the next update.'],
   ['Looks',
     'Options → Textures picks how blocks look. Classic: the original pixels. Detailed: finer, sharper textures in the same colours. Relief: the classic pixels, each one a little raised or sunk, so sunlight and torchlight pick out their edges, with Shaders on or off.\n' +

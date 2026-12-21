@@ -34,7 +34,8 @@ export function newState(seed) {
     chests: {}, growers: {},
     stats: { mined: 0, placed: 0, kills: 0, crafted: 0 },
     creative: false,      // Creative mode: no harm, no hunger, any item, flying, instant mining
-    peaceful: false,      // Peaceful: no monsters, no hunger, health comes back
+    peaceful: false,      // Peaceful: no monsters, no hunger, health comes back (YOUR mode: each player has their own)
+    worldPeaceful: false, // the mode the world was made or edited with: saved with it, used only by a player who never chose
     timeLock: false,      // Creative: the day stands still
     opts: { ...DEFAULT_OPTS },
     daylight: 1,

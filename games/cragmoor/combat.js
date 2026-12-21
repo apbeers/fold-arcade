@@ -4,7 +4,7 @@
 
 import { S, world, R, T, give, toast, lookDir, heldSlot, EYE } from './state.js';
 import { B, I, ITEMS, BLOCKS } from './defs.js';
-import { MOBS, damageMob, alertPets } from './mobs.js';
+import { MOBS, damageMob, alertPets, provoke } from './mobs.js';
 import { countItem, removeItem, wear } from './inventory.js';
 import { mobHooks } from './creatures.js';
 
@@ -81,7 +81,7 @@ export function updateArrows(dt, k) {
 function hitMob(m, a, k) {
   const P = S.player;
   if (T.guest) { T.s.send('hit', { id: m.id, dmg: a.dmg, x: a.x - a.vx * 0.05, z: a.z - a.vz * 0.05 }, 0); m.hurtT = 0.35; }
-  else { m.lastHit = null; damageMob(S, m, a.dmg, { x: a.x - a.vx, z: a.z - a.vz }, mobHooks(k)); alertPets(S, m); }
+  else { m.lastHit = null; damageMob(S, m, a.dmg, { x: a.x - a.vx, z: a.z - a.vz }, mobHooks(k)); provoke(m, S.player); alertPets(S, m); }
   if (MOBS[m.type].neutral && !m.tame) { m.angry = 20; m.foe = P; }
   R?.burst(a.x, a.y, a.z, BLOCKS[B.redbloom].side, 5, 1.5);
   k.sound.play('hit');

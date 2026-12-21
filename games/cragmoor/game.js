@@ -15,7 +15,7 @@
 import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
 import { column, BIOMES, generateChunk } from './gen.js';
-import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
+import { MOBS, everyonePeaceful, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
 import { drawHUD, syncScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
@@ -38,7 +38,7 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleMenu, closeTitleMenu, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage, menuPage } from './title.js';
+import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleMenu, closeTitleMenu, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage, menuPage } from './title.js';
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse on a computer
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { syncQuality, effective, inEffect, graphicsMode, resolution } from './quality.js';
@@ -49,8 +49,8 @@ const G = {
   get S() { return S; }, get world() { return world; }, get k() { return kk; }, get R() { return R; },
   give: (id, n, dmg) => give(id, n, dmg || 0), toast: (t, c) => toast(t, c),
   dropLoose: (id, x, y, z, n, o) => dropLoose(id, x, y, z, n, o),
-  hurtPlayer: (dmg, from) => hurtPlayer(dmg, from, kk),
-  copyOf: (id) => copyOf(id), enterShared: (w, m, copy) => enterShared(w, m, copy), applyMerge: (m) => applyMerge(m),
+  hurtPlayer: (dmg, from, o) => hurtPlayer(dmg, from, kk, o),
+  copyOf: (id) => copyOf(id), enterShared: (w, m, copy, who) => enterShared(w, m, copy, who), applyMerge: (m) => applyMerge(m),
   markChest: (key) => markChest(key), listWorld: () => listWorld(),
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
@@ -184,7 +184,7 @@ export const game = {
     T?.end();
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
     reset(k, Math.floor(Math.random() * 2 ** 31));
-    setMode(k.newGameMode || 'survival');
+    setMode(k.newGameMode || chosenMode() || 'survival');   // (your own mode, if you've picked one)
     homePage(k.newGameMode ? 'create' : 'main');   // (a mode asked for: straight to Create New World)
     setReseed((seed) => reset(k, seed));
     checkWorlds();                   // worlds from a newer Cragmoor are marked kept safe on the list
@@ -193,6 +193,7 @@ export const game = {
   update(dt, k) {
     if (!world) return;
     applyOpts(k);
+    if (!S.joining && k.menu?.page?.()?.cragJoin) k.menu.close();    // the where-to-start step of a join that has ended
     T.update(dt);
     if (!world) return;
     const P = S.player;
@@ -305,7 +306,7 @@ export const game = {
       noteVaults(dt);
       tickGrowers(dt * (1 + wetness() * 0.6));        // rain helps the crops along
       tickSoil(dt);                                    // grass creeping back over bare dirt
-      if (S.peaceful && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();
+      if (everyonePeaceful(S) && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();   // (only when nobody playing is Survival)
       spawnT -= dt;
       if (spawnT <= 0) { spawnT = 1; trySpawn(S, world, T.spawnAround()); }
       if (P.riding) rideTick(0, k);        // stay on your mount between the extra steps
@@ -376,7 +377,7 @@ export const game = {
       sprout: Object.keys(S.sprout || {}).slice(0, 5000),
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
       goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
-      weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], dead: S.phase === 'dead', creative: S.creative, peaceful: S.peaceful, timeLock: S.timeLock, flying: !!P.flying,
+      weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], dead: S.phase === 'dead', creative: S.creative, peaceful: S.worldPeaceful, timeLock: S.timeLock, flying: !!P.flying,
       savedAt: Date.now(), sv: F.save,
     };
     // a copy with the world's other data too, once it has opened: if the kit's copy ever can't be
@@ -395,7 +396,7 @@ export const game = {
     S.opts = opts;
     Object.assign(S, { name: d.name || worldName(d.seed), shared: !!d.shared, online: typeof d.online === 'string' ? d.online : null, chestChanged: d.chestChanged || {}, worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats, guests: d.guests || {} });
     Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
-    S.creative = !!d.creative; S.peaceful = !!d.peaceful; S.timeLock = !!d.timeLock;
+    S.creative = !!d.creative; S.worldPeaceful = !!d.peaceful; S.peaceful = !S.creative && peacefulIn(d.peaceful); S.timeLock = !!d.timeLock;   // (your own Survival or Peaceful beats the world's)
     S.goals = d.goals && typeof d.goals === 'object' ? { ...d.goals } : {};
     S.seen = d.seen && typeof d.seen === 'object' ? { ...d.seen } : {};
     S.placedKinds = d.placedKinds && typeof d.placedKinds === 'object' ? { ...d.placedKinds } : {};

@@ -12,7 +12,7 @@
 // marked, and is never deleted for it. The menu's state is `H`, not `S` (it lives through a new seed);
 // titleMenu(k) keeps k.menu showing the page H says.
 
-import { MOBS } from './mobs.js';
+import { MOBS, everyonePeaceful } from './mobs.js';
 import { openOptions } from './screens.js';
 import { S, T, kk, toast } from './state.js';
 import { worldName, worldList, openingName, switchWorld, deleteWorld, editWorld, NAME_A, NAME_B } from './worlds.js';
@@ -22,11 +22,27 @@ export const MODES = ['survival', 'peaceful', 'creative'];
 export const MODE_NAMES = { survival: 'Survival', peaceful: 'Peaceful', creative: 'Creative' };
 export const MODE_HELP = { survival: 'Health, hunger and monsters at night', peaceful: 'Build and explore: no monsters, no hunger', creative: 'Any item, flying, no harm, set the time' };
 export function modeOf() { return S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival'; }
-export function setMode(mode) {
-  if (T?.guest) { toast('The host picks the game mode'); return; }
+// The mode this world was made with (what its save says), as the worlds list shows it.
+export function worldModeOf() { return S.creative ? 'creative' : S.worldPeaceful ? 'peaceful' : 'survival'; }
+
+// Survival or Peaceful sticks to the PLAYER (k.store 'playerMode': synced to their other devices): they
+// play every world in it, whatever the world was made with. The world's own setting is only for a
+// player who never chose. Creative stays the world's.
+const MODE_KEY = 'playerMode';
+export function chosenMode() {
+  const m = kk?.store?.get(MODE_KEY, null);
+  return m === 'survival' || m === 'peaceful' ? m : null;
+}
+export const peacefulIn = (worldPeaceful) => { const c = chosenMode(); return c ? c === 'peaceful' : !!worldPeaceful; };
+// Your own mode (a guest can pick Survival or Peaceful for themselves; Creative is the host's).
+// remember: you picked it, so it's yours from now on. Before a world starts it is also the one it's made with.
+export function setMode(mode, remember = false) {
+  if (T?.guest && (mode === 'creative' || S.creative)) { toast('The host picks Creative'); return; }
   S.creative = mode === 'creative'; S.peaceful = mode === 'peaceful';
-  if (!S.creative) { S.player.flying = false; S.timeLock = false; }
-  if (S.peaceful) clearMonsters();
+  if (S.phase === 'title') S.worldPeaceful = S.peaceful;
+  if (remember && mode !== 'creative') kk?.store?.set(MODE_KEY, mode);
+  if (!S.creative) { S.player.flying = false; if (!T?.guest) S.timeLock = false; }
+  if (S.peaceful && !T?.guest && everyonePeaceful(S)) clearMonsters();
 }
 export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); S.spits = []; }
 
@@ -245,7 +261,7 @@ function pageBody() {
       items: [
         { label: 'Name', kind: 'text', value: H.name ?? worldName(S.seed), placeholder: worldName(S.seed), max: 28, input: (v) => { H.name = v; },
           more: { label: '🎲', name: 'Another name', pick: () => { H.name = cycleName(H.name || worldName(S.seed), 1); } } },
-        { label: 'Game mode', value: MODE_NAMES[mode], color: MODE_COLOR[mode], change: (d) => setMode(modeStep(modeOf(), d)) },
+        { label: 'Game mode', value: MODE_NAMES[mode], color: MODE_COLOR[mode], change: (d) => setMode(modeStep(modeOf(), d), true) },
         { label: MODE_HELP[mode], kind: 'note' },
         { label: 'Seed', value: String(S.seed), change: () => setSeed(Math.floor(Math.random() * 2 ** 31)) },
         { label: 'A new seed is new land: the land behind this menu', kind: 'note' },

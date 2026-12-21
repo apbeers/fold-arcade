@@ -70,6 +70,12 @@ playing together. The biggest game in the arcade, so read this map before changi
   spawning. If a guest can't do something yet, show a toast saying so.
 - Saves: player and world state in `save()`/`load()` (plain JSON); changed chunks in the world's store by `world.js`.
   New saved fields must load from older saves (default them). Anything more than a new field: see "Saves" below.
+- Modes: Survival or Peaceful is the PLAYER's (`k.store` `playerMode`, synced to their devices; `title.js` `setMode`,
+  `peacefulIn`): `S.peaceful`/`S.creative` are your own, `S.worldPeaceful` is what the world was made with (the only
+  one saved in the world; Creative is the world's). Guests send their mode with `p` (`m`); the host's creatures use
+  it (`mobs.js` `isPeaceful`, `isMonster`, `provoke`; `player.js` `harmPlayer`: night monsters ignore Peaceful
+  players unless provoked, other creatures do a quarter of the harm). A join asks where to start (`worlds.js`
+  `askJoinSpot`: next to a player, or where you left off, `joinAt` in `k.store`).
 - Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
 - To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)
   writes `tools/tests/out/shot-<name>.png`, e.g. `"d.openScreen(d.S, 'guide')"`.

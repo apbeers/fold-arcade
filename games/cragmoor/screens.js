@@ -673,10 +673,12 @@ export function optionRows(S) {
       const f = [1, 4, 16], i = f.indexOf(S.fast || 1);
       S.fast = f[(i + (d < 0 ? 2 : 1)) % 3];
     } },
+    // your own mode: it sticks to you (every world, every device), and the host's creatures go by it
     { label: 'Game mode', value: S.creative ? 'Creative' : S.peaceful ? 'Peaceful' : 'Survival', change: (d) => {
-      const modes = ['survival', 'peaceful', 'creative'];
-      const i = modes.indexOf(S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival');
-      S.setMode(modes[(i + (d < 0 ? 2 : 1)) % 3]);
+      const modes = S.isGuest?.() ? (S.creative ? [] : ['survival', 'peaceful']) : ['survival', 'peaceful', 'creative'];
+      if (!modes.length) return S.setMode('survival', true);   // (says the host picks Creative)
+      const i = Math.max(0, modes.indexOf(S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival'));
+      S.setMode(modes[(i + (d < 0 ? modes.length - 1 : 1)) % modes.length], true);
     } },
     ...(S.creative ? [
       { label: 'Time', value: clock(S.time), change: (d) => { S.time = ((S.time + d / 24) % 1 + 1) % 1; } },

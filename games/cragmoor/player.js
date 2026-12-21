@@ -3,7 +3,7 @@
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
 import { BLOCKS, ITEMS, B, I, breakInfo, SOLID } from './defs.js';
-import { MOBS, damageMob, alertPets } from './mobs.js';
+import { MOBS, damageMob, alertPets, isPeaceful, isMonster } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
 import { openScreen, closeScreen } from './screens.js';
 import { EYE, REACH, S, world, R, kk, T, toast, itemTag, lookDir, heldSlot } from './state.js';
@@ -28,7 +28,27 @@ export function openYaw(P) {
 }
 
 // ---------------------------------------------------------------- damage
-export function hurtPlayer(dmg, from, k, { armor = true } = {}) {
+// A Peaceful player takes a quarter of what a creature does (at least half a point).
+export const gentleDmg = (dmg) => Math.max(0.5, dmg / 4);
+
+// A creature (or its spit) hurts a player: you, or on the host a guest's figure. Every creature's hit
+// goes through here, so each player's own mode counts: a night monster leaves a Peaceful player alone
+// unless that player provoked it (hit it: m.foe); anything else that can hurt them (a wolf, a bee, the
+// Cragmaw) does a quarter of the harm, and one such hit never takes their last heart.
+// Returns false when the creature left them alone.
+export function harmPlayer(p, dmg, source, k) {
+  const who = p || S.player;
+  const peaceful = isPeaceful(S, who);
+  const monster = isMonster(source) && !(source.foe && source.foe === who);
+  if (peaceful && monster) return false;
+  const gentle = peaceful;
+  if (gentle) dmg = gentleDmg(dmg);
+  if (who === S.player) hurtPlayer(dmg, source, k, { gentle });
+  else T.hurtGuest?.(who, dmg, source, { gentle });
+  return true;
+}
+
+export function hurtPlayer(dmg, from, k, { armor = true, gentle = false } = {}) {
   const P = S.player;
   if (S.phase !== 'play' || S.creative || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
   if (kk?.net?.pairing) return;      // nobody gets hurt while scanning codes
@@ -38,6 +58,7 @@ export function hurtPlayer(dmg, from, k, { armor = true } = {}) {
     dmg *= 1 - Math.min(0.8, pts * 0.04);
     for (let i = 0; i < 4; i++) if (P.armor[i] && wear(P.armor, i)) toast('Your armor broke', '#ff9a8a');
   }
+  if (gentle) { dmg = Math.max(0.5, dmg); if (P.hp > 2) dmg = Math.min(dmg, P.hp - 2); else dmg = Math.min(dmg, Math.max(0, P.hp - 1)); }
   P.hp = Math.max(0, P.hp - dmg);
   P.hurtT = 0.5;
   if (from?.type && !T.guest) alertPets(S, from);      // your dog or cat goes for it

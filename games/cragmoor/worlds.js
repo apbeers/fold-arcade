@@ -2,12 +2,12 @@
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
 import { World } from './world.js';
-import { SEA } from './defs.js';
+import { SEA, HEIGHT } from './defs.js';
 import { column } from './gen.js';
 import { viewRadius, S, world, R, kk, T, quietDrops, newState, toast, setS, setWorld, setQuietDrops } from './state.js';
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
-import { clearMonsters, modeOf, homePage } from './title.js';
+import { clearMonsters, worldModeOf, peacefulIn, homePage } from './title.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
@@ -86,7 +86,7 @@ export async function checkWorlds(again = false) {
 export function listWorld() {
   if (!S || S.phase === 'title') return;
   const list = worldList().filter((w) => w.id !== S.worldId);
-  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared, online: S.online || null, mode: modeOf(), day: (S.day || 0) + 1, at: Date.now() });
+  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared, online: S.online || null, mode: worldModeOf(), day: (S.day || 0) + 1, at: Date.now() });
   kk.store.set('worlds', list);
   kk.worlds?.name(S.worldId, list[0].name);
 }
@@ -167,7 +167,12 @@ async function openWorld(id) {
 // Change a world on the phone that isn't open (Edit World): its name or mode. Only those top-level
 // fields of its save change (they mean the same in every version), and its list entry.
 export async function editWorld(id, change) {
-  if (id === S.worldId && S.phase !== 'title') { Object.assign(S, change); listWorld(); return true; }
+  if (id === S.worldId && S.phase !== 'title') {
+    const { peaceful, ...rest } = change;
+    Object.assign(S, rest);
+    if (peaceful !== undefined) { S.worldPeaceful = !!peaceful; S.peaceful = !S.creative && peacefulIn(peaceful); }   // (what the world is made with; you keep your own mode)
+    listWorld(); return true;
+  }
   const raw = await worldSave.get(id);
   if (!raw) { toast('That world isn’t on this phone any more', '#ff9a8a'); return false; }
   if (upgradeProblem(raw)) { toast('That world needs an update before it can be changed', '#ffd08a'); return false; }
@@ -256,7 +261,7 @@ export async function applyMerge(m) {
 
 // A guest: into the shared world, as the host has it. Our copy (if any) gives our bag; the
 // world it held is now merged and comes over from the host.
-export function enterShared(w, m, copy) {
+export function enterShared(w, m, copy, who = 'the host') {
   if (S.worldId !== w.worldId) stashWorld();
   stopWorld();
   const opts = S.opts;
@@ -264,16 +269,60 @@ export function enterShared(w, m, copy) {
   wire();
   S.opts = opts;
   Object.assign(S, { worldId: w.worldId, name: w.name, shared: true, time: m.time, day: m.day, spawn: m.spawn, chests: m.chests || {}, growers: m.growers || {}, chestChanged: {} });
-  applyMode(m.mode);
+  applyMode(m.mode, { join: true });
   const P = S.player;
   const mine = copy?.save?.player || m.you;
   if (mine) { const { bed, ...rest } = mine; Object.assign(P, rest); }
+  // where you could start: next to a player already here (the host's spot), or where this copy last had you
+  S.joining = { who, near: [...w.at], left: usableSpot(mine) ? [mine.x, mine.y, mine.z] : null, never: !mine };
   S.bed = copy?.save ? copy.save.bed || null : m.you?.bed || null;
   if (copy?.save?.stats) S.stats = copy.save.stats;
   [P.x, P.y, P.z] = w.at;
   Object.assign(P, { frozen: true, vx: 0, vy: 0, vz: 0, flying: false });
   S.phase = 'play';
   startWorld(kk, { freshChanges: true });
+  askJoinSpot();
+}
+
+// ---------------------------------------------------------------- where you appear when you join
+// A spot a player could stand at: real numbers, inside the world's height. (Whether it is inside blocks or
+// over a drop is settled when its ground has loaded: the frozen step in game.js update.)
+export function usableSpot(p) {
+  return !!p && [p.x, p.y, p.z].every(Number.isFinite) && p.y > 0 && p.y < HEIGHT - 2 && Math.abs(p.x) < 1e7 && Math.abs(p.z) < 1e7;
+}
+const JOIN_KEY = 'joinAt';       // k.store: the player's last choice, 'near' | 'left'
+function placeAt([x, y, z]) { Object.assign(S.player, { x, y, z, vx: 0, vy: 0, vz: 0, frozen: true, flying: false }); }
+// The player picked (or the step was closed: next to a player). Returns where they now are.
+export function chooseJoin(how, { remember = true } = {}) {
+  const j = S.joining;
+  if (!j) return null;
+  S.joining = null;
+  let at = j.near, said = null;
+  if (how === 'left') {
+    if (j.left) at = j.left;
+    else said = j.never ? `You haven’t been in this world before: you’re next to ${j.who}` : `Where you left off isn’t available: you’re next to ${j.who}`;
+  }
+  if (remember) kk?.store?.set(JOIN_KEY, how === 'left' ? 'left' : 'near');
+  placeAt(at);
+  if (said) toast(said, '#ffd08a');
+  return { at, fellBack: !!said };
+}
+// The two-choice step on the kit's menu frame, shown over the world as it loads.
+export function askJoinSpot() {
+  const j = S.joining;
+  if (!j) return;
+  if (!kk?.menu) return;
+  const last = kk.store?.get(JOIN_KEY, 'near') === 'left' ? 'left' : 'near';
+  const done = (how, o) => { chooseJoin(how, o); kk.menu.close(); };
+  kk.menu.show({
+    cragJoin: true, title: 'Where do you start?', text: [`You’re joining ${S.name}`],
+    items: [
+      { label: `Next to ${j.who}`, main: last === 'near', pick: () => done('near') },
+      { label: 'Where I left off', sub: j.left ? null : (j.never ? 'You haven’t been here yet' : 'Not available'), main: last === 'left', pick: () => done('left') },
+    ],
+    back: () => done('near', { remember: false }),
+    hint: '↑↓ choose · A select',
+  });
 }
 
 // ---------------------------------------------------------------- playing together
@@ -283,10 +332,14 @@ export function playerState() {
   return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand, bed: S.bed || null };
 }
 
-export function applyMode(m) {
-  S.creative = !!m.creative; S.peaceful = !!m.peaceful; S.timeLock = !!m.timeLock;
+// The host's setting for this world (Creative, the time lock, the mode it was made with). Your own Survival
+// or Peaceful is yours and goes with you into every world (title.js peacefulIn); the host's choice never
+// replaces it, joining or later.
+export function applyMode(m, { join = false } = {}) {
+  S.creative = !!m.creative; S.timeLock = !!m.timeLock;
+  if (join || m.peaceful !== undefined) S.worldPeaceful = !!m.peaceful;
+  S.peaceful = !S.creative && peacefulIn(S.worldPeaceful);
   if (!S.creative) S.player.flying = false;
-  if (S.peaceful) clearMonsters();
 }
 
 export function stopWorld() {
