@@ -56,3 +56,13 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
     show (from `vault.status()`), up top beside the friends strip and the My QR code and Scan buttons, so you
     can tell at a glance whether you're online and your saves are safe. Tapping it says what it means (Saved
     on this device, Synced, Offline: will sync later).
+14. **Stats only in platform Settings.** Take "Stats: On/Off" out of the pause menu (kit/kit.js `pausePage`).
+    Platform Settings stays the one place to turn the stats overlay on and off (and its per-game override
+    there); F3 on a computer can stay as a keyboard shortcut.
+15. **Games style their own pause menu and menus; the kit keeps how they work.** Today kit/frame.css gives
+    every menu one look. Split it: the kit keeps the mechanics (pages, items, controller / keyboard / touch
+    handling, back and close, the ✕, text boxes, safe areas and sizing, all in kit/menu.js and frame.js) and the
+    look becomes a theme a game can set (colours, panel shape, fonts, button style, background, sounds),
+    given once through the `k` object. Games that set nothing keep today's look as the default theme.
+    Cragmoor and Kart Rally get their own themes as the first two examples; no game has to look like another.
+    Doesn't touch the menu rules: still the same tests drive every menu the same way.
