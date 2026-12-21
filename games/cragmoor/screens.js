@@ -17,6 +17,7 @@ const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.curs
 import { cycleWeather } from './weather.js';
 import { VIEW_NAMES } from './state.js';
 import { PACKS, PACK_NAMES } from './textures.js';
+import { FAR_NAMES } from './farsample.js';
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
 const W = 320, H = 225;
@@ -184,7 +185,7 @@ const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // t
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
 // options rows (centre): x 62..258; closer together when there are many
-const OPT_STEP = (n = 0) => (n > 11 ? 10.2 : 11.5);
+const OPT_STEP = (n = 0) => (n > 15 ? 8.6 : n > 11 ? 10.2 : 11.5);
 const OPT_ROW = (i, n = 0) => 64 + i * OPT_STEP(n);
 // Options: the Main menu button, left of the panel
 const QUIT = { x: 4, y: 60, w: 52, h: 40 };
@@ -526,6 +527,7 @@ function optionRows(S) {
     { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
     { label: 'View distance', value: VIEW_NAMES[o.view] || 'Normal', change: (d) => { const n = VIEW_NAMES.length; o.view = ((o.view || 0) + (d > 0 ? 1 : n - 1)) % n; } },
+    { label: 'Distant land', value: FAR_NAMES[o.farLand ?? 2] || 'Far', change: (d) => { const n = FAR_NAMES.length; o.farLand = ((o.farLand ?? 2) + (d > 0 ? 1 : n - 1)) % n; } },
     { label: 'Look speed', value: String(o.sens), change: (d) => { o.sens = ((o.sens - 1 + (d < 0 ? 9 : 1)) % 10) + 1; } },
     { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
@@ -733,7 +735,7 @@ export function drawScreen(ctx, S, icons) {
       text(ctx, `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
     });
     const help = ['Tap a setting (or A, stick ◀ ▶) to change it · ✕ or B closes', 'Stick: move · drag the pad: look · hold still: mine · tap: use', 'A jump · B mine · X use · Y bag · SELECT craft · L / R item'];
-    if (S.creative) text(ctx, 'Creative: double-tap A to fly · A up · SELECT down', 160, 201, { size: 6.5, align: 'center', color: '#7d879a' });
+    if (S.creative) { if (OPT_ROW(n - 1, n) < 196) text(ctx, 'Creative: double-tap A to fly · A up · SELECT down', 160, 201, { size: 6.5, align: 'center', color: '#7d879a' }); }
     else if (n > 9) text(ctx, help[0], 160, 201, { size: 6.5, align: 'center', color: '#7d879a' });
     else help.forEach((h, i) => text(ctx, h, 160, 170 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
   }

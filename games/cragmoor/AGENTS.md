@@ -10,7 +10,9 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `defs.js` | Every block (ids 1–127) and item (128–255): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
 | `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins; then `structures.js` |
 | `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to `k.db`, the change list for shared worlds |
-| `mesh.js`, `worker.js` | Light flood-fill and chunk meshes, in web workers (or inline in Node); torches as leaning sticks, with where their flames go (`flames`, drawn by `render.js`) |
+| `mesh.js`, `worker.js` | Light flood-fill and chunk meshes (faces joined greedily, packed 19-byte vertices, which sections see each other), in web workers (or inline in Node); torches as leaning sticks, with where their flames go (`flames`, drawn by `render.js`) |
+| `visibility.js` | Cave culling: from the camera, which 16-block sections can be seen through open space; the rest of each chunk is left out of the frame (shadows still see it) |
+| `farland.js`, `farsample.js`, `farworker.js` | Distant land: the world past the loaded chunks as big blocks (Options → Distant land), sampled from `gen.js`'s `column()` in a worker, joined into batches, only what's in view drawn, hidden under loaded chunks |
 | `physics.js` | Moving boxes through blocks (`step`), collision shapes; `canHop` (what a walker may jump onto: never fences or gateways) and `gateNudge` |
 | `mobs.js` | Every creature (`MOBS`): models, food, taming, AI (`updateMobs`), breeding, riding and floating, spawning, saving kept animals |
 | `game.js` | The entry the kit loads: `init/update/draw/save/load`, the frame loop, time of day and fast forward, options, the `_debug` export. Keep it thin: features live in the files below |

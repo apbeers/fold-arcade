@@ -2,12 +2,12 @@
 // the game never stutters while the world loads around you.
 //
 //   { op: 'gen', job, seed, cx, cz }            -> { job, blocks, meta }
-//   { op: 'mesh', job, chunks: [9], meta }      -> { job, solid, water, light }
+//   { op: 'mesh', job, chunks: [9], meta }      -> { job, solid, water, light, flames, vis, shadowFrom }   (mesh.js)
 
 import { generateChunk } from './gen.js';
 import { meshChunk } from './mesh.js';
 
-const buffers = (m) => [m.pos.buffer, m.uv.buffer, m.light.buffer, m.normal.buffer, m.index.buffer];
+const buffers = (m) => [m.pos.buffer, m.uv.buffer, m.tile.buffer, m.light.buffer, m.normal.buffer, m.index.buffer, m.sections.buffer];
 
 self.onmessage = (e) => {
   const d = e.data;
@@ -17,7 +17,7 @@ self.onmessage = (e) => {
       self.postMessage({ job: d.job, blocks, meta }, [blocks.buffer, meta.buffer]);
     } else if (d.op === 'mesh') {
       const r = meshChunk(d.chunks, d.meta);
-      self.postMessage({ job: d.job, ...r }, [...buffers(r.solid), ...buffers(r.water), r.light.buffer, r.flames.buffer]);
+      self.postMessage({ job: d.job, ...r }, [...buffers(r.solid), ...buffers(r.water), r.light.buffer, r.flames.buffer, r.vis.buffer]);
     }
   } catch (err) {
     self.postMessage({ job: d.job, error: String(err && err.stack || err) });

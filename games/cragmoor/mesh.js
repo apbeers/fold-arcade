@@ -7,10 +7,13 @@
 // together with its 8 neighbours (a 48 x 48 column), so light crossing chunk borders is
 // exact: nothing more than 15 blocks away can reach it.
 //
-// Mesh: one quad per visible block face. Each vertex gets smooth light (the average of
+// Mesh: a quad per visible block face. Each vertex gets smooth light (the average of
 // the 4 cells around that corner) and ambient occlusion (darker in creases), which is
 // most of what makes block worlds look right. Day and night, torch colour and sun
 // shadows are applied later in the shader, so time of day never needs a remesh.
+// Faces alike side by side are joined into bigger quads (greedy meshing) where that draws exactly the same,
+// the vertices are packed small (Buf), the triangles kept by 16-block section of height, and each section
+// says which of its sides see each other (sectionVis), for the 3D view's cave culling (visibility.js).
 
 import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND } from './defs.js';
 
@@ -111,39 +114,56 @@ export function computeLight(rb) {
 
 // ---------------------------------------------------------------- geometry builder
 
+// A mesh's vertices, packed small (what goes to the GPU, 19 bytes a vertex):
+//   pos   Uint16 x3: the chunk-local position plus POS_OFF, in 256ths of a block (render.js scales the mesh by
+//         1/256 and moves it back by POS_OFF)
+//   uv    Uint16 x2: where in its tile, in tiles, plus UV_OFF, in 256ths. A joined face runs over several
+//         tiles (u, v past 1): the shader repeats the tile (render.js TILE_UV_GLSL)
+//   tile  Uint16:    which atlas tile (16 a row)
+//   light Uint8 x4, normal Int8 x3 (normalized)
+// Indices are kept per 16-block section of height (SECTIONS), so the 3D view can draw only the sections
+// that can be seen (visibility.js): `sections` holds where each starts in the index.
+export const POS_SCALE = 256, POS_OFF = 1, UV_OFF = 16, SECTION = 16, SECTIONS = HEIGHT / SECTION;
 class Buf {
-  constructor() { this.pos = new Float32Array(4096 * 3); this.uv = new Float32Array(4096 * 2); this.lt = new Uint8Array(4096 * 4); this.nm = new Int8Array(4096 * 3); this.n = 0; this.idx = []; }
-  ensure() {
-    if (this.n + 4 <= this.pos.length / 3) return;
-    const cap = this.pos.length / 3 * 2;
-    const g = (A, k) => { const b = new A.constructor(cap * k); b.set(A); return b; };
-    this.pos = g(this.pos, 3); this.uv = g(this.uv, 2); this.lt = g(this.lt, 4); this.nm = g(this.nm, 3);
+  constructor() {
+    this.pos = new Uint16Array(4096 * 3); this.uv = new Uint16Array(4096 * 2); this.tl = new Uint16Array(4096); this.lt = new Uint8Array(4096 * 4);
+    this.nm = new Int8Array(4096 * 3); this.n = 0;
+    this.idx = Array.from({ length: SECTIONS }, () => []); this.sec = 0;
   }
-  vert(x, y, z, u, v, sky, blk, ao, w, nx, ny, nz) {
+  ensure() {
+    if (this.n + 4 <= this.tl.length) return;
+    const cap = this.tl.length * 2;
+    const g = (A, k) => { const b = new A.constructor(cap * k); b.set(A); return b; };
+    this.pos = g(this.pos, 3); this.uv = g(this.uv, 2); this.tl = g(this.tl, 1); this.lt = g(this.lt, 4); this.nm = g(this.nm, 3);
+  }
+  // (u, v: where in tile t, in tiles, v up)
+  vert(x, y, z, t, u, v, sky, blk, ao, w, nx, ny, nz) {
     const i = this.n++;
-    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
-    this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
+    this.pos[i * 3] = Math.round((x + POS_OFF) * POS_SCALE); this.pos[i * 3 + 1] = Math.round((y + POS_OFF) * POS_SCALE); this.pos[i * 3 + 2] = Math.round((z + POS_OFF) * POS_SCALE);
+    this.uv[i * 2] = Math.round((u + UV_OFF) * POS_SCALE); this.uv[i * 2 + 1] = Math.round((v + UV_OFF) * POS_SCALE);
+    this.tl[i] = t;
     this.lt[i * 4] = sky; this.lt[i * 4 + 1] = blk; this.lt[i * 4 + 2] = ao; this.lt[i * 4 + 3] = w;
     this.nm[i * 3] = nx; this.nm[i * 3 + 1] = ny; this.nm[i * 3 + 2] = nz;
   }
   quad(flip) {
-    const b = this.n - 4;
-    if (flip) this.idx.push(b + 1, b + 2, b + 3, b + 1, b + 3, b);
-    else this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    const b = this.n - 4, idx = this.idx[this.sec];
+    if (flip) idx.push(b + 1, b + 2, b + 3, b + 1, b + 3, b);
+    else idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
   out() {
     const n = this.n;
+    let total = 0;
+    const sections = new Uint32Array(SECTIONS + 1);
+    for (let s = 0; s < SECTIONS; s++) { sections[s] = total; total += this.idx[s].length; }
+    sections[SECTIONS] = total;
+    const index = n > 65535 ? new Uint32Array(total) : new Uint16Array(total);
+    for (let s = 0; s < SECTIONS; s++) index.set(this.idx[s], sections[s]);
     return {
-      pos: this.pos.slice(0, n * 3), uv: this.uv.slice(0, n * 2), light: this.lt.slice(0, n * 4), normal: this.nm.slice(0, n * 3),
-      index: n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx),
+      pos: this.pos.slice(0, n * 3), uv: this.uv.slice(0, n * 2), tile: this.tl.slice(0, n), light: this.lt.slice(0, n * 4), normal: this.nm.slice(0, n * 3),
+      index, sections,
     };
   }
 }
-
-const TILE = 1 / 16, EPS = 0.02 / 256;
-// Atlas uv for tile t at (u, v) in 0..1 of the tile, v up.
-function tu(t, u) { return ((t & 15) + EPS * 256 + u * (1 - 2 * EPS * 256)) * TILE; }
-function tv(t, v) { return 1 - ((t >> 4) + EPS * 256 + (1 - v) * (1 - 2 * EPS * 256)) * TILE; }
 
 // Six faces: axis (0 x, 1 y, 2 z), sign, and tangent axes.
 const FACES = [];
@@ -163,8 +183,96 @@ function faceUV(f, p) {
   return [f.s > 0 ? x : 1 - x, y];
 }
 
+// ---------------------------------------------------------------- greedy meshing
+// Faces waiting to be joined (meshChunk): per face direction and block, a key (tile, light, shade: gA) and the
+// far side's light and shade (gC). The greedy pass joins runs of equal keys into rectangles, never across a
+// section of height (the 3D view culls by section), and empties the arrays again.
+const CELLS = CHUNK * CHUNK * HEIGHT, DIMS = [CHUNK, HEIGHT, CHUNK];
+const gA = new Uint32Array(6 * CELLS), gC = new Int32Array(6 * CELLS);
+// which of a face's corners (FACES[].corners) is at (u, v) = (0, 0), (1, 0), (0, 1), (1, 1)
+const K_POS = [0, 1, 3, 2], K_NEG = [0, 3, 1, 2];
+const STRIDE = [1, CHUNK * CHUNK, CHUNK];          // x, y, z steps in a face's cells
+const gCount = new Uint16Array(6 * HEIGHT);         // faces waiting per direction and slice (empty slices are skipped)
+function greedy(buf) {
+  const cell = [0, 0, 0], at = [0, 0, 0];
+  for (let fi = 0; fi < 6; fi++) {
+    const f = FACES[fi], du = DIMS[f.u], dv = DIMS[f.v], su = STRIDE[f.u], sv = STRIDE[f.v], sd = STRIDE[f.d];
+    for (let a = 0; a < DIMS[f.d]; a++) {
+      if (!gCount[fi * HEIGHT + a]) continue;
+      gCount[fi * HEIGHT + a] = 0;
+      const base = fi * CELLS + a * sd;
+      for (let j = 0; j < dv; j++) for (let i = 0; i < du; i++) {
+        const g = base + i * su + j * sv, A = gA[g];
+        if (!A) continue;
+        const C = gC[g], mode = (A >>> 28) & 3;
+        // as wide as it goes along u, then as tall along v (a section of height at most)
+        const uEnd = f.u === 1 ? Math.min(du, (((i / SECTION) | 0) + 1) * SECTION) : du;
+        const vEnd = f.v === 1 ? Math.min(dv, (((j / SECTION) | 0) + 1) * SECTION) : dv;
+        let w = 1;
+        if (mode !== 2) for (let q = g + su; i + w < uEnd && gA[q] === A && gC[q] === C; w++, q += su);
+        let h = 1;
+        if (mode !== 1) grow: for (; j + h < vEnd; h++) {
+          for (let k = 0, q = g + h * sv; k < w; k++, q += su) if (!(gA[q] === A && gC[q] === C)) break grow;
+        }
+        for (let jj = 0; jj < h; jj++) for (let k = 0, q = g + jj * sv; k < w; k++, q += su) gA[q] = 0;
+        at[f.d] = a; at[f.u] = i; at[f.v] = j;
+        const x0 = at[0], y0 = at[1], z0 = at[2];
+        const t = A & 511;
+        const sky0 = (A >>> 9) & 255, blk0 = (A >>> 17) & 255, ao0 = ((A >>> 25) & 3) * 85;
+        const sky1 = mode ? C & 255 : sky0, blk1 = mode ? (C >>> 8) & 255 : blk0, ao1 = mode ? ((C >>> 16) & 3) * 85 : ao0;
+        buf.sec = (y0 / SECTION) | 0;
+        buf.ensure();
+        for (let k = 0; k < 4; k++) {
+          const [cu, cv] = f.corners[k];
+          cell[f.d] = f.s > 0 ? 1 : 0; cell[f.u] = cu ? w : 0; cell[f.v] = cv ? h : 0;
+          const [u, v] = faceUV(f, cell);
+          const far = mode === 1 ? cv : mode === 2 ? cu : 0;      // the far side's values (they change across the face)
+          buf.vert(x0 + cell[0], y0 + cell[1], z0 + cell[2], t, u, v, far ? sky1 : sky0, far ? blk1 : blk0, far ? ao1 : ao0, 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+        }
+        buf.quad(false);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- which sides of a section see each other
+// For the 3D view's cave culling (visibility.js): per 16-block section of the centre chunk, a bit for each
+// pair of its six sides (0 -x, 1 +x, 2 -y, 3 +y, 4 -z, 5 +z; bit order as PAIR there) that open blocks join.
+const PAIRBIT = new Int8Array(36);
+{ let n = 0; for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) { PAIRBIT[a * 6 + b] = PAIRBIT[b * 6 + a] = n++; } }
+const S3 = CHUNK * CHUNK * SECTION, secSeen = new Uint8Array(S3), secStack = new Int32Array(S3);
+export function sectionVis(rb) {
+  const out = new Uint16Array(SECTIONS);
+  for (let sy = 0; sy < SECTIONS; sy++) {
+    secSeen.fill(0);
+    let open = 0, bits = 0;
+    const cellAt = (i) => (i & 15) + CHUNK + (((i >> 4) & 15) + CHUNK) * R + (sy * SECTION + (i >> 8)) * LAYER;   // i: x + z*16 + y*256
+    for (let i = 0; i < S3; i++) if (OPAQUE[rb[cellAt(i)]]) secSeen[i] = 1; else open++;
+    if (open === S3) { out[sy] = 0x7fff; continue; }
+    for (let i0 = 0; i0 < S3; i0++) {
+      if (secSeen[i0]) continue;
+      let top = 0, faces = 0;
+      secStack[top++] = i0; secSeen[i0] = 1;
+      while (top) {
+        const i = secStack[--top], x = i & 15, z = (i >> 4) & 15, y = i >> 8;
+        if (x === 0) faces |= 1; if (x === 15) faces |= 2; if (y === 0) faces |= 4; if (y === 15) faces |= 8; if (z === 0) faces |= 16; if (z === 15) faces |= 32;
+        if (x > 0 && !secSeen[i - 1]) { secSeen[i - 1] = 1; secStack[top++] = i - 1; }
+        if (x < 15 && !secSeen[i + 1]) { secSeen[i + 1] = 1; secStack[top++] = i + 1; }
+        if (z > 0 && !secSeen[i - 16]) { secSeen[i - 16] = 1; secStack[top++] = i - 16; }
+        if (z < 15 && !secSeen[i + 16]) { secSeen[i + 16] = 1; secStack[top++] = i + 16; }
+        if (y > 0 && !secSeen[i - 256]) { secSeen[i - 256] = 1; secStack[top++] = i - 256; }
+        if (y < 15 && !secSeen[i + 256]) { secSeen[i + 256] = 1; secStack[top++] = i + 256; }
+      }
+      for (let a = 0; a < 6; a++) if (faces & (1 << a)) for (let b = a + 1; b < 6; b++) if (faces & (1 << b)) bits |= 1 << PAIRBIT[a * 6 + b];
+    }
+    out[sy] = bits;
+  }
+  return out;
+}
+
 // Build the mesh for the centre chunk. chunks: 3x3 block arrays; meta: the centre's.
-export function meshChunk(chunks, meta) {
+// { greedy: false }: every face its own quad (tests).
+export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
   const rb = buildRegion(chunks);
   const { sky, blk } = computeLight(rb);
   const solid = new Buf(), water = new Buf();
@@ -173,6 +281,7 @@ export function meshChunk(chunks, meta) {
 
   // per-vertex helpers
   const vLight = [0, 0], cell = [0, 0, 0];
+  const cs = [0, 0, 0, 0], cb = [0, 0, 0, 0], ca = [0, 0, 0, 0];
   function cornerLight(c, du, dv, f) {
     // c: index of the cell in front of the face; du/dv: steps along the tangents.
     const a = c, s1 = c + du, s2 = c + dv, cc = c + du + dv;
@@ -194,6 +303,7 @@ export function meshChunk(chunks, meta) {
     const shape = SHAPE[id];
     const def = BLOCKS[id];
     const m = meta[lx + lz * CHUNK + y * CHUNK * CHUNK];
+    solid.sec = water.sec = (y / SECTION) | 0;
 
     if (shape === S_CUBE || shape === S_CUTOUT) {
       const sway = (id === B.ashleaves || id === B.pineleaves) ? 1 : 0;
@@ -208,21 +318,42 @@ export function meshChunk(chunks, meta) {
         const front = pos[1] >= HEIGHT ? c : at(pos[0], pos[1], pos[2]);
         const t = f.d === 1 ? (f.s > 0 ? (id === B.farmland && (m & 1) ? WET_FARMLAND : def.top) : def.bottom) : def.side;
         const du = stride[f.u], dv = stride[f.v];
-        const aos = [0, 0, 0, 0];
+        for (let k = 0; k < 4; k++) {
+          const [cu, cv] = f.corners[k];
+          let ao = 3;
+          if (pos[1] >= HEIGHT || pos[1] < 0) { vLight[0] = 15; vLight[1] = 0; }
+          else ao = cornerLight(front, cu ? du : -du, cv ? dv : -dv, f);
+          cs[k] = (vLight[0] * 17) & 255; cb[k] = (vLight[1] * 17) & 255; ca[k] = ao;
+        }
+        // A face that doesn't sway waits for the greedy pass below, which joins it with its neighbours alike into
+        // one bigger quad, when its light and shade are the same at all four corners (joined both ways), or
+        // change only across one direction (joined along the other): what's drawn is the same (light that changes
+        // only one way is a straight line across the face however it's cut), with far fewer triangles. Any other
+        // face is made now.
+        if (joining && !sway) {
+          // corner k's values, and which corners are (cu, cv) = (0, 0), (1, 0), (0, 1), (1, 1)
+          const K = f.s > 0 ? K_POS : K_NEG, a = K[0], b = K[1], c2 = K[2], d2 = K[3];
+          const eq = (p, q) => cs[p] === cs[q] && cb[p] === cb[q] && ca[p] === ca[q];
+          const uFlat = eq(a, b) && eq(c2, d2), vFlat = eq(a, c2) && eq(b, d2);
+          if (uFlat || vFlat) {
+            const mode = uFlat && vFlat ? 0 : uFlat ? 1 : 2;      // 0: both ways, 1: along u, 2: along v
+            const p0 = a, p1 = mode === 1 ? c2 : b;               // the values at its start and at its far side
+            const g = fi * CELLS + lx + lz * CHUNK + y * CHUNK * CHUNK;
+            gA[g] = 0x80000000 | t | (cs[p0] << 9) | (cb[p0] << 17) | (ca[p0] << 25) | (mode << 28);
+            gC[g] = mode ? cs[p1] | (cb[p1] << 8) | (ca[p1] << 16) : 0;
+            gCount[fi * HEIGHT + (f.d === 0 ? lx : f.d === 1 ? y : lz)]++;
+            continue;
+          }
+        }
         solid.ensure();
         for (let k = 0; k < 4; k++) {
           const [cu, cv] = f.corners[k];
           cell[0] = 0; cell[1] = 0; cell[2] = 0;
           cell[f.d] = f.s > 0 ? 1 : 0; cell[f.u] = cu; cell[f.v] = cv;
-          let ao = 3;
-          if (pos[1] >= HEIGHT || pos[1] < 0) { vLight[0] = 15; vLight[1] = 0; }
-          else ao = cornerLight(front, cu ? du : -du, cv ? dv : -dv, f);
-          aos[k] = ao;
           const [u, v] = faceUV(f, cell);
-          solid.vert(lx + cell[0], y + cell[1], lz + cell[2], tu(t, u), tv(t, v),
-            vLight[0] * 17, vLight[1] * 17, ao * 85, sway * 255, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+          solid.vert(lx + cell[0], y + cell[1], lz + cell[2], t, u, v, cs[k], cb[k], ca[k] * 85, sway * 255, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
         }
-        solid.quad(aos[0] + aos[2] < aos[1] + aos[3]);
+        solid.quad(ca[0] + ca[2] < ca[1] + ca[3]);
       }
     } else if (shape === S_LIQUID) {
       const above = y + 1 < HEIGHT ? rb[c + LAYER] : 0;
@@ -246,7 +377,7 @@ export function meshChunk(chunks, meta) {
           cell[f.d] = f.s > 0 ? 1 : 0; cell[f.u] = cu; cell[f.v] = cv;
           const yy = cell[1] * h;
           const [u, v] = faceUV(f, cell);
-          water.vert(lx + cell[0], y + yy, lz + cell[2], tu(t, u), tv(t, v), ls, lb, 255, f.d === 1 && f.s > 0 ? 255 : 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+          water.vert(lx + cell[0], y + yy, lz + cell[2], t, u, v, ls, lb, 255, f.d === 1 && f.s > 0 ? 255 : 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
         }
         water.quad(false);
       }
@@ -262,7 +393,7 @@ export function meshChunk(chunks, meta) {
           const us = side ? [1, 0, 0, 1] : [0, 1, 1, 0];
           for (let k = 0; k < 4; k++) {
             const [px, pz, py] = p[k];
-            solid.vert(lx + px, y + py * 0.95, lz + pz, tu(t, us[k]), tv(t, py), ls, lb, 255, py ? 160 : 0, 0, 127, 0);
+            solid.vert(lx + px, y + py * 0.95, lz + pz, t, us[k], py, ls, lb, 255, py ? 160 : 0, 0, 127, 0);
           }
           solid.quad(false);
         }
@@ -278,7 +409,7 @@ export function meshChunk(chunks, meta) {
           const us = side ? [1, 0, 0, 1] : [0, 1, 1, 0];
           for (let k = 0; k < 4; k++) {
             const [px, pz, py] = p[k];
-            solid.vert(lx + px, y + py * 0.94, lz + pz, tu(t, us[k]), tv(t, py), ls, lb, 255, py ? 110 : 0, 0, 127, 0);
+            solid.vert(lx + px, y + py * 0.94, lz + pz, t, us[k], py, ls, lb, 255, py ? 110 : 0, 0, 127, 0);
           }
           solid.quad(false);
         }
@@ -311,7 +442,7 @@ export function meshChunk(chunks, meta) {
             cell[f.u] = cu ? bx[f.u + 3] : bx[f.u];
             cell[f.v] = cv ? bx[f.v + 3] : bx[f.v];
             const [u, v] = faceUV(f, cell);
-            solid.vert(lx + cell[0], y + cell[1], lz + cell[2], tu(t, u), tv(t, v), fl, fb, 255, 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+            solid.vert(lx + cell[0], y + cell[1], lz + cell[2], t, u, v, fl, fb, 255, 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
           }
           solid.quad(false);
         }
@@ -319,13 +450,20 @@ export function meshChunk(chunks, meta) {
     }
   }
 
+  greedy(solid);
+
   // The centre chunk's light, for the game (mob spawning, lighting mobs and the hand).
   const light = new Uint8Array(CHUNK * CHUNK * HEIGHT);
+  let lowSky = HEIGHT;
   for (let y = 0; y < HEIGHT; y++) for (let lz = 0; lz < CHUNK; lz++) for (let lx = 0; lx < CHUNK; lx++) {
     const c = at(lx + CHUNK, y, lz + CHUNK);
     light[lx + lz * CHUNK + y * CHUNK * CHUNK] = (sky[c] << 4) | blk[c];
+    if (sky[c] && y < lowSky) lowSky = y;
   }
-  return { solid: solid.out(), water: water.out(), light, flames: new Float32Array(flames) };
+  // The sun's shadows only fall where the sky's light reaches: the sections below the lowest open block with any
+  // sky light (and one more) never cast a shadow anyone sees, and the shadow map leaves them out (visibility.js)
+  const shadowFrom = Math.max(0, ((lowSky / SECTION) | 0) - 1);
+  return { solid: solid.out(), water: water.out(), light, flames: new Float32Array(flames), vis: sectionVis(rb), shadowFrom };
 }
 
 // A torch: a square stick, standing up or leaning out from its wall, with the burning tip
@@ -355,7 +493,7 @@ function torchStick(buf, flames, lx, y, lz, meta, def, ls, lb) {
     const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
     if (cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0) { pts = [pts[0], pts[3], pts[2], pts[1]]; uvs = [uvs[0], uvs[3], uvs[2], uvs[1]]; }
     buf.ensure();
-    for (let k = 0; k < 4; k++) buf.vert(lx + pts[k][0], y + pts[k][1], lz + pts[k][2], tu(t, uvs[k][0]), tv(t, uvs[k][1]), ls, lb, 255, 0, Math.round(n[0] * 127), Math.round(n[1] * 127), Math.round(n[2] * 127));
+    for (let k = 0; k < 4; k++) buf.vert(lx + pts[k][0], y + pts[k][1], lz + pts[k][2], t, uvs[k][0], uvs[k][1], ls, lb, 255, 0, Math.round(n[0] * 127), Math.round(n[1] * 127), Math.round(n[2] * 127));
     buf.quad(false);
   };
   const v1 = 10 * p;                          // the stick's pixels in the torch tile
