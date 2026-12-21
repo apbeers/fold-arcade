@@ -1,6 +1,6 @@
 // Cragmoor played together, in plain Node: two copies of the game joined by a fake link
 // (the kit's Session on top, as on the phones, with the QR pairing skipped) and each with a
-// fake k.db. The host's world and edits reach the guest; the guest's digging, hits and chest
+// fake k.worlds. The host's world and edits reach the guest; the guest's digging, hits and chest
 // moves reach the host; creatures chase and hurt the guest. Then the shared world as copies:
 // the guest keeps one, both play apart, and meeting again merges them (the host's copy wins
 // where both changed a block); either phone can host it; the guest's own world stays too.
@@ -8,6 +8,7 @@
 //   node tools/tests/bots/together.mjs
 
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { fakeWorlds } from '../lib/cragmoor.mjs';
 import { Session, Smooth } from '../../../kit/session.js';
 import { B, I } from '../../../games/cragmoor/defs.js';
 import { countItem } from '../../../games/cragmoor/inventory.js';
@@ -38,18 +39,10 @@ function fakeNet() {
 }
 
 const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
-// k.db in memory, as IndexedDB would keep it
-function fakeDb() {
-  const m = new Map();
-  return {
-    m, get: async (k) => structuredClone(m.get(k)), set: async (k, v) => { m.set(k, structuredClone(v)); },
-    del: async (k) => { m.delete(k); }, keys: async (p = '') => [...m.keys()].filter((k) => k.startsWith(p)),
-  };
-}
 async function startGame(seed) {
   const g = await loadGame('cragmoor');
   g.k.net = fakeNet();
-  g.k.db = fakeDb();
+  g.k.worlds = fakeWorlds();
   g.debug.reset(g.k, seed);
   for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
   g.tap('a'); g.tap('a');                  // Singleplayer (no worlds: Create New World), then Create
@@ -95,7 +88,7 @@ check('the guest joins the host’s session', host.debug.T.host && guest.debug.T
 const welcomed = await until(host, guest, () => guest.debug.T.welcomed && !GP().frozen, 15);
 check('the guest is welcomed into the host’s world', welcomed && Gs().seed === H().seed && Gs().worldId === H().worldId, `guest seed ${Gs().seed}, host ${H().seed}`);
 const ownId = guest.debug.worldList().find((w) => w.seed === ownSeed)?.id;
-check('the guest’s own world is kept on their phone', !!ownId && !!(await guest.k.db.get(`save:${ownId}`)));
+check('the guest’s own world is kept on their phone', !!ownId && !!(await guest.k.worlds.store(ownId).get('meta')));
 check('the guest arrives next to the host', Math.hypot(GP().x - HP().x, GP().z - HP().z) < 4, `${Math.hypot(GP().x - HP().x, GP().z - HP().z).toFixed(1)} apart`);
 await until(host, guest, () => guest.debug.world.get(hx, hy, hz) >= 0, 5);
 check('the guest sees what the host built before they came', guest.debug.world.get(hx, hy, hz) === B.ashplanks);
@@ -298,7 +291,7 @@ check('and the host carries on', !guest.debug.T.s && Gs().phase === 'play' && !g
   const data = guest.game.save(guest.k);
   const again = await loadGame('cragmoor');
   Object.assign(again.store, guest.store);
-  again.k.db = guest.k.db; again.k.net = fakeNet();
+  again.k.worlds = guest.k.worlds; again.k.net = fakeNet();
   again.game.init(again.k);
   again.game.load(JSON.parse(JSON.stringify(data)), again.k, { opening: true });
   for (let i = 0; i < 10; i++) { again.game.update(1 / 60, again.k); await sleep(); }
@@ -312,6 +305,6 @@ check('and the host carries on', !guest.debug.T.s && Gs().phase === 'play' && !g
 // a world can be deleted from a phone
 await guest.debug.switchWorld(sharedId);
 await guest.debug.deleteWorld(ownId);
-check('a world can be deleted from the phone', !guest.debug.worldList().some((w) => w.id === ownId) && !(await guest.k.db.get(`save:${ownId}`)));
+check('a world can be deleted from the phone', !guest.debug.worldList().some((w) => w.id === ownId) && !(await guest.k.worlds.store(ownId).get('meta')));
 
 done();

@@ -175,7 +175,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   d.openScreen(d.S, 'options'); g.game.update(1 / 60, g.k);
   g.tap('x');
   for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
-  check('Options → Main menu (X) saves and shows your worlds', d.S.phase === 'title' && H.page === 'single' && d.savedWorlds()[0]?.id === first && (await d.vault.get(`save:${first}`))?.player.inv[20]?.id === I.rod);
+  check('Options → Main menu (X) saves and shows your worlds', d.S.phase === 'title' && H.page === 'single' && d.savedWorlds()[0]?.id === first && (await d.worldSave.get(first))?.player.inv[20]?.id === I.rod);
   // Y: Create New World, with a name, a mode and a seed
   g.tap('y');
   check('Y on the list opens Create New World', H.page === 'create');
@@ -208,7 +208,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g.tap('down'); g.tap('right');                           // Mode: Creative
   g.tap('a');
   await wait(() => H.page === 'single');
-  const edited = await d.vault.get(`save:${second}`);
+  const edited = await d.worldSave.get(second);
   check('Edit World renames it and changes its mode, on the list and in its save', renamed !== name && d.savedWorlds()[0].name === renamed && edited.name === renamed && edited.creative === true && d.savedWorlds()[0].mode === 'creative', `${renamed} ${JSON.stringify(d.savedWorlds()[0])}`);
   // deleting asks first
   const n0 = d.savedWorlds().length;
@@ -218,7 +218,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const asked = H.page === 'confirm' && d.savedWorlds().length === n0;
   tapAt(87, 151);                                          // Delete, on the question
   await wait(() => d.savedWorlds().length < n0);
-  check('Delete asks first, then deletes that world from this phone', asked && d.savedWorlds().length === n0 - 1 && !d.savedWorlds().some((w) => w.id === target) && !(await d.vault.get(`save:${target}`)), `${n0} → ${d.savedWorlds().length}`);
+  check('Delete asks first, then deletes that world from this phone', asked && d.savedWorlds().length === n0 - 1 && !d.savedWorlds().some((w) => w.id === target) && !(await d.worldSave.get(target)), `${n0} → ${d.savedWorlds().length}`);
   // taps work too: Back, then Multiplayer
   tapAt(256, 199);                                         // Back (the last of three buttons)
   tapAt(160, 136);                                         // Multiplayer
@@ -229,19 +229,19 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
   // a world made by a newer Cragmoor (players may have one from a bigger version): listed, kept safe,
   // never opened wrong or deleted
-  const newer = { ...(await d.vault.get(`save:${second}`)), worldId: 'wnewer1', name: 'Far Future', sv: 99, at: Date.now() };
-  await d.vault.set('save:wnewer1', newer);
+  const newer = { ...(await d.worldSave.get(second)), worldId: 'wnewer1', name: 'Far Future', sv: 99, at: Date.now() };
+  await d.worldSave.set('wnewer1', newer);
   g.store.worlds = [{ id: 'wnewer1', name: 'Far Future', seed: 5, mode: 'survival', at: Date.now() + 1000 }, ...g.store.worlds];
   await d.checkWorlds(true);
   const early = d.worldList().find((w) => w.id === 'wnewer1');
-  check('the menu marks a newer world kept safe before anyone picks it', /newer Cragmoor/.test(early?.kept || '') && (await d.vault.get('save:wnewer1'))?.sv === 99, early?.kept);
+  check('the menu marks a newer world kept safe before anyone picks it', /newer Cragmoor/.test(early?.kept || '') && (await d.worldSave.get('wnewer1'))?.sv === 99, early?.kept);
   d.homePage('single');
   g.tap('a');
   await wait(() => !!d.S.notice);
   await d.switchWorld('wnewer1');                          // (the same open, still under way: wait for it to finish)
   const kept = d.worldList().find((w) => w.id === 'wnewer1');
   check('a world from a newer Cragmoor doesn’t open, and the menu says why', d.S.phase === 'title' && /newer Cragmoor/.test(d.S.notice?.text || '') && /kept safe/i.test(d.S.notice?.text || ''), d.S.notice?.text);
-  check('…it stays on the list, marked kept safe, and its save is untouched', !!kept?.kept && d.savedWorlds().some((w) => w.id === 'wnewer1') && (await d.vault.get('save:wnewer1'))?.sv === 99);
+  check('…it stays on the list, marked kept safe, and its save is untouched', !!kept?.kept && d.savedWorlds().some((w) => w.id === 'wnewer1') && (await d.worldSave.get('wnewer1'))?.sv === 99);
   g.tap('x');
   check('…Edit doesn’t open on it', H.page !== 'edit');
 

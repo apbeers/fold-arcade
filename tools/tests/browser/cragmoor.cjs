@@ -106,7 +106,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   for (let i = 0; i < 40 && !stored; i++) {
     await p.waitForTimeout(250);
     stored = !!await dbg(`const w = d.world, key = Math.floor(a[0] / 16) + ',' + Math.floor(a[2] / 16);
-      return w.db.get(w.worldId + ':' + key).then((r) => !!r)`, spot);
+      return import('/kit/vault.js').then((m) => m.vault.idle()).then(() => w.db.get(key)).then((r) => !!r)`, spot);
   }
   check('pausing writes the changed ground to the phone at once', stored);
   const wid = await dbg('return d.S.worldId');

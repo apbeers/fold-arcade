@@ -20,7 +20,7 @@ const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
   const b = await launch({ gl: true });
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
   // shadows off (software WebGL draws a frame in a fraction of the time), as a player can set
-  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fold-arcade.cragmoor.opts', JSON.stringify({ v: 4, shaders: true, shadows: false })); } } catch {} });
+  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fa:cragmoor/device/opts', JSON.stringify({ v: { v: 4, shaders: true, shadows: false }, at: 0 })); } } catch {} });
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/build\.json|404/.test(m.text()) || /shader|program/i.test(m.text()) && m.type() === 'warning') errors.push(m.text().slice(0, 300)); });

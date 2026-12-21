@@ -1,0 +1,442 @@
+// The vault's online half: the player and this device on the platform server, and keeping every synced
+// store (kit/vault.js) the same on all the player's devices (docs/online.md → Players, Cloud saves). The only
+// file that talks to the server's player, save and sync endpoints. Nothing here is ever waited on by play: it
+// works in the background, from what the vault already holds, and offline it simply waits.
+//
+// Sync, per cloud store (a game's or the platform's: 'g:<space>'; a world's: 'w:<space>/world.<id>'): pull
+// what changed since the last pull (a piece not changed here is taken as it is; one changed here too goes to
+// the merge), then upload the changed pieces with `base` = the revision they came from; a conflict is merged
+// and uploaded again. Merge: a store's own merger (vault-cloud mergers: scores keep both lists), else the
+// newest write wins. Worlds are registered on the server the first time they upload (their id as a UUID).
+// When: at launch, when the app comes back to the front, on the server's `changed` nudge (the socket), a few
+// seconds after a save, and every 30 s while anything is waiting; offline or failing, with a growing wait.
+//
+//   import { cloud } from './vault-cloud.js'
+//   cloud.start()                     every page (updates.js startApp does it); cloud.syncNow()
+//   cloud.player()                    { id, name, color, icon } or null; cloud.onPlayer(fn)
+//   cloud.setName(name)               kept and sent when online
+//   await cloud.playerCode()          the 6-word code ("Show my QR code"); newPlayerCode() replaces it
+//   await cloud.signIn(code)          this device becomes that player's (their saves come down, ours merge up)
+//   cloud.addMe()                     { code, link, done: Promise<player>, cancel() }: a new device asks
+//   await cloud.approve(code)         a signed-in device lets it in
+//   await cloud.devices()             the player's devices; signOutDevice(id), renameDevice(id, label)
+//   cloud.dropWorld(space, id)        a world deleted here: deleted (or left) on the server too
+//   cloud.worldName(space, id, name)  the name a world is registered under
+// Status (green/red dots): vault.status().cloud = { state: 'off' | 'offline' | 'syncing' | 'ok' | 'error',
+// syncedAt, pending, error, player }.
+
+import { vault as defaultVault, PLATFORM, splitName, nameOf, encode, decode, isStoreName } from './vault.js';
+
+export const LIVE_SERVER = 'https://fold-arcade-01fd476582a6.herokuapp.com';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LOCAL_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+// A world id the server takes: UUIDs as they are; anything else (Cragmoor's older ids) as a UUID made from it,
+// the same on every device.
+export function worldUUID(space, id) {
+  if (UUID_RE.test(id)) return id.toLowerCase();
+  const h = (seed) => {
+    let a = 0x811c9dc5 ^ seed;
+    for (const ch of `${space}/${id}`) { a ^= ch.charCodeAt(0); a = Math.imul(a, 0x01000193) >>> 0; }
+    a ^= a >>> 13; a = Math.imul(a, 0x5bd1e995) >>> 0; a ^= a >>> 15;
+    return (a >>> 0).toString(16).padStart(8, '0');
+  };
+  const x = h(1) + h(2) + h(3) + h(4);
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-5${x.slice(13, 16)}-${'89ab'[parseInt(x[16], 16) & 3]}${x.slice(17, 20)}-${x.slice(20, 32)}`;
+}
+// A piece key the server takes (visible ASCII, no spaces, ≤ 200), and back.
+export const pieceKey = (k) => (/^[\x21-\x7e]{1,200}$/.test(k) && !k.startsWith('~') ? k : `~${encodeURIComponent(k)}`);
+export const fromPieceKey = (k) => (k.startsWith('~') ? decodeURIComponent(k.slice(1)) : k);
+
+// Merging a piece changed on two devices: by store, else the newest write wins. (local, server) values.
+export const mergers = {
+  scores: (a, b) => {
+    if (!Array.isArray(a) || !Array.isArray(b)) return Array.isArray(a) ? a : b;
+    const seen = new Set(), out = [];
+    for (const e of [...a, ...b]) { const id = `${e?.score}|${e?.at}`; if (!seen.has(id)) { seen.add(id); out.push(e); } }
+    return out.sort((x, y) => y.score - x.score || x.at - y.at).slice(0, Math.max(a.length, b.length, 10));
+  },
+};
+
+function guessLabel() {
+  try {
+    if (matchMedia('(pointer: fine)').matches && !navigator.maxTouchPoints) return 'Computer';
+    return Math.min(screen.width, screen.height) >= 700 ? 'Tablet' : 'Phone';
+  } catch { return 'Device'; }
+}
+
+// Where the server is: ?server=<http://localhost:port> (tests; kept on this device; ?server=off clears it),
+// else the live server on the arcade's own site, else none (a local copy of the arcade: no cloud).
+function defaultServer(v) {
+  try {
+    const q = new URLSearchParams(location.search).get('server');
+    if (q === 'off') v.del(PLATFORM, 'device', 'server');
+    else if (q && (LOCAL_RE.test(q) || q === LIVE_SERVER)) v.set(PLATFORM, 'device', 'server', q);
+    const saved = v.get(PLATFORM, 'device', 'server', null);
+    if (saved) return saved;
+    return location.hostname === 'andrewbeers.me' ? LIVE_SERVER : null;
+  } catch { return null; }
+}
+
+export function createCloud(v = defaultVault, opts = {}) {
+  const fetchFn = opts.fetch || ((...a) => fetch(...a));
+  let url = opts.url !== undefined ? opts.url : defaultServer(v);
+  const label = opts.label || guessLabel();
+  const timeoutMs = opts.timeout || 20000;
+  const PUSH_AFTER = opts.pushAfter ?? 4000, EVERY = opts.every ?? 30000;
+  const ident = () => v.get(PLATFORM, 'device', 'cloud', null);       // { token, player, device }
+  const playerFns = new Set();
+  let started = false, running = null, again = false, timer = 0, failWait = 0, sock = null, sockWait = 1000;
+  const pullWanted = new Set();      // cloud stores the server said changed
+
+  const setStatus = (patch) => v.setCloudStatus(patch);
+  setStatus({ state: url ? 'offline' : 'off', player: ident()?.player || null, syncedAt: v.get(PLATFORM, 'device', 'cloud.synced', 0) });
+
+  // ---------------------------------------------------------------- HTTP
+  class HttpError extends Error { constructor(status, body) { super(body?.message || `HTTP ${status}`); this.status = status; this.code = body?.error; this.body = body; } }
+  async function call(method, path, body, { auth = true } = {}) {
+    if (!url) throw new HttpError(0, { error: 'off', message: 'no server' });
+    const headers = { 'content-type': 'application/json' };
+    if (auth) {
+      const id = ident();
+      if (!id?.token) throw new HttpError(401, { error: 'unauthorized', message: 'not signed in' });
+      headers.authorization = `Bearer ${id.token}`;
+    }
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const t = setTimeout(() => ac?.abort(), timeoutMs);
+    let res;
+    try {
+      res = await fetchFn(url + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ac?.signal });
+    } catch (e) { throw Object.assign(new HttpError(0, { error: 'offline', message: String(e?.message || e) }), { offline: true }); }
+    finally { clearTimeout(t); }
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    if (!res.ok) {
+      if (res.status === 401 && auth) signedOut();
+      throw new HttpError(res.status, data);
+    }
+    return data;
+  }
+
+  // ---------------------------------------------------------------- the player
+  function keep(answer) {
+    const id = { token: answer.token, player: answer.player, device: answer.device };
+    v.set(PLATFORM, 'device', 'cloud', id);
+    setStatus({ player: id.player });
+    for (const fn of playerFns) { try { fn(id.player); } catch { /* theirs */ } }
+  }
+  function signedOut() {
+    if (!ident()) return;
+    v.del(PLATFORM, 'device', 'cloud');
+    setStatus({ player: null });
+    for (const fn of playerFns) { try { fn(null); } catch { /* theirs */ } }
+    // a new player on the next sync: everything here uploads to it
+    v.sync.resetRevisions().catch(() => {});
+  }
+  async function ensurePlayer() {
+    if (ident()?.token) return ident();
+    const name = v.get(PLATFORM, 'device', 'cloud.name', null);
+    keep(await call('POST', '/api/players', { label, ...(name ? { name } : {}) }, { auth: false }));
+    v.del(PLATFORM, 'device', 'cloud.name');
+    await v.sync.resetRevisions();     // a brand-new player: everything on this phone uploads
+    return ident();
+  }
+  async function switchTo(answer) {
+    keep(answer);
+    await v.sync.resetRevisions();
+    kick(0);
+    return answer.player;
+  }
+
+  // ---------------------------------------------------------------- one store
+  const cursorOf = async (cid) => (await v.sync.meta.get(cid)) || {};
+  const setCursor = (cid, c) => v.sync.meta.put(cid, c);
+  function where(cid, c) {
+    if (cid.startsWith('g:')) return { path: `/api/me/saves/${cid.slice(2)}`, space: cid.slice(2), world: null };
+    const [space, store] = cid.slice(2).split('/');
+    const id = store.slice('world.'.length);
+    return { path: `/api/worlds/${c.uuid || worldUUID(space, id)}/saves`, space, store, world: c.uuid || worldUUID(space, id) };
+  }
+  const localName = (cid, w, pk) => {
+    const k = fromPieceKey(pk);
+    if (w.world) return nameOf(w.space, w.store, k);
+    const i = k.indexOf('/');
+    return i > 0 ? nameOf(w.space, k.slice(0, i), k.slice(i + 1)) : null;
+  };
+  const wrapped = (d) => d && typeof d === 'object' && 'v' in d && typeof d.at === 'number';
+
+  // A piece changed on both sides: what stays. Returns { rec, dirty }.
+  function merge(store, local, srv) {
+    const sv = srv.deleted ? undefined : wrapped(srv.data) ? decode(srv.data.v) : srv.data;
+    const sat = srv.deleted ? Date.parse(srv.updated || 0) || 0 : wrapped(srv.data) ? srv.data.at : Date.parse(srv.updated || 0) || 0;
+    const m = mergers[store];
+    if (m && !local.x && !srv.deleted) {
+      const v2 = m(local.v, sv);
+      const same = JSON.stringify(encode(v2)) === JSON.stringify(encode(sv));
+      return { rec: { v: v2, at: same ? sat : Math.max(local.at, sat), r: srv.rev }, dirty: !same };
+    }
+    if (local.at >= sat) return { rec: { ...(local.x ? { x: 1 } : { v: local.v }), at: local.at, r: srv.rev }, dirty: true };
+    return { rec: srv.deleted ? null : { v: sv, at: sat, r: srv.rev }, dirty: false };
+  }
+  async function takeServer(cid, w, p) {
+    const name = localName(cid, w, p.key);
+    if (!name) return;
+    const { store } = splitName(name);
+    if (!isStoreName(store) || store === 'device' || store === 'keep') return;
+    let local;
+    try { local = await v.sync.recOf(name); } catch { return; }
+    if (local?.d) {
+      const { rec, dirty } = merge(store, local, p);
+      await v.sync.applyCloud(name, rec, dirty);
+      return;
+    }
+    if (p.deleted) { if (local) await v.sync.applyCloud(name, null); return; }
+    const val = wrapped(p.data) ? decode(p.data.v) : p.data;
+    await v.sync.applyCloud(name, { v: val, at: wrapped(p.data) ? p.data.at : Date.now(), r: p.rev });
+  }
+  async function pull(cid) {
+    let c = await cursorOf(cid);
+    const w = where(cid, c);
+    if (c.blocked || c.deleted) return;
+    for (let i = 0; i < 200; i++) {
+      let a;
+      try { a = await call('GET', `${w.path}?since=${c.since || 0}`); } catch (e) {
+        if (w.world && (e.status === 404 || e.status === 403)) return;     // not on the server (yet), or not ours
+        throw e;
+      }
+      for (const p of a.pieces || []) await takeServer(cid, w, p);
+      c = { ...(await cursorOf(cid)), since: a.until };
+      await setCursor(cid, c);
+      if (!a.more) return;
+    }
+  }
+  async function register(cid, c, w) {
+    if (c.registered) return true;
+    try {
+      await call('POST', '/api/worlds', { game: w.space, name: (c.name || 'World').slice(0, 40), id: w.world });
+    } catch (e) {
+      if (e.code === 'id_taken') { await setCursor(cid, { ...c, blocked: 'id_taken' }); return false; }     // someone else's copy: kept here only
+      throw e;
+    }
+    await setCursor(cid, { ...(await cursorOf(cid)), registered: true, uuid: w.world });
+    return true;
+  }
+  async function push(cid) {
+    let c = await cursorOf(cid);
+    if (c.blocked) return;
+    const w = where(cid, c);
+    if (w.world && !(await register(cid, c, w))) return;
+    for (let round = 0; round < 4; round++) {
+      const dirty = await v.sync.dirtyOf(cid);
+      if (!dirty.length) return;
+      let n = 0;
+      while (n < dirty.length) {
+        const batch = [];
+        let bytes = 0;
+        for (; n < dirty.length && batch.length < 200; n++) {
+          const d = dirty[n];
+          const key = pieceKey(w.world ? d.key : `${d.store}/${d.key}`);
+          if (key.length > 200) continue;
+          const piece = d.rec.x ? { key, deleted: true, base: d.rec.r || 0 } : { key, data: { v: encode(d.rec.v), at: d.rec.at }, base: d.rec.r || 0 };
+          const size = d.rec.x ? 0 : JSON.stringify(piece.data).length;
+          if (size > 1000000) { tooBig(d.name); continue; }
+          if (batch.length && bytes + size > 3500000) break;
+          batch.push([d, piece]); bytes += size;
+        }
+        if (!batch.length) continue;
+        let a;
+        try { a = await call('POST', w.path, { pieces: batch.map(([, p]) => p) }); } catch (e) {
+          if (e.code === 'too_big' && e.body?.key) { tooBig(batch.find(([, p]) => p.key === e.body.key)?.[0].name); continue; }
+          if (w.world && (e.status === 404 || e.status === 403)) { await setCursor(cid, { ...(await cursorOf(cid)), registered: false }); }
+          throw e;
+        }
+        const byKey = new Map(batch.map(([d, p]) => [p.key, d]));
+        for (const s of a.saved || []) { const d = byKey.get(s.key); if (d) await v.sync.markPushed(d.name, d.rec.at, s.rev); }
+        for (const p of a.conflicts || []) await takeServer(cid, w, p);
+      }
+      await v.idle();
+    }
+  }
+  const big = new Set();
+  function tooBig(name) { if (name && !big.has(name)) { big.add(name); console.warn('cloud: too big to upload', name); } }
+
+  // ---------------------------------------------------------------- the whole sync
+  async function syncAll() {
+    if (!url) { setStatus({ state: 'off' }); return; }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { setStatus({ state: 'offline' }); throw Object.assign(new Error('offline'), { offline: true }); }
+    setStatus({ state: 'syncing', error: null });
+    await ensurePlayer();
+    await sendName();
+    await dropWorlds();
+    // what the server has that's newer than ours
+    const wanted = new Set(pullWanted);
+    pullWanted.clear();
+    const metas = new Map(await v.sync.meta.all());
+    const { stores = [] } = await call('GET', '/api/me/stores');
+    for (const s of stores) { const cid = `g:${s.game}`; if ((metas.get(cid)?.since || 0) !== s.seq) wanted.add(cid); }
+    const { worlds = [] } = await call('GET', '/api/worlds');
+    for (const wd of worlds) {
+      if (!wd.persistent) continue;
+      let cid = [...metas].find(([, m]) => m.uuid === wd.id)?.[0];
+      if (!cid) { cid = `w:${wd.game}/world.${wd.id}`; await setCursor(cid, { uuid: wd.id, registered: true, name: wd.name }); metas.set(cid, { uuid: wd.id }); }
+      if ((metas.get(cid)?.since || 0) !== wd.seq) wanted.add(cid);
+    }
+    for (const cid of wanted) await pull(cid);
+    await v.idle();
+    for (const cid of await v.sync.dirtyStores()) await push(cid);
+    const left = (await v.sync.dirtyStores()).length;
+    const at = Date.now();
+    v.set(PLATFORM, 'device', 'cloud.synced', at);
+    setStatus({ state: 'ok', syncedAt: at, pending: left, error: null });
+  }
+  // One sync at a time; asked again while running: once more after.
+  function syncNow() {
+    if (running) { again = true; return running; }
+    clearTimeout(timer); timer = 0;
+    running = (async () => {
+      try {
+        do { again = false; await syncAll(); } while (again);
+        failWait = 0;
+        if (started && v.status().cloud.pending) kick(EVERY);
+      } catch (e) {
+        if (!url) return;
+        const offline = e?.offline || e?.status === 0;
+        setStatus({ state: offline ? 'offline' : 'error', error: offline ? null : String(e?.message || e) });
+        failWait = Math.min(300e3, failWait ? failWait * 2 : 15e3);
+        if (e?.status === 429 && e.body?.retry_after) failWait = Math.max(failWait, e.body.retry_after * 1000);
+        if (started) kick(failWait);
+      } finally { running = null; }
+    })();
+    return running;
+  }
+  let due = 0;
+  function kick(ms) {
+    if (!url) return;
+    const at = Date.now() + Math.max(0, ms);
+    if (timer && due <= at) return;          // already due sooner
+    clearTimeout(timer);
+    due = at;
+    timer = setTimeout(() => { timer = 0; syncNow(); }, Math.max(0, ms));
+  }
+
+  // ---------------------------------------------------------------- the socket (the server's nudges)
+  function connect() {
+    if (!started || sock || !url || typeof WebSocket !== 'function' || opts.socket === false || !ident()?.token) return;
+    let ws;
+    try { ws = new WebSocket(url.replace(/^http/, 'ws') + '/ws'); } catch { return; }
+    sock = ws;
+    ws.onopen = () => { sockWait = 1000; ws.send(JSON.stringify({ t: 'hello', token: ident()?.token })); };
+    ws.onmessage = async (e) => {
+      let m;
+      try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'changed' && m.by !== ident()?.device?.id) {
+        if (m.game) pullWanted.add(`g:${m.game}`);
+        if (m.world) { const c = (await v.sync.meta.all()).find(([, x]) => x.uuid === m.world)?.[0]; if (c) pullWanted.add(c); }
+        kick(500);
+      } else if (m.t === 'me' && m.player) {
+        const id = ident(); if (id) keep({ ...id, player: m.player });
+      } else if (m.t === 'worlds') kick(1000);
+      else if (m.t === 'signed_out') signedOut();
+    };
+    ws.onclose = (e) => {
+      sock = null;
+      if (e.code === 4401) { signedOut(); return; }
+      if (started) { setTimeout(connect, sockWait); sockWait = Math.min(30e3, sockWait * 2); }
+    };
+    ws.onerror = () => { /* onclose follows */ };
+  }
+
+  // ---------------------------------------------------------------- names, worlds
+  async function sendName() {
+    const want = v.get(PLATFORM, 'device', 'cloud.name', null);
+    if (!want || !ident()) return;
+    const a = await call('PATCH', '/api/me', { name: want });
+    v.del(PLATFORM, 'device', 'cloud.name');
+    const id = ident(); if (id) keep({ ...id, player: a.player });
+  }
+  async function dropWorlds() {
+    for (const [cid, c] of await v.sync.meta.all()) {
+      if (!c.deleted) continue;
+      if (c.registered) {
+        try { await call('DELETE', `/api/worlds/${c.uuid}`); } catch (e) {
+          if (e.code === 'owner_only') { try { await call('DELETE', `/api/worlds/${c.uuid}/members/${ident()?.player?.id}`); } catch (e2) { if (e2.status !== 404) throw e2; } }
+          else if (e.status !== 404) throw e;
+        }
+      }
+      await setCursor(cid, null);
+    }
+  }
+
+  const api = {
+    get url() { return url; },
+    configure(o) { if ('url' in o) { url = o.url; setStatus({ state: url ? 'offline' : 'off' }); } },
+    start() {
+      if (started) return api;
+      started = true;
+      if (!url) { setStatus({ state: 'off' }); return api; }
+      v.onDirty(() => kick(PUSH_AFTER));
+      if (typeof addEventListener === 'function') {
+        addEventListener('online', () => kick(0));
+        addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kick(0); else if (v.status().cloud.pending || running) syncNow(); });
+      }
+      kick(opts.firstDelay ?? 300);
+      setTimeout(connect, 2000);
+      return api;
+    },
+    stop() { started = false; clearTimeout(timer); timer = 0; try { sock?.close(); } catch { /* gone */ } sock = null; },
+    syncNow,
+    player: () => ident()?.player || null,
+    device: () => ident()?.device || null,
+    onPlayer: (fn) => { playerFns.add(fn); return () => playerFns.delete(fn); },
+    setName(name) {
+      name = String(name || '').trim().slice(0, 24);
+      if (!name) return;
+      v.set(PLATFORM, 'device', 'cloud.name', name);
+      const id = ident(); if (id) keep({ ...id, player: { ...id.player, name } });
+      kick(0);
+    },
+    async playerCode() { await ensurePlayer(); return (await call('GET', '/api/me/code')).code; },
+    async newPlayerCode() { await ensurePlayer(); return (await call('POST', '/api/me/code')).code; },
+    async signIn(code) { return switchTo(await call('POST', '/api/signin', { code, label }, { auth: false })); },
+    addMe() {
+      let stop = false;
+      const start = call('POST', '/api/link', { label }, { auth: false });
+      const out = {
+        code: null, link: null,
+        cancel: () => { stop = true; },
+        ready: start.then((a) => { out.code = a.code; out.link = `#a=${a.code}`; return a; }),
+      };
+      out.done = start.then(async (a) => {
+        for (;;) {
+          if (stop) throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
+          await sleep(opts.pollMs ?? 2000);
+          const r = await call('POST', '/api/link/poll', { secret: a.secret }, { auth: false });
+          if (r.status === 'approved') return switchTo(r);
+        }
+      });
+      return out;
+    },
+    async approve(code) { await ensurePlayer(); return call('POST', '/api/me/link/approve', { code }); },
+    async devices() { return (await call('GET', '/api/me/devices')).devices; },
+    async renameDevice(id, lbl) { return (await call('PATCH', `/api/me/devices/${id}`, { label: lbl })).device; },
+    async signOutDevice(id) { return call('DELETE', `/api/me/devices/${id}`); },
+    async worldName(space, id, name) {
+      const cid = `w:${space}/world.${id}`, c = await cursorOf(cid);
+      if (c.name === name) return;
+      await setCursor(cid, { ...c, name: String(name || 'World').slice(0, 40) });
+      if (c.registered && ident()) call('PATCH', `/api/worlds/${c.uuid}`, { name }).catch(() => {});
+    },
+    async dropWorld(space, id) {
+      const cid = `w:${space}/world.${id}`, c = await cursorOf(cid);
+      await setCursor(cid, { ...c, uuid: c.uuid || worldUUID(space, id), deleted: true });
+      kick(PUSH_AFTER);
+    },
+    // tests
+    _call: call,
+  };
+  return api;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export const cloud = createCloud();

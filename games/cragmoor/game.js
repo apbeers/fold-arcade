@@ -21,7 +21,7 @@ import { Renderer } from './render.js';
 import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
-import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, vault, checkWorlds } from './worlds.js';
+import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
 import { F } from './formats.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
@@ -109,7 +109,7 @@ function applyOpts(k) {
   if (key === lastOpts) return;
   const prev = lastOpts ? lastE : null, E = lastE = effective(k, S.opts);
   lastOpts = key;
-  k.store.set('opts', S.opts);
+  (k.deviceStore || k.store).set('opts', S.opts);       // options are per device (graphics)
   if (R && (!prev || prev.shadows !== E.shadows)) R.setShadows(E.shadows);
   if (R && (!prev || prev.shaders !== E.shaders)) R.setRich(E.shaders);
   if (R && (!prev || prev.textures !== E.textures)) R.setTextures(E.textures);   // painted the first time it's picked
@@ -124,14 +124,14 @@ function reset(k, seed) {
   setKk(k);
   stopWorld();
   if (k.three && !R) {
-    setR(new Renderer(k.three, { shadows: (k.store.get('opts', {}) || {}).shadows !== false }));
+    setR(new Renderer(k.three, { shadows: ((k.deviceStore || k.store).get('opts', {}) || {}).shadows !== false }));
     R.farland = new FarLand(R);
     k.three.render = () => R.render();
   }
   if (!T) setT(createTogether(G));
   setS(newState(seed));
   wire();
-  const stored = k.store.get('opts', {}) || {};
+  const stored = (k.deviceStore || k.store).get('opts', {}) || {};
   // options from before v2 lose Invert look, and from before v3 Auto jump: both go back to
   // their defaults (off, on) unless you change them yourself
   if (!(stored.v >= 2)) delete stored.invert;
@@ -361,7 +361,7 @@ export const game = {
     };
     // a copy with the world's other data too, once it has opened: if the kit's copy ever can't be
     // loaded, the world is still on the phone (Worlds list) for a later update to open
-    if (world.ready && !world.failed && !P.frozen) vault.set(`save:${S.worldId}`, d).catch?.(() => {});
+    if (world.ready && !world.failed && !P.frozen) worldSave.set(S.worldId, d).catch?.(() => {});
     return d;
   },
 
@@ -407,7 +407,7 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
+  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, worldSave, worldStore, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   looksView, optionRows: () => optionRows(S), get kk() { return kk; },

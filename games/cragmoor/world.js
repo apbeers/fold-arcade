@@ -90,7 +90,7 @@ class Inline {
 const WRITE_EVERY = 180;   // seconds between timed saves of changed ground
 
 export class World {
-  // opts: { seed, worldId, db (k.db or null), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
+  // opts: { seed, worldId, db (the world's store, k.worlds.store(id), or null: kept in memory), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
   // onChange(x, y, z, id, old) (every change: grass and soil watch it, farm.js) }
   // Playing together: onSet(x, y, z, id, meta, primary, remote) hears every change (primary:
   // made directly, not a knock-on like falling sand); remote(cx, cz) -> Promise<{ b, m } | null>
@@ -126,10 +126,10 @@ export class World {
     // Opening: first bring the saved world up to this version's format (formats.js), then list
     // its saved chunks. If either fails the world stays closed and untouched (game.js parks it).
     this.opened = !this.db ? Promise.resolve() : prepareWorld(this.db, this.worldId, { rle, decode: decodeChunk })
-      .then((fmt) => { this.format = fmt; return Promise.all([this.db.keys(`${this.worldId}:`), this.db.get(`${this.worldId}:changes`)]); })
+      .then((fmt) => { this.format = fmt; return Promise.all([this.db.keys(''), this.db.get('changes')]); })
       .then(([keys, ch]) => {
         if (this.stopped) return;
-        for (const k of keys) { const key = k.slice(this.worldId.length + 1); if (CHUNK_KEY.test(key)) this.saved.add(key); }
+        for (const key of keys) if (CHUNK_KEY.test(key)) this.saved.add(key);
         if (Array.isArray(ch) && !opts.freshChanges) for (let i = 0; i < ch.length; i += 5) this.changes.set(`${ch[i]},${ch[i + 1]},${ch[i + 2]}`, [ch[i + 3], ch[i + 4]]);
         this.ready = true;
       })
@@ -139,14 +139,13 @@ export class World {
   // The world (converted from an older format, if it was) has been played: drop the old copies.
   confirm() { if (this.ready && !this.failed && this.format?.checked === false) confirmWorld(this.db, this.worldId, this.format).catch(() => {}); }
 
-  // A saved chunk that can't be read: put the record aside ("<id>:bad:<key>") before anything
+  // A saved chunk that can't be read: put the record aside ("bad:<key>") before anything
   // can save over it; the chunk is made fresh from the seed meanwhile.
   keepBad(key, raw, e) {
     if (this.bad.has(key)) return;
     this.bad.add(key);
     console.warn(`Cragmoor: chunk ${key} couldn't be read, kept aside`, e);
-    const at = `${this.worldId}:bad:${key}`;
-    this.db?.get(at).then((had) => (had == null ? this.put(`bad:${key}`, raw) : null)).catch(() => {});
+    this.db?.get(`bad:${key}`).then((had) => (had == null ? this.put(`bad:${key}`, raw) : null)).catch(() => {});
     this.onBad?.(key);
   }
   get writable() { return !this.failed && !this.stopped; }
@@ -222,7 +221,7 @@ export class World {
     if (c && c.blocks) return c.edited ? pack(rle(c.blocks), rle(c.meta)) : null;
     if (this.memSaved.has(key)) { const m = this.memSaved.get(key); return pack(rle(m.blocks), rle(m.meta)); }
     if (this.saved.has(key) && this.db) {
-      const d = await this.db.get(`${this.worldId}:${key}`).catch(() => null);
+      const d = await this.db.get(key).catch(() => null);
       const now = this.chunks.get(key);     // loaded meanwhile? that copy is newer
       if (now && now.blocks) return now.edited ? pack(rle(now.blocks), rle(now.meta)) : null;
       return d ? pack(d.b, d.m) : null;
@@ -470,7 +469,7 @@ export class World {
     if (this.memSaved.has(key)) { const s = this.memSaved.get(key); done({ blocks: s.blocks.slice(), meta: s.meta.slice() }); c.edited = true; return; }
     if (this.saved.has(key) && this.db) {
       const gen = () => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
-      this.db.get(`${this.worldId}:${key}`).then((s) => {
+      this.db.get(key).then((s) => {
         if (s == null) { gen(); return; }
         let d;
         try { d = decodeChunk(s); } catch (e) { this.keepBad(key, s, e); gen(); return; }
@@ -511,7 +510,8 @@ export class World {
   // is reported by the kit (a notice, k.problem), kept in memory and tried again with a growing wait,
   // until it lands or a newer write of the same key replaces it. Never throws.
   put(key, value) {
-    const k = `${this.worldId}:${key}`, n = (this.wgen.get(k) || 0) + 1;
+    if (this.format?.fresh) { this.format = { v: this.format.v }; this.put('format', this.format); }   // its first piece: the format too
+    const k = key, n = (this.wgen.get(k) || 0) + 1;
     this.wgen.set(k, n);
     this.retry.delete(k);
     const p = value === DROP ? this.db.del(k) : this.db.set(k, value);
@@ -612,7 +612,7 @@ export class World {
       const [cx, cz] = key.split(',').map(Number);
       let blocks, meta;
       if (this.memSaved.has(key)) ({ blocks, meta } = this.memSaved.get(key));
-      else if (this.saved.has(key) && this.db && await this.db.get(`${this.worldId}:${key}`).then((d) => {
+      else if (this.saved.has(key) && this.db && await this.db.get(key).then((d) => {
         try { ({ blocks, meta } = decodeChunk(d)); return true; } catch (e) { if (d != null) this.keepBad(key, d, e); return false; }
       })) { /* edited here before */ }
       else ({ blocks, meta } = await new Promise((res) => (this.backend.stopped ? res(generateChunk(this.seed, cx, cz)) : this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], res))));
@@ -627,19 +627,6 @@ export class World {
       else { this.saved.add(key); await this.put(key, { b: rle(blocks), m: rle(meta) }); }
     }
     this.flush();
-  }
-
-  // Remove other worlds' chunks from the database (after a New game).
-  // Remove what's left of worlds that are gone (keep: their ids).
-  async prune(keep) {
-    if (!this.db) return;
-    keep = new Set([this.worldId, ...(keep || [])]);
-    const keys = await this.db.keys('');
-    for (const k of keys) {
-      // chunks, changes, format, old copies (was<v>:), unreadable chunks (bad:), saves and their backups
-      const m = /^(w\w+):/.exec(k) || /^save:(w\w+)(\.v\d+)?$/.exec(k);
-      if (m && !keep.has(m[1])) this.db.del(k).catch(() => {});   // (reported by the kit; tried again next launch)
-    }
   }
 
   // Highest solid block in a column (for spawning), or -1.

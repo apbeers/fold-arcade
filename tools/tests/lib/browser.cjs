@@ -68,8 +68,8 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     if (o.standalone) Object.defineProperty(navigator, 'standalone', { get: () => true });
     if (o.inner) Object.defineProperty(window, 'innerHeight', { get: () => o.inner });
     try {
-      const key = 'fold-arcade.cragmoor.opts';
-      if (o.fast3d && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: 4, ...(o.fast3d === true ? { shaders: false, shadows: false } : o.fast3d) }));
+      const key = 'fa:cragmoor/device/opts';         // (kit/vault.js: a device-only record)
+      if (o.fast3d && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: { v: 4, ...(o.fast3d === true ? { shaders: false, shadows: false } : o.fast3d) }, at: 0 }));
     } catch {}   // (no storage on about:blank)
     // and draws the 3D world at 1x instead of the kit's 2x (half the time again; the kit sets 2x back
     // whenever the layout changes, so keep at it)
@@ -115,16 +115,20 @@ async function until(fn, ms = 10000, every = 100) {
   while (!(v = await fn().catch(() => null)) && Date.now() < end) await new Promise((r) => setTimeout(r, every));
   return v;
 }
-// The game's save as it landed on the phone (kit/saves.js: IndexedDB, the last good slot; else the older
-// localStorage save), as JSON text, or null.
+// The game's save as it landed on the phone (kit/vault.js: in IndexedDB, not still waiting in the write
+// queue), as JSON text, or null. (Opens the vault's database the same way the kit does.)
 const savedGame = (p, g) => p.evaluate(async (g) => {
-  const { kitDB } = await import('./kit/db.js');
-  const ptr = await kitDB.get(`@save/${g}/ptr`);
-  const rec = ptr && !ptr.cleared ? await kitDB.get(`@save/${g}/${ptr.slot}`) : null;
-  if (rec?.json) return rec.json;
-  if (rec?.gz) return new Response(new Blob([rec.gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-  return ptr?.cleared ? null : localStorage.getItem(`fold-arcade.${g}.save`);
+  const db = await new Promise((res, rej) => {
+    const r = indexedDB.open('fold-arcade-vault', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('pieces').createIndex('dirty', 'c'); r.result.createObjectStore('meta'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const rec = await new Promise((res) => { const q = db.transaction('pieces').objectStore('pieces').get(`${g}/save/slot`); q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
+  db.close();
+  return rec && !rec.x ? JSON.stringify(rec.v) : null;
 }, g);
+// A record the vault keeps in localStorage, for an init script to put in place: [key, text].
+const smallRecord = (space, store, key, value) => [`fa:${space}/${store}/${key}`, JSON.stringify({ v: value, at: 0 })];
 
 // The pause menu's text, or 'closed'.
 const menu = (p) => p.evaluate(() => {
@@ -143,4 +147,4 @@ function done() {
   process.exitCode = failed ? 1 : 0;
 }
 
-module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, frame, press, until, gameReady, savedGame, onlyGames };
+module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, frame, press, until, gameReady, savedGame, smallRecord, onlyGames };

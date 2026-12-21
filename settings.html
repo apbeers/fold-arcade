@@ -120,13 +120,13 @@
   <script type="module">
     import { startApp } from './kit/updates.js';
     import { GAMES } from './games/games.js';
-    import { settings, bestScore, hasSave } from './kit/storage.js';
+    import { settings, bestScore, hasSave, clearGame, gameBytes } from './kit/storage.js';
     import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight, screenMode } from './kit/layout.js';
     import { BUTTONS, BUTTON_NAMES, KEYS, keyName, loadKeys, saveKeys } from './kit/input.js';
     import { buildLine, fullReport } from './kit/diagnostics.js';
     import { checkForUpdates, updateLog, clearUpdateLog, onDownload, updateGame } from './kit/updates.js';
     import { offlineState, fetchManifest, compare, resetOffline, formatBytes } from './kit/offline.js';
-    import { clearGameDB, clearAllDB, gameDBBytes } from './kit/db.js';
+    import { vault } from './kit/vault.js';
     import { exportBackup, importBackup, describeBackup } from './kit/backup.js';
     import { setGlobalStats } from './kit/stats.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
@@ -234,7 +234,6 @@
     showCrease();
 
     // Saved games and scores
-    const keysFor = (prefix) => Object.keys(localStorage).filter((k) => k.startsWith(prefix));
     function showGames() {
       const box = $('games');
       box.innerHTML = '';
@@ -248,24 +247,23 @@
         const best = bestScore(g.id);
         if (best) bits.push(`Best ${best}`);
         if (hasSave(g.id)) bits.push('Game in progress');
-        const n = keysFor(`fold-arcade.${g.id}.`).length;
+        const n = vault.keys(g.id, 'store').length + vault.keys(g.id, 'stats').length + vault.keys(g.id, 'scores').length;
         small.textContent = bits.join(' · ') || (n ? 'Records and settings' : 'Nothing saved');
         const used = document.createElement('small');
         used.className = 'used';
-        const lsBytes = keysFor(`fold-arcade.${g.id}.`).reduce((t, k) => t + k.length + (localStorage.getItem(k) || '').length, 0);
-        Promise.all([gameDBBytes(g.id), offlineState()]).then(([db, st]) => {
+        Promise.all([gameBytes(g.id), offlineState()]).then(([db, st]) => {
           const files = st.groups[g.id]?.size;
-          used.textContent = `${files ? `Game ${formatBytes(files)} · ` : 'Not downloaded yet · '}saves ${lsBytes + db ? formatBytes(lsBytes + db) : 'none'}`;
+          used.textContent = `${files ? `Game ${formatBytes(files)} · ` : 'Not downloaded yet · '}saves ${db ? formatBytes(db) : 'none'}`;
+          if (db) btn.disabled = false;
         });
         name.append(small, used);
         const btn = document.createElement('button');
         btn.className = 'danger';
         btn.textContent = 'Clear';
         btn.disabled = !n;
-        btn.addEventListener('click', () => {
-          if (!confirm(`Clear everything ${g.title} has saved: the game in progress, scores and records?`)) return;
-          keysFor(`fold-arcade.${g.id}.`).forEach((k) => localStorage.removeItem(k));
-          clearGameDB(g.id);
+        btn.addEventListener('click', async () => {
+          if (!confirm(`Clear everything ${g.title} has saved, on this phone and your other devices: the game in progress, scores and records?`)) return;
+          await clearGame(g.id);
           showGames();
           toast(`${g.title} cleared`);
         });
@@ -296,16 +294,15 @@
       if (!confirm(`Restore the backup from ${new Date(info.at).toLocaleString()}? Saves, scores and worlds in it replace the ones on this phone.`)) return;
       try {
         const r = await importBackup(text);
-        $('restore-note').textContent = `Restored ${r.keys} saves and settings, ${r.records} world records`;
+        $('restore-note').textContent = `Restored ${r.records} saves, settings and world records`;
         $('sound').checked = settings.get('sound'); $('lefty').checked = !!settings.get('lefty');
         showRemap(); showGames();
         toast('Backup restored');
       } catch (err) { toast(err.message); }
     });
-    $('erase-all').addEventListener('click', () => {
-      if (!confirm('Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings.')) return;
-      keysFor('fold-arcade.').forEach((k) => localStorage.removeItem(k));
-      clearAllDB();
+    $('erase-all').addEventListener('click', async () => {
+      if (!confirm('Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings. (Your cloud saves stay online.)')) return;
+      await vault.clearAll();
       $('sound').checked = settings.get('sound');
       showGames(); showCrease();
       toast('All data erased');

@@ -7,7 +7,8 @@ WebRTC signalling, a relay fallback and chat. **It never runs a game:** one phon
 it. Everything still works offline; the server is an extra that the kit syncs with when it can.
 
 Server: `https://fold-arcade-01fd476582a6.herokuapp.com` (health: `GET /api/health`). Code, tests, admin and
-deploy: `server/AGENTS.md`.
+deploy: `server/AGENTS.md`. In the arcade only `kit/vault-cloud.js` talks to the save and sync API below
+(`kit/AGENTS.md` → Where saves live); test it locally with `?server=http://localhost:<port>`.
 
 ## Basics
 

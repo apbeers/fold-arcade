@@ -1,39 +1,23 @@
 // Cragmoor saves that survive updates (games/cragmoor/formats.js): old worlds and saves convert
 // through a chain of conversions; a conversion that throws leaves the world exactly as it was
 // (and it opens once the conversion is fixed); a damaged chunk is kept aside, never saved over.
-// Runs with a stand-in for k.db (IndexedDB) so the real save paths run.
+// Runs with a stand-in for k.worlds (the kit's world stores) so the real save paths run.
 //
 //   node tools/tests/bots/cragmoor-saves.mjs
 
-const mem = new Map();
-globalThis.localStorage = {
-  getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)),
-  removeItem: (k) => mem.delete(k), key: (i) => [...mem.keys()][i], get length() { return mem.size; },
-};
-Object.keys = ((orig) => (o) => (o === globalThis.localStorage ? [...mem.keys()] : orig(o)))(Object.keys);
-
 const { loadGame, check, done } = await import('../lib/kit-stub.mjs');
-const { makeSave } = await import('../../../kit/storage.js');
+const { makeSave, openSaves } = await import('../../../kit/storage.js');
+const { createVault } = await import('../../../kit/vault.js');
+const KV = createVault({ local: null, idb: null, report: false });
 const { B, CHUNK } = await import('../../../games/cragmoor/defs.js');
 const { decodeChunk } = await import('../../../games/cragmoor/world.js');
-const { SEED, flatSpot } = await import('../lib/cragmoor.mjs');
+const { SEED, flatSpot, fakeWorlds } = await import('../lib/cragmoor.mjs');
 
-// k.db in memory, with IndexedDB's async answers and copies
-function fakeDB() {
-  const m = new Map();
-  return {
-    m,
-    get: async (k) => (m.has(k) ? structuredClone(m.get(k)) : undefined),
-    set: async (k, v) => { m.set(k, structuredClone(v)); },
-    del: async (k) => { m.delete(k); },
-    keys: async (p = '') => [...m.keys()].filter((k) => k.startsWith(p)),
-  };
-}
-const db = fakeDB();
+const db = fakeWorlds();          // k.worlds in memory, every world's pieces in one Map (db.m)
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const g = await loadGame('cragmoor');
 const d = g.debug, F = d.F;
-g.k.db = db;
+g.k.worlds = db;
 async function play(secs) { for (let i = 0; i < secs * 60; i++) { g.game.update(1 / 60, g.k); if (i % 4 === 0) await tick(); } }
 async function untilOpen(max = 10) {
   for (let i = 0; i < max * 60; i++) {
@@ -64,7 +48,7 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
 // ---------------------------------------------------------------- 1. a chain of two conversions
 {
   const { id, at } = await newWorld();
-  check('a world opens with the k.db stand-in', !!at && d.world.ready, id);
+  check('a world opens with the k.worlds stand-in', !!at && d.world.ready, id);
   const [x, y, z] = at;
   d.world.track = true;                                   // a shared world's change list too
   d.world.set(x, y + 1, z, B.ashplanks);
@@ -109,8 +93,9 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   // the kit's save slot uses the same conversions (game.saveMigrations)
   const slotSave = g.game.save(g.k);
   delete slotSave.sv;
-  makeSave('cragmoor', 1).write(slotSave);
-  const up = makeSave('cragmoor', F.save, g.game.saveMigrations).read();
+  makeSave('cragmoor', 1, {}, null, KV).write(slotSave);
+  await KV.idle();
+  const up = makeSave('cragmoor', F.save, g.game.saveMigrations, await openSaves('cragmoor', KV), KV).read();
   check('the kit converts the save slot with the same chain', up?.v === 3 && up.data.testB === 2);
 }
 

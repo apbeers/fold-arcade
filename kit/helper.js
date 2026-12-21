@@ -25,7 +25,7 @@
 // Tests replace the engine: window.__FA_HELPER_ENGINE__ = { status, chat } (see chat.js),
 // or setEngineFactory(fn).
 
-import { makeStore } from './storage.js';
+import { vault, PLATFORM } from './vault.js';
 
 const HF = 'https://huggingface.co/mlc-ai/';
 const LIBS = 'https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/';
@@ -37,7 +37,13 @@ export const MODEL_LABEL = 'Qwen2.5 0.5B';
 export const CONTEXT_TOKENS = 4096;
 const modelUrl = (m) => `${HF}${m.id}/resolve/main/`;
 
-const store = makeStore('helper');     // fold-arcade.helper.*: { off, done, model }
+// this phone only ('platform/device/helper.<key>', vault.js): off, done, model. (The model's files themselves
+// are kept by WebLLM in the browser's caches, like the offline files: downloads, not saves.)
+const store = {
+  get: (k, f) => vault.get(PLATFORM, 'device', `helper.${k}`, f),
+  set: (k, v) => vault.set(PLATFORM, 'device', `helper.${k}`, v),
+  remove: (k) => vault.del(PLATFORM, 'device', `helper.${k}`),
+};
 let status = { state: 'checking', progress: 0, bytes: 0, total: MODELS.f16.bytes, error: '' };
 const listeners = new Set();
 function setStatus(s) {

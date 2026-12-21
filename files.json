@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "1df16558c647",
-  "size": 8531956,
+  "hash": "8de2759162ff",
+  "size": 8568645,
   "files": [
    [
     "index.html",
@@ -15,8 +15,8 @@
    ],
    [
     "settings.html",
-    25911,
-    "eaf78df01ad2"
+    25687,
+    "89fa693a1ee0"
    ],
    [
     "site.css",
@@ -50,13 +50,13 @@
    ],
    [
     "kit/achievements.js",
-    3388,
-    "8029e7fd2912"
+    4201,
+    "146ef6022d25"
    ],
    [
     "kit/backup.js",
-    3634,
-    "8b169b6e8c76"
+    1680,
+    "081946ec6e7a"
    ],
    [
     "kit/chat.js",
@@ -69,14 +69,9 @@
     "66c2248a52a6"
    ],
    [
-    "kit/db.js",
-    9382,
-    "d4d4479b7052"
-   ],
-   [
     "kit/diagnostics.js",
-    3218,
-    "b491fa4a339a"
+    3031,
+    "b6d484a12352"
    ],
    [
     "kit/fx.js",
@@ -105,13 +100,13 @@
    ],
    [
     "kit/helper.js",
-    13256,
-    "54484e4f7c52"
+    13594,
+    "ffaf091a22a1"
    ],
    [
     "kit/input.js",
-    17538,
-    "403157d74e53"
+    17500,
+    "282897a574b5"
    ],
    [
     "kit/kit.css",
@@ -120,18 +115,18 @@
    ],
    [
     "kit/kit.js",
-    50052,
-    "de6ed890d6c1"
+    50343,
+    "e6298135909e"
    ],
    [
     "kit/layout.js",
-    11276,
-    "5e76f6ab8adc"
+    11396,
+    "7a2770386e8c"
    ],
    [
     "kit/locks.js",
-    4938,
-    "74b7fe9440b3"
+    4710,
+    "2ab79fc1af76"
    ],
    [
     "kit/lockstep.js",
@@ -170,18 +165,13 @@
    ],
    [
     "kit/problems.js",
-    691,
-    "b7b558c4acbc"
+    760,
+    "321ad6be77f9"
    ],
    [
     "kit/quality.js",
     7055,
     "d49b15eecabf"
-   ],
-   [
-    "kit/saves.js",
-    12997,
-    "067ca7502cf6"
    ],
    [
     "kit/session.js",
@@ -195,13 +185,13 @@
    ],
    [
     "kit/stats.js",
-    3368,
-    "e4aae0b26012"
+    3297,
+    "e87a5f03f667"
    ],
    [
     "kit/storage.js",
-    9451,
-    "b4fcb8c44487"
+    11187,
+    "08db58174868"
    ],
    [
     "kit/ui.js",
@@ -210,13 +200,23 @@
    ],
    [
     "kit/updates.js",
-    6190,
-    "0a0b793f2e21"
+    6313,
+    "36602b84463a"
    ],
    [
     "kit/util.js",
     1252,
     "2a4811a74652"
+   ],
+   [
+    "kit/vault-cloud.js",
+    22197,
+    "d0ea9e8c503d"
+   ],
+   [
+    "kit/vault.js",
+    36083,
+    "e3190749955d"
    ],
    [
     "kit/vendor/qr.LICENSE",
@@ -256,7 +256,7 @@
    [
     "kit/version.js",
     562,
-    "975494aa6dde"
+    "3c3ee7bd03df"
    ],
    [
     "games/games.js",
@@ -328,8 +328,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "93e102cef49d",
-   "size": 662665,
+   "hash": "65643a764a3a",
+   "size": 663051,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -403,13 +403,13 @@
     ],
     [
      "games/cragmoor/formats.js",
-     6513,
-     "9a1ce606167a"
+     6558,
+     "7e5b616d51df"
     ],
     [
      "games/cragmoor/game.js",
-     23759,
-     "dfc37b226450"
+     23885,
+     "04b64418a2c6"
     ],
     [
      "games/cragmoor/gen.js",
@@ -503,8 +503,8 @@
     ],
     [
      "games/cragmoor/state.js",
-     3534,
-     "9e99d71eca86"
+     3824,
+     "0cef259c5ea8"
     ],
     [
      "games/cragmoor/structures.js",
@@ -528,8 +528,8 @@
     ],
     [
      "games/cragmoor/together.js",
-     22721,
-     "e8cc0beb9ee6"
+     22911,
+     "c2f3d5b6560a"
     ],
     [
      "games/cragmoor/tufts.js",
@@ -563,13 +563,13 @@
     ],
     [
      "games/cragmoor/world.js",
-     33402,
-     "3c5829156c01"
+     32773,
+     "a4988dbb21a1"
     ],
     [
      "games/cragmoor/worlds.js",
-     14574,
-     "a75e81e1e864"
+     14938,
+     "cd807c94940c"
     ]
    ]
   },

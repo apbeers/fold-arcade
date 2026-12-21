@@ -1,128 +1,110 @@
-// Everything the arcade keeps on the phone, in one place: per-game key/value storage,
-// the resume-where-you-left-off save, high-score tables and global settings.
-// Small things live in localStorage under "fold-arcade.*"; the save slot and big k.store values in
-// IndexedDB when kit.js opened them (saves.js: `where`). Installed (home screen) apps are exempt from
-// Safari's 7-day storage eviction; we also ask for persistent storage.
+// What a game gets for keeping things (k.store, k.deviceStore, k.save, k.scores, k.db, k.worlds) and the
+// arcade's settings, all on the vault (vault.js: where and how everything is stored, and synced online).
+// This file owns the game-facing rules: save versions and conversions, kept copies, high-score tables.
+//
+// Names (vault.js): k.store '<id>/store/<key>', k.deviceStore '<id>/device/<key>' (this phone only),
+// k.save '<id>/save/slot' (+ '<id>/stats/save', a small index for the home screen), kept copies
+// '<id>/keep/save.kept.v<N>' and 'save.backup.v<N>' (this phone only), k.scores '<id>/scores/list', k.db
+// '<id>/db/<key>', a world '<id>/world.<world id>/<key>', settings 'platform/settings/<name>' (the stats
+// overlay's: 'platform/device/<name>').
 
-const ROOT = 'fold-arcade.';
+import { vault as V, PLATFORM, requestPersistence } from './vault.js';
+import { cloud } from './vault-cloud.js';
+import { isReadOnly } from './health.js';
 
-import { storageFailed, storageOk, isReadOnly } from './health.js';
-import { BIG_STORE } from './saves.js';
+export { requestPersistence };
 
-// A write that fails (storage full or blocked) is never dropped: it's reported (health.js: a notice and a
-// note for Copy report), kept here, read back from here, and tried again with a growing wait until it lands.
-const dirty = new Map();          // key -> JSON text not yet written
-let retryTimer = 0, retryWait = 2000;
-const gameOf = (key) => (key.startsWith(ROOT) ? key.slice(ROOT.length).split('.')[0] : 'arcade');
+// ---------------------------------------------------------------- arcade-wide settings
+const DEFAULTS = { sound: true, music: true, lefty: false, buttons: {}, stats: false, statsGen: 0, favorites: [] };   // buttons: input.remap
+const DEVICE_SETTINGS = new Set(['stats', 'statsGen']);
+const storeFor = (name) => (DEVICE_SETTINGS.has(name) ? 'device' : 'settings');
+export const settings = {
+  get(name) { return V.get(PLATFORM, storeFor(name), name, DEFAULTS[name] ?? null); },
+  set(name, value) { V.set(PLATFORM, storeFor(name), name, value); },
+};
 
-function read(key, fallback = null) {
-  if (dirty.has(key)) return JSON.parse(dirty.get(key));
-  try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; }
-}
-function writeText(key, json) {
-  try {
-    localStorage.setItem(key, json);
-    if (dirty.delete(key)) storageOk(gameOf(key), key);
-    return true;
-  } catch (e) {
-    dirty.set(key, json);
-    storageFailed(gameOf(key), key, e);
-    if (!retryTimer) retryTimer = setTimeout(retryDirty, retryWait);
-    return false;
-  }
-}
-function retryDirty() {
-  retryTimer = 0;
-  for (const [k, json] of [...dirty]) {
-    try { localStorage.setItem(k, json); dirty.delete(k); storageOk(gameOf(k), k); } catch { /* still can't */ }
-  }
-  if (dirty.size) { retryWait = Math.min(60e3, retryWait * 2); retryTimer = setTimeout(retryDirty, retryWait); } else retryWait = 2000;
-}
-function write(key, value) {
-  let json;
-  try { json = JSON.stringify(value); } catch (e) { console.warn('not saved: not plain data', key, e); return false; }
-  return writeText(key, json);
-}
-function remove(key) {
-  if (dirty.delete(key)) storageOk(gameOf(key), key);
-  try { localStorage.removeItem(key); } catch { /* blocked */ }
-}
-const readLS = (k) => read(k), writeLS = (k, v) => write(k, v), removeLS = (k) => remove(k);
-// Writes not yet landed (tests, Settings).
-export const unsavedKeys = () => [...dirty.keys()];
-
-export function requestPersistence() {
-  try { navigator.storage?.persist?.(); } catch { /* not supported */ }
-}
-
-// k.store: a game's own key/value data (settings, unlocks, stats).
-export function makeStore(id, where = null) {
-  const prefix = `${ROOT}${id}.`;
-  // where (saves.js): a value over BIG_STORE goes to IndexedDB, localStorage keeping { $idb: bytes } in its place
-  const isStub = (v) => v && typeof v === 'object' && typeof v.$idb === 'number' && Object.keys(v).length === 1;
+// ---------------------------------------------------------------- k.store, k.deviceStore
+export function makeStore(id, v = V) {
   return {
-    get: (key, fallback = null) => {
-      const v = read(prefix + key, fallback);
-      if (!isStub(v)) return v;
-      const t = where?.bigGet(key);
-      try { return t == null ? fallback : JSON.parse(t); } catch { return fallback; }
-    },
-    set: (key, value) => {
-      if (isReadOnly(id)) return false;
-      if (where) {
-        let json;
-        try { json = JSON.stringify(value); } catch { return false; }
-        if (json.length > BIG_STORE) {
-          where.bigSet(key, json).then(() => storageOk(id, prefix + key), (e) => {
-            if (where.bigGet(key) === json && !writeText(prefix + key, json)) storageFailed(id, prefix + key, e);   // its older place, then
-          });
-          return writeText(prefix + key, JSON.stringify({ $idb: json.length }));
-        }
-        if (where.bigGet(key) != null) where.bigDel(key);
-        return writeText(prefix + key, json);
-      }
-      return write(prefix + key, value);
-    },
-    remove: (key) => { if (isReadOnly(id)) return; remove(prefix + key); where?.bigDel(key); },
+    get: (key, fallback = null) => v.get(id, 'store', key, fallback),
+    set: (key, value) => v.set(id, 'store', key, value),
+    remove: (key) => v.del(id, 'store', key),
+  };
+}
+// This phone only, never synced: graphics level, anything about this device's screen or speed.
+export function makeDeviceStore(id, v = V) {
+  return {
+    get: (key, fallback = null) => v.get(id, 'device', key, fallback),
+    set: (key, value) => v.set(id, 'device', key, value),
+    remove: (key) => v.del(id, 'device', key),
   };
 }
 
-// k.save: one save slot holding the game in progress. The game supplies the data
-// through its save(k) hook; the kit writes it automatically (see kit.js), and on the
-// next launch hands it back to load(data, k).
-//   version: bump game.saveVersion when the saved shape changes.
-//   migrations: game.saveMigrations = { 2: (data) => newData, 3: ... }: each converts a save
-//     from the version before it. A save several versions old runs them one after another.
-//
-// A save is never lost to an update: before converting, the original is copied to
-// <id>.save.backup.v<N>; if a conversion (or the game's load) fails, the original is moved to
-// <id>.save.kept.v<N> and the game starts fresh. Every launch with an empty slot tries the kept
-// saves again, so shipping a fixed conversion brings them back.
-export function makeSave(id, version = 1, migrations = {}, where = null) {
-  const key = `${ROOT}${id}.save`;
-  // where: saves.js's IndexedDB backend (kit.js opens it before the game starts), else localStorage
-  const read = where ? (k) => where.get(k) : readLS, write = where ? (k, v) => where.set(k, v) : writeLS;
-  const remove = where ? (k) => where.remove(k) : removeLS;
-  const keptKeys = () => (where ? where.keys(`${key}.kept.v`) : Object.keys(localStorage).filter((k) => k.startsWith(`${key}.kept.v`))).sort().reverse();
+// ---------------------------------------------------------------- k.save
+// Read before the game starts (kit.js boot), so k.save.read() stays synchronous: the slot and its kept
+// copies. A slot that couldn't be read (the phone's storage not answering) isn't taken for empty: before the
+// first write over it, whatever is there is put aside.
+export async function openSaves(id, v = V) {
+  const slot = { id, mem: new Map(), unread: false };
+  try {
+    const s = await v.read(id, 'save', 'slot', { timeout: 8000 });
+    if (s) slot.mem.set('slot', s);
+    for (const [k, val] of await v.entries(id, 'keep', 'save.', { timeout: 8000 })) slot.mem.set(k, val);
+  } catch (e) {
+    slot.unread = true;
+    console.warn(`${id}: saves not read`, e);
+  }
+  // a newer save from another device (the cloud) while the game is open: the next read sees it
+  slot.off = v.onChange((c) => { if (c.space === id && c.store === 'save' && c.key === 'slot') v.read(id, 'save', 'slot').then((s) => { if (s) slot.mem.set('slot', s); else slot.mem.delete('slot'); }, () => {}); });
+  return slot;
+}
+
+// k.save: one save slot holding the game in progress. The game supplies the data through its save(k) hook;
+// the kit writes it (kit.js), and on the next launch hands it back to load(data, k).
+//   version: game.saveVersion; migrations: game.saveMigrations = { 2: (data) => newData, ... }, each from the
+//   version before; a save several versions old runs them one after another.
+// A save is never lost to an update: before converting, the original is copied to keep 'save.backup.v<N>';
+// if a conversion (or the game's load) fails, it's moved to 'save.kept.v<N>' and the game starts fresh. Every
+// launch with an empty slot tries the kept saves again, so a fixed conversion brings them back.
+export function makeSave(id, version = 1, migrations = {}, slot = null, v = V) {
+  slot ||= { id, mem: new Map(), unread: true };
+  const mem = slot.mem;
+  const put = (k, s) => {
+    mem.set(k, s);
+    if (k === 'slot') {
+      v.set(id, 'stats', 'save', { at: s.at || Date.now(), v: s.v });
+      if (slot.unread) { slot.unread = false; slot.writing = setAside().then(() => v.write(id, 'save', 'slot', s)); return true; }
+      slot.writing = v.write(id, 'save', 'slot', s).catch(() => {});
+    } else v.write(id, 'keep', k, s).catch(() => {});
+    return true;
+  };
+  const drop = (k) => {
+    mem.delete(k);
+    if (k === 'slot') { v.set(id, 'stats', 'save', { cleared: true, at: Date.now() }); slot.writing = v.remove(id, 'save', 'slot').catch(() => {}); } else v.remove(id, 'keep', k).catch(() => {});
+  };
+  async function setAside() {
+    try { const old = await v.read(id, 'save', 'slot'); if (old) await v.write(id, 'keep', `save.unread.${old.at || Date.now()}`, old); } catch { /* still not answering: the write goes ahead */ }
+  }
+  const keptKeys = () => [...mem.keys()].filter((k) => k.startsWith('save.kept.v')).sort().reverse();
   function upgrade(s) {
     if (!s || typeof s !== 'object' || typeof s.v !== 'number' || s.v > version) return null;
     if (s.v === version) return s;
     let data = JSON.parse(JSON.stringify(s.data));
-    for (let v = s.v + 1; v <= version; v++) {
-      if (typeof migrations[v] !== 'function') throw new Error(`no conversion to save version ${v}`);
-      data = migrations[v](data);
-      if (data == null) throw new Error(`conversion to version ${v} returned nothing`);
+    for (let n = s.v + 1; n <= version; n++) {
+      if (typeof migrations[n] !== 'function') throw new Error(`no conversion to save version ${n}`);
+      data = migrations[n](data);
+      if (data == null) throw new Error(`conversion to version ${n} returned nothing`);
     }
     return { v: version, at: s.at, data, from: s.v };
   }
   return {
     read() {
-      const s = read(key);
+      const s = mem.get('slot');
       if (s) {
         if (s.v === version) return s;
         try {
           const up = upgrade(s);
-          if (up) { if (!isReadOnly(id)) { write(`${key}.backup.v${s.v}`, s); write(key, up); } return up; }
+          if (up) { if (!isReadOnly(id)) { put(`save.backup.v${s.v}`, s); put('slot', up); } return up; }
         } catch (e) { console.warn(`${id}: save conversion failed, kept for a later update`, e); }
         this.keep(s);
         return null;
@@ -130,72 +112,100 @@ export function makeSave(id, version = 1, migrations = {}, where = null) {
       // nothing in the slot: try saves an earlier update couldn't convert
       for (const k of keptKeys()) {
         try {
-          const up = upgrade(read(k));
-          if (up && up.v === version) { if (!isReadOnly(id) && write(key, up)) remove(k); return up; }
+          const up = upgrade(mem.get(k));
+          if (up && up.v === version) { if (!isReadOnly(id)) { put('slot', up); drop(k); } return up; }
         } catch { /* still can't: leave it kept */ }
       }
       return null;
     },
     // Put a save aside (its conversion or load failed) without losing it.
-    keep(s = read(key)) {
+    keep(s = mem.get('slot')) {
       if (!s || isReadOnly(id)) return;
-      if (write(`${key}.kept.v${s.v ?? 0}`, s)) remove(key);     // (couldn't put it aside: it stays where it is)
+      put(`save.kept.v${s.v ?? 0}`, s);
+      drop('slot');
     },
-    write(data) { return isReadOnly(id) ? false : write(key, { v: version, at: Date.now(), data }); },
-    clear() { if (!isReadOnly(id)) remove(key); },
-    exists() { return !!read(key); },
-    // Resolves once what's been written has landed (IndexedDB writes are in the background).
-    flushed() { return where ? where.flushed() : Promise.resolve(); },
+    write(data) { return isReadOnly(id) ? false : put('slot', { v: version, at: Date.now(), data }); },
+    clear() { if (!isReadOnly(id) && mem.has('slot')) drop('slot'); },
+    exists() { return !!mem.get('slot'); },
+    // Resolves once what's been written has landed.
+    flushed() { return Promise.resolve(slot.writing).then(() => v.idle()); },
   };
 }
 
-// Is there a game in progress for this id? (Arcade menu uses this without loading the game.)
-// Saves in IndexedDB (saves.js) leave an index in localStorage; older ones are the localStorage save itself.
-export function hasSave(id) {
-  const idx = read(`${ROOT}${id}.save.idb`), ls = read(`${ROOT}${id}.save`);
-  if (idx && !idx.cleared) return true;
-  return !!ls && !(idx?.cleared && (ls.at || 0) <= (idx.at || 0));
+// Is there a game in progress for this id? (The home screen asks without loading the game.)
+export function hasSave(id, v = V) {
+  const s = v.get(id, 'stats', 'save', null);
+  return !!s && !s.cleared;
+}
+// What's saved for a game, as JSON text (Settings, tests), or null.
+export async function peekSave(id, v = V) {
+  const s = await v.read(id, 'save', 'slot');
+  return s ? JSON.stringify(s) : null;
 }
 
-// k.scores: a top-10 high-score table.
+// ---------------------------------------------------------------- k.scores
+// A top-10 high-score table, synced (two devices' tables merge: vault-cloud.js mergers.scores).
 //   k.scores.submit(score, { level: 3 })  -> { rank, best } rank is 0-based, -1 if it didn't place
-//   k.scores.best                         -> highest score (0 when empty)
-//   k.scores.list                         -> [{ score, at, ...extra }] highest first
-export function makeScores(id, size = 10) {
-  const key = `${ROOT}${id}.scores`;
-  let list = read(key, null);
-  if (!Array.isArray(list)) {
-    // Games before kit 8 kept a single "best".
-    const old = read(`${ROOT}${id}.best`, 0);
-    list = old > 0 ? [{ score: old, at: 0 }] : [];
-  }
+//   k.scores.best / k.scores.list
+export function makeScores(id, size = 10, v = V) {
+  const read = () => { const l = v.get(id, 'scores', 'list', []); return Array.isArray(l) ? l : []; };
   return {
-    get list() { return list.slice(); },
-    get best() { return list.length ? list[0].score : 0; },
+    get list() { return read().slice(); },
+    get best() { return read()[0]?.score ?? 0; },
     submit(score, extra = {}) {
       if (!(score > 0)) return { rank: -1, best: false };
+      let list = read();
       const best = score > (list[0]?.score ?? 0);
       const entry = { score, at: Date.now(), ...extra };
       list.push(entry);
       list.sort((a, b) => b.score - a.score || a.at - b.at);
       list = list.slice(0, size);
-      if (!isReadOnly(id)) write(key, list);
+      if (!isReadOnly(id)) v.set(id, 'scores', 'list', list);
       return { rank: list.indexOf(entry), best };
     },
-    reset() { list = []; if (!isReadOnly(id)) write(key, list); },
+    reset() { if (!isReadOnly(id)) v.set(id, 'scores', 'list', []); },
+  };
+}
+export const bestScore = (id, v = V) => { const l = v.get(id, 'scores', 'list', []); return (Array.isArray(l) && l[0]?.score) || 0; };
+
+// ---------------------------------------------------------------- k.db
+// A game's big data (levels, recordings), async, synced: get/set/del/keys(prefix)/clear. Values can be
+// anything structured-clonable (typed arrays too). get(key, { timeout }) gives up on a read the phone's
+// storage never answers (after trying a fresh connection) with name 'StorageTimeout'. A write the phone
+// keeps refusing is reported and rejects: the game keeps the data and tries again.
+export function makeDB(id, v = V) {
+  const s = v.store(id, 'db');
+  return { get: s.get, set: s.set, del: s.del, keys: s.keys, entries: s.entries, clear: async () => { for (const k of await s.keys('')) await s.del(k); } };
+}
+
+// ---------------------------------------------------------------- k.worlds
+// A game's worlds, each its own store, saved in pieces (the game's keys: 'meta', one per changed chunk, ...)
+// and synced to that world's store on the server (shared with its members).
+//   k.worlds.store(id)        { get(key, { timeout }), set, del, keys(prefix), entries(prefix) }
+//   k.worlds.name(id, name)   the name it's registered under online
+//   k.worlds.remove(id)       gone from this phone, and deleted (or left) online
+//   await k.worlds.ids()      worlds with anything stored on this phone
+//   k.worlds.newId()          a new world's id (a UUID: the same id online)
+export function makeWorlds(id, v = V, c = cloud) {
+  const ok = (wid) => typeof wid === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(wid);
+  const handles = new Map();
+  return {
+    store(wid) {
+      if (!ok(wid)) throw new TypeError(`not a world id: ${wid}`);
+      if (!handles.has(wid)) handles.set(wid, v.store(id, `world.${wid}`));
+      return handles.get(wid);
+    },
+    name(wid, name) { if (ok(wid)) c?.worldName(id, wid, name).catch(() => {}); },
+    async remove(wid) { if (!ok(wid)) return; await v.dropStore(id, `world.${wid}`); await c?.dropWorld(id, wid).catch(() => {}); },
+    async ids() { return (await v.storesOf(id)).filter((s) => s.startsWith('world.')).map((s) => s.slice(6)); },
+    newId() {
+      const h = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
+      return `${h()}${h()}-${h()}-4${h().slice(1)}-${'89ab'[Math.floor(Math.random() * 4)]}${h().slice(1)}-${h()}${h()}${h()}`;
+    },
   };
 }
 
-export function bestScore(id) {
-  const list = read(`${ROOT}${id}.scores`, null);
-  if (Array.isArray(list)) return list[0]?.score ?? 0;
-  return read(`${ROOT}${id}.best`, 0) || 0;
-}
-
-// Arcade-wide settings (sound on/off, ...).
-const SETTINGS = `${ROOT}settings`;
-const DEFAULTS = { sound: true, music: true, lefty: false, buttons: {}, stats: false, statsGen: 0, favorites: [] };   // buttons: input.remap
-export const settings = {
-  get(name) { return { ...DEFAULTS, ...read(SETTINGS, {}) }[name]; },
-  set(name, value) { write(SETTINGS, { ...DEFAULTS, ...read(SETTINGS, {}), [name]: value }); },
-};
+// ---------------------------------------------------------------- Settings → Storage
+export const clearGame = (id, v = V) => v.clearSpace(id);
+export const gameBytes = (id, v = V) => v.bytes(id);
+export const unsavedKeys = (v = V) => v.unsaved();

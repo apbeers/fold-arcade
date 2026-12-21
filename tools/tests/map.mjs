@@ -33,16 +33,16 @@ export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/layout', '
 
 // Each kit file: its contract tests (besides bots/kit-<name>*, found by name) and which games use it
 // (a pattern searched in each game's files: those games get a smoke run; 'all': every game; null: none).
-const STORE = ['bots/storage', 'bots/saves', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
+const STORE = ['bots/storage', 'bots/saves', 'bots/storage-only', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
 const NET = ['browser/twophones', 'browser/rivet-twophones', 'browser/together', 'bots/together'];
 export const KIT = {
   'kit/input.js': { tests: ['browser/touch', 'browser/desktop*'], uses: /k\.input\b/ },
   'kit/controls.js': { tests: ['browser/desktop', 'browser/cragmoor-desktop'], uses: null },
   'kit/pad.js': { tests: ['browser/touch', 'browser/layout'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/android', 'browser/desktop*'], uses: 'all' },
-  'kit/storage.js': { tests: STORE, uses: /k\.(store|save|scores)\b/ },
-  'kit/saves.js': { tests: STORE, uses: /k\.save\b/ },
-  'kit/db.js': { tests: ['bots/storage', 'browser/storage', 'bots/cragmoor-saves'], uses: /k\.db\b/ },
+  'kit/storage.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
+  'kit/vault.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade', 'browser/cragmoor'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
+  'kit/vault-cloud.js': { tests: ['bots/kit-vault-sync', 'bots/storage-only', 'browser/storage'], uses: null },
   'kit/health.js': { tests: ['bots/storage', 'browser/storage'], uses: null },
   'kit/problems.js': { tests: ['bots/storage'], uses: /k\.problem\b/ },
   'kit/locks.js': { tests: ['browser/storage'], uses: null },
@@ -78,7 +78,7 @@ export const KIT = {
 const DOCS = ['bots/files', 'bots/testmap', 'bots/docs*'];
 export const PATHS = [
   [/\.md$|^docs\/|^CLAUDE\.md$/, DOCS, 'docs'],
-  [/^files\.json$|^manifest\.webmanifest$|^icons\//, ['bots/files', 'browser/arcade'], 'the offline file list, app manifest and icons'],
+  [/^files\.json$|^manifest\.webmanifest$|^icons\//, ['bots/files', 'bots/storage-only', 'browser/arcade'], 'the offline file list, app manifest and icons'],
   [/^games\/games\.js$/, ['bots/files', 'bots/manual', 'browser/arcade', 'browser/saves'], 'the list of games'],
   [/^games\/_template\//, ['bots/files'], 'the new-game template'],
   [/^index\.html$/, ['browser/arcade', 'browser/updates', 'browser/android'], 'the home screen'],
@@ -96,9 +96,9 @@ export const AREA = {
     'bots/cragmoor-play', 'bots/cragmoor-map'],
   'cragmoor-ui': ['browser/cragmoor-fog', 'browser/cragmoor-looks', 'bots/cragmoor-looks', 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-textures',
     'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-desktop'],
-  'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'browser/saves', 'browser/storage'],
+  'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'browser/saves', 'browser/storage'],
   multiplayer: ['bots/together', 'bots/*twophones', 'browser/together', 'browser/*twophones', 'bots/kit-session', 'bots/kit-lockstep', 'bots/online*', 'browser/online*'],
-  kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/layout', 'browser/touch', 'browser/saves',
+  kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/layout', 'browser/touch', 'browser/saves',
     'browser/updates', 'browser/storage', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
   games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-twophones', 'bots/knockabout', 'bots/rivet', 'bots/rivet-twophones', 'bots/strumline',
     'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade'],

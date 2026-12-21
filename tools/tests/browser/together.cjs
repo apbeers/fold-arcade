@@ -87,7 +87,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await until(async () => !(await dbg(B, 'return !!d.T.s')) && (await dbg(B, 'return d.S.phase')) === 'play', 10000, 250);
   check('the guest plays on in the shared world', await dbg(B, 'return d.S.seed') === seeds[0] && !(await dbg(B, 'return !!d.T.s')));
   const wid = await dbg(B, 'return d.S.worldId');
-  const saved = await B.p.evaluate(async (wid) => (await (await import('/kit/db.js')).makeDB('cragmoor').keys(wid + ':')).length, wid);
+  const saved = await B.p.evaluate(async (wid) => { const { vault } = await import('/kit/vault.js'); await vault.idle(); return (await vault.list('cragmoor', `world.${wid}`)).filter((k) => /^-?\d+,-?\d+$/.test(k)).length; }, wid);
   check('its changed chunks are saved on the guest’s phone', saved > 0, `${saved} chunks`);
   // Options → Main menu (X), the worlds list has their own world: A plays it
   await dbg(B, 'd.openScreen(d.S, "options"); return 1');

@@ -62,16 +62,18 @@
 //
 // `k` gives the game:
 //   k.input     buttons and sticks (input.js)        k.sound    tone/noise/play('coin') (sound.js)
-//   k.store     the game's own key/value storage     k.scores   top-10 high scores (storage.js)
-//   k.save      the resume slot: k.save.clear() at game over (storage.js)
+//   k.store     the game's own key/value storage (synced to the player's other devices)
+//   k.deviceStore  the same, for this device only (graphics, anything about this screen)
+//   k.scores    top-10 high scores        k.save   the resume slot: k.save.clear() at game over
+//   k.worlds    a game's worlds, each its own store saved in pieces and synced (storage.js)
+//               Everything is kept by the vault (vault.js), offline first, and synced online (vault-cloud.js)
 //   k.fx        particles and floating text (fx.js)  k.ui       HUD, title/game-over panels (ui.js)
 //   k.music     calm generated background music: play({ mood }), set({ mood }), stop() (music.js)
 //   k.util      clamp, lerp, collisions, timers (util.js)
 //   k.achieve(id)  unlock one of the game's achievements (listed in games/games.js; score, play time
 //               and play-count ones unlock by themselves). k.achieved(id) says if it's unlocked.
-//   k.db        bulk storage in IndexedDB, async (db.js); null where unavailable. A connection iOS
-//               dropped (back from the background) is opened again by itself; get(key, { timeout })
-//               gives up on a read that never answers. A write that fails is reported and rejects
+//   k.db        big data, async (storage.js, vault.js); get(key, { timeout }) gives up on a read the phone's
+//               storage never answers (after trying a fresh connection). A write that fails is reported and rejects
 //   k.problem(text)  note something that went wrong for the player (Settings → Copy report)
 //   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
 //               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
@@ -109,10 +111,9 @@ import { createPad } from './pad.js';
 import { computeLayout, saveCrease, clearCrease, setController, GAME_W, GAME_H, GAME_INSET_TOP } from './layout.js';
 import * as sound from './sound.js';
 import * as music from './music.js';
-import { makeStore, makeSave, makeScores, settings, requestPersistence } from './storage.js';
+import { makeStore, makeDeviceStore, makeSave, makeScores, makeDB, makeWorlds, openSaves, settings, requestPersistence } from './storage.js';
+import { vault } from './vault.js';
 import { createFx } from './fx.js';
-import { makeDB, idle as dbIdle } from './db.js';
-import { openSaves } from './saves.js';
 import { claimWriter } from './locks.js';
 import { isReadOnly } from './health.js';
 import { noteProblem } from './problems.js';
@@ -142,7 +143,7 @@ export async function boot() {
   const [mod, manual] = await Promise.all([import(`../games/${entry.id}/game.js`), loadManual(entry.id)]);
   const opts = { manual };
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
-  // One tab or window writes a game at a time (locks.js); its saves are read from IndexedDB before it starts (saves.js).
+  // One tab or window writes a game at a time (locks.js); its save is read from the vault before it starts (storage.js).
   opts.writer = await claimWriter(entry.id).catch(() => null);
   opts.saves = await openSaves(entry.id).catch(() => null);
   start(mod.default, entry, opts);
@@ -197,10 +198,12 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     sound,
     music,
     newGameMode: null,
-    store: makeStore(entry.id, opts.saves || null),
+    store: makeStore(entry.id),
+    deviceStore: makeDeviceStore(entry.id),
     save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}, opts.saves || null),
     scores: makeScores(entry.id),
     db: makeDB(entry.id),
+    worlds: makeWorlds(entry.id),
     fx: createFx(),
     util,
     width: W,
@@ -278,7 +281,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     tracker.flush();
   }
   // Another tab or window takes the game over (locks.js): save everything, and let it go once written.
-  if (opts.writer) opts.writer.beforeHandoff = async () => { autosave('now'); await Promise.all([k.save.flushed(), dbIdle()]); };
+  if (opts.writer) opts.writer.beforeHandoff = async () => { autosave('now'); await Promise.all([k.save.flushed(), vault.idle()]); };
   function newGame(mode = null) {
     k.save.clear();
     k.fx.clear();

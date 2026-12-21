@@ -46,8 +46,9 @@ export function createTogether(G) {
     get active() { return !!T.role && !!T.s?.open && T.s.connected !== false; },
   };
   const pid = () => {
-    let id = G.k.store.get('playerId', null);
-    if (!id) { id = Math.random().toString(36).slice(2, 10); G.k.store.set('playerId', id); }
+    const st = G.k.deviceStore || G.k.store;      // this device's own (two devices of one player are two players here)
+    let id = st.get('playerId', null);
+    if (!id) { id = Math.random().toString(36).slice(2, 10); st.set('playerId', id); }
     return id;
   };
   const name = (id) => (id === 0 ? 'Host' : `Player ${id + 1}`);
@@ -120,6 +121,7 @@ export function createTogether(G) {
       w.track = !!G.S.shared;
       // everyone who was here has what the host has: start counting changes afresh
       if (wasHost) { w.clearChanges(); G.S.chestChanged = {}; }
+      w.flush();                      // this phone's copy, as it stands now, saved
     }
     for (const r of want) r(null);
     if (why) G.toast(why);

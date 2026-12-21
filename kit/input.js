@@ -33,6 +33,8 @@
 // over the game screen for a game with mouseButtons: true. Keys typed into a text box never do.
 
 // zl / zr are the triggers (controller), the look pad's hold / tap ('fps' controller) and the mouse buttons.
+import { vault, PLATFORM } from './vault.js';
+
 export const BUTTONS = ['up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'l', 'r', 'zl', 'zr', 'start', 'select'];
 const AXES = ['lx', 'ly', 'rx', 'ry'];
 
@@ -48,12 +50,13 @@ export const BUTTON_NAMES = {
   up: 'Up', down: 'Down', left: 'Left', right: 'Right', a: 'A', b: 'B', x: 'X', y: 'Y', l: 'L', r: 'R',
   zl: 'ZL (trigger)', zr: 'ZR (trigger)', start: 'START', select: 'SELECT',
 };
-// Per device (not synced with the account: keyboards differ): { buttons: { a: [codes] }, games: { <id>: { name: [codes] } }, sens, invert }
-export const KEYS_STORE = 'fold-arcade.keys';
+// Per device (not synced with the account: keyboards differ), 'platform/device/keys' (vault.js):
+// { buttons: { a: [codes] }, games: { <id>: { name: [codes] } }, sens, invert, ui }
 export function loadKeys() {
-  try { const v = JSON.parse(localStorage.getItem(KEYS_STORE)); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+  const v = vault.get(PLATFORM, 'device', 'keys', {});
+  return v && typeof v === 'object' ? v : {};
 }
-export function saveKeys(v) { try { localStorage.setItem(KEYS_STORE, JSON.stringify(v)); } catch { /* full or blocked */ } }
+export function saveKeys(v) { vault.set(PLATFORM, 'device', 'keys', v); }
 
 // A key's name for players: 'KeyE' -> 'E', 'Mouse0' -> 'Left click'.
 const KEY_NAMES = {

@@ -5,19 +5,19 @@
 // pause menu ("Stats: On / Off"). A game's override lasts until the global setting is changed
 // again: changing it bumps a counter, and overrides made under an older counter are ignored.
 //
-// Stored: fold-arcade.settings { stats, statsGen }, fold-arcade.<id>.stats-override { on, gen }.
+// Stored on this phone only (vault.js): 'platform/device/stats', 'statsGen'; '<id>/device/stats-override' { on, gen }.
 
 import { settings } from './storage.js';
+import { vault } from './vault.js';
 
-const KEY = (id) => `fold-arcade.${id}.stats-override`;
-const readOverride = (id) => { try { return JSON.parse(localStorage.getItem(KEY(id))); } catch { return null; } };
+const readOverride = (id) => vault.get(id, 'device', 'stats-override', null);
 
 export function statsOn(id) {
   const o = readOverride(id), gen = settings.get('statsGen') || 0;
   return o && o.gen === gen ? !!o.on : !!settings.get('stats');
 }
 export function setGameStats(id, on) {
-  try { localStorage.setItem(KEY(id), JSON.stringify({ on: !!on, gen: settings.get('statsGen') || 0 })); } catch { /* blocked */ }
+  vault.set(id, 'device', 'stats-override', { on: !!on, gen: settings.get('statsGen') || 0 });
 }
 // Settings → Show stats: sets it everywhere, ending every game's own override.
 export function setGlobalStats(on) {

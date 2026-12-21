@@ -1,5 +1,5 @@
 // Arcade-wide features: achievements and stats on the home screen, button remapping and the
-// left-handed controller (Settings → Controls), and backup / restore (Settings → Backup).
+// left-handed controller (Settings → Controls), and backup / restore (Settings → Backup, kit/backup.js on the vault).
 //
 //   node tools/tests/browser/arcade.cjs       (server: tools/test-server.sh start)
 
@@ -11,11 +11,11 @@ const path = require('path');
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
   const wait = (ms) => p.waitForTimeout(ms);
   // a game's play is counted once it has started (on a busy machine that can take a while)
-  const plays = (id) => () => p.evaluate((id) => JSON.parse(localStorage.getItem(`fold-arcade.${id}.stats`))?.plays >= 1, id);
+  const plays = (id) => () => p.evaluate(async (id) => (await import('/kit/achievements.js')).readStats(id).plays >= 1, id);
 
   // ---- achievements: a score unlocks one, play counts and time add up, the banner shows
   await p.goto(BASE + 'play.html?g=snake'); await gameReady(p); await until(plays('snake'));
-  const stats1 = await p.evaluate(() => JSON.parse(localStorage.getItem('fold-arcade.snake.stats')));
+  const stats1 = await p.evaluate(async () => (await import('/kit/achievements.js')).readStats('snake'));
   check('opening a game counts a play', stats1?.plays === 1, JSON.stringify(stats1));
   const unlocked = await p.evaluate(async () => {
     const { createTracker } = await import('/kit/achievements.js');
@@ -47,7 +47,7 @@ const path = require('path');
   // ---- remapping and left-handed, set through the Settings page
   await p.goto(BASE + 'settings.html'); await p.waitForSelector('#remap-a');
   await p.selectOption('#remap-a', 'b'); await wait(100);
-  const swapped = await p.evaluate(() => ({ a: document.getElementById('remap-a').value, b: document.getElementById('remap-b').value, saved: JSON.parse(localStorage.getItem('fold-arcade.settings')).buttons }));
+  const swapped = await p.evaluate(() => ({ a: document.getElementById('remap-a').value, b: document.getElementById('remap-b').value, saved: JSON.parse(localStorage.getItem('fa:platform/settings/buttons')).v }));
   check('picking B for the A button swaps A and B', swapped.a === 'b' && swapped.b === 'a' && swapped.saved.a === 'b' && swapped.saved.b === 'a', JSON.stringify(swapped));
   await p.check('#lefty');
   await p.goto(BASE + 'play.html?g=snake'); await gameReady(p); await p.waitForSelector('.pad-face');
@@ -71,36 +71,32 @@ const path = require('path');
   });
   check('a remapped button reaches the game as its new job', moved.b && !moved.a && moved.pressedB && !moved.after, JSON.stringify(moved));
 
-  // ---- backup and restore: localStorage and IndexedDB (typed arrays too)
+  // ---- backup and restore: every record in the vault, small and big (typed arrays too)
   await p.goto(BASE + 'settings.html'); await wait(400);
   const round = await p.evaluate(async () => {
-    const { makeDB } = await import('/kit/db.js');
+    const { makeDB, peekSave, makeStore } = await import('/kit/storage.js');
+    const { vault } = await import('/kit/vault.js');
     const { exportBackup, importBackup } = await import('/kit/backup.js');
     const db = makeDB('cragmoor');
     await db.set('chunk:1,2', { blocks: new Uint8Array([1, 2, 3, 250]), meta: new Uint16Array([9, 65535]) });
-    localStorage.setItem('fold-arcade.snake.save', '{"v":1,"data":{"x":5}}');
+    await vault.write('snake', 'save', 'slot', { v: 1, at: 5, data: { x: 5 } });
+    makeStore('snake').set('speed', 3);
     const text = await exportBackup();
-    localStorage.removeItem('fold-arcade.snake.save'); await db.clear();
-    const gone = !localStorage.getItem('fold-arcade.snake.save') && !(await db.get('chunk:1,2'));
+    await vault.clearAll();
+    const gone = !(await peekSave('snake')) && !(await db.get('chunk:1,2')) && makeStore('snake').get('speed') === null;
     const r = await importBackup(text);
     const back = await db.get('chunk:1,2');
-    const { peekSave } = await import('/kit/saves.js');
-    const game = await peekSave('snake');                  // what the game will open (kit/saves.js)
-    return { gone, r, game, save: localStorage.getItem('fold-arcade.snake.save'), blocks: back && [...back.blocks], meta: back && [...back.meta], ta: back?.blocks?.constructor.name, size: text.length };
+    const game = await peekSave('snake');                  // what the game will open
+    return { gone, r, game, speed: makeStore('snake').get('speed'), blocks: back && [...back.blocks], meta: back && [...back.meta], ta: back?.blocks?.constructor.name, size: text.length };
   });
-  check('backup: cleared data comes back from the file', round.gone && round.save === '{"v":1,"data":{"x":5}}' && round.r.records >= 1, JSON.stringify(round.r));
-  check('backup: a save from an older backup is the one the game opens', round.game === '{"v":1,"data":{"x":5}}', round.game);
+  check('backup: cleared data comes back from the file', round.gone && round.speed === 3 && round.r.records >= 3, JSON.stringify(round.r));
+  check('backup: the save in it is the one the game opens', round.game === '{"v":1,"at":5,"data":{"x":5}}', round.game);
   check('backup: typed arrays survive', round.ta === 'Uint8Array' && round.blocks.join() === '1,2,3,250' && round.meta.join() === '9,65535', JSON.stringify(round));
-  // a backup from before saves moved to IndexedDB, put back over a newer save: the backup's is the one that opens
   const older = await p.evaluate(async () => {
     const { importBackup } = await import('/kit/backup.js');
-    const { restoreSave, peekSave } = await import('/kit/saves.js');
-    await restoreSave('snake', 'fold-arcade.snake.save', JSON.stringify({ v: 1, at: Date.now(), data: { x: 'newer' } }));
-    const text = JSON.stringify({ kind: 'fold-arcade-backup', version: 1, at: '2026-01-01', local: { 'fold-arcade.snake.save': '{"v":1,"at":5,"data":{"x":"old"}}' }, db: [] });
-    await importBackup(text);
-    return peekSave('snake');
+    try { await importBackup(JSON.stringify({ kind: 'fold-arcade-backup', version: 1, at: '2026-01-01', local: {}, db: [] })); return 'accepted'; } catch (e) { return e.message; }
   });
-  check('backup: an older backup’s save wins over the newer one it replaces', /"old"/.test(older || ''), older);
+  check('backup: one from an older version is turned down with a reason (nothing changes)', /older version/.test(older), older);
   const bad = await p.evaluate(async () => { const { importBackup } = await import('/kit/backup.js'); try { await importBackup('{"hello":1}'); return 'accepted'; } catch (e) { return e.message; } });
   check('backup: a wrong file is refused', /isn’t a Fold Arcade backup/.test(bad), bad);
   check('no errors', !p.errors.length, p.errors.join('; '));

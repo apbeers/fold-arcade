@@ -12,7 +12,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
 (async () => {
   const b = await launch({ gl: true });
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
-  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fold-arcade.cragmoor.opts', JSON.stringify({ v: 4, shaders: true, shadows: false })); } } catch {} });
+  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fa:cragmoor/device/opts', JSON.stringify({ v: { v: 4, shaders: true, shadows: false }, at: 0 })); } } catch {} });
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   const dbg = (src) => p.evaluate(async (s) => {

@@ -60,7 +60,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   check('switching packs back and forth reuses what was painted', await dbg('return Object.keys(d.R.packs).sort().join()') === 'classic,detailed,relief');
 
   // saved per phone: after a reload it's still Relief
-  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('fold-arcade.cragmoor.opts') || '{}').textures);
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('fa:cragmoor/device/opts') || '{}').v?.textures);
   await p.reload();
   let after = null;
   for (let i = 0; i < 40 && !(after && after[1] === 'relief'); i++) { await p.waitForTimeout(500); after = await pack(); }

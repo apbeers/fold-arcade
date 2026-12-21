@@ -13,24 +13,28 @@
 //   - When the platform itself was updated, the home screen reloads once, while it's showing.
 //   - Offline or unreachable: nothing happens; everything runs from the phone.
 //
-// Every check is logged (last 20, in localStorage) for Settings → Updates.
+// Every check is logged (last 20, on this phone: 'platform/device/updates', vault.js) for Settings → Updates.
+// startApp also starts the cloud sync (vault-cloud.js) on every page.
 
 import { buildInfo } from './version.js';
 import { fetchManifest, offlineState, syncAll, syncGroup, compare } from './offline.js';
+import { vault, PLATFORM } from './vault.js';
+import { cloud } from './vault-cloud.js';
 
-const LOG_KEY = 'fold-arcade.updates';
+const LOG_KEY = 'updates';
 const MAX_LOG = 20;
 const GAP_MS = 30 * 1000;    // check again when shown at most this often
 
 export function updateLog() {
-  try { return JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch { return []; }
+  const l = vault.get(PLATFORM, 'device', LOG_KEY, []);
+  return Array.isArray(l) ? l : [];
 }
 export function clearUpdateLog() {
-  try { localStorage.removeItem(LOG_KEY); } catch { /* storage unavailable */ }
+  vault.del(PLATFORM, 'device', LOG_KEY);
 }
 function record(entry) {
   const full = { at: Date.now(), ...entry };
-  try { localStorage.setItem(LOG_KEY, JSON.stringify([full, ...updateLog()].slice(0, MAX_LOG))); } catch { /* unavailable */ }
+  vault.set(PLATFORM, 'device', LOG_KEY, [full, ...updateLog()].slice(0, MAX_LOG));
   return full;
 }
 
@@ -92,6 +96,7 @@ async function maybeReload(home) {
 }
 
 export function startApp({ home = false } = {}) {
+  cloud.start();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch((e) => {
       record({ reason: 'launch', result: 'error', error: `service worker registration: ${e.message}` });

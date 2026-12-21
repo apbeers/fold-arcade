@@ -3,6 +3,10 @@
 
 import { newBag, addItem } from './inventory.js';
 
+// A new world's id: a UUID, so it's the same id in the cloud (k.worlds).
+const hex4 = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
+export const newWorldId = () => `${hex4()}${hex4()}-${hex4()}-4${hex4().slice(1)}-${'89ab'[Math.floor(Math.random() * 4)]}${hex4().slice(1)}-${hex4()}${hex4()}${hex4()}`;
+
 export const DAY = 720;                    // seconds for a full day and night
 export const EYE = 1.62;
 export const REACH = 5;
@@ -22,7 +26,7 @@ export const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, au
 
 export function newState(seed) {
   return {
-    phase: 'title', seed, worldId: 'w' + Math.floor(Math.random() * 36 ** 6).toString(36),
+    phase: 'title', seed, worldId: newWorldId(),
     time: 0.04, day: 0,
     player: newPlayer(),
     spawn: null,

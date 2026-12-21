@@ -35,3 +35,29 @@ export function flatSpot(d) {
   return null;
 }
 
+
+// k.worlds in memory, as the kit keeps it (each world its own store), laid flat in one Map so a test can look
+// at everything: a world's pieces as '<id>:<key>', its save ('meta') as 'save:<id>', kept copies of the save
+// ('meta.v<n>') as 'save:<id>.v<n>'. Answers asynchronously and copies values, like the vault.
+export function fakeWorlds() {
+  const m = new Map();
+  const flat = (id, k) => (k === 'meta' ? `save:${id}` : k.startsWith('meta.') ? `save:${id}.${k.slice(5)}` : `${id}:${k}`);
+  const later = (fn) => new Promise((r) => setTimeout(() => r(fn()), 0));
+  const stores = new Map();
+  return {
+    m,
+    store(id) {
+      if (!stores.has(id)) stores.set(id, {
+        get: (k) => later(() => (m.has(flat(id, k)) ? structuredClone(m.get(flat(id, k))) : null)),
+        set: (k, v) => later(() => { m.set(flat(id, k), structuredClone(v)); }),
+        del: (k) => later(() => { m.delete(flat(id, k)); }),
+        keys: (p = '') => later(() => [...m.keys()].filter((k) => k.startsWith(`${id}:${p}`)).map((k) => k.slice(id.length + 1))),
+      });
+      return stores.get(id);
+    },
+    name() {},
+    remove: (id) => later(() => { for (const k of [...m.keys()]) if (k.startsWith(`${id}:`) || k === `save:${id}` || k.startsWith(`save:${id}.`)) m.delete(k); }),
+    ids: () => later(() => [...new Set([...m.keys()].map((k) => (k.startsWith('save:') ? k.slice(5).split('.')[0] : k.split(':')[0])))]),
+    newId: () => crypto.randomUUID(),
+  };
+}

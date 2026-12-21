@@ -18,7 +18,7 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
 (async () => {
   const b = await launch({ gl: true });
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
-  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fold-arcade.cragmoor.opts', JSON.stringify({ v: 4, shaders: false, shadows: false })); } } catch {} });
+  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fa:cragmoor/device/opts', JSON.stringify({ v: { v: 4, shaders: false, shadows: false }, at: 0 })); } } catch {} });
   const dbg = (src) => p.evaluate(async (s) => {
     const m = await import('/games/cragmoor/game.js');
     try { return new Function('d', s)(m._debug); } catch (e) { return 'ERR ' + e.message; }

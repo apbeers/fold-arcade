@@ -4,9 +4,10 @@
 // will be designed from.
 
 import { computeLayout } from '../kit/layout.js';
+import { vault, PLATFORM } from '../kit/vault.js';
 
 const VERSION = 'probe v2';
-const CREASE_KEY = 'fold-arcade.crease';
+const CREASE_KEY = 'probe.crease';   // this device only (vault.js)
 const LOG_MAX = 200;
 
 const $ = (sel) => document.querySelector(sel);
@@ -175,7 +176,8 @@ function signature(s) {
 function creaseKey() { return `${orientationKind()}-${innerWidth}x${innerHeight}`; }
 
 function loadSavedCreases() {
-  try { return JSON.parse(localStorage.getItem(CREASE_KEY)) || {}; } catch { return {}; }
+  const c = vault.get(PLATFORM, 'device', CREASE_KEY, {});
+  return c && typeof c === 'object' ? c : {};
 }
 
 function creaseInfo() {
@@ -445,7 +447,7 @@ $('#btn-axis').addEventListener('click', () => {
 $('#btn-save').addEventListener('click', (e) => {
   const all = loadSavedCreases();
   all[creaseKey()] = { axis: state.axis, frac: Math.round(state.creaseFrac * 10000) / 10000, px: creaseInfo().px };
-  localStorage.setItem(CREASE_KEY, JSON.stringify(all));
+  vault.set(PLATFORM, 'device', CREASE_KEY, all);
   refresh('crease saved');
   flash(e.currentTarget, 'Saved ✓');
 });

@@ -1,8 +1,8 @@
-// The phone's storage, in a real browser: a save the phone refuses (storage full, in localStorage or
-// IndexedDB) shows a notice over the game and in Copy report, the game keeps running, and the save lands
-// once there's room again (the notice says so). Saves move from localStorage to IndexedDB safely (copied,
-// read back, the old copy kept; a broken one kept aside; a move cut short done again next time); a save
-// write cut short never loses the save before it; the same game in two tabs: one writes, the other is
+// The phone's storage, in a real browser (kit/vault.js on IndexedDB and localStorage): a write the phone
+// refuses (storage full) shows a notice over the game and in Copy report, the game keeps running, and the
+// write lands once there's room again (the notice says so); a world's save reads at once even with hundreds of
+// chunk writes still on their way (they go in a few transactions, and reads answer from the queue); data left
+// by older versions of the arcade doesn't get in the way; the same game in two tabs: one writes, the other is
 // read only and can take over.
 //
 //   node tools/tests/browser/storage.cjs       (server: tools/test-server.sh start)
@@ -10,47 +10,43 @@
 const { BASE, DUO_OPEN, launch, page, menu, check, done, press, until, gameReady, savedGame } = require('../lib/browser.cjs');
 
 const noteText = (p) => p.evaluate(() => { const n = document.getElementById('fa-storage-note'); return n && !n.hidden ? n.textContent : ''; });
+// make every IndexedDB write for names matching `re` fail as "storage full" (window.__unblock() undoes it)
+const refuse = (p, re) => p.evaluate((re) => {
+  const put = IDBObjectStore.prototype.put;
+  window.__unblock = () => { IDBObjectStore.prototype.put = put; };
+  IDBObjectStore.prototype.put = function (v, k) {
+    if (new RegExp(re).test(k)) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    return put.call(this, v, k);
+  };
+}, re);
 
 (async () => {
   const b = await launch();
 
-  // IndexedDB refuses a write (a Cragmoor chunk, a photo): the notice shows and the write rejects (the game keeps it)
+  // a game's big data (k.db) the phone refuses: the notice shows, Copy report has it, and it lands later
   {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await p.goto(BASE + 'play.html?g=snake'); await gameReady(p);
-    const r = await p.evaluate(async () => {
-      const { makeDB } = await import('./kit/db.js');
-      const db = makeDB('snake');
-      const put = IDBObjectStore.prototype.put;
-      IDBObjectStore.prototype.put = function () { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); };
-      let rejected = false;
-      try { await db.set('chunk:1,2', { a: 1 }); } catch { rejected = true; }
-      IDBObjectStore.prototype.put = put;
-      return { rejected, problems: localStorage.getItem('fold-arcade.problems') || '' };
-    });
-    check('IndexedDB full: the write rejects, so the game keeps its data', r.rejected);
-    check('…it is in Copy report’s problems', /Couldn’t save/.test(r.problems) && /full/.test(r.problems), r.problems.slice(0, 160));
-    const t = await until(() => noteText(p), 3000);
-    check('…and a notice over the game says so', /Couldn’t save/.test(t || '') && /full/.test(t || ''), t);
-    await p.evaluate(async () => { const { makeDB } = await import('./kit/db.js'); await makeDB('snake').set('chunk:1,2', { a: 2 }); });
-    const t2 = await until(async () => /works again/.test(await noteText(p)) && noteText(p), 3000);
+    await refuse(p, '^snake/db/');
+    await p.evaluate(async () => { const { makeDB } = await import('./kit/storage.js'); makeDB('snake').set('chunk:1,2', { a: 1 }).catch(() => {}); });
+    const t = await until(() => noteText(p), 4000);
+    check('storage full: a notice over the game says so', /Couldn’t save/.test(t || '') && /full/.test(t || ''), t);
+    const problems = await p.evaluate(() => localStorage.getItem('fa:platform/device/problems') || '');
+    check('…it is in Copy report’s problems', /Couldn’t save/.test(problems) && /full/.test(problems), problems.slice(0, 160));
+    await p.evaluate(() => window.__unblock());
+    const t2 = await until(async () => /works again/.test(await noteText(p)) && noteText(p), 8000);
     check('…which says when saving works again', /works again/.test(t2 || ''), t2);
+    const landed = await p.evaluate(async () => { const { vault } = await import('./kit/vault.js'); await vault.idle(); return (await import('./kit/storage.js')).makeDB('snake').get('chunk:1,2'); });
+    check('…and the write was kept and landed by itself', landed?.a === 1, JSON.stringify(landed));
     check('no errors', !p.errors.length, p.errors.join('; '));
     await ctx.close();
   }
 
-  // the phone refuses the game's save (IndexedDB full): notice, game still running, the save lands later
+  // the phone refuses the game's save: notice, game still running, the save lands later
   {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await p.goto(BASE + 'play.html?g=snake'); await gameReady(p);
-    await p.evaluate(() => {
-      const put = IDBObjectStore.prototype.put;
-      window.__unblock = () => { IDBObjectStore.prototype.put = put; };
-      IDBObjectStore.prototype.put = function (v, k) {
-        if (/^@save\//.test(k)) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
-        return put.call(this, v, k);
-      };
-    });
+    await refuse(p, '^snake/save/');
     await press(p, 'z'); await press(p, 'z'); await p.waitForTimeout(500);
     await press(p, 'Enter');                       // pause: saves
     const t = await until(() => noteText(p), 4000);
@@ -59,78 +55,54 @@ const noteText = (p) => p.evaluate(() => { const n = document.getElementById('fa
     await p.evaluate(() => window.__unblock());
     const landed = await until(() => savedGame(p, 'snake'), 8000);
     check('…and the save lands by itself once there’s room', !!landed, landed ? `${landed.length} bytes` : 'still not saved');
+    await p.goto(BASE); await p.goto(BASE + 'play.html?g=snake'); await gameReady(p);
+    const m = await until(async () => /Resume/.test(await menu(p)) && menu(p), 5000);
+    check('…and resumes after the app is opened again', /Resume/.test(m || ''), m);
     check('no errors', !p.errors.length, p.errors.join('; '));
     await ctx.close();
   }
 
-  // ---- saves from before (localStorage) move to IndexedDB
+  // a world opens at once while hundreds of its chunk writes are still on their way (the bug where a world
+  // wouldn't open: "The phone's storage isn't answering")
   {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
-    await p.goto(BASE + 'play.html?g=snake'); await gameReady(p);
-    await press(p, 'z'); await press(p, 'z'); await p.waitForTimeout(400);
-    await press(p, 'Enter');
-    const text = await until(() => savedGame(p, 'snake'), 4000);
-    // make it a phone from before: the save only in localStorage
-    const asBefore = (t) => p.evaluate(async (t) => {
-      const { kitDB } = await import('./kit/db.js');
-      await kitDB.delPrefix('@save/snake/');
-      for (const k of Object.keys(localStorage)) if (k.startsWith('fold-arcade.snake.save')) localStorage.removeItem(k);
-      localStorage.setItem('fold-arcade.snake.save', t);
-    }, t);
-    const state = () => p.evaluate(async () => {
-      const { kitDB } = await import('./kit/db.js');
-      const rows = Object.fromEntries((await kitDB.entries('@save/snake/')).map(([k, v]) => [k.slice(12), v]));
-      return { rows: Object.keys(rows), ptr: rows.ptr || null, ls: localStorage.getItem('fold-arcade.snake.save'), moved: localStorage.getItem('fold-arcade.snake.save.moved'), corrupt: rows['corrupt.ls']?.text || null };
+    await p.goto(BASE + 'settings.html');
+    const r = await p.evaluate(async () => {
+      const { vault } = await import('./kit/vault.js');
+      const w = 'world.0b0e0a1c-3a4b-4c5d-8e6f-123456789abc';
+      await vault.write('cragmoor', w, 'meta', { name: 'Amber Mere', seed: 3 });
+      await vault.idle();
+      const chunk = { b: new Uint8Array(4096).fill(7), m: new Uint8Array(4096) };
+      const writes = [];
+      for (let i = 0; i < 400; i++) writes.push(vault.write('cragmoor', 'world.other', `${i},0`, chunk));
+      const t0 = performance.now();
+      const meta = await vault.read('cragmoor', w, 'meta', { timeout: 10000 });
+      const readMs = performance.now() - t0;
+      const t1 = performance.now();
+      await Promise.all(writes);
+      return { name: meta?.name, readMs, writeMs: performance.now() - t1, keys: (await vault.list('cragmoor', 'world.other')).length };
     });
-    // (resuming opens the pause menu, which saves again: compare what's saved, not when)
-    const same = (t) => { try { return JSON.stringify(JSON.parse(t).data) === JSON.stringify(JSON.parse(text).data); } catch { return false; } };
-    await asBefore(text);
-    await p.goto(BASE); await p.goto(BASE + 'play.html?g=snake'); await gameReady(p);
-    let m = await until(async () => /Resume/.test(await menu(p)) && menu(p), 5000);
-    let st = await state();
-    check('a save from before (localStorage) still resumes', /Resume/.test(m || ''), m);
-    check('…moved into IndexedDB, read back and marked moved', same(await savedGame(p, 'snake')) && !!st.moved && st.ptr && !st.ptr.cleared, JSON.stringify(st.rows));
-    check('…and the localStorage copy is kept as a fallback', st.ls === text);
+    check('a world’s save reads at once with 400 chunk writes on their way', r.name === 'Amber Mere' && r.readMs < 1500, `${Math.round(r.readMs)} ms (the writes took ${Math.round(r.writeMs)} ms)`);
+    check('…and every write lands', r.keys === 400, r.keys);
+    check('no errors', !p.errors.length, p.errors.join('; '));
+    await ctx.close();
+  }
 
-    // a move cut short (IndexedDB refuses mid-way): the game still resumes from localStorage, and the move happens next time
-    await asBefore(text);
-    await p.goto(BASE);
-    await p.evaluate(() => sessionStorage.setItem('__failSave', '1'));
+  // what older versions kept (fold-arcade.* in localStorage, their database) doesn't get in the way
+  {
+    const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await ctx.addInitScript(() => {
-      if (sessionStorage.getItem('__failSave') !== '1') return;
-      sessionStorage.removeItem('__failSave');
-      const put = IDBObjectStore.prototype.put;
-      IDBObjectStore.prototype.put = function (v, k) { if (/^@save\//.test(k)) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); return put.call(this, v, k); };
+      try {
+        localStorage.setItem('fold-arcade.snake.save', '{"v":1,"data":{"snake":');
+        localStorage.setItem('fold-arcade.settings', '{"sound":false');
+        localStorage.setItem('fold-arcade.keys', 'not json');
+        indexedDB.open('fold-arcade', 1).onupgradeneeded = (e) => e.target.result.createObjectStore('kv');
+      } catch { /* about:blank */ }
     });
+    await p.goto(BASE); await p.waitForTimeout(500);
     await p.goto(BASE + 'play.html?g=snake'); await gameReady(p);
-    m = await until(async () => /Resume/.test(await menu(p)) && menu(p), 5000);
-    st = await state();
-    check('a move that fails mid-way: the game still resumes (from localStorage)', /Resume/.test(m || ''), m);
-    check('…not marked moved, the save still in localStorage', !st.moved && same(st.ls) && !st.ptr, JSON.stringify(st));
-    await p.goto(BASE); await p.goto(BASE + 'play.html?g=snake'); await gameReady(p);
-    await until(async () => /Resume/.test(await menu(p)), 5000);
-    st = await state();
-    check('…and moved the next time', !!st.moved && same(await savedGame(p, 'snake')) && !!st.ptr, JSON.stringify(st.rows));
-
-    // a save write cut short: a half-written newer copy never replaces the good one
-    const cut = await p.evaluate(async () => {
-      const { kitDB } = await import('./kit/db.js');
-      const ptr = await kitDB.get('@save/snake/ptr');
-      const other = ptr.slot === 'a' ? 'b' : 'a';
-      await kitDB.put(`@save/snake/${other}`, { n: ptr.n + 5, v: 1, at: Date.now(), json: '{"v":1,"at":1,"data":{"snake":[[1,' });
-      return other;
-    });
-    await p.goto(BASE); await p.goto(BASE + 'play.html?g=snake'); await gameReady(p);
-    m = await until(async () => /Resume/.test(await menu(p)) && menu(p), 5000);
-    st = await state();
-    check('a save write cut short: the save before it still resumes', /Resume/.test(m || ''), m);
-    check('…and the broken copy is kept aside', st.rows.includes(`broken.${cut}`), JSON.stringify(st.rows));
-
-    // a localStorage save that can't be read: kept aside, never dropped, the game starts
-    await asBefore('{"v":1,"data":{"snake":');
-    await p.goto(BASE); await p.goto(BASE + 'play.html?g=snake'); await gameReady(p);
-    st = await state();
-    check('a localStorage save that can’t be read is copied aside and left where it was', st.corrupt === '{"v":1,"data":{"snake":' && st.ls === '{"v":1,"data":{"snake":', JSON.stringify(st));
+    await press(p, 'z'); await press(p, 'z'); await p.waitForTimeout(300); await press(p, 'Enter');
+    check('the arcade opens and saves with an older version’s data still on the phone', !!(await until(() => savedGame(p, 'snake'), 5000)));
     check('no errors', !p.errors.length, p.errors.join('; '));
     await ctx.close();
   }
@@ -167,29 +139,25 @@ const noteText = (p) => p.evaluate(() => { const n = document.getElementById('fa
     await ctx.close();
   }
 
-  // ---- big saves are compressed, big k.store values go to IndexedDB, and both read back after a reopen
+  // ---- a big save reads back whole after the app is opened again
   {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await p.goto(BASE + 'settings.html');
-    const r = await p.evaluate(async () => {
-      const { openSaves } = await import('./kit/saves.js');
-      const { makeStore, makeSave } = await import('./kit/storage.js');
-      const { kitDB } = await import('./kit/db.js');
-      let x = 1; const junk = (n) => { let s = ''; while (s.length < n) { x = (x * 48271) % 2147483647; s += x.toString(36); } return s.slice(0, n); };
-      const big = junk(100000), world = Array.from({ length: 4000 }, (_, i) => ({ i, name: 'stone wall', at: [i, i * 2, 7] }));
-      const w = await openSaves('bigtest');
-      makeStore('bigtest', w).set('photos', big);
-      makeSave('bigtest', 1, {}, w).write({ world });
-      await makeSave('bigtest', 1, {}, w).flushed();
-      await new Promise((r) => setTimeout(r, 300));
-      const stub = localStorage.getItem('fold-arcade.bigtest.photos');
-      const w2 = await openSaves('bigtest');
-      const ptr = await kitDB.get('@save/bigtest/ptr'), rec = await kitDB.get(`@save/bigtest/${ptr.slot}`);
-      const back = makeSave('bigtest', 1, {}, w2).read();
-      return { stub, store: makeStore('bigtest', w2).get('photos') === big, save: back?.data.world.length === 4000 && back.data.world[3999].at[1] === 7998, gz: !!rec.gz, bytes: rec.gz?.byteLength };
+    const ok = await p.evaluate(async () => {
+      const { makeSave, openSaves } = await import('./kit/storage.js');
+      const world = Array.from({ length: 4000 }, (_, i) => ({ i, name: 'stone wall', at: [i, i * 2, 7] }));
+      const s = makeSave('bigtest', 1, {}, await openSaves('bigtest'));
+      s.write({ world });
+      await s.flushed();
+      return true;
     });
-    check('a k.store value over 48 KB goes to IndexedDB (localStorage keeps a small note)', /^\{"\$idb":\d+\}$/.test(r.stub || '') && r.store, JSON.stringify(r).slice(0, 120));
-    check('a big save is kept compressed and reads back whole', r.gz && r.save, `${r.bytes} bytes compressed`);
+    await p.reload();
+    const back = await p.evaluate(async () => {
+      const { makeSave, openSaves } = await import('./kit/storage.js');
+      const s = makeSave('bigtest', 1, {}, await openSaves('bigtest')).read();
+      return s?.data.world.length === 4000 && s.data.world[3999].at[1] === 7998;
+    });
+    check('a big save reads back whole after a reopen', ok && back);
     await ctx.close();
   }
 

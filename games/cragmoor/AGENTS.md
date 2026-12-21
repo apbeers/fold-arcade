@@ -9,7 +9,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 |---|---|
 | `defs.js` | Every block (ids 1–127) and item (128–255): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
 | `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins; then `structures.js` |
-| `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to `k.db`, the change list for shared worlds |
+| `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to the world's store, the change list for shared worlds |
 | `mesh.js`, `worker.js` | Light flood-fill and chunk meshes (faces joined greedily, packed 19-byte vertices, which sections see each other), in web workers (or inline in Node); torches as leaning sticks, with where their flames go (`flames`, drawn by `render.js`) |
 | `visibility.js` | Cave culling: from the camera, which 16-block sections can be seen through open space; the rest of each chunk is left out of the frame (shadows still see it) |
 | `farland.js`, `farsample.js`, `farworker.js` | Distant land: the world past the loaded chunks as big blocks (Options → Distant land), sampled from `gen.js`'s `column()` in a worker, joined into batches, only what's in view drawn, hidden under loaded chunks |
@@ -69,7 +69,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 - Multiplayer: anything that changes the world or creatures must work for a guest too. The guest sends a
   message (`T.s.send(...)`) and the host applies it in `together.js`; only the host runs creatures, crops and
   spawning. If a guest can't do something yet, show a toast saying so.
-- Saves: player and world state in `save()`/`load()` (plain JSON); changed chunks in `k.db` by `world.js`.
+- Saves: player and world state in `save()`/`load()` (plain JSON); changed chunks in the world's store by `world.js`.
   New saved fields must load from older saves (default them). Anything more than a new field: see "Saves" below.
 - Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
 - To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)
@@ -87,10 +87,12 @@ What is saved, and where:
 
 | What | Where | Version |
 |---|---|---|
-| The world being played: player, chests, creatures, time… (`game.save()`'s JSON) | the kit's save slot (IndexedDB, `kit/AGENTS.md` → Where saves live), and a copy in `k.db` `save:<id>` once the world has opened | `F.save` (`game.saveVersion`), also written as `sv` |
-| Other worlds on the phone, same JSON | `k.db` `save:<id>`; the list in `k.store` `worlds` | `sv` |
-| Edited chunks, a shared world's change list | `k.db` `<id>:<cx>,<cz>` (`{ b, m }`, run-length coded), `<id>:changes` | `<id>:format` (`{ v }`; none = 1) |
-| Kept copies | `<id>:was<v>:<key>` (before a conversion), `<id>:bad:<key>` (a chunk that couldn't be read), `save:<id>.v<n>` (a save before conversion) | |
+| The world being played: player, chests, creatures, time… (`game.save()`'s JSON) | the kit's save slot, and its world store's `meta` once the world has opened | `F.save` (`game.saveVersion`), also written as `sv` |
+| Every world on the phone | its own store, `k.worlds.store(id)` (kept and synced by the kit): `meta` (the save JSON); the list in `k.store` `worlds` | `sv` |
+| Edited chunks, a shared world's change list | the world's store: `<cx>,<cz>` (`{ b, m }`, run-length coded), `changes` | `format` (`{ v }`; none = 1) |
+| Kept copies | `was<v>:<key>` (before a conversion), `bad:<key>` (a chunk that couldn't be read), `meta.v<n>` (a save before conversion) | |
+
+Options are per phone (`k.deviceStore`). Cragmoor never picks storage names beyond these keys: the kit does.
 
 **Changing a saved shape**: never change how old data is read in place. In `formats.js`:
 
@@ -120,7 +122,7 @@ What is saved, and where:
   database error while loading a chunk never makes it look like untouched ground.
 - Playing together: the host sends its world format in `welcome`; a guest with another format leaves with
   a message, and a guest whose own copy can't be converted yet doesn't share it (`copyOf` → `kept`).
-- `world.prune()` removes every key of a world (chunks, format, copies) only when the world is deleted.
+- A world's store is removed (`k.worlds.remove`) only when the world is deleted.
 
 ## Texture packs
 

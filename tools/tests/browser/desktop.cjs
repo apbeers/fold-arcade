@@ -78,7 +78,7 @@ const GAMES = {
     await p.keyboard.press('Escape'); await frame(p);
     const back = await menu(p);
     await p.reload(); await gameReady(p);
-    const kept = await p.evaluate(async () => JSON.parse(localStorage.getItem('fold-arcade.keys'))?.games?.snake?.a);
+    const kept = await p.evaluate(async () => JSON.parse(localStorage.getItem('fa:platform/device/keys'))?.v?.games?.snake?.a);
     check('…a click and a key change A to P, Esc goes back to the menu, and it is kept after a reload', /P$/.test(after) && /Resume/.test(back) && JSON.stringify(kept) === '["KeyP"]', `${after} · ${JSON.stringify(kept)}`);
 
     // resizing the window follows it without errors

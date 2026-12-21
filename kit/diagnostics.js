@@ -6,6 +6,7 @@ import { updateLog } from './updates.js';
 import { KIT_VERSION, buildInfo } from './version.js';
 import { computeLayout, screenMode, readSafeArea, layoutHeight, knownDevice } from './layout.js';
 import { settings } from './storage.js';
+import { vault } from './vault.js';
 import { problemLog } from './problems.js';
 import { GAMES } from '../games/games.js';
 
@@ -20,18 +21,8 @@ export async function buildLine() {
   return parts.join(' · ');
 }
 
-function storageSummary() {
-  const out = {};
-  let bytes = 0;
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key.startsWith('fold-arcade.')) continue;
-    const v = localStorage.getItem(key) || '';
-    bytes += key.length + v.length;
-    out[key] = v.length > 80 ? `${v.length} chars` : v;
-  }
-  return { bytes, keys: out };
-}
+// What's stored on this phone, in short (the cloud's device token is never shown).
+const storageSummary = () => vault.summary();
 
 export async function fullReport() {
   const b = await buildInfo();
@@ -70,6 +61,6 @@ export async function fullReport() {
     input: { maxTouchPoints: navigator.maxTouchPoints, gamepads: [...(navigator.getGamepads?.() || [])].filter(Boolean).map((g) => g.id) },
     settings: { sound: settings.get('sound') },
     games: GAMES.map((g) => g.id),
-    storage: { ...storageSummary(), persisted, quota: estimate && { usage: estimate.usage, quota: estimate.quota } },
+    storage: { ...storageSummary(), status: vault.status(), persisted, quota: estimate && { usage: estimate.usage, quota: estimate.quota } },
   };
 }
