@@ -16,9 +16,10 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 5. **Inviting to a brand-new world is slow.** Making an invite right after creating a world can take 6–12 s
    on a busy server while the world's land is still uploading. Cause: the server answers one request at a
    time (Django runs plain views on a single thread under uvicorn), so the invite's 3–4 requests in a row
-   (sign in, register the world, read it, get the code) queue behind dozens of land uploads. Fix: make the
-   short requests (worlds, invites, friends) answer alongside uploads (async views or a few threads), do the
-   invite in one request, and send land in fewer, bigger pieces.
+   (sign in, register the world, read it, get the code) queue behind whatever else is being saved. Uploads
+   are small (only changed chunks, about 5–11 KB each, up to 200 per request), so the 6–12 s was measured on
+   a heavily loaded test machine; time it on the live server first. Fix: let short requests (worlds,
+   invites, friends) answer alongside uploads (async views or a few threads) and do the invite in one request.
 6. **Esc on Cragmoor's main menu can go back instead of pausing.** After the game jumps back to its title
    (as the test helper `toTitle()` does), the main menu's page can sit twice on the menu's stack, so the first
    Esc "goes back" to the same main menu instead of opening the pause menu; a second Esc pauses. Seen in
