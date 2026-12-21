@@ -52,3 +52,7 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 12. **Hide "Play on two phones" (local multiplayer) unless switched on.** Add a Settings toggle, off by
     default, for showing the two-phone local link in the games' menus; with it off, nothing mentions it.
     Online play and invites are separate and unchanged.
+13. **Online and save status on the arcade home screen.** Show the same saved / synced / offline dot the games
+    show (from `vault.status()`), up top beside the friends strip and the My QR code and Scan buttons, so you
+    can tell at a glance whether you're online and your saves are safe. Tapping it says what it means (Saved
+    on this device, Synced, Offline: will sync later).
