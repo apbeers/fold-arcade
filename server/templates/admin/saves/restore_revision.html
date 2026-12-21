@@ -1,0 +1,11 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Make the version of <strong>{{ piece.key }}</strong> ({{ piece.store }}) saved on
+<strong>{{ revision.saved_at }}</strong> (revision {{ revision.rev }}, {{ size }}) the current one again?</p>
+<p>Every device of the player (or the world's members) pulls it on its next sync. The current version is
+archived first, so this can be undone the same way.</p>
+<form method="post">{% csrf_token %}
+  <input type="submit" value="Yes, restore it">
+  <a href="{% url 'admin:saves_piece_change' piece.id %}" class="button cancel-link">No, go back</a>
+</form>
+{% endblock %}

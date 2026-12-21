@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Starts the platform server on one Heroku web dyno (or a laptop: `uv run bin/start`): uvicorn, one
+# process, HTTP and websockets on $PORT. One process on purpose: presence and socket groups live in memory.
+set -u
+cd "$(dirname "$0")/.."
+[ -d staticfiles ] || python manage.py collectstatic --noinput -v0 || echo "collectstatic failed: admin pages may look plain"
+exec uvicorn fold.asgi:application --host 0.0.0.0 --port "${PORT:-8000}" \
+  --ws-max-size 65536 --ws-ping-interval 20 --timeout-graceful-shutdown 5

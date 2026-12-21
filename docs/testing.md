@@ -17,6 +17,9 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 - Run the tests for what you touched before pushing: the game's bot, `browser/screens.cjs`, and for kit
   changes `browser/layout.cjs`, `touch.cjs`, `saves.cjs` and `updates.cjs` too.
 
+- The platform server (`server/`) has its own pytest suite: `tools/tests/run.sh server` (about 10 s; part of
+  "all" when `uv` is installed). See `server/AGENTS.md`.
+
 ## How tests work
 
 - **Bots** load a game in Node with `tools/tests/lib/kit-stub.mjs`, press buttons through `ctl`, call
@@ -38,6 +41,9 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 - `deploy-pages` sometimes fails with "No artifacts named github-pages" although the upload worked.
   `deploy-wait.sh` re-runs the failed job once, only while that commit is still the newest on `main`.
 - Keep every foreground command under 2 minutes: no `sleep 60` polling loops.
+
+- Pushing changes under `server/` also runs `.github/workflows/server.yml`: the server's tests on Postgres,
+  then the deploy to Heroku, which waits until `/api/health` reports the new commit.
 
 ## Updates on players' phones
 
