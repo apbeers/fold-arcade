@@ -37,6 +37,17 @@
       </div>
     </section>
 
+    <section id="keys-section" hidden>
+      <h2>Keyboard and mouse</h2>
+      <p class="sect-note">The keys for each button in every game. A game can use its own keys too: change those in its pause menu → Controls. Click a key, then press the new one (Backspace: none, Esc: cancel).</p>
+      <div class="group">
+        <div id="keys"></div>
+        <label class="row"><span>Mouse speed<small>Looking around in 3D games</small></span><input type="range" id="mouse-sens" min="1" max="10" step="1"></label>
+        <label class="row"><span>Invert mouse<small>Moving the mouse up looks down</small></span><span class="switch"><input type="checkbox" id="mouse-invert"><span></span></span></label>
+        <div class="row"><span>Default keys<small id="keys-note">The kit's own keys</small></span><button id="keys-reset">Reset</button></div>
+      </div>
+    </section>
+
     <section>
       <h2>Screen</h2>
       <div class="group">
@@ -110,7 +121,8 @@
     import { startApp } from './kit/updates.js';
     import { GAMES } from './games/games.js';
     import { settings, bestScore, hasSave } from './kit/storage.js';
-    import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight } from './kit/layout.js';
+    import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight, screenMode } from './kit/layout.js';
+    import { BUTTONS, BUTTON_NAMES, KEYS, keyName, loadKeys, saveKeys } from './kit/input.js';
     import { buildLine, fullReport } from './kit/diagnostics.js';
     import { checkForUpdates, updateLog, clearUpdateLog, onDownload, updateGame } from './kit/updates.js';
     import { offlineState, fetchManifest, compare, resetOffline, formatBytes } from './kit/offline.js';
@@ -161,6 +173,51 @@
     }
     $('remap-reset').addEventListener('click', () => { settings.set('buttons', {}); showRemap(); toast('Buttons reset'); });
     showRemap();
+
+    // Keyboard and mouse (computers): the keys of each kit button (kit/input.js KEYS, kept per device)
+    {
+      $('keys-section').hidden = !(screenMode() === 'desktop' || location.hash === '#keys');
+      let waiting = null;
+      const codesOf = (b) => loadKeys().buttons?.[b] || KEYS[b];
+      function setKeys(b, codes) {
+        const st = loadKeys(); st.buttons ||= {};
+        // one job per key: off any other button that had it
+        if (codes.length) for (const o of BUTTONS) if (o !== b && codesOf(o).includes(codes[0])) st.buttons[o] = codesOf(o).filter((c) => c !== codes[0]);
+        st.buttons[b] = codes;
+        for (const o of BUTTONS) if (JSON.stringify(st.buttons[o]) === JSON.stringify(KEYS[o])) delete st.buttons[o];
+        saveKeys(st);
+      }
+      function showKeys() {
+        const box = $('keys'); box.innerHTML = '';
+        for (const b of BUTTONS) {
+          const row = document.createElement('div'); row.className = 'row';
+          const name = document.createElement('span'); name.textContent = BUTTON_NAMES[b];
+          const btn = document.createElement('button'); btn.id = `key-${b}`; btn.className = 'keys' + (waiting === b ? ' wait' : '');
+          btn.textContent = waiting === b ? 'Press a key…' : (codesOf(b).map(keyName).join(', ') || '(none)');
+          btn.addEventListener('click', () => { waiting = waiting === b ? null : b; showKeys(); });
+          btn.addEventListener('mousedown', (e) => { if (waiting === b && e.button !== 0) { e.preventDefault(); setKeys(b, [`Mouse${e.button}`]); waiting = null; showKeys(); } });
+          btn.addEventListener('contextmenu', (e) => { if (waiting) e.preventDefault(); });
+          row.append(name, btn); box.append(row);
+        }
+        const n = Object.keys(loadKeys().buttons || {}).length;
+        $('keys-note').textContent = n ? `${n} buttons changed on this computer` : 'The kit\'s own keys';
+        $('keys-reset').disabled = !n;
+      }
+      addEventListener('keydown', (e) => {
+        if (!waiting) return;
+        e.preventDefault();
+        if (e.code === 'Escape') waiting = null;
+        else { setKeys(waiting, e.code === 'Backspace' || e.code === 'Delete' ? [] : [e.code]); waiting = null; toast('Key changed'); }
+        showKeys();
+      }, true);
+      $('keys-reset').addEventListener('click', () => { const st = loadKeys(); delete st.buttons; saveKeys(st); waiting = null; showKeys(); toast('Keys reset'); });
+      const st = loadKeys();
+      $('mouse-sens').value = +st.sens || 5;
+      $('mouse-sens').addEventListener('input', (e) => { const s = loadKeys(); s.sens = +e.target.value; saveKeys(s); });
+      $('mouse-invert').checked = !!st.invert;
+      $('mouse-invert').addEventListener('change', (e) => { const s = loadKeys(); s.invert = e.target.checked; saveKeys(s); });
+      showKeys();
+    }
 
     // Stats overlay everywhere (kit/stats.js)
     $('stats').checked = !!settings.get('stats');

@@ -562,6 +562,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
   return {
   title,
   pad: 'dpad-ab',
+  keys: { a: { label: 'Gas' }, b: { label: 'Brake' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   background,
   renderer,
   saveVersion: 1,

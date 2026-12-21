@@ -133,6 +133,7 @@ function drawField(g) {
 export default {
   title: 'Snake',
   pad: 'dpad-ab',
+  keys: { a: { label: 'Start' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   fourWay: true,
   background: '#0a0d12',
   saveVersion: 1,

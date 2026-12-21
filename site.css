@@ -109,3 +109,19 @@ select.pick { flex: none; font: inherit; font-size: 15px; padding: 7px 10px; bor
 
 .sect-note { margin: 0 0 10px; color: #7d8799; font-size: 13px; line-height: 1.45; }
 .row small.used { color: #5d6678; }
+
+/* Computers: a bigger page, hover, keyboard focus */
+@media (hover: hover) and (pointer: fine) {
+  .game { transition: border-color .15s, transform .15s; }
+  .game:hover { border-color: #4a5a7a; transform: translateY(-2px); }
+  .row button:hover, .btn:hover, select.pick:hover { border-color: #4a5a7a; cursor: pointer; }
+  a.row:hover, .award-game summary:hover { background: #1a1f2b; }
+}
+a:focus-visible, button:focus-visible, .game:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #8fc3ff; outline-offset: 2px; }
+@media (min-width: 1000px) {
+  main.wide { max-width: 1120px; }
+  main.wide .games { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+}
+.row button.keys { min-width: 150px; text-align: right; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+.row button.keys.wait { border-color: #ffe28a; color: #ffe28a; }
+input[type=range] { accent-color: #8fc3ff; }

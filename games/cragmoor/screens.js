@@ -215,7 +215,8 @@ export function closeScreen(S) {
 }
 
 // Slots shown on the current tab, with screen positions.
-function cellsFor(S) {
+// (exported for the tests)
+export function cellsFor(S) {
   const ui = S.ui, P = S.player, cells = [];
   if (ui.screen === 'bag') {
     for (let i = 0; i < 4; i++) cells.push({ kind: 'armor', i, x: 52, y: 62 + i * 19, s: 18 });
@@ -279,27 +280,10 @@ export function updateScreen(S, k, dt, ctx) {
       takePut(ui, c);
       k.sound.play('select');
     } else if (inp.pressed('x')) {
-      if (!ui.held && cur) {
-        const half = Math.ceil(cur.n / 2);
-        ui.held = { ...cur, n: half }; cur.n -= half;
-        if (!cur.n) c.slots[c.i] = null;
-      } else if (ui.held && slotAccepts(c, ui.held) && (!cur || (cur.id === ui.held.id && cur.n < stackSize(cur.id)))) {
-        if (cur) cur.n++; else c.slots[c.i] = { ...ui.held, n: 1 };
-        ui.held.n--;
-        if (!ui.held.n) ui.held = null;
-      } else if (!ui.held && !cur) {
-        // nothing
-      }
+      splitOne(ui, c);
       k.sound.play('select');
     } else if (inp.pressed('select') && cur && !ui.held) {
-      // quick move between chest and bag, or equip armor
-      if (c.kind === 'chest') { const left = addItem(S.player.inv, cur.id, cur.n, cur.dmg); if (left) cur.n = left; else c.slots[c.i] = null; }
-      else if (ui.screen === 'chest') { const left = addItem(ui.chest.slots, cur.id, cur.n, cur.dmg); if (left) cur.n = left; else c.slots[c.i] = null; }
-      else if (ITEMS[cur.id]?.armor && c.kind === 'bag') {
-        const s = ITEMS[cur.id].armor.slot;
-        const old = S.player.armor[s];
-        S.player.armor[s] = cur; c.slots[c.i] = old;
-      }
+      quickMove(S, c);
       k.sound.play('select');
     }
   } else if (ui.screen === 'craft') {
@@ -371,13 +355,78 @@ function tryCraft(S, k, sel, first) {
   return false;
 }
 
+// X (or a right click) on a slot: take half of what's there, or put one of what you hold.
+function splitOne(ui, c) {
+  const cur = c.slots[c.i];
+  if (!ui.held && cur) {
+    const half = Math.ceil(cur.n / 2);
+    ui.held = { ...cur, n: half }; cur.n -= half;
+    if (!cur.n) c.slots[c.i] = null;
+  } else if (ui.held && slotAccepts(c, ui.held) && (!cur || (cur.id === ui.held.id && cur.n < stackSize(cur.id)))) {
+    if (cur) cur.n++; else c.slots[c.i] = { ...ui.held, n: 1 };
+    ui.held.n--;
+    if (!ui.held.n) ui.held = null;
+  }
+}
+
+// SELECT (or a shift-click) on a slot: move the stack between chest and bag (or bag and hotbar), or wear
+// armor (and take it off again).
+function quickMove(S, c) {
+  const ui = S.ui, cur = c.slots[c.i], P = S.player;
+  if (!cur) return;
+  if (c.kind === 'chest') { const left = addItem(P.inv, cur.id, cur.n, cur.dmg); if (left) cur.n = left; else c.slots[c.i] = null; }
+  else if (ui.screen === 'chest') { const left = addItem(ui.chest.slots, cur.id, cur.n, cur.dmg); if (left) cur.n = left; else c.slots[c.i] = null; }
+  else if (ITEMS[cur.id]?.armor && c.kind === 'bag') {
+    const s = ITEMS[cur.id].armor.slot;
+    const old = P.armor[s];
+    P.armor[s] = cur; c.slots[c.i] = old;
+  } else if (c.kind === 'armor') {
+    for (let i = 9; i < 36; i++) if (!P.inv[i]) { P.inv[i] = cur; c.slots[c.i] = null; return; }
+  } else if (c.kind === 'bag') {
+    // hotbar <-> the rest of the bag: onto stacks of the same, then the first empty slot
+    const [a, b] = c.i < 9 ? [9, 36] : [0, 9];
+    for (let i = a; i < b && cur.n; i++) {
+      const o = P.inv[i];
+      if (o && o.id === cur.id && (o.dmg || 0) === (cur.dmg || 0) && o.n < stackSize(o.id)) { const n = Math.min(cur.n, stackSize(o.id) - o.n); o.n += n; cur.n -= n; }
+    }
+    for (let i = a; i < b && cur.n; i++) if (!P.inv[i]) { P.inv[i] = { ...cur }; cur.n = 0; }
+    if (!cur.n) c.slots[c.i] = null;
+  }
+}
+
+// A mouse (computers): the slot under it is the one picked (its name below), what you hold follows it, a right
+// click takes half or puts one, a shift-click moves the stack across, the wheel scrolls lists.
+function mouseScreen(S, k, p) {
+  const ui = S.ui, inp = k.input, hv = inp.hover ? k.ui.menuPoint(inp.hover()) : null;
+  ui.mouseAt = hv?.over ? { x: hv.x, y: hv.y } : null;
+  const wheel = inp.wheel?.() || 0;
+  if (wheel) {
+    if (ui.screen === 'craft') { const n = sortedRecipes(S).length; ui.cursor = Math.max(0, Math.min(n - 1, ui.cursor + wheel)); if (ui.cursor < ui.scroll) ui.scroll = ui.cursor; if (ui.cursor >= ui.scroll + 7) ui.scroll = ui.cursor - 6; }
+    else if (ui.screen === 'items') ui.scroll = Math.max(0, Math.min(Math.max(0, Math.ceil(ALL_ITEMS().length / IT_COLS) - IT_ROWS), ui.scroll + wheel));
+    else if (ui.screen === 'guide') ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, ui.scroll + wheel * 3));
+    else if (ui.screen === 'options' || ui.screen === 'together') { const n = rowsOf(S, ui.screen).length; if (n) ui.cursor = (ui.cursor + wheel + n) % n; }
+  }
+  if (ui.screen !== 'bag' && ui.screen !== 'chest') return;
+  const cells = cellsFor(S);
+  const at = (q) => cells.findIndex((c) => inBox(q, { x: c.x - 0.5, y: c.y - 0.5, w: c.s + 1, h: c.s + 1 }));
+  if (ui.mouseAt && !ui.drag) { const i = at(ui.mouseAt); if (i >= 0 && i !== ui.cursor) ui.cursor = i; }
+  if (!p.pressed || !p.mouse) return;
+  const i = at(p);
+  if (i < 0) return;
+  if (p.button === 2) { ui.cursor = i; splitOne(ui, cells[i]); ui.mouseDone = true; k.sound.play('select'); }
+  else if (p.button === 0 && p.shift && !ui.held) { ui.cursor = i; quickMove(S, cells[i]); ui.mouseDone = true; k.sound.play('select'); }
+}
+
 // Touching the game screen: tabs, the close button, slots, recipes (drag to scroll, tap to
 // pick, tap again or hold Craft to make), and option rows. Returns false once closed.
 function touchScreen(S, k, dt, tabs) {
   const ui = S.ui, p = k.ui.menuPoint(k.input.pointer());
-  if (p.pressed) ui.touch = { x0: p.x, y0: p.y, scroll0: ui.scroll, moved: false, t: 0 };
+  mouseScreen(S, k, p);
+  if (p.pressed) ui.touch = { x0: p.x, y0: p.y, scroll0: ui.scroll, moved: false, t: 0, done: ui.mouseDone };
+  ui.mouseDone = false;
   const t = ui.touch;
   if (!t) return true;
+  if (t.done) { if (!p.down || p.released) ui.touch = null; return true; }   // (a right or shift click, done when pressed)
   t.t += dt;
   if (Math.hypot(p.x - t.x0, p.y - t.y0) > 6) t.moved = true;
 
@@ -532,12 +581,16 @@ export function optionRows(S) {
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
     { label: 'View distance', value: VIEW_NAMES[o.view] || 'Normal', change: (d) => { const n = VIEW_NAMES.length; o.view = ((o.view || 0) + (d > 0 ? 1 : n - 1)) % n; } },
     { label: 'Distant land', value: FAR_NAMES[o.farLand ?? 2] || 'Far', change: (d) => { const n = FAR_NAMES.length; o.farLand = ((o.farLand ?? 2) + (d > 0 ? 1 : n - 1)) % n; } },
-    { label: 'Look speed', value: String(o.sens), change: (d) => { o.sens = ((o.sens - 1 + (d < 0 ? 9 : 1)) % 10) + 1; } },
-    { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
+    // a computer: these are a controller's (the mouse's speed and invert are the kit's Controls)
+    { label: kk?.desktop ? 'Stick speed' : 'Look speed', value: String(o.sens), change: (d) => { o.sens = ((o.sens - 1 + (d < 0 ? 9 : 1)) % 10) + 1; } },
+    { label: kk?.desktop ? 'Invert stick' : 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
     { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
     { label: 'Goal hints', value: o.goalHints !== false ? 'On' : 'Off', change: () => { o.goalHints = o.goalHints === false; } },
-    { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
+    // a computer: the 3D view's sharpness (the kit's renderScale; Auto follows Graphics) in place of Debug info,
+    // which F3 turns on and off there, so the phone's list stays as it is
+    kk?.desktop ? { label: 'Resolution', value: typeof o.render === 'number' ? `${Math.round(o.render * 100)}%` : `Auto (${Math.round((kk.renderScale || 1) * 100)}%)`, change: (d) => { const f = ['auto', 1, 0.75, 0.5], i = Math.max(0, f.indexOf(o.render ?? 'auto')); o.render = f[(i + (d < 0 ? 3 : 1)) % 4]; } }
+      : { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
     { label: 'Grow while away', value: o.growAway ? 'On' : 'Off', change: () => { o.growAway = !o.growAway; } },
     { label: 'Fast forward', value: S.isGuest?.() ? 'Host only' : S.fast > 1 ? `${S.fast}×` : 'Off', change: (d) => {
       if (S.isGuest?.()) return;
@@ -645,15 +698,16 @@ export function drawScreen(ctx, S, icons) {
       drawItem(ctx, icons, it, ui.dragAt.x - 9, ui.dragAt.y - 9, 18);
     }
     const c = cells[ui.cursor];
-    if (ui.held) drawItem(ctx, icons, ui.held, c.x + 8, c.y + 7, 15);
+    if (ui.held && ui.mouseAt) drawItem(ctx, icons, ui.held, ui.mouseAt.x - 7, ui.mouseAt.y - 7, 15);   // a mouse: it follows the pointer
+    else if (ui.held) drawItem(ctx, icons, ui.held, c.x + 8, c.y + 7, 15);
     const info = describe(ui.held || c.slots[c.i]);
     const by = ui.screen === 'chest' ? 219 : 157;
     if (ui.screen === 'bag') {
       text(ctx, info, 160, by - 1, { size: 7.5, align: 'center' });
-      text(ctx, 'Tap or A: take / put   X: one   SELECT: equip', 160, by + 11, { size: 6.5, align: 'center', color: '#6a7388' });
+      text(ctx, kk?.desktop ? 'Click: take / put   Right click: half / one   Shift-click: move or wear' : 'Tap or A: take / put   X: one   SELECT: equip', 160, by + 11, { size: 6.5, align: 'center', color: '#6a7388' });
       const P = S.player;
       text(ctx, `Health ${Math.ceil(P.hp)}/20   Food ${Math.ceil(P.food)}/20   Armor ${armorPoints(P.armor)}`, 160, by + 23, { size: 6.5, align: 'center', color: '#9aa3b5' });
-    } else text(ctx, info || 'SELECT moves a stack across', 160, 64, { size: 6.5, align: 'center', color: '#9aa3b5' });
+    } else text(ctx, info || (kk?.desktop ? 'Shift-click moves a stack across' : 'SELECT moves a stack across'), 160, 64, { size: 6.5, align: 'center', color: '#9aa3b5' });
   } else if (ui.screen === 'craft') {
     const list = sortedRecipes(S);
     panel(ctx, 14, 57, 160, 128);

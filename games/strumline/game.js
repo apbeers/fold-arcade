@@ -607,6 +607,7 @@ function drawMenus(ctx, k) {
 export default {
   title: 'Strumline',
   pad: 'frets',
+  keys: { a: { label: 'Green fret' }, b: { label: 'Red fret' }, x: { label: 'Yellow fret' }, y: { label: 'Blue fret' }, up: { label: 'Strum' } },   // a computer's key hint (their keys stay the kit's)
   padLabels: { l: 'SURGE', r: 'SURGE' },
   background: '#120a24',
   saveVersion: 1,

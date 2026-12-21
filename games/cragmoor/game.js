@@ -16,7 +16,7 @@ import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
 import { column, BIOMES, generateChunk } from './gen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
-import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, text } from './screens.js';
+import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
 import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
@@ -39,7 +39,8 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed } from './title.js';
+import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
+import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse on a computer
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { syncQuality, effective, inEffect } from './quality.js';
 import { looksView } from './looks.js';
@@ -104,7 +105,7 @@ function sunDir(t) {
 // or the level change. The player's own options are what's saved.
 function applyOpts(k) {
   syncQuality(k, S, () => { S.optsChanged = true; });
-  const key = `${JSON.stringify(S.opts)}|${k.quality?.level ?? 0}`;
+  const key = `${JSON.stringify(S.opts)}|${k.quality?.level ?? 0}|${!!k.desktop}`;
   if (key === lastOpts) return;
   const prev = lastOpts ? lastE : null, E = lastE = effective(k, S.opts);
   lastOpts = key;
@@ -114,7 +115,9 @@ function applyOpts(k) {
   if (R && (!prev || prev.textures !== E.textures)) R.setTextures(E.textures);   // painted the first time it's picked
   if (world) world.radius = viewRadius(E);
   R?.farland?.setLevel(E.farLand ?? 2);
-  if (k.renderScale !== undefined && k.renderScale !== E.scale) k.renderScale = E.scale;
+  // the 3D view's sharpness: the graphics level's, or on a computer Options → Resolution fixed by the player
+  const scale = k.desktop && typeof S.opts.render === 'number' ? S.opts.render : E.scale;
+  if (k.renderScale !== undefined && k.renderScale !== scale) k.renderScale = scale;
 }
 
 function reset(k, seed) {
@@ -149,6 +152,9 @@ export const game = {
   padLabels: { a: 'JUMP', b: 'MINE', x: 'USE', y: 'BAG', l: '◀ ITEM', r: 'ITEM ▶' },
   renderer: 'three',
   mouseLook: true,
+  keys: DESKTOP_KEYS,           // a computer's keys and mouse (desktop.js); Controls in the pause menu changes them
+  wideView: true,               // on a computer the world fills the window round the 320 x 225 HUD
+  escape: () => escapeKey(),    // Esc closes the bag, a chest, the map... before the pause menu
   music: true,                  // k.music, chosen by ambient.js
   resumePlaying: true,          // no pause menu: opening the app shows the main menu (load, how.opening), switching back keeps playing
   inMenu: () => S?.phase === 'title',   // on the main menu the kit never pauses by itself: coming back finds that menu
@@ -192,7 +198,7 @@ export const game = {
       if (S.ui) updateScreen(S, k, dt);
       else if (titleInput(k) === 'start') S.startQueued = true;
     }
-    k.mouseLook = S.phase !== 'title' && !S.ui && !S.mapView;
+    k.mouseLook = !wantsMouse();   // (a computer: the mouse is free on the menus and our screens)
 
     // Wait for the ground under the player before letting physics run.
     const c = world.chunkAt(P.x, P.z);
@@ -229,7 +235,7 @@ export const game = {
     if (S.phase === 'play' && takePendingHost()) T.invite();   // Multiplayer → Host a game: show its code
     if (S.phase === 'dead') {
       S.deadT += dt;
-      if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || tapped)) respawn();
+      if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || k.input.pressed('zr') || tapped)) respawn();
       return;
     }
 
@@ -259,7 +265,7 @@ export const game = {
       // the world keeps going while the bag is open
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
       step(world, P, dt);
-    } else updatePlayer(dt, k);
+    } else { if (k.desktop) desktopKeys(k); if (!S.ui && !S.mapView) updatePlayer(dt, k); }   // (a computer's own keys: desktop.js)
     updateSurvival(dt, k);
     for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
     updateArrows(dt, k);
@@ -302,7 +308,7 @@ export const game = {
       const held = heldSlot();
       const hid = held ? held.id : -1;
       const sd = sunDir(S.time);
-      const eyeY = P.y + EYE + (P.onGround ? Math.sin(P.bob) * 0.04 : 0);
+      const eyeY = P.y + EYE + (P.onGround ? Math.sin(P.bob) * 0.04 : 0) - (P.sneaking ? 0.18 : 0);
       r.frame({
         dt: 1 / 60, player: P, eye: { x: P.x, y: eyeY, z: P.z }, yaw: P.yaw, pitch: P.pitch,
         time: S.time, daylight: S.daylight, sunDir: sd, mobs: T.active ? [...S.mobs, ...T.figures()] : S.mobs, spits: S.spits,
@@ -311,19 +317,19 @@ export const game = {
         hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
         fish: fishView(), arrows: arrowsView(), ...weatherView(), ...looksView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
-        viewDist: viewDistance(inEffect(S.opts)), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
+        view: k.view, viewDist: viewDistance(inEffect(S.opts)), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }, world);
-      r.hand.visible = S.phase === 'play';
+      r.hand.visible = S.phase === 'play' && !S.hideHud;
     }
     const icons = r ? r.icons : null;
 
     if (S.phase === 'title') { drawTitle(ctx, k, !!S.ui); if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons)); return; }
-    if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(0, 0, 320, 225); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
+    if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(-320, -225, 960, 675); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
     // underwater tint and hurt flash
-    if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(0, 0, 320, 225); }
-    if (P.hurtT > 0.3) { ctx.fillStyle = `rgba(200,20,30,${(P.hurtT - 0.3) * 1.2})`; ctx.fillRect(0, 0, 320, 225); }
+    if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(-320, -225, 960, 675); }
+    if (P.hurtT > 0.3) { ctx.fillStyle = `rgba(200,20,30,${(P.hurtT - 0.3) * 1.2})`; ctx.fillRect(-320, -225, 960, 675); }
     if (S.phase === 'dead') {
-      ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(0, 0, 320, 225);
+      ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(-320, -225, 960, 675);
       text(ctx, 'You were overcome', 160, 112, { size: 18, align: 'center', color: '#ffd0d0' });
       const keep = S.creative || S.peaceful;
       text(ctx, `You’ll wake ${S.bed ? 'at your bedroll' : 'where you began'}${keep ? ', with all your things.' : '.'}`, 160, 136, { size: 8, align: 'center', color: '#e6c6c6' });
@@ -333,8 +339,8 @@ export const game = {
     }
     if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
-    else { drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); }
-    if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(0, 0, 320, 225); }
+    else if (!S.hideHud) { drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); }   // (F1 on a computer hides it)
+    if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(-320, -225, 960, 675); }
   },
 
   save() {
@@ -401,7 +407,7 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
+  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   looksView, optionRows: () => optionRows(S), get kk() { return kk; },

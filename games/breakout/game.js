@@ -421,6 +421,7 @@ function draw(ctx, k) {
 export default {
   title: 'Breakout',
   pad: 'dpad-ab',
+  keys: { a: { label: 'Launch · start' }, b: { label: 'Fast paddle (hold)' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   background: '#0a0d12',
   saveVersion: 1,
 

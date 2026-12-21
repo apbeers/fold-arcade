@@ -34,6 +34,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu: Singleplayer (the worlds list: play, create, edit, delete), Multiplayer (host or join a two-phone game), Options, Guide, Continue; worlds kept safe shown greyed with why |
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
+| `desktop.js` | Keyboard and mouse on a computer: the key map (`KEYS`, the game's `keys`), the keys that aren't kit buttons (hotbar 1–9, drop, pick block, Ask, players, map, hide HUD, debug: `desktopKeys`), what Esc closes first (`escapeKey`), when the mouse is free for menus (`wantsMouse`). Mouse clicks, hover and the wheel in the menus are `mouseScreen` in `screens.js` and the hover in `title.js` |
 | `screens.js` | HUD and the touch menus: Bag, Craft, Items (Creative), Options (with Main menu), Players (while playing together), Guide; what's under the crosshair |
 | `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
