@@ -22,7 +22,7 @@ uses only its own files and the `k` object the kit hands it. Read `kit/AGENTS.md
    only describes the project.
    **Every game must ship `manual.js`** (the template has a starter): `export const MANUAL = [{ title, body }, ...]`,
    plain text in short sections for players: the goal, the controls, each mechanic, modes, tips. It powers both
-   the pause menu's **Manual** and the **Ask** helper, which answers questions from exactly this text (no second
+   the pause menu's **Guide** and the **Ask** helper, which answers questions from exactly this text (no second
    copy anywhere). Write it from the code, keep it true when the game changes, and add a few questions for the
    game to `ASK` in `tools/tests/bots/manual.mjs` (it checks the right section ranks first). A game with its own
    in-game guide builds the manual from it, like `cragmoor/manual.js` from `guide.js`.
@@ -51,8 +51,10 @@ export const _debug = { /* state for tests */ };
   full-width menus go through `k.ui.fitMenu` (`docs/devices.md`).
 - **Input:** only `k.input`. Menus, inventories and settings work both by tapping the game screen
   (`k.input.pointer()`) and with the controller, and always have a visible way to close (✕, B, or a tap outside).
-- **No pause screen:** START opens the kit's menu (unless `handlesStart: true`). For game modes, set
-  `newGameModes` and read `k.newGameMode` in `init`.
+- **No pause screen; menus on the kit's frame:** START opens the kit's menu (unless `handlesStart: true`). A
+  new game's own menus (title, levels, options) are pages on `k.menu`, short messages `k.notice`. New games and
+  modes are picked on the game's own main screen. Graphics settings: opt in with `graphics: true` only if
+  the game needs them.
 - **Saves:** plain JSON; bump `saveVersion` when the shape changes; `load()` throws on data it can't use.
 - **3D:** `renderer: 'three'`; draw the HUD on the 2D `ctx`, which sits on top.
 - **Multiplayer:** reuse the kit's (`docs/multiplayer.md`). A lockstep game's step must be deterministic.

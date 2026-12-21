@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "d228ae99be01",
-  "size": 8615449,
+  "hash": "45cc3a64c21e",
+  "size": 8668650,
   "files": [
    [
     "index.html",
@@ -15,13 +15,13 @@
    ],
    [
     "settings.html",
-    25687,
-    "89fa693a1ee0"
+    26052,
+    "4866e5d2d77d"
    ],
    [
     "site.css",
-    8027,
-    "c6451d6789bc"
+    7729,
+    "266afe54652e"
    ],
    [
     "manifest.webmanifest",
@@ -59,9 +59,14 @@
     "081946ec6e7a"
    ],
    [
+    "kit/calibrate.js",
+    2340,
+    "904a670e41b4"
+   ],
+   [
     "kit/chat.js",
-    13595,
-    "292a6a710769"
+    14445,
+    "a553cbafe719"
    ],
    [
     "kit/controls.js",
@@ -74,24 +79,39 @@
     "b6d484a12352"
    ],
    [
+    "kit/frame.css",
+    9122,
+    "8e760ee3b03b"
+   ],
+   [
+    "kit/frame.js",
+    12778,
+    "5f4b27ad301b"
+   ],
+   [
     "kit/fx.js",
     1847,
     "b101019d8f61"
    ],
    [
+    "kit/graphics.js",
+    4612,
+    "723667e7d0e4"
+   ],
+   [
     "kit/health.js",
-    5568,
-    "31754567f1c1"
+    4067,
+    "e9783c21c182"
    ],
    [
     "kit/help.css",
-    6481,
-    "2261b270ef20"
+    7133,
+    "94dd17ba1f20"
    ],
    [
     "kit/help.js",
-    3784,
-    "9f8160af64b2"
+    4002,
+    "5ffb1f4e151b"
    ],
    [
     "kit/helper-worker.js",
@@ -110,13 +130,13 @@
    ],
    [
     "kit/kit.css",
-    14019,
-    "a2d780f6c900"
+    11281,
+    "b3159338a39b"
    ],
    [
     "kit/kit.js",
-    51446,
-    "9bca0a43c0b7"
+    53612,
+    "5273d712a3c6"
    ],
    [
     "kit/layout.js",
@@ -140,8 +160,13 @@
    ],
    [
     "kit/manual.js",
-    8453,
-    "5ffdc6b2d025"
+    8746,
+    "586e30089d25"
+   ],
+   [
+    "kit/menu.js",
+    9612,
+    "027111aa753e"
    ],
    [
     "kit/music.js",
@@ -152,6 +177,11 @@
     "kit/net.js",
     17703,
     "6431bafab392"
+   ],
+   [
+    "kit/notice.js",
+    5573,
+    "3191e773dfce"
    ],
    [
     "kit/offline.js",
@@ -172,6 +202,11 @@
     "kit/peer.js",
     7022,
     "8b8111321fce"
+   ],
+   [
+    "kit/platform-manual.js",
+    4743,
+    "d3d2212cab26"
    ],
    [
     "kit/problems.js",
@@ -207,6 +242,11 @@
     "kit/talk.js",
     4948,
     "019b48bacf0f"
+   ],
+   [
+    "kit/textbox.js",
+    4414,
+    "11f56faf5113"
    ],
    [
     "kit/ui.js",
@@ -327,8 +367,8 @@
  },
  "games": {
   "breakout": {
-   "hash": "9506c1b8a14f",
-   "size": 17631,
+   "hash": "27fbfa2c21ce",
+   "size": 17619,
    "files": [
     [
      "games/breakout/game.js",
@@ -337,14 +377,14 @@
     ],
     [
      "games/breakout/manual.js",
-     2724,
-     "d53a0628d28b"
+     2712,
+     "5aeec0ffd2ce"
     ]
    ]
   },
   "cragmoor": {
-   "hash": "4a3a0b4ce13c",
-   "size": 674966,
+   "hash": "4d266fa9d728",
+   "size": 665463,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -423,8 +463,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     24185,
-     "1136faf608a4"
+     24891,
+     "944e933a5f3a"
     ],
     [
      "games/cragmoor/gen.js",
@@ -433,8 +473,8 @@
     ],
     [
      "games/cragmoor/goals.js",
-     3681,
-     "5536fcb12763"
+     3752,
+     "ab1f8da72a0d"
     ],
     [
      "games/cragmoor/guide.js",
@@ -458,8 +498,8 @@
     ],
     [
      "games/cragmoor/manual.js",
-     330,
-     "01715b81033f"
+     329,
+     "340e0cc2a966"
     ],
     [
      "games/cragmoor/mapview.js",
@@ -498,8 +538,8 @@
     ],
     [
      "games/cragmoor/quality.js",
-     3844,
-     "1e20c1608cfa"
+     4427,
+     "30d96c2e86ad"
     ],
     [
      "games/cragmoor/render.js",
@@ -508,8 +548,8 @@
     ],
     [
      "games/cragmoor/screens.js",
-     43666,
-     "f49f8f89d505"
+     43835,
+     "8a1d7b4fcbb2"
     ],
     [
      "games/cragmoor/sounds.js",
@@ -518,8 +558,8 @@
     ],
     [
      "games/cragmoor/state.js",
-     3824,
-     "0cef259c5ea8"
+     4085,
+     "e0c0457d9f65"
     ],
     [
      "games/cragmoor/structures.js",
@@ -538,8 +578,8 @@
     ],
     [
      "games/cragmoor/title.js",
-     26550,
-     "687080be8ecf"
+     15258,
+     "2b1e229dd559"
     ],
     [
      "games/cragmoor/together.js",
@@ -589,8 +629,8 @@
    ]
   },
   "karts": {
-   "hash": "d755de65990a",
-   "size": 53713,
+   "hash": "d8b307e9d3df",
+   "size": 53701,
    "files": [
     [
      "games/karts/game.js",
@@ -599,8 +639,8 @@
     ],
     [
      "games/karts/manual.js",
-     3651,
-     "28741342fa8a"
+     3639,
+     "ffbdfca54cda"
     ],
     [
      "games/karts/online.js",
@@ -615,8 +655,8 @@
    ]
   },
   "karts3d": {
-   "hash": "5f01d8c2710c",
-   "size": 37791,
+   "hash": "5dc4e9291f07",
+   "size": 37779,
    "files": [
     [
      "games/karts3d/game.js",
@@ -625,14 +665,14 @@
     ],
     [
      "games/karts3d/manual.js",
-     3226,
-     "068f5da76935"
+     3214,
+     "45f471574b66"
     ]
    ]
   },
   "knockabout": {
-   "hash": "89376012d214",
-   "size": 91431,
+   "hash": "ce5c25c3c3aa",
+   "size": 91430,
    "files": [
     [
      "games/knockabout/ai.js",
@@ -656,8 +696,8 @@
     ],
     [
      "games/knockabout/manual.js",
-     3911,
-     "9ad598c18ee6"
+     3910,
+     "3261ded4058c"
     ],
     [
      "games/knockabout/sim.js",
@@ -672,8 +712,8 @@
    ]
   },
   "rivet": {
-   "hash": "da1f79394336",
-   "size": 158662,
+   "hash": "6765edc95e1d",
+   "size": 158650,
    "files": [
     [
      "games/rivet/draw.js",
@@ -692,8 +732,8 @@
     ],
     [
      "games/rivet/manual.js",
-     3982,
-     "cdc428167f8a"
+     3970,
+     "adfc7311ec50"
     ],
     [
      "games/rivet/scenery.js",
@@ -718,8 +758,8 @@
    ]
   },
   "snake": {
-   "hash": "91e8d3445ad8",
-   "size": 11982,
+   "hash": "e963fdc829ab",
+   "size": 11970,
    "files": [
     [
      "games/snake/game.js",
@@ -728,14 +768,14 @@
     ],
     [
      "games/snake/manual.js",
-     2232,
-     "a34f64c3f002"
+     2220,
+     "3d57a0f41c6a"
     ]
    ]
   },
   "strumline": {
-   "hash": "e1c70acc186b",
-   "size": 46898,
+   "hash": "d4dddb50c180",
+   "size": 44569,
    "files": [
     [
      "games/strumline/chart.js",
@@ -744,13 +784,13 @@
     ],
     [
      "games/strumline/game.js",
-     31014,
-     "002b017720b0"
+     28686,
+     "df101675c4a1"
     ],
     [
      "games/strumline/manual.js",
-     3774,
-     "1e1106f79677"
+     3773,
+     "ffab60279e17"
     ],
     [
      "games/strumline/songs.js",
@@ -760,8 +800,8 @@
    ]
   },
   "trucks": {
-   "hash": "a00430dc9e35",
-   "size": 41317,
+   "hash": "851527153b55",
+   "size": 41305,
    "files": [
     [
      "games/trucks/game.js",
@@ -770,8 +810,8 @@
     ],
     [
      "games/trucks/manual.js",
-     3579,
-     "17e186e3c5d1"
+     3567,
+     "fa8e6c4d36cc"
     ]
    ]
   }

@@ -1,16 +1,18 @@
-// The game helper: a floating chat panel that answers questions about the game from its
-// manual (games/<id>/manual.js), on the phone, offline. Opened from the pause menu (Ask) or
-// the Manual viewer.
+// Ask, the game helper: a chat that answers questions about the game and the arcade from the Guide (the
+// game's games/<id>/manual.js and the arcade's platform-manual.js), on the phone, offline. Opened from the
+// pause menu (Ask) or the Guide.
 //
-// Full screen it covers the game screen and the game is paused. Minimized it is a small
-// panel in a corner of the game screen (drag it to another corner, or tap ⇄), the game keeps
-// running and the controller goes to the game, so a player can follow an answer while playing.
+// Full screen it uses the whole screen (no title bar: a few round buttons in the top-left corner, below the
+// status bar and clear of the outer screen's pill) and the game is paused; swipe it away (down from the top,
+// or sideways) or tap ✕ to close it. The question goes in the kit's text box (textbox.js: a rounded box with
+// the send arrow inside). Minimized it is a small panel in a corner of the game screen (drag it to another
+// corner, or tap ⇄), the game keeps running and the controller goes to the game.
 //
 // Answers: with the helper model downloaded and a phone that can run it (helper.js), the
 // model writes the answer from the best-matching manual sections (manual-data.js); otherwise,
 // or if the model fails, the answer is those sections themselves ("From the manual").
 //
-//   touch: type with the phone keyboard, Send / Stop, Clear, ▾ minimize, ⤢ full screen, ✕ close
+//   touch: type with the phone keyboard, the arrow sends (■ stops), Clear, ▾ minimize, ⤢ full screen, ✕ close
 //   controller (full screen): up / down scroll, Y or A types, X minimizes, B / START closes
 //
 // Tests: window.__FA_HELPER_ENGINE__ = { chat(messages, { signal, onToken }) } stands in for
@@ -18,7 +20,9 @@
 
 import { h, ownTouches } from './manual.js';
 import { contextFor, systemPrompt, manualAnswer, rankSections, terms } from './manual-data.js';
-import { helperStatus, onHelperStatus, getEngine, refreshStatus, MODEL_LABEL } from './helper.js';
+import { helperStatus, onHelperStatus, getEngine, refreshStatus } from './helper.js';
+import { createTextBox } from './textbox.js';
+import { swipeAway } from './frame.js';
 export { startHelperDownload } from './helper.js';
 
 const CORNERS = ['br', 'bl', 'tl', 'tr'];
@@ -28,24 +32,29 @@ const HISTORY = 4;            // earlier messages sent along (two questions and 
 export function createChat({ parent, title, manual, onClose, onMinimize, onExpand, openManualAt, corner = 'br' }) {
   const root = h('div', { id: 'fa-chat', className: 'fa-help fa-chat', hidden: true, role: 'dialog', 'aria-label': `Ask about ${title}`, dataset: { mode: 'full', corner } });
   ownTouches(root);
-  const status = h('span', { className: 'fa-chat-status' });
-  const btn = (text, label, fn, cls = '') => h('button', { className: `fa-help-btn ${cls}`, textContent: text, title: label, 'aria-label': label, onclick: (e) => { e.stopPropagation(); fn(); } });
-  const manualBtn = btn('Manual', 'Open the manual', () => openManualAt(null), 'fa-chat-full-only');
+  const status = h('div', { className: 'fa-chat-status' });
+  const btn = (text, label, fn, cls = '') => h('button', { className: `fa-help-btn fa-chat-btn ${cls}`, textContent: text, title: label, 'aria-label': label, onclick: (e) => { e.stopPropagation(); fn(); } });
+  const closeBtn = btn('✕', 'Close', () => onClose(), 'fa-help-close fa-chat-close');
+  const manualBtn = btn('Guide', 'Open the Guide', () => openManualAt(null), 'fa-chat-full-only');
   const clearBtn = btn('Clear', 'Clear the conversation', () => clear(), 'fa-chat-full-only');
   const minBtn = btn('▾', 'Minimize: keep playing with the answers in a corner', () => minimize(), 'fa-chat-min fa-chat-full-only');
   const maxBtn = btn('⤢', 'Full screen', () => expand(), 'fa-chat-max fa-chat-mini-only');
   const cornerBtn = btn('⇄', 'Move to the next corner', () => setCorner(CORNERS[(CORNERS.indexOf(root.dataset.corner) + 1) % 4]), 'fa-chat-corner fa-chat-mini-only');
-  const closeBtn = btn('✕', 'Close', () => onClose(), 'fa-help-close');
-  const head = h('div', { className: 'fa-help-head fa-chat-head' },
-    h('div', { className: 'fa-chat-titles' }, h('div', { className: 'fa-help-title', textContent: `Ask · ${title}` }), status),
-    manualBtn, clearBtn, minBtn, cornerBtn, maxBtn, closeBtn);
+  // the minimized panel's handle (drag it to a corner)
+  const titles = h('div', { className: 'fa-chat-titles fa-chat-mini-only' }, h('div', { className: 'fa-help-title', textContent: 'Ask' }));
+  const head = h('div', { className: 'fa-chat-bar' }, closeBtn, manualBtn, clearBtn, minBtn, titles, cornerBtn, maxBtn);
   const log = h('div', { className: 'fa-chat-log fa-help-scroll', 'aria-live': 'polite' });
-  const field = h('input', { className: 'fa-chat-input', type: 'text', placeholder: 'Ask how something works…', 'aria-label': 'Your question', enterkeyhint: 'send', autocomplete: 'off', maxlength: '300' });
-  const send = h('button', { className: 'fa-help-btn fa-chat-send', type: 'submit', textContent: 'Send' });
-  const form = h('form', { className: 'fa-chat-form' }, field, send);
-  const hint = h('div', { className: 'fa-help-hint fa-chat-full-only', textContent: '↑↓ scroll · Y type · X minimize · B close' });
+  const box = createTextBox({ placeholder: `Ask about ${title}…`, max: 300, label: 'Your question', onSend: (q) => ask(q), onStop: () => busy?.abort() });
+  const field = box.input;
+  field.classList.add('fa-chat-input');
+  const send = box.el.querySelector('.fa-textbox-btn');
+  send.classList.add('fa-chat-send');
+  const form = h('div', { className: 'fa-chat-form' }, box.el);
+  const hint = h('div', { className: 'fa-help-hint fa-chat-full-only fa-chat-keys', textContent: '↑↓ scroll · Y type · X minimize · B close' });
   root.append(head, log, form, hint);
   parent.append(root);
+  // swipe the full-screen chat away to close it (down from the top, or sideways)
+  swipeAway(root, () => { if (root.dataset.mode === 'full' && !root.hidden) onClose(); }, { enabled: () => root.dataset.mode === 'full' });
 
   let messages = [];      // [{ role: 'user' | 'assistant', content }] for the model
   let busy = null;        // AbortController of the answer being written
@@ -55,10 +64,10 @@ export function createChat({ parent, title, manual, onClose, onMinimize, onExpan
   const fake = () => globalThis.__FA_HELPER_ENGINE__ || null;
   function statusText(s = helperStatus()) {
     if (modelNote) return modelNote;
-    if (fake()) return `${MODEL_LABEL} ready (test engine)`;
+    if (fake()) return 'Helper ready (test engine) · works offline';
     const pct = `${Math.floor((s.progress || 0) * 100)}%`;
     switch (s.state) {
-      case 'ready': return `${MODEL_LABEL} ready · works offline`;
+      case 'ready': return 'Helper ready · works offline';
       case 'downloading': return `Helper downloading ${pct} · manual answers until then`;
       case 'paused': return `Helper download paused at ${pct} · manual answers`;
       case 'off': return 'Helper download is off (Settings) · manual answers';
@@ -78,7 +87,8 @@ export function createChat({ parent, title, manual, onClose, onMinimize, onExpan
     log.textContent = '';
     const tips = manual.slice(0, 4).map((s) => s.title);
     log.append(h('div', { className: 'fa-chat-msg fa-chat-bot fa-chat-intro' },
-      h('p', { textContent: `Ask anything about how ${title} works. Answers come from the game's manual, right here on your phone, even offline.` }),
+      h('p', { textContent: `Ask anything about ${title} or the arcade: saving, playing together, settings. Answers come from the Guide, right here on your device, even offline.` }),
+      status,
       h('div', { className: 'fa-chat-chips' }, ...tips.map((t) => h('button', { className: 'fa-chat-chip', textContent: t, onclick: () => ask(`Tell me about ${t.toLowerCase()}`) })))));
   }
   function bubble(role, text = '') {
@@ -101,19 +111,10 @@ export function createChat({ parent, title, manual, onClose, onMinimize, onExpan
     intro();
   }
   function setBusy(on) {
-    send.textContent = on ? 'Stop' : 'Send';
+    box.setBusy(on);
     send.classList.toggle('fa-chat-stop', !!on);
     root.dataset.busy = on ? '1' : '';
   }
-
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (busy) { busy.abort(); return; }
-    const q = field.value.trim();
-    if (!q) { field.focus(); return; }
-    field.value = '';
-    ask(q);
-  });
 
   async function ask(question) {
     if (busy) busy.abort();
@@ -187,6 +188,7 @@ export function createChat({ parent, title, manual, onClose, onMinimize, onExpan
   let drag = null;
   head.addEventListener('pointerdown', (e) => {
     if (root.dataset.mode !== 'mini' || e.target.closest('button')) return;
+    e.stopPropagation();
     const r = root.getBoundingClientRect();
     drag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
     head.setPointerCapture?.(e.pointerId);
@@ -225,7 +227,13 @@ export function createChat({ parent, title, manual, onClose, onMinimize, onExpan
       place = () => {
         const full = root.dataset.mode === 'full';
         const a = fn(full);
-        if (full) Object.assign(root.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` });
+        if (full) {
+          Object.assign(root.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${a.w}px`, height: `${a.h}px` });
+          // below the status bar (a.top); the round buttons sit in the top-left corner, clear of the pill
+          root.style.setProperty('--fa-chat-top', `${Math.round(a.top || 0)}px`);
+          const c = a.cover;
+          root.style.setProperty('--fa-chat-right', `${c ? Math.max(0, a.x + a.w - c.x) : 0}px`);
+        }
         else {
           const w = Math.round(Math.min(a.w - 8, Math.max(190, a.w * 0.46))), hh = Math.round(Math.min(a.h - 8, Math.max(120, a.h * 0.5)));
           const c = root.dataset.corner;

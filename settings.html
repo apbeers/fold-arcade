@@ -52,6 +52,7 @@
       <h2>Screen</h2>
       <div class="group">
         <div class="row"><span>Fold position<small id="crease-note"></small></span><span class="val" id="crease"></span></div>
+        <div class="row"><span>Adjust split<small>Move the line between the game and the controller onto your phone's fold</small></span><button id="crease-adjust">Adjust</button></div>
         <div class="row" id="crease-reset-row" hidden><span>Use the measured fold<small>Undo Adjust split for this screen</small></span><button id="crease-reset">Reset</button></div>
         <label class="row"><span>Show stats<small>Frames per second, frame time and memory in every game's corner. A game can turn its own on or off from its pause menu until you change this.</small></span><span class="switch"><input type="checkbox" id="stats"><span></span></span></label>
         <a class="row" href="probe/"><span>Fold Probe<small>Measure the screen, safe areas and the fold</small></span></a>
@@ -108,7 +109,7 @@
           <b>Playing.</b> Unfold your iPhone Duo and hold it upright: the game is on the top screen, the controller on the bottom.<br>
           <b>Pause.</b> START, or the round ☰ button on the controller.<br>
           <b>Saving.</b> Games save by themselves. Pick up where you left off with ▶ Continue.<br>
-          <b>Split not on the fold?</b> In a game, tap ☰, then <b>Adjust split</b>.<br>
+          <b>Split not on the fold?</b> Settings → Screen → <b>Adjust split</b>.<br>
           <b>Install.</b> In Safari, tap Share, then <b>Add to Home Screen</b>.
         </div>
       </div>
@@ -116,7 +117,6 @@
 
     <p class="build" id="build"></p>
   </main>
-  <div class="toast" id="toast"></div>
   <script type="module">
     import { startApp } from './kit/updates.js';
     import { GAMES } from './games/games.js';
@@ -129,10 +129,12 @@
     import { vault } from './kit/vault.js';
     import { exportBackup, importBackup, describeBackup } from './kit/backup.js';
     import { setGlobalStats } from './kit/stats.js';
+    import { openCalibration } from './kit/calibrate.js';
+    import { notice } from './kit/notice.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
 
     const $ = (id) => document.getElementById(id);
-    const toast = (text) => { const t = $('toast'); t.textContent = text; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); };
+    const toast = (text, tone = 'ok') => notice(text, { tone });   // the arcade's one notice (kit/notice.js)
 
     // Sound
     $('sound').checked = settings.get('sound');
@@ -231,6 +233,7 @@
       $('crease-reset-row').hidden = !loadCreases()[sizeKey()];
     }
     $('crease-reset').addEventListener('click', () => { clearCrease(); showCrease(); toast('Fold reset'); });
+    $('crease-adjust').addEventListener('click', () => openCalibration({ onDone: (changed) => { showCrease(); if (changed) toast('Split saved'); } }));
     showCrease();
 
     // Saved games and scores
@@ -290,7 +293,7 @@
       const f = e.target.files?.[0]; e.target.value = '';
       if (!f) return;
       const text = await f.text(), info = describeBackup(text);
-      if (!info) { toast('That file isn’t a Fold Arcade backup'); return; }
+      if (!info) { toast('That file isn’t a Fold Arcade backup', 'bad'); return; }
       if (!confirm(`Restore the backup from ${new Date(info.at).toLocaleString()}? Saves, scores and worlds in it replace the ones on this phone.`)) return;
       try {
         const r = await importBackup(text);

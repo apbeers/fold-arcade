@@ -2,7 +2,7 @@
 // (hover picks, a click opens) and Enter; playing captures the mouse; WASD walks, the mouse turns (and Invert mouse
 // turns it the other way), left click mines, right click places, the wheel and 1-9 pick, Shift sneaks, Q drops;
 // E's bag with drag-and-drop, right click and shift-click; Esc closes the bag first, then pauses; T opens Ask and
-// typing there never moves you; Options → Resolution on a computer only, the phone's Options list unchanged.
+// typing there never moves you, Esc closes it; Graphics → Resolution on a computer only, the phone's Options list unchanged.
 // Pointer lock isn't there in a headless browser: a stand-in plays the browser's part (the kit's handling of
 // capture, release and "Click to play" is what's tested). Screenshots: tools/tests/out/desktop-cragmoor-*.png.
 //
@@ -53,7 +53,7 @@ const fakeLock = () => {
     const w0 = await viewW();
     await p.keyboard.press('Escape');
     const opened = await until(() => p.evaluate(() => !document.getElementById('fa-menu').hidden), 5000);
-    if (opened) await p.click('#fa-menu button:text("Controls")');
+    if (opened) await p.click('#fa-menu button:has-text("Controls")');
     const sel = opened && await until(() => p.$('.fa-ctl-ui'), 5000);
     const mouseRow = await p.evaluate(() => [!!document.querySelector('.fa-ctl-sens'), document.querySelector('.fa-ctl-mouse input[type=checkbox]')?.checked]);
     if (sel) await p.selectOption('.fa-ctl-ui', '0.7');
@@ -67,10 +67,10 @@ const fakeLock = () => {
   }
 
   // the title by mouse: hovering picks, a click opens; Enter works as A
-  const single = await dbg("return d.titlePage().items.find((o) => o.label === 'Singleplayer').b");
-  await p.mouse.move(...at(single.x + single.w / 2, single.y + single.h / 2)); await frame(p); await frame(p);
-  const focus = await dbg('return d.titlePage().items[d.home.focus]?.label');
-  await p.mouse.click(...at(single.x + single.w / 2, single.y + single.h / 2));
+  const single = await p.evaluate(() => { const el = [...document.querySelectorAll('#fa-frame .fa-frame-item')].find((e) => e.textContent.trim().startsWith('Singleplayer')); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await p.mouse.move(single.x, single.y); await frame(p); await frame(p);
+  const focus = await p.evaluate(() => document.querySelector('#fa-frame .fa-frame-item.sel .fa-frame-label')?.textContent);
+  await p.mouse.click(single.x, single.y);
   const pg = await until(() => dbg("return d.home.page === 'create' ? 'create' : null"), 5000);
   check('the main menu: the mouse picks what it is over, a click opens Singleplayer (no worlds yet: Create New World)', focus === 'Singleplayer' && pg === 'create', `${focus}, ${pg}`);
   await p.mouse.move(5, 5);
@@ -114,10 +114,10 @@ const fakeLock = () => {
   const down = await pitchBy();
   // pause menu → Controls → Invert mouse
   await p.keyboard.press('Escape'); await until(() => p.evaluate(() => !document.getElementById('fa-menu').hidden), 3000);
-  await p.click('#fa-menu button:text("Controls")'); await frame(p);
+  await p.click('#fa-menu button:has-text("Controls")'); await frame(p);
   await p.click('.fa-ctl-mouse input[type=checkbox]');
   await p.keyboard.press('Escape'); await frame(p);
-  await p.click('#fa-menu button:text("Resume")'); await until(() => p.evaluate(() => document.body.dataset.locked === '1'), 2000);
+  await p.click('#fa-menu button:has-text("Resume")'); await until(() => p.evaluate(() => document.body.dataset.locked === '1'), 2000);
   const up = await pitchBy();
   await p.evaluate(() => { const r = JSON.parse(localStorage.getItem('fa:platform/device/keys')); r.v.invert = false; localStorage.setItem('fa:platform/device/keys', JSON.stringify(r)); });
   check('moving the mouse down looks down, and with Invert mouse up', down < -0.05 && up > 0.05, `${down.toFixed(2)} ${up.toFixed(2)}`);
@@ -202,7 +202,7 @@ const fakeLock = () => {
   await p.evaluate(() => window.__escLock()); await frame(p); await frame(p);
   const m2 = await menu(p);
   check('Esc while playing pauses (the menu, the mouse let go)', /Resume/.test(m2) && /Controls/.test(m2), m2);
-  await p.click('#fa-menu button:text("Resume")'); await frame(p);
+  await p.click('#fa-menu button:has-text("Resume")'); await frame(p);
   const relock2 = await until(() => p.evaluate(() => document.body.dataset.locked === '1'), 2000);
   check('Resume captures the mouse again', !!relock2);
 
@@ -216,15 +216,25 @@ const fakeLock = () => {
   const x1 = await dbg('return [d.S.player.x, d.S.player.z]');
   check('T opens Ask; typing WASD into it types, the player stays put', chat === 'open' && typed === 'wasd world' && Math.hypot(x1[0] - x0[0], x1[1] - x0[1]) < 0.2, JSON.stringify([chat, typed, x0, x1]));
   await p.keyboard.press('Escape'); await frame(p);
-  if (await p.evaluate(() => !document.getElementById('fa-menu').hidden)) await p.click('#fa-menu button:text("Resume")');
+  const askGone = await p.evaluate(() => [document.getElementById('fa-chat').hidden, document.getElementById('fa-menu').hidden]);
+  check('Esc (even while typing) closes Ask, straight back to the game it was opened from', askGone[0] && askGone[1], JSON.stringify(askGone));
+  if (await p.evaluate(() => !document.getElementById('fa-menu').hidden)) await p.click('#fa-menu button:has-text("Resume")');
 
-  // Options: Resolution on a computer, in place of Debug info (F3 turns that on), so the list keeps its length
+  // Graphics on a computer: Resolution too (the kit's selector, kept for Cragmoor on this computer); Options
+  // keeps Debug info, with the stick's speed and invert (the mouse's are the kit's Controls)
   const opts = await dbg('return d.optionRows().map((r) => r.label)');
-  check('Options on a computer: Resolution (and Stick speed, Invert stick) where a phone has Debug info and Look speed', opts.includes('Resolution') && !opts.includes('Debug info') && opts.includes('Stick speed'), opts.join(', '));
-  await dbg("d.S.opts.render = 0.75");
+  check('Options on a computer: Stick speed and Invert stick, Debug info; Resolution is in Graphics', !opts.includes('Resolution') && opts.includes('Debug info') && opts.includes('Stick speed') && opts.includes('Invert stick'), opts.join(', '));
+  await p.evaluate(() => (document.body.dataset.locked === '1' ? window.__escLock() : document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }))));
+  await until(() => p.evaluate(() => !document.getElementById('fa-menu').hidden), 3000);
+  await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((e) => /Graphics/.test(e.textContent))?.click()); await frame(p);
+  const gp = await menu(p);
+  check('…the pause menu\'s Graphics: Auto, Low, Medium, High, Ultra and Resolution, kept on this device', ['Auto', 'Low', 'Medium', 'High', 'Ultra', 'Resolution'].every((w) => gp.includes(w)) && /this device/.test(gp), gp);
+  await p.keyboard.press('Escape'); await frame(p);
+  if (await p.evaluate(() => !document.getElementById('fa-menu').hidden)) await p.click('#fa-menu button:has-text("Resume")');
+  await dbg('d.kk.graphics.setResolution(0.75)');
   const rs = await until(() => dbg('return d.kk.renderScale === 0.75 ? 0.75 : null'), 3000);
-  await dbg("d.S.opts.render = 'auto'");
-  const auto = await until(() => dbg('return d.kk.renderScale !== 0.75 ? d.optionRows().find((r) => r.label === "Resolution").value : null'), 3000);
+  await dbg("d.kk.graphics.setResolution('auto')");
+  const auto = await until(() => dbg('return d.kk.renderScale !== 0.75 ? d.kk.graphics.resolutionLabel() : null'), 3000);
   check('…Resolution 75% draws the 3D view at three quarters sharpness, Auto follows Graphics', rs === 0.75 && /^Auto/.test(auto), `${rs} ${auto}`);
   const debug0 = await dbg('return d.S.opts.debug');
   await press(p, 'F3');

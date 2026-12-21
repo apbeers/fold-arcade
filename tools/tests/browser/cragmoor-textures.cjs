@@ -24,14 +24,13 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await press(p, 'z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
   const playing = await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 20000, 250);
   check('the main menu → Singleplayer → Create New World starts the game', !!playing);
-  await dbg("d.S.opts.shaders = false; d.S.player.pitch = -0.4; d.openScreen(d.S, 'options');");
+  await dbg("d.S.opts.shaders = false; d.S.player.pitch = -0.4; d.openOptions();");
   await p.waitForTimeout(600);
 
-  // tap the Textures row on the game screen (the mouse works as a finger)
-  const canvas = await p.evaluate(() => { const r = document.querySelector('#fa-game canvas:not(.fa-gl)').getBoundingClientRect(); return { x: r.x, y: r.y, s: r.width / 320 }; });
+  // tap the Textures row of Options (the kit's menu frame; the mouse works as a finger)
   const tapRow = async (label) => {
-    const gy = await dbg('return d.optionY(a)', label);
-    await p.mouse.click(canvas.x + 150 * canvas.s, canvas.y + gy * canvas.s);
+    const pt = await p.evaluate((l) => { const el = [...document.querySelectorAll('#fa-frame .fa-frame-item')].find((e) => e.offsetParent && e.textContent.trim().startsWith(l)); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width * 0.3, y: r.y + r.height / 2 }; }, label);
+    if (pt) await p.mouse.click(pt.x, pt.y);
     await p.waitForTimeout(700);
   };
   const p0 = await pack();
@@ -46,7 +45,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   check('…its height map is read pixel for pixel (no mipmaps, nothing bleeds between tiles)', h && h[0] === 256 && h[1] === false && h[2] === true, `${h}`);
 
   // the world draws with each pack, Shaders off and on (a shader error would show as a console error)
-  await dbg('d.S.ui = null;');
+  await dbg('d.S.ui = null; d.kk.menu.close();');
   await p.waitForTimeout(1200);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-relief.png'), clip: TOP });
   await dbg('d.S.opts.shaders = true;');

@@ -16,7 +16,7 @@ import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
 import { column, BIOMES, generateChunk } from './gen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
-import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, text, cellsFor } from './screens.js';
+import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
 import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
@@ -39,10 +39,10 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
+import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleMenu, closeTitleMenu, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage, menuPage } from './title.js';
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse on a computer
 import { quietDrops, DEFAULT_OPTS } from './state.js';
-import { syncQuality, effective, inEffect } from './quality.js';
+import { syncQuality, effective, inEffect, graphicsMode, resolution } from './quality.js';
 import { looksView } from './looks.js';
 
 // What together.js gets to use.
@@ -92,6 +92,7 @@ function countFrame() {
 // ---------------------------------------------------------------- the game
 // Fast forward (Options): the host runs the world this many times a frame. Not saved.
 const fastBy = () => (T?.guest ? 1 : S.fast || 1);
+let shownNotice = null;
 let spawnT = 0, titleSpin = 0, lastOpts = '', lastE = null, openChest = null;
 
 function sunDir(t) {
@@ -105,7 +106,7 @@ function sunDir(t) {
 // or the level change. The player's own options are what's saved.
 function applyOpts(k) {
   syncQuality(k, S, () => { S.optsChanged = true; });
-  const key = `${JSON.stringify(S.opts)}|${k.quality?.level ?? 0}|${!!k.desktop}`;
+  const key = `${JSON.stringify(S.opts)}|${k.quality?.level ?? 0}|${!!k.desktop}|${graphicsMode(k, S.opts)}|${resolution(k, S.opts)}`;
   if (key === lastOpts) return;
   const prev = lastOpts ? lastE : null, E = lastE = effective(k, S.opts);
   lastOpts = key;
@@ -116,7 +117,8 @@ function applyOpts(k) {
   if (world) world.radius = viewRadius(E);
   R?.farland?.setLevel(E.farLand ?? 2);
   // the 3D view's sharpness: the graphics level's, or on a computer Options → Resolution fixed by the player
-  const scale = k.desktop && typeof S.opts.render === 'number' ? S.opts.render : E.scale;
+  const res = resolution(k, S.opts);
+  const scale = k.desktop && typeof res === 'number' ? res : E.scale;
   if (k.renderScale !== undefined && k.renderScale !== scale) k.renderScale = scale;
 }
 
@@ -138,7 +140,10 @@ function reset(k, seed) {
   if (!(stored.v >= 3)) delete stored.autoJump;
   // v4: Show position and Show FPS became one Debug info option, off
   delete stored.coords; delete stored.fps;
-  stored.v = 4;
+  // v5: goals are off unless you turn them on (Options → Goals); Graphics and Resolution are the kit's now, kept
+  // per device (brought over once)
+  if (!(stored.v >= 5)) { delete stored.goalHints; k.graphics?.adopt?.({ mode: stored.graphics, resolution: stored.render }); }
+  stored.v = 5;
   S.opts = { ...DEFAULT_OPTS, ...stored };
   lastOpts = '';
   startWorld(k);
@@ -164,14 +169,13 @@ export const game = {
   saveVersion: F.save,
   saveMigrations: F.saveSteps,
 
-  // menu → New game asks Survival, Peaceful or Creative, then opens Create New World
-  newGameModes: [['Survival', 'survival'], ['Peaceful', 'peaceful'], ['Creative', 'creative']],
+  graphics: { resolution: true }, // the kit's Graphics choice (and Resolution on a computer), per device: quality.js
   init(k) {
     T?.end();
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
     reset(k, Math.floor(Math.random() * 2 ** 31));
     setMode(k.newGameMode || 'survival');
-    homePage(k.newGameMode ? 'create' : 'main');   // menu → New game: straight to Create New World
+    homePage(k.newGameMode ? 'create' : 'main');   // (a mode asked for: straight to Create New World)
     setReseed((seed) => reset(k, seed));
     checkWorlds();                   // worlds from a newer Cragmoor are marked kept safe on the list
   },
@@ -197,8 +201,10 @@ export const game = {
     if (S.phase === 'title') {
       // the main menu (title.js): worlds on this phone, a new one, two phones; Options or Guide over it
       if (S.ui) updateScreen(S, k, dt);
-      else if (titleInput(k) === 'start') S.startQueued = true;
-    }
+      else if (titleMenu(k) === 'start') S.startQueued = true;
+    } else closeTitleMenu(k);
+    // a world that couldn't be opened, said on the menu: the kit's notice
+    if (S.notice && S.notice !== shownNotice) { shownNotice = S.notice; k.notice?.(S.notice.text, { tone: 'warn', ms: (S.notice.t || 8) * 1000 }); }
     k.mouseLook = !wantsMouse();   // (a computer: the mouse is free on the menus and our screens)
 
     // Wait for the ground under the player before letting physics run.
@@ -226,6 +232,7 @@ export const game = {
       if (S.startQueued) {
         S.startQueued = false;
         S.phase = 'play';
+        closeTitleMenu(k);
         P.yaw = openYaw(P);
         k.sound.play('start');
         if (S.creative) toast('Creative: Y → Items for anything · double-tap A to fly');
@@ -324,7 +331,7 @@ export const game = {
     }
     const icons = r ? r.icons : null;
 
-    if (S.phase === 'title') { drawTitle(ctx, k, !!S.ui); if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons)); return; }
+    if (S.phase === 'title') { drawTitle(ctx); if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons)); return; }
     if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(-320, -225, 960, 675); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
     // underwater tint and hurt flash
     if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(-320, -225, 960, 675); }
@@ -411,6 +418,6 @@ export const _debug = {
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, worldSave, worldStore, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
-  looksView, optionRows: () => optionRows(S), get kk() { return kk; },
+  looksView, optionRows: () => optionRows(S), openOptions: (inPlay = true) => openOptions(kk, { inPlay }), menuPage, get kk() { return kk; },
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

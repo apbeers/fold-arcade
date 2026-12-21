@@ -73,6 +73,15 @@ const path = require('path');
 
   // ---- backup and restore: every record in the vault, small and big (typed arrays too)
   await p.goto(BASE + 'settings.html'); await wait(400);
+  // ---- Settings → Screen → Adjust split (it left the pause menu): drag the line, Save keeps it, a notice says so
+  await p.click('#crease-adjust'); await wait(200);
+  const calOpen = await p.evaluate(() => !!document.getElementById('fa-calib'));
+  const vh = await p.evaluate(() => innerHeight);
+  await p.mouse.move(100, vh * 0.4); await p.mouse.down(); await p.mouse.move(100, vh * 0.45); await p.mouse.up();
+  await p.click('#fa-calib >> text=Save'); await wait(300);
+  const cal = await p.evaluate(async () => ({ gone: !document.getElementById('fa-calib'), crease: document.getElementById('crease').textContent, note: [...document.querySelectorAll('#fa-notices .fa-notice')].map((n) => n.textContent).join(' | ') }));
+  check('Settings → Adjust split: the red line, Save keeps it and says so', calOpen && cal.gone && /pt/.test(cal.crease) && /Split saved/.test(cal.note), JSON.stringify(cal));
+  await p.click('#crease-reset').catch(() => {}); await wait(200);
   const round = await p.evaluate(async () => {
     const { makeDB, peekSave, makeStore } = await import('/kit/storage.js');
     const { vault } = await import('/kit/vault.js');

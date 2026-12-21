@@ -18,6 +18,12 @@ d.setTime(0.3); S.timeLock = true;
 run(g, 1);
 check('there are goals, from the first log to the Cragmaw', GOALS.length >= 12 && GOALS[0][0] === 'wood' && GOALS.at(-1)[0] === 'heart');
 check('a new world starts with none done', Object.keys(S.goals || {}).length === 0);
+check('goals are off by default: no hint on the HUD', S.opts.goalHints !== true && !draw(g).some((t) => t.startsWith('Goal:')));
+d.give(B.ashlog, 1); run(g, 1);
+check('…and no message when one is done (it still counts, for the Guide)', S.goals.wood === 1 && !/Goal done/.test(S.toast?.text || ''), S.toast?.text);
+delete S.goals.wood; S.toast = null;
+d.openOptions(); g.k.menu.choose('Goals'); g.k.menu.close();
+check('Options → Goals turns them on', S.opts.goalHints === true);
 check('the HUD shows the first goal', draw(g).includes('Goal: Get wood'));
 
 d.give(B.ashlog, 2); run(g, 1);

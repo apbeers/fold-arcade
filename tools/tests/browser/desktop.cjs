@@ -62,13 +62,13 @@ const GAMES = {
     await press(p, 'Enter');
     const m2 = await menu(p);
     await p.keyboard.press('Escape'); await frame(p);
-    await p.click('#fa-menu button:text("Resume")'); await frame(p);
+    await p.click('#fa-menu button:has-text("Resume")'); await frame(p);
     const m3 = await menu(p);
     check('…Enter on Resume plays on, and so does a click on it', top === 'Resume' && m2 === 'closed' && m3 === 'closed', `${top} ${m2} ${m3}`);
 
     // Controls: every key, changing one (A to P), kept on this computer; mouse speed and invert (off)
     await p.keyboard.press('Escape'); await frame(p);
-    await p.click('#fa-menu button:text("Controls")');
+    await p.click('#fa-menu button:has-text("Controls")');
     const rows = await p.evaluate(() => [...document.querySelectorAll('.fa-ctl-row')].map((r) => r.innerText.replace(/\s+/g, ' ')));
     check('Controls lists the keys', rows.length >= 5 && rows.some((r) => /^Start .*Z/.test(r)), rows.join(' | '));
     await p.click('.fa-ctl-row[data-name="a"]');
@@ -122,6 +122,13 @@ const GAMES = {
     const s1 = await st();
     check(`${id}: fills the window with its keys shown, and Space moves it on from ${s0}`, look.mode === 'desktop' && !look.pad && /Esc: menu/.test(look.hint) && s1 !== s0, `${s0} → ${s1} · ${look.hint}`);
     if (id === 'karts3d') await p.screenshot({ path: path.join(OUT, 'desktop-karts3d.png') });
+    // a game's own menu on the kit's frame (Strumline's): Esc goes back a page first, as Esc does in a game's own screens
+    const own = await p.evaluate(() => !document.getElementById('fa-frame')?.hidden);
+    if (own) {
+      await p.keyboard.press('Escape'); await frame(p);
+      const back = await p.evaluate(() => document.getElementById('fa-frame').hidden && document.getElementById('fa-menu').hidden);
+      check(`${id}: Esc on its own menu goes back (to its title)`, back);
+    }
     await p.keyboard.press('Escape'); await frame(p);
     const m = await menu(p);
     check(`${id}: Esc pauses`, /Resume/.test(m) && /Controls/.test(m), m);

@@ -194,41 +194,42 @@ check('high scores: per song in the game\'s store, totals to the arcade', Object
   for (let i = 0; i < 240; i++) step();
   check('the title\'s demo player plays along', s().demo.hits > 0 && s().demo.misses === 0, `${s().demo.hits} hits`);
   tapAt(160, 150);
-  check('tap the title: menu', s().screen === 'menu');
-  tapAt(20, 50);
-  check('tap BACK: title', s().screen === 'title');
+  const M = k.menu;
+  check('tap the title: menu, on the kit\'s menu frame', s().screen === 'menu' && M.open && M.page().title === 'Strumline');
+  press('b');
+  check('B (or ✕, or a tap outside): title', s().screen === 'title' && !M.open);
   press('a');
-  check('A on the title: menu', s().screen === 'menu');
+  check('A on the title: menu', s().screen === 'menu' && M.items()[M.focus].label === 'Play a song');
   press('down');   // a strum moves the cursor
   check('strum down moves to Difficulty', s().cursor === 1);
   const d0 = s().opts.diff;
   press('a');
   check('A changes the difficulty, and it is kept', s().opts.diff === (d0 + 1) % 3 && store.opts.diff === s().opts.diff);
-  tapAt(80, 86 + 18);   // left half of the Difficulty row
-  check('tapping the left half of a row steps it back', s().opts.diff === d0);
-  tapAt(250, 86 + 2 * 18);
+  M.choose('Difficulty', -1);   // a tap on the left half of its value
+  check('tapping the left half of a setting steps it back', s().opts.diff === d0);
+  M.choose('Audio offset', 1);
   check('tapping the right half of Audio offset: +10 ms, kept', s().opts.offset === 10 && store.opts.offset === 10);
   press('up'); press('up');
   check('strum up moves back up', s().cursor === 0);
   // help: open by tap, close by tap; and by controller
-  tapAt(160, 86 + 5 * 18);
-  check('tap How to play: help', s().screen === 'help');
-  tapAt(160, 120);
-  check('tap closes help', s().screen === 'menu');
+  M.choose('How to play'); step();
+  check('tap How to play: help', s().screen === 'help' && M.page().title === 'How to play' && M.page().text.length > 5);
+  M.choose('Back'); step();
+  check('its Back closes help', s().screen === 'menu');
   for (let i = 0; i < 5; i++) press('down');
   press('a');
   check('controller opens help', s().screen === 'help');
   press('b');
   check('B closes help', s().screen === 'menu');
   // song list
-  s().cursor = 0;
+  s().cursor = 0; step();
   press('a');
-  check('Play a song: the set list', s().screen === 'songs' && s().cursor === 0);
+  check('Play a song: the set list', s().screen === 'songs' && s().cursor === 0 && M.page().title.startsWith('Set list'));
   press('b');
   check('B from the set list: menu', s().screen === 'menu');
-  tapAt(160, 86);
-  tapAt(160, 66 + 2 * 15.5);
-  check('tap a song: it starts', s().screen === 'play' && s().play.def.id === SONGS[2].id);
+  M.choose('Play a song'); step();
+  M.choose(SONGS[2].name); step();
+  check('tap a song: it starts, and the menu goes', s().screen === 'play' && s().play.def.id === SONGS[2].id && !M.open);
   check('the chosen difficulty sets the lanes', s().play.diff.lanes === DIFFS[s().opts.diff].lanes);
   // random song
   game.init(k);
@@ -243,11 +244,11 @@ check('high scores: per song in the game\'s store, totals to the arcade', Object
   // tap-along calibration: taps 60 ms after each click give a +60 ms offset
   game.init(k);
   press('a');
-  s().cursor = 3; press('a');
+  s().cursor = 3; step(); press('a');
   check('calibration opens', s().screen === 'calib');
   press('b');
   check('B closes calibration', s().screen === 'menu');
-  s().cursor = 3; press('a');
+  s().cursor = 3; step(); press('a');
   const beat = 60 / 100;
   let taps = 0;
   for (let i = 0; i < 60 * 12 && s().screen === 'calib'; i++) {

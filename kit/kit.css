@@ -105,48 +105,6 @@ body[data-mode="overlay"] .pad > * { opacity: 0.55; }
 .pad-look-hint { position: absolute; left: 14px; bottom: 12px; text-align: left; color: #ffffff30; font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .pad-btn-label { position: absolute; left: -20px; right: -20px; top: calc(100% + 2px); text-align: center; font-size: 9px; letter-spacing: .08em; color: #ffffff70; white-space: nowrap; }
 
-/* ---------- menu ---------- */
-#fa-menu {
-  position: fixed;
-  z-index: 20;
-  display: grid;
-  place-items: center;
-  background: #000b;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-}
-#fa-menu[hidden] { display: none; }
-.fa-menu-list { display: flex; flex-direction: column; gap: 8px; min-width: 200px; }
-.fa-menu-title { text-align: center; font-weight: 800; font-size: 18px; letter-spacing: .08em; margin-bottom: 4px; }
-#fa-menu button, #fa-calib button {
-  font: inherit;
-  font-weight: 700;
-  color: #e6e9ef;
-  background: #263048;
-  border: 2px solid #3a4766;
-  border-radius: 10px;
-  padding: 10px 16px;
-}
-.fa-menu-info { text-align: center; color: #7d8799; font-size: 11px; margin: -6px 0 4px; }
-.fa-menu-note { text-align: center; color: #4cd47f; font-size: 13px; font-weight: 700; margin: 0 0 4px; }
-#fa-menu button.sel { border-color: #8fc3ff; background: #2f3d63; }
-
-/* ---------- crease calibration ---------- */
-#fa-calib { position: fixed; top: 0; left: 0; width: 100%; z-index: 30; background: #000a; touch-action: none; }
-#fa-calib[hidden] { display: none; }
-.fa-calib-line { position: absolute; left: 0; right: 0; height: 0; border-top: 3px dashed #ff4d6d; }
-.fa-calib-label { position: absolute; left: 16px; color: #ff8fa3; font-weight: 700; text-shadow: 0 1px 2px #000; }
-.fa-calib-help { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: #c6ccd8; }
-.fa-calib-buttons {
-  position: absolute;
-  bottom: max(20px, env(safe-area-inset-bottom));
-  left: 0;
-  right: 0;
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-}
-
 /* Phone closed, sideways, or not an iPhone Duo */
 #fa-block { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 32px; background: #0b0d12; color: #e6e9ef; text-align: center; }
 #fa-block[hidden] { display: none; }
@@ -174,30 +132,11 @@ body[data-mode="overlay"] .pad > * { opacity: 0.55; }
 #fa-stats { position: fixed; z-index: 30; pointer-events: none; white-space: pre; font: 600 10px/1.35 ui-monospace, Menlo, monospace; color: #d8ffd8; background: #000a; padding: 3px 6px; border-radius: 6px; }
 #fa-stats[hidden] { display: none; }
 
-/* ---------- pause menu on short game screens (closed Duo, plain phones) ---------- */
-/* The menu covers the game screen only; when it is short, tighten the rows so every item fits
-   (and scroll as a last resort) instead of spilling over the controller. */
-#fa-menu { container-type: size; overflow-y: auto; }
-@container (max-height: 430px) {
-  .fa-menu-list { gap: 5px; }
-  .fa-menu-title { font-size: 16px; margin-bottom: 0; }
-  .fa-menu-info { margin: -4px 0 2px; }
-  #fa-menu .fa-menu-list button { padding: 6px 14px; border-radius: 9px; }
-}
-@container (max-height: 345px) {
-  .fa-menu-list { gap: 3px; }
-  .fa-menu-info { display: none; }
-  #fa-menu .fa-menu-list button { padding: 3px 12px; font-size: 14px; }
-}
+/* The pause menu and every game's menus: kit/frame.css (frame.js). */
 
 /* ---------- computers: keyboard and mouse ---------- */
 body[data-mode="desktop"] #fa-game { cursor: default; }
 body[data-locked="1"] #fa-game { cursor: none; }
-#fa-menu button { cursor: pointer; }
-@media (hover: hover) {
-  #fa-menu button:hover { border-color: #8fc3ff; }
-}
-#fa-menu button:focus-visible { outline: 2px solid #ffe28a; outline-offset: 1px; }
 /* "Click to play": the mouse isn't captured yet (kit.js) */
 #fa-click { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%); z-index: 5; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 18px; border-radius: 12px; background: #000a; color: #fff; text-align: center; }
 #fa-click[hidden] { display: none; }
@@ -220,11 +159,6 @@ body[data-locked="1"] #fa-game { cursor: none; }
 .fa-ctl-row.wait .fa-ctl-keys { color: #ffe28a; }
 .fa-ctl-mouse { display: flex; gap: 22px; align-items: center; color: #c6ccd8; font-size: 14px; }
 .fa-ctl-mouse label { display: flex; align-items: center; gap: 6px; }
-#fa-menu .fa-menu-row button { white-space: nowrap; }
-@media (min-height: 760px) and (min-width: 900px) {
-  body[data-mode="desktop"] .fa-menu-list { min-width: 280px; font-size: 17px; gap: 10px; }
-  body[data-mode="desktop"] .fa-menu-title { font-size: 24px; }
-}
 /* the key hint over the game (kit.js keyBar, controls.js keyHint) */
 #fa-keyhint { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 24; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 5px 14px; border-radius: 10px; background: #000b; color: #dfe5f0; font: 13px/1.35 ui-monospace, Menlo, monospace; text-align: center; pointer-events: none; transition: opacity 1.5s; opacity: 1; }
 #fa-keyhint[hidden] { display: none; }

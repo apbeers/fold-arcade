@@ -258,7 +258,7 @@ check('and the host carries on', !guest.debug.T.s && Gs().phase === 'play' && !g
   await both(host, guest, 0.2);
   const H2 = guest.debug.home, pick = (id) => { H2.sel = guest.debug.savedWorlds().findIndex((w) => w.id === id); };
   check('Main menu → the list of worlds on the phone', Gs().phase === 'title' && H2.page === 'single' && guest.debug.savedWorlds().some((w) => w.id === ownId), `${H2.page}`);
-  pick(ownId); guest.tap('a');
+  pick(ownId); guest.game.update(1 / 60, guest.k); guest.tap('a');   // (the highlight follows the pick on the next step)
   await until(host, guest, () => Gs().worldId === ownId && Gs().phase === 'play', 5);
   check('…and A opens one', Gs().worldId === ownId && Gs().phase === 'play' && countItem(GP().inv, I.apple) === ownApples, `${Gs().worldId} ${Gs().phase}`);
   // a guest whose host vanished without a word (the phone slept, the Wi-Fi went): the game ends by itself
@@ -283,7 +283,7 @@ check('and the host carries on', !guest.debug.T.s && Gs().phase === 'play' && !g
   await both(host, guest, 0.3);
   const hanging = !!guest.debug.T.s;
   guest.debug.homePage('single');
-  pick(ownId); guest.tap('a');
+  pick(ownId); guest.game.update(1 / 60, guest.k); guest.tap('a');   // (the highlight follows the pick on the next step)
   await until(host, guest, () => Gs().phase === 'play', 5);
   check('a hanging join is ended when you pick a world on the main menu, which opens', hanging && !guest.debug.T.s && Gs().worldId === ownId && Gs().phase === 'play');
   waiting.guest.length = 0;                            // (the fake pairing forgets the hanging join)

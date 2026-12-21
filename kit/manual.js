@@ -1,5 +1,6 @@
-// The Manual viewer: a game's manual (games/<id>/manual.js) over the game screen, opened from
-// the pause menu. A list of topics with a search box, and one page per topic.
+// The Guide: a game's manual (games/<id>/manual.js) and then the arcade's own pages (platform-manual.js,
+// marked platform: true) over the game screen, opened from the pause menu. A list of topics with a search
+// box, and one page per topic.
 //
 //   touch: tap a topic, scroll with a finger, ‹ Topics goes back, ✕ closes
 //   controller: up / down choose (or scroll a page), A opens, left / right turn pages,
@@ -36,12 +37,12 @@ export function ownTouches(el) {
 }
 
 export function createManualViewer({ parent, title, manual, onClose, onAsk }) {
-  const root = h('div', { id: 'fa-manual', className: 'fa-help fa-manual', hidden: true, role: 'dialog', 'aria-label': `${title} manual` });
+  const root = h('div', { id: 'fa-manual', className: 'fa-help fa-manual', hidden: true, role: 'dialog', 'aria-label': `${title} guide` });
   ownTouches(root);
-  const search = h('input', { className: 'fa-help-search', type: 'search', placeholder: 'Search the manual', 'aria-label': 'Search the manual', enterkeyhint: 'search', autocomplete: 'off' });
+  const search = h('input', { className: 'fa-help-search', type: 'search', placeholder: 'Search the Guide', 'aria-label': 'Search the Guide', enterkeyhint: 'search', autocomplete: 'off' });
   const askBtn = h('button', { className: 'fa-help-btn', textContent: 'Ask', title: 'Ask the helper (X)', onclick: () => onAsk(view === 'page' ? pageIndex : null) });
   const closeBtn = h('button', { className: 'fa-help-btn fa-help-close', textContent: '✕', title: 'Close (B)', 'aria-label': 'Close', onclick: () => onClose() });
-  const head = h('div', { className: 'fa-help-head' }, h('div', { className: 'fa-help-title', textContent: 'Manual' }), search, askBtn, closeBtn);
+  const head = h('div', { className: 'fa-help-head' }, h('div', { className: 'fa-help-title', textContent: 'Guide' }), search, askBtn, closeBtn);
   const list = h('div', { className: 'fa-manual-list fa-help-scroll' });
   const page = h('div', { className: 'fa-manual-page fa-help-scroll', hidden: true });
   const hint = h('div', { className: 'fa-help-hint' });
@@ -57,9 +58,11 @@ export function createManualViewer({ parent, title, manual, onClose, onAsk }) {
     items = searchManual(manual, search.value);
     sel = Math.min(sel, Math.max(0, items.length - 1));
     list.textContent = '';
-    if (!items.length) list.append(h('div', { className: 'fa-help-empty', textContent: `Nothing in the manual matches “${search.value.trim()}”.` }));
+    if (!items.length) list.append(h('div', { className: 'fa-help-empty', textContent: `Nothing in the Guide matches “${search.value.trim()}”.` }));
     const words = (search.value.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
     items.forEach(({ i, section }, n) => {
+      // the arcade's own pages after the game's, under a heading of their own
+      if (section.platform && !items[n - 1]?.section.platform) list.append(h('div', { className: 'fa-manual-group', textContent: 'Fold Arcade' }));
       const b = h('button', { className: 'fa-manual-topic', dataset: { i } },
         h('span', { className: 'fa-manual-topic-title', textContent: section.title }),
         h('span', { className: 'fa-manual-topic-snip', textContent: snippet(section.body, words) }));
