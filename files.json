@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "ac67949e8a9b",
-  "size": 8786263,
+  "hash": "b0f6b7e436b1",
+  "size": 8793151,
   "files": [
    [
     "index.html",
@@ -15,13 +15,13 @@
    ],
    [
     "settings.html",
-    26710,
-    "b719f5ef7198"
+    27243,
+    "7cd98a08e08b"
    ],
    [
     "site.css",
-    10034,
-    "e32e459e1948"
+    10587,
+    "7e1709b160aa"
    ],
    [
     "manifest.webmanifest",
@@ -130,8 +130,8 @@
    ],
    [
     "kit/home-people.js",
-    5738,
-    "18aa3619dcbd"
+    6961,
+    "499259dc6ba1"
    ],
    [
     "kit/input.js",
@@ -145,8 +145,8 @@
    ],
    [
     "kit/kit.js",
-    56890,
-    "7cf395f2b7fa"
+    56021,
+    "515e1e99735d"
    ],
    [
     "kit/layout.js",
@@ -240,13 +240,18 @@
    ],
    [
     "kit/qr.js",
-    3009,
-    "8f9fd7153035"
+    4649,
+    "2f481fe8059c"
    ],
    [
     "kit/quality.js",
     7055,
     "d49b15eecabf"
+   ],
+   [
+    "kit/save-status.js",
+    2359,
+    "258d3e88ab3e"
    ],
    [
     "kit/session.js",
@@ -260,13 +265,13 @@
    ],
    [
     "kit/share.css",
-    6995,
-    "1855818e333d"
+    7193,
+    "a7727395b9c8"
    ],
    [
     "kit/share.js",
-    19600,
-    "b0dd003bee95"
+    20820,
+    "1a83a09a6ffe"
    ],
    [
     "kit/sound.js",
@@ -280,8 +285,8 @@
    ],
    [
     "kit/storage.js",
-    13877,
-    "c96f394bc4f4"
+    13908,
+    "3190e6921ad6"
    ],
    [
     "kit/talk.js",
@@ -356,7 +361,7 @@
    [
     "kit/version.js",
     562,
-    "193ee2bdd632"
+    "6a0ea170d703"
    ],
    [
     "kit/versions.js",
@@ -443,8 +448,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "5d475779d38c",
-   "size": 670466,
+   "hash": "f78f1d708b56",
+   "size": 670764,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -638,13 +643,13 @@
     ],
     [
      "games/cragmoor/title.js",
-     18251,
-     "6f3856d1bf5d"
+     18513,
+     "b43c8608bef6"
     ],
     [
      "games/cragmoor/together.js",
-     34241,
-     "2e881e8e3ca6"
+     34277,
+     "53dcb86709c2"
     ],
     [
      "games/cragmoor/tufts.js",
@@ -689,8 +694,8 @@
    ]
   },
   "karts": {
-   "hash": "1e18e00973fb",
-   "size": 54100,
+   "hash": "5bc56c1e6343",
+   "size": 54126,
    "files": [
     [
      "games/karts/game.js",
@@ -709,8 +714,8 @@
     ],
     [
      "games/karts/race.js",
-     32433,
-     "d9275e9667ce"
+     32459,
+     "a8fc42420a1f"
     ]
    ]
   },
@@ -731,8 +736,8 @@
    ]
   },
   "knockabout": {
-   "hash": "ce5c25c3c3aa",
-   "size": 91430,
+   "hash": "45c5f7932c40",
+   "size": 91456,
    "files": [
     [
      "games/knockabout/ai.js",
@@ -751,8 +756,8 @@
     ],
     [
      "games/knockabout/game.js",
-     22522,
-     "0e4e6094f05a"
+     22548,
+     "4db97f27748d"
     ],
     [
      "games/knockabout/manual.js",
@@ -772,8 +777,8 @@
    ]
   },
   "rivet": {
-   "hash": "6765edc95e1d",
-   "size": 158650,
+   "hash": "92203d90550a",
+   "size": 158680,
    "files": [
     [
      "games/rivet/draw.js",
@@ -782,8 +787,8 @@
     ],
     [
      "games/rivet/game.js",
-     14498,
-     "e41a7209f3b8"
+     14528,
+     "866fbb53bbea"
     ],
     [
      "games/rivet/levels.js",

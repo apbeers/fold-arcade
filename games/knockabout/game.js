@@ -65,7 +65,7 @@ function rowsFor(k) {
     case 'menu': return [
       { label: 'Versus CPU', act: () => go('setup') },
       { label: 'Arcade', act: () => go('arcadepick') },
-      { label: 'Two phones', act: () => go('net') },
+      ...(k.localPlay ? [{ label: 'Two phones', act: () => go('net') }] : []),
       { label: `Up flick jumps: ${o.tapJump ? 'On' : 'Off'}`, act: () => { o.tapJump = !o.tapJump; save(k); } },
       { label: 'How to play', act: () => go('help') },
     ];

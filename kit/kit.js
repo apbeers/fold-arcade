@@ -135,6 +135,7 @@ import * as sound from './sound.js';
 import * as music from './music.js';
 import { makeStore, makeDeviceStore, makeSave, makeScores, makeDB, makeWorlds, openSaves, settings, requestPersistence } from './storage.js';
 import { vault } from './vault.js';
+import { saveStatus } from './save-status.js';
 import { createFx } from './fx.js';
 import { claimWriter } from './locks.js';
 import { isReadOnly } from './health.js';
@@ -298,6 +299,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     onOpenChange: (open) => { dialogs.net = open; input.reset(); pad.releaseAll?.(); if (open) releaseLock(); },
   });
   k.net.Lockstep = Lockstep;
+  // Settings → "Two-phone play" (off by default): games show their local two-phone menus only while it is on.
+  Object.defineProperty(k, 'localPlay', { get: () => !!settings.get('localPlay'), enumerable: true });
   // More than two phones, host-led (see session.js): k.net.session({ max, info }), k.net.Smooth.
   k.net.session = (opts) => new Session(k.net, opts);
   k.net.Smooth = Smooth;
@@ -759,20 +762,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       hint: '↑↓ choose · A pick · B resume',
     };
   }
-  // The saved / synced line (vault.status()): a green or red dot for this device (saved, or it couldn't be) and
-  // one for online (synced, or offline / not yet); none online when this copy has no server. Play never waits on it.
-  function saveStatus() {
-    const { local: lo, cloud: cl } = vault.status();
-    const ago = (t) => { const s2 = Math.max(0, (Date.now() - t) / 1000); return s2 < 60 ? 'just now' : s2 < 3600 ? `${Math.floor(s2 / 60)} min ago` : s2 < 86400 ? `${Math.floor(s2 / 3600)} h ago` : 'a while ago'; };
-    const out = [{ ok: lo.ok, label: !lo.ok ? "Couldn't save on this device" : lo.working ? 'Saving…' : lo.savedAt ? `Saved ${ago(lo.savedAt)}` : 'Saved on this device' }];
-    const c = cl.state === 'ok' || (cl.state === 'syncing' && cl.syncedAt) ? { ok: true, label: cl.syncedAt ? `Synced ${ago(cl.syncedAt)}` : 'Synced' }
-      : cl.state === 'syncing' ? { ok: true, label: 'Syncing…' }
-      : cl.state === 'offline' ? { ok: false, label: 'Offline: syncs when back online' }
-      : cl.state === 'error' ? { ok: false, label: "Couldn't sync yet" }
-      : null;   // 'off': no online saves on this copy of the arcade
-    if (c) out.push(c);
-    return out;
-  }
+  // The saved / synced line (save-status.js) in the pause menu
   vault.onStatus(() => { if (menuOpen) pause.refresh?.(); });
 
   // The game is on its own menu (inMenu): nothing to pause.

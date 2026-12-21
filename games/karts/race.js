@@ -472,7 +472,7 @@ function screen(k, title, color) {
       { text: `◀  ${T.name}  ▶`, color: '#e6e9ef', change: (d) => pickTrack(k, d) },
       { text: `BEST RACE ${fmt(best.race)}   BEST LAP ${fmt(best.lap)}` },
       { text: 'RACE', act: () => { k.sound.play('start'); startRace(k); } },
-      { text: 'TWO PHONES', act: () => { k.sound.play('select'); go('net'); } },
+      ...(k.localPlay ? [{ text: 'TWO PHONES', act: () => { k.sound.play('select'); go('net'); } }] : []),
       ...(k.online ? [{ text: 'ONLINE', act: () => { k.sound.play('select'); go('online'); } }] : []),
       { text: 'A GAS · B BRAKE · D-PAD STEER', color: '#5d6578' },
     ] };

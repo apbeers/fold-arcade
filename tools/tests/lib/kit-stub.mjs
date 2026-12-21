@@ -77,6 +77,7 @@ export async function loadGame(id, file = 'game.js') {
     quality: createQuality(), renderScale: 1,   // as the kit's (the bots feed it frames themselves, if at all)
     notices: [], notice(text, o) { k.notices.push([text, o?.tone || 'info']); },   // the kit's notices, recorded
     desktop: false,
+    localPlay: true,     // Settings → Two-phone play: on here, so the two-phone tests reach their menus (a test turns it off)
   };
   // the kit's menu frame (kit/menu.js, no DOM): while it's open it gets the buttons, as in the kit; bots pick
   // with the buttons or k.menu.choose(label)

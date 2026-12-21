@@ -57,6 +57,7 @@
         <div class="row"><span>Adjust split<small>Move the line between the game and the controller onto your phone's fold</small></span><button id="crease-adjust">Adjust</button></div>
         <div class="row" id="crease-reset-row" hidden><span>Use the measured fold<small>Undo Adjust split for this screen</small></span><button id="crease-reset">Reset</button></div>
         <label class="row"><span>Show stats<small>Frames per second, frame time and memory in every game's corner. A game can turn its own on or off from its pause menu until you change this.</small></span><span class="switch"><input type="checkbox" id="stats"><span></span></span></label>
+        <label class="row"><span>Two-phone play<small>Show "Play on two phones" (two phones on the same Wi-Fi, no internet) in the games' menus. Online play and invites are always there.</small></span><span class="switch"><input type="checkbox" id="localplay"><span></span></span></label>
         <a class="row" href="probe/"><span>Fold Probe<small>Measure the screen, safe areas and the fold</small></span></a>
       </div>
     </section>
@@ -231,6 +232,10 @@
     // Stats overlay everywhere (kit/stats.js)
     $('stats').checked = !!settings.get('stats');
     $('stats').addEventListener('change', (e) => setGlobalStats(e.target.checked));
+
+    // Two-phone play in the games' menus (off by default; k.localPlay in kit/kit.js)
+    $('localplay').checked = !!settings.get('localPlay');
+    $('localplay').addEventListener('change', (e) => settings.set('localPlay', e.target.checked));
 
     // Screen
     function showCrease() {

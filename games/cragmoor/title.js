@@ -220,13 +220,13 @@ function pageBody() {
       items: [
         ...(last ? [{ label: 'Continue', sub: last.name, main: true, pick: () => play(last, false) }] : []),
         { label: 'Singleplayer', main: !last, pick: goPage('single') },
-        { label: 'Multiplayer', pick: goPage('multi') },
+        ...(kk?.localPlay || (kk?.scan && kk.share?.available) ? [{ label: 'Multiplayer', pick: goPage('multi') }] : []),
         { label: 'Options', row: 'more', pick: () => openOptions(kk, { inPlay: false }) },
         { label: 'Guide', row: 'more', pick: () => kk?.openHelp?.('manual') },
       ],
       back: null,
-      keys: { y: goPage('multi') },
-      hint: '↑↓ choose · A select · Y multiplayer',
+      keys: kk?.localPlay ? { y: goPage('multi') } : {},
+      hint: kk?.localPlay ? '↑↓ choose · A select · Y multiplayer' : '↑↓ choose · A select',
     };
   }
   if (p === 'single') {
@@ -279,16 +279,18 @@ function pageBody() {
     const back = () => homePage('main');
     return {
       title: 'Multiplayer',
-      text: ['Two phones on one Wi-Fi (or one phone’s hotspot)'],
+      text: kk?.localPlay ? ['Two phones on one Wi-Fi (or one phone’s hotspot)'] : [],
       items: [
-        { label: 'Host a game', sub: 'Pick one of your worlds: the other phone scans its code', main: true, pick: () => homePage('single', { host: true }) },
-        { label: 'Join a game', sub: 'Scan the code the other phone shows', pick: joinPhone },
+        ...(kk?.localPlay ? [
+          { label: 'Host a game', sub: 'Pick one of your worlds: the other phone scans its code', main: true, pick: () => homePage('single', { host: true }) },
+          { label: 'Join a game', sub: 'Scan the code the other phone shows', pick: joinPhone },
+        ] : []),
         ...(kk?.scan && kk.share?.available ? [{ label: 'Join a friend', sub: 'Scan a friend’s invite, or type its words', pick: () => kk.scan() }] : []),
         { label: 'Back', pick: back },
       ],
       back,
-      keys: { y: joinPhone },
-      hint: 'A pick · Y join · B back',
+      keys: kk?.localPlay ? { y: joinPhone } : {},
+      hint: kk?.localPlay ? 'A pick · Y join · B back' : 'A pick · B back',
     };
   }
   homePage('main');

@@ -12,8 +12,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
 (async () => {
   const b = await launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
-  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, localPlay: true });
+  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, localPlay: true });
   const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/rivet/game.js'))._debug), src);
   for (const P of [A, B]) { await P.p.goto(BASE + 'play.html?g=rivet'); await until(() => dbg(P, 'return !!d.ui')); }
   // each press seen by the game before the next (a fixed pause can be outlasted by a slow frame)
