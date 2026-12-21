@@ -35,10 +35,15 @@ export function createTogether(G) {
     sets: [], want: new Map(),
     t: 0, meT: 0, staleT: 0, modeKey: '', chestT: 0, lastChest: null, welcomed: false,
     streams: new Map(),                     // host: guest id -> the changed chunks still to send them
-    welcome: null, copy: null, deleting: false, confirm: null,
+    welcome: null, copy: null,
+    inviting: false,                        // the host's pairing screen is up
+    waitT: 0, quietT: 0,                    // a guest: waiting for the welcome; since the host last spoke
+    welcomeLimit: 25, quietLimit: 45,       // seconds before giving up on either (tests shorten them)
     get host() { return T.role === 'host'; },
     get guest() { return T.role === 'guest'; },
-    get active() { return !!T.s?.open && !!T.role; },
+    // Really playing with someone: the session is open and its links are up (kit/session.js
+    // connected). A host whose guest has gone, or a guest whose link died, is not.
+    get active() { return !!T.role && !!T.s?.open && T.s.connected !== false; },
   };
   const pid = () => {
     let id = G.k.store.get('playerId', null);
@@ -54,38 +59,53 @@ export function createTogether(G) {
   }
 
   // ---------------------------------------------------------------- starting and stopping
+  // A game left over from before (its link gone, or a join that never finished): on the main menu,
+  // or when it isn't really connected any more, it's over. Returns false if a live game is on.
+  T.clearStale = () => {
+    if (!T.s) return true;
+    if (G.S?.phase === 'title' || !T.active) { T.end(); return true; }
+    return false;
+  };
+
   T.invite = async () => {
     if (T.guest) return;
+    if (T.s && !T.host) T.clearStale();
     const fresh = !T.s;
-    if (fresh) T.s = newSession();
+    const s = fresh ? (T.s = newSession()) : T.s;
+    T.inviting = true;
     try {
-      await T.s.invite();
+      await s.invite();
+      if (T.s !== s) { s.close(); return; }       // ended while the code was up
       if (fresh) { G.S.shared = true; T.role = 'host'; T.attach(G.world); G.listWorld(); }
       G.toast('Connected: they’ll be here in a moment');
     } catch (e) {
-      if (fresh) T.s = null;
+      if (fresh && T.s === s) T.s = null;
       if (e.message !== 'cancelled') G.toast(String(e.message || e), '#ff9a8a');
-    }
+    } finally { T.inviting = false; }
   };
 
   T.join = async () => {
-    if (T.s) return;
-    T.s = newSession();
+    if (!T.clearStale()) { G.toast('Leave this game first'); return false; }
+    const s = (T.s = newSession());
     try {
-      await T.s.join();
+      await s.join();
+      if (T.s !== s) { s.close(); return false; }  // cancelled meanwhile
       T.role = 'guest';
-      T.welcomed = false;
+      T.welcomed = false; T.waitT = 0; T.quietT = 0;
       G.toast('Joining…');
+      return true;
     } catch (e) {
-      T.s?.close(); T.s = null;
+      s.close();
+      if (T.s === s) T.s = null;
       if (e.message !== 'cancelled') G.toast(String(e.message || e), '#ff9a8a');
+      return false;
     }
   };
 
   // Leave (guest) or end the game for everyone (host).
   // Either way you stay in the world: it's yours to play alone now.
   T.end = (why) => {
-    if (!T.s) return;
+    if (!T.s) { T.role = null; T.welcomed = false; return; }
     const wasHost = T.host;
     if (T.guest && T.s.open) T.s.send('me', G.playerState(), 0);
     T.s.close();
@@ -120,9 +140,18 @@ export function createTogether(G) {
   T.update = (dt) => {
     if (!T.s || !T.role) return;                       // still pairing
     const S = G.S, s = T.s;
-    for (const m of s.poll()) T.got(m);
+    const got = s.poll();
+    for (const m of got) T.got(m);
     if (!T.s) return;                                  // ended while reading
     if (!s.open) { T.end(T.guest ? 'The host ended the game' : null); return; }
+    if (T.guest) {
+      // a link that died without closing (the phone slept, the Wi-Fi went): nothing comes any more
+      T.quietT = got.length ? 0 : T.quietT + dt;
+      if (!T.welcomed && (T.waitT += dt) > T.welcomeLimit) { T.end('The other phone didn’t answer: try joining again'); return; }
+      if (T.welcomed && T.quietT > T.quietLimit) { T.end('Lost the connection to the other phone: on your own copy now'); return; }
+    }
+    // a host whose guests have all gone (and who isn't showing a code): just you again
+    if (T.host && !T.inviting && s.connected === false) { T.end('Everyone left: just you again'); return; }
     if (T.guest && !T.welcomed) return;
 
     // host: bring each new guest's copy up to date, a few chunks at a time
@@ -377,25 +406,10 @@ export function createTogether(G) {
   T.rows = () => {
     const S = G.S;
     if (!T.s) {
-      const others = G.worlds().filter((w) => w.id !== S.worldId).slice(0, 6);
-      const rows = [
-        { label: `${S.name}${S.shared ? ' · shared' : ''}`, value: 'Playing' },
-        { label: 'Host it for other phones', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } },
-        { label: 'Join a phone', value: 'Scan', action: true, change: () => { G.closeMenu(); T.join(); } },
+      return [
+        { label: 'Host this world for another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } },
+        { label: 'Join another phone', value: 'Scan', action: true, change: () => { G.closeMenu(); T.join(); } },
       ];
-      for (const w of others) {
-        rows.push({
-          label: `${w.name}${w.shared ? ' · shared' : ''}${w.kept ? ' · needs update' : ''}`, action: true,
-          value: !T.deleting ? 'Play ›' : T.confirm === w.id ? 'Sure? ✕' : 'Delete ✕',
-          change: () => {
-            if (!T.deleting) { G.closeMenu(); G.switchWorld(w.id); }
-            else if (T.confirm !== w.id) T.confirm = w.id;
-            else { T.confirm = null; G.deleteWorld(w.id); G.toast(`${w.name} deleted from this phone`); }
-          },
-        });
-      }
-      if (others.length) rows.push({ label: 'Delete worlds', value: T.deleting ? 'On' : 'Off', change: () => { T.deleting = !T.deleting; T.confirm = null; } });
-      return rows;
     }
     const rows = [{ label: T.host ? `Hosting ${S.name}` : T.welcomed ? `In ${S.name}` : 'Joining…', value: `${T.s.count} playing` }];
     rows.push({ label: `You (${name(T.s.me ?? 0)})`, value: '' });
@@ -408,7 +422,7 @@ export function createTogether(G) {
     return rows;
   };
   T.help = () => (!T.s ? [
-    'Up to 4 phones on one Wi-Fi (or one phone’s hotspot): the host',
+    'Phones on one Wi-Fi (or one phone’s hotspot): the host',
     'shows a code, the other phone scans it, then the host scans theirs.',
     'Each phone keeps a copy to play alone. Together again, changes merge;',
     'where you both changed the same spot, the host’s copy wins.',

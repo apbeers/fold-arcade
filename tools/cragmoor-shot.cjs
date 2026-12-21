@@ -18,7 +18,7 @@ const { BASE, OUT, DUO_OPEN, launch, page } = require('./tests/lib/browser.cjs')
   p.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE ERROR:', m.text()); });
   await p.goto(BASE + 'play.html?g=cragmoor');
   for (let i = 0; i < 40; i++) { await p.waitForTimeout(500); if ((await dbg('return d.world.chunks.size')) >= 9) break; }
-  await p.keyboard.press('z');
+  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
   for (let i = 0; i < 30; i++) { await p.waitForTimeout(500); if ((await dbg("return !d.S.player.frozen && d.S.phase === 'play'")) === true) break; }
   if (setup) console.log('setup:', await dbg(setup));
   await p.waitForTimeout(+process.env.WAIT || 1500);

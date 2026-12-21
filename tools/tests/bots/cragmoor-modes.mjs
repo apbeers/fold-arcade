@@ -28,14 +28,15 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
     g3.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g3.game.update(1 / 60, g3.k);
     g3.ctl.ptr = null;
   };
-  tapAt(160, 176);
+  const page0 = g3.debug.home.page;
+  tapAt(220, 98);                                          // Create New World: the Game mode row, right half
   const c2 = g3.debug.S.creative;
   g3.tap('right');
   const p3 = g3.debug.S.peaceful && !g3.debug.S.creative;
   g3.tap('right');
   const c3 = g3.debug.S.creative, ph = g3.debug.S.phase;
   g3.tap('a'); for (let i = 0; i < 30; i++) g3.game.update(1 / 60, g3.k);
-  check('New Creative game, and the title cycles Survival / Peaceful / Creative', c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
+  check('New Creative game opens Create New World, which cycles Survival / Peaceful / Creative', page0 === 'create' && c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
   // Peaceful: monsters go, none come at night, no hunger, health comes back
   const g4 = await loadGame('cragmoor');
   g4.k.newGameMode = 'peaceful'; g4.game.init(g4.k);
@@ -64,7 +65,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('Creative: SELECT sinks while flying', P.y < y1 - 2 && !S.ui, `y ${P.y.toFixed(1)}`);
   // Items tab: tap the first cell to put a full stack in the hand
   g.tap('y');
-  const tx = (i) => 160 - 6 * 19 + i * 38 + 18;           // Bag, Items, Craft, Options, Worlds, Guide
+  const tx = (i) => 160 - 5 * 21 + i * 42 + 20;           // Bag, Items, Craft, Options, Guide (40 wide, 2 apart)
   const touch = (x, y) => {
     g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
     g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
@@ -122,7 +123,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('Invert look off, Auto jump on and Debug info off by default, even with older saved options', o.invert === false && o.autoJump === true && o.sens === 7 && o.shaders === true && o.debug === false && !('coords' in o) && !('fps' in o));
   // View distance: six steps, from Near out to Max, and the fog moves out with it
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  g.tap('a'); for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);     // into the world
+  g.tap('a'); g.tap('a'); for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);     // into the world (Singleplayer → Create)
   const S = g.debug.S, names = [], radii = [], fog = [];
   o.view = 0;
   for (let i = 0; i < 6; i++) {
@@ -138,21 +139,123 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   o.view = 1;
 }
 
-// ---------------------------------------------------------------- picking a world on the title screen
+// ---------------------------------------------------------------- the main menu: worlds on this phone
 {
   const g = await startGame();
-  const d = g.debug;
+  const d = g.debug, H = d.home;
   const first = d.S.worldId, firstName = d.S.name;
   d.S.player.inv[20] = { id: I.rod, n: 1 };
+  check('the kit leaves the main menu alone (inMenu) only while it shows', g.game.inMenu() === false);
   g.game.init(g.k);                                        // New game: the old world stays on the phone
   for (let i = 0; i < 20; i++) g.game.update(1 / 60, g.k);
-  check('New game shows the title for a new world', d.S.phase === 'title' && d.S.worldId !== first);
-  g.tap('right');
-  check('◀ ▶ on the title picks a world kept on this phone', d.S.titlePick === 1);
+  check('the main menu shows, with a new world behind it', d.S.phase === 'title' && H.page === 'main' && d.S.worldId !== first && g.game.inMenu() === true);
+  const listed = d.savedWorlds();
+  check('the world just left is listed, with its mode, day and when it was played', listed[0]?.id === first && listed[0].mode === 'survival' && listed[0].day >= 1 && Date.now() - listed[0].at < 60000, JSON.stringify(listed[0]));
+  const wait = async (ok) => { for (let i = 0; i < 60 && !ok(); i++) { await new Promise((r) => setTimeout(r, 20)); g.game.update(1 / 60, g.k); } };
+  const tapAt = (x, y) => {
+    g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = null;
+  };
+  // Singleplayer → the list → A plays the picked world
   g.tap('a');
-  for (let i = 0; i < 30 && d.S.worldId !== first; i++) { await new Promise((r) => setTimeout(r, 20)); g.game.update(1 / 60, g.k); }
-  check('starting goes back into that world, bag and all', d.S.worldId === first && d.S.phase === 'play' && d.S.player.inv[20]?.id === I.rod, `${d.S.worldId} ${d.S.phase}`);
+  check('Singleplayer opens the list of worlds', H.page === 'single');
+  g.tap('a');
+  await wait(() => d.S.worldId === first && d.S.phase === 'play');
+  check('A on a world goes back into it, bag and all', d.S.worldId === first && d.S.phase === 'play' && d.S.player.inv[20]?.id === I.rod, `${d.S.worldId} ${d.S.phase}`);
   check('its name is kept', d.S.name === firstName);
+  // Options → Main menu (X): saved, and the list of worlds
+  d.openScreen(d.S, 'options'); g.game.update(1 / 60, g.k);
+  g.tap('x');
+  for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  check('Options → Main menu (X) saves and shows your worlds', d.S.phase === 'title' && H.page === 'single' && d.savedWorlds()[0]?.id === first && (await d.vault.get(`save:${first}`))?.player.inv[20]?.id === I.rod);
+  // Y: Create New World, with a name, a mode and a seed
+  g.tap('y');
+  check('Y on the list opens Create New World', H.page === 'create');
+  const seed0 = d.S.seed;
+  g.tap('down'); g.tap('down'); g.tap('right');           // Seed: a new one
+  for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  g.tap('up'); g.tap('right');                            // Mode: Peaceful
+  g.tap('up'); g.tap('right');                            // Name: another
+  const name = H.name, seed1 = d.S.seed;
+  check('the new world can get another seed, mode and name', seed1 !== seed0 && d.S.peaceful && !!name && name !== firstName, `${seed0}→${seed1} ${name}`);
+  g.tap('a');
+  for (let i = 0; i < 40 && d.S.phase !== 'play'; i++) g.game.update(1 / 60, g.k);
+  check('A creates it and starts playing', d.S.phase === 'play' && d.S.seed === seed1 && d.S.name === name && d.S.peaceful);
+  const second = d.S.worldId;
+  // the main menu's Continue opens the world played last
+  d.toTitle();
+  for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  g.tap('b');
+  check('B goes back to the main menu', H.page === 'main');
+  tapAt(160, 179);
+  await wait(() => d.S.worldId === second && d.S.phase === 'play');
+  check('Continue opens the world played last', d.S.worldId === second && d.S.phase === 'play');
+  // Edit World: rename it and change its mode
+  d.toTitle();
+  for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
+  g.tap('x');
+  check('X on the list opens Edit World for the picked world', H.page === 'edit' && H.target === second);
+  g.tap('right');                                          // Name: another
+  const renamed = H.edit.name;
+  g.tap('down'); g.tap('right');                           // Mode: Creative
+  g.tap('a');
+  await wait(() => H.page === 'single');
+  const edited = await d.vault.get(`save:${second}`);
+  check('Edit World renames it and changes its mode, on the list and in its save', renamed !== name && d.savedWorlds()[0].name === renamed && edited.name === renamed && edited.creative === true && d.savedWorlds()[0].mode === 'creative', `${renamed} ${JSON.stringify(d.savedWorlds()[0])}`);
+  // deleting asks first
+  const n0 = d.savedWorlds().length;
+  g.tap('down');                                           // the first world (the one played longest ago)
+  const target = d.savedWorlds()[d.home.sel]?.id;
+  tapAt(160, 199);                                         // Delete
+  const asked = H.page === 'confirm' && d.savedWorlds().length === n0;
+  tapAt(87, 151);                                          // Delete, on the question
+  await wait(() => d.savedWorlds().length < n0);
+  check('Delete asks first, then deletes that world from this phone', asked && d.savedWorlds().length === n0 - 1 && !d.savedWorlds().some((w) => w.id === target) && !(await d.vault.get(`save:${target}`)), `${n0} → ${d.savedWorlds().length}`);
+  // taps work too: Back, then Multiplayer
+  tapAt(256, 199);                                         // Back (the last of three buttons)
+  tapAt(160, 136);                                         // Multiplayer
+  check('tapping works: Back, then Multiplayer', H.page === 'multi');
+  g.tap('a');
+  check('Host a game picks one of your worlds to host', H.page === 'single' && H.host === true);
+  g.tap('b'); g.tap('b');
+
+  // a world made by a newer Cragmoor (players may have one from a bigger version): listed, kept safe,
+  // never opened wrong or deleted
+  const newer = { ...(await d.vault.get(`save:${second}`)), worldId: 'wnewer1', name: 'Far Future', sv: 99, at: Date.now() };
+  await d.vault.set('save:wnewer1', newer);
+  g.store.worlds = [{ id: 'wnewer1', name: 'Far Future', seed: 5, mode: 'survival', at: Date.now() + 1000 }, ...g.store.worlds];
+  await d.checkWorlds(true);
+  const early = d.worldList().find((w) => w.id === 'wnewer1');
+  check('the menu marks a newer world kept safe before anyone picks it', /newer Cragmoor/.test(early?.kept || '') && (await d.vault.get('save:wnewer1'))?.sv === 99, early?.kept);
+  d.homePage('single');
+  g.tap('a');
+  await wait(() => !!d.S.notice);
+  await d.switchWorld('wnewer1');                          // (the same open, still under way: wait for it to finish)
+  const kept = d.worldList().find((w) => w.id === 'wnewer1');
+  check('a world from a newer Cragmoor doesn’t open, and the menu says why', d.S.phase === 'title' && /newer Cragmoor/.test(d.S.notice?.text || '') && /kept safe/i.test(d.S.notice?.text || ''), d.S.notice?.text);
+  check('…it stays on the list, marked kept safe, and its save is untouched', !!kept?.kept && d.savedWorlds().some((w) => w.id === 'wnewer1') && (await d.vault.get('save:wnewer1'))?.sv === 99);
+  g.tap('x');
+  check('…Edit doesn’t open on it', H.page !== 'edit');
+
+  // a two-phone game left over (its link gone while the app was away) never blocks opening a world;
+  // Continue skips the kept world for one that opens
+  d.T.s = { open: true, connected: false, isHost: false, close() { this.open = false; }, send() {}, poll: () => [], count: 2 };
+  d.T.role = 'guest'; d.T.welcomed = true;
+  d.homePage('main');
+  tapAt(160, 179);                                         // Continue
+  await wait(() => d.S.phase === 'play');
+  check('Continue skips a kept world for the newest one that opens', d.S.phase === 'play' && d.S.worldId === second, `${d.S.worldId}`);
+  check('a game left over from playing together is ended first, so the world opens', !d.T.s && !d.T.role);
+
+  // opening the app: the main menu, with Continue for the world that was open
+  const data = JSON.parse(JSON.stringify(g.game.save(g.k)));
+  const g2 = await loadGame('cragmoor');
+  g2.game.init(g2.k);                                      // (the kit starts a game, then loads its save)
+  g2.game.load(data, g2.k, { opening: true });
+  for (let i = 0; i < 5; i++) g2.game.update(1 / 60, g2.k);
+  check('opening the app shows the main menu, not straight into the world', g2.debug.S.phase === 'title' && g2.debug.home.page === 'main');
+  check('…with that world first in the list, for Continue', g2.debug.savedWorlds()[0]?.id === data.worldId);
 }
 
 done();

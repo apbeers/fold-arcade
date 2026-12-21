@@ -20,7 +20,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const pack = () => dbg('return [d.S.opts.textures, d.R.pack, d.R.atlas.image.width, d.R.U.uRelief.value, !!d.R.U.uHeight.value]');
   await p.goto(BASE + 'play.html?g=cragmoor');
   for (let i = 0; i < 40; i++) { await p.waitForTimeout(500); if ((await dbg('return d.world.chunks.size')) >= 9) break; }
-  await p.keyboard.press('z');
+  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
   for (let i = 0; i < 30; i++) { await p.waitForTimeout(500); if (await dbg("return !d.S.player.frozen && d.S.phase === 'play'")) break; }
   await dbg("d.S.opts.shaders = false; d.S.player.pitch = -0.4; d.openScreen(d.S, 'options');");
   await p.waitForTimeout(600);

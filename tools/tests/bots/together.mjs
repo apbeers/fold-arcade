@@ -52,7 +52,7 @@ async function startGame(seed) {
   g.k.db = fakeDb();
   g.debug.reset(g.k, seed);
   for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
-  g.tap('a');
+  g.tap('a'); g.tap('a');                  // Singleplayer (no worlds: Create New World), then Create
   for (let i = 0; i < 60; i++) { g.game.update(1 / 60, g.k); if (i % 5 === 0) await sleep(); }
   return g;
 }
@@ -180,7 +180,7 @@ guest.debug.give(I.torch, 5);
 guest.debug.T.end('bye');
 await both(host, guest, 0.5);
 check('a guest who leaves plays on in the shared world, alone', !guest.debug.T.s && Gs().worldId === H().worldId && Gs().phase === 'play' && guest.debug.world.track);
-check('the host sees them go', host.debug.T.s.count === 1 && !H().others.length);
+check('the host sees them go: with everyone gone, just the host again', !host.debug.T.s && !host.debug.T.active && !H().others.length && H().phase === 'play' && /Everyone left/.test(H().toast?.text || ''), H().toast?.text);
 const kept = Object.values(H().guests || {})[0];
 check('the host keeps the guest’s bag too', kept && countItem(kept.inv, I.torch) === 5);
 host.debug.T.end('done');
@@ -247,7 +247,70 @@ await both(host, guest, 0.5);
 check('when the host stops, the guest plays on in the shared world', !host.debug.T.s && H().worldId === sharedId && H().phase === 'play');
 check('and the host carries on', !guest.debug.T.s && Gs().phase === 'play' && !guest.debug.world.onSet);
 
+// ---------------------------------------------------------------- rejoining from the main menu
+// The other phone hosts the shared world again, this phone joins and leaves: the host's game ends, and
+// from the main menu the host opens another world (a game with nobody left in it used to still count
+// as playing together, and the menu did nothing).
+{
+  const inv4 = guest.debug.T.invite();
+  await both(host, guest, 0.3);
+  const join4 = host.debug.T.join();
+  await both(host, guest, 0.3);
+  await Promise.all([inv4, join4]);
+  await until(host, guest, () => host.debug.T.welcomed && !HP().frozen, 15);
+  host.debug.T.end('bye');
+  await both(host, guest, 0.5);
+  check('when its guest leaves, the hosting phone’s game ends', !guest.debug.T.s && !guest.debug.T.active && /Everyone left/.test(Gs().toast?.text || ''), Gs().toast?.text);
+  guest.debug.toTitle();
+  await both(host, guest, 0.2);
+  const H2 = guest.debug.home, pick = (id) => { H2.sel = guest.debug.savedWorlds().findIndex((w) => w.id === id); };
+  check('Main menu → the list of worlds on the phone', Gs().phase === 'title' && H2.page === 'single' && guest.debug.savedWorlds().some((w) => w.id === ownId), `${H2.page}`);
+  pick(ownId); guest.tap('a');
+  await until(host, guest, () => Gs().worldId === ownId && Gs().phase === 'play', 5);
+  check('…and A opens one', Gs().worldId === ownId && Gs().phase === 'play' && countItem(GP().inv, I.apple) === ownApples, `${Gs().worldId} ${Gs().phase}`);
+  // a guest whose host vanished without a word (the phone slept, the Wi-Fi went): the game ends by itself
+  const inv5 = host.debug.T.invite();
+  await both(host, guest, 0.3);
+  const join5 = guest.debug.T.join();
+  await both(host, guest, 0.3);
+  await Promise.all([inv5, join5]);
+  await until(host, guest, () => guest.debug.T.welcomed && !GP().frozen, 15);
+  guest.debug.T.quietLimit = 1;
+  const hostUpdate = host.game.update;
+  host.game.update = () => {};                          // the host's phone goes silent, its link still "open"
+  await both(host, guest, 1.5);
+  host.game.update = hostUpdate;
+  check('a guest whose host went silent is back on their own copy, and told so', !guest.debug.T.s && Gs().phase === 'play' && /Lost the connection/.test(Gs().toast?.text || ''), Gs().toast?.text);
+  host.debug.T.end();
+  await both(host, guest, 0.3);
+  // a join that never finished (no host answered) doesn't stop the menu either
+  guest.debug.toTitle();
+  await both(host, guest, 0.2);
+  guest.debug.T.join();                              // nobody is hosting: it waits
+  await both(host, guest, 0.3);
+  const hanging = !!guest.debug.T.s;
+  guest.debug.homePage('single');
+  pick(ownId); guest.tap('a');
+  await until(host, guest, () => Gs().phase === 'play', 5);
+  check('a hanging join is ended when you pick a world on the main menu, which opens', hanging && !guest.debug.T.s && Gs().worldId === ownId && Gs().phase === 'play');
+  waiting.guest.length = 0;                            // (the fake pairing forgets the hanging join)
+  // reopening the app: the main menu, nothing left over, and Continue opens the world played last
+  const data = guest.game.save(guest.k);
+  const again = await loadGame('cragmoor');
+  Object.assign(again.store, guest.store);
+  again.k.db = guest.k.db; again.k.net = fakeNet();
+  again.game.init(again.k);
+  again.game.load(JSON.parse(JSON.stringify(data)), again.k, { opening: true });
+  for (let i = 0; i < 10; i++) { again.game.update(1 / 60, again.k); await sleep(); }
+  const ah = again.debug.home;
+  check('reopened, the app shows the main menu, not playing together', again.debug.S.phase === 'title' && ah.page === 'main' && !again.debug.T.s);
+  again.tap('a'); again.tap('a');                      // Singleplayer → the newest world
+  for (let i = 0; i < 60 && again.debug.S.phase !== 'play'; i++) { again.game.update(1 / 60, again.k); await sleep(); }
+  check('…and Singleplayer → A opens the world played last', again.debug.S.worldId === ownId && again.debug.S.phase === 'play');
+}
+
 // a world can be deleted from a phone
+await guest.debug.switchWorld(sharedId);
 await guest.debug.deleteWorld(ownId);
 check('a world can be deleted from the phone', !guest.debug.worldList().some((w) => w.id === ownId) && !(await guest.k.db.get(`save:${ownId}`)));
 

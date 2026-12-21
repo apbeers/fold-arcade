@@ -22,8 +22,10 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };   // the game half
     await p.screenshot({ path: path.join(OUT, `${g}-play.png`), clip: TOP });
     if (g === 'karts3d') {
       await p.keyboard.press('Enter'); await p.waitForTimeout(300);
-      await p.reload(); await p.waitForTimeout(1500);
-      check('karts3d: reload resumes on the pause menu', /Resume/.test(await menu(p)));
+      await p.reload();
+      let m = '';
+      for (let i = 0; i < 24 && !/Resume/.test(m); i++) { await p.waitForTimeout(250); m = await menu(p); }   // the save is read before the game starts
+      check('karts3d: reload resumes on the pause menu', /Resume/.test(m));
     }
     check(`${g}: runs with no errors`, !p.errors.length, p.errors.join('; ') || `screenshots in tools/tests/out/${g}-*.png`);
     await ctx.close();
