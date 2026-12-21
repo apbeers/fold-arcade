@@ -66,3 +66,12 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
     given once through the `k` object. Games that set nothing keep today's look as the default theme.
     Cragmoor and Kart Rally get their own themes as the first two examples; no game has to look like another.
     Doesn't touch the menu rules: still the same tests drive every menu the same way.
+16. **Your player's name box has a cut-off send arrow; make it a Save button with a "Saved" pill.** In
+    Settings → Your player the name box's ↑ send button is clipped at the right edge (seen on the Duo). Replace
+    it with a clear **Save** button that always fits. Pressing it saves the name and shows a small "Saved" pill
+    at the top, like the "Downloaded again" one. The same for any other box in Settings that saves a value.
+17. **The top pill pop-up is one reusable kit piece.** The small centred pill at the top ("Saved", "Downloaded
+    again", "Sam joined", "You're offline") is `kit/notice.js` today. Make sure it is the only way anything
+    shows such a message on any page (game, home screen, Settings), that games reach it through `k.notice`,
+    and that its look can be themed with the menus (item 15). Move any one-off pills and toasts that other
+    pages draw on their own onto it, and document it in `kit/AGENTS.md`.
