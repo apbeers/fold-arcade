@@ -163,7 +163,7 @@ const standIns = () => {
   // The same page as a computer: 1440 × 900, the kit's desktop layout (asComputer, lib/browser.cjs).
   await asComputer(p);
   // software WebGL is slow at this size: the lowest graphics and half sharpness (Options → Graphics, Resolution)
-  const fast = () => dbg("Object.assign(d.S.opts, { graphics: 'low', render: 0.5, shadows: false, shaders: false, farLand: 0 })");
+  const fast = () => dbg("Object.assign(d.S.opts, { graphics: 'low', render: 0.5, shadows: false, shaders: false })");
   // Options → Save and quit (a click): Select World; Esc back to the main menu (a world kept, so Continue first)
   // (a screen that changes shape mid-game pauses it, as when a phone is turned: Resume)
   if (await until(async () => /Resume/.test(await menu(p)), 3000)) await p.click('#fa-menu button:has-text("Resume")');

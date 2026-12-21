@@ -18,7 +18,6 @@ import { column, BIOMES, generateChunk } from './gen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
-import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
@@ -115,7 +114,6 @@ function applyOpts(k) {
   if (R && (!prev || prev.shaders !== E.shaders)) R.setRich(E.shaders);
   if (R && (!prev || prev.textures !== E.textures)) R.setTextures(E.textures);   // painted the first time it's picked
   if (world) world.radius = viewRadius(E);
-  R?.farland?.setLevel(E.farLand ?? 2);
   // the 3D view's sharpness: the graphics level's, or on a computer Options → Resolution fixed by the player
   const res = resolution(k, S.opts);
   const scale = k.desktop && typeof res === 'number' ? res : E.scale;
@@ -127,7 +125,6 @@ function reset(k, seed) {
   stopWorld();
   if (k.three && !R) {
     setR(new Renderer(k.three, { shadows: ((k.deviceStore || k.store).get('opts', {}) || {}).shadows !== false }));
-    R.farland = new FarLand(R);
     k.three.render = () => R.render();
   }
   if (!T) setT(createTogether(G));

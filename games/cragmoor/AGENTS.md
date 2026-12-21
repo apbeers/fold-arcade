@@ -12,7 +12,6 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to the world's store, the change list for shared worlds |
 | `mesh.js`, `worker.js` | Light flood-fill and chunk meshes (faces joined greedily, packed 19-byte vertices, which sections see each other), in web workers (or inline in Node); torches as leaning sticks, with where their flames go (`flames`, drawn by `render.js`) |
 | `visibility.js` | Cave culling: from the camera, which 16-block sections can be seen through open space; the rest of each chunk is left out of the frame (shadows still see it) |
-| `farland.js`, `farsample.js`, `farworker.js` | Distant land: the world past the loaded chunks as big blocks (Options → Distant land), sampled from `gen.js`'s `column()` in a worker, joined into batches, only what's in view drawn, hidden under loaded chunks |
 | `physics.js` | Moving boxes through blocks (`step`), collision shapes; `canHop` (what a walker may jump onto: never fences or gateways) and `gateNudge` |
 | `mobs.js` | Every creature (`MOBS`): models, food, taming, AI (`updateMobs`), breeding, riding and floating, spawning, saving kept animals |
 | `game.js` | The entry the kit loads: `init/update/draw/save/load`, the frame loop, time of day and fast forward, options, the `_debug` export. Keep it thin: features live in the files below |
@@ -39,8 +38,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint (off by default: Options → Goals) and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
-| `looks.js`, `lamps.js`, `tufts.js`, `fireflies.js` | The Shaders looks: what each frame is told (mist, wet ground, moon phase, wind), coloured block light (worked out in `mesh.js`'s light flood), grass tufts and flowers near you, fireflies. With Shaders off none of it draws: the picture stays as it was |
-| `quality.js` | Graphics (the kit's selector, `k.graphics`, kept per device: Auto, Low, Medium, High, Ultra, Resolution on a computer) on the kit's `k.quality`: a ladder of caps on the player's options (looks, sharpness, distant land, shadows, Shaders, view), applied by `game.js` `applyOpts` |
+| `looks.js`, `lamps.js`, `tufts.js`, `fireflies.js` | The Shaders looks: what each frame is told (wet ground, moon phase, wind), coloured block light (worked out in `mesh.js`'s light flood), grass tufts and flowers near you, fireflies. With Shaders off none of it draws: the picture stays as it was |
+| `quality.js` | Graphics (the kit's selector, `k.graphics`, kept per device: Auto, Low, Medium, High, Ultra, Resolution on a computer) on the kit's `k.quality`: a ladder of caps on the player's options (looks, sharpness, shadows, Shaders, view), applied by `game.js` `applyOpts` |
 | `textures.js` | Every texture and icon, drawn in code into one atlas; the texture packs (`PACKS`, `paintPack`) |
 | `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
 | `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds |

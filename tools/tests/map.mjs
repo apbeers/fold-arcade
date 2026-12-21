@@ -115,7 +115,7 @@ export const PATHS = [
 
 // Areas: the files that matter while building one part (`run.sh --area <name>`). Patterns as above.
 export const AREA = {
-  'cragmoor-gen': ['bots/cragmoor-mesh', 'bots/cragmoor-world', 'bots/cragmoor-structures', 'bots/cragmoor-farland', 'browser/cragmoor-farland', 'browser/cragmoor-textures'],
+  'cragmoor-gen': ['bots/cragmoor-mesh', 'bots/cragmoor-world', 'bots/cragmoor-structures', 'browser/cragmoor-textures'],
   'cragmoor-play': ['bots/cragmoor-perf', 'bots/cragmoor-animals', 'bots/cragmoor-farm', 'bots/cragmoor-bees', 'bots/cragmoor-combat', 'bots/cragmoor-fishing',
     'bots/cragmoor-grass', 'bots/cragmoor-goals', 'bots/cragmoor-moves', 'bots/cragmoor-sheep', 'bots/cragmoor-switches', 'bots/cragmoor-weather', 'bots/cragmoor-modes',
     'bots/cragmoor-play', 'bots/cragmoor-map'],
@@ -130,7 +130,7 @@ export const AREA = {
     'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade'],
   server: ['server/pytest', 'bots/online*', 'browser/online*', ...ONLINE, ...PEOPLE],
   docs: DOCS,
-  perf: ['bots/quality', 'bots/cragmoor-looks', 'browser/cragmoor-looks*', 'bots/cragmoor-perf', 'bots/cragmoor-mesh', 'browser/cragmoor-perf', 'browser/cragmoor-farland'],
+  perf: ['bots/quality', 'bots/cragmoor-looks', 'browser/cragmoor-looks*', 'bots/cragmoor-perf', 'bots/cragmoor-mesh', 'browser/cragmoor-perf'],
 };
 
 // ---------------------------------------------------------------- the machinery

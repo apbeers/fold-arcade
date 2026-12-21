@@ -1,7 +1,7 @@
 // Cragmoor's graphics quality (the kit's Graphics choice, k.graphics: Auto, Low, Medium, High, Ultra, kept per
 // device; in the pause menu and Options), on the kit's Auto quality controller (k.quality, kit/quality.js). A ladder of levels, best first, each a set of caps on the player's own
 // options, what costs least to the look going first: the Shaders looks at Light (looks.js), a little less
-// sharpness, nearer distant land, no shadows, less sharpness again, Shaders off, a nearer view, no distant land
+// sharpness, a nearer view, no shadows, less sharpness again, Shaders off, a nearer view still
 // (on a computer, less sharpness still, to 60%; phones never under 80%). The caps only ever lower what the
 // player chose, never raise it. Auto (the default) starts at the top and steps down only when frames are
 // measured missing 60 a second (a computer: its display's rate), back up after steady headroom; a fixed level
@@ -10,18 +10,18 @@
 export const GRAPHICS = ['auto', 'low', 'medium', 'high', 'ultra'];
 export const GRAPHICS_NAMES = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 
-// the ladder: caps on the options (looks: 'light'; scale: the 3D view's sharpness; farLand, view: at most;
+// the ladder: caps on the options (looks: 'light'; scale: the 3D view's sharpness; view: at most;
 // shadows, shaders: false turns them off)
 const STEPS = [
   { name: 'Ultra' },
   { name: 'High', looks: 'light' },
   { name: 'High (90%)', looks: 'light', scale: 0.9 },
-  { name: 'Medium (near land)', looks: 'light', scale: 0.9, farLand: 1 },
-  { name: 'Medium', looks: 'light', scale: 0.9, farLand: 1, shadows: false },
-  { name: 'Medium (80%)', looks: 'light', scale: 0.8, farLand: 1, shadows: false },
-  { name: 'Low (no shaders)', looks: 'light', scale: 0.8, farLand: 1, shadows: false, shaders: false },
-  { name: 'Low', scale: 0.8, farLand: 1, shadows: false, shaders: false, view: 1 },
-  { name: 'Lowest', scale: 0.8, farLand: 0, shadows: false, shaders: false, view: 0 },
+  { name: 'Medium (nearer view)', looks: 'light', scale: 0.9, view: 3 },
+  { name: 'Medium', looks: 'light', scale: 0.9, view: 3, shadows: false },
+  { name: 'Medium (80%)', looks: 'light', scale: 0.8, view: 2, shadows: false },
+  { name: 'Low (no shaders)', looks: 'light', scale: 0.8, view: 2, shadows: false, shaders: false },
+  { name: 'Low', scale: 0.8, shadows: false, shaders: false, view: 1 },
+  { name: 'Lowest', scale: 0.8, shadows: false, shaders: false, view: 0 },
 ];
 const DESKTOP = [{ scale: 0.7 }, { scale: 0.6 }];
 // where each fixed choice sits on the ladder
@@ -39,7 +39,6 @@ export function capOpts(o, step = {}) {
   if (step.looks === 'light' && o.shaders) e.looks = 'light';
   if (step.shadows === false) e.shadows = false;
   if (step.shaders === false) e.shaders = false;
-  if (step.farLand != null) e.farLand = Math.min(o.farLand ?? 2, step.farLand);
   if (step.view != null) e.view = Math.min(o.view ?? 1, step.view);
   return e;
 }

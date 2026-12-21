@@ -205,6 +205,7 @@ const CELLS = CHUNK * CHUNK * HEIGHT, DIMS = [CHUNK, HEIGHT, CHUNK];
 const gA = new Uint32Array(6 * CELLS), gC = new Int32Array(6 * CELLS), gD = new Uint16Array(6 * CELLS), gM = new Uint8Array(6 * CELLS);
 // which of a face's corners (FACES[].corners) is at (u, v) = (0, 0), (1, 0), (0, 1), (1, 1)
 const K_POS = [0, 1, 3, 2], K_NEG = [0, 3, 1, 2];
+const OVERLAP = 1 / POS_SCALE;
 const STRIDE = [1, CHUNK * CHUNK, CHUNK];          // x, y, z steps in a face's cells
 const gCount = new Uint16Array(6 * HEIGHT);         // faces waiting per direction and slice (empty slices are skipped)
 function greedy(buf) {
@@ -242,6 +243,12 @@ function greedy(buf) {
           cell[f.d] = f.s > 0 ? 1 : 0; cell[f.u] = cu ? w : 0; cell[f.v] = cv ? h : 0;
           const [u, v] = faceUV(f, cell);
           const far = mode === 1 ? cv : mode === 2 ? cu : 0;      // the far side's values (they change across the face)
+          // a joined face reaches 1/256 of a block past its edges (the picture stays the same: same plane, the overlap
+          // is under a pixel), so where its long edge meets other faces' corners part way along, no gap lets a pixel
+          // of what's behind show through (T-junction hairlines)
+          // (never down past the bottom of its section of height: the 3D view culls by section)
+          if (cu || f.u !== 1 || y0 % SECTION) cell[f.u] += cu ? OVERLAP : -OVERLAP;
+          if (cv || f.v !== 1 || y0 % SECTION) cell[f.v] += cv ? OVERLAP : -OVERLAP;
           buf.vert(x0 + cell[0], y0 + cell[1], z0 + cell[2], t, u, v, far ? sky1 : sky0, far ? blk1 : blk0, far ? ao1 : ao0, M, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127, far ? D >> 8 : D & 255);
         }
         buf.quad(false);
