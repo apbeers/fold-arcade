@@ -93,15 +93,16 @@ function isStandalone() {
 // Height to lay out against. iOS 26+ home-screen apps report a viewport one status bar
 // too short (WebKit bugs 301108 / 301994), leaving a dead band at the bottom, even when
 // the status bar is on the side (iPhone Duo's outer screen). In the installed app we lay
-// out against the real screen height: the known panel height for a measured device,
-// otherwise 100lvh. The kit stretches the page to match (see kit.js relayout).
+// out against the real screen height: the known panel height for a measured device (open
+// or closed), otherwise 100lvh. The kit stretches the page to match (see kit.js relayout).
+// Same answer whatever the history: folding, unfolding or a cold start at the same size
+// all give the same height, and the controller always reaches the bottom edge.
 export function layoutHeight() {
   const h = innerHeight;
   if (!isStandalone() || !('standalone' in navigator)) return h;   // iOS only (navigator.standalone): Android is right
   const device = knownDevice();
-  // Closed, the outer screen's web view really is short (the band below it is the app's own
-  // window, measured from a screenshot), so the page can't be stretched over it there.
-  if (device && isClosed(device)) return h;
+  // (The closed outer screen too: a cold start there lays out at the full 678, folded closed from the open
+  // screen iOS reports 596 and left a dark band under the controller. Both are the same screen.)
   const full = device ? devicePanel(device)[1] : measurer().lvh.getBoundingClientRect().height;
   return full > h + 1 ? Math.round(full) : h;
 }

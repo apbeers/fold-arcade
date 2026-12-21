@@ -14,14 +14,23 @@
 import { createTextBox } from './textbox.js';
 
 let cssDone = false;
+// every frame's fit(): the stylesheet (and the fonts) arriving late changes the panel's size, so each frame
+// fits its text again then (a cold start on a phone has the css and fonts come from the cache a moment late)
+const refitters = new Set();
+const refitAll = () => { for (const f of refitters) f(true); };
 export function loadKitCss() {
   if (cssDone || typeof document === 'undefined') return;
   cssDone = true;
-  if (document.querySelector('link[data-fa-frame]')) return;
+  document.fonts?.ready?.then(refitAll).catch(() => {});
+  document.fonts?.addEventListener?.('loadingdone', refitAll);
+  const had = document.querySelector('link[data-fa-frame]');
+  if (had) { if (!had.sheet) had.addEventListener('load', refitAll); return; }
   const l = document.createElement('link');
   l.rel = 'stylesheet'; l.href = new URL('./frame.css', import.meta.url).href; l.dataset.faFrame = '1';
+  l.addEventListener('load', refitAll);
   document.head.append(l);
 }
+const cssLoaded = () => { const l = document.querySelector('link[data-fa-frame]'); return !l || !!l.sheet; };
 
 // ---- themes: the look of menus and notices, set once by a game (`menuTheme` in its module, or k.menu.setTheme).
 // The kit keeps how menus work (menu.js, this file); a theme only changes how they look, through CSS variables
@@ -225,11 +234,15 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
     try { g.save(); custom.draw?.(g); g.restore(); } catch (e) { console.warn('menu custom draw failed', e); }
   }
 
-  // Text size: as big as fits (on a computer it feels big), never under 13 px; then the panel scrolls.
+  // Text size: as big as fits (on a computer it feels big); if the content is still taller than the room, smaller
+  // first (down to MIN_FS), and only then does the panel scroll. Never fits against a hidden or unstyled panel
+  // (nothing to measure: it would stay at the biggest size), and never trusts a size it measured before: place()
+  // forces it after every layout change, the stylesheet / fonts arriving refit it, and sync() looks again.
+  const MIN_FS = 11;
   function fit(force = false) {
     const r = area?.();
-    if (!r) return;
-    const key = `${r.w}x${r.h}:${shownSig.length}:${panel.childElementCount}`;
+    if (!r || root.hidden || !root.offsetHeight || !cssLoaded()) { fitKey = ''; return; }
+    const key = `${r.w}x${r.h}:${r.insetTop || 0}:${shownSig.length}:${panel.childElementCount}`;
     if (!force && key === fitKey) return;
     fitKey = key;
     const big = Math.max(14, Math.min(30, r.w * 0.045, r.h * 0.07));
@@ -241,11 +254,22 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       const spare = panel.clientHeight - (panel.scrollHeight - canvasEl.clientHeight);
       if (panel.scrollHeight > panel.clientHeight + 1 && spare > 60) canvasEl.style.width = `${Math.floor(spare * custom.w / custom.h)}px`;
     }
-    for (let n = 0; n < 12 && size > 13 && panel.scrollHeight > panel.clientHeight + 1; n++) {
-      size = Math.max(13, size * 0.92);
+    for (let n = 0; n < 24 && size > MIN_FS && panel.scrollHeight > panel.clientHeight + 1; n++) {
+      size = Math.max(MIN_FS, size * 0.93);
       root.style.setProperty('--fa-fs', `${size}px`);
     }
+    seen = `${root.clientWidth}x${root.clientHeight}:${panel.scrollHeight}:${panel.clientHeight}:${size}`;
   }
+  // A look from time to time (sync): if the panel is cut off now (something changed under us: a late style,
+  // a font, a size the layout didn't tell us about), fit again.
+  let seen = '', looks = 0;
+  function recheck() {
+    if (root.hidden || !root.offsetHeight) return;
+    const now = `${root.clientWidth}x${root.clientHeight}:${panel.scrollHeight}:${panel.clientHeight}:${parseFloat(root.style.getPropertyValue('--fa-fs')) || 0}`;
+    if (now !== seen && panel.scrollHeight > panel.clientHeight + 1) fit(true);
+    else seen = now;
+  }
+  refitters.add(fit);
 
   function place() {
     const r = area?.();
@@ -278,6 +302,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       if (!model.open) { if (boxes.size) { for (const b of boxes.values()) b.blur(); boxes = new Map(); } return; }
       if (!open) return;
       if (model.rev !== shownRev) { shownRev = model.rev; render(); }
+      if ((++looks & 7) === 0) recheck();
       paintCustom();
     },
     // every few frames: values that change by themselves (a page read from live state)

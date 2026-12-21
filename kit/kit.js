@@ -530,8 +530,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     const next = computeLayout();
     // Nothing moved: leave the page alone. Every write below can blank the canvas for a
     // frame, which is what made folding and turning flicker.
-    const key = JSON.stringify([next, innerHeight]);
-    if (key === lastKey) return;
+    // (the window's own numbers are in the key too: a size iOS reported late is never taken for the old one)
+    const key = JSON.stringify([next, innerWidth, innerHeight, visualViewport?.width, visualViewport?.height]);
+    if (key === lastKey) { placeMenu(); return; }   // (menus fit their text again even so: cheap, and never stale)
     lastKey = key;
     const before = lastScreen;
     L = next;
@@ -621,12 +622,15 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   }
 
   // The installed app opens at one size and settles on another a moment later, and
-  // folding or turning the phone fires several events through in-between sizes. Wait
-  // until the size holds still for a few frames, then lay out once (and check again a
-  // little later in case it moved after all).
+  // folding or turning the phone fires several events through in-between sizes, with innerHeight
+  // sometimes behind the screen's real size for a moment. Wait until the size holds still for a few
+  // frames, then lay out once; and look again after 100 ms, 350 ms and 1 s, in case a size was
+  // reported late. A layout is never trusted across a size change: every check measures afresh
+  // (computeLayout) and the menus fit their text again each time.
   let relayoutTimer = 0, settling = false;
   const sizeNow = () => `${innerWidth}x${innerHeight}x${visualViewport?.width || 0}x${visualViewport?.height || 0}`;
   let rafRelayout = 0;
+  let settleTimers = [];
   function scheduleRelayout() {
     // A computer's window being dragged bigger or smaller: follow it every frame (no fold to wait for)
     if (L?.mode === 'desktop' && computeLayout().mode === 'desktop') {
@@ -635,6 +639,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     }
     clearTimeout(relayoutTimer);
     relayoutTimer = setTimeout(relayout, 400);
+    for (const t of settleTimers) clearTimeout(t);
+    settleTimers = [100, 350, 1000].map((ms) => setTimeout(relayout, ms));
     if (settling) return;
     settling = true;
     let seen = sizeNow(), still = 0, frames = 0;
@@ -649,7 +655,13 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   }
   addEventListener('resize', scheduleRelayout);
   addEventListener('orientationchange', scheduleRelayout);
+  addEventListener('pageshow', scheduleRelayout);
+  addEventListener('focus', scheduleRelayout);
+  document.addEventListener('fullscreenchange', scheduleRelayout);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleRelayout(); });
   visualViewport?.addEventListener('resize', scheduleRelayout);
+  visualViewport?.addEventListener('scroll', scheduleRelayout);
+  screen.orientation?.addEventListener?.('change', scheduleRelayout);
 
   // ---------------------------------------------------------------- menus (menu.js model, frame.js on screen)
   let menuOpen = false;     // the pause menu (or a kit screen from it: Guide, Ask, Controls) is up: the game waits
