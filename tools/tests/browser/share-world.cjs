@@ -41,7 +41,7 @@ const frameText = (p) => p.evaluate(() => { const f = document.getElementById('f
 const menuText = (p) => p.evaluate(() => { const e = document.getElementById('fa-menu'); return e && !e.hidden ? e.innerText.replace(/\s+/g, ' ') : ''; });
 const fits = (p) => p.evaluate(() => {
   const r = document.querySelector('.fa-share:not([hidden]) .fa-sh-panel')?.getBoundingClientRect();
-  return !!r && r.x >= -1 && r.y >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+  return !!r && r.x >= -1 && r.y >= -1 && r.right <= innerWidth + 1 && r.bottom <= Math.max(innerHeight, parseFloat(document.body.style.height) || 0) + 1;   // (the page is stretched over iOS's short-viewport band: see layoutHeight)
 });
 
 (async () => {

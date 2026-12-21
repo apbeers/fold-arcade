@@ -25,7 +25,7 @@ const click = (p, sel, label) => p.evaluate(([s, l]) => {
 // panel inside the window (and below the status bar on phones)
 const fits = (p) => p.evaluate(() => {
   const r = document.querySelector('.fa-share:not([hidden]) .fa-sh-panel')?.getBoundingClientRect();
-  return !!r && r.x >= -1 && r.y >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+  return !!r && r.x >= -1 && r.y >= -1 && r.right <= innerWidth + 1 && r.bottom <= Math.max(innerHeight, parseFloat(document.body.style.height) || 0) + 1;   // (the page is stretched over iOS's short-viewport band: see layoutHeight)
 });
 
 (async () => {
