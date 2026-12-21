@@ -6,24 +6,22 @@
 //   node tools/tests/browser/cragmoor-textures.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
 (async () => {
   const b = await launch({ gl: true });
-  // Shaders and shadows off from the start (the test turned Shaders off anyway, and turns it on below)
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
   const dbg = (fn, arg) => p.evaluate(async ([src, a]) => {
     const m = await import('/games/cragmoor/game.js');
     try { return new Function('d', 'a', src)(m._debug, a); } catch { return null; }
   }, [fn, arg]);
   const pack = () => dbg('return [d.S.opts.textures, d.R.pack, d.R.atlas.image.width, d.R.U.uRelief.value, !!d.R.U.uHeight.value]');
   await p.goto(BASE + 'play.html?g=cragmoor');
-  await until(() => dbg('return d.world.chunks.size >= 9'), 20000, 250);
-  await press(p, 'z', 3);   // Singleplayer (no worlds yet: a new world) → Plain → Create
-  const playing = await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 20000, 250);
-  check('Singleplayer → Create New World → Create starts the game', !!playing);
+  for (let i = 0; i < 40; i++) { await p.waitForTimeout(500); if ((await dbg('return d.world.chunks.size')) >= 9) break; }
+  await p.keyboard.press('z');
+  for (let i = 0; i < 30; i++) { await p.waitForTimeout(500); if (await dbg("return !d.S.player.frozen && d.S.phase === 'play'")) break; }
   await dbg("d.S.opts.shaders = false; d.S.player.pitch = -0.4; d.openScreen(d.S, 'options');");
   await p.waitForTimeout(600);
 

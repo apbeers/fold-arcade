@@ -173,8 +173,7 @@ function overstrum(k, p) {
 // The perfect player behind the title screen: frets for the next note,
 // a strum when it's on the line.
 function autoInput(p, ct, dt) {
-  let n = null;   // the next note still to play (a loop, not a copy of the rest of the song every frame)
-  for (let i = p.next; i < p.notes.length; i++) if (p.notes[i].state === 0) { n = p.notes[i]; break; }
+  const n = p.notes.slice(p.next).find((x) => x.state === 0);
   const held = [false, false, false, false];
   let strum = false;
   if (n) {

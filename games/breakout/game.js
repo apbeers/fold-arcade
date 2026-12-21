@@ -10,6 +10,7 @@ const W = 320, H = 225;
 const COLS = 13, BRICK_W = 22, BRICK_H = 8, GAP = 2;
 const FIELD_X = (W - (COLS * (BRICK_W + GAP) - GAP)) / 2;
 const PADDLE_H = 5, PADDLE_W = 36, WIDE_W = 58;
+const HUDY = 47;           // HUD text line, below the status bar
 const BRICKS_TOP = 59;
 const PADDLE_Y = H - 12;
 const BALL_R = 2.5;
@@ -79,7 +80,6 @@ function loadLevel(n) {
     });
   });
   s.level = n;
-  s.chain = 0;
   s.drops = [];
   s.wideTimer = 0;
   s.slowTimer = 0;
@@ -152,17 +152,7 @@ function hitBrick(k, ball, b, prevX, prevY) {
   s.bricks.splice(s.bricks.indexOf(b), 1);
   s.score += POINTS[b.type];
   burst(k, b.x + BRICK_W / 2, b.y + BRICK_H / 2, COLORS[b.type]);
-  // Bricks in a row without the ball touching the paddle make a combo: every fifth pays a bonus.
-  s.chain++;
-  const pitch = Math.min(s.chain, 12) * 30;
-  k.sound.tone({ freq: 880 - row * 80 + pitch, dur: 0.06, vol: 0.12 });
-  if (s.chain % 5 === 0) {
-    const bonus = s.chain * 10;
-    s.score += bonus;
-    k.fx.text(b.x + BRICK_W / 2, b.y + BRICK_H + 6, `COMBO ×${s.chain} +${bonus}`, '#ffd34d');
-    k.sound.play('coin');
-  }
-  if (b.type === 'H') k.shake(1.5);
+  k.sound.tone({ freq: 880 - row * 80, dur: 0.06, vol: 0.12 });
   ball.speed = Math.min(baseSpeed() + 70, ball.speed + 1.5);
   setSpeed(ball);
 
@@ -216,8 +206,6 @@ function moveBall(k, ball, dt) {
       const rel = Math.max(-1, Math.min(1, (ball.x - s.paddle.x) / (pw / 2)));
       ball.y = PADDLE_Y - BALL_R;
       launch(ball, rel * MAX_BOUNCE);
-      s.chain = 0;
-      s.squash = 0.12;
       k.sound.tone({ freq: 440, dur: 0.04, type: 'triangle', vol: 0.12 });
       return;
     }
@@ -241,9 +229,8 @@ function update(dt, k) {
 
   for (const b of s.bricks) b.flash = Math.max(0, b.flash - dt);
 
-  const ptr = inp.pointer();
   if (s.state === 'title' || s.state === 'over') {
-    if (inp.pressed('a') || ptr.released) newGame(k);
+    if (inp.pressed('a')) newGame(k);
     return;
   }
 
@@ -254,7 +241,6 @@ function update(dt, k) {
   }
 
   // timers and paddle
-  s.squash = Math.max(0, (s.squash || 0) - dt);
   s.wideTimer = Math.max(0, s.wideTimer - dt);
   const wasSlow = s.slowTimer > 0;
   s.slowTimer = Math.max(0, s.slowTimer - dt);
@@ -262,9 +248,7 @@ function update(dt, k) {
   const targetW = s.wideTimer > 0 ? WIDE_W : PADDLE_W;
   s.paddle.w += (targetW - s.paddle.w) * Math.min(1, dt * 10);
   const speed = inp.held('b') ? 340 : 220;
-  // a finger held on the game screen pulls the paddle under it
-  const pull = ptr.down && !inp.dir().x ? Math.max(-1, Math.min(1, (ptr.x - s.paddle.x) / 12)) : inp.dir().x;
-  s.paddle.x += pull * speed * dt;
+  s.paddle.x += inp.dir().x * speed * dt;
   s.paddle.x = Math.max(s.paddle.w / 2, Math.min(W - s.paddle.w / 2, s.paddle.x));
 
   // serve: the ball rides the paddle until A
@@ -273,7 +257,7 @@ function update(dt, k) {
     b.x = s.paddle.x;
     b.y = PADDLE_Y - BALL_R - 0.5;
     s.serveTimer += dt;
-    if (inp.pressed('a') || ptr.released) {
+    if (inp.pressed('a')) {
       launch(b, Math.random() * 0.6 - 0.3);
       s.state = 'play';
       k.sound.tone({ freq: 520, dur: 0.05, vol: 0.12 });
@@ -299,7 +283,6 @@ function update(dt, k) {
     s.clearTimer = 0;
     s.score += 100 * (s.level + 1);
     k.sound.play('clear');
-    k.shake(2);
     k.achieve?.('clear');
     if (s.level + 2 >= 5) k.achieve?.('l5');
     return;
@@ -307,7 +290,6 @@ function update(dt, k) {
 
   if (!s.balls.length) {
     s.lives--;
-    s.chain = 0;
     k.shake(4);
     k.sound.tone({ freq: 300, to: 80, dur: 0.4, type: 'sawtooth', vol: 0.12 });
     s.wideTimer = 0;
@@ -323,30 +305,25 @@ function update(dt, k) {
 
 // ---------------------------------------------------------------- drawing
 
-// Gradients are made once per canvas, not every frame.
-let grads = null;
-function gradients(ctx) {
-  if (grads?.ctx === ctx) return grads;
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#0f1420');
-  bg.addColorStop(1, '#090b10');
-  const paddle = (a, b) => {
-    const g = ctx.createLinearGradient(0, PADDLE_Y, 0, PADDLE_Y + PADDLE_H);
-    g.addColorStop(0, a); g.addColorStop(1, b);
-    return g;
-  };
-  grads = { ctx, bg, normal: paddle('#e6e9ef', '#8a93a8'), wide: paddle('#8fc3ff', '#3fa7ff') };
-  return grads;
-}
-const HEARTS = ['', '♥', '♥♥', '♥♥♥', '♥♥♥♥', '♥♥♥♥♥', '♥♥♥♥♥♥', '♥♥♥♥♥♥♥', '♥♥♥♥♥♥♥♥', '♥♥♥♥♥♥♥♥♥'];
-
 function draw(ctx, k) {
-  const gr = gradients(ctx);
-  ctx.fillStyle = gr.bg;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0f1420');
+  g.addColorStop(1, '#090b10');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
 
   // HUD, just below the status bar
-  k.ui.hud(ctx, { left: `SCORE ${s.score}`, center: `LEVEL ${s.level + 1}`, right: [HEARTS[Math.max(0, Math.min(9, s.lives))], '#ff5d73'], size: 9, margin: 6 });
+  ctx.font = 'bold 9px ui-rounded, system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#e6e9ef';
+  ctx.fillText(`SCORE ${s.score}`, 6, HUDY);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#8a93a8';
+  ctx.fillText(`LEVEL ${s.level + 1}`, W / 2, HUDY);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#ff5d73';
+  ctx.fillText('♥'.repeat(Math.max(0, s.lives)), k.hudRight - 6, HUDY);
 
   // bricks
   for (const b of s.bricks) {
@@ -384,12 +361,13 @@ function draw(ctx, k) {
 
   // paddle
   if (s.state !== 'title') {
-    // the paddle squashes a little as the ball leaves it
-    const sq = s.squash > 0 ? s.squash / 0.12 : 0;
-    const pw = s.paddle.w + sq * 4, ph = PADDLE_H - sq * 1.5;
-    ctx.fillStyle = s.wideTimer > 0 ? gr.wide : gr.normal;
+    const pw = s.paddle.w;
+    const pg = ctx.createLinearGradient(0, PADDLE_Y, 0, PADDLE_Y + PADDLE_H);
+    pg.addColorStop(0, s.wideTimer > 0 ? '#8fc3ff' : '#e6e9ef');
+    pg.addColorStop(1, s.wideTimer > 0 ? '#3fa7ff' : '#8a93a8');
+    ctx.fillStyle = pg;
     ctx.beginPath();
-    ctx.roundRect(s.paddle.x - pw / 2, PADDLE_Y + (PADDLE_H - ph), pw, ph, 2.5);
+    ctx.roundRect(s.paddle.x - pw / 2, PADDLE_Y, pw, PADDLE_H, 2.5);
     ctx.fill();
   }
 
@@ -403,9 +381,9 @@ function draw(ctx, k) {
 
   // messages
   if (s.state === 'title') {
-    k.ui.panel(ctx, { title: 'BREAKOUT', color: '#ff9f43', lines: [`BEST ${k.scores.best}`, ['PRESS A OR TAP TO START', '#e6e9ef', true], ['HOLD B TO MOVE FASTER', '#5d6578']] });
+    k.ui.panel(ctx, { title: 'BREAKOUT', color: '#ff9f43', lines: [`BEST ${k.scores.best}`, ['PRESS A TO START', '#e6e9ef', true], ['HOLD B TO MOVE FASTER', '#5d6578']] });
   } else if (s.state === 'serve' && s.serveTimer < 2.5) {
-    k.ui.text(ctx, 'PRESS A OR TAP TO LAUNCH', W / 2, PADDLE_Y - 28, { size: 10, color: k.ui.blink() ? '#e6e9ef' : '#e6e9ef80' });
+    k.ui.text(ctx, 'PRESS A TO LAUNCH', W / 2, PADDLE_Y - 28, { size: 10, color: k.ui.blink() ? '#e6e9ef' : '#e6e9ef80' });
   } else if (s.state === 'clear') {
     k.ui.panel(ctx, { title: `LEVEL ${s.level + 1} CLEAR`, color: '#4cd47f', lines: [[`+${100 * (s.level + 1)} BONUS`, '#ffd34d']] });
   } else if (s.state === 'over') {
@@ -452,9 +430,4 @@ export default {
 
   update,
   draw,
-};
-
-// For automated tests only.
-export const _debug = {
-  get state() { return s; }, LEVELS, PADDLE_Y, W, H,
 };

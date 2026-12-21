@@ -7,7 +7,7 @@
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { B } from '../../../games/cragmoor/defs.js';
 import { DAY } from '../../../games/cragmoor/state.js';
-import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
+import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 const g = await startGame();
 const d = g.debug, S = d.S, w = d.world;
@@ -19,7 +19,6 @@ run(g, 0.5);
 const px = fx + 6, pz = fz - 6, N = 9;
 for (let dz = -6; dz <= N + 5; dz++) for (let dx = -6; dx <= N + 5; dx++) {
   w.set(px + dx, fy, pz + dz, dx >= 0 && dx < N && dz >= 0 && dz < N ? B.dirt : B.turf, 0);
-  w.set(px + dx, fy - 1, pz + dz, B.dirt, 0);      // dirt under it (where the land dips, not more turf touching it from below)
   for (let h = 1; h <= 3; h++) w.set(px + dx, fy + h, pz + dz, 0, 0);
 }
 // and one lone dirt block on a stone pad, with no turf anywhere near it
@@ -40,11 +39,7 @@ const edgeOnly = () => {
 check('dug dirt next to turf is watched for grass', (!!S.sprout[`${px},${fy},${pz}`] || w.get(px, fy, pz) === B.turf) && !S.sprout[`${px + 4},${fy},${pz + 4}`] && !S.sprout[`${lx},${fy},${lz}`]);
 
 // time passes: call the soil tick once a second, as the game does (it runs only on the host)
-// with a seeded random, so the odds come out the same every run (by pure chance, about one run in 200
-// would otherwise see no edge block turn in the first minute)
-let seed = 7;
-const rand = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const tick = (secs) => { const r = Math.random; Math.random = rand; try { for (let i = 0; i < secs; i++) d.tickSoil(1); } finally { Math.random = r; } };
+const tick = (secs) => { for (let i = 0; i < secs; i++) d.tickSoil(1); };
 tick(60);
 const minute = green(), middleAfterMinute = edgeOnly();
 check('grass doesn’t take over at once: after a minute only a little of the edge is green', minute > 0 && minute < 0.25 && middleAfterMinute === 0, `${Math.round(minute * 100)}% green`);
@@ -75,13 +70,13 @@ check('in the dark (a sealed room) grass doesn’t grow', Math.max(dark.sky, dar
 w.set(px + 30, fy, pz, B.dirt, 0); w.set(px + 31, fy, pz, B.turf, 0); w.set(px + 30, fy + 1, pz, 0, 0);
 const data = JSON.parse(JSON.stringify(g.game.save()));
 const g2 = await loadGame('cragmoor');
-g2.debug.reset(g2.k, SEED, LAND);
+g2.debug.reset(g2.k, SEED);
 g2.game.load(data, g2.k);
 check('the dirt grass is creeping onto is saved with the world', !!g2.debug.S.sprout[`${px + 30},${fy},${pz}`]);
 // an old save without it still loads
 delete data.sprout;
 const g3 = await loadGame('cragmoor');
-g3.debug.reset(g3.k, SEED, LAND);
+g3.debug.reset(g3.k, SEED);
 g3.game.load(data, g3.k);
 check('older saves without it still load', g3.debug.S.phase === 'play' && typeof g3.debug.S.sprout === 'object');
 

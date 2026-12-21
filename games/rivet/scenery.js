@@ -5,15 +5,6 @@
 import { TILE, T } from './levels.js';
 
 const W = 320, H = 225;
-// Smelter lava tiles: their two gradients (surface and deep), made once per canvas.
-let lava = null;
-function lavaGrad(ctx, surf) {
-  if (lava?.ctx !== ctx) {
-    const make = (top) => { const g = ctx.createLinearGradient(0, 0, 0, TILE); g.addColorStop(0, top); g.addColorStop(1, '#c03a14'); return g; };
-    lava = { ctx, surf: make('#ff9a2a'), deep: make('#e0501a') };
-  }
-  return surf ? lava.surf : lava.deep;
-}
 const hash = (n) => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
 function rand(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -603,8 +594,9 @@ export function drawTiles(ctx, Lv, cx0, cy0, t) {
       } else if (tt === T.HAZARD) {
         const surf = at(c, r - 1) !== T.HAZARD;
         if (Lv.theme === 'smelter') {
-          // the lava's gradient is made once per canvas, in tile space, and moved to the tile
-          ctx.translate(x, y); ctx.fillStyle = lavaGrad(ctx, surf); ctx.fillRect(0, 0, TILE, TILE); ctx.translate(-x, -y);
+          const gr = ctx.createLinearGradient(0, y, 0, y + TILE);
+          gr.addColorStop(0, surf ? '#ff9a2a' : '#e0501a'); gr.addColorStop(1, '#c03a14');
+          ctx.fillStyle = gr; ctx.fillRect(x, y, TILE, TILE);
           if (surf) {
             for (let i = 0; i < TILE; i += 2) { const wy = Math.round(Math.sin((c * 16 + i) * 0.3 + t * 2) * 1.5); ctx.fillStyle = '#ffd060'; ctx.fillRect(x + i, y + 1 + wy, 2, 2); ctx.fillStyle = '#fff4b0'; if ((i + c) % 6 === 0) ctx.fillRect(x + i, y + 1 + wy, 1, 1); }
             if (hash(c * 9 + Math.floor(t * 3)) > 0.8) { ctx.fillStyle = '#fff0a0'; ctx.fillRect(x + 5, y + 4, 3, 3); ctx.fillStyle = '#ff7020'; ctx.fillRect(x + 6, y + 3, 1, 1); }

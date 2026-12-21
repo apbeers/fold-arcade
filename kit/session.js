@@ -13,10 +13,6 @@
 //                                // the host goes
 //   s.isHost, s.me (0 = host), s.peers (Map id -> info), s.count (players, you included)
 //   s.open (false once it's over), s.close()
-//   s.connected                  // really playing with someone: open, and a guest's link to the host
-//                                // is up, or a host still has a guest (a dedicated host: always)
-//   s.accept(link)               // host: take a link that came by itself (online servers, tests)
-//   new Session(null, { dedicated: true, max: 32 })   // an always-on host with no player of its own
 //
 // Smooth makes other players' positions look steady between updates:
 //   const sm = new Smooth({ delay: 120, angles: ['yaw'] });
@@ -24,8 +20,8 @@
 //   sm.sample(id)                     // the values a moment ago, blended; null if none
 
 export class Session {
-  constructor(net, { max = 4, info = {}, dedicated = false } = {}) {
-    this.net = net; this.max = max; this.info = info; this.dedicated = dedicated;
+  constructor(net, { max = 4, info = {} } = {}) {
+    this.net = net; this.max = max; this.info = info;
     this.isHost = null; this.me = null;
     this.peers = new Map();       // id -> info (everyone but you)
     this.links = new Map();       // host: id -> link; guest: 0 -> link to the host
@@ -34,33 +30,13 @@ export class Session {
     this.nextId = 1;
   }
 
-  get count() { return this.peers.size + (this.open && !this.dedicated ? 1 : 0); }
-
-  // Open and someone to play with: a guest whose link to the host hasn't closed, or a host with at
-  // least one guest still linked (an always-on dedicated host counts as connected while open).
-  // A host whose guests have all gone stays open (it may invite again) but isn't connected.
-  get connected() {
-    if (!this.open) return false;
-    if (this.isHost) return this.dedicated || [...this.links.values()].some((l) => !l.closed);
-    const l = this.links.get(0);
-    return !!l && !l.closed;
-  }
+  get count() { return this.peers.size + (this.open ? 1 : 0); }
 
   // Host: bring in one more phone. The first call makes you the host.
   async invite() {
     if (this.isHost === false) throw new Error('only the host can invite');
     if (this.peers.size + 1 >= this.max) throw new Error(`a session holds ${this.max} phones`);
     const link = await this.net.pair(true);
-    return this.accept(link);
-  }
-
-  // Host: take a link that arrived by itself (an online server's player, a test's fake link) and
-  // do what invite() does once a phone has paired. A dedicated host (an always-on server with no
-  // player of its own: new Session(null, { dedicated: true, max })) doesn't count itself.
-  // Throws if the session is full.
-  accept(link) {
-    if (this.isHost === false) throw new Error('only the host can invite');
-    if ((this.dedicated ? this.links.size : this.peers.size + 1) >= this.max) { link.close(); throw new Error(`a session holds ${this.max} phones`); }
     this.isHost = true; this.me = 0; this.open = true;
     const id = this.nextId++;
     this.links.set(id, link);

@@ -1,51 +1,23 @@
 // Shared Playwright setup for the browser tests: an iPhone Duo, open, as Chromium can
 // fake it (viewport 669x951, screen 466x678 at 3x, which is how the kit recognises it).
-// The local server must be running: tools/test-server.sh start (run.sh starts its own and sets FOLD_BASE).
+// The local server must be running: tools/test-server.sh start (run.sh does this).
 
 const { chromium } = require('playwright');
 const path = require('node:path');
 const fs = require('node:fs');
 
+const BASE = process.env.FOLD_BASE || 'http://localhost:8765/';
 const OUT = path.join(__dirname, '..', 'out');      // screenshots (gitignored)
 fs.mkdirSync(OUT, { recursive: true });
-// This checkout's server: FOLD_BASE (run.sh sets it), else the one tools/test-server.sh started for this
-// checkout (its port in out/test-server.port). Each git worktree has its own, on its own port.
-const ROOT = path.resolve(__dirname, '..', '..', '..');
-const ownPort = () => { try { return fs.readFileSync(path.join(OUT, 'test-server.port'), 'utf8').trim(); } catch { return ''; } };
-const BASE = process.env.FOLD_BASE || (ownPort() ? `http://127.0.0.1:${ownPort()}/` : 'http://127.0.0.1:8765/');
-// Before the first page: the server answers and serves this checkout (it writes its root's path to
-// out/server-root.txt; a server serving another worktree has another path there, or none).
-let served = null;
-function checkServer() {
-  return served ||= (async () => {
-    const local = /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(BASE);
-    if (!local) return;                            // FOLD_BASE elsewhere: the caller's choice
-    let text = null;
-    try { const r = await fetch(BASE + 'tools/tests/out/server-root.txt'); text = r.ok ? (await r.text()).trim() : `(HTTP ${r.status})`; } catch { text = null; }
-    if (text === ROOT) return;
-    console.error(text === null ? `FAIL  no test server at ${BASE}: run tools/test-server.sh start (or tools/tests/run.sh)`
-      : `FAIL  the server at ${BASE} serves another checkout (${text}), not ${ROOT}: run tools/test-server.sh start here`);
-    process.exit(1);
-  })();
-}
 
 const DUO_OPEN = { width: 669, height: 951 };
-const ONLINE = /^https:\/\/fold-arcade(-[0-9a-f]+)?\.herokuapp\.com\//;   // ONLINE_URL in kit/online.js
 
 async function launch({ gl = false, args = [] } = {}) {
-  await checkServer();
   // gl: software WebGL, for the 3D game (slow, but renders). args: more Chromium flags.
   return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []), ...args] });
 }
 
-// o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers), ua (user agent), dpr,
-//      fast3d (Cragmoor starts with Shaders and Shadows off, as a player can set in Options: software
-//      WebGL draws a frame in about 1 s instead of 4, so waiting on the game takes a quarter of the time;
-//      at 1x resolution, under half a second; and only every third frame is drawn.
-//      Only for tests that don't check those looks; it never overrides options the game saved.
-//      An object instead of true sets just those options, e.g. { shadows: false };
-//      quality: let Auto graphics quality (kit/quality.js) change levels: software WebGL misses every frame,
-//      so by default it measures but stays at its start, and the looks a test sets are the ones drawn) }
+// o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers), ua (user agent), dpr }
 async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   const ctx = await browser.newContext({
     viewport, hasTouch: !o.desktop, isMobile: !o.desktop, deviceScaleFactor: o.dpr || 1,
@@ -60,57 +32,15 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     }
     if (o.standalone) Object.defineProperty(navigator, 'standalone', { get: () => true });
     if (o.inner) Object.defineProperty(window, 'innerHeight', { get: () => o.inner });
-    if (!o.quality) window.__FA_QUALITY_STILL__ = true;
-    try {
-      const key = 'fold-arcade.cragmoor.opts';
-      if (o.fast3d && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: 4, ...(o.fast3d === true ? { shaders: false, shadows: false } : o.fast3d) }));
-    } catch {}   // (no storage on about:blank)
-    // and draws the 3D world at 1x instead of the kit's 2x (half the time again; the kit sets 2x back
-    // whenever the layout changes, so keep at it)
-    if (o.fast3d && /[?&]g=cragmoor\b/.test(location.search)) setInterval(async () => {
-      if (!document.querySelector('canvas.fa-gl')) return;   // the game's module is loaded by now
-      const R = (await import('/games/cragmoor/game.js'))._debug?.R;
-      if (R?.renderer && R.renderer.getPixelRatio() > 1) R.renderer.setPixelRatio(1);
-      // fast3d: true also draws every third frame only (the game still runs every frame): each drawn
-      // frame costs a CPU core most of a second here, and the tests run side by side
-      if (R && o.fast3d === true && !R.thinned) {
-        const draw = R.render; let n = 0;
-        R.render = function (...a) { if (n++ % 3 === 0) return draw.apply(this, a); };
-        R.thinned = true;
-      }
-    }, 250);
   }, o);
-  // The real online server (kit/online.js) is never reached from tests: no accounts made by test runs.
-  // Tests of online play route the API themselves (browser/online.cjs).
-  await ctx.route(ONLINE, (r) => r.abort());
   const p = await ctx.newPage();
   p.errors = [];
   p.on('pageerror', (e) => p.errors.push(e.message));
   p.on('console', (m) => {
-    // build.json is missing locally (the deploy writes it): that 404 is expected. So is the online server, unreachable.
-    if (m.type() === 'error' && !/build\.json|404/.test(m.text()) && !ONLINE.test(m.location()?.url || '')) p.errors.push('console: ' + m.text());
+    // build.json is missing locally (the deploy writes it): that 404 is expected.
+    if (m.type() === 'error' && !/build\.json|404/.test(m.text())) p.errors.push('console: ' + m.text());
   });
   return { ctx, p };
-}
-
-// Wait until the page has drawn two more frames: the kit runs the game's steps in each frame, so a
-// key pressed before this has been seen by the game. Better than a fixed wait, which a slow (busy or
-// software-WebGL) frame can outlast.
-const frame = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-// Press a key (n times), each press seen by the game before the next.
-async function press(p, key, n = 1) { for (let i = 0; i < n; i++) { await p.keyboard.press(key); await frame(p); } }
-// After opening play.html: wait until the game is running. The kit makes #fa-game once the game's code
-// has loaded, and starts the game in the same go; a frame later it has stepped (keys reach it from then).
-async function gameReady(p, ms = 20000) {
-  await until(() => p.evaluate(() => !!document.querySelector('#fa-game canvas') || !!document.getElementById('fa-block')?.textContent), ms);
-  await frame(p);
-}
-// Poll fn (async, truthy when done) until it is, or ms pass; returns its last value.
-async function until(fn, ms = 10000, every = 100) {
-  const end = Date.now() + ms;
-  let v;
-  while (!(v = await fn().catch(() => null)) && Date.now() < end) await new Promise((r) => setTimeout(r, every));
-  return v;
 }
 
 // The pause menu's text, or 'closed'.
@@ -118,17 +48,6 @@ const menu = (p) => p.evaluate(() => {
   const m = document.getElementById('fa-menu');
   return m.hidden ? 'closed' : m.innerText.replace(/\n+/g, ' | ');
 });
-
-// The game's save as it landed on the phone (kit/saves.js: IndexedDB, the last good slot; else the older
-// localStorage save), as JSON text, or null.
-const savedGame = (p, g) => p.evaluate(async (g) => {
-  const { kitDB } = await import('./kit/db.js');
-  const ptr = await kitDB.get(`@save/${g}/ptr`);
-  const rec = ptr && !ptr.cleared ? await kitDB.get(`@save/${g}/${ptr.slot}`) : null;
-  if (rec?.json) return rec.json;
-  if (rec?.gz) return new Response(new Blob([rec.gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-  return ptr?.cleared ? null : localStorage.getItem(`fold-arcade.${g}.save`);
-}, g);
 
 const results = [];
 function check(name, ok, detail = '') {
@@ -141,4 +60,4 @@ function done() {
   process.exitCode = failed ? 1 : 0;
 }
 
-module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, frame, press, until, gameReady, savedGame };
+module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done };

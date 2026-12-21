@@ -3,7 +3,7 @@
 //
 //   node tools/tests/bots/cragmoor-world.mjs
 
-import { loadGame, check, done, cpuMs } from '../lib/kit-stub.mjs';
+import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { GROW_UP, MOBS, damageMob, packAnimals, unpackAnimals } from '../../../games/cragmoor/mobs.js';
 import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
@@ -16,7 +16,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const a = generateChunk(SEED, 3, -2), b = generateChunk(SEED, 3, -2), c = generateChunk(SEED + 1, 3, -2);
   check('same seed, same chunk; another seed, another chunk', a.blocks.every((v, i) => v === b.blocks[i]) && a.blocks.some((v, i) => v !== c.blocks[i]));
   const counts = new Map();
-  let caveAir = 0, t = cpuMs();
+  let caveAir = 0, t = performance.now();
   for (let cx = -4; cx < 4; cx++) for (let cz = -4; cz < 4; cz++) {
     const ch = generateChunk(SEED, cx, cz);
     for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {
@@ -28,7 +28,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
       }
     }
   }
-  const ms = (cpuMs() - t) / 64;
+  const ms = (performance.now() - t) / 64;
   const n = (id) => counts.get(id) || 0;
   check('64 chunks generate quickly', ms < 25, `${ms.toFixed(1)} ms per chunk (column checks included)`);
   check('there are caves', caveAir > 20000, `${caveAir} open blocks underground`);
@@ -56,9 +56,9 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const L1 = computeLight(buildRegion(chunks));
   check('a torch lights the room, fading with distance', L1.blk[at(6, 21, 6)] === 14 && L1.blk[at(7, 21, 6)] === 13 && L1.blk[at(10, 21, 6)] === 10,
     `at torch ${L1.blk[at(6, 21, 6)]}, 1 away ${L1.blk[at(7, 21, 6)]}, 4 away ${L1.blk[at(10, 21, 6)]}`);
-  const t = cpuMs();
+  const t = performance.now();
   const m = meshChunk(chunks, new Uint8Array(256 * HEIGHT));
-  const ms = cpuMs() - t;
+  const ms = performance.now() - t;
   const nan = [...m.solid.pos].some((v) => !Number.isFinite(v));
   check('chunk mesh builds with no NaN', !nan && m.solid.index.length > 1000, `${m.solid.index.length / 6} quads, ${m.water.index.length / 6} water quads, ${ms.toFixed(0)} ms`);
 }

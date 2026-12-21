@@ -5,17 +5,10 @@
 //   - a pressure plate is on while a player or a creature stands on it
 // The on/off state lives in the block's meta (bit 8), so it is saved and shared like any block. The host
 // runs the timers and plates, looking around each player a few times a second.
-// A castle's levers (sites.js plans where) also work its drawbridge: while any of them is on, the bridge
-// lies across the moat; when they are all off, it stands raised against the gatehouse.
-// An ancient temple's levers (explore.js plans them) work its vault door: it opens while every lever is set
-// as the carvings say (on under a sun, off under a moon) and shuts again otherwise; it can't be pushed open
-// by hand, and the vault's chests stay sealed until then.
 
-import { B, CHUNK } from './defs.js';
-import { S, world, toast, kk } from './state.js';
+import { B } from './defs.js';
+import { S, world } from './state.js';
 import { snd } from './sounds.js';
-import { sitesNear } from './sites.js';
-import { emberholdNear } from './emberhold.js';
 
 const REACH = 2, LOOK = 10, BUTTON_TIME = 1.5;
 const timers = new Map();       // 'x,y,z' -> seconds left for a pressed button (host)
@@ -32,76 +25,6 @@ export function useSwitch(x, y, z, id, k) {
   click(k, !(m & 8));
   if (id === B.button) timers.set(`${x},${y},${z}`, BUTTON_TIME);
   doorsNear(x, y, z, k);
-  if (id === B.lever && !drawbridge(x, y, z, k) && !emberGate(x, y, z, k)) templeDoor(x, y, z, k);
-  return true;
-}
-
-// The temple whose lever is at (x, y, z), or whose vault door or vault chest is there (what: 'lever', 'door'
-// or 'vault'), or null.
-export function templeAt(x, y, z, what = 'lever') {
-  return sitesNear(S.seed, Math.floor(x / CHUNK), Math.floor(z / CHUNK), 1).find((s) => s.kind === 'temple' && (
-    what === 'lever' ? s.levers.some(([lx, ly, lz]) => lx === x && ly === y && lz === z)
-      : what === 'door' ? s.door[0] === x && s.door[2] === z && (y === s.door[1] || y === s.door[1] + 1)
-        : x >= s.vault.x0 && x <= s.vault.x1 && z >= s.vault.z0 && z <= s.vault.z1 && y >= s.vault.y0 && y <= s.vault.y1)) || null;
-}
-// Are a temple's levers all set right?
-export function templeSolved(t) {
-  return t.levers.every(([lx, ly, lz], i) => world.get(lx, ly, lz) === B.lever && !!(world.getMeta(lx, ly, lz) & 8) === !!t.pattern[i]);
-}
-// A temple lever moved: open or shut its vault door to match.
-export function templeDoor(x, y, z, k) {
-  const t = templeAt(x, y, z);
-  if (!t) return false;
-  const open = templeSolved(t), [dx, dy, dz] = t.door;
-  if (world.get(dx, dy, dz) !== B.doorlo) return true;
-  const m = world.getMeta(dx, dy, dz);
-  if (!!(m & 4) === open) return true;
-  world.set(dx, dy, dz, B.doorlo, m ^ 4);
-  world.set(dx, dy + 1, dz, B.doorhi, m ^ 4);
-  if (k) { snd.door(k, open); k.sound.tone({ freq: 70, to: open ? 110 : 50, dur: 0.8, type: 'sawtooth', vol: 0.06 }); }
-  if (open) {
-    toast('Stone grinds on stone: the vault door opens!', '#ffe6a0');
-    S.stats.temples = (S.stats.temples || 0) + 1;
-    (k || kk)?.achieve?.('puzzler');
-  } else toast('The vault door grinds shut');
-  return true;
-}
-
-// The castle whose lever is at (x, y, z), if any.
-export function castleOfLever(x, y, z) {
-  return sitesNear(S.seed, Math.floor(x / CHUNK), Math.floor(z / CHUNK), 0)
-    .find((s) => s.kind === 'castle' && s.levers.some(([lx, ly, lz]) => lx === x && ly === y && lz === z)) || null;
-}
-// Lower or raise a castle's drawbridge to match its levers. The bridge's planks move between the two
-// places; any a player broke stay broken, and nothing is built over a block someone put there.
-export function drawbridge(x, y, z, k) {
-  const c = castleOfLever(x, y, z);
-  if (!c) return false;
-  const down = c.levers.some(([lx, ly, lz]) => world.get(lx, ly, lz) === B.lever && world.getMeta(lx, ly, lz) & 8);
-  const [from, to] = down ? [c.bridgeUp, c.bridgeDown] : [c.bridgeDown, c.bridgeUp];
-  // the hinge row is in both; the planks that move are the rest (none if it's already that way)
-  const hinge = new Set(to.map((c) => c.join()));
-  let n = 0;
-  for (const [bx, by, bz] of from) if (!hinge.has(`${bx},${by},${bz}`) && world.get(bx, by, bz) === B.pineplanks) { world.set(bx, by, bz, 0); n++; }
-  for (const [bx, by, bz] of to) if (n > 0 && world.get(bx, by, bz) === 0) { world.set(bx, by, bz, B.pineplanks); n--; }
-  if (k) { snd.door(k, down); k.sound.tone({ freq: 90, to: 60, dur: 0.6, type: 'sawtooth', vol: 0.05 }); }
-  toast(down ? 'The drawbridge comes down' : 'The drawbridge goes up');
-  return true;
-}
-
-// Emberhold's great gate (emberhold.js): while either of its levers is on, the gate's planks are raised into
-// the arch above the gateway; both off, they come down again. A gate broken open stays open.
-export function emberGate(x, y, z, k) {
-  if (S?.seed == null) return false;
-  const e = emberholdNear(S.seed, x, z, 60);
-  if (!e || !e.levers.some(([lx, ly, lz]) => lx === x && ly === y && lz === z)) return false;
-  const up = e.levers.some(([lx, ly, lz]) => world.get(lx, ly, lz) === B.lever && world.getMeta(lx, ly, lz) & 8);
-  const [from, to] = up ? [e.gateShut, e.gateUp] : [e.gateUp, e.gateShut];
-  let n = 0;
-  for (const [bx, by, bz] of from) if (world.get(bx, by, bz) === B.pineplanks) { world.set(bx, by, bz, 0); n++; }
-  for (const [bx, by, bz] of to) if (n > 0 && world.get(bx, by, bz) === 0) { world.set(bx, by, bz, B.pineplanks); n--; }
-  if (k) { snd.door(k, up); k.sound.tone({ freq: 70, to: 45, dur: 0.9, type: 'sawtooth', vol: 0.06 }); }
-  toast(up ? 'The great gate grinds open' : 'The great gate comes down');
   return true;
 }
 

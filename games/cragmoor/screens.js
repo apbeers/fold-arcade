@@ -4,11 +4,8 @@
 // stick moves a cursor, A takes / puts / crafts, X takes or puts one, L / R change tab,
 // B or Y closes.
 
-import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS, I, iconCell, slotName } from './defs.js';
-import { tradeRows, tradeTitle } from './villagers.js';
-import { fxLine } from './brews.js';
-import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR, sameKind } from './inventory.js';
-import { drawBook, updateBook, touchBook, BOOK_BOX } from './book.js';
+import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from './defs.js';
+import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
 import { MOBS } from './mobs.js';
 import { GUIDE as BASE_GUIDE, wrapGuide } from './guide.js';
 import { goalsText, nextGoal } from './goals.js';
@@ -17,12 +14,9 @@ let GUIDE = BASE_GUIDE;
 const guideTopics = () => (GUIDE = [['Goals', goalsText()], ...BASE_GUIDE]);
 const GUIDE_ROWS = 12;
 const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.cursor - GUIDE_ROWS + 2));
-import { seasonLabel } from './seasons.js';
-import { kk } from './state.js';
-import { MODULES as OPTION_MODULES } from './options/index.js';
-
-// Options rows, a file per feature in options/ (options/README.md), in their `order`.
-const OPTION_FILES = OPTION_MODULES.slice().sort((a, b) => a.order - b.order);
+import { cycleWeather } from './weather.js';
+import { VIEW_NAMES } from './state.js';
+import { PACKS, PACK_NAMES } from './textures.js';
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
 const W = 320, H = 225;
@@ -39,13 +33,7 @@ export function text(ctx, s, x, y, { size = 8, color = '#e8ecf2', align = 'left'
 // ---------------------------------------------------------------- icons
 export function drawItem(ctx, icons, slot, x, y, size = 16) {
   if (!slot) return;
-  if (icons) { const c = iconCell(slot); ctx.drawImage(icons, (c % 16) * 32, Math.floor(c / 16) * 32, 32, 32, x, y, size, size); }
-  if (slot.ench) {
-    // an enchanted thing shimmers: a violet glow and a glint sweeping across
-    const t = ((typeof performance !== 'undefined' ? performance.now() : 0) / 900) % 1.6;
-    ctx.fillStyle = '#b070ff30'; ctx.fillRect(x, y, size, size);
-    if (t < 1) { ctx.fillStyle = '#f0d8ff90'; const gx = x + t * size; ctx.fillRect(gx, y + 1, Math.max(1, size / 10), size - 2); }
-  }
+  if (icons) ctx.drawImage(icons, (slot.id % 16) * 32, Math.floor(slot.id / 16) * 32, 32, 32, x, y, size, size);
   if (slot.n > 1) text(ctx, String(slot.n), x + size + 0.5, y + size - 2, { size: 6.5, align: 'right' });
   const d = durability(slot);
   if (d != null && d < 1) {
@@ -145,11 +133,9 @@ export function drawHUD(ctx, S, icons, k) {
     text(ctx, S.toast.text, 160, y0 - (ap ? 26 : 18), { size: 8, align: 'center', color: S.toast.color || '#f4f6fa' });
     ctx.globalAlpha = 1;
   }
-  const goal = !S.creative && S.goalHints === true && !S.ui && nextGoal();
+  const goal = !S.creative && S.opts.goalHints !== false && !S.ui && nextGoal();
   if (goal) text(ctx, `Goal: ${goal[1]}`, 6, S.opts.debug ? 88 : 48, { size: 7, color: '#c8f0a0' });
   if (S.creative) text(ctx, P.flying ? 'Creative · flying' : 'Creative', k.hudRight - 6, S.opts.debug ? 58 : 48, { size: 7, align: 'right', color: '#9fc3ff' });
-  const fx = fxLine();
-  if (fx) text(ctx, fx, k.hudRight - 6, (S.opts.debug ? 58 : 48) + (S.creative ? 10 : 0) + (S.fast > 1 ? 10 : 0), { size: 7, align: 'right', color: '#d8b8ff' });
   if (S.fast > 1) text(ctx, `▶▶ ${S.fast}×`, k.hudRight - 6, (S.opts.debug ? 58 : 48) + (S.creative ? 10 : 0), { size: 7, align: 'right', color: '#ffe28a' });
   if (S.opts.debug) {
     let ty = 48;
@@ -157,9 +143,9 @@ export function drawHUD(ctx, S, icons, k) {
     if (S.fps) { const f = S.fps.fps; line(`${Math.round(f)} FPS  ${S.fps.worst.toFixed(0)} ms max`, f >= 55 ? '#8ff0a0' : f >= 30 ? '#ffd860' : '#ff7070'); }
     line(`${P.x.toFixed(1)} ${P.y.toFixed(1)} ${P.z.toFixed(1)}`);
     const yaw = ((P.yaw % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    line(`Facing ${DEBUG_DIR[Math.round(yaw / (Math.PI / 2)) % 4]}  ${S.biomeName || S.biome || ''}`);
+    line(`Facing ${DEBUG_DIR[Math.round(yaw / (Math.PI / 2)) % 4]}  ${S.biome || ''}`);
     if (S.debugInfo) line(S.debugInfo);
-    text(ctx, `Day ${S.day + 1}${seasonLabel() ? `, ${seasonLabel()}` : ''}  ${clock(S.time)}${S.creative && S.timeLock ? ' (stopped)' : ''}`, k.hudRight - 6, 48, { size: 7, align: 'right', color: '#dfe6f0' });
+    text(ctx, `Day ${S.day + 1}  ${clock(S.time)}${S.creative && S.timeLock ? ' (stopped)' : ''}`, k.hudRight - 6, 48, { size: 7, align: 'right', color: '#dfe6f0' });
   }
 }
 
@@ -170,7 +156,7 @@ export function clock(t) {
 
 // ---------------------------------------------------------------- screens
 
-const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Players', guide: 'Guide', book: 'Book', online: 'Online servers', trade: 'Trade' };
+const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Worlds', guide: 'Guide' };
 
 // Creative's Items tab: every item in the game, 9 to a row.
 const ALL_ITEMS = () => ITEMS.filter(Boolean).map((it) => it.id);
@@ -178,46 +164,25 @@ const IT_COLS = 9, IT_ROWS = 6;
 const IT_CELL = (j) => ({ x: 75 + (j % IT_COLS) * 19, y: 62 + Math.floor(j / IT_COLS) * 19, s: 18 });
 const DEBUG_DIR = ['north (-z)', 'west (-x)', 'south (+z)', 'east (+x)'];
 
-// Screens that draw and take input themselves (a feature's own, like Change this world: edit/screen.js):
-// ownScreen(name, { update(S, k, dt) -> stays open, draw(ctx, S, icons) }); open one with openScreen(S, name).
-const OWN = {};
-export function ownScreen(name, impl) { OWN[name] = impl; }
-// Buttons a feature adds to the Bag tab's bottom right ({ label, go(S) }: the Skills page, pastimes/skills.js)
-export const BAG_BUTTONS = [];
-const bagButton = (i) => ({ x: 238 - i * 40, y: 173, w: 36, h: 11 });
-
 export function openScreen(S, screen, extra = {}) {
   S.ui = { screen, cursor: 0, held: null, drag: null, scroll: 0, repeat: 0, ...extra };
 }
 
 function tabsFor(ui, S) {
-  if (ui.only || ui.screen === 'online') return [ui.screen];     // a screen of its own (Online servers)
-  // worlds, servers and other phones live in the main menu; while playing together, a Players tab
-  const t = ui.chest ? ['chest', 'bag', 'craft', 'book', 'options', 'guide'] : ['bag', 'craft', 'book', 'options', 'guide'];
-  if (S?.playingTogether?.() || ui.screen === 'together') t.splice(t.indexOf('guide'), 0, 'together');
+  const t = ui.chest ? ['chest', 'bag', 'craft', 'options', 'together', 'guide'] : ['bag', 'craft', 'options', 'together', 'guide'];
   if (S?.creative) t.splice(t.indexOf('bag') + 1, 0, 'items');
   return t;
 }
 
 // Where things are on screen, shared by drawing and touch.
 const CLOSE = { x: 284, y: 40, w: 32, h: 17 };
-const TAB_W = (n) => (n === 1 ? 84 : n > 6 ? 32 : n > 5 ? 36 : n > 4 ? 40 : 46);
+const TAB_W = (n) => (n > 6 ? 32 : n > 5 ? 36 : n > 4 ? 40 : 46);
 const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // tab i of n, rows 42..55
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
-// options rows (centre): x 62..258; closer together when there are many, and past OPT_VIS of them the list
-// scrolls (ui.scroll: the top row shown; the stick, the wheel or a drag move it, the cursor stays in view)
+// options rows (centre): x 62..258; closer together when there are many
 const OPT_STEP = (n = 0) => (n > 11 ? 10.2 : 11.5);
-const OPT_VIS = 12;
-const optTop = (ui, n) => Math.max(0, Math.min(Math.max(0, n - OPT_VIS), ui.scroll | 0));
-function optInView(ui, n) {
-  if (ui.cursor < ui.scroll) ui.scroll = ui.cursor;
-  if (ui.cursor >= ui.scroll + OPT_VIS) ui.scroll = ui.cursor - OPT_VIS + 1;
-  ui.scroll = optTop(ui, n);
-}
-// Options: the Main menu button, left of the panel
-const QUIT = { x: 4, y: 60, w: 52, h: 40 };
-const OPT_ROW = (i, n = 0, top = 0) => 64 + (i - top) * OPT_STEP(n);
+const OPT_ROW = (i, n = 0) => 64 + i * OPT_STEP(n);
 // What counts as the screen: tapping anywhere else on the game closes it.
 function panelsFor(ui, tabs) {
   const tabsBox = { x: tabX(tabs.length, 0) - 30, y: 40, w: CLOSE.x + CLOSE.w - tabX(tabs.length, 0) + 30, h: 17 };
@@ -226,9 +191,8 @@ function panelsFor(ui, tabs) {
     : ui.screen === 'craft' ? { x: 14, y: 57, w: 292, h: 128 }
     : ui.screen === 'items' ? { x: 44, y: 57, w: 232, h: 150 }
     : ui.screen === 'guide' ? GUIDE_BOX
-    : ui.screen === 'book' ? BOOK_BOX
     : { x: 60, y: 57, w: 200, h: 150 };
-  return ui.screen === 'options' && !ui.only ? [tabsBox, main, QUIT] : [tabsBox, main];
+  return [tabsBox, main];
 }
 // the Guide: topics down the left, the text on the right
 const GUIDE_BOX = { x: 10, y: 57, w: 300, h: 152 };
@@ -239,12 +203,12 @@ const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y
 // Close, putting back anything held.
 export function closeScreen(S) {
   const ui = S.ui;
-  if (ui?.held) { const left = addItem(S.player.inv, ui.held.id, ui.held.n, ui.held.dmg, ui.held.ench); if (left) S.toast = { text: 'Bag full: dropped', t: 1.5 }; }
+  if (ui?.held) { const left = addItem(S.player.inv, ui.held.id, ui.held.n, ui.held.dmg); if (left) S.toast = { text: 'Bag full: dropped', t: 1.5 }; }
   S.ui = null;
 }
 
-// Slots shown on the current tab, with screen positions (exported for the tests).
-export function cellsFor(S) {
+// Slots shown on the current tab, with screen positions.
+function cellsFor(S) {
   const ui = S.ui, P = S.player, cells = [];
   if (ui.screen === 'bag') {
     for (let i = 0; i < 4; i++) cells.push({ kind: 'armor', i, x: 52, y: 62 + i * 19, s: 18 });
@@ -281,7 +245,6 @@ function slotAccepts(cell, item) {
 
 // Controller input for an open screen. Returns true while it stays open.
 export function updateScreen(S, k, dt, ctx) {
-  if (OWN[S.ui?.screen]) return OWN[S.ui.screen].update(S, k, dt);
   const ui = S.ui, inp = k.input;
   const tabs = tabsFor(ui, S);
   if (!tabs.includes(ui.screen)) ui.screen = 'bag';
@@ -295,7 +258,6 @@ export function updateScreen(S, k, dt, ctx) {
     k.sound.play('select');
   }
   if (inp.pressed('b') || inp.pressed('y')) { closeScreen(S); return false; }
-  if (ui.screen === 'options' && !ui.only && inp.pressed('x')) { closeScreen(S); S.toTitle?.(); return false; }
   // auto-repeating d-pad
   const dir = dirPressed(ui, inp, dt);
 
@@ -309,10 +271,27 @@ export function updateScreen(S, k, dt, ctx) {
       takePut(ui, c);
       k.sound.play('select');
     } else if (inp.pressed('x')) {
-      splitOne(ui, c);
+      if (!ui.held && cur) {
+        const half = Math.ceil(cur.n / 2);
+        ui.held = { ...cur, n: half }; cur.n -= half;
+        if (!cur.n) c.slots[c.i] = null;
+      } else if (ui.held && slotAccepts(c, ui.held) && (!cur || (cur.id === ui.held.id && cur.n < stackSize(cur.id)))) {
+        if (cur) cur.n++; else c.slots[c.i] = { ...ui.held, n: 1 };
+        ui.held.n--;
+        if (!ui.held.n) ui.held = null;
+      } else if (!ui.held && !cur) {
+        // nothing
+      }
       k.sound.play('select');
     } else if (inp.pressed('select') && cur && !ui.held) {
-      quickMove(S, c);
+      // quick move between chest and bag, or equip armor
+      if (c.kind === 'chest') { const left = addItem(S.player.inv, cur.id, cur.n, cur.dmg); if (left) cur.n = left; else c.slots[c.i] = null; }
+      else if (ui.screen === 'chest') { const left = addItem(ui.chest.slots, cur.id, cur.n, cur.dmg); if (left) cur.n = left; else c.slots[c.i] = null; }
+      else if (ITEMS[cur.id]?.armor && c.kind === 'bag') {
+        const s = ITEMS[cur.id].armor.slot;
+        const old = S.player.armor[s];
+        S.player.armor[s] = cur; c.slots[c.i] = old;
+      }
       k.sound.play('select');
     }
   } else if (ui.screen === 'craft') {
@@ -341,54 +320,13 @@ export function updateScreen(S, k, dt, ctx) {
     if (dir && dir[1]) { ui.cursor = (ui.cursor + dir[1] + GUIDE.length) % GUIDE.length; ui.scroll = 0; }
     if (dir && dir[0]) ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, ui.scroll + dir[0] * (GUIDE_TEXT.lines - 2)));
     if (inp.pressed('a')) ui.scroll = ui.scroll >= (ui.guideMax || 0) ? 0 : Math.min(ui.guideMax || 0, ui.scroll + GUIDE_TEXT.lines - 2);
-  } else if (ui.screen === 'book') {
-    updateBook(ui, dir);
-  } else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'online' || ui.screen === 'trade') {
+  } else if (ui.screen === 'options' || ui.screen === 'together') {
     const rows = rowsOf(S, ui.screen);
-    if (dir && dir[1]) { ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length; if (ui.screen === 'options') optInView(ui, rows.length); }
+    if (dir && dir[1]) ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length;
     const row = rows[ui.cursor];
     if (row?.change && (inp.pressed('a') || (dir && dir[0] && !row.action))) { row.change(dir && dir[0] ? dir[0] : 1); S.optsChanged = true; k.sound.play('select'); }
   }
   return true;
-}
-
-// X (or a right click) on a slot: take half of what's there, or put one of what you hold.
-function splitOne(ui, c) {
-  const cur = c.slots[c.i];
-  if (!ui.held && cur) {
-    const half = Math.ceil(cur.n / 2);
-    ui.held = { ...cur, n: half }; cur.n -= half;
-    if (!cur.n) c.slots[c.i] = null;
-  } else if (ui.held && slotAccepts(c, ui.held) && (!cur || (sameKind(cur, ui.held) && cur.n < stackSize(cur.id)))) {
-    if (cur) cur.n++; else c.slots[c.i] = { ...ui.held, n: 1 };
-    ui.held.n--;
-    if (!ui.held.n) ui.held = null;
-  }
-}
-
-// SELECT (or a shift-click) on a slot: move the stack between chest and bag (or bag and hotbar), or
-// wear armor (and take it off again).
-function quickMove(S, c) {
-  const ui = S.ui, cur = c.slots[c.i], P = S.player;
-  if (!cur) return;
-  if (c.kind === 'chest') { const left = addItem(P.inv, cur.id, cur.n, cur.dmg, cur.ench); if (left) cur.n = left; else c.slots[c.i] = null; }
-  else if (ui.screen === 'chest') { const left = addItem(ui.chest.slots, cur.id, cur.n, cur.dmg, cur.ench); if (left) cur.n = left; else c.slots[c.i] = null; }
-  else if (ITEMS[cur.id]?.armor && c.kind === 'bag') {
-    const s = ITEMS[cur.id].armor.slot;
-    const old = P.armor[s];
-    P.armor[s] = cur; c.slots[c.i] = old;
-  } else if (c.kind === 'armor') {
-    for (let i = 9; i < 36; i++) if (!P.inv[i]) { P.inv[i] = cur; c.slots[c.i] = null; return; }
-  } else if (c.kind === 'bag') {
-    // hotbar <-> the rest of the bag: onto stacks of the same, then the first empty slot
-    const [a, b] = c.i < 9 ? [9, 36] : [0, 9];
-    for (let i = a; i < b && cur.n; i++) {
-      const o = P.inv[i];
-      if (o && sameKind(o, cur) && o.n < stackSize(o.id)) { const n = Math.min(cur.n, stackSize(o.id) - o.n); o.n += n; cur.n -= n; }
-    }
-    for (let i = a; i < b && cur.n; i++) if (!P.inv[i]) { P.inv[i] = { ...cur }; cur.n = 0; }
-    if (!cur.n) c.slots[c.i] = null;
-  }
 }
 
 // A on a slot: pick up what's there, or put down / swap / stack what you hold.
@@ -396,7 +334,7 @@ function takePut(ui, c) {
   const cur = c.slots[c.i];
   if (!ui.held) { if (cur) { ui.held = cur; c.slots[c.i] = null; } }
   else if (slotAccepts(c, ui.held)) {
-    if (cur && sameKind(cur, ui.held) && stackSize(cur.id) > 1) {
+    if (cur && cur.id === ui.held.id && stackSize(cur.id) > 1) {
       const k2 = Math.min(ui.held.n, stackSize(cur.id) - cur.n);
       cur.n += k2; ui.held.n -= k2;
       if (!ui.held.n) ui.held = null;
@@ -425,39 +363,13 @@ function tryCraft(S, k, sel, first) {
   return false;
 }
 
-// A mouse (computers): the slot under it is the one picked (its name below), what you hold follows
-// it, a right click takes half or puts one, a shift-click moves the stack across, the wheel scrolls.
-function mouseScreen(S, k, p) {
-  const ui = S.ui, inp = k.input, hv = inp.hover ? k.ui.menuPoint(inp.hover()) : null;
-  ui.mouseAt = hv?.over ? { x: hv.x, y: hv.y } : null;
-  const wheel = inp.wheel?.() || 0;
-  if (wheel) {
-    if (ui.screen === 'craft') { const n = sortedRecipes(S).length; ui.cursor = Math.max(0, Math.min(n - 1, ui.cursor + wheel)); if (ui.cursor < ui.scroll) ui.scroll = ui.cursor; if (ui.cursor >= ui.scroll + 7) ui.scroll = ui.cursor - 6; }
-    else if (ui.screen === 'items') ui.scroll = Math.max(0, Math.min(Math.max(0, Math.ceil(ALL_ITEMS().length / IT_COLS) - IT_ROWS), ui.scroll + wheel));
-    else if (ui.screen === 'guide') ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, ui.scroll + wheel * 3));
-    else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'trade') { const n = rowsOf(S, ui.screen).length; if (n) ui.cursor = (ui.cursor + wheel + n) % n; if (ui.screen === 'options') optInView(ui, n); }
-  }
-  if (ui.screen !== 'bag' && ui.screen !== 'chest') return;
-  const cells = cellsFor(S);
-  const at = (q) => cells.findIndex((c) => inBox(q, { x: c.x - 0.5, y: c.y - 0.5, w: c.s + 1, h: c.s + 1 }));
-  if (ui.mouseAt && !ui.drag) { const i = at(ui.mouseAt); if (i >= 0 && i !== ui.cursor) ui.cursor = i; }
-  if (!p.pressed || !p.mouse) return;
-  const i = at(p);
-  if (i < 0) return;
-  if (p.button === 2) { ui.cursor = i; splitOne(ui, cells[i]); ui.mouseDone = true; k.sound.play('select'); }
-  else if (p.button === 0 && p.shift && !ui.held) { ui.cursor = i; quickMove(S, cells[i]); ui.mouseDone = true; k.sound.play('select'); }
-}
-
 // Touching the game screen: tabs, the close button, slots, recipes (drag to scroll, tap to
 // pick, tap again or hold Craft to make), and option rows. Returns false once closed.
 function touchScreen(S, k, dt, tabs) {
   const ui = S.ui, p = k.ui.menuPoint(k.input.pointer());
-  mouseScreen(S, k, p);
-  if (p.pressed) ui.touch = { x0: p.x, y0: p.y, scroll0: ui.scroll, moved: false, t: 0, done: ui.mouseDone };
-  ui.mouseDone = false;
+  if (p.pressed) ui.touch = { x0: p.x, y0: p.y, scroll0: ui.scroll, moved: false, t: 0 };
   const t = ui.touch;
   if (!t) return true;
-  if (t.done) { if (!p.down || p.released) ui.touch = null; return true; }   // (a right or shift click, done when pressed)
   t.t += dt;
   if (Math.hypot(p.x - t.x0, p.y - t.y0) > 6) t.moved = true;
 
@@ -492,12 +404,6 @@ function touchScreen(S, k, dt, tabs) {
     const rows = Math.ceil(ALL_ITEMS().length / IT_COLS);
     ui.scroll = Math.max(0, Math.min(Math.max(0, rows - IT_ROWS), Math.round(t.scroll0 - (p.y - t.y0) / 19)));
   }
-  // drag the Options list
-  if (ui.screen === 'options' && t.moved && p.down && t.x0 >= 60 && t.x0 < 260) {
-    const n = optionRows(S).length;
-    ui.scroll = optTop({ scroll: Math.round(t.scroll0 - (p.y - t.y0) / OPT_STEP(n)) }, n);
-    ui.cursor = Math.max(ui.scroll, Math.min(ui.scroll + OPT_VIS - 1, ui.cursor));
-  }
   // drag the guide's text
   if (ui.screen === 'guide' && t.moved && p.down && t.x0 >= GUIDE_TEXT.x - 4) {
     ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, Math.round(t.scroll0 - (p.y - t.y0) / GUIDE_TEXT.step)));
@@ -513,7 +419,6 @@ function touchScreen(S, k, dt, tabs) {
   const at = { x: p.x, y: p.y };
 
   if (inBox(at, CLOSE) || !panelsFor(ui, tabs).some((b) => inBox(at, b))) { closeScreen(S); k.sound.play('select'); return false; }
-  if (ui.screen === 'options' && !ui.only && inBox(at, QUIT)) { k.sound.play('select'); closeScreen(S); S.toTitle?.(); return false; }
   for (let i = 0; i < tabs.length; i++) {
     if (inBox(at, { x: tabX(tabs.length, i), y: 42, w: TAB_W(tabs.length), h: 13 }) && tabs[i] !== ui.screen) {
       if (ui.held && tabs[i] !== 'bag' && tabs[i] !== 'chest') closeHeld(S);
@@ -522,7 +427,6 @@ function touchScreen(S, k, dt, tabs) {
       return true;
     }
   }
-  if (ui.screen === 'bag') { const bi = BAG_BUTTONS.findIndex((_, j) => inBox(at, bagButton(j))); if (bi >= 0) { k.sound.play('select'); BAG_BUTTONS[bi].go(S); return S.ui === ui; } }   // (another screen opened: this one's done)
   if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
     const i = cells.findIndex((c) => inBox(at, { x: c.x, y: c.y, w: c.s, h: c.s }));
@@ -545,13 +449,10 @@ function touchScreen(S, k, dt, tabs) {
   } else if (ui.screen === 'guide') {
     const top = guideTop(ui);
     GUIDE.forEach((g, i) => { if (i - top >= 0 && i - top < GUIDE_ROWS && inBox(at, { x: 12, y: GUIDE_ROW(i - top) - 1, w: 84, h: 12 }) && ui.cursor !== i) { ui.cursor = i; ui.scroll = 0; k.sound.play('select'); } });
-  } else if (ui.screen === 'book') {
-    if (touchBook(ui, at)) k.sound.play('select');
-  } else if (ui.screen === 'options' || ui.screen === 'together' || ui.screen === 'online' || ui.screen === 'trade') {
-    const rows = rowsOf(S, ui.screen), n = ui.screen === 'options' ? rows.length : 0, half = OPT_STEP(n) / 2, top = n ? optTop(ui, n) : 0;
+  } else if (ui.screen === 'options' || ui.screen === 'together') {
+    const rows = rowsOf(S, ui.screen), n = ui.screen === 'options' ? rows.length : 0, half = OPT_STEP(n) / 2;
     rows.forEach((row, i) => {
-      if (n && (i < top || i >= top + OPT_VIS)) return;                     // scrolled out of the list
-      const y = OPT_ROW(i, n, top) + (ui.screen === 'trade' ? 10 : 0);
+      const y = OPT_ROW(i, n);
       if (at.y >= y - half && at.y < y + half && at.x >= 62 && at.x < 258) {
         if (!row.change) return;
         ui.cursor = i;
@@ -568,7 +469,7 @@ export function dropDrag(cells, a, b) {
   if (b < 0 || a === b) return false;
   const A = cells[a], Bc = cells[b], x = A.slots[A.i], y = Bc.slots[Bc.i];
   if (!x) return false;
-  if (y && sameKind(x, y) && stackSize(x.id) > 1) {           // same thing: stack it up
+  if (y && y.id === x.id && stackSize(x.id) > 1) {           // same thing: stack it up
     const n = Math.min(x.n, stackSize(x.id) - y.n);
     y.n += n; x.n -= n;
     if (!x.n) A.slots[A.i] = null;
@@ -581,7 +482,7 @@ export function dropDrag(cells, a, b) {
 
 function closeHeld(S) {
   const h = S.ui.held;
-  if (h) addItem(S.player.inv, h.id, h.n, h.dmg, h.ench);
+  if (h) addItem(S.player.inv, h.id, h.n, h.dmg);
   S.ui.held = null;
 }
 
@@ -603,21 +504,44 @@ function sortedRecipes(S) {
 }
 
 // The Together tab's rows come from the game (S.togetherRows): { label, value, change?, action? }.
-// Online servers' rows likewise (S.onlineRows, online.js).
-function rowsOf(S, screen) { return screen === 'together' ? (S.togetherRows?.() || []) : screen === 'online' ? (S.onlineRows?.() || []) : screen === 'trade' ? tradeRows() : optionRows(S); }
+function rowsOf(S, screen) { return screen === 'together' ? (S.togetherRows?.() || []) : optionRows(S); }
 
 // The y of an Options row by the start of its label (for tests and tools).
-// (the list scrolls to show it first, when the Options screen is open)
 export function optionY(S, label) {
-  const rows = optionRows(S), exact = rows.findIndex((r) => r.label === label), i = exact >= 0 ? exact : rows.findIndex((r) => r.label.startsWith(label));
-  if (i < 0) return null;
-  const ui = S.ui?.screen === 'options' ? S.ui : null;
-  if (ui) { if (i < ui.scroll) ui.scroll = i; if (i >= ui.scroll + OPT_VIS) ui.scroll = i - OPT_VIS + 1; ui.scroll = optTop(ui, rows.length); }
-  return OPT_ROW(i, rows.length, ui ? ui.scroll : 0);
+  const rows = optionRows(S), i = rows.findIndex((r) => r.label.startsWith(label));
+  return i < 0 ? null : OPT_ROW(i, rows.length);
 }
 
 function optionRows(S) {
-  return OPTION_FILES.flatMap((m) => m.rows(S));
+  const o = S.opts;
+  return [
+    { label: 'Shaders', value: o.shaders ? 'On' : 'Off', change: () => { o.shaders = !o.shaders; } },
+    { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
+    { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
+    { label: 'View distance', value: VIEW_NAMES[o.view] || 'Normal', change: (d) => { const n = VIEW_NAMES.length; o.view = ((o.view || 0) + (d > 0 ? 1 : n - 1)) % n; } },
+    { label: 'Look speed', value: String(o.sens), change: (d) => { o.sens = ((o.sens - 1 + (d < 0 ? 9 : 1)) % 10) + 1; } },
+    { label: 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
+    { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
+    { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
+    { label: 'Goal hints', value: o.goalHints !== false ? 'On' : 'Off', change: () => { o.goalHints = o.goalHints === false; } },
+    { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
+    { label: 'Grow while away', value: o.growAway ? 'On' : 'Off', change: () => { o.growAway = !o.growAway; } },
+    { label: 'Fast forward', value: S.isGuest?.() ? 'Host only' : S.fast > 1 ? `${S.fast}×` : 'Off', change: (d) => {
+      if (S.isGuest?.()) return;
+      const f = [1, 4, 16], i = f.indexOf(S.fast || 1);
+      S.fast = f[(i + (d < 0 ? 2 : 1)) % 3];
+    } },
+    { label: 'Game mode', value: S.creative ? 'Creative' : S.peaceful ? 'Peaceful' : 'Survival', change: (d) => {
+      const modes = ['survival', 'peaceful', 'creative'];
+      const i = modes.indexOf(S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival');
+      S.setMode(modes[(i + (d < 0 ? 2 : 1)) % 3]);
+    } },
+    ...(S.creative ? [
+      { label: 'Time', value: clock(S.time), change: (d) => { S.time = ((S.time + d / 24) % 1 + 1) % 1; } },
+      { label: 'Day cycle', value: S.timeLock ? 'Stopped' : 'Runs', change: () => { S.timeLock = !S.timeLock; } },
+      { label: 'Weather', value: { clear: 'Clear', rain: 'Rain', storm: 'Storm' }[S.weather?.kind || 'clear'], change: (d) => cycleWeather(d) },
+    ] : []),
+  ];
 }
 
 function panel(ctx, x, y, w, h) {
@@ -636,7 +560,7 @@ function slotBox(ctx, x, y, s, on) {
 function describe(slot) {
   if (!slot) return '';
   const it = ITEMS[slot.id];
-  const bits = [slotName(slot)];
+  const bits = [it.name];
   if (it.food) bits.push(`food +${it.food}`);
   if (it.tool) bits.push(it.tool.kind === 'sword' ? `damage ${it.tool.dmg}` : `tier ${it.tool.tier}`);
   if (it.armor) bits.push(`armor ${it.armor.points}`);
@@ -646,7 +570,6 @@ function describe(slot) {
 }
 
 export function drawScreen(ctx, S, icons) {
-  if (OWN[S.ui?.screen]) { OWN[S.ui.screen].draw(ctx, S, icons); return; }
   const ui = S.ui, tabs = tabsFor(ui, S), tw = TAB_W(tabs.length);
   ctx.fillStyle = '#000000a0';
   ctx.fillRect(-W, -H, W * 3, H * 3);   // the whole screen, even when drawn scaled (k.ui.fitMenu)
@@ -655,14 +578,13 @@ export function drawScreen(ctx, S, icons) {
     const on = t === ui.screen, tx = tabX(tabs.length, i);
     ctx.fillStyle = on ? '#2b3550' : '#161b26';
     ctx.fillRect(tx, 42, tw, 13);
-    text(ctx, t === 'trade' && ui.trader?.table ? 'Enchant' : TABS[t], tx + tw / 2, 48.5, { size: 7.5, align: 'center', color: on ? '#ffe28a' : '#9aa3b5' });
+    text(ctx, TABS[t], tx + tw / 2, 48.5, { size: 7.5, align: 'center', color: on ? '#ffe28a' : '#9aa3b5' });
   });
   ctx.fillStyle = '#3a2228'; ctx.fillRect(CLOSE.x, CLOSE.y + 1, CLOSE.w, CLOSE.h - 2);
   text(ctx, '✕ B', CLOSE.x + CLOSE.w / 2, CLOSE.y + 7.5, { size: 7, align: 'center', color: '#ffb0b0' });
-  if (tabs.length > 1) text(ctx, 'L / R', tabX(tabs.length, 0) - 4, 48.5, { size: 6, align: 'right', color: '#6a7388' });
+  text(ctx, 'L / R', tabX(tabs.length, 0) - 4, 48.5, { size: 6, align: 'right', color: '#6a7388' });
 
-  if (ui.screen === 'book') drawBook(ctx, icons, panel);
-  else if (ui.screen === 'guide') {
+  if (ui.screen === 'guide') {
     const B2 = GUIDE_BOX, G = GUIDE_TEXT;
     panel(ctx, B2.x, B2.y, B2.w, B2.h);
     guideTopics();
@@ -710,17 +632,15 @@ export function drawScreen(ctx, S, icons) {
       drawItem(ctx, icons, it, ui.dragAt.x - 9, ui.dragAt.y - 9, 18);
     }
     const c = cells[ui.cursor];
-    if (ui.held && ui.mouseAt) drawItem(ctx, icons, ui.held, ui.mouseAt.x - 7, ui.mouseAt.y - 7, 15);   // a mouse: it follows the pointer
-    else if (ui.held) drawItem(ctx, icons, ui.held, c.x + 8, c.y + 7, 15);
+    if (ui.held) drawItem(ctx, icons, ui.held, c.x + 8, c.y + 7, 15);
     const info = describe(ui.held || c.slots[c.i]);
     const by = ui.screen === 'chest' ? 219 : 157;
     if (ui.screen === 'bag') {
       text(ctx, info, 160, by - 1, { size: 7.5, align: 'center' });
-      text(ctx, kk?.desktop ? 'Click: take / put   Right click: half / one   Shift-click: move or wear' : 'Tap or A: take / put   X: one   SELECT: equip', 160, by + 11, { size: 6.5, align: 'center', color: '#6a7388' });
+      text(ctx, 'Tap or A: take / put   X: one   SELECT: equip', 160, by + 11, { size: 6.5, align: 'center', color: '#6a7388' });
       const P = S.player;
       text(ctx, `Health ${Math.ceil(P.hp)}/20   Food ${Math.ceil(P.food)}/20   Armor ${armorPoints(P.armor)}`, 160, by + 23, { size: 6.5, align: 'center', color: '#9aa3b5' });
-      BAG_BUTTONS.forEach((b, j) => { const r = bagButton(j); ctx.fillStyle = '#2b3550'; ctx.fillRect(r.x, r.y, r.w, r.h); text(ctx, b.label, r.x + r.w / 2, r.y + r.h / 2, { size: 6, align: 'center', color: '#e8ecf2' }); });
-    } else text(ctx, info || (kk?.desktop ? 'Shift-click moves a stack across' : 'SELECT moves a stack across'), 160, 64, { size: 6.5, align: 'center', color: '#9aa3b5' });
+    } else text(ctx, info || 'SELECT moves a stack across', 160, 64, { size: 6.5, align: 'center', color: '#9aa3b5' });
   } else if (ui.screen === 'craft') {
     const list = sortedRecipes(S);
     panel(ctx, 14, 57, 160, 128);
@@ -731,8 +651,8 @@ export function drawScreen(ctx, S, icons) {
       const on = ui.scroll + r === ui.cursor;
       if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(16, y, 156, 17); }
       ctx.globalAlpha = e.here && e.have ? 1 : e.here ? 0.6 : 0.35;
-      drawItem(ctx, icons, { id: e.r.out, n: 1, dmg: e.r.dmg || 0 }, 19, y + 1, 15);
-      text(ctx, `${slotName({ id: e.r.out, dmg: e.r.dmg || 0 })}${e.r.n > 1 ? ` ×${e.r.n}` : ''}`, 38, y + 8.5, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
+      drawItem(ctx, icons, { id: e.r.out, n: 1 }, 19, y + 1, 15);
+      text(ctx, `${itemName(e.r.out)}${e.r.n > 1 ? ` ×${e.r.n}` : ''}`, 38, y + 8.5, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
       ctx.globalAlpha = 1;
     }
     if (list.length > 7) {
@@ -742,8 +662,8 @@ export function drawScreen(ctx, S, icons) {
     const sel = list[ui.cursor];
     if (sel) {
       const r = sel.r;
-      drawItem(ctx, icons, { id: r.out, n: r.n, dmg: r.dmg || 0 }, 184, 62, 20);
-      text(ctx, slotName({ id: r.out, dmg: r.dmg || 0 }), 210, 72, { size: 8, color: '#ffe28a' });
+      drawItem(ctx, icons, { id: r.out, n: r.n }, 184, 62, 20);
+      text(ctx, itemName(r.out), 210, 72, { size: 8, color: '#ffe28a' });
       text(ctx, r.at ? `at a ${STATIONS[r.at]}${sel.here ? '' : ' (none near)'}` : 'by hand', 184, 92, { size: 6.5, color: sel.here ? '#8fd18f' : '#e88a7a' });
       r.ins.forEach(([w, n], i) => {
         const y = 104 + i * 18;
@@ -775,33 +695,9 @@ export function drawScreen(ctx, S, icons) {
     const sel = all[ui.cursor];
     text(ctx, sel != null ? itemName(sel) : '', 160, 182, { size: 7.5, align: 'center', color: '#ffe28a' });
     text(ctx, 'Tap or A: a stack in your hand   X: to the bag   drag: scroll', 160, 195, { size: 6.5, align: 'center', color: '#6a7388' });
-  } else if (ui.screen === 'trade') {
+  } else if (ui.screen === 'together') {
     panel(ctx, 60, 57, 200, 150);
-    text(ctx, tradeTitle(), 160, 66, { size: 7.5, align: 'center', color: '#ffe28a' });
-    const rows = rowsOf(S, ui.screen);
-    rows.forEach((row, i) => {
-      const y = OPT_ROW(i) + 10, on = i === ui.cursor;
-      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - 5.5, 196, 11); }
-      ctx.globalAlpha = row.dim ? 0.5 : 1;
-      // a row is an offer (give → get, each [id, n, dmg]), or a line of its own (row.text) with an icon
-      if (row.text) {
-        if (row.icon) drawItem(ctx, icons, { id: row.icon[0], n: 1, dmg: row.icon[1] }, 72, y - 5, 10);
-        text(ctx, row.text, row.icon ? 86 : 70, y + 2, { size: 6.5, color: '#e8ecf2' });
-      } else {
-        const gv = { id: row.give[0], n: row.give[1], dmg: row.give[2] || 0 }, gt = { id: row.get[0], n: row.get[1], dmg: row.get[2] || 0, ...(row.get[3] ? { ench: row.get[3] } : {}) };
-        drawItem(ctx, icons, gv, 72, y - 5, 10);
-        text(ctx, `${row.give[1]} ${slotName(gv)}`.slice(0, 15), 86, y + 2, { size: 6.5, color: '#e8ecf2' });
-        text(ctx, '→', 150, y + 2, { size: 7, align: 'center', color: '#9aa3b5' });
-        drawItem(ctx, icons, gt, 158, y - 5, 10);
-        text(ctx, `${row.get[1]} ${slotName(gt)}`.slice(0, 15), 172, y + 2, { size: 6.5, color: '#e8ecf2' });
-      }
-      ctx.globalAlpha = 1;
-      text(ctx, row.value, 254, y + 2, { size: 6.5, align: 'right', color: row.dim ? '#7d879a' : on ? '#ffe28a' : '#9fc3ff' });
-    });
-    text(ctx, S.ui.trader?.table ? `You have ${countItem(S.player.inv, I.coin)} Moorcoins, ${countItem(S.player.inv, I.shard)} Crystal Shards  ·  A or tap` : `You have ${countItem(S.player.inv, I.coin)} Moorcoins  ·  A or tap: trade`, 160, 203, { size: 6.5, align: 'center', color: '#7d879a' });
-  } else if (ui.screen === 'together' || ui.screen === 'online') {
-    panel(ctx, 60, 57, 200, 150);
-    const rows = rowsOf(S, ui.screen);
+    const rows = rowsOf(S, 'together');
     rows.forEach((row, i) => {
       const y = OPT_ROW(i);
       const on = i === ui.cursor && row.change;
@@ -810,32 +706,17 @@ export function drawScreen(ctx, S, icons) {
       if (row.value) text(ctx, row.change && !row.action ? `‹ ${row.value} ›` : row.value, 250, y, { size: 7.5, align: 'right', color: row.change ? '#9fc3ff' : '#c8d0dc' });
     });
     const y0 = Math.max(160, OPT_ROW(rows.length - 1) + 12);
-    ((ui.screen === 'online' ? S.onlineHelp?.() : S.togetherHelp?.()) || []).forEach((h, i) => { if (y0 + i * 9 < 206) text(ctx, h, 160, y0 + i * 9, { size: 6.5, align: 'center', color: '#7d879a' }); });
+    (S.togetherHelp?.() || []).forEach((h, i) => { if (y0 + i * 9 < 206) text(ctx, h, 160, y0 + i * 9, { size: 6.5, align: 'center', color: '#7d879a' }); });
   } else if (ui.screen === 'options') {
-    if (!ui.only) {
-      // the way out: save and go to the main menu (worlds, multiplayer)
-      ctx.fillStyle = '#5a2a30'; ctx.fillRect(QUIT.x, QUIT.y, QUIT.w, QUIT.h);
-      ctx.fillStyle = '#ff9a8a'; ctx.fillRect(QUIT.x, QUIT.y, QUIT.w, 1); ctx.fillRect(QUIT.x, QUIT.y + QUIT.h - 1, QUIT.w, 1);
-      text(ctx, 'Main', QUIT.x + QUIT.w / 2, QUIT.y + 12, { size: 8, align: 'center', color: '#ffe0dc' });
-      text(ctx, 'menu', QUIT.x + QUIT.w / 2, QUIT.y + 21, { size: 8, align: 'center', color: '#ffe0dc' });
-      text(ctx, 'X · saves', QUIT.x + QUIT.w / 2, QUIT.y + 33, { size: 6, align: 'center', color: '#c89a94' });
-    }
     panel(ctx, 60, 57, 200, 150);
-    const rows = optionRows(S), n = rows.length, top = optTop(ui, n);
+    const rows = optionRows(S), n = rows.length;
     rows.forEach((row, i) => {
-      if (i < top || i >= top + OPT_VIS) return;
-      const y = OPT_ROW(i, n, top);
+      const y = OPT_ROW(i, n);
       const on = i === ui.cursor;
       if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - OPT_STEP(n) / 2 + 0.25, 196, OPT_STEP(n) - 0.5); }
       text(ctx, row.label, 70, y, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
-      text(ctx, row.action ? `${row.value} ›` : `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
+      text(ctx, `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
     });
-    if (n > OPT_VIS) {                                    // the list scrolls: where you are in it, and more above or below
-      const h = OPT_VIS * OPT_STEP(n), y0 = OPT_ROW(0, n) - OPT_STEP(n) / 2, bar = h * OPT_VIS / n, at = y0 + (h - bar) * top / (n - OPT_VIS);
-      ctx.fillStyle = '#ffffff14'; ctx.fillRect(256, y0, 2, h);
-      ctx.fillStyle = '#9fc3ff'; ctx.fillRect(256, at, 2, bar);
-      text(ctx, top + OPT_VIS < n ? `▼ ${n - top - OPT_VIS} more · drag or ▲▼` : '▲ drag or ▲▼ for the rest', 160, y0 + h + 4.5, { size: 6, align: 'center', color: '#9fc3ff' });
-    }
     const help = ['Tap a setting (or A, stick ◀ ▶) to change it · ✕ or B closes', 'Stick: move · drag the pad: look · hold still: mine · tap: use', 'A jump · B mine · X use · Y bag · SELECT craft · L / R item'];
     if (S.creative) text(ctx, 'Creative: double-tap A to fly · A up · SELECT down', 160, 201, { size: 6.5, align: 'center', color: '#7d879a' });
     else if (n > 9) text(ctx, help[0], 160, 201, { size: 6.5, align: 'center', color: '#7d879a' });

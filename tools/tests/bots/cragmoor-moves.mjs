@@ -1,17 +1,17 @@
 // Cragmoor checks, in plain Node: getting about and everyday things: sprinting with a double flick of the
 // stick, walking (and animals wandering) through an open fence gate without bouncing, eating by holding
 // on the look pad, animals hurrying after food, babies' big heads, mined blocks popping out to pick up,
-// and the world being written down as you play; arriving in a new world never starts with a fall.
+// and the world being written down as you play.
 // Shared helpers: tools/tests/lib/cragmoor.mjs. All Cragmoor bots: tools/tests/run.sh cragmoor
 //
 //   node tools/tests/bots/cragmoor-moves.mjs
 
-import { check, done, loadGame } from '../lib/kit-stub.mjs';
+import { check, done } from '../lib/kit-stub.mjs';
 import { MOBS, GROW_UP, LURE_SPEED, babyLook, spawnMob } from '../../../games/cragmoor/mobs.js';
 import { canHop } from '../../../games/cragmoor/physics.js';
 import { B, I, BLOCKS, toolId } from '../../../games/cragmoor/defs.js';
 import { countItem } from '../../../games/cragmoor/inventory.js';
-import { startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
+import { startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 const g = await startGame();
 const d = g.debug, S = d.S, P = S.player, w = d.world;
@@ -161,19 +161,6 @@ const stand = (x, z) => { Object.assign(P, { x, y: fy + 1, z, vx: 0, vy: 0, vz: 
   g.k.saveReason = 'now';                                       // pausing or leaving the app writes everything at once
   const data = g.game.save();
   check('changed ground is saved every 3 minutes, a chunk a frame, and all at once on pause or leaving', !early && timed && data && Array.isArray(data.loose) && Array.isArray(data.sprout) && data.player && !w.pendingWrites.size && !w.writeQueue.length, `after 10 s: ${early}, after the timed save: ${timed}`);
-}
-
-// ---------------------------------------------------------------- arriving
-// This seed's spawn point sits over a hole carved after it was picked (21 blocks of air above the
-// ground): you used to arrive in the air and lose 18 health in the fall.
-{
-  const g = await loadGame('cragmoor');
-  g.debug.reset(g.k, 1148561195, LAND);
-  for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  g.tap('a'); g.tap('a'); g.tap('a');   // Singleplayer → New world: Plain (picked first) → Create
-  const P = g.debug.S.player;
-  for (let i = 0; i < 180; i++) g.game.update(1 / 60, g.k);
-  check('a new world never starts with a fall: you arrive on the ground', g.debug.S.phase === 'play' && !P.frozen && P.onGround && P.hp === 20, `y ${P.y.toFixed(1)}, health ${P.hp}`);
 }
 
 done();

@@ -18,7 +18,7 @@ draw at 320 × 225 game pixels, and the kit scales and places that on whatever s
 | iPhone Duo closed, upright | `outer` | Edge to edge, safe areas ignored: the game across the top at full width, the controller below |
 | Any other phone or tablet, upright | `phone` | The game across the top (below the status bar, full width, at most 60% of the height), the controller below |
 | Any phone sideways | (mode `rotate`) | A message asking to turn it upright |
-| A computer | (mode `desktop`) | The game fills the window (letterboxed; `wideView` 3D games fill it all), no pad; keyboard and mouse (`kit/AGENTS.md`). Also a landscape touch-screen laptop with a mouse |
+| A computer | (mode `desktop`) | The game screen only, for building and testing; keyboard and mouse |
 
 Force a mode with `?layout=split|rotate|unsupported|desktop`. Folding or unfolding mid-game saves and pauses,
 and the game carries on on the other screen. Resizes are debounced and only re-lay-out when the layout

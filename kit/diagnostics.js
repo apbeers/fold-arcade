@@ -6,7 +6,6 @@ import { updateLog } from './updates.js';
 import { KIT_VERSION, buildInfo } from './version.js';
 import { computeLayout, screenMode, readSafeArea, layoutHeight, knownDevice } from './layout.js';
 import { settings } from './storage.js';
-import { problemLog } from './problems.js';
 import { GAMES } from '../games/games.js';
 
 const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -44,7 +43,6 @@ export async function fullReport() {
   return {
     kit: KIT_VERSION,
     build: b,
-    problems: problemLog().slice(0, 10),
     updates: updateLog().slice(0, 8).map((e) => ({ ...e, at: new Date(e.at).toISOString() })),
     at: new Date().toISOString(),
     userAgent: navigator.userAgent,
@@ -70,10 +68,6 @@ export async function fullReport() {
     input: { maxTouchPoints: navigator.maxTouchPoints, gamepads: [...(navigator.getGamepads?.() || [])].filter(Boolean).map((g) => g.id) },
     settings: { sound: settings.get('sound') },
     games: GAMES.map((g) => g.id),
-    // each game's last Performance report (k.perf.publish: per-system ms, counts, the device tier)
-    performance: Object.fromEntries(GAMES.map((g) => {
-      try { const v = JSON.parse(localStorage.getItem(`fold-arcade.${g.id}.perf`)); return v?.text ? [g.id, { at: new Date(v.t).toISOString(), report: v.text.split('\n') }] : null; } catch { return null; }
-    }).filter(Boolean)),
     storage: { ...storageSummary(), persisted, quota: estimate && { usage: estimate.usage, quota: estimate.quota } },
   };
 }

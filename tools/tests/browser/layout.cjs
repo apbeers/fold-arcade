@@ -8,7 +8,7 @@
 //   node tools/tests/browser/layout.cjs      (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, gameReady, until, savedGame } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done } = require('../lib/browser.cjs');
 
 const layout = (p) => p.evaluate(() => {
   const blk = document.getElementById('fa-block');
@@ -34,7 +34,7 @@ const CASES = [
   const b = await launch();
   for (const [name, vp, o, want] of CASES) {
     const { ctx, p } = await page(b, vp, o);
-    await p.goto(BASE + 'play.html?g=snake'); await gameReady(p); await p.waitForTimeout(400);
+    await p.goto(BASE + 'play.html?g=snake'); await p.waitForTimeout(400);
     const got = await layout(p);
     check(`play screen: ${name}`, want.test(got) && !p.errors.length, got + (p.errors.length ? ' | errors: ' + p.errors.join('; ') : ''));
     if (name === 'Duo open, installed app') await p.screenshot({ path: path.join(OUT, 'layout-duo.png') });
@@ -67,7 +67,7 @@ const CASES = [
   // brings it back paused on the inner one.
   {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
-    await p.goto(BASE + 'play.html?g=snake'); await gameReady(p); await p.waitForTimeout(300);
+    await p.goto(BASE + 'play.html?g=snake'); await p.waitForTimeout(300);
     await p.keyboard.press('z'); await p.waitForTimeout(800);
     // count how often the game canvas gets cleared by resizing it
     await p.evaluate(() => {
@@ -85,7 +85,7 @@ const CASES = [
     const folds = await p.evaluate(() => window.__resets);
     check('folding resizes the canvas once, not on every step', folds === 1, `${folds} resets`);
     const closed = await layout(p);
-    const saved = !!(await until(() => savedGame(p, 'snake'), 2000));
+    const saved = !!(await p.evaluate(() => localStorage.getItem('fold-arcade.snake.save')));
     const pausedOutside = /Resume/.test(await menu(p));
     check('folding mid-game saves and pauses on the outer screen', saved && /^game 0\+269/.test(closed) && pausedOutside, `${closed}, saved ${saved}, paused ${pausedOutside}`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);

@@ -7,85 +7,13 @@
 //
 //   node tools/tests/browser/manual.cjs       (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, menu, check, done, until } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, menu, check, done } = require('../lib/browser.cjs');
 
 const vis = (p, sel) => p.evaluate((sel) => { const e = document.querySelector(sel); return !!e && !e.hidden && e.getBoundingClientRect().height > 0; }, sel);
 const text = (p, sel) => p.evaluate((sel) => document.querySelector(sel)?.innerText || '', sel);
 
-// ---------------------------------------------------------------- background download (fake network and GPU)
-// Hugging Face isn't reachable here, so its files are faked; this checks the download itself:
-// it starts from the home screen, survives a failure and carries on, shows in Settings,
-// and can be turned off and deleted. (The real model and WebGPU are not tested.)
-// It runs alongside the other parts (it mostly waits, on a page of its own); its checks print last.
-async function download(b) {
-  const out = [];
-  const check = (...c) => out.push(c);
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
-  await ctx.addInitScript(() => {
-    Object.defineProperty(navigator, 'gpu', { configurable: true, value: { requestAdapter: async () => ({ features: new Set(['shader-f16']), limits: {} }) } });
-  });
-  const got = [];
-  let failShard = true;
-  await ctx.route(/huggingface\.co|raw\.githubusercontent\.com/, (route) => {
-    const url = route.request().url();
-    got.push(url.split('/').pop());
-    const json = (o) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(o) });
-    if (url.endsWith('mlc-chat-config.json')) return json({ tokenizer_files: ['tokenizer.json'] });
-    if (url.endsWith('tensor-cache.json')) return json({ records: [0, 1, 2].map((i) => ({ dataPath: `params_shard_${i}.bin`, nbytes: 50000 })) });
-    if (url.endsWith('params_shard_1.bin') && failShard) return route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: 'busy' });
-    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: Buffer.alloc(url.includes('shard') ? 50000 : 1000) });
-  });
-  await p.goto(BASE);   // the home screen starts it 4 s after opening
-  // a phone that has the 0.5B from before: its files are already in WebLLM's cache
-  const OLD = 'https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC/resolve/main/';
-  await p.evaluate(async (old) => {
-    const put = async (scope, url, body) => (await caches.open(scope)).put(url, new Response(body));
-    await put('webllm/config', old + 'mlc-chat-config.json', JSON.stringify({ tokenizer_files: ['tokenizer.json'] }));
-    await put('webllm/model', old + 'tensor-cache.json', JSON.stringify({ records: [{ dataPath: 'params_shard_0.bin', nbytes: 1000 }] }));
-    await put('webllm/model', old + 'tokenizer.json', '{}');
-    await put('webllm/model', old + 'params_shard_0.bin', 'x'.repeat(1000));
-    const { SMALL_MODELS } = await import('./kit/helper.js');
-    await put('webllm/wasm', SMALL_MODELS.f16.lib, 'wasm');
-  }, OLD);
-  const status = () => p.evaluate(async () => (await import('./kit/helper.js')).helperStatus());
-  await until(async () => (await status()).state === 'paused', 15000, 250);
-  const st1 = await p.evaluate(async () => (await import('./kit/helper.js')).helperStatus());
-  check('home screen starts the helper download in the background', got.includes('mlc-chat-config.json') && got.includes('params_shard_0.bin'), got.join(','));
-  check('a failed file pauses the download (it carries on next time)', st1.state === 'paused' && st1.progress > 0 && st1.progress < 1, JSON.stringify(st1));
-  check('it downloads the 1.5B, and the 0.5B from before answers until it\'s whole', st1.model === 'Qwen2.5 1.5B' && st1.usable === true && got.some((u) => u === 'Qwen2-1.5B-Instruct-q4f16_1_cs1k-webgpu.wasm'), JSON.stringify(st1));
-  const gen1 = await p.evaluate(async () => (await import('./kit/helper.js')).helperApi.status());
-  check('…while the world maker waits for the 1.5B (k.helper.status says it\'s downloading)', gen1.state === 'downloading' && gen1.progress > 0, JSON.stringify(gen1));
-  failShard = false;
-  const before = got.length;
-  await p.goto(BASE + 'settings.html'); await p.waitForTimeout(400);
-  await p.evaluate(async () => (await import('./kit/helper.js')).startHelperDownload());
-  await until(async () => (await text(p, '#helper-state')) === 'Downloaded' && /Uses \d+ MB/.test(await text(p, '#helper-size')), 8000);
-  const again = got.slice(before);
-  check('it resumes without fetching what it already has', again.includes('params_shard_1.bin') && !again.includes('params_shard_0.bin'), again.join(','));
-  const state = await text(p, '#helper-state'), size = await text(p, '#helper-size');
-  check('Settings shows the helper downloaded, with its size', state === 'Downloaded' && /Uses \d+ MB/.test(size), `${state} · ${size}`);
-  const cachedOk = await p.evaluate(async () => !!(await (await caches.open('webllm/model')).match('https://huggingface.co/mlc-ai/Qwen2.5-1.5B-Instruct-q4f16_1-MLC/resolve/main/params_shard_2.bin')));
-  check('files are stored where WebLLM looks for them', cachedOk);
-  const oldGone = await p.evaluate(async (old) => !(await (await caches.open('webllm/model')).match(old + 'params_shard_0.bin')) && !(await (await caches.open('webllm/config')).match(old + 'mlc-chat-config.json')), OLD);
-  check('once the 1.5B is whole, the 0.5B from before is deleted to free its space', oldGone);
-  const gen2 = await p.evaluate(async () => (await import('./kit/helper.js')).helperApi.status());
-  check('…and k.helper.status() is ready', gen2.state === 'ready', JSON.stringify(gen2));
-  p.on('dialog', (d) => d.accept());
-  await p.click('#helper-delete');
-  await until(async () => (await text(p, '#helper-state')) === 'Off' && /Nothing stored/.test(await text(p, '#helper-size')), 8000);
-  check('Delete removes it and turns the download off', (await text(p, '#helper-state')) === 'Off' && !(await p.isChecked('#helper-on')) && /Nothing stored/.test(await text(p, '#helper-size')), await text(p, '#helper-state'));
-  const n = got.length;
-  await p.goto(BASE); await p.waitForTimeout(5000);   // past the 4 s when it would start
-  check('with the switch off, the home screen downloads nothing', got.length === n);
-  const errs = p.errors.filter((e) => !/status of 503/.test(e));   // the 503 is the failure we made
-  check('no errors (download)', !errs.length, errs.join('; '));
-  await ctx.close();
-  return out;
-}
-
 (async () => {
   const b = await launch();
-  const downloading = download(b);
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
   const press = async (key, ms = 120) => { await p.keyboard.press(key); await p.waitForTimeout(ms); };
   const pauseMenu = async () => { await press('Enter', 250); return menu(p); };
@@ -249,7 +177,51 @@ async function download(b) {
     check('no errors (plain phone)', !p.errors.length, p.errors.join('; '));
     await ctx.close();
   }
-  for (const c of await downloading) check(...c);
+  // ---------------------------------------------------------------- background download (fake network and GPU)
+  // Hugging Face isn't reachable here, so its files are faked; this checks the download itself:
+  // it starts from the home screen, survives a failure and carries on, shows in Settings,
+  // and can be turned off and deleted. (The real model and WebGPU are not tested.)
+  {
+    const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
+    await ctx.addInitScript(() => {
+      Object.defineProperty(navigator, 'gpu', { configurable: true, value: { requestAdapter: async () => ({ features: new Set(['shader-f16']), limits: {} }) } });
+    });
+    const got = [];
+    let failShard = true;
+    await ctx.route(/huggingface\.co|raw\.githubusercontent\.com/, (route) => {
+      const url = route.request().url();
+      got.push(url.split('/').pop());
+      const json = (o) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(o) });
+      if (url.endsWith('mlc-chat-config.json')) return json({ tokenizer_files: ['tokenizer.json'] });
+      if (url.endsWith('tensor-cache.json')) return json({ records: [0, 1, 2].map((i) => ({ dataPath: `params_shard_${i}.bin`, nbytes: 50000 })) });
+      if (url.endsWith('params_shard_1.bin') && failShard) return route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: 'busy' });
+      return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: Buffer.alloc(url.includes('shard') ? 50000 : 1000) });
+    });
+    await p.goto(BASE); await p.waitForTimeout(5500);
+    const st1 = await p.evaluate(async () => (await import('./kit/helper.js')).helperStatus());
+    check('home screen starts the helper download in the background', got.includes('mlc-chat-config.json') && got.includes('params_shard_0.bin'), got.join(','));
+    check('a failed file pauses the download (it carries on next time)', st1.state === 'paused' && st1.progress > 0 && st1.progress < 1, JSON.stringify(st1));
+    failShard = false;
+    const before = got.length;
+    await p.goto(BASE + 'settings.html'); await p.waitForTimeout(400);
+    await p.evaluate(async () => (await import('./kit/helper.js')).startHelperDownload());
+    await p.waitForTimeout(800);
+    const again = got.slice(before);
+    check('it resumes without fetching what it already has', again.includes('params_shard_1.bin') && !again.includes('params_shard_0.bin'), again.join(','));
+    const state = await text(p, '#helper-state'), size = await text(p, '#helper-size');
+    check('Settings shows the helper downloaded, with its size', state === 'Downloaded' && /Uses \d+ MB/.test(size), `${state} · ${size}`);
+    const cachedOk = await p.evaluate(async () => !!(await (await caches.open('webllm/model')).match('https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC/resolve/main/params_shard_2.bin')));
+    check('files are stored where WebLLM looks for them', cachedOk);
+    p.on('dialog', (d) => d.accept());
+    await p.click('#helper-delete'); await p.waitForTimeout(800);
+    check('Delete removes it and turns the download off', (await text(p, '#helper-state')) === 'Off' && !(await p.isChecked('#helper-on')) && /Nothing stored/.test(await text(p, '#helper-size')), await text(p, '#helper-state'));
+    const n = got.length;
+    await p.goto(BASE); await p.waitForTimeout(5000);
+    check('with the switch off, the home screen downloads nothing', got.length === n);
+    const errs = p.errors.filter((e) => !/status of 503/.test(e));   // the 503 is the failure we made
+    check('no errors (download)', !errs.length, errs.join('; '));
+    await ctx.close();
+  }
   await b.close();
   done();
 })();

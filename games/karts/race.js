@@ -211,7 +211,7 @@ function bumpKarts(kit) {
         a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
         a.speed *= 0.97; b.speed *= 0.97;
         const you = s.karts[s.me];
-        if ((a === you || b === you) && s.bumpCool <= 0) { kit.sound.play('bump'); kit.shake?.(1.5); s.bumpCool = 0.25; }   // looks only: not part of the shared race
+        if ((a === you || b === you) && s.bumpCool <= 0) { kit.sound.play('bump'); s.bumpCool = 0.25; }
       }
     }
   }
@@ -543,22 +543,9 @@ function drawMenu(ctx, k, scr) {
 // world: { setTrack?(T, k), draw(ctx, k, s, T) }. dust: false when the world draws its own.
 // The world draws from s.karts[s.me]: your kart (on two phones, each phone's own).
 let useDust = true;
-let useBand = false;   // a soft dark band behind the HUD line (the 3D sky is too light for its text)
-let band = null;       // that band's gradient, made once per canvas and HUD line
-function hudBand(ctx, k) {
-  const hy = k.ui.hudY();
-  if (band?.ctx !== ctx || band.hy !== hy) {
-    const g = ctx.createLinearGradient(0, hy - 9, 0, hy + 13);
-    g.addColorStop(0, '#00000000'); g.addColorStop(0.25, '#00000073'); g.addColorStop(0.75, '#00000073'); g.addColorStop(1, '#00000000');
-    band = { ctx, hy, g };
-  }
-  ctx.fillStyle = band.g;
-  ctx.fillRect(0, hy - 9, W, 22);
-}
-export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, world: w, dust = true, hudBand: withBand = false }) {
+export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, world: w, dust = true }) {
   world = w;
   useDust = dust;
-  useBand = withBand;
   return {
   title,
   pad: 'dpad-ab',
@@ -612,7 +599,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
 
     if (s.state === 'results') {
       engine.set({ vol: 0 });
-      if (inp.pressed('a') || inp.pointer().released) { s.state = 'title'; s.karts = makeKarts(); s.camA = s.karts[0].a; k.save.clear(); }
+      if (inp.pressed('a')) { s.state = 'title'; s.karts = makeKarts(); s.camA = s.karts[0].a; k.save.clear(); }
       return;
     }
 
@@ -635,9 +622,8 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
     // ---------------------------------------------------------------- screen overlays
     if (!MENUS.includes(s.state)) {
       const place = ranking().indexOf(you) + 1;
-      if (useBand) hudBand(ctx, k);
       k.ui.hud(ctx, {
-        left: [`LAP ${lapOf(you)}/${LAPS}`, '#ffffff'],
+        left: `LAP ${lapOf(you)}/${LAPS}`,
         center: [fmt(you.done ? you.time : s.time), '#e6e9ef'],
         right: [ordinal(place), place === 1 ? '#ffd34d' : '#e6e9ef'],
       });
@@ -662,7 +648,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
         [`YOU FINISHED ${ordinal(s.place)}`, s.place === 1 ? '#ffd34d' : '#e6e9ef'],
         [`TIME ${fmt(you.time)}${s.newRace ? '  NEW RECORD!' : ''}`, s.newRace ? '#ffd34d' : '#8a93a8'],
         [`BEST LAP ${fmt(Math.min(...you.laps))}${s.newLap ? '  NEW RECORD!' : ''}`, s.newLap ? '#ffd34d' : '#8a93a8'],
-        ['PRESS A OR TAP TO CONTINUE', '#e6e9ef', true],
+        ['PRESS A TO CONTINUE', '#e6e9ef', true],
       ];
       k.ui.panel(ctx, { title: s.place === 1 ? 'YOU WIN!' : 'RACE OVER', color: s.place === 1 ? '#ffd34d' : color, lines });
     }
@@ -684,8 +670,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
     ctx.translate(-b.x0, -b.y0);
     ctx.lineWidth = 3 / sc; ctx.strokeStyle = '#00000080'; ctx.stroke(T.path);
     ctx.lineWidth = 1.6 / sc; ctx.strokeStyle = '#e6e9ef'; ctx.stroke(T.path);
-    for (let i = s.karts.length - 1; i >= 0; i--) {   // you (first) drawn last, on top
-      const kt = s.karts[i];
+    for (const kt of s.karts.slice().reverse()) {
       ctx.fillStyle = kt.color;
       ctx.beginPath(); ctx.arc(kt.x, kt.y, (kt.ai ? 2.2 : 3) / sc, 0, Math.PI * 2); ctx.fill();
     }

@@ -33,9 +33,6 @@ h1 { margin: 8px 0 4px; font-size: 28px; letter-spacing: .02em; }
 .install[hidden] { display: none; }
 .notice { margin: -6px 0 18px; padding: 12px 14px; border-radius: 12px; background: #2a2414; color: #ffd34d; font-size: 15px; }
 .notice[hidden] { display: none; }
-#tab-warn { position: relative; padding-right: 40px; line-height: 1.4; }
-.note-x { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: inherit; font-size: 18px; padding: 6px 8px; }
-.note-btn { display: inline-block; margin-top: 8px; padding: 6px 12px; border-radius: 9px; background: #ffd34d; color: #2a2414; font-weight: 700; text-decoration: none; }
 
 /* Header with the settings button */
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -112,20 +109,3 @@ select.pick { flex: none; font: inherit; font-size: 15px; padding: 7px 10px; bor
 
 .sect-note { margin: 0 0 10px; color: #7d8799; font-size: 13px; line-height: 1.45; }
 .row small.used { color: #5d6678; }
-.acct-id { display: block; width: 100%; margin-top: 6px; font: 13px ui-monospace, Menlo, monospace; color: #e6e9ef; background: #121722; border: 1px solid #2a3142; border-radius: 8px; padding: 6px 8px; user-select: text; -webkit-user-select: text; }
-
-/* Computers: a bigger page, hover, keyboard focus */
-@media (hover: hover) and (pointer: fine) {
-  .game { transition: border-color .15s, transform .15s; }
-  .game:hover { border-color: #4a5a7a; transform: translateY(-2px); }
-  .row button:hover, .btn:hover, select.pick:hover { border-color: #4a5a7a; cursor: pointer; }
-  a.row:hover, .award-game summary:hover { background: #1a1f2b; }
-}
-a:focus-visible, button:focus-visible, .game:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #8fc3ff; outline-offset: 2px; }
-@media (min-width: 1000px) {
-  main.wide { max-width: 1120px; }
-  main.wide .games { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
-}
-.row button.keys { min-width: 150px; text-align: right; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
-.row button.keys.wait { border-color: #ffe28a; color: #ffe28a; }
-input[type=range] { accent-color: #8fc3ff; }

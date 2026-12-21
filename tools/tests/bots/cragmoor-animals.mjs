@@ -9,7 +9,7 @@ import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
 import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID } from '../../../games/cragmoor/defs.js';
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
-import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
+import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- pets, horses, boats, trees, time
 {
@@ -180,7 +180,7 @@ import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
   const left = [];
   for (const on of [false, true]) {
     const g2 = await loadGame('cragmoor');
-    g2.debug.reset(g2.k, SEED, LAND);
+    g2.debug.reset(g2.k, SEED);
     g2.debug.S.opts.growAway = on;
     g2.game.load(JSON.parse(JSON.stringify(saved)), g2.k);
     left.push(g2.debug.S.growers[key]);

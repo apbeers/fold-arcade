@@ -18,7 +18,7 @@ export let R = null;                       // the Renderer (3D only)
 export let kk = null;
 export let T = null;                       // playing together (together.js), made once
 export let quietDrops = false;             // the host applying a guest's digging: what falls is theirs
-export const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, textures: 'classic', track: true, growAway: false, weatherFx: 'full', farLand: 2, render: 'auto', graphics: 'auto', v: 5 };
+export const DEFAULT_OPTS = { shadows: true, view: 1, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, textures: 'classic', track: true, growAway: false, goalHints: true, v: 4 };
 
 export function newState(seed) {
   return {
@@ -48,10 +48,8 @@ export function newPlayer() {
   };
 }
 
-// How long a day lasts here, in seconds: DAY, or longer or shorter by the world's recipe (recipe.js rules.dayLength).
-export const dayLength = () => DAY * (S?.recipe?.rules?.dayLength || 1);
-export function give(id, n, dmg = 0, ench = null) {
-  const left = addItem(S.player.inv, id, n, dmg, ench);
+export function give(id, n, dmg = 0) {
+  const left = addItem(S.player.inv, id, n, dmg);
   if (left) toast('Bag full', '#ff9a8a');
   return left;
 }

@@ -4,9 +4,7 @@
 //
 //   help.has                 the game has a manual (show Manual and Ask in the menu)
 //   help.openManual(i?)      the viewer, at a topic if given (pauses the game)
-//   help.openChat(o)         the helper ({ size, mode, question, from }): at the size kept for the game's
-//                            menus or for play unless o.size says; big sizes pause the game, collapsed doesn't
-//   help.closeChat()         close it (where it was opened from: the menu or the game)
+//   help.openChat()          the helper, full screen (pauses the game)
 //   help.escape()            START / Escape while a help screen is up: back to the pause menu
 //   help.place()             re-place after the layout changed
 //   help.closeAll()          the phone was turned or folded away: hide everything
@@ -24,8 +22,8 @@ function loadCss() {
   document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./help.css', import.meta.url).href }));
 }
 
-export function createHelp({ title, manual, parent = document.body, fullArea, maxArea = fullArea, chatArea = fullArea, gameArea, coverArea = () => null, hold, toMenu, play, modes = () => [], store = null, context = () => 'play' }) {
-  if (!manual?.length) return { has: false, openManual() {}, openChat() { return false; }, closeChat() {}, refreshModes() {}, escape() {}, place() {}, closeAll() {}, get busy() { return false; } };
+export function createHelp({ title, manual, parent = document.body, fullArea, gameArea, hold, toMenu, play }) {
+  if (!manual?.length) return { has: false, openManual() {}, openChat() {}, escape() {}, place() {}, closeAll() {}, get busy() { return false; } };
   loadCss();
   let viewer = null, chat = null;
   let chatFrom = 'menu';    // where closing the full-screen chat goes: 'menu' or 'game'
@@ -40,50 +38,40 @@ export function createHelp({ title, manual, parent = document.body, fullArea, ma
     if (chat) return chat;
     chat = createChat({
       parent, title, manual,
-      modes, store, context,
-      onClose: () => closeChat(),
-      onCollapse: () => { chatFrom = 'game'; play(); },
+      onClose: () => { const from = chat.mode === 'mini' ? 'game' : chatFrom; chat.hide(); if (from === 'menu') toMenu(); else play(); },
+      onMinimize: () => { chatFrom = 'game'; play(); },
       onExpand: () => { hold((input) => chat.step(input)); },
       openManualAt: (i) => { const from = chat.mode === 'mini' ? 'game' : chatFrom; chat.hide(); openManual(i, 'chat'); chatFrom = from; },
     });
-    chat.setPlacement({ max: maxArea, full: chatArea, game: gameArea, cover: coverArea });
+    chat.setPlacement((full) => (full ? fullArea() : gameArea()), gameArea);
     return chat;
   };
 
   function openManual(i = null, from = 'menu') {
     manualFrom = from;
-    if (chat?.open && chat.mode !== 'mini') chat.hide();
+    if (chat?.open && chat.mode === 'full') chat.hide();
     const v = getViewer();
     place(v.el, fullArea());
     v.show(i);
     hold((input) => v.step(input));
   }
-  function openChat({ question = null, from = 'menu', size = null, mode = null } = {}) {
+  function openChat({ question = null, from = 'menu' } = {}) {
     if (viewer?.open) viewer.hide();
     const c = getChat();
     chatFrom = from;
-    const s = c.show({ question, size, mode });
-    if (s === 'mini') { chatFrom = 'game'; play(); } else hold((input) => c.step(input));
-    return s;                                   // the size it opened in (truthy)
-  }
-  function closeChat() {
-    if (!chat?.open) return;
-    const from = chat.mode === 'mini' ? 'game' : chatFrom;
-    chat.hide();
-    if (from === 'menu') toMenu(); else play();
+    c.show({ question });
+    hold((input) => c.step(input));
   }
 
   return {
     has: true,
     openManual,
     openChat,
-    closeChat,
-    refreshModes() { chat?.refreshModes(); },
     get viewer() { return viewer; },
     get chat() { return chat; },
     escape() {
       if (viewer?.open) { viewer.hide(); manualFrom = 'menu'; toMenu(); return true; }
-      if (chat?.open && chat.mode !== 'mini') { closeChat(); return true; }
+      if (chat?.open && chat.mode === 'full') { chat.hide(); toMenu(); return true; }
       return false;
     },
     place() {

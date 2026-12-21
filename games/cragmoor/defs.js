@@ -1,33 +1,17 @@
 // Everything Cragmoor is made of: blocks, items, tools, armor and crafting recipes.
 // Pure data plus a few lookups, shared by the world worker, the game and the tests.
 //
-// Block and item ids share one number space (see "ids" below): blocks are 1..127 and
-// 256..4095 (each also an item you can carry and place), items only are 128..255 and
-// 4096 up. Textures are named tiles in one atlas; textures.js paints them.
-
-import { KINDS, PAINTINGS, decorKind, decorBounds, CASE_KIND } from './furniture.js';
-import { NET, SPECIMEN, CURIO, SPECIMEN_KINDS, CURIO_KINDS, CURIOS, UNKNOWN_FOSSIL, BREW, BREW_KINDS } from './collect.js';
+// Block and item ids share one number space: 1..127 are blocks (each also an item
+// you can carry and place), 128..255 are items only. Textures are named tiles in one
+// atlas; textures.js paints them.
 
 export const CHUNK = 16;            // chunk width and depth, in blocks
 export const HEIGHT = 128;          // world height
 export const SEA = 40;              // sea level: water fills up to this y (exclusive)
 export const MAX_LIGHT = 15;
 
-// ---------------------------------------------------------------- ids
-// One number space for blocks and items, so a bag slot, a chest or a loose item holds either.
-// The first ranges are the ones every save already uses; the second ones are new room:
-//   blocks:     1..127,   then 256..4095     (chunks keep block ids in 16 bits, Uint16Array)
-//   items only: 128..255, then 4096..65535
-// Never renumber a shipped id: saves keep them. Test with isBlock(id), never id < 128.
-export const BLOCK_ID_MAX = 4096;          // block ids are below this
-export const ITEM_ID_MAX = 65536;          // and every id below this
-export const isBlock = (id) => Number.isInteger(id) && id >= 0 && (id < 128 || (id >= 256 && id < BLOCK_ID_MAX));
-export const isItemOnly = (id) => Number.isInteger(id) && ((id >= 128 && id < 256) || (id >= BLOCK_ID_MAX && id < ITEM_ID_MAX));
-
 // ---------------------------------------------------------------- tiles
 
-// The atlas: 16 tiles a row, ATLAS_ROWS rows (textures.js paints it; mesh.js and render.js map into it).
-export const ATLAS_ROWS = 64;
 export const TILES = [];
 const tileIndex = new Map();
 export function tile(name) {
@@ -39,25 +23,10 @@ export function tile(name) {
 
 // Shapes: cube | cutout (cube you can see through: leaves, glass) | liquid | cross
 // (plants) | torch | slab | door | ladder | bed | cactus | lantern | fence | gate | crop.
-export const BLOCKS = [];      // id -> def (sparse: see the id ranges above)
-export const BLOCK_LIST = [];  // every block def, in the order made
+export const BLOCKS = [];
 export const B = {};      // key -> id
-export const ITEMS = [];   // id -> def (blocks included; sparse)
-export const I = {};       // key -> id
-let UNKNOWN = null;             // the stand-in for a block id this version doesn't have (below)
-const HIGH_ICONS = new Map();   // id (256 up) -> its place in the icon sheet after the first 384 cells (iconCell)
-
-// Flat lookup tables for the hot loops (mesher, lighting, physics), by block id.
-export const OPAQUE = new Uint8Array(BLOCK_ID_MAX);
-export const FILTER = new Uint8Array(BLOCK_ID_MAX);
-export const EMIT = new Uint8Array(BLOCK_ID_MAX);
-export const SOLID = new Uint8Array(BLOCK_ID_MAX);
-export const SHAPE = new Uint8Array(BLOCK_ID_MAX);   // index into SHAPES
-export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot', 'rail', 'campfire', 'decor', 'sign'];
 
 function block(id, key, name, o = {}) {
-  if (!isBlock(id)) throw new Error(`block ${key}: ${id} is not a block id (1-127 or 256-${BLOCK_ID_MAX - 1})`);
-  if ((BLOCKS[id] && BLOCKS[id] !== UNKNOWN) || ITEMS[id]) throw new Error(`block ${key}: id ${id} is taken`);
   const shape = o.shape || 'cube';
   const t = o.tex || key;
   const faces = typeof t === 'string' ? { top: t, bottom: t, side: t } : { top: t.top || t.side, bottom: t.bottom || t.top || t.side, side: t.side };
@@ -85,24 +54,11 @@ function block(id, key, name, o = {}) {
     place: o.place ?? true,        // can be carried and placed
     icon: o.icon ? tile(o.icon) : null,   // inventory picture, when the block's faces don't make one
     crop: o.crop || null,          // { next: id of the next stage | null when ripe }
-    // looks picked by meta & 3 (a cube only): [{ top, side, bottom }] tiles, like the def's own
-    variants: o.variants ? o.variants.map((v) => { const f = typeof v === 'string' ? { side: v } : v; return { top: tile(f.top || f.side), bottom: tile(f.bottom || f.top || f.side), side: tile(f.side) }; }) : null,
   };
-  if (!SHAPES.includes(shape)) throw new Error(`block ${key}: unknown shape ${shape}`);
   BLOCKS[id] = def;
-  BLOCK_LIST.push(def);
   B[key] = id;
-  OPAQUE[id] = def.opaque ? 1 : 0;
-  FILTER[id] = def.filter;
-  EMIT[id] = def.light;
-  SOLID[id] = def.solid ? 1 : 0;
-  SHAPE[id] = SHAPES.indexOf(shape);
-  if (def.place) { ITEMS[id] = { id, key, name, block: id, stack: 64, icon: null }; I[key] = id; if (id >= 256) HIGH_ICONS.set(id, HIGH_ICONS.size); }
   return def;
 }
-// A block made after this file loads (the tests' high-id block, a mod): same as block() above.
-// The world worker has its own copy of this file, so a block meant for play goes in this file.
-export const addBlock = (id, key, name, o) => block(id, key, name, o);
 
 const chance = (p, id, n = 1) => (r) => (r() < p ? [id, n] : null);
 
@@ -111,7 +67,7 @@ block(1, 'stone', 'Stone', { hardness: 1.5, tool: 'pick', tier: 1, drop: 14 });
 block(2, 'dirt', 'Dirt', { hardness: 0.5, tool: 'shovel' });
 block(3, 'turf', 'Turf', { tex: { top: 'turf_top', side: 'turf_side', bottom: 'dirt' }, hardness: 0.6, tool: 'shovel', drop: 2 });
 block(4, 'sand', 'Sand', { hardness: 0.5, tool: 'shovel', gravity: true });
-block(5, 'gravel', 'Gravel', { hardness: 0.6, tool: 'shovel', gravity: true, drop: (r) => [r() < 0.12 ? 4109 : 5, 1] });   // now and then a flint (fire.js)
+block(5, 'gravel', 'Gravel', { hardness: 0.6, tool: 'shovel', gravity: true });
 block(6, 'mantle', 'Mantle Rock', { hardness: Infinity, drop: null, place: false });
 block(7, 'water', 'Water', { shape: 'liquid', opaque: false, filter: 2, hardness: Infinity, replace: true, drop: null, place: false });
 block(8, 'ashlog', 'Ashwood Log', { tex: { top: 'ashlog_top', side: 'ashlog' }, hardness: 2, tool: 'axe' });
@@ -196,211 +152,24 @@ block(100, 'button', 'Button', { shape: 'button', tex: 'ashplanks', icon: 'butto
 block(102, 'hive', 'Beehive', { tex: { top: 'hive_top', side: 'hive_side', bottom: 'hive_top' }, hardness: 0.8, tool: 'axe' });
 block(103, 'pot', 'Cooking Pot', { shape: 'pot', tex: { side: 'pot_side', top: 'pot_top', bottom: 'pot_side' }, opaque: false, filter: 0, hardness: 2, tool: 'pick', light: 6 });
 block(101, 'plate', 'Pressure Plate', { shape: 'plate', tex: 'ashplanks', icon: 'plate', opaque: false, filter: 0, solid: false, hardness: 0.3, needsSupport: true });
-// places (sites.js): villages, mines, camps, docks, geodes, mushroom groves
-block(104, 'barrel', 'Barrel', { tex: { top: 'barrel_top', side: 'barrel_side' }, hardness: 2.5, tool: 'axe' });   // holds things, like a chest
-block(105, 'cobweb', 'Cobweb', { shape: 'cross', solid: false, hardness: 1.2, tool: 'sword', drop: chance(0.6, 138) });   // slows you down
-block(106, 'bell', 'Village Bell', { shape: 'lantern', tex: { side: 'bell', top: 'bell_top' }, hardness: 3, tool: 'pick', needsSupport: true });
-// rails (carts.js): meta = which sides it joins (bit d for DIRS[d]), set as rails are laid
-block(107, 'rail', 'Rail', { shape: 'rail', tex: 'rail_ns', icon: 'rail_ns', opaque: false, filter: 0, solid: false, hardness: 0.7, tool: 'pick', needsSupport: true });
-block(108, 'hay', 'Hay Bale', { tex: { top: 'hay_top', side: 'hay_side' }, hardness: 0.5 });
-block(109, 'path', 'Trodden Path', { tex: { top: 'path_top', side: 'dirt' }, hardness: 0.6, tool: 'shovel', drop: 2 });
-block(110, 'campfire', 'Campfire', { shape: 'campfire', tex: { side: 'campfire', top: 'campfire_top' }, icon: 'campfire', opaque: false, filter: 0, solid: false, light: 14, hardness: 0.6, tool: 'axe', needsSupport: true });
-block(111, 'crystal', 'Moor Crystal', { shape: 'cutout', light: 9, hardness: 1, tool: 'pick', drop: (r) => [226, 1 + (r() < 0.4 ? 1 : 0)] });
-block(112, 'geode', 'Geode Shell', { hardness: 2.5, tool: 'pick', tier: 1 });
-block(113, 'mushstem', 'Toadstool Stem', { tex: { top: 'mushstem_top', side: 'mushstem' }, hardness: 0.8, tool: 'axe' });
-block(114, 'mushcap', 'Toadstool Cap', { hardness: 0.4, tool: 'axe', drop: chance(0.3, 114) });
-block(115, 'oldplanks', 'Weathered Planks', { hardness: 1.8, tool: 'axe' });
-// furniture and decorations (furniture.js): five blocks shared by every piece, meta = kind << 2 | facing.
-// What each drops is the piece's own item (DECOR_ITEM), so the drop reads the meta.
-const decorDrop = (id) => (r, m) => { const k = decorKind(id, m); return !k ? null : k.curio != null ? [CURIO, 1, k.curio] : [I[k.key], 1]; };
-block(116, 'decor', 'Furniture', { shape: 'decor', tex: 'ashplanks', opaque: false, filter: 0, hardness: 0.8, tool: 'axe', needsSupport: true, place: false, drop: decorDrop(116) });
-block(117, 'decorlit', 'Lamp', { shape: 'decor', tex: 'ashplanks', opaque: false, filter: 0, light: 14, hardness: 0.6, tool: 'axe', needsSupport: true, place: false, drop: decorDrop(117) });
-block(118, 'decorsoft', 'Furnishing', { shape: 'decor', tex: 'rug', opaque: false, filter: 0, solid: false, hardness: 0.4, needsSupport: true, place: false, drop: decorDrop(118) });
-block(119, 'painting', 'Painting', { shape: 'decor', tex: 'gilt', opaque: false, filter: 0, solid: false, hardness: 0.4, needsSupport: true, place: false, drop: decorDrop(119) });
-block(120, 'display', 'Display', { shape: 'decor', tex: 'ashplanks', opaque: false, filter: 0, hardness: 0.8, tool: 'axe', needsSupport: true, place: false, drop: decorDrop(120) });
 
-// burned places (sites.js: burned villages): one block, four looks by meta & 3: 0 charred planks, 1 a charred
-// log, 2 ash on the ground, 3 scorched stone. Placed by hand it is always charred planks.
-export const CHARRED = { planks: 0, log: 1, ash: 2, stone: 3 };
-block(121, 'charred', 'Charred Wood', { tex: 'charred', hardness: 1.2, tool: 'axe',
-  variants: ['charred', { side: 'charred_log', top: 'charred_log_top' }, 'ash', 'scorched'],
-  drop: (r, m) => [[121, 1], [129, 1], r() < 0.3 ? [129, 1] : null, [14, 1]][m & 3] });
+export const NUM_BLOCKS = BLOCKS.length;
+for (let i = 0; i < NUM_BLOCKS; i++) if (!BLOCKS[i]) throw new Error(`block id ${i} missing`);
 
-// collecting (collect.js): a dig spot, cracked earth with a fossil under it (beach.js puts them down each
-// morning; meta & 3: 0 on grass, 1 on sand, 2 on snow), and the museum's glass case (museum.js).
-block(122, 'digspot', 'Dig Spot', { tex: { top: 'digspot', side: 'turf_side', bottom: 'dirt' }, hardness: 0.5, tool: 'shovel', place: false,
-  variants: [{ top: 'digspot', side: 'turf_side', bottom: 'dirt' }, { top: 'digspot_sand', side: 'sand' }, { top: 'digspot_snow', side: 'snowturf_side', bottom: 'dirt' }],
-  drop: (r) => [[SPECIMEN, 1, UNKNOWN_FOSSIL], r() < 0.25 ? [224, 1] : null] });
-block(123, 'museumcase', 'Museum Case', { shape: 'decor', tex: 'stonebrick', opaque: false, filter: 0, hardness: Infinity, place: false, drop: null });
-void CASE_KIND;
-
-// the fourth batch of places (explore.js): the wizard's Enchanting Table (enchant.js), glowing things for the
-// places under ground (meta & 3: 0 a glowcap, the glowing fungus of the mushroom caverns; 1 a lamp stone of the
-// buried city), and carved stone with a sun or a moon on it, the temples' hints (meta & 3: 0 sun, 1 moon, on
-// stone brick; 2 sun, 3 moon, on sandstone).
-block(124, 'enchanter', 'Enchanting Table', { tex: { top: 'ench_top', side: 'ench_side', bottom: 'stonebrick' }, light: 7, hardness: 3, tool: 'pick', tier: 1 });
-export const GLOW = { cap: 0, lamp: 1 };
-block(125, 'glowcap', 'Glowcap', { tex: 'glowcap', light: 13, hardness: 0.6, tool: 'axe',
-  variants: ['glowcap', { side: 'lampstone', top: 'lampstone_top' }],
-  drop: (r, m) => ((m & 3) === GLOW.lamp ? [[38, 1], [139, 1]] : [125, 1]) });
-export const CARVING = { sun: 0, moon: 1, sandSun: 2, sandMoon: 3 };
-block(126, 'carving', 'Carved Stone', { tex: 'carve_sun', hardness: 2, tool: 'pick', tier: 1, place: false,
-  variants: ['carve_sun', 'carve_moon', { side: 'carve_sandsun', top: 'sandstone_top' }, { side: 'carve_sandmoon', top: 'sandstone_top' }],
-  drop: (r, m) => [(m & 3) < 2 ? 38 : 46, 1] });
-
-// The story's blocks (story.js, stories/): a wooden sign on a post (meta & 3: the way its board faces;
-// meta & 4: a signpost by a road, whose words name the villages at either end, sites.js; a player's sign
-// keeps what they wrote in S.signs) and a memorial stone (meta: which kind of place it stands at,
-// libraries.js MEMORIAL_AT; its words come from the story, or the land's own if none).
-block(256, 'sign', 'Sign', { shape: 'sign', tex: 'sign', icon: 'sign_item', solid: false, opaque: false, filter: 0, hardness: 0.8, tool: 'axe', drop: 256 });
-export const MEMORIAL = { lighthouse: 0, burned: 1, shrine: 2, city: 3, caverns: 4, cottage: 5, greatlib: 6, wreck: 7, emberhold: 8 };
-block(257, 'memorial', 'Memorial Stone', { tex: { side: 'memorial', top: 'memorial_top' }, hardness: Infinity, place: false, drop: null });
-
-// Rails look: which picture a rail with these joins (bit d for DIRS[d]: 1 north, 2 east, 4 south, 8 west) shows.
-// ---- the lands' blocks (land 2: land2.js, gen.js; trees.js builds the trees)
-// Five woods, each a log, planks, leaves and a sapling, in that order from WOODS[w].log.
-export const WOODS = [
-  ['birch', 'Birch', 'Silverbirch'], ['dark', 'Gloamwood', 'Gloamwood'], ['acacia', 'Thornwood', 'Thornwood'],
-  ['cherry', 'Blossomwood', 'Blossomwood'], ['mangrove', 'Mangrove', 'Mangrove'],
-].map(([key, name, tree], w) => {
-  const log = 258 + w * 4;
-  block(log, key + 'log', name + ' Log', { tex: { top: key + 'log_top', side: key + 'log' }, hardness: 2, tool: 'axe' });
-  block(log + 1, key + 'planks', name + ' Planks', { hardness: 2, tool: 'axe' });
-  block(log + 2, key + 'leaves', name + ' Leaves', { shape: 'cutout', filter: 1, hardness: 0.25, tool: 'axe', drop: chance(0.07, log + 3) });
-  block(log + 3, key + 'sapling', tree + ' Sapling', { shape: 'cross', hardness: 0, needsSupport: true });
-  return { key, log, planks: log + 1, leaves: log + 2, sapling: log + 3 };
-});
-block(278, 'redsand', 'Red Sand', { hardness: 0.5, tool: 'shovel', gravity: true });
-// banded clay: four colours by meta & 3 (the badlands' layers)
-block(279, 'bandclay', 'Banded Clay', { tex: 'bandclay0', hardness: 1.2, tool: 'pick', tier: 1, variants: ['bandclay0', 'bandclay1', 'bandclay2', 'bandclay3'], drop: [279, 1] });
-block(280, 'granite', 'Granite', { hardness: 2, tool: 'pick', tier: 1 });
-block(281, 'mud', 'Mud', { hardness: 0.5, tool: 'shovel' });
-block(282, 'packedice', 'Packed Ice', { hardness: 0.8, tool: 'pick' });
-block(283, 'blueice', 'Blue Ice', { hardness: 1, tool: 'pick' });
-block(284, 'moss', 'Moss', { tex: { top: 'moss', side: 'moss_side', bottom: 'dirt' }, hardness: 0.5, tool: 'shovel' });
-block(285, 'heather', 'Heather', { shape: 'cross', hardness: 0, replace: true, needsSupport: true });
-block(286, 'petals', 'Fallen Petals', { shape: 'carpet', tex: { top: 'petals', side: 'petals_side' }, icon: 'petals', opaque: false, filter: 0, solid: false, hardness: 0, replace: true, needsSupport: true });
-block(287, 'lilypad', 'Lily Pad', { shape: 'carpet', tex: { top: 'lilypad', side: 'lilypad_side' }, icon: 'lilypad', opaque: false, filter: 0, solid: false, hardness: 0, needsSupport: true });
-block(288, 'vine', 'Vine', { shape: 'cross', hardness: 0.2, climb: true, solid: false });
-block(289, 'cane', 'Cane', { shape: 'cross', hardness: 0, needsSupport: true });
-// coral: four colours by meta & 3 (warm reefs)
-block(290, 'coral', 'Coral', { tex: 'coral0', hardness: 0.6, tool: 'pick', variants: ['coral0', 'coral1', 'coral2', 'coral3'], drop: [290, 1] });
-block(291, 'tallgrass', 'Tall Grass', { shape: 'cross', hardness: 0, replace: true, needsSupport: true,
-  drop: (r) => { const x = r(); return x < 0.18 ? [143, 1] : x < 0.205 ? [4240, 1] : x < 0.23 ? [4241, 1] : x < 0.255 ? [4242, 1] : null; } });   // (wild garden plants: pastimes/)
-block(292, 'melon', 'Melon', { tex: { top: 'melon_top', side: 'melon' }, hardness: 0.8, tool: 'axe', drop: (r) => [4100, 3 + Math.floor(r() * 4)] });
-block(293, 'woodcap', 'Woodcap', { shape: 'cross', hardness: 0, needsSupport: true });
-// land 3's ground (gen3.js, wonders.js): volcanoes (basalt, ash, obsidian, lava: it glows, burns and can't be
-// taken), geysers' and hot vents' sinter, salt flats, the star craters' star rock and skyiron, and the caves'
-// dripstone with its spikes (stalagmites up, stalactites down: falling on one hurts), glowberry vines (they
-// light the lush caves; their berries are food), hanging roots and crystal buds.
-block(294, 'basalt', 'Basalt', { tex: { top: 'basalt_top', side: 'basalt' }, hardness: 1.8, tool: 'pick', tier: 1 });
-block(295, 'ash', 'Volcanic Ash', { hardness: 0.5, tool: 'shovel', gravity: true });
-block(296, 'obsidian', 'Obsidian', { hardness: 9, tool: 'pick', tier: 4 });
-block(297, 'lava', 'Lava', { solid: false, light: 15, hardness: Infinity, replace: true, drop: null, place: false });
-block(298, 'sinter', 'Sinter', { tex: { top: 'sinter_top', side: 'sinter' }, hardness: 1.2, tool: 'pick', tier: 1 });
-block(299, 'saltcrust', 'Salt Crust', { tex: { top: 'saltcrust', side: 'saltcrust_side', bottom: 'sand' }, hardness: 0.6, tool: 'shovel' });
-block(300, 'skyironore', 'Skyiron Ore', { hardness: 5, tool: 'pick', tier: 4, light: 5, drop: (r) => [4102, r() < 0.25 ? 2 : 1] });
-block(301, 'starrock', 'Star Rock', { hardness: 3, tool: 'pick', tier: 3 });
-block(302, 'dripstone', 'Dripstone', { hardness: 1.5, tool: 'pick', tier: 1 });
-block(303, 'stalagmite', 'Stalagmite', { shape: 'cross', hardness: 0.8, tool: 'pick', needsSupport: true });
-block(304, 'stalactite', 'Stalactite', { shape: 'cross', hardness: 0.8, tool: 'pick', drop: 303 });
-block(305, 'glowvine', 'Glowberry Vine', { shape: 'cross', hardness: 0.2, climb: true, solid: false, light: 11, drop: (r) => [4103, 1 + (r() < 0.5 ? 1 : 0)] });
-block(306, 'roots', 'Hanging Roots', { shape: 'cross', hardness: 0.1, solid: false, replace: true, drop: (r) => (r() < 0.3 ? [128, 1] : null) });
-block(307, 'crystalbud', 'Crystal Bud', { shape: 'cross', hardness: 0.6, tool: 'pick', light: 7, drop: [226, 1] });
-// fire (fire.js): a flickering flame on whatever burns. Not carried: flint and steel or a fire charge lights it.
-block(308, 'fire', 'Fire', { shape: 'cross', solid: false, light: 15, hardness: 0, replace: true, drop: null, place: false });
-// Snow lying on the ground in cold weather and winter (seasons.js: it settles while it snows, and melts in the
-// warmth); kicked away by hand, nothing to carry
-block(309, 'snowlayer', 'Snow Layer', { shape: 'carpet', tex: 'snow', opaque: false, filter: 0, solid: false, hardness: 0.1, tool: 'shovel', replace: true, needsSupport: true, drop: (r) => (r() < 0.5 ? [4202, 1] : null), place: false });   // a snowball, now and then
-// Building blocks of the eras (land 4's towns and cities, eras/): plasters, roof tiles, marble and columns,
-// mud brick and painted stone, paving, timber frame, lacquer and paper screens, jade, carved relief, woven mats
-block(310, 'plaster', 'White Plaster', { hardness: 1.2, tool: 'pick', tier: 0 });
-block(311, 'ochreplaster', 'Ochre Plaster', { hardness: 1.2, tool: 'pick', tier: 0 });
-block(312, 'lacquer', 'Red Lacquer', { hardness: 1.5, tool: 'axe' });
-block(313, 'rooftile', 'Clay Roof Tiles', { hardness: 1.2, tool: 'pick', tier: 0 });
-block(314, 'slatetile', 'Slate Roof Tiles', { hardness: 1.4, tool: 'pick', tier: 0 });
-block(315, 'jadetile', 'Jade Roof Tiles', { hardness: 1.4, tool: 'pick', tier: 0 });
-block(316, 'inktile', 'Ink Roof Tiles', { hardness: 1.4, tool: 'pick', tier: 0 });
-block(317, 'marble', 'Marble', { hardness: 1.8, tool: 'pick', tier: 1 });
-block(318, 'column', 'Marble Column', { tex: { top: 'marble', side: 'column' }, hardness: 1.8, tool: 'pick', tier: 1 });
-block(319, 'marblebrick', 'Marble Bricks', { hardness: 1.8, tool: 'pick', tier: 1 });
-block(320, 'mudbrick', 'Mud Brick', { hardness: 1.0, tool: 'pick', tier: 0 });
-block(321, 'glyphstone', 'Painted Stone', { tex: { top: 'sandstone_top', side: 'glyphstone' }, hardness: 1.6, tool: 'pick', tier: 1 });
-block(322, 'cobbles', 'Cobbles', { hardness: 1.6, tool: 'pick', tier: 0 });
-block(323, 'flagstone', 'Flagstones', { hardness: 1.6, tool: 'pick', tier: 0 });
-block(324, 'timberframe', 'Timber Frame', { hardness: 1.4, tool: 'axe' });
-block(325, 'paperscreen', 'Paper Screen', { hardness: 0.6, tool: 'axe' });
-block(326, 'jade', 'Jade Stone', { hardness: 2, tool: 'pick', tier: 1 });
-block(327, 'relief', 'Carved Relief', { hardness: 1.8, tool: 'pick', tier: 1 });
-block(328, 'tatami', 'Woven Mat', { tex: { top: 'tatami', side: 'tatami_side' }, hardness: 0.6, tool: 'axe' });
-block(329, 'giltstone', 'Gilded Stone', { hardness: 2, tool: 'pick', tier: 1 });
-// The deep realms (land 5, gen/realms.js): the deep folk's bricks, the great crystal at a crystal city's heart,
-// rope bridges' planks, glowroot (a crop that glows, grown on watered soil far from the sun) and spore loam
-block(330, 'cavebrick', 'Deepstone Bricks', { hardness: 2, tool: 'pick', tier: 1 });
-block(331, 'heartcrystal', 'Heart Crystal', { light: 15, hardness: 2, tool: 'pick', tier: 1, drop: (r) => [226, 2 + Math.floor(r() * 3)] });
-block(332, 'ropeplank', 'Rope Bridge Planks', { shape: 'slab', tex: 'ropeplank', opaque: false, filter: 0, hardness: 1, tool: 'axe' });
-const glowroot = (id, n, next, light, drop) => block(id, `glowroot${n}`, n === 3 ? 'Ripe Glowroot' : 'Glowroot', { shape: 'crop', tex: `glowroot${n}`, hardness: 0, needsSupport: true, place: false, light, drop, crop: { next } });
-glowroot(333, 0, 334, 3, [4200, 1]);
-glowroot(334, 1, 335, 5, [4200, 1]);
-glowroot(335, 2, 336, 7, [4200, 1]);
-glowroot(336, 3, null, 10, (r) => [4200, 2 + Math.floor(r() * 3)]);       // one to eat, the rest to plant
-block(337, 'sporeloam', 'Spore Loam', { tex: { top: 'sporeloam', side: 'sporeloam_side', bottom: 'dirt' }, hardness: 0.6, tool: 'shovel', drop: 2 });
-// the weather (weather/AGENTS.md): glass lightning makes of sand, a rod that takes the strikes near it, a vane
-block(338, 'stormglass', 'Storm Glass', { shape: 'cutout', light: 4, hardness: 0.5, filter: 1 });
-block(339, 'lightningrod', 'Lightning Rod', { shape: 'torch', tex: { side: 'lightningrod', top: 'lightningrod_top' }, hardness: 1.5, tool: 'pick', needsSupport: true });
-block(340, 'weathervane', 'Weather Vane', { shape: 'torch', tex: { side: 'weathervane', top: 'weathervane_top' }, hardness: 1, tool: 'pick', needsSupport: true });
-// pastimes (pastimes/AGENTS.md; blocks 360-399, items 4240-4299): a waystone to travel between, a town's
-// noticeboard, a stove, three garden crops in four stages, fruit trees (a sapling, their leaves in leaf, in
-// blossom and in fruit: the kind of tree in meta & 3, 0 apple, 1 pear, 2 cherry, 3 plum)
-block(360, 'waystone', 'Waystone', { tex: { top: 'waystone_top', side: 'waystone', bottom: 'stonebrick' }, hardness: 3, tool: 'pick', tier: 1, light: 5 });
-block(361, 'noticeboard', 'Rumour Board', { tex: { top: 'ashplanks', side: 'noticeboard', bottom: 'ashplanks' }, hardness: 1.2, tool: 'axe' });
-block(362, 'stove', 'Stove', { tex: { top: 'stove_top', side: 'stove', bottom: 'stonebrick' }, hardness: 2.5, tool: 'pick', light: 7 });
-const garden = (id, key, name, ripeName, item) => [0, 1, 2, 3].forEach((n) => block(id + n, `${key}${n}`, n === 3 ? ripeName : name, { shape: 'crop', tex: `${key}${n}`, hardness: 0, needsSupport: true, place: false,
-  drop: n === 3 ? (r) => [item, 2 + Math.floor(r() * 3)] : [item, 1], crop: { next: n === 3 ? null : id + n + 1 } }));
-garden(363, 'tomato', 'Tomato Plant', 'Ripe Tomatoes', 4240);
-garden(367, 'onion', 'Onions', 'Ripe Onions', 4241);
-garden(371, 'herbs', 'Herbs', 'Herbs in Flower', 4242);
-block(375, 'fruitsapling', 'Fruit Sapling', { shape: 'cross', hardness: 0, needsSupport: true, drop: (r, meta) => [4247 + ((meta || 0) & 3), 1] });
-block(376, 'orchardleaves', 'Fruit Tree Leaves', { shape: 'cutout', filter: 1, hardness: 0.25, tool: 'axe', variants: ['orchardleaves', 'orchardleaves', 'orchardleaves', 'orchardleaves'],
-  drop: (r, meta) => (r() < 0.06 ? [4247 + ((meta || 0) & 3), 1] : null) });
-block(377, 'blossom', 'Blossom', { shape: 'cutout', filter: 1, hardness: 0.25, tool: 'axe', variants: ['blossom_white', 'blossom_white', 'blossom_pink', 'blossom_pink'], drop: null });
-block(378, 'fruitleaves', 'Fruiting Leaves', { shape: 'cutout', filter: 1, hardness: 0.25, tool: 'axe', variants: ['fruit_apple', 'fruit_pear', 'fruit_cherry', 'fruit_plum'],
-  drop: (r, meta) => [4243 + ((meta || 0) & 3), 1] });
-// pets (pets.js): a bed your cat or dog goes back to when told to (blocks 400 up: see AGENTS.md)
-block(400, 'petbed', 'Pet Bed', { shape: 'bed', tex: { top: 'petbed_top', side: 'petbed_side', bottom: 'ashplanks' }, opaque: false, filter: 0, hardness: 0.5, needsSupport: true });
-export const LOGS = new Set([8, 10, ...WOODS.map((w) => w.log)]);
-export const LEAVES = new Set([9, 11, ...WOODS.map((w) => w.leaves)]);
-// Broadleaf trees: their leaves turn in autumn and fall in winter (render.js, by a mark in the mesh: mesh.js).
-// Pine and mangrove stay green all year.
-export const DECIDUOUS = new Set([9, ...WOODS.filter((w) => w.key !== 'mangrove').map((w) => w.leaves)]);
-export const SAPLINGS = new Set([44, 45, ...WOODS.map((w) => w.sapling)]);
-export const isLog = (id) => LOGS.has(id);
-export const isLeaves = (id) => LEAVES.has(id);
-// Ground a plant (a cross) can grow on.
-export const PLANT_GROUND = new Set([3, 2, 47, 4, 278, 281, 284, 337]);   // (337: the deep realms' spore loam)
-// Grass and leaves take the colour of the land they're in (land 2; mesh.js, render.js): 1 grass, 2 leaves, 3 water.
-export const TINT = new Uint8Array(BLOCK_ID_MAX);
-for (const id of [3, 31, 291]) TINT[id] = 1;
-for (const id of [9, 11, 288, 284]) TINT[id] = 2;
-TINT[7] = 3;
-
-export const RAIL_TILES = ['rail_ns', 'rail_ew', 'rail_ne', 'rail_nw', 'rail_se', 'rail_sw'].map(tile);
-export function railLook(m) {
-  const ns = m & 5, ew = m & 10;
-  if (ns && ew) return (m & 1) ? ((m & 2) ? 2 : 3) : ((m & 2) ? 4 : 5);
-  return ew && !ns ? 1 : 0;
+// Flat lookup tables for the hot loops (mesher, lighting, physics).
+export const OPAQUE = new Uint8Array(256);
+export const FILTER = new Uint8Array(256);
+export const EMIT = new Uint8Array(256);
+export const SOLID = new Uint8Array(256);
+export const SHAPE = new Uint8Array(256);   // index into SHAPES
+export const SHAPES = ['none', 'cube', 'cutout', 'liquid', 'cross', 'torch', 'slab', 'door', 'ladder', 'bed', 'cactus', 'lantern', 'fence', 'gate', 'crop', 'carpet', 'lever', 'button', 'plate', 'pot'];
+for (const b of BLOCKS) {
+  OPAQUE[b.id] = b.opaque ? 1 : 0;
+  FILTER[b.id] = b.filter;
+  EMIT[b.id] = b.light;
+  SOLID[b.id] = b.solid ? 1 : 0;
+  SHAPE[b.id] = SHAPES.indexOf(b.shape);
 }
-
-// (the lookup tables OPAQUE, FILTER, EMIT, SOLID and SHAPE are filled by block() above)
-
-// A block id this version doesn't have (one a newer version added, in a shared world with a phone that
-// has the update): drawn as a plain block and left alone (it can't be mined), so it's kept as it is.
-UNKNOWN = { ...BLOCKS[B.stonebrick], id: -1, key: 'unknown', name: 'Unknown Block', hardness: Infinity, tool: null, tier: 0, drop: null, place: false, variants: null };
-for (let id = 1; id < BLOCK_ID_MAX; id++) if (isBlock(id) && !BLOCKS[id]) {
-  BLOCKS[id] = UNKNOWN;
-  OPAQUE[id] = 1; FILTER[id] = UNKNOWN.filter; EMIT[id] = 0; SOLID[id] = 1; SHAPE[id] = SHAPES.indexOf('cube');
-}
-export const isKnownBlock = (id) => isBlock(id) && !!BLOCKS[id] && BLOCKS[id] !== UNKNOWN;
 
 // Directions on the ground: 0 north (-z), 1 east (+x), 2 south (+z), 3 west (-x).
 export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -413,12 +182,6 @@ export function blockBoxes(id, meta = 0) {
   const s = BLOCKS[id].shape;
   const p = 1 / 16;
   switch (s) {
-    case 'decor': return decorBounds(id, meta);
-    case 'sign': {
-      // a post and a board across it, the board's face toward meta & 3
-      const alongX = (meta & 1) === 0;
-      return [[7 * p, 0, 7 * p, 9 * p, 10 * p, 9 * p], alongX ? [p, 7 * p, 7 * p, 15 * p, 15 * p, 9 * p] : [7 * p, 7 * p, p, 9 * p, 15 * p, 15 * p]];
-    }
     case 'fence': {
       const out = [[6 * p, 0, 6 * p, 10 * p, 1, 10 * p]];
       for (let d = 0; d < 4; d++) if (meta & (1 << d)) {
@@ -446,8 +209,6 @@ export function blockBoxes(id, meta = 0) {
     case 'slab': return meta & 1 ? [[0, 0.5, 0, 1, 1, 1]] : [[0, 0, 0, 1, 0.5, 1]];
     case 'bed': return [[0, 0, 0, 1, 6 * p, 1]];
     case 'carpet': return [[0, 0, 0, 1, p, 1]];
-    case 'rail': return [[0, 0, 0, 1, p, 1]];          // drawn by mesh.js from meta (which way it runs)
-    case 'campfire': return [[2 * p, 0, 3 * p, 14 * p, 3 * p, 13 * p], [3 * p, 0, 2 * p, 13 * p, 3 * p, 14 * p], [5 * p, 3 * p, 5 * p, 11 * p, 5 * p, 11 * p]];
     case 'pot': return [[2 * p, 0, 2 * p, 14 * p, 10 * p, 14 * p]];
     case 'plate': return [[p, 0, p, 15 * p, meta & 8 ? 0.5 * p : p, 15 * p]];
     case 'button': case 'lever': {
@@ -496,9 +257,9 @@ export function collisionBoxes(id, meta = 0) {
 // 0..3 for the four looks of a crop.
 export function cropStage(id) { let n = 3; for (let b = BLOCKS[id]; b.crop.next != null; b = BLOCKS[b.crop.next]) n--; return n; }
 // What a block drops: a list of [item, n].
-export function dropsOf(id, r = Math.random, meta = 0) {
+export function dropsOf(id, r = Math.random) {
   const d = BLOCKS[id]?.drop;
-  const got = typeof d === 'function' ? d(r, meta) : d != null ? [d, 1] : null;
+  const got = typeof d === 'function' ? d(r) : d != null ? [d, 1] : null;
   if (!got) return [];
   return (Array.isArray(got[0]) ? got : [got]).filter((g) => g && g[1] > 0);
 }
@@ -515,17 +276,19 @@ function panel(d, t) {
 
 // ---------------------------------------------------------------- items
 
-// ITEMS and I are above, with BLOCKS: every block you can place is an item too.
+export const ITEMS = [];   // id -> def (blocks included)
+export const I = {};       // key -> id
+
+for (const b of BLOCKS) if (b.place) {
+  ITEMS[b.id] = { id: b.id, key: b.key, name: b.name, block: b.id, stack: 64, icon: null };
+  I[b.key] = b.id;
+}
+
 function item(id, key, name, o = {}) {
-  if (!isItemOnly(id)) throw new Error(`item ${key}: ${id} is not an item id (128-255 or ${BLOCK_ID_MAX} up)`);
-  if (ITEMS[id] && ITEMS[id].key !== key) throw new Error(`item ${key}: id ${id} is taken by ${ITEMS[id].key}`);
   ITEMS[id] = { id, key, name, stack: o.stack ?? 64, icon: tile(o.icon || key), ...o, icon: tile(o.icon || key) };
   I[key] = id;
-  if (id >= 256 && !HIGH_ICONS.has(id)) HIGH_ICONS.set(id, HIGH_ICONS.size);
   return ITEMS[id];
 }
-// An item made after this file loads (tests, mods), like item() above.
-export const addItem = (id, key, name, o) => item(id, key, name, o);
 
 item(128, 'stick', 'Stick', { fuel: true });
 item(129, 'coal', 'Coal', { fuel: true });
@@ -575,75 +338,6 @@ item(209, 'arrow', 'Arrow');
 item(210, 'feather', 'Feather');
 item(211, 'shield', 'Shield', { stack: 1, shield: true, tool: { kind: 'shield', tier: 0, speed: 1, dur: 180, dmg: 1 } });
 item(207, 'shears', 'Shears', { stack: 1, tool: { kind: 'shears', tier: 0, speed: 1, dur: 120, dmg: 1 } });
-item(223, 'minecart', 'Minecart', { stack: 1, vehicle: 'cart' });
-item(224, 'coin', 'Moorcoin');                                  // what villagers trade in
-item(225, 'tmap', 'Treasure Map', { stack: 1 });                // slot.dmg: where (sites.js packSpot)
-item(226, 'shard', 'Crystal Shard');
-
-// The story's items (story.js): a book (its title by the book's number in dmg: books.js; books never stack),
-// the Wayfarer's Journal, the Chronicle Map (a map the story inks places on) and the heart-shard.
-item(4096, 'book', 'Book', { stack: 1 });
-item(4097, 'journal', 'Wayfarer\u2019s Journal', { stack: 1 });
-item(4098, 'chronmap', 'Chronicle Map', { stack: 1 });
-item(4099, 'heartshard', 'Heart-shard', { stack: 1 });
-// the lands' food (land2.js): melon slices from a jungle's melons, a stew of woodcaps from the Gloamwood
-item(4100, 'melonslice', 'Melon Slice', { food: 2 });
-item(4101, 'woodcapstew', 'Woodcap Stew', { food: 8, stack: 1 });
-// land 3: skyiron from the star craters (the best tools: SKYIRON below), glow berries from the lush caves,
-// and the reef's fish
-item(4102, 'skyiron', 'Skyiron');
-item(4103, 'glowberries', 'Glow Berries', { food: 3 });
-item(4108, 'reefdarter', 'Reef Darter', { food: 2 });
-// fire (fire.js): flint from gravel, flint and steel to light fires (it wears out), fire charges (one fire each)
-item(4109, 'flint', 'Flint');
-item(4110, 'flintsteel', 'Flint and Steel', { stack: 1, lights: true, tool: { kind: 'lighter', tier: 0, speed: 1, dur: 64, dmg: 1 } });
-item(4111, 'firecharge', 'Fire Charge', { stack: 16, lights: true });
-// (4112-4199: the eras' furniture, below, and any more pieces after them)
-// the deep realms (land 5): glowroot, the deep folk's crop: eat it, or plant it on watered soil
-item(4200, 'glowroot', 'Glowroot', { food: 4, plants: 333 });
-// the weather (weather/AGENTS.md): what falls from the sky on a meteor night, snowballs, a sled, instruments
-item(4201, 'starfragment', 'Star Fragment');
-item(4202, 'snowball', 'Snowball', { stack: 16, throws: true });
-item(4203, 'sled', 'Sled', { stack: 1, sled: true });
-item(4204, 'barometer', 'Barometer', { stack: 1, instrument: 'barometer' });
-item(4205, 'almanac', 'Sky Almanac', { stack: 1, instrument: 'almanac' });
-item(4230, 'charter', 'Town Charter', { stack: 1 });          // found your own town with it (community/owntown.js)
-
-// pastimes (pastimes/AGENTS.md): garden crops (plant them on tilled soil), orchard fruit, fruit saplings (their
-// kind in placeMeta: the sapling block's meta), and the dishes a Cooking Pot or Stove makes (pastimes/kitchen.js)
-item(4240, 'tomato', 'Tomato', { food: 2, plants: 363 });
-item(4241, 'onion', 'Onion', { food: 1, plants: 367 });
-item(4242, 'herbs', 'Garden Herbs', { food: 1, plants: 371 });
-item(4243, 'orchardapple', 'Apple', { food: 4 });
-item(4244, 'pear', 'Pear', { food: 4 });
-item(4245, 'cherries', 'Cherries', { food: 3 });
-item(4246, 'plum', 'Plum', { food: 3 });
-['Apple', 'Pear', 'Cherry', 'Plum'].forEach((n, i) => item(4247 + i, `sapling_${n.toLowerCase()}`, `${n} Sapling`, { block: 375, placeMeta: i, icon: 'fruitsapling_icon' }));
-item(4251, 'gardenstew', 'Garden Stew', { food: 14, stack: 8, dish: true });
-item(4252, 'tomatosoup', 'Tomato Soup', { food: 10, stack: 8, dish: true });
-item(4253, 'herbbread', 'Herb Bread', { food: 8, stack: 16, dish: true });
-item(4254, 'applepie', 'Apple Pie', { food: 12, stack: 8, dish: true });
-item(4255, 'cherrypie', 'Cherry Pie', { food: 12, stack: 8, dish: true });
-item(4256, 'plumjam', 'Plum Jam', { food: 8, stack: 16, dish: true });
-item(4257, 'peartart', 'Pear Tart', { food: 11, stack: 8, dish: true });
-item(4258, 'onionsoup', 'Onion Soup', { food: 9, stack: 8, dish: true });
-item(4259, 'fishchowder', 'Fish Chowder', { food: 12, stack: 8, dish: true });
-// Furniture (furniture.js): one item per piece, placed as its decor block facing you (the first 22: items
-// 227-248; the eras' pieces from 4112 up).
-KINDS.forEach((k, i) => item(i < 22 ? 227 + i : 4112 + i - 22, k.key, k.name, { stack: 16, places: 'decor', decor: k, icon: k.parts[0].t.front || k.parts[0].t.side || k.parts[0].t }));
-// Collecting (collect.js): the bug net, and two items whose kind is the stack's dmg: specimens (bugs, shells,
-// a message bottle, fossils) and curios (special furniture). kinds[dmg]: { name, tile or decor }.
-item(NET, 'net', 'Bug Net', { stack: 1, net: true, tool: { kind: 'net', tier: 0, speed: 1, dur: 96, dmg: 1 } });
-item(SPECIMEN, 'specimen', 'Specimen', { stack: 16, icon: 'bug_flutterwing', kinds: SPECIMEN_KINDS, kindBase: 0 });
-item(CURIO, 'curio', 'Curio', { stack: 16, icon: 'gilt', places: 'decor', kinds: CURIO_KINDS, kindBase: 64 });
-// Brews (collect.js BREWS, brews.js): drunk like food, the kind in dmg
-item(BREW, 'brew', 'Brew', { stack: 8, food: 1, brew: true, icon: 'brew_mend', kinds: BREW_KINDS, kindBase: 112 });
-for (const k of [...SPECIMEN_KINDS, ...BREW_KINDS]) if (k) k.t = tile(k.tile);
-
-// every tile a piece is made of, and the paintings
-for (const k of [...KINDS, ...CURIOS, CASE_KIND]) for (const p of k.parts) for (const t of typeof p.t === 'string' ? [p.t] : Object.values(p.t)) tile(t);
-export const PAINTING_TILES = PAINTINGS.map((_, i) => tile('painting' + i));
-if (TILES.length > 16 * ATLAS_ROWS) throw new Error('the texture atlas is full');
 
 export const TIERS = ['', 'wood', 'stone', 'copper', 'iron', 'sunstone'];
 export const TIER_NAMES = ['', 'Wooden', 'Stone', 'Copper', 'Iron', 'Sunstone'];
@@ -662,13 +356,7 @@ TOOL_KINDS.forEach((kind, ki) => {
     });
   }
 });
-// The skyiron tools (land 3's star craters): tier 6, past sunstone, at ids 4104-4107.
-export const SKYIRON = {};
-TOOL_KINDS.forEach((kind, ki) => {
-  SKYIRON[kind] = 4104 + ki;
-  item(4104 + ki, `skyiron_${kind}`, `Skyiron ${TOOL_NAMES[kind]}`, { stack: 1, icon: `skyiron_${kind}`, tool: { kind, tier: 6, speed: 13, dur: 2200, dmg: kind === 'sword' ? 11 : kind === 'axe' ? 10 : 4 } });
-});
-export const toolId = (kind, tier) => (tier === 6 ? SKYIRON[kind] : 144 + TOOL_KINDS.indexOf(kind) * 5 + tier - 1);
+export const toolId = (kind, tier) => 144 + TOOL_KINDS.indexOf(kind) * 5 + tier - 1;
 
 export const ARMOR_MATS = ['hide', 'copper', 'iron', 'sunstone'];
 const ARMOR_MAT_NAMES = ['Hide', 'Copper', 'Iron', 'Sunstone'];
@@ -686,58 +374,30 @@ ARMOR_SLOTS.forEach((slot, si) => {
 export const armorId = (slot, mat) => 168 + ARMOR_SLOTS.indexOf(slot) * 4 + ARMOR_MATS.indexOf(mat);
 
 export const itemName = (id) => ITEMS[id]?.name || '?';
-// A stack's own kind (specimens, curios), or null.
-export const kindOf = (slot) => (slot && ITEMS[slot.id]?.kinds?.[slot.dmg || 0]) || null;
-// Enchantments (enchant.js): one per tool, weapon or armor piece, in the stack's ench. Its name goes first.
-export const ENCH = {
-  keen: { name: 'Keen', what: 'mines faster', speed: 1.6 },
-  sturdy: { name: 'Sturdy', what: 'lasts twice as long', dur: 2 },
-  sharp: { name: 'Sharp', what: '3 more damage', dmg: 3 },
-  warded: { name: 'Warded', what: '2 more armor', armor: 2 },
-};
-// What a stack is called: its kind's name for specimens and curios, an enchantment's before it.
-export const slotName = (slot) => (slot ? (ENCH[slot.ench] ? ENCH[slot.ench].name + ' ' : '') + (kindOf(slot)?.name || ITEMS[slot.id]?.nameOf?.(slot) || itemName(slot.id)) : '');
-// Where its icon is in the icon sheet (textures.js paintIcons): ids below 256 by id, the kinds of
-// specimens, curios and brews from cell 256 on (128 cells), then every id from 256 up in the order made.
-export const iconCell = (slot) => {
-  const it = slot && ITEMS[slot.id];
-  if (it?.kinds?.[slot.dmg || 0]) return 256 + it.kindBase + (slot.dmg || 0);
-  const id = slot?.id ?? 0;
-  return id < 256 ? id : 384 + (HIGH_ICONS.get(id) ?? -384);
-};
-// cells in the icon sheet, a whole number of rows of 16
-export const iconCells = () => 384 + Math.ceil(HIGH_ICONS.size / 16) * 16;
-// A model to draw for a stack (render.js): the item id, or for a kind, id + MODEL_KIND * (dmg + 1).
-export const MODEL_KIND = ITEM_ID_MAX;
-export const modelOf = (id, dmg = 0) => (ITEMS[id]?.kinds?.[dmg || 0] ? id + MODEL_KIND * ((dmg || 0) + 1) : id);
-export const modelId = (code) => (code >= MODEL_KIND ? code % MODEL_KIND : code);                  // its item id
-export const modelKind = (code) => (code >= MODEL_KIND ? ITEMS[code % MODEL_KIND]?.kinds?.[Math.floor(code / MODEL_KIND) - 1] || null : null);
 export const stackSize = (id) => ITEMS[id]?.stack || 64;
-export const isFuel = (id) => !!ITEMS[id]?.fuel || [8, 10, 12, 13, 50].includes(id) || WOODS.some((w) => id === w.log || id === w.planks);
+export const isFuel = (id) => !!ITEMS[id]?.fuel || [8, 10, 12, 13, 50].includes(id);
 
 // ---------------------------------------------------------------- recipes
 
 // Ingredients are [item, n] or [tag, n]. Tags: log, planks, fuel.
 export const TAGS = {
-  log: [8, 10, ...WOODS.map((w) => w.log)],
-  planks: [12, 13, ...WOODS.map((w) => w.planks)],
-  fuel: [129, 128, 12, 13, 8, 10, ...WOODS.flatMap((w) => [w.log, w.planks])],
+  log: [8, 10],
+  planks: [12, 13],
+  fuel: [129, 128, 12, 13, 8, 10],
   meat: [133],
-  fish: [189, 190, 191, 192, 193, 4108],
+  fish: [189, 190, 191, 192, 193],
   wool: Array.from({ length: 12 }, (_, c) => 62 + c),
-  dye: Array.from({ length: 12 }, (_, c) => 195 + c),
 };
 export const matches = (want, id) => (typeof want === 'number' ? want === id : TAGS[want].includes(id));
-export const TAG_NAMES = { log: 'Any Log', planks: 'Any Planks', fuel: 'Fuel', fish: 'Any Fish', wool: 'Any Wool', dye: 'Any Dye' };
+export const TAG_NAMES = { log: 'Any Log', planks: 'Any Planks', fuel: 'Fuel', fish: 'Any Fish', wool: 'Any Wool' };
 
 export const STATIONS = { bench: 'Workbench', forge: 'Forge', pot: 'Cooking Pot' };
 export const RECIPES = [];
-function recipe(out, n, ins, at = null, dmg = 0) { RECIPES.push({ out, n, ins, at, dmg }); }
+function recipe(out, n, ins, at = null) { RECIPES.push({ out, n, ins, at }); }
 
 // By hand
 recipe(12, 4, [[8, 1]]);
 recipe(13, 4, [[10, 1]]);
-for (const w of WOODS) recipe(w.planks, 4, [[w.log, 1]]);
 recipe(128, 4, [['planks', 2]]);
 recipe(25, 1, [['planks', 4]]);
 recipe(20, 4, [[128, 1], [129, 1]]);
@@ -761,13 +421,6 @@ for (const [tier, mat] of mats) {
   recipe(toolId('sword', tier), 1, [[mat, 2], [128, 1]], at);
 }
 recipe(27, 1, [['planks', 8]], 'bench');
-recipe(104, 1, [['planks', 6], [39, 2]], 'bench');
-recipe(107, 16, [[131, 6], [128, 1]], 'forge');
-recipe(223, 1, [[131, 5]], 'forge');
-recipe(108, 1, [[164, 9]]);
-recipe(164, 9, [[108, 1]]);
-recipe(110, 1, [['log', 3], [128, 3], [129, 1]]);
-recipe(42, 2, [[226, 1], [131, 1]], 'forge');
 recipe(140, 1, [['planks', 6]], 'bench');
 recipe(30, 3, [[128, 7]], 'bench');
 recipe(39, 6, [['planks', 3]], 'bench');
@@ -792,8 +445,6 @@ recipe(130, 1, [[16, 1], ['fuel', 1]], 'forge');
 recipe(131, 1, [[17, 1], ['fuel', 1]], 'forge');
 recipe(194, 1, [['fish', 1], ['fuel', 1]], 'forge');
 recipe(188, 1, [[128, 3], [138, 2]]);
-recipe(NET, 1, [[128, 3], [138, 3]]);                          // bug net: sticks and silk
-recipe(NET, 1, [[128, 3], ['wool', 1]]);                       // or sticks and a bit of wool
 recipe(19, 1, [[4, 1], ['fuel', 1]], 'forge');
 recipe(1, 1, [[14, 1], ['fuel', 1]], 'forge');
 recipe(24, 1, [[23, 1], ['fuel', 1]], 'forge');
@@ -808,61 +459,11 @@ recipe(DY.charcoal, 2, [[129, 1]]); recipe(DY.white, 2, [[166, 1]]); recipe(DY.g
 recipe(DY.orange, 2, [[DY.red, 1], [DY.yellow, 1]]); recipe(DY.purple, 2, [[DY.red, 1], [DY.blue, 1]]);
 recipe(DY.pink, 2, [[DY.red, 1], [DY.white, 1]]); recipe(DY.teal, 2, [[DY.blue, 1], [DY.green, 1]]);
 recipe(DY.silver, 2, [[DY.charcoal, 1], [DY.white, 1]]); recipe(DY.brown, 2, [[DY.red, 1], [DY.green, 1]]);
-// the lands' plants and stone (land2.js)
-recipe(DY.purple, 2, [[B.heather, 1]]); recipe(DY.pink, 2, [[B.petals, 2]]);
-recipe(128, 2, [[B.cane, 2]]);                                     // canes: sticks
-recipe(B.mossrubble, 1, [[14, 1], [B.moss, 1]]);
-recipe(19, 1, [[B.redsand, 1], ['fuel', 1]], 'forge');
-recipe(B.melon, 1, [[4100, 9]]);
-recipe(4101, 1, [[B.woodcap, 3], ['planks', 1]], 'bench');
-recipe(B.packedice, 1, [[B.snow, 4]], 'bench');
-recipe(B.stonebrick, 4, [[B.granite, 4]], 'bench');
-// land 3's stone and the skyiron tools
-recipe(B.stonebrick, 4, [[B.basalt, 4]], 'bench');
-recipe(B.stonebrick, 4, [[B.dripstone, 4]], 'bench');
-recipe(19, 1, [[B.ash, 2], ['fuel', 1]], 'forge');
-recipe(B.dripstone, 1, [[B.stalagmite, 4]]);
-// the eras' building blocks (eras/): all made at the bench from what the land has
-recipe(B.plaster, 4, [[B.sand, 2], [B.clay, 1]], 'bench');
-recipe(B.ochreplaster, 4, [[B.plaster, 4], [B.redsand, 1]], 'bench');
-recipe(B.lacquer, 4, [[B.ashplanks, 4], [DY.red, 1]], 'bench');
-recipe(B.rooftile, 4, [[B.clay, 2], [B.brick, 1]], 'bench');
-recipe(B.slatetile, 4, [[B.stoneslab, 3], [B.basalt, 1]], 'bench');
-recipe(B.jadetile, 4, [[B.rooftile, 4], [DY.green, 1]], 'bench');
-recipe(B.inktile, 4, [[B.rooftile, 4], [DY.charcoal, 1]], 'bench');
-recipe(B.marble, 2, [[B.stone, 1], [B.sand, 1]], 'forge');
-recipe(B.column, 2, [[B.marble, 2]], 'bench');
-recipe(B.marblebrick, 4, [[B.marble, 4]], 'bench');
-recipe(B.mudbrick, 4, [[B.mud, 2], [B.cane, 1]], 'bench');
-recipe(B.glyphstone, 4, [[B.sandstone, 4], [DY.blue, 1]], 'bench');
-recipe(B.cobbles, 4, [[B.rubble, 4]], 'bench');
-recipe(B.flagstone, 4, [[B.stone, 4]], 'bench');
-recipe(B.timberframe, 4, [[B.plaster, 2], [B.darklog, 1]], 'bench');
-recipe(B.paperscreen, 4, [[B.ashplanks, 1], [B.wool_white, 1]], 'bench');
-recipe(B.jade, 2, [[B.stone, 2], [DY.green, 1]], 'bench');
-recipe(B.relief, 4, [[B.stonebrick, 4]], 'bench');
-recipe(B.tatami, 4, [[B.tallgrass, 4]], 'bench');
-recipe(B.giltstone, 4, [[B.sandstone, 4], [I.sunstone, 1]], 'forge');
-recipe(B.cavebrick, 4, [[B.stone, 3], [B.basalt, 1]], 'bench');
-recipe(B.ropeplank, 6, [[B.plankslab, 3], [I.silk, 1]], 'bench');
-recipe(SKYIRON.pick, 1, [[4102, 3], [128, 2]], 'forge');
-recipe(SKYIRON.axe, 1, [[4102, 3], [128, 2]], 'forge');
-recipe(SKYIRON.shovel, 1, [[4102, 1], [128, 2]], 'forge');
-recipe(SKYIRON.sword, 1, [[4102, 2], [128, 1]], 'forge');
-recipe(42, 3, [[4102, 1], [20, 1]], 'forge');                 // skyiron lanterns burn bright
-recipe(339, 1, [[130, 3]], 'forge');                              // the weather's (weather/AGENTS.md)
-recipe(340, 1, [[130, 2], [128, 2]], 'forge');
-recipe(4204, 1, [[19, 1], [130, 2]], 'forge');
-recipe(4205, 1, [[289, 3], [137, 1]]);
-recipe(4203, 1, [['planks', 3], [128, 2]]);
-recipe(4102, 1, [[4201, 2]], 'forge');                            // star fragments melt into skyiron
-recipe(21, 1, [[4202, 4]]);                                        // four snowballs pack into snow
 COLORS.forEach((_, c) => {
   if (c) recipe(WOOL0 + c, 1, [[WOOL0, 1], [DYE0 + c, 1]]);
   recipe(CARPET0 + c, 3, [[WOOL0 + c, 2]]);
   recipe(BED0 + c, 1, [[WOOL0 + c, 3], ['planks', 3]], 'bench');
 });
-recipe(400, 1, [[WOOL0, 2], ['planks', 1]], 'bench');   // a Pet Bed (pets.js)
 recipe(207, 1, [[131, 2]]);
 recipe(208, 1, [[128, 3], [138, 3]], 'bench');
 recipe(209, 4, [[128, 1], [210, 1], [14, 1]]);
@@ -889,95 +490,18 @@ for (const [mi, mat] of [[1, 130], [2, 131], [3, 132]]) {
   recipe(armorId('boots', m), 1, [[mat, 4]], 'forge');
 }
 
-// furniture and decorations, at the Workbench
-const FUR = (key, n, ins, at = 'bench') => recipe(I[key], n, ins, at);
-FUR('chair', 1, [['planks', 4], [128, 2]]);
-FUR('table', 1, [[39, 3], [128, 4]]);
-FUR('shelf', 2, [[39, 2], [128, 1]]);
-FUR('bookshelf', 1, [['planks', 6], [137, 3]]);
-FUR('sofa', 1, [['wool', 4], ['planks', 2]]);
-FUR('stool', 2, [['planks', 2], [128, 2]]);
-FUR('cupboard', 1, [['planks', 7]]);
-FUR('gardenbench', 1, [[39, 3], [128, 2]]);
-FUR('flowerbox', 1, [['planks', 3], [2, 2], [32, 1], [33, 1]]);
-FUR('vase', 1, [[19, 1], [33, 1]], null);
-FUR('potfern', 1, [[23, 1], [45, 1]], null);
-FUR('potbloom', 1, [[23, 1], [32, 1]], null);
-FUR('potcactus', 1, [[23, 1], [36, 1]], null);
-FUR('lamp', 1, [[20, 1], ['wool', 1], [128, 1]]);
-FUR('paperlantern', 1, [[20, 1], [138, 2]], null);
-FUR('rug', 2, [['wool', 3]], null);
-FUR('curtains', 1, [['wool', 2], [128, 1]], null);
-FUR('clock', 1, [[130, 2], [19, 1], ['planks', 1]]);
-FUR('painting', 1, [[128, 4], ['wool', 1], ['dye', 1]]);
-FUR('itemframe', 1, [[128, 4], [137, 1]], null);
-FUR('stand', 1, [[39, 2], [128, 1]]);
-FUR('pedestal', 1, [[38, 2], [40, 1]]);
-FUR('crate', 1, [['planks', 5]]);
-FUR('amphora', 1, [[23, 3]], 'forge');
-FUR('cannon', 1, [[I.iron, 5], ['planks', 2]], 'forge');
-FUR('lowtable', 1, [[39, 2], [128, 2]]);
-FUR('stonelantern', 1, [[40, 3], [20, 1]]);
-FUR('brazier', 1, [[I.iron, 2], [I.coal, 2]], 'forge');
-FUR('banner', 1, [['wool', 2], [128, 1]], null);
-// pastimes (pastimes/AGENTS.md): a waystone of your own, a noticeboard, a stove; fruit saplings from a sapling
-// and fruit (apple and pear: crabapples; cherry and plum: berries)
-recipe(360, 1, [[38, 6], [226, 2]], 'bench');
-recipe(361, 1, [['planks', 4], [128, 2]], 'bench');
-recipe(362, 1, [[38, 6], [131, 1], [129, 1]], 'bench');
-recipe(4247, 1, [[136, 3], [44, 1]]);
-recipe(4248, 1, [[136, 2], [164, 1], [44, 1]]);
-recipe(4249, 1, [[135, 4], [44, 1]]);
-recipe(4250, 1, [[135, 3], [136, 1], [44, 1]]);
-// the Enchanting Table: a bookshelf, crystal and stone brick; brews in the Cooking Pot, each in a glass jar
-recipe(124, 1, [[I.bookshelf, 1], [226, 4], [38, 4]], 'bench');
-recipe(256, 3, [['planks', 3], [128, 1]], 'bench');                // signs
-recipe(BREW, 1, [[216, 1], [135, 3], [217, 1]], 'pot', 0);      // mending: berries and honey
-recipe(BREW, 1, [[216, 1], [193, 1], [139, 2]], 'pot', 1);      // glowsight: a glowgill and glowgel
-recipe(BREW, 1, [[216, 1], [165, 2], [210, 1]], 'pot', 2);      // swiftfoot: sweetroot and a feather
-recipe(BREW, 1, [[216, 1], [32, 2], [129, 1]], 'pot', 3);       // hearthwarm: ember blooms and coal
-
-// fire: flint and steel (flint and an iron ingot), fire charges (coal and flint)
-recipe(4110, 1, [[4109, 1], [131, 1]]);
-recipe(4111, 2, [[4109, 1], [129, 1]]);
-recipe(4230, 1, [[210, 1], ['planks', 2], [224, 5]], 'bench');      // a Town Charter: a feather, planks and 5 Moorcoins (community/owntown.js)
-
-// ---------------------------------------------------------------- burning (fire.js)
-// What burns: block.burn = { catch, last }. catch (0..1): how readily fire beside it spreads onto it;
-// last: about how many seconds it burns before it's gone. Anything without burn never burns (stone, brick,
-// glass, metal, sand, dirt, water, ice, chests and the like: what's kept in them is never lost to a fire).
-// char: what a burned block may leave (CHARRED's look), else it's gone.
-export const BURNS = [];
-const burns = (ids, burn) => { for (const id of ids) { BLOCKS[id].burn = burn; BURNS.push(id); } };
-const PLANKS = [12, 13, 115, ...WOODS.map((w) => w.planks)];
-burns([...LOGS, 113], { catch: 0.12, last: 28, char: CHARRED.log });                                  // logs, toadstool stems
-// planks of every wood, plank slabs, the workbench, doors, ladders, fences and gates, levers, buttons and plates
-burns([...PLANKS, 39, 25, 28, 29, 30, 60, 61, 99, 100, 101], { catch: 0.3, last: 14, char: CHARRED.planks });
-burns([...LEAVES, 114], { catch: 0.6, last: 4 });                                                     // leaves, toadstool caps
-burns([108, 50], { catch: 0.75, last: 5 });                                                           // hay, thatch
-burns([...COLORS.map((_, c) => WOOL0 + c)], { catch: 0.5, last: 6 });
-burns([...COLORS.map((_, c) => CARPET0 + c), ...COLORS.map((_, c) => BED0 + c), 41, 286], { catch: 0.6, last: 3 });
-burns([116, 117, 118, 102], { catch: 0.35, last: 8 });                                                // furniture, lamps, rugs and curtains, hives
-burns([119], { catch: 0.6, last: 3 });
-burns([312, 324], { catch: 0.25, last: 14, char: CHARRED.planks });                                  // lacquer, timber frame
-burns([325, 328], { catch: 0.6, last: 4 });                                                           // paper screens, woven mats                                                                // paintings
-burns([31, 32, 33, 34, 35, 44, 45, 48, 98, 285, 288, 289, 291, 293, 306, ...WOODS.map((w) => w.sapling), 52, 53, 54, 55, 56, 57, 58, 59],
-  { catch: 0.9, last: 1.5 });                                                                          // grass, flowers, bushes, vines, canes, crops
-export const BURN_CATCH = new Float32Array(BLOCK_ID_MAX);
-for (const id of BURNS) BURN_CATCH[id] = BLOCKS[id].burn.catch;
-
 // ---------------------------------------------------------------- mining
 
 // Seconds to break block `id` holding item `held` (null = bare hands), and whether
 // it drops anything.
-export function breakInfo(id, held, ench = null) {
+export function breakInfo(id, held) {
   const b = BLOCKS[id];
   if (!Number.isFinite(b.hardness)) return { time: Infinity, drops: false };
   const tool = held != null ? ITEMS[held]?.tool : null;
   const right = tool && b.tool && tool.kind === b.tool;
   const drops = !b.tier || (right && tool.tier >= b.tier);
   let time = b.hardness * (drops ? 1.5 : 5);
-  if (right) time /= tool.speed * (ENCH[ench]?.speed || 1);     // a Keen tool
+  if (right) time /= tool.speed;
   if (b.hardness === 0) time = 0.05;
   return { time, drops };
 }

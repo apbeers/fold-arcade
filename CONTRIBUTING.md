@@ -29,8 +29,7 @@ Good things to say every time:
 
 ## What the agent does for you
 
-1. Reads the guides: `AGENTS.md` first, then the map of the part it's changing (an `AGENTS.md` in that folder,
-   like `games/cragmoor/AGENTS.md`), and a topic guide in `docs/` only when it needs one.
+1. Reads the guides (`AGENTS.md`, `games/AGENTS.md`, `kit/AGENTS.md`, `docs/`).
 2. Makes the change, usually only inside `games/<your game>/`.
 3. Runs the automated tests and adds new ones for what it built.
 4. Commits it, and (if you've agreed with the owner how changes go live) pushes it so it deploys.
@@ -49,7 +48,5 @@ Good things to say every time:
   levels must be our own, never copied from an existing game.
 - **Every game works by touch and with a controller**, on the iPhone Duo and on ordinary phones held upright.
 - **No servers or accounts.** Everything runs on the phone; multiplayer pairs phones directly.
-- **Several agents at once is fine** (one for weather, one for villagers…): each works in its own copy and
-  they take turns with the big test run (`docs/parallel-work.md`). Ask for separate parts of a game.
 - If something you want needs a change to the shared kit (it would affect every game), the agent will say so
   and test every game. That's fine, just expect it to take a little longer.

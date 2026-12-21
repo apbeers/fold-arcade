@@ -5,48 +5,25 @@
 //   ctl.held = new Set(['a']); game.update(1 / 60, k);
 
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import * as nodeModule from 'node:module';
+import { register } from 'node:module';
 import { join, dirname } from 'node:path';
-import { createPerf } from '../../../kit/perf.js';
-import { createQuality } from '../../../kit/quality.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-
-// Bots are repeatable: Math.random is a seeded generator, so a run that fails fails the same way
-// again. TEST_SEED=<n> picks another sequence, TEST_SEED=random a new one each run (to hunt for
-// checks that only pass by luck); a failing run prints its seed.
-export const TEST_SEED = process.env.TEST_SEED === 'random' ? (Math.random() * 2 ** 32) >>> 0
-  : process.env.TEST_SEED ? Number(process.env.TEST_SEED) >>> 0 : 1;
-Math.random = ((a) => () => {          // mulberry32
-  a = (a + 0x6d2b79f5) >>> 0;
-  let t = Math.imul(a ^ (a >>> 15), 1 | a);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-})(TEST_SEED);
 globalThis.Path2D ||= class { moveTo() {} lineTo() {} closePath() {} };
 
 // Every loadGame gets its own copy of the game's modules: a resolve hook passes the entry's ?inst= query on
 // to each relative import inside the game's folder, so two games in one process share no state.
 let hooked = false;
-// Runs in-thread with registerHooks (Node 22.15+, the only way on Node 26), or on the loader thread with
-// the older register(), which gets the same function's source.
-function instUrl(spec, ctx, r) {
+const HOOK = `export async function resolve(spec, ctx, next) {
+  const r = await next(spec, ctx);
   const m = ctx.parentURL && ctx.parentURL.match(/[?&]inst=([^&]+)/);
   if (m && (spec.startsWith('./') || spec.startsWith('../')) && r.url.startsWith('file:') && !r.url.includes('?')
       && r.url.includes('/games/') && !r.url.includes('/kit/')) return { ...r, url: r.url + '?inst=' + m[1] };
   return r;
-}
-function addHook() {
-  if (nodeModule.registerHooks) {
-    nodeModule.registerHooks({ resolve: (spec, ctx, next) => instUrl(spec, ctx, next(spec, ctx)) });
-  } else {
-    nodeModule.register('data:text/javascript,' + encodeURIComponent(
-      `${instUrl}\nexport async function resolve(spec, ctx, next) { return instUrl(spec, ctx, await next(spec, ctx)); }`));
-  }
-}
+}`;
 
 export async function loadGame(id, file = 'game.js') {
-  if (!hooked) { hooked = true; addHook(); }
+  if (!hooked) { hooked = true; register('data:text/javascript,' + encodeURIComponent(HOOK)); }
   const mod = await import(`${pathToFileURL(join(root, 'games', id, file)).href}?inst=${Date.now()}${Math.random().toString(36).slice(2)}`);
   const ctl = { held: new Set(), pressed: new Set(), x: 0, y: 0 };
   const store = {};
@@ -62,29 +39,10 @@ export async function loadGame(id, file = 'game.js') {
     store: { get: (key, d) => store[key] ?? d, set: (key, v) => { store[key] = v; } },
     db: null, save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49, menuFit: () => null, fitMenu: (ctx, fn) => fn(), menuPoint: (p) => p }, shake() {},
     width: 320, height: 225, insetTop: 40, cover: null, hudRight: 320, time: 0,
-    perf: createPerf(id),   // as the kit's (kit/perf.js)
-    quality: createQuality(),   // as the kit's (kit/quality.js): bots never feed it frames, so it stays at its start
   };
   // Press a button for one frame.
   const tap = (b) => { ctl.pressed = new Set([b]); mod.default.update(1 / 60, k); ctl.pressed = new Set(); };
   return { game: mod.default, debug: mod._debug, k, ctl, store, tap };
-}
-
-// Milliseconds of this process's CPU time: speed checks time with it, not the clock, so a machine
-// busy with other tests (in parallel) doesn't make the game look slow. Same work, same time. (Not
-// process.threadCpuUsage: on these machines it counts in whole scheduler ticks, often 0 for a chunk.)
-export const cpuMs = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
-// Speed comparisons: time several kinds of work in turns, so a busy moment slows them all alike. For each
-// i of n, every fns[k](i) runs `tries` times, interleaved, and keeps its fastest (noise only ever adds
-// time); returns, per kind, the n times in ms. Compare the means after a warm-up: slow cases still count.
-export function timeInTurns(fns, n, tries = 3) {
-  const out = fns.map(() => []);
-  for (let i = 0; i < n; i++) {
-    const best = fns.map(() => Infinity);
-    for (let r = 0; r < tries; r++) fns.forEach((fn, k) => { const t = cpuMs(); fn(i); best[k] = Math.min(best[k], cpuMs() - t); });
-    best.forEach((ms, k) => out[k].push(ms));
-  }
-  return out;
 }
 
 // Tiny test reporting: check() records, done() prints a summary and sets the exit code.
@@ -95,7 +53,6 @@ export function check(name, ok, detail = '') {
 }
 export function done() {
   const failed = results.filter((r) => !r.ok).length;
-  if (failed) console.log(`\n(random numbers from TEST_SEED=${TEST_SEED}: run again with it to repeat this run)`);
   console.log(`\n${results.length - failed}/${results.length} passed`);
   process.exitCode = failed ? 1 : 0;
 }

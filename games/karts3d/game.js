@@ -582,7 +582,6 @@ export default makeRaceGame({
   background: '#8fcdf5',
   renderer: 'three',
   dust: false,
-  hudBand: true,
   world: {
     // Called whenever the track changes (title screen, loading a save).
     setTrack(T, k) {

@@ -1,2 +1,0 @@
-web: bin/start
-release: python manage.py migrate --noinput

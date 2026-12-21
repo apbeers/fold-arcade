@@ -67,17 +67,11 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('a 12-block fall hurts', P.hp < 20 && P.hp > 5, `health ${P.hp} / 20`);
 
   // hunger: sprint for a while
-  const home = flatSpot(d);
   P.hp = 20; P.food = 20; P.exhaust = 0;
-  g.ctl.y = -1; g.ctl.x = 0; g.ctl.held = new Set(['select']);    // sprint (select held, or a double flick)
+  g.ctl.y = -1; g.ctl.x = 0;
   const f0 = P.food;
-  // (on land: a run into a lake or the sea goes back to the flat spot, so the swim doesn't drown the test)
-  for (let i = 0; i < 20; i++) {
-    run(g, 1);
-    if (Math.abs(P.vx) + Math.abs(P.vz) < 0.5) P.yaw += 1;
-    if (P.inWater && home) { Object.assign(P, { x: home[0] + 0.5, y: home[1] + 1, z: home[2] + 0.5, vx: 0, vy: 0, vz: 0, fallPeak: null, air: 10 }); P.yaw += 2; }
-  }
-  g.ctl.y = 0; g.ctl.held = new Set();
+  for (let i = 0; i < 20; i++) { run(g, 1); if (Math.abs(P.vx) + Math.abs(P.vz) < 0.5) P.yaw += 1; }
+  g.ctl.y = 0;
   check('sprinting makes you hungry', P.food < f0, `food ${f0} → ${P.food}`);
   // eating
   P.food = 10;
@@ -215,7 +209,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   w.set(sx, y + 1, sz, 0);
   check('sand falls when the block under it goes', w.get(sx, y + 1, sz) === B.sand && w.get(sx, y + 2, sz) === 0);
   // a torch on a wall drops when the wall goes
-  w.set(x - 2, y + 1, z, B.stone); w.set(x - 1, y + 1, z, 0);     // (a bush there can't be built into)
+  w.set(x - 2, y + 1, z, B.stone);
   P.hand = 0; P.inv[0] = { id: B.torch, n: 4 };
   const ok = d.place({ x: x - 2, y: y + 1, z, id: B.stone, face: [1, 0, 0], hitY: 0.5 }, g.k);
   const tm = w.getMeta(x - 1, y + 1, z);
@@ -278,8 +272,8 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('tapping a hotbar slot holds it', P.hand === 4, `hand ${P.hand}`);
   touch(70 + 4 * 20 + 10, 215);
   check('tapping the held slot again opens the bag', S.ui?.screen === 'bag');
-  // tabs: Bag, Craft, Options, Guide (46 wide, 2 apart)
-  touch(160 - 4 * 24 + 2 * 48 + 23, 48);
+  // tabs: Bag, Craft, Options, Worlds, Guide (40 wide, 2 apart)
+  touch(160 - 5 * 21 + 2 * 42 + 20, 48);
   check('tapping the Options tab switches to it', S.ui?.screen === 'options');
   const inv0 = S.opts.invert;
   touch(150, g.debug.optionY('Invert'));

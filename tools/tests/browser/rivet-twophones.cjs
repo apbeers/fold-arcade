@@ -6,7 +6,7 @@
 //   node tools/tests/browser/rivet-twophones.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
@@ -14,10 +14,9 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const b = await launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
   const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  for (const P of [A, B]) { await P.p.goto(BASE + 'play.html?g=rivet'); await P.p.waitForTimeout(800); }
   const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/rivet/game.js'))._debug), src);
-  for (const P of [A, B]) { await P.p.goto(BASE + 'play.html?g=rivet'); await until(() => dbg(P, 'return !!d.ui')); }
-  // each press seen by the game before the next (a fixed pause can be outlasted by a slow frame)
-  const key = (P, k, n = 1) => press(P.p, k, n);
+  const key = async (P, k, n = 1) => { for (let i = 0; i < n; i++) { await P.p.keyboard.press(k); await P.p.waitForTimeout(70); } };
 
   // title → Two phones → Host / Join
   await key(A, 'ArrowDown'); await key(A, 'z');
@@ -43,7 +42,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
   // the host starts; both run right and shoot
   await key(A, 'z');
-  await until(async () => (await dbg(A, 'return d.ui.screen + d.S.phase')) === 'gameplay' && (await dbg(B, 'return d.ui.screen + d.S.phase')) === 'gameplay', 8000);
+  await A.p.waitForTimeout(600);
   const playing = [await dbg(A, 'return d.ui.screen + d.S.phase'), await dbg(B, 'return d.ui.screen + d.S.phase')];
   check('the host starts mission 1 on both phones', playing.join() === 'gameplay,gameplay', playing.join());
   await dbg(A, 'for (const h of d.sim.heroes()) h.inv = 99;');   // nobody dies in this short test…
@@ -51,15 +50,11 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   for (const P of [A, B]) { await P.p.keyboard.down('ArrowRight'); await P.p.keyboard.down('x'); }
   for (let i = 0; i < 10; i++) { await key(A, 'z'); await key(B, i % 3 ? 'z' : 'c'); }
   for (const P of [A, B]) { await P.p.keyboard.up('ArrowRight'); await P.p.keyboard.up('x'); }
-  // compare at the same frame: play on until both have 200 frames and four hashes in common
+  await A.p.waitForTimeout(1500);
   const hist = (P) => dbg(P, 'const ls = d.ui.net.ls; return [ls.frame, [...ls.hashes.entries()], ls.desync, d.S.cam.x]');
-  let ha, hb, mb, common;
-  await until(async () => {
-    [ha, hb] = [await hist(A), await hist(B)];
-    mb = new Map(hb[1]);
-    common = ha[1].filter(([f]) => mb.has(f));
-    return ha[0] > 200 && common.length >= 4 && ha[3] > 50;   // (and the camera has caught up)
-  }, 15000, 250);
+  const [ha, hb] = [await hist(A), await hist(B)];
+  const mb = new Map(hb[1]);
+  const common = ha[1].filter(([f]) => mb.has(f));
   const agree = common.length > 0 && common.every(([f, h]) => mb.get(f) === h);
   check('both phones play the same game (state hashes agree, no desync)', ha[0] > 200 && common.length >= 4 && agree && ha[2] == null && hb[2] == null, `frames ${ha[0]} / ${hb[0]}, ${common.length} hashes compared, agree ${agree}`);
   check('the heroes moved on', ha[3] > 50, `camera ${Math.round(ha[3])}`);

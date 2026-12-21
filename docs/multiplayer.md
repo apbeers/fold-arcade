@@ -41,12 +41,6 @@ const sm = new k.net.Smooth({ delay, angles });   // smooth other players: push(
 Big messages are split for you. Example: `games/cragmoor/together.js`. Tests: `tools/tests/bots/together.mjs`
 and `tools/tests/browser/together.cjs`.
 
-## Online servers (`kit/online.js`, `docs/online.md`)
-
-Over the internet instead of Wi-Fi: an always-on server runs the host's side (a headless copy of the game in
-`server/world/`), and phones join it as guests with `k.online.session(serverId, opts)`, the same `Session` as
-above. Cragmoor is the first game that uses it.
-
 ## Things to know
 
 - If a phone goes to the home screen or locks, iOS drops the connection; games should notice and recover.

@@ -9,19 +9,19 @@ import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
 import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID, dropsOf } from '../../../games/cragmoor/defs.js';
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
-import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
+import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- farming
 {
   const g = await loadGame('cragmoor');
-  g.debug.reset(g.k, SEED, LAND);
+  g.debug.reset(g.k, SEED);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  g.tap('a'); g.tap('a'); g.tap('a');   // Singleplayer → New world: Plain (picked first) → Create
+  g.tap('a');
   run(g, 0.5);
   const d = g.debug, S = d.S, P = S.player, w = d.world;
   S.setMode('peaceful');         // farming runs for minutes: no monsters to end it at night
   const hold = (id, n = 1) => { d.give(id, n); P.hand = P.inv.findIndex((s) => s && s.id === id); run(g, 0.05); };
-  const [fx, fy, fz] = flatSpot(d, { clear: 4 });
+  const [fx, fy, fz] = flatSpot(d);
   run(g, 0.3);
   // till the ground underfoot's neighbour and plant it
   const tx = Math.floor(P.x), tz = Math.floor(P.z) - 2;
@@ -71,7 +71,7 @@ import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
   check('breaking the soil pops the crop off (its seed comes back)', soil && replanted && w.get(aim.x, aim.y + 1, aim.z) === 0 && countItem(P.inv, I.seeds) > seeds0);
   // trampling: jumping onto planted soil knocks the crop off and the soil goes back to dirt
   {
-    const [jx, jy, jz] = flatSpot(d, { clear: 4 });
+    const [jx, jy, jz] = flatSpot(d);
     run(g, 0.3);
     w.set(jx, jy, jz, B.farmland, 0); w.set(jx + 2, jy, jz, B.water, 0); w.set(jx, jy + 1, jz, B.grain1, 0);
     Object.assign(P, { x: jx + 0.5, y: jy + 1, z: jz + 0.5, vx: 0, vy: 0, vz: 0 });
@@ -165,9 +165,7 @@ import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
   hold(I.grain, 1);
   check('a parent isn’t hungry again straight away', d.feedAnimal(cow, slot(), g.k) && cow.love === 0);
 
-  // eggs: a hen lays one, and walking over it picks it up (eggs she laid in the pen earlier are cleared
-  // first: one lying beside the new one was picked up with it now and then, two eggs instead of one)
-  S.loose = S.loose.filter((l) => l.item !== I.egg);
+  // eggs: a hen lays one, and walking over it picks it up
   hen.layT = 0.05;
   run(g, 0.2);
   const egg = S.loose.find((l) => l.item === I.egg);
@@ -194,7 +192,7 @@ import { SEED, startGame, run, flatSpot, LAND } from '../lib/cragmoor.mjs';
   const kept = S.mobs.filter((m) => m.kept).length, loose = S.loose.length;
   const data = g.game.save();
   const g2 = await loadGame('cragmoor');
-  g2.debug.reset(g2.k, SEED, LAND);
+  g2.debug.reset(g2.k, SEED);
   g2.game.load(JSON.parse(JSON.stringify(data)), g2.k);
   const S2 = g2.debug.S;
   check('kept animals (babies too) and eggs lying about are saved with the world',

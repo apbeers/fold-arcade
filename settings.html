@@ -37,17 +37,6 @@
       </div>
     </section>
 
-    <section id="keys-section" hidden>
-      <h2>Keyboard and mouse</h2>
-      <p class="sect-note">The keys for each button in every game. A game can use its own keys too: change those in its pause menu → Controls. Click a key, then press the new one (Backspace: none, Esc: cancel).</p>
-      <div class="group">
-        <div id="keys"></div>
-        <label class="row"><span>Mouse speed<small>Looking around in 3D games</small></span><input type="range" id="mouse-sens" min="1" max="10" step="1"></label>
-        <label class="row"><span>Invert mouse<small>Moving the mouse up looks down</small></span><span class="switch"><input type="checkbox" id="mouse-invert"><span></span></span></label>
-        <div class="row"><span>Default keys<small id="keys-note">The kit's own keys</small></span><button id="keys-reset">Reset</button></div>
-      </div>
-    </section>
-
     <section>
       <h2>Screen</h2>
       <div class="group">
@@ -58,38 +47,15 @@
       </div>
     </section>
 
-    <section id="account">
-      <h2>Account</h2>
-      <div class="group">
-        <div class="row"><span>Your id<small id="acct-note">No password: this id is your account. Keep the recovery file safe and share the id with no one.</small><input class="acct-id" id="acct-id" readonly value="…"></span><button id="acct-copy">Copy</button></div>
-        <div class="row"><span>Your name<small id="acct-name">…</small></span><button id="acct-rename">Rename</button></div>
-        <div class="row"><span>Recovery file<small>Your id in a file, to get your account, settings and cloud saves back on another phone or browser</small></span><button id="acct-download">Save file</button></div>
-        <label class="row"><span>Load a recovery file<small id="acct-load-note">Use an account from another phone or browser here</small></span><span class="btn">Open file<input type="file" id="acct-load" accept=".json,application/json,text/plain" hidden></span></label>
-        <label class="row"><span>Cloud saves<small id="acct-synced">Your games and worlds, copied to your account</small></span><span class="switch"><input type="checkbox" id="acct-cloud"><span></span></span></label>
-        <label class="row"><span>Back up worlds to the cloud<small id="acct-wb-note">Off: Cragmoor worlds over 5 MB stay on this phone only. On: every world goes up in parts, only what changed, at most every 5 minutes while you play; bring them back on another phone with the recovery file</small></span><span class="switch"><input type="checkbox" id="acct-wb"><span></span></span></label>
-        <div class="row"><span>Sync now<small>Send this phone's saves and settings now</small></span><button id="acct-sync">Sync</button></div>
-      </div>
-    </section>
-
     <section>
       <h2>Saved games and scores</h2>
       <div class="group" id="games"></div>
       <div class="group" style="margin-top:10px">
-        <div class="row" id="backup-row"><span>Back up<small id="backup-note">Every save, score, world and setting, in one file</small></span><button id="backup">Save file</button></div>
-        <label class="row"><span>Restore<small id="restore-note">From a backup file (a whole arcade, one game or one world): asks before replacing anything</small></span><span class="btn">Open file<input type="file" id="restore" accept=".fabackup,.json,.gz,application/json,application/octet-stream,application/gzip" hidden></span></label>
+        <div class="row"><span>Back up<small>Every save, score, world and setting, in one file</small></span><button id="backup">Save file</button></div>
+        <label class="row"><span>Restore<small id="restore-note">From a backup file: replaces what it holds</small></span><span class="btn">Open file<input type="file" id="restore" accept=".json,application/json" hidden></span></label>
       </div>
       <div class="group" style="margin-top:10px">
         <div class="row"><span>Erase all Fold Arcade data<small>Saves, scores, records and settings</small></span><button class="danger" id="erase-all">Erase</button></div>
-      </div>
-    </section>
-
-    <section id="storage">
-      <h2>Storage</h2>
-      <div class="group">
-        <div class="row"><span>Kept safe<small id="st-persist">Checking…</small></span><button id="st-ask" hidden>Ask again</button></div>
-        <div class="row"><span>Space used<small id="st-usage">Checking…</small></span></div>
-        <div id="st-detail"></div>
-        <div class="row"><span>Clean up<small id="st-clean-note">Spare copies of game files the phone can download again. Never saves, worlds or photos.</small></span><button id="st-clean">Clean up</button></div>
       </div>
     </section>
 
@@ -107,10 +73,10 @@
 
     <section id="helper-section">
       <h2>Game helper</h2>
-      <p class="sect-note">Every game has a Manual and an Ask helper in its pause menu. Ask answers questions about the game from its manual. With the helper's language model on this phone it answers in its own words, offline; without it, it shows the matching part of the manual. The same model writes new worlds and stories from your words in Cragmoor (Create New World → Describe…).</p>
+      <p class="sect-note">Every game has a Manual and an Ask helper in its pause menu. Ask answers questions about the game from its manual. With the helper's small language model on this phone it answers in its own words, offline; without it, it shows the matching part of the manual.</p>
       <div class="group">
         <div class="row"><span>Helper model<small id="helper-note">Checking…</small></span><span class="val" id="helper-state"></span></div>
-        <label class="row"><span>Download the helper<small id="helper-dl-note">About 900 MB, in the background over any connection, once. Needs a phone with WebGPU.</small></span><span class="switch"><input type="checkbox" id="helper-on"><span></span></span></label>
+        <label class="row"><span>Download the helper<small>About 290 MB, in the background over any connection, once. Needs a phone with WebGPU.</small></span><span class="switch"><input type="checkbox" id="helper-on"><span></span></span></label>
         <div class="row"><span>Delete the helper<small id="helper-size">Frees its space; the manuals still answer</small></span><button class="danger" id="helper-delete">Delete</button></div>
       </div>
     </section>
@@ -144,17 +110,14 @@
     import { startApp } from './kit/updates.js';
     import { GAMES } from './games/games.js';
     import { settings, bestScore, hasSave } from './kit/storage.js';
-    import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight, screenMode } from './kit/layout.js';
-    import { BUTTONS, BUTTON_NAMES, KEYS, keyName, loadKeys, saveKeys } from './kit/input.js';
+    import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight } from './kit/layout.js';
     import { buildLine, fullReport } from './kit/diagnostics.js';
     import { checkForUpdates, updateLog, clearUpdateLog, onDownload, updateGame } from './kit/updates.js';
     import { offlineState, fetchManifest, compare, resetOffline, formatBytes } from './kit/offline.js';
-    import { clearGameDB, clearAllDB, gameDBBytes, kitDB } from './kit/db.js';
-    import { backupFile, readBackupFile, restoreBackupFile } from './kit/archive.js';
-    import { storageSummary, askPersist, cacheList, cleanCaches } from './kit/storage-info.js';
+    import { clearGameDB, clearAllDB, gameDBBytes } from './kit/db.js';
+    import { exportBackup, importBackup, describeBackup } from './kit/backup.js';
     import { setGlobalStats } from './kit/stats.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
-    import * as online from './kit/online.js';
 
     const $ = (id) => document.getElementById(id);
     const toast = (text) => { const t = $('toast'); t.textContent = text; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1600); };
@@ -198,51 +161,6 @@
     }
     $('remap-reset').addEventListener('click', () => { settings.set('buttons', {}); showRemap(); toast('Buttons reset'); });
     showRemap();
-
-    // Keyboard and mouse (computers): the keys of each kit button (kit/input.js KEYS, kept per device)
-    {
-      $('keys-section').hidden = !(screenMode() === 'desktop' || location.hash === '#keys');
-      let waiting = null;
-      const codesOf = (b) => loadKeys().buttons?.[b] || KEYS[b];
-      function setKeys(b, codes) {
-        const st = loadKeys(); st.buttons ||= {};
-        // one job per key: off any other button that had it
-        if (codes.length) for (const o of BUTTONS) if (o !== b && codesOf(o).includes(codes[0])) st.buttons[o] = codesOf(o).filter((c) => c !== codes[0]);
-        st.buttons[b] = codes;
-        for (const o of BUTTONS) if (JSON.stringify(st.buttons[o]) === JSON.stringify(KEYS[o])) delete st.buttons[o];
-        saveKeys(st);
-      }
-      function showKeys() {
-        const box = $('keys'); box.innerHTML = '';
-        for (const b of BUTTONS) {
-          const row = document.createElement('div'); row.className = 'row';
-          const name = document.createElement('span'); name.textContent = BUTTON_NAMES[b];
-          const btn = document.createElement('button'); btn.id = `key-${b}`; btn.className = 'keys' + (waiting === b ? ' wait' : '');
-          btn.textContent = waiting === b ? 'Press a key…' : (codesOf(b).map(keyName).join(', ') || '(none)');
-          btn.addEventListener('click', () => { waiting = waiting === b ? null : b; showKeys(); });
-          btn.addEventListener('mousedown', (e) => { if (waiting === b && e.button !== 0) { e.preventDefault(); setKeys(b, [`Mouse${e.button}`]); waiting = null; showKeys(); } });
-          btn.addEventListener('contextmenu', (e) => { if (waiting) e.preventDefault(); });
-          row.append(name, btn); box.append(row);
-        }
-        const n = Object.keys(loadKeys().buttons || {}).length;
-        $('keys-note').textContent = n ? `${n} buttons changed on this computer` : 'The kit\'s own keys';
-        $('keys-reset').disabled = !n;
-      }
-      addEventListener('keydown', (e) => {
-        if (!waiting) return;
-        e.preventDefault();
-        if (e.code === 'Escape') waiting = null;
-        else { setKeys(waiting, e.code === 'Backspace' || e.code === 'Delete' ? [] : [e.code]); waiting = null; toast('Key changed'); }
-        showKeys();
-      }, true);
-      $('keys-reset').addEventListener('click', () => { const st = loadKeys(); delete st.buttons; saveKeys(st); waiting = null; showKeys(); toast('Keys reset'); });
-      const st = loadKeys();
-      $('mouse-sens').value = +st.sens || 5;
-      $('mouse-sens').addEventListener('input', (e) => { const s = loadKeys(); s.sens = +e.target.value; saveKeys(s); });
-      $('mouse-invert').checked = !!st.invert;
-      $('mouse-invert').addEventListener('change', (e) => { const s = loadKeys(); s.invert = e.target.checked; saveKeys(s); });
-      showKeys();
-    }
 
     // Stats overlay everywhere (kit/stats.js)
     $('stats').checked = !!settings.get('stats');
@@ -294,173 +212,45 @@
           showGames();
           toast(`${g.title} cleared`);
         });
-        const up = document.createElement('button');
-        up.textContent = 'Back up';
-        up.disabled = !n && !hasSave(g.id);
-        up.addEventListener('click', () => backUp({ game: g.id }, used, g.title));
-        const btns = document.createElement('span'); btns.style.cssText = 'display:flex;gap:6px;flex:none';
-        btns.append(up, btn);
-        row.append(name, btns);
+        row.append(name, btn);
         box.append(row);
       }
     }
     showGames();
-    // Account (kit/online.js): an id and a name, no password; cloud saves; the recovery file
-    const ago2 = (t) => { if (!t) return 'not yet'; const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
-    function showAccount() {
-      const a = online.account();
-      $('acct-id').value = a ? a.id : (navigator.onLine === false ? 'Made the first time you’re online' : 'Making your account…');
-      $('acct-name').textContent = a ? a.name : 'A random name is picked for you; change it any time';
-      for (const id of ['acct-copy', 'acct-rename', 'acct-download', 'acct-sync', 'acct-cloud']) $(id).disabled = !a;
-      $('acct-wb').disabled = !a || a.cloud === false;
-      $('acct-wb').checked = online.worldBackupOn();
-      $('acct-cloud').checked = online.cloudOn();
-      $('acct-synced').textContent = a ? (a.cloud === false ? 'Off: saves stay on this phone only' : `Your games and worlds, copied to your account · last synced ${ago2(a.synced)}`) : 'On once you have an account';
-    }
-    online.onAccountChange(showAccount);
-    online.watchPrefs();
-    showAccount();
-    if (!online.account()) online.ensureAccount().catch(() => {}).finally(showAccount);
-    else online.refreshAccount().catch(() => {});
-    addEventListener('online', () => { if (!online.account()) online.ensureAccount().catch(() => {}).finally(showAccount); });
-    $('acct-copy').addEventListener('click', () => {
-      const a = online.account(); if (!a) return;
-      $('acct-id').select();
-      navigator.clipboard?.writeText(a.id).then(() => toast('Id copied')).catch(() => { try { document.execCommand('copy'); toast('Id copied'); } catch { toast('Select it and copy'); } });
-    });
-    $('acct-rename').addEventListener('click', async () => {
-      const a = online.account(); if (!a) return;
-      const name = prompt('Your character name (others see it over your player)', a.name);
-      if (name == null || !name.trim() || name.trim() === a.name) return;
-      try { await online.rename(name); toast('Renamed'); } catch (e) { toast(e.message); }
-      showAccount();
-    });
-    $('acct-download').addEventListener('click', async () => {
-      try { const r = await online.downloadRecovery(); if (r === 'saved') toast('Recovery file saved'); } catch (e) { toast(e.message); }
-    });
-    $('acct-load').addEventListener('change', async (e) => {
-      const f = e.target.files?.[0]; e.target.value = '';
-      if (!f) return;
-      const text = await f.text(), id = online.readRecovery(text), a = online.account();
-      if (!id) { toast('That isn’t a Fold Arcade account file'); return; }
-      if (a?.id === id) { toast('That’s already this phone’s account'); return; }
-      if (!confirm(`Use the account in this file on this phone?${a ? ' This phone’s own account stays on the server: save its recovery file first if you want it back.' : ''} Its settings and cloud saves come here too.`)) return;
-      $('acct-load-note').textContent = 'Loading…';
-      try {
-        const r = await online.importRecovery(text);
-        $('acct-load-note').textContent = `Now ${r.name}: ${r.saves} saves brought back`;
-        $('sound').checked = settings.get('sound'); $('lefty').checked = !!settings.get('lefty');
-        showRemap(); showGames(); showAccount();
-        toast(`Welcome back, ${r.name}`);
-      } catch (err) { $('acct-load-note').textContent = err.message; toast(err.message); }
-    });
-    $('acct-cloud').addEventListener('change', (e) => { online.setCloud(e.target.checked); showAccount(); });
-    $('acct-wb').addEventListener('change', (e) => { online.setWorldBackup(e.target.checked); showAccount(); toast(e.target.checked ? 'Worlds will be backed up while you play' : 'World backup off'); });
-    $('acct-sync').addEventListener('click', async () => {
-      try { const n = await online.syncAll(GAMES.map((g) => g.id)); toast(n ? `${n} saves sent` : 'Everything’s up to date'); } catch (e) { toast(e.message); }
-      showAccount();
-    });
-
-    // Backup and restore (kit/archive.js: streaming files; old single-JSON backups still open)
-    async function saveBlob(blob, name, title) {
-      const file = new File([blob], name, { type: 'application/octet-stream' });
+    // Backup and restore (kit/backup.js)
+    $('backup').addEventListener('click', async () => {
+      const text = await exportBackup();
+      const name = `fold-arcade-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const file = new File([text], name, { type: 'application/json' });
       // On a phone the share sheet saves it to Files; otherwise download it
       if (navigator.canShare?.({ files: [file] })) {
-        try { await navigator.share({ files: [file], title }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return null; }
+        try { await navigator.share({ files: [file], title: 'Fold Arcade backup' }); return; } catch (e) { if (e.name === 'AbortError') return; }
       }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(file); a.download = name; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-      return 'saved';
-    }
-    let busy = false;
-    async function backUp(scope, note, label) {
-      if (busy) return; busy = true;
-      const was = note.textContent;
-      try {
-        const { blob, name } = await backupFile(scope, (f) => { note.textContent = `Packing… ${Math.round(f * 100)}%`; });
-        note.textContent = `${formatBytes(blob.size)} file ready`;
-        const how = await saveBlob(blob, name, `${label} backup`);
-        if (how) toast('Backup saved');
-        note.textContent = how ? `Backed up ${new Date().toLocaleString()} (${formatBytes(blob.size)})` : was;
-        if (how && scope === 'all') localStorage.setItem('fold-arcade.backed-up', String(Date.now()));
-      } catch (err) { note.textContent = was; toast(err.message || 'The backup couldn’t be made'); }
-      busy = false;
-    }
-    window.faBackUp = backUp;
-    $('backup').addEventListener('click', () => backUp('all', $('backup-note'), 'Fold Arcade'));
-    if (location.hash === '#backup') setTimeout(() => $('backup-row').scrollIntoView({ block: 'center' }), 300);
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast('Backup saved');
+    });
     $('restore').addEventListener('change', async (e) => {
       const f = e.target.files?.[0]; e.target.value = '';
-      if (!f || busy) return;
-      const note = $('restore-note');
-      busy = true;
+      if (!f) return;
+      const text = await f.text(), info = describeBackup(text);
+      if (!info) { toast('That file isn’t a Fold Arcade backup'); return; }
+      if (!confirm(`Restore the backup from ${new Date(info.at).toLocaleString()}? Saves, scores and worlds in it replace the ones on this phone.`)) return;
       try {
-        note.textContent = 'Checking the file…';
-        const info = await readBackupFile(f, (x) => { note.textContent = `Checking the file… ${Math.round(x * 100)}%`; });
-        const when = new Date(info.at).toLocaleString();
-        const sc = info.scope || {};
-        const q = sc.kind === 'world' ? `Put back the world “${sc.name || sc.world}” from ${when}? ${info.worldExists ? 'It replaces the copy of it on this phone.' : 'It’s added to your worlds.'}`
-          : sc.kind === 'game' ? `Restore ${GAMES.find((g) => g.id === sc.game)?.title || sc.game} from the backup of ${when}? Its save, scores and worlds in it replace the ones on this phone.`
-          : `Restore the backup from ${when}? Saves, scores and worlds in it replace the ones on this phone.`;
-        if (!confirm(q)) { note.textContent = 'Not restored'; busy = false; return; }
-        const r = await restoreBackupFile(f, (x) => { note.textContent = `Putting it back… ${Math.round(x * 100)}%`; });
-        note.textContent = `Restored ${r.l + r.s} saves and settings, ${r.d} world records`;
+        const r = await importBackup(text);
+        $('restore-note').textContent = `Restored ${r.keys} saves and settings, ${r.records} world records`;
         $('sound').checked = settings.get('sound'); $('lefty').checked = !!settings.get('lefty');
-        showRemap(); showGames(); showStorage();
+        showRemap(); showGames();
         toast('Backup restored');
-      } catch (err) { note.textContent = err.message; toast(err.message); }
-      busy = false;
+      } catch (err) { toast(err.message); }
     });
-
-    // Storage (kit/storage-info.js): kept safe, space used, what's using it, clean-up of spare copies only
-    async function showStorage() {
-      const s = await storageSummary();
-      $('st-persist').textContent = s.persisted === true ? 'Yes: the phone won’t clear Fold Arcade’s data to make room'
-        : s.persisted === false ? 'Not yet: the phone may clear it when space runs low. Add to Home Screen, play now and then, and back up.' : 'This browser doesn’t say';
-      $('st-ask').hidden = s.persisted !== false || !s.canAsk;
-      $('st-usage').textContent = s.usage != null ? `${formatBytes(s.usage)} of ${formatBytes(s.quota)} the phone allows${s.near ? ' — nearly full: back up and remove old worlds' : ''}` : 'This browser doesn’t say';
-      $('st-usage').style.color = s.near ? '#ffb37a' : '';
-      const box = $('st-detail');
-      const rows = [];
-      const row = (title, text, btn) => {
-        const r = document.createElement('div'); r.className = 'row';
-        const n = document.createElement('span'); n.textContent = title;
-        const sm = document.createElement('small'); sm.textContent = text; n.append(sm); r.append(n);
-        if (btn) r.append(btn);
-        rows.push(r); return sm;
-      };
-      const st = await offlineState();
-      const files = Object.values(st.groups || {}).reduce((t, g) => t + (g.size || 0), 0);
-      row('Game files for offline play', files ? formatBytes(files) : 'Not downloaded yet');
-      const caches = await cacheList();
-      const { MODEL_LABEL, MODELS } = await import('./kit/helper.js');
-      if (caches.some((c) => c.kind === 'helper')) row('Game helper', `${MODEL_LABEL || 'Model'}: about ${formatBytes(MODELS[Object.keys(MODELS)[0]]?.bytes || 0)} (Settings → Game helper to delete)`);
-      // Cragmoor: each world and the photo album
-      let worlds = [];
-      try { worlds = JSON.parse(localStorage.getItem('fold-arcade.cragmoor.worlds') || '[]') || []; } catch { worlds = []; }
-      for (const w of worlds) {
-        if (!w?.id) continue;
-        const b = document.createElement('button'); b.textContent = 'Back up';
-        const sm = row(`Cragmoor: ${w.name || w.id}`, 'Measuring…', b);
-        b.addEventListener('click', () => backUp({ game: 'cragmoor', world: { id: w.id, name: w.name, prefixes: [`${w.id}:`, `save:${w.id}`], entry: w, listKey: 'fold-arcade.cragmoor.worlds' } }, sm, w.name || 'World'));
-        Promise.all([kitDB.bytes(`cragmoor:${w.id}:`), kitDB.bytes(`cragmoor:save:${w.id}`)]).then(([a, c]) => { sm.textContent = formatBytes(a + c); }).catch(() => { sm.textContent = ''; });
-      }
-      if (worlds.length) { const sm = row('Cragmoor: photo album', 'Measuring…'); kitDB.bytes('cragmoor:photo:').then((n) => { sm.textContent = n ? formatBytes(n) : 'No photos'; }).catch(() => { sm.textContent = ''; }); }
-      const stale = caches.filter((c) => c.kind === 'stale' || c.kind === 'runtime').length;
-      $('st-clean').disabled = !stale;
-      $('st-clean-note').textContent = stale ? `${stale} spare cop${stale === 1 ? 'y' : 'ies'} of game files the phone can download again. Never saves, worlds or photos.` : 'Nothing to clean up. (It never touches saves, worlds or photos.)';
-      box.replaceChildren(...rows);
-    }
-    $('st-ask').addEventListener('click', async () => { toast(await askPersist() ? 'The phone will keep it safe' : 'The phone said not yet: adding to the Home Screen helps'); showStorage(); });
-    $('st-clean').addEventListener('click', async () => { const n = await cleanCaches(); toast(n ? `Cleaned up ${n}` : 'Nothing to clean up'); showStorage(); });
-    showStorage();
     $('erase-all').addEventListener('click', () => {
-      if (!confirm(`Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings${online.account() ? ', and this phone’s account (save its recovery file first to keep it)' : ''}.`)) return;
+      if (!confirm('Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings.')) return;
       keysFor('fold-arcade.').forEach((k) => localStorage.removeItem(k));
       clearAllDB();
       $('sound').checked = settings.get('sound');
-      showGames(); showCrease(); showAccount();
+      showGames(); showCrease();
       toast('All data erased');
     });
 
@@ -587,7 +377,7 @@
   </script>
   <!-- Game helper (kit/helper.js): its download switch, progress and size. -->
   <script type="module">
-    import { onHelperStatus, helperDownloadEnabled, setHelperDownloadEnabled, deleteHelper, refreshStatus, MODEL_LABEL, MODELS, SMALL_MODELS } from './kit/helper.js';
+    import { onHelperStatus, helperDownloadEnabled, setHelperDownloadEnabled, deleteHelper, refreshStatus, MODEL_LABEL } from './kit/helper.js';
     const $ = (id) => document.getElementById(id);
     const mb = (n) => `${Math.round((n || 0) / 1048576)} MB`;
     const on = $('helper-on');
@@ -602,21 +392,17 @@
     });
     onHelperStatus((s) => {
       const pct = `${Math.floor((s.progress || 0) * 100)}%`;
-      const label = s.model || MODEL_LABEL;
-      // the 0.5B from before still answers while the 1.5B downloads
-      const meanwhile = s.usable && s.state !== 'ready' ? ` Until then Ask uses the ${SMALL_MODELS.f16.label} already here (deleted once this is done).` : '';
       const text = {
-        ready: ['Downloaded', s.fallback ? `${label}, ready to use offline. ${s.fallback}, so Ask uses this smaller one and Cragmoor's world maker picks from its ready-made worlds.` : `${label}, ready to use offline: answers questions and writes worlds`],
-        downloading: [pct, `Downloading ${label}: ${mb(s.bytes)} of ${mb(s.total)}.${meanwhile}`],
-        paused: [pct, `${s.error || `Paused at ${mb(s.bytes)} of ${mb(s.total)}; carries on next time.`}${meanwhile}`],
+        ready: ['Downloaded', `${MODEL_LABEL}, ready to use offline`],
+        downloading: [pct, `Downloading ${MODEL_LABEL}: ${mb(s.bytes)} of ${mb(s.total)}`],
+        paused: [pct, s.error || `Paused at ${mb(s.bytes)} of ${mb(s.total)}; carries on next time`],
         off: ['Off', 'Not downloading. Ask still answers from the manuals.'],
         none: ['Not yet', 'Downloads in the background from the arcade\'s home screen'],
         unavailable: ['Not on this phone', `${s.error || ''} Ask still answers from the manuals.`.trim()],
       }[s.state] || ['…', 'Checking…'];
       $('helper-state').textContent = text[0];
       $('helper-note').textContent = text[1];
-      $('helper-size').textContent = s.bytes ? `Uses ${mb(s.bytes)} on this phone (${s.state === 'ready' ? 'all of it' : `${mb(s.total)} when whole`})` : 'Nothing stored';
-      $('helper-dl-note').textContent = `About ${s.fallback ? `${mb(SMALL_MODELS.f16.bytes)}` : `${(MODELS.f16.bytes / 1e9).toFixed(1)} GB`}, in the background over any connection, once. Needs a phone with WebGPU.`;
+      $('helper-size').textContent = s.bytes ? `Uses ${mb(s.bytes)} on this phone` : 'Nothing stored';
       $('helper-delete').disabled = !s.bytes;
     });
     refreshStatus();

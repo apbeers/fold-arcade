@@ -1,18 +1,15 @@
 // Cragmoor: The player and creatures: feeding and taming, riding horses and boats, the hooks creatures call (hurting players, laying, births, deaths), spit.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { applyPet } from './pets.js';
 import { slam, bossDied } from './vault.js';
-import { soldierStep, soldierDown, provoke } from './siege.js';
 import { BLOCKS, ITEMS, B, I, SOLID, WOOL0 } from './defs.js';
 import { useOnSheep } from './wool.js';
-import { MOBS, spawnMob, feed, wants, isMonster } from './mobs.js';
+import { MOBS, spawnMob, feed, wants } from './mobs.js';
 import { removeItem } from './inventory.js';
-import { EYE, REACH, S, world, R, T, kk, give, toast, lookDir, heldSlot } from './state.js';
+import { EYE, REACH, S, world, R, T, give, toast, lookDir } from './state.js';
 import { snd } from './sounds.js';
-import { harmPlayer } from './player.js';
+import { hurtPlayer } from './player.js';
 import { dropLoose, trample } from './farm.js';
-import { WX } from './weather/hooks.js';
 
 // Feed the creature you're looking at what it eats.
 export function feedAnimal(m, slot, k) {
@@ -31,15 +28,12 @@ export function feedAnimal(m, slot, k) {
   const res = T.guest ? (wants(m, slot.id) ? 'sent' : null) : feed(m, slot.id);
   if (!res) return false;
   if (res === 'full') { toast(`This ${name} isn’t hungry yet`); return true; }
-  S.stats.fed = (S.stats.fed || 0) + 1;                   // (fed and tamed: the taming skill, pastimes/skills.js)
-  if (res === 'tamed') S.stats.tamed = (S.stats.tamed || 0) + 1;
   if (T.guest) T.s.send('feed', { id: m.id, item: slot.id }, 0);
   if (!S.creative) removeItem(S.player.inv, slot.id, 1);
   if (res === 'more') R?.burst(m.x, m.y + m.h + 0.2, m.z, BLOCKS[B.gravel].side, 5, 1);   // not yet
   else hearts(m);
   if (res === 'tamed') {
     hearts(m); hearts(m);
-    applyPet(m, 'claim');                                  // yours now (pets.js)
     toast(`The ${name} likes you!${t.pet ? ' It will follow you and look after you.' : t.rideable ? ' Put a saddle on it to ride.' : ''}`, '#ffb0c8');
   }
   snd.eat(k);
@@ -56,7 +50,7 @@ export function mount(m) {
   if (m.rider) return false;
   P.riding = m; m.rider = P; P.flying = false;
   m.ride = { x: 0, z: 0, jump: false, yaw: m.yaw };
-  toast(t.cart ? 'Stick forward rolls the way you look · X gets out' : t.boat ? 'Stick rows · X gets out' : 'Stick rides · A jumps · X gets off');
+  toast(t.boat ? 'Stick rows · X gets out' : 'Stick rides · A jumps · X gets off');
   return true;
 }
 export function dismount() {
@@ -78,34 +72,22 @@ export function rideTick(dt, k) {
   let wx = fx * -d.y + rx * d.x, wz = fz * -d.y + rz * d.x;
   const wl = Math.hypot(wx, wz);
   if (wl > 1) { wx /= wl; wz /= wl; }
-  m.ride = { x: wx, z: wz, jump: inp.pressed('a') || (inp.held('a') && m.onGround), yaw: wl > 0.15 ? Math.atan2(wx, wz) : m.yaw, fwd: -d.y, look: P.yaw };
-  const seat = MOBS[m.type].cart ? 0.35 : MOBS[m.type].boat ? 0.15 : 1.05;
-  if (MOBS[m.type].cart) { S.stats.railed = (S.stats.railed || 0) + (m.v || 0) * dt; if (S.stats.railed > 100) kk?.achieve?.('railway'); if ((m.v || 0) > 1 && Math.random() < dt * m.v * 1.5) snd.rails(k, m.v); }
+  m.ride = { x: wx, z: wz, jump: inp.pressed('a') || (inp.held('a') && m.onGround), yaw: wl > 0.15 ? Math.atan2(wx, wz) : m.yaw };
+  const seat = MOBS[m.type].boat ? 0.15 : 1.05;
   P.x = m.x; P.z = m.z; P.y = m.y + seat;
   P.vx = m.vx; P.vz = m.vz; P.vy = 0;
   P.onGround = true; P.inWater = false; P.fallPeak = null; P.sprinting = false;
-  P.bob += Math.hypot(m.vx, m.vz) * dt * (MOBS[m.type].vehicle ? 0.5 : 1.6);
+  P.bob += Math.hypot(m.vx, m.vz) * dt * (MOBS[m.type].boat ? 0.5 : 1.6);
 }
 
 // Put a boat down: on the water you're looking at, or on the ground.
 export function placeBoat(k) {
-  const P = S.player, cart = ITEMS[heldSlot()?.id]?.vehicle === 'cart';
+  const P = S.player;
   const [dx, dy, dz] = lookDir(P);
   for (let t = 0.5; t < REACH; t += 0.2) {
     const x = P.x + dx * t, y = P.y + EYE + dy * t, z = P.z + dz * t;
     const id = world.get(x, y, z);
     if (id < 0) return false;
-    if (cart) {
-      // a minecart goes on a rail
-      if (id !== B.rail && !SOLID[id]) continue;
-      if (id !== B.rail) { toast('Put a minecart on a rail'); return true; }
-      const at = { x: Math.floor(x) + 0.5, y: Math.floor(y), z: Math.floor(z) + 0.5, yaw: P.yaw + Math.PI, type: 'cart' };
-      if (T.guest) T.s.send('boat', at, 0);
-      else { const c = spawnMob('cart', at.x, at.y, at.z, { kept: true }); c.yaw = at.yaw; S.mobs.push(c); }
-      if (!S.creative) removeItem(P.inv, I.minecart, 1);
-      snd.place(k);
-      return true;
-    }
     if (id !== B.water && !SOLID[id]) continue;
     let fy = Math.floor(y);
     if (id === B.water) { while (world.get(x, fy + 1, z) === B.water) fy++; fy += 0.6; }
@@ -122,13 +104,10 @@ export function placeBoat(k) {
 
 export function mobHooks(k) {
   return {
-    hurtPlayer: (dmg, m, who) => harmPlayer(who, dmg, m, k),       // each player's mode counts (player.js)
-    soldier: (m, t, dt, hooks) => soldierStep(m, t, dt, hooks),     // the siege's fighters (siege.js)
-    yielded: (m) => soldierDown(m),
-    provoked: (p) => provoke(p),
+    hurtPlayer: (dmg, m, who) => (who && who !== S.player ? T.hurtGuest(who, dmg, m) : hurtPlayer(dmg, m, k)),
     spit: (m, P) => {
       const ex = P.x - m.x, ey = P.y + 1.3 - (m.y + 0.5), ez = P.z - m.z, d = Math.hypot(ex, ey, ez) || 1;
-      S.spits.push({ id: Math.random(), monster: isMonster(m), x: m.x, y: m.y + 0.5, z: m.z, vx: ex / d * 11, vy: ey / d * 11 + 0.6, vz: ez / d * 11, life: 3 });
+      S.spits.push({ id: Math.random(), x: m.x, y: m.y + 0.5, z: m.z, vx: ex / d * 11, vy: ey / d * 11 + 0.6, vz: ez / d * 11, life: 3 });
       snd.mob(k, 'spit', m);
     },
     sound: (name, m) => snd.mob(k, name, m),
@@ -140,13 +119,9 @@ export function mobHooks(k) {
       if (Math.hypot(x - S.player.x, z - S.player.z) < 16) toast(`A baby ${MOBS[type].name.toLowerCase()}!`, '#ffe28a');
     },
     slam: (m) => slam(m, k),
-    shelter: (m) => WX.shelterGoal(m),                                   // the weather (weather/life.js)
-    keepIn: () => WX.stormKeepsIn(),
     landed: (m) => trample(Math.floor(m.x), Math.floor(m.y - 0.05), Math.floor(m.z)),
     died: (m) => {
       bossDied(m);
-      soldierDown(m);
-      if (m.type === 'villager') (S.villageGone ||= {})[`${m.village}#${m.house}`] = S.day || 0;   // someone new moves in tomorrow
       const t0 = MOBS[m.type];
       const t = t0.woolly && !m.shorn ? { ...t0, drops: [...t0.drops, [WOOL0 + (m.color || 0), 1, 1]] } : t0;   // a woolly sheep gives its wool
       if (m.lastHit != null && T.host) {
@@ -175,8 +150,8 @@ export function updateSpits(dt, k) {
     s.life -= dt;
     s.vy -= 4 * dt;
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
-    if (Math.abs(s.x - P.x) < 0.5 && s.y > P.y && s.y < P.y + 1.9 && Math.abs(s.z - P.z) < 0.5 && harmPlayer(P, 3, s, k)) return false;
-    for (const o of S.others || []) if (Math.abs(s.x - o.x) < 0.5 && s.y > o.y && s.y < o.y + 1.9 && Math.abs(s.z - o.z) < 0.5 && harmPlayer(o, 3, s, k)) return false;
+    if (Math.abs(s.x - P.x) < 0.5 && s.y > P.y && s.y < P.y + 1.9 && Math.abs(s.z - P.z) < 0.5) { hurtPlayer(3, s, k); return false; }
+    for (const o of S.others || []) if (Math.abs(s.x - o.x) < 0.5 && s.y > o.y && s.y < o.y + 1.9 && Math.abs(s.z - o.z) < 0.5) { T.hurtGuest(o, 3, s); return false; }
     if (world.isSolid(s.x, s.y, s.z)) { R?.burst(s.x, s.y, s.z, BLOCKS[B.glowgel].side, 6); return false; }
     return s.life > 0;
   });

@@ -1,28 +1,19 @@
 // Cragmoor: The player each step: looking, moving, jumping, swimming, mining, using; health, hunger, damage, death and respawn.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { PERK } from './pastimes/hooks.js';
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
-import { BLOCKS, ITEMS, B, I, breakInfo, SOLID, slotName, ENCH } from './defs.js';
-import { MOBS, damageMob, alertPets, isPeaceful, isMonster } from './mobs.js';
+import { BLOCKS, ITEMS, B, I, breakInfo, SOLID } from './defs.js';
+import { MOBS, damageMob, alertPets } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
 import { openScreen, closeScreen } from './screens.js';
 import { EYE, REACH, S, world, R, kk, T, toast, lookDir, heldSlot } from './state.js';
 import { snd } from './sounds.js';
 import { breakBlock, interact, eat, place, till, EAT_TIME } from './actions.js';
 import { throwEgg, trample, dropEverything } from './farm.js';
-import { WX } from './weather/hooks.js';   // skating, sledding, snowmen, instruments
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
-import { usePet } from './pets.js';
 import { useRod } from './fishing.js';
 import { openMap } from './mapview.js';
-import { tradeWith, talk as villagerTalk } from './villagers.js';
-import { useStoryItem } from './story.js';
 import { updateHeldGear, shieldBlocks } from './combat.js';
-import { seatTick } from './decor.js';
-import { swingNet } from './bugs.js';
-import { openBottle } from './beach.js';
-import { useLighter } from './fire.js';
 
 // The direction with the longest clear view at eye level, so a new game doesn't start facing a hill.
 export function openYaw(P) {
@@ -37,30 +28,9 @@ export function openYaw(P) {
 }
 
 // ---------------------------------------------------------------- damage
-// A Peaceful player takes a quarter of what a creature does (at least half a point).
-export const gentleDmg = (dmg) => Math.max(0.5, dmg / 4);
-
-// A creature (or its spit) hurts a player: you, or on the host a guest's figure. Every creature's hit
-// goes through here, so each player's own mode counts (playerMode): night monsters (source.monster, or
-// any hostile creature but a boss, isMonster) leave Peaceful players alone; anything else they
-// provoked (a wolf, a guard, a bee, the Cragmaw, a story's soldiers) hurts them a quarter as much, and
-// a single such hit never takes their last heart. Returns false when it left them alone.
-export function harmPlayer(p, dmg, source, k) {
-  const who = p || S.player;
-  const peaceful = isPeaceful(S, who);
-  const monster = isMonster(source);
-  if (peaceful && monster) return false;
-  if (peaceful) dmg = gentleDmg(dmg);
-  if (who === S.player) hurtPlayer(dmg, source, k, { gentle: peaceful });
-  else T.hurtGuest?.(who, dmg, source, { gentle: peaceful, monster });
-  return true;
-}
-
-// You get hurt. gentle: a creature's hit on a Peaceful player (harmPlayer), never your last heart.
-export function hurtPlayer(dmg, from, k, { armor = true, gentle = false } = {}) {
+export function hurtPlayer(dmg, from, k, { armor = true } = {}) {
   const P = S.player;
   if (S.phase !== 'play' || S.creative || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
-  if (T?.dedicated) return;          // an online server's host isn't really there
   if (kk?.net?.pairing) return;      // nobody gets hurt while scanning codes
   if (shieldBlocks(from, k)) { P.hurtT = 0.25; return; }
   if (armor) {
@@ -68,12 +38,11 @@ export function hurtPlayer(dmg, from, k, { armor = true, gentle = false } = {}) 
     dmg *= 1 - Math.min(0.8, pts * 0.04);
     for (let i = 0; i < 4; i++) if (P.armor[i] && wear(P.armor, i)) toast('Your armor broke', '#ff9a8a');
   }
-  if (gentle) { dmg = Math.max(0.5, dmg); if (P.hp > 2) dmg = Math.min(dmg, P.hp - 2); }
   P.hp = Math.max(0, P.hp - dmg);
   P.hurtT = 0.5;
   if (from?.type && !T.guest) alertPets(S, from);      // your dog or cat goes for it
   P.exhaust += 0.1;
-  if (from && from.x != null) {      // (fire and the like hurt without a push)
+  if (from) {
     const dx = P.x - from.x, dz = P.z - from.z, d = Math.hypot(dx, dz) || 1;
     P.vx += dx / d * 6; P.vz += dz / d * 6; P.vy = Math.max(P.vy, 4.5);
   }
@@ -84,10 +53,8 @@ export function hurtPlayer(dmg, from, k, { armor = true, gentle = false } = {}) 
 
 export function die(k) {
   // Survival: everything you carry falls where you fell, to go back for
-  // (unless the world's recipe keeps your things: recipe.js rules.keepInventory)
-  if (!S.creative && !S.peaceful && !S.recipe?.rules?.keepInventory) dropEverything();
+  if (!S.creative && !S.peaceful) dropEverything();
   S.player.eating = null;
-  S.player.seat = null;
   S.phase = 'dead';
   S.player.dead = true;
   S.deadT = 0;
@@ -97,7 +64,7 @@ export function die(k) {
 
 export function respawn() {
   const P = S.player;
-  const [x, y, z] = S.wakeAt?.() || S.bed || S.spawn;      // wakeAt: the siege's camp, while it's on (siege.js)
+  const [x, y, z] = S.bed || S.spawn;
   Object.assign(P, { x, y, z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, exhaust: 0, air: 10, fallPeak: null, frozen: true, hurtT: 0, mine: null, dead: false });
   S.phase = 'play';
 }
@@ -147,7 +114,7 @@ export function nearStations(P) {
     const b = world.get(P.x + x, P.y + 1 + y, P.z + z);
     if (b === B.workbench) st.add('bench');
     else if (b === B.forge) st.add('forge');
-    else if (b === B.pot || b === B.stove) st.add('pot');   // (a stove cooks what a pot does: pastimes/kitchen.js)
+    else if (b === B.pot) st.add('pot');
   }
   return st;
 }
@@ -158,15 +125,13 @@ export function nearStations(P) {
 export function updatePlayer(dt, k) {
   const P = S.player, inp = k.input, o = S.opts;
   // ---- look
-  // On a computer the mouse has one speed and invert, the kit's (pause menu → Controls → Mouse speed), and
-  // Options' Stick speed and Invert stick are a controller's; on a phone they're the look pad's.
-  const lk = inp.look(), desk = !!k.desktop;
-  const sens = (0.5 + (desk ? 5 : o.sens) * 0.15) * Math.PI;
+  const lk = inp.look();
+  const sens = (0.5 + o.sens * 0.15) * Math.PI;
   P.yaw -= lk.x * sens;
-  P.pitch -= lk.y * sens * (!desk && o.invert ? -1 : 1);
-  const rx = inp.axis('rx'), ry = inp.axis('ry'), stick = desk ? (0.5 + o.sens * 0.15) / 1.25 : 1;
-  P.yaw -= Math.sign(rx) * rx * rx * 3.2 * dt * stick;
-  P.pitch -= Math.sign(ry) * ry * ry * 2.4 * dt * stick * (o.invert ? -1 : 1);
+  P.pitch -= lk.y * sens * (o.invert ? -1 : 1);
+  const rx = inp.axis('rx'), ry = inp.axis('ry');
+  P.yaw -= Math.sign(rx) * rx * rx * 3.2 * dt;
+  P.pitch -= Math.sign(ry) * ry * ry * 2.4 * dt * (o.invert ? -1 : 1);
   P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch));
   trackFoe(P, inp, dt);
 
@@ -184,7 +149,6 @@ export function updatePlayer(dt, k) {
   const d = inp.dir();
   const mag = Math.min(1, Math.hypot(d.x, d.y));
   if (P.riding) rideTick(dt, k);
-  else if (seatTick(k)) { /* sitting: the seat holds you */ }
   else {
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
   let wx = fx * -d.y + rx2 * d.x, wz = fz * -d.y + rz2 * d.x;
@@ -196,22 +160,14 @@ export function updatePlayer(dt, k) {
   if (fwd && !P.fwd) P.sprintOn = P.flickGap > 0;
   else if (!fwd && P.fwd) { P.flickGap = 0.35; P.sprintOn = false; }
   P.fwd = fwd;
-  // (a keyboard: Ctrl sprints, Shift sneaks: slow, and you don't step off an edge)
-  const sprintKey = inp.held('sprint');
-  P.sneaking = inp.held('sneak') && !P.flying && !P.inWater && !P.climbing;
-  const sprint = (fwd && P.sprintOn) || (!P.flying && (inp.held('select') || sprintKey) && d.y < 0 && !P.sneaking);
+  const sprint = (fwd && P.sprintOn) || (!P.flying && inp.held('select') && d.y < 0);
   P.sprinting = sprint && (P.food > 6 || S.creative || S.peaceful) && !P.inWater;
   let speed = P.sprinting ? 5.6 : 4.3;
   if (P.inWater) speed = 2.4;
-  if (P.flying) speed = (P.sprintOn || sprintKey) && fwd ? 16 : 9;
-  if (P.sneaking) speed *= 0.32;
+  if (P.flying) speed = P.sprintOn && fwd ? 16 : 9;
   if (P.mine) speed *= 0.85;
-  if (P.fx?.swift > 0 && !P.flying) speed *= 1.3;        // a Swiftfoot Brew
-  if (!P.flying && !P.inWater) speed *= PERK.walk(P);    // roads and the exploring skill (pastimes/)
   if (P.blocking || P.draw > 0) speed *= 0.45;      // a raised shield or a drawn bow slows you down
-  const gf = WX.groundFeel(P, wx, wz, dt);                   // ice skates, a sled on snow (weather/winter.js)
-  speed *= gf.speed;
-  const accel = (P.flying ? 8 : P.onGround ? 14 : P.inWater ? 6 : 3.5) * gf.accel;
+  const accel = P.flying ? 8 : P.onGround ? 14 : P.inWater ? 6 : 3.5;
   P.vx += (wx * speed - P.vx) * Math.min(1, accel * dt);
   P.vz += (wz * speed - P.vz) * Math.min(1, accel * dt);
 
@@ -224,7 +180,7 @@ export function updatePlayer(dt, k) {
   }
   if (!S.creative) P.flying = false;
   if (P.flying) {
-    const want = (jump ? 7.5 : 0) - (inp.held('select') || inp.held('sneak') ? 7.5 : 0);
+    const want = (jump ? 7.5 : 0) - (inp.held('select') ? 7.5 : 0);
     P.vy += (want - P.vy) * Math.min(1, 18 * dt);
     if (!want && Math.abs(P.vy) < 0.05) P.vy = 0;
     P.fallPeak = null;
@@ -252,27 +208,17 @@ export function updatePlayer(dt, k) {
   P.jumpCool = Math.max(0, (P.jumpCool || 0) - dt);
   P.vy = Math.max(P.vy, -50);
   const wasWater = P.inWater, wasGround = P.onGround;
-  const x0 = P.x, y0 = P.y, z0 = P.z, vy0 = P.vy;
+  const x0 = P.x, z0 = P.z, vy0 = P.vy;
   step(world, P, dt);
-  // sneaking: walking off the edge of a block stops you at it instead
-  if (P.sneaking && wasGround && !P.onGround && !jump && vy0 <= 0) {
-    const r = P.w - 0.02, under = (x, z) => [[-r, -r], [r, -r], [-r, r], [r, r]].some(([a, c]) => world.isSolid(x + a, y0 - 0.1, z + c));
-    if (!under(P.x, P.z)) {
-      if (under(P.x, z0)) { P.z = z0; P.vz = 0; } else if (under(x0, P.z)) { P.x = x0; P.vx = 0; } else { P.x = x0; P.z = z0; P.vx = P.vz = 0; }
-      P.y = y0; P.vy = 0; P.onGround = true;
-    }
-  }
   // landing hard from a jump or a fall tramples tilled soil (and what grows on it)
   if (P.onGround && !wasGround && vy0 < -7.6 && !P.flying) trample(Math.floor(P.x), Math.floor(P.y - 0.05), Math.floor(P.z));
-  if (P.flying && P.onGround && (inp.held('select') || inp.held('sneak'))) { P.flying = false; toast('Landed'); }
+  if (P.flying && P.onGround && inp.held('select')) { P.flying = false; toast('Landed'); }
   if (P.inWater && !wasWater && P.vy < -6) snd.splash(k);
   // falling damage
   if (!P.onGround && !P.inWater && !P.climbing) P.fallPeak = P.fallPeak == null ? P.y : Math.max(P.fallPeak, P.y);
   if (P.onGround && !wasGround && P.fallPeak != null) {
     const h = P.fallPeak - P.y;
     if (h > 3.3) hurtPlayer(Math.floor(h - 3), null, k, { armor: false });
-    // landing on a stalagmite's point hurts from any real height
-    if (h > 1.4 && world.get(Math.floor(P.x), Math.floor(P.y + 0.1), Math.floor(P.z)) === B.stalagmite) hurtPlayer(Math.floor(h) + 2, null, k, { armor: false });
   }
   if (P.onGround || P.inWater || P.climbing) P.fallPeak = null;
   // walking costs a little food, and makes footsteps
@@ -305,7 +251,7 @@ export function updatePlayer(dt, k) {
     if (P.attackT <= 0) {
       const held = heldSlot();
       const tool = held && ITEMS[held.id].tool;
-      const dmg = (tool ? tool.dmg : 1) + (ENCH[held?.ench]?.dmg || 0) + PERK.hit();    // a Sharp sword; the combat skill (pastimes/)
+      const dmg = tool ? tool.dmg : 1;
       if (T.guest) { T.s.send('hit', { id: mob.id, dmg, x: P.x, z: P.z }, 0); mob.hurtT = 0.35; snd.mob(k, 'mobhurt', mob); }
       else { mob.lastHit = null; damageMob(S, mob, dmg, P, mobHooks(k)); alertPets(S, mob); }
       if (held && tool && wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
@@ -317,7 +263,7 @@ export function updatePlayer(dt, k) {
     }
   } else if (hit && mining && !P.foe) {
     const held = heldSlot();
-    const time = S.creative ? 0.16 : breakInfo(hit.id, held?.id ?? null, held?.ench).time * PERK.mine();   // (the mining skill: pastimes/)
+    const time = S.creative ? 0.16 : breakInfo(hit.id, held?.id ?? null).time;
     if (!P.mine || P.mine.x !== hit.x || P.mine.y !== hit.y || P.mine.z !== hit.z || P.mine.id !== hit.id) P.mine = { x: hit.x, y: hit.y, z: hit.z, id: hit.id, t: 0, tick: 0 };
     P.mine.t += dt;
     P.mine.tick -= dt;
@@ -340,22 +286,14 @@ export function updatePlayer(dt, k) {
     const it = slot && ITEMS[slot.id];
     let done = false;
     if (it?.rod && usePress) done = useRod(k);           // fishing works from a boat too
-    if (!done && it?.net && usePress) done = swingNet(k, !!(hit || mob));   // a bug in front of you, or a swing
-    if (!done && usePress && slot && ITEMS[slot.id].kinds?.[slot.dmg]?.family === 'bottle') done = openBottle(k);
-    if (!done && (slot?.id === I.map || slot?.id === I.chronmap) && usePress) { openMap(); done = true; }
+    if (!done && slot?.id === I.map && usePress) { openMap(); done = true; }
     if (!done && P.riding && usePress) { dismount(); done = true; }
-    if (!done && mob && usePress && MOBS[mob.type].villager) done = villagerTalk.chat(mob, k) || tradeWith(mob, k);   // a conversation first (talk/), else their trades
-    if (!done && mob && usePress && mob.tame) done = usePet(mob, slot, k);   // your pet's menu, its collar (pets.js)
     if (!done && mob && slot && usePress) done = feedAnimal(mob, slot, k);
-    if (!done && mob && usePress && (MOBS[mob.type].vehicle || (mob.tame && mob.saddled))) done = mount(mob);
+    if (!done && mob && usePress && (MOBS[mob.type].boat || (mob.tame && mob.saddled))) done = mount(mob);
     if (!done && hit && usePress) done = interact(hit, k);
-    if (!done && usePress) done = useStoryItem(slot);     // a book, the journal (story.js)
     if (!done && hit && it?.tool?.kind === 'hoe' && usePress) done = till(hit, k);
-    if (!done && hit && it?.lights && usePress) done = useLighter(hit, slot, k);   // flint and steel, a fire charge (fire.js)
     if (!done && hit && it?.plants != null && hit.id === B.farmland) { done = place(hit, k); P.placedLast = done; P.useT = 0.22; }
-    if (!done && hit && slot?.id === I.snowball && usePress) done = WX.buildSnowman(hit, k);   // on two snow blocks (weather/winter.js)
-    if (!done && it?.throws && usePress) done = throwEgg(k, slot.id);
-    if (!done && it?.instrument && usePress) done = WX.useInstrument(it.instrument);    // a barometer, the almanac (weather/forecast.js)
+    if (!done && it?.throws && usePress) done = throwEgg(k);
     if (!done && it?.vehicle && usePress) done = placeBoat(k);
     if (!done && slot && it.food && usePress) startEating(slot);
     if (!done && hit && slot && (isBlockItem(slot.id) || ITEMS[slot.id].places)) {
@@ -378,7 +316,7 @@ export function updatePlayer(dt, k) {
 // luring with food in hand never eats it by mistake). Letting go stops.
 function startEating(slot) {
   const P = S.player;
-  if (P.food >= 20 && !ITEMS[slot.id].brew) { toast('You’re full'); return; }
+  if (P.food >= 20) { toast('You’re full'); return; }
   P.eating = { id: slot.id, t: 0, crumb: 0 };
 }
 export function updateEating(dt, k, holding) {
@@ -398,7 +336,7 @@ export function updateEating(dt, k, holding) {
     eat(slot, k);
     P.eating = null;
     const next = heldSlot();
-    if (next && next.id === e.id && P.food < 20 && !ITEMS[e.id].brew) P.eating = { id: e.id, t: 0, crumb: 0.1 };   // keep holding: the next bite
+    if (next && next.id === e.id && P.food < 20) P.eating = { id: e.id, t: 0, crumb: 0.1 };   // keep holding: the next bite
   }
 }
 
@@ -406,7 +344,7 @@ export function canAutoJump(P, wx, wz) { return canHop(world, P, wx, wz); }
 
 export function announceHand() {
   const s = heldSlot();
-  toast(s ? slotName(s) : 'Empty hand');
+  toast(s ? ITEMS[s.id].name : 'Empty hand');
 }
 
 // ---------------------------------------------------------------- survival
@@ -435,7 +373,7 @@ export function updateSurvival(dt, k) {
   } else { P.drownT = 0; P.air = Math.min(10, P.air + dt * 5); }
   // magma and spines
   P.burnT = Math.max(0, P.burnT - dt);
-  if (P.inMagma && P.burnT <= 0) { P.burnT = 0.5; hurtPlayer(P.inLava ? 4 : 3, null, k, { armor: false }); }
+  if (P.inMagma && P.burnT <= 0) { P.burnT = 0.5; hurtPlayer(3, null, k, { armor: false }); }
   if (P.onCactus && P.burnT <= 0) { P.burnT = 0.6; hurtPlayer(1, null, k); }
   if (P.y < -20) hurtPlayer(4, null, k, { armor: false });
 }

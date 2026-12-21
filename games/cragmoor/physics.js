@@ -90,13 +90,10 @@ export function step(world, e, dt, { stepUp = 0.6 } = {}) {
   }
   e.onGround = ground;
   const feet = world.get(e.x, e.y + 0.1, e.z), mid = world.get(e.x, e.y + e.h * 0.5, e.z), eye = world.get(e.x, e.y + e.h * 0.9, e.z);
-  // lava (land 3's volcanoes and deep pools) is thick like water and burns like magma
-  e.inLava = feet === B.lava || mid === B.lava;
-  e.inWater = feet === B.water || mid === B.water || e.inLava;
-  e.headWater = eye === B.water || eye === B.lava;
+  e.inWater = feet === B.water || mid === B.water;
+  e.headWater = eye === B.water;
   e.climbing = world.get(e.x, e.y + 0.2, e.z) === B.ladder || world.get(e.x, e.y + 1.2, e.z) === B.ladder;
-  e.inMagma = world.get(e.x, e.y - 0.05, e.z) === B.magma || feet === B.magma || e.inLava;
-  e.inFire = feet === B.fire || mid === B.fire;      // fire.js: it burns, and sets you alight
+  e.inMagma = world.get(e.x, e.y - 0.05, e.z) === B.magma || feet === B.magma;
   e.onCactus = touching(world, e, B.cactus);
 }
 

@@ -4,59 +4,54 @@ Automated checks for the kit and the games. Run them before pushing anything tha
 touches `kit/` or a game.
 
 ```sh
-npm test                           # everything, in parallel, slowest files first (once before pushing)
-tools/tests/run.sh --area kit      # the files that matter for one part (table below), while building
+npm test                           # everything, in parallel: about 70 s (bots alone: about 20 s)
 tools/tests/run.sh bots            # game bots only: plain Node, no browser
 tools/tests/run.sh browser         # browser tests only
 tools/tests/run.sh cragmoor        # every file whose name contains "cragmoor"
 tools/tests/run.sh rivet layout    # several at once
-JOBS=2 tools/tests/run.sh          # a fixed number at once (default: by the free CPUs)
+JOBS=2 tools/tests/run.sh          # fewer at once (default: one per CPU)
 VERBOSE=1 tools/tests/run.sh karts # print every PASS line too
-REPEAT=5 tools/tests/run.sh siege  # each file 5 times at once: hunting a flaky check
-TEST_SEED=random tools/tests/run.sh bots   # bots with other random numbers (default: the same every run)
 ```
 
-Run only what your change touches: a game's own files (`run.sh <id>`) or its area, plus `run.sh browser` for kit changes.
-The areas' files are in `run.sh` (`run.sh --area list` shows them).
+Run only what your change touches: a game's own files (`run.sh <id>`), plus `run.sh browser` for kit changes.
 
-**Sharing the machine** (agents in several worktrees at once): a run of more than 3 files queues for
-`/tmp/fold-arcade-suite.lock` (it says whose run it's waiting for; `FOLD_NO_LOCK=1` skips); how many files run
-at once follows the free CPUs (two per CPU that other processes leave idle, measured from `/proc`, not
-counting the run's own tests and browsers; capped by free memory), and each file's 300 s limit grows with the load; a file
-that fails is run again alone at the end, and the run fails only if it fails again (both outputs are shown:
-"passed alone" means a check that depends on the machine's speed, to fix). `run.sh` serves this checkout on a
-free port of its own. For one browser test by hand: `tools/test-server.sh start` (this worktree's own server,
-on a free port; `lib/browser.cjs` finds it and refuses a server serving another checkout), then
-`node tools/tests/browser/layout.cjs`. Each file finishes in under 2 minutes.
-
-| Area (`--area`) | For changes to |
-|---|---|
-| `cragmoor-gen` | Cragmoor's world generation: lands, places, eras, recipes, the story's places; chunk meshes |
-| `cragmoor-play` | Cragmoor's play: creatures, towns, farming, fire, weather, modes |
-| `cragmoor-ui` | Cragmoor's menus, chat, world maker, looks |
-| `cragmoor-saves` | Saves, sharing, storage |
-| `multiplayer` | Playing together, online |
-| `kit` | `kit/`, the pages, offline and updates |
-| `games` | The 2D games |
-| `server` | `server/` (also `cd server && uv run pytest -q`) |
-| `docs` | `AGENTS.md`, READMEs, `docs/`, file headers, registries |
-| `cragmoor-pastimes` | Cragmoor's pastimes: travel, noticeboards, cooking and orchards, skills |
-| `perf` | Speed: the scheduler, budgets, anything per frame, chunk meshes and cave culling |
+`run.sh` starts and stops the local server (`tools/test-server.sh`) when a browser
+test needs it. Each file prints `PASS`/`FAIL` lines and finishes in under 2 minutes, so
+an agent can also run them one per command: `node tools/tests/browser/layout.cjs`
+(with the server started).
 
 Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions. Elsewhere:
 `npm i -D playwright && npx playwright install chromium`.
 
 ## What's covered
 
-Each folder has its own map, generated from the test files' header comments (`tools/filemap.mjs`, run by
-`node tools/precache.mjs`): a new test file adds its own row by its header, never a hand-edited table.
-
-| Folder | What's in it |
+| File | Checks |
 |---|---|
-| [`bots/`](bots/README.md) | Game bots in plain Node (`lib/kit-stub.mjs`, Cragmoor's helpers `lib/cragmoor.mjs`, two copies of the game `lib/twocopies.mjs`) |
-| [`browser/`](browser/README.md) | Browser tests in headless Chromium faking the Duo (`lib/browser.cjs`) |
-| [`sweep/`](sweep/README.md) | Cragmoor's bug sweep: worlds built headlessly and searched for what's broken |
-| `online-e2e.sh`, `online-e2e.mjs` | The online server end to end (`server/`) |
+| `bots/trucks.mjs` | Mud Monster: a bot drives all 4 stages at upgrade levels 0, 2 and 5. Each must finish with no wrecks. The truck must hop over Dusty Hills bumps, jump coins must be reachable, and flips must score |
+| `bots/karts.mjs` | Kart Rally (the race code shared with 3D): roads never overlap, no kart stalls, you finish 3 laps with the computer karts close behind |
+| `bots/cragmoor-*.mjs` | Cragmoor, in five files that run at once (`world`, `play`, `modes`, `farm`, `animals`; helpers in `lib/cragmoor.mjs`): world generation (deterministic, fast, caves, ores, trees, water), light flood fill and meshing, every recipe reachable, then the game: walking, digging, placing, falling, hunger, eating, fighting, death and respawn, falling sand, doors, water flow, drowning, save and load, tapping the screen's menus (and outside them to close), Invert look off and Auto jump on by default, Creative and Peaceful modes, farming (crops, fences, breeding, eggs), pigs, dogs and cats that bite back when hit and can be tamed to follow you and defend you, taming, saddling and riding a horse, boats floating and rowing, leaves withering into saplings and crabapples, fast forward and grow while away |
+| `bots/rivet.mjs` | Rivet Raid: each mechanic (moving, aiming, guns, grenades, knife, captives, pickups, the Strider), the same seed replaying identically, save round-trip and a broken save refused, random play on every mission without errors, and a run through all three missions and bosses |
+| `bots/knockabout.mjs` | Knockabout: hard CPU matches finish with KOs and no fighter dominates, 4-fighter matches on every stage, the match is deterministic, two fake phones over a laggy link (through `kit/lockstep.js`) play the identical match frame by frame, smash attacks, shields, ledges, Wisp's three jumps, and the menus |
+| `bots/together.mjs` | Cragmoor played together: two copies of the game (each with an in-memory `k.db`) joined through `kit/session.js` over a fake link. The guest joins next to the host and sees what was built before; blocks both ways; each sees the other; the host's time, creatures (which hurt the guest, and whose drops the guest's hits earn) and chests; only the host changes the mode. Then the shared world as copies: the guest's phone keeps it and their own world, both play apart, the guest switches worlds, and meeting again merges them (the host's copy wins where both changed a block; chest changes merge); the guest can host it instead; a world can be deleted |
+| `browser/twophones.cjs` | Two Duo pages pair for real (WebRTC through the kit's pairing screen, pasting the codes instead of scanning), pick fighters, start a Knockabout match on both, play it with the same state hashes, and notice when the other phone leaves |
+| `browser/together.cjs` | Two Cragmoor pages pair over real WebRTC: the second joins the first's world, each sees the other's block and the other player, the Worlds tab lists both; the guest leaves with the world saved in IndexedDB and switches back to their own world from the Worlds tab |
+| `browser/cragmoor.cjs` | Cragmoor on software WebGL with real touch: the world loads, A starts, Shaders renders through its passes (then goes off: too slow here), dragging the look pad turns, holding it still mines, tapping the top screen works the bag and options, and an edited block survives a reload (IndexedDB) |
+| `browser/layout.cjs` | Layout on an open Duo (installed app and Safari tab), the closed Duo (outer screen: game on top, controller below), sideways, a regular iPhone (upright and sideways), an iPad and a computer. Split at 476; folding mid-game saves, pauses and carries on outside; resizing without a real change doesn't redraw (no flicker) |
+| `browser/saves.cjs` | Every 2D game saves on pause and resumes after a reload |
+| `browser/updates.cjs` | The launch update check against a fake deploy: same version, newer version, stuck cache (no reload loop), offline. Plus Settings → Updates |
+| `browser/touch.cjs` | Real touch events: A starts and drives, no text gets selected (the iOS magnifier), the pause menu works by touch |
+| `browser/screens.cjs` | Every game, Kart Rally 3D and Cragmoor included (software WebGL), runs with no errors. Screenshots of title and play go to `tools/tests/out/` |
+| `bots/manual.mjs` | Every game ships `manual.js` with the right shape; for a few questions per game the helper's keyword ranking puts the answering section first; Cragmoor's manual is its Guide; search and the no-model answer |
+| `browser/manual.cjs` | The pause menu's Manual and Ask: the manual opens, moves by controller keys, searches and closes (B, ✕, Escape); the helper opens, minimizes to every corner and back, answers offline from the manual with no model, streams and stops with a fake model; the background model download (fake network and GPU) resumes, shows in Settings and deletes. The real model is never downloaded or run here |
+
+## How they work
+
+- **Bots** (`lib/kit-stub.mjs`) load a game module in Node with a stub kit. The bot
+  presses buttons by setting `ctl.held` and `ctl.x`, calls `game.update(1/60, k)`, and
+  reads the game's state through its `_debug` export.
+- **Browser tests** (`lib/browser.cjs`) fake an open iPhone Duo in Chromium. The viewport
+  is 669×951 and the screen reports 466×678 at 3×, which is how the kit recognises the Duo.
+  `{ standalone: true, inner: 869 }` adds the installed-app quirks.
 
 ## Adding a game
 
