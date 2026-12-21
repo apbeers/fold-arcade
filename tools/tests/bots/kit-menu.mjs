@@ -119,4 +119,14 @@ const pad = (m, b) => m.step({ pressed: (x) => x === b, keyPressed: () => false 
   check('picking one sets it', crag.mode === 'medium' && m.items().some((it) => it.label === '✓ Medium'));
 }
 
+// a page already on top is never pushed again (a game's main menu, whose B pauses, must not sit twice on the stack)
+{
+  const m = createMenu();
+  const main = () => ({ title: 'Main', back: null, items: [{ label: 'Play' }] });
+  m.show(main); m.push(main); m.push(main);
+  check('pushing the page that is already on top changes nothing', m.depth === 1 && !m.canBack());
+  m.push({ title: 'Other', items: [{ label: 'x' }] }); m.push(main);
+  check('a different page still pushes', m.depth === 3);
+}
+
 done();

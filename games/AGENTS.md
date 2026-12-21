@@ -52,7 +52,7 @@ export const _debug = { /* state for tests */ };
 - **Input:** only `k.input`. Menus, inventories and settings work both by tapping the game screen
   (`k.input.pointer()`) and with the controller, and always have a visible way to close (✕, B, or a tap outside).
 - **No pause screen; menus on the kit's frame:** START opens the kit's menu (unless `handlesStart: true`). A
-  new game's own menus (title, levels, options) are pages on `k.menu`, short messages `k.notice`. New games and
+  new game's own menus (title, levels, options) are pages on `k.menu`, short messages `k.notice` (the top pill, the only one; don't draw your own). A game may give its menus and notices their own look with `menuTheme` (`kit/AGENTS.md`). New games and
   modes are picked on the game's own main screen. Graphics settings: opt in with `graphics: true` only if
   the game needs them.
 - **Saves:** plain JSON; bump `saveVersion` when the shape changes; `load()` throws on data it can't use.

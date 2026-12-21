@@ -34,7 +34,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     const all = [A, B, C];
 
     // Ann: Online → Host a race
-    await press(A.p, 'ArrowDown', 2); await press(A.p, 'z'); await press(A.p, 'z');
+    await press(A.p, 'ArrowDown'); await press(A.p, 'z'); await press(A.p, 'z');
     await until(async () => (await st(A)).code && (await st(A)).host, 15000);
     const code = (await st(A)).code;
     check('Ann hosts an online race from the menus and gets a code', !!code && (await st(A)).state === 'olobby', code);
@@ -42,8 +42,15 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
     // Bob and Cat: Online → Join with a code, typed into the kit's box
     for (const P of [B, C]) {
-      await press(P.p, 'ArrowDown', 2); await press(P.p, 'z'); await press(P.p, 'ArrowDown'); await press(P.p, 'z');
+      await press(P.p, 'ArrowDown'); await press(P.p, 'z'); await press(P.p, 'ArrowDown'); await press(P.p, 'z');
       await P.p.waitForSelector('#fa-net:not([hidden]) .fa-net-paste', { timeout: 8000 });
+      if (P === B) {
+        // the code screen is one column on the kit's card, each part with its own room, all on screen
+        const col = await P.p.evaluate(() => { const R = (s) => document.querySelector(s)?.getBoundingClientRect(); const pn = R('.fa-net-panel'), t = R('.fa-net-title'), st = R('.fa-net-stage'), hp = R('.fa-net-help'), rw = R('.fa-net-row'), x = R('.fa-net-close');
+          return { inside: pn.y >= 0 && pn.bottom <= innerHeight + 1 && pn.x >= 0 && pn.right <= innerWidth + 1, order: t.bottom <= st.y + 1 && st.bottom <= hp.y + 1 && hp.bottom <= rw.y + 1, xLeft: x.x < innerWidth / 2 }; });
+        check('the code screen is a column on the kit’s card, with nothing on top of anything, ✕ at the left', col.inside && col.order && col.xLeft, JSON.stringify(col));
+        await P.p.screenshot({ path: path.join(OUT, 'online-code-screen.png') });
+      }
       await P.p.fill('.fa-net-paste', P === B ? code : code.replace(/-/g, ' ').toUpperCase());
       await P.p.press('.fa-net-paste', 'Enter');
     }

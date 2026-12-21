@@ -30,7 +30,9 @@ const mesh = (inp, greedy) => meshChunk(inp.around.map((b) => b.slice()), inp.me
 // the triangle holding the point, its corners' values mixed by where it is in it.
 function faces(m, cells, others) {
   const P = m.pos, I = m.index, n = I.length / 6;
-  const pos = (v, a) => P[v * 3 + a] / POS_SCALE - POS_OFF;
+  // (a joined face reaches 1/256 of a block past its edges, mesh.js OVERLAP, so no hairline shows between it and
+  // the faces that meet it part way along: the corners count as the whole number they sit next to)
+  const pos = (v, a) => { const x = P[v * 3 + a] / POS_SCALE - POS_OFF, r = Math.round(x); return Math.abs(x - r) <= 1 / POS_SCALE + 1e-9 ? r : x; };
   for (let q = 0; q < n; q++) {
     const tri = [[I[q * 6], I[q * 6 + 1], I[q * 6 + 2]], [I[q * 6 + 3], I[q * 6 + 4], I[q * 6 + 5]]];
     const vs = [...new Set([...tri[0], ...tri[1]])];

@@ -5,7 +5,8 @@
 // online a hello with the player's name to change.
 //
 //   mountHomePeople({ buttons, strip, gameTitle })   buttons: where the two header buttons go; strip: the
-//   friends section (hidden while there's nothing to show). Returns { share, friends }.
+//   friends section (always shown: with no friends it says how to add them). Also the saved / synced dot
+//   beside the buttons (save-status.js): tap it for what it means. Returns { share, friends }.
 
 import { cloud } from './vault-cloud.js';
 import { createShare, avatar } from './share.js';
@@ -13,6 +14,7 @@ import { createFriends, placeOf } from './people.js';
 import { linkHash } from './codes.js';
 import { notice } from './notice.js';
 import { vault, PLATFORM } from './vault.js';
+import { saveStatus, statusWords } from './save-status.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const playUrl = (w) => `play.html?g=${encodeURIComponent(w.game)}&world=${encodeURIComponent(w.id)}`;
@@ -27,6 +29,23 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
   });
   cloud.setActivity?.(null, null);       // on the home screen: online, not playing anything
 
+  // the saved / synced dot: green when this device and (if online saves are on) the server are fine, red when not
+  if (buttons) {
+    const dot = el('button', 'status-dot'); dot.type = 'button';
+    const light = el('span', 'status-dot-light'); dot.append(light);
+    const paint = () => {
+      const st = saveStatus(), ok = st.every((s) => s.ok);
+      dot.classList.toggle('bad', !ok);
+      dot.setAttribute('aria-label', `Save status: ${st.map((s) => s.label).join('. ')}`);
+      dot.title = st.map((s) => s.label).join(' · ');
+    };
+    dot.onclick = () => {
+      const st = saveStatus();
+      notice(st.map(statusWords).join(' '), { id: 'save-status', sticky: true, tone: st.every((s) => s.ok) ? 'ok' : 'warn' });
+    };
+    paint(); vault.onStatus(paint);
+    buttons.prepend(dot);
+  }
   if (buttons && cloud.url) {
     const mk = (label, aria, fn) => { const b = el('button', 'people-btn', label); b.type = 'button'; b.setAttribute('aria-label', aria); b.onclick = fn; return b; };
     buttons.append(mk('▦ My code', 'Show my QR code', () => share.cards()), mk('⌖ Scan', 'Scan a QR code', () => share.scan()));
@@ -51,7 +70,7 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
   let shownAsks = new Set();
   const draw = () => {
     const online = friends.online(), all = friends.list;
-    strip.hidden = !all.length && !friends.incoming.length;
+    strip.hidden = false;
     strip.replaceChildren();
     const head = el('div', 'friends-head');
     head.append(el('h2', null, 'Friends'), el('span', 'friends-count', online.length ? `${online.length} online` : all.length ? 'Nobody online right now' : ''));
@@ -86,6 +105,11 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
       }
       list.append(row);
     }
+    if (!all.length && !friends.incoming.length) {
+      const none = el('div', 'friends-none');
+      none.append(el('b', null, 'No friends yet'), el('small', null, 'Use My code and Scan at the top to add friends. Anyone you play with is added automatically.'));
+      strip.append(none);
+    }
     strip.append(list);
   };
   async function join(f, b) {
@@ -109,7 +133,7 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
     b.disabled = false;
   }
   friends.onChange(draw);
-  strip.hidden = true;
+  draw();
   if (cloud.player()) friends.refresh(); else setTimeout(() => friends.refresh(), 3000);    // a first launch: the player is made first
   addEventListener('online', () => friends.refresh());
   return { share, friends };

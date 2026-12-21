@@ -43,10 +43,17 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
     me.replaceChildren();
     const top = el('div', 'row player-top');
     const face = avatar(p || { name: '?' }, 'l');
-    const box = createTextBox({ value: p?.name || '', placeholder: 'Your name', send: true, max: 24, enterHint: 'done',
-      onSend: (v) => { v = v.trim(); if (v && v !== cloud.player()?.name) { cloud.setName(v); notice(`You’re ${v} now`); drawMe(); } } });
+    // a plain box and a Save button that always fits beside it; Save (or Enter) saves and the pill says "Saved"
+    const save = (v) => {
+      v = String(v ?? box.value).trim();
+      if (!v) { notice('Type a name first', { tone: 'warn' }); return; }
+      if (v === cloud.player()?.name) { notice('Saved', { tone: 'ok' }); return; }
+      Promise.resolve(cloud.setName(v)).then(() => { notice('Saved', { tone: 'ok' }); drawMe(); }, (e) => notice(offline(e) ? 'Connect to the internet to change this' : 'Couldn’t save it right now', { tone: 'warn' }));
+    };
+    const box = createTextBox({ value: p?.name || '', placeholder: 'Your name', send: false, max: 24, enterHint: 'done', onSend: save });
     box.el.classList.add('player-name');
-    top.append(face, box.el);
+    const saveBtn = btn('Save', () => save(), 'save-btn');
+    top.append(face, box.el, saveBtn);
     me.append(top);
     if (!p) me.append(row('Getting your player…', 'Needs a connection the first time'));
     const colors = el('div', 'row swatches');

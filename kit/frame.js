@@ -23,6 +23,31 @@ export function loadKitCss() {
   document.head.append(l);
 }
 
+// ---- themes: the look of menus and notices, set once by a game (`menuTheme` in its module, or k.menu.setTheme).
+// The kit keeps how menus work (menu.js, this file); a theme only changes how they look, through CSS variables
+// that frame.css reads (every one has today's look as its default, so a game with no theme looks as before).
+// Colours are any CSS colour; sizes any CSS length; `backdrop` any CSS background. All optional:
+//   { font, text, title, muted, panel, panelLine, panelBorder, panelRadius, shadow, item, itemLine, itemRadius, borderWidth,
+//     selected, selectedLine, selectedGlow, main, mainLine, mainSelected, danger, dangerLine, dangerText, dangerSelected,
+//     value, close, closeLine, closeText, field, fieldLine, fieldRadius, accent, backdrop, blur, clear,
+//     notice, noticeRadius, noticeShadow, sounds: { select: 'bump' } }   (sounds: the kit's sound names)
+const THEME_VARS = {
+  font: 'font', text: 'text', title: 'title', muted: 'muted', panel: 'panel', panelLine: 'panel-line', panelBorder: 'panel-border',
+  panelRadius: 'panel-radius', shadow: 'shadow', item: 'item', itemLine: 'item-line', itemRadius: 'item-radius', borderWidth: 'border',
+  selected: 'sel', selectedLine: 'sel-line', selectedGlow: 'sel-glow', main: 'main', mainLine: 'main-line', mainSelected: 'main-sel',
+  danger: 'danger', dangerLine: 'danger-line', dangerText: 'danger-text', dangerSelected: 'danger-sel', value: 'value',
+  close: 'close', closeLine: 'close-line', closeText: 'close-text', field: 'field', fieldLine: 'field-line', fieldRadius: 'field-radius',
+  accent: 'accent', backdrop: 'backdrop', blur: 'blur', clear: 'clear', notice: 'notice', noticeRadius: 'notice-radius', noticeShadow: 'notice-shadow',
+  more: 'more', moreLine: 'more-line',
+};
+export const themeNames = () => Object.keys(THEME_VARS);
+// Put a theme on an element (the menu frame's root, the notices box); null puts the default look back.
+export function applyTheme(el, theme) {
+  if (!el) return;
+  for (const v of Object.values(THEME_VARS)) el.style.removeProperty(`--fa-${v}`);
+  for (const [key, v] of Object.entries(THEME_VARS)) if (theme?.[key] != null && theme[key] !== '') el.style.setProperty(`--fa-${v}`, String(theme[key]));
+}
+
 const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
 export function createFrame({ model, id = 'fa-frame', parent = document.body, area, cover = () => null, z = null }) {
@@ -38,7 +63,9 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
   // a tap outside the panel: back (or close)
   root.addEventListener('click', (e) => { if (e.target === root) model.back(); });
 
-  let shownRev = -1, shownSig = '', boxes = new Map(), fitKey = '', suppress = false;
+  let shownRev = -1, shownSig = '', boxes = new Map(), fitKey = '', suppress = false, themed;
+  // the model's theme, put on the root when it changes
+  const theming = () => { if (model.theme !== themed) { themed = model.theme; applyTheme(root, themed); shownSig = ''; fitKey = ''; } };
 
   function sig(p) {
     return JSON.stringify([p.logo, p.look, p.title, p.text, p.hint, p.foot, p.status, p.back === null, model.focus, model.editing,
@@ -201,6 +228,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
     get suppress() { return suppress; },
     set suppress(v) { suppress = !!v; },
     sync() {
+      theming();
       const open = model.open && !suppress;
       if (root.hidden === open) { root.hidden = !open; if (open) { place(); shownSig = ''; shownRev = -1; } }
       if (!model.open) { if (boxes.size) { for (const b of boxes.values()) b.blur(); boxes = new Map(); } return; }
@@ -208,7 +236,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       if (model.rev !== shownRev) { shownRev = model.rev; render(); }
     },
     // every few frames: values that change by themselves (a page read from live state)
-    refresh() { if (model.open && !suppress) render(); },
+    refresh() { if (model.open && !suppress) { theming(); render(); } },
   };
 }
 

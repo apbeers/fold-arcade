@@ -18,7 +18,6 @@ import { column, BIOMES, generateChunk } from './gen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
-import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
@@ -115,7 +114,6 @@ function applyOpts(k) {
   if (R && (!prev || prev.shaders !== E.shaders)) R.setRich(E.shaders);
   if (R && (!prev || prev.textures !== E.textures)) R.setTextures(E.textures);   // painted the first time it's picked
   if (world) world.radius = viewRadius(E);
-  R?.farland?.setLevel(E.farLand ?? 2);
   // the 3D view's sharpness: the graphics level's, or on a computer Options → Resolution fixed by the player
   const res = resolution(k, S.opts);
   const scale = k.desktop && typeof res === 'number' ? res : E.scale;
@@ -127,7 +125,6 @@ function reset(k, seed) {
   stopWorld();
   if (k.three && !R) {
     setR(new Renderer(k.three, { shadows: ((k.deviceStore || k.store).get('opts', {}) || {}).shadows !== false }));
-    R.farland = new FarLand(R);
     k.three.render = () => R.render();
   }
   if (!T) setT(createTogether(G));
@@ -165,6 +162,17 @@ export const game = {
   music: true,                  // k.music, chosen by ambient.js
   resumePlaying: true,          // no pause menu: opening the app shows the main menu (load, how.opening), switching back keeps playing
   inMenu: () => S?.phase === 'title',   // on the main menu the kit never pauses by itself: coming back finds that menu
+  // Cragmoor's look for its menus and notices (the kit's menu theme, kit/frame.js): earth, stone and grass,
+  // square corners and a blocky face, like the world itself.
+  menuTheme: {
+    font: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', text: '#f3ead8', title: '#f6d38a', muted: '#c4b496',
+    panel: '#2a2118f2', panelLine: '#6b5336', panelBorder: '3px', panelRadius: '.2em', shadow: '0 .35em 0 #000a',
+    item: '#40321f', itemLine: '#6b5336', itemRadius: '.15em', borderWidth: '3px', selected: '#57432a', selectedLine: '#f6d38a', selectedGlow: '#f6d38a33',
+    main: '#456b2b', mainLine: '#7fa84a', mainSelected: '#54802f', danger: '#4a2218', dangerLine: '#8a3a28', dangerText: '#ffb49a', dangerSelected: '#5c2a1e',
+    value: '#bfe08a', close: '#4a2218', closeLine: '#8a3a28', closeText: '#ffb49a', field: '#1d160e', fieldLine: '#6b5336', fieldRadius: '.2em', accent: '#5f8f35',
+    more: '#4c3b25', moreLine: '#6b5336', backdrop: '#0d0a06c0', blur: 'blur(3px)', clear: 'linear-gradient(#0d0a0640, #0d0a06a0)',
+    notice: '#2a2118f2', noticeRadius: '.2em', noticeShadow: '0 .25em 0 #000a',
+  },
   background: '#0b0f18',
   // Saves that survive updates: formats.js holds the version and every conversion (see AGENTS.md → Saves)
   saveVersion: F.save,

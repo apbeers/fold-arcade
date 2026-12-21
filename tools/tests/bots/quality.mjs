@@ -127,19 +127,19 @@ function make(opts) {
   const L = ladder(false), D = ladder(true);
   check('Cragmoor: a ladder of levels, best first, the computer\'s longer (sharpness to 60%)', L.length >= 8 && D.length === L.length + 2 && D[D.length - 1].scale === 0.6);
   check('…phones never under 80% sharpness', L.every((s) => (s.scale ?? 1) >= 0.8));
-  const mine = { shaders: true, shadows: true, farLand: 3, view: 2 };
+  const mine = { shaders: true, shadows: true, view: 4 };
   check('the top level changes none of your options', JSON.stringify(capOpts(mine, L[0])) === JSON.stringify(mine));
   let ok = true;
-  for (const s of D) { const e = capOpts(mine, s); if ((e.shadows && !mine.shadows) || (e.shaders && !mine.shaders) || e.farLand > mine.farLand || e.view > mine.view) ok = false; }
-  const off = { shaders: false, shadows: false, farLand: 0, view: 0 };
-  for (const s of D) { const e = capOpts(off, s); if (e.shaders || e.shadows || e.farLand > 0 || e.view > 0 || e.looks) ok = false; }
+  for (const s of D) { const e = capOpts(mine, s); if ((e.shadows && !mine.shadows) || (e.shaders && !mine.shaders) || e.view > mine.view) ok = false; }
+  const off = { shaders: false, shadows: false, view: 0 };
+  for (const s of D) { const e = capOpts(off, s); if (e.shaders || e.shadows || e.view > 0 || e.looks) ok = false; }
   check('every level only ever lowers your options, never raises them', ok);
   let mono = true;
-  for (let i = 1; i < D.length; i++) { const a = capOpts(mine, D[i - 1]), b = capOpts(mine, D[i]); if (b.farLand > a.farLand || b.view > a.view || (b.shaders && !a.shaders) || (b.shadows && !a.shadows) || (D[i].scale ?? 1) > (D[i - 1].scale ?? 1)) mono = false; }
+  for (let i = 1; i < D.length; i++) { const a = capOpts(mine, D[i - 1]), b = capOpts(mine, D[i]); if (b.view > a.view || (b.shaders && !a.shaders) || (b.shadows && !a.shadows) || (D[i].scale ?? 1) > (D[i - 1].scale ?? 1)) mono = false; }
   check('each level is no better than the one above it', mono);
   check('presets Low, Medium, High, Ultra sit on the ladder, in order', PRESET.ultra === 0 && PRESET.ultra < PRESET.high && PRESET.high < PRESET.medium && PRESET.medium < PRESET.low && PRESET.low < L.length && GRAPHICS[0] === 'auto');
   check('sharpness follows the level (full at the top)', scaleFor(L[0]) === 1 && scaleFor(L[2]) === 0.9);
-  check('Low turns Shaders off and brings the distant land to Near; Medium keeps Shaders, without shadows', !capOpts(mine, L[PRESET.low]).shaders && capOpts(mine, L[PRESET.low]).farLand === 1 && capOpts(mine, L[PRESET.medium]).shaders && !capOpts(mine, L[PRESET.medium]).shadows);
+  check('Low turns Shaders off and the view down to Normal; Medium keeps Shaders, without shadows', !capOpts(mine, L[PRESET.low]).shaders && capOpts(mine, L[PRESET.low]).view === 1 && capOpts(mine, L[PRESET.medium]).shaders && !capOpts(mine, L[PRESET.medium]).shadows);
 }
 // ---- Cragmoor in play: the Graphics option drives k.quality, and the options in effect follow the level
 {

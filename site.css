@@ -128,6 +128,11 @@ input[type=range] { accent-color: #8fc3ff; }
 .head-btns { display: flex; align-items: center; gap: 8px; }
 .people-btn { flex: none; height: 40px; padding: 0 12px; border-radius: 20px; background: #151923; border: 1px solid #2a3142; color: #c6ccd8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .head-btns .icon-link { order: 9; }
+.status-dot { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #151923; border: 1px solid #2a3142; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.status-dot-light { width: 12px; height: 12px; border-radius: 50%; background: #3fcf6a; box-shadow: 0 0 6px #3fcf6a88; }
+.status-dot.bad .status-dot-light { background: #ef5350; box-shadow: 0 0 6px #ef535088; }
+.friends-none { display: flex; flex-direction: column; gap: 2px; padding: 4px 0 0; color: #8fa0ba; font-size: 14px; }
+.friends-none b { color: #c6ccd8; }
 .friends { margin: 0 0 16px; }
 .friends[hidden] { display: none; }
 .friends-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -146,7 +151,8 @@ input[type=range] { accent-color: #8fc3ff; }
 /* Settings > Your player (kit/your-player.js) */
 .sub-h2 { margin-top: 18px !important; }
 .player-top { justify-content: flex-start; }
-.player-name { flex: 1 1 auto; }
+.player-name { flex: 1 1 auto; min-width: 0; }
+.row button.save-btn { flex: none; min-height: 40px; padding: 0 16px; border-radius: 20px; background: #2a4a32; border-color: #3f7a4c; font-weight: 700; }
 .swatches { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
 .row button.swatch-btn { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid #0000; }
 .row button.icon-btn { width: 40px; height: 40px; padding: 0; font-size: 22px; border-radius: 10px; }

@@ -12,8 +12,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 (async () => {
   // Real local addresses instead of mDNS names, so the two pages can find each other here.
   const b = await launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
-  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, localPlay: true });
+  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, localPlay: true });
   const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/knockabout/game.js'))._debug), src);
   for (const P of [A, B]) { await P.p.goto(BASE + 'play.html?g=knockabout'); await until(() => dbg(P, 'return !!d.s')); }
   // each press seen by the game before the next (a fixed pause can be outlasted by a slow frame)

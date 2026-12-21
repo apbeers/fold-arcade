@@ -89,6 +89,8 @@
 //               push, back, close, confirm({ title, text, yes, go }); a page is { title, text, items, back }.
 //               While it's open the kit gives it the buttons and taps (the game's update still runs, reading
 //               no input). Big, centred, clear of the status bar pill, by touch, mouse, keys and controller
+//   menuTheme   { colours, font, shapes, sounds }: the look of the pause menu, k.menu and notices (frame.js
+//               `THEME_VARS`); the kit keeps how they work. None: the arcade's default look
 //   k.notice(text, { tone })  a short message that fades ("Saved"), the arcade's one notice (notice.js)
 //   k.graphics  the graphics choice (graphics.js): mode, resolution, label(), open(), onChange(fn)
 //   k.worlds.playing(id, { name })  the world being played (null: none): Share world in the pause menu (its
@@ -135,6 +137,7 @@ import * as sound from './sound.js';
 import * as music from './music.js';
 import { makeStore, makeDeviceStore, makeSave, makeScores, makeDB, makeWorlds, openSaves, settings, requestPersistence } from './storage.js';
 import { vault } from './vault.js';
+import { saveStatus } from './save-status.js';
 import { createFx } from './fx.js';
 import { claimWriter } from './locks.js';
 import { isReadOnly } from './health.js';
@@ -156,7 +159,7 @@ import { loadKeys } from './input.js';
 import { createControls, keySection, keyHint } from './controls.js';
 import { createMenu } from './menu.js';
 import { createFrame } from './frame.js';
-import { notice, placeNotices } from './notice.js';
+import { notice, placeNotices, setNoticeTheme } from './notice.js';
 import { createGraphics } from './graphics.js';
 import { PLATFORM_MANUAL } from './platform-manual.js';
 import { migrate } from './migrate.js';
@@ -273,8 +276,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.notice = (text, o) => notice(text, o);
   k.graphics = createGraphics(entry.id, { opt: game.graphics, quality: k.quality, desktop: () => k.desktop, scale: () => k.renderScale, menu: k.menu });
   // Achievements and play stats (achievements.js): rules in games.js; k.achieve(id) for the game's own.
-  let banner = null;
-  const tracker = createTracker(entry.id, (a) => { banner = { a, t0: performance.now() }; sound.play('power'); });
+  const tracker = createTracker(entry.id, (a) => { notice(`🏆 Achievement: ${a.name}`, { tone: 'ok', ms: 4000 }); sound.play('power'); });
   const submitScore = k.scores.submit.bind(k.scores);
   k.scores.submit = (score, extra) => { const r = submitScore(score, extra); tracker.score(score); return r; };
   k.achieve = (id) => tracker.achieve(id);
@@ -284,20 +286,25 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const dialogs = {};   // kit screens over the game that are open (pairing): the mouse stays free
   // Screens over the game (pairing): the game screen's box, and --fa-top (how far down the status bar
   // reaches) so their ✕ and text stay below it.
-  function placeOverGame(el) {
-    const r = L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
-    const top = L.mode === 'split' ? Math.max((L.safe?.top || 0) - r.y, r.h * GAME_INSET_TOP / GAME_H) : (L.safe?.top || 0);
-    Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, paddingTop: `${Math.round(top) + 4}px` });
+  // grow: the screen may cover the controller half too (Share, Scan, the pairing codes): the whole page inside
+  // its safe areas, so a tall card shows whole (it scrolls only if it still doesn't fit).
+  function placeOverGame(el, { grow = false } = {}) {
+    const wide = grow && L.mode === 'split';
+    const r = wide ? { x: 0, y: 0, w: L.width, h: L.height } : L.mode === 'split' ? L.game : { x: 0, y: 0, w: L.width, h: L.height };
+    const top = L.mode === 'split' ? (wide ? (L.safe?.top || 0) : Math.max((L.safe?.top || 0) - r.y, r.h * GAME_INSET_TOP / GAME_H)) : (L.safe?.top || 0);
+    Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, paddingTop: `${Math.round(top) + 4}px`, paddingBottom: wide ? `${Math.round((L.safe?.bottom || 0) + 4)}px` : '' });
     el.style.setProperty('--fa-top', `${Math.round(top)}px`);
   }
   // Two phones: k.net.host() / join() pair over QR codes (see net.js); k.net.Lockstep runs a
   // deterministic game on both (see lockstep.js). The pairing screen sits over the game screen.
   k.net = createNet({
     parent: document.body,
-    placeOver: placeOverGame,
+    placeOver: (el) => placeOverGame(el, { grow: true }),
     onOpenChange: (open) => { dialogs.net = open; input.reset(); pad.releaseAll?.(); if (open) releaseLock(); },
   });
   k.net.Lockstep = Lockstep;
+  // Settings → "Two-phone play" (off by default): games show their local two-phone menus only while it is on.
+  Object.defineProperty(k, 'localPlay', { get: () => !!settings.get('localPlay'), enumerable: true });
   // More than two phones, host-led (see session.js): k.net.session({ max, info }), k.net.Smooth.
   k.net.session = (opts) => new Session(k.net, opts);
   k.net.Smooth = Smooth;
@@ -362,7 +369,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const mouseInfo = (e) => (e.pointerType === 'mouse' ? { mouse: true, button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey } : null);
   gameBox.addEventListener('pointerdown', (e) => {
     if (menuOpen || document.pointerLockElement) return;
-    input.pointerDown(e.pointerId, ...toGame(e), mouseInfo(e));
+    input.pointerDown(e.pointerId, ...toGame(e), mouseInfo(e), e.isPrimary);
     try { gameBox.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
   });
   gameBox.addEventListener('pointermove', (e) => {
@@ -373,6 +380,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const ptrUp = (e) => input.pointerUp(e.pointerId, ...toGame(e));
   gameBox.addEventListener('pointerup', ptrUp);
   gameBox.addEventListener('pointercancel', (e) => input.pointerUp(e.pointerId));
+  gameBox.addEventListener('lostpointercapture', (e) => input.pointerUp(e.pointerId));   // a finger the page lost track of is let go
   gameBox.addEventListener('contextmenu', (e) => { if (L?.mode === 'desktop' || game.mouseLook) e.preventDefault(); });
 
   // Mouse buttons and the wheel as keys ('Mouse0', 'WheelUp': input.js): while the mouse is captured,
@@ -657,6 +665,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const coverRect = () => L?.cover || null;
   // The pause menu: the kit's own frame (#fa-menu, over the game's). The game's own menus: k.menu (#fa-frame).
   const pause = createMenu({ sound, onClose: () => { if (menuOpen && !overlayStep) closeMenu(); } });
+  // the game's look for every menu and notice, set once (frame.js lists what a theme can say); none: the default look
+  k.menu.setTheme(game.menuTheme); pause.setTheme(game.menuTheme); setNoticeTheme(game.menuTheme);
   const pauseFrame = createFrame({ model: pause, id: 'fa-menu', area: () => frameArea(), cover: coverRect, z: 21 });
   const gameFrame = createFrame({ model: k.menu, id: 'fa-frame', area: () => frameArea(), cover: coverRect });
   function placeMenu() {
@@ -701,7 +711,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let shareFromGame = false;
   shareGame = createShareGame({
     k, entry, cloud, gameTitle: (id) => GAMES.find((g) => g.id === id)?.title,
-    place: placeOverGame,
+    place: (el) => placeOverGame(el, { grow: true }),
     snapSource: () => (three ? three.canvas : canvas),
     onShare: (w) => game.onShare?.(k, w),
     hold: (step) => {
@@ -734,7 +744,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     return true;
   };
 
-  // The pause menu: Resume, Guide | Ask, the game's Graphics, Sound | Music, Stats, Controls (computers), Home.
+  // The pause menu: Resume, Guide | Ask, the game's Graphics, Sound | Music, Controls (computers), Home.
   // New games start from each game's own main screen; Adjust split is in Settings → Screen.
   function pausePage() {
     const on = (v) => (v ? 'On' : 'Off');
@@ -744,12 +754,11 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (k.graphics.on) items.push({ label: 'Graphics', value: k.graphics.label(), pick: () => k.graphics.open(pause) });
     items.push({ label: `Sound: ${on(settings.get('sound'))}`, row: 'sound', pick: () => { settings.set('sound', !settings.get('sound')); sound.setMuted(!settings.get('sound')); } });
     if (game.music) items.push({ label: `Music: ${on(settings.get('music'))}`, row: 'sound', pick: () => settings.set('music', !settings.get('music')) });
-    items.push({ label: `Stats: ${on(stats.on)}`, row: 'more', pick: () => stats.set(!stats.on) });
     if (L.mode === 'desktop') {
       items.push({ label: 'Controls', row: 'desk', pick: () => { pauseFrame.suppress = true; pauseFrame.sync(); controls.show(); } });
       if (document.fullscreenEnabled) items.push({ label: document.fullscreenElement ? 'Window' : 'Full screen', row: 'desk', pick: () => toggleFullscreen() });
     }
-    items.push({ label: 'Home', row: 'more', pick: () => { autosave(); location.href = './'; } });
+    items.push({ label: 'Home', pick: () => { autosave(); location.href = './'; } });
     return {
       title: game.title || entry.title,
       text: menuNote ? [menuNote] : [],
@@ -759,20 +768,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       hint: '↑↓ choose · A pick · B resume',
     };
   }
-  // The saved / synced line (vault.status()): a green or red dot for this device (saved, or it couldn't be) and
-  // one for online (synced, or offline / not yet); none online when this copy has no server. Play never waits on it.
-  function saveStatus() {
-    const { local: lo, cloud: cl } = vault.status();
-    const ago = (t) => { const s2 = Math.max(0, (Date.now() - t) / 1000); return s2 < 60 ? 'just now' : s2 < 3600 ? `${Math.floor(s2 / 60)} min ago` : s2 < 86400 ? `${Math.floor(s2 / 3600)} h ago` : 'a while ago'; };
-    const out = [{ ok: lo.ok, label: !lo.ok ? "Couldn't save on this device" : lo.working ? 'Saving…' : lo.savedAt ? `Saved ${ago(lo.savedAt)}` : 'Saved on this device' }];
-    const c = cl.state === 'ok' || (cl.state === 'syncing' && cl.syncedAt) ? { ok: true, label: cl.syncedAt ? `Synced ${ago(cl.syncedAt)}` : 'Synced' }
-      : cl.state === 'syncing' ? { ok: true, label: 'Syncing…' }
-      : cl.state === 'offline' ? { ok: false, label: 'Offline: syncs when back online' }
-      : cl.state === 'error' ? { ok: false, label: "Couldn't sync yet" }
-      : null;   // 'off': no online saves on this copy of the arcade
-    if (c) out.push(c);
-    return out;
-  }
+  // The saved / synced line (save-status.js) in the pause menu
   vault.onStatus(() => { if (menuOpen) pause.refresh?.(); });
 
   // The game is on its own menu (inMenu): nothing to pause.
@@ -878,25 +874,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     ctx.setTransform(sx, 0, 0, sy, (ox - v.x) * sx, (oy - v.y) * sy);
     game.draw(ctx, k);
     k.fx.draw(ctx);
-    if (banner) drawBanner();
     if (three) { if (three.render) three.render(); else three.renderer.render(three.scene, three.camera); }
     shareGame?.afterRender();
-  }
-
-  // An achievement banner slides down under the status bar for a few seconds.
-  function drawBanner() {
-    const t = (performance.now() - banner.t0) / 1000;
-    if (t > 4) { banner = null; return; }
-    const slide = Math.min(1, t * 4, (4 - t) * 4), w = 200, x = (Math.min(W, k.hudRight) - w) / 2;
-    const y = GAME_INSET_TOP + 2 - (1 - slide) * 30;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, slide);
-    ctx.fillStyle = '#141a26ee'; ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect?.(x, y, w, 26, 5) ?? ctx.rect(x, y, w, 26); ctx.fill(); ctx.stroke();
-    k.ui.text(ctx, '🏆', x + 14, y + 13, { size: 12 });
-    k.ui.text(ctx, 'Achievement!', x + 28, y + 8, { size: 7, align: 'left', color: '#ffd34d' });
-    k.ui.text(ctx, banner.a.name, x + 28, y + 18, { size: 9, align: 'left' });
-    ctx.restore();
   }
 
   // A controller connected (Safari reports it once a button is pressed): hide the touch

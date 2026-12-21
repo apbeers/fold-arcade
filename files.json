@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "ac67949e8a9b",
-  "size": 8786263,
+  "hash": "2ce42327ac07",
+  "size": 8799790,
   "files": [
    [
     "index.html",
@@ -15,13 +15,13 @@
    ],
    [
     "settings.html",
-    26710,
-    "b719f5ef7198"
+    27227,
+    "0bb557319acb"
    ],
    [
     "site.css",
-    10034,
-    "e32e459e1948"
+    10756,
+    "a2017924f5d0"
    ],
    [
     "manifest.webmanifest",
@@ -85,13 +85,13 @@
    ],
    [
     "kit/frame.css",
-    9420,
-    "9476e300e7d9"
+    10364,
+    "66ad92c16f6f"
    ],
    [
     "kit/frame.js",
-    13059,
-    "33dfd3834702"
+    15523,
+    "5c2256d30a88"
    ],
    [
     "kit/fx.js",
@@ -130,23 +130,23 @@
    ],
    [
     "kit/home-people.js",
-    5738,
-    "18aa3619dcbd"
+    6961,
+    "499259dc6ba1"
    ],
    [
     "kit/input.js",
-    17500,
-    "282897a574b5"
+    17805,
+    "ae56fbebd104"
    ],
    [
     "kit/kit.css",
-    11281,
-    "b3159338a39b"
+    12243,
+    "c9df3eb06220"
    ],
    [
     "kit/kit.js",
-    56890,
-    "7cf395f2b7fa"
+    56083,
+    "e23a2e940104"
    ],
    [
     "kit/layout.js",
@@ -171,12 +171,12 @@
    [
     "kit/manual.js",
     8746,
-    "586e30089d25"
+    "93a50763d274"
    ],
    [
     "kit/menu.js",
-    9719,
-    "7d2d9baba817"
+    10585,
+    "49a9e7793fc2"
    ],
    [
     "kit/migrate.js",
@@ -195,13 +195,13 @@
    ],
    [
     "kit/net.js",
-    15386,
-    "728e4d578021"
+    15576,
+    "66ccc9463fdc"
    ],
    [
     "kit/notice.js",
-    5573,
-    "3191e773dfce"
+    5801,
+    "22201d6d488e"
    ],
    [
     "kit/offline.js",
@@ -240,13 +240,18 @@
    ],
    [
     "kit/qr.js",
-    3009,
-    "8f9fd7153035"
+    4649,
+    "2f481fe8059c"
    ],
    [
     "kit/quality.js",
     7055,
     "d49b15eecabf"
+   ],
+   [
+    "kit/save-status.js",
+    2359,
+    "258d3e88ab3e"
    ],
    [
     "kit/session.js",
@@ -260,13 +265,13 @@
    ],
    [
     "kit/share.css",
-    6995,
-    "1855818e333d"
+    7193,
+    "a7727395b9c8"
    ],
    [
     "kit/share.js",
-    19600,
-    "b0dd003bee95"
+    20820,
+    "1a83a09a6ffe"
    ],
    [
     "kit/sound.js",
@@ -275,18 +280,18 @@
    ],
    [
     "kit/stats.js",
-    3297,
-    "e87a5f03f667"
+    3284,
+    "83dde5d46805"
    ],
    [
     "kit/storage.js",
-    13877,
-    "c96f394bc4f4"
+    13908,
+    "3190e6921ad6"
    ],
    [
     "kit/talk.js",
-    4948,
-    "019b48bacf0f"
+    4917,
+    "b7be5e7c5ed1"
    ],
    [
     "kit/textbox.js",
@@ -356,7 +361,7 @@
    [
     "kit/version.js",
     562,
-    "193ee2bdd632"
+    "5d01e974e138"
    ],
    [
     "kit/versions.js",
@@ -370,8 +375,8 @@
    ],
    [
     "kit/your-player.js",
-    8150,
-    "93aafb2db16b"
+    8659,
+    "14ff3319192c"
    ],
    [
     "games/games.js",
@@ -443,8 +448,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "aeace6f50eb0",
-   "size": 670561,
+   "hash": "2a93a10defe1",
+   "size": 624806,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -487,24 +492,9 @@
      "c6ad5ad9e284"
     ],
     [
-     "games/cragmoor/farland.js",
-     18551,
-     "0bf7eac189a7"
-    ],
-    [
      "games/cragmoor/farm.js",
      14126,
      "b3c68affb178"
-    ],
-    [
-     "games/cragmoor/farsample.js",
-     25012,
-     "349cae2be4ce"
-    ],
-    [
-     "games/cragmoor/farworker.js",
-     2516,
-     "78260a26070a"
     ],
     [
      "games/cragmoor/fireflies.js",
@@ -523,8 +513,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     25441,
-     "9c339efb1775"
+     26443,
+     "ba2fea17d83d"
     ],
     [
      "games/cragmoor/gen.js",
@@ -538,8 +528,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     15499,
-     "da83bc2db696"
+     15360,
+     "d2374ecc1d34"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -553,8 +543,8 @@
     ],
     [
      "games/cragmoor/looks.js",
-     9637,
-     "41b75e91a424"
+     8728,
+     "ed631a3c868c"
     ],
     [
      "games/cragmoor/manual.js",
@@ -568,8 +558,8 @@
     ],
     [
      "games/cragmoor/mesh.js",
-     29750,
-     "92f28806ed21"
+     30352,
+     "ef0351c2389f"
     ],
     [
      "games/cragmoor/mobs.js",
@@ -598,18 +588,18 @@
     ],
     [
      "games/cragmoor/quality.js",
-     4427,
-     "30d96c2e86ad"
+     4287,
+     "ceaf7bf808d8"
     ],
     [
      "games/cragmoor/render.js",
-     88178,
-     "9acff18b5c93"
+     86177,
+     "2fc5bcd5a3b3"
     ],
     [
      "games/cragmoor/screens.js",
-     43835,
-     "8a1d7b4fcbb2"
+     43611,
+     "ac895a082eea"
     ],
     [
      "games/cragmoor/sounds.js",
@@ -618,8 +608,8 @@
     ],
     [
      "games/cragmoor/state.js",
-     4085,
-     "e0c0457d9f65"
+     4073,
+     "33300e108d22"
     ],
     [
      "games/cragmoor/structures.js",
@@ -633,18 +623,18 @@
     ],
     [
      "games/cragmoor/textures.js",
-     53227,
-     "2978e9daee4a"
+     55074,
+     "b31146568134"
     ],
     [
      "games/cragmoor/title.js",
-     18251,
-     "6f3856d1bf5d"
+     18513,
+     "b43c8608bef6"
     ],
     [
      "games/cragmoor/together.js",
-     34336,
-     "edfc942d4a3e"
+     34372,
+     "22d81ca170ec"
     ],
     [
      "games/cragmoor/tufts.js",
@@ -689,8 +679,8 @@
    ]
   },
   "karts": {
-   "hash": "1e18e00973fb",
-   "size": 54100,
+   "hash": "0a9520568ee6",
+   "size": 55116,
    "files": [
     [
      "games/karts/game.js",
@@ -709,8 +699,8 @@
     ],
     [
      "games/karts/race.js",
-     32433,
-     "d9275e9667ce"
+     33449,
+     "6f6277e1360c"
     ]
    ]
   },
@@ -731,8 +721,8 @@
    ]
   },
   "knockabout": {
-   "hash": "ce5c25c3c3aa",
-   "size": 91430,
+   "hash": "45c5f7932c40",
+   "size": 91456,
    "files": [
     [
      "games/knockabout/ai.js",
@@ -751,8 +741,8 @@
     ],
     [
      "games/knockabout/game.js",
-     22522,
-     "0e4e6094f05a"
+     22548,
+     "4db97f27748d"
     ],
     [
      "games/knockabout/manual.js",
@@ -772,8 +762,8 @@
    ]
   },
   "rivet": {
-   "hash": "6765edc95e1d",
-   "size": 158650,
+   "hash": "92203d90550a",
+   "size": 158680,
    "files": [
     [
      "games/rivet/draw.js",
@@ -782,8 +772,8 @@
     ],
     [
      "games/rivet/game.js",
-     14498,
-     "e41a7209f3b8"
+     14528,
+     "866fbb53bbea"
     ],
     [
      "games/rivet/levels.js",

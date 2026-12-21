@@ -42,7 +42,7 @@ export const KIT = {
   'kit/controls.js': { tests: ['bots/kit-input', 'browser/desktop', 'browser/screens', 'browser/cragmoor'], uses: null },
   'kit/pad.js': { tests: ['browser/touch', 'browser/layout'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/android', 'browser/desktop*'], uses: 'all' },
-  'kit/storage.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
+  'kit/storage.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*', 'bots/kit-localplay'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault.js': { tests: [...STORE, 'bots/kit-migrate*', 'browser/migrate', 'bots/together', 'browser/together', 'browser/arcade', 'browser/cragmoor-worlds'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault-cloud.js': { tests: ['bots/kit-vault-sync', 'bots/storage-only', 'browser/storage', ...ONLINE, ...PEOPLE], uses: null },
   'kit/migrate.js': { tests: ['bots/kit-migrate*', 'bots/storage-only', 'browser/migrate', 'browser/storage'], uses: null },
@@ -67,6 +67,7 @@ export const KIT = {
   'kit/share.js': { tests: PEOPLE, uses: null },
   'kit/share.css': { tests: PEOPLE, uses: null },
   'kit/share-game.js': { tests: PEOPLE, uses: /k\.(worlds|scan|share)\b/ },
+  'kit/save-status.js': { tests: ['browser/people', 'bots/kit-localplay'], uses: null },
   'kit/home-people.js': { tests: ['browser/people'], uses: null },
   'kit/your-player.js': { tests: ['browser/people'], uses: null },
   'kit/worlds-screen.js': { tests: ['browser/share-world*', 'browser/cragmoor', 'browser/cragmoor-worlds', 'bots/cragmoor-modes'], uses: /k\.worldsScreen\b/ },
@@ -89,11 +90,11 @@ export const KIT = {
   'kit/updates.js': { tests: ['browser/updates'], uses: null },
   'kit/diagnostics.js': { tests: ['browser/updates'], uses: null },
   'kit/version.js': { tests: ['bots/files'], uses: null },   // (bumped with every kit change)
-  'kit/menu.js': { tests: ['browser/kit-frame', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-worlds'], uses: /k\.menu\b/ },
-  'kit/frame.js': { tests: ['browser/kit-frame', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
-  'kit/frame.css': { tests: ['browser/kit-frame', 'browser/touch'], uses: /k\.menu\b/ },
+  'kit/menu.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-worlds'], uses: /k\.menu\b/ },
+  'kit/frame.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
+  'kit/frame.css': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/touch'], uses: /k\.menu\b/ },
   'kit/textbox.js': { tests: ['browser/kit-frame', 'browser/manual'], uses: null },
-  'kit/notice.js': { tests: ['browser/kit-frame', 'browser/storage', 'browser/arcade'], uses: /k\.notice\b/ },
+  'kit/notice.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/storage', 'browser/arcade'], uses: /k\.notice\b/ },
   'kit/graphics.js': { tests: ['bots/quality', 'browser/kit-frame'], uses: /k\.graphics\b|graphics:/ },
   'kit/platform-manual.js': { tests: ['bots/manual', 'browser/manual'], uses: null },
   'kit/calibrate.js': { tests: ['browser/arcade', 'browser/layout'], uses: null },
@@ -115,7 +116,7 @@ export const PATHS = [
 
 // Areas: the files that matter while building one part (`run.sh --area <name>`). Patterns as above.
 export const AREA = {
-  'cragmoor-gen': ['bots/cragmoor-mesh', 'bots/cragmoor-world', 'bots/cragmoor-structures', 'bots/cragmoor-farland', 'browser/cragmoor-farland', 'browser/cragmoor-textures'],
+  'cragmoor-gen': ['bots/cragmoor-mesh', 'bots/cragmoor-world', 'bots/cragmoor-structures', 'browser/cragmoor-textures'],
   'cragmoor-play': ['bots/cragmoor-perf', 'bots/cragmoor-animals', 'bots/cragmoor-farm', 'bots/cragmoor-bees', 'bots/cragmoor-combat', 'bots/cragmoor-fishing',
     'bots/cragmoor-grass', 'bots/cragmoor-goals', 'bots/cragmoor-moves', 'bots/cragmoor-sheep', 'bots/cragmoor-switches', 'bots/cragmoor-weather', 'bots/cragmoor-modes',
     'bots/cragmoor-play', 'bots/cragmoor-map'],
@@ -130,7 +131,7 @@ export const AREA = {
     'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade'],
   server: ['server/pytest', 'bots/online*', 'browser/online*', ...ONLINE, ...PEOPLE],
   docs: DOCS,
-  perf: ['bots/quality', 'bots/cragmoor-looks', 'browser/cragmoor-looks*', 'bots/cragmoor-perf', 'bots/cragmoor-mesh', 'browser/cragmoor-perf', 'browser/cragmoor-farland'],
+  perf: ['bots/quality', 'bots/cragmoor-looks', 'browser/cragmoor-looks*', 'bots/cragmoor-perf', 'bots/cragmoor-mesh', 'browser/cragmoor-perf'],
 };
 
 // ---------------------------------------------------------------- the machinery

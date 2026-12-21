@@ -82,6 +82,14 @@ const step = (fn = () => {}) => { input.beginStep(); const r = fn(); input.endSt
   input.reset();
   const r2 = step(() => [input.held('x'), input.look().x, input.pointer().down]);
   check('reset() drops held buttons, look movement and the pointer', r2.join() === 'false,0,false', JSON.stringify(r2));
+  // a touch whose release never arrived (a menu closed over it) never keeps the pointer: the next first finger takes over
+  input.pointerDown(7, 20, 20, null, true); step(() => input.pointer());
+  input.pointerDown(8, 90, 40, null, true);
+  const fresh = step(() => input.pointer());
+  check('a first finger arriving lets go of a stale touch', fresh.down && fresh.x === 90 && fresh.pressed, JSON.stringify(fresh));
+  input.pointerDown(9, 5, 5, null, false);
+  check('a second finger still does not take it', step(() => input.pointer()).x === 90);
+  input.reset();
 }
 // ---- the keys a game and the player choose (Controls, Settings → Keyboard and mouse), kept on this device
 {

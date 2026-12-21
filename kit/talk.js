@@ -22,7 +22,7 @@ export function createTalk({ parent, placeOver, onOpenChange = () => {} }) {
   const who = h('div', { className: 'fa-talk-who' });
   const close = h('button', { className: 'fa-help-btn fa-help-close', textContent: '✕', title: 'Close', 'aria-label': 'Close chat' });
   const panel = h('div', { id: 'fa-talk-panel', className: 'fa-help fa-talk-panel', hidden: true, role: 'dialog', 'aria-label': 'Chat' },
-    h('div', { className: 'fa-help-head' }, h('div', { className: 'fa-help-title', textContent: 'Chat' }), h('div', { style: 'flex:1' }), close),
+    h('div', { className: 'fa-help-head' }, close, h('div', { className: 'fa-help-title', textContent: 'Chat' })),
     quick, h('div', { className: 'fa-talk-row' }, input, send), log, who);
   ownTouches(panel);
   parent.append(layer, panel);

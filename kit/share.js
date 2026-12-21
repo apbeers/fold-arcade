@@ -7,14 +7,14 @@
 //   const sh = createShare({ cloud, parent, place: (el) => {}, gameTitle, onOpenChange(open), onDone(result) })
 //   sh.cards({ world })     world: { space, id, name, picture } of a world being played (the invite card shows
 //                           only to its owner), or none: just my player card
-//   sh.scan()               the scanner, then the confirm card;  sh.confirm(text): straight to the card
+//   sh.scan()               the scanner (camera, a picture from the photo library or files, or typed), then the confirm card;  sh.confirm(text): straight to the card
 //   sh.ask(ask, friends)    "Bob asks to join Misty Heath": Yes / No (friends: kit/people.js createFriends)
 //   sh.addMe()              this device shows a one-time "add me" code for a device that's already you to scan
 //   sh.hello(onName)        the first launch: your player, and a box to change the name
 //   sh.open · sh.close() · sh.step(input) · sh.escape() (back one screen; false when closed)
 //   onDone({ kind: 'invite', world } | { kind: 'player', player } | { kind: 'addme' }): after a yes went through
 
-import { qrCanvas, startCamera } from './qr.js';
+import { qrCanvas, startCamera, readQRFromImage } from './qr.js';
 import { codeLink, readCode } from './codes.js';
 import { confirmFor, iconOf, deviceWord } from './people.js';
 import { createTextBox } from './textbox.js';
@@ -212,7 +212,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
     show({
       name: 'scan',
       show(p) {
-        title('Scan a code', 'Point the camera at a Fold Arcade QR code, or type the code’s words.');
+        title('Scan a code', 'Point the camera at a Fold Arcade QR code, pick a picture of one, or type the code’s words.');
         const stage = el('div', 'fa-sh-cam');
         const video = el('video', 'fa-sh-video');
         Object.assign(video, { playsInline: true, muted: true, autoplay: true });
@@ -221,7 +221,23 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
         stage.append(video, msg);
         const tb = createTextBox({ placeholder: 'or type a code: otter-maple-ruby-cedar', send: true, max: 200, onSend: (t) => { if (t.trim()) confirm(t.trim()); } });
         tb.el.classList.add('fa-sh-paste');
-        p.append(stage, tb.el);
+        // a picture of a code (a screenshot someone sent): read on this device, no network
+        const pick = el('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true; pick.className = 'fa-sh-file';
+        const fromPic = el('div', 'fa-sh-pic');
+        const picNote = el('div', 'fa-sh-picnote');
+        const picBtn = button('Pick a picture of a code', () => pick.click(), 'fa-sh-picbtn');
+        fromPic.append(picBtn, picNote, pick);
+        pick.addEventListener('change', async () => {
+          const f = pick.files?.[0]; pick.value = '';
+          if (!f) return;
+          picNote.textContent = 'Reading the picture…';
+          let text = null;
+          try { text = await readQRFromImage(f); } catch { picNote.textContent = 'That doesn’t look like a picture.'; return; }
+          if (!text) { picNote.textContent = 'No QR code found in that picture. Try another one, or type the code.'; return; }
+          if (!readCode(text)) { picNote.textContent = 'That picture’s QR code isn’t a Fold Arcade code.'; return; }
+          stopCam(); confirm(text);
+        });
+        p.append(stage, fromPic, tb.el);
         let seen = false;
         cam = startCamera(video, {
           onCode: (text) => { if (seen || !readCode(text)) return; seen = true; stopCam(); confirm(text); },

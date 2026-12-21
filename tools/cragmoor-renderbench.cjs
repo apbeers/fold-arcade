@@ -2,9 +2,8 @@
 // cameras (the spawn, the highlands, a lake, a cave) with the clock and the weather stopped and no creatures
 // about. For each scene: draw calls and triangles of one frame (and of the shadow map), the chunks' geometry in
 // memory, the main thread's time a frame (the 3D frame's own work and the draw, the middle of 20), and a picture
-// drawn at 640 x 450 straight from the renderer (no HUD, clouds, flames or distant land, which change from run to
-// run: what changes with the meshes) as tools/tests/out/bench-<label>-<scene>.png. FAR=1 also draws the distant
-// land into a second picture (bench-<label>-<scene>-far.png) and counts it.
+// drawn at 640 x 450 straight from the renderer (no HUD, clouds or flames, which change from run to
+// run: what changes with the meshes) as tools/tests/out/bench-<label>-<scene>.png. VIEW=n sets the View distance step.
 //
 //   node tools/cragmoor-renderbench.cjs [label] [scene,scene...]     (server: tools/test-server.sh start)
 //   node tools/cragmoor-renderbench.cjs --diff <labelA> <labelB>      pixel differences between two runs
@@ -79,7 +78,7 @@ async function bench(label, only) {
   await until(() => dbg('return !!d.world && d.world.chunks.size >= 9'), 60000, 300);
   // a fixed world: seed 12345, Creative, flying, noon, clear, the looks this run asks for
   console.log('reset:', await dbg(`const st = await import('/games/cragmoor/state.js'); d.reset(st.kk, ${SEED});
-    Object.assign(d.S.opts, { shaders: ${!!process.env.SHADERS}, shadows: ${!process.env.NOSHADOWS}, view: 1, farLand: ${process.env.FAR ? 2 : 0} }); return d.S.seed`));
+    Object.assign(d.S.opts, { shaders: ${!!process.env.SHADERS}, shadows: ${!process.env.NOSHADOWS}, view: ${process.env.VIEW || 1} }); return d.S.seed`));
   for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
   await until(() => dbg(`return d.S.phase === 'play' && d.S.seed === ${SEED}`), 60000, 300);
   await dbg(`d.S.setMode('creative'); d.setTime(0.3); d.S.timeLock = true; d.setWeather?.('clear'); return true`);
@@ -94,8 +93,6 @@ async function bench(label, only) {
     const settled = await until(() => dbg(`const w = d.world, P = d.S.player, c0 = window.__cam; Object.assign(P, c0, { vx: 0, vy: 0, vz: 0, frozen: false }); d.S.mobs.length = 0;
       const R = w.radius, pcx = Math.floor(P.x / 16), pcz = Math.floor(P.z / 16); let n = 0;
       for (const c of w.chunks.values()) { const dx = c.cx - pcx, dz = c.cz - pcz; if (dx * dx + dz * dz > (R + 0.5) * (R + 0.5)) continue; if (c.blocks && !w.neighboursReady(c)) continue; if (!c.blocks || c.meshing || c.meshed !== c.version) return false; n++; }
-      const f = d.R.farland, built = (q) => { const b = f.batches.get(q.key); return b?.mesh && b.sig === q.sig; };
-      if (f && f.dist && (f.changed || !f.want.every(built))) return false;
       const key = n + ':' + d.R.chunkMeshes.size; if (window.__last === key) window.__same = (window.__same || 0) + 1; else { window.__last = key; window.__same = 0; }
       return window.__same >= 4 && n >= 9`), 240000, 500);
     if (!settled) { console.log(`  ${name}: never settled`); continue; }
@@ -108,7 +105,7 @@ async function bench(label, only) {
     const mid = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? +s[s.length >> 1].toFixed(2) : null; };
     const r = JSON.parse(await dbg(`const R = d.R, r = R.renderer, T = R.T, U = R.U, i = r.info, auto = i.autoReset, cam = R.camera;
       U.uTime.value = 40; U.uTorch.value.setRGB(0.95, 0.646, 0.361);
-      const far = R.farland?.group, hide = [R.clouds, far, R.hand, R.outline, R.crack, ...(R.flames || []), ...R.scene.children.filter((o) => o.isPoints)].filter(Boolean), vis = hide.map((o) => o.visible);
+      const hide = [R.clouds, R.hand, R.outline, R.crack, ...(R.flames || []), ...R.scene.children.filter((o) => o.isPoints)].filter(Boolean), vis = hide.map((o) => o.visible);
       hide.forEach((o) => { o.visible = false; });
       for (const g of R.mobMeshes.values()) g.visible = false;
       const size = r.getSize(new T.Vector2()); r.setSize(320, 225, false); cam.aspect = 320 / 225; cam.clearViewOffset(); cam.updateProjectionMatrix();
@@ -128,15 +125,13 @@ async function bench(label, only) {
       const gl = r.getContext(), one = new Uint8Array(4), gpu = [];
       for (let k = 0; k < 7; k++) { r.shadowMap.needsUpdate = true; const s = performance.now(); r.render(R.scene, cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); gpu.push(performance.now() - s); }
       gpu.sort((a, b) => a - b);
-      let farPx = null, farCalls = 0, farTris = 0;
-      if (far && R.farland.dist) { far.visible = true; i.reset(); r.shadowMap.needsUpdate = false; r.render(R.scene, cam); farCalls = i.render.calls - calls; farTris = i.render.triangles - tris; farPx = shot(); far.visible = false; }
       i.reset(); i.autoReset = auto; r.shadowMap.autoUpdate = true;
       r.setSize(size.x, size.y, false); cam.aspect = 320 / 265; cam.setViewOffset(320, 265, 0, 0, 320, 225); cam.updateProjectionMatrix();
       hide.forEach((o, k) => { o.visible = vis[k]; });
       let bytes = 0, verts = 0, meshes = 0;
       for (const m of R.chunkMeshes.values()) for (const k of ['solid', 'water']) { const mesh = m[k]; if (!mesh) continue; meshes++; const g = mesh.geometry;
         for (const a of Object.values(g.attributes)) bytes += (a.array || a.data.array).byteLength; if (g.index) bytes += g.index.array.byteLength; verts += g.attributes.position.count; }
-      return JSON.stringify({ calls, tris, shadowCalls, shadowTris, farCalls, farTris, gpuMs: +gpu[3].toFixed(1), bytes, verts, meshes, chunks: R.chunkMeshes.size, px, farPx, cam: window.__cam })`));
+      return JSON.stringify({ calls, tris, shadowCalls, shadowTris, gpuMs: +gpu[3].toFixed(1), bytes, verts, meshes, chunks: R.chunkMeshes.size, px, cam: window.__cam })`));
     const save = (b64, file) => {
       const raw = Buffer.from(b64, 'base64'), flip = Buffer.alloc(raw.length);
       for (let y = 0; y < H; y++) raw.copy(flip, (H - 1 - y) * W * 4, y * W * 4, (y + 1) * W * 4);   // rows come bottom first
@@ -144,8 +139,7 @@ async function bench(label, only) {
       fs.writeFileSync(path.join(OUT, `${file}.png`), png(flip, W, H));
     };
     save(r.px, `bench-${label}-${name}`);
-    if (r.farPx) save(r.farPx, `bench-${label}-${name}-far`);
-    const row = { calls: r.calls, tris: r.tris, shadowCalls: r.shadowCalls, shadowTris: r.shadowTris, farCalls: r.farCalls, farTris: r.farTris, meshMB: +(r.bytes / 1048576).toFixed(2), verts: r.verts, chunks: r.chunks, frameMs: mid(t.frame), renderMs: mid(t.render), gpuMs: r.gpuMs, cam: r.cam };
+    const row = { calls: r.calls, tris: r.tris, shadowCalls: r.shadowCalls, shadowTris: r.shadowTris, meshMB: +(r.bytes / 1048576).toFixed(2), verts: r.verts, chunks: r.chunks, frameMs: mid(t.frame), renderMs: mid(t.render), gpuMs: r.gpuMs, cam: r.cam };
     out.scenes[name] = row;
     console.log(`  ${name}: ${row.calls} draw calls, ${Math.round(row.tris / 1000)}k triangles (shadow map ${row.shadowCalls} calls, ${Math.round(row.shadowTris / 1000)}k), ${row.meshMB} MB of chunk geometry (${row.chunks} chunks), frame ${row.frameMs} ms + draw ${row.renderMs} ms, drawn and finished ${row.gpuMs} ms${r.farPx ? `; distant land ${row.farCalls} calls, ${Math.round(row.farTris / 1000)}k triangles` : ''}`);
   }
