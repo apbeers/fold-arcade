@@ -65,9 +65,10 @@ contributor:
 | `kit/` | The shared shell every game runs in | `kit/AGENTS.md` |
 | `index.html`, `play.html`, `settings.html`, `site.css` | Home screen, game page, settings page | |
 | `sw.js`, `files.json` | Offline: the service worker serves every file from the phone; `files.json` lists them (generated) | `kit/AGENTS.md` → "Offline and updates" |
+| `server/` | The platform server (Heroku): players, cloud saves, worlds and rooms, host lease, signalling, relay. Never runs a game | `server/AGENTS.md`, `docs/online.md` (client API) |
 | `probe/` | Fold Probe, a tool that measures the phone's screen | |
 | `tools/tests/` | Game bots (Node) and browser tests (Playwright) | `tools/tests/README.md`, `docs/testing.md` |
-| `docs/` | Topic guides: `devices.md` (screens and phones), `testing.md` (tests, server, deploys), `multiplayer.md` | |
+| `docs/` | Topic guides: `devices.md` (screens and phones), `testing.md` (tests, server, deploys), `multiplayer.md`, `online.md` (the platform server's API: players, cloud saves, worlds, online play) | |
 
 ## The usual workflow
 

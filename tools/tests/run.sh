@@ -7,6 +7,7 @@
 #   tools/tests/run.sh browser         just the browser tests
 #   tools/tests/run.sh cragmoor        every test whose file name contains "cragmoor"
 #   tools/tests/run.sh layout rivet    several names at once
+#   tools/tests/run.sh server          the platform server's tests (pytest; part of "all" when uv is installed)
 #   JOBS=2 tools/tests/run.sh          how many run at once (default: CPU count)
 #
 # Each test's output is printed when it finishes, with its time. Only FAIL lines and summaries are
@@ -15,6 +16,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 DIR=tools/tests
 all=("$DIR"/bots/*.mjs "$DIR"/browser/*.cjs)
+command -v uv >/dev/null 2>&1 && all+=("$DIR"/server/pytest.mjs)
 tests=()
 [ $# -eq 0 ] && set -- all
 for arg in "$@"; do
@@ -22,6 +24,7 @@ for arg in "$@"; do
     all)     tests+=("${all[@]}") ;;
     bots)    tests+=("$DIR"/bots/*.mjs) ;;
     browser) tests+=("$DIR"/browser/*.cjs) ;;
+    server)  tests+=("$DIR"/server/pytest.mjs) ;;
     *)       for t in "${all[@]}"; do [[ $(basename "$t") == *"$arg"* ]] && tests+=("$t"); done ;;
   esac
 done

@@ -1,0 +1,105 @@
+name: Platform server (Heroku)
+
+# Tests the platform server (server/: players, cloud saves, worlds and rooms, presence, host leases,
+# signalling, relay) against Postgres, then deploys server/ to the Heroku app. It never runs a game.
+# Secrets: HEROKU_API_KEY, HEROKU_APP, HEROKU_EMAIL (Settings > Secrets and variables > Actions).
+# DJANGO_SECRET_KEY and DATABASE_URL are config vars on the Heroku app itself.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - ".github/workflows/server.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: heroku
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fold
+          POSTGRES_PASSWORD: fold
+          POSTGRES_DB: fold
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: server
+    env:
+      DATABASE_URL: postgres://fold:fold@localhost:5432/fold
+      DB_CONN_MAX_AGE: "0"
+      DJANGO_SECRET_KEY: ci-only-not-secret-ci-only-not-secret-ci-only-not-secret
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Install
+        run: uv sync --locked
+      - name: Tests (Postgres, in parallel)
+        run: uv run pytest -q
+      - name: Django checks (as on Heroku)
+        run: uv run python manage.py check --deploy --fail-level WARNING && uv run python manage.py makemigrations --check --dry-run
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+      HEROKU_APP: ${{ secrets.HEROKU_APP }}
+      HEROKU_EMAIL: ${{ secrets.HEROKU_EMAIL }}
+    steps:
+      - name: Check for Heroku secrets
+        id: keys
+        run: |
+          if [ -z "$HEROKU_API_KEY" ] || [ -z "$HEROKU_APP" ]; then
+            echo "::notice::Heroku secrets not set (HEROKU_API_KEY, HEROKU_APP, HEROKU_EMAIL): skipping the deploy."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.keys.outputs.ok == 'true'
+      - name: Assemble the app (server/ becomes the app's root)
+        if: steps.keys.outputs.ok == 'true'
+        run: |
+          mkdir deploy
+          git archive HEAD:server | tar -x -C deploy
+          echo "{\"sha\": \"${GITHUB_SHA::7}\", \"date\": \"$(date -u +%Y-%m-%dT%H:%MZ)\"}" > deploy/build.json
+      - name: "Buildpack (Python only, no game code runs here)"
+        if: steps.keys.outputs.ok == 'true'
+        run: |
+          curl -fsS -X PUT "https://api.heroku.com/apps/$HEROKU_APP/buildpack-installations" \
+            -H "Accept: application/vnd.heroku+json; version=3" \
+            -H "Authorization: Bearer $HEROKU_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"updates":[{"buildpack":"heroku/python"}]}' > /dev/null
+      - name: Push to Heroku
+        if: steps.keys.outputs.ok == 'true'
+        working-directory: deploy
+        run: |
+          git init -q -b main
+          git config user.email "${HEROKU_EMAIL:-actions@users.noreply.github.com}"
+          git config user.name "Fold Arcade deploy"
+          git add -A
+          git add -f build.json
+          git commit -q -m "Deploy ${GITHUB_SHA::7}"
+          git push --force "https://heroku:$HEROKU_API_KEY@git.heroku.com/$HEROKU_APP.git" HEAD:main
+      - name: Health check (waits for this commit to be live)
+        if: steps.keys.outputs.ok == 'true'
+        run: |
+          url=$(curl -fsS "https://api.heroku.com/apps/$HEROKU_APP" -H "Accept: application/vnd.heroku+json; version=3" \
+            -H "Authorization: Bearer $HEROKU_API_KEY" | python3 -c 'import json,sys; print(json.load(sys.stdin)["web_url"])')
+          for i in $(seq 1 36); do
+            body=$(curl -fsS "${url%/}/api/health" || true)
+            echo "$body"
+            case "$body" in *"\"build\": \"${GITHUB_SHA::7}\""*) echo "live"; exit 0 ;; esac
+            sleep 5
+          done
+          echo "::error::the new release didn't answer /api/health in 3 minutes"; exit 1

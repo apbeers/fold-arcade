@@ -1,0 +1,93 @@
+"""Shared worlds and rooms: one model. A world (persistent) keeps its members for good and has saved pieces
+in its cloud-save store (saves.Store), written by members' phones. A room (persistent=False, e.g. a race)
+has no saves and closes once nobody has been in it for ROOM_IDLE_SECS (worlds/rooms.py). Both have an
+owner, members, invite codes and a host lease (which device hosts online play now). The server never runs
+a game."""
+
+import uuid
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+from accounts import codes
+from accounts.models import Device, Player
+from fold.archive import Archivable
+
+
+class World(Archivable):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    game = models.CharField(max_length=40, db_index=True)
+    name = models.CharField(max_length=40)
+    owner = models.ForeignKey(Player, on_delete=models.PROTECT, related_name="owned_worlds")
+    persistent = models.BooleanField(default=True, help_text="A world (saved, members kept) or a room (neither).")
+    max_members = models.PositiveSmallIntegerField(default=16)
+    open_without_owner = models.BooleanField(
+        default=True, help_text="Friends can play without me: members may open it while the owner is away."
+    )
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    updated_at = models.DateTimeField(default=timezone.now)
+    # Host lease: compare-and-set updates only (worlds/lease.py).
+    host_device = models.ForeignKey(Device, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    lease_until = models.DateTimeField(null=True, blank=True)
+    host_epoch = models.PositiveBigIntegerField(default=0, help_text="Goes up by one each time the host changes.")
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return f"{self.name} ({self.game}, {str(self.id)[:8]})"
+
+    def lease_valid(self, now=None):
+        return self.host_device_id is not None and self.lease_until and self.lease_until > (now or timezone.now())
+
+
+class Member(Archivable):
+    """A player in a world. Archived = removed by the owner or left; joining again restores the row."""
+
+    world = models.ForeignKey(World, on_delete=models.CASCADE, related_name="members")
+    player = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="memberships")
+    joined_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["world", "player"], name="one_membership")]
+        ordering = ["joined_at"]
+
+    def __str__(self):
+        return f"{self.player.name} in {self.world.name}"
+
+
+def new_invite_code():
+    while True:
+        code = codes.make(codes.INVITE_WORDS)
+        if not Invite.objects.filter(code=code).exists():
+            return code
+
+
+class Invite(models.Model):
+    """A code that makes its user a member. Always: usable until revoked (the default). Once: one use."""
+
+    ALWAYS, ONCE = "always", "once"
+    world = models.ForeignKey(World, on_delete=models.CASCADE, related_name="invites")
+    code = models.CharField(max_length=60, unique=True)
+    mode = models.CharField(max_length=6, choices=[(ALWAYS, "Always"), (ONCE, "Once")], default=ALWAYS)
+    created_at = models.DateTimeField(default=timezone.now)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+    used_by = models.ForeignKey(Player, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    uses = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.code} ({self.mode})"
+
+    @property
+    def usable(self):
+        return self.revoked_at is None and not (self.mode == self.ONCE and self.used_at is not None)
+
+
+def lease_seconds():
+    return timedelta(seconds=settings.LEASE_SECS)

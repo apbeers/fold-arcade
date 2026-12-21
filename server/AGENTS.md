@@ -1,0 +1,38 @@
+# The platform server (`server/`)
+
+Django app on one Heroku web dyno: players and devices, cloud saves, shared worlds and short-lived rooms,
+invites, presence, the host lease, WebRTC signalling, relay and chat. **It never runs a game** and has no
+game-specific code: every game uses it the same way. The client contract is `docs/online.md`; keep it exact
+when you change behaviour (it's what the kit is built against).
+
+| Path | What it is |
+|---|---|
+| `fold/settings.py` | Settings from env vars; every limit the apps rely on (bottom) |
+| `fold/api.py` | `@api` decorator: methods, `Authorization: Bearer` device auth, rate limits, JSON errors |
+| `fold/urls.py`, `fold/asgi.py` | HTTP routes (`/api/…`, `/admin/`), the `/ws` socket |
+| `fold/cors.py`, `fold/archive.py`, `fold/admin_tools.py` | CORS, archive-instead-of-delete, admin helpers |
+| `accounts/` | `Player`, `Device`, `LinkRequest`; word codes (`codes.py`), names (`names.py`), views |
+| `worlds/` | `World` (world or room: `persistent`), `Member`, `Invite`; `lease.py` (compare-and-set), `presence.py` (in memory), `rooms.py` (idle rooms close), `consumers.py` (the socket), views |
+| `saves/` | `Store`, `Piece`, `PieceRevision`; `services.py` (push, pull, archive, restore, nudges), views |
+| `templates/admin/` | The admin's restore page |
+| `tests/` | pytest; `test_three_clients.py` is the end-to-end story |
+| `bin/start`, `Procfile` | uvicorn, one process (presence lives in memory); migrations run on release |
+| `bin/smoke.py` | Smoke test against a running server: `uv run python bin/smoke.py <url>` |
+
+## Rules
+
+- No game logic, ever. A game-specific need becomes a generic option (like `persistent`, `max_members`).
+- One process: anything shared across requests in memory (presence) assumes it. State that must survive a
+  restart goes in the database. Host lease changes are single conditional UPDATEs only.
+- Never hard-delete player data: archive (`archived_at`) or keep a revision. Staff restore from `/admin/`.
+- Chat, signals and relayed messages are never stored or logged.
+- Change a model → `uv run python manage.py makemigrations`; CI fails on missing migrations.
+
+## Run and test
+
+`uv run python manage.py migrate && uv run bin/start` (port 8000; `createsuperuser` for `/admin/`).
+Tests: `uv run pytest -q` (parallel, SQLite, ~5 s) or `tools/tests/run.sh server`; CI runs them on Postgres.
+Deploy: pushing `server/**` to `main` runs `.github/workflows/server.yml` (tests, then `git push` of
+`server/` to the Heroku app named by the `HEROKU_APP` secret, then waits for `/api/health` to show the commit).
+Heroku config vars: `DJANGO_SECRET_KEY`, `DATABASE_URL` (Heroku Postgres); optional `ALLOWED_HOSTS`,
+`ICE_SERVERS` (JSON list of STUN/TURN servers), limits like `PLAYER_QUOTA_BYTES`.

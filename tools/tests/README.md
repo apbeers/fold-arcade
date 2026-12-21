@@ -11,6 +11,7 @@ tools/tests/run.sh cragmoor        # every file whose name contains "cragmoor"
 tools/tests/run.sh rivet layout    # several at once
 JOBS=2 tools/tests/run.sh          # fewer at once (default: one per CPU)
 VERBOSE=1 tools/tests/run.sh karts # print every PASS line too
+tools/tests/run.sh server          # the platform server's tests (pytest via uv; in "all" when uv is installed)
 ```
 
 Run only what your change touches: a game's own files (`run.sh <id>`), plus `run.sh browser` for kit changes.
