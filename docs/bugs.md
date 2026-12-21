@@ -28,3 +28,9 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    - Make the Guide (manual) and Ask a core platform feature, so every game gets them automatically.
    - Give Ask platform knowledge too: how cloud saves work, multiplayer and joining games, saves, player
      codes, settings, and everything else about the arcade itself.
+
+## Found by the tests (2026-12-21)
+
+6. **One-pixel sparkles through solid ground.** Where the mesher's joined faces meet other faces' corners part
+   way along an edge, hairline gaps let single pixels of sky or cave show through. Rare, but real. Fix it in
+   Cragmoor's mesher (e.g. split joined faces at those corners) and keep the cave-culling picture test strict.
