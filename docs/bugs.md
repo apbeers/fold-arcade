@@ -13,3 +13,5 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    phone; if real, release every touch when a menu closes.
 4. **Menus not on the new frame yet.** Mud Monster's garage, Kart Rally's menus and Cragmoor's bag and craft
    screens still use the old `k.ui.fitMenu`. Move them onto `k.menu` so every menu looks and works the same.
+5. **Inviting to a brand-new world is slow.** Making an invite right after creating a world can take 6–12 s
+   on a busy server while the world's land is still uploading. The invite shouldn't wait for the upload.
