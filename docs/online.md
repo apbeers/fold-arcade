@@ -235,7 +235,7 @@ The **host lease** says who: `host = {device, player, name, epoch, until, ttl}` 
 1. `enter`. If `entered.host` is null: claim. If you win, you host. If `host_taken`, connect to the host.
 2. Connect to the host with WebRTC (`ice_servers` from `welcome`): the joiner sends an offer via `signal`
    to `host.device`, the host answers, both trickle ICE candidates via `signal`. The game's link is the data
-   channel. If no direct connection within ~8 s, fall back to `relay` (same messages, via the server; keep them
+   channel. If no direct connection within ~5 s (or WebRTC says it failed), fall back to `relay` (same messages, via the server; keep them
    small, ~20/s at most per device).
 3. Host: renew every 3 s; on `not_host`, stop hosting at once and reconnect as a guest. On leaving
    (pause → Quit, Home, app hidden for long), `release` with `to` = a present member (e.g. the one with the
@@ -247,6 +247,14 @@ The **host lease** says who: `host = {device, player, name, epoch, until, ttl}` 
 6. Every game message carries the host's epoch. A guest's messages sent with `{ resend: true }` from 3 s
    before it last heard the host go again to a new host, and a new host's to guests still linking up. The host says "still here" every
    second on each link; a guest that hears nothing for 4 s links again and may claim (a frozen host).
+
+## The debug log
+
+Join steps are logged by both sides (`server/AGENTS.md`, "The debug log"). The kit sends the current join
+attempt's id as `?j=<id>` on join, invite, ask, friend and world calls, as `join` in the socket's `enter`, and in
+its `hi` to the host. `POST /api/debug/log` `{kit, sha, platform, standalone, online, visible, events: [{kind,
+level, join, world?, ago, detail}]}` (≤ 50 events, ≤ 40 KB, 30 a minute per IP, signing in optional) takes a
+phone's queued events. Relayed frames are measured as JSON with non-ASCII escaped: keep them under 8 KB.
 
 ## Add online play to a game
 

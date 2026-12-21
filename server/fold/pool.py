@@ -33,6 +33,12 @@ async def _acquire():
     return q, await q.get()
 
 
+def submit(fn):
+    """Run fn later on a pool thread (with its kept connection), from any thread, without waiting: for work
+    nobody waits on (the debug log). It queues behind whatever that thread is doing."""
+    _executors[-1].submit(fn)
+
+
 def pooled(fn):
     """Like channels' database_sync_to_async, but on one of the pool's threads."""
 

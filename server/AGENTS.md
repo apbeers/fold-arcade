@@ -27,8 +27,33 @@ when you change behaviour (it's what the kit is built against).
 - One process: anything shared across requests in memory (presence) assumes it. State that must survive a
   restart goes in the database. Host lease changes are single conditional UPDATEs only.
 - Never hard-delete player data: archive (`archived_at`) or keep a revision. Staff restore from `/admin/`.
-- Chat, signals and relayed messages are never stored or logged.
+- Chat, signals and relayed messages are never stored or logged (the debug log keeps only a signal's type and counts).
 - Change a model → `uv run python manage.py makemigrations`; CI fails on missing migrations.
+
+## The debug log
+
+For "joining didn't work": one table (`diag_debugevent`, app `diag/`) holds what the server saw and what the
+phones sent (`kit/clientlog.js`): invite made/shown/peeked/redeemed, friend join and asks, every refusal with
+its error code, sockets opening and closing (close codes), rooms entered and left, host taken/lost, signal
+types, relay use, link progress on each phone (direct or relay, how long), join timeouts, JS errors. All
+warnings and errors (Django's and ours, tracebacks too) land there and on stdout (Heroku "View logs").
+Never in it: codes, tokens, chat, SDP, candidates, IP addresses (`diag/redact.py`, `tests/test_debug_log.py`).
+Kept 14 days, at most 20 000 rows from the server and as many from phones; rate limited; written on a pool
+thread, so it never slows or breaks a request.
+
+**Reading it** (read-only; anything wrong is a plain 404). The key goes in the `X-Debug-Key` header, never in a
+URL: the app's `DJANGO_SECRET_KEY` config var, or a read-only key derived from it
+(`HMAC-SHA256(secret, "fold-arcade debug log")`, hex), or an optional `DEBUG_LOG_KEY` config var (16+ chars).
+
+```
+curl -H "X-Debug-Key: $KEY" "https://<app>.herokuapp.com/api/debug/events?minutes=120"
+# filters: minutes, since, until (ISO), join, world, player, device (a prefix is enough), kind (prefix),
+#          level (info|warning|error), source (server|client), limit (500, at most 3000)
+```
+
+Without a computer: open `https://<app>.herokuapp.com/api/debug` on a phone, paste the key, Show, then Copy all.
+Reading a join: take its `join` id (`j-...`, one per attempt, sent by the joiner and seen by the host), filter
+by it, then by the `world` it names to see the host's side. `source: client` rows are the phones' own.
 
 ## Run and test
 

@@ -11,6 +11,7 @@ from django.utils import timezone
 from accounts import codes
 from accounts.models import Device
 from accounts.views import player_json
+from diag.events import event
 from fold.api import ApiError, api, bad, check_game, clean_text, client_ip, iso, not_found, rate_limit
 from friends import services as friends
 from saves import services as saves
@@ -65,6 +66,11 @@ def touch(w):
     World.objects.filter(pk=w.pk).update(updated_at=timezone.now())
 
 
+def note(request, kind, w=None, **detail):
+    event(kind, player=request.player.pk, device=request.device.pk, world=w.pk if w else None,
+          join=request.GET.get("j"), **detail)
+
+
 def nudge_members(w):
     for pid in Member.objects.filter(world=w).values_list("player_id", flat=True):
         presence.to_player(pid, {"t": "worlds"})
@@ -117,6 +123,7 @@ def worlds(request):
         if existing is not None and existing.owner_id == request.player.pk:
             return {"world": world_json(member_world(request, wid), request.player)}
         raise ApiError(409, "id_taken", "a world with that id already exists") from None
+    note(request, "world.created", w, game=game, persistent=persistent, max_members=max_members)
     presence.to_player(request.player.pk, {"t": "worlds"})
     return {"world": world_json(member_world(request, w.id), request.player)}, 201
 
@@ -192,7 +199,9 @@ def always_invite(w):
 
 @api("GET")
 def invite(request, world_id):
-    return {"invite": invite_json(always_invite(owned_world(request, world_id)))}
+    w = owned_world(request, world_id)
+    note(request, "invite.shown", w, mode="always", here=len(presence.here(w.id)))
+    return {"invite": invite_json(always_invite(w))}
 
 
 @api("POST")
@@ -205,6 +214,7 @@ def invites(request, world_id):
         raise bad("mode must be 'always' or 'once'")
     if Invite.objects.filter(world=w, mode=Invite.ONCE, revoked_at__isnull=True, used_at__isnull=True).count() >= 50:
         raise ApiError(409, "too_many_invites", "too many unused one-time codes: use New code to clear them")
+    note(request, "invite.created", w, mode="once")
     return {"invite": invite_json(Invite.objects.create(world=w, code=new_invite_code(), mode=Invite.ONCE))}, 201
 
 
@@ -212,6 +222,7 @@ def invites(request, world_id):
 def invites_reset(request, world_id):
     w = owned_world(request, world_id)
     Invite.objects.filter(world=w, revoked_at__isnull=True).update(revoked_at=timezone.now())
+    note(request, "invite.reset", w)
     return {"invite": invite_json(always_invite(w))}
 
 
@@ -221,7 +232,11 @@ def find_invite(request):
     code = codes.normalize(request.data.get("code"), codes.INVITE_WORDS)
     inv = (Invite.objects.select_related("world__owner").filter(code=code, world__archived_at__isnull=True).first()
            if code else None)
-    if inv is None or not inv.usable or close_if_idle(inv.world):
+    why = ("not a code" if not code else "no such code" if inv is None else
+           ("replaced" if inv.revoked_at else "already used") if not inv.usable else
+           "room closed" if close_if_idle(inv.world) else None)
+    if why:
+        note(request, "invite.refused", inv.world if inv else None, reason=why)
         raise not_found("code_invalid", "that invite code isn't right, was used, or a newer one replaced it")
     return inv
 
@@ -230,6 +245,8 @@ def find_invite(request):
 def invite_peek(request):
     inv = find_invite(request)
     w = inv.world
+    note(request, "invite.peek", w, mode=inv.mode, game=w.game, here=len(presence.here(w.id)),
+         member=Member.objects.filter(world=w, player=request.player).exists())
     return {"world": {"id": str(w.id), "game": w.game, "name": w.name, "owner": player_json(w.owner),
                       "persistent": w.persistent, "max_members": w.max_members,
                       "members": Member.objects.filter(world=w).count(),
@@ -257,6 +274,8 @@ def join(request):
             inv.uses += 1
             inv.used_at, inv.used_by = now, request.player
             inv.save(update_fields=["uses", "used_at", "used_by"])
+    note(request, "invite.redeemed", w, mode=inv.mode, game=w.game, here=len(presence.here(w.id)),
+         host=bool(w.lease_valid()))
     touch(w)
     nudge_members(w)
     friends.befriend(w.owner, request.player, explicit=True)  # a code given and used: they know each other
@@ -275,6 +294,8 @@ def world_saves(request, world_id):
     if request.method == "GET":
         return saves.json_response(saves.pull(store, since_of(request)))
     text = saves.push(store, request.device, request.data.get("pieces"))
+    if '"conflicts":[]' not in text:
+        note(request, "save.conflict", w)
     touch(w)
     return saves.json_response(text)
 

@@ -7,6 +7,8 @@ the world (its socket closed) keeps the lease only HOST_GONE_SECS more."""
 from django.db.models import Case, F, Q, When
 from django.utils import timezone
 
+from diag.events import event, once
+
 from . import presence
 from .models import World, lease_seconds
 
@@ -47,7 +49,11 @@ def claim(world, device):
     )
     fresh = reload(world)
     if changed and fresh.host_epoch != world.host_epoch:
+        event("host.claimed", world=world.pk, device=device.pk, player=device.player_id, epoch=fresh.host_epoch)
         announce(fresh)
+    elif not changed and once(("taken", world.pk, device.pk), 3):
+        event("host.taken", world=world.pk, device=device.pk, player=device.player_id, epoch=fresh.host_epoch,
+              holder=str(fresh.host_device_id or ""))
     return bool(changed), fresh
 
 
@@ -56,6 +62,8 @@ def renew(world, device, epoch):
     changed = World.objects.filter(pk=world.pk, host_device=device, host_epoch=epoch).update(
         lease_until=timezone.now() + lease_seconds()
     )
+    if not changed:
+        event("host.lost", world=world.pk, device=device.pk, player=device.player_id, epoch=epoch)
     return reload(world) if changed else None
 
 
@@ -70,6 +78,8 @@ def release(world, device, epoch, to_device=None):
     if not changed:
         return None
     fresh = reload(world)
+    event("host.released", world=world.pk, device=device.pk, player=device.player_id, epoch=fresh.host_epoch,
+          to=str(to_device.pk) if to_device is not None else "")
     announce(fresh)
     return fresh
 
@@ -82,11 +92,13 @@ def host_left(world_id, device_id):
     from django.conf import settings
 
     soon = timezone.now() + timedelta(seconds=settings.HOST_GONE_SECS)
-    World.objects.filter(pk=world_id, host_device_id=device_id, lease_until__gt=soon).update(lease_until=soon)
+    if World.objects.filter(pk=world_id, host_device_id=device_id, lease_until__gt=soon).update(lease_until=soon):
+        event("host.gone", world=world_id, device=device_id, ends_in=settings.HOST_GONE_SECS)
 
 
 def clear(world):
     """Drop any lease (the world closed: owner away, deleted)."""
     changed = World.objects.filter(pk=world.pk, host_device__isnull=False).update(host_device=None, lease_until=None)
     if changed:
+        event("host.cleared", world=world.pk)
         announce(reload(world))

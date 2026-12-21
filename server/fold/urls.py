@@ -8,6 +8,7 @@ from django.http import JsonResponse
 from django.urls import path
 
 from accounts import views as accounts
+from diag import views as diag
 from friends import views as friends
 from saves import views as saves
 from worlds import views as worlds
@@ -30,6 +31,11 @@ def health(request):
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health", health),
+    path("api/debug", diag.page),
+    path("api/debug/page.js", diag.script),
+    path("api/debug/page.css", diag.style),
+    path("api/debug/log", diag.ingest),
+    path("api/debug/events", diag.events),
     path("api/players", accounts.create_player),
     path("api/signin", accounts.sign_in),
     path("api/signin/peek", accounts.sign_in_peek),

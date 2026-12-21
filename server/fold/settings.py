@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "worlds",
     "saves",
     "friends",
+    "diag",
 ]
 
 MIDDLEWARE = [
@@ -168,9 +169,22 @@ if not DEBUG:
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
+    # Every line goes to stdout (Heroku's "View logs"); join events and warnings/errors also go to the debug
+    # table (diag/, server/AGENTS.md "The debug log"). Codes, tokens and addresses are cut out of both.
+    "filters": {"redact": {"()": "diag.handler.Redact"}},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "filters": ["redact"]},
+        "db": {"class": "diag.handler.DbHandler", "filters": ["redact"]},
+    },
+    "root": {"handlers": ["console", "db"], "level": env("LOG_LEVEL", "INFO")},
 }
+
+# The debug log (diag/): written in the background, pruned by age and count.
+DEBUG_LOG_BACKGROUND = True  # tests turn it off and flush by hand
+DEBUG_LOG_DAYS = env_int("DEBUG_LOG_DAYS", 14)
+DEBUG_LOG_MAX_ROWS = env_int("DEBUG_LOG_MAX_ROWS", 20000)  # from the server, and as many again from phones
+DEBUG_LOG_KEY = env("DEBUG_LOG_KEY", "")  # optional extra read key for /api/debug (16 characters or more)
+RATE_DEBUG_LOG = (30, 60)  # batches of phone events, per IP
 
 # ---------------------------------------------------------------- limits (docs/online.md, "Limits")
 # Request bodies: a push of many save pieces at once.

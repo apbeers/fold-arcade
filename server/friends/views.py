@@ -11,6 +11,7 @@ from django.utils import timezone
 from accounts import codes
 from accounts.models import Player
 from accounts.views import player_json
+from diag.events import event
 from fold.api import ApiError, api, bad, client_ip, iso, not_found, rate_limit
 from worlds import presence
 
@@ -36,6 +37,10 @@ def live_asks():
     cutoff = timezone.now() - timedelta(seconds=settings.ASK_SECS)
     return Ask.objects.select_related("world__owner", "player").filter(world__archived_at__isnull=True,
                                                                        created_at__gt=cutoff)
+
+
+def note(request, kind, world=None, **detail):
+    event(kind, player=request.player.pk, device=request.device.pk, world=world, join=request.GET.get("j"), **detail)
 
 
 @api("GET")
@@ -82,6 +87,7 @@ def add_friend(request):
     already = services.are_friends(request.player.pk, other.pk)
     if not already:
         services.befriend(request.player, other, explicit=True)
+    note(request, "friend.added", friend=str(other.pk), already=already)
     return {"friend": player_json(other), "already": already}
 
 
@@ -108,6 +114,7 @@ def join_friend(request):
                 m.archived_at, m.joined_at = None, timezone.now()
                 m.save(update_fields=["archived_at", "joined_at"])
         presence.to_player(request.player.pk, {"t": "worlds"})
+    note(request, "friend.join", w.pk, game=w.game, persistent=w.persistent, here=len(presence.here(w.id)))
     return {"world": world_json(member_world(request, w.id), request.player)}
 
 
@@ -134,6 +141,7 @@ def asks(request):
     if a is None:
         a = Ask.objects.create(world=w, player=request.player)
     presence.to_player(w.owner_id, {"t": "ask", "ask": ask_json(a)})
+    note(request, "ask.sent", w.pk, ask=a.pk, owner_online=presence.is_online(w.owner_id))
     return {"ask": ask_json(a)}, 201
 
 
@@ -170,6 +178,7 @@ def ask(request, ask_id):
             a.answer, a.answered_at = answer, timezone.now()
             a.save(update_fields=["answer", "answered_at"])
     a = live_asks().get(pk=a.pk)
+    note(request, "ask.answered", a.world_id, ask=a.pk, answer=a.answer, asker=str(a.player_id))
     if answer == "yes":
         services.befriend(a.world.owner, a.player, explicit=True)
         presence.to_player(a.player_id, {"t": "worlds"})

@@ -20,7 +20,7 @@
 // room.hostId, room.peers, room.here (everyone present), room.epoch, room.via(id) ('direct' | 'relay').
 //
 // What the kit does: enters over the socket (vault-cloud's), claims the host lease when nobody holds it,
-// renews it every few seconds, links each guest to the host (WebRTC, the server's relay after ~8 s without a
+// renews it every few seconds, links each guest to the host (WebRTC, the server's relay after ~5 s without a
 // direct link), stamps every message with the host's epoch (messages from an older host are dropped), and
 // swaps hosts: when the host drops, the others claim the lease (the server lets exactly one win), the winner
 // hosts from its own copy, the rest link to it and send again what they sent in the last few seconds with
@@ -49,7 +49,7 @@ export const codeOf = (text) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Room extends Session {
-  constructor(online, id, { info = {}, max = 16, handOver = null, relayAfter = 8000 } = {}) {
+  constructor(online, id, { info = {}, max = 16, handOver = null, relayAfter = 5000 } = {}) {
     super(null, { max, info });
     Object.assign(this, { online, id, handOverFn: handOver, relayAfter });
     this.cloud = online.cloud;
@@ -60,11 +60,17 @@ export class Room extends Session {
     this.known = new Set();      // devices that said hi to some host of ours (a 'join' again is a rejoin)
     this.snapshot = null;        // what a leaving host handed us
     this.tokens = 50; this.tokenAt = Date.now();
+    this.since = Date.now(); this.types = new Set();      // for the debug log
+    this.log('room.enter');
     this.offs = [this.cloud.live.on((m) => this.frame(m))];
     this.timer = setInterval(() => this.tick(), 50);
     this.ready = this.start();
     this.ready.catch(() => {});
   }
+
+  // The debug log (clientlog.js): joining and hosting, step by step. Never chat, never a game message's contents.
+  log(kind, detail = {}, o = {}) { this.cloud.log?.add(kind, { ...detail, secs: Math.round((Date.now() - (this.since || Date.now())) / 100) / 10 }, { world: this.id, ...o }); }
+  get joinId() { return this.cloud.log?.joinId() || undefined; }
 
   // ------------------------------------------------------------ entering
   async start() {
@@ -77,7 +83,7 @@ export class Room extends Session {
     this.me = w.device; this.welcome = w; this.leaseSecs = w.lease_secs || 10;
     this.open = true;
     const got = new Promise((res, rej) => { this.entered = { res, rej }; });
-    this.say_({ t: 'enter', world: this.id, id: `enter-${this.id}` });
+    this.say_({ t: 'enter', world: this.id, id: `enter-${this.id}`, join: this.joinId });
     // in, and we know who hosts (it may be us, once our claim is answered)
     const ok = await Promise.race([got.then(async () => { while (this.hostId == null && this.state === 'in') await sleep(20); return this.state === 'in'; }), sleep(ENTER_SECS * 1000).then(() => null)]);
     if (this.state === 'closed') throw Object.assign(new Error(this.reason || 'left'), { code: this.reason || 'left' });
@@ -90,12 +96,13 @@ export class Room extends Session {
   // ------------------------------------------------------------ the server's frames
   frame(m) {
     if (this.state === 'closed') return;
-    if (m.t === 'welcome' && this.state !== 'entering') { this.welcome = m; this.say_({ t: 'enter', world: this.id }); return; }   // reconnected
+    if (m.t === 'welcome' && this.state !== 'entering') { this.welcome = m; this.say_({ t: 'enter', world: this.id, join: this.joinId }); return; }   // reconnected
     if (m.t === '_down') return;                                     // reconnecting by itself
     if (m.world != null && m.world !== this.id) return;
     switch (m.t) {
       case 'entered':
         this.state = 'in';
+        this.log('room.entered', { here: m.here?.length, host: !m.host ? 'nobody' : m.host.device === this.me ? 'me' : m.host.device.slice(0, 8), epoch: m.epoch });
         this.presence(m.here);
         this.hostIs(m.host, m.epoch);
         this.entered?.res(true); this.entered = null;
@@ -159,6 +166,7 @@ export class Room extends Session {
       if (this.state === 'in') this.hostIs(a.host, a.epoch);
     } catch (e) {
       if (this.state !== 'in') return;
+      this.log('room.claim', { refused: e.code || e.name }, { level: 'warning' });
       const b = e.body || {};
       if (e.code === 'host_taken') {
         if (b.host) this.hostIs(b.host, b.epoch);
@@ -173,6 +181,7 @@ export class Room extends Session {
     for (const l of this.links.values()) l.close();
     this.links.clear();
     this.isHost = true; this.hostId = this.me;
+    this.log('room.hosting', { epoch: this.epoch, here: this.here.length });
     this.cloud.worldRole?.(this.id, 'host');
     this.renewT = this.renewT || setInterval(() => this.renew(), (this.leaseSecs * 1000) / 3);
     this.hostEvent(true);
@@ -199,6 +208,7 @@ export class Room extends Session {
     for (const l of this.links.values()) l.close();
     this.links.clear();
     this.hostId = device;
+    this.log('room.following', { host: device.slice(0, 8), epoch: this.epoch });
     this.cloud.worldRole?.(this.id, 'guest');
     this.relink();
     this.hostEvent(false);
@@ -211,7 +221,8 @@ export class Room extends Session {
     const link = this.newLink(device, true);
     link.ready.then(() => {
       if (this.links.get(device) !== link || link.closed) return;
-      link.send({ _s: 'hi', info: this.info, rejoin: this.welcomed || false });
+      this.heardAt = Date.now();          // open now: the host has its full while to say something on it
+      link.send({ _s: 'hi', info: this.info, rejoin: this.welcomed || false, join: this.joinId });
       // what we sent since just before we last heard a host: it may not have reached everyone
       const since = this.sinceHeard();
       this.kept = this.kept.filter((k) => !k.all && k.at >= since);
@@ -219,7 +230,10 @@ export class Room extends Session {
     });
   }
   // From when a guest's messages may not have arrived: a little before it last heard from a host.
-  sinceHeard() { return Math.min(this.lastHeard || Date.now(), Date.now()) - RESEND_SECS * 1000; }
+  sinceHeard() {
+    if (!this.lastHeard) return this.since;      // never heard one: all of it (the first link can take a while)
+    return Math.min(this.lastHeard, Date.now()) - RESEND_SECS * 1000;
+  }
   hostEvent(me) {
     const snapshot = me ? this.snapshot : null;
     if (me) this.snapshot = null;
@@ -255,6 +269,7 @@ export class Room extends Session {
     const l = new PeerLink({
       to: device, initiator, out: (m) => this.say_(m), rtc: this.online.rtc, iceServers: this.welcome?.ice_servers || [],
       relayAfter: this.relayAfter, pace: () => this.pace(), stamp: (m) => ({ ...m, e: this.epoch }),
+      note: (kind, d) => this.log(`link.${kind}`, { ...d, role: this.isHost ? 'host' : 'guest', peer: device.slice(0, 8) }),
     });
     this.links.set(device, l);
     return l;
@@ -284,7 +299,17 @@ export class Room extends Session {
     if (this.isHost && now - (this.kaAt || 0) > KEEPALIVE_MS) { this.kaAt = now; for (const l of this.links.values()) l.send({ _s: 'ka' }); }
     // a host that's gone quiet (its phone asleep, or the link broken): link again, and if its lease has run
     // out, take over
-    if (!this.isHost && this.hostId && now - this.heardAt > SILENT_MS) { this.silent = true; this.relink(); this.claimSoon(0); }
+    const l = this.links.get(this.hostId);
+    // (anything coming in counts, the pieces of a big message too: over a slow link the whole can take a while)
+    if (!this.isHost && this.hostId && now - Math.max(this.heardAt, l?.lastIn || 0) > SILENT_MS) {
+      if (!this.silent) this.log('room.silent', { via: this.via(0) }, { level: 'warning' });
+      this.silent = true;
+      // A link still being made is left to finish: dropping it here meant the relay (after relayAfter) never got
+      // its turn, so phones with no direct path to each other (both on cellular) could never join.
+      if (l && !l.closed && !l.open && now - l.opened < this.relayAfter + SILENT_MS) this.heardAt = now;
+      else this.relink();
+      this.claimSoon(0);
+    }
     for (const l of this.links.values()) l.flush();
   }
 
@@ -308,6 +333,7 @@ export class Room extends Session {
         if (m.e != null && m.e < this.epoch) continue;                 // from an older host
         if (id === this.hostId) { this.heardAt = this.lastHeard = Date.now(); this.silent = false; }
         if (m._s === 'ka') continue;
+        if (typeof m.t === 'string' && !this.types.has(m.t) && this.types.size < 12 && /^[a-z]{1,16}$/i.test(m.t)) { this.types.add(m.t); this.log('room.first', { type: m.t, from: id.slice(0, 8), via: link.via }); }
         if (m._s === 'handover') { this.snapshot = m.snapshot; link.send({ _s: 'took' }); continue; }
         if (m._s === 'took') { if (this.tookT?.to === id) this.tookT.ok = true; continue; }
         if (this.isHost) this.hostGot(id, m); else this.guestGot(m);
@@ -318,6 +344,7 @@ export class Room extends Session {
     if (m._s === 'hi') {
       const rejoin = !!m.rejoin || this.known.has(id);
       this.known.add(id);
+      this.log('room.guest', { peer: id.slice(0, 8), rejoin, via: this.links.get(id)?.via }, typeof m.join === 'string' ? { join: m.join.slice(0, 24) } : {});
       const pres = this.here.find((e) => e.device === id) || {};
       const info = { ...presenceInfo(pres), ...(m.info || {}) };
       for (const [o, l] of this.links) if (o !== id) l.send({ _s: 'join', id, info, rejoin });
@@ -384,6 +411,7 @@ export class Room extends Session {
   end(reason, tell = true) {
     if (this.state === 'closed') return;
     const was = this.state;
+    this.log('room.end', { reason: reason || 'left', was, hosting: this.isHost, via: this.via(0), heard: !!this.lastHeard, got: [...this.types] }, reason ? { level: 'warning' } : {});
     this.state = 'closed'; this.open = false; this.reason = reason;
     clearInterval(this.timer); clearInterval(this.renewT); clearTimeout(this.claimT);
     for (const off of this.offs) off();

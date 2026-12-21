@@ -47,8 +47,26 @@ function failCard(e) {
 }
 
 // What a code would do, as one confirm card. Nothing happens until its go() is called.
-export async function confirmFor(cloud, text, { gameTitle = (id) => id } = {}) {
+// how: how the code came (typed, camera, picture, link), for the debug log, which never holds the code itself.
+export async function confirmFor(cloud, text, { gameTitle = (id) => id, how = 'code' } = {}) {
   const c = readCode(text);
+  if (c?.kind === 'invite') cloud.log?.join(how);
+  cloud.log?.add('code.read', { kind: c?.kind || 'unreadable', how });
+  const card = await cardFor(cloud, c, gameTitle);
+  if (card.bad) cloud.log?.add('code.refused', { kind: c?.kind, why: card.title }, { level: 'warning' });
+  if (card.go) {
+    const go = card.go;
+    card.go = async () => {
+      try {
+        const r = await go();
+        cloud.log?.add('code.accepted', { kind: c.kind }, { world: r?.world?.id });
+        return r;
+      } catch (e) { cloud.log?.add('code.failed', { kind: c.kind, error: e?.code || e?.name }, { level: 'warning' }); throw e; }
+    };
+  }
+  return card;
+}
+async function cardFor(cloud, c, gameTitle) {
   if (!c) return { bad: true, title: 'That’s not a Fold Arcade code', text: ['Fold Arcade codes are words like otter-maple-ruby-cedar.'] };
   const me = cloud.player();
   try {
@@ -145,11 +163,16 @@ export function createFriends(cloud, { every = 60000 } = {}) {
     async join(f) {
       const w = f?.playing?.world;
       if (!w) return null;
-      if (w.join === 'join') return { world: await cloud.joinFriend(w.id) };
-      try { return { asked: await cloud.ask(w.id) }; } catch (e) {
-        if (e.code === 'already_member') return { world: await cloud.joinFriend(w.id) };    // the list was behind
-        throw e;
-      }
+      cloud.log?.join('friend');
+      const note = (step, more, level) => cloud.log?.add(step, more, { world: w.id, level });
+      note('friend.join', { button: w.join });
+      try {
+        if (w.join === 'join') return { world: await cloud.joinFriend(w.id) };
+        try { const asked = await cloud.ask(w.id); note('friend.asked', { ask: asked?.id }); return { asked }; } catch (e) {
+          if (e.code === 'already_member') return { world: await cloud.joinFriend(w.id) };    // the list was behind
+          throw e;
+        }
+      } catch (e) { note('friend.failed', { error: e?.code || e?.name }, 'warning'); throw e; }
     },
     async answer(ask, yes) {
       const a = await cloud.answerAsk(ask.id, yes);
@@ -165,7 +188,10 @@ export function createFriends(cloud, { every = 60000 } = {}) {
   const off = cloud.onSocket((m) => {
     if (m.t === 'friends' || m.t === 'asks' || m.t === 'welcome') later();
     else if (m.t === 'ask' && m.ask) { if (!out.incoming.some((a) => a.id === m.ask.id)) out.incoming = [...out.incoming, m.ask]; tell(); }
-    else if (m.t === 'asked' && m.ask) for (const fn of [later, ...answerFns]) { try { fn(m.ask); } catch (e) { console.warn(e); } }
+    else if (m.t === 'asked' && m.ask) {
+      cloud.log?.add('friend.answered', { ask: m.ask.id, answer: m.ask.answer });
+      for (const fn of [later, ...answerFns]) { try { fn(m.ask); } catch (e) { console.warn(e); } }
+    }
   });
   return out;
 }
