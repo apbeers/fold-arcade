@@ -54,6 +54,8 @@
 //                                  // a screen of its own with it, or a button's name ('b') to have it
 //                                  // pressed for one step (the kit then doesn't open the menu)
 //     chat: true,                  // online play: the chat overlay (talk.js) while in a room (k.online)
+//     onShare(k, world) {},        // the owner opened Share world for the world being played: e.g. put it
+//                                  // online (k.online) so the friend who scans it can come in now
 //     wideView: true,              // 3D on a computer: the 3D view fills the whole window (k.view says how
 //                                  // far past the 320 x 225 game screen it reaches); the HUD stays 320 x 225
 //   }
@@ -88,6 +90,14 @@
 //               no input). Big, centred, clear of the status bar pill, by touch, mouse, keys and controller
 //   k.notice(text, { tone })  a short message that fades ("Saved"), the arcade's one notice (notice.js)
 //   k.graphics  the graphics choice (graphics.js): mode, resolution, label(), open(), onChange(fn)
+//   k.worlds.playing(id, { name })  the world being played (null: none): Share world in the pause menu (its
+//               owner only), what friends see, and its picture (share-game.js); k.worlds.list() every world of
+//               the game this device knows, friends' shared ones too. k.launch.world: the world (its id
+//               online) a link asked to open (Join on a friend, a scanned invite): open it if you can
+//   k.share({ world: { id, name } })  that world's invite card (its owner) beside the player card
+//   k.worldsScreen({ title, rows, play, create, edit, remove, back })  the worlds screen, a k.menu page
+//               (worlds-screen.js): pictures, shared worlds and friends in them, synced, Share, Delete/Leave
+//   k.scan()    the kit's scanner (Join a friend on a game's main menu): codes of every kind, one confirm card
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //   k.desktop   true on a computer (the game fills the window; keyboard and mouse; no touch controller)
 //   k.view      the 3D view in game pixels { x, y, w, h }: { 0, 0, 320, 225 } unless wideView reaches past it
@@ -148,6 +158,8 @@ import { createFrame } from './frame.js';
 import { notice, placeNotices } from './notice.js';
 import { createGraphics } from './graphics.js';
 import { PLATFORM_MANUAL } from './platform-manual.js';
+import { createShareGame } from './share-game.js';
+import { createWorldsScreen } from './worlds-screen.js';
 
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
@@ -295,6 +307,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // ---------------------------------------------------------------- saving
   // Write the game in progress. save(k) returning null means "nothing to resume".
   let lastSave = 0;
+  let shareGame = null;    // sharing and friends (share-game.js), made with the pause menu below
   // k.saveReason is 'auto' for the timed save during play (a game may spread heavy writes over the next
   // frames then), and 'now' when the player pauses, leaves or switches apps (write everything at once).
   function autosave(reason = 'now') {
@@ -306,6 +319,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     } catch (e) { console.warn('save failed', e); }
     lastSave = k.time;
     tracker.flush();
+    shareGame?.saved();
   }
   // Another tab or window takes the game over (locks.js): save everything, and let it go once written.
   if (opts.writer) opts.writer.beforeHandoff = async () => { autosave('now'); await Promise.all([k.save.flushed(), vault.idle()]); };
@@ -482,6 +496,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   history.pushState({ faGame: 1 }, '');
   addEventListener('popstate', () => { history.pushState({ faGame: 1 }, ''); input.onSystem?.('menu'); });
   function toggleMenu() {
+    if (shareGame?.open) { shareGame.escape(); return; }
     if (overlayStep && help.escape()) return;   // START / Escape on the manual or helper: back to the menu
     if (menuOpen) closeMenu(); else openMenu();
   }
@@ -676,6 +691,36 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (menuOpen && !overlayStep) pause.refresh();
   });
 
+  // Sharing and friends (share-game.js): the share row in the pause menu, the scanner (k.scan), a friend's ask
+  // to join, what friends see, world pictures. While its screen is up the game stays paused, like Ask's.
+  let shareFromGame = false;
+  shareGame = createShareGame({
+    k, entry, cloud, gameTitle: (id) => GAMES.find((g) => g.id === id)?.title,
+    place: placeOverGame,
+    snapSource: () => (three ? three.canvas : canvas),
+    onShare: (w) => game.onShare?.(k, w),
+    hold: (step) => {
+      shareFromGame = !menuOpen;
+      if (!menuOpen) { autosave(); sound.pauseLoops(true); menuOpen = true; }
+      releaseLock();
+      pauseFrame.suppress = true; pauseFrame.sync();
+      overlayStep = step;
+      input.reset(); pad.releaseAll();
+    },
+    release: () => {
+      overlayStep = null;
+      if (shareFromGame) { pauseFrame.suppress = false; closeMenu(); return; }
+      if (!pause.open) pause.show(pausePage);
+      pauseFrame.suppress = false; placeMenu(); pause.refresh(); pauseFrame.sync(); input.reset();
+    },
+  });
+  k.scan = () => { if (!menuOpen && !blocked) shareGame.scan(); };
+  k.share = (o) => { if (!menuOpen && !blocked && cloud.url) shareGame.cards(o); };
+  k.share.available = !!cloud.url;
+  // The worlds screen (worlds-screen.js) and its synced line: everything uploaded (green) or not yet (red)
+  k.worldsScreen = (o) => createWorldsScreen(k, o);
+  k.syncState = () => { const c = saveStatus()[1]; return c ? { ok: c.ok } : null; };
+
   // A key of the game's opens Ask or the Guide (Cragmoor's T)
   k.openHelp = (which = 'chat') => {
     if (!help.has || menuOpen || blocked) return false;
@@ -690,7 +735,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     const on = (v) => (v ? 'On' : 'Off');
     const items = [{ label: 'Resume', main: true, pick: () => closeMenu() }];
     if (help.has) items.push({ label: 'Guide', row: 'help', pick: () => help.openManual() }, { label: 'Ask', row: 'help', pick: () => help.openChat() });
-    // SHARE WORLD (bugs.md): a game with worlds gets "Share world" here (its QR code), with the sharing work
+    items.push(...shareGame.items());     // Share world (its owner) or My QR code, and Scan code: share-game.js
     if (k.graphics.on) items.push({ label: 'Graphics', value: k.graphics.label(), pick: () => k.graphics.open(pause) });
     items.push({ label: `Sound: ${on(settings.get('sound'))}`, row: 'sound', pick: () => { settings.set('sound', !settings.get('sound')); sound.setMuted(!settings.get('sound')); } });
     if (game.music) items.push({ label: `Music: ${on(settings.get('music'))}`, row: 'sound', pick: () => settings.set('music', !settings.get('music')) });
@@ -830,6 +875,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     k.fx.draw(ctx);
     if (banner) drawBanner();
     if (three) { if (three.render) three.render(); else three.renderer.render(three.scene, three.camera); }
+    shareGame?.afterRender();
   }
 
   // An achievement banner slides down under the status bar for a few seconds.

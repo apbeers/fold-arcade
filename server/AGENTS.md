@@ -13,6 +13,7 @@ when you change behaviour (it's what the kit is built against).
 | `fold/cors.py`, `fold/archive.py`, `fold/admin_tools.py` | CORS, archive-instead-of-delete, admin helpers |
 | `accounts/` | `Player`, `Device`, `LinkRequest`; word codes (`codes.py`), names (`names.py`), views |
 | `worlds/` | `World` (world or room: `persistent`), `Member`, `Invite`; `lease.py` (compare-and-set), `presence.py` (in memory), `rooms.py` (idle rooms close), `consumers.py` (the socket), views |
+| `friends/` | `Friend` (both ways; removed stays removed), `Ask` (ask to join); `services.py` (auto-add, who may join, presence for friends), views |
 | `saves/` | `Store`, `Piece`, `PieceRevision`; `services.py` (push, pull, archive, restore, nudges), views |
 | `templates/admin/` | The admin's restore page |
 | `tests/` | pytest; `test_three_clients.py` is the end-to-end story |

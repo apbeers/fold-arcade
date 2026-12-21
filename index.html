@@ -18,8 +18,9 @@
   <main>
     <header>
       <h1>Fold Arcade</h1>
-      <a class="icon-link" href="settings.html" aria-label="Settings">⚙︎</a>
+      <div class="head-btns" id="people-btns"><a class="icon-link" href="settings.html" aria-label="Settings">⚙︎</a></div>
     </header>
+    <section class="friends" id="friends" hidden></section>
     <p class="sub">For iPhone Duo. Unfold it and hold it upright: game on the top screen, controller on the bottom.</p>
     <p class="notice" id="notice" hidden></p>
     <div class="games" id="games"></div>
@@ -183,6 +184,9 @@
     });
     // Service worker, plus: reload into a newer deploy on launch (kit/updates.js).
     startApp({ home: true });
+    // Friends online, My code and Scan, codes opened from a QR (kit/home-people.js)
+    import { mountHomePeople } from './kit/home-people.js';
+    mountHomePeople({ buttons: document.getElementById('people-btns'), strip: document.getElementById('friends'), gameTitle: (id) => GAMES.find((g) => g.id === id)?.title });
   </script>
   <!-- Game helper (kit/helper.js): download its language model in the background, once,
        resumable; it never blocks the arcade. Settings → Game helper turns it off or deletes it. -->

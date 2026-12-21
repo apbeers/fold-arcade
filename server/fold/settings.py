@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "accounts",
     "worlds",
     "saves",
+    "friends",
 ]
 
 MIDDLEWARE = [
@@ -186,6 +187,7 @@ MAX_WORLDS_OWNED = 100
 MAX_MEMBERS = 16  # players in one world (members, owner included)
 ROOM_IDLE_SECS = env_int("ROOM_IDLE_SECS", 120)  # an empty room closes after this
 LINK_REQUEST_SECS = 600  # an "add me" code lasts 10 minutes
+ASK_SECS = 600  # an ask to join waits this long for the owner's answer
 
 # Host lease (docs/online.md, "Hosting")
 LEASE_SECS = env_int("LEASE_SECS", 10)
@@ -196,6 +198,8 @@ RATE_DEVICE = (600, 60)  # any authenticated request, per device
 RATE_CODES = (env_int("RATE_CODES", 10), 60)  # attempts to use a code (sign in, join, peek, approve), per IP and per device
 RATE_NEW_PLAYERS = (30, 3600)  # new players, per IP
 RATE_LINK_POLL = (60, 60)  # polls of an "add me" request, per IP
+RATE_ASKS = (10, 60)  # asks to join, per player
+WS_STATUS_RATE = (20, 10)  # "what I'm playing" updates per socket
 
 # Socket limits
 WS_MAX_BYTES = 64 * 1024  # one frame (uvicorn --ws-max-size too)

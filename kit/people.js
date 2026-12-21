@@ -1,0 +1,146 @@
+// Who you are, codes and friends: the arcade's rules for them, with no DOM (kit/share.js draws them; Node
+// tests drive them against the real server). Every screen asks the same way, so a code means the same thing
+// wherever it's scanned or typed, and there is always exactly one confirm card before anything happens.
+//
+//   const c = await confirmFor(cloud, text, { gameTitle })   what a scanned or typed code would do:
+//     { kind, title, text: [lines], warn, yes, no, go: async () => result } or { bad: true, title, text }
+//     result: { kind: 'player', player } | { kind: 'invite', world } | { kind: 'addme' } | { kind: 'own' }
+//   const f = createFriends(cloud)   the friends list kept fresh from the server's nudges:
+//     f.list · f.online() (online friends, playing first) · f.onChange(fn) · await f.refresh()
+//     f.incoming (asks to join your worlds) · f.answer(ask, yes) · await f.join(friend) →
+//     { world } (joined, or already a member) | { asked: ask } (the owner must say yes: f.onAnswer(fn))
+//     f.remove(friend) · f.stop()
+//   ICONS, iconOf(id), COLORS                       the player's picture: an emoji per icon id
+//   placeOf(friend, gameTitle)                      "Cragmoor · Misty Heath" (or "Online")
+//   deviceWord()                                    'phone' | 'computer' | 'tablet' (for "on this computer")
+
+import { readCode } from './codes.js';
+
+export const COLORS = ['#e4572e', '#f3a712', '#a8c256', '#29bf12', '#17bebb', '#2e86ab', '#4062bb', '#8e44ad', '#d81e5b', '#f18f01', '#6c757d', '#795548'];
+export const ICONS = {
+  wren: '🐦', otter: '🦦', badger: '🦡', heron: '🪶', fox: '🦊', lynx: '🐱', moth: '🦋', newt: '🦎', owl: '🦉', puffin: '🐧',
+  quail: '🐤', robin: '🐦', stoat: '🐾', toad: '🐸', vole: '🐭', wombat: '🐻', yak: '🐂', beetle: '🪲', crane: '🦩', dormouse: '🐭',
+  ferret: '🦡', gecko: '🦎', hare: '🐇', ibis: '🦩', kestrel: '🦅', lark: '🐦', marten: '🐿️', narwhal: '🐳', pika: '🐹', raven: '🐦‍⬛',
+  salamander: '🦎', tortoise: '🐢', walrus: '🦭', finch: '🐤', hedgehog: '🦔', mole: '🐀', panda: '🐼', sparrow: '🐦', tapir: '🐗', shrew: '🐁',
+  cat: '🐱', dog: '🐶', dragon: '🐉', unicorn: '🦄', octopus: '🐙', bee: '🐝', star: '⭐', rocket: '🚀', ghost: '👻', robot: '🤖',
+};
+// the icons offered in Your player (one of each picture)
+export const PICK_ICONS = ['fox', 'owl', 'otter', 'hedgehog', 'panda', 'toad', 'hare', 'tortoise', 'walrus', 'narwhal', 'cat', 'dog', 'dragon', 'unicorn', 'octopus', 'bee', 'star', 'rocket', 'ghost', 'robot'];
+export const iconOf = (id) => ICONS[id] || '🙂';
+
+export function deviceWord() {
+  try {
+    if (matchMedia('(pointer: fine)').matches && !navigator.maxTouchPoints) return 'computer';
+    return Math.min(screen.width, screen.height) >= 700 ? 'tablet' : 'phone';
+  } catch { return 'device'; }
+}
+
+const offline = (e) => e?.offline || e?.status === 0 || e?.code === 'off';
+function failCard(e) {
+  if (offline(e)) return { bad: true, title: 'Connect to the internet to use a code', text: ['Codes are checked online. Try again once you have a connection.'] };
+  if (e?.code === 'code_invalid' || e?.code === 'code_expired') return { bad: true, title: 'That code isn’t working', text: ['It may have been used up, or a newer code replaced it. Ask for a new one.'] };
+  if (e?.code === 'rate_limited') return { bad: true, title: 'Too many tries', text: ['Wait a minute, then try again.'] };
+  return { bad: true, title: 'That didn’t work', text: [String(e?.message || e)] };
+}
+
+// What a code would do, as one confirm card. Nothing happens until its go() is called.
+export async function confirmFor(cloud, text, { gameTitle = (id) => id } = {}) {
+  const c = readCode(text);
+  if (!c) return { bad: true, title: 'That’s not a Fold Arcade code', text: ['Fold Arcade codes are words like otter-maple-ruby-cedar.'] };
+  const me = cloud.player();
+  try {
+    if (c.kind === 'player') {
+      const p = await cloud.peekPlayer(c.code);
+      if (me && p.id === me.id) return { kind: 'player', title: 'That’s you already', text: [`This ${deviceWord()} is already signed in as ${p.name}.`], own: true };
+      return {
+        kind: 'player', player: p,
+        title: `Play as ${p.name} on this ${deviceWord()}?`,
+        text: ['Your saves and settings will come here, and stay in step with your other devices.'],
+        warn: me ? `This ${deviceWord()} is signed in as ${me.name} now. ${me.name}’s saves stay safe online.` : null,
+        yes: `Play as ${p.name}`,
+        go: async () => ({ kind: 'player', player: await cloud.signIn(c.code) }),
+      };
+    }
+    if (c.kind === 'invite') {
+      const { world: w } = await cloud.peekInvite(c.code);
+      const whose = me && w.owner?.id === me.id ? 'your' : `${w.owner?.name || 'a friend'}’s`;
+      const game = gameTitle(w.game) || w.game;
+      if (w.member) {
+        return { kind: 'invite', title: `You’re already in ${w.name}`, text: [`${game} · ${whose} ${w.persistent ? 'world' : 'game'}`], yes: 'Play',
+          go: async () => ({ kind: 'invite', world: { ...w, role: me && w.owner?.id === me.id ? 'owner' : 'member' } }) };
+      }
+      return {
+        kind: 'invite', world: w,
+        title: `Join ${w.name}, ${whose} ${w.persistent ? 'world' : 'game'}?`,
+        text: [`${game} · ${w.members} player${w.members === 1 ? '' : 's'}`, w.persistent ? 'It stays in your worlds list on all your devices.' : ''].filter(Boolean),
+        yes: 'Join',
+        go: async () => ({ kind: 'invite', world: await cloud.joinInvite(c.code) }),
+      };
+    }
+    // add me: a new device wants to be this player
+    return {
+      kind: 'addme',
+      title: 'Let a new device in as you?',
+      text: [`It gets ${me ? `${me.name}’s` : 'your'} saves and settings. Only say yes for your own device.`],
+      yes: 'Let it in',
+      go: async () => { await cloud.approve(c.code); return { kind: 'addme' }; },
+    };
+  } catch (e) {
+    return failCard(e);
+  }
+}
+
+// "Cragmoor · Misty Heath"; "Online" on the arcade's home screen
+export function placeOf(f, gameTitle = (id) => id) {
+  const p = f?.playing;
+  if (!p) return f?.online ? 'Online' : 'Offline';
+  const place = p.world?.name || p.detail;
+  return [p.game ? gameTitle(p.game) || p.game : null, place].filter(Boolean).join(' · ') || 'Online';
+}
+
+export function createFriends(cloud, { every = 60000 } = {}) {
+  const fns = new Set(), answerFns = new Set();
+  let timer = 0, soon = 0, stopped = false;
+  const out = {
+    list: [], incoming: [], ready: false, error: null,
+    onChange: (fn) => { fns.add(fn); return () => fns.delete(fn); },
+    onAnswer: (fn) => { answerFns.add(fn); return () => answerFns.delete(fn); },
+    online: () => out.list.filter((f) => f.online),
+    async refresh() {
+      clearTimeout(timer);
+      try {
+        const [list, asks] = await Promise.all([cloud.friends(), cloud.asks().catch(() => ({ incoming: [] }))]);
+        out.list = list; out.incoming = asks.incoming || []; out.ready = true; out.error = null;
+      } catch (e) { out.error = offline(e) ? 'offline' : String(e?.message || e); }
+      tell();
+      if (!stopped && every) timer = setTimeout(() => out.refresh(), every);
+      return out.list;
+    },
+    // Join where a friend is playing: straight in (a member, or a friend's room), else ask the owner
+    async join(f) {
+      const w = f?.playing?.world;
+      if (!w) return null;
+      if (w.join === 'join') return { world: await cloud.joinFriend(w.id) };
+      try { return { asked: await cloud.ask(w.id) }; } catch (e) {
+        if (e.code === 'already_member') return { world: await cloud.joinFriend(w.id) };    // the list was behind
+        throw e;
+      }
+    },
+    async answer(ask, yes) {
+      const a = await cloud.answerAsk(ask.id, yes);
+      out.incoming = out.incoming.filter((x) => x.id !== ask.id);
+      tell();
+      return a;
+    },
+    async remove(f) { await cloud.removeFriend(f.id); out.list = out.list.filter((x) => x.id !== f.id); tell(); },
+    stop() { stopped = true; clearTimeout(timer); clearTimeout(soon); off(); },
+  };
+  function tell() { for (const fn of fns) { try { fn(out); } catch (e) { console.warn(e); } } }
+  const later = () => { clearTimeout(soon); soon = setTimeout(() => out.refresh(), 400); };
+  const off = cloud.onSocket((m) => {
+    if (m.t === 'friends' || m.t === 'asks' || m.t === 'welcome') later();
+    else if (m.t === 'ask' && m.ask) { if (!out.incoming.some((a) => a.id === m.ask.id)) out.incoming = [...out.incoming, m.ask]; tell(); }
+    else if (m.t === 'asked' && m.ask) for (const fn of [later, ...answerFns]) { try { fn(m.ask); } catch (e) { console.warn(e); } }
+  });
+  return out;
+}

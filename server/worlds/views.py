@@ -12,6 +12,7 @@ from accounts import codes
 from accounts.models import Device
 from accounts.views import player_json
 from fold.api import ApiError, api, bad, check_game, clean_text, client_ip, iso, not_found, rate_limit
+from friends import services as friends
 from saves import services as saves
 
 from . import lease, presence
@@ -29,6 +30,7 @@ def world_json(w, player, now=None):
         "role": "owner" if w.owner_id == player.pk else "member",
         "persistent": w.persistent,
         "max_members": w.max_members,
+        "members": Member.objects.filter(world=w).count(),
         "open_without_owner": w.open_without_owner,
         "created": iso(w.created_at),
         "updated": iso(w.updated_at),
@@ -110,6 +112,10 @@ def worlds(request):
             if persistent:
                 saves.world_store(w)
     except IntegrityError:
+        # the same player registering it twice at once (a phone's sync and its online play): theirs already
+        existing = World.objects.filter(id=wid).first() if wid else None
+        if existing is not None and existing.owner_id == request.player.pk:
+            return {"world": world_json(member_world(request, wid), request.player)}
         raise ApiError(409, "id_taken", "a world with that id already exists") from None
     presence.to_player(request.player.pk, {"t": "worlds"})
     return {"world": world_json(member_world(request, w.id), request.player)}, 201
@@ -253,6 +259,7 @@ def join(request):
             inv.save(update_fields=["uses", "used_at", "used_by"])
     touch(w)
     nudge_members(w)
+    friends.befriend(w.owner, request.player, explicit=True)  # a code given and used: they know each other
     return {"world": world_json(member_world(request, w.id), request.player)}
 
 

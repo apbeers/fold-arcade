@@ -186,10 +186,55 @@ export function makeDB(id, v = V) {
 //   k.worlds.remove(id)       gone from this phone, and deleted (or left) online
 //   await k.worlds.ids()      worlds with anything stored on this phone
 //   k.worlds.newId()          a new world's id (a UUID: the same id online)
+//   k.worlds.playing(id, { name })   the world being played now (null: none): the pause menu's Share world,
+//                             what friends see ("Cragmoor · Misty Heath"), and its picture (taken by the kit)
+//   k.worlds.current          { id, name } or null
+//   await k.worlds.list()     every world of this game this device knows, its own and friends' shared ones:
+//                             [{ id, uuid, name, role: 'owner' | 'member', owner, shared, here: [players in it
+//                             now], picture, local (stored here) }] (online facts when there's a connection)
+//   await k.worlds.picture(id)   its picture (a small JPEG data URL) or null
+export const PICTURE_KEY = 'kit.picture';
 export function makeWorlds(id, v = V, c = cloud) {
   const ok = (wid) => typeof wid === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(wid);
   const handles = new Map();
-  return {
+  const fns = new Set();
+  const api = {
+    current: null,
+    playing(wid, { name = null } = {}) {
+      api.current = wid && ok(wid) ? { id: wid, name: name || null } : null;
+      for (const fn of fns) { try { fn(api.current); } catch (e) { console.warn(e); } }
+    },
+    onPlaying: (fn) => { fns.add(fn); return () => fns.delete(fn); },
+    async picture(wid) { try { return ok(wid) ? (await api.store(wid).get(PICTURE_KEY, { timeout: 3000 })) || null : null; } catch { return null; } },
+    async list({ online = true } = {}) {
+      const out = new Map();
+      for (const wid of await api.ids()) out.set(wid, { id: wid, local: true });
+      for (const [cid, m] of (await v.sync?.meta.all().catch(() => [])) || []) {
+        const pre = `w:${id}/world.`;
+        if (!cid.startsWith(pre) || !m || m.deleted || m.blocked) continue;
+        const wid = cid.slice(pre.length);
+        out.set(wid, { ...(out.get(wid) || { id: wid }), uuid: m.uuid, name: m.name, role: m.role || 'owner', owner: m.owner || null });
+      }
+      let live = null;
+      if (online && c?.player?.()) {
+        try { live = (await Promise.race([c.request('GET', `/api/worlds?game=${encodeURIComponent(id)}`), new Promise((r) => setTimeout(() => r(null), 4000))]))?.worlds || null; } catch { live = null; }
+      }
+      const me = c?.player?.()?.id;
+      for (const w of live || []) {
+        if (!w.persistent) continue;
+        const wid = (await c.localWorld(w.id)) || w.id;
+        const was = out.get(wid) || { id: wid };
+        out.set(wid, { ...was, uuid: w.id, name: w.name, role: w.role, owner: w.owner, members: w.members, here: (w.here || []).filter((h) => h.player !== me) });
+      }
+      const rows = [...out.values()];
+      for (const r of rows) {
+        r.role ||= 'owner';
+        r.shared = r.role === 'member' || (r.members || 0) > 1;
+        r.here ||= [];
+        r.picture = r.local ? await api.picture(r.id) : null;
+      }
+      return rows;
+    },
     store(wid) {
       if (!ok(wid)) throw new TypeError(`not a world id: ${wid}`);
       if (!handles.has(wid)) handles.set(wid, v.store(id, `world.${wid}`));
@@ -203,6 +248,7 @@ export function makeWorlds(id, v = V, c = cloud) {
       return `${h()}${h()}-${h()}-4${h().slice(1)}-${'89ab'[Math.floor(Math.random() * 4)]}${h().slice(1)}-${h()}${h()}${h()}`;
     },
   };
+  return api;
 }
 
 // ---------------------------------------------------------------- Settings → Storage

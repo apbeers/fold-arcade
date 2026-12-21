@@ -442,12 +442,12 @@ export function createTogether(G) {
     if (!T.s) {
       const rows = [];
       if (on && S.online) rows.push({ label: 'Play this world online', value: 'Go', action: true, change: () => { G.closeMenu(); T.goOnline(); } });
-      else if (on && !S.online) rows.push({ label: 'Put this world online for friends', value: 'Go', action: true, change: () => { G.closeMenu(); T.goOnline(); } });
+      else if (on && !S.online) rows.push({ label: 'Invite friends to this world', value: 'Share', action: true, change: () => { G.closeMenu(); T.share(); } });
       rows.push(
         { label: 'Host this world for another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } },
         { label: 'Join another phone', value: 'Scan', action: true, change: () => { G.closeMenu(); T.join(); } },
       );
-      if (on) rows.push({ label: 'Join a world online', value: 'Code', action: true, change: () => { G.closeMenu(); T.joinCode(); } });
+      if (on) rows.push({ label: 'Join a friend', value: 'Scan', action: true, change: () => { G.closeMenu(); G.k.scan ? G.k.scan() : T.joinCode(); } });
       return rows;
     }
     const rows = [{ label: T.host ? `Hosting ${S.name}${T.online ? ' online' : ''}` : T.welcomed ? `In ${S.name}` : T.online && !T.role ? 'Going online…' : 'Joining…', value: `${T.s.count} playing` }];
@@ -457,7 +457,7 @@ export function createTogether(G) {
       rows.push({ label: name(id) + (T.online && id === T.s.hostId ? ' (hosting)' : ''), value: f.y > -50 ? `${Math.round(Math.hypot(f.x - P.x, f.z - P.z))} m away` : '…' });
     }
     if (T.online) {
-      rows.push({ label: 'Invite friends', value: 'Code', action: true, change: () => { G.closeMenu(); T.showCode(); } });
+      rows.push({ label: 'Invite friends', value: T.info?.owned ? 'Share' : 'Code', action: true, change: () => { G.closeMenu(); if (T.info?.owned) T.share(); else T.showCode(); } });
       if (T.info?.owned) rows.push({ label: 'Friends can play without me', value: T.info.open_without_owner ? 'On' : 'Off', action: true, change: () => T.setOpen(!T.info.open_without_owner) });
     } else if (T.host && T.s.count < 4) rows.push({ label: 'Invite another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } });
     rows.push({ label: T.host && !T.online ? 'Stop playing together' : 'Leave', value: '✕', action: true, change: () => { G.closeMenu(); T.end(T.host && !T.online ? 'Just you again' : 'On your own copy now'); } });
@@ -499,8 +499,9 @@ export function createTogether(G) {
   };
 
   // Play the world you're in online: the first time, it's put online (you own it); then enter it.
-  T.goOnline = async () => {
+  T.goOnline = async (uuid = null) => {
     const S = G.S;
+    if (uuid && !S.online) S.online = uuid;
     if (!online()?.available) { G.toast('Online play needs the platform server'); return false; }
     if (!T.clearStale()) { G.toast('Leave this game first'); return false; }
     try {
@@ -534,6 +535,11 @@ export function createTogether(G) {
     online().world(id).then((w) => { if (T.online === id) T.info = { ...w, owned: w.role === 'owner' }; }).catch(() => {});
     return true;
   };
+  // The owner's invite card (the kit's: k.share), and the world online so a friend can come in now
+  T.share = () => {
+    const S = G.S;
+    if (G.k.share?.available) G.k.share({ world: { id: S.worldId, name: S.name } }); else T.showCode();
+  };
   T.showCode = async () => {
     try { const inv = await online().invite(T.online); online().showInvite(inv.code, { title: `Join ${G.S.name}`, link: inv.link }); }
     catch (e) { G.toast(onlineWhy(e), '#ff9a8a'); }
@@ -554,13 +560,23 @@ export function createTogether(G) {
     return { m: S.mobs.map(wireMob), t: S.time, d: S.day, we: S.weather || null, growers: S.growers, chests: S.chests, guests: S.guests || {}, spawn: S.spawn };
   };
 
+  // A room we left, once it's gone (entering the world again before then would race its goodbye)
+  const closed = (r) => new Promise((res) => {
+    const t0 = Date.now(), t = setInterval(() => { if (!r || r.state === 'closed' || Date.now() - t0 > 5000) { clearInterval(t); res(); } }, 50);
+  });
   // The kit says who hosts now.
   function hostChanged({ me, snapshot }) {
     const S = G.S, world = G.world;
     if (!T.role) {
       // just in: hosting from our own copy (we're in the world), or a guest waiting for the welcome
       if (me) {
-        if (S.phase === 'title' || !world || S.online !== T.online) { T.end('Nobody is in that world right now: open your copy of it, then play it online'); return; }
+        if (S.phase === 'title' || !world || S.online !== T.online) {
+          // nobody is in it: this phone's copy (it came down with your worlds) opens, and you host it
+          const id = T.online, local = localId({ worldId: null }), was = T.s;
+          T.end();
+          G.switchWorld(local).then(async (ok) => { if (ok) { await closed(was); T.goOnline(id); } });
+          return;
+        }
         T.role = 'host'; S.shared = true; T.attach(world); G.listWorld();
         G.toast(`${S.name} is online`, '#c8f0a0');
       } else {

@@ -123,3 +123,33 @@ a:focus-visible, button:focus-visible, .game:focus-visible, input:focus-visible,
 .row button.keys { min-width: 150px; text-align: right; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 .row button.keys.wait { border-color: #ffe28a; color: #ffe28a; }
 input[type=range] { accent-color: #8fc3ff; }
+
+/* Home: My code and Scan, and the friends strip (kit/home-people.js) */
+.head-btns { display: flex; align-items: center; gap: 8px; }
+.people-btn { flex: none; height: 40px; padding: 0 12px; border-radius: 20px; background: #151923; border: 1px solid #2a3142; color: #c6ccd8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.head-btns .icon-link { order: 9; }
+.friends { margin: 0 0 16px; }
+.friends[hidden] { display: none; }
+.friends-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.friends-head h2 { margin: 0 0 8px; }
+.friends-count { font-size: 13px; color: #7d8799; }
+.friends-list { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; }
+.friend { flex: none; display: flex; align-items: center; gap: 10px; min-width: 230px; max-width: 320px; padding: 8px 10px; border-radius: 14px; background: #151923; border: 1px solid #2a3142; }
+.friend.ask { border-color: #6a5323; background: #241f12; margin-bottom: 8px; max-width: none; }
+.friend-words { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.friend-words b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-words small { color: #8fa0ba; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend .fa-sh-face.on { box-shadow: 0 0 0 2px #0b0d12, 0 0 0 4px #4cd47f; }
+.friend-join { flex: none; font: inherit; font-size: 14px; font-weight: 700; padding: 8px 12px; border-radius: 10px; border: 1px solid #3f7a4c; background: #2a4a32; color: #e6ffe9; text-decoration: none; cursor: pointer; }
+.friend-join:disabled { opacity: .6; }
+
+/* Settings > Your player (kit/your-player.js) */
+.sub-h2 { margin-top: 18px !important; }
+.player-top { justify-content: flex-start; }
+.player-name { flex: 1 1 auto; }
+.swatches { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+.row button.swatch-btn { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid #0000; }
+.row button.icon-btn { width: 40px; height: 40px; padding: 0; font-size: 22px; border-radius: 10px; }
+.row button.on { border: 2px solid #ffe28a; box-shadow: 0 0 0 2px #ffe28a44; }
+.row-acts { display: flex; gap: 6px; flex: none; }
+.friend-row { display: flex; align-items: center; gap: 10px; min-width: 0; }

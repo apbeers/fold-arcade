@@ -68,8 +68,9 @@ ones). Each browser/app is a **device** with its own token.
 | `POST /api/link` | `{label?}` | `201 {code, secret, expires, ttl}`: start "add me" (unsigned device) |
 | `POST /api/link/poll` | `{secret}` | `{status: "waiting", ttl}` or `{status: "approved", player, device, token, code}` (once) |
 | `POST /api/me/link/approve` | `{code}` (add-me code) | `{ok, label}`: a signed-in device lets the new one in |
-| `GET /api/me` | | `{player, device, ice_servers, lease_secs}` |
-| `PATCH /api/me` | `{name?, color?, icon?}` | same as GET; all the player's sockets get `{t:"me"}` |
+| `POST /api/signin/peek` | `{code}` (player code) | `{player}`: whose card it is, for "Play as Andrew on this computer?" (counts as a code attempt) |
+| `GET /api/me` | | `{player, device, ice_servers, lease_secs, settings: {auto_friends, show_presence}}` |
+| `PATCH /api/me` | `{name?, color?, icon?, auto_friends?, show_presence?}` | same as GET; all the player's sockets get `{t:"me"}` |
 | `GET /api/me/code` | | `{code, issued}`: for "Show my QR code" |
 | `POST /api/me/code` | | `{code, issued}`: **New code** (the old one stops working; signed-in devices stay) |
 | `GET /api/me/devices` | | `{devices: [{id, label, created, last_seen, current}]}` |
@@ -151,7 +152,7 @@ a race: same owner, members, invites, presence, host lease, signalling, relay an
 | `POST /api/join` | `{code}` | `{world}`: now a member (joining again is harmless) |
 
 `world` = `{id, game, name, owner: {id, name, color, icon}, role: "owner"|"member", persistent, max_members,
-open_without_owner, created, updated, seq, here: [{device, player, name, color, icon}], host, epoch}`
+open_without_owner, created, updated, seq, members, here: [{device, player, name, color, icon}], host, epoch}`
 (`seq`: the world store's latest revision, so a list can show "has new changes"; `host`: see Hosting).
 
 - `id` lets a game register a world it already made offline under its own UUID (`POST` again is harmless;
@@ -174,16 +175,37 @@ Any client frame may carry `id` (string or number); replies and errors echo it w
 | `{t:"signal", to: <device>, data}` | Delivered as `{t:"signal", world, from, data}` to that present device (≤ 16 KB; 50 per 5 s) |
 | `{t:"relay", to?: <device>, data}` | `{t:"relay", world, from, data}` to that device, or to everyone else present without `to` (≤ 8 KB; 60/s) |
 | `{t:"chat", text}` | `{t:"chat", world, from, player, name, text, at}` to everyone present, sender too (≤ 300 chars; 5 per 5 s). Never stored |
+| `{t:"status", game, detail}` | What this app is doing, for friends: a game id or null, detail ≤ 40 chars (a world or map); 20 per 10 s |
 | `{t:"ping"}` | `{t:"pong", at}` |
 
 Server pushes: `presence {world, here}` · `host {world, host, epoch}` (the host changed) ·
 `changed {game | world, seq, by}` (a store changed: pull it) · `worlds` (your list changed: refetch) ·
-`world {world}` (settings changed) · `me {player}` (renamed on another device) ·
+`world {world}` (settings changed) · `me {player}` (renamed on another device) · `friends` (a friend came,
+went or changed what they play: refetch) · `ask {ask}` (someone asks to join your world) · `asked {ask}` (your
+ask was answered) · `asks` (your asks list changed) ·
 `closed {world, reason: "owner_away" | "removed" | "left" | "deleted"}` · `signed_out` (then close 4401) ·
 `error {code, message, for?, id?}` (codes as in the HTTP table).
 
 Close codes: 4401 unauthorized, 4403 origin not allowed. Reconnect with backoff (1, 2, 4… up to 30 s), then
 `hello` and `enter` again: presence lives in memory and empties when the server restarts.
+
+## Friends
+
+Anyone you play with becomes a **friend**: entering a world with someone present, or joining by an invite,
+adds both ways (`auto_friends`, default on; off: only invites add). A removed friend stays removed until an
+invite or an answered ask brings them back. Friends see each other online (`show_presence`, default on) with
+the game and detail from the socket's `status` frame and the world they're in.
+
+| Call | Body | Answer |
+|---|---|---|
+| `GET /api/me/friends` | | `{friends: [player + {since, online, playing: {game, detail, world: {id, name, game, persistent, owner, join: "join"\|"ask"}}}], settings}`, online first |
+| `DELETE /api/me/friends/<player>` | | `{ok}`: removed both ways |
+| `POST /api/me/friends/join` | `{world}` | `{world}`: in as a member when allowed (a member already, or a friend's open room); else `403 ask_needed`, `409 world_full` |
+| `GET /api/asks` | | `{incoming: [ask], outgoing: [ask]}` (open asks to your worlds; your own) |
+| `POST /api/asks` | `{world}` | `{ask}`: ask the owner to join (a friend of the owner or of someone in it; `409 already_member`; 10 a minute) |
+| `GET /api/asks/<id>` · `POST /api/asks/<id>` (owner) | `{answer: "yes"\|"no"}` | `{ask}`; yes: a member, and friends. Asks last 10 minutes |
+
+`ask` = `{id, world: {id, name, game, ...}, from: player, created, answer: null | "yes" | "no", answered}`.
 
 ## Hosting (phone-hosted play)
 
@@ -277,7 +299,7 @@ results go in each player's own `karts` store if the game keeps them).
 | Storage | 100 MB per player (own stores), 200 MB per world |
 | Devices / owned worlds / members | 20 per player / 100 per player / 16 per world (or `max_members`) |
 | Unused Once codes | 50 per world |
-| Requests | 600 a minute per device; code attempts (sign in, join, peek, approve) 10 a minute per IP and per device; new players and add-me requests 30 an hour per IP |
+| Requests | 600 a minute per device; code attempts (sign in, join, peek, approve) 10 a minute per IP and per device (`RATE_CODES`); asks 10 a minute; new players and add-me requests 30 an hour per IP |
 | Socket | frame 64 KB, signal 16 KB (50/5 s), relay 8 KB (60/s), chat 300 chars (5/5 s) |
 | Name / world name / device label | 1–24 / 1–40 / 0–40 characters |
 

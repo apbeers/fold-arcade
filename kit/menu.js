@@ -13,7 +13,8 @@
 //                                                A or a tap in the middle steps it on (+1)
 //   { label, kind: 'text', value, placeholder, input(text), max }   a text box (frame.js shows kit/textbox.js)
 //   { label, kind: 'note' }                     a line of text between the buttons (never highlighted)
-//   main: true (the big one), danger: true (red), off: true (shown, can't be picked), color, icon: '#hex'
+//   main: true (the big one), danger: true (red), off: true (shown, can't be picked), color, icon: '#hex',
+//   pic: a picture's URL (a world's: in place of the icon), dot: '#hex' (a small light before the label)
 //   row: 'name'  items next to each other with the same row share a line (◀ ▶ move between them)
 //   more: { label: '✎', name: 'Edit', pick() }   a small second button on the item (X on a controller)
 //

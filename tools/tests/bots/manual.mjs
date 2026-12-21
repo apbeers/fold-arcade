@@ -59,13 +59,15 @@ const { PLATFORM_MANUAL } = await import('../../../kit/platform-manual.js');
 check('the platform manual has the arcade\'s topics', normalize(PLATFORM_MANUAL)?.length === PLATFORM_MANUAL.length && ['Saving your game', 'Playing together', 'Settings', 'Graphics'].every((t) => PLATFORM_MANUAL.some((s) => s.title === t)));
 {
   const body = (t) => PLATFORM_MANUAL.find((s) => s.title === t)?.body || '';
-  check('…and says what isn\'t live yet is coming (cloud saves are live; signing other devices in, the player card and online play aren\'t)',
-    /Cloud saves are on by default/.test(body('Cloud saves and your devices')) && /Coming: signing your other devices in/.test(body('Cloud saves and your devices'))
-    && /^Coming/.test(body('Player card and codes')) && /Coming: sharing a world/.test(body('Playing together')));
+  check('…and is true to what\'s live: cloud saves, signing your devices in, player cards, sharing worlds, online play, chat and friends, nothing left "coming"',
+    /Cloud saves are on by default/.test(body('Cloud saves and your devices')) && /scan your player card/.test(body('Cloud saves and your devices'))
+    && /My code/.test(body('Player card and codes')) && /Share world/.test(body('Playing together')) && /Chat/.test(body('Playing together'))
+    && /Ask to join/.test(body('Friends')) && !PLATFORM_MANUAL.some((x) => /\bComing\b/i.test(x.body)));
 }
 const PLATFORM_ASK = [['is my save safe with no connection in airplane mode', 'Saving your game'], ['how do I join my friend on another phone', 'Playing together'],
   ['how do I move the split between the game and the controller', 'Settings'], ['do cloud saves follow me to my other devices', 'Cloud saves and your devices'],
-  ['how do I change the graphics quality', 'Graphics'], ['where is the player code for signing in', 'Player card and codes']];
+  ['how do I change the graphics quality', 'Graphics'], ['where is the player code for signing in', 'Player card and codes'],
+  ['how do I see which friends are online and join them', 'Friends'], ['play online with friends anywhere in my world', 'Playing together']];
 for (const id of ['snake', 'cragmoor', 'strumline']) {
   const m = [...(await loadManual(id)), ...PLATFORM_MANUAL];
   for (const [q, want] of PLATFORM_ASK) {

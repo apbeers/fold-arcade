@@ -19,7 +19,7 @@
 // The same screen asks for and shows online play's invite codes (kit/online.js): net.askCode() resolves to
 // what was scanned or typed (or null), net.showInvite(code, { link }) shows it as a QR and words.
 
-import { jsQR, qrcode } from './vendor/qr.min.js';
+import { qrCanvas, startCamera } from './qr.js';
 
 const PREFIX = 'FA1';
 const KEEP = /^(v=|o=|s=|t=|m=|c=|a=(group|msid-semantic|ice-ufrag|ice-pwd|ice-options|fingerprint|setup|mid|sctp-port|max-message-size|candidate))/;
@@ -162,17 +162,6 @@ export async function makeAnswer(offerCode) {
   return { link, code: await encodeDesc(pc.localDescription) };
 }
 
-// A QR code of some text, as a canvas.
-function qrCanvas(text) {
-  const qr = qrcode(0, 'L');
-  qr.addData(text, 'Byte');
-  qr.make();
-  const n = qr.getModuleCount(), c = h('canvas', { className: 'fa-net-qr', width: (n + 8) * 4, height: (n + 8) * 4 });
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + 4) * 4, (y + 4) * 4, 4, 4);
-  return c;
-}
 
 // ---------------------------------------------------------------- the pairing screen
 
@@ -210,37 +199,21 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
   }
   // "Scan or type a code": resolves to what was scanned or typed (a QR's text: a link or the words), or null.
   function askCode({ title = 'Join with a code', help = 'Scan a friend’s code, or type its words.', want = /#w=|^[a-z]+([\s_.,-]+[a-z]+){3}$/i } = {}) {
-    return dialog(title, help, ({ stage, row, finish, camera, later, done }) => {
+    return dialog(title, help, ({ stage, row, finish, camera }) => {
       const video = h('video', { className: 'fa-net-video', playsInline: true, muted: true, autoplay: true });
       const input = h('input', { className: 'fa-net-paste', placeholder: 'four words, like otter-maple-ruby-cedar', autocomplete: 'off', autocapitalize: 'none' });
       input.onkeydown = (e) => { if (e.key === 'Enter' && input.value.trim()) finish(input.value.trim()); };
       stage.replaceChildren(video, input);
       row.replaceChildren(h('button', { textContent: 'Join', onclick: () => input.value.trim() && finish(input.value.trim()) }));
-      if (!navigator.mediaDevices?.getUserMedia) return;
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then((stream) => {
-        if (done()) { stream.getTracks().forEach((t) => t.stop()); return; }
-        camera(stream); video.srcObject = stream;
-        const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
-        const tick = () => {
-          if (done()) return;
-          if (video.videoWidth) {
-            const k = Math.min(1, 640 / video.videoWidth);
-            cv.width = Math.round(video.videoWidth * k); cv.height = Math.round(video.videoHeight * k);
-            g.drawImage(video, 0, 0, cv.width, cv.height);
-            const hit = jsQR(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
-            if (hit && want.test(hit.data)) { finish(hit.data); return; }
-          }
-          later(tick, 120);
-        };
-        tick();
-      }).catch(() => { video.remove(); });
+      const cam = startCamera(video, { onCode: (text) => { if (want.test(text)) finish(text); }, onFail: () => video.remove() });
+      camera({ getTracks: () => [{ stop: () => cam.stop() }] });
     });
   }
   // Show an invite: its QR (a link a phone's camera opens) and its words, to read out or copy.
   function showInvite(code, { title = 'Invite a friend', help = 'They scan this, or type the words in Join with a code.', link = code } = {}) {
     return dialog(title, help, ({ stage, row, finish }) => {
       const words = h('div', { className: 'fa-net-title', textContent: code });
-      stage.replaceChildren(qrCanvas(link), words);
+      stage.replaceChildren(qrCanvas(link, { cls: 'fa-net-qr', ecc: 'L' }), words);
       row.replaceChildren(h('button', { textContent: 'Copy', onclick: () => navigator.clipboard?.writeText(code).catch(() => {}) }), h('button', { textContent: 'Done', onclick: () => finish(true) }));
     });
   }
@@ -251,7 +224,7 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
     session?.cancel();
     if (!keep) { net.link?.close(); net.link = null; }
     return new Promise((resolve, reject) => {
-      let done = false, camera = null, scanTimer = 0, pending = null;
+      let done = false, camera = null, pending = null;
       const finish = (err, link) => {
         if (done) return;
         done = true;
@@ -282,7 +255,7 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
 
       // show a code as a QR, with copy for computers
       const showCode = (code) => {
-        const c = qrCanvas(code);
+        const c = qrCanvas(code, { cls: 'fa-net-qr', ecc: 'L' });
         const text = h('textarea', { className: 'fa-net-code', readOnly: true, value: code });
         stage.replaceChildren(c, text);
         return h('button', { textContent: 'Copy code', onclick: () => { text.select(); navigator.clipboard?.writeText(code).catch(() => {}); } });
@@ -297,26 +270,12 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
         const paste = h('input', { className: 'fa-net-paste', placeholder: 'or paste a code', autocomplete: 'off' });
         paste.onchange = () => { const v = paste.value.trim(); if (v) onCode(v); };
         stage.replaceChildren(video, paste);
-        if (!navigator.mediaDevices?.getUserMedia) { help.textContent = 'No camera here: paste the code instead.'; return; }
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then((stream) => {
-          if (done) { stream.getTracks().forEach((t) => t.stop()); return; }
-          camera = stream; video.srcObject = stream;
-          const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
-          const tick = () => {
-            if (done || !camera) return;
-            if (video.videoWidth) {
-              const s = Math.min(1, 640 / video.videoWidth);
-              cv.width = Math.round(video.videoWidth * s); cv.height = Math.round(video.videoHeight * s);
-              g.drawImage(video, 0, 0, cv.width, cv.height);
-              const hit = jsQR(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
-              if (hit && hit.data.startsWith(PREFIX + want)) { stopCamera(); onCode(hit.data); return; }
-            }
-            scanTimer = setTimeout(tick, 120);
-          };
-          tick();
-        }).catch(() => { help.textContent = 'Camera not allowed: paste the code instead, or allow the camera in Settings.'; });
+        camera = startCamera(video, {
+          onCode: (text) => { if (text.startsWith(PREFIX + want)) { stopCamera(); onCode(text); } },
+          onFail: (why) => { help.textContent = why === 'none' ? 'No camera here: paste the code instead.' : 'Camera not allowed: paste the code instead, or allow the camera in Settings.'; },
+        });
       };
-      function stopCamera() { clearTimeout(scanTimer); camera?.getTracks().forEach((t) => t.stop()); camera = null; }
+      function stopCamera() { camera?.stop(); camera = null; }
 
       const connected = (link) => {
         say('Connecting…', 'Hold on a moment.');

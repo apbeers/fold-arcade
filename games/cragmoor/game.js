@@ -92,7 +92,7 @@ function countFrame() {
 // ---------------------------------------------------------------- the game
 // Fast forward (Options): the host runs the world this many times a frame. Not saved.
 const fastBy = () => (T?.guest ? 1 : S.fast || 1);
-let shownNotice = null;
+let shownNotice = null, playingNow = null;
 let spawnT = 0, titleSpin = 0, lastOpts = '', lastE = null, openChest = null;
 
 function sunDir(t) {
@@ -154,6 +154,7 @@ function reset(k, seed) {
 export const game = {
   title: 'Cragmoor',
   chat: true,                    // online: the kit's chat over the game
+  onShare() { if (!T.s && S.phase === 'play') T.goOnline(); },    // Share world: online, so a friend can come in now
   pad: 'fps',
   padLabels: { a: 'JUMP', b: 'MINE', x: 'USE', y: 'BAG', l: '◀ ITEM', r: 'ITEM ▶' },
   renderer: 'three',
@@ -203,6 +204,9 @@ export const game = {
       if (S.ui) updateScreen(S, k, dt);
       else if (titleMenu(k) === 'start') S.startQueued = true;
     } else closeTitleMenu(k);
+    // the world being played, for the kit (the pause menu's Share world, friends seeing where you are)
+    const now = S.phase === 'play' ? `${S.worldId}\n${S.name}` : '';
+    if (now !== playingNow) { playingNow = now; k.worlds?.playing?.(S.phase === 'play' ? S.worldId : null, { name: S.name }); }
     // a world that couldn't be opened, said on the menu: the kit's notice
     if (S.notice && S.notice !== shownNotice) { shownNotice = S.notice; k.notice?.(S.notice.text, { tone: 'warn', ms: (S.notice.t || 8) * 1000 }); }
     k.mouseLook = !wantsMouse();   // (a computer: the mouse is free on the menus and our screens)

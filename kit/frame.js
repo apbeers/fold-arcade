@@ -42,7 +42,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
 
   function sig(p) {
     return JSON.stringify([p.logo, p.look, p.title, p.text, p.hint, p.foot, p.status, p.back === null, model.focus, model.editing,
-      p.items.map((it) => [it.label, it.sub, it.value, it.off, it.danger, it.main, it.row, it.color, it.icon, it.kind, it.more?.label, it.subColor])]);
+      p.items.map((it) => [it.label, it.sub, it.value, it.off, it.danger, it.main, it.row, it.color, it.icon, it.kind, it.more?.label, it.subColor, it.pic ? it.pic.length : 0, it.dot])]);
   }
 
   function render() {
@@ -94,9 +94,11 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       } else {
         el = h('button', 'fa-frame-item');
         el.type = 'button';
-        if (it.icon) { const ic = h('span', 'fa-frame-icon'); ic.style.background = it.icon; el.append(ic); }
+        if (it.pic) { const im = h('img', 'fa-frame-pic'); im.src = it.pic; im.alt = ''; el.append(im); }
+        else if (it.icon) { const ic = h('span', 'fa-frame-icon'); ic.style.background = it.icon; el.append(ic); }
         const words = h('span', 'fa-frame-words');
         const lab = h('span', 'fa-frame-label', it.label);
+        if (it.dot) { const d = h('span', 'fa-frame-livedot'); d.style.background = it.dot; d.style.color = it.dot; lab.prepend(d); }
         if (it.color && !it.value) lab.style.color = it.color;
         words.append(lab);
         if (it.sub) { const sb = h('span', 'fa-frame-sub', it.sub); if (it.subColor) sb.style.color = it.subColor; words.append(sb); }

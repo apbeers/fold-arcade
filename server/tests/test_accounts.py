@@ -87,3 +87,12 @@ def test_codes_normalize():
     assert codes.normalize("Otter. Maple  BRAVE", None) is None  # brave isn't a word
     assert codes.normalize("Otter. Maple  ruby", 3) == "otter-maple-ruby"
     assert codes.normalize("otter maple", 3) is None
+
+
+def test_peek_a_player_code_before_signing_in():
+    ann = App.new_player("Ann")
+    status, body = App().post("/api/signin/peek", {"code": ann.code.upper().replace("-", " ")})
+    assert status == 200 and body["player"]["name"] == "Ann" and "code" not in body["player"]
+    assert App().post("/api/signin/peek", {"code": "otter-maple-ruby"})[1]["error"] == "code_invalid"
+    # peeking signs nothing in
+    assert len(ann.get("/api/me/devices")[1]["devices"]) == 1

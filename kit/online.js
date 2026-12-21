@@ -101,7 +101,7 @@ export class Room extends Session {
         this.entered?.res(true); this.entered = null;
         return;
       case 'presence': this.presence(m.here); return;
-      case 'host': this.hostIs(m.host, m.epoch); return;
+      case 'host': if (this.state === 'in') this.hostIs(m.host, m.epoch); return;   // (before we're in: 'entered' says who hosts)
       case 'signal': case 'relay': {
         // a guest calling again (its link to us broke): a fresh link
         if (m.t === 'signal' && this.isHost && m.data?.sdp?.type === 'offer' && this.links.get(m.from)?.pc?.remoteDescription) { this.links.get(m.from).close(); this.links.delete(m.from); }
@@ -187,7 +187,7 @@ export class Room extends Session {
     for (const f of early) this.frame(f.m);
   }
   async renew() {
-    if (!this.isHost || this.state !== 'in') return;
+    if (!this.isHost || this.state !== 'in' || this.leaving) return;
     try { await this.call('POST', '/host/renew', { epoch: this.epoch }); } catch (e) {
       if (e.code === 'not_host' && this.isHost) { this.stopHosting(); this.hostKnown = false; this.hostIs(e.body?.host || null, e.body?.epoch ?? this.epoch); }
     }
@@ -373,7 +373,9 @@ export class Room extends Session {
   // ------------------------------------------------------------ leaving
   // Leave the room: a host hands over first (or frees the lease).
   async leave() {
-    if (this.state === 'closed') return;
+    if (this.state === 'closed' || this.leaving) return;
+    this.leaving = true;              // (entering the same world again meanwhile makes a new room)
+    clearInterval(this.renewT); this.renewT = 0;   // (no renewing a lease being handed over or freed)
     if (this.isHost && !(await this.handOver())) { try { await this.call('POST', '/host/release', { epoch: this.epoch }); } catch { /* lapses anyway */ } }
     this.say_({ t: 'leave' });
     this.end(null, false);
@@ -420,7 +422,7 @@ export function createOnline({ cloud, game, rtc = typeof RTCPeerConnection === '
     async newCode(id) { const a = await cloud.request('POST', `/api/worlds/${id}/invites/reset`); return { ...a.invite, link: inviteLink(a.invite.code) }; },
     async setOpen(id, on) { return (await cloud.request('PATCH', `/api/worlds/${id}`, { open_without_owner: !!on })).world; },
     enter(id, opts = {}) {
-      if (online.room && online.room.id === id && online.room.state !== 'closed') return online.room;
+      if (online.room && online.room.id === id && online.room.state !== 'closed' && !online.room.leaving) return online.room;
       online.room?.leave();
       online.room = new Room(online, id, { relayAfter, ...opts });
       online.changed?.();

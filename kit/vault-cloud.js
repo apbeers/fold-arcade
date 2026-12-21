@@ -24,6 +24,16 @@
 //   cloud.worldName(space, id, name)  the name a world is registered under
 //   cloud.live                        the socket for online play (kit/online.js): open(), send, on(fn), welcome
 //   await cloud.request(method, path, body)   a world, invite or hosting call (docs/online.md); worldRole(uuid, role)
+//   await cloud.request(method, path, body)   any other call of docs/online.md (signed in first)
+// People and sharing (kit/people.js builds the screens' flows on these):
+//   await cloud.setLook({ color, icon })   the player's colour and picture
+//   cloud.prefs() { auto_friends, show_presence } (kept here), await setPrefs({...}); await friends();
+//   removeFriend(id); joinFriend(worldId); ask(worldId); asks(); answerAsk(id, yes); askOf(id)
+//   await peekPlayer(code) / peekInvite(code) / joinInvite(code); await worldInfo(space, id) (registers a world
+//   made here; { uuid, role, ... } or null offline); invite(space, id, { once }); newInvite(space, id);
+//   members(space, id); removeMember(space, id, player); setOpen(space, id, on); localWorld(uuid)
+//   cloud.setActivity(game, detail)   what this app is doing, for friends (the socket's status frame)
+//   cloud.onSocket(fn)                every frame the server pushes ({ t: 'friends' | 'ask' | 'asked' | ... })
 // Status (green/red dots): vault.status().cloud = { state: 'off' | 'offline' | 'syncing' | 'ok' | 'error',
 // syncedAt, pending, error, player }.
 
@@ -225,8 +235,11 @@ export function createCloud(v = defaultVault, opts = {}) {
     try {
       await call('POST', '/api/worlds', { game: w.space, name: (c.name || 'World').slice(0, 40), id: w.world });
     } catch (e) {
-      if (e.code === 'id_taken') { await setCursor(cid, { ...c, blocked: 'id_taken' }); return false; }     // someone else's copy: kept here only
-      throw e;
+      if (e.code === 'id_taken') {
+        // registered at the same moment by this player (online play, an invite): ours after all
+        const mine = await call('GET', `/api/worlds/${w.world}`).catch(() => null);
+        if (!mine?.world) { await setCursor(cid, { ...c, blocked: 'id_taken' }); return false; }     // someone else's copy: kept here only
+      } else throw e;
     }
     await setCursor(cid, { ...(await cursorOf(cid)), registered: true, uuid: w.world });
     return true;
@@ -290,6 +303,8 @@ export function createCloud(v = defaultVault, opts = {}) {
       if (!wd.persistent) continue;
       let cid = [...metas].find(([, m]) => m.uuid === wd.id)?.[0];
       if (!cid) { cid = `w:${wd.game}/world.${wd.id}`; await setCursor(cid, { uuid: wd.id, registered: true, name: wd.name }); metas.set(cid, { uuid: wd.id }); }
+      const m = metas.get(cid) || {};
+      if (m.role !== wd.role || m.owner?.id !== wd.owner?.id || m.name !== wd.name) await setCursor(cid, { ...(await cursorOf(cid)), role: wd.role, owner: wd.owner, name: wd.name, open: wd.open_without_owner });
       if ((metas.get(cid)?.since || 0) !== wd.seq) wanted.add(cid);
     }
     for (const cid of wanted) await pull(cid);
@@ -346,6 +361,7 @@ export function createCloud(v = defaultVault, opts = {}) {
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'welcome') { welcome = m; const w = waiters; waiters = []; for (const x of w) x.res(m); }
+      if (m.t === 'welcome' && activity) sendFrame({ t: 'status', ...activity });
       tell(m);
       if (m.t === 'changed' && m.by !== ident()?.device?.id) {
         if (m.game) pullWanted.add(`g:${m.game}`);
@@ -386,6 +402,9 @@ export function createCloud(v = defaultVault, opts = {}) {
     // tests: the socket drops, as when a phone loses its connection
     _drop() { try { sock?.close(); } catch { /* gone */ } },
   };
+
+  let activity = null;      // { game, detail }: what this app is doing (friends see it)
+  function sendFrame(m) { try { if (sock?.readyState === 1) sock.send(JSON.stringify(m)); } catch { /* reconnects */ } }
 
   // ---------------------------------------------------------------- names, worlds
   async function sendName() {
@@ -478,6 +497,71 @@ export function createCloud(v = defaultVault, opts = {}) {
     // Playing a world online: 'host' (its changes win any conflict), 'guest' (its copy isn't uploaded: the
     // host's is), or null (back to normal: newest wins).
     worldRole(uuid, role) { if (role) roles.set(uuid, role); else roles.delete(uuid); if (!role || role === 'host') kick(PUSH_AFTER); },
+    // ------------------------------------------------ people and sharing
+    onSocket: (fn) => live.on(fn),
+    setActivity(game = null, detail = null) {
+      activity = { game: game || null, detail: detail ? String(detail).slice(0, 40) : null };
+      sendFrame({ t: 'status', ...activity });
+    },
+    async setLook({ color, icon }) {
+      const a = await api.request('PATCH', '/api/me', { ...(color ? { color } : {}), ...(icon ? { icon } : {}) });
+      const id = ident(); if (id && a?.player) keep({ ...id, player: a.player });
+      return a?.player;
+    },
+    prefs: () => ({ auto_friends: true, show_presence: true, ...v.get(PLATFORM, 'device', 'cloud.prefs', {}) }),
+    async setPrefs(p) {
+      v.set(PLATFORM, 'device', 'cloud.prefs', { ...api.prefs(), ...p });
+      const a = await api.request('PATCH', '/api/me', p);
+      if (a?.settings) v.set(PLATFORM, 'device', 'cloud.prefs', a.settings);
+      return api.prefs();
+    },
+    async friends() {
+      const a = await api.request('GET', '/api/me/friends');
+      if (a?.settings) v.set(PLATFORM, 'device', 'cloud.prefs', a.settings);
+      return a.friends || [];
+    },
+    removeFriend: (id) => api.request('DELETE', `/api/me/friends/${id}`),
+    async joinFriend(world) { const a = await api.request('POST', '/api/me/friends/join', { world }); kick(0); return a.world; },
+    async ask(world) { return (await api.request('POST', '/api/asks', { world })).ask; },
+    asks: () => api.request('GET', '/api/asks'),
+    async askOf(id) { return (await api.request('GET', `/api/asks/${id}`)).ask; },
+    async answerAsk(id, yes) { return (await api.request('POST', `/api/asks/${id}`, { answer: yes ? 'yes' : 'no' })).ask; },
+    async peekPlayer(code) { return (await call('POST', '/api/signin/peek', { code }, { auth: false })).player; },
+    async peekInvite(code) { return api.request('POST', '/api/invites/peek', { code }); },
+    async joinInvite(code) { const a = await api.request('POST', '/api/join', { code }); kick(0); return a.world; },
+    // A world of this game made here or joined: its id online, and whether we own it. Registers one made here.
+    async worldInfo(space, id) {
+      const cid = `w:${space}/world.${id}`;
+      let c = await cursorOf(cid);
+      if (c.blocked) return { uuid: c.uuid || worldUUID(space, id), role: 'member', blocked: true };
+      const w = where(cid, c);
+      if (!c.registered) { if (!(await ensurePlayer()) || !(await register(cid, c, w))) return null; c = await cursorOf(cid); }
+      try {
+        const a = await call('GET', `/api/worlds/${w.world}`);
+        await setCursor(cid, { ...(await cursorOf(cid)), role: a.world.role, owner: a.world.owner, open: a.world.open_without_owner });
+        return { uuid: w.world, ...a.world };
+      } catch (e) {
+        if (e.status === 404) { await setCursor(cid, { ...(await cursorOf(cid)), registered: false }); return null; }
+        throw e;
+      }
+    },
+    // What's known about a world without asking the server (the pause menu, the worlds list): role, owner, name
+    async worldMeta(space, id) { const c = await cursorOf(`w:${space}/world.${id}`); return { uuid: c.uuid || worldUUID(space, id), role: c.role || (c.registered || !c.blocked ? 'owner' : 'member'), owner: c.owner || null, open: c.open ?? true, registered: !!c.registered }; },
+    // The local world id of a world known by its id online (a link, a friend's world), or null
+    async localWorld(uuid) {
+      for (const [cid, c] of await v.sync.meta.all()) if (c?.uuid === uuid && cid.startsWith('w:')) return cid.slice(cid.indexOf('/world.') + 7);
+      return null;
+    },
+    async invite(space, id, { once = false } = {}) {
+      const info = await api.worldInfo(space, id);
+      if (!info) throw Object.assign(new Error('offline'), { offline: true });
+      const a = once ? await call('POST', `/api/worlds/${info.uuid}/invites`, { mode: 'once' }) : await call('GET', `/api/worlds/${info.uuid}/invite`);
+      return { ...a.invite, world: info };
+    },
+    async newInvite(space, id) { const info = await api.worldInfo(space, id); return (await call('POST', `/api/worlds/${info.uuid}/invites/reset`)).invite; },
+    async members(space, id) { const { uuid } = await api.worldMeta(space, id); return (await call('GET', `/api/worlds/${uuid}/members`)).members; },
+    async removeMember(space, id, player) { const { uuid } = await api.worldMeta(space, id); return call('DELETE', `/api/worlds/${uuid}/members/${player}`); },
+    async setOpen(space, id, on) { const { uuid } = await api.worldMeta(space, id); return (await call('PATCH', `/api/worlds/${uuid}`, { open_without_owner: !!on })).world; },
     // tests
     _call: call,
   };

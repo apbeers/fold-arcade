@@ -39,6 +39,8 @@ class Player(Archivable):
     code_issued_at = models.DateTimeField(default=timezone.now)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     last_seen = models.DateTimeField(default=timezone.now)
+    auto_friends = models.BooleanField(default=True, help_text="Players you play with become friends.")
+    show_presence = models.BooleanField(default=True, help_text="Friends see when you're online and what you play.")
 
     class Meta:
         ordering = ["-created_at"]

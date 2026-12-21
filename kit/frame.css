@@ -40,6 +40,8 @@
 .fa-frame-row .fa-frame-words, .fa-frame-item.main .fa-frame-words { align-items: center; }
 .fa-frame-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fa-frame-sub { font-weight: 600; font-size: .7em; color: #93a0b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fa-frame-pic { flex: none; width: 3.4em; height: 2.4em; object-fit: cover; border-radius: .35em; border: 1px solid #ffffff30; }
+.fa-frame-livedot { display: inline-block; width: .6em; height: .6em; border-radius: 50%; margin-right: .4em; vertical-align: .1em; box-shadow: 0 0 .4em currentColor; }
 .fa-frame-icon { flex: none; width: 1.3em; height: 1.3em; border-radius: .3em; box-shadow: inset 0 -.45em 0 #6b4a2b; }
 .fa-frame-value { flex: none; display: flex; align-items: center; gap: .3em; color: #9fd0ff; }
 .fa-frame-arrow { color: #ffffff70; font-size: 1.1em; padding: 0 .15em; }
