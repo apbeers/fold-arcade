@@ -161,6 +161,7 @@ try {
   // (Join on a friend, a world in the list): with nobody in it, the friend's own copy opens and they host it
   const wid = S(other).online;
   T(A2).end('bye'); A2.alive = false;
+  await until(() => T(other).host, 10);   // (Ann's hand-over has landed: the last one out frees the lease, not hands it to a phone that's leaving)
   const left = T(other).s;
   T(other).end('bye');
   await until(() => left.state === 'closed', 5);

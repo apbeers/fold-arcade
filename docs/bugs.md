@@ -14,4 +14,3 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    are small (only changed chunks, about 5–11 KB each, up to 200 per request), so the 6–12 s was measured on
    a heavily loaded test machine; time it on the live server first. Fix: let short requests (worlds,
    invites, friends) answer alongside uploads (async views or a few threads) and do the invite in one request.
-## Next batch: owner's to-do list (collected 2026-12-21, not started)
