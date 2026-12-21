@@ -68,7 +68,7 @@ contributor:
 | `server/` | The platform server (Heroku): players, cloud saves, worlds and rooms, host lease, signalling, relay. Never runs a game | `server/AGENTS.md`, `docs/online.md` (client API) |
 | `probe/` | Fold Probe, a tool that measures the phone's screen | |
 | `tools/tests/` | Game bots (Node) and browser tests (Playwright) | `tools/tests/README.md`, `docs/testing.md` |
-| `docs/` | Topic guides: `devices.md` (screens and phones), `testing.md` (tests, server, deploys), `multiplayer.md`, `online.md` (the platform server's API: players, cloud saves, worlds, online play) | |
+| `docs/` | Topic guides: `devices.md` (screens and phones), `testing.md` (tests, server, deploys), `multiplayer.md`, `online.md` (the platform server's API: players, cloud saves, worlds, online play), `bugs.md` (the owner's list of bugs to fix) | |
 
 ## The usual workflow
 
