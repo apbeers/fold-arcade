@@ -11,11 +11,12 @@
 //   placeNotices({ top, left, width })   where they sit, in page pixels (the kit: over the game, below the bar)
 //   notices()                            the texts showing (tests)
 
-import { loadKitCss } from './frame.js';
+import { loadKitCss, applyTheme } from './frame.js';
 
 let box = null;
 const live = new Map();       // id -> handle
 let place = null;
+let theme = null;
 
 function container() {
   if (typeof document === 'undefined' || !document.body) return null;
@@ -26,6 +27,7 @@ function container() {
   box.setAttribute('aria-live', 'polite');
   document.body.append(box);
   applyPlace();
+  applyTheme(box, theme);
   return box;
 }
 function applyPlace() {
@@ -36,6 +38,8 @@ function applyPlace() {
   box.style.width = `${place.width}px`;
   box.style.transform = 'none';
 }
+// The look follows the game's menu theme (frame.js): the kit passes it once at the start.
+export function setNoticeTheme(t) { theme = t || null; applyTheme(box, theme); }
 export function placeNotices(rect) { place = rect || null; applyPlace(); }
 
 export function notice(text, { tone = 'info', ms = null, id = null, sticky = false, action = null, onClose = null } = {}) {

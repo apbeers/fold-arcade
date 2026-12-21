@@ -42,7 +42,7 @@ export function createManualViewer({ parent, title, manual, onClose, onAsk }) {
   const search = h('input', { className: 'fa-help-search', type: 'search', placeholder: 'Search the Guide', 'aria-label': 'Search the Guide', enterkeyhint: 'search', autocomplete: 'off' });
   const askBtn = h('button', { className: 'fa-help-btn', textContent: 'Ask', title: 'Ask the helper (X)', onclick: () => onAsk(view === 'page' ? pageIndex : null) });
   const closeBtn = h('button', { className: 'fa-help-btn fa-help-close', textContent: '✕', title: 'Close (B)', 'aria-label': 'Close', onclick: () => onClose() });
-  const head = h('div', { className: 'fa-help-head' }, h('div', { className: 'fa-help-title', textContent: 'Guide' }), search, askBtn, closeBtn);
+  const head = h('div', { className: 'fa-help-head' }, closeBtn, h('div', { className: 'fa-help-title', textContent: 'Guide' }), search, askBtn);
   const list = h('div', { className: 'fa-manual-list fa-help-scroll' });
   const page = h('div', { className: 'fa-manual-page fa-help-scroll', hidden: true });
   const hint = h('div', { className: 'fa-help-hint' });

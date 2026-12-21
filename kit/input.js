@@ -209,8 +209,10 @@ export class Input {
 
   // The game screen (kit.js feeds these, already in game pixels).
   // info (computers): { mouse: true, button: 0 | 1 | 2, shift, ctrl }, kept in pointer() while it's down
-  pointerDown(id, x, y, info = null) {
-    if (this.ptr.down) return;
+  // primary: a first finger (or the mouse) arriving. If an older touch is still "down" because its release
+  // never reached us (the page lost it as a menu opened), it is let go first, never left holding the pointer.
+  pointerDown(id, x, y, info = null, primary = false) {
+    if (this.ptr.down) { if (!primary || this.ptr.id === id) return; this.pointerUp(this.ptr.id); }
     this.ptr = { x, y, down: true, id, info };
     this.ptrDownLatch = true;
   }

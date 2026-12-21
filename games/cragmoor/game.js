@@ -165,6 +165,17 @@ export const game = {
   music: true,                  // k.music, chosen by ambient.js
   resumePlaying: true,          // no pause menu: opening the app shows the main menu (load, how.opening), switching back keeps playing
   inMenu: () => S?.phase === 'title',   // on the main menu the kit never pauses by itself: coming back finds that menu
+  // Cragmoor's look for its menus and notices (the kit's menu theme, kit/frame.js): earth, stone and grass,
+  // square corners and a blocky face, like the world itself.
+  menuTheme: {
+    font: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', text: '#f3ead8', title: '#f6d38a', muted: '#c4b496',
+    panel: '#2a2118f2', panelLine: '#6b5336', panelBorder: '3px', panelRadius: '.2em', shadow: '0 .35em 0 #000a',
+    item: '#40321f', itemLine: '#6b5336', itemRadius: '.15em', borderWidth: '3px', selected: '#57432a', selectedLine: '#f6d38a', selectedGlow: '#f6d38a33',
+    main: '#456b2b', mainLine: '#7fa84a', mainSelected: '#54802f', danger: '#4a2218', dangerLine: '#8a3a28', dangerText: '#ffb49a', dangerSelected: '#5c2a1e',
+    value: '#bfe08a', close: '#4a2218', closeLine: '#8a3a28', closeText: '#ffb49a', field: '#1d160e', fieldLine: '#6b5336', fieldRadius: '.2em', accent: '#5f8f35',
+    more: '#4c3b25', moreLine: '#6b5336', backdrop: '#0d0a06c0', blur: 'blur(3px)', clear: 'linear-gradient(#0d0a0640, #0d0a06a0)',
+    notice: '#2a2118f2', noticeRadius: '.2em', noticeShadow: '0 .25em 0 #000a',
+  },
   background: '#0b0f18',
   // Saves that survive updates: formats.js holds the version and every conversion (see AGENTS.md → Saves)
   saveVersion: F.save,

@@ -566,6 +566,17 @@ function hudBand(ctx, k) {
   ctx.fillStyle = band.g;
   ctx.fillRect(0, hy - 9, W, 22);
 }
+// Kart Rally's look for its menus and notices (the kit's menu theme: kit/frame.js lists what a theme can say):
+// asphalt panels, kerb-red buttons and a chequered-flag yellow, in a heavy racing face.
+const KART_THEME = {
+  font: '"Arial Black", "Avenir Next Heavy", Impact, system-ui, sans-serif', text: '#f4f4f0', title: '#ffd23c', muted: '#b4b8c4',
+  panel: '#15171df5', panelLine: '#e0414f', panelRadius: '.55em', shadow: '0 .5em 0 #000a',
+  item: '#23262f', itemLine: '#3d424f', itemRadius: '.35em', selected: '#2f3340', selectedLine: '#ffd23c', selectedGlow: '#ffd23c33',
+  main: '#c4322c', mainLine: '#ff7a5a', mainSelected: '#d8433c', danger: '#2c1a1c', dangerLine: '#7a2a30', value: '#ffd23c',
+  close: '#2c1a1c', closeLine: '#e0414f', field: '#101218', fieldLine: '#3d424f', accent: '#e0414f',
+  backdrop: 'linear-gradient(#0a0b10d0, #0a0b10ee)', notice: '#15171df5', noticeRadius: '.5em', noticeShadow: '0 .3em 0 #000a',
+  sounds: { select: 'bump' },
+};
 export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, world: w, dust = true, hudBand: withBand = false, chat = false }) {
   world = w;
   useDust = dust;
@@ -573,6 +584,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
   return {
   title,
   chat,                       // online: the kit's chat over the race
+  menuTheme: KART_THEME,
   pad: 'dpad-ab',
   keys: { a: { label: 'Gas' }, b: { label: 'Brake' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   background,

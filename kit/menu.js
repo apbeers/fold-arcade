@@ -20,12 +20,15 @@
 //
 //   const m = createMenu();  m.show(page) · push(page) · back() · close() · confirm({ title, text, yes, go })
 //   m.open · m.page() (the page as shown) · m.items() · m.focus · m.step(input) (one step of buttons)
+//   m.setTheme({ colours, fonts, shapes, sounds }) · m.theme: the look only (frame.js `THEME_VARS` lists it; a game
+//   sets `menuTheme` in its module, once). Pages, items and keys never depend on it.
 //   m.activate(i, d) · m.choose(label) (tests: pick the item whose label starts with it) · m.rev (bumps on change)
 
 export function createMenu({ sound = null, onClose = null } = {}) {
   let stack = [];          // [{ spec, focus }]
   let rev = 0;
   let editing = -1;        // the text item being typed in (frame.js focuses its box)
+  let theme = null;        // the look (frame.js applies it; here only its sounds matter): see themes in frame.js
   const bump = () => { rev++; };
   const top = () => stack[stack.length - 1] || null;
   const resolve = (spec) => {
@@ -36,7 +39,7 @@ export function createMenu({ sound = null, onClose = null } = {}) {
     return { ...p, items, text: p.text == null ? [] : Array.isArray(p.text) ? p.text.filter((t) => t != null && t !== '') : [p.text] };
   };
   const usable = (it) => !!it && !it.off && it.kind !== 'note';
-  const click = () => { try { sound?.play?.('select'); } catch { /* no sound */ } };
+  const click = () => { try { sound?.play?.(theme?.sounds?.select || 'select'); } catch { /* no sound */ } };
 
   function fixFocus(entry, items) {
     if (!items.length) { entry.focus = 0; return; }
@@ -69,6 +72,9 @@ export function createMenu({ sound = null, onClose = null } = {}) {
     get rev() { return rev; },
     get depth() { return stack.length; },
     get editing() { return editing; },
+    // The look of this menu (and the notices): set once by the game. Mechanics never depend on it.
+    get theme() { return theme; },
+    setTheme(t) { theme = t || null; bump(); return api; },
     get focus() { return top()?.focus ?? 0; },
     set focus(i) { const t = top(); if (!t) return; const items = api.items(); if (usable(items[i]) && t.focus !== i) { t.focus = i; bump(); } },
     page() { const t = top(); return t ? resolve(t.spec) : null; },
@@ -77,7 +83,12 @@ export function createMenu({ sound = null, onClose = null } = {}) {
     // A new menu (replaces whatever was showing)
     show(spec, { focus } = {}) { stack = [enter(spec, focus)]; editing = -1; bump(); return api; },
     // A page over this one (B comes back here)
-    push(spec, { focus } = {}) { stack.push(enter(spec, focus)); editing = -1; bump(); return api; },
+    // (a page already on top is not pushed again: B would only "go back" to the same page, and a game's main
+    // menu, whose B pauses, would sit twice on the stack and stop the first Esc pausing)
+    push(spec, { focus } = {}) {
+      if (top() && top().spec === spec) { if (focus != null) top().focus = focus; editing = -1; bump(); return api; }
+      stack.push(enter(spec, focus)); editing = -1; bump(); return api;
+    },
     // Swap the page shown for another at the same depth
     replace(spec, { focus } = {}) { if (!stack.length) return api.show(spec, { focus }); stack[stack.length - 1] = enter(spec, focus); editing = -1; bump(); return api; },
     refresh() { bump(); },

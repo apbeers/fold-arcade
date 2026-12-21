@@ -167,6 +167,7 @@ export async function makeAnswer(offerCode) {
 
 export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
   const box = h('div', { id: 'fa-net', hidden: true });
+  const panel = h('div', { className: 'fa-net-panel' });   // the card (the kit's frame look, like the share screens)
   parent.append(box);
   let session = null;      // { cancel }
   // host() / join(): one link at a time (it replaces net.link). pair(asHost): one more link,
@@ -193,7 +194,8 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
       const closeBtn = h('button', { className: 'fa-net-close', textContent: '✕' });
       closeBtn.onclick = () => finish(null);
       const stage = h('div', { className: 'fa-net-stage' }), row = h('div', { className: 'fa-net-row' });
-      box.replaceChildren(closeBtn, h('div', { className: 'fa-net-title', textContent: title }), stage, h('div', { className: 'fa-net-help', textContent: help }), row);
+      panel.replaceChildren(closeBtn, h('div', { className: 'fa-net-title', textContent: title }), stage, h('div', { className: 'fa-net-help', textContent: help }), row);
+      box.replaceChildren(panel);
       fill({ stage, row, finish, camera: (s) => { camera = s; }, later: (fn, ms) => { timer = setTimeout(fn, ms); }, done: () => done });
     });
   }
@@ -244,7 +246,8 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
       const row = h('div', { className: 'fa-net-row' });
       const closeBtn = h('button', { className: 'fa-net-close', textContent: '✕' });
       closeBtn.onclick = () => session?.cancel();
-      box.replaceChildren(closeBtn, title, stage, help, row);
+      panel.replaceChildren(closeBtn, title, stage, help, row);
+      box.replaceChildren(panel);
       const say = (t, hl, buttons = []) => { title.textContent = t; help.textContent = hl; row.replaceChildren(...buttons); };
       const button = (label, fn) => { const b = h('button', { textContent: label }); b.onclick = fn; return b; };
       const fail = (e) => {

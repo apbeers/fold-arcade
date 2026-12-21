@@ -146,7 +146,8 @@ input[type=range] { accent-color: #8fc3ff; }
 /* Settings > Your player (kit/your-player.js) */
 .sub-h2 { margin-top: 18px !important; }
 .player-top { justify-content: flex-start; }
-.player-name { flex: 1 1 auto; }
+.player-name { flex: 1 1 auto; min-width: 0; }
+.row button.save-btn { flex: none; min-height: 40px; padding: 0 16px; border-radius: 20px; background: #2a4a32; border-color: #3f7a4c; font-weight: 700; }
 .swatches { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
 .row button.swatch-btn { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid #0000; }
 .row button.icon-btn { width: 40px; height: 40px; padding: 0; font-size: 22px; border-radius: 10px; }

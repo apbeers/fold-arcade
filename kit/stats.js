@@ -1,8 +1,7 @@
 // The stats overlay every game gets: frames per second, how long each frame takes, memory, and
 // for 3D games what the GPU holds. Shown in the game's top-left corner.
 //
-// On or off is a global setting (Settings → Show stats), and any game can override it from its
-// pause menu ("Stats: On / Off"). A game's override lasts until the global setting is changed
+// On or off is a global setting (Settings → Show stats), and a computer's F3 overrides it for the game being played. A game's override lasts until the global setting is changed
 // again: changing it bumps a counter, and overrides made under an older counter are ignored.
 //
 // Stored on this phone only (vault.js): 'platform/device/stats', 'statsGen'; '<id>/device/stats-override' { on, gen }.

@@ -117,6 +117,11 @@ const fits = (p) => p.evaluate(() => {
       check(`${name}: Settings → Your player: name, card, devices, friends and their two options`, !!sect && ['My player card', 'New code', 'Your devices', 'this one', 'Add players I play with', 'Show me online', 'Bob'].every((w) => sect.toLowerCase().includes(w.toLowerCase())), sect?.slice(0, 200));
       await p.evaluate(() => [...document.querySelectorAll('.icon-btn')].find((x) => x.textContent === '🦉')?.click());
       check(`${name}: …picking a picture changes it`, await until(() => p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.icon === 'owl')));
+      // the name box has a Save button that fits on screen; Save changes the name and the pill says "Saved"
+      const sv = await p.evaluate(() => { const b = document.querySelector('.save-btn')?.getBoundingClientRect(); return b ? { ok: b.right <= innerWidth && b.x >= 0 && b.width > 40, t: document.querySelector('.save-btn').textContent } : null; });
+      check(`${name}: the name box has a Save button that fits`, sv?.ok && sv.t === 'Save', JSON.stringify(sv));
+      await p.fill('.player-name input', 'Annie'); await p.click('.save-btn');
+      check(`${name}: …Save changes the name and the pill says Saved`, await until(async () => (await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.name)) === 'Annie' && (await text(p, '.fa-notice')) === 'Saved'), await text(p, '.fa-notice'));
       await shot(p, 'settings');
 
       // ---------------------------------------------------------------- a game's pause menu
@@ -129,6 +134,10 @@ const fits = (p) => p.evaluate(() => {
       const card = await until(() => text(p, '.fa-sh-player .fa-sh-words'));
       check(`${name}: …My QR code over the game: the player card`, card?.split('-').length === 6);
       check(`${name}: …inside the screen`, await fits(p));
+      // on the open Duo the cards grow over the controller half (nothing cut off, the ✕ top-left, the pill clear)
+      const grown = await p.evaluate(() => { const r = document.querySelector('.fa-share:not([hidden])').getBoundingClientRect(), g = document.getElementById('fa-game').getBoundingClientRect(), x = document.querySelector('.fa-share:not([hidden]) .fa-sh-close').getBoundingClientRect(), pn = document.querySelector('.fa-share:not([hidden]) .fa-sh-panel'); return { split: document.body.dataset.mode === 'split', over: r.height > g.height + 50, xLeft: x.x < innerWidth / 2, scrolls: pn.scrollHeight > pn.clientHeight + 1 }; });
+      if (grown.split) check(`${name}: …the card grows over the controller half, ✕ at the left`, grown.over && grown.xLeft, JSON.stringify(grown));
+      if (grown.split) check(`${name}: …and the whole card shows without scrolling`, !grown.scrolls, JSON.stringify(grown));
       await shot(p, 'game-card');
       await p.keyboard.press('Escape'); await frame(p);
       check(`${name}: …Esc goes back to the pause menu`, await until(() => p.evaluate(() => document.querySelector('.fa-share').hidden && !document.getElementById('fa-menu').hidden)));

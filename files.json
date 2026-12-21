@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "ac67949e8a9b",
-  "size": 8786263,
+  "hash": "ef6340e00442",
+  "size": 8792902,
   "files": [
    [
     "index.html",
@@ -15,13 +15,13 @@
    ],
    [
     "settings.html",
-    26710,
-    "b719f5ef7198"
+    26694,
+    "ac1703f07af8"
    ],
    [
     "site.css",
-    10034,
-    "e32e459e1948"
+    10203,
+    "b082f7cc5ec4"
    ],
    [
     "manifest.webmanifest",
@@ -85,13 +85,13 @@
    ],
    [
     "kit/frame.css",
-    9420,
-    "9476e300e7d9"
+    10364,
+    "66ad92c16f6f"
    ],
    [
     "kit/frame.js",
-    13059,
-    "33dfd3834702"
+    15523,
+    "5c2256d30a88"
    ],
    [
     "kit/fx.js",
@@ -135,18 +135,18 @@
    ],
    [
     "kit/input.js",
-    17500,
-    "282897a574b5"
+    17805,
+    "ae56fbebd104"
    ],
    [
     "kit/kit.css",
-    11281,
-    "b3159338a39b"
+    12243,
+    "c9df3eb06220"
    ],
    [
     "kit/kit.js",
-    56890,
-    "7cf395f2b7fa"
+    56952,
+    "0bbac26df41c"
    ],
    [
     "kit/layout.js",
@@ -171,12 +171,12 @@
    [
     "kit/manual.js",
     8746,
-    "586e30089d25"
+    "93a50763d274"
    ],
    [
     "kit/menu.js",
-    9719,
-    "7d2d9baba817"
+    10585,
+    "49a9e7793fc2"
    ],
    [
     "kit/migrate.js",
@@ -195,13 +195,13 @@
    ],
    [
     "kit/net.js",
-    15386,
-    "728e4d578021"
+    15576,
+    "66ccc9463fdc"
    ],
    [
     "kit/notice.js",
-    5573,
-    "3191e773dfce"
+    5801,
+    "22201d6d488e"
    ],
    [
     "kit/offline.js",
@@ -275,8 +275,8 @@
    ],
    [
     "kit/stats.js",
-    3297,
-    "e87a5f03f667"
+    3284,
+    "83dde5d46805"
    ],
    [
     "kit/storage.js",
@@ -285,8 +285,8 @@
    ],
    [
     "kit/talk.js",
-    4948,
-    "019b48bacf0f"
+    4917,
+    "b7be5e7c5ed1"
    ],
    [
     "kit/textbox.js",
@@ -356,7 +356,7 @@
    [
     "kit/version.js",
     562,
-    "193ee2bdd632"
+    "6a0ea170d703"
    ],
    [
     "kit/versions.js",
@@ -370,8 +370,8 @@
    ],
    [
     "kit/your-player.js",
-    8150,
-    "93aafb2db16b"
+    8659,
+    "14ff3319192c"
    ],
    [
     "games/games.js",
@@ -443,8 +443,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "5d475779d38c",
-   "size": 670466,
+   "hash": "0777029b39fc",
+   "size": 671580,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -523,8 +523,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     25441,
-     "9c339efb1775"
+     26555,
+     "576fd5197f1b"
     ],
     [
      "games/cragmoor/gen.js",
@@ -689,8 +689,8 @@
    ]
   },
   "karts": {
-   "hash": "1e18e00973fb",
-   "size": 54100,
+   "hash": "ca55c11c7a3f",
+   "size": 55090,
    "files": [
     [
      "games/karts/game.js",
@@ -709,8 +709,8 @@
     ],
     [
      "games/karts/race.js",
-     32433,
-     "d9275e9667ce"
+     33423,
+     "41900997170f"
     ]
    ]
   },
