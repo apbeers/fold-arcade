@@ -18,7 +18,7 @@ const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
 
 (async () => {
   const b = await launch({ gl: true });
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked' });   // (nothing drawn till the pictures)
   // shadows off (software WebGL draws a frame in a fraction of the time), as a player can set
   await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fa:cragmoor/device/opts', JSON.stringify({ v: { v: 4, shaders: true, shadows: false }, at: 0 })); } } catch {} });
   const errors = [];
@@ -31,8 +31,11 @@ const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
   }, src);
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 60000, 300);
-  for (let i = 0; i < 4 && (await dbg('return d.S.phase')) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
+  // main menu → Singleplayer → Create New World → create, each press seen landing on the next page
+  const where = () => dbg('return d.S.phase + ":" + d.home.page');
+  for (let i = 0; i < 4 && (await dbg('return d.S.phase')) === 'title'; i++) { const was = await where(); await p.keyboard.press('z'); await until(async () => (await where()) !== was, 3000, 50); }
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 60000, 300);
+  await p.evaluate(() => { window.__faDraws = Infinity; });   // (the pictures below draw through R.render's own)
   // a still world: the clock stopped, clear skies, no creatures; the shaders' clock held still too, so two pictures
   // differ only by what was turned on
   await dbg(`d.S.setMode('creative'); d.S.timeLock = true; d.setWeather('clear', { now: true });

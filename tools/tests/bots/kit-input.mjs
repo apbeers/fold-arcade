@@ -2,7 +2,8 @@
 // buttons; pressed() never misses a tap shorter than a step; held / released follow the steps; the left stick
 // drives the d-pad buttons and dir(); a controller's sticks have a dead zone; remapping swaps a button's job
 // for every source; disabled input reads as nothing; the game-screen pointer latches quick taps; reset() drops
-// everything held. Fast (well under a second): run it for any change to kit/input.js.
+// everything held; the key hint and Controls' rows name a game's buttons; a changed key (one game's, or the kit's
+// for every game) is kept on this device and goes back with reset; mouse speed and Invert mouse (off at first). Fast (well under a second): run it for any change to kit/input.js.
 //
 //   node tools/tests/bots/kit-input.mjs
 
@@ -13,7 +14,8 @@ globalThis.addEventListener = (type, fn) => { (listeners[type] ||= []).push(fn);
 let pads = [];
 Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => pads }, configurable: true });
 const key = (type, code, repeat = false) => { let prevented = false; for (const fn of listeners[type] || []) fn({ code, repeat, preventDefault: () => { prevented = true; } }); return prevented; };
-const { Input } = await import('../../../kit/input.js');
+const { Input, KEYS, loadKeys } = await import('../../../kit/input.js');
+const { keyHint, rows } = await import('../../../kit/controls.js');
 
 const input = new Input();
 const step = (fn = () => {}) => { input.beginStep(); const r = fn(); input.endStep(); return r; };
@@ -80,6 +82,43 @@ const step = (fn = () => {}) => { input.beginStep(); const r = fn(); input.endSt
   input.reset();
   const r2 = step(() => [input.held('x'), input.look().x, input.pointer().down]);
   check('reset() drops held buttons, look movement and the pointer', r2.join() === 'false,0,false', JSON.stringify(r2));
+}
+// ---- the keys a game and the player choose (Controls, Settings → Keyboard and mouse), kept on this device
+{
+  // a game names a kit button ({ a: { label: 'Start' } }): the kit's keys stay, the hint names it
+  input.setBindings('snake', { a: { label: 'Start' } });
+  const hint = keyHint(input, {});
+  check('the key hint: WASD / arrows to move, the game\'s named button with its first key and Space, Esc', /^WASD \/ arrows: move/.test(hint) && /Z \/ Space: Start/.test(hint) && /Esc: menu$/.test(hint), hint);
+  check('Controls lists the moves and the named button', rows(input, {}).some((r) => r.name === 'a' && r.label === 'Start') && rows(input, {}).filter((r) => r.move).length === 4);
+  // Controls: this game's A becomes P, kept for this game only
+  input.setKeys('snake', 'a', ['KeyP']);
+  key('keydown', 'KeyP'); const p = step(() => input.pressed('a')); key('keyup', 'KeyP'); step();
+  key('keydown', 'KeyZ'); const z = step(() => input.held('a')); key('keyup', 'KeyZ'); step();
+  const kept = loadKeys().games?.snake?.a;
+  const again = new Input(); again.setBindings('snake', { a: { label: 'Start' } });
+  const other = new Input(); other.setBindings('breakout', {});
+  check('Controls: a game\'s A changed to P presses A, Z no longer does, kept on this device for that game only', p && !z && JSON.stringify(kept) === '["KeyP"]' && again.keysOf('a').join() === 'KeyP' && other.keysOf('a').includes('KeyZ'),
+    JSON.stringify({ p, z, kept, again: again.keysOf('a'), other: other.keysOf('a') }));
+  // Settings: the kit's B becomes N for every game; a game's own claim on a key takes it off the default
+  input.setKeys(null, 'b', ['KeyN']);
+  const b2 = new Input(); b2.setBindings('breakout', { bag: { keys: ['KeyZ'], label: 'Bag' } });
+  check('Settings: B changed to N for every game; a game\'s own action takes its key off the kit\'s default button', b2.keysOf('b').join() === 'KeyN' && b2.keysOf('bag').join() === 'KeyZ' && !b2.keysOf('a').includes('KeyZ'),
+    JSON.stringify({ b: b2.keysOf('b'), a: b2.keysOf('a') }));
+  input.resetKeys('snake'); input.resetKeys(null);
+  check('…and both go back to the defaults', input.keysOf('a').includes('KeyZ') && input.keysOf('b').join() === KEYS.b.join() && !loadKeys().games?.snake && !loadKeys().buttons);
+  input.setBindings();
+}
+// ---- the mouse: speed and Invert mouse (off at first)
+{
+  const look = (dx, dy) => { input.addMouseLook(dx, dy); return step(() => input.look()); };
+  const plain = look(70, 70);
+  check('a fresh device: mouse speed 1, Invert mouse off; moving the mouse down looks down (+y)', input.mouseSens === 1 && input.mouseInvert === false && plain.x > 0 && plain.y > 0, JSON.stringify(plain));
+  input.mouseInvert = true;
+  const inv = look(70, 70);
+  input.mouseSens = 2;
+  const fast = look(70, 0);
+  input.mouseInvert = false; input.mouseSens = 1;
+  check('Invert mouse turns up and down the other way (not left and right); a faster speed turns further', inv.y === -plain.y && inv.x === plain.x && fast.x === plain.x * 2, JSON.stringify({ inv, fast }));
 }
 // ---- Escape asks for the menu instead of being a button
 {

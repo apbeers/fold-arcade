@@ -50,6 +50,11 @@ async function launch({ gl = false, args = [] } = {}) {
 //      at 1x resolution, under half a second; and only every third frame is drawn.
 //      Only for tests that don't check those looks; it never overrides options the game saved.
 //      An object instead of true sets just those options, e.g. { shadows: false };
+//      draws: 'asked' (Cragmoor): the 3D view is drawn only when the test asks, draw3d(p) (before a screenshot or
+//      a check of what is drawn). For tests of what the game does, not how it looks: software WebGL takes a
+//      CPU core most of a second for each frame drawn, so a test that lets every frame draw spends its time
+//      (and, side by side with others, everyone's) drawing pictures nobody looks at, and every wait on the game
+//      waits on them. The game runs and lays out its frame (R.frame) as ever; draw3d(p, Infinity) draws all again.
 //      quality: let Auto graphics quality (kit/quality.js) change levels: software WebGL misses every frame,
 //      so by default it measures but stays at its start, and the looks a test sets are the ones drawn) }
 async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
@@ -60,19 +65,32 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   });
   await ctx.addInitScript((o) => {
     if (!o.quality) window.__FA_QUALITY_STILL__ = true;
-    if (o.duo) {
-      Object.defineProperty(screen, 'width', { get: () => 466 });
-      Object.defineProperty(screen, 'height', { get: () => 678 });
-      Object.defineProperty(window, 'devicePixelRatio', { get: () => 3 });
-    }
-    if (o.standalone) Object.defineProperty(navigator, 'standalone', { get: () => true });
-    if (o.inner) Object.defineProperty(window, 'innerHeight', { get: () => o.inner });
+    // the phone's stand-ins; each gives the browser's own value again while asComputer(p) has made the page a computer's
+    const fake = (obj, name, value) => {
+      const d = Object.getOwnPropertyDescriptor(obj, name) || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(obj), name);
+      Object.defineProperty(obj, name, { get() { return window.__faComputer ? d?.get?.call(this) : value; }, configurable: true });
+    };
+    if (o.duo) { fake(screen, 'width', 466); fake(screen, 'height', 678); fake(window, 'devicePixelRatio', 3); }
+    if (o.standalone) fake(navigator, 'standalone', true);
+    if (o.inner) fake(window, 'innerHeight', o.inner);
     try {
       const key = 'fa:cragmoor/device/opts';         // (kit/vault.js: a device-only record)
       if (o.fast3d && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: { v: 4, ...(o.fast3d === true ? { shaders: false, shadows: false } : o.fast3d) }, at: 0 }));
     } catch {}   // (no storage on about:blank)
     // and draws the 3D world at 1x instead of the kit's 2x (half the time again; the kit sets 2x back
     // whenever the layout changes, so keep at it)
+    if (o.draws === 'asked' && /[?&]g=cragmoor\b/.test(location.search)) {
+      if (!(window.__faDraws > 0)) window.__faDraws = 0;
+      const hook = setInterval(async () => {   // (often: the title's first frames are drawn until this is in)
+        if (!document.querySelector('canvas.fa-gl')) return;
+        const R = (await import('/games/cragmoor/game.js'))._debug?.R;
+        if (!R || R.asked) return;
+        const draw = R.render;
+        R.render = function (...a) { if (window.__faDraws > 0) { window.__faDraws--; return draw.apply(this, a); } };
+        R.asked = true;
+      }, 30);
+      window.addEventListener('pagehide', () => clearInterval(hook));
+    }
     if (o.fast3d && /[?&]g=cragmoor\b/.test(location.search)) setInterval(async () => {
       if (!document.querySelector('canvas.fa-gl')) return;   // the game's module is loaded by now
       const R = (await import('/games/cragmoor/game.js'))._debug?.R;
@@ -100,6 +118,28 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
 // key pressed before this has been seen by the game. Better than a fixed wait, which a slow (busy or
 // software-WebGL) frame can outlast.
 const frame = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+// page(..., { draws: 'asked' }): draw Cragmoor's 3D view n more times (Infinity: every frame from now on), and
+// wait until they're drawn and shown (a screenshot after this shows them).
+async function draw3d(p, n = 1) {
+  await p.evaluate((n) => { window.__faDraws = n; }, n);
+  if (n !== Infinity) await until(() => p.evaluate(() => !(window.__faDraws > 0)), 60000, 50);
+  await frame(p);
+}
+// Turn an open page into a computer's (1440 × 900, no stand-ins for a phone, the kit's desktop layout: ?layout=desktop,
+// which the kit reads at every layout) and back (on false: the viewport given, the layout the kit picks), without
+// starting the game again: a test checks one game on a phone and on a computer with one start. True once it's laid out.
+const COMPUTER = { width: 1440, height: 900 };
+async function asComputer(p, on = true, back = DUO_OPEN) {
+  await p.setViewportSize(on ? COMPUTER : back);
+  await p.evaluate((on) => {
+    window.__faComputer = on;
+    const u = new URL(location.href);
+    if (on) u.searchParams.set('layout', 'desktop'); else u.searchParams.delete('layout');
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    dispatchEvent(new Event('resize'));
+  }, on);
+  return until(() => p.evaluate((on) => (document.body.dataset.mode === 'desktop') === on, on), 5000);
+}
 // Press a key (n times), each press seen by the game before the next.
 async function press(p, key, n = 1) { for (let i = 0; i < n; i++) { await p.keyboard.press(key); await frame(p); } }
 // After opening play.html: wait until the game is running (the kit makes #fa-game's canvas once the
@@ -147,4 +187,4 @@ function done() {
   process.exitCode = failed ? 1 : 0;
 }
 
-module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, frame, press, until, gameReady, savedGame, smallRecord, onlyGames };
+module.exports = { BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, press, until, gameReady, savedGame, smallRecord, onlyGames };

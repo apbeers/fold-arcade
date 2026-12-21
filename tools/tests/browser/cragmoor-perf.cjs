@@ -5,18 +5,22 @@
 // something got several times slower. Cave culling (visibility.js) draws fewer triangles and the same picture;
 // the chunks' vertices are packed; the shadow map is drawn again only when something in it moved. (Budgets in
 // Node: bots/cragmoor-perf.mjs; the meshes and the culling's correctness: bots/cragmoor-mesh.mjs.)
+// What's timed and counted is the main thread's work and the frame's own choices (what to draw, whether the shadow
+// map needs drawing): the GPU's drawing itself is software here, a CPU core most of a second a frame, and is not
+// what's measured, so the game's frames lay out their picture without drawing it (draws: 'asked',
+// lib/browser.cjs), and the pictures and draw calls compared are drawn by hand.
 //
 //   node tools/tests/browser/cragmoor-perf.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, draw3d } = require('../lib/browser.cjs');
 
 const until = async (fn, ms, every = 200) => { const end = Date.now() + ms; while (Date.now() < end) { const r = await fn(); if (r === true) return true; await new Promise((res) => setTimeout(res, every)); } return false; };
 const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame(() => res())));
 
 (async () => {
   const b = await launch({ gl: true });
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked' });
   // shadows off to start with (software WebGL draws a frame in a fraction of the time), as a player can set
   await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fa:cragmoor/device/opts', JSON.stringify({ v: { v: 4, shaders: false, shadows: false }, at: 0 })); } } catch {} });
   const dbg = (src) => p.evaluate(async (s) => {
@@ -27,7 +31,9 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   const middle = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 30000, 300);
-  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
+  // main menu → Singleplayer → Create New World → create, each press seen landing on the next page
+  const where = () => dbg('return d.S.phase + ":" + d.home.page');
+  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { const was = await where(); await p.keyboard.press('z'); await until(async () => (await where()) !== was, 3000, 50); }
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 30000, 300);
   // night, a thunderstorm
   await dbg("d.S.setMode('creative'); d.setTime(0.9); d.S.timeLock = true; d.setWeather('storm', { now: true }); return true");
@@ -51,7 +57,7 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
     r.setRenderTarget(null); r.render(R.scene, R.camera); const out = [i.render.calls, i.render.triangles]; i.autoReset = auto; i.reset(); return JSON.stringify(out)`));
   const r = JSON.parse(await dbg('return JSON.stringify({ ...window.__perf, mobs: d.S.mobs.length, weather: d.S.weather?.kind })'));
   const u = middle(r.update), f = middle(r.frame), [calls, tris] = drawn;
-  await p.screenshot({ path: path.join(OUT, 'cragmoor-perf.png'), clip: { x: 0, y: 0, width: 669, height: 471 } });
+  await draw3d(p); await p.screenshot({ path: path.join(OUT, 'cragmoor-perf.png'), clip: { x: 0, y: 0, width: 669, height: 471 } });
   console.log(`  stress scene: update ${u.toFixed(2)} ms, 3D frame ${f.toFixed(2)} ms (main thread), ${calls} draw calls, ${Math.round(tris / 1000)}k triangles; ${r.mobs} creatures, ${r.weather}`);
   check('the scene is busy: a storm at night, 40 creatures', r.weather === 'storm' && r.mobs >= 40, `${r.weather}, ${r.mobs}`);
   check(`the game's update stays under 5 ms a frame (${u.toFixed(2)} ms, the middle of ${r.update.length})`, u < 5);
@@ -108,7 +114,10 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   await meshed();
   check('…and the chunks\' vertices are packed (19 bytes each)', cull.perVert <= 19, `${cull.perVert}`);
   // shadows: drawn again only when something in them moved. A still scene (no creatures, the sun stopped,
-  // high over the land where nothing comes to be) with shadows on: the map is drawn on few frames
+  // high over the land where nothing comes to be) with shadows on: the map is drawn on few frames. The game's
+  // frame (R.render) runs every frame now and decides; only the GPU's drawing is left out
+  await draw3d(p, Infinity);
+  await dbg('const r = d.R.renderer; r.drawGL = r.render; r.render = function () {}; return true');
   await dbg(`d.setWeather('clear', { now: true }); d.setTime(0.3); d.S.opts.shadows = true; d.S.optsChanged = true;
     d.S.mobs.length = 0; d.S.loose.length = 0; Object.assign(d.S.player, { y: 118, vx: 0, vy: 0, vz: 0, pitch: -0.6 }); return true`);
   for (let i = 0; i < 20; i++) await frame(p);
@@ -125,6 +134,7 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   const still2 = JSON.parse(await dbg('return JSON.stringify([d.R.shadowDraws, d.R.drawn, d.R.shadowGen || 0])'));
   const sd = still2[0] - still[0], fd = still2[1] - still[1], gd = still2[2] - still[2];
   console.log(`  shadows in a still scene: drawn on ${sd} of ${fd} frames (every frame before); ${gd} chunks came or went meanwhile`);
+  await dbg('const r = d.R.renderer; r.render = r.drawGL; return true');
   check('the shadow map was drawn when shadows were turned on (so it is not simply never drawn)', still[0] > 0, `${still[0]} draws`);
   check('with nothing moving, the shadow map is drawn on under a quarter of the frames', fd > 20 && sd < fd / 4, `${sd} of ${fd}, ${gd} chunks came or went; keys: ${[...keys].join(' / ')}`);
   check('no errors', !p.errors.length, p.errors.join(' | '));

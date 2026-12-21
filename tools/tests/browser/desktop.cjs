@@ -1,9 +1,10 @@
-// Playing on a computer (1440 × 900, no touch screen, mouse and keyboard), the kit's side: Snake fills the window
-// with no touch controller and shows its keys; the pause menu by Esc, the keyboard (arrows, Tab, Enter) and mouse
-// clicks; Controls (changing a key, kept after a reload; mouse speed and Invert mouse, off at first); a resized
-// window; Settings → Keyboard and mouse; the home screen; then every other game starts on a computer, its keys
-// move it on (Space from the title) and Esc pauses it. A phone keeps its controller, no key hint and no Controls.
-// Cragmoor's own keyboard and mouse: browser/cragmoor-desktop.cjs. Screenshots in tools/tests/out/desktop-*.png.
+// Playing on a computer (1440 × 900, no touch screen, mouse and keyboard), the kit's side, with Snake: it fills the
+// window with no touch controller and shows its keys; the pause menu by Esc, the keyboard (arrows, Tab, Enter) and
+// mouse clicks; Controls (a click and a key change one, kept on this computer; mouse speed and Invert mouse, off at
+// first); a resized window; Settings → Keyboard and mouse; the home screen. A phone keeps its controller, no key hint
+// and no Controls. Elsewhere: which keys press what, kept and reset, and the mouse's speed and invert, without a
+// browser (bots/kit-input.mjs); every other game on a computer, in the page that already opens it
+// (browser/screens.cjs); Cragmoor's keyboard and mouse (browser/cragmoor.cjs). Screenshots: tools/tests/out/desktop-*.png.
 //
 //   node tools/tests/browser/desktop.cjs    (server: tools/test-server.sh start)
 
@@ -11,19 +12,8 @@ const path = require('node:path');
 const { BASE, OUT, launch, page, menu, check, done, frame, press, until, gameReady } = require('../lib/browser.cjs');
 
 const VIEW = { width: 1440, height: 900 };
-// each game's state for "its keys did something": the title (or menu) it starts on, left after Space and Enter
-const GAMES = {
-  breakout: ['/games/breakout/game.js', 'd.state.state'],
-  karts: ['/games/karts/race.js', 'd.state.state'],
-  karts3d: ['/games/karts/race.js', 'd.state.state'],
-  trucks: ['/games/trucks/game.js', 'd.state.state'],
-  rivet: ['/games/rivet/game.js', 'd.S.phase'],
-  knockabout: ['/games/knockabout/game.js', 'd.s.screen'],
-  strumline: ['/games/strumline/game.js', 'd.s.screen'],
-};
-
 (async () => {
-  const b = await launch({ gl: true });
+  const b = await launch();
 
   // ---------------------------------------------------------------- the kit, with Snake
   {
@@ -77,9 +67,8 @@ const GAMES = {
     await p.screenshot({ path: path.join(OUT, 'desktop-controls.png') });
     await p.keyboard.press('Escape'); await frame(p);
     const back = await menu(p);
-    await p.reload(); await gameReady(p);
-    const kept = await p.evaluate(async () => JSON.parse(localStorage.getItem('fa:platform/device/keys'))?.v?.games?.snake?.a);
-    check('…a click and a key change A to P, Esc goes back to the menu, and it is kept after a reload', /P$/.test(after) && /Resume/.test(back) && JSON.stringify(kept) === '["KeyP"]', `${after} · ${JSON.stringify(kept)}`);
+    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('fa:platform/device/keys'))?.v?.games?.snake?.a);
+    check('…a click and a key change A to P, kept on this computer, and Esc goes back to the menu', /P$/.test(after) && /Resume/.test(back) && JSON.stringify(kept) === '["KeyP"]', `${after} · ${JSON.stringify(kept)}`);
 
     // resizing the window follows it without errors
     await p.setViewportSize({ width: 1000, height: 600 });
@@ -108,31 +97,6 @@ const GAMES = {
     check('…the arrow keys move between the games', !!focused, focused);
     await p.screenshot({ path: path.join(OUT, 'desktop-home.png') });
     check('no errors (kit)', !p.errors.length, p.errors.join('; '));
-    await ctx.close();
-  }
-
-  // ---------------------------------------------------------------- every other game on a computer
-  for (const [id, [mod, expr]] of Object.entries(GAMES)) {
-    const { ctx, p } = await page(b, VIEW, { desktop: true });
-    await p.goto(BASE + 'play.html?g=' + id); await gameReady(p, 30000); await frame(p);
-    const st = () => p.evaluate(async ([mod, expr]) => new Function('d', `return ${expr}`)((await import(mod))._debug), [mod, expr]);
-    const s0 = await st();
-    const look = await p.evaluate(() => ({ mode: document.body.dataset.mode, pad: !document.getElementById('fa-pad').hidden, hint: document.getElementById('fa-keyhint').textContent }));
-    await press(p, 'Space'); await p.waitForTimeout(200);
-    const s1 = await st();
-    check(`${id}: fills the window with its keys shown, and Space moves it on from ${s0}`, look.mode === 'desktop' && !look.pad && /Esc: menu/.test(look.hint) && s1 !== s0, `${s0} → ${s1} · ${look.hint}`);
-    if (id === 'karts3d') await p.screenshot({ path: path.join(OUT, 'desktop-karts3d.png') });
-    // a game's own menu on the kit's frame (Strumline's): Esc goes back a page first, as Esc does in a game's own screens
-    const own = await p.evaluate(() => !document.getElementById('fa-frame')?.hidden);
-    if (own) {
-      await p.keyboard.press('Escape'); await frame(p);
-      const back = await p.evaluate(() => document.getElementById('fa-frame').hidden && document.getElementById('fa-menu').hidden);
-      check(`${id}: Esc on its own menu goes back (to its title)`, back);
-    }
-    await p.keyboard.press('Escape'); await frame(p);
-    const m = await menu(p);
-    check(`${id}: Esc pauses`, /Resume/.test(m) && /Controls/.test(m), m);
-    check(`${id}: no errors`, !p.errors.length, p.errors.join('; '));
     await ctx.close();
   }
 
