@@ -1,4 +1,5 @@
 * { box-sizing: border-box; }
+html { overflow-x: clip; max-width: 100%; }
 body {
   margin: 0;
   min-height: 100vh;
@@ -8,7 +9,7 @@ body {
   padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   -webkit-tap-highlight-color: transparent;
 }
-main { max-width: 640px; margin: 0 auto; }
+main { max-width: 640px; margin: 0 auto; min-width: 0; }
 h1 { margin: 8px 0 4px; font-size: 28px; letter-spacing: .02em; }
 .sub { color: #9aa3b5; margin: 0 0 20px; }
 .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
@@ -35,7 +36,8 @@ h1 { margin: 8px 0 4px; font-size: 28px; letter-spacing: .02em; }
 .notice[hidden] { display: none; }
 
 /* Header with the settings button */
-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+header h1 { flex: 0 1 auto; min-width: 0; font-size: clamp(22px, 7vw, 28px); }
 .icon-link { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #151923; border: 1px solid #2a3142; color: #9aa3b5; font-size: 20px; text-decoration: none; }
 .back { color: #8fc3ff; text-decoration: none; font-size: 16px; }
 
@@ -125,7 +127,9 @@ a:focus-visible, button:focus-visible, .game:focus-visible, input:focus-visible,
 input[type=range] { accent-color: #8fc3ff; }
 
 /* Home: My code and Scan, and the friends strip (kit/home-people.js) */
-.head-btns { display: flex; align-items: center; gap: 8px; }
+.head-btns { display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px; }
+.head-btns::-webkit-scrollbar { display: none; }
+.head-btns > :first-child { margin-left: auto; }
 .people-btn { flex: none; height: 40px; padding: 0 12px; border-radius: 20px; background: #151923; border: 1px solid #2a3142; color: #c6ccd8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .head-btns .icon-link { order: 9; }
 .status-dot { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #151923; border: 1px solid #2a3142; display: grid; place-items: center; cursor: pointer; padding: 0; }
