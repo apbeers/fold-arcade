@@ -15,3 +15,8 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    screens still use the old `k.ui.fitMenu`. Move them onto `k.menu` so every menu looks and works the same.
 5. **Inviting to a brand-new world is slow.** Making an invite right after creating a world can take 6–12 s
    on a busy server while the world's land is still uploading. The invite shouldn't wait for the upload.
+6. **Esc on Cragmoor's main menu can go back instead of pausing.** After the game jumps back to its title
+   (as the test helper `toTitle()` does), the main menu's page can sit twice on the menu's stack, so the first
+   Esc "goes back" to the same main menu instead of opening the pause menu; a second Esc pauses. Seen in
+   `browser/cragmoor.cjs`, which waits for each Esc's change to get past it. Check whether a player can reach it
+   (Save and quit, a world that can't open); if so, don't push the main menu when it's already on top.

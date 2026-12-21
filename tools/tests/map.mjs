@@ -66,7 +66,7 @@ export const KIT = {
   'kit/share-game.js': { tests: PEOPLE, uses: /k\.(worlds|scan|share)\b/ },
   'kit/home-people.js': { tests: ['browser/people'], uses: null },
   'kit/your-player.js': { tests: ['browser/people'], uses: null },
-  'kit/worlds-screen.js': { tests: ['browser/share-world*', 'browser/cragmoor', 'bots/cragmoor-modes'], uses: /k\.worldsScreen\b/ },
+  'kit/worlds-screen.js': { tests: ['browser/share-world*', 'browser/cragmoor', 'browser/cragmoor-worlds', 'bots/cragmoor-modes'], uses: /k\.worldsScreen\b/ },
   'kit/online.js': { tests: ONLINE, uses: /k\.online\b/ },
   'kit/peer.js': { tests: ONLINE, uses: /k\.online\b/ },
   'kit/talk.js': { tests: ['browser/online*'], uses: /chat: true/ },

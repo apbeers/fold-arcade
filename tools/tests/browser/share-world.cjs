@@ -10,14 +10,28 @@
 //   node tools/tests/browser/share-world.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame, draw3d } = require('../lib/browser.cjs');
 
 // (the computer's run is share-world-computer.cjs, so each file stays short)
+// Cragmoor is drawn with Shaders and Shadows off and only when a picture is looked at (draws: 'asked'):
+// software WebGL takes a CPU core most of a second per frame drawn, and these checks are of the cards and
+// lists, not the looks. The frames around the world's picture are drawn, so it's a real one.
+const FAST = { fast3d: { shaders: false, shadows: false }, draws: 'asked' };   // (not fast3d: true, which draws only every third frame)
 const LAYOUTS = [
-  ['phone', DUO_OPEN, { duo: true, standalone: true, inner: 869 }],
-  ['outer', { width: 466, height: 596 }, { duo: true, standalone: true }],
-  ['computer', { width: 1280, height: 800 }, { desktop: true }],
+  ['phone', DUO_OPEN, { duo: true, standalone: true, inner: 869, ...FAST }],
+  ['outer', { width: 466, height: 596 }, { duo: true, standalone: true, ...FAST }],
+  ['computer', { width: 1280, height: 800 }, { desktop: true, ...FAST }],
 ].filter(([name]) => (process.env.SHARE_LAYOUT ? name === process.env.SHARE_LAYOUT : name !== 'computer'));
+// A computer's pointer lock, stood in for (as in cragmoor.cjs): headless Chromium's own, once it captures, keeps
+// the page's main thread busy (a few frames a second for many seconds, minutes on a busy machine), which no
+// player's browser does. Request captures at once, exit lets go, each with the pointerlockchange event.
+const fakeLock = () => {
+  let el = null;
+  Object.defineProperty(document, 'pointerLockElement', { get: () => el, configurable: true });
+  const changed = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')), 0);
+  Element.prototype.requestPointerLock = function () { if (el !== this) { el = this; changed(); } return Promise.resolve(); };
+  document.exitPointerLock = () => { if (el) { el = null; changed(); } };
+};
 const text = (p, sel) => p.evaluate((s) => { const e = [...document.querySelectorAll(s)].find((x) => !x.closest('[hidden]')); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; }, sel);
 const click = (p, sel, label) => p.evaluate(([s, l]) => {
   const b = [...document.querySelectorAll(s)].find((e) => !e.closest('[hidden]') && e.getClientRects().length && (!l || e.textContent.trim().startsWith(l)));
@@ -42,12 +56,13 @@ const fits = (p) => p.evaluate(() => {
   const sockets = [];
   try {
     for (const [name, vp, o] of LAYOUTS) {
-      const shot = (p, what) => p.screenshot({ path: path.join(OUT, `share-${name}-${what}.png`) });
+      const shot = async (p, what) => (await draw3d(p)) || p.screenshot({ path: path.join(OUT, `share-${name}-${what}.png`) });
       const bob = await api(null, 'POST', '/api/players', { name: 'Bob', label: 'Phone' });
       const { world } = await api(bob.token, 'POST', '/api/worlds', { game: 'cragmoor', name: 'Misty Heath' });
       const { invite } = await api(bob.token, 'GET', `/api/worlds/${world.id}/invite`);
 
       const { ctx, p } = await page(b, vp, o);
+      if (o.desktop) await ctx.addInitScript(fakeLock);
       const dbg = (fn, arg) => p.evaluate(async ([src, a]) => {
         const m = await import('/games/cragmoor/game.js');
         try { return new Function('d', 'a', src)(m._debug, a); } catch { return null; }
@@ -73,8 +88,26 @@ const fits = (p) => p.evaluate(() => {
       await dbg('d.kk.menu.close(); d.S.name = "Amber Fen"; d.S.startQueued = true');
       await until(() => dbg('return d.S.phase === "play" && !d.S.player.frozen'), 20000, 250);
       const wid = await dbg('return d.S.worldId');
+      const picture = (look = true) => p.evaluate(async ([id, look]) => {
+        const { vault } = await import('/kit/vault.js');
+        const v = await vault.store('cragmoor', `world.${id}`).get('kit.picture').catch(() => null);
+        if (typeof v !== 'string' || !v.startsWith('data:image/jpeg')) return null;
+        if (!look) return true;
+        // of the world, not an empty (black) frame: its pixels differ
+        const img = new Image(); img.src = v; await img.decode();
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        let lo = 255, hi = 0;
+        for (let i = 0; i < d.length; i += 4) { const y = (d[i] + d[i + 1] + d[i + 2]) / 3; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+        return hi - lo > 40 ? `${v.length} chars, brightness ${Math.round(lo)}–${Math.round(hi)}` : null;
+      }, [wid, look]);
+      // pausing saves, and the world's picture is taken from the next frame: drawn until the picture is in
+      await draw3d(p, Infinity);
       await p.keyboard.press('Escape'); await frame(p);
       const pm = await until(() => menuText(p).then((t) => (t ? t : null)));
+      await until(() => picture(false), 30000, 50);
+      await p.evaluate(() => { window.__faDraws = 0; });
       check(`${name}: your world's pause menu has Share world and Scan code`, /Share world/.test(pm || '') && /Scan code/.test(pm || '') && !/My QR code/.test(pm || ''), pm);
       await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent.includes('Share world'))?.click());
       const words = await until(() => text(p, '.fa-sh-invite .fa-sh-words'), 40000, 250);   // (a new world registers first, while its land uploads)
@@ -92,16 +125,10 @@ const fits = (p) => p.evaluate(() => {
       await shot(p, 'cards');
       await p.keyboard.press('Escape'); await frame(p);
       await until(() => p.evaluate(() => document.querySelector('.fa-share').hidden));
-      // saving takes the world's picture
       await p.keyboard.press('Escape'); await frame(p);
       await until(() => menuText(p).then((t) => !t), 5000);
-      const pic = await until(() => p.evaluate(async (id) => {
-        const { vault } = await import('/kit/vault.js');
-        const s = vault.store('cragmoor', `world.${id}`);
-        const v = await s.get('kit.picture').catch(() => null);
-        return typeof v === 'string' && v.startsWith('data:image/jpeg') ? v.length : null;
-      }, wid), 15000, 500);
-      check(`${name}: pausing saves the world's picture with it`, !!pic, String(pic));
+      const pic = await until(picture, 15000, 500);
+      check(`${name}: pausing saves the world's picture with it (of the world, not a blank frame)`, !!pic, String(pic));
 
       // ---------------------------------------------------------------- Select World: the kit's worlds screen
       await dbg('d.S.toTitle()');
