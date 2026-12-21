@@ -88,3 +88,11 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
     show more of that same pattern, so each stage contains the one before it and the crack only spreads. Small
     first marks, long branches by the last stage, and the block breaking at the end. Same look in every texture
     pack. Add a test that stage n's pixels are all still there in stage n+1.
+20. **Remove the "distant land" big-block tiles; show real blocks as far as possible, then fog.** The owner
+    doesn't like how far land is drawn as bigger groups of blocks (`games/cragmoor/farland.js`,
+    `farsample.js`, `farworker.js`, the `render.js` hooks, the "Distant land" row in Options, `farLand` in the
+    auto-graphics ladder in `quality.js`, and the Guide text). Take it all out. Draw ordinary detailed blocks
+    out to the view distance and let the fog hide the edge, as the plain game does. Spend what that frees on
+    a longer "View distance" where the phone can keep 60 fps (the auto-graphics step lowers it when it can't).
+    Saves are untouched (this is drawing only). Check the speed tests and the fog test still pass, and that
+    nothing else still imports the far-land files before deleting them.
