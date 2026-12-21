@@ -20,3 +20,11 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    already friends", "That's your own code", "That code isn't active any more"). Only friend codes skip the
    confirm: scanning a private sign-in code keeps its strong warning card, and invites keep theirs. The server's
    `peek` call is then only needed to learn the name; adding and peeking can be one request.
+
+7. **Cragmoor "Select World" menu is cramped on the closed Duo** (screenshot 2026-12-21, outer screen). The
+   "Create New World" button text is cut off at both ends (should wrap, shrink or shorten to "New World"); the
+   world's name and detail line are cut to "Amber Re…" and "Survival · …" (the "…" menu button takes too much of
+   the row: give the text the room, or put the world's name on two lines); "Select World" wraps onto two lines
+   in the title; and the box is narrow with empty space around it (it could use more of the screen's width).
+   Check every Cragmoor menu page at the closed-Duo size, not only this one, and add a test that no menu text or
+   button label is clipped at that size.
