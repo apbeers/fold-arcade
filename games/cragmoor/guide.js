@@ -116,7 +116,8 @@ export const GUIDE = [
     'Distant land shows the far-off hills, lakes and snow as big blocks past the loaded world, so you can see where to go. Off, Near, Far or Very far: lower it if an older phone runs slowly.'],
   ['Playing together',
     'Up to four phones can share a world. On the main menu, Multiplayer → Host a game: pick a world and your phone shows a code. On the other phone, Multiplayer → Join a game and scan it. The phones talk directly, so be on the same Wi-Fi or a hotspot. While together, the Players tab shows who is here, invites another phone, or ends the game.\n' +
-    'Each phone keeps a copy of a shared world and can play it alone. When you meet again, the changes are merged; where you both changed the same block, the host\'s version wins.'],
+    'Each phone keeps a copy of a shared world and can play it alone. When you meet again, the changes are merged; where you both changed the same block, the host\'s version wins.\n' +
+    'Online, friends anywhere can play your world. Multiplayer → Put a world online (or the Players tab in your world): your world gets an invite code (Players → Invite friends shows it as words and a QR code). Friends choose Multiplayer → Join with a code. The first phone in hosts the world; if it leaves or drops out, another player\'s phone carries on with everything built. Next time, open your copy of the world and choose Play this world online in the Players tab. The owner decides in the Players tab whether friends can play without them. The chat button sends quick messages.'],
 ];
 
 // Wrap a topic's text to lines that fit `width` (measured with the canvas).

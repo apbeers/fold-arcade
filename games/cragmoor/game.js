@@ -68,7 +68,7 @@ export function wire() {
   S.isGuest = () => !!T?.guest;
   S.togetherRows = () => T.rows();
   S.togetherHelp = () => T.help();
-  S.playingTogether = () => !!T?.s;
+  S.playingTogether = () => !!T?.s || !!S.online;    // (an online world: the tab says how to play it online)
   S.toTitle = () => { if (T?.s) T.end('Left'); G.toTitle(); };
 }
 
@@ -148,6 +148,7 @@ function reset(k, seed) {
 
 export const game = {
   title: 'Cragmoor',
+  chat: true,                    // online: the kit's chat over the game
   pad: 'fps',
   padLabels: { a: 'JUMP', b: 'MINE', x: 'USE', y: 'BAG', l: '◀ ITEM', r: 'ITEM ▶' },
   renderer: 'three',
@@ -232,7 +233,7 @@ export const game = {
       }
       return;
     }
-    if (S.phase === 'play' && takePendingHost()) T.invite();   // Multiplayer → Host a game: show its code
+    if (S.phase === 'play') { const how = takePendingHost(); if (how === 'online') T.goOnline(); else if (how) T.invite(); }   // Multiplayer → Host: show its code, or go online
     if (S.phase === 'dead') {
       S.deadT += dt;
       if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || k.input.pressed('zr') || tapped)) respawn();
@@ -349,7 +350,7 @@ export const game = {
     listWorld();
     const P = S.player;
     const d = {
-      name: S.name, shared: !!S.shared, chestChanged: S.chestChanged || {},
+      name: S.name, shared: !!S.shared, online: S.online || null, chestChanged: S.chestChanged || {},
       seed: S.seed, worldId: S.worldId, time: S.time, day: S.day, spawn: S.spawn, bed: S.bed || null,
       chests: S.chests, growers: S.growers, stats: S.stats, guests: S.guests || {},
       animals: packAnimals(S.mobs), loose: S.loose.map((l) => [l.item, l.n, Math.round(l.x * 100) / 100, Math.round(l.y * 100) / 100, Math.round(l.z * 100) / 100, Math.round(l.age), l.dmg || 0, l.keep ? 1 : 0]),
@@ -373,7 +374,7 @@ export const game = {
     setS(newState(d.seed));
     wire();
     S.opts = opts;
-    Object.assign(S, { name: d.name || worldName(d.seed), shared: !!d.shared, chestChanged: d.chestChanged || {}, worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats, guests: d.guests || {} });
+    Object.assign(S, { name: d.name || worldName(d.seed), shared: !!d.shared, online: typeof d.online === 'string' ? d.online : null, chestChanged: d.chestChanged || {}, worldId: d.worldId, time: d.time, day: d.day, spawn: d.spawn, bed: d.bed, chests: d.chests || {}, growers: d.growers || {}, stats: d.stats || S.stats, guests: d.guests || {} });
     Object.assign(S.player, d.player, { frozen: true, vx: 0, vy: 0, vz: 0, flying: !!d.flying && !!d.creative });
     S.creative = !!d.creative; S.peaceful = !!d.peaceful; S.timeLock = !!d.timeLock;
     S.goals = d.goals && typeof d.goals === 'object' ? { ...d.goals } : {};

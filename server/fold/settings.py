@@ -189,10 +189,11 @@ LINK_REQUEST_SECS = 600  # an "add me" code lasts 10 minutes
 
 # Host lease (docs/online.md, "Hosting")
 LEASE_SECS = env_int("LEASE_SECS", 10)
+HOST_GONE_SECS = env_int("HOST_GONE_SECS", 2)  # a host whose device left the world: its lease ends this soon
 
 # Rate limits: (requests, per seconds)
 RATE_DEVICE = (600, 60)  # any authenticated request, per device
-RATE_CODES = (10, 60)  # attempts to use a code (sign in, join, peek, approve), per IP and per device
+RATE_CODES = (env_int("RATE_CODES", 10), 60)  # attempts to use a code (sign in, join, peek, approve), per IP and per device
 RATE_NEW_PLAYERS = (30, 3600)  # new players, per IP
 RATE_LINK_POLL = (60, 60)  # polls of an "add me" request, per IP
 

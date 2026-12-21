@@ -16,6 +16,9 @@
 //   s.connected                  // really playing with someone: open, and a guest's link to the host
 //                                // is up, or a host still has a guest
 //
+// Online rooms (kit/online.js) are this same session over the server: ids are then device ids, the host
+// can change (a 'host' message), and `to: 0` still means "the host", whoever it is now.
+//
 // Smooth makes other players' positions look steady between updates:
 //   const sm = new Smooth({ delay: 120, angles: ['yaw'] });
 //   sm.push(id, { x, y, z, yaw });    // when an update comes in
@@ -25,6 +28,7 @@ export class Session {
   constructor(net, { max = 4, info = {} } = {}) {
     this.net = net; this.max = max; this.info = info;
     this.isHost = null; this.me = null;
+    this.hostId = 0;              // the host's id (0 here; a device id in an online room)
     this.peers = new Map();       // id -> info (everyone but you)
     this.links = new Map();       // host: id -> link; guest: 0 -> link to the host
     this.inbox = [];
@@ -40,7 +44,7 @@ export class Session {
   get connected() {
     if (!this.open) return false;
     if (this.isHost) return [...this.links.values()].some((l) => !l.closed);
-    const l = this.links.get(0);
+    const l = this.links.get(this.hostId);
     return !!l && !l.closed;
   }
 
@@ -77,11 +81,13 @@ export class Session {
 
   send(type, data, to) {
     if (!this.open) return;
+    if (to === 0) to = this.hostId;
     if (this.isHost) {
-      const msg = { t: type, d: data, f: 0 };
+      if (to === this.me) return;
+      const msg = { t: type, d: data, f: this.me };
       if (to == null) for (const l of this.links.values()) l.send(msg);
       else this.links.get(to)?.send(msg);
-    } else this.links.get(0)?.send({ t: type, d: data, to });
+    } else this.links.get(this.hostId)?.send({ t: type, d: data, to });
   }
 
   // Everything that came in since the last call.
@@ -112,10 +118,11 @@ export class Session {
     }
     if (m.t == null) return;
     // to the host, or on to the others
-    if (m.to == null || m.to === 0) this.inbox.push({ type: m.t, data: m.d, from: id });
+    const toHost = m.to === 0 || m.to === this.me;
+    if (m.to == null || toHost) this.inbox.push({ type: m.t, data: m.d, from: id });
     const fwd = { t: m.t, d: m.d, f: id };
     if (m.to == null) { for (const [o, l] of this.links) if (o !== id) l.send(fwd); }
-    else if (m.to !== 0) this.links.get(m.to)?.send(fwd);
+    else if (!toHost) this.links.get(m.to)?.send(fwd);
   }
 
   guestGot(m) {
@@ -144,7 +151,7 @@ export class Session {
   }
 
   // How much is still queued to one player (or the host), for pacing big transfers.
-  buffered(to = 0) { return this.links.get(to)?.buffered || 0; }
+  buffered(to = 0) { return this.links.get(to === 0 ? this.hostId : to)?.buffered || 0; }
 }
 
 export class Smooth {

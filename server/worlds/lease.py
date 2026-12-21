@@ -1,7 +1,8 @@
 """The host lease: which device hosts a world's online play. Every change is one conditional UPDATE
 (compare-and-set), so when several members claim at once exactly one wins, on Postgres and SQLite alike.
 Timing (docs/online.md, "Hosting"): the host renews every LEASE_SECS/3; a lease not renewed for LEASE_SECS
-lapses and any present member may claim it; a leaving host hands over or releases."""
+lapses and any present member may claim it; a leaving host hands over or releases. A host whose device leaves
+the world (its socket closed) keeps the lease only HOST_GONE_SECS more."""
 
 from django.db.models import Case, F, Q, When
 from django.utils import timezone
@@ -71,6 +72,17 @@ def release(world, device, epoch, to_device=None):
     fresh = reload(world)
     announce(fresh)
     return fresh
+
+
+def host_left(world_id, device_id):
+    """The host's device left the world (its socket closed or it left): its lease now ends within
+    HOST_GONE_SECS unless it comes back and renews, so a member can claim without waiting out the lease."""
+    from datetime import timedelta
+
+    from django.conf import settings
+
+    soon = timezone.now() + timedelta(seconds=settings.HOST_GONE_SECS)
+    World.objects.filter(pk=world_id, host_device_id=device_id, lease_until__gt=soon).update(lease_until=soon)
 
 
 def clear(world):

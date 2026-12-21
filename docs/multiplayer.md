@@ -41,6 +41,12 @@ const sm = new k.net.Smooth({ delay, angles });   // smooth other players: push(
 Big messages are split for you. Example: `games/cragmoor/together.js`. Tests: `tools/tests/bots/together.mjs`
 and `tools/tests/browser/together.cjs`.
 
+## Online: friends anywhere (`k.online`, `kit/online.js`)
+
+The same session over the internet: worlds and rooms on the platform server, invite codes, host swaps when
+the host drops or leaves, a relay when phones can't link directly, and chat. See "Add online play to a
+game" in `docs/online.md`. Two-phone QR pairing stays for playing with no internet.
+
 ## Things to know
 
 - If a phone goes to the home screen or locks, iOS drops the connection; games should notice and recover.

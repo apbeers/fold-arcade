@@ -3,6 +3,7 @@
 // first use).
 //
 //   const srv = await startServer();   srv.url ('http://127.0.0.1:<port>')   ...   await srv.stop()
+//   startServer({ env: { LEASE_SECS: '3' } })   the server's settings from env (server/fold/settings.py)
 
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -18,9 +19,9 @@ const freePort = () => new Promise((resolve, reject) => {
   s.on('error', reject);
 });
 
-export async function startServer() {
+export async function startServer({ env: more = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fa-server-'));
-  const env = { ...process.env, DATABASE_URL: `sqlite:///${join(dir, 'db.sqlite3')}`, DEBUG: '1', PYTHONUNBUFFERED: '1' };
+  const env = { ...process.env, ...more, DATABASE_URL: `sqlite:///${join(dir, 'db.sqlite3')}`, DEBUG: '1', PYTHONUNBUFFERED: '1' };
   delete env.DJANGO_SECRET_KEY;
   const m = spawnSync('uv', ['run', '--quiet', 'python', 'manage.py', 'migrate', '-v0'], { cwd, env, encoding: 'utf8' });
   if (m.error || m.status !== 0) throw new Error(`server migrate failed: ${m.error?.message || m.stderr}`);

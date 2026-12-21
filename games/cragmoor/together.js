@@ -1,5 +1,7 @@
-// Playing Cragmoor together: one phone hosts its world, up to three more join it (paired
-// with QR codes through the kit's k.net.session). While together, the host runs the world:
+// Playing Cragmoor together: one phone hosts its world, up to three more join it, paired with QR
+// codes (the kit's k.net.session) or online (k.online: a shared world on the server, entered from any
+// phone of its members; if its host drops or leaves, another player's phone takes the world over from its
+// own copy, and the others send again what they did in the last seconds). While together, the host runs the world:
 // guests send it what they dig and build, and see its creatures, time of day and chests.
 // Each player keeps their own bag, health and hunger.
 //
@@ -8,6 +10,10 @@
 // S.chestChanged). Meeting again: the guest sends its changes, the host applies those it
 // didn't also change (the host's copy wins where both did), then sends the guest every
 // changed chunk so its copy matches. Whoever hosts is whose copy wins.
+//
+// Online, a world is online once its owner puts it there (S.online: the server's id for it); the host's copy
+// wins in the cloud too. host (from the kit): the host changed (promote: the creatures, time and chests
+// go on from this phone's copy, or the leaving host's snapshot) · again: a guest still waiting for its welcome.
 //
 // Messages (type: data):
 //   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
@@ -18,6 +24,7 @@
 //   everyone       p: where you are · chest: { k, slots }
 
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
+import { worldUUID } from '../../kit/vault-cloud.js';
 import { F } from './formats.js';
 import { B, ITEMS, BLOCKS, COLORS } from './defs.js';
 import { shear } from './wool.js';
@@ -43,7 +50,10 @@ export function createTogether(G) {
     get guest() { return T.role === 'guest'; },
     // Really playing with someone: the session is open and its links are up (kit/session.js
     // connected). A host whose guest has gone, or a guest whose link died, is not.
-    get active() { return !!T.role && !!T.s?.open && T.s.connected !== false; },
+    get active() { return !!T.role && !!T.s?.open && (T.online || T.s.connected !== false); },
+    online: null,                           // the server's id of the world, while playing it online
+    names: new Map(), slots: new Map(),     // online: a player's name, and which look they get
+    info: null,                             // online: the world as the server has it (owner, open without owner)
   };
   const pid = () => {
     const st = G.k.deviceStore || G.k.store;      // this device's own (two devices of one player are two players here)
@@ -51,7 +61,12 @@ export function createTogether(G) {
     if (!id) { id = Math.random().toString(36).slice(2, 10); st.set('playerId', id); }
     return id;
   };
-  const name = (id) => (id === 0 ? 'Host' : `Player ${id + 1}`);
+  const name = (id) => T.names.get(id) || (id === 0 ? 'Host' : typeof id === 'number' ? `Player ${id + 1}` : 'A friend');
+  const slotOf = (id) => {
+    if (typeof id === 'number') return id % 4;
+    if (!T.slots.has(id)) T.slots.set(id, (T.slots.size + 1) % 4);
+    return T.slots.get(id);
+  };
 
   function newSession() {
     T.smooth = new G.k.net.Smooth({ delay: 150, angles: ['yaw'] });
@@ -109,8 +124,9 @@ export function createTogether(G) {
     if (!T.s) { T.role = null; T.welcomed = false; return; }
     const wasHost = T.host;
     if (T.guest && T.s.open) T.s.send('me', G.playerState(), 0);
-    T.s.close();
-    T.s = null; T.role = null; T.welcomed = false; T.welcome = null; T.copy = null;
+    T.s.close();                    // online: a host hands the world over to someone still here first
+    T.s = null; T.role = null; T.welcomed = false; T.welcome = null; T.copy = null; T.online = null; T.info = null;
+    T.names.clear(); T.slots.clear();
     T.players.clear(); T.mobs.clear(); T.sets = []; T.streams.clear();
     const want = [...T.want.values()];
     T.want.clear();
@@ -135,25 +151,27 @@ export function createTogether(G) {
     world.onSet = T.host ? (x, y, z, id, meta) => { T.sets.push(x, y, z, id, meta); }
       : T.guest ? (x, y, z, id, meta, primary, remote) => { if (primary && !remote) T.sets.push(x, y, z, id, meta); }
       : null;
-    if (T.guest) world.remote = (cx, cz) => new Promise((res) => { const key = `${cx},${cz}`; T.want.set(key, res); T.s.send('want', key, 0); });
+    world.remote = T.guest ? (cx, cz) => new Promise((res) => { const key = `${cx},${cz}`; T.want.set(key, res); T.s.send('want', key, 0); }) : null;
   };
 
   // ---------------------------------------------------------------- every frame
   T.update = (dt) => {
-    if (!T.s || !T.role) return;                       // still pairing
+    if (!T.s || (!T.role && !T.online)) return;        // still pairing
     const S = G.S, s = T.s;
     const got = s.poll();
     for (const m of got) T.got(m);
     if (!T.s) return;                                  // ended while reading
-    if (!s.open) { T.end(T.guest ? 'The host ended the game' : null); return; }
+    if (T.online && s.state === 'entering') return;   // (open once it's in)
+    if (!s.open) { T.end(T.online ? (s.reason === 'owner_away' ? 'The owner left: on your own copy now' : 'Offline: on your own copy now') : T.guest ? 'The host ended the game' : null); return; }
+    if (!T.role) return;                               // online: waiting to hear who hosts
     if (T.guest) {
       // a link that died without closing (the phone slept, the Wi-Fi went): nothing comes any more
       T.quietT = got.length ? 0 : T.quietT + dt;
       if (!T.welcomed && (T.waitT += dt) > T.welcomeLimit) { T.end('The other phone didn’t answer: try joining again'); return; }
-      if (T.welcomed && T.quietT > T.quietLimit) { T.end('Lost the connection to the other phone: on your own copy now'); return; }
+      if (T.welcomed && !T.online && T.quietT > T.quietLimit) { T.end('Lost the connection to the other phone: on your own copy now'); return; }
     }
     // a host whose guests have all gone (and who isn't showing a code): just you again
-    if (T.host && !T.inviting && s.connected === false) { T.end('Everyone left: just you again'); return; }
+    if (T.host && !T.online && !T.inviting && s.connected === false) { T.end('Everyone left: just you again'); return; }
     if (T.guest && !T.welcomed) return;
 
     // host: bring each new guest's copy up to date, a few chunks at a time
@@ -175,7 +193,8 @@ export function createTogether(G) {
     }
 
     // changes we made (host: everything that changed)
-    if (T.sets.length) { s.send(T.host ? 'b' : 'set', T.sets, T.host ? undefined : 0); T.sets = []; }
+    // (online, a guest's go again to a new host if this one drops; a new host's to whoever is still linking up)
+    if (T.sets.length) { s.send(T.host ? 'b' : 'set', T.sets, T.host ? undefined : 0, { resend: !!T.online }); T.sets = []; }
 
     T.t += dt;
     if (T.t >= SEND_EVERY) {
@@ -185,7 +204,7 @@ export function createTogether(G) {
       s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1 });
       if (T.host) {
         s.send('mobs', {
-          m: S.mobs.map((m) => [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0), m.color || 0]),
+          m: S.mobs.map(wireMob),
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
           lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z)]),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
@@ -228,21 +247,25 @@ export function createTogether(G) {
   };
 
   // ---------------------------------------------------------------- what comes in
-  T.got = ({ type, data: d, from }) => {
+  T.got = ({ type, data: d, from, rejoin }) => {
     const S = G.S, s = T.s;
+    if (type === 'host') { hostChanged(d); return; }
     if (type === 'join') {
+      if (d?.name) T.names.set(from, String(d.name).slice(0, 20));
       if (!T.host) { T.addPlayer(from); return; }
+      // online, back after the host changed: they have the world already
+      if (rejoin && T.online) { T.addPlayer(from); return; }
       // a new guest: which world this is (they answer with their copy's changes, if any)
       T.addPlayer(from);
       const P = S.player;
-      s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, wf: F.world, at: [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)], id: from }, from);
+      welcome(from);
       T.players.get(from).pid = d?.pid;
-      G.toast(`${name(from)} joined`, '#c8f0a0');
+      if (!T.online) G.toast(`${name(from)} joined`, '#c8f0a0');   // (online, the chat says so)
       return;
     }
     if (type === 'leave') {
       T.players.delete(from); T.smooth.remove(from);
-      G.toast(`${name(from)} left`);
+      if (!T.online) G.toast(`${name(from)} left`);
       return;
     }
     if (type === 'end') return;              // handled in update (s.open goes false)
@@ -269,6 +292,8 @@ export function createTogether(G) {
           T.streams.set(from, { keys: G.world.editedKeys(), i: 0, busy: 0 });
           if (n.blocks || n.chests) G.toast(`${name(from)}’s changes are in: ${n.blocks} blocks${n.chests ? `, ${n.chests} chests` : ''}`, '#c8f0a0');
         });
+      } else if (type === 'again') {
+        if (T.players.has(from)) welcome(from);
       } else if (type === 'want') {
         G.world.chunkData(d).then((data) => T.s?.send('chunk', { k: d, d: data }, from));
       } else if (type === 'set') {
@@ -283,6 +308,7 @@ export function createTogether(G) {
           if (id === B.bush) S.growers[key] ??= 60 + Math.random() * 120;
           if (BLOCKS[id]?.crop?.next != null && S.growers[key] == null) G.plantGrower(x, y, z);
           if (id === B.chest && !S.chests[key]) S.chests[key] = new Array(27).fill(null);
+          if (from === s.me) T.sets.push(x, y, z, id, meta);   // ours, sent to the last host: the others need it from us now
         }
       } else if (type === 'hit') {
         const m = S.mobs.find((x) => x.id === d.id);
@@ -314,6 +340,11 @@ export function createTogether(G) {
     // guest
     if (type === 'welcome') {
       // tell the host what our copy of this world changed since we last met (if we have one)
+      // online: this phone's copy is the one it already has of this world, or a new one under the server's id
+      if (T.online) {
+        if (T.welcome) return;                  // (asked twice: the first is under way)
+        d = { ...d, worldId: localId(d) };
+      }
       T.welcome = d;
       // the same world format on both phones, or chunks from one would be stored in the other's old shape
       if ((d.wf ?? 1) !== F.world) { T.end((d.wf ?? 1) > F.world ? 'The host has a newer Cragmoor: update this phone to play together' : 'The host needs the Cragmoor update to play together'); return; }
@@ -325,6 +356,7 @@ export function createTogether(G) {
     } else if (type === 'merged') {
       T.welcomed = true;
       G.enterShared(T.welcome, d, T.copy);
+      if (T.online) { G.S.online = T.online; G.listWorld(); }
       T.attach(G.world);
       T.modeKey = '';
       const n = d.n || {};
@@ -384,7 +416,7 @@ export function createTogether(G) {
 
   T.addPlayer = (id) => {
     if (T.players.has(id) || id === T.s.me) return;
-    T.players.set(id, { id, fid: 'p' + id, type: 'friend' + (id % 4), x: 0, y: -100, z: 0, yaw: 0, vx: 0, vz: 0, w: 0.3, h: 1.8, walk: 0, hurtT: 0, dead: false });
+    T.players.set(id, { id, fid: 'p' + id, type: 'friend' + slotOf(id), x: 0, y: -100, z: 0, yaw: 0, vx: 0, vz: 0, w: 0.3, h: 1.8, walk: 0, hurtT: 0, dead: false });
   };
 
   // The figures to draw (render keys them by id, so theirs are 'p1', 'p2', …).
@@ -406,24 +438,36 @@ export function createTogether(G) {
 
   // ---------------------------------------------------------------- the Together tab
   T.rows = () => {
-    const S = G.S;
+    const S = G.S, on = G.k.online?.available;
     if (!T.s) {
-      return [
+      const rows = [];
+      if (on && S.online) rows.push({ label: 'Play this world online', value: 'Go', action: true, change: () => { G.closeMenu(); T.goOnline(); } });
+      else if (on && !S.online) rows.push({ label: 'Put this world online for friends', value: 'Go', action: true, change: () => { G.closeMenu(); T.goOnline(); } });
+      rows.push(
         { label: 'Host this world for another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } },
         { label: 'Join another phone', value: 'Scan', action: true, change: () => { G.closeMenu(); T.join(); } },
-      ];
+      );
+      if (on) rows.push({ label: 'Join a world online', value: 'Code', action: true, change: () => { G.closeMenu(); T.joinCode(); } });
+      return rows;
     }
-    const rows = [{ label: T.host ? `Hosting ${S.name}` : T.welcomed ? `In ${S.name}` : 'Joining…', value: `${T.s.count} playing` }];
-    rows.push({ label: `You (${name(T.s.me ?? 0)})`, value: '' });
+    const rows = [{ label: T.host ? `Hosting ${S.name}${T.online ? ' online' : ''}` : T.welcomed ? `In ${S.name}` : T.online && !T.role ? 'Going online…' : 'Joining…', value: `${T.s.count} playing` }];
+    rows.push({ label: `You (${T.online ? T.s.info?.name || 'you' : name(T.s.me ?? 0)})`, value: '' });
     for (const id of T.players.keys()) {
       const f = T.players.get(id), P = S.player;
-      rows.push({ label: name(id), value: f.y > -50 ? `${Math.round(Math.hypot(f.x - P.x, f.z - P.z))} m away` : '…' });
+      rows.push({ label: name(id) + (T.online && id === T.s.hostId ? ' (hosting)' : ''), value: f.y > -50 ? `${Math.round(Math.hypot(f.x - P.x, f.z - P.z))} m away` : '…' });
     }
-    if (T.host && T.s.count < 4) rows.push({ label: 'Invite another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } });
-    rows.push({ label: T.host ? 'Stop playing together' : 'Leave', value: '✕', action: true, change: () => { G.closeMenu(); T.end(T.host ? 'Just you again' : 'On your own copy now'); } });
+    if (T.online) {
+      rows.push({ label: 'Invite friends', value: 'Code', action: true, change: () => { G.closeMenu(); T.showCode(); } });
+      if (T.info?.owned) rows.push({ label: 'Friends can play without me', value: T.info.open_without_owner ? 'On' : 'Off', action: true, change: () => T.setOpen(!T.info.open_without_owner) });
+    } else if (T.host && T.s.count < 4) rows.push({ label: 'Invite another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } });
+    rows.push({ label: T.host && !T.online ? 'Stop playing together' : 'Leave', value: '✕', action: true, change: () => { G.closeMenu(); T.end(T.host && !T.online ? 'Just you again' : 'On your own copy now'); } });
     return rows;
   };
-  T.help = () => (!T.s ? [
+  T.help = () => (T.online ? [
+    'Online: your friends can come and go. If the host leaves,',
+    'another phone carries on from its own copy.',
+    'Everyone keeps a copy; where copies differ, the host’s wins.',
+  ] : !T.s ? [
     'Phones on one Wi-Fi (or one phone’s hotspot): the host',
     'shows a code, the other phone scans it, then the host scans theirs.',
     'Each phone keeps a copy to play alone. Together again, changes merge;',
@@ -436,7 +480,133 @@ export function createTogether(G) {
     'This world is saved on your phone too: Leave to play on alone.',
   ]);
 
+  // ---------------------------------------------------------------- online (k.online)
+  const online = () => G.k.online;
+  const welcome = (to) => {
+    const S = G.S, P = S.player;
+    T.s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, wf: F.world, at: [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)], id: to }, to);
+  };
+  // A guest's own copy of an online world: the one it has under the host's id or with this online id.
+  const localId = (w) => {
+    const list = G.worlds();
+    if (list.some((x) => x.id === w.worldId)) return w.worldId;
+    return list.find((x) => x.online === T.online)?.id || T.online;
+  };
+  const newRoom = (id) => {
+    T.smooth = new (online().Smooth)({ delay: 150, angles: ['yaw'] });
+    T.mobSmooth = new (online().Smooth)({ delay: 150, angles: ['yaw'] });
+    return online().enter(id, { max: 4, info: { pid: pid() }, handOver: () => T.snapshot() });
+  };
+
+  // Play the world you're in online: the first time, it's put online (you own it); then enter it.
+  T.goOnline = async () => {
+    const S = G.S;
+    if (!online()?.available) { G.toast('Online play needs the platform server'); return false; }
+    if (!T.clearStale()) { G.toast('Leave this game first'); return false; }
+    try {
+      if (!S.online) {
+        const w = await online().create({ id: worldUUID('cragmoor', S.worldId), name: S.name, persistent: true, max: 4 });
+        S.online = w.id; S.shared = true; G.listWorld();
+      }
+      return await T.enterOnline(S.online);
+    } catch (e) { G.toast(onlineWhy(e), '#ff9a8a'); return false; }
+  };
+  // A code from a friend (typed or scanned): you're a member, then in.
+  T.joinCode = async (code) => {
+    if (!online()?.available) { G.toast('Online play needs the platform server'); return false; }
+    if (!T.clearStale()) { G.toast('Leave this game first'); return false; }
+    code ??= await online().askCode({ title: 'Join a world', help: 'Scan a friend’s code or type its four words' });
+    if (!code) return false;
+    try {
+      const w = await online().join(code);
+      if (w.game && w.game !== 'cragmoor') { G.toast('That code is for another game', '#ff9a8a'); return false; }
+      return await T.enterOnline(w.id);
+    } catch (e) { G.toast(onlineWhy(e), '#ff9a8a'); return false; }
+  };
+  T.enterOnline = async (id) => {
+    const room = newRoom(id);
+    T.s = room; T.online = id; T.role = null; T.welcomed = false; T.waitT = 0;
+    G.toast('Going online…');
+    try { await room.ready; } catch (e) {
+      if (T.s === room) T.end(onlineWhy(e));
+      return false;
+    }
+    online().world(id).then((w) => { if (T.online === id) T.info = { ...w, owned: w.role === 'owner' }; }).catch(() => {});
+    return true;
+  };
+  T.showCode = async () => {
+    try { const inv = await online().invite(T.online); online().showInvite(inv.code, { title: `Join ${G.S.name}`, link: inv.link }); }
+    catch (e) { G.toast(onlineWhy(e), '#ff9a8a'); }
+  };
+  T.setOpen = async (on) => {
+    try { const w = await online().setOpen(T.online, on); T.info = { ...T.info, ...w }; G.toast(on ? 'Friends can play while you’re away' : 'Only while you’re here'); }
+    catch (e) { G.toast(onlineWhy(e), '#ff9a8a'); }
+  };
+  const onlineWhy = (e) => ({
+    owner_away: 'The owner has to be there to play this world',
+    code_invalid: 'That code isn’t right', not_found: 'That world isn’t there any more', world_full: 'That world is full',
+    offline: 'Offline: try again with a connection',
+  })[e?.code] || (e?.message ? `Couldn’t go online: ${e.message}` : 'Couldn’t go online');
+
+  // What a leaving host hands the next one: its creatures, time, weather, crops and chests.
+  T.snapshot = () => {
+    const S = G.S;
+    return { m: S.mobs.map(wireMob), t: S.time, d: S.day, we: S.weather || null, growers: S.growers, chests: S.chests, guests: S.guests || {}, spawn: S.spawn };
+  };
+
+  // The kit says who hosts now.
+  function hostChanged({ me, snapshot }) {
+    const S = G.S, world = G.world;
+    if (!T.role) {
+      // just in: hosting from our own copy (we're in the world), or a guest waiting for the welcome
+      if (me) {
+        if (S.phase === 'title' || !world || S.online !== T.online) { T.end('Nobody is in that world right now: open your copy of it, then play it online'); return; }
+        T.role = 'host'; S.shared = true; T.attach(world); G.listWorld();
+        G.toast(`${S.name} is online`, '#c8f0a0');
+      } else {
+        // (a phone that was here before, under an earlier host, may count as back: ask for the welcome)
+        T.role = 'guest'; T.welcomed = false; T.welcome = null; T.waitT = 0; G.toast('Joining…');
+        T.s.send('again', 1, 0, { resend: true });
+      }
+      return;
+    }
+    if (me && T.guest) {
+      if (!T.welcomed) { T.end('The host left before you were in: try again'); return; }
+      // the world goes on from our copy (and what the last host handed us)
+      T.role = 'host';
+      for (const r of T.want.values()) r(null);
+      T.want.clear();
+      if (snapshot) {
+        Object.assign(S, { time: snapshot.t, day: snapshot.d, growers: snapshot.growers || S.growers, chests: snapshot.chests || S.chests, guests: snapshot.guests || {}, spawn: snapshot.spawn || S.spawn });
+        if (snapshot.we) S.weather = snapshot.we;
+      }
+      S.mobs = (snapshot?.m || [...T.mobs.values()].map(wireMob)).map(fromWire).filter(Boolean);
+      T.mobs.clear(); T.streams.clear(); T.modeKey = '';
+      T.attach(world);
+      G.toast('You’re hosting now', '#c8f0a0');
+    } else if (!me && T.host) {
+      // we handed the world over (leaving, or the app went to the background): a guest from now on
+      T.role = 'guest'; T.welcomed = true;
+      S.mobs = []; T.mobs.clear(); T.streams.clear();
+      T.attach(world);
+    } else if (!me && T.guest) {
+      T.mobs.clear(); T.mobSmooth.clear();                         // the new host's creatures have their own ids
+      if (!T.welcomed) { T.waitT = 0; T.welcome = null; T.s.send('again', 1, 0, { resend: true }); }
+      for (const key of T.want.keys()) T.s.send('want', key, 0);      // chunks asked of the last host
+    }
+  }
+
   return T;
+}
+
+// A creature as it goes over the link, and back into one the host runs.
+function wireMob(m) {
+  return [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0), m.color || 0];
+}
+function fromWire([, type, x, y, z, yaw, vx, vz, , baby, kept, fl, color]) {
+  if (!MOBS[type] || ![x, y, z].every(Number.isFinite)) return null;
+  const m = spawnMob(type, x, y, z, { baby: baby > 0, kept: !!kept });
+  return Object.assign(m, { yaw: yaw || 0, vx: vx || 0, vz: vz || 0, baby: baby || 0, tame: !!(fl & 1), saddled: !!(fl & 2), angry: fl & 4 ? 5 : 0, shorn: !!(fl & 8), color: color || 0 });
 }
 
 export function modeOf(S) { return { creative: !!S.creative, peaceful: !!S.peaceful, timeLock: !!S.timeLock }; }

@@ -10,6 +10,7 @@ const ZOOM = 0.95;
 
 export default makeRaceGame({
   title: 'Kart Rally',
+  chat: true,
   background: '#2f7d3a',
   world: {
     draw(ctx, k, s, T) {

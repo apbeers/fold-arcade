@@ -578,6 +578,7 @@ function watchFrameRate(renderer) {
 
 export default makeRaceGame({
   title: 'Kart Rally 3D',
+  chat: true,
   color: '#a66cff',
   background: '#8fcdf5',
   renderer: 'three',

@@ -15,6 +15,9 @@
 //
 // iOS drops the connection when the app goes to the background: games should treat
 // link.closed as "the other phone left" and offer to pair again.
+//
+// The same screen asks for and shows online play's invite codes (kit/online.js): net.askCode() resolves to
+// what was scanned or typed (or null), net.showInvite(code, { link }) shows it as a QR and words.
 
 import { jsQR, qrcode } from './vendor/qr.min.js';
 
@@ -159,6 +162,18 @@ export async function makeAnswer(offerCode) {
   return { link, code: await encodeDesc(pc.localDescription) };
 }
 
+// A QR code of some text, as a canvas.
+function qrCanvas(text) {
+  const qr = qrcode(0, 'L');
+  qr.addData(text, 'Byte');
+  qr.make();
+  const n = qr.getModuleCount(), c = h('canvas', { className: 'fa-net-qr', width: (n + 8) * 4, height: (n + 8) * 4 });
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + 4) * 4, (y + 4) * 4, 4, 4);
+  return c;
+}
+
 // ---------------------------------------------------------------- the pairing screen
 
 export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
@@ -167,7 +182,68 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
   let session = null;      // { cancel }
   // host() / join(): one link at a time (it replaces net.link). pair(asHost): one more link,
   // leaving the others alone (Session uses this to bring in several phones).
-  const net = { link: null, pairing: false, host: () => pair(true), join: () => pair(false), pair: (asHost) => pair(asHost, true), close };
+  const net = { link: null, pairing: false, host: () => pair(true), join: () => pair(false), pair: (asHost) => pair(asHost, true), close, askCode, showInvite };
+
+  // The same screen for online play's codes (kit/online.js): one box that shows something, with ✕.
+  function dialog(title, help, fill) {
+    session?.cancel();
+    return new Promise((resolve) => {
+      let done = false, camera = null, timer = 0;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer); camera?.getTracks().forEach((t) => t.stop());
+        box.hidden = true; box.innerHTML = '';
+        net.pairing = false; session = null; onOpenChange(false);
+        resolve(v);
+      };
+      session = { cancel: () => finish(null) };
+      net.pairing = true; onOpenChange(true);
+      placeOver(box);
+      box.hidden = false;
+      const closeBtn = h('button', { className: 'fa-net-close', textContent: '✕' });
+      closeBtn.onclick = () => finish(null);
+      const stage = h('div', { className: 'fa-net-stage' }), row = h('div', { className: 'fa-net-row' });
+      box.replaceChildren(closeBtn, h('div', { className: 'fa-net-title', textContent: title }), stage, h('div', { className: 'fa-net-help', textContent: help }), row);
+      fill({ stage, row, finish, camera: (s) => { camera = s; }, later: (fn, ms) => { timer = setTimeout(fn, ms); }, done: () => done });
+    });
+  }
+  // "Scan or type a code": resolves to what was scanned or typed (a QR's text: a link or the words), or null.
+  function askCode({ title = 'Join with a code', help = 'Scan a friend’s code, or type its words.', want = /#w=|^[a-z]+([\s_.,-]+[a-z]+){3}$/i } = {}) {
+    return dialog(title, help, ({ stage, row, finish, camera, later, done }) => {
+      const video = h('video', { className: 'fa-net-video', playsInline: true, muted: true, autoplay: true });
+      const input = h('input', { className: 'fa-net-paste', placeholder: 'four words, like otter-maple-ruby-cedar', autocomplete: 'off', autocapitalize: 'none' });
+      input.onkeydown = (e) => { if (e.key === 'Enter' && input.value.trim()) finish(input.value.trim()); };
+      stage.replaceChildren(video, input);
+      row.replaceChildren(h('button', { textContent: 'Join', onclick: () => input.value.trim() && finish(input.value.trim()) }));
+      if (!navigator.mediaDevices?.getUserMedia) return;
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then((stream) => {
+        if (done()) { stream.getTracks().forEach((t) => t.stop()); return; }
+        camera(stream); video.srcObject = stream;
+        const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
+        const tick = () => {
+          if (done()) return;
+          if (video.videoWidth) {
+            const k = Math.min(1, 640 / video.videoWidth);
+            cv.width = Math.round(video.videoWidth * k); cv.height = Math.round(video.videoHeight * k);
+            g.drawImage(video, 0, 0, cv.width, cv.height);
+            const hit = jsQR(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+            if (hit && want.test(hit.data)) { finish(hit.data); return; }
+          }
+          later(tick, 120);
+        };
+        tick();
+      }).catch(() => { video.remove(); });
+    });
+  }
+  // Show an invite: its QR (a link a phone's camera opens) and its words, to read out or copy.
+  function showInvite(code, { title = 'Invite a friend', help = 'They scan this, or type the words in Join with a code.', link = code } = {}) {
+    return dialog(title, help, ({ stage, row, finish }) => {
+      const words = h('div', { className: 'fa-net-title', textContent: code });
+      stage.replaceChildren(qrCanvas(link), words);
+      row.replaceChildren(h('button', { textContent: 'Copy', onclick: () => navigator.clipboard?.writeText(code).catch(() => {}) }), h('button', { textContent: 'Done', onclick: () => finish(true) }));
+    });
+  }
 
   function close() { session?.cancel(); net.link?.close(); net.link = null; }
 
@@ -206,13 +282,7 @@ export function createNet({ parent, placeOver, onOpenChange = () => {} }) {
 
       // show a code as a QR, with copy for computers
       const showCode = (code) => {
-        const qr = qrcode(0, 'L');
-        qr.addData(code, 'Byte');
-        qr.make();
-        const n = qr.getModuleCount(), c = h('canvas', { className: 'fa-net-qr', width: (n + 8) * 4, height: (n + 8) * 4 });
-        const g = c.getContext('2d');
-        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
-        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + 4) * 4, (y + 4) * 4, 4, 4);
+        const c = qrCanvas(code);
         const text = h('textarea', { className: 'fa-net-code', readOnly: true, value: code });
         stage.replaceChildren(c, text);
         return h('button', { textContent: 'Copy code', onclick: () => { text.select(); navigator.clipboard?.writeText(code).catch(() => {}); } });

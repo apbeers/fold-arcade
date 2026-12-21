@@ -86,7 +86,7 @@ export async function checkWorlds(again = false) {
 export function listWorld() {
   if (!S || S.phase === 'title') return;
   const list = worldList().filter((w) => w.id !== S.worldId);
-  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared, mode: modeOf(), day: (S.day || 0) + 1, at: Date.now() });
+  list.unshift({ id: S.worldId, name: S.name || worldName(S.seed), seed: S.seed, shared: !!S.shared, online: S.online || null, mode: modeOf(), day: (S.day || 0) + 1, at: Date.now() });
   kk.store.set('worlds', list);
   kk.worlds?.name(S.worldId, list[0].name);
 }

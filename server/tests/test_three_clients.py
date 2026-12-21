@@ -265,3 +265,36 @@ async def test_socket_needs_hello_and_known_origin(settings):
     await ws2.connect(timeout=WAIT)
     await ws2.send_to(text_data=json.dumps({"t": "hello", "token": "wrong"}))
     assert json.loads(await ws2.receive_from(timeout=WAIT))["code"] == "unauthorized"
+
+
+async def test_host_that_leaves_keeps_the_lease_only_briefly(settings):
+    """A host whose socket closes (the phone dropped off) keeps its lease HOST_GONE_SECS, not LEASE_SECS: a
+    member takes over soon; a host back within that time keeps hosting."""
+    settings.LEASE_SECS, settings.HOST_GONE_SECS = 30, 1
+    ann = await AApp.new_player("Ann")
+    bob = await AApp.new_player("Bob", ip="10.0.0.2")
+    wid = (await ann.post("/api/worlds", {"game": "karts", "name": "Race", "persistent": False}))[1]["world"]["id"]
+    code = (await ann.get(f"/api/worlds/{wid}/invite"))[1]["invite"]["code"]
+    assert (await bob.post("/api/join", {"code": code}))[0] == 200
+    s_ann, s_bob = Sock(ann), Sock(bob)
+    for s in (s_ann, s_bob):
+        await s.open()
+        await s.send(t="enter", world=wid)
+        await s.expect("entered")
+    assert (await claim(ann, wid))[0] == 200
+    # a blip: Ann leaves and comes back at once, and still hosts
+    await s_ann.send(t="leave")
+    await s_ann.expect("left")
+    await s_ann.send(t="enter", world=wid)
+    await s_ann.expect("entered")
+    assert (await ann.post(f"/api/worlds/{wid}/host/renew", {"epoch": 1}))[0] == 200
+    status, taken = await claim(bob, wid)
+    assert status == 409 and taken["retry_after"] > 20
+    # gone for good: Bob can claim within about a second, not thirty
+    await s_ann.close()
+    status, taken = await claim(bob, wid)
+    assert status == 409 and taken["retry_after"] <= 1
+    await asyncio.sleep(taken["retry_after"] + 0.05)
+    status, won = await claim(bob, wid)
+    assert status == 200 and won["host"]["device"] == bob.device and won["epoch"] == 2
+    await s_bob.close()

@@ -2,11 +2,12 @@
 // world behind it. Laid out like the classic block-game menus, in Cragmoor's own look:
 //   main     Singleplayer, Multiplayer, Options, Guide, and a Continue line for the world played last
 //   single   Select World: the worlds on this phone, newest first; Play Selected World, Create New World,
-//            Edit, Delete, Back. H.host: pick one to host for a second phone
+//            Edit, Delete, Back. H.host: pick one to host for a second phone (true) or to put online ('online')
 //   create   Create New World: name, game mode, seed
 //   edit     Edit World: rename, game mode, host it for a second phone
 //   confirm  Are you sure? (deleting)
-//   multi    Multiplayer: host a two-phone game (pick a world) or join one (scan the other phone's code)
+//   multi    Multiplayer: host a two-phone game (pick a world) or join one (scan the other phone's code);
+//            online: put a world online for friends, or join one with its code
 // A world that can't be opened yet (made by a newer Cragmoor, or needing an update) stays in the list,
 // marked, and is never deleted for it. Works by tapping the screen (drawn and read through k.ui.fitMenu /
 // menuPoint) and with the controller: the d-pad moves (▲▼ in a list, then on to the buttons), ◀▶ change a
@@ -15,7 +16,7 @@
 
 import { MOBS } from './mobs.js';
 import { text, openScreen } from './screens.js';
-import { S, T, toast } from './state.js';
+import { S, T, kk, toast } from './state.js';
 import { worldName, worldList, openingName, switchWorld, deleteWorld, editWorld, NAME_A, NAME_B } from './worlds.js';
 
 // A world's mode: Survival, Peaceful (no monsters or hunger) or Creative.
@@ -32,7 +33,7 @@ export function setMode(mode) {
 export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); S.spits = []; }
 
 // ---------------------------------------------------------------- the menu's own state
-let pendingHost = false;     // Host for a second phone: show the code once the picked world is open
+let pendingHost = false;     // Host (true: for a second phone, 'online': online): once the picked world is open
 const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, target: null, edit: null, confirm: null, back: null });
 const H = { page: 'main', ...fresh() };
 const LIST_PAGES = new Set(['single']);
@@ -60,13 +61,13 @@ const joining = () => !!T?.s && !T.welcomed && !T.host;      // a join under way
 function play(w, host = H.host) {
   if (!w) return;
   if (w.kept) { S.notice = { text: w.kept, t: 8 }; }         // says why; trying again is fine (after an update it opens)
-  if (host) pendingHost = true;
+  if (host) pendingHost = host;
   switchWorld(w.id).then((ok) => { if (!ok) pendingHost = false; });
 }
 function create() {
   T?.clearStale?.();
   S.name = H.name || worldName(S.seed);
-  if (H.host) pendingHost = true;
+  if (H.host) pendingHost = H.host;
   S.startQueued = true;
 }
 const allNames = () => { const all = []; for (const b of NAME_B) for (const a of NAME_A) all.push(`${a} ${b}`); return all; };
@@ -145,7 +146,7 @@ function pageOf() {
     const list = savedWorlds(), w = list[H.sel], has = !!w, back = () => homePage(H.host ? 'multi' : 'main');
     const toCreate = () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } });
     return {
-      title: H.host ? 'Host which world?' : 'Select World',
+      title: H.host === 'online' ? 'Put which world online?' : H.host ? 'Host which world?' : 'Select World',
       list: { rows: list, open: (i) => play(list[i]) },
       items: [
         ...rowOf(ROW1, [{ label: H.host ? 'Host Selected World' : 'Play Selected World', off: !has, go: () => has && play(w) }, { label: 'Create New World', go: toCreate }]),
@@ -205,11 +206,16 @@ function pageOf() {
     return {
       title: 'Multiplayer',
       items: [
-        { label: 'Host a game', go: () => homePage('single', { host: true }), b: box(50, 74, 220, 19), main: true },
-        { label: 'Join a game', go: joinPhone, b: box(50, 120, 220, 19), main: true },
-        { label: 'Back', go: back, b: box(110, 172, 100, 16) },
+        { label: 'Host a game', go: () => homePage('single', { host: true }), b: box(50, 62, 220, 19), main: true },
+        { label: 'Join a game', go: joinPhone, b: box(50, 96, 220, 19), main: true },
+        ...(kk?.online?.available ? [
+          { label: 'Put a world online', go: () => homePage('single', { host: 'online' }), b: box(36, 136, 122, 19), main: true },
+          { label: 'Join with a code', go: () => T?.joinCode(), b: box(162, 136, 122, 19), main: true },
+        ] : []),
+        { label: 'Back', go: back, b: box(110, 176, 100, 16) },
       ],
-      notes: [['Pick one of your worlds: the other phone scans its code', 100.5], ['Scan the code the other phone shows', 146.5]],
+      notes: [['Pick one of your worlds: the other phone scans its code', 88.5], ['Scan the code the other phone shows', 122.5],
+        ...(kk?.online?.available ? [['Online: friends anywhere, by invite code', 162.5]] : [])],
       keys: { b: back, y: joinPhone },
       hint: 'Two phones on one Wi-Fi (or one phone’s hotspot) · A pick · B back',
       panel: box(26, 44, 268, 150),

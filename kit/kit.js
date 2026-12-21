@@ -53,6 +53,7 @@
 //     escape(k) {},                // Esc on a computer with the mouse free: return true if the game closed
 //                                  // a screen of its own with it, or a button's name ('b') to have it
 //                                  // pressed for one step (the kit then doesn't open the menu)
+//     chat: true,                  // online play: the chat overlay (talk.js) while in a room (k.online)
 //     wideView: true,              // 3D on a computer: the 3D view fills the whole window (k.view says how
 //                                  // far past the 320 x 225 game screen it reaches); the HUD stays 320 x 225
 //   }
@@ -75,6 +76,9 @@
 //   k.db        big data, async (storage.js, vault.js); get(key, { timeout }) gives up on a read the phone's
 //               storage never answers (after trying a fresh connection). A write that fails is reported and rejects
 //   k.problem(text)  note something that went wrong for the player (Settings → Copy report)
+//   k.online    online play through the platform server (online.js): create / join / invite / enter a
+//               world or room; a room plays like a session, with host swaps. `chat: true` in the game
+//               turns on the chat overlay (talk.js)
 //   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
 //               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
@@ -121,6 +125,9 @@ import { createUI } from './ui.js';
 import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
 import { Session, Smooth } from './session.js';
+import { createOnline } from './online.js';
+import { createTalk } from './talk.js';
+import { cloud } from './vault-cloud.js';
 import * as util from './util.js';
 import { createTracker } from './achievements.js';
 import { createStats } from './stats.js';
@@ -262,6 +269,11 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // More than two phones, host-led (see session.js): k.net.session({ max, info }), k.net.Smooth.
   k.net.session = (opts) => new Session(k.net, opts);
   k.net.Smooth = Smooth;
+  // Online play through the platform server (see online.js): worlds and rooms, a host phone, host swaps.
+  // A game with `chat: true` gets the chat overlay (talk.js) while it's in a room.
+  k.online = createOnline({ cloud, game: entry.id, ui: k.net });
+  const talk = game.chat ? createTalk({ parent: document.body, placeOver: placeOverGame }) : null;
+  if (talk) k.online.changed = () => { const r = k.online.room; if (r && r.state !== 'closed') talk.attach(r); else talk.detach(); };
   sound.setMuted(!settings.get('sound'));
   requestPersistence();
 
@@ -561,6 +573,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     stats.place(g.x + (g.w - cw) / 2 + 4, g.y + (g.h - ch) / 2 + GAME_INSET_TOP * scale + 2);
     if (menuOpen) placeMenu();
     help.place();
+    talk?.place();
     if ((resized || glResized) && started) render();
   }
 
@@ -858,6 +871,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      k.online.room?.background();      // hosting online: another player takes over (iOS stops us soon)
       autosave();
       running = false;
       sound.suspend();

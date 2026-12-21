@@ -22,6 +22,8 @@
 //   await cloud.devices()             the player's devices; signOutDevice(id), renameDevice(id, label)
 //   cloud.dropWorld(space, id)        a world deleted here: deleted (or left) on the server too
 //   cloud.worldName(space, id, name)  the name a world is registered under
+//   cloud.live                        the socket for online play (kit/online.js): open(), send, on(fn), welcome
+//   await cloud.request(method, path, body)   a world, invite or hosting call (docs/online.md); worldRole(uuid, role)
 // Status (green/red dots): vault.status().cloud = { state: 'off' | 'offline' | 'syncing' | 'ok' | 'error',
 // syncedAt, pending, error, player }.
 
@@ -88,6 +90,7 @@ export function createCloud(v = defaultVault, opts = {}) {
   const playerFns = new Set();
   let started = false, running = null, again = false, timer = 0, failWait = 0, sock = null, sockWait = 1000;
   const pullWanted = new Set();      // cloud stores the server said changed
+  const roles = new Map();           // world uuid -> 'host' | 'guest' while playing it online (kit/online.js)
 
   const setStatus = (patch) => v.setCloudStatus(patch);
   setStatus({ state: url ? 'offline' : 'off', player: ident()?.player || null, syncedAt: v.get(PLATFORM, 'device', 'cloud.synced', 0) });
@@ -133,8 +136,13 @@ export function createCloud(v = defaultVault, opts = {}) {
     // a new player on the next sync: everything here uploads to it
     v.sync.resetRevisions().catch(() => {});
   }
-  async function ensurePlayer() {
-    if (ident()?.token) return ident();
+  // One new player at a time (the sync and online play may both ask at once).
+  let making = null;
+  function ensurePlayer() {
+    if (ident()?.token) return Promise.resolve(ident());
+    return (making ||= newPlayer().finally(() => { making = null; }));
+  }
+  async function newPlayer() {
     const name = v.get(PLATFORM, 'device', 'cloud.name', null);
     keep(await call('POST', '/api/players', { label, ...(name ? { name } : {}) }, { auth: false }));
     v.del(PLATFORM, 'device', 'cloud.name');
@@ -166,7 +174,9 @@ export function createCloud(v = defaultVault, opts = {}) {
   const wrapped = (d) => d && typeof d === 'object' && 'v' in d && typeof d.at === 'number';
 
   // A piece changed on both sides: what stays. Returns { rec, dirty }.
-  function merge(store, local, srv) {
+  function merge(store, local, srv, hosting = false) {
+    // the host of a world being played online: its copy is the one everyone plays, so it wins
+    if (hosting) return { rec: { ...(local.x ? { x: 1 } : { v: local.v }), at: local.at, r: srv.rev }, dirty: true };
     const sv = srv.deleted ? undefined : wrapped(srv.data) ? decode(srv.data.v) : srv.data;
     const sat = srv.deleted ? Date.parse(srv.updated || 0) || 0 : wrapped(srv.data) ? srv.data.at : Date.parse(srv.updated || 0) || 0;
     const m = mergers[store];
@@ -186,7 +196,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     let local;
     try { local = await v.sync.recOf(name); } catch { return; }
     if (local?.d) {
-      const { rec, dirty } = merge(store, local, p);
+      const { rec, dirty } = merge(store, local, p, !!w.world && roles.get(w.world) === 'host');
       await v.sync.applyCloud(name, rec, dirty);
       return;
     }
@@ -225,6 +235,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     let c = await cursorOf(cid);
     if (c.blocked) return;
     const w = where(cid, c);
+    if (w.world && roles.get(w.world) === 'guest') return;      // a guest's copy follows the host: the host uploads
     if (w.world && !(await register(cid, c, w))) return;
     for (let round = 0; round < 4; round++) {
       const dirty = await v.sync.dirtyOf(cid);
@@ -319,9 +330,14 @@ export function createCloud(v = defaultVault, opts = {}) {
     timer = setTimeout(() => { timer = 0; syncNow(); }, Math.max(0, ms));
   }
 
-  // ---------------------------------------------------------------- the socket (the server's nudges)
+  // ---------------------------------------------------------------- the socket (the server's nudges; online play)
+  // One socket per app: the cloud's nudges, and online play's presence, signals, relay and chat (kit/online.js
+  // through `live`). Open while the cloud runs (start) or while online play wants it (live.open).
+  const liveFns = new Set();
+  let liveWanted = false, welcome = null, waiters = [];
+  const tell = (m) => { for (const fn of liveFns) { try { fn(m); } catch (e) { console.warn('online: a listener failed', e); } } };
   function connect() {
-    if (!started || sock || !url || typeof WebSocket !== 'function' || opts.socket === false || !ident()?.token) return;
+    if (!(started || liveWanted) || sock || !url || typeof WebSocket !== 'function' || opts.socket === false || !ident()?.token) return;
     let ws;
     try { ws = new WebSocket(url.replace(/^http/, 'ws') + '/ws'); } catch { return; }
     sock = ws;
@@ -329,22 +345,47 @@ export function createCloud(v = defaultVault, opts = {}) {
     ws.onmessage = async (e) => {
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'welcome') { welcome = m; const w = waiters; waiters = []; for (const x of w) x.res(m); }
+      tell(m);
       if (m.t === 'changed' && m.by !== ident()?.device?.id) {
         if (m.game) pullWanted.add(`g:${m.game}`);
         if (m.world) { const c = (await v.sync.meta.all()).find(([, x]) => x.uuid === m.world)?.[0]; if (c) pullWanted.add(c); }
-        kick(500);
+        if (started) kick(500);
       } else if (m.t === 'me' && m.player) {
         const id = ident(); if (id) keep({ ...id, player: m.player });
-      } else if (m.t === 'worlds') kick(1000);
+      } else if (m.t === 'worlds') { if (started) kick(1000); }
       else if (m.t === 'signed_out') signedOut();
     };
     ws.onclose = (e) => {
-      sock = null;
-      if (e.code === 4401) { signedOut(); return; }
-      if (started) { setTimeout(connect, sockWait); sockWait = Math.min(30e3, sockWait * 2); }
+      if (sock === ws) sock = null;
+      const was = welcome;
+      welcome = null;
+      if (was) tell({ t: '_down' });
+      if (e.code === 4401) { signedOut(); const w = waiters; waiters = []; for (const x of w) x.rej(Object.assign(new Error('signed out'), { code: 'unauthorized' })); return; }
+      if (started || liveWanted) { setTimeout(connect, sockWait); sockWait = Math.min(opts.sockMaxWait ?? 30e3, sockWait * 2); }
     };
     ws.onerror = () => { /* onclose follows */ };
   }
+  const live = {
+    // Signed in (a player is made if needed) and the socket open: resolves to the server's welcome.
+    async open() {
+      liveWanted = true;
+      await ensurePlayer();
+      if (welcome && sock) return welcome;
+      const p = new Promise((res, rej) => waiters.push({ res, rej }));
+      sockWait = 1000;
+      connect();
+      return p;
+    },
+    // Done with online play (the cloud may still keep the socket for its nudges).
+    close() { liveWanted = false; if (!started) { try { sock?.close(); } catch { /* gone */ } sock = null; welcome = null; } },
+    send(m) { if (!sock || !welcome || sock.readyState !== 1) return false; try { sock.send(JSON.stringify(m)); return true; } catch { return false; } },
+    on(fn) { liveFns.add(fn); return () => liveFns.delete(fn); },
+    get welcome() { return welcome; },
+    get up() { return !!(sock && welcome); },
+    // tests: the socket drops, as when a phone loses its connection
+    _drop() { try { sock?.close(); } catch { /* gone */ } },
+  };
 
   // ---------------------------------------------------------------- names, worlds
   async function sendName() {
@@ -383,7 +424,7 @@ export function createCloud(v = defaultVault, opts = {}) {
       setTimeout(connect, 2000);
       return api;
     },
-    stop() { started = false; clearTimeout(timer); timer = 0; try { sock?.close(); } catch { /* gone */ } sock = null; },
+    stop() { started = false; liveWanted = false; clearTimeout(timer); timer = 0; try { sock?.close(); } catch { /* gone */ } sock = null; },
     syncNow,
     player: () => ident()?.player || null,
     device: () => ident()?.device || null,
@@ -431,6 +472,12 @@ export function createCloud(v = defaultVault, opts = {}) {
       await setCursor(cid, { ...c, uuid: c.uuid || worldUUID(space, id), deleted: true });
       kick(PUSH_AFTER);
     },
+    // Online play (kit/online.js): the socket, and the server's world, invite and hosting calls.
+    live,
+    async request(method, path, body) { await ensurePlayer(); return call(method, path, body); },
+    // Playing a world online: 'host' (its changes win any conflict), 'guest' (its copy isn't uploaded: the
+    // host's is), or null (back to normal: newest wins).
+    worldRole(uuid, role) { if (role) roles.set(uuid, role); else roles.delete(uuid); if (!role || role === 'host') kick(PUSH_AFTER); },
     // tests
     _call: call,
   };

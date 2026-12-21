@@ -66,13 +66,17 @@ def check_enter(world_id, player_id):
 
 
 @database_sync_to_async
-def after_leave(world_id, leaving_player):
-    """After someone leaves: if it was the owner, the world is owner-only and none of the owner's devices
-    remain, close it for everyone and drop the host lease. A room's idle clock starts now."""
+def after_leave(world_id, leaving_player, leaving_device=None):
+    """After someone leaves: a host that left keeps its lease only a few seconds more (HOST_GONE_SECS: time
+    to come back after a blip), so another member can take over soon. If it was the owner, the world is
+    owner-only and none of the owner's devices remain, close it for everyone and drop the host lease. A
+    room's idle clock starts now."""
     from . import lease
     from .models import World
 
     World.objects.filter(id=world_id).update(updated_at=timezone.now())
+    if leaving_device is not None:
+        lease.host_left(world_id, leaving_device)
     w = World.objects.filter(id=world_id).first()
     if w is None or w.open_without_owner or str(w.owner_id) != leaving_player:
         return
@@ -259,7 +263,7 @@ class Socket(AsyncWebsocketConsumer):
         if presence.leave(self.device_id, self.channel_name) is None:
             return
         await self.broadcast_presence(world_id)
-        await after_leave(world_id, self.player_id)
+        await after_leave(world_id, self.player_id, self.device_id)
 
     async def disconnect(self, code):
         if self.hello_timer:

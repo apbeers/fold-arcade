@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "8de2759162ff",
-  "size": 8568645,
+  "hash": "d228ae99be01",
+  "size": 8615449,
   "files": [
    [
     "index.html",
@@ -110,13 +110,13 @@
    ],
    [
     "kit/kit.css",
-    12487,
-    "c8eec747ff8f"
+    14019,
+    "a2d780f6c900"
    ],
    [
     "kit/kit.js",
-    50343,
-    "e6298135909e"
+    51446,
+    "9bca0a43c0b7"
    ],
    [
     "kit/layout.js",
@@ -150,8 +150,8 @@
    ],
    [
     "kit/net.js",
-    13546,
-    "d7c230e7e646"
+    17703,
+    "6431bafab392"
    ],
    [
     "kit/offline.js",
@@ -159,9 +159,19 @@
     "af7f6ef698d0"
    ],
    [
+    "kit/online.js",
+    24219,
+    "c689f0b1fae7"
+   ],
+   [
     "kit/pad.js",
     21870,
     "5ce3d870acce"
+   ],
+   [
+    "kit/peer.js",
+    7022,
+    "8b8111321fce"
    ],
    [
     "kit/problems.js",
@@ -175,8 +185,8 @@
    ],
    [
     "kit/session.js",
-    7414,
-    "79de135d50c3"
+    7867,
+    "6ab2c7f9437a"
    ],
    [
     "kit/sound.js",
@@ -192,6 +202,11 @@
     "kit/storage.js",
     11187,
     "08db58174868"
+   ],
+   [
+    "kit/talk.js",
+    4948,
+    "019b48bacf0f"
    ],
    [
     "kit/ui.js",
@@ -210,8 +225,8 @@
    ],
    [
     "kit/vault-cloud.js",
-    22197,
-    "d0ea9e8c503d"
+    25567,
+    "866878c7c262"
    ],
    [
     "kit/vault.js",
@@ -256,7 +271,7 @@
    [
     "kit/version.js",
     562,
-    "3c3ee7bd03df"
+    "28050023b7c5"
    ],
    [
     "games/games.js",
@@ -328,8 +343,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "65643a764a3a",
-   "size": 663051,
+   "hash": "4a3a0b4ce13c",
+   "size": 674966,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -408,8 +423,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     23885,
-     "04b64418a2c6"
+     24185,
+     "1136faf608a4"
     ],
     [
      "games/cragmoor/gen.js",
@@ -423,8 +438,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     14757,
-     "52a6954bb029"
+     15354,
+     "1db05b1eaaab"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -523,13 +538,13 @@
     ],
     [
      "games/cragmoor/title.js",
-     25980,
-     "015809679e1f"
+     26550,
+     "687080be8ecf"
     ],
     [
      "games/cragmoor/together.js",
-     22911,
-     "c2f3d5b6560a"
+     33333,
+     "ee84d5e0646e"
     ],
     [
      "games/cragmoor/tufts.js",
@@ -568,45 +583,50 @@
     ],
     [
      "games/cragmoor/worlds.js",
-     14938,
-     "cd807c94940c"
+     14964,
+     "b3356758df7c"
     ]
    ]
   },
   "karts": {
-   "hash": "e131a3015dcc",
-   "size": 37184,
+   "hash": "d755de65990a",
+   "size": 53713,
    "files": [
     [
      "games/karts/game.js",
-     3736,
-     "3f668a20997c"
+     3750,
+     "e7a921ea0441"
     ],
     [
      "games/karts/manual.js",
-     2893,
-     "5b7dcf37520f"
+     3651,
+     "28741342fa8a"
+    ],
+    [
+     "games/karts/online.js",
+     14278,
+     "58eb7f6ca932"
     ],
     [
      "games/karts/race.js",
-     30555,
-     "1fc06a1912b3"
+     32034,
+     "261ef37f33d3"
     ]
    ]
   },
   "karts3d": {
-   "hash": "da1cf1ae15fa",
-   "size": 37326,
+   "hash": "5f01d8c2710c",
+   "size": 37791,
    "files": [
     [
      "games/karts3d/game.js",
-     34551,
-     "f63d0a9c3753"
+     34565,
+     "d17403b242f8"
     ],
     [
      "games/karts3d/manual.js",
-     2775,
-     "3c8b878c1c20"
+     3226,
+     "068f5da76935"
     ]
    ]
   },

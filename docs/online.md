@@ -196,13 +196,15 @@ The **host lease** says who: `host = {device, player, name, epoch, until, ttl}` 
 | `POST /api/worlds/<id>/host/renew` | `{epoch}` | `{host, epoch, lease_secs}`; `409 not_host` if you lost it |
 | `POST /api/worlds/<id>/host/release` | `{epoch, to?: <device>}` | Hand over to a present member (`to`) or free it; everyone gets `host` |
 
-- Lease: `lease_secs` = 10. The host renews every 3 s. A lease not renewed for 10 s lapses.
+- Lease: `lease_secs` = 10. The host renews every 3 s. A lease not renewed for 10 s lapses. When the host's
+  socket closes (it left, or its phone dropped), its lease is cut to `HOST_GONE_SECS` (2 s), so another
+  member takes over within a couple of seconds; a host back on a new socket within that time keeps it.
 - Claims are one atomic compare-and-set: when several claim at once exactly one wins; `epoch` goes up by one
   for each new host, and every message from a host should carry its epoch so peers ignore an old host.
 - Claiming needs the device present (`enter` first). With "Friends can play without me" off, only the owner
   or someone while the owner is present can claim.
 
-**What the kit does:**
+**What the kit does** (`kit/online.js`, used through `k.online`; see "Add online play to a game" below):
 1. `enter`. If `entered.host` is null: claim. If you win, you host. If `host_taken`, connect to the host.
 2. Connect to the host with WebRTC (`ice_servers` from `welcome`): the joiner sends an offer via `signal`
    to `host.device`, the host answers, both trickle ICE candidates via `signal`. The game's link is the data
@@ -214,12 +216,43 @@ The **host lease** says who: `host = {device, player, name, epoch, until, ttl}` 
 4. Guests: on `host` with a new device, reconnect to it. If the host's link drops (or it vanishes from
    `presence`) and no `host` event comes, wait `retry_after`/`ttl`, then claim; the winner hosts, the rest
    reconnect to it. The new host loads the world from its own copy (synced via the world's store).
-5. Chat goes over the data channel when connected, else `{t:"chat"}` on the socket; nothing is saved.
+5. Chat goes over the socket (`{t:"chat"}`); nothing is saved.
+6. Every game message carries the host's epoch. A guest's messages sent with `{ resend: true }` from 3 s
+   before it last heard the host go again to a new host, and a new host's to guests still linking up. The host says "still here" every
+   second on each link; a guest that hears nothing for 4 s links again and may claim (a frozen host).
+
+## Add online play to a game
+
+The game runs on the host's phone; the kit does the rest. A room is a `kit/session.js` session, so a game
+written for two-phone play reads the same:
+
+```js
+const w = await k.online.create({ name: 'My race', max: 4 });        // a room (persistent: true: a world)
+// or: const w = await k.online.join(await k.online.askCode());     // a friend's code, typed or scanned
+const room = k.online.enter(w.id, { info, handOver: () => snapshot }); // snapshot: what the next host needs
+await room.ready;                                                    // in; rejects with .code (owner_away…)
+const inv = await k.online.invite(w.id); k.online.showInvite(inv.code, { link: inv.link });
+// each step:
+for (const { type, data, from } of room.poll()) {
+  // your messages, plus 'join' (data: their info and name), 'leave', 'end', and
+  // 'host' (data.me: you host now, from your own copy; data.snapshot from a host that left gracefully)
+}
+room.send('pos', me);                          // to everyone; send(type, data, 0) to the host, whoever it is
+room.send('act', a, 0, { resend: true });      // a guest's action: sent again to a new host if this one drops
+room.leave();                                  // hands the host over first (also when the app is hidden)
+```
+
+`chat: true` in the game turns on the chat overlay. `k.online.worlds()`, `members(id)`, `peek(code)`,
+`newCode(id)`, `setOpen(id, on)` ("Friends can play without me") and `k.online.room` are there for menus.
+Examples: `games/_template/game.js` (smallest), `games/karts/online.js` (a race room: the host runs the race
+and the computer karts, each phone drives its own kart), `games/cragmoor/together.js` (a world: QR and
+online share one protocol). Tests: `bots/kit-online.mjs` (the module's contract: several phones in one
+process against the real server, WebRTC faked), `bots/karts-online.mjs`, `bots/cragmoor-online.mjs`.
 
 ## Worked examples
 
-**Cragmoor-style shared world (persistent).** Ann makes a world: the game calls
-`POST /api/worlds {game:"cragmoor", name:"Riverside", id:<the world's local UUID>}` and from then on pushes
+**Cragmoor-style shared world (persistent).** Ann puts a world online: the game calls
+`POST /api/worlds {game:"cragmoor", name:"Riverside", persistent:true, id:<the world's UUID>}` and from then on pushes
 `meta` and changed `chunk:x:z` pieces to `/api/worlds/<id>/saves`. Pause → "Invite a friend": `GET …/invite`,
 show the QR (`#w=`) and the words; options there: "One-time code" (`POST …/invites {mode:"once"}`) and
 "New code" (`…/invites/reset`). Bob scans: `POST /api/invites/peek` → "Join Ann's world Riverside?" → `POST
