@@ -106,7 +106,7 @@ export const AREA = {
   'cragmoor-play': ['bots/cragmoor-perf', 'bots/cragmoor-animals', 'bots/cragmoor-farm', 'bots/cragmoor-bees', 'bots/cragmoor-combat', 'bots/cragmoor-fishing',
     'bots/cragmoor-grass', 'bots/cragmoor-goals', 'bots/cragmoor-moves', 'bots/cragmoor-sheep', 'bots/cragmoor-switches', 'bots/cragmoor-weather', 'bots/cragmoor-modes',
     'bots/cragmoor-play', 'bots/cragmoor-map'],
-  'cragmoor-ui': ['browser/cragmoor-fog', 'browser/cragmoor-looks', 'bots/cragmoor-looks', 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-textures',
+  'cragmoor-ui': ['browser/cragmoor-fog', 'browser/cragmoor-looks*', 'bots/cragmoor-looks', 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-textures',
     'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-worlds'],
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'browser/saves', 'browser/storage', 'browser/cragmoor-worlds'],
   multiplayer: ['bots/together', 'bots/*twophones', 'browser/together', 'browser/*twophones', 'bots/kit-session', 'bots/kit-lockstep', 'bots/online*', 'browser/online*', ...ONLINE],
@@ -116,7 +116,7 @@ export const AREA = {
     'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade'],
   server: ['server/pytest', 'bots/online*', 'browser/online*', ...ONLINE],
   docs: DOCS,
-  perf: ['bots/quality', 'bots/cragmoor-looks', 'browser/cragmoor-looks', 'bots/cragmoor-perf', 'bots/cragmoor-mesh', 'browser/cragmoor-perf', 'browser/cragmoor-farland'],
+  perf: ['bots/quality', 'bots/cragmoor-looks', 'browser/cragmoor-looks*', 'bots/cragmoor-perf', 'bots/cragmoor-mesh', 'browser/cragmoor-perf', 'browser/cragmoor-farland'],
 };
 
 // ---------------------------------------------------------------- the machinery

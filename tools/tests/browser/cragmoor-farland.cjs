@@ -5,19 +5,20 @@
 // little memory and little main-thread time a frame and a batch, Off takes it all away, and nothing errors.
 // (Heights against the real chunks, the blocks' shapes and seams, the tiles and building speed:
 // bots/cragmoor-farland.mjs.) Shaders and shadows are off here (software WebGL draws a frame in a quarter of
-// the time), as a player can set them.
+// the time), as a player can set them; the game's own frames are not drawn (draws: 'asked', lib/browser.cjs): the
+// pictures checked are drawn by hand, the screenshot asks for one.
 //
 //   node tools/tests/browser/cragmoor-farland.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, draw3d } = require('../lib/browser.cjs');
 
 const until = async (fn, ms, every = 200) => { const end = Date.now() + ms; while (Date.now() < end) { const r = await fn(); if (r && !(typeof r === 'string' && r.startsWith('ERR'))) return r; await new Promise((res) => setTimeout(res, every)); } return false; };
 const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame(() => res())));
 
 (async () => {
   const b = await launch({ gl: true });
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked' });
   await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fa:cragmoor/device/opts', JSON.stringify({ v: { v: 4, shaders: false, shadows: false }, at: 0 })); } } catch {} });
   const dbg = (src) => p.evaluate(async (s) => {
     const m = await import('/games/cragmoor/game.js');
@@ -81,7 +82,9 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   await until(() => dbg('return !!d.R?.farland'), 30000, 50);
   await timeIt();                                  // before its first batches come
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 30000, 300);
-  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
+  // main menu → Singleplayer → Create New World → create, each press seen landing on the next page
+  const where = () => dbg('return d.S.phase + ":" + d.home.page');
+  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { const was = await where(); await p.keyboard.press('z'); await until(async () => (await where()) !== was, 3000, 50); }
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 30000, 300);
   check('Distant land is on (Far) by default', await dbg('return d.S.opts.farLand') === 2);
   await dbg("d.S.setMode('creative'); Object.assign(d.S.player, { y: d.S.player.y + 20, flying: true, pitch: -0.05, vx: 0, vy: 0, vz: 0 }); d.setTime(0.25); d.S.timeLock = true; d.setWeather('clear', { now: true });");
@@ -96,7 +99,7 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
     shown: s.shown, bytes: s.bytes, quads: s.quads, vis: f.group.visible, far: d.R.camera.far, fog: d.R.scene.fog.far })`));
   on.ms = middle(on.frames);
   Object.assign(on, await drawCost());
-  await p.screenshot({ path: path.join(OUT, 'cragmoor-farland-on.png'), clip: { x: 0, y: 0, width: 669, height: 471 } });
+  await draw3d(p); await p.screenshot({ path: path.join(OUT, 'cragmoor-farland-on.png'), clip: { x: 0, y: 0, width: 669, height: 471 } });
   check('the camera and the fog reach out to it', on.vis && on.far >= 1200 && on.fog > 600, `camera ${Math.round(on.far)}, fog ${Math.round(on.fog)}`);
   check(`little main-thread time a frame (${on.ms.toFixed(3)} ms)`, on.ms < 0.5, `middle of ${on.frames.length} frames; mean frame ${on.mean.toFixed(3)} ms`);
   check(`little memory: ${(on.bytes / 1e6).toFixed(1)} MB for ${Math.round(on.quads / 1000)}k faces`, on.bytes > 0 && on.bytes < 5e6);
