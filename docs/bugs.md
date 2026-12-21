@@ -75,3 +75,9 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
     shows such a message on any page (game, home screen, Settings), that games reach it through `k.notice`,
     and that its look can be themed with the menus (item 15). Move any one-off pills and toasts that other
     pages draw on their own onto it, and document it in `kit/AGENTS.md`.
+18. **Remove the fog and haze weather.** The owner doesn't like it. Take out the valley mist that lies in low
+    ground at dawn (`mist` in `games/cragmoor/looks.js`, with its shader and its row in the graphics levels),
+    and the grey fog that thickens in rain (the fog-near/far change in the weather and render code). Keep the
+    plain distance fade that hides where the far land ends, since that isn't weather, but make it clear and
+    constant (same in every weather, never flashing at ground level). Check the fog test and the looks tests
+    still make sense, and say in the Guide if it mentions mist or fog.
