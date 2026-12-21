@@ -23,6 +23,7 @@
 //                                  // opening: true when the app has just opened (a game may show
 //                                  // its own title first instead of dropping straight back in)
 //     saveVersion: 1,              // bump when the saved shape changes, and add a conversion:
+//     dataVersions: { 'world.format': 2 },   // optional: other versions the game owns (listed in Copy report)
 //     saveMigrations: { 2: (data) => newData },   // from the version before; chained for old
 //                                  // saves. A save that fails to convert or load is kept
 //                                  // aside (storage.js), never deleted, and retried later.
@@ -158,6 +159,8 @@ import { createFrame } from './frame.js';
 import { notice, placeNotices } from './notice.js';
 import { createGraphics } from './graphics.js';
 import { PLATFORM_MANUAL } from './platform-manual.js';
+import { migrate } from './migrate.js';
+import { registerGame } from './versions.js';
 import { createShareGame } from './share-game.js';
 import { createWorldsScreen } from './worlds-screen.js';
 
@@ -173,6 +176,8 @@ export async function boot() {
   // The game's manual (games/<id>/manual.js) loads alongside it: Manual and Ask in the menu.
   const [mod, manual] = await Promise.all([import(`../games/${entry.id}/game.js`), loadManual(entry.id)]);
   const opts = { manual };
+  registerGame(entry.id, { save: mod.default.saveVersion || 1, ...(mod.default.dataVersions || {}) });
+  await migrate();      // data from older layouts is carried over first (migrate.js); never stops the game starting
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
   // One tab or window writes a game at a time (locks.js); its save is read from the vault before it starts (storage.js).
   opts.writer = await claimWriter(entry.id).catch(() => null);

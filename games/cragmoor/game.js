@@ -169,6 +169,7 @@ export const game = {
   // Saves that survive updates: formats.js holds the version and every conversion (see AGENTS.md → Saves)
   saveVersion: F.save,
   saveMigrations: F.saveSteps,
+  dataVersions: { 'world.meta': F.save, 'world.format': F.world },   // listed in Copy report (kit/versions.js)
 
   graphics: { resolution: true }, // the kit's Graphics choice (and Resolution on a computer), per device: quality.js
   init(k) {

@@ -92,7 +92,7 @@ What is saved, and where:
 | Edited chunks, a shared world's change list | the world's store: `<cx>,<cz>` (`{ b, m }`, run-length coded), `changes` | `format` (`{ v }`; none = 1) |
 | Kept copies | `was<v>:<key>` (before a conversion), `bad:<key>` (a chunk that couldn't be read), `meta.v<n>` (a save before conversion) | |
 
-Options are per phone (`k.deviceStore`). Cragmoor never picks storage names beyond these keys: the kit does.
+Versions are listed for Copy report through `dataVersions` in `game.js` (`F.save`, `F.world`). Options are per phone (`k.deviceStore`). Cragmoor never picks storage names beyond these keys: the kit does.
 
 **Changing a saved shape**: never change how old data is read in place. In `formats.js`:
 

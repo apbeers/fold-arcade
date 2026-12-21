@@ -12,8 +12,8 @@
 //   keep                             big, NEVER synced (copies kept aside on this phone)
 // The cloud store of a record is `<space>` (piece key `<store>/<key>`), or the world's store for world.<id>.
 //
-// Records: { v: value, at: ms written here, r: cloud revision, d: 1 not yet uploaded, x: 1 deleted (a
-// tombstone, until the delete is uploaded) }. Big records are written through one queue, many at a time in
+// Records: { v: value, at: ms written here, sv: the kit's format version of this kind of record (versions.js;
+// none = 1), cm: the commit of the code that wrote it (versions.js; none = unknown), r: cloud revision, d: 1 not yet uploaded, x: 1 deleted (a tombstone, until the delete is uploaded) }. Big records are written through one queue, many at a time in
 // one transaction; a read answers from the queue first, so nothing a game reads waits behind its own writes.
 // A connection that stops answering (iOS after the app was in the background) is torn down and opened again:
 // its transactions are aborted and their writes queued again, never lost. Without localStorage or IndexedDB
@@ -27,6 +27,7 @@
 //   createVault({ local, idb })     another vault (tests: two "phones" in one process)
 
 import { storageFailed, storageOk, isReadOnly } from './health.js';
+import { recordVersion, codeCommit, setCommit, stamped } from './versions.js';
 
 export const PLATFORM = 'platform';
 const SMALL = new Set(['settings', 'store', 'scores', 'stats', 'device']);
@@ -316,7 +317,8 @@ export function createVault(opts = {}) {
     if (json === undefined) return false;
     const name = nameOf(space, store, key), cid = cloudOf(space, store), old = cid ? rawGet(name) : null;
     const tail = cid ? `${old?.r ? `,"r":${old.r}` : ''},"d":1` : '';
-    const good = rawWrite(name, `{"v":${json},"at":${now()}${tail}}`);
+    const cm = stamped(store, key) ? `,"cm":"${codeCommit()}"` : '';
+    const good = rawWrite(name, `{"v":${json},"at":${now()},"sv":${recordVersion(store)}${cm}${tail}}`);
     if (good) saved();
     if (cid) emitDirty(cid);
     return good;
@@ -440,8 +442,9 @@ export function createVault(opts = {}) {
     const name = nameOf(space, store, key), cid = cloudOf(space, store);
     let v;
     try { v = clone(value); } catch (e) { return Promise.reject(e); }
-    if (!cid) return enqueue(name, { v, at: now() });
-    const p = enqueue(name, queued(name, { v, at: now(), d: 1, c: cid }));
+    const sv = recordVersion(store), stamp = stamped(store, key) ? { sv, cm: codeCommit() } : { sv };
+    if (!cid) return enqueue(name, { v, at: now(), ...stamp });
+    const p = enqueue(name, queued(name, { v, at: now(), ...stamp, d: 1, c: cid }));
     emitDirty(cid);
     return p;
   }
@@ -583,10 +586,13 @@ export function createVault(opts = {}) {
     if (rec.at !== at) { rec.r = rev; return putRec(name, rec, space, store, true); }
     if (rec.x) return isSmall(store) ? rawSet(name, null) : enqueue(name, null);
     const clean = { v: rec.v, at: rec.at, r: rev };
+    if (rec.sv != null) clean.sv = rec.sv;
+    if (rec.cm != null) clean.cm = rec.cm;
     return putRec(name, clean, space, store, false);
   }
   // From the cloud: the record as it should be now (null: deleted). dirty: it still needs uploading (merged).
   async function putRec(name, rec, space = splitName(name).space, store = splitName(name).store, dirty = false) {
+    if (rec && !rec.x && rec.sv == null) rec.sv = recordVersion(store);
     if (rec && dirty) { rec.d = 1; if (!isSmall(store)) rec.c = cloudOf(space, store); } else if (rec) { delete rec.d; delete rec.c; }
     if (isSmall(store)) rawSet(name, rec); else await enqueue(name, rec);
   }
@@ -603,15 +609,33 @@ export function createVault(opts = {}) {
       const r = rawGet(n);
       if (!r) continue;
       if (r.x) { rawSet(n, null); continue; }
-      rawSet(n, { v: r.v, at: r.at, d: 1 });
+      rawSet(n, { v: r.v, at: r.at, ...(r.sv != null ? { sv: r.sv } : {}), ...(r.cm != null ? { cm: r.cm } : {}), d: 1 });
     }
     for (const [name, r] of await ask(() => big.entries(''))) {
       const { space, store } = splitName(name), cid = cloudOf(space, store);
       if (!cid || !r) continue;
-      await enqueue(name, r.x ? null : { v: r.v, at: r.at, d: 1, c: cid });
+      await enqueue(name, r.x ? null : { v: r.v, at: r.at, ...(r.sv != null ? { sv: r.sv } : {}), ...(r.cm != null ? { cm: r.cm } : {}), d: 1, c: cid });
     }
     for (const [k] of await ask(() => big.metaAll())) await ask(() => big.metaPut(k, null));
     emitDirty('*');
+  }
+
+  // Work that must finish before anything is uploaded (the startup migrations, migrate.js): the cloud sync
+  // waits on `held()` before it starts a round, so a half-imported phone is never pushed.
+  const holds = new Set();
+  function hold(promise) { const p = Promise.resolve(promise).catch(() => {}); holds.add(p); p.then(() => holds.delete(p)); return promise; }
+  const held = async () => { while (holds.size) await Promise.all([...holds]); };
+  // The kit's format version a record was written with (none stored = 1), or null if there's no such record.
+  async function version(space, store, key) {
+    checkName(space, store, key);
+    const rec = await recOf(nameOf(space, store, key));
+    return rec && !rec.x ? rec.sv ?? 1 : null;
+  }
+  // The commit of the code that wrote a record: a short hash, 'dev', or null (written before stamps, or no such record)
+  async function writtenBy(space, store, key) {
+    checkName(space, store, key);
+    const rec = await recOf(nameOf(space, store, key));
+    return rec && !rec.x ? rec.cm ?? null : null;
   }
 
   // Other tabs: a small record they changed reaches our listeners too.
@@ -623,11 +647,13 @@ export function createVault(opts = {}) {
     });
   }
   st.local.savedAt = rawGet('platform/device/vault.saved')?.v || 0;
+  // the last commit this phone ran, until build.json says which one runs now (migrate.js)
+  if (codeCommit() === 'dev' && opts.local === undefined) setCommit(rawGet('platform/device/commit')?.v);
 
   return {
     get, set, del, keys,
     read, write, remove, list, entries, dropStore, idle,
-    clearSpace, clearAll, bytes, spaces, storesOf, dump, restore, summary,
+    clearSpace, clearAll, bytes, spaces, storesOf, dump, restore, summary, hold, held, version, writtenBy,
     // a handle on one store: { get, set, del, keys } (small) or { get, set, del, keys, entries } (big, async)
     store(space, store) {
       checkName(space, store, 'x');

@@ -1,12 +1,12 @@
 {
  "platform": {
-  "hash": "aafc6cb65c01",
-  "size": 8751579,
+  "hash": "ac67949e8a9b",
+  "size": 8786263,
   "files": [
    [
     "index.html",
-    11520,
-    "c3a46e4f42a9"
+    11658,
+    "68b82e7225bc"
    ],
    [
     "play.html",
@@ -15,8 +15,8 @@
    ],
    [
     "settings.html",
-    26358,
-    "0b0f3b65333a"
+    26710,
+    "b719f5ef7198"
    ],
    [
     "site.css",
@@ -80,8 +80,8 @@
    ],
    [
     "kit/diagnostics.js",
-    3031,
-    "b6d484a12352"
+    3194,
+    "030a5d6d18c7"
    ],
    [
     "kit/frame.css",
@@ -145,8 +145,8 @@
    ],
    [
     "kit/kit.js",
-    56472,
-    "ad16185ffdcb"
+    56890,
+    "7cf395f2b7fa"
    ],
    [
     "kit/layout.js",
@@ -177,6 +177,16 @@
     "kit/menu.js",
     9719,
     "7d2d9baba817"
+   ],
+   [
+    "kit/migrate.js",
+    6150,
+    "4ee373f3ca59"
+   ],
+   [
+    "kit/migrations/legacy-fold-arcade.js",
+    20401,
+    "ecd128d9f15d"
    ],
    [
     "kit/music.js",
@@ -290,8 +300,8 @@
    ],
    [
     "kit/updates.js",
-    6313,
-    "36602b84463a"
+    6489,
+    "8dba0540bbb6"
    ],
    [
     "kit/util.js",
@@ -300,13 +310,13 @@
    ],
    [
     "kit/vault-cloud.js",
-    31954,
-    "f63c09e8cb22"
+    32476,
+    "cb7000f54021"
    ],
    [
     "kit/vault.js",
-    36083,
-    "e3190749955d"
+    38140,
+    "fa03f0c0774c"
    ],
    [
     "kit/vendor/qr.LICENSE",
@@ -346,7 +356,12 @@
    [
     "kit/version.js",
     562,
-    "30429833a1f8"
+    "193ee2bdd632"
+   ],
+   [
+    "kit/versions.js",
+    4307,
+    "3d2b2a1689c0"
    ],
    [
     "kit/worlds-screen.js",
@@ -428,8 +443,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "0a374a64347f",
-   "size": 670354,
+   "hash": "5d475779d38c",
+   "size": 670466,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -508,8 +523,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     25329,
-     "1c6f729a3c6d"
+     25441,
+     "9c339efb1775"
     ],
     [
      "games/cragmoor/gen.js",
@@ -845,13 +860,13 @@
    ]
   },
   "trucks": {
-   "hash": "851527153b55",
-   "size": 41305,
+   "hash": "23864b87d07a",
+   "size": 41823,
    "files": [
     [
      "games/trucks/game.js",
-     37738,
-     "c5b41bce01e0"
+     38256,
+     "d091e9f1792b"
     ],
     [
      "games/trucks/manual.js",

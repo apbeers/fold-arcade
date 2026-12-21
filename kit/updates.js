@@ -20,6 +20,7 @@ import { buildInfo } from './version.js';
 import { fetchManifest, offlineState, syncAll, syncGroup, compare } from './offline.js';
 import { vault, PLATFORM } from './vault.js';
 import { cloud } from './vault-cloud.js';
+import { migrate } from './migrate.js';
 
 const LOG_KEY = 'updates';
 const MAX_LOG = 20;
@@ -96,6 +97,7 @@ async function maybeReload(home) {
 }
 
 export function startApp({ home = false } = {}) {
+  migrate();                      // older data carried over (migrate.js) before anything is uploaded; pages that read storage await it
   cloud.start();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch((e) => {

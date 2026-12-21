@@ -36,6 +36,7 @@
   </main>
   <script type="module">
     import { startApp, onDownload } from './kit/updates.js';
+    import { migrate } from './kit/migrate.js';
     import { offlineState } from './kit/offline.js';
     import { settings } from './kit/storage.js';
     import { GAMES } from './games/games.js';
@@ -43,6 +44,7 @@
     import { screenMode } from './kit/layout.js';
     import { buildLine } from './kit/diagnostics.js';
     import { arcadeSummary, playTime } from './kit/achievements.js';
+    await migrate({ wait: 8000 });      // older data carried over first (kit/migrate.js)
     const showBuild = () => buildLine().then((t) => { document.getElementById('build').textContent = t; });
     showBuild();
     const NOTICES = {

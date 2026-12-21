@@ -7,6 +7,8 @@ import { KIT_VERSION, buildInfo } from './version.js';
 import { computeLayout, screenMode, readSafeArea, layoutHeight, knownDevice } from './layout.js';
 import { settings } from './storage.js';
 import { vault } from './vault.js';
+import { versionsReport } from './versions.js';
+import { migrationRecord } from './migrate.js';
 import { problemLog } from './problems.js';
 import { GAMES } from '../games/games.js';
 
@@ -61,6 +63,8 @@ export async function fullReport() {
     input: { maxTouchPoints: navigator.maxTouchPoints, gamepads: [...(navigator.getGamepads?.() || [])].filter(Boolean).map((g) => g.id) },
     settings: { sound: settings.get('sound') },
     games: GAMES.map((g) => g.id),
+    versions: versionsReport(),
+    migrations: migrationRecord(),
     storage: { ...storageSummary(), status: vault.status(), persisted, quota: estimate && { usage: estimate.usage, quota: estimate.quota } },
   };
 }

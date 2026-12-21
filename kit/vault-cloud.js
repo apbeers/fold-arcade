@@ -181,22 +181,24 @@ export function createCloud(v = defaultVault, opts = {}) {
     const i = k.indexOf('/');
     return i > 0 ? nameOf(w.space, k.slice(0, i), k.slice(i + 1)) : null;
   };
+  // the version and commit stamps ride along with a record (unknown fields are ignored by older readers)
+  const stampOf = (o) => ({ ...(o?.sv != null ? { sv: o.sv } : {}), ...(o?.cm != null ? { cm: o.cm } : {}) });
   const wrapped = (d) => d && typeof d === 'object' && 'v' in d && typeof d.at === 'number';
 
   // A piece changed on both sides: what stays. Returns { rec, dirty }.
   function merge(store, local, srv, hosting = false) {
     // the host of a world being played online: its copy is the one everyone plays, so it wins
-    if (hosting) return { rec: { ...(local.x ? { x: 1 } : { v: local.v }), at: local.at, r: srv.rev }, dirty: true };
+    if (hosting) return { rec: { ...(local.x ? { x: 1 } : { v: local.v }), ...stampOf(local), at: local.at, r: srv.rev }, dirty: true };
     const sv = srv.deleted ? undefined : wrapped(srv.data) ? decode(srv.data.v) : srv.data;
     const sat = srv.deleted ? Date.parse(srv.updated || 0) || 0 : wrapped(srv.data) ? srv.data.at : Date.parse(srv.updated || 0) || 0;
     const m = mergers[store];
     if (m && !local.x && !srv.deleted) {
       const v2 = m(local.v, sv);
       const same = JSON.stringify(encode(v2)) === JSON.stringify(encode(sv));
-      return { rec: { v: v2, at: same ? sat : Math.max(local.at, sat), r: srv.rev }, dirty: !same };
+      return { rec: { v: v2, ...stampOf(same ? srv.data : local), at: same ? sat : Math.max(local.at, sat), r: srv.rev }, dirty: !same };
     }
-    if (local.at >= sat) return { rec: { ...(local.x ? { x: 1 } : { v: local.v }), at: local.at, r: srv.rev }, dirty: true };
-    return { rec: srv.deleted ? null : { v: sv, at: sat, r: srv.rev }, dirty: false };
+    if (local.at >= sat) return { rec: { ...(local.x ? { x: 1 } : { v: local.v }), ...stampOf(local), at: local.at, r: srv.rev }, dirty: true };
+    return { rec: srv.deleted ? null : { v: sv, ...stampOf(wrapped(srv.data) ? srv.data : null), at: sat, r: srv.rev }, dirty: false };
   }
   async function takeServer(cid, w, p) {
     const name = localName(cid, w, p.key);
@@ -212,7 +214,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     }
     if (p.deleted) { if (local) await v.sync.applyCloud(name, null); return; }
     const val = wrapped(p.data) ? decode(p.data.v) : p.data;
-    await v.sync.applyCloud(name, { v: val, at: wrapped(p.data) ? p.data.at : Date.now(), r: p.rev });
+    await v.sync.applyCloud(name, { v: val, ...stampOf(wrapped(p.data) ? p.data : null), at: wrapped(p.data) ? p.data.at : Date.now(), r: p.rev });
   }
   async function pull(cid) {
     let c = await cursorOf(cid);
@@ -261,7 +263,7 @@ export function createCloud(v = defaultVault, opts = {}) {
           const d = dirty[n];
           const key = pieceKey(w.world ? d.key : `${d.store}/${d.key}`);
           if (key.length > 200) continue;
-          const piece = d.rec.x ? { key, deleted: true, base: d.rec.r || 0 } : { key, data: { v: encode(d.rec.v), at: d.rec.at }, base: d.rec.r || 0 };
+          const piece = d.rec.x ? { key, deleted: true, base: d.rec.r || 0 } : { key, data: { v: encode(d.rec.v), at: d.rec.at, ...stampOf(d.rec) }, base: d.rec.r || 0 };
           const size = d.rec.x ? 0 : JSON.stringify(piece.data).length;
           if (size > 1000000) { tooBig(d.name); continue; }
           if (batch.length && bytes + size > 3500000) break;
@@ -288,6 +290,7 @@ export function createCloud(v = defaultVault, opts = {}) {
   async function syncAll() {
     if (!url) { setStatus({ state: 'off' }); return; }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { setStatus({ state: 'offline' }); throw Object.assign(new Error('offline'), { offline: true }); }
+    await v.held?.();             // startup migrations (migrate.js) finish first: nothing half-imported is uploaded
     setStatus({ state: 'syncing', error: null });
     await ensurePlayer();
     await sendName();

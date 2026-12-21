@@ -29,7 +29,7 @@ export const CORE = [/^kit\/kit\.(js|css)$/, /^play\.html$/, /^sw\.js$/, /^tools
 export const SMOKE = { 'browser/screens': 'listed', 'browser/saves': 'listed', 'bots/monkey': 'listed', 'bots/manual': 'all' };
 
 // Kit tests that open a game only as something to test the kit with: a change to that game doesn't run them.
-export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/layout', 'browser/manual', 'browser/storage', 'browser/touch', 'browser/updates'];
+export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/layout', 'browser/manual', 'browser/migrate', 'browser/storage', 'browser/touch', 'browser/updates'];
 
 // Each kit file: its contract tests (besides bots/kit-<name>*, found by name) and which games use it
 // (a pattern searched in each game's files: those games get a smoke run; 'all': every game; null: none).
@@ -43,8 +43,11 @@ export const KIT = {
   'kit/pad.js': { tests: ['browser/touch', 'browser/layout'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/android', 'browser/desktop*'], uses: 'all' },
   'kit/storage.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
-  'kit/vault.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade', 'browser/cragmoor-worlds'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
+  'kit/vault.js': { tests: [...STORE, 'bots/kit-migrate*', 'browser/migrate', 'bots/together', 'browser/together', 'browser/arcade', 'browser/cragmoor-worlds'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault-cloud.js': { tests: ['bots/kit-vault-sync', 'bots/storage-only', 'browser/storage', ...ONLINE, ...PEOPLE], uses: null },
+  'kit/migrate.js': { tests: ['bots/kit-migrate*', 'bots/storage-only', 'browser/migrate', 'browser/storage'], uses: null },
+  'kit/migrations/': { tests: ['bots/kit-migrate*', 'bots/storage-only', 'browser/migrate'], uses: null },
+  'kit/versions.js': { tests: ['bots/kit-migrate*', 'bots/kit-vault*', 'bots/storage', 'browser/migrate'], uses: null },
   'kit/health.js': { tests: ['bots/storage', 'browser/storage'], uses: null },
   'kit/problems.js': { tests: ['bots/storage'], uses: /k\.problem\b/ },
   'kit/locks.js': { tests: ['browser/storage'], uses: null },
@@ -118,11 +121,11 @@ export const AREA = {
     'bots/cragmoor-play', 'bots/cragmoor-map'],
   'cragmoor-ui': ['browser/cragmoor-fog', 'browser/cragmoor-looks*', 'bots/cragmoor-looks', 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-textures',
     'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-worlds'],
-  'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'browser/saves', 'browser/storage', 'browser/cragmoor-worlds'],
+  'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'bots/kit-migrate*', 'browser/saves', 'browser/storage', 'browser/migrate', 'browser/cragmoor-worlds'],
   people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*', 'server/pytest'],
   multiplayer: ['bots/together', 'bots/*twophones', 'browser/together', 'browser/*twophones', 'bots/kit-session', 'bots/kit-lockstep', 'bots/online*', 'browser/online*', ...ONLINE],
   kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/layout', 'browser/touch', 'browser/saves',
-    'browser/updates', 'browser/storage', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
+    'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
   games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-twophones', 'bots/knockabout', 'bots/rivet', 'bots/rivet-twophones', 'bots/strumline',
     'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade'],
   server: ['server/pytest', 'bots/online*', 'browser/online*', ...ONLINE, ...PEOPLE],

@@ -44,6 +44,7 @@ try {
   await cb.signIn(code);
   await cb.syncNow();
   check('a second device signed in with the code gets everything', B.get('snake', 'store', 'speed') === 4 && B.get('platform', 'settings', 'sound') === false && (await B.read('snake', 'save', 'slot'))?.data.len === 9);
+  check('the version and commit stamps ride along to the server and the second device', onServer.pieces.find((p) => p.key === 'store/speed')?.data.cm === 'dev' && onServer.pieces.find((p) => p.key === 'store/speed')?.data.sv === 1 && (await B.writtenBy('snake', 'save', 'slot')) === 'dev' && (await B.version('snake', 'save', 'slot')) === 1);
   check('…but not the first device’s own settings', B.get('snake', 'device', 'graphics', null) === null);
   check('…and is the same player', cb.player()?.id === ca.player()?.id);
   B.set('snake', 'store', 'speed', 6);

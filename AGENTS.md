@@ -51,6 +51,8 @@ contributor:
 7. **Saves survive updates.** A player's save from any older version must still load. Bump `saveVersion`
    and add a conversion in `saveMigrations` (the kit chains them and keeps any save that fails to convert,
    so a fixed update can bring it back). Big games like Cragmoor always do this; never just drop old saves.
+   **Any change to a saved version or shape ships with its conversion or migration script** (`kit/AGENTS.md` →
+   Data migrations) so every existing save is brought up to the latest version and stays there; a test checks.
 8. **Original work only.** Games may be in a familiar genre, but names, characters, art, music and levels
    are our own. Never copy an existing game's look or content.
 

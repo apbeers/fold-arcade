@@ -121,6 +121,7 @@
   </main>
   <script type="module">
     import { startApp } from './kit/updates.js';
+    import { migrate, olderDataPending } from './kit/migrate.js';
     import { GAMES } from './games/games.js';
     import { settings, bestScore, hasSave, clearGame, gameBytes } from './kit/storage.js';
     import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight, screenMode } from './kit/layout.js';
@@ -135,6 +136,7 @@
     import { notice } from './kit/notice.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
 
+    await migrate({ wait: 8000 });      // older data carried over first (kit/migrate.js)
     const $ = (id) => document.getElementById(id);
     // Your player: name, colour and picture, player card, devices, friends (kit/your-player.js)
     import { mountYourPlayer } from './kit/your-player.js';
@@ -309,7 +311,8 @@
       } catch (err) { toast(err.message); }
     });
     $('erase-all').addEventListener('click', async () => {
-      if (!confirm('Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings. (Your cloud saves stay online.)')) return;
+      const older = await olderDataPending();
+      if (!confirm(`Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings. (Your cloud saves stay online.)${older ? '\n\nThis phone also still has older saves from before the last update that haven’t been carried over yet. They will be erased too.' : ''}`)) return;
       await vault.clearAll();
       $('sound').checked = settings.get('sound');
       showGames(); showCrease();

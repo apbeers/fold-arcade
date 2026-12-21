@@ -65,4 +65,17 @@ check('flips are scored', f.flips > 0 && !f.nan, `${f.flips} flips`);
   tapAt(160, 120);
   check('touch: a tap in the middle drives', s.state === 'run' && s.stageIndex === 1);
 }
+// a save from before the wheels had their own motion converts and loads (every older version has a way up)
+{
+  const { game, k, debug, tap } = await loadGame('trucks');
+  game.init(k); tap('a');
+  const mine = JSON.parse(JSON.stringify(game.save(k)));
+  const old = { ...mine, truck: { ...mine.truck } };
+  delete old.truck.wheels;
+  let d = old;
+  for (let n = 2; n <= game.saveVersion; n++) d = game.saveMigrations[n](d);
+  game.init(k); game.load(d, k);
+  const T = debug.state.truck;
+  check('a v1 save converts and loads with fresh wheels', Array.isArray(T.wheels) && T.wheels.length === 2 && Number.isFinite(T.wheels[0].d) && T.x === mine.truck.x);
+}
 done();

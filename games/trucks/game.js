@@ -371,6 +371,11 @@ export default {
   keys: { a: { label: 'Gas' }, b: { label: 'Brake · reverse' }, select: { label: 'Restart stage' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   background: '#6fbbe8',
   saveVersion: 3,      // 3: wheels have their own motion
+  saveMigrations: {
+    2: (d) => d,       // (2 changed only what the stage held, which a run rebuilds)
+    // 3: a truck from before has no wheels of its own: it gets the fresh truck's when it loads (see load)
+    3: (d) => ({ ...d, truck: { ...d.truck, wheels: Array.isArray(d.truck?.wheels) && d.truck.wheels.length === 2 ? d.truck.wheels : null } }),
+  },
 
   init(k) {
     s = {
@@ -394,6 +399,8 @@ export default {
   load(d, k) {
     if (!STAGES[d.stageIndex] || !d.truck) throw new Error('bad save');
     startRun(k, d.stageIndex);
+    const fresh = s.truck.wheels;
+    if (!Array.isArray(d.truck.wheels) || d.truck.wheels.length !== fresh.length) d.truck = { ...d.truck, wheels: fresh };
     Object.assign(s, { truck: d.truck, time: d.time, taken: d.taken, runCoins: d.runCoins, flips: d.flips || 0 });
     s.cam = { x: d.truck.x, y: d.truck.y, z: 1 };
   },
