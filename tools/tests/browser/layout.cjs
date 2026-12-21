@@ -79,9 +79,16 @@ const CASES = [
     await p.waitForTimeout(500);
     const idle = await p.evaluate(() => window.__resets);
     check('resize events with no change in size leave the canvas alone', idle === 0, `${idle} resets`);
-    // fold in steps, the way the phone reports it (an in-between size on the way)
+    // fold in steps, the way the phone reports it (an in-between size on the way, within a frame or two).
+    // The page's frames are held meanwhile: on a busy machine the next step can take longer to arrive than
+    // the kit's wait for the size to settle (3 frames), which a phone never does
+    await p.evaluate(() => { const raf = window.requestAnimationFrame.bind(window), q = [];
+      window.requestAnimationFrame = (f) => { q.push(f); return 0; };
+      window.__release = () => { window.requestAnimationFrame = raf; for (const f of q.splice(0)) raf(f); }; });
     await p.setViewportSize({ width: 669, height: 678 }); await p.waitForTimeout(16);
-    await p.setViewportSize({ width: 382, height: 678 }); await p.waitForTimeout(800);
+    await p.setViewportSize({ width: 382, height: 678 });
+    await until(() => p.evaluate(() => innerWidth === 382));
+    await p.evaluate(() => window.__release()); await p.waitForTimeout(800);
     const folds = await p.evaluate(() => window.__resets);
     check('folding resizes the canvas once, not on every step', folds === 1, `${folds} resets`);
     const closed = await layout(p);

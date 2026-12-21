@@ -3,16 +3,18 @@
 //
 //   node tools/tests/browser/arcade.cjs       (server: tools/test-server.sh start)
 
-const { BASE, OUT, DUO_OPEN, launch, page, check, done } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, gameReady } = require('../lib/browser.cjs');
 const path = require('path');
 
 (async () => {
   const b = await launch();
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
   const wait = (ms) => p.waitForTimeout(ms);
+  // a game's play is counted once it has started (on a busy machine that can take a while)
+  const plays = (id) => () => p.evaluate((id) => JSON.parse(localStorage.getItem(`fold-arcade.${id}.stats`))?.plays >= 1, id);
 
   // ---- achievements: a score unlocks one, play counts and time add up, the banner shows
-  await p.goto(BASE + 'play.html?g=snake'); await wait(600);
+  await p.goto(BASE + 'play.html?g=snake'); await gameReady(p); await until(plays('snake'));
   const stats1 = await p.evaluate(() => JSON.parse(localStorage.getItem('fold-arcade.snake.stats')));
   check('opening a game counts a play', stats1?.plays === 1, JSON.stringify(stats1));
   const unlocked = await p.evaluate(async () => {
@@ -27,12 +29,12 @@ const path = require('path');
   check('a score past the target unlocks it once', unlocked.got.join() === 'First Bites', unlocked.got.join());
   check('play time adds up', unlocked.stats.seconds >= 700, String(unlocked.stats.seconds));
   // the kit's own k.scores.submit unlocks score achievements (Snake, through the real game page)
-  await p.goto(BASE + 'play.html?g=breakout'); await wait(600);
+  await p.goto(BASE + 'play.html?g=breakout'); await gameReady(p); await until(plays('breakout'));
   await p.evaluate(async () => {
     const { createTracker } = await import('/kit/achievements.js');
     createTracker('breakout').achieve('clear');
   });
-  await p.goto(BASE); await wait(500);
+  await p.goto(BASE); await until(() => p.evaluate(() => /games? played/.test(document.getElementById('awards-total')?.textContent || '')));
   const total = await p.innerText('#awards-total');
   check('home shows the achievement total', /^2 of \d+ achievements · 2 games played/.test(total), total);
   const cards = await p.innerText('#games');
@@ -43,12 +45,12 @@ const path = require('path');
   await p.screenshot({ path: path.join(OUT, 'arcade-home.png'), fullPage: true });
 
   // ---- remapping and left-handed, set through the Settings page
-  await p.goto(BASE + 'settings.html'); await wait(500);
+  await p.goto(BASE + 'settings.html'); await p.waitForSelector('#remap-a');
   await p.selectOption('#remap-a', 'b'); await wait(100);
   const swapped = await p.evaluate(() => ({ a: document.getElementById('remap-a').value, b: document.getElementById('remap-b').value, saved: JSON.parse(localStorage.getItem('fold-arcade.settings')).buttons }));
   check('picking B for the A button swaps A and B', swapped.a === 'b' && swapped.b === 'a' && swapped.saved.a === 'b' && swapped.saved.b === 'a', JSON.stringify(swapped));
   await p.check('#lefty');
-  await p.goto(BASE + 'play.html?g=snake'); await wait(600);
+  await p.goto(BASE + 'play.html?g=snake'); await gameReady(p); await p.waitForSelector('.pad-face');
   const pad = await p.evaluate(() => {
     const r = (s) => document.querySelector(s)?.getBoundingClientRect();
     const btns = [...document.querySelectorAll('.pad-btn')].map((e) => e.firstChild.textContent);

@@ -39,11 +39,11 @@ command -v uv >/dev/null 2>&1 && all+=("$DIR"/server/pytest.mjs)
 # Tests as "path games": games is * (all) or the FOLD_GAMES a smoke run is narrowed to (map.mjs).
 tests=()
 from_map() {   # read map.mjs's plan: show why, keep the runs; a "full" line means everything
-  local line full=0
+  local line full=0 t g
   while IFS= read -r line; do
     case "$line" in
       why\ *)  echo "${line#why }" ;;
-      run\ *)  set -- ${line#run }; tests+=("$DIR/$1.$([[ $1 == browser/* ]] && echo cjs || echo mjs) $2") ;;
+      run\ *)  read -r t g <<<"${line#run }"; tests+=("$DIR/$t.$([[ $t == browser/* ]] && echo cjs || echo mjs) $g") ;;
       full\ *) echo "${line#full }"; full=1 ;;
       none)    echo "nothing to test"; exit 0 ;;
     esac
