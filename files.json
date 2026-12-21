@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "1c37b676a237",
-  "size": 8804792,
+  "hash": "79c19b27bed3",
+  "size": 8813470,
   "files": [
    [
     "index.html",
@@ -15,8 +15,8 @@
    ],
    [
     "settings.html",
-    27227,
-    "0bb557319acb"
+    27249,
+    "229caa461f9d"
    ],
    [
     "site.css",
@@ -70,8 +70,8 @@
    ],
    [
     "kit/codes.js",
-    3652,
-    "eddec0d99439"
+    3752,
+    "667409271b81"
    ],
    [
     "kit/controls.js",
@@ -130,8 +130,8 @@
    ],
    [
     "kit/home-people.js",
-    6961,
-    "499259dc6ba1"
+    6997,
+    "da21450bb506"
    ],
    [
     "kit/input.js",
@@ -225,13 +225,13 @@
    ],
    [
     "kit/people.js",
-    8763,
-    "5d9af5d979fd"
+    10096,
+    "a304fd614f03"
    ],
    [
     "kit/platform-manual.js",
-    6746,
-    "775d377e3bb2"
+    7357,
+    "3a86e8b51e13"
    ],
    [
     "kit/problems.js",
@@ -260,18 +260,18 @@
    ],
    [
     "kit/share-game.js",
-    5203,
-    "16449b9071ec"
+    5221,
+    "e2d3446f1fe3"
    ],
    [
     "kit/share.css",
-    7197,
-    "0630f77ed653"
+    8061,
+    "46948ee8b547"
    ],
    [
     "kit/share.js",
-    20824,
-    "af6aa2f93b9f"
+    21752,
+    "632108e47933"
    ],
    [
     "kit/sound.js",
@@ -315,8 +315,8 @@
    ],
    [
     "kit/vault-cloud.js",
-    32476,
-    "cb7000f54021"
+    33152,
+    "ea62b5b4f13a"
    ],
    [
     "kit/vault.js",
@@ -361,7 +361,7 @@
    [
     "kit/version.js",
     562,
-    "b1e03dec79df"
+    "4c7bc6c46d19"
    ],
    [
     "kit/versions.js",
@@ -375,8 +375,8 @@
    ],
    [
     "kit/your-player.js",
-    8659,
-    "14ff3319192c"
+    12749,
+    "6e73b9d4eb0d"
    ],
    [
     "games/games.js",

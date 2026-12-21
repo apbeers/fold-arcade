@@ -59,8 +59,8 @@ const { PLATFORM_MANUAL } = await import('../../../kit/platform-manual.js');
 check('the platform manual has the arcade\'s topics', normalize(PLATFORM_MANUAL)?.length === PLATFORM_MANUAL.length && ['Saving your game', 'Playing together', 'Settings', 'Graphics'].every((t) => PLATFORM_MANUAL.some((s) => s.title === t)));
 {
   const body = (t) => PLATFORM_MANUAL.find((s) => s.title === t)?.body || '';
-  check('…and is true to what\'s live: cloud saves, signing your devices in, player cards, sharing worlds, online play, chat and friends, nothing left "coming"',
-    /Cloud saves are on by default/.test(body('Cloud saves and your devices')) && /scan your player card/.test(body('Cloud saves and your devices'))
+  check('…and is true to what\'s live: cloud saves, signing your devices in, private and friend codes, sharing worlds, online play, chat and friends, nothing left "coming"',
+    /Cloud saves are on by default/.test(body('Cloud saves and your devices')) && /scan your private code/.test(body('Cloud saves and your devices'))
     && /My code/.test(body('Player card and codes')) && /Share world/.test(body('Playing together')) && /Chat/.test(body('Playing together'))
     && /Ask to join/.test(body('Friends')) && !PLATFORM_MANUAL.some((x) => /\bComing\b/i.test(x.body)));
 }

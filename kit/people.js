@@ -4,7 +4,10 @@
 //
 //   const c = await confirmFor(cloud, text, { gameTitle })   what a scanned or typed code would do:
 //     { kind, title, text: [lines], warn, yes, no, go: async () => result } or { bad: true, title, text }
-//     result: { kind: 'player', player } | { kind: 'invite', world } | { kind: 'addme' } | { kind: 'own' }
+//     A private player code (6 words) first gets a strong warning card { kind: 'private', warn, next: <the
+//     usual 'Play as ...?' card> }: nothing happens until yes, which shows `next`. A friend code (5 words)
+//     gets 'Add <name> as a friend?'.
+//     result: { kind: 'player', player } | { kind: 'friend', player } | { kind: 'invite', world } | { kind: 'addme' } | { kind: 'own' }
 //   const f = createFriends(cloud)   the friends list kept fresh from the server's nudges:
 //     f.list · f.online() (online friends, playing first) · f.onChange(fn) · await f.refresh()
 //     f.incoming (asks to join your worlds) · f.answer(ask, yes) · await f.join(friend) →
@@ -49,16 +52,38 @@ export async function confirmFor(cloud, text, { gameTitle = (id) => id } = {}) {
   if (!c) return { bad: true, title: 'That’s not a Fold Arcade code', text: ['Fold Arcade codes are words like otter-maple-ruby-cedar.'] };
   const me = cloud.player();
   try {
+    if (c.kind === 'friend') {
+      let r;
+      try { r = await cloud.peekFriend(c.code); } catch (e) {
+        if (e?.code === 'self') return { kind: 'friend', title: 'That’s your own friend code', text: ['Give it to a friend so they can add you.'], own: true };
+        throw e;
+      }
+      const p = r.player;
+      if (r.already) return { kind: 'friend', player: p, title: `You and ${p.name} are already friends`, text: [], own: true };
+      return {
+        kind: 'friend', player: p,
+        title: `Add ${p.name} as a friend?`,
+        text: ['You will see each other online and can join each other’s games.'],
+        yes: 'Add friend',
+        go: async () => ({ kind: 'friend', player: (await cloud.addFriend(c.code)).friend }),
+      };
+    }
     if (c.kind === 'player') {
       const p = await cloud.peekPlayer(c.code);
       if (me && p.id === me.id) return { kind: 'player', title: 'That’s you already', text: [`This ${deviceWord()} is already signed in as ${p.name}.`], own: true };
-      return {
+      const next = {
         kind: 'player', player: p,
         title: `Play as ${p.name} on this ${deviceWord()}?`,
         text: ['Your saves and settings will come here, and stay in step with your other devices.'],
         warn: me ? `This ${deviceWord()} is signed in as ${me.name} now. ${me.name}’s saves stay safe online.` : null,
         yes: `Play as ${p.name}`,
         go: async () => ({ kind: 'player', player: await cloud.signIn(c.code) }),
+      };
+      return {
+        kind: 'private', danger: true, next,
+        title: 'This is a private sign-in code',
+        text: ['Continuing makes this device become that player. Only go on if it is YOUR code, from your other device.'],
+        yes: 'Continue', no: 'Cancel',
       };
     }
     if (c.kind === 'invite') {

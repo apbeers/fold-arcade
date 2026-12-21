@@ -43,14 +43,34 @@ try {
   const annCode = await ann.c.playerCode();
   const pc = device();
   card = await confirmFor(pc.c, `https://andrewbeers.me/fold-arcade/#p=${annCode}`);
-  check('a player code: "Play as Ann on this …?", no warning on a fresh device, nothing done yet', card.kind === 'player' && /^Play as Ann on this/.test(card.title) && !card.warn && !pc.c.player(), card.title);
+  check('a private player code gets a strong warning card first, and nothing is done', card.kind === 'private' && card.danger && /private sign-in code/.test(card.title) && /Only go on if it is YOUR code/.test(card.text.join(' ')) && !pc.c.player(), card.title);
+  card = card.next;
+  check('…yes shows the usual card: a player code: "Play as Ann on this …?", no warning on a fresh device, nothing done yet', card.kind === 'player' && /^Play as Ann on this/.test(card.title) && !card.warn && !pc.c.player(), card.title);
   await pc.c.syncNow();      // now this device is someone (a new player of its own)
-  card = await confirmFor(pc.c, annCode);
+  card = (await confirmFor(pc.c, annCode)).next;
   check('…signed in as someone else: a warning names them', /signed in as/.test(card.warn || '') && card.warn.includes(pc.c.player().name), card.warn);
   const r = await card.go();
   check('…yes: this device is Ann now', r.player?.id === ann.c.player().id && pc.c.player()?.id === ann.c.player().id);
   card = await confirmFor(ann.c, annCode);
   check('your own code on your own device: "That’s you already"', card.own && /you already/.test(card.title));
+
+  // the friend code: safe to share, only adds a friend
+  const annFriend = await ann.c.friendCode();
+  check('a friend code has five words and is not the private code', annFriend.split('-').length === 5 && annFriend !== annCode && (await ann.c.friendCode()) === annFriend);
+  const fay = device('Fay'); await fay.c.syncNow();
+  card = await confirmFor(fay.c, `https://andrewbeers.me/fold-arcade/#f=${annFriend}`);
+  check('a friend code: "Add Ann as a friend?", nothing done yet', card.kind === 'friend' && card.title === 'Add Ann as a friend?' && (await fay.c.friends()).length === 0, card.title);
+  card = await confirmFor(fay.c, annFriend.toUpperCase().replace(/-/g, ' '));
+  check('…typed loosely reads the same', card.title === 'Add Ann as a friend?');
+  const fr = await card.go();
+  check('…yes: they are friends both ways', fr.player?.name === 'Ann' && (await fay.c.friends()).some((f) => f.name === 'Ann') && (await ann.c.friends()).some((f) => f.name === 'Fay'));
+  card = await confirmFor(fay.c, annFriend);
+  check('…again: already friends', card.own && /already friends/.test(card.title), card.title);
+  card = await confirmFor(ann.c, annFriend);
+  check('your own friend code: says so', card.own && /your own friend code/.test(card.title), card.title);
+  await ann.c.newFriendCode();
+  card = await confirmFor(bob.c, annFriend);
+  check('a replaced friend code is not working', card.bad, card.title);
 
   // add me: an unsigned device shows a code, Ann's phone approves it
   const tablet = device();

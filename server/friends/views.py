@@ -8,8 +8,10 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from accounts import codes
+from accounts.models import Player
 from accounts.views import player_json
-from fold.api import ApiError, api, bad, iso, not_found, rate_limit
+from fold.api import ApiError, api, bad, client_ip, iso, not_found, rate_limit
 from worlds import presence
 
 from . import services
@@ -50,6 +52,37 @@ def friend(request, player_id):
     if not services.remove(request.player, player_id):
         raise not_found()
     return {"ok": True}
+
+
+def _by_friend_code(request):
+    """The player a friend code names (rate limited like every code try), or the same 404 as other codes."""
+    rate_limit("friendadd", client_ip(request), settings.RATE_FRIEND_ADD)
+    rate_limit("friendadddev", request.device.pk, settings.RATE_FRIEND_ADD)
+    code = codes.normalize(request.data.get("code"), codes.FRIEND_WORDS)
+    other = Player.objects.filter(friend_code=code, archived_at__isnull=True).first() if code else None
+    if other is None:
+        raise not_found("code_invalid", "that friend code isn't right (or a newer one replaced it)")
+    if other.pk == request.player.pk:
+        raise ApiError(409, "self", "that's your own friend code")
+    return other
+
+
+@api("POST")
+def peek_friend(request):
+    """Whose friend code is this, for "Add Ann as a friend?". Adds nobody."""
+    other = _by_friend_code(request)
+    return {"player": player_json(other), "already": services.are_friends(request.player.pk, other.pk)}
+
+
+@api("POST")
+def add_friend(request):
+    """Add a player by their friend code (5 words, safe to share). Both ways, like an explicit invite: it also
+    brings back someone who was removed. The code gives nothing else (no saves, no sign-in)."""
+    other = _by_friend_code(request)
+    already = services.are_friends(request.player.pk, other.pk)
+    if not already:
+        services.befriend(request.player, other, explicit=True)
+    return {"friend": player_json(other), "already": already}
 
 
 @api("POST")

@@ -124,6 +124,14 @@ def my_code(request):
     return {"code": p.code, "issued": iso(p.code_issued_at)}
 
 
+@api("GET", "POST")
+def my_friend_code(request):
+    """The safe code: lets someone add this player as a friend and nothing else."""
+    p = request.player
+    code = p.ensure_friend_code(new=request.method == "POST")
+    return {"code": code, "issued": iso(p.friend_code_issued_at)}
+
+
 @api("GET")
 def my_devices(request):
     rows = request.player.devices.filter(archived_at__isnull=True)

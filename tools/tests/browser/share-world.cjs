@@ -1,7 +1,7 @@
 // Sharing a world and the kit's worlds screen in a real browser, against the real platform server
 // (lib/platform-server.mjs; needs uv), with Cragmoor on the open Duo, the outer screen and a computer: in a
 // world you own the pause menu has Share world, which opens two cards side by side ("Invite to this world"
-// with its picture, Always / Once and the people row, and "My player card"); the world's picture is taken
+// with its picture, Always / Once and the people row, and "My friend code"); the world's picture is taken
 // as it saves; Select World is the kit's worlds screen: your world with its picture, a friend's world you
 // joined ("👥 Bob's world", "Bob is playing" with the green light), the synced line, ⋯ with Play, Share,
 // Edit, Delete (Leave for the friend's); Multiplayer has Join a friend (the scanner). Screenshots:
@@ -118,7 +118,7 @@ const fits = (p) => p.evaluate(() => {
         return { both: !!a && !!c, side: !!a && !!c && (narrow ? c.top > a.top : Math.abs(a.top - c.top) < 4) };
       });
       const inv = await text(p, '.fa-sh-invite');
-      check(`${name}: Share world: "Invite to this world" (four words) and "My player card", side by side (stacked on a narrow screen)`, words?.split('-').length === 4 && cards.both && cards.side && /Invite to this world/i.test(inv || '') && /Amber Fen/.test(inv || ''), `${words} ${JSON.stringify(cards)} ${inv}`);
+      check(`${name}: Share world: "Invite to this world" (four words) and "My friend code", side by side (stacked on a narrow screen)`, words?.split('-').length === 4 && cards.both && cards.side && /Invite to this world/i.test(inv || '') && /Amber Fen/.test(inv || ''), `${words} ${JSON.stringify(cards)} ${inv}`);
       check(`${name}: …with Always / Once (Always picked), the people row and Friends can play without me`, /Always/.test(inv) && /Once/.test(inv) && /Friends can play without me/.test(inv)
         && await p.evaluate(() => /Always/.test(document.querySelector('.fa-sh-invite .on, .fa-sh-invite [aria-pressed="true"]')?.textContent || '')), inv);
       check(`${name}: …inside the screen`, await fits(p));

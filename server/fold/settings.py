@@ -198,6 +198,7 @@ RATE_DEVICE = (600, 60)  # any authenticated request, per device
 RATE_CODES = (env_int("RATE_CODES", 10), 60)  # attempts to use a code (sign in, join, peek, approve), per IP and per device
 RATE_NEW_PLAYERS = (30, 3600)  # new players, per IP
 RATE_LINK_POLL = (60, 60)  # polls of an "add me" request, per IP
+RATE_FRIEND_ADD = (env_int("RATE_FRIEND_ADD", 10), 60)  # tries to add a friend by code, per player and per IP
 RATE_ASKS = (10, 60)  # asks to join, per player
 WS_STATUS_RATE = (20, 10)  # "what I'm playing" updates per socket
 

@@ -43,11 +43,12 @@ deploy: `server/AGENTS.md`. In the arcade only `kit/vault-cloud.js` talks to the
 
 All codes are lowercase words from one 256-word list, joined by `-` (e.g. `otter-maple-ruby-cedar`). The
 server accepts any case and any spaces/punctuation between words, so people can type them loosely. **The
-number of words says what a code is**, so one "Scan or type a code" box handles all three:
+number of words says what a code is**, so one "Scan or type a code" box handles all four:
 
 | Words | Code | Lives | Used for |
 |---|---|---|---|
-| 6 | Player code | Until "New code" | Sign another device in as this player (sync). Secret: treat like a password |
+| 6 | **Private code** (player code) | Until "Reset private code" | Sign another device in as this player (sync). **Secret: works like a password, never shared** |
+| 5 | **Friend code** | Until "New friend code" | Lets someone add this player as a friend and nothing else (no saves, settings, devices or sign-in). **Safe to share**: it is what My code shows |
 | 4 | Invite code | Always: until "New code"; Once: one join; both: until the room closes | Join a world or room |
 | 3 | "Add me" code | 10 minutes, once | A new device asks a signed-in one to let it in |
 
@@ -71,8 +72,10 @@ ones). Each browser/app is a **device** with its own token.
 | `POST /api/signin/peek` | `{code}` (player code) | `{player}`: whose card it is, for "Play as Andrew on this computer?" (counts as a code attempt) |
 | `GET /api/me` | | `{player, device, ice_servers, lease_secs, settings: {auto_friends, show_presence}}` |
 | `PATCH /api/me` | `{name?, color?, icon?, auto_friends?, show_presence?}` | same as GET; all the player's sockets get `{t:"me"}` |
-| `GET /api/me/code` | | `{code, issued}`: for "Show my QR code" |
-| `POST /api/me/code` | | `{code, issued}`: **New code** (the old one stops working; signed-in devices stay) |
+| `GET /api/me/code` | | `{code, issued}`: the PRIVATE player code, for Settings → Your player (hidden until asked; never on a share card) |
+| `POST /api/me/code` | | `{code, issued}`: **Reset private code** (the old one stops working; signed-in devices stay) |
+| `GET /api/me/friend-code` | | `{code, issued}`: the safe 5-word friend code (made on first ask, then stable); what My code shows |
+| `POST /api/me/friend-code` | | `{code, issued}`: **New friend code** (the old one stops working; friends stay) |
 | `GET /api/me/devices` | | `{devices: [{id, label, created, last_seen, current}]}` |
 | `PATCH /api/me/devices/<id>` | `{label}` | `{device}` |
 | `DELETE /api/me/devices/<id>` | | `{ok}`: sign that device out (its sockets get `signed_out`) |
@@ -81,7 +84,7 @@ ones). Each browser/app is a **device** with its own token.
 "Signed-in" answers: `{player: {id, name, color, icon, created}, device: {id, label, ...}, token, code}`.
 
 **Flows.** First launch with a connection: `POST /api/players`, store `token`, then sync (below).
-*Show my QR code*: `GET /api/me/code` → QR of `#p=<code>`. *Scan on the new device*: `POST /api/signin`,
+*My code* (friends): `GET /api/me/friend-code` → QR of `#f=<code>`. *Private code* (Settings, behind a confirm): `GET /api/me/code` → QR of `#p=<code>`, never shared. *Scan on the new device*: `POST /api/signin`,
 store the token, pull everything. *Reverse ("add me")*: the new device calls `POST /api/link`, shows `#a=<code>`
 and polls `/api/link/poll` every 2 s; the signed-in device scans it and calls `/api/me/link/approve`; the
 next poll returns the token. A player has at most 20 devices.
@@ -201,6 +204,8 @@ the game and detail from the socket's `status` frame and the world they're in.
 | `GET /api/me/friends` | | `{friends: [player + {since, online, playing: {game, detail, world: {id, name, game, persistent, owner, join: "join"\|"ask"}}}], settings}`, online first |
 | `DELETE /api/me/friends/<player>` | | `{ok}`: removed both ways |
 | `POST /api/me/friends/join` | `{world}` | `{world}`: in as a member when allowed (a member already, or a friend's open room); else `403 ask_needed`, `409 world_full` |
+| `POST /api/friends/peek` | `{code}` (friend code) | `{player, already}`: whose code it is, for "Add Ann as a friend?"; adds nobody; same errors and limit as add |
+| `POST /api/friends/add` | `{code}` (friend code) | `{friend: player, already}`: both ways, like an invite (also brings back a removed friend). `404 code_invalid` (wrong, replaced, or not a 5-word code), `409 self`; 10 tries a minute per IP and per device (`RATE_FRIEND_ADD`) |
 | `GET /api/asks` | | `{incoming: [ask], outgoing: [ask]}` (open asks to your worlds; your own) |
 | `POST /api/asks` | `{world}` | `{ask}`: ask the owner to join (a friend of the owner or of someone in it; `409 already_member`; 10 a minute) |
 | `GET /api/asks/<id>` · `POST /api/asks/<id>` (owner) | `{answer: "yes"\|"no"}` | `{ask}`; yes: a member, and friends. Asks last 10 minutes |
@@ -299,7 +304,7 @@ results go in each player's own `karts` store if the game keeps them).
 | Storage | 100 MB per player (own stores), 200 MB per world |
 | Devices / owned worlds / members | 20 per player / 100 per player / 16 per world (or `max_members`) |
 | Unused Once codes | 50 per world |
-| Requests | 600 a minute per device; code attempts (sign in, join, peek, approve) 10 a minute per IP and per device (`RATE_CODES`); asks 10 a minute; new players and add-me requests 30 an hour per IP |
+| Requests | 600 a minute per device; code attempts (sign in, join, peek, approve) 10 a minute per IP and per device (`RATE_CODES`), friend-code adds the same (`RATE_FRIEND_ADD`); asks 10 a minute; new players and add-me requests 30 an hour per IP |
 | Socket | frame 64 KB, signal 16 KB (50/5 s), relay 8 KB (60/s), chat 300 chars (5/5 s) |
 | Name / world name / device label | 1–24 / 1–40 / 0–40 characters |
 

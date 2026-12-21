@@ -15,7 +15,8 @@
 //   cloud.start()                     every page (updates.js startApp does it); cloud.syncNow()
 //   cloud.player()                    { id, name, color, icon } or null; cloud.onPlayer(fn)
 //   cloud.setName(name)               kept and sent when online
-//   await cloud.playerCode()          the 6-word code ("Show my QR code"); newPlayerCode() replaces it
+//   await cloud.playerCode()          the PRIVATE 6-word code (Settings only, never shared); newPlayerCode() replaces it
+//   await cloud.friendCode()          the safe 5-word friend code (My code); newFriendCode(); peekFriend(code); addFriend(code)
 //   await cloud.signIn(code)          this device becomes that player's (their saves come down, ours merge up)
 //   cloud.addMe()                     { code, link, done: Promise<player>, cancel() }: a new device asks
 //   await cloud.approve(code)         a signed-in device lets it in
@@ -458,6 +459,11 @@ export function createCloud(v = defaultVault, opts = {}) {
       const id = ident(); if (id) keep({ ...id, player: { ...id.player, name } });
       kick(0);
     },
+    // The friend code is safe to share (it only lets people add you); the player code below is PRIVATE.
+    async friendCode() { await ensurePlayer(); return (await call('GET', '/api/me/friend-code')).code; },
+    async newFriendCode() { await ensurePlayer(); return (await call('POST', '/api/me/friend-code')).code; },
+    async peekFriend(code) { return api.request('POST', '/api/friends/peek', { code }); },
+    async addFriend(code) { const a = await api.request('POST', '/api/friends/add', { code }); kick(0); return a; },
     async playerCode() { await ensurePlayer(); return (await call('GET', '/api/me/code')).code; },
     async newPlayerCode() { await ensurePlayer(); return (await call('POST', '/api/me/code')).code; },
     async signIn(code) { return switchTo(await call('POST', '/api/signin', { code, label }, { auth: false })); },

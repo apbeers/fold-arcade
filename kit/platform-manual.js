@@ -14,13 +14,13 @@ export const PLATFORM_MANUAL = [
     title: 'Cloud saves and your devices',
     body: 'Cloud saves are on by default: whenever you have a connection, your saves, worlds, scores and settings are also copied online in the background. Play never waits for it, and with no connection everything keeps working and catches up later. The pause menu shows two dots: saved on this device, and synced online (green: done, red: not yet).\n'
       + 'Graphics, the screen split and your keys belong to each device, so they are not copied.\n'
-      + 'Your other devices can be you too: on the new one tap Scan on the home screen and scan your player card (or type its six words), or on the new one open Settings → Your player → Add this device and approve it from a device that is already you. Your saves and settings then follow you there. Settings → Your player lists your devices: rename one, or sign it out.',
+      + 'Your other devices can be you too: on the new one tap Scan on the home screen and scan your private code (Settings → Your player → Sign in on another device: Show my private code, then scan it from the new device, or type its six words), or on the new one open Settings → Your player → Add this device and approve it from a device that is already you. Your saves and settings then follow you there. Settings → Your player lists your devices: rename one, or sign it out.',
   },
   {
     title: 'Player card and codes',
     body: 'You are a player: a name, a colour and a picture (Settings → Your player; change them any time). The first time you open the arcade online it gives you a friendly name you can change there and then.\n'
-      + 'My code (on the home screen, and in every game\'s pause menu) shows your player card: a QR code and six words. It signs your own devices in as you, so treat it like a password and don\'t give it to friends. New code (Settings → Your player) makes a new one and stops the old one working.\n'
-      + 'Scan (home screen and pause menu) reads any Fold Arcade code with the camera, or type its words in the box under it: six words sign this device in as that player, four words are an invite to a friend\'s world or race, three words are a device asking to be added. It always asks first.',
+      + 'There are two codes. Your FRIEND code is safe to share: My code (on the home screen, and in every game\'s pause menu) shows it as a QR code and five words, and it only lets people add you as a friend. New friend code (Settings → Your player) makes a new one and stops the old one working. Your PRIVATE code (Settings → Your player → Sign in on another device) works like a password: anyone with it can play as you and use your saves. It is hidden until you ask, never has a Share button, and hides itself again; never give it to anyone. Reset private code makes a new one.\n'
+      + 'Scan (home screen and pause menu) reads any Fold Arcade code with the camera, or type its words in the box under it: six words are a private sign-in code (it warns you first: only for your own code), five words are a friend\'s code (it asks to add them as a friend), four words are an invite to a friend\'s world or race, three words are a device asking to be added. It always asks first.',
   },
   {
     title: 'Playing together',
@@ -31,12 +31,12 @@ export const PLATFORM_MANUAL = [
   },
   {
     title: 'Friends',
-    body: 'Anyone you play with online becomes a friend by themselves. The top of the home screen shows friends who are online, the game they are playing and which world or map, with Join: straight in if you are in that world or it is an open race, otherwise Ask to join, which asks the owner (only owners invite). Asks to join your worlds show at the top too, and in the pause menu, with Yes or No.\n'
+    body: 'Anyone you play with online becomes a friend by themselves, and so does anyone who scans your friend code (My code) or whose friend code you scan. The top of the home screen shows friends who are online, the game they are playing and which world or map, with Join: straight in if you are in that world or it is an open race, otherwise Ask to join, which asks the owner (only owners invite). Asks to join your worlds show at the top too, and in the pause menu, with Yes or No.\n'
       + 'Settings → Your player → Friends: remove a friend, turn off adding the people you play with, or turn off Show me online so nobody sees what you are playing.',
   },
   {
     title: 'Pause menu',
-    body: 'START (the ☰ button, Esc on a computer, or Back on Android) pauses any game. From the pause menu: Resume, Guide, Ask, My QR code (Share world in a world of yours), Scan code, Sound, Music, Stats, Graphics (in games that have it), Controls (on a computer) and Home. Starting a new game is on each game\'s own main screen.',
+    body: 'START (the ☰ button, Esc on a computer, or Back on Android) pauses any game. From the pause menu: Resume, Guide, Ask, My QR code, your friend code (Share world in a world of yours), Scan code, Sound, Music, Stats, Graphics (in games that have it), Controls (on a computer) and Home. Starting a new game is on each game\'s own main screen.',
   },
   {
     title: 'Guide and Ask',

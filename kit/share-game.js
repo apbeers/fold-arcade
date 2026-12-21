@@ -1,5 +1,5 @@
 // Sharing and friends inside a game (kit.js wires it in): the pause menu's share row ("Share world" in a
-// world you own, else "My QR code", and "Scan code"; the same spot in every game), a friend's ask to join
+// world you own, else "My QR code" (the friend card), and "Scan code"; the same spot in every game), a friend's ask to join
 // one of your worlds (a notice, and a line at the top of the pause menu), what friends see you playing
 // (the game, and the world's name: k.worlds.playing), the world's picture (taken from the game screen when
 // the game saves, at most once a minute, kept in the world's store), and a link the game was opened with
@@ -51,7 +51,7 @@ export function createShareGame({ k, entry, cloud, gameTitle, place, hold, relea
     step: (input) => share.step(input),
     escape: () => share.escape(),
     scan: () => share.scan(),
-    // Share a world from a game's own screen (the worlds list): its invite card beside my player card
+    // Share a world from a game's own screen (the worlds list): its invite card beside my friend card
     async cards({ world = null } = {}) {
       fromMenu = false;
       const w = world ? { space: entry.id, id: world.id, name: world.name, picture: world.picture || await k.worlds.picture(world.id) } : null;

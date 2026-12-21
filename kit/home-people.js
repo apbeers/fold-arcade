@@ -1,7 +1,7 @@
-// The arcade home screen's people: "My QR code" and "Scan" in the header (the same two as every game's pause
+// The arcade home screen's people: "My code" (the friend code, safe to share) and "Scan" in the header (the same two as every game's pause
 // menu), the friends strip at the top (friends online: who, the game, the world or map, and Join or Ask to
 // join), asks from friends to join your worlds (Yes / No), and a code the arcade was opened with (a phone's
-// camera opening a QR's link: #p= / #w= / #a=) going straight to its confirm card, and on the first launch
+// camera opening a QR's link: #p= / #f= / #w= / #a=) going straight to its confirm card, and on the first launch
 // online a hello with the player's name to change.
 //
 //   mountHomePeople({ buttons, strip, gameTitle })   buttons: where the two header buttons go; strip: the

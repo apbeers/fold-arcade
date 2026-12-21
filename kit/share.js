@@ -1,18 +1,18 @@
 // The arcade's sharing screens, the same on the home screen, in Settings and in every game's pause menu:
-// "Show my QR code" (my player card; in a world I own, the world's invite card beside it), "Scan a code"
+// "My QR code" (my FRIEND card, safe to share; in a world I own, the world's invite card beside it), "Scan a code"
 // (the camera, with a box to type or paste a code under it), the one confirm card every code gets
 // (kit/people.js says what it is), and a friend's "ask to join" (Yes / No). Draws over the page or the game
 // screen; works by touch, mouse, keys and controller (step(input): d-pad moves, A picks, B goes back).
 //
 //   const sh = createShare({ cloud, parent, place: (el) => {}, gameTitle, onOpenChange(open), onDone(result) })
 //   sh.cards({ world })     world: { space, id, name, picture } of a world being played (the invite card shows
-//                           only to its owner), or none: just my player card
+//                           only to its owner), or none: just my friend card (never the private player code)
 //   sh.scan()               the scanner (camera, a picture from the photo library or files, or typed), then the confirm card;  sh.confirm(text): straight to the card
 //   sh.ask(ask, friends)    "Bob asks to join Misty Heath": Yes / No (friends: kit/people.js createFriends)
 //   sh.addMe()              this device shows a one-time "add me" code for a device that's already you to scan
 //   sh.hello(onName)        the first launch: your player, and a box to change the name
 //   sh.open · sh.close() · sh.step(input) · sh.escape() (back one screen; false when closed)
-//   onDone({ kind: 'invite', world } | { kind: 'player', player } | { kind: 'addme' }): after a yes went through
+//   onDone({ kind: 'invite', world } | { kind: 'friend', player } | { kind: 'player', player } | { kind: 'addme' }): after a yes went through
 
 import { qrCanvas, startCamera, readQRFromImage } from './qr.js';
 import { codeLink, readCode } from './codes.js';
@@ -101,20 +101,23 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
   function title(t, sub) { panel.append(el('div', 'fa-sh-title', t)); if (sub) panel.append(el('div', 'fa-sh-text', sub)); }
 
   // ------------------------------------------------------------ cards
-  function playerCard() {
+  // My code: the FRIEND card. Safe to share: it only lets people add you as a friend. The private
+  // sign-in code is never drawn here (Settings → Your player, behind two confirms, no Share button).
+  function friendCard() {
     const card = el('div', 'fa-sh-card fa-sh-player');
-    card.append(el('div', 'fa-sh-head', 'My player card'));
+    card.append(el('div', 'fa-sh-head', 'My friend code'));
     const me = cloud.player();
     const who = el('div', 'fa-sh-who');
     who.append(avatar(me || { name: '?' }, 'l'), el('b', null, me?.name || 'You'));
     const body = el('div', 'fa-sh-body', 'Getting your code…');
     card.append(who, body);
-    cloud.playerCode().then((code) => {
-      body.replaceChildren(qrCanvas(codeLink('player', code), { px: 4, cls: 'fa-qr' }), el('div', 'fa-sh-words', code),
-        el('div', 'fa-sh-note', `Scan it on your other devices to play as you there. Keep it to yourself: it works like a password.`));
+    cloud.friendCode().then((code) => {
+      const link = codeLink('friend', code);
+      body.replaceChildren(qrCanvas(link, { px: 4, cls: 'fa-qr' }), el('div', 'fa-sh-words', code),
+        el('div', 'fa-sh-note fa-sh-safe', 'Friend code: safe to share. It only lets people add you as a friend.'));
       const row = el('div', 'fa-sh-row');
-      row.append(button('Copy', (b) => copy(code, b)));
-      if (canShare()) row.append(button('Share', () => navigator.share({ title: 'My Fold Arcade player card', text: `My Fold Arcade player code: ${code}`, url: codeLink('player', code) }).catch(() => {})));
+      row.append(button('Copy', (b) => copy(link, b)));
+      if (canShare()) row.append(button('Share', () => navigator.share({ title: 'Add me on Fold Arcade', text: `Add me as a friend on Fold Arcade: ${link}` }).catch(() => {})));
       body.append(row);
       // (the who line follows a first launch's new player)
       const p = cloud.player();
@@ -198,7 +201,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
         title(mine ? 'Share' : 'My QR code');
         const row = el('div', 'fa-sh-cards');
         if (mine) row.append(inviteCard(world));
-        row.append(playerCard());
+        row.append(friendCard());
         p.append(row);
         const act = el('div', 'fa-sh-row');
         act.append(button('Scan a code', () => scan()), button('Done', () => close()));
@@ -260,9 +263,12 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
         if (c.world?.owner) { const who = el('div', 'fa-sh-who'); who.append(avatar(c.world.owner), el('span', null, c.world.owner.name)); p.append(who); }
         if (c.player) { const who = el('div', 'fa-sh-who'); who.append(avatar(c.player, 'l'), el('b', null, c.player.name)); p.append(who); }
         if (c.warn) p.append(el('div', 'fa-sh-warn', c.warn));
+        if (c.danger) p.querySelector('.fa-sh-title').classList.add('fa-sh-danger');
         const row = el('div', 'fa-sh-row');
         if (c.bad || c.own) row.append(button(c.own ? 'OK' : 'Try again', () => (c.own ? close() : back()), 'main'));
-        else {
+        else if (c.next) {      // a private sign-in code: the strong warning first, then the usual card
+          row.append(button(c.no || 'Cancel', () => close(), 'main'), button(c.yes || 'Continue', () => { screen.card = c.next; render(); }, 'danger'));
+        } else {
           row.append(button(c.yes || 'Yes', async (b) => {
             b.disabled = true; b.textContent = 'One moment…';
             try { done(await c.go()); } catch (e) { screen.card = { bad: true, title: offline(e) ? 'Connect to the internet to use a code' : 'That code isn’t working', text: [offline(e) ? 'Try again once you have a connection.' : 'It may have been used up, or a newer code replaced it.'] }; render(); }
@@ -284,6 +290,10 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
           const row = el('div', 'fa-sh-row');
           row.append(button('Play now', () => { close(); onDone(result); }, 'main'), button('Later', () => close()));
           p.append(row);
+        } else if (result.kind === 'friend') {
+          title(`You and ${result.player?.name || 'your friend'} are friends`, 'You will see each other online and can join each other’s games.');
+          const row = el('div', 'fa-sh-row'); row.append(button('OK', () => close(), 'main')); p.append(row);
+          onDone(result);
         } else if (result.kind === 'player') {
           title(`You’re ${result.player.name} on this ${deviceWord()} now`, 'Your saves and settings are coming down. The arcade opens again in a moment.');
           setTimeout(() => { close(); onDone(result); }, 1500);

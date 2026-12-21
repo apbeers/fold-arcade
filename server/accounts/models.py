@@ -30,6 +30,13 @@ def new_player_code():
             return code
 
 
+def new_friend_code():
+    while True:
+        code = codes.make(codes.FRIEND_WORDS)
+        if not Player.all_objects.filter(friend_code=code).exists():
+            return code
+
+
 class Player(Archivable):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=24)
@@ -37,6 +44,9 @@ class Player(Archivable):
     icon = models.CharField(max_length=24)
     code = models.CharField(max_length=80, unique=True, help_text="Player code: signs a new device in.")
     code_issued_at = models.DateTimeField(default=timezone.now)
+    friend_code = models.CharField(max_length=80, unique=True, null=True, blank=True, editable=False,
+                                   help_text="Friend code: lets someone add the player as a friend, nothing else.")
+    friend_code_issued_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     last_seen = models.DateTimeField(default=timezone.now)
     auto_friends = models.BooleanField(default=True, help_text="Players you play with become friends.")
@@ -58,6 +68,14 @@ class Player(Archivable):
         self.code_issued_at = timezone.now()
         self.save(update_fields=["code", "code_issued_at"])
         return self.code
+
+    def ensure_friend_code(self, new=False):
+        """The stable friend code (made on first ask); new=True replaces it (the old one stops working)."""
+        if new or not self.friend_code:
+            self.friend_code = new_friend_code()
+            self.friend_code_issued_at = timezone.now()
+            self.save(update_fields=["friend_code", "friend_code_issued_at"])
+        return self.friend_code
 
 
 class Device(Archivable):
