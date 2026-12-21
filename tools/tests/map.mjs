@@ -95,7 +95,7 @@ export const AREA = {
     'bots/cragmoor-grass', 'bots/cragmoor-goals', 'bots/cragmoor-moves', 'bots/cragmoor-sheep', 'bots/cragmoor-switches', 'bots/cragmoor-weather', 'bots/cragmoor-modes',
     'bots/cragmoor-play', 'bots/cragmoor-map'],
   'cragmoor-ui': ['browser/cragmoor-fog', 'browser/cragmoor-looks', 'bots/cragmoor-looks', 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-textures',
-    'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*'],
+    'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-desktop'],
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'browser/saves', 'browser/storage'],
   multiplayer: ['bots/together', 'bots/*twophones', 'browser/together', 'browser/*twophones', 'bots/kit-session', 'bots/kit-lockstep', 'bots/online*', 'browser/online*'],
   kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/layout', 'browser/touch', 'browser/saves',
