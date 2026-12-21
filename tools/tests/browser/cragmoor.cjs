@@ -7,7 +7,7 @@
 //   node tools/tests/browser/cragmoor.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, frame, press, until } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
@@ -19,14 +19,18 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     try { return new Function('d', 'a', src)(m._debug, a); } catch { return null; }   // the world may not be up yet
   }, [fn, arg]);
   await p.goto(BASE + 'play.html?g=cragmoor');
-  let loaded = 0;
-  for (let i = 0; i < 40 && loaded < 9; i++) { await p.waitForTimeout(500); loaded = await dbg('return d.world.chunks.size'); }
+  const chunks = () => dbg('return d.world.chunks.size');
+  await until(async () => (await chunks()) >= 9, 20000, 250);
+  const loaded = await chunks();
   check('the world loads chunks behind the title', loaded >= 9, `${loaded} chunks`);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-title.png'), clip: TOP });
 
-  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
-  let ph = '';
-  for (let i = 0; i < 20 && ph !== 'play'; i++) { await p.waitForTimeout(500); ph = await dbg('return d.S.player.frozen ? \'frozen\' : d.S.phase'); }
+  // main menu → Singleplayer → Create New World → create, each press seen landing on the next page
+  const where = () => dbg('return d.S.phase + ":" + d.home.page');
+  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { const was = await where(); await press(p, 'z'); await until(async () => (await where()) !== was, 3000, 50); }
+  const phase = () => dbg('return d.S.player.frozen ? \'frozen\' : d.S.phase');
+  await until(async () => (await phase()) === 'play', 10000, 250);
+  const ph = await phase();
   check('A starts the game', ph === 'play', ph);
   const music = await p.evaluate(async () => (await import('/kit/music.js')).playing());
   check('calm music is playing', music === true);
@@ -36,7 +40,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const rich = await dbg('return !!(d.R && d.R.rich && d.R.post && d.R.post.rt)');
   check('Shaders mode renders through post-processing', rich);
   await dbg('d.S.opts.shaders = false; d.S.optsChanged = true;');
-  await p.waitForTimeout(800);
+  await until(() => dbg('return !d.R.rich && !d.S.optsChanged'), 5000);
 
   const cdp = await ctx.newCDPSession(p);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
@@ -62,7 +66,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
   // Look straight down at the ground and hold still: that mines.
   await dbg('d.S.player.pitch = -1.5; d.S.player.frozen = false;');
-  await p.waitForTimeout(400);
+  await until(() => dbg('const t = d.S.target; return !!t && t.y < d.S.player.y'), 5000);
   const before = await dbg('const t = d.S.target; return t ? [t.x, t.y, t.z, d.world.get(t.x, t.y, t.z)] : null');
   await touch('touchStart', [{ x: look.x, y: look.y }]);
   let mined = false;
@@ -78,7 +82,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const canvas = await p.evaluate(() => { const r = document.querySelector('#fa-game canvas:not(.fa-gl)').getBoundingClientRect(); return { x: r.x, y: r.y, s: r.width / 320 }; });
   const tapGame = async (gx, gy) => {
     const pt = { x: canvas.x + gx * canvas.s, y: canvas.y + gy * canvas.s };
-    await touch('touchStart', [pt]); await p.waitForTimeout(120); await touch('touchEnd', []); await p.waitForTimeout(700);
+    await touch('touchStart', [pt]); await frame(p); await touch('touchEnd', []); await frame(p); await frame(p);   // (each seen by the game)
   };
   const ui = () => dbg('return d.S.ui ? d.S.ui.screen : null');
   await tapGame(70 + 0 * 20 + 10, 215);
@@ -106,11 +110,13 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   }
   check('pausing writes the changed ground to the phone at once', stored);
   const wid = await dbg('return d.S.worldId');
-  await p.reload(); await p.waitForTimeout(1500);
+  await p.reload();
+  await until(() => dbg('return d.S.phase === "title" && d.home.page === "main" && d.savedWorlds().length > 0'), 15000, 250);
   const opened = await dbg('return [d.S.phase, d.home.page, d.savedWorlds()[0]?.id]');
   check('reopening shows the main menu with Continue for that world, not the pause menu', !/Resume/.test(await menu(p)) && opened[0] === 'title' && opened[1] === 'main' && opened[2] === wid, `${opened} (world ${wid})`);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-main-menu.png'), clip: TOP });
-  await p.keyboard.press('z'); await p.waitForTimeout(500);       // Singleplayer: the worlds list
+  await press(p, 'z');                                             // Singleplayer: the worlds list
+  await until(() => dbg('return d.home.page === "single"'), 5000);
   const listed = await dbg('return [d.home.page, d.savedWorlds().length]');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-worlds.png'), clip: TOP });
   check('A on Singleplayer shows the worlds list with that world', listed[0] === 'single' && listed[1] >= 1, String(listed));
@@ -123,11 +129,15 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   check('a changed block survives a reload (IndexedDB)', got === spot[3] && spot[3] > 0, `wanted ${spot[3]}, got ${got}`);
 
   // Menu → New game asks Survival, Peaceful or Creative.
-  await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-  await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-  const sub = await menu(p);
-  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(1500);
-  const fresh = await dbg('return [d.S.phase, d.S.creative]');
+  await press(p, 'Enter'); await until(async () => (await menu(p)) !== 'closed');
+  await press(p, 'ArrowDown'); await press(p, 'Enter');
+  const sub = (await until(async () => { const m = await menu(p); return /New Creative game/.test(m) && m; })) || await menu(p);
+  // (down to New Creative game, seeing each press land: a key pressed and let go within one slow frame is missed)
+  const selected = () => p.evaluate(() => document.querySelector('#fa-menu button.sel')?.textContent || '');
+  for (let i = 0; i < 6 && !/New Creative game/.test(await selected()); i++) { const was = await selected(); await p.keyboard.press('ArrowDown'); await until(async () => (await selected()) !== was, 3000, 50); }
+  await p.keyboard.press('Enter');
+  const isFresh = (f) => f[0] === 'title' && f[1] === true;
+  const fresh = (await until(async () => { const f = await dbg('return [d.S.phase, d.S.creative]'); return isFresh(f) && f; }, 20000)) || await dbg('return [d.S.phase, d.S.creative]');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-new-creative.png'), clip: TOP });
   check('menu → New game → New Creative game starts a creative world', /New Survival game/.test(sub) && /New Peaceful game/.test(sub) && /New Creative game/.test(sub) && fresh[0] === 'title' && fresh[1] === true, `${sub.replace(/\s+/g, ' ').slice(0, 120)} → ${fresh}`);
   check('no errors', !p.errors.length, p.errors.join('; '));

@@ -6,10 +6,10 @@
 //
 //   node tools/tests/bots/monkey.mjs            (MONKEY_SECS=600 for a longer run)
 
-import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { loadGame, check, done, onlyGames } from '../lib/kit-stub.mjs';
 import { createUI } from '../../../kit/ui.js';
 
-const GAMES = ['snake', 'breakout', 'karts', 'trucks', 'rivet', 'knockabout', 'strumline'];
+const GAMES = onlyGames(['snake', 'breakout', 'karts', 'trucks', 'rivet', 'knockabout', 'strumline']);   // (FOLD_GAMES narrows it)
 const SECS = Number(process.env.MONKEY_SECS) || 240;
 const BUTTONS = ['a', 'b', 'x', 'y', 'l', 'r', 'select', 'up', 'down', 'left', 'right'];
 

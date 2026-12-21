@@ -21,6 +21,9 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const d = g.debug, S = d.S, P = S.player, w = d.world;
   S.setMode('peaceful');         // farming runs for minutes: no monsters to end it at night
   const hold = (id, n = 1) => { d.give(id, n); P.hand = P.inv.findIndex((s) => s && s.id === id); run(g, 0.05); };
+  // no creature wandering in between while tending the crop: X on an animal with seeds in hand feeds it
+  // instead of planting (that made the replanting check fail now and then)
+  const clearWay = () => { S.mobs = S.mobs.filter((m) => m.kept || Math.hypot(m.x - P.x, m.z - P.z) > 6); run(g, 0.05); };
   const [fx, fy, fz] = flatSpot(d);
   run(g, 0.3);
   // till the ground underfoot's neighbour and plant it
@@ -29,10 +32,12 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   run(g, 0.05);
   const aim = S.target;
   hold(I.hoe);
+  clearWay();
   g.tap('x');
   const soil = aim && w.get(aim.x, aim.y, aim.z) === B.farmland;
   check('a hoe tills turf into soil', soil, aim ? `${BLOCKS[aim.id].name} at ${aim.x},${aim.y},${aim.z} → ${BLOCKS[w.get(aim.x, aim.y, aim.z)].name}` : 'nothing aimed at');
   hold(I.seeds, 4);
+  clearWay();
   run(g, 0.05);
   g.tap('x');
   const key = aim && `${aim.x},${aim.y + 1},${aim.z}`;
@@ -50,6 +55,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('on wet soil, grain grows ripe in a few minutes', soil && w.get(aim.x, aim.y + 1, aim.z) === B.grain3 && t > 45 && t < 300, `${t} s`);
   const grain0 = countItem(P.inv, I.grain), seedsBefore = countItem(P.inv, I.seeds);
   hold(B.ashplanks, 1);       // anything in hand: tapping a ripe crop picks it
+  clearWay();
   P.pitch = -0.75;
   run(g, 0.05);
   const onCrop = S.target && S.target.id === B.grain3;
@@ -62,13 +68,15 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('ripe grain always gives 1 to 3 seeds', range[0] === 1 && range[1] === 3, range.join('-'));
   // plant again, then break the soil: the crop pops off
   hold(I.seeds, 2);
+  clearWay();
   P.pitch = -0.9; run(g, 0.05);
   g.tap('x');
   const replanted = w.get(aim.x, aim.y + 1, aim.z) === B.grain0;
   const seeds0 = countItem(P.inv, I.seeds);
   if (soil) d.breakBlock({ ...aim, id: B.farmland }, g.k);
   run(g, 1.5);
-  check('breaking the soil pops the crop off (its seed comes back)', soil && replanted && w.get(aim.x, aim.y + 1, aim.z) === 0 && countItem(P.inv, I.seeds) > seeds0);
+  check('breaking the soil pops the crop off (its seed comes back)', soil && replanted && w.get(aim.x, aim.y + 1, aim.z) === 0 && countItem(P.inv, I.seeds) > seeds0,
+    `replanted ${replanted}, above the soil now ${BLOCKS[w.get(aim.x, aim.y + 1, aim.z)]?.name || 'air'}, seeds ${seeds0} → ${countItem(P.inv, I.seeds)}, loose ${JSON.stringify((S.loose || []).map((l) => [ITEMS[l.item]?.name || BLOCKS[l.item]?.name, +l.x.toFixed(1), +l.y.toFixed(1), +l.z.toFixed(1)]))}, player ${[P.x, P.y, P.z].map((v) => v.toFixed(1))}`);
   // trampling: jumping onto planted soil knocks the crop off and the soil goes back to dirt
   {
     const [jx, jy, jz] = flatSpot(d);

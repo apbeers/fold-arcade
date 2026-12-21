@@ -8,7 +8,7 @@
 //   node tools/tests/browser/layout.cjs      (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until, savedGame } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until, savedGame, gameReady } = require('../lib/browser.cjs');
 
 const layout = (p) => p.evaluate(() => {
   const blk = document.getElementById('fa-block');
@@ -34,7 +34,7 @@ const CASES = [
   const b = await launch();
   for (const [name, vp, o, want] of CASES) {
     const { ctx, p } = await page(b, vp, o);
-    await p.goto(BASE + 'play.html?g=snake'); await p.waitForTimeout(400);
+    await p.goto(BASE + 'play.html?g=snake'); await gameReady(p); await p.waitForTimeout(400);
     const got = await layout(p);
     check(`play screen: ${name}`, want.test(got) && !p.errors.length, got + (p.errors.length ? ' | errors: ' + p.errors.join('; ') : ''));
     if (name === 'Duo open, installed app') await p.screenshot({ path: path.join(OUT, 'layout-duo.png') });
@@ -67,7 +67,7 @@ const CASES = [
   // brings it back paused on the inner one.
   {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
-    await p.goto(BASE + 'play.html?g=snake'); await p.waitForTimeout(300);
+    await p.goto(BASE + 'play.html?g=snake'); await gameReady(p); await p.waitForTimeout(300);
     await p.keyboard.press('z'); await p.waitForTimeout(800);
     // count how often the game canvas gets cleared by resizing it
     await p.evaluate(() => {

@@ -73,7 +73,7 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   // the caves under it are left out.
   await dbg('Object.assign(d.S.player, { pitch: -0.9 }); return true');
   for (let i = 0; i < 4; i++) await frame(p);
-  const cull = JSON.parse(await dbg(`const R = d.R, r = R.renderer, T = R.T, i = r.info, auto = i.autoReset, c = R.camera;
+  const draws = `const R = d.R, r = R.renderer, T = R.T, i = r.info, auto = i.autoReset, c = R.camera;
     const rt = new T.WebGLRenderTarget(320, 225), W = 320 * 225 * 4;
     const draw = (on) => { R.cullingEnabled = on; R.cullDirty = true; R.cullSections(c.position.x, c.position.y, c.position.z, c.rotation.y, c.rotation.x);
       r.shadowMap.needsUpdate = false; i.reset(); r.setRenderTarget(rt); r.render(R.scene, c); const px = new Uint8Array(W); r.readRenderTargetPixels(rt, 0, 0, 320, 225, px); r.setRenderTarget(null);
@@ -81,12 +81,28 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
     i.autoReset = false;
     const off = draw(false), on = draw(true);
     i.autoReset = auto; i.reset(); rt.dispose();
-    let diff = 0; for (let k = 0; k < W; k += 4) if (Math.abs(on.px[k] - off.px[k]) + Math.abs(on.px[k + 1] - off.px[k + 1]) + Math.abs(on.px[k + 2] - off.px[k + 2]) > 6) diff++;
+    let diff = 0; for (let k = 0; k < W; k += 4) if (Math.abs(on.px[k] - off.px[k]) + Math.abs(on.px[k + 1] - off.px[k + 1]) + Math.abs(on.px[k + 2] - off.px[k + 2]) > 6) diff++;`;
+  const cull = JSON.parse(await dbg(`${draws}
     let bytes = 0, verts = 0; for (const m of R.chunkMeshes.values()) if (m.solid) { for (const a of Object.values(m.solid.geometry.attributes)) bytes += a.array.byteLength; verts += m.solid.geometry.attributes.position.count; }
-    return JSON.stringify({ on: [on.calls, on.tris], off: [off.calls, off.tris], diff, seen: R.cullSeen, sections: R.secInfo.size * 8, perVert: bytes / verts })`));
+    return JSON.stringify({ on: [on.calls, on.tris], off: [off.calls, off.tris], seen: R.cullSeen, sections: R.secInfo.size * 8, perVert: bytes / verts })`));
   console.log(`  cave culling: ${cull.on[0]} draw calls and ${Math.round(cull.on[1] / 1000)}k triangles (${cull.off[0]} and ${Math.round(cull.off[1] / 1000)}k without), ${cull.seen} of ${cull.sections} sections; ${cull.perVert} bytes a vertex`);
   check('cave culling draws fewer triangles (a fifth fewer at least) and no more draw calls', cull.on[1] < cull.off[1] * 0.8 && cull.on[0] <= cull.off[0], JSON.stringify({ on: cull.on, off: cull.off }));
-  check('…and the picture is the same, pixel for pixel', cull.diff === 0, `${cull.diff} pixels differ`);
+  // The pixels are compared with every face its own quad (mesh.js { greedy: false }). Joined faces meet
+  // other faces' corners part way along an edge, and there the GPU leaves gaps under a pixel wide: now and
+  // then a single pixel sees through solid ground to whatever lies behind, which culling rightly leaves out.
+  // Faces of their own share every corner, so nothing shows through and any pixel that differs is culling's.
+  const remesh = (greedy) => dbg(`const w = d.world, be = w.backend;
+    if (!be.run0) be.run0 = be.run.bind(be);
+    be.run = ${greedy} ? be.run0 : (msg, tr, cb) => msg.op === 'mesh' ? import('/games/cragmoor/mesh.js').then((m) => cb(m.meshChunk(msg.chunks, msg.meta, { greedy: false }))) : be.run0(msg, tr, cb);
+    for (const c of w.chunks.values()) c.version++; return true`);
+  const meshed = () => until(() => dbg('for (const c of d.world.chunks.values()) if (c.blocks && c.meshed !== c.version) return false; return true'), 60000, 200);
+  await remesh(false);
+  const allOwn = await meshed();
+  for (let i = 0; i < 4; i++) await frame(p);
+  const px = JSON.parse(await dbg(`${draws} return JSON.stringify({ diff })`));
+  check('…and the picture is the same, pixel for pixel (every face its own quad)', allOwn && px.diff === 0, allOwn ? `${px.diff} pixels differ` : 'the chunks were not all meshed again in time');
+  await remesh(true);
+  await meshed();
   check('…and the chunks\' vertices are packed (19 bytes each)', cull.perVert <= 19, `${cull.perVert}`);
   // shadows: drawn again only when something in them moved. A still scene (no creatures, the sun stopped,
   // high over the land where nothing comes to be) with shadows on: the map is drawn on few frames

@@ -6,22 +6,24 @@
 //   node tools/tests/browser/cragmoor-textures.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
 (async () => {
   const b = await launch({ gl: true });
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  // Shaders and shadows off from the start (the test turned Shaders off anyway, and turns it on below)
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
   const dbg = (fn, arg) => p.evaluate(async ([src, a]) => {
     const m = await import('/games/cragmoor/game.js');
     try { return new Function('d', 'a', src)(m._debug, a); } catch { return null; }
   }, [fn, arg]);
   const pack = () => dbg('return [d.S.opts.textures, d.R.pack, d.R.atlas.image.width, d.R.U.uRelief.value, !!d.R.U.uHeight.value]');
   await p.goto(BASE + 'play.html?g=cragmoor');
-  for (let i = 0; i < 40; i++) { await p.waitForTimeout(500); if ((await dbg('return d.world.chunks.size')) >= 9) break; }
-  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
-  for (let i = 0; i < 30; i++) { await p.waitForTimeout(500); if (await dbg("return !d.S.player.frozen && d.S.phase === 'play'")) break; }
+  await until(() => dbg('return d.world.chunks.size >= 9'), 20000, 250);
+  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await press(p, 'z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
+  const playing = await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 20000, 250);
+  check('the main menu → Singleplayer → Create New World starts the game', !!playing);
   await dbg("d.S.opts.shaders = false; d.S.player.pitch = -0.4; d.openScreen(d.S, 'options');");
   await p.waitForTimeout(600);
 

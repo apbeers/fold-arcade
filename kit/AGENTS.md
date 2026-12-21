@@ -75,8 +75,8 @@ Every game depends on the kit, so changes here need the most care.
 1. Keep existing behaviour working: add options rather than change what games already rely on.
 2. Bump `KIT_VERSION` in `kit/version.js` and run `node tools/precache.mjs` (new kit files are picked up by it).
 3. Document the addition: the header of `kit/kit.js` (game API) and this file's table.
-4. Run `browser/layout.cjs`, `touch.cjs`, `saves.cjs`, `updates.cjs` and `screens.cjs`, plus the bots of games
-   that use what you changed (`docs/testing.md`).
+4. Run `tools/tests/run.sh --changed`: the module's contract tests (`bots/kit-<module>.mjs`, add one for a new
+   module) and a smoke run of every game that uses it; a new kit file needs a line in `tools/tests/map.mjs`.
 5. Layout changes: test the open Duo, the closed Duo, a plain phone and sideways (`browser/layout.cjs` covers them).
 
 ## Offline and updates

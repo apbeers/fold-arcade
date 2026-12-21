@@ -4,18 +4,23 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 
 ## Running tests
 
-- `npm test` runs everything in parallel (about 70 s; it starts and stops the test server itself).
-  `tools/tests/run.sh <name>` runs every test file whose name contains `<name>` (`cragmoor`, `rivet`,
-  `layout`, `bots`, `browser`); it prints only failures and a one-line summary per file.
-- **In an agent session, run one test file per command** so each finishes inside the 2-minute tool limit:
-  `node tools/tests/bots/cragmoor-farm.mjs`, `node tools/tests/browser/layout.cjs`, and so on; or `run.sh`
-  with names, which runs them in parallel within the limit.
-- **Save tokens:** run only the tests for what you changed, and read only FAIL lines (`run.sh` already
-  hides PASS lines).
-- Browser tests need the local server: `tools/test-server.sh start`, then `tools/test-server.sh stop` when
-  done (port 8765, PID file). Never `pkill -f`, and never stop the server in the same command as a commit or push.
-- Run the tests for what you touched before pushing: the game's bot, `browser/screens.cjs`, and for kit
-  changes `browser/layout.cjs`, `touch.cjs`, `saves.cjs` and `updates.cjs` too.
+- **While working: `tools/tests/run.sh --changed`.** It runs the tests your change needs (this branch since
+  `origin/main`, plus uncommitted files) and says why each was picked: a game's folder runs that game's tests
+  and a quick smoke run of it; a kit module its contract tests (`bots/kit-<module>.mjs`) and a smoke run of
+  each game that uses it; docs the docs checks. The rules are `tools/tests/map.mjs`.
+- **The whole suite (`npm test`) only when `--changed` says shared core changed** (`kit/kit.js`, `play.html`,
+  `sw.js`, the test runner and helpers, ...) or a path has no rule yet. It runs in parallel (about 4 minutes).
+- `run.sh --area <name>` runs one part's files (`--area list`); `run.sh <name>` every file whose name contains
+  it. It prints only failures and a one-line summary per file. Each run has its own server on a free port.
+- **Several agents at once:** big runs queue behind each other (a lock in `/tmp`), and parallelism follows
+  the free CPUs. A file that fails is run again alone to show whether it fails only under load; the run fails
+  either way. A check that fails only sometimes is a bug to fix at its cause (`REPEAT=5`, `TEST_SEED=random`).
+- **New features add tests in their own file**, named after the game or kit module
+  (`bots/cragmoor-<feature>.mjs`, `bots/kit-<module>.mjs`), so they are picked by `--changed` without editing
+  shared lists; `bots/testmap.mjs` fails if a test is reachable from no change.
+- By hand: `tools/test-server.sh start` (this checkout's server, its own port), then `node tools/tests/...`,
+  then `tools/test-server.sh stop`. Never `pkill -f`. Keep each foreground command under 2 minutes; run long
+  suites in the background.
 
 ## How tests work
 

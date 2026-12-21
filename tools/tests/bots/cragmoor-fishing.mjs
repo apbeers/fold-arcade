@@ -63,9 +63,11 @@ import { startGame, run } from '../lib/cragmoor.mjs';
       P.fish.wait = 0.05;
       run(g, 0.2);
       if (P.fish?.state !== 'bite') continue;
-      const before = P.inv.reduce((a, s) => a + (s && s.id !== I.rod ? s.n : 0), 0);
+      // everything but the rod in hand (a catch can be a rod: sunken treasure)
+      const bag = () => P.inv.reduce((a, s, i) => a + (s && i !== P.hand ? s.n : 0), 0);
+      const before = bag();
       g.tap('x');
-      if (P.inv.reduce((a, s) => a + (s && s.id !== I.rod ? s.n : 0), 0) > before) caught++;
+      if (bag() > before) caught++;
     }
     check('pressing X on a bite lands a catch', caught === 4, `${caught}/4`);
     check('the rod wears as you fish', P.inv[0]?.dmg === 4, `dmg ${P.inv[0]?.dmg}`);

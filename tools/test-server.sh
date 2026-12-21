@@ -1,20 +1,38 @@
 #!/usr/bin/env bash
-# Start or stop the local test server for headless checks, by PID file, never by
-# pattern (pkill -f). Returns at once either way.
-#   tools/test-server.sh start   # serves the repo on http://localhost:8765/
+# Start or stop this checkout's test server for running browser tests by hand, by PID file, never by
+# pattern (pkill -f). Returns at once either way. Each checkout (git worktree) gets its own server on a
+# free port: the PID and port live in tools/tests/out/ (gitignored), and lib/browser.cjs reads the port
+# from there, so agents in different worktrees never test each other's files.
+#   tools/test-server.sh start   # serves this checkout; prints its URL
+#   tools/test-server.sh url     # the URL (exit 1 if not running)
 #   tools/test-server.sh stop
+# (tools/tests/run.sh starts a server of its own for each run: no need to start this for it.)
 set -u
-cd "$(dirname "$0")/.."
-PORT=8765 PIDFILE=/tmp/fold-arcade-test-server.pid
+cd "$(dirname "$0")/.." || exit 1
+ROOT=$PWD OUT=tools/tests/out
+PIDFILE=$OUT/test-server.pid PORTFILE=$OUT/test-server.port
+mkdir -p "$OUT"
+# The served root says where it is, so a server serving another checkout is never mistaken for this one's.
+printf '%s\n' "$ROOT" > "$OUT/server-root.txt"
+serves_here() { [ "$(curl -s --max-time 5 "http://127.0.0.1:$1/$OUT/server-root.txt")" = "$ROOT" ]; }
+running() { [ -f "$PIDFILE" ] && [ -f "$PORTFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
 case "${1:-}" in
   start)
-    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then echo "already running (pid $(cat "$PIDFILE"))"; exit 0; fi
-    nohup python3 -m http.server "$PORT" >/dev/null 2>&1 </dev/null &
-    echo $! > "$PIDFILE"
-    for _ in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://localhost:$PORT/" && { echo "serving on $PORT (pid $(cat "$PIDFILE"))"; exit 0; }; sleep 0.3; done
-    echo "server did not start"; exit 1 ;;
+    if running; then
+      port=$(cat "$PORTFILE")
+      if serves_here "$port"; then echo "already running: http://127.0.0.1:$port/ (pid $(cat "$PIDFILE"))"; exit 0; fi
+      kill "$(cat "$PIDFILE")" 2>/dev/null     # ours (by its pid file) but not answering for this checkout
+    fi
+    port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    nohup python3 -m http.server "$port" --bind 127.0.0.1 >/dev/null 2>&1 </dev/null &
+    echo $! > "$PIDFILE"; echo "$port" > "$PORTFILE"
+    for _ in $(seq 30); do serves_here "$port" && { echo "serving this checkout on http://127.0.0.1:$port/ (pid $(cat "$PIDFILE"))"; exit 0; }; sleep 0.3; done
+    echo "server did not start"; kill "$(cat "$PIDFILE")" 2>/dev/null; rm -f "$PIDFILE" "$PORTFILE"; exit 1 ;;
+  url)
+    running && serves_here "$(cat "$PORTFILE")" && { echo "http://127.0.0.1:$(cat "$PORTFILE")/"; exit 0; }
+    echo "not running (tools/test-server.sh start)" >&2; exit 1 ;;
   stop)
-    [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null && echo stopped || echo "not running"
-    rm -f "$PIDFILE"; exit 0 ;;
-  *) echo "usage: $0 start|stop"; exit 2 ;;
+    if running; then kill "$(cat "$PIDFILE")" 2>/dev/null; echo stopped; else echo "not running"; fi
+    rm -f "$PIDFILE" "$PORTFILE"; exit 0 ;;
+  *) echo "usage: $0 start|url|stop"; exit 2 ;;
 esac

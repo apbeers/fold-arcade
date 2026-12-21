@@ -85,6 +85,8 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   run(g, 0.5);
   const [x, y, z] = spot;
   d.world.set(x + 1, y + 1, z, B.stone, 0);
+  // no creature in the way: one hit while B is held turns the view to follow it (trackFoe)
+  S.mobs = []; P.foe = null;
   P.yaw = -Math.PI / 2; P.pitch = -0.75; run(g, 0.1);
   const t0 = performance.now(); let secs = 0;
   g.ctl.held = new Set(['b']);
@@ -126,6 +128,10 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g.tap('a'); g.tap('a'); for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);     // into the world (Singleplayer → Create)
   const S = g.debug.S, names = [], radii = [], fog = [];
   o.view = 0;
+  // (the world stops loading meanwhile: out to Max it would make some 700 chunks, seconds of work
+  // that has nothing to do with these checks)
+  const w = g.debug.world, load = w.update;
+  w.update = () => {};
   for (let i = 0; i < 6; i++) {
     g.debug.openScreen(S, 'options'); g.game.update(1 / 60, g.k);
     const row = g.debug.optionY('View distance');
@@ -137,6 +143,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('View distance goes Near, Normal, Far, Very far, Extreme, Max and round again', names.join(',') === 'Normal,Far,Very far,Extreme,Max,Near', names.join(','));
   check('farther views load more of the world, and the fog sits further out', radii.slice(0, 5).every((r, i) => i === 0 || r > radii[i - 1]) && Math.max(...radii) >= 14 && Math.max(...fog) > fog[0] * 3 && fog[0] > 55, `${radii.join(' ')} chunks; fog ${fog.map(Math.round).join(' ')}`);
   o.view = 1;
+  w.update = load;
 }
 
 // ---------------------------------------------------------------- the main menu: worlds on this phone

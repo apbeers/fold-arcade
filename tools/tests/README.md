@@ -1,24 +1,25 @@
 # Tests
 
-Automated checks for the kit and the games. Run them before pushing anything that
-touches `kit/` or a game.
+Automated checks for the kit and the games. How to run them and when: `docs/testing.md`.
 
 ```sh
-npm test                           # everything, in parallel: about 70 s (bots alone: about 20 s)
-tools/tests/run.sh bots            # game bots only: plain Node, no browser
-tools/tests/run.sh browser         # browser tests only
-tools/tests/run.sh cragmoor        # every file whose name contains "cragmoor"
-tools/tests/run.sh rivet layout    # several at once
-JOBS=2 tools/tests/run.sh          # fewer at once (default: one per CPU)
-VERBOSE=1 tools/tests/run.sh karts # print every PASS line too
+tools/tests/run.sh --changed       # what your change needs, each with why (this branch + uncommitted files)
+tools/tests/run.sh --area kit      # one part's files (--area list)
+npm test                           # everything, in parallel (only when --changed says shared core changed)
+tools/tests/run.sh bots            # game bots only: plain Node, no browser (browser: the browser tests)
+tools/tests/run.sh cragmoor        # every file whose name contains "cragmoor" (several names at once too)
+JOBS=2 REPEAT=5 VERBOSE=1 TEST_SEED=random tools/tests/run.sh twophones   # fewer at once, again and again, every PASS line, new random numbers
 ```
 
-Run only what your change touches: a game's own files (`run.sh <id>`), plus `run.sh browser` for kit changes.
+Which tests a path needs is `map.mjs`: a game's own tests are found by name (`<id>`, `<id>-*`) and by what they
+load; the tests that go through every game (`browser/screens`, `browser/saves`, `bots/monkey`) run narrowed to
+the changed games (`FOLD_GAMES`, `onlyGames()` in the libs); a kit module's contract tests are
+`bots/kit-<module>.mjs` plus those listed in `KIT`, and the games that use it get a smoke run. `bots/testmap.mjs`
+fails when a test is reachable from no change, a file has no rule, or the map names a test that's gone.
 
-`run.sh` starts and stops the local server (`tools/test-server.sh`) when a browser
-test needs it. Each file prints `PASS`/`FAIL` lines and finishes in under 2 minutes, so
-an agent can also run them one per command: `node tools/tests/browser/layout.cjs`
-(with the server started).
+`run.sh` starts a server of its own for browser tests (this checkout, a free port). Each file prints
+`PASS`/`FAIL` lines, so one can be run by hand: `tools/test-server.sh start`, then
+`node tools/tests/browser/layout.cjs`.
 
 Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions. Elsewhere:
 `npm i -D playwright && npx playwright install chromium`.
@@ -27,6 +28,8 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
 
 | File | Checks |
 |---|---|
+| `bots/kit-input.mjs`, `kit-layout.mjs`, `kit-ui.mjs`, `kit-session.mjs`, `kit-lockstep.mjs` | Contract tests of kit modules, in plain Node and under a second each: buttons, taps, sticks, remapping and the pointer; the layout of every screen (Duo open and closed, a plain phone, sideways, a controller, a calibrated crease); HUD, panels and menus beside the status bar; sessions (join, messages to all and to one, leaving, the host ending it, Smooth); lockstep over a laggy link (identical frames, desync caught). `lib/fakenet.mjs` is the fake link |
+| `bots/testmap.mjs` | `map.mjs` is complete and true: every test reachable from a change, every file and kit module with a rule, every named test present, every game with tests |
 | `bots/monkey.mjs` | Every 2D game but Cragmoor: four minutes each of random buttons, sticks and taps, calling update and draw (a stand-in canvas) every frame. No errors, no NaN in the game's state, and saves taken along the way load back (`MONKEY_SECS`, `MONKEY_SEED` for longer or other runs) |
 | `bots/snake.mjs` | Snake: a bot chases apples (score, growth, speed-up), the wall ends the game, game over submits the score and A plays again, saves resume and a save with no snake is refused, a completely full field ends the game cleanly |
 | `bots/breakout.mjs` | Breakout: a bot follows the ball and clears levels (Clean Sweep, Deep Wall at level 5), the ball never escapes or goes flat, combos build, a missed ball costs a life, game over submits the score, saves resume with the ball on the paddle |
@@ -63,8 +66,10 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
   is 669×951 and the screen reports 466×678 at 3×, which is how the kit recognises the Duo.
   `{ standalone: true, inner: 869 }` adds the installed-app quirks.
 
-## Adding a game
+## Adding a game or a test
 
 - Export `_debug` with the game's state so a bot can read it.
-- Add the game's id to `GAMES` in `saves.cjs` and `screens.cjs`.
+- Add the game's id to `GAMES` in `saves.cjs` and `screens.cjs` (its smoke run).
+- Name a game's tests after it (`bots/<id>.mjs`, `bots/<id>-<feature>.mjs`) and a kit module's after it
+  (`bots/kit-<module>.mjs`): `--changed` finds them by name. Anything else gets a line in `map.mjs`.
 - If the game has physics or AI worth checking, copy `bots/karts.mjs` as a starting point.

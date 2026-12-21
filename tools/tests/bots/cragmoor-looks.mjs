@@ -61,6 +61,9 @@ const show = (c) => c.map((x) => x.toFixed(2)).join(' ');
   c[idx(1, 11, 1)] = B.magma; c[idx(9, 11, 9)] = B.glowgel;
   let m, ms = Infinity, ms0 = Infinity;
   const torches = ch.map((a, i) => (i === 4 ? a.map((x) => (x === B.magma || x === B.glowgel ? B.torch : x)) : a.slice()));
+  // warm up first: the first dozen meshes run before the JIT has compiled meshChunk's light paths, 10-20
+  // times slower and by different amounts each run (that made this check fail now and then)
+  for (let r = 0; r < 12; r++) { meshChunk(ch.map((a) => a.slice()), new Uint8Array(N)); meshChunk(torches.map((a) => a.slice()), new Uint8Array(N)); }
   for (let r = 0; r < 7; r++) {
     // (taken in turn, first one then the other, so a busy machine slows both alike; the best of each)
     const lit = () => { const t0 = cpuMs(); m = meshChunk(ch.map((a) => a.slice()), new Uint8Array(N)); ms = Math.min(ms, cpuMs() - t0); };

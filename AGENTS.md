@@ -73,7 +73,8 @@ contributor:
 
 1. Read this file, then the `AGENTS.md` nearest the code you'll change.
 2. Make the change in the game's folder (or the kit, if it's shared).
-3. Run the tests for what you touched, one file per command (`docs/testing.md`). Add checks for new features.
+3. Run `tools/tests/run.sh --changed` while working; the full suite only when it says shared core changed
+   (`docs/testing.md`). New features add checks in their own test file.
 4. Commit with a message that says what changed for the player. Push to `main` to put it live, then run
    `tools/deploy-wait.sh` (it waits for the deploy, never poll the site).
 5. Tell the person what changed, what to try on the phone, and anything you couldn't test (real phones,

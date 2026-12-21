@@ -73,7 +73,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 - Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
 - To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)
   writes `tools/tests/out/shot-<name>.png`, e.g. `"d.openScreen(d.S, 'guide')"`.
-- Test with `tools/tests/run.sh cragmoor` (the `bots/cragmoor-*.mjs` files, split by area, plus the browser test), `bots/together.mjs`
+- Test with `tools/tests/run.sh --changed` (or `run.sh cragmoor` for all: the `bots/cragmoor-*.mjs` files, split by area, plus the browser test), `bots/together.mjs`
   (two copies playing together), and `browser/cragmoor.cjs` and `browser/together.cjs`.
 
 ## Saves (they must survive every update)

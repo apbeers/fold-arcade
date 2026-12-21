@@ -149,10 +149,12 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const l0 = leaves();
   S.loose = [];
   for (const y of logs) { w.set(tx, y, tz, 0, 0); d.logGone(tx, y, tz); }
-  const rnd = Math.random;
+  // each withering leaf rolls its drop in turn: a crabapple, a sapling, nothing (the real drop table, fed
+  // these numbers; everything else keeps its own random numbers, so they can't shift the turns)
+  const leafBlock = (await g.own('defs.js')).BLOCKS[B.ashleaves], realDrop = leafBlock.drop;
   let i = 0;
-  Math.random = () => [0.02, 0.08, 0.5][i++ % 3];
-  try { run(g, 14); } finally { Math.random = rnd; }
+  leafBlock.drop = () => realDrop(() => [0.02, 0.08, 0.5][i++ % 3]);
+  try { run(g, 14); } finally { leafBlock.drop = realDrop; }
   const items = new Set(S.loose.map((l) => l.item));
   check('cut a tree down and its leaves wither away', l0 > 10 && leaves() === 0, `${l0} → ${leaves()} leaves`);
   check('withering leaves drop saplings and crabapples', items.has(I.apple) && items.has(B.ashsapling), [...items].join(','));

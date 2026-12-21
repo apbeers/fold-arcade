@@ -31,7 +31,8 @@ Good things to say every time:
 
 1. Reads the guides (`AGENTS.md`, `games/AGENTS.md`, `kit/AGENTS.md`, `docs/`).
 2. Makes the change, usually only inside `games/<your game>/`.
-3. Runs the automated tests and adds new ones for what it built.
+3. Runs the tests its change needs (`tools/tests/run.sh --changed`, which picks them and says why; the whole
+   suite only when shared parts changed), and adds new ones for what it built, in their own file.
 4. Commits it, and (if you've agreed with the owner how changes go live) pushes it so it deploys.
 5. Tells you, in plain words, what changed and what to try.
 
