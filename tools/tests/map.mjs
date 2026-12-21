@@ -121,7 +121,7 @@ export const AREA = {
     'bots/cragmoor-grass', 'bots/cragmoor-goals', 'bots/cragmoor-moves', 'bots/cragmoor-sheep', 'bots/cragmoor-switches', 'bots/cragmoor-weather', 'bots/cragmoor-modes',
     'bots/cragmoor-play', 'bots/cragmoor-map'],
   'cragmoor-ui': ['browser/cragmoor-fog', 'browser/cragmoor-looks*', 'bots/cragmoor-looks', 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-textures',
-    'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-worlds'],
+    'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'bots/kit-migrate*', 'browser/saves', 'browser/storage', 'browser/migrate', 'browser/cragmoor-worlds'],
   people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*', 'server/pytest'],
   multiplayer: ['bots/together', 'bots/*twophones', 'browser/together', 'browser/*twophones', 'bots/kit-session', 'bots/kit-lockstep', 'bots/online*', 'browser/online*', ...ONLINE],

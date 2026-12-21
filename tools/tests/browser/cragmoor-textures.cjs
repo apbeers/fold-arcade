@@ -27,10 +27,11 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await dbg("d.S.opts.shaders = false; d.S.player.pitch = -0.4; d.openOptions();");
   await p.waitForTimeout(600);
 
-  // tap the Textures row of Options (the kit's menu frame; the mouse works as a finger)
+  // tap the Textures row on the game screen (the mouse works as a finger)
+  const canvas = await p.evaluate(() => { const r = document.querySelector('#fa-game canvas:not(.fa-gl)').getBoundingClientRect(); return { x: r.x, y: r.y, s: r.width / 320 }; });
   const tapRow = async (label) => {
-    const pt = await p.evaluate((l) => { const el = [...document.querySelectorAll('#fa-frame .fa-frame-item')].find((e) => e.offsetParent && e.textContent.trim().startsWith(l)); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width * 0.3, y: r.y + r.height / 2 }; }, label);
-    if (pt) await p.mouse.click(pt.x, pt.y);
+    const gy = await dbg('return d.optionY(a)', label);
+    await p.mouse.click(canvas.x + 150 * canvas.s, canvas.y + gy * canvas.s);
     await p.waitForTimeout(700);
   };
   const p0 = await pack();
@@ -45,7 +46,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   check('…its height map is read pixel for pixel (no mipmaps, nothing bleeds between tiles)', h && h[0] === 256 && h[1] === false && h[2] === true, `${h}`);
 
   // the world draws with each pack, Shaders off and on (a shader error would show as a console error)
-  await dbg('d.S.ui = null; d.kk.menu.close();');
+  await dbg('d.S.ui = null;');
   await p.waitForTimeout(1200);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-relief.png'), clip: TOP });
   await dbg('d.S.opts.shaders = true;');

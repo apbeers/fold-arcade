@@ -8,6 +8,7 @@ import { viewRadius, S, world, R, kk, T, quietDrops, newState, toast, setS, setW
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
 import { clearMonsters, worldModeOf, peacefulIn, homePage } from './title.js';
+import { openScreen, closeScreen } from './screens.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
@@ -307,21 +308,19 @@ export function chooseJoin(how, { remember = true } = {}) {
   if (said) toast(said, '#ffd08a');
   return { at, fellBack: !!said };
 }
-// The two-choice step on the kit's menu frame, shown over the world as it loads.
+// The two-choice step, Cragmoor's own screen over the world as it loads (screens.js 'joinspot').
 export function askJoinSpot() {
   const j = S.joining;
   if (!j) return;
-  if (!kk?.menu) return;
-  const last = kk.store?.get(JOIN_KEY, 'near') === 'left' ? 'left' : 'near';
-  const done = (how, o) => { chooseJoin(how, o); kk.menu.close(); };
-  kk.menu.show({
-    cragJoin: true, title: 'Where do you start?', text: [`You’re joining ${S.name}`],
-    items: [
-      { label: `Next to ${j.who}`, main: last === 'near', pick: () => done('near') },
-      { label: 'Where I left off', sub: j.left ? null : (j.never ? 'You haven’t been here yet' : 'Not available'), main: last === 'left', pick: () => done('left') },
+  const last = kk?.store?.get(JOIN_KEY, 'near') === 'left' ? 'left' : 'near';
+  const done = (how) => { chooseJoin(how); closeScreen(S); };
+  openScreen(S, 'joinspot', {
+    only: true, cursor: last === 'left' ? 1 : 0, text: `You’re joining ${S.name}`,
+    choices: [
+      { label: `Next to ${j.who}`, main: last === 'near', go: () => done('near') },
+      { label: 'Where I left off', sub: j.left ? null : (j.never ? 'You haven’t been here yet' : 'Not available'), main: last === 'left', go: () => done('left') },
     ],
-    back: () => done('near', { remember: false }),
-    hint: '↑↓ choose · A select',
+    onClose: () => chooseJoin('near', { remember: false }),   // ✕, B or a tap outside: next to a player, not remembered
   });
 }
 

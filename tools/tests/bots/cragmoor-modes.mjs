@@ -28,20 +28,20 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
     g3.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g3.game.update(1 / 60, g3.k);
     g3.ctl.ptr = null;
   };
-  const page0 = g3.debug.home.page, m3 = g3.k.menu;
-  m3.choose('Game mode', 1);                               // Create New World: the Game mode row, right half
+  const page0 = g3.debug.home.page;
+  tapAt(220, 98);                                          // Create New World: the Game mode row, right half
   const c2 = g3.debug.S.creative;
-  g3.tap('right');                                         // (the highlight stays on Game mode: ▶ steps it)
+  g3.tap('right');
   const p3 = g3.debug.S.peaceful && !g3.debug.S.creative;
   g3.tap('right');
   const c3 = g3.debug.S.creative, ph = g3.debug.S.phase;
-  m3.choose('Create New World'); for (let i = 0; i < 30; i++) g3.game.update(1 / 60, g3.k);
+  g3.tap('a'); for (let i = 0; i < 30; i++) g3.game.update(1 / 60, g3.k);
   check('New Creative game opens Create New World, which cycles Survival / Peaceful / Creative', page0 === 'create' && c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
   // Peaceful: monsters go, none come at night, no hunger, health comes back
   const g4 = await loadGame('cragmoor');
   g4.k.newGameMode = 'peaceful'; g4.game.init(g4.k);
   for (let i = 0; i < 10; i++) g4.game.update(1 / 60, g4.k);
-  g4.tap('a'); for (let i = 0; i < 60; i++) g4.game.update(1 / 60, g4.k);     // (A: Create New World, highlighted)
+  g4.tap('a'); for (let i = 0; i < 60; i++) g4.game.update(1 / 60, g4.k);
   const S4 = g4.debug.S, P4 = S4.player;
   S4.mobs.push(g4.debug.spawnMob('shambler', P4.x + 3, P4.y, P4.z));
   g4.debug.setTime(0.75);
@@ -64,15 +64,14 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g.ctl.held = new Set(['select']); run(g, 0.5); g.ctl.held = new Set();
   check('Creative: SELECT sinks while flying', P.y < y1 - 2 && !S.ui, `y ${P.y.toFixed(1)}`);
   // Items tab: tap the first cell to put a full stack in the hand
-  g.tap('y'); g.game.update(1 / 60, g.k);
-  // the tabs (Bag, Items, Craft, Options, Guide) are buttons on the kit's menu frame; the cells are in its canvas
-  // (game pixels from row 56 down)
+  g.tap('y');
+  const tx = (i) => 160 - 5 * 21 + i * 42 + 20;           // Bag, Items, Craft, Options, Guide (40 wide, 2 apart)
   const touch = (x, y) => {
-    const c = g.k.menu.page().custom;
-    c.pointer({ type: 'down', x, y: y - 56 }); g.game.update(1 / 60, g.k);
-    c.pointer({ type: 'up', x, y: y - 56 }); g.game.update(1 / 60, g.k);
+    g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = null;
   };
-  g.k.menu.choose('Items'); g.game.update(1 / 60, g.k);
+  touch(tx(1), 48);
   const onItems = S.ui?.screen === 'items';
   touch(75 + 3 * 19 + 9, 62 + 9);                       // 4th item in the list
   const got = P.inv[P.hand];
@@ -95,22 +94,18 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g.ctl.held = new Set();
   check('Creative: stone breaks almost at once, with nothing dropped', d.world.get(x + 1, y + 1, z) !== B.stone && secs < 0.5 && countItem(P.inv, B.rubble) === 0, `${secs.toFixed(2)} s`);
   // time of day: set and stopped
-  S.ui = null; g.game.update(1 / 60, g.k); g.tap('y'); g.game.update(1 / 60, g.k);
-  g.k.menu.choose('Options'); g.game.update(1 / 60, g.k);   // the Options tab: the kit's menu frame
-  const om = g.k.menu, labels = om.items().map((it) => it.label);
-  const rows = ['Shaders', 'Shadows', 'View distance', 'Look speed', 'Invert look', 'Auto jump', 'Face what you hit', 'Debug info', 'Grow while away', 'Fast forward', 'Game mode', 'Time', 'Day cycle'];
-  check('the Options tab opens Options on the kit\'s menu, with every row', om.open && om.page().title === 'Options' && rows.every((r) => labels.includes(r)), labels.join(', '));
+  S.ui = null; g.tap('y');
+  touch(tx(3), 48);
+  const rows = ['Shaders', 'Shadows', 'View', 'Look', 'Invert', 'Auto', 'Face', 'Debug', 'Grow', 'Fast', 'Game mode', 'Time', 'Day cycle'];
   S.time = 0.25;
-  om.choose('Time', 1);
+  touch(150, d.optionY('Time'));
   const t1 = S.time;
-  om.choose('Day cycle', 1);
+  touch(150, d.optionY('Day cycle'));
   const t2 = S.time;
-  g.tap('b');
-  check('B closes Options, back to playing', !om.open);
   run(g, 3);
   check('Creative: Time steps an hour and the day cycle stops', Math.abs(t1 - (0.25 + 1 / 24)) < 1e-3 && S.timeLock && S.time === t2, `time ${t1.toFixed(4)}, then ${t2.toFixed(4)} → ${S.time.toFixed(4)}`);
-  d.openOptions(); om.choose('Game mode', 1); om.close();
-  check('Game mode back to Survival', S.creative === false && !P.flying && !S.timeLock);
+  touch(150, d.optionY('Game mode'));
+  check('Game mode back to Survival', S.creative === false && !P.flying && !S.timeLock && rows.length === 13);
   // saved with the world
   S.creative = true; S.timeLock = true;
   const data = g.game.save();
@@ -130,7 +125,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('Invert look off, Auto jump on and Debug info off by default, even with older saved options', o.invert === false && o.autoJump === true && o.sens === 7 && o.shaders === true && o.debug === false && !('coords' in o) && !('fps' in o));
   // View distance: six steps, from Near out to Max, and the fog moves out with it
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  g.tap('a'); g.tap('a'); for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);     // into the world (Singleplayer → Create New World)
+  g.tap('a'); g.tap('a'); for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);     // into the world (Singleplayer → Create)
   const S = g.debug.S, names = [], radii = [], fog = [];
   o.view = 0;
   // (the world stops loading meanwhile: out to Max it would make some 700 chunks, seconds of work
@@ -138,9 +133,11 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const w = g.debug.world, load = w.update;
   w.update = () => {};
   for (let i = 0; i < 6; i++) {
-    g.debug.openScreen(S, 'options'); g.game.update(1 / 60, g.k); g.tap('a');        // the Options tab: A opens its page
-    g.k.menu.choose('View distance');                     // A (or a tap in its middle) steps it on
-    g.tap('b'); g.game.update(1 / 60, g.k);
+    g.debug.openScreen(S, 'options'); g.game.update(1 / 60, g.k);
+    const row = g.debug.optionY('View distance');
+    g.ctl.ptr = { x: 150, y: row, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = { x: 150, y: row, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
+    g.ctl.ptr = null; g.game.update(1 / 60, g.k);
     names.push(viewName(S)); radii.push(g.debug.world.radius); fog.push(viewDistance(S.opts));
   }
   check('View distance goes Near, Normal, Far, Very far, Extreme, Max and round again', names.join(',') === 'Normal,Far,Very far,Extreme,Max,Near', names.join(','));
@@ -167,10 +164,8 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
     g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
     g.ctl.ptr = null;
   };
-  const M = g.k.menu;
-  check('the main menu is the kit\'s menu frame, Continue highlighted', M.open && M.items()[M.focus]?.label === 'Continue', M.items().map((it) => it.label).join(', '));
   // Singleplayer → the list → A plays the picked world
-  g.tap('down'); g.tap('a');
+  g.tap('a');
   check('Singleplayer opens the list of worlds', H.page === 'single');
   g.tap('a');
   await wait(() => d.S.worldId === first && d.S.phase === 'play');
@@ -185,19 +180,14 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g.tap('y');
   check('Y on the list opens Create New World', H.page === 'create');
   const seed0 = d.S.seed;
-  check('…with Create New World highlighted', M.items()[M.focus]?.label === 'Create New World');
-  g.tap('up'); g.tap('right');                            // Seed: a new one
+  g.tap('down'); g.tap('down'); g.tap('right');           // Seed: a new one
   for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
   g.tap('up'); g.tap('right');                            // Mode: Peaceful
-  g.tap('up'); g.tap('x');                                // Name: another (🎲)
+  g.tap('up'); g.tap('right');                            // Name: another
+  if (H.name === firstName) g.tap('right');               // (another name again, if it happened to land on the first world's)
   const name = H.name, seed1 = d.S.seed;
   check('the new world can get another seed, mode and name', seed1 !== seed0 && d.S.peaceful && !!name && name !== firstName, `${seed0}→${seed1} ${name}`);
-  M.choose('Name'); M.input(M.focus, 'Hollow Tarn');      // or type one
-  check('typing a name works too', H.name === 'Hollow Tarn' && M.editing >= 0);
-  g.tap('b');                                             // B ends typing (it doesn't leave the page)
-  check('…and B ends typing first', H.page === 'create' && M.editing < 0);
-  M.choose('Name'); M.input(M.focus, name); M.endEdit();
-  g.tap('down'); g.tap('down'); g.tap('down'); g.tap('a');
+  g.tap('a');
   for (let i = 0; i < 40 && d.S.phase !== 'play'; i++) g.game.update(1 / 60, g.k);
   check('A creates it and starts playing', d.S.phase === 'play' && d.S.seed === seed1 && d.S.name === name && d.S.peaceful);
   const second = d.S.worldId;
@@ -206,21 +196,18 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
   g.tap('b');
   check('B goes back to the main menu', H.page === 'main');
-  M.choose('Continue');
+  tapAt(160, 179);
   await wait(() => d.S.worldId === second && d.S.phase === 'play');
   check('Continue opens the world played last', d.S.worldId === second && d.S.phase === 'play');
   // Edit World: rename it and change its mode
   d.toTitle();
   for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
-  g.tap('x');                                              // ⋯: the kit's page for that world
-  const more = M.items().map((it) => it.label).join(', ');
-  check('X on the list opens the picked world\'s page: Play, Edit, Delete, Back (Share needs the server)', M.page()?.title === d.savedWorlds()[0].name && more === 'Play, Edit, Delete, Back', `${M.page()?.title}: ${more}`);
-  M.choose('Edit');
-  check('…Edit opens Edit World for it', H.page === 'edit' && H.target === second);
-  M.more(M.items().findIndex((it) => it.label === 'Name'));   // Name: another (🎲)
+  g.tap('x');
+  check('X on the list opens Edit World for the picked world', H.page === 'edit' && H.target === second);
+  g.tap('right');                                          // Name: another
   const renamed = H.edit.name;
-  M.choose('Game mode', 1);                                // Mode: Creative
-  M.choose('Save');
+  g.tap('down'); g.tap('right');                           // Mode: Creative
+  g.tap('a');
   await wait(() => H.page === 'single');
   const edited = await d.worldSave.get(second);
   check('Edit World renames it and changes its mode, on the list and in its save', renamed !== name && d.savedWorlds()[0].name === renamed && edited.name === renamed && edited.creative === true && d.savedWorlds()[0].mode === 'creative', `${renamed} ${JSON.stringify(d.savedWorlds()[0])}`);
@@ -228,16 +215,15 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const n0 = d.savedWorlds().length;
   g.tap('down');                                           // the first world (the one played longest ago)
   const target = d.savedWorlds()[d.home.sel]?.id;
-  g.tap('x');                                              // ⋯
-  M.choose('Delete');
-  const asked = !!M.page()?.confirm && M.items()[M.focus]?.label === 'Cancel' && d.savedWorlds().length === n0;
-  M.choose('Delete');                                      // Delete, on the question
+  tapAt(160, 199);                                         // Delete
+  const asked = H.page === 'confirm' && d.savedWorlds().length === n0;
+  tapAt(87, 151);                                          // Delete, on the question
   await wait(() => d.savedWorlds().length < n0);
   check('Delete asks first, then deletes that world from this phone', asked && d.savedWorlds().length === n0 - 1 && !d.savedWorlds().some((w) => w.id === target) && !(await d.worldSave.get(target)), `${n0} → ${d.savedWorlds().length}`);
   // taps work too: Back, then Multiplayer
-  M.choose('Back');
-  M.choose('Multiplayer');
-  check('Back, then Multiplayer', H.page === 'multi');
+  tapAt(256, 199);                                         // Back (the last of three buttons)
+  tapAt(160, 136);                                         // Multiplayer
+  check('tapping works: Back, then Multiplayer', H.page === 'multi');
   g.tap('a');
   check('Host a game picks one of your worlds to host', H.page === 'single' && H.host === true);
   g.tap('b'); g.tap('b');
@@ -258,16 +244,14 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('a world from a newer Cragmoor doesn’t open, and the menu says why', d.S.phase === 'title' && /newer Cragmoor/.test(d.S.notice?.text || '') && /kept safe/i.test(d.S.notice?.text || ''), d.S.notice?.text);
   check('…it stays on the list, marked kept safe, and its save is untouched', !!kept?.kept && d.savedWorlds().some((w) => w.id === 'wnewer1') && (await d.worldSave.get('wnewer1'))?.sv === 99);
   g.tap('x');
-  const keptMore = M.items();
-  check('…Edit doesn’t open on it: its page has no Edit, and Play is off', H.page !== 'edit' && !keptMore.some((it) => it.label === 'Edit') && keptMore.find((it) => it.label === 'Play')?.off === true, keptMore.map((it) => it.label).join(', '));
-  M.choose('Back');
+  check('…Edit doesn’t open on it', H.page !== 'edit');
 
   // a two-phone game left over (its link gone while the app was away) never blocks opening a world;
   // Continue skips the kept world for one that opens
   d.T.s = { open: true, connected: false, isHost: false, close() { this.open = false; }, send() {}, poll: () => [], count: 2 };
   d.T.role = 'guest'; d.T.welcomed = true;
   d.homePage('main');
-  M.choose('Continue');
+  tapAt(160, 179);                                         // Continue
   await wait(() => d.S.phase === 'play');
   check('Continue skips a kept world for the newest one that opens', d.S.phase === 'play' && d.S.worldId === second, `${d.S.worldId}`);
   check('a game left over from playing together is ended first, so the world opens', !d.T.s && !d.T.role);

@@ -13,6 +13,8 @@ import { Session, Smooth } from '../../../kit/session.js';
 import { createVault, cloudOf } from '../../../kit/vault.js';
 import { makeStore } from '../../../kit/storage.js';
 import { updateMobs, trySpawn, damageMob, MOBS, everyonePeaceful } from '../../../games/cragmoor/mobs.js';
+// the where-to-start screen (a join): pick a choice by the start of its label
+const chooseSpot = (S, label) => S.ui.choices.find((c) => c.label.startsWith(label)).go();
 import { I, HEIGHT } from '../../../games/cragmoor/defs.js';
 
 const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -189,33 +191,33 @@ const HOSTILE = ['shambler', 'skitter', 'spitter'];
   const copy = (pl) => ({ save: { player: { ...pl, inv: P.inv }, bed: null }, changes: [] });
 
   join(copy({ x: left[0], y: left[1], z: left[2] }));
-  check('joining asks where to start, on the kit’s menu', g.k.menu.open && g.k.menu.page().cragJoin === true && g.k.menu.items().length === 2);
-  check('the choices are next to the host and where you left off', /^Next to Host/.test(g.k.menu.items()[0].label) && g.k.menu.items()[1].label === 'Where I left off');
-  check('Next to the player is the default', g.k.menu.focus === 0);
-  g.k.menu.choose('Next to');
-  check('the menu closes when you choose', !g.k.menu.open);
+  check('joining asks where to start, on Cragmoor’s own screen', d.S.ui?.screen === 'joinspot' && d.S.ui.choices.length === 2);
+  check('the choices are next to the host and where you left off', /^Next to Host/.test(d.S.ui.choices[0].label) && d.S.ui.choices[1].label === 'Where I left off');
+  check('Next to the player is the default', d.S.ui.cursor === 0);
+  chooseSpot(d.S, 'Next to');
+  check('the screen closes when you choose', !d.S.ui);
   check('you stand next to the host', Math.hypot(d.S.player.x - w.at[0], d.S.player.z - w.at[2]) < 0.1);
   settle();
   check('…on the ground, not inside blocks or in the air', standing(d.S.player, d.world), JSON.stringify([d.S.player.x, d.S.player.y, d.S.player.z]));
   check('your choice is remembered', g.k.store.get('joinAt', null) === 'near');
 
   join(copy({ x: left[0], y: left[1], z: left[2] }));
-  g.k.menu.choose('Where I left off');
+  chooseSpot(d.S, 'Where I left off');
   check('Where I left off puts you at your last spot in this world', Math.hypot(d.S.player.x - left[0], d.S.player.z - left[2]) < 0.1 && g.k.store.get('joinAt', null) === 'left');
   settle();
   check('…on the ground, not inside blocks or in the air', standing(d.S.player, d.world), JSON.stringify([d.S.player.x, d.S.player.y, d.S.player.z]));
   join(copy({ x: left[0], y: left[1], z: left[2] }));
-  check('and then the step opens on Where I left off', g.k.menu.focus === 1);
-  g.k.menu.back();
-  check('closing the step puts you next to the player', Math.hypot(d.S.player.x - w.at[0], d.S.player.z - w.at[2]) < 0.1 && !g.k.menu.open && g.k.store.get('joinAt', null) === 'left');
+  check('and then the step opens on Where I left off', d.S.ui?.cursor === 1);
+  g.tap('b');   // ✕ / B
+  check('closing the step puts you next to the player', Math.hypot(d.S.player.x - w.at[0], d.S.player.z - w.at[2]) < 0.1 && !d.S.ui && g.k.store.get('joinAt', null) === 'left');
 
   // a spot that was left under a hill, or over a cliff, is settled by the ground itself
   const wx = Math.floor(here[0]) + 8, wz = Math.floor(here[2]) + 8;
   join(copy({ x: wx + 0.5, y: d.world.surface(wx, wz) - 1.5, z: wz + 0.5 }));
-  g.k.menu.choose('Where I left off'); settle();
+  chooseSpot(d.S, 'Where I left off'); settle();
   check('a saved spot inside a hill puts you on top of it', standing(d.S.player, d.world), JSON.stringify([d.S.player.x, d.S.player.y, d.S.player.z]));
   join(copy({ x: wx + 0.5, y: d.world.surface(wx, wz) + 40, z: wz + 0.5 }));
-  g.k.menu.choose('Where I left off'); settle();
+  chooseSpot(d.S, 'Where I left off'); settle();
   check('a saved spot up in the air drops you to the ground', standing(d.S.player, d.world), JSON.stringify([d.S.player.x, d.S.player.y, d.S.player.z]));
 
   // never been here, or the saved spot is missing or unusable: next to the player, and told so
@@ -228,14 +230,14 @@ const HOSTILE = ['shambler', 'skitter', 'spitter'];
   ]) {
     g.k.notices.length = 0;
     join(c, you);
-    g.k.menu.choose('Where I left off');
+    chooseSpot(d.S, 'Where I left off');
     check(`${label}: you are next to the player instead`, Math.hypot(d.S.player.x - w.at[0], d.S.player.z - w.at[2]) < 0.1, JSON.stringify([d.S.player.x, d.S.player.z]));
     settle();
     check(`${label}: …safely, and it says so`, standing(d.S.player, d.world) && g.k.notices.some(([t]) => word.test(t)), JSON.stringify(g.k.notices.slice(-2)));
   }
   // the host keeps where a guest was too, for a guest with no copy of its own
   join(null, { x: left[0], y: left[1], z: left[2], inv: P.inv });
-  g.k.menu.choose('Where I left off');
+  chooseSpot(d.S, 'Where I left off');
   check('with no copy of its own, the host’s note of where you were is used', Math.hypot(d.S.player.x - left[0], d.S.player.z - left[2]) < 0.1);
   // a world's save keeps where you stood, for next time
   check('the copy of a world saves where you stand', (() => { const s = g.game.save(g.k).player; return Number.isFinite(s.x) && Number.isFinite(s.y) && Number.isFinite(s.z); })());
@@ -285,8 +287,8 @@ async function phone(seed, mode) {
   const inviting = host.debug.T.invite(); await both(0.5);
   const joining = guest.debug.T.join(); await both(0.5);
   await Promise.all([inviting, joining]);
-  check('the guest joins and is asked where to start', await until(() => guest.k.menu.page()?.cragJoin === true, 15));
-  guest.k.menu.choose('Next to');
+  check('the guest joins and is asked where to start', await until(() => Gs().ui?.screen === 'joinspot', 15));
+  chooseSpot(Gs(), 'Next to');
   await until(() => !GP().frozen, 15);
   check('the guest joins in Peaceful (their own mode), the host stays Survival', Gs().peaceful === true && H().peaceful === false && Gs().seed === H().seed);
   await both(0.6);
@@ -347,8 +349,8 @@ async function phone(seed, mode) {
   const inv2 = host.debug.T.invite(); await both(0.5);
   const jn2 = guest.debug.T.join(); await both(0.5);
   await Promise.all([inv2, jn2]);
-  check('coming back, the guest is asked again', await until(() => guest.k.menu.page()?.cragJoin === true, 15));
-  guest.k.menu.choose('Where I left off');
+  check('coming back, the guest is asked again', await until(() => Gs().ui?.screen === 'joinspot', 15));
+  chooseSpot(Gs(), 'Where I left off');
   await until(() => !GP().frozen, 15);
   check('the guest is back where they left off', Math.hypot(GP().x - spot[0], GP().z - spot[1]) < 2, `${Math.hypot(GP().x - spot[0], GP().z - spot[1]).toFixed(1)} off`);
   check('…still in the mode they chose', Gs().peaceful === true);

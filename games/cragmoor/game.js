@@ -16,7 +16,7 @@ import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
 import { column, BIOMES, generateChunk } from './gen.js';
 import { MOBS, everyonePeaceful, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
-import { drawHUD, syncScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor } from './screens.js';
+import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
@@ -38,7 +38,7 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleMenu, closeTitleMenu, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage, menuPage } from './title.js';
+import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse on a computer
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { syncQuality, effective, inEffect, graphicsMode, resolution } from './quality.js';
@@ -193,7 +193,7 @@ export const game = {
   update(dt, k) {
     if (!world) return;
     applyOpts(k);
-    if (!S.joining && k.menu?.page?.()?.cragJoin) k.menu.close();    // the where-to-start step of a join that has ended
+    if (!S.joining && S.ui?.screen === 'joinspot') closeScreen(S);    // the where-to-start step of a join that has ended
     T.update(dt);
     if (!world) return;
     const P = S.player;
@@ -211,9 +211,9 @@ export const game = {
     const tapped = ptr.released;
     if (S.phase === 'title') {
       // the main menu (title.js): worlds on this phone, a new one, two phones; Options or Guide over it
-      syncScreen(S, k);
-      if (!S.ui && titleMenu(k) === 'start') S.startQueued = true;
-    } else { closeTitleMenu(k); syncScreen(S, k); }
+      if (S.ui) updateScreen(S, k, dt);
+      else if (titleInput(k) === 'start') S.startQueued = true;
+    }
     // the world being played, for the kit (the pause menu's Share world, friends seeing where you are)
     const now = S.phase === 'play' ? `${S.worldId}\n${S.name}` : '';
     if (now !== playingNow) { playingNow = now; k.worlds?.playing?.(S.phase === 'play' ? S.worldId : null, { name: S.name }); }
@@ -246,7 +246,6 @@ export const game = {
       if (S.startQueued) {
         S.startQueued = false;
         S.phase = 'play';
-        closeTitleMenu(k);
         P.yaw = openYaw(P);
         k.sound.play('start');
         if (S.creative) toast('Creative: Y → Items for anything · double-tap A to fly');
@@ -282,6 +281,7 @@ export const game = {
       step(world, P, dt);
     } else if (S.ui) {
       if (S.ui.screen === 'craft' || S.ui.screen === 'bag') { S.stationT = (S.stationT || 0) - dt; if (S.stationT <= 0) { S.stationT = 0.5; S.stations = nearStations(P); } }
+      updateScreen(S, k, dt);
       if (S.optsChanged) { S.optsChanged = false; applyOpts(k); }
       // the world keeps going while the bag is open
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
@@ -344,7 +344,7 @@ export const game = {
     }
     const icons = r ? r.icons : null;
 
-    if (S.phase === 'title') { drawTitle(ctx); return; }
+    if (S.phase === 'title') { drawTitle(ctx, k, !!S.ui); if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons)); return; }
     if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(-320, -225, 960, 675); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
     // underwater tint and hurt flash
     if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(-320, -225, 960, 675); }
@@ -358,7 +358,7 @@ export const game = {
       if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', 160, 164, { size: 9, align: 'center' });
       return;
     }
-    if (S.ui) { /* the bag, craft and the other screens are the kit's menu frame (screens.js: screenPage) */ }
+    if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
     else if (!S.hideHud) { drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); }   // (F1 on a computer hides it)
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(-320, -225, 960, 675); }
@@ -431,6 +431,6 @@ export const _debug = {
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, worldSave, worldStore, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
-  looksView, optionRows: () => optionRows(S), openOptions: (inPlay = true) => openOptions(kk, { inPlay }), menuPage, get kk() { return kk; },
+  looksView, optionRows: () => optionRows(S), openOptions: (inPlay = true) => openOptions(kk, { inPlay }), get kk() { return kk; },
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

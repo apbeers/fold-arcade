@@ -112,25 +112,17 @@ const standIns = () => {
     await touch('touchStart', [pt]); await frame(p); await touch('touchEnd', []); await frame(p); await frame(p);   // (each seen by the game)
   };
   const ui = () => dbg('return d.S.ui ? d.S.ui.screen : null');
-  const tapFrame = async (label, sel = '.fa-frame-item') => {
-    const pt = await p.evaluate(([l, s]) => { const el = [...document.querySelectorAll(`#fa-frame ${s}`)].find((e) => e.offsetParent && e.textContent.trim().startsWith(l)); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width * 0.3, y: r.y + r.height / 2 }; }, [label, sel]);
-    if (!pt) return false;
-    await touch('touchStart', [pt]); await touch('touchEnd', []); await frame(p); await frame(p);   // (a quick tap: a slow frame between down and up would be a long press)
-    return true;
-  };
-  const frameTitle = () => p.evaluate(() => { const f = document.getElementById('fa-frame'); return f && !f.hidden ? f.querySelector('.fa-frame-title, .fa-frame-logo')?.textContent || '?' : null; });
   await tapGame(70 + 0 * 20 + 10, 215);
   const bag = await ui();
-  await frame(p); await frame(p);
-  await tapFrame('Options');                              // the tabs (Bag, Craft, Options, Guide) are buttons on the kit's frame
-  const opts = await frameTitle();
+  await tapGame(160 - 4 * 24 + 2 * 48 + 23, 48);          // Bag, Craft, Options, Guide
+  const opts = await ui();
   const fps0 = await dbg('return d.S.opts.debug');
-  await tapFrame('Debug info');
+  await tapGame(150, await dbg("return d.optionY('Debug')"));
   const fps1 = await dbg('return d.S.opts.debug');
   await draw3d(p); await p.screenshot({ path: path.join(OUT, 'cragmoor-options.png'), clip: TOP });
-  await tapFrame('✕', '.fa-frame-close');
-  const closed = [await ui(), await frameTitle()];
-  check('touching the game screen: hotbar → bag → the Options tab (the kit\'s menu) → a setting → ✕', bag === 'bag' && opts === 'Options' && fps1 === !fps0 && closed[0] === null && closed[1] === null, `${bag} → ${opts} → debug ${fps0}→${fps1} → ${closed}`);
+  await tapGame(302, 48);
+  const closed = await ui();
+  check('touching the game screen: hotbar → bag → Options → a setting → ✕', bag === 'bag' && opts === 'options' && fps1 === !fps0 && closed === null, `${bag} → ${opts} → debug ${fps0}→${fps1} → ${closed}`);
   const phoneOpts = await dbg('return d.optionRows().map((r) => r.label)');
   check('a phone\'s Options list: Look speed, Invert look, Debug info; no Resolution', !!phoneOpts && phoneOpts.includes('Debug info') && phoneOpts.includes('Look speed') && phoneOpts.includes('Invert look') && !phoneOpts.includes('Resolution'), phoneOpts?.join(', '));
   if (fps1 !== fps0) await dbg('d.S.opts.debug = a', fps0);
@@ -169,20 +161,19 @@ const standIns = () => {
   // (a screen that changes shape mid-game pauses it, as when a phone is turned: Resume)
   if (await until(async () => /Resume/.test(await menu(p)), 3000)) await p.click('#fa-menu button:has-text("Resume")');
   await until(async () => (await menu(p)) === 'closed', 3000);
-  await dbg('d.openOptions()');
-  await until(async () => (await frameTitle()) === 'Options', 10000);
-  await p.click('#fa-frame .fa-frame-item:has-text("Save and quit")');
-  await until(async () => (await frameTitle()) === 'Select World', 15000);
-  await p.keyboard.press('Escape');
-  const mainMenu = () => p.evaluate(() => [...document.querySelectorAll('#fa-frame .fa-frame-item')].some((e) => e.offsetParent && e.textContent.trim().startsWith('Singleplayer')));
-  await until(mainMenu, 10000);
-  await fast();
-  // game pixels to the window: the 2D layer fills the window too (wideView), k.view says where 0,0 is
   const scr = await p.evaluate(async () => {
     const r = document.querySelector('#fa-game canvas:not(.fa-gl)').getBoundingClientRect(), v = (await import('/games/cragmoor/game.js'))._debug.kk.view;
     return { x: r.x - v.x * r.width / v.w, y: r.y - v.y * r.height / v.h, s: r.width / v.w };
   });
   const at = (gx, gy) => [scr.x + gx * scr.s, scr.y + gy * scr.s];
+  await dbg('d.openOptions()');
+  await p.mouse.click(...at(30, 80)); await frame(p);               // Options → the Main menu button: saves, then Select World
+  await until(() => dbg("return d.S.phase === 'title' && d.home.page === 'single' ? 1 : null"), 15000);
+  await p.keyboard.press('Escape');
+  const mainMenu = () => dbg("return d.home.page === 'main' ? 1 : null");
+  await until(mainMenu, 10000);
+  await fast();
+  // game pixels to the window: the 2D layer fills the window too (wideView), k.view says where 0,0 is
   const gl = await p.evaluate(() => { const r = document.querySelector('canvas.fa-gl').getBoundingClientRect(); return [r.width, r.height]; });
   check('a computer: the 3D world fills the whole window round the game screen', gl[0] === 1440 && gl[1] === 900, gl.join('×'));
   await draw3d(p); await p.screenshot({ path: path.join(OUT, 'desktop-cragmoor-title.png') });
@@ -193,7 +184,7 @@ const standIns = () => {
     const w0 = await viewW();
     // (Esc goes back through the title's pages first, then opens the pause menu)
     let opened = null;
-    const seen = () => p.evaluate(() => (document.getElementById('fa-menu').hidden ? 'page ' + [...document.querySelectorAll('#fa-frame .fa-frame-item')].map((e) => e.textContent).join() : 'menu'));
+    const seen = async () => ((await p.evaluate(() => document.getElementById('fa-menu').hidden)) ? 'page ' + await dbg('return d.home.page') : 'menu');
     for (let i = 0; i < 3 && !opened; i++) {
       const was = await seen();
       await p.keyboard.press('Escape');
@@ -215,10 +206,10 @@ const standIns = () => {
   }
 
   // the main menu by mouse: hovering picks, a click opens (Singleplayer: the worlds list); Enter works as A
-  const single = await p.evaluate(() => { const el = [...document.querySelectorAll('#fa-frame .fa-frame-item')].find((e) => e.textContent.trim().startsWith('Singleplayer')); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-  await p.mouse.move(single.x, single.y);
-  const focus = await until(() => p.evaluate(() => { const t = document.querySelector('#fa-frame .fa-frame-item.sel .fa-frame-label')?.textContent; return t === 'Singleplayer' ? t : null; }), 3000);
-  await p.mouse.click(single.x, single.y);
+  const single = await dbg("return d.titlePage().items.find((o) => o.label === 'Singleplayer').b");
+  await p.mouse.move(...at(single.x + single.w / 2, single.y + single.h / 2)); await frame(p); await frame(p);
+  const focus = await dbg('return d.titlePage().items[d.home.focus]?.label');
+  await p.mouse.click(...at(single.x + single.w / 2, single.y + single.h / 2));
   const pg = await until(() => dbg("return d.home.page === 'single' ? 'single' : null"), 5000);
   check('the main menu: the mouse picks what it is over, a click opens Singleplayer (the worlds list)', focus === 'Singleplayer' && pg === 'single', `${focus}, ${pg}`);
   await p.mouse.move(5, 5);
@@ -325,10 +316,8 @@ const standIns = () => {
   check('E opens the bag and lets go of the mouse', bagD === 'bag' && !!freed, `${bagD} ${freed}`);
   await dbg('const P = d.S.player; d.S.loose.length = 0; P.inv.fill(null); P.inv[0] = { id: 3, n: 10 };');
   const cells = await dbg("return d.cellsFor().map((c) => ({ kind: c.kind, i: c.i, x: c.x + c.s / 2, y: c.y + c.s / 2 }))");
-  // (the bag is a canvas on the kit's menu frame, game pixels from row 56 down, stretched to the canvas's size)
-  await frame(p); await frame(p);
-  const cv = await p.evaluate(() => { const r = document.querySelector('#fa-frame .fa-frame-canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
-  const cell = (kind, i) => { const c = cells.find((q) => q.kind === kind && q.i === i); return [cv.x + c.x / 320 * cv.w, cv.y + (c.y - 56) / 168 * cv.h]; };
+  // (the bag is drawn through fitMenu: on a computer that's 1:1 with game pixels)
+  const cell = (kind, i) => { const c = cells.find((q) => q.kind === kind && q.i === i); return at(c.x, c.y); };
   await p.mouse.move(...cell('bag', 0)); await p.mouse.down(); await frame(p);
   for (let t = 1; t <= 6; t++) { const [ax, ay] = cell('bag', 0), [bx, by] = cell('bag', 5); await p.mouse.move(ax + (bx - ax) * t / 6, ay + (by - ay) * t / 6); await frame(p); }
   await p.mouse.up(); await frame(p);

@@ -1,8 +1,8 @@
 // Cragmoor's 2D layer: the HUD (crosshair, hotbar, health, hunger, air) and the
-// screens you open with Y: Bag (inventory and armor), Craft, Chest, Items, Players and Guide, drawn on the
-// kit's 320 x 225 canvas and driven by the controller: the d-pad or stick moves a cursor, A takes / puts /
-// crafts, X takes or puts one, L / R change tab, B or Y closes. Options (its tab, or the main menu's) are a
-// page on the kit's menu frame (openOptions), with the kit's own Graphics choice in it.
+// screens you open with Y: Bag (inventory and armor), Craft, Chest, Items, Players, Options and Guide. All of
+// it is drawn by Cragmoor on the kit's 320 x 225 canvas and driven by the controller: the d-pad or
+// stick moves a cursor, A takes / puts / crafts, X takes or puts one, L / R change tab,
+// B or Y closes. Touch: tap tabs, slots and rows; the ✕ or a tap outside closes.
 
 import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from './defs.js';
 import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
@@ -15,7 +15,7 @@ const guideTopics = () => (GUIDE = [['Goals', goalsText()], ...BASE_GUIDE]);
 const GUIDE_ROWS = 12;
 const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.cursor - GUIDE_ROWS + 2));
 import { cycleWeather } from './weather.js';
-import { VIEW_NAMES, kk, toast, S as live, R } from './state.js';
+import { VIEW_NAMES, kk, toast, S as live } from './state.js';
 import { PACKS, PACK_NAMES } from './textures.js';
 
 
@@ -157,7 +157,7 @@ export function clock(t) {
 
 // ---------------------------------------------------------------- screens
 
-const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Players', guide: 'Guide' };
+const TABS = { bag: 'Bag', craft: 'Craft', chest: 'Chest', options: 'Options', items: 'Items', together: 'Players', guide: 'Guide', joinspot: 'Start' };
 
 // Creative's Items tab: every item in the game, 9 to a row.
 const ALL_ITEMS = () => ITEMS.filter(Boolean).map((it) => it.id);
@@ -179,23 +179,39 @@ function tabsFor(ui, S) {
 }
 
 // Where things are on screen, shared by drawing and touch.
+const CLOSE = { x: 284, y: 40, w: 32, h: 17 };
+const TAB_W = (n) => (n > 6 ? 32 : n > 5 ? 36 : n > 4 ? 40 : 46);
+const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // tab i of n, rows 42..55
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
 // options rows (centre): x 62..258; closer together when there are many
-const OPT_STEP = (n = 0) => (n > 18 ? 8.2 : n > 15 ? 8.6 : n > 11 ? 10.2 : 11.5);
-const OPT_ROW = (i, n = 0) => 64 + i * OPT_STEP(n);
+// (a long list shows OPT_VIS rows at a time and scrolls: by the cursor, the wheel or a drag)
+const OPT_STEP = 11.5, OPT_VIS = 11;
+const OPT_ROW = (i) => 64 + i * OPT_STEP;
+function optTop(ui, n) {
+  const max = Math.max(0, n - OPT_VIS);
+  let t = Math.max(0, Math.min(max, ui.optTop || 0));
+  if (ui.cursor < t) t = ui.cursor;
+  if (ui.cursor >= t + OPT_VIS) t = ui.cursor - OPT_VIS + 1;
+  return (ui.optTop = Math.max(0, Math.min(max, t)));
+}
 // Options: the Main menu button, left of the panel
 const QUIT = { x: 4, y: 60, w: 52, h: 40 };
 // What counts as the screen: tapping anywhere else on the game closes it.
 function panelsFor(ui, tabs) {
+  const tabsBox = { x: tabX(tabs.length, 0) - 30, y: 40, w: CLOSE.x + CLOSE.w - tabX(tabs.length, 0) + 30, h: 17 };
   const main = ui.screen === 'bag' ? { x: 44, y: 57, w: 232, h: 128 }
     : ui.screen === 'chest' ? { x: 44, y: 57, w: 232, h: 157 }
     : ui.screen === 'craft' ? { x: 14, y: 57, w: 292, h: 128 }
     : ui.screen === 'items' ? { x: 44, y: 57, w: 232, h: 150 }
     : ui.screen === 'guide' ? GUIDE_BOX
+    : ui.screen === 'joinspot' ? JOIN_BOX
     : { x: 60, y: 57, w: 200, h: 150 };
-  return ui.screen === 'options' && !ui.only ? [main, QUIT] : [main];
+  return ui.screen === 'options' && !ui.only ? [tabsBox, main, QUIT] : [tabsBox, main];
 }
+// Where do you start? (a join): two choices, one box
+const JOIN_BOX = { x: 40, y: 70, w: 240, h: 112 };
+const JOIN_BTN = (i) => ({ x: 60, y: 118 + i * 31, w: 200, h: 26 });
 // the Guide: topics down the left, the text on the right
 const GUIDE_BOX = { x: 10, y: 57, w: 300, h: 152 };
 const GUIDE_ROW = (i) => 62 + i * 12;                 // topic rows: x 12..94, 12 high
@@ -207,6 +223,7 @@ export function closeScreen(S) {
   const ui = S.ui;
   if (ui?.held) { const left = addItem(S.player.inv, ui.held.id, ui.held.n, ui.held.dmg); if (left) toast('Bag full: dropped', '#ff9a8a'); }
   S.ui = null;
+  ui?.onClose?.();
 }
 
 // Slots shown on the current tab, with screen positions.
@@ -246,72 +263,6 @@ function slotAccepts(cell, item) {
   return true;
 }
 
-// ---------------------------------------------------------------- on the kit's menu frame
-// The bag, chest, craft list, Creative items, Players and Guide are one page on the kit's menu frame (k.menu):
-// the frame gives the ✕ (top left, clear of the status pill), the tabs (buttons in a row) and the backdrop, and
-// holds our own screen as a canvas (a page's `custom`, kit/menu.js): drawScreen paints it in the same 320-wide
-// game pixels as before (from row SCREEN_Y down), and its pointer events (touch, drag, mouse, right and shift
-// clicks) arrive here as `ui.ptr`, read by touchScreen. The controller is the page's `step`.
-export const SCREEN_Y = 56, SCREEN_H = 168;
-const SCREEN = {
-  w: 320, h: SCREEN_H,
-  draw(g) {
-    if (!live.ui) return;
-    g.translate(0, -SCREEN_Y);
-    drawScreen(g, live, R ? R.icons : null);
-  },
-  pointer(ev) {
-    const ui = live.ui;
-    if (!ui) return;
-    const q = ui.ptr || (ui.ptr = { x: 0, y: 0, down: false, pressed: false, released: false });
-    q.x = ev.x; q.y = ev.y + SCREEN_Y;
-    if (ev.type === 'down') Object.assign(q, { down: true, pressed: true, mouse: ev.mouse, button: ev.button || 0, shift: ev.shift });
-    else if (ev.type === 'up') { q.down = false; q.released = true; }
-    else if (ev.type === 'cancel') { q.down = false; ui.drag = null; ui.touch = null; }
-    if (ev.type === 'leave') ui.hover = null;
-    else if (ev.mouse) ui.hover = { x: q.x, y: q.y };
-  },
-};
-export function screenPage(S, k) {
-  const ui = S.ui;
-  if (!ui) return { cragScreen: true, title: '', items: [], custom: SCREEN };
-  const tabs = tabsFor(ui, S);
-  return {
-    cragScreen: true, look: 'screen', custom: SCREEN,
-    title: ui.only ? TABS[ui.screen] : '',
-    items: ui.only ? [] : tabs.map((t) => ({ label: TABS[t], row: 'tabs', main: t === ui.screen, pick: () => { gotoTab(S, k, t); } })),
-    back: () => { closeScreen(S); k.menu.close(); },
-    step: () => { stepScreen(S, k); return true; },
-    hint: 'L / R tabs · ✛ move · A take / put · X one · SELECT equip · B close',
-  };
-}
-function stepScreen(S, k) {
-  if (!S.ui) { if (k.menu.page()?.cragScreen) k.menu.close(); return; }
-  const open = updateScreen(S, k, 1 / 60);
-  if (!open && k.menu.page()?.cragScreen) k.menu.close();
-}
-// Keep the kit's menu showing the open screen (and closed once it is): called every step by game.js.
-export function syncScreen(S, k) {
-  const m = k?.menu;
-  if (!m) return;
-  const mine = !!m.page()?.cragScreen;
-  if (!S.ui) { if (mine) m.close(); return; }
-  if (!mine) { m.show(() => screenPage(S, k)); S.ui.pageKey = null; }
-  const ui = S.ui, tabs = tabsFor(ui, S), key = `${ui.screen}|${tabs.join()}`;
-  if (key !== ui.pageKey) { ui.pageKey = key; m.refresh(); }
-  if (!ui.only) m.focus = Math.max(0, tabs.indexOf(ui.screen));   // the picked tab is the lit one
-}
-// A tab: another screen (Options is the kit's own page, and replaces this one).
-function gotoTab(S, k, tab) {
-  const ui = S.ui;
-  if (!ui || tab === ui.screen) return true;
-  if (ui.held && tab !== 'bag' && tab !== 'chest') closeHeld(S);
-  k.sound.play('select');
-  if (tab === 'options') { closeScreen(S); openOptions(k, { inPlay: S.phase !== 'title' }); return false; }   // straight to Options
-  ui.screen = tab; ui.cursor = 0; ui.scroll = 0;
-  return true;
-}
-
 // Controller input for an open screen. Returns true while it stays open.
 export function updateScreen(S, k, dt, ctx) {
   const ui = S.ui, inp = k.input;
@@ -327,12 +278,13 @@ export function updateScreen(S, k, dt, ctx) {
     k.sound.play('select');
   }
   if (inp.pressed('b') || inp.pressed('y')) { closeScreen(S); return false; }
-  // the Options tab: its settings are a page on the kit's menu frame (A opens it; X saves and goes to the main menu)
-  if (ui.screen === 'options') {
-    if (inp.pressed('a')) { closeScreen(S); openOptions(k, { inPlay: S.phase !== 'title' }); return false; }
-    if (inp.pressed('x') && !ui.only) { k.sound.play('select'); closeScreen(S); S.toTitle?.(); return false; }
+  if (ui.screen === 'joinspot') {
+    const n = ui.choices.length, d = dirPressed(ui, inp, dt);
+    if (d && d[1]) { ui.cursor = (ui.cursor + d[1] + n) % n; k.sound.play('select'); }
+    if (inp.pressed('a')) { k.sound.play('select'); ui.choices[ui.cursor].go(); return false; }
     return true;
   }
+  if (ui.screen === 'options' && !ui.only && inp.pressed('x')) { closeScreen(S); S.toTitle?.(); return false; }
   // auto-repeating d-pad
   const dir = dirPressed(ui, inp, dt);
 
@@ -378,7 +330,7 @@ export function updateScreen(S, k, dt, ctx) {
     if (dir && dir[1]) { ui.cursor = (ui.cursor + dir[1] + GUIDE.length) % GUIDE.length; ui.scroll = 0; }
     if (dir && dir[0]) ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, ui.scroll + dir[0] * (GUIDE_TEXT.lines - 2)));
     if (inp.pressed('a')) ui.scroll = ui.scroll >= (ui.guideMax || 0) ? 0 : Math.min(ui.guideMax || 0, ui.scroll + GUIDE_TEXT.lines - 2);
-  } else if (ui.screen === 'together') {
+  } else if (ui.screen === 'options' || ui.screen === 'together') {
     const rows = rowsOf(S, ui.screen);
     if (dir && dir[1]) ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length;
     const row = rows[ui.cursor];
@@ -463,8 +415,8 @@ function quickMove(S, c) {
 // A mouse (computers): the slot under it is the one picked (its name below), what you hold follows it, a right
 // click takes half or puts one, a shift-click moves the stack across, the wheel scrolls lists.
 function mouseScreen(S, k, p) {
-  const ui = S.ui, inp = k.input;
-  ui.mouseAt = ui.hover || null;   // (a mouse over the screen: from the frame's canvas)
+  const ui = S.ui, inp = k.input, hv = inp.hover ? k.ui.menuPoint(inp.hover()) : null;
+  ui.mouseAt = hv?.over ? { x: hv.x, y: hv.y } : null;
   const wheel = inp.wheel?.() || 0;
   if (wheel) {
     if (ui.screen === 'craft') { const n = sortedRecipes(S).length; ui.cursor = Math.max(0, Math.min(n - 1, ui.cursor + wheel)); if (ui.cursor < ui.scroll) ui.scroll = ui.cursor; if (ui.cursor >= ui.scroll + 7) ui.scroll = ui.cursor - 6; }
@@ -486,11 +438,7 @@ function mouseScreen(S, k, p) {
 // Touching the game screen: tabs, the close button, slots, recipes (drag to scroll, tap to
 // pick, tap again or hold Craft to make), and option rows. Returns false once closed.
 function touchScreen(S, k, dt, tabs) {
-  const ui = S.ui;
-  // the pointer the frame's canvas gave us (screenPage): each press and release is read once
-  const q = ui.ptr || (ui.ptr = { x: 0, y: 0, down: false, pressed: false, released: false });
-  const p = { ...q };
-  q.pressed = false; q.released = false;
+  const ui = S.ui, p = k.ui.menuPoint(k.input.pointer());
   mouseScreen(S, k, p);
   if (p.pressed) ui.touch = { x0: p.x, y0: p.y, scroll0: ui.scroll, moved: false, t: 0, done: ui.mouseDone };
   ui.mouseDone = false;
@@ -526,6 +474,12 @@ function touchScreen(S, k, dt, tabs) {
     ui.scroll = Math.max(0, Math.min(Math.max(0, n - 7), Math.round(t.scroll0 - (p.y - t.y0) / 17.5)));
     ui.cursor = Math.max(ui.scroll, Math.min(ui.scroll + 6, ui.cursor));
   }
+  // drag a long list of settings
+  if (ui.screen === 'options' && t.moved && p.down && t.x0 >= 62 && t.x0 < 258) {
+    const n = optionRows(S).length, drop = Math.round((p.y - t.y0) / OPT_STEP);
+    ui.optTop = Math.max(0, Math.min(Math.max(0, n - OPT_VIS), (t.top0 ?? (t.top0 = optTop(ui, n))) - drop));
+    ui.cursor = Math.max(ui.optTop, Math.min(ui.optTop + OPT_VIS - 1, ui.cursor));
+  }
   // drag the item grid
   if (ui.screen === 'items' && t.moved && p.down) {
     const rows = Math.ceil(ALL_ITEMS().length / IT_COLS);
@@ -545,9 +499,20 @@ function touchScreen(S, k, dt, tabs) {
   if (t.moved) return true;
   const at = { x: p.x, y: p.y };
 
-  if (!panelsFor(ui, tabs).some((b) => inBox(at, b))) { closeScreen(S); k.menu?.close(); k.sound.play('select'); return false; }
+  if (inBox(at, CLOSE) || !panelsFor(ui, tabs).some((b) => inBox(at, b))) { closeScreen(S); k.sound.play('select'); return false; }
   if (ui.screen === 'options' && !ui.only && inBox(at, QUIT)) { k.sound.play('select'); closeScreen(S); S.toTitle?.(); return false; }
-  if (ui.screen === 'options') { closeScreen(S); openOptions(k, { inPlay: S.phase !== 'title' }); return false; }   // a tap on its panel opens it
+  for (let i = 0; i < tabs.length; i++) {
+    if (inBox(at, { x: tabX(tabs.length, i), y: 42, w: TAB_W(tabs.length), h: 13 }) && tabs[i] !== ui.screen) {
+      if (ui.held && tabs[i] !== 'bag' && tabs[i] !== 'chest') closeHeld(S);
+      ui.screen = tabs[i]; ui.cursor = 0; ui.scroll = 0;
+      k.sound.play('select');
+      return true;
+    }
+  }
+  if (ui.screen === 'joinspot') {
+    ui.choices.forEach((c, i) => { if (inBox(at, JOIN_BTN(i))) { ui.cursor = i; k.sound.play('select'); c.go(); } });
+    return !!S.ui && S.ui.screen === 'joinspot';
+  }
   if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
     const i = cells.findIndex((c) => inBox(at, { x: c.x, y: c.y, w: c.s, h: c.s }));
@@ -570,10 +535,11 @@ function touchScreen(S, k, dt, tabs) {
   } else if (ui.screen === 'guide') {
     const top = guideTop(ui);
     GUIDE.forEach((g, i) => { if (i - top >= 0 && i - top < GUIDE_ROWS && inBox(at, { x: 12, y: GUIDE_ROW(i - top) - 1, w: 84, h: 12 }) && ui.cursor !== i) { ui.cursor = i; ui.scroll = 0; k.sound.play('select'); } });
-  } else if (ui.screen === 'together') {
-    const rows = rowsOf(S, ui.screen), n = 0, half = OPT_STEP(n) / 2;
+  } else if (ui.screen === 'options' || ui.screen === 'together') {
+    const rows = rowsOf(S, ui.screen), opt = ui.screen === 'options', top = opt ? optTop(ui, rows.length) : 0, half = OPT_STEP / 2;
     rows.forEach((row, i) => {
-      const y = OPT_ROW(i, n);
+      if (opt && (i < top || i >= top + OPT_VIS)) return;
+      const y = OPT_ROW(i - top);
       if (at.y >= y - half && at.y < y + half && at.x >= 62 && at.x < 258) {
         if (!row.change) return;
         ui.cursor = i;
@@ -630,30 +596,22 @@ function rowsOf(S, screen) { return screen === 'together' ? (S.togetherRows?.() 
 // The y of an Options row by the start of its label (for tests and tools).
 export function optionY(S, label) {
   const rows = optionRows(S), i = rows.findIndex((r) => r.label.startsWith(label));
-  return i < 0 ? null : OPT_ROW(i, rows.length);
+  if (i >= 0 && S.ui?.screen === 'options') S.ui.cursor = i;   // (the row is brought into view)
+  const top = S.ui?.screen === 'options' ? optTop(S.ui, rows.length) : 0;
+  return i < 0 ? null : OPT_ROW(i - top);
 }
 
-// Options, on the kit's menu frame (k.menu): every row of optionRows as a setting; Graphics opens the kit's own
-// choice (kept per device); while playing, Save and quit goes to the main menu. B, ✕ or a tap outside closes it.
+// Options on their own (from the main menu, `inPlay` false) or as the tab of the open screens (while playing).
 export function openOptions(k, { inPlay = true } = {}) {
-  const m = k?.menu;
-  if (!m) return;
-  const page = () => ({
-    title: 'Options',
-    items: [
-      ...(k.graphics?.on ? [{ label: 'Graphics', value: k.graphics.label(), pick: () => k.graphics.open(m) }] : []),
-      ...optionRows(live).map((r) => ({ label: r.label, value: r.value, change: r.change && ((d) => { r.change(d); live.optsChanged = true; }) })),
-      ...(inPlay ? [{ label: 'Save and quit to main menu', danger: true, pick: () => { m.close(); live.toTitle?.(); } }] : []),
-    ],
-    keys: inPlay ? { x: () => { m.close(); live.toTitle?.(); } } : {},
-    hint: inPlay ? '↑↓ choose · ◀▶ change · X main menu · B close' : '↑↓ choose · ◀▶ change · B close',
-  });
-  if (m.open && !m.page()?.cragScreen) m.push(page); else m.show(page);   // (from a screen: it takes the screen's place)
+  openScreen(live, 'options', inPlay ? {} : { only: true });
 }
 
 export function optionRows(S) {
   const o = S.opts;
+  const g = kk?.graphics;
   return [
+    // the kit's Graphics choice (Auto, Low, Medium, High, Ultra), kept per device; quality.js caps the options below (a computer's Resolution is in the pause menu's Graphics)
+    ...(g?.on ? [{ label: 'Graphics', value: g.label(), change: (d) => { const m = ['auto', 'low', 'medium', 'high', 'ultra'], i = Math.max(0, m.indexOf(g.mode)); g.set(m[(i + (d < 0 ? m.length - 1 : 1)) % m.length]); } }] : []),
     { label: 'Shaders', value: o.shaders ? 'On' : 'Off', change: () => { o.shaders = !o.shaders; } },
     { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
@@ -713,11 +671,43 @@ function describe(slot) {
   return bits.join(' · ');
 }
 
-export function drawScreen(ctx, S, icons) {
-  // (the backdrop, the tabs and the ✕ are the kit's frame: screenPage)
-  const ui = S.ui;
+// A string cut to fit `w` game pixels (with …) at the text size the screens use.
+export function fitText(ctx, str, w, size) {
+  str = String(str ?? '');
+  ctx.font = `bold ${size}px ${FONT}`;
+  if (ctx.measureText(str).width <= w) return str;
+  while (str.length > 2 && ctx.measureText(str + '…').width > w) str = str.slice(0, -1);
+  return str + '…';
+}
 
-  if (ui.screen === 'guide') {
+export function drawScreen(ctx, S, icons) {
+  const ui = S.ui, tabs = tabsFor(ui, S), tw = TAB_W(tabs.length);
+  ctx.fillStyle = '#000000a0';
+  ctx.fillRect(-W, -H, W * 3, H * 3);   // the whole screen, even when drawn scaled (k.ui.fitMenu)
+  // tabs
+  tabs.forEach((t, i) => {
+    const on = t === ui.screen, tx = tabX(tabs.length, i);
+    ctx.fillStyle = on ? '#2b3550' : '#161b26';
+    ctx.fillRect(tx, 42, tw, 13);
+    text(ctx, fitText(ctx, TABS[t], tw - 3, 7.5), tx + tw / 2, 48.5, { size: 7.5, align: 'center', color: on ? '#ffe28a' : '#9aa3b5' });
+  });
+  ctx.fillStyle = '#3a2228'; ctx.fillRect(CLOSE.x, CLOSE.y + 1, CLOSE.w, CLOSE.h - 2);
+  text(ctx, '✕ B', CLOSE.x + CLOSE.w / 2, CLOSE.y + 7.5, { size: 7, align: 'center', color: '#ffb0b0' });
+  if (tabs.length > 1) text(ctx, 'L / R', tabX(tabs.length, 0) - 4, 48.5, { size: 6, align: 'right', color: '#6a7388' });
+
+  if (ui.screen === 'joinspot') {
+    panel(ctx, JOIN_BOX.x, JOIN_BOX.y, JOIN_BOX.w, JOIN_BOX.h);
+    text(ctx, 'Where do you start?', 160, 84, { size: 10, align: 'center', color: '#ffe28a' });
+    text(ctx, fitText(ctx, ui.text || '', 220, 7), 160, 101, { size: 7, align: 'center', color: '#9aa3b5' });
+    ui.choices.forEach((c, i) => {
+      const b = JOIN_BTN(i), on = i === ui.cursor;
+      ctx.fillStyle = on ? '#3a4560' : c.main ? '#2d3a28' : '#1c2230'; ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = on ? '#ffe28a' : '#ffffff38'; ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+      text(ctx, fitText(ctx, c.label, b.w - 10, 8), b.x + b.w / 2, b.y + (c.sub ? 9 : 13), { size: 8, align: 'center', color: on ? '#ffe28a' : '#e8ecf2' });
+      if (c.sub) text(ctx, fitText(ctx, c.sub, b.w - 10, 6.5), b.x + b.w / 2, b.y + 19, { size: 6.5, align: 'center', color: '#9aa3b5' });
+    });
+    text(ctx, '▲▼ choose · A start · ✕ or B: next to a player', 160, 192, { size: 6.5, align: 'center', color: '#7d879a' });
+  } else if (ui.screen === 'guide') {
     const B2 = GUIDE_BOX, G = GUIDE_TEXT;
     panel(ctx, B2.x, B2.y, B2.w, B2.h);
     guideTopics();
@@ -852,9 +842,23 @@ export function drawScreen(ctx, S, icons) {
     }
     // (the settings themselves are on the kit's menu frame: big and readable on every screen)
     panel(ctx, 60, 57, 200, 150);
-    text(ctx, 'Options', 160, 96, { size: 11, align: 'center', color: '#ffe28a' });
-    text(ctx, 'Graphics, controls, goals, the world…', 160, 116, { size: 7, align: 'center', color: '#c8d0dc' });
-    text(ctx, 'A or tap: open', 160, 140, { size: 8, align: 'center', color: '#9fc3ff' });
+    const rows = optionRows(S), n = rows.length, top = optTop(ui, n);
+    rows.forEach((row, i) => {
+      if (i < top || i >= top + OPT_VIS) return;
+      const y = OPT_ROW(i - top), on = i === ui.cursor;
+      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - OPT_STEP / 2 + 0.25, 196, OPT_STEP - 0.5); }
+      const val = `‹ ${row.value} ›`;
+      ctx.font = `bold 7.5px ${FONT}`;
+      const vw = Math.min(110, ctx.measureText(val).width);
+      text(ctx, fitText(ctx, row.label, 180 - vw - 6, 7.5), 70, y, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
+      text(ctx, fitText(ctx, val, 110, 7.5), 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
+    });
+    if (n > OPT_VIS) {
+      const th = 138 * OPT_VIS / n;
+      ctx.fillStyle = '#ffffff40'; ctx.fillRect(257, 61 + (138 - th) * top / (n - OPT_VIS), 2, th);
+    }
+    const help = 'Tap a setting (or A, stick ◀ ▶) to change it · drag for more · ✕ or B closes';
+    text(ctx, fitText(ctx, help, 300, 6.5), 160, 215, { size: 6.5, align: 'center', color: '#7d879a' });
   }
 }
 

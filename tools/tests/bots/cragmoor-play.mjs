@@ -263,16 +263,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const g = await startGame();
   const d = g.debug, S = d.S, P = S.player;
   // one tap at game pixel (x, y): down on one step, up on the next
-  // (the bag and the other screens are a canvas on the kit's menu frame: its pointer events are in that canvas's
-  // pixels, game pixels from row 56 down; the hotbar is on the game screen itself)
-  const onFrame = () => g.k.menu.open && g.k.menu.page()?.custom;
   const touch = (x, y) => {
-    const c = onFrame();
-    if (c) {
-      c.pointer({ type: 'down', x, y: y - 56 }); g.game.update(1 / 60, g.k);
-      c.pointer({ type: 'up', x, y: y - 56 }); g.game.update(1 / 60, g.k);
-      return;
-    }
     g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
     g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
     g.ctl.ptr = null;
@@ -281,36 +272,25 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('tapping a hotbar slot holds it', P.hand === 4, `hand ${P.hand}`);
   touch(70 + 4 * 20 + 10, 215);
   check('tapping the held slot again opens the bag', S.ui?.screen === 'bag');
-  // tabs are buttons on the frame: Bag, Craft, Options, Guide
-  g.game.update(1 / 60, g.k);
-  check('the bag is a page on the kit\'s menu frame, with its tabs', g.k.menu.open && g.k.menu.page().cragScreen && g.k.menu.items().map((i) => i.label).join() === 'Bag,Craft,Options,Guide' && g.k.menu.canBack());
-  g.k.menu.choose('Options'); g.game.update(1 / 60, g.k);
-  check('tapping the Options tab opens Options on the kit\'s menu frame', !S.ui && g.k.menu.open && g.k.menu.page().title === 'Options');
+  // tabs: Bag, Craft, Options, Guide (46 wide, 2 apart)
+  touch(160 - 4 * 24 + 2 * 48 + 23, 48);
+  check('tapping the Options tab switches to it', S.ui?.screen === 'options');
   const inv0 = S.opts.invert;
-  g.k.menu.choose('Invert look');
-  check('picking the Invert look row changes it', S.opts.invert === !inv0);
-  g.tap('b');
-  check('B closes it', !g.k.menu.open);
-  g.tap('y'); g.game.update(1 / 60, g.k); g.tap('r');
-  check('R on the tabs reaches Options too, and A opens it', S.ui?.screen === 'craft' && (g.tap('r'), S.ui?.screen === 'options') && (g.tap('a'), g.k.menu.open && !S.ui));
-  g.k.menu.close();
-  g.debug.openScreen(S, 'options'); g.game.update(1 / 60, g.k); touch(160, 120);
-  check('a tap on the Options tab\'s panel opens it too', !S.ui && g.k.menu.open && g.k.menu.page().title === 'Options');
-  g.k.menu.close();
   touch(150, g.debug.optionY('Invert'));
-  g.k.menu.choose('Bag'); g.game.update(1 / 60, g.k);
-  g.k.menu.back(); g.game.update(1 / 60, g.k);
-  check('✕ closes the screen', S.ui === null && !g.k.menu.open);
-  g.tap('y'); g.game.update(1 / 60, g.k); g.tap('b');
+  check('tapping the Invert look row changes it', S.opts.invert === !inv0);
+  touch(150, g.debug.optionY('Invert'));
+  touch(302, 48);
+  check('tapping ✕ closes the screen', S.ui === null);
+  g.tap('y'); g.tap('b');
   check('B closes the screen too', S.ui === null);
-  g.tap('y'); g.game.update(1 / 60, g.k); touch(20, 200);
+  g.tap('y'); touch(20, 200);
   check('tapping the game outside the screen closes it', S.ui === null);
-  g.tap('y'); g.game.update(1 / 60, g.k); touch(150, 100);
+  g.tap('y'); touch(150, 100);
   check('tapping inside the screen keeps it open', S.ui?.screen === 'bag');
   g.tap('b');
   // crafting by touch: tap the picked recipe (or the Craft button) to make it
   d.give(B.ashlog, 2);
-  g.tap('select'); g.game.update(1 / 60, g.k);
+  g.tap('select');
   const c0 = S.stats.crafted || 0;
   touch(90, 60 + 8);                                   // row 0 is already picked: makes it
   touch(240, 177);                                     // the Craft button
@@ -319,12 +299,12 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
   // dragging in the bag: an item dropped on another swaps places with it
   const drag = (x0, y0, x1, y1) => {
-    const c = g.k.menu.page().custom;
-    const steps = [['down', x0, y0], ['move', (x0 + x1) / 2, (y0 + y1) / 2], ['move', x1, y1], ['up', x1, y1]];
-    for (const [type, x, y] of steps) { c.pointer({ type, x, y: y - 56 }); g.game.update(1 / 60, g.k); }
+    const steps = [[x0, y0, true, true, false], [(x0 + x1) / 2, (y0 + y1) / 2, true, false, false], [x1, y1, true, false, false], [x1, y1, false, false, true]];
+    for (const [x, y, down, pressed, released] of steps) { g.ctl.ptr = { x, y, down, pressed, released }; g.game.update(1 / 60, g.k); }
+    g.ctl.ptr = null;
   };
   P.inv[9] = { id: B.stone, n: 5 }; P.inv[10] = { id: B.ashlog, n: 3 }; P.inv[11] = null; P.inv[12] = null;
-  g.tap('y'); g.game.update(1 / 60, g.k);
+  g.tap('y');
   drag(82 + 9, 62 + 9, 82 + 19 + 9, 62 + 9);
   check('dragging an item onto another swaps them', P.inv[9]?.id === B.ashlog && P.inv[10]?.id === B.stone && S.ui?.screen === 'bag',
     `${P.inv[9]?.id} ${P.inv[10]?.id}`);
@@ -338,7 +318,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g.tap('b');
 
   // the Guide tab: topics by touch and stick, every topic has text
-  g.tap('y'); g.game.update(1 / 60, g.k); for (let i = 0; i < 6 && S.ui?.screen !== 'guide'; i++) g.tap('r');
+  g.tap('y'); for (let i = 0; i < 6 && S.ui?.screen !== 'guide'; i++) g.tap('r');
   check('the Guide is a tab', S.ui?.screen === 'guide');
   touch(40, 62 + 8 * 12 + 4);
   check('tapping a Guide topic opens it', S.ui?.cursor === 8, `cursor ${S.ui?.cursor}`);

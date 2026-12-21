@@ -10,8 +10,7 @@ import { startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 let texts = [];
 const ctx = new Proxy({}, { get: (o, p) => p in o ? o[p] : p === 'measureText' ? (s) => ({ width: String(s).length * 4 }) : (...a) => { if (p === 'fillText') texts.push(String(a[0])); }, set: (o, p, v) => { o[p] = v; return true; } });
-// (the bag, Guide and the other screens are a canvas on the kit's menu frame: drawn from the page's custom)
-const draw = (g) => { texts = []; g.game.draw(ctx, g.k); const c = g.k.menu.open && g.k.menu.page()?.custom; if (c) c.draw(ctx); return texts; };
+const draw = (g) => { texts = []; g.game.draw(ctx, g.k); return texts; };
 
 const g = await startGame();
 const d = g.debug, S = d.S, P = S.player;
@@ -23,7 +22,7 @@ check('goals are off by default: no hint on the HUD', S.opts.goalHints !== true 
 d.give(B.ashlog, 1); run(g, 1);
 check('…and no message when one is done (it still counts, for the Guide)', S.goals.wood === 1 && !g.k.notices.some((n) => /Goal done/.test(n[0])), JSON.stringify(g.k.notices));
 delete S.goals.wood; g.k.notices.length = 0;
-d.openOptions(); g.k.menu.choose('Goals'); g.k.menu.close();
+d.openOptions(); S.ui.cursor = d.optionRows().findIndex((r) => r.label === 'Goals'); g.tap('a'); g.tap('b');
 check('Options → Goals turns them on', S.opts.goalHints === true);
 check('the HUD shows the first goal', draw(g).includes('Goal: Get wood'));
 
@@ -46,7 +45,7 @@ g.ctl.held = new Set(['x']); g.tap('x'); run(g, 2); g.ctl.held = new Set();
 check('eating counts', S.goals.eat === 1);
 
 // the Guide's first topic lists them with ticks
-g.tap('y'); g.game.update(1 / 60, g.k); for (let i = 0; i < 6 && S.ui?.screen !== 'guide'; i++) g.tap('r');
+g.tap('y'); for (let i = 0; i < 6 && S.ui?.screen !== 'guide'; i++) g.tap('r');
 const shown = draw(g);
 check('the Guide opens on Goals', S.ui?.screen === 'guide' && shown.includes('Goals'));
 check('with ticks for the done ones', shown.some((t) => t.startsWith('✓ Get wood')) && shown.some((t) => t.startsWith('○')));
