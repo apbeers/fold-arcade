@@ -159,7 +159,7 @@ export function createTogether(G) {
     if (!T.s || (!T.role && !T.online)) return;        // still pairing
     const S = G.S, s = T.s;
     const got = s.poll();
-    for (const m of got) T.got(m);
+    for (const m of got) { if (T.s !== s) break; T.got(m); }   // (a message may end this session: the rest of its batch is moot)
     if (!T.s) return;                                  // ended while reading
     if (T.online && s.state === 'entering') return;   // (open once it's in)
     if (!s.open) { T.end(T.online ? (s.reason === 'owner_away' ? 'The owner left: on your own copy now' : 'Offline: on your own copy now') : T.guest ? 'The host ended the game' : null); return; }

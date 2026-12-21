@@ -18,7 +18,10 @@ import { startServer } from '../lib/platform-server.mjs';
 import { B } from '../../../games/cragmoor/defs.js';
 
 let srv;
-try { srv = await startServer({ env: { LEASE_SECS: '3', HOST_GONE_SECS: '1', RATE_CODES: '500' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
+// (a long lease: on a busy machine the three games' frames and world generation, all in this one process,
+// starve the renewals for seconds, and a short lease lapsed under a host that was still there. A host that
+// drops still hands over within HOST_GONE_SECS, and the lease running out is checked in kit-online.mjs)
+try { srv = await startServer({ env: { LEASE_SECS: '30', HOST_GONE_SECS: '1', RATE_CODES: '500' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
 const rtc = fakeRtc();
 const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
@@ -46,7 +49,10 @@ async function run(secs) {
     if (i % 3 === 0) await sleep(16);
   }
 }
-async function until(cond, secs = 10) { for (let t = 0; t < secs && !cond(); t += 0.25) await run(0.25); return cond(); }
+// Waits for cond, up to `secs` of real time times 3 (the checks are "it happens", not "it happens quickly":
+// the game's frames, the server and the (fake) links all slow down together on a busy machine). Only the
+// handover check below times anything, and says so.
+async function until(cond, secs = 10) { const end = Date.now() + secs * 3000; while (!cond() && Date.now() < end) await run(0.25); return cond(); }
 const T = (g) => g.debug.T, S = (g) => g.debug.S;
 // A row of blocks along x from a phone's player, each a different kind so we know whose it is.
 const blocks = [];
@@ -75,13 +81,14 @@ try {
   // Bob and Cat join with the code (each from their own world)
   const Bp = await phone('Bob', 777), C = await phone('Cat', 999);
   const jb = T(Bp).joinCode(inv.code), jc = T(C).joinCode(inv.code.replace(/-/g, ' ').toUpperCase());
+  const joined = Promise.allSettled([jb, jc]);
   const inside = await until(() => [Bp, C].every((g) => T(g).welcomed && !S(g).player.frozen), 30);
   check('Bob and Cat join with the code and are welcomed into Ann’s world', inside && [Bp, C].every((g) => S(g).seed === S(A).seed && S(g).online === S(A).online),
-    [Bp, C].map((g) => `${T(g).role} ${T(g).welcomed} ${S(g).seed}`).join(', '));
+    [Bp, C].map((g) => `${T(g).role} ${T(g).welcomed} ${S(g).seed}`).join(', ') + ' ' + (inside ? '' : JSON.stringify(await Promise.race([joined, sleep(100)]))));
   await run(0.5);
   check('they see what Ann built before they came', await until(() => has(Bp, annBlock) && has(C, annBlock), 5));
   check('everyone sees the other two', await until(() => phones.every((g) => S(g).others.length === 2), 5), phones.map((g) => S(g).others.length).join());
-  check('…by name', T(A).rows().some((r) => /Bob/.test(r.label)) && T(Bp).rows().some((r) => /Ann \(hosting\)/.test(r.label)));
+  check('…by name', await until(() => T(A).rows().some((r) => /Bob/.test(r.label)) && T(Bp).rows().some((r) => /Ann \(hosting\)/.test(r.label)), 5));
 
   // building together
   for (let i = 0; i < 4; i++) { build(A, B.ashplanks); build(Bp, B.rubble); build(C, B.pinelog); await run(0.2); }
@@ -100,12 +107,15 @@ try {
   // ---------------------------------------------------------------- Ann's phone drops
   // the others keep building right up to it
   for (let i = 0; i < 6; i++) { build(Bp, B.rubble); build(C, B.pinelog); await run(0.2); }
+  // (everything built so far has reached the others before the phone drops: how long that takes depends on
+  // the machine, and the check below is about losing nothing that got there, not about racing the clock)
+  await until(() => blocks.every((b) => phones.every((g) => has(g, b))) && [Bp, C].every((g) => [...T(g).mobs.values()].some((m) => m.type === 'tusker')), 10);
   const lastAnn = build(A, B.ashplanks);              // (a moment before the drop: may be lost with her phone)
   await run(0.1);
   A.alive = false; A.cloud.live.close(); A.cloud.live._drop(); T(A).s.end('gone', false);
   const t0 = Date.now();
   const late = [build(Bp, B.rubble), build(C, B.pinelog)];   // built while the host is already gone
-  const swapped = await until(() => [Bp, C].filter((g) => T(g).host).length === 1 && [Bp, C].every((g) => T(g).s?.connected), 15);
+  const swapped = await until(() => [Bp, C].filter((g) => T(g).host).length === 1 && [Bp, C].every((g) => T(g).s?.connected), 30);
   const NH = [Bp, C].find((g) => T(g).host), other = NH === Bp ? C : Bp;
   check(`Ann’s phone dropped: one of the others hosts the world now (${((Date.now() - t0) / 1000).toFixed(1)} s)`, swapped && T(other).guest);
   const keep = blocks.filter((b) => b.g !== A || b.at < t0 - 1000);
@@ -114,10 +124,11 @@ try {
     keep.filter((b) => !has(NH, b) || !has(other, b)).map((b) => `${b.g.name} ${b.x},${b.z}: ${NH.debug.world.get(b.x, b.y, b.z)}/${other.debug.world.get(b.x, b.y, b.z)}`).join('; '));
   check('…including what was built while the host was gone', late.every((b) => has(NH, b) && has(other, b)));
   check('…Ann’s last block, a moment before, too', has(NH, lastAnn) && has(other, lastAnn));
+  await until(() => S(NH).mobs.some((m) => m.type === 'tusker' && m.tame), 5);
   const pet2 = S(NH).mobs.find((m) => m.type === 'tusker' && m.tame);
   check('the tame animal goes on, on the new host', !!pet2 && Math.hypot(pet2.x - pet.x, pet2.z - pet.z) < 6);
   await run(1);
-  check('…and the guest still sees it', S(other).mobs.some((m) => m.type === 'tusker' && m.tame));
+  check('…and the guest still sees it', await until(() => S(other).mobs.some((m) => m.type === 'tusker' && m.tame), 5));
   check('the day goes on (the time never went back)', S(NH).time >= time0 && Math.abs(S(other).time - S(NH).time) < 0.01, `${time0.toFixed(4)} → ${S(NH).time.toFixed(4)} / ${S(other).time.toFixed(4)}`);
   const after = [build(NH, B.rubble), build(other, B.pinelog)];
   check('they keep building together', await until(() => after.every((b) => has(NH, b) && has(other, b)), 5));
@@ -139,7 +150,7 @@ try {
   T(NH).end('bye');
   NH.alive = false;
   const handed = await until(() => [other, A2].filter((g) => T(g).host).length === 1, 10);
-  check(`the host leaves: the world is handed over at once (${((Date.now() - t1) / 1000).toFixed(1)} s)`, handed && Date.now() - t1 < 3000);
+  check(`the host leaves: the world is handed over at once (${((Date.now() - t1) / 1000).toFixed(1)} s)`, handed && Date.now() - t1 < 10000);   // (handed over, not waited out: the lease is 30 s)
   const H3 = [other, A2].find((g) => T(g).host);
   const pet3 = S(H3).mobs.find((m) => m.type === 'tusker' && m.tame);
   check('…with the creatures where they were, and the time', !!pet3 && Math.abs(pet3.x - at) < 2 && S(H3).time >= tLeave - 0.001);

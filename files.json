@@ -443,8 +443,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "5d475779d38c",
-   "size": 670466,
+   "hash": "aeace6f50eb0",
+   "size": 670561,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -643,8 +643,8 @@
     ],
     [
      "games/cragmoor/together.js",
-     34241,
-     "2e881e8e3ca6"
+     34336,
+     "edfc942d4a3e"
     ],
     [
      "games/cragmoor/tufts.js",

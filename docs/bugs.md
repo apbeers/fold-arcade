@@ -35,10 +35,6 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    the start: with no friends it says "No friends yet" and suggests the My QR code and Scan buttons at the top
    to add them, and that anyone you play with is added automatically. With friends but none online, say so
    there too. Settings keeps the full list.
-9. **The server answers database requests on several threads.** Saves, invites, joining and friends currently
-   take turns on one thread, so one big save can briefly hold up someone else's request. Let them run side by
-   side (a small thread pool, plus database connections that match), keep the single process (live presence
-   and sockets depend on it), and add a test that a slow request doesn't block a quick one.
 10. **Share and Scan screens get cut off on the Duo.** On the iPhone Duo's top half, "My QR code" (and its
     invite card below the player card) runs off the bottom, and the Scan camera view is tight. Let these
     screens grow over the controller half so the whole thing shows, scrolling only if it still doesn't fit.

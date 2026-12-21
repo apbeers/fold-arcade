@@ -7,13 +7,13 @@ import asyncio
 import json
 import time
 
-from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.conf import settings
 from django.utils import timezone
 
 from fold.api import GAME_RE, authenticate, iso
 from fold.cors import origin_allowed
+from fold.pool import pooled
 
 from . import presence
 from .presence import group
@@ -48,7 +48,7 @@ def size_of(value):
     return len(json.dumps(value, separators=(",", ":")).encode())
 
 
-@database_sync_to_async
+@pooled
 def check_enter(world_id, player_id):
     """'ok' if the player may enter the world or room now, else an error code."""
     from .models import Member, World
@@ -65,7 +65,7 @@ def check_enter(world_id, player_id):
     return "ok"
 
 
-@database_sync_to_async
+@pooled
 def after_leave(world_id, leaving_player, leaving_device=None):
     """After someone leaves: a host that left keeps its lease only a few seconds more (HOST_GONE_SECS: time
     to come back after a blip), so another member can take over soon. If it was the owner, the world is
@@ -86,7 +86,7 @@ def after_leave(world_id, leaving_player, leaving_device=None):
     lease.clear(w)
 
 
-@database_sync_to_async
+@pooled
 def host_now(world_id):
     from . import lease
     from .models import World
@@ -95,21 +95,21 @@ def host_now(world_id):
     return (lease.host_json(w), w.host_epoch) if w else (None, 0)
 
 
-@database_sync_to_async
+@pooled
 def befriend_present(world_id, player_id):
     from friends.services import befriend_present as go
 
     go(world_id, player_id)
 
 
-@database_sync_to_async
+@pooled
 def tell_friends(player_id):
     from friends.services import tell_friends as go
 
     go(player_id)
 
 
-@database_sync_to_async
+@pooled
 def fresh_player(player_id):
     from accounts.models import Player
 
@@ -176,7 +176,7 @@ class Socket(AsyncWebsocketConsumer):
         if self.device is not None:
             return await self.fail("bad_request", "already said hello", ref)
         token = msg.get("token")
-        device = await database_sync_to_async(authenticate)(token if isinstance(token, str) else None)
+        device = await pooled(authenticate)(token if isinstance(token, str) else None)
         if device is None:
             return await self.fail("unauthorized", "sign in again: this device's token is unknown", ref, close=4401)
         self.device = device
@@ -210,11 +210,11 @@ class Socket(AsyncWebsocketConsumer):
                                   "color": p.color, "icon": p.icon, "channel": self.channel_name})
         self.world = world_id
         await self.channel_layer.group_add(group("w", world_id), self.channel_name)
+        await befriend_present(world_id, self.player_id)  # before "entered", so friends exist once it arrives
         host, epoch = await host_now(world_id)
         await self.send_json({"t": "entered", "world": world_id, "here": presence.here(world_id), "host": host,
                               "epoch": epoch, **ref})
         await self.broadcast_presence(world_id)
-        await befriend_present(world_id, self.player_id)
         await tell_friends(self.player_id)
 
     async def on_leave(self, msg, ref):
