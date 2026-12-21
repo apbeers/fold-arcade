@@ -282,18 +282,18 @@
  },
  "games": {
   "breakout": {
-   "hash": "5dd041a195d2",
-   "size": 15792,
+   "hash": "1dd15c4f09a4",
+   "size": 17477,
    "files": [
     [
      "games/breakout/game.js",
-     13551,
-     "cfdd0edbe016"
+     14753,
+     "c8b604526d17"
     ],
     [
      "games/breakout/manual.js",
-     2241,
-     "e3e4c907180b"
+     2724,
+     "d53a0628d28b"
     ]
    ]
   },
@@ -494,8 +494,8 @@
    ]
   },
   "karts": {
-   "hash": "d2d7a8435cc7",
-   "size": 36251,
+   "hash": "4494ef370d45",
+   "size": 37055,
    "files": [
     [
      "games/karts/game.js",
@@ -509,19 +509,19 @@
     ],
     [
      "games/karts/race.js",
-     29622,
-     "6f2b6853367a"
+     30426,
+     "7dde246a643b"
     ]
    ]
   },
   "karts3d": {
-   "hash": "e969f55bd395",
-   "size": 37309,
+   "hash": "da1cf1ae15fa",
+   "size": 37326,
    "files": [
     [
      "games/karts3d/game.js",
-     34534,
-     "5d4f53d0c92f"
+     34551,
+     "f63d0a9c3753"
     ],
     [
      "games/karts3d/manual.js",
@@ -531,8 +531,8 @@
    ]
   },
   "knockabout": {
-   "hash": "7e829e7e6d74",
-   "size": 91293,
+   "hash": "89376012d214",
+   "size": 91431,
    "files": [
     [
      "games/knockabout/ai.js",
@@ -541,8 +541,8 @@
     ],
     [
      "games/knockabout/draw.js",
-     22857,
-     "ac2396673cf5"
+     22975,
+     "122cfe88051e"
     ],
     [
      "games/knockabout/fighters.js",
@@ -551,8 +551,8 @@
     ],
     [
      "games/knockabout/game.js",
-     22502,
-     "5ec3619eb3ef"
+     22522,
+     "0e4e6094f05a"
     ],
     [
      "games/knockabout/manual.js",
@@ -572,8 +572,8 @@
    ]
   },
   "rivet": {
-   "hash": "c405ded55f88",
-   "size": 158246,
+   "hash": "da1f79394336",
+   "size": 158662,
    "files": [
     [
      "games/rivet/draw.js",
@@ -597,8 +597,8 @@
     ],
     [
      "games/rivet/scenery.js",
-     39056,
-     "7c6b3af3e551"
+     39472,
+     "a7b282d5af8a"
     ],
     [
      "games/rivet/sim.js",
@@ -618,18 +618,18 @@
    ]
   },
   "snake": {
-   "hash": "d66666451992",
-   "size": 9641,
+   "hash": "c939b73e9c73",
+   "size": 11874,
    "files": [
     [
      "games/snake/game.js",
-     7523,
-     "2a3620ebe38b"
+     9642,
+     "d8708e6792e1"
     ],
     [
      "games/snake/manual.js",
-     2118,
-     "3967edc5c507"
+     2232,
+     "a34f64c3f002"
     ]
    ]
   },
@@ -660,18 +660,18 @@
    ]
   },
   "trucks": {
-   "hash": "51e8e44bb296",
-   "size": 38461,
+   "hash": "9bbb1db3363c",
+   "size": 41141,
    "files": [
     [
      "games/trucks/game.js",
-     35177,
-     "4232f5d4009d"
+     37562,
+     "91ad5d1fcdb8"
     ],
     [
      "games/trucks/manual.js",
-     3284,
-     "9ace85e856dc"
+     3579,
+     "17e186e3c5d1"
     ]
    ]
   }

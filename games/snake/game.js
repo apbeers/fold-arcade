@@ -21,12 +21,32 @@ const dirName = (d) => Object.keys(DIRS).find((n) => DIRS[n] === d);
 
 let s; // all game state lives here so init() fully resets it
 
+const taken = (x, y) => s.body.some((b) => b.x === x && b.y === y) || (s.bonus && s.bonus.x === x && s.bonus.y === y)
+  || (s.food && s.food.x === x && s.food.y === y);
+
+// A random empty cell; when the snake fills most of the field, the first empty one; null when none is left.
 function freeCell() {
   for (let tries = 0; tries < 500; tries++) {
-    const c = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) };
-    if (!s.body.some((b) => b.x === c.x && b.y === c.y) && !(s.bonus && s.bonus.x === c.x && s.bonus.y === c.y)) return c;
+    const x = Math.floor(Math.random() * COLS), y = Math.floor(Math.random() * ROWS);
+    if (!taken(x, y)) return { x, y };
   }
-  return { x: 0, y: 0 };
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!taken(x, y)) return { x, y };
+  return null;
+}
+
+// Body colours, light at the head to darker at the tail: made once per length, not every frame.
+const shades = new Map();
+function shade(i, n) {
+  let row = shades.get(n);
+  if (!row) {
+    row = [];
+    for (let j = 0; j < n; j++) {
+      const g = 1 - (j / Math.max(1, n - 1)) * 0.45;
+      row.push(`rgb(${Math.round(76 * g)}, ${Math.round(212 * g)}, ${Math.round(127 * g)})`);
+    }
+    shades.set(n, row);
+  }
+  return row[i];
 }
 
 function newRound() {
@@ -39,8 +59,11 @@ function newRound() {
   s.eaten = 0;
   s.timer = 0;
   s.bonus = null;
+  s.food = null;
   s.food = freeCell();
   s.deathTimer = 0;
+  s.pop = 0;
+  s.full = false;
 }
 
 function interval() {
@@ -49,10 +72,11 @@ function interval() {
 
 function center(c) { return [c.x * CELL + CELL / 2, FY + c.y * CELL + CELL / 2]; }
 
-function die(k) {
+function die(k, full = false) {
   s.state = 'dying';
   s.deathTimer = 0;
-  k.shake(4);
+  s.full = full;
+  k.shake(full ? 2 : 4);
   k.sound.play('die');
   s.result = k.scores.submit(s.score, { length: s.body.length });
   k.save.clear();
@@ -79,18 +103,31 @@ function tick(k) {
     s.score += 10;
     s.eaten++;
     s.grow += 1;
+    s.pop = 0.15;
     k.fx.burst(...center(next), '#ff5d73');
     k.sound.tone({ freq: 520 + Math.min(s.eaten, 30) * 12, to: 1040, dur: 0.07, vol: 0.12 });
+    s.food = null;
     s.food = freeCell();
-    if (!s.bonus && s.eaten % 5 === 0) s.bonus = { ...freeCell(), ttl: 6 };
+    if (!s.food) return die(k, true);   // no room left: the field is full
+    if (!s.bonus && s.eaten % 5 === 0) { const c = freeCell(); if (c) s.bonus = { ...c, ttl: 6 }; }
   } else if (s.bonus && next.x === s.bonus.x && next.y === s.bonus.y) {
     s.score += 50;
     s.grow += 3;
+    s.pop = 0.25;
+    k.shake(1.5);
     k.fx.burst(...center(next), '#ffd34d', { n: 24 });
     k.fx.text(...center(next), '+50', '#ffd34d');
     k.sound.play('power');
     s.bonus = null;
   }
+}
+
+let field = null;   // the checkerboard, drawn once
+function drawField(g) {
+  g.fillStyle = '#0f141c';
+  g.fillRect(0, FY, W, H - FY);
+  g.fillStyle = '#121925';
+  for (let y = 0; y < ROWS; y++) for (let x = (y % 2); x < COLS; x += 2) g.fillRect(x * CELL, FY + y * CELL, CELL, CELL);
 }
 
 export default {
@@ -117,7 +154,7 @@ export default {
   load(d) {
     // Anything off the board means the save is from another version: start fresh.
     const fits = (c) => !c || (c.x >= 0 && c.x < COLS && c.y >= 0 && c.y < ROWS);
-    if (!d.body.every(fits) || !fits(d.food) || !fits(d.bonus) || !DIRS[d.dir]) throw new Error('save does not fit the board');
+    if (!Array.isArray(d.body) || !d.body.length || !d.body.every(fits) || !fits(d.food) || !fits(d.bonus) || !DIRS[d.dir]) throw new Error('save does not fit the board');
     Object.assign(s, { body: d.body, dir: DIRS[d.dir], grow: d.grow, score: d.score, eaten: d.eaten, food: d.food, bonus: d.bonus, queue: [], timer: 0, state: 'play' });
   },
 
@@ -126,7 +163,7 @@ export default {
     s.t += dt;
 
     if (s.state === 'title' || s.state === 'over') {
-      if (inp.pressed('a')) {
+      if (inp.pressed('a') || inp.pointer().released) {   // A or a tap on the game screen
         newRound();
         s.result = null;
         s.state = 'play';
@@ -152,7 +189,13 @@ export default {
       }
     }
 
-    if (s.bonus) { s.bonus.ttl -= dt; if (s.bonus.ttl <= 0) s.bonus = null; }
+    if (s.bonus) {
+      const was = s.bonus.ttl;
+      s.bonus.ttl -= dt;
+      if (was > 1.5 && s.bonus.ttl <= 1.5) k.sound.tone({ freq: 660, to: 440, dur: 0.08, type: 'triangle', vol: 0.06 });   // about to go
+      if (s.bonus.ttl <= 0) s.bonus = null;
+    }
+    s.pop = Math.max(0, s.pop - dt);
 
     s.timer += dt;
     const step = interval();
@@ -160,15 +203,22 @@ export default {
   },
 
   draw(ctx, k) {
-    // field
-    ctx.fillStyle = '#0f141c';
-    ctx.fillRect(0, FY, W, H - FY);
-    ctx.fillStyle = '#121925';
-    for (let y = 0; y < ROWS; y++) for (let x = (y % 2); x < COLS; x += 2) ctx.fillRect(x * CELL, FY + y * CELL, CELL, CELL);
+    // field: the checkerboard is drawn once into a picture, then copied each frame
+    if (!field) {
+      field = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(W, H) : null;
+      if (!field) drawField(ctx);
+      else drawField(field.getContext('2d'));
+    }
+    if (field) {
+      const smooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;   // crisp squares when scaled up to the screen
+      ctx.drawImage(field, 0, 0);
+      ctx.imageSmoothingEnabled = smooth;
+    }
 
     // food
     const pulse = 1 + Math.sin(s.t * 8) * 0.08;
-    const [fx, fy] = center(s.food);
+    const [fx, fy] = s.food ? center(s.food) : [-20, -20];
     ctx.fillStyle = '#ff5d73';
     ctx.beginPath(); ctx.arc(fx, fy, 4 * pulse, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#7ddc6b';
@@ -185,15 +235,15 @@ export default {
     // snake (fades segment by segment while dying)
     const dyingCut = s.state === 'dying' ? Math.floor(s.deathTimer * 30) : 0;
     const n = s.body.length;
-    s.body.forEach((b, i) => {
-      if (s.state === 'dying' && i < dyingCut) return;
-      const g = 1 - (i / Math.max(1, n - 1)) * 0.45;
-      ctx.fillStyle = s.state === 'over' ? '#3a4a3f' : `rgb(${Math.round(76 * g)}, ${Math.round(212 * g)}, ${Math.round(127 * g)})`;
-      const inset = i === 0 ? 0.5 : 1;
+    for (let i = 0; i < n; i++) {
+      if (s.state === 'dying' && i < dyingCut) continue;
+      const b = s.body[i];
+      ctx.fillStyle = s.state === 'over' ? '#3a4a3f' : s.pop > 0 && i === 0 ? '#b8ffd0' : shade(i, n);
+      const inset = i === 0 ? (s.pop > 0 ? -0.5 : 0.5) : 1;
       ctx.beginPath();
       ctx.roundRect(b.x * CELL + inset, FY + b.y * CELL + inset, CELL - inset * 2, CELL - inset * 2, i === 0 ? 3 : 2);
       ctx.fill();
-    });
+    }
     if (s.state !== 'over' && !(s.state === 'dying' && dyingCut > 0)) {
       const [hx, hy] = center(s.body[0]);
       const d = s.dir;
@@ -206,15 +256,20 @@ export default {
     k.ui.hud(ctx, { left: `SCORE ${s.score}`, right: `BEST ${Math.max(k.scores.best, s.score)}` });
 
     if (s.state === 'title') {
-      k.ui.panel(ctx, { title: 'SNAKE', color: '#4cd47f', lines: [`BEST ${k.scores.best}`, ['PRESS A TO START', '#e6e9ef', true]] });
+      k.ui.panel(ctx, { title: 'SNAKE', color: '#4cd47f', lines: [`BEST ${k.scores.best}`, ['PRESS A OR TAP TO START', '#e6e9ef', true], ['D-PAD TO STEER · GOLD APPLES +50', '#5d6578']] });
     }
     if (s.state === 'over') {
       const r = s.result || {};
-      k.ui.panel(ctx, { title: 'GAME OVER', color: '#4cd47f', lines: [
-        [`SCORE ${s.score}`, '#e6e9ef'],
+      k.ui.panel(ctx, { title: s.full ? 'FIELD FULL!' : 'GAME OVER', color: s.full ? '#ffd34d' : '#4cd47f', lines: [
+        [`SCORE ${s.score}  ·  LENGTH ${s.body.length}`, '#e6e9ef'],
         r.best ? ['NEW BEST!', '#ffd34d'] : r.rank >= 0 ? [`#${r.rank + 1} ON THE BOARD`, '#ffd34d'] : `BEST ${k.scores.best}`,
         ['PRESS A TO PLAY AGAIN', '#e6e9ef', true],
       ] });
     }
   },
+};
+
+// For automated tests only.
+export const _debug = {
+  get state() { return s; }, DIRS, COLS, ROWS, interval: () => interval(),
 };

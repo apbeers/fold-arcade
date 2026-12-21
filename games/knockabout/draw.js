@@ -360,7 +360,8 @@ function hud(ctx, m, labels) {
   });
 }
 
-export function drawMatch(ctx, m, cam, fx, time, labels = [], tags = []) {
+// showHud: false behind the menus, whose own text sits where the damage panel would be.
+export function drawMatch(ctx, m, cam, fx, time, labels = [], tags = [], showHud = true) {
   ctx.save();
   if (fx.shake > 0) { ctx.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake); fx.shake *= 0.85; if (fx.shake < 0.2) fx.shake = 0; }
   background(ctx, m, cam, time);
@@ -369,7 +370,7 @@ export function drawMatch(ctx, m, cam, fx, time, labels = [], tags = []) {
   for (const f of m.fighters) drawFighter(ctx, f, cam, time, tags[f.i]);
   drawFx(ctx, fx, cam);
   ctx.restore();
-  hud(ctx, m, labels);
+  if (showHud) hud(ctx, m, labels);
   // fighters off screen: a bubble at the edge
   for (const f of m.fighters) {
     if (f.state === 'out' || f.state === 'respawn') continue;
