@@ -103,7 +103,7 @@
 .fa-notice-actions { display: flex; gap: 6px; }
 .fa-notice-actions:empty { display: none; }
 .fa-notice-btn { background: var(--fa-accent, #3b82f6); color: #fff; border: 0; border-radius: 9px; padding: 6px 10px; font: 700 13px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
-.fa-notice-close { background: none; border: 0; color: inherit; opacity: .7; font-size: 15px; padding: 4px 6px; cursor: pointer; }
+.fa-notice-close { background: none; border: 0; color: inherit; opacity: .7; font-size: 16px; padding: 12px 14px; margin: -10px -8px -10px 0; min-width: 44px; min-height: 44px; cursor: pointer; }
 .fa-notice[hidden] { display: none; }
 .fa-frame-foot { text-align: center; font-weight: 600; font-size: .55em; color: #5d677c; }
 

@@ -75,6 +75,8 @@ export function notice(text, { tone = 'info', ms = null, id = null, sticky = fal
         try { onClose?.(); } catch { /* theirs */ }
       },
     };
+    // tap anywhere on a notice to dismiss it (a small ✕ is easy to miss with a thumb); one with a button keeps to its button
+    if (!action) { el.style.cursor = 'pointer'; el.addEventListener('click', () => h.close()); }
     if (sticky || action) {
       const x = document.createElement('button');
       x.className = 'fa-notice-close'; x.textContent = '✕'; x.setAttribute('aria-label', 'Close');

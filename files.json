@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "faaa2d32981a",
-  "size": 8816517,
+  "hash": "e620d47d6441",
+  "size": 8816807,
   "files": [
    [
     "index.html",
@@ -85,8 +85,8 @@
    ],
    [
     "kit/frame.css",
-    11037,
-    "55872e6f99a8"
+    11102,
+    "4a1bb87bd9a4"
    ],
    [
     "kit/frame.js",
@@ -200,8 +200,8 @@
    ],
    [
     "kit/notice.js",
-    5801,
-    "22201d6d488e"
+    6026,
+    "1b3b1bf79850"
    ],
    [
     "kit/offline.js",
@@ -361,7 +361,7 @@
    [
     "kit/version.js",
     562,
-    "0b216fafc40b"
+    "ee284f344132"
    ],
    [
     "kit/versions.js",

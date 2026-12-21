@@ -74,7 +74,13 @@ const fits = (p) => p.evaluate(() => {
       await click(p, '.status-dot');
       const said = await until(() => p.evaluate(() => document.getElementById('fa-notices')?.innerText.trim() || null), 4000);
       check(`${name}: tapping the dot says what it means in words`, !!said && /saved|synced|offline/i.test(said), said);
-      await p.evaluate(() => { document.querySelector('#fa-notices .fa-notice-close')?.click(); });
+      // a real tap on the pill (not a scripted click) closes it, and so does a real tap on its ✕
+      await p.click('#fa-notices .fa-notice', { timeout: 3000 });
+      check(`${name}: tapping the status pill closes it`, await until(() => p.evaluate(() => !document.querySelector('#fa-notices .fa-notice:not(.out)')), 3000));
+      await click(p, '.status-dot');
+      await until(() => p.evaluate(() => !!document.querySelector('#fa-notices .fa-notice:not(.out) .fa-notice-close')), 3000);
+      await p.click('#fa-notices .fa-notice:not(.out) .fa-notice-close', { timeout: 3000 });
+      check(`${name}: the pill's ✕ closes it`, await until(() => p.evaluate(() => !document.querySelector('#fa-notices .fa-notice:not(.out)')), 3000));
 
       // ---------------------------------------------------------------- My code
       check(`${name}: the home screen has My code and Scan`, (await text(p, '#people-btns'))?.includes('My code') && (await text(p, '#people-btns')).includes('Scan'));
