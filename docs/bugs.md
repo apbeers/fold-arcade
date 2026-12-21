@@ -96,7 +96,7 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
     a longer "View distance" where the phone can keep 60 fps (the auto-graphics step lowers it when it can't).
     Saves are untouched (this is drawing only). Check the speed tests and the fog test still pass, and that
     nothing else still imports the far-land files before deleting them.
-21. **URGENT: saves made before the storage change (2026-12-21) don't show up.** The new storage layer
+21. **Saves made before the storage change (2026-12-21) don't show up.** *(Parked by the owner: the one known old save had only about 5 minutes of play. Revisit before real players have old saves.)* The new storage layer
     (`kit/vault.js`) keeps things under new names (localStorage `fa:*`, database `fold-arcade-vault`) and the
     old code that read the old names (localStorage `fold-arcade.*`, database `fold-arcade`; `kit/saves.js`,
     `kit/db.js`) was deleted with no step that carries old data over. Anyone who played Cragmoor (or any game)
