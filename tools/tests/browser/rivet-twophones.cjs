@@ -70,7 +70,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await B.p.close();
   let left = '';
   for (let i = 0; i < 40 && left !== 'title'; i++) { await A.p.waitForTimeout(250); left = await dbg(A, 'return d.ui.screen'); }
-  const toast = await dbg(A, 'return d.ui.toast');
+  const toast = await A.p.evaluate(() => [...document.querySelectorAll('#fa-notices .fa-notice-text')].map((n) => n.textContent).join(' | '));   // the kit's notice pill
   check('when the other phone goes away, the host returns to the title with a message', left === 'title' && !!toast, `${left}: ${toast}`);
   await A.p.screenshot({ path: path.join(OUT, 'rivet-twophones-lost.png'), clip: TOP });
   check('no errors', !A.p.errors.length && !B.p.errors.length, [...A.p.errors, ...B.p.errors].join('; '));

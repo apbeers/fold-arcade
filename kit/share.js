@@ -223,7 +223,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
         tb.el.classList.add('fa-sh-paste');
         // a picture of a code (a screenshot someone sent): read on this device, no network
         const pick = el('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true; pick.className = 'fa-sh-file';
-        const fromPic = el('div', 'fa-sh-pic');
+        const fromPic = el('div', 'fa-sh-frompic');
         const picNote = el('div', 'fa-sh-picnote');
         const picBtn = button('Pick a picture of a code', () => pick.click(), 'fa-sh-picbtn');
         fromPic.append(picBtn, picNote, pick);

@@ -119,3 +119,9 @@
 .fa-frame-field .fa-frame-more { margin-left: .3em; margin-right: 0; }
 .fa-frame[data-look="clear"] { background: var(--fa-clear, linear-gradient(#05070c40, #05070c99)); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .fa-frame-logo { text-align: center; font-weight: 900; font-size: 2.1em; letter-spacing: .06em; line-height: 1.05; background: linear-gradient(#ffe7a6, #e0a050 55%, #8a5a2a); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 #2a1d12); padding-top: .15em; }
+/* a page's own screen (custom in kit/menu.js): a canvas in the panel, touched and dragged by the game */
+.fa-frame-canvas { display: block; width: 100%; max-width: 100%; margin: 0 auto; touch-action: none; image-rendering: pixelated; -webkit-user-select: none; user-select: none; }
+.fa-frame[data-look="screen"] .fa-frame-panel { width: var(--fa-maxw, 560px); gap: .35em; padding-top: .45em; }
+.fa-frame[data-look="screen"] .fa-frame-row { padding-left: 2.3em; gap: .25em; }
+.fa-frame[data-look="screen"] .fa-frame-item { min-height: 1.9em; padding: .2em .3em; font-size: .85em; }
+.fa-frame[data-look="screen"] .fa-frame-item.main { font-size: .85em; min-height: 1.9em; }

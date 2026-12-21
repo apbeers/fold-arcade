@@ -30,7 +30,7 @@ export function newState(seed) {
     time: 0.04, day: 0,
     player: newPlayer(),
     spawn: null,
-    mobs: [], spits: [], loose: [], sprout: {}, eggs: [], arrows: [], vaults: {}, seenVaults: [], mapView: null, ui: null, toast: null, weather: null,
+    mobs: [], spits: [], loose: [], sprout: {}, eggs: [], arrows: [], vaults: {}, seenVaults: [], mapView: null, ui: null, itemName: null, weather: null,
     chests: {}, growers: {},
     stats: { mined: 0, placed: 0, kills: 0, crafted: 0 },
     creative: false,      // Creative mode: no harm, no hunger, any item, flying, instant mining
@@ -58,11 +58,15 @@ export function give(id, n, dmg = 0) {
   return left;
 }
 
-// A short message: over the world while playing (by the hotbar); on the main menu, the kit's notice
+// A short message: the kit's notice pill (k.notice), the one place every message shows. `color` is the old
+// colour a call gave; it picks the tone (red: bad, amber: warn, green: ok).
+const BAD = new Set(['#ff9a8a']), WARN = new Set(['#ffd08a', '#ffb07a', '#ff9a5a', '#ffd23a', '#ffe28a', '#ffd27a']), OK = new Set(['#c8f0a0', '#8ff0a0', '#8ae0ff']);
 export function toast(textS, color) {
-  S.toast = { text: textS, t: 1.6, color };
-  if (S.phase === 'title' && kk?.notice) { kk.notice(textS, { tone: color === '#ff9a8a' ? 'bad' : color === '#ffd08a' ? 'warn' : 'info' }); S.toast.t = 0; }
+  const tone = BAD.has(color) ? 'bad' : WARN.has(color) ? 'warn' : OK.has(color) ? 'ok' : 'info';
+  kk?.notice?.(String(textS), { tone, ms: 2200, id: `cm:${textS}` });
 }
+// The name of the item in your hand, shown by the hotbar when you switch (part of the HUD, not a message)
+export function itemTag(textS) { S.itemName = { text: textS, t: 1.6 }; }
 // ---------------------------------------------------------------- view helpers
 export function lookDir(P) {
   const cp = Math.cos(P.pitch);

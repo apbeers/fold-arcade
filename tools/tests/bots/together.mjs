@@ -173,7 +173,7 @@ guest.debug.give(I.torch, 5);
 guest.debug.T.end('bye');
 await both(host, guest, 0.5);
 check('a guest who leaves plays on in the shared world, alone', !guest.debug.T.s && Gs().worldId === H().worldId && Gs().phase === 'play' && guest.debug.world.track);
-check('the host sees them go: with everyone gone, just the host again', !host.debug.T.s && !host.debug.T.active && !H().others.length && H().phase === 'play' && /Everyone left/.test(H().toast?.text || ''), H().toast?.text);
+check('the host sees them go: with everyone gone, just the host again', !host.debug.T.s && !host.debug.T.active && !H().others.length && H().phase === 'play' && host.k.notices.some((n) => /Everyone left/.test(n[0])), JSON.stringify(host.k.notices));
 const kept = Object.values(H().guests || {})[0];
 check('the host keeps the guest’s bag too', kept && countItem(kept.inv, I.torch) === 5);
 host.debug.T.end('done');
@@ -253,7 +253,7 @@ check('and the host carries on', !guest.debug.T.s && Gs().phase === 'play' && !g
   await until(host, guest, () => host.debug.T.welcomed && !HP().frozen, 15);
   host.debug.T.end('bye');
   await both(host, guest, 0.5);
-  check('when its guest leaves, the hosting phone’s game ends', !guest.debug.T.s && !guest.debug.T.active && /Everyone left/.test(Gs().toast?.text || ''), Gs().toast?.text);
+  check('when its guest leaves, the hosting phone’s game ends', !guest.debug.T.s && !guest.debug.T.active && guest.k.notices.some((n) => /Everyone left/.test(n[0])), JSON.stringify(guest.k.notices));
   guest.debug.toTitle();
   await both(host, guest, 0.2);
   const H2 = guest.debug.home, pick = (id) => { H2.sel = guest.debug.savedWorlds().findIndex((w) => w.id === id); };
@@ -273,7 +273,7 @@ check('and the host carries on', !guest.debug.T.s && Gs().phase === 'play' && !g
   host.game.update = () => {};                          // the host's phone goes silent, its link still "open"
   await both(host, guest, 1.5);
   host.game.update = hostUpdate;
-  check('a guest whose host went silent is back on their own copy, and told so', !guest.debug.T.s && Gs().phase === 'play' && /Lost the connection/.test(Gs().toast?.text || ''), Gs().toast?.text);
+  check('a guest whose host went silent is back on their own copy, and told so', !guest.debug.T.s && Gs().phase === 'play' && guest.k.notices.some((n) => /Lost the connection/.test(n[0])), JSON.stringify(guest.k.notices));
   host.debug.T.end();
   await both(host, guest, 0.3);
   // a join that never finished (no host answered) doesn't stop the menu either

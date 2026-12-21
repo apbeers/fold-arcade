@@ -55,13 +55,16 @@ check('flips are scored', f.flips > 0 && !f.nan, `${f.flips} flips`);
   check('touch: a tap at the right edge picks the next stage', s.stageIndex === 1 && s.state === 'title');
   tapAt(160, 212);
   check('touch: the GARAGE button opens the garage', s.state === 'garage');
-  const top = k.ui.hudY() + 9;
-  tapAt(160, top + 42 + 2 * 30);
-  check('touch: a tap picks an upgrade', s.garageIndex === 2 && !(s.up.susp > 0));
-  tapAt(160, top + 42 + 2 * 30);
-  check('touch: a second tap buys it', s.up.susp === 1 && s.wallet === 470, `suspension ${s.up.susp}, coins ${s.wallet}`);
-  tapAt(320 - 21, k.ui.hudY() + 24);
-  check('touch: ✕ closes the garage', s.state === 'title');
+  check('the garage is a page on the kit menu', k.menu.open && k.menu.page().title === 'Garage' && k.menu.items().length === 4);
+  // (the frame's own tap/click is a pick; the bot drives its model like a controller does)
+  ctl.pressed = new Set(['down']); game.update(1 / 60, k); ctl.pressed = new Set(['down']); game.update(1 / 60, k); ctl.pressed = new Set();
+  game.update(1 / 60, k);
+  check('garage: down moves to an upgrade', s.garageIndex === 2 && !(s.up.susp > 0), `index ${s.garageIndex}`);
+  k.menu.choose('SUSPENSION'); game.update(1 / 60, k);
+  check('garage: picking it buys it', s.up.susp === 1 && s.wallet === 470, `suspension ${s.up.susp}, coins ${s.wallet}`);
+  check('garage: the buy says so on the notice pill', k.notices.some((n) => /SUSPENSION level 1/.test(n[0])));
+  k.menu.back(); game.update(1 / 60, k);
+  check('garage: ✕ / B closes the garage', s.state === 'title' && !k.menu.open);
   tapAt(160, 120);
   check('touch: a tap in the middle drives', s.state === 'run' && s.stageIndex === 1);
 }

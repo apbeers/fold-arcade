@@ -5,8 +5,6 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 
 ## Found by the tests (2026-12-21)
 
-4. **Menus not on the new frame yet.** Mud Monster's garage, Kart Rally's menus and Cragmoor's bag and craft
-   screens still use the old `k.ui.fitMenu`. Move them onto `k.menu` so every menu looks and works the same.
 5. **Inviting to a brand-new world is slow.** *(Parked by the owner: assume it's fine until it's seen on the live server.)* Making an invite right after creating a world can take 6–12 s
    on a busy server while the world's land is still uploading. Cause: the server answers one request at a
    time (Django runs plain views on a single thread under uvicorn), so the invite's 3–4 requests in a row

@@ -44,25 +44,30 @@ const dbg = (p, fn) => p.evaluate(async (src) => {
   const { legacyPhone, encodeKv } = await import('../lib/legacy-phone.mjs');
   const phone = await legacyPhone();
   const b = await launch();
+  // This test is about what the old data becomes, not how the world looks. Software WebGL draws a Cragmoor
+  // frame in about a second, so on a busy machine a world drawn at full quality takes longer than any fixed wait
+  // to come up: Shaders and Shadows off, and 3D drawn only when asked (draw3d), as the other world tests do.
+  const FAST = { fast3d: { shaders: false, shadows: false }, draws: 'asked' };
 
   // ---- a phone from before the vault
   {
-    const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
+    const { ctx, p } = await page(b, DUO_OPEN, { duo: true, ...FAST });
     await p.goto(BASE + 'kit/version.js');                       // the app's own origin, no app code running
     await seed(p, phone.local, encodeKv(phone.kv));
     const before = await oldCounts(p);
     check('the old phone is in place (old localStorage keys and database)', before.ls >= 20 && before.kv >= 10, JSON.stringify(before));
 
     await p.goto(BASE + 'play.html?g=cragmoor'); await gameReady(p);
-    const open = await until(() => dbg(p, `return d.worldList().some((w) => w.id === ${JSON.stringify(phone.world.id)})`), 20000, 250);
+    const open = await until(() => dbg(p, `return d.worldList().some((w) => w.id === ${JSON.stringify(phone.world.id)})`), 60000, 250);
     check('Cragmoor opens with the old world in its list', !!open);
     const r1 = await record(p);
     check('the migration is recorded, with what it did', r1?.layout === 1 && r1.ran?.['legacy-fold-arcade']?.result === 'imported' && r1.ran['legacy-fold-arcade'].verified > 20, JSON.stringify(r1?.ran));
     await dbg(p, `await d.switchWorld(${JSON.stringify(phone.world.id)});`);
-    const up = await until(() => dbg(p, 'return d.S.phase === "play" && d.world.ready && !d.S.player.frozen'), 30000, 250);
+    // (the wait ends as soon as the world is up; the long limit is only for a machine that is very busy)
+    const up = await until(() => dbg(p, 'return d.S.phase === "play" && d.world.ready && !d.S.player.frozen'), 120000, 250);
     const [x, y, z] = phone.world.block;
     const blk = await dbg(p, `return [d.S.worldId, d.world.get(${x}, ${y}, ${z}), d.S.player.hp]`);
-    check('the old world opens and plays: its placed block and health are as they were', up && blk?.[0] === phone.world.id && blk[1] === phone.world.blockId && blk[2] === phone.world.hp, JSON.stringify(blk));
+    check('the old world opens and plays: its placed block and health are as they were', up && blk?.[0] === phone.world.id && blk[1] === phone.world.blockId && blk[2] === phone.world.hp, `up ${up}, ${JSON.stringify(blk)}`);
     check('…and nothing is kept aside as unreadable', !(await dbg(p, 'return !!d.S.badNoted || !!d.worldList().find((w) => w.kept)')));
     check('no errors', !p.errors.length, p.errors.join('; '));
 
@@ -91,7 +96,7 @@ const dbg = (p, fn) => p.evaluate(async (src) => {
   {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await p.goto(BASE + 'play.html?g=snake'); await gameReady(p);
-    const r = await until(() => record(p), 5000);
+    const r = await until(() => record(p), 30000);
     check('nothing old: the migration notes there was nothing and the arcade starts as usual', r?.layout === 1 && /nothing/.test(r.ran['legacy-fold-arcade'].result), JSON.stringify(r?.ran));
     const made = await p.evaluate(async () => (await indexedDB.databases?.())?.some((d) => d.name === 'fold-arcade'));
     check('…and no old-named database was made by looking', !made);

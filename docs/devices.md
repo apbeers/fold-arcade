@@ -28,8 +28,8 @@ really changes, so turning or folding doesn't flicker.
 
 On the closed Duo the status bar is a pill over the game's top-right corner. The kit reports it as
 `k.cover` (game pixels) and gives `k.hudRight`, the right edge to use for top HUD items. Keep titles and
-buttons out of `k.cover`. Full-width menus use `k.ui.fitMenu(ctx, fn)` (and `k.ui.menuPoint(p)` for taps),
-which scales them to fit beside the pill. `k.ui.hud` already does all this.
+buttons out of `k.cover`. Menus are pages on `k.menu`, which sizes itself beside the pill (only a few older canvas menus still use
+`k.ui.fitMenu(ctx, fn)` / `k.ui.menuPoint(p)`). `k.ui.hud` already does all this.
 
 ## iPhone Duo facts (measured with the Fold Probe, installed app, Safari 27.3)
 

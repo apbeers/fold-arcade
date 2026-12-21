@@ -64,14 +64,15 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g.ctl.held = new Set(['select']); run(g, 0.5); g.ctl.held = new Set();
   check('Creative: SELECT sinks while flying', P.y < y1 - 2 && !S.ui, `y ${P.y.toFixed(1)}`);
   // Items tab: tap the first cell to put a full stack in the hand
-  g.tap('y');
-  const tx = (i) => 160 - 5 * 21 + i * 42 + 20;           // Bag, Items, Craft, Options, Guide (40 wide, 2 apart)
+  g.tap('y'); g.game.update(1 / 60, g.k);
+  // the tabs (Bag, Items, Craft, Options, Guide) are buttons on the kit's menu frame; the cells are in its canvas
+  // (game pixels from row 56 down)
   const touch = (x, y) => {
-    g.ctl.ptr = { x, y, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
-    g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
-    g.ctl.ptr = null;
+    const c = g.k.menu.page().custom;
+    c.pointer({ type: 'down', x, y: y - 56 }); g.game.update(1 / 60, g.k);
+    c.pointer({ type: 'up', x, y: y - 56 }); g.game.update(1 / 60, g.k);
   };
-  touch(tx(1), 48);
+  g.k.menu.choose('Items'); g.game.update(1 / 60, g.k);
   const onItems = S.ui?.screen === 'items';
   touch(75 + 3 * 19 + 9, 62 + 9);                       // 4th item in the list
   const got = P.inv[P.hand];
@@ -94,8 +95,8 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g.ctl.held = new Set();
   check('Creative: stone breaks almost at once, with nothing dropped', d.world.get(x + 1, y + 1, z) !== B.stone && secs < 0.5 && countItem(P.inv, B.rubble) === 0, `${secs.toFixed(2)} s`);
   // time of day: set and stopped
-  S.ui = null; g.tap('y');
-  touch(tx(3), 48);                                       // the Options tab: the kit's menu frame
+  S.ui = null; g.game.update(1 / 60, g.k); g.tap('y'); g.game.update(1 / 60, g.k);
+  g.k.menu.choose('Options'); g.game.update(1 / 60, g.k);   // the Options tab: the kit's menu frame
   const om = g.k.menu, labels = om.items().map((it) => it.label);
   const rows = ['Shaders', 'Shadows', 'View distance', 'Look speed', 'Invert look', 'Auto jump', 'Face what you hit', 'Debug info', 'Grow while away', 'Fast forward', 'Game mode', 'Time', 'Day cycle'];
   check('the Options tab opens Options on the kit\'s menu, with every row', om.open && om.page().title === 'Options' && rows.every((r) => labels.includes(r)), labels.join(', '));
@@ -137,7 +138,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const w = g.debug.world, load = w.update;
   w.update = () => {};
   for (let i = 0; i < 6; i++) {
-    g.debug.openScreen(S, 'options'); g.tap('a');        // the Options tab: A opens its page
+    g.debug.openScreen(S, 'options'); g.game.update(1 / 60, g.k); g.tap('a');        // the Options tab: A opens its page
     g.k.menu.choose('View distance');                     // A (or a tap in its middle) steps it on
     g.tap('b'); g.game.update(1 / 60, g.k);
     names.push(viewName(S)); radii.push(g.debug.world.radius); fog.push(viewDistance(S.opts));

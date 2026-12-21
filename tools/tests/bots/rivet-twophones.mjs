@@ -232,7 +232,7 @@ function botBits(sim, h, t, jump) {
   // the link drops: both back to the title, with a message
   la.close(); lb.close();
   await tick(2);
-  check('a dropped link returns both phones to the title with a message', ui(ga).screen === 'title' && ui(gb).screen === 'title' && !ui(ga).net && !ui(gb).net && /other phone/i.test(ui(ga).toast || '') && SA().phase === 'title', ui(ga).toast);
+  check('a dropped link returns both phones to the title with a message', ui(ga).screen === 'title' && ui(gb).screen === 'title' && !ui(ga).net && !ui(gb).net && ga.k.notices.some((n) => /other phone/i.test(n[0])) && SA().phase === 'title', JSON.stringify(ga.k.notices));
   ga.tap('a');
   check('…and A plays on alone from there', SA().phase === 'play' && !SA().hero2);
 }
@@ -254,7 +254,7 @@ function botBits(sim, h, t, jump) {
   const playing = ga.debug.ui.screen === 'game' && gb.debug.ui.screen === 'game';
   gb.game.init(gb.k);   // the guest picks New game from the pause menu
   await tick(10);
-  check('when the other phone leaves mid-mission, you go back to the title and are told', playing && ga.debug.ui.screen === 'title' && /left/.test(ga.debug.ui.toast || '') && la.closed, ga.debug.ui.toast);
+  check('when the other phone leaves mid-mission, you go back to the title and are told', playing && ga.debug.ui.screen === 'title' && ga.k.notices.some((n) => /left/.test(n[0])) && la.closed, JSON.stringify(ga.k.notices));
 }
 
 done();

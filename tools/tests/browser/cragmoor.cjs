@@ -121,7 +121,8 @@ const standIns = () => {
   const frameTitle = () => p.evaluate(() => { const f = document.getElementById('fa-frame'); return f && !f.hidden ? f.querySelector('.fa-frame-title, .fa-frame-logo')?.textContent || '?' : null; });
   await tapGame(70 + 0 * 20 + 10, 215);
   const bag = await ui();
-  await tapGame(160 - 4 * 24 + 2 * 48 + 23, 48);          // Bag, Craft, Options, Guide
+  await frame(p); await frame(p);
+  await tapFrame('Options');                              // the tabs (Bag, Craft, Options, Guide) are buttons on the kit's frame
   const opts = await frameTitle();
   const fps0 = await dbg('return d.S.opts.debug');
   await tapFrame('Debug info');
@@ -324,8 +325,10 @@ const standIns = () => {
   check('E opens the bag and lets go of the mouse', bagD === 'bag' && !!freed, `${bagD} ${freed}`);
   await dbg('const P = d.S.player; d.S.loose.length = 0; P.inv.fill(null); P.inv[0] = { id: 3, n: 10 };');
   const cells = await dbg("return d.cellsFor().map((c) => ({ kind: c.kind, i: c.i, x: c.x + c.s / 2, y: c.y + c.s / 2 }))");
-  // (the bag is drawn through fitMenu: on a computer that's 1:1 with game pixels)
-  const cell = (kind, i) => { const c = cells.find((q) => q.kind === kind && q.i === i); return at(c.x, c.y); };
+  // (the bag is a canvas on the kit's menu frame, game pixels from row 56 down, stretched to the canvas's size)
+  await frame(p); await frame(p);
+  const cv = await p.evaluate(() => { const r = document.querySelector('#fa-frame .fa-frame-canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  const cell = (kind, i) => { const c = cells.find((q) => q.kind === kind && q.i === i); return [cv.x + c.x / 320 * cv.w, cv.y + (c.y - 56) / 168 * cv.h]; };
   await p.mouse.move(...cell('bag', 0)); await p.mouse.down(); await frame(p);
   for (let t = 1; t <= 6; t++) { const [ax, ay] = cell('bag', 0), [bx, by] = cell('bag', 5); await p.mouse.move(ax + (bx - ax) * t / 6, ay + (by - ay) * t / 6); await frame(p); }
   await p.mouse.up(); await frame(p);

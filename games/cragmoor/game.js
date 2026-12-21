@@ -16,7 +16,7 @@ import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
 import { column, BIOMES, generateChunk } from './gen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
-import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor } from './screens.js';
+import { drawHUD, syncScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
@@ -204,15 +204,15 @@ export const game = {
     // played a while since it opened: a world converted from an older format drops its old copies
     if (S.phase === 'play' && !P.frozen && !S.confirmed && (S.playT = (S.playT || 0) + dt) > 30) { S.confirmed = true; world.confirm(); }
     updateAmbient(dt, k);
-    if (S.toast) S.toast.t -= dt;
+    if (S.itemName) S.itemName.t -= dt;
     // a start press on the title is kept even while the ground is still loading
     const ptr = k.input.pointer();
     const tapped = ptr.released;
     if (S.phase === 'title') {
       // the main menu (title.js): worlds on this phone, a new one, two phones; Options or Guide over it
-      if (S.ui) updateScreen(S, k, dt);
-      else if (titleMenu(k) === 'start') S.startQueued = true;
-    } else closeTitleMenu(k);
+      syncScreen(S, k);
+      if (!S.ui && titleMenu(k) === 'start') S.startQueued = true;
+    } else { closeTitleMenu(k); syncScreen(S, k); }
     // the world being played, for the kit (the pause menu's Share world, friends seeing where you are)
     const now = S.phase === 'play' ? `${S.worldId}\n${S.name}` : '';
     if (now !== playingNow) { playingNow = now; k.worlds?.playing?.(S.phase === 'play' ? S.worldId : null, { name: S.name }); }
@@ -281,7 +281,6 @@ export const game = {
       step(world, P, dt);
     } else if (S.ui) {
       if (S.ui.screen === 'craft' || S.ui.screen === 'bag') { S.stationT = (S.stationT || 0) - dt; if (S.stationT <= 0) { S.stationT = 0.5; S.stations = nearStations(P); } }
-      updateScreen(S, k, dt);
       if (S.optsChanged) { S.optsChanged = false; applyOpts(k); }
       // the world keeps going while the bag is open
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
@@ -344,7 +343,7 @@ export const game = {
     }
     const icons = r ? r.icons : null;
 
-    if (S.phase === 'title') { drawTitle(ctx); if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons)); return; }
+    if (S.phase === 'title') { drawTitle(ctx); return; }
     if (P.frozen) { ctx.fillStyle = '#0b0f18'; ctx.fillRect(-320, -225, 960, 675); text(ctx, 'Exploring the world…', 160, 132, { size: 10, align: 'center' }); return; }
     // underwater tint and hurt flash
     if (world && world.get(P.x, P.y + EYE, P.z) === B.water) { ctx.fillStyle = '#0a3a7a55'; ctx.fillRect(-320, -225, 960, 675); }
@@ -358,7 +357,7 @@ export const game = {
       if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', 160, 164, { size: 9, align: 'center' });
       return;
     }
-    if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
+    if (S.ui) { /* the bag, craft and the other screens are the kit's menu frame (screens.js: screenPage) */ }
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
     else if (!S.hideHud) { drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); }   // (F1 on a computer hides it)
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(-320, -225, 960, 675); }

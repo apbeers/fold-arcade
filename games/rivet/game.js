@@ -58,7 +58,7 @@ const STEP = 1 / 60;
 // ui.screen: 'title' (One player / Two phones), 'net' (Host / Join), 'lobby' (paired, waiting
 // to start), 'game' (a mission is on: S.phase says which part). ui.net, on two phones:
 // { link, ls, me, pending }.
-let ui = { screen: 'title', cursor: 0, toast: null, toastT: 0, net: null, pairing: false };
+let ui = { screen: 'title', cursor: 0, net: null, pairing: false };
 
 function wireIO(k) {
   sim.setIO({
@@ -82,7 +82,7 @@ function toTitle(k, toast = null) {
   V.clear();
   music = null; submitted = null;
   ui.screen = 'title'; ui.cursor = 0; ui.pairing = false;
-  ui.toast = toast; ui.toastT = toast ? 5 : 0;
+  if (toast) k.notice(toast, { tone: 'warn' });
 }
 
 // ---------------------------------------------------------------- menus
@@ -277,7 +277,6 @@ export default {
   update(dt, k) {
     const S = sim.S, inp = k.input;
     const tap = inp.pointer().released;
-    if (ui.toastT > 0 && (ui.toastT -= dt) <= 0) ui.toast = null;
     if (ui.net) {
       if (ui.net.link.closed) { lost(k, ['over', 'win'].includes(S.phase) && ui.screen === 'game' ? null : 'Lost the other phone. Same Wi-Fi? Pair again to play.'); return; }
       if (ui.screen === 'lobby') { lobbyUpdate(k); if (ui.screen === 'lobby') menuUpdate(k); return; }
@@ -297,7 +296,7 @@ export default {
     const S = sim.S;
     if (S.phase === 'title' || ui.screen !== 'game') {
       const m = menuFor(k);
-      drawTitle(ctx, k, k.scores.best, { screen: ui.screen, cursor: ui.cursor, rows: m.rows, lines: m.lines, help: m.help, toast: ui.toast });
+      drawTitle(ctx, k, k.scores.best, { screen: ui.screen, cursor: ui.cursor, rows: m.rows, lines: m.lines, help: m.help });
       return;
     }
     const me = ui.net ? ui.net.me : 0;

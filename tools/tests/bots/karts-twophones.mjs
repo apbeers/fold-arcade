@@ -62,13 +62,12 @@ tap(A, 'down'); tap(A, 'a');
 check('Two phones is on the title menu', A.debug.state.state === 'net', A.debug.state.state);
 tap(A, 'b');
 check('B goes back from the two-phone screen', A.debug.state.state === 'title');
-// by tap this time: the "TWO PHONES" row, then the ✕ box
-const rowY = (i, n) => (40 + 18 + 225) / 2 - n * 6 + 20 + i * 17;
-const touch = (g, x, y) => { g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; tick(g); g.ctl.ptr = null; };
-touch(A, 160, rowY(3, 5));
-check('tapping TWO PHONES opens it', A.debug.state.state === 'net');
-touch(A, 20, 40 + 22 + 8);
-check('tapping ✕ goes back', A.debug.state.state === 'title');
+// by the menu's own buttons (a tap on one is its pick): the "Two phones" button, then ✕ (the page's back)
+A.k.menu.choose('Two phones'); tick(A);
+check('picking Two phones opens it', A.debug.state.state === 'net');
+check('the page is on the kit menu frame, with a way back', A.k.menu.open && A.k.menu.page().title === 'Two phones' && A.k.menu.canBack());
+A.k.menu.back(); tick(A);
+check('✕ goes back', A.debug.state.state === 'title');
 
 tap(A, 'down'); tap(A, 'a'); tap(A, 'a');            // Two phones → Host a race
 tap(B, 'down'); tap(B, 'a'); tap(B, 'down'); tap(B, 'a');   // Two phones → Join a race
@@ -76,14 +75,14 @@ await flush();
 both(20);
 check('both phones reach the lobby', A.debug.state.state === 'lobby' && B.debug.state.state === 'lobby', `${A.debug.state.state}, ${B.debug.state.state}`);
 check('the host sees the other phone waiting', A.debug.state.net.otherIn === true);
-tap(A, 'right');
+tick(A); tap(A, 'up'); tap(A, 'right');                        // (the highlight starts on Start race: up to the track)
 both(20);
 check('the host picks the track, and the other phone follows', A.debug.state.trackIndex === 1 && B.debug.state.trackIndex === 1, `${A.debug.track.name} / ${B.debug.track.name}`);
 tap(B, 'right');
 check('only the host can change the track', B.debug.state.trackIndex === 1);
 
 // ---------------------------------------------------------------- a whole race
-tap(A, 'a');                                          // START RACE
+tap(A, 'down'); tap(A, 'a');                          // Start race
 both(8);
 check('the race starts on both phones', A.debug.state.state === 'countdown' && B.debug.state.state === 'countdown', `${A.debug.state.state}, ${B.debug.state.state}`);
 check('each phone drives its own kart', A.debug.state.me === 0 && B.debug.state.me === 1);
@@ -108,17 +107,17 @@ check('only the winner\'s phone gets Podium Top', winner > 1 ? !A.achieved.inclu
 check('a two-phone race is never saved to resume', A.game.save(A.k) === null && B.game.save(B.k) === null);
 
 // ---------------------------------------------------------------- race again, then the link drops
-tap(B, 'b');                                          // back to the lobby
-tap(A, 'a');                                          // RACE AGAIN
+both(2); tap(B, 'b');                                  // (the results page's back: the lobby)
+tap(A, 'a');                                          // Race again
 both(20);
 check('both back in the lobby for another race', sa === A.debug.state && A.debug.state.state === 'lobby' && B.debug.state.state === 'lobby' && A.debug.state.net.otherIn);
-tap(A, 'a');
+tap(A, 'a');                                          // Start race
 both(60 * 6, () => { drive(A); drive(B); });
 check('a second race is under way', A.debug.state.state === 'race' && B.debug.state.state === 'race');
 net.A.close(); net.B.close();
 both(2);
 check('a dropped link sends both phones to the title with a message',
-  A.debug.state.state === 'title' && B.debug.state.state === 'title' && !A.debug.state.net && /LOST/.test(A.debug.state.toast?.text || ''), A.debug.state.toast?.text);
+  A.debug.state.state === 'title' && B.debug.state.state === 'title' && !A.debug.state.net && A.k.notices.some((n) => /Lost the other phone/.test(n[0])), JSON.stringify(A.k.notices));
 check('back on the title, it\'s your own kart again', A.debug.state.me === 0 && B.debug.state.me === 0 && !B.debug.state.karts[1].name.startsWith('P'));
 
 // leaving the lobby tells the other phone
@@ -132,7 +131,7 @@ check('back on the title, it\'s your own kart again', A.debug.state.me === 0 && 
   tap(D, 'b');                                        // the guest leaves
   for (let i = 0; i < 20; i++) { T++; net2.pump(); tick(C); tick(D); }
   check('leaving the lobby sends the other phone to the title, with a message',
-    D.debug.state.state === 'title' && C.debug.state.state === 'title' && /LEFT/.test(C.debug.state.toast?.text || ''), C.debug.state.toast?.text);
+    D.debug.state.state === 'title' && C.debug.state.state === 'title' && C.k.notices.some((n) => /other player left/.test(n[0])), JSON.stringify(C.k.notices));
 }
 
 // ---------------------------------------------------------------- solo: unchanged, saves resume

@@ -262,7 +262,7 @@ function beginNet(k, cfg, seed) {
 
 function lost(k, why) {
   s.net?.link.close();
-  s.net = null; s.toast = { text: why, t: 4 };
+  s.net = null; k.notice(why, { tone: 'warn' });
   go('menu');
   k.sound.play('die');
 }
@@ -277,7 +277,7 @@ export default {
 
   init(k) {
     s = { screen: 'title', cursor: 0, opts: { ...DEFAULTS, ...(k.store.get('opts', {}) || {}) }, stick: { restT: 9, flickT: 0, smash: false, upJump: 0 },
-      match: null, cam: newCamera(), fx: newFx(), net: s?.net || null, arcade: null, toast: null, time: 0, demo: null };
+      match: null, cam: newCamera(), fx: newFx(), net: s?.net || null, arcade: null, time: 0, demo: null };
     // a CPU match plays behind the title
     s.demo = createMatch({ fighters: [{ fighter: 'brick', cpu: 2 }, { fighter: 'wisp', cpu: 2 }, { fighter: 'fern', cpu: 2 }, { fighter: 'gearjack', cpu: 2 }], stage: 0, stocks: 99, seed: 12345 });
   },
@@ -286,7 +286,6 @@ export default {
 
   update(dt, k) {
     s.time += dt;
-    if (s.toast) { s.toast.t -= dt; if (s.toast.t <= 0) s.toast = null; }
     // two phones: watch the link
     if (s.net) {
       const n = s.net;
@@ -387,7 +386,6 @@ export default {
         text(ctx, `‹ ${r.value} ›`, 246, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
       } else text(ctx, r.label, 160, y, { size: 8, align: 'center', color: on ? '#ffe28a' : '#e8ecf2' });
     });
-    if (s.toast) text(ctx, s.toast.text, W / 2, 210, { size: 7, align: 'center', color: '#ffb0a0' });
     if (s.screen === 'menu' && k.scores.best) text(ctx, `Arcade best: ${k.scores.best}`, W / 2, 206, { size: 6.5, align: 'center', color: '#7d879a' });
   },
 };

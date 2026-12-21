@@ -129,4 +129,20 @@ const pad = (m, b) => m.step({ pressed: (x) => x === b, keyPressed: () => false 
   check('a different page still pushes', m.depth === 3);
 }
 
+// a page with a screen of its own (custom) and its own step: the page takes the buttons while step says so
+{
+  const m = createMenu();
+  const seen = [];
+  const custom = { w: 100, h: 50, draw() {}, pointer: (ev) => seen.push(ev.type) };
+  let used = 0;
+  m.show({ title: 'Bag', custom, items: [{ label: 'Bag', row: 'tabs' }, { label: 'Craft', row: 'tabs' }], step: (input) => { if (input.pressed('right')) { used++; return true; } return false; } });
+  const press = (b) => m.step({ pressed: (x) => x === b, keyPressed: () => false });
+  press('right');
+  check('a page’s own step takes the buttons (the highlight stays)', used === 1 && m.focus === 0);
+  press('down'); press('b');
+  check('…and only the ones it answers true for: B still goes back (closes)', !m.open);
+  m.show({ title: 'Bag', custom, items: [] });
+  check('a page keeps its custom screen as given', m.page().custom === custom && m.page().custom.w === 100);
+}
+
 done();

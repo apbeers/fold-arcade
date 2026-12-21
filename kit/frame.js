@@ -64,11 +64,13 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
   root.addEventListener('click', (e) => { if (e.target === root) model.back(); });
 
   let shownRev = -1, shownSig = '', boxes = new Map(), fitKey = '', suppress = false, themed;
+  // a page's own screen (custom: see menu.js): one canvas, kept between renders so a drag isn't cut off
+  let canvasEl = null, custom = null, ptrId = null;
   // the model's theme, put on the root when it changes
   const theming = () => { if (model.theme !== themed) { themed = model.theme; applyTheme(root, themed); shownSig = ''; fitKey = ''; } };
 
   function sig(p) {
-    return JSON.stringify([p.logo, p.look, p.title, p.text, p.hint, p.foot, p.status, p.back === null, model.focus, model.editing,
+    return JSON.stringify([p.logo, p.look, p.custom ? [p.custom.w, p.custom.h] : 0, p.title, p.text, p.hint, p.foot, p.status, p.back === null, model.focus, model.editing,
       p.items.map((it) => [it.label, it.sub, it.value, it.off, it.danger, it.main, it.row, it.color, it.icon, it.kind, it.more?.label, it.subColor, it.pic ? it.pic.length : 0, it.dot])]);
   }
 
@@ -171,6 +173,8 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       } else { rowEl = null; rowName = null; list.append(el); }
     });
     panel.append(list);
+    custom = p.custom || null;
+    if (custom) panel.append(customCanvas());
     if (p.status?.length) {
       // the saved / synced line (storage status): a green or red dot each
       const st = h('div', 'fa-frame-status');
@@ -187,6 +191,40 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
     fit();
   }
 
+  function customCanvas() {
+    if (!canvasEl) {
+      const c = canvasEl = h('canvas', 'fa-frame-canvas');
+      const at = (e) => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) / (r.width || 1) * custom.w, y: (e.clientY - r.top) / (r.height || 1) * custom.h }; };
+      const send = (type, e) => { if (!custom?.pointer) return; try { custom.pointer({ type, ...at(e), mouse: e.pointerType === 'mouse', button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }); } catch (err) { console.warn(err); } };
+      c.addEventListener('pointerdown', (e) => {
+        if (ptrId != null) return;
+        ptrId = e.pointerId; try { c.setPointerCapture(e.pointerId); } catch { /* fine */ }
+        e.preventDefault(); send('down', e);
+      });
+      c.addEventListener('pointermove', (e) => { if (ptrId == null || ptrId === e.pointerId) send('move', e); });
+      const end = (type) => (e) => { if (ptrId !== e.pointerId) return; ptrId = null; send(type, e); };
+      c.addEventListener('pointerup', end('up'));
+      c.addEventListener('pointercancel', end('cancel'));
+      c.addEventListener('pointerleave', (e) => { if (ptrId == null) send('leave', e); });
+      c.addEventListener('contextmenu', (e) => e.preventDefault());
+      c.addEventListener('click', (e) => e.stopPropagation());
+    }
+    return canvasEl;
+  }
+  // The custom canvas, drawn again every frame at the size it has (sharp on any screen)
+  function paintCustom() {
+    if (!custom || !canvasEl?.isConnected) return;
+    const cw = canvasEl.clientWidth;
+    if (!cw) return;
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1), bw = Math.round(cw * dpr), bh = Math.round(bw * custom.h / custom.w);
+    if (canvasEl.width !== bw || canvasEl.height !== bh) { canvasEl.width = bw; canvasEl.height = bh; }
+    const g = canvasEl.getContext('2d');
+    g.setTransform(bw / custom.w, 0, 0, bw / custom.w, 0, 0);
+    g.clearRect(0, 0, custom.w, custom.h);
+    g.imageSmoothingEnabled = false;
+    try { g.save(); custom.draw?.(g); g.restore(); } catch (e) { console.warn('menu custom draw failed', e); }
+  }
+
   // Text size: as big as fits (on a computer it feels big), never under 13 px; then the panel scrolls.
   function fit(force = false) {
     const r = area?.();
@@ -195,8 +233,14 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
     if (!force && key === fitKey) return;
     fitKey = key;
     const big = Math.max(14, Math.min(30, r.w * 0.045, r.h * 0.07));
-    let size = big;
+    let size = custom ? Math.min(big, 16) : big;
     root.style.setProperty('--fa-fs', `${size}px`);
+    if (custom && canvasEl?.isConnected) {
+      // a page's own screen takes what the buttons leave, never wider than the panel: its width follows the room
+      canvasEl.style.width = '';
+      const spare = panel.clientHeight - (panel.scrollHeight - canvasEl.clientHeight);
+      if (panel.scrollHeight > panel.clientHeight + 1 && spare > 60) canvasEl.style.width = `${Math.floor(spare * custom.w / custom.h)}px`;
+    }
     for (let n = 0; n < 12 && size > 13 && panel.scrollHeight > panel.clientHeight + 1; n++) {
       size = Math.max(13, size * 0.92);
       root.style.setProperty('--fa-fs', `${size}px`);
@@ -234,6 +278,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       if (!model.open) { if (boxes.size) { for (const b of boxes.values()) b.blur(); boxes = new Map(); } return; }
       if (!open) return;
       if (model.rev !== shownRev) { shownRev = model.rev; render(); }
+      paintCustom();
     },
     // every few frames: values that change by themselves (a page read from live state)
     refresh() { if (model.open && !suppress) { theming(); render(); } },

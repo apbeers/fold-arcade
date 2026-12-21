@@ -15,7 +15,7 @@ const guideTopics = () => (GUIDE = [['Goals', goalsText()], ...BASE_GUIDE]);
 const GUIDE_ROWS = 12;
 const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.cursor - GUIDE_ROWS + 2));
 import { cycleWeather } from './weather.js';
-import { VIEW_NAMES, kk, S as live } from './state.js';
+import { VIEW_NAMES, kk, toast, S as live, R } from './state.js';
 import { PACKS, PACK_NAMES } from './textures.js';
 
 
@@ -129,9 +129,9 @@ export function drawHUD(ctx, S, icons, k) {
   if (P.air < 10 || P.headWater) for (let i = 0; i < 10; i++) if (i < Math.ceil(P.air)) pix(ctx, BUBBLE, x0 + 180 - (i + 1) * 8 + 1, y0 - 17, '#8fd0ff', 1);
 
   // item name when you switch
-  if (S.toast && S.toast.t > 0) {
-    ctx.globalAlpha = Math.min(1, S.toast.t * 2);
-    text(ctx, S.toast.text, 160, y0 - (ap ? 26 : 18), { size: 8, align: 'center', color: S.toast.color || '#f4f6fa' });
+  if (S.itemName && S.itemName.t > 0) {
+    ctx.globalAlpha = Math.min(1, S.itemName.t * 2);
+    text(ctx, S.itemName.text, 160, y0 - (ap ? 26 : 18), { size: 8, align: 'center', color: '#f4f6fa' });
     ctx.globalAlpha = 1;
   }
   const goal = !S.creative && S.opts.goalHints === true && !S.ui && nextGoal();
@@ -179,9 +179,6 @@ function tabsFor(ui, S) {
 }
 
 // Where things are on screen, shared by drawing and touch.
-const CLOSE = { x: 284, y: 40, w: 32, h: 17 };
-const TAB_W = (n) => (n > 6 ? 32 : n > 5 ? 36 : n > 4 ? 40 : 46);
-const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // tab i of n, rows 42..55
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
 // options rows (centre): x 62..258; closer together when there are many
@@ -191,14 +188,13 @@ const OPT_ROW = (i, n = 0) => 64 + i * OPT_STEP(n);
 const QUIT = { x: 4, y: 60, w: 52, h: 40 };
 // What counts as the screen: tapping anywhere else on the game closes it.
 function panelsFor(ui, tabs) {
-  const tabsBox = { x: tabX(tabs.length, 0) - 30, y: 40, w: CLOSE.x + CLOSE.w - tabX(tabs.length, 0) + 30, h: 17 };
   const main = ui.screen === 'bag' ? { x: 44, y: 57, w: 232, h: 128 }
     : ui.screen === 'chest' ? { x: 44, y: 57, w: 232, h: 157 }
     : ui.screen === 'craft' ? { x: 14, y: 57, w: 292, h: 128 }
     : ui.screen === 'items' ? { x: 44, y: 57, w: 232, h: 150 }
     : ui.screen === 'guide' ? GUIDE_BOX
     : { x: 60, y: 57, w: 200, h: 150 };
-  return ui.screen === 'options' && !ui.only ? [tabsBox, main, QUIT] : [tabsBox, main];
+  return ui.screen === 'options' && !ui.only ? [main, QUIT] : [main];
 }
 // the Guide: topics down the left, the text on the right
 const GUIDE_BOX = { x: 10, y: 57, w: 300, h: 152 };
@@ -209,7 +205,7 @@ const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y
 // Close, putting back anything held.
 export function closeScreen(S) {
   const ui = S.ui;
-  if (ui?.held) { const left = addItem(S.player.inv, ui.held.id, ui.held.n, ui.held.dmg); if (left) S.toast = { text: 'Bag full: dropped', t: 1.5 }; }
+  if (ui?.held) { const left = addItem(S.player.inv, ui.held.id, ui.held.n, ui.held.dmg); if (left) toast('Bag full: dropped', '#ff9a8a'); }
   S.ui = null;
 }
 
@@ -247,6 +243,72 @@ function moveCursor(cells, cur, dx, dy) {
 function slotAccepts(cell, item) {
   if (!item) return true;
   if (cell.kind === 'armor') return ITEMS[item.id]?.armor?.slot === cell.i;
+  return true;
+}
+
+// ---------------------------------------------------------------- on the kit's menu frame
+// The bag, chest, craft list, Creative items, Players and Guide are one page on the kit's menu frame (k.menu):
+// the frame gives the ✕ (top left, clear of the status pill), the tabs (buttons in a row) and the backdrop, and
+// holds our own screen as a canvas (a page's `custom`, kit/menu.js): drawScreen paints it in the same 320-wide
+// game pixels as before (from row SCREEN_Y down), and its pointer events (touch, drag, mouse, right and shift
+// clicks) arrive here as `ui.ptr`, read by touchScreen. The controller is the page's `step`.
+export const SCREEN_Y = 56, SCREEN_H = 168;
+const SCREEN = {
+  w: 320, h: SCREEN_H,
+  draw(g) {
+    if (!live.ui) return;
+    g.translate(0, -SCREEN_Y);
+    drawScreen(g, live, R ? R.icons : null);
+  },
+  pointer(ev) {
+    const ui = live.ui;
+    if (!ui) return;
+    const q = ui.ptr || (ui.ptr = { x: 0, y: 0, down: false, pressed: false, released: false });
+    q.x = ev.x; q.y = ev.y + SCREEN_Y;
+    if (ev.type === 'down') Object.assign(q, { down: true, pressed: true, mouse: ev.mouse, button: ev.button || 0, shift: ev.shift });
+    else if (ev.type === 'up') { q.down = false; q.released = true; }
+    else if (ev.type === 'cancel') { q.down = false; ui.drag = null; ui.touch = null; }
+    if (ev.type === 'leave') ui.hover = null;
+    else if (ev.mouse) ui.hover = { x: q.x, y: q.y };
+  },
+};
+export function screenPage(S, k) {
+  const ui = S.ui;
+  if (!ui) return { cragScreen: true, title: '', items: [], custom: SCREEN };
+  const tabs = tabsFor(ui, S);
+  return {
+    cragScreen: true, look: 'screen', custom: SCREEN,
+    title: ui.only ? TABS[ui.screen] : '',
+    items: ui.only ? [] : tabs.map((t) => ({ label: TABS[t], row: 'tabs', main: t === ui.screen, pick: () => { gotoTab(S, k, t); } })),
+    back: () => { closeScreen(S); k.menu.close(); },
+    step: () => { stepScreen(S, k); return true; },
+    hint: 'L / R tabs · ✛ move · A take / put · X one · SELECT equip · B close',
+  };
+}
+function stepScreen(S, k) {
+  if (!S.ui) { if (k.menu.page()?.cragScreen) k.menu.close(); return; }
+  const open = updateScreen(S, k, 1 / 60);
+  if (!open && k.menu.page()?.cragScreen) k.menu.close();
+}
+// Keep the kit's menu showing the open screen (and closed once it is): called every step by game.js.
+export function syncScreen(S, k) {
+  const m = k?.menu;
+  if (!m) return;
+  const mine = !!m.page()?.cragScreen;
+  if (!S.ui) { if (mine) m.close(); return; }
+  if (!mine) { m.show(() => screenPage(S, k)); S.ui.pageKey = null; }
+  const ui = S.ui, tabs = tabsFor(ui, S), key = `${ui.screen}|${tabs.join()}`;
+  if (key !== ui.pageKey) { ui.pageKey = key; m.refresh(); }
+  if (!ui.only) m.focus = Math.max(0, tabs.indexOf(ui.screen));   // the picked tab is the lit one
+}
+// A tab: another screen (Options is the kit's own page, and replaces this one).
+function gotoTab(S, k, tab) {
+  const ui = S.ui;
+  if (!ui || tab === ui.screen) return true;
+  if (ui.held && tab !== 'bag' && tab !== 'chest') closeHeld(S);
+  k.sound.play('select');
+  if (tab === 'options') { closeScreen(S); openOptions(k, { inPlay: S.phase !== 'title' }); return false; }   // straight to Options
+  ui.screen = tab; ui.cursor = 0; ui.scroll = 0;
   return true;
 }
 
@@ -342,8 +404,8 @@ function takePut(ui, c) {
 export function giveItem(S, k, id, toHand) {
   const P = S.player, n = stackSize(id);
   if (toHand) P.inv[P.hand] = { id, n };
-  else if (addItem(P.inv, id, n)) { S.toast = { text: 'Bag full', t: 1.2 }; k.sound.play('select'); return; }
-  S.toast = { text: `${itemName(id)} ×${n}${toHand ? '' : ' to the bag'}`, t: 1.4 };
+  else if (addItem(P.inv, id, n)) { toast('Bag full', '#ff9a8a'); k.sound.play('select'); return; }
+  toast(`${itemName(id)} ×${n}${toHand ? '' : ' to the bag'}`);
   k.sound.play('coin');
 }
 
@@ -401,8 +463,8 @@ function quickMove(S, c) {
 // A mouse (computers): the slot under it is the one picked (its name below), what you hold follows it, a right
 // click takes half or puts one, a shift-click moves the stack across, the wheel scrolls lists.
 function mouseScreen(S, k, p) {
-  const ui = S.ui, inp = k.input, hv = inp.hover ? k.ui.menuPoint(inp.hover()) : null;
-  ui.mouseAt = hv?.over ? { x: hv.x, y: hv.y } : null;
+  const ui = S.ui, inp = k.input;
+  ui.mouseAt = ui.hover || null;   // (a mouse over the screen: from the frame's canvas)
   const wheel = inp.wheel?.() || 0;
   if (wheel) {
     if (ui.screen === 'craft') { const n = sortedRecipes(S).length; ui.cursor = Math.max(0, Math.min(n - 1, ui.cursor + wheel)); if (ui.cursor < ui.scroll) ui.scroll = ui.cursor; if (ui.cursor >= ui.scroll + 7) ui.scroll = ui.cursor - 6; }
@@ -424,7 +486,11 @@ function mouseScreen(S, k, p) {
 // Touching the game screen: tabs, the close button, slots, recipes (drag to scroll, tap to
 // pick, tap again or hold Craft to make), and option rows. Returns false once closed.
 function touchScreen(S, k, dt, tabs) {
-  const ui = S.ui, p = k.ui.menuPoint(k.input.pointer());
+  const ui = S.ui;
+  // the pointer the frame's canvas gave us (screenPage): each press and release is read once
+  const q = ui.ptr || (ui.ptr = { x: 0, y: 0, down: false, pressed: false, released: false });
+  const p = { ...q };
+  q.pressed = false; q.released = false;
   mouseScreen(S, k, p);
   if (p.pressed) ui.touch = { x0: p.x, y0: p.y, scroll0: ui.scroll, moved: false, t: 0, done: ui.mouseDone };
   ui.mouseDone = false;
@@ -479,17 +545,8 @@ function touchScreen(S, k, dt, tabs) {
   if (t.moved) return true;
   const at = { x: p.x, y: p.y };
 
-  if (inBox(at, CLOSE) || !panelsFor(ui, tabs).some((b) => inBox(at, b))) { closeScreen(S); k.sound.play('select'); return false; }
+  if (!panelsFor(ui, tabs).some((b) => inBox(at, b))) { closeScreen(S); k.menu?.close(); k.sound.play('select'); return false; }
   if (ui.screen === 'options' && !ui.only && inBox(at, QUIT)) { k.sound.play('select'); closeScreen(S); S.toTitle?.(); return false; }
-  for (let i = 0; i < tabs.length; i++) {
-    if (inBox(at, { x: tabX(tabs.length, i), y: 42, w: TAB_W(tabs.length), h: 13 }) && tabs[i] !== ui.screen) {
-      if (ui.held && tabs[i] !== 'bag' && tabs[i] !== 'chest') closeHeld(S);
-      k.sound.play('select');
-      if (tabs[i] === 'options') { closeScreen(S); openOptions(k, { inPlay: S.phase !== 'title' }); return false; }   // straight to Options
-      ui.screen = tabs[i]; ui.cursor = 0; ui.scroll = 0;
-      return true;
-    }
-  }
   if (ui.screen === 'options') { closeScreen(S); openOptions(k, { inPlay: S.phase !== 'title' }); return false; }   // a tap on its panel opens it
   if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
@@ -591,7 +648,7 @@ export function openOptions(k, { inPlay = true } = {}) {
     keys: inPlay ? { x: () => { m.close(); live.toTitle?.(); } } : {},
     hint: inPlay ? '↑↓ choose · ◀▶ change · X main menu · B close' : '↑↓ choose · ◀▶ change · B close',
   });
-  if (m.open) m.push(page); else m.show(page);
+  if (m.open && !m.page()?.cragScreen) m.push(page); else m.show(page);   // (from a screen: it takes the screen's place)
 }
 
 export function optionRows(S) {
@@ -655,19 +712,8 @@ function describe(slot) {
 }
 
 export function drawScreen(ctx, S, icons) {
-  const ui = S.ui, tabs = tabsFor(ui, S), tw = TAB_W(tabs.length);
-  ctx.fillStyle = '#000000a0';
-  ctx.fillRect(-W, -H, W * 3, H * 3);   // the whole screen, even when drawn scaled (k.ui.fitMenu)
-  // tabs
-  tabs.forEach((t, i) => {
-    const on = t === ui.screen, tx = tabX(tabs.length, i);
-    ctx.fillStyle = on ? '#2b3550' : '#161b26';
-    ctx.fillRect(tx, 42, tw, 13);
-    text(ctx, TABS[t], tx + tw / 2, 48.5, { size: 7.5, align: 'center', color: on ? '#ffe28a' : '#9aa3b5' });
-  });
-  ctx.fillStyle = '#3a2228'; ctx.fillRect(CLOSE.x, CLOSE.y + 1, CLOSE.w, CLOSE.h - 2);
-  text(ctx, '✕ B', CLOSE.x + CLOSE.w / 2, CLOSE.y + 7.5, { size: 7, align: 'center', color: '#ffb0b0' });
-  text(ctx, 'L / R', tabX(tabs.length, 0) - 4, 48.5, { size: 6, align: 'right', color: '#6a7388' });
+  // (the backdrop, the tabs and the ✕ are the kit's frame: screenPage)
+  const ui = S.ui;
 
   if (ui.screen === 'guide') {
     const B2 = GUIDE_BOX, G = GUIDE_TEXT;

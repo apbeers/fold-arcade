@@ -6,7 +6,7 @@ import { BLOCKS, ITEMS, B, I, breakInfo, SOLID } from './defs.js';
 import { MOBS, damageMob, alertPets } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
 import { openScreen, closeScreen } from './screens.js';
-import { EYE, REACH, S, world, R, kk, T, toast, lookDir, heldSlot } from './state.js';
+import { EYE, REACH, S, world, R, kk, T, toast, itemTag, lookDir, heldSlot } from './state.js';
 import { snd } from './sounds.js';
 import { breakBlock, interact, eat, place, till, EAT_TIME } from './actions.js';
 import { throwEgg, trample, dropEverything } from './farm.js';
@@ -358,7 +358,7 @@ export function canAutoJump(P, wx, wz) { return canHop(world, P, wx, wz); }
 
 export function announceHand() {
   const s = heldSlot();
-  toast(s ? ITEMS[s.id].name : 'Empty hand');
+  itemTag(s ? ITEMS[s.id].name : 'Empty hand');
 }
 
 // ---------------------------------------------------------------- survival

@@ -48,7 +48,7 @@ export const _debug = { /* state for tests */ };
 
 - **Screen:** 320 × 225 game pixels. Gameplay may fill the top 40 rows under the status bar; text and buttons
   stay below `k.insetTop`. On the closed Duo keep top-right HUD items at `k.hudRight` and out of `k.cover`;
-  full-width menus go through `k.ui.fitMenu` (`docs/devices.md`).
+  menus are pages on `k.menu` (below), which keep clear of the pill themselves.
 - **Input:** only `k.input`. Menus, inventories and settings work both by tapping the game screen
   (`k.input.pointer()`) and with the controller, and always have a visible way to close (✕, B, or a tap outside).
 - **No pause screen; menus on the kit's frame:** START opens the kit's menu (unless `handlesStart: true`). A

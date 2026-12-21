@@ -530,7 +530,6 @@ function drawMenu(ctx, k, m) {
     const blink = on && !r.idle && k.ui.blink();
     chunky(ctx, (on && !r.idle ? '▸ ' : '') + r.label, 160, y, { size: 10, top: r.idle ? '#c8d0e0' : '#fff6c0', bottom: r.idle ? '#7d879a' : blink ? '#ffd060' : '#ffb040' });
   });
-  if (m.toast) text(ctx, m.toast, 160, m.screen === 'title' ? 182 : 210, { size: 7, color: '#ffb0a0', weight: 800 });
 }
 
 export function drawOverlay(ctx, k, { title, color = '#ffe08a', lines = [] }) {

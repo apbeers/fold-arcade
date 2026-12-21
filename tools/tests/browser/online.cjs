@@ -39,6 +39,14 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     const code = (await st(A)).code;
     check('Ann hosts an online race from the menus and gets a code', !!code && (await st(A)).state === 'olobby', code);
     await A.p.screenshot({ path: path.join(OUT, 'online-lobby.png'), clip: TOP });
+    // the host's code screen ("Race with me"): QR, words and buttons all on screen
+    await A.p.locator('.fa-frame button', { hasText: 'Show code' }).click();
+    await A.p.waitForSelector('#fa-net:not([hidden]) .fa-net-panel', { timeout: 8000 });
+    const own = await A.p.evaluate(() => { const pn = document.querySelector('.fa-net-panel').getBoundingClientRect(), x = document.querySelector('.fa-net-close').getBoundingClientRect(); return { inside: pn.y >= 0 && pn.bottom <= innerHeight + 1 && pn.x >= 0 && pn.right <= innerWidth + 1, xLeft: x.x < innerWidth / 2 }; });
+    check('Race with me (the host’s code screen) fits on screen, ✕ at the left', own.inside && own.xLeft, JSON.stringify(own));
+    await A.p.screenshot({ path: path.join(OUT, 'online-host-code.png') });
+    await A.p.click('.fa-net-close');
+    await A.p.waitForSelector('#fa-net', { state: 'hidden', timeout: 8000 });
 
     // Bob and Cat: Online → Join with a code, typed into the kit's box
     for (const P of [B, C]) {
@@ -77,7 +85,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
     // the race
     await A.p.bringToFront();
-    await press(A.p, 'ArrowDown'); await press(A.p, 'z');           // START RACE
+    await press(A.p, 'z');                                           // Start race (it is the highlighted button once friends are in)
     const racing = await until(async () => (await Promise.all(all.map(st))).every((s) => s.state === 'race' || s.state === 'countdown'), 15000);
     check('Ann starts the race for everyone', racing, (await Promise.all(all.map(st))).map((s) => s.state).join());
     for (const P of [B, C]) await P.p.keyboard.down('z');             // gas

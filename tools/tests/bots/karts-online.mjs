@@ -66,7 +66,7 @@ try {
   const inLobby = await until(() => [B, C].every((g) => S(g).state === 'olobby') && Object.keys(S(A).on.slots).length === 3 && [B, C].every((g) => Object.keys(S(g).on.slots).length === 3), 10);
   check('two friends join with the code (typed, or scanned as a link) and see the lobby', inLobby, `${S(B).state} ${S(C).state} ${Object.keys(S(A).on.slots).length}`);
   // the host picks the track; the others follow
-  A.debug.online.pickTrack; tap(A, 'right');
+  tick(A); A.k.menu.focus = A.k.menu.items().findIndex((it) => it.label === 'Track'); tap(A, 'right');   // (◀▶ on the Track button)
   check('the host picks the track, and the others see it', await until(() => S(B).trackIndex === S(A).trackIndex && S(C).trackIndex === S(A).trackIndex && S(A).trackIndex === 1, 5));
   A.debug.online.start(A.k);
   const racing = await until(() => phones.every((g) => S(g).state === 'race'), 8);

@@ -28,6 +28,7 @@ for (const id of ['knockabout', 'rivet', 'karts']) {
     if (id === 'knockabout') g.tap('a');   // its first screen is "press A", then the menu
     for (let i = 0; i < 3; i++) g.game.update(1 / 60, g.k);
     try { g.game.draw(ctx, g.k); } catch (e) { check(`${id}: draws its title`, false, e.message); }
+    if (g.k.menu.open) seen.push(...g.k.menu.items().map((it) => String(it.label)));   // (a game whose title is a page on the kit's menu)
     check(`${id}: the title ${on ? 'offers' : 'does not mention'} two phones when the setting is ${on ? 'on' : 'off'}`, mentions(seen) === on, seen.join(' | ').slice(0, 200));
   }
 }

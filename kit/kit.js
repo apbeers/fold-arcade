@@ -86,7 +86,8 @@
 //   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
 //               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
 //   k.menu      the menu frame for the game's own menus (menu.js; drawn by frame.js): k.menu.show(page),
-//               push, back, close, confirm({ title, text, yes, go }); a page is { title, text, items, back }.
+//               push, back, close, confirm({ title, text, yes, go }); a page is { title, text, items, back }, or holds a
+//               screen of the game's own (a bag with drag and drop): `custom: { w, h, draw(ctx), pointer(ev) }` and `step(input)` (menu.js).
 //               While it's open the kit gives it the buttons and taps (the game's update still runs, reading
 //               no input). Big, centred, clear of the status bar pill, by touch, mouse, keys and controller
 //   menuTheme   { colours, font, shapes, sounds }: the look of the pause menu, k.menu and notices (frame.js

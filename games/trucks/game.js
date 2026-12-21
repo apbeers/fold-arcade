@@ -367,6 +367,7 @@ let engine = null;
 
 export default {
   title: 'Mud Monster',
+  menuTheme: { title: '#ff7a1a', panelLine: '#ff7a1a', selectedLine: '#ff7a1a', selectedGlow: '#ff7a1a33', main: '#7a3a12', mainLine: '#ff7a1a', mainSelected: '#94491a', value: '#ffd34d', accent: '#ff7a1a', closeLine: '#ff7a1a' },   // the garage and notices in the truck's orange
   pad: 'dpad-ab',
   keys: { a: { label: 'Gas' }, b: { label: 'Brake · reverse' }, select: { label: 'Restart stage' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   background: '#6fbbe8',
@@ -378,6 +379,7 @@ export default {
   },
 
   init(k) {
+    k.menu.close();
     s = {
       state: 'title', stageIndex: Math.min(k.store.get('stage', 0), STAGES.length - 1), garageIndex: 0,
       wallet: k.store.get('coins', 0), up: k.store.get('upgrades', {}), unlocked: k.store.get('unlocked', 1),
@@ -434,30 +436,10 @@ export default {
     }
 
     if (s.state === 'garage') {
+      // the garage is a page on the kit's menu frame (garagePage): it has the buttons while it's open
       engine.set({ vol: 0 });
-      const gp = tap && k.ui.menuPoint(tap);
-      let buy = inp.pressed('a'), close = inp.pressed('b');
-      if (gp) {
-        const top = k.ui.hudY() + 9;
-        const row = UPGRADES.findIndex((u, i) => Math.abs(gp.y - (top + 42 + i * 30 + 1)) <= 13 && gp.x > 20 && gp.x < W - 20);
-        if (inBox(gp, closeBox(k))) close = true;
-        else if (row >= 0 && row === s.garageIndex) buy = true;
-        else if (row >= 0) { s.garageIndex = row; k.sound.play('select'); }
-      }
-      if (inp.pressed('up')) { s.garageIndex = (s.garageIndex + UPGRADES.length - 1) % UPGRADES.length; k.sound.play('select'); }
-      if (inp.pressed('down')) { s.garageIndex = (s.garageIndex + 1) % UPGRADES.length; k.sound.play('select'); }
-      if (buy) {
-        const u = UPGRADES[s.garageIndex], lvl = s.up[u.id] || 0;
-        if (lvl < MAX_LEVEL && s.wallet >= COST[lvl]) {
-          bank(-COST[lvl]);
-          s.up = { ...s.up, [u.id]: lvl + 1 };
-          k.store.set('upgrades', s.up);
-          s.stats = stats(s.up);
-          k.sound.play('power');
-          k.fx.text(W / 2, H - 26, `${u.name} LEVEL ${lvl + 1}!`, '#6fdc6f');
-        } else k.sound.play('hit');
-      }
-      if (close) { s.state = 'title'; s.truck = newTruck(START_X); k.sound.play('select'); }
+      if (!k.menu.open) k.menu.show(() => garagePage(k), { focus: s.garageIndex });
+      else s.garageIndex = k.menu.focus;
       idleCamera(dt);
       return;
     }
@@ -571,7 +553,7 @@ export default {
       ctx.strokeStyle = '#ff7a1a'; ctx.lineWidth = 1; ctx.strokeRect(g.x + 0.5, g.y + 0.5, g.w - 1, g.h - 1);
       k.ui.text(ctx, 'GARAGE', g.x + g.w / 2, g.y + g.h / 2 + 0.5, { size: 8, color: '#ffd0a8' });
     } else if (s.state === 'garage') {
-      k.ui.fitMenu(ctx, () => drawGarage(ctx, k));
+      // (the garage itself is the kit's menu frame)
     } else if (s.state === 'wrecked' && s.endTimer > 0.6) {
       k.ui.panel(ctx, { title: 'WRECKED!', color: '#ff5d73', lines: [
         [`+${s.runCoins} COINS THIS RUN`, '#ffd34d'],
@@ -801,29 +783,36 @@ function drawTruck(ctx, T, z) {
 }
 
 const GARAGE_BTN = { x: W / 2 - 30, y: H - 20, w: 60, h: 14 };
-const closeBox = (k) => ({ x: W - 30, y: k.ui.hudY() + 16, w: 18, h: 16 });
 const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
 
-function drawGarage(ctx, k) {
-  const top = k.ui.hudY() + 9;
-  ctx.fillStyle = '#000000c8'; ctx.fillRect(-W, top, W * 3, H * 2);   // full width, even when drawn scaled
-  k.ui.text(ctx, 'GARAGE', W / 2 - 18, top + 16, { size: 18, color: '#ff7a1a' });
-  drawCoinIcon(ctx, W / 2 + 40, top + 16, 4.5);
-  k.ui.text(ctx, String(s.wallet), W / 2 + 48, top + 16, { size: 11, color: '#ffd34d', align: 'left' });
-  UPGRADES.forEach((u, i) => {
-    const y = top + 42 + i * 30, sel = i === s.garageIndex, lvl = s.up[u.id] || 0;
-    if (sel) { ctx.fillStyle = '#ffffff14'; ctx.fillRect(24, y - 12, W - 48, 26); ctx.fillStyle = '#ff7a1a'; ctx.fillRect(24, y - 12, 2, 26); }
-    k.ui.text(ctx, u.name, 34, y - 3, { size: 10, color: sel ? '#ffffff' : '#c3c8d2', align: 'left' });
-    k.ui.text(ctx, u.info, 34, y + 8, { size: 7, color: '#8a93a8', align: 'left', weight: 'normal' });
-    for (let j = 0; j < MAX_LEVEL; j++) { ctx.fillStyle = j < lvl ? '#6fdc6f' : '#3a3f4a'; ctx.fillRect(150 + j * 12, y - 6, 9, 9); }
-    const maxed = lvl >= MAX_LEVEL, afford = !maxed && s.wallet >= COST[lvl];
-    if (!maxed) drawCoinIcon(ctx, W - 66, y - 2, 3.5);
-    k.ui.text(ctx, maxed ? 'MAX' : String(COST[lvl]), W - 34, y - 2, { size: 10, color: maxed ? '#6fdc6f' : afford ? '#ffd34d' : '#6b7280', align: 'right' });
-  });
-  const c = closeBox(k);
-  ctx.fillStyle = '#ffffff1a'; ctx.fillRect(c.x, c.y, c.w, c.h);
-  k.ui.text(ctx, '✕', c.x + c.w / 2, c.y + c.h / 2 + 0.5, { size: 10, color: '#e6e9ef' });
-  if (k.ui.blink()) k.ui.text(ctx, 'A OR TAP TWICE: BUY    B OR ✕: BACK', W / 2, H - 10, { size: 8 });
+// The garage: one button per upgrade (A or a tap buys the next level), on the kit's menu frame.
+function garagePage(k) {
+  const buy = (u) => {
+    const lvl = s.up[u.id] || 0;
+    if (lvl < MAX_LEVEL && s.wallet >= COST[lvl]) {
+      s.wallet -= COST[lvl]; k.store.set('coins', s.wallet);
+      s.up = { ...s.up, [u.id]: lvl + 1 };
+      k.store.set('upgrades', s.up);
+      s.stats = stats(s.up);
+      k.sound.play('power');
+      k.notice(`${u.name} level ${lvl + 1}!`, { tone: 'ok' });
+    } else { k.sound.play('hit'); if (lvl < MAX_LEVEL) k.notice('Not enough coins yet', { tone: 'warn' }); }
+  };
+  const close = () => { k.menu.close(); s.state = 'title'; s.truck = newTruck(START_X); };
+  return {
+    title: 'Garage',
+    text: [`Coins: ${s.wallet}`],
+    items: UPGRADES.map((u) => {
+      const lvl = s.up[u.id] || 0, maxed = lvl >= MAX_LEVEL, afford = !maxed && s.wallet >= COST[lvl];
+      return {
+        label: u.name, sub: `${u.info} · level ${lvl}/${MAX_LEVEL}`,
+        value: maxed ? 'MAX' : `${COST[lvl]} coins`, color: maxed ? '#6fdc6f' : afford ? '#ffd34d' : '#8a93a8',
+        main: afford, pick: () => buy(u),
+      };
+    }),
+    back: close,
+    hint: '↑↓ choose · A buy · B back',
+  };
 }
 
 // For headless tests.
