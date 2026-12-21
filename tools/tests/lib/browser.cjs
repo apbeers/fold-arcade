@@ -17,7 +17,9 @@ async function launch({ gl = false, args = [] } = {}) {
   return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []), ...args] });
 }
 
-// o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers), ua (user agent), dpr }
+// o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers), ua (user agent), dpr,
+//      quality (let Auto graphics quality, kit/quality.js, change levels: software WebGL misses every frame, so
+//      by default it measures but keeps its level) }
 async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   const ctx = await browser.newContext({
     viewport, hasTouch: !o.desktop, isMobile: !o.desktop, deviceScaleFactor: o.dpr || 1,
@@ -25,6 +27,7 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     serviceWorkers: o.sw ? 'allow' : 'block',
   });
   await ctx.addInitScript((o) => {
+    if (!o.quality) window.__FA_QUALITY_STILL__ = true;
     if (o.duo) {
       Object.defineProperty(screen, 'width', { get: () => 466 });
       Object.defineProperty(screen, 'height', { get: () => 678 });

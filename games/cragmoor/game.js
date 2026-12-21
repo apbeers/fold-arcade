@@ -16,7 +16,7 @@ import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
 import { column, BIOMES, generateChunk } from './gen.js';
 import { MOBS, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
-import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, text } from './screens.js';
+import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, text } from './screens.js';
 import { Renderer } from './render.js';
 import { FarLand } from './farland.js';
 import { createTogether } from './together.js';
@@ -41,6 +41,8 @@ import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed } from './title.js';
 import { quietDrops, DEFAULT_OPTS } from './state.js';
+import { syncQuality, effective, inEffect } from './quality.js';
+import { looksView } from './looks.js';
 
 // What together.js gets to use.
 const G = {
@@ -89,7 +91,7 @@ function countFrame() {
 // ---------------------------------------------------------------- the game
 // Fast forward (Options): the host runs the world this many times a frame. Not saved.
 const fastBy = () => (T?.guest ? 1 : S.fast || 1);
-let spawnT = 0, titleSpin = 0, lastOpts = '', openChest = null;
+let spawnT = 0, titleSpin = 0, lastOpts = '', lastE = null, openChest = null;
 
 function sunDir(t) {
   const a = t * Math.PI * 2;
@@ -98,17 +100,21 @@ function sunDir(t) {
   return { x: v[0] / l, y: v[1] / l, z: v[2] / l };
 }
 
+// Every frame: the player's options, capped by the graphics level in use (quality.js), put into effect when they
+// or the level change. The player's own options are what's saved.
 function applyOpts(k) {
-  const key = JSON.stringify(S.opts);
+  syncQuality(k, S, () => { S.optsChanged = true; });
+  const key = `${JSON.stringify(S.opts)}|${k.quality?.level ?? 0}`;
   if (key === lastOpts) return;
-  const prev = lastOpts ? JSON.parse(lastOpts) : null;
+  const prev = lastOpts ? lastE : null, E = lastE = effective(k, S.opts);
   lastOpts = key;
   k.store.set('opts', S.opts);
-  if (R && (!prev || prev.shadows !== S.opts.shadows)) R.setShadows(S.opts.shadows);
-  if (R && (!prev || prev.shaders !== S.opts.shaders)) R.setRich(S.opts.shaders);
-  if (R && (!prev || prev.textures !== S.opts.textures)) R.setTextures(S.opts.textures);   // painted the first time it's picked
-  if (world) world.radius = viewRadius(S.opts);
-  R?.farland?.setLevel(S.opts.farLand ?? 2);
+  if (R && (!prev || prev.shadows !== E.shadows)) R.setShadows(E.shadows);
+  if (R && (!prev || prev.shaders !== E.shaders)) R.setRich(E.shaders);
+  if (R && (!prev || prev.textures !== E.textures)) R.setTextures(E.textures);   // painted the first time it's picked
+  if (world) world.radius = viewRadius(E);
+  R?.farland?.setLevel(E.farLand ?? 2);
+  if (k.renderScale !== undefined && k.renderScale !== E.scale) k.renderScale = E.scale;
 }
 
 function reset(k, seed) {
@@ -303,9 +309,9 @@ export const game = {
         bits: [...S.loose.map((l) => ({ id: l.id, item: l.item, x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 }))],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
-        fish: fishView(), arrows: arrowsView(), ...weatherView(),
+        fish: fishView(), arrows: arrowsView(), ...weatherView(), ...looksView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
-        viewDist: viewDistance(S.opts), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
+        viewDist: viewDistance(inEffect(S.opts)), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }, world);
       r.hand.visible = S.phase === 'play';
     }
@@ -398,5 +404,6 @@ export const _debug = {
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, toTitle: () => G.toTitle(), copyOf, vault, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
+  looksView, optionRows: () => optionRows(S), get kk() { return kk; },
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

@@ -15,9 +15,10 @@ const guideTopics = () => (GUIDE = [['Goals', goalsText()], ...BASE_GUIDE]);
 const GUIDE_ROWS = 12;
 const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.cursor - GUIDE_ROWS + 2));
 import { cycleWeather } from './weather.js';
-import { VIEW_NAMES } from './state.js';
+import { VIEW_NAMES, kk } from './state.js';
 import { PACKS, PACK_NAMES } from './textures.js';
 import { FAR_NAMES } from './farsample.js';
+import { GRAPHICS, graphicsLabel } from './quality.js';
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
 const W = 320, H = 225;
@@ -185,7 +186,7 @@ const tabX = (n, i) => 160 - n * (TAB_W(n) + 2) / 2 + i * (TAB_W(n) + 2);   // t
 const CRAFT_ROW = (r) => 60 + r * 17.5;                // craft list rows: x 16..172, 17 high
 const CRAFT_BTN = { x: 192, y: 170, w: 100, h: 15 };
 // options rows (centre): x 62..258; closer together when there are many
-const OPT_STEP = (n = 0) => (n > 15 ? 8.6 : n > 11 ? 10.2 : 11.5);
+const OPT_STEP = (n = 0) => (n > 18 ? 8.2 : n > 15 ? 8.6 : n > 11 ? 10.2 : 11.5);
 const OPT_ROW = (i, n = 0) => 64 + i * OPT_STEP(n);
 // Options: the Main menu button, left of the panel
 const QUIT = { x: 4, y: 60, w: 52, h: 40 };
@@ -520,9 +521,12 @@ export function optionY(S, label) {
   return i < 0 ? null : OPT_ROW(i, rows.length);
 }
 
-function optionRows(S) {
+export function optionRows(S) {
   const o = S.opts;
   return [
+    // the graphics level (quality.js): Auto draws less only when frames run slow, and steps back up; a fixed level
+    // caps the options below (fewer effects, shadows, sharpness, distant land)
+    { label: 'Graphics', value: graphicsLabel(kk, o), change: (d) => { const n = GRAPHICS.length, i = Math.max(0, GRAPHICS.indexOf(o.graphics || 'auto')); o.graphics = GRAPHICS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
     { label: 'Shaders', value: o.shaders ? 'On' : 'Off', change: () => { o.shaders = !o.shaders; } },
     { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },

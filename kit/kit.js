@@ -80,6 +80,11 @@
 // k.ui panels and k.fx. The camera's aspect ratio is fixed to the game area.
 // To draw the frame yourself (render targets, post-processing), set k.three.render to a
 // function: the kit calls it instead of renderer.render(scene, camera).
+//   k.renderScale  the 3D view's sharpness, 0.25..1 of the screen's (a game's quality level); default 1
+//   k.quality   Auto graphics quality (quality.js): define(levels, { start, onChange }) a ladder best first,
+//               setMode('auto' | index | name), setTarget(hz | null), hold(on), level / current / target /
+//               info(); measured from the kit's frames of play (not the pause menu). Games without levels
+//               can ignore it.
 
 import { GAMES } from '../games/games.js';
 import { Input } from './input.js';
@@ -101,6 +106,7 @@ import { Session, Smooth } from './session.js';
 import * as util from './util.js';
 import { createTracker } from './achievements.js';
 import { createStats } from './stats.js';
+import { createQuality } from './quality.js';
 import { loadManual } from './manual-data.js';
 import { createHelp } from './help.js';
 
@@ -188,7 +194,20 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     three,
     shakeAmount: 0,
     shake(px) { k.shakeAmount = Math.max(k.shakeAmount, px); },
+    quality: createQuality(),     // Auto graphics quality: the game's levels stepped by measured frames (quality.js)
   };
+  stats.quality = k.quality;
+  // the 3D view's sharpness as a share of the screen's (a game's quality level): the drawing buffer follows it
+  let renderScale = 1;
+  Object.defineProperty(k, 'renderScale', {
+    get: () => renderScale,
+    set: (v) => {
+      const n = Math.max(0.25, Math.min(1, +v || 1));
+      if (n === renderScale) return;
+      renderScale = n;
+      if (three) three.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * renderScale);
+    },
+  });
   k.ui = createUI(k);
   // Achievements and play stats (achievements.js): rules in games.js; k.achieve(id) for the game's own.
   let banner = null;
@@ -320,6 +339,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     L = next;
     lastScreen = L.screen;
     k.layout = L;
+    k.quality.desktop = L.mode === 'desktop';   // (a computer: Auto quality holds the display's own rate)
     // Stretch the page over the dead band iOS leaves in installed apps (see layoutHeight).
     const stretch = L.height > innerHeight ? `${L.height}px` : '';
     document.documentElement.style.height = stretch;
@@ -374,7 +394,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (three && resized) {
       Object.assign(three.canvas.style, { left: canvas.style.left, top: canvas.style.top, width: canvas.style.width, height: canvas.style.height });
       // Full sharpness, but capped at 2x: 3x costs a lot of battery for little gain.
-      three.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      three.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * renderScale);
       three.renderer.setSize(Math.round(cw), Math.round(ch), false);
     }
     gameBox.style.background = game.background || '#000';
@@ -575,11 +595,15 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     requestAnimationFrame(frame);
     frames++;
     const w0 = stats.on ? performance.now() : 0;
+    const q0 = performance.now();
     frameInner(now);
+    if (running && !blocked && !menuOpen) k.quality.work(performance.now() - q0);
     if (stats.on && running && !blocked) stats.frame(performance.now() - w0);
   }
   function frameInner(now) {
     const dt = Math.min(0.25, (now - last) / 1000);
+    // Auto quality measures the frames of play only (not the pause menu)
+    if (running && !blocked && !menuOpen) k.quality.frame(now - last, now);
     last = now;
     if (!running || blocked) return;
     acc += dt;

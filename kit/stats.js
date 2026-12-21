@@ -34,6 +34,7 @@ export function createStats({ parent, id, three = null }) {
   parent.append(el);
   let on = statsOn(id), frames = 0, t0 = performance.now(), work = 0, workN = 0, worst = 0, last = '';
   const api = {
+    quality: null,   // k.quality (kit.js sets it): the graphics level, when the game has levels
     get on() { return on; },
     set(v) { on = v; setGameStats(id, v); el.hidden = !on; },
     refresh() { on = statsOn(id); el.hidden = !on; },
@@ -55,6 +56,8 @@ export function createStats({ parent, id, three = null }) {
         parts.push(`GPU ${i.memory.geometries} meshes · ${i.memory.textures} textures · ${i.render.calls} draws · ${(i.render.triangles / 1000).toFixed(0)}k tris`);
       }
       if (navigator.deviceMemory) parts.push(`device ${navigator.deviceMemory} GB`);
+      const q = api.quality;
+      if (q && q.levels.length > 1) { const i = q.info(); parts.push(`graphics ${i.name}${i.mode === 'auto' ? ' (auto)' : ''} · target ${i.target} fps`); }
       const text = parts.join('\n');
       if (text !== last) { el.textContent = text; last = text; }
       frames = 0; work = 0; workN = 0; worst = 0; t0 = now;

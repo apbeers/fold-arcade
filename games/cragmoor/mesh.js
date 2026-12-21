@@ -16,6 +16,8 @@
 // says which of its sides see each other (sectionVis), for the 3D view's cave culling (visibility.js).
 
 import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND } from './defs.js';
+import { lampTable, lampCode, NEUTRAL, LAMP_BITS } from './lamps.js';
+const LAMP = lampTable(EMIT), NEUTRAL_C = lampCode(NEUTRAL);
 
 const R = CHUNK * 3;             // region width
 const LAYER = R * R;
@@ -23,6 +25,13 @@ const N = LAYER * HEIGHT;
 const S_CUBE = SHAPES.indexOf('cube'), S_CUTOUT = SHAPES.indexOf('cutout'), S_LIQUID = SHAPES.indexOf('liquid'),
   S_CROSS = SHAPES.indexOf('cross'), S_NONE = SHAPES.indexOf('none'), S_CROP = SHAPES.indexOf('crop'), S_TORCH = SHAPES.indexOf('torch');
 const WATER = B.water;
+// The 4th light byte of a vertex: how much it sways (leaves 255, a plant's top 160, a crop's 110), or, for faces
+// that don't sway, a mark the Shaders looks read (looks.js): glass (lit windows glow at night), a face under water
+// (caustics), a glowing block (it blooms). Marks are under 6: the shader sways only what's above.
+export const MARK = { glass: 3, wet: 4, glow: 5 };
+// Water's 3rd light byte (the corner shade on blocks) is how deep the water is under each corner of its surface,
+// in 21sts of a block (up to 12 deep): with Shaders, shallow water is clear, deep water dark, and the shore foams.
+export const DEPTH_STEP = 21;
 
 // Copy the 3x3 chunks into one region array. chunks[(dz + 1) * 3 + (dx + 1)].
 export function buildRegion(chunks) {
@@ -42,7 +51,7 @@ export function buildRegion(chunks) {
 let queue = new Int32Array(1 << 16);
 function grow() { const q = new Int32Array(queue.length * 2); q.set(queue); queue = q; }
 
-function flood(level, rb, head, tail) {
+function flood(level, rb, head, tail, hue = null) {
   // queue[head..tail) holds cells whose light must spread
   while (head < tail) {
     const c = queue[head++];
@@ -62,6 +71,7 @@ function flood(level, rb, head, tail) {
       const nl = L - 1 - f;
       if (nl > level[n]) {
         level[n] = nl;
+        if (hue) hue[n] = hue[c];          // block light carries its colour (lamps.js)
         if (tail >= queue.length) grow();
         queue[tail++] = n;
       }
@@ -69,9 +79,11 @@ function flood(level, rb, head, tail) {
   }
 }
 
-// Sky and block light for the whole region.
+// Sky and block light for the whole region, and the colour of the block light (hue: the brightest light's colour
+// reaching each cell, lamps.js; read only where blk > 0, and kept from call to call, so no clearing).
+let hueBuf = null;
 export function computeLight(rb) {
-  const sky = new Uint8Array(N), blk = new Uint8Array(N);
+  const sky = new Uint8Array(N), blk = new Uint8Array(N), hue = (hueBuf ||= new Uint16Array(N));
   let maxY = 0;
   // Sky: straight down each column.
   for (let z = 0; z < R; z++) for (let x = 0; x < R; x++) {
@@ -106,10 +118,10 @@ export function computeLight(rb) {
   tail = 0;
   for (let c = 0; c < N; c++) {
     const e = EMIT[rb[c]];
-    if (e) { blk[c] = e; if (tail >= queue.length) grow(); queue[tail++] = c; }
+    if (e) { blk[c] = e; hue[c] = LAMP[rb[c]]; if (tail >= queue.length) grow(); queue[tail++] = c; }
   }
-  flood(blk, rb, 0, tail);
-  return { sky, blk };
+  flood(blk, rb, 0, tail, hue);
+  return { sky, blk, hue };
 }
 
 // ---------------------------------------------------------------- geometry builder
@@ -119,7 +131,8 @@ export function computeLight(rb) {
 //         1/256 and moves it back by POS_OFF)
 //   uv    Uint16 x2: where in its tile, in tiles, plus UV_OFF, in 256ths. A joined face runs over several
 //         tiles (u, v past 1): the shader repeats the tile (render.js TILE_UV_GLSL)
-//   tile  Uint16:    which atlas tile (16 a row)
+//   tile  Uint16:    which atlas tile (16 a row; 9 bits), and above it the colour of the block light there
+//                    (lamps.js lampCode: a torch's where there's no other)
 //   light Uint8 x4, normal Int8 x3 (normalized)
 // Indices are kept per 16-block section of height (SECTIONS), so the 3D view can draw only the sections
 // that can be seen (visibility.js): `sections` holds where each starts in the index.
@@ -137,11 +150,12 @@ class Buf {
     this.pos = g(this.pos, 3); this.uv = g(this.uv, 2); this.tl = g(this.tl, 1); this.lt = g(this.lt, 4); this.nm = g(this.nm, 3);
   }
   // (u, v: where in tile t, in tiles, v up)
-  vert(x, y, z, t, u, v, sky, blk, ao, w, nx, ny, nz) {
+  // (lamp: the light's colour as lamps.js lampCode)
+  vert(x, y, z, t, u, v, sky, blk, ao, w, nx, ny, nz, lamp = NEUTRAL_C) {
     const i = this.n++;
     this.pos[i * 3] = Math.round((x + POS_OFF) * POS_SCALE); this.pos[i * 3 + 1] = Math.round((y + POS_OFF) * POS_SCALE); this.pos[i * 3 + 2] = Math.round((z + POS_OFF) * POS_SCALE);
     this.uv[i * 2] = Math.round((u + UV_OFF) * POS_SCALE); this.uv[i * 2 + 1] = Math.round((v + UV_OFF) * POS_SCALE);
-    this.tl[i] = t;
+    this.tl[i] = t | (lamp << LAMP_BITS);
     this.lt[i * 4] = sky; this.lt[i * 4 + 1] = blk; this.lt[i * 4 + 2] = ao; this.lt[i * 4 + 3] = w;
     this.nm[i * 3] = nx; this.nm[i * 3 + 1] = ny; this.nm[i * 3 + 2] = nz;
   }
@@ -184,11 +198,11 @@ function faceUV(f, p) {
 }
 
 // ---------------------------------------------------------------- greedy meshing
-// Faces waiting to be joined (meshChunk): per face direction and block, a key (tile, light, shade: gA) and the
-// far side's light and shade (gC). The greedy pass joins runs of equal keys into rectangles, never across a
+// Faces waiting to be joined (meshChunk): per face direction and block, a key (tile, light, shade: gA), the
+// far side's light and shade (gC), the light's colour at its start and far side (gD) and its mark (gM: MARK). The greedy pass joins runs of equal keys into rectangles, never across a
 // section of height (the 3D view culls by section), and empties the arrays again.
 const CELLS = CHUNK * CHUNK * HEIGHT, DIMS = [CHUNK, HEIGHT, CHUNK];
-const gA = new Uint32Array(6 * CELLS), gC = new Int32Array(6 * CELLS);
+const gA = new Uint32Array(6 * CELLS), gC = new Int32Array(6 * CELLS), gD = new Uint16Array(6 * CELLS), gM = new Uint8Array(6 * CELLS);
 // which of a face's corners (FACES[].corners) is at (u, v) = (0, 0), (1, 0), (0, 1), (1, 1)
 const K_POS = [0, 1, 3, 2], K_NEG = [0, 3, 1, 2];
 const STRIDE = [1, CHUNK * CHUNK, CHUNK];          // x, y, z steps in a face's cells
@@ -204,15 +218,16 @@ function greedy(buf) {
       for (let j = 0; j < dv; j++) for (let i = 0; i < du; i++) {
         const g = base + i * su + j * sv, A = gA[g];
         if (!A) continue;
-        const C = gC[g], mode = (A >>> 28) & 3;
+        const C = gC[g], D = gD[g], M = gM[g], mode = (A >>> 28) & 3;
+        const same = (q) => gA[q] === A && gC[q] === C && gD[q] === D && gM[q] === M;
         // as wide as it goes along u, then as tall along v (a section of height at most)
         const uEnd = f.u === 1 ? Math.min(du, (((i / SECTION) | 0) + 1) * SECTION) : du;
         const vEnd = f.v === 1 ? Math.min(dv, (((j / SECTION) | 0) + 1) * SECTION) : dv;
         let w = 1;
-        if (mode !== 2) for (let q = g + su; i + w < uEnd && gA[q] === A && gC[q] === C; w++, q += su);
+        if (mode !== 2) for (let q = g + su; i + w < uEnd && same(q); w++, q += su);
         let h = 1;
         if (mode !== 1) grow: for (; j + h < vEnd; h++) {
-          for (let k = 0, q = g + h * sv; k < w; k++, q += su) if (!(gA[q] === A && gC[q] === C)) break grow;
+          for (let k = 0, q = g + h * sv; k < w; k++, q += su) if (!same(q)) break grow;
         }
         for (let jj = 0; jj < h; jj++) for (let k = 0, q = g + jj * sv; k < w; k++, q += su) gA[q] = 0;
         at[f.d] = a; at[f.u] = i; at[f.v] = j;
@@ -227,7 +242,7 @@ function greedy(buf) {
           cell[f.d] = f.s > 0 ? 1 : 0; cell[f.u] = cu ? w : 0; cell[f.v] = cv ? h : 0;
           const [u, v] = faceUV(f, cell);
           const far = mode === 1 ? cv : mode === 2 ? cu : 0;      // the far side's values (they change across the face)
-          buf.vert(x0 + cell[0], y0 + cell[1], z0 + cell[2], t, u, v, far ? sky1 : sky0, far ? blk1 : blk0, far ? ao1 : ao0, 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+          buf.vert(x0 + cell[0], y0 + cell[1], z0 + cell[2], t, u, v, far ? sky1 : sky0, far ? blk1 : blk0, far ? ao1 : ao0, M, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127, far ? D >> 8 : D & 255);
         }
         buf.quad(false);
       }
@@ -274,23 +289,32 @@ export function sectionVis(rb) {
 // { greedy: false }: every face its own quad (tests).
 export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
   const rb = buildRegion(chunks);
-  const { sky, blk } = computeLight(rb);
+  const { sky, blk, hue } = computeLight(rb);
   const solid = new Buf(), water = new Buf();
   const flames = [];        // where torch flames burn (drawn and flickered by render.js)
+  const tufts = [];         // turf open to the sky: x, y (the cell above), z, its sky and block light (tufts.js)
   const at = (x, y, z) => x + z * R + y * LAYER;
 
   // per-vertex helpers
-  const vLight = [0, 0], cell = [0, 0, 0];
-  const cs = [0, 0, 0, 0], cb = [0, 0, 0, 0], ca = [0, 0, 0, 0];
+  const vLight = [0, 0, NEUTRAL], cell = [0, 0, 0];
+  const cs = [0, 0, 0, 0], cb = [0, 0, 0, 0], ca = [0, 0, 0, 0], cl = [0, 0, 0, 0];
+  // the colour of a cell's block light, and of the light round a corner (each cell's colour by its brightness)
+  const lampAt = (c) => (blk[c] ? lampCode(hue[c]) : NEUTRAL_C);
+  let lw = 0, la = 0, lb2 = 0;
+  const lampAdd = (c) => { const b = blk[c]; if (b) { lw += b; la += b * (hue[c] & 255); lb2 += b * (hue[c] >> 8); } };
+  const lampOut = () => (lw ? Math.round(la / lw) | (Math.round(lb2 / lw) << 8) : NEUTRAL);
+  // how deep the water is from cell c down (0: not water), up to 12
+  const depthAt = (c) => { let n = 0; while (n < 12 && c >= 0 && rb[c] === WATER) { n++; c -= LAYER; } return n; };
   function cornerLight(c, du, dv, f) {
     // c: index of the cell in front of the face; du/dv: steps along the tangents.
     const a = c, s1 = c + du, s2 = c + dv, cc = c + du + dv;
     const o1 = OPAQUE[rb[s1]], o2 = OPAQUE[rb[s2]], oc = OPAQUE[rb[cc]];
     let ss = sky[a], bb = blk[a], n = 1;
-    if (!o1) { ss += sky[s1]; bb += blk[s1]; n++; }
-    if (!o2) { ss += sky[s2]; bb += blk[s2]; n++; }
-    if (!oc && !(o1 && o2)) { ss += sky[cc]; bb += blk[cc]; n++; }
-    vLight[0] = ss / n; vLight[1] = bb / n;
+    lw = 0; la = 0; lb2 = 0; lampAdd(a);
+    if (!o1) { ss += sky[s1]; bb += blk[s1]; n++; lampAdd(s1); }
+    if (!o2) { ss += sky[s2]; bb += blk[s2]; n++; lampAdd(s2); }
+    if (!oc && !(o1 && o2)) { ss += sky[cc]; bb += blk[cc]; n++; lampAdd(cc); }
+    vLight[0] = ss / n; vLight[1] = bb / n; vLight[2] = lampOut();
     return o1 && o2 ? 0 : 3 - o1 - o2 - oc;
   }
   const stride = [1, LAYER, R];   // x, y, z steps in the region
@@ -307,6 +331,9 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
 
     if (shape === S_CUBE || shape === S_CUTOUT) {
       const sway = (id === B.ashleaves || id === B.pineleaves) ? 1 : 0;
+      const mark0 = EMIT[id] ? MARK.glow : id === B.glass ? MARK.glass : 0;
+      // turf open to the sky: a place for the Shaders looks' tufts of grass and flowers (tufts.js)
+      if (id === B.turf && y + 1 < HEIGHT && !rb[c + LAYER]) tufts.push(lx, y + 1, lz, sky[c + LAYER], blk[c + LAYER]);
       for (let fi = 0; fi < 6; fi++) {
         const f = FACES[fi];
         const pos = [x, y, z];
@@ -316,14 +343,15 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
         if (OPAQUE[nb]) continue;
         if (shape === S_CUTOUT && nb === id) continue;
         const front = pos[1] >= HEIGHT ? c : at(pos[0], pos[1], pos[2]);
+        const mark = sway ? 0 : mark0 || (nb === WATER ? MARK.wet : 0);
         const t = f.d === 1 ? (f.s > 0 ? (id === B.farmland && (m & 1) ? WET_FARMLAND : def.top) : def.bottom) : def.side;
         const du = stride[f.u], dv = stride[f.v];
         for (let k = 0; k < 4; k++) {
           const [cu, cv] = f.corners[k];
           let ao = 3;
-          if (pos[1] >= HEIGHT || pos[1] < 0) { vLight[0] = 15; vLight[1] = 0; }
+          if (pos[1] >= HEIGHT || pos[1] < 0) { vLight[0] = 15; vLight[1] = 0; vLight[2] = NEUTRAL; }
           else ao = cornerLight(front, cu ? du : -du, cv ? dv : -dv, f);
-          cs[k] = (vLight[0] * 17) & 255; cb[k] = (vLight[1] * 17) & 255; ca[k] = ao;
+          cs[k] = (vLight[0] * 17) & 255; cb[k] = (vLight[1] * 17) & 255; ca[k] = ao; cl[k] = vLight[2];
         }
         // A face that doesn't sway waits for the greedy pass below, which joins it with its neighbours alike into
         // one bigger quad, when its light and shade are the same at all four corners (joined both ways), or
@@ -333,7 +361,7 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
         if (joining && !sway) {
           // corner k's values, and which corners are (cu, cv) = (0, 0), (1, 0), (0, 1), (1, 1)
           const K = f.s > 0 ? K_POS : K_NEG, a = K[0], b = K[1], c2 = K[2], d2 = K[3];
-          const eq = (p, q) => cs[p] === cs[q] && cb[p] === cb[q] && ca[p] === ca[q];
+          const eq = (p, q) => cs[p] === cs[q] && cb[p] === cb[q] && ca[p] === ca[q] && (cl[p] === cl[q] || lampCode(cl[p]) === lampCode(cl[q]));
           const uFlat = eq(a, b) && eq(c2, d2), vFlat = eq(a, c2) && eq(b, d2);
           if (uFlat || vFlat) {
             const mode = uFlat && vFlat ? 0 : uFlat ? 1 : 2;      // 0: both ways, 1: along u, 2: along v
@@ -341,6 +369,7 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
             const g = fi * CELLS + lx + lz * CHUNK + y * CHUNK * CHUNK;
             gA[g] = 0x80000000 | t | (cs[p0] << 9) | (cb[p0] << 17) | (ca[p0] << 25) | (mode << 28);
             gC[g] = mode ? cs[p1] | (cb[p1] << 8) | (ca[p1] << 16) : 0;
+            gD[g] = lampCode(cl[p0]) | (lampCode(cl[p1]) << 8); gM[g] = mark;
             gCount[fi * HEIGHT + (f.d === 0 ? lx : f.d === 1 ? y : lz)]++;
             continue;
           }
@@ -351,7 +380,7 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
           cell[0] = 0; cell[1] = 0; cell[2] = 0;
           cell[f.d] = f.s > 0 ? 1 : 0; cell[f.u] = cu; cell[f.v] = cv;
           const [u, v] = faceUV(f, cell);
-          solid.vert(lx + cell[0], y + cell[1], lz + cell[2], t, u, v, cs[k], cb[k], ca[k] * 85, sway * 255, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+          solid.vert(lx + cell[0], y + cell[1], lz + cell[2], t, u, v, cs[k], cb[k], ca[k] * 85, sway ? 255 : mark, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127, lampCode(cl[k]));
         }
         solid.quad(ca[0] + ca[2] < ca[1] + ca[3]);
       }
@@ -368,7 +397,7 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
         if (nb === WATER || (OPAQUE[nb] && !(f.d === 1 && f.s > 0))) continue;
         if (f.d === 1 && f.s > 0 && OPAQUE[nb]) continue;
         const front = pos[1] >= HEIGHT ? c : at(pos[0], pos[1], pos[2]);
-        const ls = sky[front] * 17, lb = blk[front] * 17;
+        const ls = sky[front] * 17, lb = blk[front] * 17, lamp = lampAt(front), top = f.d === 1 && f.s > 0;
         const t = def.side;
         water.ensure();
         for (let k = 0; k < 4; k++) {
@@ -377,7 +406,10 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
           cell[f.d] = f.s > 0 ? 1 : 0; cell[f.u] = cu; cell[f.v] = cv;
           const yy = cell[1] * h;
           const [u, v] = faceUV(f, cell);
-          water.vert(lx + cell[0], y + yy, lz + cell[2], t, u, v, ls, lb, 255, f.d === 1 && f.s > 0 ? 255 : 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+          // the surface: how deep the water is under this corner (the 4 columns round it; not water counts 0)
+          let dp = 255;
+          if (top) { const ox = cell[0] ? 0 : -1, oz = cell[2] ? 0 : -1; dp = 0; for (let a2 = 0; a2 < 2; a2++) for (let b2 = 0; b2 < 2; b2++) dp += depthAt(at(x + ox + a2, y, z + oz + b2)); dp = Math.min(255, Math.round(dp / 4 * DEPTH_STEP)); }
+          water.vert(lx + cell[0], y + yy, lz + cell[2], t, u, v, ls, lb, dp, top ? 255 : 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127, lamp);
         }
         water.quad(false);
       }
@@ -393,7 +425,7 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
           const us = side ? [1, 0, 0, 1] : [0, 1, 1, 0];
           for (let k = 0; k < 4; k++) {
             const [px, pz, py] = p[k];
-            solid.vert(lx + px, y + py * 0.95, lz + pz, t, us[k], py, ls, lb, 255, py ? 160 : 0, 0, 127, 0);
+            solid.vert(lx + px, y + py * 0.95, lz + pz, t, us[k], py, ls, lb, 255, py ? 160 : 0, 0, 127, 0, lampAt(c));
           }
           solid.quad(false);
         }
@@ -409,13 +441,13 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
           const us = side ? [1, 0, 0, 1] : [0, 1, 1, 0];
           for (let k = 0; k < 4; k++) {
             const [px, pz, py] = p[k];
-            solid.vert(lx + px, y + py * 0.94, lz + pz, t, us[k], py, ls, lb, 255, py ? 110 : 0, 0, 127, 0);
+            solid.vert(lx + px, y + py * 0.94, lz + pz, t, us[k], py, ls, lb, 255, py ? 110 : 0, 0, 127, 0, lampAt(c));
           }
           solid.quad(false);
         }
       }
     } else if (shape === S_TORCH) {
-      torchStick(solid, flames, lx, y, lz, m, def, sky[c] * 17, blk[c] * 17);
+      torchStick(solid, flames, lx, y, lz, m, def, sky[c] * 17, blk[c] * 17, lampAt(c));
     } else if (shape !== S_NONE) {
       // Small shapes: torch, slab, door, ladder, bed, cactus, lantern.
       const ls = sky[c] * 17, lb = blk[c] * 17;
@@ -442,7 +474,7 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
             cell[f.u] = cu ? bx[f.u + 3] : bx[f.u];
             cell[f.v] = cv ? bx[f.v + 3] : bx[f.v];
             const [u, v] = faceUV(f, cell);
-            solid.vert(lx + cell[0], y + cell[1], lz + cell[2], t, u, v, fl, fb, 255, 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127);
+            solid.vert(lx + cell[0], y + cell[1], lz + cell[2], t, u, v, fl, fb, 255, 0, f.n[0] * 127, f.n[1] * 127, f.n[2] * 127, lampAt(c));
           }
           solid.quad(false);
         }
@@ -463,13 +495,13 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
   // The sun's shadows only fall where the sky's light reaches: the sections below the lowest open block with any
   // sky light (and one more) never cast a shadow anyone sees, and the shadow map leaves them out (visibility.js)
   const shadowFrom = Math.max(0, ((lowSky / SECTION) | 0) - 1);
-  return { solid: solid.out(), water: water.out(), light, flames: new Float32Array(flames), vis: sectionVis(rb), shadowFrom };
+  return { solid: solid.out(), water: water.out(), light, flames: new Float32Array(flames), tufts: new Uint8Array(tufts), vis: sectionVis(rb), shadowFrom };
 }
 
 // A torch: a square stick, standing up or leaning out from its wall, with the burning tip
 // where a flame goes (render.js draws the flickering flame there).
 const _v = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-function torchStick(buf, flames, lx, y, lz, meta, def, ls, lb) {
+function torchStick(buf, flames, lx, y, lz, meta, def, ls, lb, lamp) {
   const p = 1 / 16;
   let base, top, side;
   if (!meta) { base = [0.5, 0, 0.5]; top = [0.5, 10 * p, 0.5]; side = [1, 0, 0]; }
@@ -493,7 +525,7 @@ function torchStick(buf, flames, lx, y, lz, meta, def, ls, lb) {
     const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
     if (cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0) { pts = [pts[0], pts[3], pts[2], pts[1]]; uvs = [uvs[0], uvs[3], uvs[2], uvs[1]]; }
     buf.ensure();
-    for (let k = 0; k < 4; k++) buf.vert(lx + pts[k][0], y + pts[k][1], lz + pts[k][2], t, uvs[k][0], uvs[k][1], ls, lb, 255, 0, Math.round(n[0] * 127), Math.round(n[1] * 127), Math.round(n[2] * 127));
+    for (let k = 0; k < 4; k++) buf.vert(lx + pts[k][0], y + pts[k][1], lz + pts[k][2], t, uvs[k][0], uvs[k][1], ls, lb, 255, 0, Math.round(n[0] * 127), Math.round(n[1] * 127), Math.round(n[2] * 127), lamp);
     buf.quad(false);
   };
   const v1 = 10 * p;                          // the stick's pixels in the torch tile

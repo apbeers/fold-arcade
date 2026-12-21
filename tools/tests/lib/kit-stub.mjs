@@ -7,6 +7,7 @@
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { register } from 'node:module';
 import { join, dirname } from 'node:path';
+import { createQuality } from '../../../kit/quality.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 globalThis.Path2D ||= class { moveTo() {} lineTo() {} closePath() {} };
@@ -39,6 +40,7 @@ export async function loadGame(id, file = 'game.js') {
     store: { get: (key, d) => store[key] ?? d, set: (key, v) => { store[key] = v; } },
     db: null, save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49, menuFit: () => null, fitMenu: (ctx, fn) => fn(), menuPoint: (p) => p }, shake() {},
     width: 320, height: 225, insetTop: 40, cover: null, hudRight: 320, time: 0,
+    quality: createQuality(), renderScale: 1,   // as the kit's (the bots feed it frames themselves, if at all)
   };
   // Press a button for one frame.
   const tap = (b) => { ctl.pressed = new Set([b]); mod.default.update(1 / 60, k); ctl.pressed = new Set(); };
