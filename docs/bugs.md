@@ -15,8 +15,3 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    a heavily loaded test machine; time it on the live server first. Fix: let short requests (worlds,
    invites, friends) answer alongside uploads (async views or a few threads) and do the invite in one request.
 ## Next batch: owner's to-do list (collected 2026-12-21, not started)
-
-9. **The server answers database requests on several threads.** Saves, invites, joining and friends currently
-   take turns on one thread, so one big save can briefly hold up someone else's request. Let them run side by
-   side (a small thread pool, plus database connections that match), keep the single process (live presence
-   and sockets depend on it), and add a test that a slow request doesn't block a quick one.
