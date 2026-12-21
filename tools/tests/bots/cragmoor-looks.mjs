@@ -88,7 +88,7 @@ const show = (c) => c.map((x) => x.toFixed(2)).join(' ');
   c[idx(10, 12, 10)] = B.glass; c[idx(12, 12, 12)] = B.glowgel; c[idx(8, 12, 8)] = B.stone;
   const m = meshChunk(ch.map((a) => a.slice()), new Uint8Array(N));
   const vs = verts(m.solid), wv = verts(m.water);
-  const markOf = (x, y, z) => vs.filter((v) => v.ny > 100 && Math.abs(v.y - y) < 0.01 && v.x >= x && v.x <= x + 1 && v.z >= z && v.z <= z + 1).map((v) => v.w);
+  const markOf = (x, y, z) => vs.filter((v) => v.ny > 100 && Math.abs(v.y - y) < 0.01 && v.x >= x - 0.005 && v.x <= x + 1.005 && v.z >= z - 0.005 && v.z <= z + 1.005).map((v) => v.w);   // (a joined face reaches 1/256 past its edges: mesh.js OVERLAP)
   check('glass is marked (lit windows)', markOf(10, 13, 10).length > 0 && markOf(10, 13, 10).every((w) => w === MARK.glass));
   check('a glowing block is marked (it blooms)', markOf(12, 13, 12).length > 0 && markOf(12, 13, 12).every((w) => w === MARK.glow));
   check('the floor under water is marked (caustics)', markOf(5, 9, 5).length > 0 && markOf(5, 9, 5).every((w) => w === MARK.wet));
