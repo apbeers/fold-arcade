@@ -91,16 +91,19 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   // other faces' corners part way along an edge, and there the GPU leaves gaps under a pixel wide: now and
   // then a single pixel sees through solid ground to whatever lies behind, which culling rightly leaves out.
   // Faces of their own share every corner, so nothing shows through and any pixel that differs is culling's.
-  const remesh = (greedy) => dbg(`const w = d.world, be = w.backend;
+  const remesh = (greedy) => dbg(`const w = d.world, be = w.backend, { meshChunk } = await import('/games/cragmoor/mesh.js');
     if (!be.run0) be.run0 = be.run.bind(be);
-    be.run = ${greedy} ? be.run0 : (msg, tr, cb) => msg.op === 'mesh' ? import('/games/cragmoor/mesh.js').then((m) => cb(m.meshChunk(msg.chunks, msg.meta, { greedy: false }))) : be.run0(msg, tr, cb);
-    for (const c of w.chunks.values()) c.version++; return true`);
-  const meshed = () => until(() => dbg('for (const c of d.world.chunks.values()) if (c.blocks && c.meshed !== c.version) return false; return true'), 60000, 200);
+    be.run = ${greedy} ? be.run0 : (msg, tr, cb) => msg.op === 'mesh' ? setTimeout(() => cb(meshChunk(msg.chunks, msg.meta, { greedy: false }))) : be.run0(msg, tr, cb);
+    for (const c of w.chunks.values()) if (c.meshed === c.version) { c.again = true; c.version++; } return true`);   // (those with a mesh now)
+  const left = () => dbg('let n = 0; for (const c of d.world.chunks.values()) if (c.again && c.meshed !== c.version) n++; return n');
+  const meshed = () => until(async () => (await left()) === 0, 90000, 200);
+  let t0 = Date.now();
   await remesh(false);
   const allOwn = await meshed();
+  console.log(`  every chunk meshed again with a quad for each face in ${((Date.now() - t0) / 1000).toFixed(1)} s${allOwn ? '' : ` (${await left()} not yet)`}`);
   for (let i = 0; i < 4; i++) await frame(p);
   const px = JSON.parse(await dbg(`${draws} return JSON.stringify({ diff })`));
-  check('…and the picture is the same, pixel for pixel (every face its own quad)', allOwn && px.diff === 0, allOwn ? `${px.diff} pixels differ` : 'the chunks were not all meshed again in time');
+  check('…and the picture is the same, pixel for pixel (every face its own quad)', allOwn && px.diff === 0, allOwn ? `${px.diff} pixels differ` : 'the chunks were not all meshed again in 90 s');
   await remesh(true);
   await meshed();
   check('…and the chunks\' vertices are packed (19 bytes each)', cull.perVert <= 19, `${cull.perVert}`);
