@@ -41,7 +41,7 @@ export const KIT = {
   'kit/input.js': { tests: ['browser/touch', 'browser/desktop*'], uses: /k\.input\b/ },
   'kit/controls.js': { tests: ['bots/kit-input', 'browser/desktop', 'browser/screens', 'browser/cragmoor'], uses: null },
   'kit/pad.js': { tests: ['browser/touch', 'browser/layout'], uses: 'all' },
-  'kit/layout.js': { tests: ['browser/layout', 'browser/android', 'browser/desktop*'], uses: 'all' },
+  'kit/layout.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/desktop*'], uses: 'all' },
   'kit/storage.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*', 'bots/kit-localplay'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault.js': { tests: [...STORE, 'bots/kit-migrate*', 'browser/migrate', 'bots/together', 'browser/together', 'browser/arcade', 'browser/cragmoor-worlds'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault-cloud.js': { tests: ['bots/kit-vault-sync', 'bots/storage-only', 'browser/storage', ...ONLINE, ...PEOPLE], uses: null },
@@ -91,7 +91,7 @@ export const KIT = {
   'kit/diagnostics.js': { tests: ['browser/updates'], uses: null },
   'kit/version.js': { tests: ['bots/files'], uses: null },   // (bumped with every kit change)
   'kit/menu.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-worlds'], uses: /k\.menu\b/ },
-  'kit/frame.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
+  'kit/frame.js': { tests: ['browser/kit-frame', 'browser/layout-folds', 'browser/kit-theme', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
   'kit/frame.css': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/touch'], uses: /k\.menu\b/ },
   'kit/textbox.js': { tests: ['browser/kit-frame', 'browser/manual'], uses: null },
   'kit/notice.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/storage', 'browser/arcade'], uses: /k\.notice\b/ },

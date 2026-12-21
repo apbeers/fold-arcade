@@ -22,7 +22,11 @@ draw at 320 × 225 game pixels, and the kit scales and places that on whatever s
 
 Force a mode with `?layout=split|rotate|unsupported|desktop`. Folding or unfolding mid-game saves and pauses,
 and the game carries on on the other screen. Resizes are debounced and only re-lay-out when the layout
-really changes, so turning or folding doesn't flicker.
+really changes, so turning or folding doesn't flicker. Every size or event (resize, orientationchange,
+visualViewport, fullscreen, pageshow, focus, becoming visible) re-measures, and again after 100 ms, 350 ms and
+1 s, because iOS reports `innerHeight` late. The same screen size gives the same layout whatever came before
+(`browser/layout-folds.cjs` checks folds against a cold start). Menus fit their text again on every layout, when
+their stylesheet or fonts arrive and when cut off (`kit/frame.js` `fit`; text shrinks to 11 px before scrolling).
 
 ### The status bar pill (outer screen)
 
@@ -43,9 +47,9 @@ buttons out of `k.cover`. Menus are pages on `k.menu`, which sizes itself beside
   the closed outer screen even when open: use it only to identify the model.
 - Viewport Segments and Device Posture APIs were unsupported in the installed app (flags off).
 - The installed app starts at 466×678 and resizes a moment later: always re-layout on resize.
-- Outer screen: 466×678, status bar pill top right. In the installed app its web view is really about
-  82 px short (the band below is the app's own window, which the page can't paint), so `layoutHeight()`
-  uses `innerHeight` there.
+- Outer screen: 466×678, status bar pill top right. A cold start reports the full 678; folded closed from the
+  open screen iOS reports 596 (the same status-bar-short bug as the inner screen, seen as a dark band under the
+  controller), so `layoutHeight()` lays out against 678 there too and the page is stretched over the band.
 - Using both screens at once isn't possible from a web page: the page only ever sees one.
 
 ## Testing on a fake Duo

@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "79c19b27bed3",
-  "size": 8813470,
+  "hash": "faaa2d32981a",
+  "size": 8816517,
   "files": [
    [
     "index.html",
@@ -90,8 +90,8 @@
    ],
    [
     "kit/frame.js",
-    18380,
-    "0218218573d4"
+    20219,
+    "fa897e36e603"
    ],
    [
     "kit/fx.js",
@@ -145,13 +145,13 @@
    ],
    [
     "kit/kit.js",
-    56236,
-    "b69465b9e988"
+    57277,
+    "f2b28e2ed006"
    ],
    [
     "kit/layout.js",
-    11396,
-    "7a2770386e8c"
+    11563,
+    "ae20c3f3305a"
    ],
    [
     "kit/locks.js",
@@ -361,7 +361,7 @@
    [
     "kit/version.js",
     562,
-    "4c7bc6c46d19"
+    "0b216fafc40b"
    ],
    [
     "kit/versions.js",

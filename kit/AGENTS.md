@@ -100,7 +100,7 @@ Every game depends on the kit, so changes here need the most care.
 3. Document the addition: the header of `kit/kit.js` (game API) and this file's table.
 4. Run `tools/tests/run.sh --changed`: the module's contract tests (`bots/kit-<module>.mjs`, add one for a new
    module) and a smoke run of every game that uses it; a new kit file needs a line in `tools/tests/map.mjs`.
-5. Layout changes: test the open Duo, the closed Duo, a plain phone and sideways (`browser/layout.cjs` covers them).
+5. Layout changes: test the open Duo, the closed Duo, a plain phone and sideways (`browser/layout.cjs` covers them), and folds in iOS's event orders (`browser/layout-folds.cjs`: any history must equal a cold start at the final size).
 
 ## Offline and updates
 
