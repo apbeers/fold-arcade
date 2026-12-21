@@ -9,7 +9,7 @@
 // Day and night only change shader uniforms: nothing is rebuilt as time passes.
 // Speed: chunk meshes are packed small and joined (mesh.js), caves and land that can't be seen aren't drawn
 // (visibility.js), and the shadow map is drawn again only when something in it changes.
-// Shaders mode adds the looks (looks.js: coloured light, water's depth and foam, mist, the night sky, wet ground,
+// Shaders mode adds the looks (looks.js: coloured light, water's depth and foam, the night sky, wet ground,
 // grass tufts in tufts.js, fireflies in fireflies.js); with Shaders off the picture is as it always was.
 
 import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS } from './defs.js';
@@ -188,12 +188,10 @@ export class Renderer {
       uHeight: { value: null },                  // its height map
       uTiles: { value: null },                   // the atlas as a texture array, a tile a layer (the chunks' blocks: tileArray)
       // Shaders' looks (looks.js): x coloured light, y water's depth and caustics, z glowing blocks, w wet ground;
-      // x mist, y the night sky, z puddles, w the grade
+      // x (unused), y the night sky, z puddles, w the grade
       uLooks: { value: new THREE.Vector4(0, 0, 0, 0) },
       uLooks2: { value: new THREE.Vector4(0, 0, 0, 0) },
       uGroundWet: { value: 0 },
-      uMist: { value: new THREE.Vector4(0, 66, 9, 1) },          // amount, height, how fast it thins above, open sky
-      uMistCol: { value: new THREE.Color(0.6, 0.65, 0.7) },
       uSway: { value: new THREE.Vector4(0, 1, 0, 0) },          // the sway's clock, swing and lean downwind (looks.js windSway)
       uWind: { value: new THREE.Vector3(1, 0, 0) },             // its direction (x, z) and strength 0..1
     };
@@ -310,7 +308,7 @@ export class Renderer {
           varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;
           uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform vec4 uHand; uniform float uMinLight; uniform float uFlash;
           uniform float uRich; uniform float uUnder; uniform vec3 uSunDir; uniform vec3 uSunCol;
-          uniform vec4 uLooks; uniform vec4 uLooks2; uniform float uGroundWet; uniform vec4 uMist; uniform vec3 uMistCol; uniform float uTime;
+          uniform vec4 uLooks; uniform vec4 uLooks2; uniform float uGroundWet; uniform float uTime;
           ${world ? `uniform float uRelief; uniform float uReliefAmt; uniform sampler2D uHeight; varying vec2 vLamp; varying float vMark; ${TILE_UV_HEAD}` : ''}
           ${SKY_GLSL}
           ${world ? LAMP_GLSL + LOOKS_GLSL : ''}`)
@@ -367,12 +365,6 @@ export class Renderer {
               fogC = skyCol(normalize(vec3(fd.x, max(fd.y, 0.0) * 0.35 + 0.015, fd.z)), normalize(uSunDir));
             }
             gl_FragColor.rgb = mix(gl_FragColor.rgb, fogC, fogF);
-            if (uRich > 0.5 && uMist.x > 0.001) {
-              // mist lying in the low ground (looks.js): thick below its height, thinning above, more with distance,
-              // only out under the sky (none in caves or under roofs, and none while you are underground: uMist.w)
-              float mh = exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z) * smoothstep(0.25, 0.7, vLight.x) * uMist.w;
-              gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistCol, clamp(uMist.x * mh * (1.0 - exp(-length(vWorldP - cameraPosition) * 0.015)), 0.0, 0.45));
-            }
           #endif`);
     };
     mat.customProgramCacheKey = () => (world ? 'cm-world' : 'cm-obj');
@@ -445,7 +437,7 @@ export class Renderer {
         uniform vec3 uSkyAmb; uniform vec3 uTorch; uniform float uMinLight; uniform vec3 uSunDir; uniform vec3 uSunCol;
         uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar;
         uniform float uRich; uniform float uUnder; uniform sampler2D uRefl; uniform float uReflOn; uniform mat4 uReflVP; uniform float uPlaneY;
-        uniform vec4 uLooks; uniform vec4 uMist; uniform vec3 uMistCol;
+        uniform vec4 uLooks;
         varying vec4 vLight; varying vec3 vWorldP; varying vec3 vN; varying float vDist;
         ${SKY_GLSL}
         float wh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -512,7 +504,6 @@ export class Renderer {
             float f = smoothstep(uFogNear, uFogFar, vDist);
             vec3 fc = uUnder > 0.5 ? uFogColor : skyCol(normalize(vec3(-v.x, max(-v.y, 0.0) * 0.35 + 0.015, -v.z)), s);
             col = mix(col, fc, f);
-            if (uMist.x > 0.001) col = mix(col, uMistCol, clamp(uMist.x * uMist.w * smoothstep(0.25, 0.7, sky) * exp(-max(vWorldP.y - uMist.y, 0.0) / uMist.z) * (1.0 - exp(-vDist * 0.015)), 0.0, 0.45));
           } else {
             // waves and a sun glint
             vec3 n = normalize(vec3(sin(vWorldP.x * 1.7 + uTime * 1.9) * 0.08 + sin(vWorldP.z * 2.3 + uTime) * 0.05, 1.0, cos(vWorldP.z * 1.9 + uTime * 1.5) * 0.08));
@@ -815,7 +806,6 @@ export class Renderer {
     meshes.water = build(data.water, this.waterMat, false);
     this.chunkMeshes.set(c.key, meshes);
     this.sectionsOf(c, meshes, data);               // cave culling (visibility.js)
-    this.farland?.chunk(c, true);                    // the distant land isn't drawn where this is (farland.js)
     if (data.flames?.length) this.chunkFlames.set(c.key, { x: c.cx * CHUNK, z: c.cz * CHUNK, f: data.flames });
     this.grassChunk(c, data.tufts);                  // where grass and flowers grow near you (tufts.js)
   }
@@ -827,7 +817,6 @@ export class Renderer {
     if (!m) return;
     this.sectionsGone(c);
     this.shadowGen = (this.shadowGen || 0) + 1;
-    this.farland?.chunk(c, false);
     for (const mesh of [m.solid, m.water]) if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
     this.chunkMeshes.delete(c.key);
   }
@@ -1019,9 +1008,8 @@ export class Renderer {
   // v: { player, eye, yaw, pitch, time (0..1), daylight, sunDir, mobs, spits, target, crack, hand, handTorch, underwater, viewDist, bob, fov, dt }
   frame(v, world) {
     const T = this.T, cam = this.camera, U = this.U;
-    if (this.looksOverride) v.looks = { ...v.looks, ...this.looksOverride };     // (the tests: dawn mist, wet ground... now)
+    if (this.looksOverride) v.looks = { ...v.looks, ...this.looksOverride };     // (the tests: wet ground... now)
     this.lastView = v;
-    this.skyOpenAt(v, world);                             // under open sky or underground: rain's fog and the mist (looks.js)
     U.uTime.value += v.dt;
     cam.position.set(v.eye.x, v.eye.y, v.eye.z);
     cam.rotation.set(v.pitch, v.yaw, v.roll || 0);
@@ -1046,7 +1034,7 @@ export class Renderer {
     U.uSunDir.value.copy(v.sunDir);
     this.sky.position.copy(cam.position);
 
-    let fogCol = hor.clone(), fogNear = v.viewDist * 0.62, fogFar = v.viewDist;
+    let fogCol = hor.clone(), fogNear = v.viewDist * 0.7, fogFar = v.viewDist;
     if (v.underwater) { fogCol = new T.Color('#1a4f8a').multiplyScalar(0.3 + 0.7 * day); fogNear = 0.5; fogFar = 14; }
     this.scene.fog.color.copy(fogCol);
     this.scene.fog.near = fogNear; this.scene.fog.far = fogFar;
@@ -1078,10 +1066,10 @@ export class Renderer {
     U.uUnder.value = v.underwater ? 1 : 0;
     if (this.rich) this.richLight(v, day, amb);
     this.weatherLight(v);
-    this.applyLooks(v);                                   // Shaders' looks: coloured light, mist, the night sky, wet ground, the grade (looks.js)
+    this.skyOpenAt(v, world);                             // under open sky or underground (looks.js: the storm grade)
+    this.applyLooks(v);                                   // Shaders' looks: coloured light, the night sky, wet ground, the grade (looks.js)
     this.waterPlane(v, world);
     this.windSway(v);
-    this.farland?.frame(v, world);                   // the distant land, and the fog reaching out to it
 
     // ---- held torch lights the way
     U.uHand.value.set(v.eye.x, v.eye.y - 0.3, v.eye.z, v.handTorch ? 0.85 + 0.06 * Math.sin(U.uTime.value * 9) : 0);
@@ -1329,7 +1317,7 @@ export class Renderer {
   // Light colours from the same sky the player sees: the sun's colour is what gets through
   // the air (gold, then orange and red as it sets), sky light takes the sky's hue, clouds
   // catch the sunset, and the grade warms at golden hour and cools into a blue night.
-  // Rain and storms: a grey sky, dim sun, closer fog; lightning lights everything for a moment.
+  // Rain and storms: a grey sky and a dim sun (the distance fog never changes with weather); lightning lights everything for a moment.
   weatherLight(v) {
     const T = this.T, U = this.U, wet = v.wet || 0, fl = v.flash || 0;
     U.uWet.value = wet; U.uBolt.value = fl;
@@ -1339,14 +1327,6 @@ export class Renderer {
     U.uSunCol.value.multiplyScalar(1 - 0.85 * wet);
     grey(U.uSkyAmb.value, wet * 0.6);
     U.uSkyAmb.value.multiplyScalar(1 - 0.3 * wet).add(new T.Color(0.5, 0.55, 0.7).multiplyScalar(fl * 0.9));
-    if (!v.underwater) {
-      // (with Shaders, rain's grey fog stays out of caves: looks.js skyOpenAt)
-      const f = this.scene.fog, fw = this.rich ? wet * (this.skyOpen ?? 1) : wet;
-      grey(f.color, fw * 0.85, 0.55); f.color.add(new T.Color(0.35, 0.38, 0.5).multiplyScalar(fl));
-      f.near *= 1 - 0.45 * fw; f.far *= 1 - 0.22 * fw;
-      U.uFogColor.value.copy(f.color); U.uFogNear.value = f.near; U.uFogFar.value = f.far;
-      this.renderer.setClearColor(f.color);
-    }
     if (!this.rich) {
       const su = this.sky.material.uniforms;
       grey(su.uTop.value, wet * 0.9, 0.42); grey(su.uHorizon.value, wet * 0.9, 0.55);
@@ -1421,10 +1401,6 @@ export class Renderer {
     this.sun.intensity *= 1.35;
     const flick = U.uTorch.value.r;
     U.uTorch.value.setRGB(1.0 * flick, 0.5 * flick, 0.17 * flick);
-    if (!v.underwater) {
-      this.scene.fog.near = v.viewDist * 0.7; this.scene.fog.far = v.viewDist;
-      U.uFogNear.value = this.scene.fog.near; U.uFogFar.value = this.scene.fog.far;
-    }
     U.uMoon.value = Math.max(0, Math.min(1, (-e - 0.02) * 6)) * 0.02;
     // fog colour for things that don't use the sky model (clouds, the clear colour)
     const h = atmos([0.7, 0.03, 0.7], s);
@@ -1499,7 +1475,7 @@ export class Renderer {
         mc.rotation.set(-cam.rotation.x, cam.rotation.y, 0);
         mc.updateProjectionMatrix(); mc.updateMatrixWorld();
         W.uReflVP.value.multiplyMatrices(mc.projectionMatrix, mc.matrixWorldInverse);
-        const hidden = [this.hand, this.outline, this.crack, ...(this.farland ? [this.farland.group] : [])];
+        const hidden = [this.hand, this.outline, this.crack];
         const vis = hidden.map((o) => o.visible);
         hidden.forEach((o) => { o.visible = false; });
         for (const m of this.chunkMeshes.values()) if (m.water) m.water.visible = false;
