@@ -274,7 +274,13 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // The menu frame (menu.js, frame.js): the game's own menus (k.menu) and the kit's pause menu look and work
   // alike; notices (notice.js); the graphics choice, per game and per device (graphics.js).
   k.menu = createMenu({ sound });
-  k.notice = (text, o) => notice(text, o);
+  k.notice = (text, o) => {
+    // while joining or playing online, what the player was told about it goes in the debug log (never a
+    // "Name: ..." line, which could be chat)
+    const t = String(text);
+    if ((k.online?.room || cloud.log?.joinId()) && /answer|connect|lost|left|join|host|offline|online|update|couldn|can.t|try|fail|version/i.test(t) && !/^[^:]{1,24}: /.test(t)) cloud.log?.add('notice', { shown: t });
+    return notice(text, o);
+  };
   k.graphics = createGraphics(entry.id, { opt: game.graphics, quality: k.quality, desktop: () => k.desktop, scale: () => k.renderScale, menu: k.menu });
   // Achievements and play stats (achievements.js): rules in games.js; k.achieve(id) for the game's own.
   const tracker = createTracker(entry.id, (a) => { notice(`🏆 Achievement: ${a.name}`, { tone: 'ok', ms: 4000 }); sound.play('power'); });
@@ -282,7 +288,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.scores.submit = (score, extra) => { const r = submitScore(score, extra); tracker.score(score); return r; };
   k.achieve = (id) => tracker.achieve(id);
   k.achieved = (id) => tracker.has(id);
-  k.problem = (text) => { console.warn(`${entry.id}:`, text); noteProblem(entry.id, text); };
+  k.problem = (text) => { console.warn(`${entry.id}:`, text); noteProblem(entry.id, text); cloud.log?.add('game.problem', { game: entry.id, message: String(text) }, { level: 'warning' }); };
   tracker.opened();
   const dialogs = {};   // kit screens over the game that are open (pairing): the mouse stays free
   // Screens over the game (pairing): the game screen's box, and --fa-top (how far down the status bar
@@ -844,7 +850,17 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     let steps = 0;
     while (acc >= STEP && steps < 8) {
       input.beginStep();
-      if (menuOpen) { if (overlayStep) overlayStep(input); else if (!controls.open) menuStep(); }
+      if (menuOpen) {
+        if (overlayStep) overlayStep(input); else if (!controls.open) menuStep();
+        // Hosting others online: their game is this phone's, so it goes on under the menu (which has the
+        // buttons). Without this, showing the Share QR left a joiner waiting until they gave up.
+        const room = k.online.room;
+        if (menuOpen && room?.isHost && room.state === 'in' && room.here.length > 1) {
+          input.enabled = false;
+          try { game.update(STEP, k); } finally { input.enabled = true; }
+          k.time += STEP;
+        }
+      }
       else if (!game.handlesStart && input.pressed('start') && !(k.menu.open && input.keyPressed?.('Enter'))) openMenu();   // (Enter picks in a game's menu)
       else {
         // the game's own menu open (k.menu): the menu has the buttons; the game runs on (a world turning
@@ -906,7 +922,10 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   }
 
   document.addEventListener('visibilitychange', () => {
+    const room = k.online.room;
+    if (room) cloud.log?.add(document.hidden ? 'app.hidden' : 'app.visible', { hosting: room.isHost, here: room.here.length }, { world: room.id });
     if (document.hidden) {
+      cloud.log?.flush();
       k.online.room?.background();      // hosting online: another player takes over (iOS stops us soon)
       autosave();
       running = false;

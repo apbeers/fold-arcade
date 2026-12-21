@@ -4,6 +4,7 @@ Error codes are part of the client contract: docs/online.md ("Errors")."""
 
 import functools
 import json
+import logging
 import re
 import time
 
@@ -13,6 +14,8 @@ from django.core.exceptions import RequestDataTooBig
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
+
+from diag.events import event, once
 
 GAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 
@@ -132,6 +135,7 @@ def api(*methods, auth=True):
                 request.data = read_body(request)
                 result = view(request, *args, **kwargs)
             except ApiError as e:
+                log_error(request, e, kwargs)
                 return e.response()
             if isinstance(result, tuple):
                 body, status = result
@@ -143,6 +147,20 @@ def api(*methods, auth=True):
         return inner
 
     return wrap
+
+
+def log_error(request, e, kwargs):
+    """Every refusal the app gets (4xx, 5xx), with its code: by route, never the body or the query."""
+    match = getattr(request, "resolver_match", None)
+    route = match.route if match else "?"
+    if route.startswith("api/debug"):
+        return
+    device = getattr(request, "device", None)
+    if not once(("api", route, request.method, e.code, device.pk if device else None, request.GET.get("j")), 2):
+        return
+    event("api.error", logging.WARNING if e.status >= 500 else logging.INFO, status=e.status, error=e.code,
+          route=route, method=request.method, player=device.player_id if device else None,
+          device=device.pk if device else None, world=kwargs.get("world_id"), join=request.GET.get("j"))
 
 
 def clean_text(value, field, max_len, min_len=1):

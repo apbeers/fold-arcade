@@ -27,6 +27,10 @@ export function createShareGame({ k, entry, cloud, gameTitle, place, hold, relea
     },
   });
   k.launch = { world: new URLSearchParams(location.search).get('world') || null };
+  if (k.launch.world) {
+    if (!cloud.log?.joinId()) cloud.log?.join('launch');
+    cloud.log?.add('join.launch', { game: entry.id }, { world: k.launch.world });
+  }
 
   // what friends see: this game, and the world's name while one is played
   const tell = () => cloud.setActivity?.(entry.id, k.worlds.current?.name || null);
@@ -94,6 +98,6 @@ export function createShareGame({ k, entry, cloud, gameTitle, place, hold, relea
     if (cur && owned) told(cur);
   }
   // The owner shares the world being played: the game puts it online so a friend can come in now
-  function told(w) { try { onShare(w); } catch (e) { console.warn(e); } }
+  function told(w) { cloud.log?.add('share.world', { game: entry.id }); try { onShare(w); } catch (e) { console.warn(e); } }
   return sg;
 }

@@ -7,7 +7,7 @@
 //   const sh = createShare({ cloud, parent, place: (el) => {}, gameTitle, onOpenChange(open), onDone(result) })
 //   sh.cards({ world })     world: { space, id, name, picture } of a world being played (the invite card shows
 //                           only to its owner), or none: just my friend card (never the private player code)
-//   sh.scan()               the scanner (camera, a picture from the photo library or files, or typed), then the confirm card;  sh.confirm(text): straight to the card
+//   sh.scan()               the scanner (camera, a picture from the photo library or files, or typed), then the confirm card;  sh.confirm(text, how): straight to the card
 //   sh.ask(ask, friends)    "Bob asks to join Misty Heath": Yes / No (friends: kit/people.js createFriends)
 //   sh.addMe()              this device shows a one-time "add me" code for a device that's already you to scan
 //   sh.hello(onName)        the first launch: your player, and a box to change the name
@@ -139,6 +139,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
     const fill = async () => {
       let inv;
       try { inv = await cloud.invite(world.space, world.id, { once }); } catch (e) {
+        cloud.log?.add('share.failed', { error: e?.code || e?.name }, { level: 'warning' });
         body.replaceChildren(el('div', 'fa-sh-note fa-sh-warn', offline(e) ? 'Connect to the internet to invite friends.' : e.code === 'owner_only' ? 'Only the world’s owner can invite.' : 'The code couldn’t be fetched. Try again in a moment.'));
         return;
       }
@@ -222,7 +223,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
         video.setAttribute('playsinline', '');
         const msg = el('div', 'fa-sh-cammsg', 'Starting the camera…');
         stage.append(video, msg);
-        const tb = createTextBox({ placeholder: 'or type a code: otter-maple-ruby-cedar', send: true, max: 200, onSend: (t) => { if (t.trim()) confirm(t.trim()); } });
+        const tb = createTextBox({ placeholder: 'or type a code: otter-maple-ruby-cedar', send: true, max: 200, onSend: (t) => { if (t.trim()) confirm(t.trim(), 'typed'); } });
         tb.el.classList.add('fa-sh-paste');
         // a picture of a code (a screenshot someone sent): read on this device, no network
         const pick = el('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true; pick.className = 'fa-sh-file';
@@ -238,13 +239,13 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
           try { text = await readQRFromImage(f); } catch { picNote.textContent = 'That doesn’t look like a picture.'; return; }
           if (!text) { picNote.textContent = 'No QR code found in that picture. Try another one, or type the code.'; return; }
           if (!readCode(text)) { picNote.textContent = 'That picture’s QR code isn’t a Fold Arcade code.'; return; }
-          stopCam(); confirm(text);
+          stopCam(); confirm(text, 'picture');
         });
         p.append(stage, fromPic, tb.el);
         let seen = false;
         cam = startCamera(video, {
-          onCode: (text) => { if (seen || !readCode(text)) return; seen = true; stopCam(); confirm(text); },
-          onFail: (why) => { stage.classList.add('none'); msg.textContent = why === 'none' ? 'No camera here: type or paste the code below.' : 'The camera isn’t allowed: type or paste the code below, or allow the camera in your settings.'; },
+          onCode: (text) => { if (seen || !readCode(text)) return; seen = true; stopCam(); confirm(text, 'camera'); },
+          onFail: (why) => { cloud.log?.add('scan.no_camera', { why }); stage.classList.add('none'); msg.textContent = why === 'none' ? 'No camera here: type or paste the code below.' : 'The camera isn’t allowed: type or paste the code below, or allow the camera in your settings.'; },
         });
         video.addEventListener('playing', () => { msg.textContent = ''; });
       },
@@ -252,7 +253,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
   }
 
   // ------------------------------------------------------------ the confirm card
-  function confirm(text) {
+  function confirm(text, how = 'link') {
     const screen = {
       name: 'confirm', card: null,
       show(p) {
@@ -278,7 +279,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
       },
     };
     if (stack[stack.length - 1]?.name === 'confirm') replace(screen); else show(screen);
-    confirmFor(cloud, text, { gameTitle }).then((c) => { screen.card = c; if (stack.includes(screen)) render(); });
+    confirmFor(cloud, text, { gameTitle, how }).then((c) => { screen.card = c; if (stack.includes(screen)) render(); });
   }
   function done(result) {
     const screen = {
@@ -288,7 +289,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
           const w = result.world;
           title(`You’re in ${w.name}`, `${gameTitle(w.game) || w.game} · it’s in your worlds on all your devices.`);
           const row = el('div', 'fa-sh-row');
-          row.append(button('Play now', () => { close(); onDone(result); }, 'main'), button('Later', () => close()));
+          row.append(button('Play now', () => { cloud.log?.add('join.play', {}, { world: w.id }); close(); onDone(result); }, 'main'), button('Later', () => { cloud.log?.add('join.later', {}, { world: w.id }); close(); }));
           p.append(row);
         } else if (result.kind === 'friend') {
           title(`You and ${result.player?.name || 'your friend'} are friends`, 'You will see each other online and can join each other’s games.');

@@ -8,6 +8,7 @@ from channels.layers import channel_layers
 from django.core.cache import cache
 from django.test import AsyncClient, Client
 
+from diag import events, record
 from worlds import presence
 
 
@@ -19,6 +20,9 @@ def fresh_state(settings):
     cache.clear()
     presence.reset()
     channel_layers.backends.clear()
+    settings.DEBUG_LOG_BACKGROUND = False  # events wait in the queue until a test flushes them (test_debug_log.py)
+    record.reset()
+    events._seen.clear()
     yield
     cache.clear()
     presence.reset()

@@ -61,7 +61,7 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
   const linked = linkHash(location.hash);
   if (linked) {
     history.replaceState(null, '', location.pathname + location.search);
-    if (cloud.url) share.confirm(linked.code);
+    if (cloud.url) share.confirm(linked.code, 'link');
     else notice('Open this code in the arcade online to use it', { tone: 'warn' });
   }
 

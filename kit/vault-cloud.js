@@ -35,14 +35,18 @@
 //   members(space, id); removeMember(space, id, player); setOpen(space, id, on); localWorld(uuid)
 //   cloud.setActivity(game, detail)   what this app is doing, for friends (the socket's status frame)
 //   cloud.onSocket(fn)                every frame the server pushes ({ t: 'friends' | 'ask' | 'asked' | ... })
+//   cloud.log                         the debug log of joining and online play (clientlog.js)
 // Status (green/red dots): vault.status().cloud = { state: 'off' | 'offline' | 'syncing' | 'ok' | 'error',
 // syncedAt, pending, error, player }.
 
 import { vault as defaultVault, PLATFORM, splitName, nameOf, encode, decode, isStoreName } from './vault.js';
+import { createClientLog } from './clientlog.js';
 
 export const LIVE_SERVER = 'https://fold-arcade-01fd476582a6.herokuapp.com';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LOCAL_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+// calls that are part of joining and playing together: they carry the join attempt's id, and failures are logged
+const JOIN_RE = /^\/api\/(join|invites|worlds|asks|friends|me\/friends)\b(?![^?]*\/saves)/;
 
 // A world id the server takes: UUIDs as they are; anything else (Cragmoor's older ids) as a UUID made from it,
 // the same on every device.
@@ -106,6 +110,18 @@ export function createCloud(v = defaultVault, opts = {}) {
   const setStatus = (patch) => v.setCloudStatus(patch);
   setStatus({ state: url ? 'offline' : 'off', player: ident()?.player || null, syncedAt: v.get(PLATFORM, 'device', 'cloud.synced', 0) });
 
+  // ---------------------------------------------------------------- the debug log
+  async function postLog(body) {
+    const token = ident()?.token;
+    const res = await fetchFn(`${url}/api/debug/log`, { method: 'POST', keepalive: true, body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) } });
+    return res.ok;
+  }
+  const log = createClientLog(v, { post: postLog, enabled: () => !!url });
+  function failed(method, path, status, error) {
+    if (!JOIN_RE.test(path) || (method === 'GET' && !log.joinId())) return;
+    log.add('api.fail', { method, path: path.split('?')[0].replace(/([0-9a-f]{8})-[0-9a-f-]{27}/g, '$1'), status, error }, { level: 'warning' });
+  }
+
   // ---------------------------------------------------------------- HTTP
   class HttpError extends Error { constructor(status, body) { super(body?.message || `HTTP ${status}`); this.status = status; this.code = body?.error; this.body = body; } }
   async function call(method, path, body, { auth = true } = {}) {
@@ -118,14 +134,16 @@ export function createCloud(v = defaultVault, opts = {}) {
     }
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
     const t = setTimeout(() => ac?.abort(), timeoutMs);
+    const j = JOIN_RE.test(path) ? log.joinId() : '';
     let res;
     try {
-      res = await fetchFn(url + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ac?.signal });
-    } catch (e) { throw Object.assign(new HttpError(0, { error: 'offline', message: String(e?.message || e) }), { offline: true }); }
+      res = await fetchFn(url + path + (j ? `${path.includes('?') ? '&' : '?'}j=${j}` : ''), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ac?.signal });
+    } catch (e) { failed(method, path, 0, 'offline'); throw Object.assign(new HttpError(0, { error: 'offline', message: String(e?.message || e) }), { offline: true }); }
     finally { clearTimeout(t); }
     let data = null;
     try { data = await res.json(); } catch { data = null; }
     if (!res.ok) {
+      failed(method, path, res.status, data?.error);
       if (res.status === 401 && auth) signedOut();
       throw new HttpError(res.status, data);
     }
@@ -364,6 +382,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     ws.onmessage = async (e) => {
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'welcome' && liveWanted) log.add('socket.up');
       if (m.t === 'welcome') { welcome = m; const w = waiters; waiters = []; for (const x of w) x.res(m); }
       if (m.t === 'welcome' && activity) sendFrame({ t: 'status', ...activity });
       tell(m);
@@ -380,6 +399,7 @@ export function createCloud(v = defaultVault, opts = {}) {
       if (sock === ws) sock = null;
       const was = welcome;
       welcome = null;
+      if (liveWanted || log.joinId()) log.add('socket.down', { close: e.code, was: !!was }, { level: 'warning' });
       if (was) tell({ t: '_down' });
       if (e.code === 4401) { signedOut(); const w = waiters; waiters = []; for (const x of w) x.rej(Object.assign(new Error('signed out'), { code: 'unauthorized' })); return; }
       if (started || liveWanted) { setTimeout(connect, sockWait); sockWait = Math.min(opts.sockMaxWait ?? 30e3, sockWait * 2); }
@@ -443,11 +463,20 @@ export function createCloud(v = defaultVault, opts = {}) {
         addEventListener('online', () => kick(0));
         addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kick(0); else if (v.status().cloud.pending || running) syncNow(); });
       }
+      if (typeof addEventListener === 'function') {
+        const short = (f) => String(f || '').split('/').pop().slice(0, 40);
+        addEventListener('error', (e) => { if (e.message) log.add('js.error', { message: e.message, at: `${short(e.filename)}:${e.lineno}` }, { level: 'error' }); });
+        addEventListener('unhandledrejection', (e) => log.add('js.rejection', { message: String(e.reason?.message || e.reason), name: e.reason?.name }, { level: 'error' }));
+        addEventListener('online', () => { if (log.joinId()) log.add('phone.online'); log.flush(); });
+        addEventListener('offline', () => { if (log.joinId() || liveWanted) log.add('phone.offline', {}, { level: 'warning' }); });
+        addEventListener('pagehide', () => log.flush());
+      }
+      log.later(2500);
       kick(opts.firstDelay ?? 300);
       setTimeout(connect, 2000);
       return api;
     },
-    stop() { started = false; liveWanted = false; clearTimeout(timer); timer = 0; try { sock?.close(); } catch { /* gone */ } sock = null; },
+    stop() { started = false; liveWanted = false; log.stop(); clearTimeout(timer); timer = 0; try { sock?.close(); } catch { /* gone */ } sock = null; },
     syncNow,
     player: () => ident()?.player || null,
     device: () => ident()?.device || null,
@@ -502,6 +531,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     },
     // Online play (kit/online.js): the socket, and the server's world, invite and hosting calls.
     live,
+    log,
     async request(method, path, body) { await ensurePlayer(); return call(method, path, body); },
     // Playing a world online: 'host' (its changes win any conflict), 'guest' (its copy isn't uploaded: the
     // host's is), or null (back to normal: newest wins).

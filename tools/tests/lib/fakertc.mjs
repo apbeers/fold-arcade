@@ -5,13 +5,14 @@
 //
 //   const rtc = fakeRtc();           createOnline({ cloud, game, rtc: rtc.make })
 //   rtc.block = true                 direct links never open (as behind strict firewalls): the relay is used
+//   rtc.delay = 6000                 direct links take this long to open (a slow network)
 //   rtc.dropAll()                    every open direct link fails (a phone lost its Wi-Fi)
 
 export function fakeRtc() {
   const offers = new Map();          // offer id -> the offering pc
   const all = new Set();
   let n = 0;
-  const rtc = { block: false, opened: 0, made: 0 };
+  const rtc = { block: false, delay: 5, opened: 0, made: 0 };
 
   class Channel {
     constructor(pc, label) { this.pc = pc; this.label = label; this.readyState = 'connecting'; this.bufferedAmount = 0; this.peer = null; }
@@ -52,7 +53,7 @@ export function fakeRtc() {
         mine.readyState = theirs.readyState = 'open';
         rtc.opened++;
         mine.onopen?.(); theirs.onopen?.();
-      }, 5);
+      }, rtc.delay);
     }
     async addIceCandidate() {}
     close() {
