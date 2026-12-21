@@ -1,21 +1,18 @@
-// Cragmoor: World modes (Survival, Peaceful, Creative) and the main menu, drawn over the slowly turning
-// world behind it. Laid out like the classic block-game menus, in Cragmoor's own look:
-//   main     Singleplayer, Multiplayer, Options, Guide, and a Continue line for the world played last
-//   single   Select World: the worlds on this phone, newest first; Play Selected World, Create New World,
-//            Edit, Delete, Back. H.host: pick one to host for a second phone
-//   create   Create New World: name, game mode, seed
-//   edit     Edit World: rename, game mode, host it for a second phone
-//   confirm  Are you sure? (deleting)
+// Cragmoor: World modes (Survival, Peaceful, Creative) and the main menu, on the kit's menu frame (k.menu:
+// big, centred, by touch, mouse, keys and controller) over the slowly turning world behind it:
+//   main     Singleplayer, Multiplayer, Options | Guide, and Continue for the world played last
+//   single   Select World: the worlds on this phone, newest first (tap one to play it, ✎ or X to edit it),
+//            Create New World, Back. H.host: pick one to host for a second phone
+//   create   Create New World: name (type it, or 🎲 for another), game mode, seed
+//   edit     Edit World: name, game mode, host it for a second phone, Delete (asks first), Save
 //   multi    Multiplayer: host a two-phone game (pick a world) or join one (scan the other phone's code)
 // A world that can't be opened yet (made by a newer Cragmoor, or needing an update) stays in the list,
-// marked, and is never deleted for it. Works by tapping the screen (drawn and read through k.ui.fitMenu /
-// menuPoint) and with the controller: the d-pad moves (▲▼ in a list, then on to the buttons), ◀▶ change a
-// setting, A picks, B goes back, X and Y are shortcuts shown on each page. The menu's state is `H`, not
-// `S` (it lives through a new seed).
+// marked, and is never deleted for it. The menu's state is `H`, not `S` (it lives through a new seed);
+// titleMenu(k) keeps k.menu showing the page H says.
 
 import { MOBS } from './mobs.js';
-import { text, openScreen } from './screens.js';
-import { S, T, toast } from './state.js';
+import { openOptions } from './screens.js';
+import { S, T, kk, toast } from './state.js';
 import { worldName, worldList, openingName, switchWorld, deleteWorld, editWorld, NAME_A, NAME_B } from './worlds.js';
 
 // A world's mode: Survival, Peaceful (no monsters or hunger) or Creative.
@@ -40,7 +37,12 @@ export function homePage(page = 'main', extra = {}) {
   pendingHost = false;
   Object.assign(H, fresh(), { page, focus: LIST_PAGES.has(page) ? -1 : 0 }, extra);
   if (page === 'single' && !savedWorlds().length) Object.assign(H, { page: 'create', focus: 0, back: { page: H.host ? 'multi' : 'main' } });   // nothing to pick yet
+  // the menu on screen follows (a new page starts at its first button)
+  if (kk?.menu?.page()?.cragmoor) kk.menu.show(menuPage, { focus: pageFocus() });
 }
+// Where a page's highlight starts: the picked world on the list (A plays it), else the page's main button
+const listAt = () => (joining() ? 1 : 0);   // where the worlds start among the page's items (after Stop joining)
+const pageFocus = () => (H.page === 'single' && !openingName && savedWorlds().length ? listAt() + Math.min(H.sel, savedWorlds().length - 1) : undefined);
 export function homeState() { return H; }
 export function takePendingHost() { const p = pendingHost; pendingHost = false; return p; }
 
@@ -87,6 +89,7 @@ function openEdit(w) {
   homePage('edit', { target: w.id, edit: { name: w.name, mode: w.mode || 'survival' } });
 }
 async function saveEdit(then = null) {
+  if (!H.edit?.name?.trim()) H.edit.name = worldName(S.seed);
   const e = H.edit, id = H.target;
   const ok = await editWorld(id, { name: e.name, creative: e.mode === 'creative', peaceful: e.mode === 'peaceful' });
   if (!ok) return;
@@ -97,274 +100,24 @@ async function saveEdit(then = null) {
 function deleteOwn(w) {
   if (!w) return;
   const sel = H.sel;
-  H.confirm = {
+  H.confirm = { id: w.id };
+  kk?.menu?.confirm({
     title: `Delete ${w.name}?`,
-    text: ['It will be gone from this phone for good:', 'its land, its chests and everything you built.'],
+    text: ['It will be gone from this phone for good: its land, its chests and everything you built.'],
+    yes: 'Delete', danger: true,
     go: () => {
+      H.confirm = null;
       deleteWorld(w.id);
       toast(`${w.name} deleted from this phone`);
       homePage('single'); H.sel = Math.max(0, Math.min(sel, savedWorlds().length - 1));
     },
-  };
-  Object.assign(H, { page: 'confirm', focus: 1, back: { page: 'single', sel } });
+  });
 }
 function joinPhone() { T?.join(); }
 function cancelJoin() { if (T?.s) T.end('Stopped joining'); }
 
-// ---------------------------------------------------------------- the pages
-const box = (x, y, w, h) => ({ x, y, w, h });
-const inside = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
-const LIST = { x: 14, y: 58, w: 292, rowH: 22, rows: 5 };
-const ROW1 = 172, ROW2 = 191;
-// a row of buttons across the page (or across a panel from x0, `width` wide)
-function rowOf(y, items, x0 = 16, width = 288) {
-  const gap = 4, w = (width - gap * (items.length - 1)) / items.length;
-  return items.map((o, i) => ({ ...o, b: box(x0 + i * (w + gap), y, w, 16) }));
-}
-const settingRow = (y, label, value, change, more = {}) => ({ label, value, change, b: box(50, y, 220, 17), row: true, ...more });
-
-// (tests: the page's items and their boxes)
-export const titlePage = () => pageOf();
-function pageOf() {
-  const p = H.page;
-  if (p === 'main') {
-    const last = savedWorlds().find((w) => !w.kept);
-    return {
-      items: [
-        { label: 'Singleplayer', go: () => homePage('single'), b: box(85, 104, 150, 19), main: true },
-        { label: 'Multiplayer', go: () => homePage('multi'), b: box(85, 127, 150, 19), main: true },
-        { label: 'Options', go: () => openScreen(S, 'options', { only: true }), b: box(85, 150, 73, 17) },
-        { label: 'Guide', go: () => openScreen(S, 'guide', { only: true }), b: box(162, 150, 73, 17) },
-        ...(last ? [{ label: `▶ Continue: ${last.name}`, go: () => play(last, false), b: box(85, 172, 150, 14), small: true }] : []),
-      ],
-      keys: { y: () => homePage('multi') },
-      hint: '▲▼ choose · A select · Y multiplayer',
-    };
-  }
-  if (p === 'single') {
-    const list = savedWorlds(), w = list[H.sel], has = !!w, back = () => homePage(H.host ? 'multi' : 'main');
-    const toCreate = () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } });
-    return {
-      title: H.host ? 'Host which world?' : 'Select World',
-      list: { rows: list, open: (i) => play(list[i]) },
-      items: [
-        ...rowOf(ROW1, [{ label: H.host ? 'Host Selected World' : 'Play Selected World', off: !has, go: () => has && play(w) }, { label: 'Create New World', go: toCreate }]),
-        ...rowOf(ROW2, [{ label: 'Edit', off: !has || !!w.kept, go: () => openEdit(w) }, { label: 'Delete', off: !has, danger: true, go: () => deleteOwn(w) }, { label: 'Back', go: back }]),
-      ],
-      keys: { y: toCreate, x: () => has && openEdit(w), b: back },
-      hint: H.host ? 'A host it · the other phone scans its code · B back' : '▲▼ choose · A play · Y create · X edit · B back',
-      empty: ['No worlds on this phone yet.', 'Create New World (Y) makes one.'],
-    };
-  }
-  if (p === 'create') {
-    const mode = modeOf(), back = () => (H.back ? homePage(H.back.page, H.back) : homePage('main'));
-    return {
-      title: H.host ? 'Create a world to host' : 'Create New World',
-      items: [
-        settingRow(68, 'Name', H.name || worldName(S.seed), (d) => { H.name = cycleName(H.name || worldName(S.seed), d); }),
-        settingRow(90, 'Game mode', MODE_NAMES[mode], (d) => { const i = MODES.indexOf(modeOf()); setMode(MODES[(i + d + MODES.length) % MODES.length]); }, { color: MODE_COLOR[mode] }),
-        settingRow(124, 'Seed', String(S.seed), () => setSeed(Math.floor(Math.random() * 2 ** 31))),
-        ...rowOf(172, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
-      ],
-      notes: [[MODE_HELP[mode], 112], ['◀▶ a new seed: its land is the one behind this menu', 146]],
-      keys: { a: create, b: back },
-      hint: 'A create · B cancel · ◀▶ change',
-      panel: box(36, 44, 248, 152),
-    };
-  }
-  if (p === 'edit') {
-    const e = H.edit || {}, id = H.target;
-    const back = () => { homePage('single'); H.sel = Math.max(0, savedWorlds().findIndex((w) => w.id === id)); };
-    return {
-      title: 'Edit World',
-      items: [
-        settingRow(68, 'Name', e.name, (d) => { e.name = cycleName(e.name, d); }),
-        settingRow(90, 'Game mode', MODE_NAMES[e.mode] || 'Survival', (d) => { const i = MODES.indexOf(e.mode); e.mode = MODES[(i + d + MODES.length * 2) % MODES.length]; }, { color: MODE_COLOR[e.mode] }),
-        { label: 'Host it for a second phone', go: () => saveEdit(() => play({ id }, true)), b: box(70, 132, 180, 15) },
-        ...rowOf(172, [{ label: 'Save', go: () => saveEdit(), main: true }, { label: 'Cancel', go: back }], 46, 228),
-      ],
-      notes: [[MODE_HELP[e.mode] || '', 112]],
-      keys: { a: () => saveEdit(), b: back },
-      hint: 'A save · B cancel · ◀▶ change',
-      panel: box(36, 44, 248, 152),
-    };
-  }
-  if (p === 'confirm') {
-    const c = H.confirm || {}, back = () => { const b = H.back || { page: 'main' }; homePage(b.page, b); };
-    return {
-      title: c.title,
-      items: rowOf(ROW1 - 30, [{ label: 'Delete', danger: true, go: () => c.go?.() }, { label: 'Cancel', go: back }]).map((o) => ({ ...o, b: box(o.b.x + 40, o.b.y, o.b.w - 80, 18) })),
-      notes: (c.text || []).map((t, i) => [t, 96 + i * 11]),
-      keys: { b: back, x: () => c.go?.() },
-      hint: 'X delete · B cancel',
-      panel: box(26, 60, 268, 110),
-    };
-  }
-  if (p === 'multi') {
-    const back = () => homePage('main');
-    return {
-      title: 'Multiplayer',
-      items: [
-        { label: 'Host a game', go: () => homePage('single', { host: true }), b: box(50, 74, 220, 19), main: true },
-        { label: 'Join a game', go: joinPhone, b: box(50, 120, 220, 19), main: true },
-        { label: 'Back', go: back, b: box(110, 172, 100, 16) },
-      ],
-      notes: [['Pick one of your worlds: the other phone scans its code', 100.5], ['Scan the code the other phone shows', 146.5]],
-      keys: { b: back, y: joinPhone },
-      hint: 'Two phones on one Wi-Fi (or one phone’s hotspot) · A pick · B back',
-      panel: box(26, 44, 268, 150),
-    };
-  }
-  homePage('main');
-  return pageOf();
-}
-
-// The nearest item from `cur` in a direction (by the boxes' centres).
-function nearest(items, cur, dx, dy) {
-  const c = (o) => [o.b.x + o.b.w / 2, o.b.y + o.b.h / 2];
-  const [ax, ay] = c(items[cur]);
-  let best = -1, bestD = Infinity;
-  items.forEach((o, i) => {
-    if (i === cur) return;
-    const [x, y] = c(o), vx = x - ax, vy = y - ay;
-    const along = vx * dx + vy * dy;
-    if (along <= 2) return;
-    const d = along + Math.abs(vx * dy - vy * dx) * 6;     // the same row (or column) first
-    if (d < bestD) { bestD = d; best = i; }
-  });
-  return best;
-}
-
-// ◀ ▶ / ▲ ▼ / A / B / X / Y and taps. Returns 'start' (a new world) or null; playing a saved world
-// happens here (switchWorld).
-export function titleInput(k) {
-  // a keyboard's Enter picks like A (a computer)
-  const base = k.input, enter = base.keyPressed?.('Enter') || base.keyPressed?.('NumpadEnter');
-  const inp = enter ? Object.assign(Object.create(base), { pressed: (b) => b === 'a' || base.pressed(b) }) : base;
-  const raw = k.input.pointer(), ptr = k.ui?.menuPoint ? k.ui.menuPoint(raw) : raw;
-  if (ptr.pressed) { H.drag = { y: ptr.y, scroll: H.scroll }; H.dragged = false; }
-  const tap = ptr.released && !H.dragged ? ptr : null;
-  if (!ptr.down && !ptr.released) H.drag = null;
-  const click = () => k.sound.play('select');
-  const pg = pageOf(), items = pg.items, list = pg.list;
-  const run = (fn) => { click(); const was = H.page; fn?.(); if (H.page !== was && S.notice) S.notice = null; };   // a notice belongs to the page it was said on
-
-  // a mouse (a computer): what it's over is picked, the wheel scrolls a list
-  const hv = base.hover?.(), hp = hv?.over && k.ui?.menuPoint ? k.ui.menuPoint(hv) : hv;
-  if (hp?.over && !ptr.down && (hp.x !== H.hoverX || hp.y !== H.hoverY)) {
-    H.hoverX = hp.x; H.hoverY = hp.y;
-    const i = items.findIndex((o) => !o.off && o.b && inside(hp, o.b));
-    if (i >= 0 && i !== H.focus) H.focus = i;
-    else if (i < 0 && list) {
-      const area = box(LIST.x, LIST.y, LIST.w, LIST.rowH * LIST.rows), r = H.scroll + Math.floor((hp.y - LIST.y) / LIST.rowH);
-      if (inside(hp, area) && r < list.rows.length && (r !== H.sel || H.focus !== -1)) { H.sel = r; H.focus = -1; }
-    }
-  }
-  const wheel = base.wheel?.() || 0;
-  if (wheel && list) { H.sel = Math.max(0, Math.min(list.rows.length - 1, H.sel + wheel)); H.focus = -1; if (H.sel < H.scroll) H.scroll = H.sel; if (H.sel >= H.scroll + LIST.rows) H.scroll = H.sel - LIST.rows + 1; }
-
-  // a join under way: B or its Cancel stops it
-  if (joining() && (inp.pressed('b') || (tap && inside(tap, CANCEL)))) { run(cancelJoin); return null; }
-
-  if (list) {
-    const n = list.rows.length;
-    H.sel = Math.max(0, Math.min(H.sel, n - 1));
-    // drag the list to scroll it
-    const area = box(LIST.x, LIST.y, LIST.w, LIST.rowH * LIST.rows);
-    if (H.drag && ptr.down && inside({ x: ptr.x, y: H.drag.y }, area)) {
-      const dy = ptr.y - H.drag.y;
-      if (Math.abs(dy) > 4) H.dragged = true;
-      if (H.dragged) H.scroll = Math.max(0, Math.min(Math.max(0, n - LIST.rows), Math.round(H.drag.scroll - dy / LIST.rowH)));
-    }
-    if (tap && inside(tap, area)) {
-      const i = H.scroll + Math.floor((tap.y - LIST.y) / LIST.rowH);
-      if (i < n) { if (i === H.sel && H.focus === -1) run(() => list.open(i)); else { H.sel = i; H.focus = -1; click(); } }
-      return S.startQueued ? 'start' : null;
-    }
-  }
-  if (tap) {
-    const it = items.find((o) => inside(tap, o.b));
-    if (it) {
-      H.focus = items.indexOf(it);
-      if (it.off) return null;
-      if (it.row) run(() => it.change(tap.x < it.b.x + it.b.w / 2 ? -1 : 1));
-      else run(it.go);
-    }
-  } else {
-    const f = items[H.focus];
-    if (list && H.focus === -1) {
-      if (inp.pressed('down')) { if (H.sel < list.rows.length - 1) H.sel++; else H.focus = 0; click(); }
-      else if (inp.pressed('up') && H.sel > 0) { H.sel--; click(); }
-      else if (inp.pressed('right') || inp.pressed('left')) { H.focus = 0; click(); }
-      else if (inp.pressed('a') && list.rows.length) run(() => list.open(H.sel));
-    } else if (f) {
-      const dir = inp.pressed('up') ? [0, -1] : inp.pressed('down') ? [0, 1] : inp.pressed('left') ? [-1, 0] : inp.pressed('right') ? [1, 0] : null;
-      if (dir && f.row && dir[0]) run(() => f.change(dir[0]));
-      else if (dir) {
-        const i = nearest(items, H.focus, dir[0], dir[1]);
-        if (i >= 0) { H.focus = i; click(); } else if (list && dir[1] < 0) { H.focus = -1; click(); }
-      } else if (inp.pressed('a') || inp.pressed('zl')) {
-        if (f.row && pg.keys?.a) run(pg.keys.a);
-        else if (f.row) run(() => f.change(1));
-        else if (!f.off) run(f.go);
-      }
-    } else H.focus = list ? -1 : 0;
-    if (!inp.pressed('a')) for (const key of ['b', 'x', 'y']) {
-      if (inp.pressed(key) && pg.keys?.[key]) { run(pg.keys[key]); break; }
-    }
-  }
-  // keep the picked row in view (unless the list is being dragged)
-  if (LIST_PAGES.has(H.page) && !H.dragged) {
-    if (H.sel < H.scroll) H.scroll = H.sel;
-    if (H.sel >= H.scroll + LIST.rows) H.scroll = H.sel - LIST.rows + 1;
-  }
-  return S.startQueued ? 'start' : null;
-}
-
-// ---------------------------------------------------------------- drawing
-const CANCEL = box(222, 209, 70, 13);
+// ---------------------------------------------------------------- the pages (kit/menu.js pages)
 const MODE_COLOR = { survival: '#c89a5a', peaceful: '#6ac27a', creative: '#6a9ae0' };
-function button(ctx, o, on, { size = 8, color } = {}) {
-  const b = o.b;
-  ctx.fillStyle = o.off ? '#1a1e28b0' : on ? '#3a4560e8' : o.main ? '#2d3a28e0' : o.small ? '#141a24c0' : '#1c2230d8';
-  ctx.fillRect(b.x, b.y, b.w, b.h);
-  ctx.strokeStyle = on ? '#ffe28a' : '#ffffff38'; ctx.lineWidth = on ? 1.2 : 1;
-  ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
-  // a block-like bevel
-  ctx.fillStyle = '#ffffff14'; ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, 1.5);
-  ctx.fillStyle = '#00000040'; ctx.fillRect(b.x + 1, b.y + b.h - 2.5, b.w - 2, 1.5);
-  const label = fit(ctx, o.label, b.w - 8, size);
-  text(ctx, label, b.x + b.w / 2, b.y + b.h / 2 + 0.5, { size, align: 'center', color: o.off ? '#6a7385' : color || (o.danger ? '#ffb0a0' : on ? '#ffe28a' : '#e8ecf2') });
-}
-function settingButton(ctx, o, on) {
-  const b = o.b;
-  button(ctx, { ...o, label: '' }, on);
-  text(ctx, o.label, b.x + 16, b.y + b.h / 2 + 0.5, { size: 7.5, color: '#9aa3b5' });
-  text(ctx, fit(ctx, o.value, b.w - 104, 8), b.x + b.w - 70, b.y + b.h / 2 + 0.5, { size: 8, align: 'center', color: o.color || (on ? '#ffe28a' : '#e8ecf2') });
-  text(ctx, '‹', b.x + 6, b.y + b.h / 2, { size: 9, align: 'center', color: '#ffffff80' });
-  text(ctx, '›', b.x + b.w - 6, b.y + b.h / 2, { size: 9, align: 'center', color: '#ffffff80' });
-}
-function fit(ctx, s, w, size, weight = 'bold') {
-  s = String(s ?? '');
-  ctx.font = `${weight} ${size}px ui-rounded, system-ui, sans-serif`;
-  if (ctx.measureText(s).width <= w) return s;
-  while (s.length > 2 && ctx.measureText(s + '…').width > w) s = s.slice(0, -1);
-  return s + '…';
-}
-function panel(ctx, x, y, w, h) {
-  ctx.fillStyle = '#0d1118dc'; ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = '#ffffff24'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-}
-function logo(ctx, y, size) {
-  ctx.save();
-  ctx.font = `900 ${size}px ui-rounded, system-ui, sans-serif`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#2a1d12'; ctx.fillText('CRAGMOOR', 162, y + 2);
-  const lg = ctx.createLinearGradient(0, y - size / 2, 0, y + size / 2);
-  lg.addColorStop(0, '#ffe7a6'); lg.addColorStop(0.55, '#e0a050'); lg.addColorStop(1, '#8a5a2a');
-  ctx.fillStyle = lg; ctx.fillText('CRAGMOOR', 160, y);
-  ctx.restore();
-}
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // When a world was last played: "Dec 19, 21:05" (with the year if it isn't this year).
 export function playedAt(t) {
@@ -373,89 +126,151 @@ export function playedAt(t) {
   const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
   return `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}, ${hm}`;
 }
-// A little grass block for each row, tinted by the world's mode (a kept world's is grey).
-function rowIcon(ctx, x, y, mode, kept) {
-  ctx.fillStyle = kept ? '#4a4a50' : '#6b4a2b'; ctx.fillRect(x, y, 14, 14);
-  ctx.fillStyle = kept ? '#8a8a90' : MODE_COLOR[mode] || '#8a7a5a'; ctx.fillRect(x, y, 14, 5);
-  ctx.fillStyle = '#00000030'; ctx.fillRect(x, y + 5, 14, 1);
-}
-function drawList(ctx, pg) {
-  const rows = pg.list.rows;
-  ctx.fillStyle = '#05080cb0'; ctx.fillRect(LIST.x - 2, LIST.y - 2, LIST.w + 4, LIST.rowH * LIST.rows + 2);
-  if (!rows.length) (pg.empty || []).forEach((t, i) => text(ctx, t, 160, 100 + i * 13, { size: i ? 7 : 8.5, align: 'center', color: i ? '#9aa3b5' : '#e8ecf2' }));
-  for (let r = 0; r < LIST.rows; r++) {
-    const i = H.scroll + r, w = rows[i];
-    if (!w) break;
-    const y = LIST.y + r * LIST.rowH, on = i === H.sel;
-    ctx.fillStyle = on ? '#34405ae0' : '#ffffff0c'; ctx.fillRect(LIST.x, y, LIST.w, LIST.rowH - 2);
-    if (on) { ctx.strokeStyle = H.focus === -1 ? '#ffe28a' : '#ffe28a70'; ctx.lineWidth = 1; ctx.strokeRect(LIST.x + 0.5, y + 0.5, LIST.w - 1, LIST.rowH - 3); }
-    rowIcon(ctx, LIST.x + 4, y + 3, w.mode, !!w.kept);
-    const right = playedAt(w.at);
-    const rw = right ? Math.min(110, (ctx.font = 'bold 6.5px system-ui, sans-serif', ctx.measureText(right).width) + 4) : 0;
-    text(ctx, fit(ctx, w.name, LIST.w - 34 - rw, 8.5), LIST.x + 24, y + 6.5, { size: 8.5, color: w.kept ? '#c8b89a' : on ? '#ffe28a' : '#e8ecf2' });
-    if (right) text(ctx, right, LIST.x + LIST.w - 5, y + 6.5, { size: 6.5, align: 'right', color: '#9aa3b5' });
-    const sub = w.kept ? keptLine(w)
-      : [MODE_NAMES[w.mode] || 'Saved world', w.day ? `Day ${w.day}` : '', w.shared ? 'shared with another phone' : ''].filter(Boolean).join(' · ');
-    text(ctx, fit(ctx, sub, LIST.w - 30, 6.5), LIST.x + 24, y + 15.5, { size: 6.5, color: w.kept ? '#ffd08a' : MODE_COLOR[w.mode] || '#9aa3b5' });
-  }
-  if (rows.length > LIST.rows) {
-    const frac = LIST.rows / rows.length, th = Math.max(10, LIST.rowH * LIST.rows * frac);
-    const ty = LIST.y + (LIST.rowH * LIST.rows - th) * (H.scroll / Math.max(1, rows.length - LIST.rows));
-    ctx.fillStyle = '#ffffff40'; ctx.fillRect(LIST.x + LIST.w + 1, ty, 2, th);
-  }
-}
+const goPage = (page, extra) => () => homePage(page, extra);
+const modeStep = (cur, d) => MODES[(MODES.indexOf(cur) + d + MODES.length * 2) % MODES.length];
 
-function drawPage(ctx) {
-  const pg = pageOf();
-  if (H.page === 'main') {
-    logo(ctx, 70, 34);
-    text(ctx, 'Dig deep. Build a home. Live through the night.', 160, 91, { size: 7.5, align: 'center', color: '#e8ecf2' });
-  } else if (pg.panel) panel(ctx, pg.panel.x, pg.panel.y, pg.panel.w, pg.panel.h);
-  else panel(ctx, 8, 43, 304, 180);
-  if (pg.title) text(ctx, fit(ctx, pg.title, 250, 9.5), 160, pg.panel ? pg.panel.y + 9 : 50.5, { size: 9.5, align: 'center', color: '#ffe28a' });
-  if (pg.list) drawList(ctx, pg);
-  for (const [t, y] of pg.notes || []) text(ctx, fit(ctx, t, 236, 6.5, 'normal'), 160, y, { size: 6.5, align: 'center', color: '#9aa3b5' });
-  pg.items.forEach((o, i) => (o.row ? settingButton(ctx, o, i === H.focus)
-    : button(ctx, o, i === H.focus, { size: o.main ? 8.5 : o.small ? 7 : 7.5, color: o.small && i !== H.focus ? '#e8d090' : undefined })));
-  // the line at the bottom: keys, or a join under way (with Cancel)
-  if (joining()) {
-    ctx.fillStyle = '#1c2a3ae8'; ctx.fillRect(20, 208, 280, 15);
-    text(ctx, T.role ? 'Joining the other phone’s world…' : 'Connecting to the other phone…', 28, 215.5, { size: 7, color: '#c8e0ff' });
-    button(ctx, { label: 'Cancel (B)', b: CANCEL }, false, { size: 6.5 });
-  } else if (pg.hint) text(ctx, fit(ctx, pg.hint, 296, 6.5), 160, H.page === 'main' ? 200 : 215, { size: 6.5, align: 'center', color: '#8a93a8' });
+// (tests: the page shown, as the kit's menu has it: { page, title, items })
+export const titlePage = () => ({ page: H.page, ...menuPage() });
+export function menuPage() {
+  const page = pageOf();
+  return { ...page, cragmoor: true, look: H.page === 'main' ? 'clear' : '' };
 }
-
-export function drawTitle(ctx, k, covered = false) {   // covered: Options or Guide is open over it
-  const g = ctx.createLinearGradient(0, 40, 0, 225);
-  g.addColorStop(0, '#0b0f1800'); g.addColorStop(0.5, '#0b0f1850'); g.addColorStop(1, '#0b0f18e0');
-  ctx.fillStyle = g; ctx.fillRect(-320, -225, 960, 675);
-  if (covered) return;
-  if (k?.ui?.fitMenu) k.ui.fitMenu(ctx, () => drawPage(ctx)); else drawPage(ctx);
-
+function pageOf() {
   // a world being opened (worlds.js switchWorld): say so, so Play never looks like it did nothing
-  if (openingName) {
-    ctx.fillStyle = '#0b0f18e8'; ctx.fillRect(60, 96, 200, 30);
-    text(ctx, fit(ctx, `Opening ${openingName}…`, 186, 9), 160, 107, { size: 9, align: 'center', color: '#f4f6fa' });
-    ctx.fillStyle = '#ffd34d'; ctx.fillRect(110 + Math.abs(((performance.now() / 8) % 160) - 80), 117, 20, 2);
+  if (openingName) return { title: `Opening ${openingName}…`, text: ['Getting the land ready'], items: [], back: null };
+  // a join under way: said at the top, with Stop joining; B stops it too (picking a world ends it as well)
+  if (joining()) {
+    const pg = pageBody();
+    return { ...pg, text: [T.role ? 'Joining the other phone’s world…' : 'Connecting to the other phone…', ...[].concat(pg.text || [])],
+      items: [{ label: 'Stop joining', danger: true, pick: cancelJoin }, ...pg.items], back: cancelJoin };
   }
-  // a short message (World saved, …) as in play
-  if (S.toast && S.toast.t > 0 && !S.notice) {
-    ctx.globalAlpha = Math.min(1, S.toast.t * 2);
-    ctx.fillStyle = '#0b0f18d0'; ctx.fillRect(20, 44, 280, 13);
-    text(ctx, fit(ctx, S.toast.text, 272, 7), 160, 51, { size: 7, align: 'center', color: S.toast.color || '#f4f6fa' });
-    ctx.globalAlpha = 1;
+  return pageBody();
+}
+function pageBody() {
+  const p = H.page;
+  if (p === 'main') {
+    const last = savedWorlds().find((w) => !w.kept);
+    return {
+      logo: 'CRAGMOOR',
+      text: ['Dig deep. Build a home. Live through the night.'],
+      items: [
+        ...(last ? [{ label: 'Continue', sub: last.name, main: true, pick: () => play(last, false) }] : []),
+        { label: 'Singleplayer', main: !last, pick: goPage('single') },
+        { label: 'Multiplayer', pick: goPage('multi') },
+        { label: 'Options', row: 'more', pick: () => openOptions(kk, { inPlay: false }) },
+        { label: 'Guide', row: 'more', pick: () => kk?.openHelp?.('manual') },
+      ],
+      back: null,
+      keys: { y: goPage('multi') },
+      hint: '↑↓ choose · A select · Y multiplayer',
+    };
   }
-  // a world that couldn't be opened (worlds.js parkWorld, switchWorld): say so, and that it's kept
-  if (S.notice) {
-    ctx.font = 'bold 7px system-ui, sans-serif';
-    const lines = [''];
-    for (const word of S.notice.text.split(' ')) {
-      const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word;
-      if (ctx.measureText(t).width > 280 && lines[lines.length - 1]) lines.push(word); else lines[lines.length - 1] = t;
-    }
-    // on the worlds list it sits above the buttons, clear of the list's title and the world it's about
-    const y = H.page === 'single' ? 168 - (8 + lines.length * 9) : 44;
-    ctx.fillStyle = '#3a2a10f0'; ctx.fillRect(10, y, 300, 8 + lines.length * 9);
-    lines.forEach((l, i) => text(ctx, l, 160, y + 8.5 + i * 9, { size: 7, align: 'center', color: '#ffd08a' }));
+  if (p === 'single') {
+    const list = savedWorlds(), back = () => homePage(H.host ? 'multi' : 'main');
+    const toCreate = () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } });
+    return {
+      title: H.host ? 'Host which world?' : 'Select World',
+      text: H.host ? ['The other phone scans its code once it’s open'] : [],
+      items: [
+        ...list.map((w, i) => ({
+          label: w.name,
+          sub: w.kept ? keptLine(w) : [MODE_NAMES[w.mode] || 'Saved world', w.day ? `Day ${w.day}` : '', w.shared ? 'shared' : '', playedAt(w.at)].filter(Boolean).join(' · '),
+          subColor: w.kept ? '#ffd08a' : null,
+          icon: w.kept ? '#8a8a90' : MODE_COLOR[w.mode] || '#8a7a5a',
+          pick: () => { H.sel = i; play(w); },
+          more: w.kept || H.host ? null : { label: '✎', name: `Edit ${w.name}`, pick: () => { H.sel = i; openEdit(w); } },
+        })),
+        ...(list.length ? [] : [{ label: 'No worlds on this phone yet.', kind: 'note' }]),
+        { label: 'Create New World', main: true, row: 'act', pick: toCreate },
+        { label: 'Back', row: 'act', pick: back },
+      ],
+      back,
+      keys: { y: toCreate },
+      hint: H.host ? 'A host it · B back' : '↑↓ choose · A play · X edit · Y create · B back',
+    };
   }
+  if (p === 'create') {
+    const mode = modeOf(), back = () => (H.back ? homePage(H.back.page, H.back) : homePage('main'));
+    return {
+      title: H.host ? 'Create a world to host' : 'Create New World',
+      items: [
+        { label: 'Name', kind: 'text', value: H.name ?? worldName(S.seed), placeholder: worldName(S.seed), max: 28, input: (v) => { H.name = v; },
+          more: { label: '🎲', name: 'Another name', pick: () => { H.name = cycleName(H.name || worldName(S.seed), 1); } } },
+        { label: 'Game mode', value: MODE_NAMES[mode], color: MODE_COLOR[mode], change: (d) => setMode(modeStep(modeOf(), d)) },
+        { label: MODE_HELP[mode], kind: 'note' },
+        { label: 'Seed', value: String(S.seed), change: () => setSeed(Math.floor(Math.random() * 2 ** 31)) },
+        { label: 'A new seed is new land: the land behind this menu', kind: 'note' },
+        { label: 'Create New World', main: true, row: 'act', pick: create },
+        { label: 'Cancel', row: 'act', pick: back },
+      ],
+      back,
+      hint: '◀▶ change · A pick · B cancel',
+    };
+  }
+  if (p === 'edit') {
+    const e = H.edit || {}, id = H.target, w = savedWorlds().find((x) => x.id === id);
+    const back = () => { homePage('single'); H.sel = Math.max(0, savedWorlds().findIndex((x) => x.id === id)); };
+    return {
+      title: 'Edit World',
+      items: [
+        { label: 'Name', kind: 'text', value: e.name, placeholder: 'World name', max: 28, input: (v) => { e.name = v; },
+          more: { label: '🎲', name: 'Another name', pick: () => { e.name = cycleName(e.name, 1); } } },
+        { label: 'Game mode', value: MODE_NAMES[e.mode] || 'Survival', color: MODE_COLOR[e.mode], change: (d) => { e.mode = modeStep(e.mode || 'survival', d); } },
+        { label: MODE_HELP[e.mode] || '', kind: 'note' },
+        { label: 'Host it for a second phone', pick: () => saveEdit(() => play({ id }, true)) },
+        { label: 'Delete world', danger: true, pick: () => deleteOwn(w) },
+        { label: 'Save', main: true, row: 'act', pick: () => saveEdit() },
+        { label: 'Cancel', row: 'act', pick: back },
+      ],
+      back,
+      hint: '◀▶ change · A pick · B cancel',
+    };
+  }
+  if (p === 'multi') {
+    const back = () => homePage('main');
+    return {
+      title: 'Multiplayer',
+      text: ['Two phones on one Wi-Fi (or one phone’s hotspot)'],
+      items: [
+        { label: 'Host a game', sub: 'Pick one of your worlds: the other phone scans its code', main: true, pick: () => homePage('single', { host: true }) },
+        { label: 'Join a game', sub: 'Scan the code the other phone shows', pick: joinPhone },
+        { label: 'Back', pick: back },
+      ],
+      back,
+      keys: { y: joinPhone },
+      hint: 'A pick · Y join · B back',
+    };
+  }
+  homePage('main');
+  return pageBody();
+}
+
+// Keep the kit's menu showing the main menu while on the title (the game calls this every step there).
+// Returns 'start' once Create New World was picked (game.js starts the world).
+let lastSel = -1;
+export function titleMenu(k) {
+  const m = k?.menu;
+  if (m && !m.open && !S.ui) m.show(menuPage, { focus: pageFocus() });
+  // the highlighted world is H.sel (and a test or tool setting H.sel moves the highlight)
+  if (m?.open && H.page === 'single' && m.page()?.cragmoor && m.depth === 1 && !openingName) {
+    const at = listAt(), n = savedWorlds().length;
+    if (H.sel !== lastSel && H.sel < n) m.focus = at + H.sel;
+    else if (m.focus >= at && m.focus < at + n) H.sel = m.focus - at;
+    lastSel = H.sel;
+  }
+  return S.startQueued ? 'start' : null;
+}
+// Leaving the title (playing): its menu goes
+export function closeTitleMenu(k) {
+  const m = k?.menu;
+  if (m?.open && m.page()?.cragmoor) m.close();
+}
+// (kept for older callers: the menu's input is the kit's now)
+export const titleInput = titleMenu;
+
+// Behind the menu: the world turning, shaded towards the bottom
+export function drawTitle(ctx) {
+  const g = ctx.createLinearGradient(0, 40, 0, 225);
+  g.addColorStop(0, '#0b0f1800'); g.addColorStop(0.5, '#0b0f1850'); g.addColorStop(1, '#0b0f18c0');
+  ctx.fillStyle = g; ctx.fillRect(-320, -225, 960, 675);
 }

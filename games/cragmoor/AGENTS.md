@@ -31,16 +31,16 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
 | `worlds.js` | Starting a world, the list of worlds on the phone, opening one from the menu (`switchWorld`, never stuck: a timeout and a message), editing, deleting, parking a world that can't open, merging shared worlds |
-| `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu: Singleplayer (the worlds list: play, create, edit, delete), Multiplayer (host or join a two-phone game), Options, Guide, Continue; worlds kept safe shown greyed with why |
+| `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu, as pages on the kit's menu frame (`k.menu`): Singleplayer (the worlds list: play, create, edit, delete), Multiplayer (host or join a two-phone game), Options, Guide, Continue; worlds kept safe shown greyed with why |
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
-| `desktop.js` | Keyboard and mouse on a computer: the key map (`KEYS`, the game's `keys`), the keys that aren't kit buttons (hotbar 1–9, drop, pick block, Ask, players, map, hide HUD, debug: `desktopKeys`), what Esc closes first (`escapeKey`), when the mouse is free for menus (`wantsMouse`). Mouse clicks, hover and the wheel in the menus are `mouseScreen` in `screens.js` and the hover in `title.js` |
-| `screens.js` | HUD and the touch menus: Bag, Craft, Items (Creative), Options (with Main menu), Players (while playing together), Guide; what's under the crosshair |
-| `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint and the Guide's Goals topic |
+| `desktop.js` | Keyboard and mouse on a computer: the key map (`KEYS`, the game's `keys`), the keys that aren't kit buttons (hotbar 1–9, drop, pick block, Ask, players, map, hide HUD, debug: `desktopKeys`), what Esc closes first (`escapeKey`), when the mouse is free for menus (`wantsMouse`). Mouse clicks, hover and the wheel in the bag and craft screens are `mouseScreen` in `screens.js` (the main menu and Options are the kit's frame) |
+| `screens.js` | HUD and the touch screens: Bag, Craft, Items (Creative), Players (while playing together), Guide; Options as a page on the kit's menu frame (`openOptions`, with Save and quit to the main menu); what's under the crosshair |
+| `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint (off by default: Options → Goals) and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
 | `looks.js`, `lamps.js`, `tufts.js`, `fireflies.js` | The Shaders looks: what each frame is told (mist, wet ground, moon phase, wind), coloured block light (worked out in `mesh.js`'s light flood), grass tufts and flowers near you, fireflies. With Shaders off none of it draws: the picture stays as it was |
-| `quality.js` | Options → Graphics (Auto, Low, Medium, High, Ultra) on the kit's `k.quality`: a ladder of caps on the player's options (looks, sharpness, distant land, shadows, Shaders, view), applied by `game.js` `applyOpts` |
+| `quality.js` | Graphics (the kit's selector, `k.graphics`, kept per device: Auto, Low, Medium, High, Ultra, Resolution on a computer) on the kit's `k.quality`: a ladder of caps on the player's options (looks, sharpness, distant land, shadows, Shaders, view), applied by `game.js` `applyOpts` |
 | `textures.js` | Every texture and icon, drawn in code into one atlas; the texture packs (`PACKS`, `paintPack`) |
 | `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
 | `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds |

@@ -1,8 +1,8 @@
 // Cragmoor's 2D layer: the HUD (crosshair, hotbar, health, hunger, air) and the
-// screens you open with Y: Bag (inventory and armor), Craft, Chest and Options. All of
-// it is drawn on the kit's 320 x 225 canvas and driven by the controller: the d-pad or
-// stick moves a cursor, A takes / puts / crafts, X takes or puts one, L / R change tab,
-// B or Y closes.
+// screens you open with Y: Bag (inventory and armor), Craft, Chest, Items, Players and Guide, drawn on the
+// kit's 320 x 225 canvas and driven by the controller: the d-pad or stick moves a cursor, A takes / puts /
+// crafts, X takes or puts one, L / R change tab, B or Y closes. Options (its tab, or the main menu's) are a
+// page on the kit's menu frame (openOptions), with the kit's own Graphics choice in it.
 
 import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from './defs.js';
 import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
@@ -15,10 +15,10 @@ const guideTopics = () => (GUIDE = [['Goals', goalsText()], ...BASE_GUIDE]);
 const GUIDE_ROWS = 12;
 const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.cursor - GUIDE_ROWS + 2));
 import { cycleWeather } from './weather.js';
-import { VIEW_NAMES, kk } from './state.js';
+import { VIEW_NAMES, kk, S as live } from './state.js';
 import { PACKS, PACK_NAMES } from './textures.js';
 import { FAR_NAMES } from './farsample.js';
-import { GRAPHICS, graphicsLabel } from './quality.js';
+
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
 const W = 320, H = 225;
@@ -135,7 +135,7 @@ export function drawHUD(ctx, S, icons, k) {
     text(ctx, S.toast.text, 160, y0 - (ap ? 26 : 18), { size: 8, align: 'center', color: S.toast.color || '#f4f6fa' });
     ctx.globalAlpha = 1;
   }
-  const goal = !S.creative && S.opts.goalHints !== false && !S.ui && nextGoal();
+  const goal = !S.creative && S.opts.goalHints === true && !S.ui && nextGoal();
   if (goal) text(ctx, `Goal: ${goal[1]}`, 6, S.opts.debug ? 88 : 48, { size: 7, color: '#c8f0a0' });
   if (S.creative) text(ctx, P.flying ? 'Creative · flying' : 'Creative', k.hudRight - 6, S.opts.debug ? 58 : 48, { size: 7, align: 'right', color: '#9fc3ff' });
   if (S.fast > 1) text(ctx, `▶▶ ${S.fast}×`, k.hudRight - 6, (S.opts.debug ? 58 : 48) + (S.creative ? 10 : 0), { size: 7, align: 'right', color: '#ffe28a' });
@@ -266,7 +266,12 @@ export function updateScreen(S, k, dt, ctx) {
     k.sound.play('select');
   }
   if (inp.pressed('b') || inp.pressed('y')) { closeScreen(S); return false; }
-  if (ui.screen === 'options' && !ui.only && inp.pressed('x')) { closeScreen(S); S.toTitle?.(); return false; }
+  // the Options tab: its settings are a page on the kit's menu frame (A opens it; X saves and goes to the main menu)
+  if (ui.screen === 'options') {
+    if (inp.pressed('a')) { closeScreen(S); openOptions(k, { inPlay: S.phase !== 'title' }); return false; }
+    if (inp.pressed('x') && !ui.only) { k.sound.play('select'); closeScreen(S); S.toTitle?.(); return false; }
+    return true;
+  }
   // auto-repeating d-pad
   const dir = dirPressed(ui, inp, dt);
 
@@ -312,7 +317,7 @@ export function updateScreen(S, k, dt, ctx) {
     if (dir && dir[1]) { ui.cursor = (ui.cursor + dir[1] + GUIDE.length) % GUIDE.length; ui.scroll = 0; }
     if (dir && dir[0]) ui.scroll = Math.max(0, Math.min(ui.guideMax || 0, ui.scroll + dir[0] * (GUIDE_TEXT.lines - 2)));
     if (inp.pressed('a')) ui.scroll = ui.scroll >= (ui.guideMax || 0) ? 0 : Math.min(ui.guideMax || 0, ui.scroll + GUIDE_TEXT.lines - 2);
-  } else if (ui.screen === 'options' || ui.screen === 'together') {
+  } else if (ui.screen === 'together') {
     const rows = rowsOf(S, ui.screen);
     if (dir && dir[1]) ui.cursor = (ui.cursor + dir[1] + rows.length) % rows.length;
     const row = rows[ui.cursor];
@@ -480,11 +485,13 @@ function touchScreen(S, k, dt, tabs) {
   for (let i = 0; i < tabs.length; i++) {
     if (inBox(at, { x: tabX(tabs.length, i), y: 42, w: TAB_W(tabs.length), h: 13 }) && tabs[i] !== ui.screen) {
       if (ui.held && tabs[i] !== 'bag' && tabs[i] !== 'chest') closeHeld(S);
-      ui.screen = tabs[i]; ui.cursor = 0; ui.scroll = 0;
       k.sound.play('select');
+      if (tabs[i] === 'options') { closeScreen(S); openOptions(k, { inPlay: S.phase !== 'title' }); return false; }   // straight to Options
+      ui.screen = tabs[i]; ui.cursor = 0; ui.scroll = 0;
       return true;
     }
   }
+  if (ui.screen === 'options') { closeScreen(S); openOptions(k, { inPlay: S.phase !== 'title' }); return false; }   // a tap on its panel opens it
   if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
     const i = cells.findIndex((c) => inBox(at, { x: c.x, y: c.y, w: c.s, h: c.s }));
@@ -507,8 +514,8 @@ function touchScreen(S, k, dt, tabs) {
   } else if (ui.screen === 'guide') {
     const top = guideTop(ui);
     GUIDE.forEach((g, i) => { if (i - top >= 0 && i - top < GUIDE_ROWS && inBox(at, { x: 12, y: GUIDE_ROW(i - top) - 1, w: 84, h: 12 }) && ui.cursor !== i) { ui.cursor = i; ui.scroll = 0; k.sound.play('select'); } });
-  } else if (ui.screen === 'options' || ui.screen === 'together') {
-    const rows = rowsOf(S, ui.screen), n = ui.screen === 'options' ? rows.length : 0, half = OPT_STEP(n) / 2;
+  } else if (ui.screen === 'together') {
+    const rows = rowsOf(S, ui.screen), n = 0, half = OPT_STEP(n) / 2;
     rows.forEach((row, i) => {
       const y = OPT_ROW(i, n);
       if (at.y >= y - half && at.y < y + half && at.x >= 62 && at.x < 258) {
@@ -570,12 +577,27 @@ export function optionY(S, label) {
   return i < 0 ? null : OPT_ROW(i, rows.length);
 }
 
+// Options, on the kit's menu frame (k.menu): every row of optionRows as a setting; Graphics opens the kit's own
+// choice (kept per device); while playing, Save and quit goes to the main menu. B, ✕ or a tap outside closes it.
+export function openOptions(k, { inPlay = true } = {}) {
+  const m = k?.menu;
+  if (!m) return;
+  const page = () => ({
+    title: 'Options',
+    items: [
+      ...(k.graphics?.on ? [{ label: 'Graphics', value: k.graphics.label(), pick: () => k.graphics.open(m) }] : []),
+      ...optionRows(live).map((r) => ({ label: r.label, value: r.value, change: r.change && ((d) => { r.change(d); live.optsChanged = true; }) })),
+      ...(inPlay ? [{ label: 'Save and quit to main menu', danger: true, pick: () => { m.close(); live.toTitle?.(); } }] : []),
+    ],
+    keys: inPlay ? { x: () => { m.close(); live.toTitle?.(); } } : {},
+    hint: inPlay ? '↑↓ choose · ◀▶ change · X main menu · B close' : '↑↓ choose · ◀▶ change · B close',
+  });
+  if (m.open) m.push(page); else m.show(page);
+}
+
 export function optionRows(S) {
   const o = S.opts;
   return [
-    // the graphics level (quality.js): Auto draws less only when frames run slow, and steps back up; a fixed level
-    // caps the options below (fewer effects, shadows, sharpness, distant land)
-    { label: 'Graphics', value: graphicsLabel(kk, o), change: (d) => { const n = GRAPHICS.length, i = Math.max(0, GRAPHICS.indexOf(o.graphics || 'auto')); o.graphics = GRAPHICS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
     { label: 'Shaders', value: o.shaders ? 'On' : 'Off', change: () => { o.shaders = !o.shaders; } },
     { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
@@ -586,11 +608,10 @@ export function optionRows(S) {
     { label: kk?.desktop ? 'Invert stick' : 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },
     { label: 'Auto jump', value: o.autoJump ? 'On' : 'Off', change: () => { o.autoJump = !o.autoJump; } },
     { label: 'Face what you hit', value: o.track ? 'On' : 'Off', change: () => { o.track = !o.track; } },
-    { label: 'Goal hints', value: o.goalHints !== false ? 'On' : 'Off', change: () => { o.goalHints = o.goalHints === false; } },
-    // a computer: the 3D view's sharpness (the kit's renderScale; Auto follows Graphics) in place of Debug info,
-    // which F3 turns on and off there, so the phone's list stays as it is
-    kk?.desktop ? { label: 'Resolution', value: typeof o.render === 'number' ? `${Math.round(o.render * 100)}%` : `Auto (${Math.round((kk.renderScale || 1) * 100)}%)`, change: (d) => { const f = ['auto', 1, 0.75, 0.5], i = Math.max(0, f.indexOf(o.render ?? 'auto')); o.render = f[(i + (d < 0 ? 3 : 1)) % 4]; } }
-      : { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
+    // goals for new players: off unless you want them (the next goal on the HUD, a message when one is done)
+    { label: 'Goals', value: o.goalHints === true ? 'On' : 'Off', change: () => { o.goalHints = o.goalHints !== true; } },
+    // (a computer's Resolution is in the kit's Graphics, kept per device)
+    { label: 'Debug info', value: o.debug ? 'On' : 'Off', change: () => { o.debug = !o.debug; } },
     { label: 'Grow while away', value: o.growAway ? 'On' : 'Off', change: () => { o.growAway = !o.growAway; } },
     { label: 'Fast forward', value: S.isGuest?.() ? 'Host only' : S.fast > 1 ? `${S.fast}×` : 'Off', change: (d) => {
       if (S.isGuest?.()) return;
@@ -783,19 +804,11 @@ export function drawScreen(ctx, S, icons) {
       text(ctx, 'menu', QUIT.x + QUIT.w / 2, QUIT.y + 21, { size: 8, align: 'center', color: '#ffe0dc' });
       text(ctx, 'X · saves', QUIT.x + QUIT.w / 2, QUIT.y + 33, { size: 6, align: 'center', color: '#c89a94' });
     }
+    // (the settings themselves are on the kit's menu frame: big and readable on every screen)
     panel(ctx, 60, 57, 200, 150);
-    const rows = optionRows(S), n = rows.length;
-    rows.forEach((row, i) => {
-      const y = OPT_ROW(i, n);
-      const on = i === ui.cursor;
-      if (on) { ctx.fillStyle = '#ffffff20'; ctx.fillRect(62, y - OPT_STEP(n) / 2 + 0.25, 196, OPT_STEP(n) - 0.5); }
-      text(ctx, row.label, 70, y, { size: 7.5, color: on ? '#ffe28a' : '#e8ecf2' });
-      text(ctx, `‹ ${row.value} ›`, 250, y, { size: 7.5, align: 'right', color: '#9fc3ff' });
-    });
-    const help = ['Tap a setting (or A, stick ◀ ▶) to change it · ✕ or B closes', 'Stick: move · drag the pad: look · hold still: mine · tap: use', 'A jump · B mine · X use · Y bag · SELECT craft · L / R item'];
-    if (S.creative) { if (OPT_ROW(n - 1, n) < 196) text(ctx, 'Creative: double-tap A to fly · A up · SELECT down', 160, 201, { size: 6.5, align: 'center', color: '#7d879a' }); }
-    else if (n > 9) text(ctx, help[0], 160, 201, { size: 6.5, align: 'center', color: '#7d879a' });
-    else help.forEach((h, i) => text(ctx, h, 160, 170 + i * 10, { size: 6.5, align: 'center', color: '#7d879a' }));
+    text(ctx, 'Options', 160, 96, { size: 11, align: 'center', color: '#ffe28a' });
+    text(ctx, 'Graphics, controls, goals, the world…', 160, 116, { size: 7, align: 'center', color: '#c8d0dc' });
+    text(ctx, 'A or tap: open', 160, 140, { size: 8, align: 'center', color: '#9fc3ff' });
   }
 }
 

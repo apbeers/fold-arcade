@@ -72,6 +72,14 @@ export const KIT = {
   'kit/updates.js': { tests: ['browser/updates'], uses: null },
   'kit/diagnostics.js': { tests: ['browser/updates'], uses: null },
   'kit/version.js': { tests: ['bots/files'], uses: null },   // (bumped with every kit change)
+  'kit/menu.js': { tests: ['browser/kit-frame', 'bots/cragmoor-modes', 'browser/cragmoor'], uses: /k\.menu\b/ },
+  'kit/frame.js': { tests: ['browser/kit-frame', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
+  'kit/frame.css': { tests: ['browser/kit-frame', 'browser/touch'], uses: /k\.menu\b/ },
+  'kit/textbox.js': { tests: ['browser/kit-frame', 'browser/manual'], uses: null },
+  'kit/notice.js': { tests: ['browser/kit-frame', 'browser/storage', 'browser/arcade'], uses: /k\.notice\b/ },
+  'kit/graphics.js': { tests: ['bots/quality', 'browser/kit-frame'], uses: /k\.graphics\b|graphics:/ },
+  'kit/platform-manual.js': { tests: ['bots/manual', 'browser/manual'], uses: null },
+  'kit/calibrate.js': { tests: ['browser/arcade', 'browser/layout'], uses: null },
 };
 
 // Every other path: [pattern, tests, why]. First match wins; a path no rule matches runs everything.

@@ -1,4 +1,4 @@
-// Knockabout's player manual: shown by the kit's Manual viewer and used by the game helper (Ask).
+// Knockabout's player manual: shown by the kit's Guide viewer and used by the game helper (Ask).
 // Plain text, short sections. Keep it true to sim.js, fighters.js and game.js when they change.
 export const MANUAL = [
   { title: 'The goal', body: 'Knockabout is a platform fighter. Hit the other fighters to raise their damage percent. The higher someone\'s damage, the farther they fly when hit. Knock them off the screen (past the edges, the top or the bottom) to take one of their stocks (lives). The last fighter with stocks left wins.' },

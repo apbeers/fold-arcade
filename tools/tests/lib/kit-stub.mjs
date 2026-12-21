@@ -9,6 +9,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as nodeModule from 'node:module';
 import { join, dirname } from 'node:path';
 import { createQuality } from '../../../kit/quality.js';
+import { createMenu } from '../../../kit/menu.js';
+import { createGraphics } from '../../../kit/graphics.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -72,10 +74,27 @@ export async function loadGame(id, file = 'game.js') {
     db: null, save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49, menuFit: () => null, fitMenu: (ctx, fn) => fn(), menuPoint: (p) => p }, shake() {},
     width: 320, height: 225, insetTop: 40, cover: null, hudRight: 320, time: 0,
     quality: createQuality(), renderScale: 1,   // as the kit's (the bots feed it frames themselves, if at all)
+    notices: [], notice(text, o) { k.notices.push([text, o?.tone || 'info']); },   // the kit's notices, recorded
+    desktop: false,
+  };
+  // the kit's menu frame (kit/menu.js, no DOM): while it's open it gets the buttons, as in the kit; bots pick
+  // with the buttons or k.menu.choose(label)
+  k.menu = createMenu({});
+  k.graphics = createGraphics(id, { opt: mod.default.graphics, quality: k.quality, desktop: () => k.desktop, scale: () => k.renderScale, menu: k.menu });
+  k.input.keyPressed = () => false;
+  const muted = { held: () => false, pressed: () => false, dir: () => ({ x: 0, y: 0 }), axis: () => 0, look: () => ({ x: 0, y: 0 }), keyPressed: () => false,
+    pointer: () => ({ x: 0, y: 0, down: false, pressed: false, released: false }) };
+  // update as the kit runs it: the menu first, then the game (which reads no input while the menu is open)
+  const game = Object.create(mod.default);
+  game.update = (dt, kk) => {
+    if (!k.menu.open) return mod.default.update(dt, kk);
+    k.menu.step(k.input);
+    const real = k.input; k.input = muted;
+    try { return mod.default.update(dt, kk); } finally { k.input = real; }
   };
   // Press a button for one frame.
-  const tap = (b) => { ctl.pressed = new Set([b]); mod.default.update(1 / 60, k); ctl.pressed = new Set(); };
-  return { game: mod.default, debug: mod._debug, k, ctl, store, tap, own };
+  const tap = (b) => { ctl.pressed = new Set([b]); game.update(1 / 60, k); ctl.pressed = new Set(); };
+  return { game, debug: mod._debug, k, ctl, store, tap, own };
 }
 
 // Milliseconds of this process's CPU time: speed checks time with it, not the clock, so a machine

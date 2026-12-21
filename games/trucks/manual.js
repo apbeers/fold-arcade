@@ -1,4 +1,4 @@
-// Mud Monster's player manual: shown by the kit's Manual viewer and used by the game helper (Ask).
+// Mud Monster's player manual: shown by the kit's Guide viewer and used by the game helper (Ask).
 // Plain text, short sections. Keep it true to game.js when the game changes.
 export const MANUAL = [
   { title: 'The goal', body: 'Drive your monster truck from the start sign to the finish flag over hills, ramps, junked cars and steep climbs. Grab coins on the way, land flips for bonus coins, and spend your coins in the garage to upgrade the truck. If the roof of the truck hits the ground, it is wrecked and the run is over.' },
@@ -9,5 +9,5 @@ export const MANUAL = [
   { title: 'Garage and upgrades', body: 'Open the garage with B on the title, wreck or finish screen. Move up and down to choose an upgrade and press A to buy it; B goes back. By touch, tap an upgrade to choose it, tap it again to buy it, and tap ✕ to go back. Each upgrade has five levels, costing 30, 60, 100, 160 and 240 coins.\nEngine: more power and top speed.\nTires: more grip on steep hills.\nSuspension: softer, longer springs for rough landings.\nAir control: lean and flip faster in the air.' },
   { title: 'Wrecks and getting stuck', body: 'Land on your wheels: touching the ground with the roof wrecks the truck. Lean in the air so the truck comes down level with the slope. If the truck is stuck for a few seconds the game suggests backing up with B, or pressing SELECT to restart the stage. After a wreck, A tries again and B opens the garage.' },
   { title: 'Finishing', body: 'At the finish flag you see your time (with NEW RECORD! if it is your best on that stage), the coins earned in the run, and the next stage if you just unlocked it. A goes to the next stage (or drives again), B opens the garage. A tap on the game screen does the same as A.' },
-  { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, New game, Sound, Manual, Ask and Home. Coins, upgrades, unlocked stages and best times are kept on the phone, and a run in progress is saved by itself.' },
+  { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Ask, Sound and Home. Coins, upgrades, unlocked stages and best times are kept on the phone, and a run in progress is saved by itself.' },
 ];

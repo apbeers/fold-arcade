@@ -1,4 +1,4 @@
-// Strumline's player manual: shown by the kit's Manual viewer and used by the game helper (Ask).
+// Strumline's player manual: shown by the kit's Guide viewer and used by the game helper (Ask).
 // Plain text, short sections. Keep it true to game.js and chart.js when the game changes.
 export const MANUAL = [
   { title: 'The goal', body: 'Strumline is a fret-and-strum rhythm game. Coloured notes ride down a highway toward the line at the bottom. Hold the matching coloured fret and strum just as the note crosses the line. The notes are the band\'s lead line, so when you hit them you hear the song; when you miss, the lead drops out until your next hit.' },

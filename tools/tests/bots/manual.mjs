@@ -54,6 +54,26 @@ const { GUIDE } = await import('../../../games/cragmoor/guide.js');
 const crag = await loadManual('cragmoor');
 check('cragmoor: the manual is the Guide (same topics, same text)', crag.length === GUIDE.length && crag.every((s, i) => s.title === GUIDE[i][0] && s.body === GUIDE[i][1]));
 
+// The arcade's own pages (platform-manual.js): every game's Guide ends with them and Ask answers from them too
+const { PLATFORM_MANUAL } = await import('../../../kit/platform-manual.js');
+check('the platform manual has the arcade\'s topics', normalize(PLATFORM_MANUAL)?.length === PLATFORM_MANUAL.length && ['Saving your game', 'Playing together', 'Settings', 'Graphics'].every((t) => PLATFORM_MANUAL.some((s) => s.title === t)));
+{
+  const body = (t) => PLATFORM_MANUAL.find((s) => s.title === t)?.body || '';
+  check('…and says what isn\'t live yet is coming (cloud saves are live; signing other devices in, the player card and online play aren\'t)',
+    /Cloud saves are on by default/.test(body('Cloud saves and your devices')) && /Coming: signing your other devices in/.test(body('Cloud saves and your devices'))
+    && /^Coming/.test(body('Player card and codes')) && /Coming: sharing a world/.test(body('Playing together')));
+}
+const PLATFORM_ASK = [['is my save safe with no connection in airplane mode', 'Saving your game'], ['how do I join my friend on another phone', 'Playing together'],
+  ['how do I move the split between the game and the controller', 'Settings'], ['do cloud saves follow me to my other devices', 'Cloud saves and your devices'],
+  ['how do I change the graphics quality', 'Graphics'], ['where is the player code for signing in', 'Player card and codes']];
+for (const id of ['snake', 'cragmoor', 'strumline']) {
+  const m = [...(await loadManual(id)), ...PLATFORM_MANUAL];
+  for (const [q, want] of PLATFORM_ASK) {
+    const top = rankSections(m, q)[0];
+    check(`${id} + the arcade's pages: "${q}" ranks "${want}" first`, top.section.title === want, `got "${top.section.title}"`);
+  }
+}
+
 // Search box, the no-model answer, and edge cases.
 const snake = await loadManual('snake');
 check('search finds a known term', searchManual(snake, 'gold')[0]?.section.title === 'Gold apples');

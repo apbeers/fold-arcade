@@ -188,15 +188,16 @@ const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
 
   // ---- Options → Graphics: Auto, Low, Medium, High, Ultra; a fixed level caps the options in effect
   await dbg('d.R.looksForce = null; d.R.looksOverride = null; return 1');
-  const opts = JSON.parse(await dbg(`const o = d.S.opts; o.graphics = 'auto'; o.farLand = 3; o.shaders = true;
-    const { rows } = { rows: () => d.optionRows() };
-    const seen = []; for (let i = 0; i < 5; i++) { rows().find((r) => r.label === 'Graphics').change(1); seen.push(rows().find((r) => r.label === 'Graphics').value); }
-    return JSON.stringify({ seen })`));
-  check(`Options → Graphics steps through ${opts.seen.join(', ')}`, opts.seen.join() === 'Low,Medium,High,Ultra,Auto (Ultra)', opts.seen.join(' | '));
-  await dbg("d.S.opts.graphics = 'low'; d.S.optsChanged = true; return 1"); await settle(3);
+  const opts = JSON.parse(await dbg(`const o = d.S.opts; o.farLand = 3; o.shaders = true; const g = d.kk.graphics;
+    d.openOptions(); const m = d.kk.menu, row = m.items().find((it) => it.label === 'Graphics'); m.choose('Graphics');
+    const seen = []; for (const w of ['Low', 'Medium', 'High', 'Ultra', 'Auto']) { m.choose(w); seen.push(g.label()); }
+    const page = m.page().title; m.close();
+    return JSON.stringify({ seen, row: !!row, page })`));
+  check(`Options → Graphics (the kit's selector) steps through ${opts.seen.join(', ')}`, opts.row && opts.page === 'Graphics' && opts.seen.join() === 'Low,Medium,High,Ultra,Auto (Ultra)', JSON.stringify(opts));
+  await dbg("d.kk.graphics.set('low'); d.S.optsChanged = true; return 1"); await settle(3);
   const low = JSON.parse(await dbg('return JSON.stringify({ rich: d.R.rich, far: d.R.farland?.level, scale: d.kk.renderScale, mine: d.S.opts.shaders, farMine: d.S.opts.farLand })'));
   check('Graphics Low: Shaders off, distant land Near, a little less sharpness; your own options kept', !low.rich && low.far === 1 && low.scale === 0.8 && low.mine === true && low.farMine === 3, JSON.stringify(low));
-  await dbg("d.S.opts.graphics = 'auto'; d.S.opts.farLand = 2; d.S.optsChanged = true; return 1"); await settle(3);
+  await dbg("d.kk.graphics.set('auto'); d.S.opts.farLand = 2; d.S.optsChanged = true; return 1"); await settle(3);
   const back = JSON.parse(await dbg('return JSON.stringify({ rich: d.R.rich, far: d.R.farland?.level, scale: d.kk.renderScale })'));
   check('…Auto again: all back as you chose', back.rich && back.far === 2 && back.scale === 1, JSON.stringify(back));
   check('no errors, and every shader compiled', !errors.length, errors.slice(0, 3).join(' | '));

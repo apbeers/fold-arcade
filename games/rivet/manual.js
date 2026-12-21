@@ -1,4 +1,4 @@
-// Rivet Raid's player manual: shown by the kit's Manual viewer and used by the game helper (Ask).
+// Rivet Raid's player manual: shown by the kit's Guide viewer and used by the game helper (Ask).
 // Plain text, short sections. Keep it true to sim.js and game.js when the game changes.
 export const MANUAL = [
   { title: 'The story and goal', body: 'You are Rook, a salvager turned commando, fighting the Brass Dominion. Run right through three missions, shoot your way past soldiers, turrets and tanks, free the tied-up captives, and scrap the boss machine at the end of each mission. Finish all three to bring the Dominion down.' },
@@ -11,5 +11,5 @@ export const MANUAL = [
   { title: 'Enemies and points', body: 'Rifle soldiers 100 points, grenadiers 150 (they lob grenades), shield soldiers 300 (tough from the front), jetpack troopers 200, turrets 400 and tanks 1,500. Crates and barrels can be shot too: barrels explode. Point pickups are worth 1,000.' },
   { title: 'Missions', body: 'Mission 1: Rustwater Shore, ending with the Dredger.\nMission 2: Smelter Heights, ending with the Skyhook.\nMission 3: Brass Citadel, ending with the Overseer.\nEach boss has its own attacks: keep moving, watch for its wind-ups and use grenades and heavy guns on it.' },
   { title: 'Two phones', body: 'Choose TWO PHONES on the title screen to play with a friend on another phone. One phone hosts, the other joins by scanning its QR code. Player one is Rook and player two is Wren; you share the score, lives and credits. Two-phone games are not saved.' },
-  { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, New game, Sound, Manual, Ask and Home. A one-player game is saved by itself and can be continued later. Your best score is kept on the high score board.' },
+  { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Ask, Sound and Home. A one-player game is saved by itself and can be continued later. Your best score is kept on the high score board.' },
 ];

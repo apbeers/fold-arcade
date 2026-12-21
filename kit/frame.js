@@ -1,0 +1,250 @@
+// The menu frame on screen: draws a menu model (kit/menu.js) as one big, centred, easy-to-read panel over
+// the game screen (or the whole window on a computer), the same for the pause menu and every game's menus.
+// It sizes its text to the space it has (big on a computer, as large as fits on a phone), keeps every button
+// clear of the outer screen's status bar pill (the panel is centred and no wider than the room left of it),
+// and works by touch, mouse (hover highlights, click picks, the wheel scrolls), keyboard and controller (the
+// kit calls model.step). Always closable: ✕ on the panel, B, Esc, or a tap outside it (unless the page has
+// no way back: a game's own main menu). Also owns loadKitCss() (frame.css: frame, text box and notices) and
+// swipeAway() (drag a panel away to close it, used by Ask).
+//
+//   const f = createFrame({ model, id: 'fa-frame', area: () => ({ x, y, w, h }), cover: () => rect | null })
+//   f.sync()   each frame: draws again when the page changed;  f.place()   after the layout changed
+//   f.el       the root element (hidden while the model is closed)
+
+import { createTextBox } from './textbox.js';
+
+let cssDone = false;
+export function loadKitCss() {
+  if (cssDone || typeof document === 'undefined') return;
+  cssDone = true;
+  if (document.querySelector('link[data-fa-frame]')) return;
+  const l = document.createElement('link');
+  l.rel = 'stylesheet'; l.href = new URL('./frame.css', import.meta.url).href; l.dataset.faFrame = '1';
+  document.head.append(l);
+}
+
+const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+export function createFrame({ model, id = 'fa-frame', parent = document.body, area, cover = () => null, z = null }) {
+  loadKitCss();
+  const root = h('div', 'fa-frame');
+  root.id = id;
+  root.hidden = true;
+  if (z) root.style.zIndex = z;
+  const panel = h('div', 'fa-frame-panel');
+  root.append(panel);
+  parent.append(root);
+  for (const ev of ['touchmove', 'selectstart', 'gesturestart']) root.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  // a tap outside the panel: back (or close)
+  root.addEventListener('click', (e) => { if (e.target === root) model.back(); });
+
+  let shownRev = -1, shownSig = '', boxes = new Map(), fitKey = '', suppress = false;
+
+  function sig(p) {
+    return JSON.stringify([p.logo, p.look, p.title, p.text, p.hint, p.foot, p.status, p.back === null, model.focus, model.editing,
+      p.items.map((it) => [it.label, it.sub, it.value, it.off, it.danger, it.main, it.row, it.color, it.icon, it.kind, it.more?.label, it.subColor])]);
+  }
+
+  function render() {
+    const p = model.page();
+    if (!p) return;
+    const s = sig(p);
+    if (s === shownSig) return;
+    const focusI = model.focus, editing = model.editing;
+    shownSig = s;
+    const keepBoxes = new Map();
+    panel.replaceChildren();
+    root.dataset.confirm = p.confirm ? '1' : '';
+    root.dataset.look = p.look || '';
+    if (model.canBack()) {
+      const x = h('button', 'fa-frame-close', '✕');
+      x.setAttribute('aria-label', 'Close');
+      x.addEventListener('click', (e) => { e.stopPropagation(); model.back(); });
+      panel.append(x);
+    }
+    if (p.logo) panel.append(h('div', 'fa-frame-logo', p.logo));
+    if (p.title) panel.append(h('div', 'fa-frame-title', p.title));
+    for (const line of p.text) panel.append(h('div', 'fa-frame-text', line));
+    const list = h('div', 'fa-frame-items');
+    let rowEl = null, rowName = null;
+    p.items.forEach((it, i) => {
+      let el;
+      if (it.kind === 'note') {
+        el = h('div', 'fa-frame-note', it.label);
+        rowEl = null; rowName = null; list.append(el);
+        return;
+      }
+      if (it.kind === 'text') {
+        el = h('div', 'fa-frame-item fa-frame-field');
+        if (it.label) el.append(h('span', 'fa-frame-label', it.label));
+        const key = `${i}:${it.label}`;
+        let box = boxes.get(key);
+        if (!box) {
+          box = createTextBox({ placeholder: it.placeholder || '', value: it.value ?? '', max: it.max || 40, send: false, label: it.label,
+            onInput: (v) => model.input(i, v), onFocus: () => { if (model.editing !== i) model.activate(i); }, onBlur: () => model.endEdit(), onSend: () => model.endEdit() });
+        } else if (!box.focused && box.value !== (it.value ?? '')) box.value = it.value ?? '';
+        keepBoxes.set(key, box);
+        el.append(box.el);
+        if (it.more) {
+          const m = h('button', 'fa-frame-more', it.more.label || '⋯');
+          m.type = 'button'; m.setAttribute('aria-label', it.more.name || 'More');
+          m.addEventListener('click', (e) => { e.stopPropagation(); model.more(i); });
+          el.append(m);
+        }
+      } else {
+        el = h('button', 'fa-frame-item');
+        el.type = 'button';
+        if (it.icon) { const ic = h('span', 'fa-frame-icon'); ic.style.background = it.icon; el.append(ic); }
+        const words = h('span', 'fa-frame-words');
+        const lab = h('span', 'fa-frame-label', it.label);
+        if (it.color && !it.value) lab.style.color = it.color;
+        words.append(lab);
+        if (it.sub) { const sb = h('span', 'fa-frame-sub', it.sub); if (it.subColor) sb.style.color = it.subColor; words.append(sb); }
+        el.append(words);
+        if (it.value != null && it.value !== '') {
+          const v = h('span', 'fa-frame-value');
+          if (it.change) v.append(h('span', 'fa-frame-arrow', '‹'));
+          const vt = h('span', 'fa-frame-value-text', String(it.value));
+          if (it.color) vt.style.color = it.color;
+          v.append(vt);
+          if (it.change) v.append(h('span', 'fa-frame-arrow', '›'));
+          el.append(v);
+          el.classList.add('fa-frame-setting');
+        }
+        if (it.more) {
+          const m = h('span', 'fa-frame-more', it.more.label || '⋯');
+          m.setAttribute('role', 'button'); m.setAttribute('aria-label', it.more.name || 'More');
+          m.addEventListener('click', (e) => { e.stopPropagation(); model.more(i); });
+          el.append(m);
+        }
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          // a setting: a tap on the left half of its value (‹) steps it back, anywhere else on; a keyboard's
+          // Enter on the focused button (no position) steps on
+          let d = 0;
+          const v = el.querySelector('.fa-frame-value');
+          if (it.change && v && e.detail !== 0) {
+            const r = v.getBoundingClientRect();
+            d = e.clientX >= r.left - 12 && e.clientX < (r.left + r.right) / 2 ? -1 : 1;
+          }
+          model.activate(i, d);
+        });
+        el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && model.focus !== i) model.focus = i; });
+      }
+      el.dataset.i = i;
+      if (it.main) el.classList.add('main');
+      if (it.danger) el.classList.add('danger');
+      if (it.off) { el.classList.add('off'); if (el.tagName === 'BUTTON') el.setAttribute('aria-disabled', 'true'); }
+      if (i === focusI) el.classList.add('sel');
+      if (it.row) {
+        if (rowName !== it.row || !rowEl) { rowEl = h('div', 'fa-frame-row'); rowName = it.row; list.append(rowEl); }
+        rowEl.append(el);
+      } else { rowEl = null; rowName = null; list.append(el); }
+    });
+    panel.append(list);
+    if (p.status?.length) {
+      // the saved / synced line (storage status): a green or red dot each
+      const st = h('div', 'fa-frame-status');
+      for (const s2 of p.status) { const it = h('span', 'fa-frame-stat'); const dot = h('span', 'fa-frame-dot'); dot.dataset.ok = s2.ok ? '1' : '0'; it.append(dot, h('span', null, s2.label)); st.append(it); }
+      panel.append(st);
+    }
+    // the controller's keys, where a controller or keyboard is likely (not on a plain touch screen)
+    if (p.hint && (!globalThis.matchMedia?.('(pointer: coarse)').matches || document.body.dataset.controller === '1')) panel.append(h('div', 'fa-frame-hint', p.hint));
+    if (p.foot) panel.append(h('div', 'fa-frame-foot', p.foot));
+    boxes = keepBoxes;
+    if (editing >= 0) { const b = boxes.get(`${editing}:${p.items[editing]?.label}`); if (b && !b.focused) b.focus(); }
+    const sel = list.querySelector('.sel');
+    sel?.scrollIntoView?.({ block: 'nearest' });
+    fit();
+  }
+
+  // Text size: as big as fits (on a computer it feels big), never under 13 px; then the panel scrolls.
+  function fit(force = false) {
+    const r = area?.();
+    if (!r) return;
+    const key = `${r.w}x${r.h}:${shownSig.length}:${panel.childElementCount}`;
+    if (!force && key === fitKey) return;
+    fitKey = key;
+    const big = Math.max(14, Math.min(30, r.w * 0.045, r.h * 0.07));
+    let size = big;
+    root.style.setProperty('--fa-fs', `${size}px`);
+    for (let n = 0; n < 12 && size > 13 && panel.scrollHeight > panel.clientHeight + 1; n++) {
+      size = Math.max(13, size * 0.92);
+      root.style.setProperty('--fa-fs', `${size}px`);
+    }
+  }
+
+  function place() {
+    const r = area?.();
+    if (!r) return;
+    Object.assign(root.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    // keep every control clear of the pill: the panel, centred, ends left of it (with a margin)
+    const c = cover?.();
+    let maxW = r.w - 24;
+    let padTop = r.insetTop || 0;
+    if (c && c.x < r.x + r.w && c.x + c.w > r.x) {
+      const cx = r.x + r.w / 2;
+      maxW = Math.min(maxW, 2 * (c.x - cx) - 16);
+      padTop = Math.max(padTop, 6);
+    }
+    root.style.setProperty('--fa-maxw', `${Math.max(200, maxW)}px`);
+    root.style.setProperty('--fa-top', `${Math.round(padTop)}px`);
+    fit(true);
+  }
+
+  return {
+    el: root,
+    place,
+    // hidden for a moment while a kit screen opened from it is up (Guide, Ask, Controls); the model stays open
+    get suppress() { return suppress; },
+    set suppress(v) { suppress = !!v; },
+    sync() {
+      const open = model.open && !suppress;
+      if (root.hidden === open) { root.hidden = !open; if (open) { place(); shownSig = ''; shownRev = -1; } }
+      if (!model.open) { if (boxes.size) { for (const b of boxes.values()) b.blur(); boxes = new Map(); } return; }
+      if (!open) return;
+      if (model.rev !== shownRev) { shownRev = model.rev; render(); }
+    },
+    // every few frames: values that change by themselves (a page read from live state)
+    refresh() { if (model.open && !suppress) render(); },
+  };
+}
+
+// Drag a panel away to close it: a swipe down from its top part, or a sideways swipe anywhere (not on a
+// text box or while selecting text). The panel follows the finger and springs back if not far enough.
+export function swipeAway(el, onClose, { handle = null, enabled = () => true } = {}) {
+  let s = null;
+  const start = (e) => {
+    if (e.pointerType === 'mouse' || !enabled() || e.target.closest?.('input, textarea, .fa-textbox')) return;
+    const r = el.getBoundingClientRect();
+    const fromTop = (handle && handle.contains(e.target)) || e.clientY - r.top < Math.min(90, r.height * 0.2);
+    s = { id: e.pointerId, x: e.clientX, y: e.clientY, fromTop, axis: null, w: r.width, h: r.height };
+  };
+  const move = (e) => {
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.axis && Math.hypot(dx, dy) > 12) s.axis = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'x' : (s.fromTop && dy > 0 ? 'y' : 'none');
+    if (s.axis === 'x') el.style.transform = `translateX(${dx}px)`;
+    else if (s.axis === 'y') el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    if (s.axis === 'x' || s.axis === 'y') el.style.opacity = String(Math.max(0.35, 1 - (s.axis === 'x' ? Math.abs(dx) / s.w : dy / s.h)));
+  };
+  const end = (e) => {
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y, a = s.axis;
+    s = null;
+    const gone = (a === 'x' && Math.abs(dx) > Math.min(140, el.clientWidth * 0.3)) || (a === 'y' && dy > Math.min(150, el.clientHeight * 0.25));
+    el.style.transition = 'transform .18s, opacity .18s';
+    if (gone) {
+      el.style.transform = a === 'x' ? `translateX(${Math.sign(dx) * el.clientWidth}px)` : `translateY(${el.clientHeight}px)`;
+      el.style.opacity = '0';
+      setTimeout(() => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; onClose(); }, 180);
+    } else {
+      el.style.transform = ''; el.style.opacity = '';
+      setTimeout(() => { el.style.transition = ''; }, 200);
+    }
+  };
+  el.addEventListener('pointerdown', start);
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', (e) => { if (s?.id === e.pointerId) { s = null; el.style.transform = ''; el.style.opacity = ''; } });
+}

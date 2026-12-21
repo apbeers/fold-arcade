@@ -85,17 +85,25 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     await touch('touchStart', [pt]); await frame(p); await touch('touchEnd', []); await frame(p); await frame(p);   // (each seen by the game)
   };
   const ui = () => dbg('return d.S.ui ? d.S.ui.screen : null');
+  // a button of the kit's menu frame (Options, the main menu), by its text, tapped with a finger
+  const tapFrame = async (label, sel = '.fa-frame-item') => {
+    const pt = await p.evaluate(([l, s]) => { const el = [...document.querySelectorAll(`#fa-frame ${s}`)].find((e) => e.offsetParent && e.textContent.trim().startsWith(l)); if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width * 0.3, y: r.y + r.height / 2 }; }, [label, sel]);
+    if (!pt) return false;
+    await touch('touchStart', [pt]); await touch('touchEnd', []); await frame(p); await frame(p);   // (a quick tap: a slow frame between down and up would be a long press)
+    return true;
+  };
+  const frameTitle = () => p.evaluate(() => { const f = document.getElementById('fa-frame'); return f && !f.hidden ? f.querySelector('.fa-frame-title, .fa-frame-logo')?.textContent || '?' : null; });
   await tapGame(70 + 0 * 20 + 10, 215);
   const bag = await ui();
   await tapGame(160 - 4 * 24 + 2 * 48 + 23, 48);          // Bag, Craft, Options, Guide
-  const opts = await ui();
+  const opts = await frameTitle();
   const fps0 = await dbg('return d.S.opts.debug');
-  await tapGame(150, await dbg("return d.optionY('Debug')"));
+  await tapFrame('Debug info');
   const fps1 = await dbg('return d.S.opts.debug');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-options.png'), clip: TOP });
-  await tapGame(302, 48);
-  const closed = await ui();
-  check('touching the game screen: hotbar → bag → Options → a setting → ✕', bag === 'bag' && opts === 'options' && fps1 === !fps0 && closed === null, `${bag} → ${opts} → debug ${fps0}→${fps1} → ${closed}`);
+  await tapFrame('✕', '.fa-frame-close');
+  const closed = [await ui(), await frameTitle()];
+  check('touching the game screen: hotbar → bag → the Options tab (the kit\'s menu) → a setting → ✕', bag === 'bag' && opts === 'Options' && fps1 === !fps0 && closed[0] === null && closed[1] === null, `${bag} → ${opts} → debug ${fps0}→${fps1} → ${closed}`);
 
   // Change a block next to the player, save through the pause menu, reload: it's still there.
   const spot = await dbg(`const P = d.S.player; const x = Math.floor(P.x) + 2, z = Math.floor(P.z) + 2;
@@ -115,7 +123,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const opened = await dbg('return [d.S.phase, d.home.page, d.savedWorlds()[0]?.id]');
   check('reopening shows the main menu with Continue for that world, not the pause menu', !/Resume/.test(await menu(p)) && opened[0] === 'title' && opened[1] === 'main' && opened[2] === wid, `${opened} (world ${wid})`);
   await p.screenshot({ path: path.join(OUT, 'cragmoor-main-menu.png'), clip: TOP });
-  await press(p, 'z');                                             // Singleplayer: the worlds list
+  check('…on the kit\'s menu frame, Continue first', (await frameTitle()) === 'CRAGMOOR' && /^Continue/.test(await p.evaluate(() => document.querySelector('#fa-frame .fa-frame-item.sel')?.textContent || '')));
+  await press(p, 'ArrowDown'); await press(p, 'z');                // Singleplayer: the worlds list
   await until(() => dbg('return d.home.page === "single"'), 5000);
   const listed = await dbg('return [d.home.page, d.savedWorlds().length]');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-worlds.png'), clip: TOP });
@@ -128,18 +137,33 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   for (let i = 0; i < 30 && got !== spot[3]; i++) { await p.waitForTimeout(500); got = await dbg('return d.world.get(a[0], a[1], a[2])', spot); }
   check('a changed block survives a reload (IndexedDB)', got === spot[3] && spot[3] > 0, `wanted ${spot[3]}, got ${got}`);
 
-  // Menu → New game asks Survival, Peaceful or Creative.
+  // The pause menu has no New game: a new world (Creative here) is made on the main menu
   await press(p, 'Enter'); await until(async () => (await menu(p)) !== 'closed');
-  await press(p, 'ArrowDown'); await press(p, 'Enter');
-  const sub = (await until(async () => { const m = await menu(p); return /New Creative game/.test(m) && m; })) || await menu(p);
-  // (down to New Creative game, seeing each press land: a key pressed and let go within one slow frame is missed)
-  const selected = () => p.evaluate(() => document.querySelector('#fa-menu button.sel')?.textContent || '');
-  for (let i = 0; i < 6 && !/New Creative game/.test(await selected()); i++) { const was = await selected(); await p.keyboard.press('ArrowDown'); await until(async () => (await selected()) !== was, 3000, 50); }
-  await p.keyboard.press('Enter');
-  const isFresh = (f) => f[0] === 'title' && f[1] === true;
-  const fresh = (await until(async () => { const f = await dbg('return [d.S.phase, d.S.creative]'); return isFresh(f) && f; }, 20000)) || await dbg('return [d.S.phase, d.S.creative]');
+  const pm = await menu(p);
+  check('the pause menu has no New game and no Adjust split', /Resume/.test(pm) && !/New game|Adjust split/.test(pm), pm);
+  const x = await p.evaluate(() => { const r = document.querySelector('#fa-menu .fa-frame-close').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await touch('touchStart', [x]); await touch('touchEnd', []); await until(async () => (await menu(p)) === 'closed', 10000);
+  check('its ✕ closes it', (await menu(p)) === 'closed');
+  await until(() => dbg('return !d.kk.menu.open && d.S.phase === "play"'), 5000);
+  await dbg('d.openOptions()'); await frame(p);                     // Options (the tab's page, on the kit's frame)
+  await until(async () => (await frameTitle()) === 'Options', 15000);
+  const st = () => dbg('return [d.S.phase, d.S.ui?.screen || "-", d.kk.menu.open, d.kk.menu.page()?.title || "-", d.home.page].join(" ")');
+  const steps = [await st()];
+  const quit = await tapFrame('Save and quit');                    // save, and the main menu
+  steps.push(quit, await st());
+  await until(async () => (await frameTitle()) === 'Select World', 20000);
+  const listTitle = await frameTitle();
+  steps.push(await st());
+  await p.keyboard.down('v'); await frame(p); await frame(p); await p.keyboard.up('v');   // Y: Create New World
+  await until(async () => /Create New World/.test(await frameTitle() || ''), 15000);
+  check('Options → Save and quit shows Select World; Y there opens Create New World', listTitle === 'Select World' && /Create New World/.test(await frameTitle() || ''), `${listTitle} → ${await frameTitle()} · ${steps.join(' | ')}`);
+  const modeNow = () => p.evaluate(() => [...document.querySelectorAll('#fa-frame .fa-frame-item')].find((e) => /Game mode/.test(e.textContent))?.textContent || '');
+  for (const want of ['Peaceful', 'Creative']) { await tapFrame('Game mode'); await until(async () => (await modeNow()).includes(want), 10000); }   // Survival → Peaceful → Creative
+  const mode = await p.evaluate(() => [...document.querySelectorAll('#fa-frame .fa-frame-item')].find((e) => /Game mode/.test(e.textContent))?.textContent || '');
   await p.screenshot({ path: path.join(OUT, 'cragmoor-new-creative.png'), clip: TOP });
-  check('menu → New game → New Creative game starts a creative world', /New Survival game/.test(sub) && /New Peaceful game/.test(sub) && /New Creative game/.test(sub) && fresh[0] === 'title' && fresh[1] === true, `${sub.replace(/\s+/g, ' ').slice(0, 120)} → ${fresh}`);
+  await tapFrame('Create New World');
+  const fresh = (await until(async () => { const f = await dbg('return [d.S.phase, d.S.creative]'); return f[0] === 'play' && f; }, 20000)) || await dbg('return [d.S.phase, d.S.creative]');
+  check('main menu → Create New World → Creative starts a creative world', /Creative/.test(mode) && fresh[0] === 'play' && fresh[1] === true, `${mode} → ${fresh}`);
   check('no errors', !p.errors.length, p.errors.join('; '));
   await ctx.close(); await b.close();
   done();

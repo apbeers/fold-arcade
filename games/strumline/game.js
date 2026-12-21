@@ -8,7 +8,8 @@
 // Controls ('frets' controller): A B X Y are the green, red, yellow and blue frets; strum by
 // touching or swiping the strum zone (keyboard: arrow keys; controller: d-pad up / down).
 // Starred notes fill the Surge meter; L / R (or a tap on the game screen) releases it for
-// double points. Menus: strum (up / down) moves, A (green) picks, B (red) goes back, or tap.
+// double points. The menu, set list, results and How to play are pages on the kit's menu frame (k.menu):
+// strum (up / down) moves, A (green) picks, B (red) goes back, or tap; the title and tap-along stay drawn here.
 
 import { SONGS, makeSong, randomSong, NOTE_HZ } from './songs.js';
 import { DIFFS, buildChart } from './chart.js';
@@ -290,10 +291,6 @@ function rowsFor(k) {
   }
 }
 
-const BACK = { x: 6, y: 43, w: 46, h: 15 };
-const ROWS = { menu: [86, 18], songs: [66, 15.5], results: [168, 17] };
-const rowY = (i) => ROWS[s.screen][0] + i * ROWS[s.screen][1];
-const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
 
 function backFrom(k) {
   const to = { menu: 'title', songs: 'menu', help: 'menu', calib: 'menu', results: 'songs' }[s.screen];
@@ -307,29 +304,44 @@ function menuUpdate(k) {
     if (inp.pressed('a') || inp.pressed('start') || p.released) { go('menu'); k.sound.play('start'); }
     return;
   }
-  if (s.screen === 'help') { if (inp.pressed('a') || inp.pressed('b') || p.released) backFrom(k); return; }
   if (s.screen === 'calib') { calibStep(k); return; }
-  const rows = rowsFor(k);
-  if (s.cursor >= rows.length) s.cursor = rows.length - 1;
-  if (inp.pressed('down') || inp.pressed('zr')) { s.cursor = (s.cursor + 1) % rows.length; k.sound.play('select'); }
-  if (inp.pressed('up') || inp.pressed('zl')) { s.cursor = (s.cursor - 1 + rows.length) % rows.length; k.sound.play('select'); }
-  const row = rows[s.cursor];
-  if (row?.change && (inp.pressed('left') || inp.pressed('right'))) { row.change(inp.pressed('left') ? -1 : 1); k.sound.play('select'); }
-  if (inp.pressed('a')) { k.sound.play('select'); if (row?.act) row.act(); else row?.change?.(1); return; }
-  if (inp.pressed('b')) { backFrom(k); return; }
-  if (p.released) {
-    if (inBox(p, BACK)) { backFrom(k); return; }
-    const h = ROWS[s.screen][1] / 2;
-    for (let i = 0; i < rows.length; i++) {
-      const y = rowY(i), r = rows[i];
-      if (p.y >= y - h && p.y < y + h && p.x > 24 && p.x < 296) {
-        s.cursor = i;
-        k.sound.play('select');
-        if (r.act) r.act(); else r.change(p.x < 160 ? -1 : 1);   // the left half steps down
-        return;
-      }
-    }
+}
+
+// The menu, set list, results and How to play: pages on the kit's menu frame. s.cursor follows its
+// highlight (and moves it when set from outside).
+const PAGES = new Set(['menu', 'songs', 'results', 'help']);
+let lastCursor = -1;
+function menuPage(k, sc) {
+  if (sc === 'help') {
+    return { strum: sc, title: 'How to play', text: HELP.map((l) => (Array.isArray(l) ? l[0] : l)), items: [{ label: 'Back', main: true, pick: () => backFrom(k) }], back: () => backFrom(k) };
   }
+  const items = rowsFor(k).map((r) => ({ label: r.label, sub: r.style || null, value: r.value || null, main: !!r.big, pick: r.act || null, change: r.change || null }));
+  if (sc === 'results' && s.play?.result) {
+    const p = s.play, r = p.result;
+    return {
+      strum: sc, title: p.failed ? 'The crowd walked out' : p.def.name,
+      text: [`${starsText(r.stars)}   ${p.score}${r.newBest ? '  · new best!' : ''}`, `${Math.round(r.acc * 100)}% hit (${p.hits}/${r.total}) · best streak ${p.bestStreak}`,
+        `${p.song.styleName} · ${p.diff.name}${p.def.random ? ' · random song' : ''}`],
+      items, back: () => backFrom(k),
+    };
+  }
+  return {
+    strum: sc,
+    title: sc === 'menu' ? 'Strumline' : `Set list · ${DIFFS[s.opts.diff].name}`,
+    items, back: () => backFrom(k), look: 'clear',
+    hint: 'strum or ↑ ↓ to move · A pick · B back',
+  };
+}
+function syncMenu(k) {
+  const m = k.menu;
+  if (!m) return;
+  const sc = s.screen;
+  if (PAGES.has(sc)) {
+    if (!m.open || m.page()?.strum !== sc) m.show(() => menuPage(k, sc), { focus: s.cursor });
+    else if (s.cursor !== lastCursor) m.focus = s.cursor;
+    else s.cursor = m.focus;
+    lastCursor = s.cursor;
+  } else if (m.open && m.page()?.strum) m.close();
 }
 
 // ---------------------------------------------------------------- calibration
@@ -517,25 +529,6 @@ function drawHud(ctx, k, p) {
   ctx.fillStyle = '#ff4fa3'; ctx.fillRect(254, 178, 60 * prog, 3);
 }
 
-function drawRows(ctx, k, rows) {
-  rows.forEach((r, i) => {
-    const y = rowY(i), sel = i === s.cursor;
-    const rh = ROWS[s.screen][1];
-    if (sel) { ctx.fillStyle = '#ff4fa333'; ctx.fillRect(24, y - rh / 2 + 1, 272, rh - 2); ctx.fillStyle = '#ff4fa3'; ctx.fillRect(24, y - rh / 2 + 1, 3, rh - 2); }
-    const size = r.big ? 11 : s.screen === 'songs' ? 9 : 9;
-    if (r.value != null) {
-      text(ctx, r.label, 34, y, { size, color: sel ? '#fff' : '#cfc6e6' });
-      if (r.style) text(ctx, r.style, 186, y, { size: 7, color: '#8f84ad', weight: 'normal' });
-      text(ctx, r.change ? `‹ ${r.value} ›` : r.value, 288, y, { size: r.value.startsWith('★') || r.value.startsWith('☆') ? 8 : 8, color: r.value.includes('★') ? '#ffd34d' : '#a99cc8', align: 'right' });
-    } else text(ctx, r.label, W / 2, y, { size, color: sel ? '#fff' : '#cfc6e6', align: 'center' });
-  });
-}
-
-function drawBack(ctx) {
-  ctx.fillStyle = '#ffffff14'; ctx.fillRect(BACK.x, BACK.y, BACK.w, BACK.h);
-  text(ctx, '‹ BACK', BACK.x + BACK.w / 2, BACK.y + BACK.h / 2, { size: 8, color: '#cfc6e6', align: 'center' });
-}
-
 function dim(ctx, k, a = 0.72) {
   ctx.fillStyle = `rgba(10,6,20,${a})`; ctx.fillRect(0, k.insetTop, W, 225 - k.insetTop);
 }
@@ -566,19 +559,7 @@ function drawMenus(ctx, k) {
     return;
   }
   dim(ctx, k);
-  drawBack(ctx);
-  if (sc === 'menu') {
-    text(ctx, 'STRUMLINE', W / 2, 62, { size: 16, color: '#ff4fa3', align: 'center' });
-    drawRows(ctx, k, rowsFor(k));
-    text(ctx, 'strum or ↑ ↓ to move · A pick · B back', W / 2, 200, { size: 7, color: '#8f84ad', align: 'center' });
-  } else if (sc === 'songs') {
-    text(ctx, `SET LIST · ${DIFFS[s.opts.diff].name.toUpperCase()}`, W / 2, 51, { size: 9, color: '#ff4fa3', align: 'center' });
-    drawRows(ctx, k, rowsFor(k));
-  } else if (sc === 'help') {
-    text(ctx, 'HOW TO PLAY', W / 2, 52, { size: 11, color: '#ff4fa3', align: 'center' });
-    HELP.forEach((l, i) => { const [str, c] = Array.isArray(l) ? l : [l, '#cfc6e6']; text(ctx, str, W / 2, 70 + i * 13, { size: 8, color: c, align: 'center', weight: i < 2 ? 'bold' : 'normal' }); });
-    text(ctx, 'A, B or tap to go back', W / 2, 216, { size: 7, color: '#8f84ad', align: 'center' });
-  } else if (sc === 'calib') {
+  if (sc === 'calib') {   // (the menu, set list, results and How to play are the kit's menu frame)
     const c = s.calib;
     text(ctx, 'TAP ALONG', W / 2, 58, { size: 13, color: '#ff4fa3', align: 'center' });
     text(ctx, 'Listen, and strum (or tap) on every click.', W / 2, 80, { size: 9, color: '#fff', align: 'center' });
@@ -591,15 +572,6 @@ function drawMenus(ctx, k) {
     if (c.last != null) text(ctx, `last tap ${c.last >= 0 ? '+' : ''}${Math.round(c.last * 1000)} ms`, W / 2, 152, { size: 9, color: '#cfc6e6', align: 'center' });
     if (c.done) text(ctx, `Saved: ${s.opts.offset > 0 ? '+' : ''}${s.opts.offset} ms`, W / 2, 176, { size: 12, color: '#4cd47f', align: 'center' });
     text(ctx, 'B to stop', W / 2, 210, { size: 7, color: '#8f84ad', align: 'center' });
-  } else if (sc === 'results') {
-    const p = s.play, r = p.result;
-    text(ctx, p.failed ? 'THE CROWD WALKED OUT' : p.def.name, W / 2, 60, { size: p.failed ? 13 : 15, color: p.failed ? '#ff6b7a' : '#fff', align: 'center' });
-    text(ctx, starsText(r.stars), W / 2, 82, { size: 18, color: '#ffd34d', align: 'center' });
-    text(ctx, `${p.score}`, W / 2, 104, { size: 16, color: '#fff', align: 'center' });
-    if (r.newBest) text(ctx, 'NEW BEST!', W / 2 + 70, 104, { size: 9, color: '#ffd34d', align: 'center' });
-    text(ctx, `${Math.round(r.acc * 100)}% hit (${p.hits}/${r.total})   best streak ${p.bestStreak}`, W / 2, 124, { size: 9, color: '#cfc6e6', align: 'center' });
-    text(ctx, `${p.song.styleName} · ${p.diff.name}${p.def.random ? ' · random song' : ''}`, W / 2, 140, { size: 8, color: '#a99cc8', align: 'center' });
-    drawRows(ctx, k, rowsFor(k));
   }
 }
 
@@ -621,12 +593,14 @@ export default {
 
   update(dt, k) {
     s.time += dt;
+    syncMenu(k);
     if (s.screen === 'play') { playStep(k, s.play, dt); return; }
     if (s.screen === 'title' || s.screen === 'menu' || s.screen === 'help') {
       playStep(k, s.demo, dt);
       if (s.demo.ended) s.demo = newPlay(SONGS[(SONGS.indexOf(s.demo.def) + 1) % SONGS.length], 1, true);
     }
     menuUpdate(k);
+    syncMenu(k);   // (a screen just left or opened: the menu frame follows at once)
   },
 
   draw(ctx, k) {

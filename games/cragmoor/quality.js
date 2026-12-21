@@ -1,5 +1,5 @@
-// Cragmoor's graphics quality (Options → Graphics: Auto, Low, Medium, High, Ultra), on the kit's Auto quality
-// controller (k.quality, kit/quality.js). A ladder of levels, best first, each a set of caps on the player's own
+// Cragmoor's graphics quality (the kit's Graphics choice, k.graphics: Auto, Low, Medium, High, Ultra, kept per
+// device; in the pause menu and Options), on the kit's Auto quality controller (k.quality, kit/quality.js). A ladder of levels, best first, each a set of caps on the player's own
 // options, what costs least to the look going first: the Shaders looks at Light (looks.js), a little less
 // sharpness, nearer distant land, no shadows, less sharpness again, Shaders off, a nearer view, no distant land
 // (on a computer, less sharpness still, to 60%; phones never under 80%). The caps only ever lower what the
@@ -53,7 +53,7 @@ export function syncQuality(k, S, onChange) {
   if (!q) return;
   const desk = !!q.desktop;
   if (desktopNow !== desk) { desktopNow = desk; q.define(ladder(desk), { start: 0, onChange }); }
-  const g = S.opts.graphics || 'auto';
+  const g = graphicsMode(k, S.opts);
   q.setMode(g === 'auto' ? 'auto' : PRESET[g] ?? 'auto');
   q.hold(S.phase !== 'play');
 }
@@ -65,8 +65,12 @@ export function effective(k, o) {
 }
 // the options in effect as last worked out (game.js applyOpts, whenever the options or the level change)
 export const inEffect = (o) => eff || o;
-// the level in use, for the Options row: "Auto (High)"
+// the graphics choice: the kit's (per device), or the old option where there's no kit choice (bots set either)
+export const graphicsMode = (k, o) => (k?.graphics?.on && (k.graphics.stored || !o.graphics || o.graphics === 'auto') ? k.graphics.mode : o.graphics || 'auto');
+// a computer's Resolution: the kit's choice ('auto' or a share of the screen's sharpness)
+export const resolution = (k, o) => (k?.graphics?.on && (k.graphics.stored || o.render == null || o.render === 'auto') ? k.graphics.resolution : o.render ?? 'auto');
+// the level in use, for a label: "Auto (High)"
 export function graphicsLabel(k, o) {
-  const g = o.graphics || 'auto', q = k?.quality;
+  const g = graphicsMode(k, o), q = k?.quality;
   return g === 'auto' ? `Auto${q?.levels?.length > 1 ? ` (${q.current.name})` : ''}` : GRAPHICS_NAMES[g] || 'Auto';
 }

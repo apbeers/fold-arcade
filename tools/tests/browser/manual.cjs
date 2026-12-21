@@ -1,5 +1,5 @@
 // The Manual viewer and the game helper (kit/manual.js, kit/chat.js, kit/help.js) in a real
-// browser: every game's manual loads; the pause menu has Manual and Ask; the manual opens,
+// browser: every game's manual loads; the pause menu has Guide and Ask; the manual opens,
 // moves with the keyboard (controller buttons), searches and closes with B, ✕ and Escape; the
 // helper opens full screen, minimizes to each corner (button and drag) and back, answers
 // offline from the manual when there is no model (WebGPU and Hugging Face aren't available
@@ -85,15 +85,15 @@ async function download(b) {
 
   // ---------------------------------------------------------------- the menu
   let m = await pauseMenu();
-  check('pause menu has Manual and Ask', /Manual \| Ask/.test(m), m);
-  const rowOk = await p.evaluate(() => { const r = document.querySelector('.fa-menu-row'); const l = document.querySelector('.fa-menu-list').getBoundingClientRect(), g = document.getElementById('fa-menu').getBoundingClientRect(); return !!r && r.children.length === 2 && l.top >= g.top && l.bottom <= g.bottom; });
-  check('Manual and Ask share one row and the menu fits the game screen', rowOk);
+  check('pause menu has Guide and Ask', /Guide \| Ask/.test(m), m);
+  const rowOk = await p.evaluate(() => { const r = [...document.querySelectorAll('#fa-menu .fa-frame-row')].find((x) => /Guide/.test(x.textContent)); const l = document.querySelector('#fa-menu .fa-frame-panel').getBoundingClientRect(), g = document.getElementById('fa-menu').getBoundingClientRect(); return !!r && r.children.length === 2 && l.top >= g.top && l.bottom <= g.bottom; });
+  check('Guide and Ask share one row and the menu fits the game screen', rowOk);
 
   // To Manual with the d-pad: down to the row, A.
   const items = await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].map((x) => x.textContent));
-  for (let i = 0; i < items.indexOf('Manual'); i++) await press('ArrowDown', 60);
+  for (let i = 0; i < items.indexOf('Guide') - 1; i++) await press('ArrowDown', 60);   // (rows: the ✕ is first among the buttons)
   await press('KeyZ', 300);
-  check('A on Manual opens the manual over the game', await vis(p, '#fa-manual') && (await menu(p)) === 'closed');
+  check('A on Guide opens the manual over the game', await vis(p, '#fa-manual') && (await menu(p)) === 'closed');
   const topics = await p.$$eval('.fa-manual-topic', (x) => x.map((n) => n.querySelector('.fa-manual-topic-title').textContent));
   check('the manual lists its topics', topics.length >= 5 && topics[0] === 'The goal', topics.join(' | '));
   const pausedT = await p.evaluate(() => performance.now());
@@ -113,7 +113,7 @@ async function download(b) {
   check('the game stayed paused', await p.evaluate(() => document.getElementById('fa-menu').hidden === false) && pausedT > 0);
 
   // ✕ and Escape; search.
-  await p.click('#fa-menu >> text=Manual'); await p.waitForTimeout(250);
+  await p.click('#fa-menu >> text=Guide'); await p.waitForTimeout(250);
   await p.fill('.fa-help-search', 'gold'); await p.waitForTimeout(150);
   const found = await p.$$eval('.fa-manual-topic-title', (x) => x.map((n) => n.textContent));
   check('search finds a known term', found[0] === 'Gold apples', found.join(' | '));
@@ -121,7 +121,7 @@ async function download(b) {
   check('Enter in the search box opens the first match', (await text(p, '.fa-manual-h')) === 'Gold apples');
   await p.click('#fa-manual .fa-help-close'); await p.waitForTimeout(250);
   check('✕ closes the manual', !(await vis(p, '#fa-manual')) && /Resume/.test(await menu(p)));
-  await p.click('#fa-menu >> text=Manual'); await p.waitForTimeout(250);
+  await p.click('#fa-menu >> text=Guide'); await p.waitForTimeout(250);
   await press('Escape', 250);
   check('Escape closes the manual too', !(await vis(p, '#fa-manual')) && /Resume/.test(await menu(p)));
 
@@ -198,7 +198,7 @@ async function download(b) {
     await p.fill('.fa-chat-input', 'how do gold apples work'); await p.keyboard.press('Enter');
     await p.waitForTimeout(300);
     const mid = await p.evaluate(() => [...document.querySelectorAll('.fa-chat-bot')].pop()?.querySelector('.fa-chat-text').textContent || '');
-    check('the reply streams in, with a Stop button while it writes', mid.length > 0 && !/stays for about six seconds/.test(mid) && (await text(p, '.fa-chat-send')) === 'Stop', mid);
+    check('the reply streams in, with a Stop button while it writes', mid.length > 0 && !/stays for about six seconds/.test(mid) && (await p.getAttribute('.fa-chat-send', 'aria-label')) === 'Stop', mid);
     await p.waitForTimeout(1200);
     const full = await p.evaluate(() => [...document.querySelectorAll('.fa-chat-bot')].pop()?.innerText || '');
     check('the finished reply, with the manual section it came from', /six seconds/.test(full) && /Based on:[\s\S]*Gold apples/.test(full), full.replace(/\n/g, ' ').slice(0, 140));
@@ -208,7 +208,7 @@ async function download(b) {
     await p.waitForTimeout(150);
     await p.click('.fa-chat-send'); await p.waitForTimeout(250);
     const stopped = await p.evaluate(() => [...document.querySelectorAll('.fa-chat-bot')].pop()?.querySelector('.fa-chat-text').textContent || '');
-    check('Stop ends the reply', /stopped/.test(stopped) && (await text(p, '.fa-chat-send')) === 'Send', stopped);
+    check('Stop ends the reply', /stopped/.test(stopped) && (await p.getAttribute('.fa-chat-send', 'aria-label')) === 'Send', stopped);
     const sent2 = await p.evaluate(() => window.__sent);
     check('a follow-up carries the conversation so far', sent2.filter((x) => x.role === 'user').length === 2 && /## Speed/.test(sent2[0].content));
     await p.click('#fa-chat >> text=Clear'); await p.waitForTimeout(150);
@@ -222,8 +222,8 @@ async function download(b) {
     const { ctx, p } = await page(b, { width: 393, height: 659 }, {});
     await p.goto(BASE + 'play.html?g=breakout'); await p.waitForTimeout(700);
     await p.keyboard.press('Enter'); await p.waitForTimeout(250);
-    check('breakout: Manual and Ask in its menu too', /Manual \| Ask/.test(await menu(p)));
-    await p.click('#fa-menu >> text=Manual'); await p.waitForTimeout(250);
+    check('breakout: Guide and Ask in its menu too', /Guide \| Ask/.test(await menu(p)));
+    await p.click('#fa-menu >> text=Guide'); await p.waitForTimeout(250);
     const fits = await p.evaluate(() => { const r = document.getElementById('fa-manual').getBoundingClientRect(); const t = document.querySelector('.fa-manual-topic-title'); return r.width <= innerWidth && r.height > 150 && parseFloat(getComputedStyle(t).fontSize) >= 14; });
     check('plain phone: the manual fits the game screen with readable text', fits);
     await p.click('#fa-manual .fa-help-btn:not(.fa-help-close)'); await p.waitForTimeout(250);   // Ask

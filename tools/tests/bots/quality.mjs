@@ -147,9 +147,9 @@ function make(opts) {
   const g = await startGame(), d = g.debug, k = g.k;
   g.step = (secs) => run(g, secs / 60);
   check('the running game defines its ladder on k.quality', k.quality.levels.length >= 8, k.quality.levels.length);
-  d.S.opts.graphics = 'low'; d.S.optsChanged = true; g.step(3);
+  k.graphics.set('low'); d.S.optsChanged = true; g.step(3);
   check('Options → Graphics Low: the fixed level in use', k.quality.level === PRESET.low && !k.quality.auto, JSON.stringify(k.quality.info()));
-  d.S.opts.graphics = 'auto'; d.S.optsChanged = true; g.step(3);
+  k.graphics.set('auto'); d.S.optsChanged = true; g.step(3);
   check('Options → Graphics Auto: Auto again', k.quality.auto);
 }
 console.log(`\n${pass}/${pass + fail} passed`);

@@ -1,4 +1,4 @@
-/* The Manual viewer (kit/manual.js) and the game helper chat (kit/chat.js), over the game screen.
+/* The Guide (kit/manual.js) and Ask, the game helper chat (kit/chat.js), over the game screen (Ask: the whole screen).
    Loaded by kit/help.js. Sizes are in CSS pixels: the game screen is about 460 x 330 on the open
    iPhone Duo and 390 x 280 on a plain phone, so text stays at 14-15 px. */
 
@@ -41,12 +41,21 @@
 .fa-manual-p { margin: 0 0 9px; font-size: 15px; line-height: 1.45; color: #dfe4ec; }
 .fa-manual-ask { margin-top: 6px; }
 
-/* ---------- helper chat ---------- */
+/* ---------- Ask (the helper chat) ---------- */
+/* Full screen: the whole screen, no title bar; round buttons float in the top-left corner below the status bar
+   (--fa-chat-top), clear of the outer screen's pill (top right). */
 .fa-chat { z-index: 23; }
-.fa-chat-head { gap: 5px; }
-.fa-chat-titles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.fa-chat-status { color: #8d97ab; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-chat[data-mode="full"] { background: #0b0f18; }
+.fa-chat-bar { display: flex; align-items: center; gap: 6px; flex: none; }
+.fa-chat[data-mode="full"] .fa-chat-bar { position: absolute; z-index: 2; top: calc(var(--fa-chat-top, 0px) + 8px); left: 10px; right: calc(var(--fa-chat-right, 0px) + 10px); pointer-events: none; }
+.fa-chat[data-mode="full"] .fa-chat-bar > * { pointer-events: auto; }
+.fa-chat[data-mode="full"] .fa-chat-btn { min-height: 40px; min-width: 40px; border-radius: 999px; background: #1c2438ee; box-shadow: 0 3px 10px #0008; }
+.fa-chat[data-mode="full"] .fa-help-close { background: #3a2228ee; }
+.fa-chat-status { color: #8d97ab; font-size: 12px; margin-top: 2px; }
 .fa-chat[data-model="ready"] .fa-chat-status { color: #7fdc95; }
+.fa-chat[data-mode="full"] .fa-chat-log { padding: calc(var(--fa-chat-top, 0px) + 58px) 12px 10px; }
+.fa-chat-keys { display: none; }
+body[data-mode="desktop"] .fa-chat-keys, body[data-controller="1"] .fa-chat-keys { display: block; }
 .fa-chat-log { padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
 .fa-chat-msg { max-width: 92%; padding: 7px 10px; border-radius: 12px; font-size: 14.5px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .fa-chat-me { align-self: flex-end; background: #2f4f8f; border-bottom-right-radius: 4px; }
@@ -60,10 +69,8 @@
 .fa-chat-chips, .fa-chat-sources { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .fa-chat-sources { margin-top: 6px; color: #7d8799; font-size: 12px; white-space: normal; }
 .fa-chat-chip { background: #222c44; border: 1px solid #34416a; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700; color: #cfe0ff; }
-.fa-chat-form { flex: none; display: flex; gap: 6px; padding: 6px 8px; padding-bottom: max(6px, env(safe-area-inset-bottom)); border-top: 1px solid #222b3d; background: #111726; }
-.fa-chat-input { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 16px; color: #e6e9ef; background: #0e1320; border: 1.5px solid #2f3a55; border-radius: 10px; padding: 6px 10px; height: 38px; }
-.fa-chat-send { min-width: 64px; background: #2f5d3a; border-color: #3f7d4f; }
-.fa-chat-send.fa-chat-stop { background: #5d2f2f; border-color: #7d3f3f; }
+.fa-chat-form { flex: none; padding: 8px 10px; padding-bottom: max(10px, env(safe-area-inset-bottom)); background: linear-gradient(#0b0f1800, #0b0f18 30%); }
+.fa-chat-form .fa-textbox { max-width: 760px; margin: 0 auto; }
 
 .fa-chat[data-mode="full"] .fa-chat-mini-only { display: none; }
 .fa-chat[data-mode="mini"] .fa-chat-full-only { display: none; }
@@ -76,14 +83,12 @@
   box-shadow: 0 6px 18px #000a;
   font-size: 13px;
 }
-.fa-chat[data-mode="mini"] .fa-help-head { padding: 3px 4px 3px 8px; cursor: grab; touch-action: none; }
+.fa-chat[data-mode="mini"] .fa-chat-bar { padding: 3px 4px; gap: 4px; background: #141a27; border-bottom: 1px solid #222b3d; cursor: grab; touch-action: none; }
+.fa-chat[data-mode="mini"] .fa-chat-titles { flex: 1 1 auto; min-width: 0; padding-left: 4px; }
 .fa-chat[data-mode="mini"] .fa-help-title { font-size: 12.5px; }
-.fa-chat[data-mode="mini"] .fa-chat-status { font-size: 10px; }
 .fa-chat[data-mode="mini"] .fa-help-btn { min-height: 28px; min-width: 28px; padding: 2px 6px; font-size: 13px; }
 .fa-chat[data-mode="mini"] .fa-chat-log { padding: 5px 6px; gap: 5px; }
 .fa-chat[data-mode="mini"] .fa-chat-msg { font-size: 12.5px; padding: 5px 7px; max-width: 100%; }
 .fa-chat[data-mode="mini"] .fa-chat-form, .fa-chat[data-mode="mini"] .fa-chat-intro .fa-chat-chips { display: none; }
 
-/* The pause menu's Manual | Ask row (kit.js puts items of one group side by side). */
-.fa-menu-row { display: flex; gap: 8px; }
-.fa-menu-row > button { flex: 1 1 0; }
+.fa-manual-group { margin: 10px 10px 2px; color: #8fc3ff; font-weight: 800; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }

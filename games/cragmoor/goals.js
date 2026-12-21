@@ -1,6 +1,6 @@
 // Goals for new players: a short path through the game, from the first log to the Cragmaw. Shown as the
-// first Guide topic with ticks, a hint line on the HUD for the next one (Options -> Goal hints), and a toast
-// when one is done. Progress is saved with the world (S.goals); what you've ever held is S.seen.
+// first Guide topic with ticks; with Options -> Goals on (off unless the player turns it on), a hint line on
+// the HUD for the next one and a message when one is done. Progress is saved with the world (S.goals); what you've ever held is S.seen.
 
 import { B, I, toolId } from './defs.js';
 import { S, kk, toast } from './state.js';
@@ -36,8 +36,7 @@ export function tickGoals(dt) {
     if (S.goals[id]) { kk?.achieve?.(id); continue; }    // the arcade's achievements (games.js)
     if (!done()) continue;
     S.goals[id] = 1;
-    toast(`Goal done: ${name}!`, '#8ff0a0');
-    kk?.sound.play("select");
+    if (S.opts?.goalHints === true) { toast(`Goal done: ${name}!`, '#8ff0a0'); kk?.sound.play('select'); }
   }
 }
 
