@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "c602daacf391",
-  "size": 8804394,
+  "hash": "1c37b676a237",
+  "size": 8804792,
   "files": [
    [
     "index.html",
@@ -20,8 +20,8 @@
    ],
    [
     "site.css",
-    10756,
-    "a2017924f5d0"
+    11154,
+    "f61a45ab0cab"
    ],
    [
     "manifest.webmanifest",
