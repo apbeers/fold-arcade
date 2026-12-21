@@ -56,6 +56,16 @@ const fits = (p) => p.evaluate(() => {
       await click(p, '.fa-share button', 'That’s me');
       check(`${name}: …and the name changes there`, await until(() => p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.name === 'Ann')));
 
+      // ---------------------------------------------------------------- the friends strip starts out showing how to add friends
+      const empty = await until(() => text(p, '#friends').then((t) => (t && t.includes('No friends yet') ? t : null)), 8000);
+      check(`${name}: with no friends the strip says "No friends yet" and how to add them`, !!empty && /My code/.test(empty) && /Scan/.test(empty) && /added automatically/.test(empty), empty);
+      // ---------------------------------------------------------------- the saved / synced dot beside the buttons
+      check(`${name}: the save status dot sits beside My code and Scan`, await p.evaluate(() => !!document.querySelector('#people-btns .status-dot') && !!document.querySelector('#people-btns .people-btn')));
+      await click(p, '.status-dot');
+      const said = await until(() => p.evaluate(() => document.getElementById('fa-notices')?.innerText.trim() || null), 4000);
+      check(`${name}: tapping the dot says what it means in words`, !!said && /saved|synced|offline/i.test(said), said);
+      await p.evaluate(() => { document.querySelector('#fa-notices .fa-notice-close')?.click(); });
+
       // ---------------------------------------------------------------- My code
       check(`${name}: the home screen has My code and Scan`, (await text(p, '#people-btns'))?.includes('My code') && (await text(p, '#people-btns')).includes('Scan'));
       await click(p, '.people-btn', '▦');
@@ -87,6 +97,23 @@ const fits = (p) => p.evaluate(() => {
       check(`${name}: …Join: "You’re in Misty Heath" with Play now`, !!inn && (await text(p, '.fa-share .fa-sh-row')).includes('Play now'), inn);
       await shot(p, 'joined');
       await click(p, '.fa-share button', 'Later');
+
+      // ---------------------------------------------------------------- Scan from a picture: a screenshot of a code
+      const pic = async (text) => Buffer.from((await p.evaluate(async (t) => { const { qrCanvas } = await import('/kit/qr.js'); return qrCanvas(t, { px: 6 }).toDataURL('image/png'); }, text)).split(',')[1], 'base64');
+      const blank = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+      await click(p, '.people-btn', '⌖');
+      await until(() => p.evaluate(() => !!document.querySelector('.fa-share .fa-sh-file')));
+      await p.setInputFiles('.fa-share .fa-sh-file', { name: 'blank.png', mimeType: 'image/png', buffer: blank });
+      const none = await until(() => text(p, '.fa-sh-picnote').then((t) => (/No QR code/.test(t || '') ? t : null)));
+      check(`${name}: a picture with no code says so`, !!none, none);
+      await p.setInputFiles('.fa-share .fa-sh-file', { name: 'text.png', mimeType: 'image/png', buffer: await pic('hello there') });
+      const notFa = await until(() => text(p, '.fa-sh-picnote').then((t) => (/isn’t a Fold Arcade code/.test(t || '') ? t : null)));
+      check(`${name}: a picture of some other QR code says it isn't ours`, !!notFa, notFa);
+      await p.setInputFiles('.fa-share .fa-sh-file', { name: 'code.png', mimeType: 'image/png', buffer: await pic(`https://andrewbeers.me/fold-arcade/#w=${invite.code}`) });
+      const fromPic = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (t && !/Scan a code/.test(t) && !/Checking/.test(t) ? t : null)));
+      check(`${name}: a picture of an invite QR gets the confirm card, read on the device`, !!fromPic && !/not a Fold Arcade/.test(fromPic), fromPic);
+      await click(p, '.fa-share button', 'Cancel') || await click(p, '.fa-share button', 'Try again') || await click(p, '.fa-share button', 'OK');
+      await until(() => p.evaluate(() => document.querySelector('.fa-share').hidden));
 
       // ---------------------------------------------------------------- the friends strip
       const ws = new WebSocket(srv.url.replace('http', 'ws') + '/ws');
@@ -123,6 +150,9 @@ const fits = (p) => p.evaluate(() => {
       await p.fill('.player-name input', 'Annie'); await p.click('.save-btn');
       check(`${name}: …Save changes the name and the pill says Saved`, await until(async () => (await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.name)) === 'Annie' && (await text(p, '.fa-notice')) === 'Saved'), await text(p, '.fa-notice'));
       await shot(p, 'settings');
+      check(`${name}: Settings has Two-phone play, off until switched on`, await p.evaluate(() => document.getElementById('localplay')?.checked === false));
+      await p.evaluate(() => document.getElementById('localplay').click());
+      check(`${name}: …switching it on is kept`, await until(() => p.evaluate(async () => (await import('/kit/storage.js')).settings.get('localPlay') === true)));
 
       // ---------------------------------------------------------------- a game's pause menu
       await p.goto(`${BASE}play.html?g=snake`);

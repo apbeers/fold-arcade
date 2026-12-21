@@ -87,3 +87,6 @@
 .fa-sh-short .fa-sh-cam { max-height: 34vh; }
 .fa-sh-short .fa-sh-world .fa-sh-pic { width: 52px; height: 36px; }
 .fa-sh-short .fa-sh-body .fa-qr { align-self: start; }
+.fa-sh-pic { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.fa-sh-picnote { font-size: .85em; color: #c8d1e0; text-align: center; }
+.fa-sh-picnote:empty { display: none; }

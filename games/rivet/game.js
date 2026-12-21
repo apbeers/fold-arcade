@@ -87,10 +87,10 @@ function toTitle(k, toast = null) {
 
 // ---------------------------------------------------------------- menus
 
-function menuFor() {
+function menuFor(k) {
   const n = ui.net;
   switch (ui.screen) {
-    case 'title': return { rows: [{ label: 'ONE PLAYER', act: (k) => begin(k) }, { label: 'TWO PHONES', act: () => go('net') }] };
+    case 'title': return { rows: [{ label: 'ONE PLAYER', act: (k) => begin(k) }, ...(k?.localPlay ? [{ label: 'TWO PHONES', act: () => go('net') }] : [])] };
     case 'net': return {
       rows: [{ label: 'HOST A GAME', act: (k) => pair(k, true) }, { label: 'JOIN A GAME', act: (k) => pair(k, false) }],
       lines: [['TWO PHONES, ONE MISSION', '#ffe08a']],
@@ -120,7 +120,7 @@ const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y
 function menuUpdate(k) {
   const inp = k.input, p = inp.pointer();
   if (ui.pairing) return;   // the kit's pairing screen is up
-  const m = menuFor(), rows = m.rows;
+  const m = menuFor(k), rows = m.rows;
   if (inp.pressed('down')) { ui.cursor = (ui.cursor + 1) % rows.length; k.sound.play('select'); }
   if (inp.pressed('up')) { ui.cursor = (ui.cursor - 1 + rows.length) % rows.length; k.sound.play('select'); }
   if (inp.pressed('a') || inp.pressed('start')) { rows[ui.cursor]?.act?.(k); return; }
@@ -296,7 +296,7 @@ export default {
   draw(ctx, k) {
     const S = sim.S;
     if (S.phase === 'title' || ui.screen !== 'game') {
-      const m = menuFor();
+      const m = menuFor(k);
       drawTitle(ctx, k, k.scores.best, { screen: ui.screen, cursor: ui.cursor, rows: m.rows, lines: m.lines, help: m.help, toast: ui.toast });
       return;
     }

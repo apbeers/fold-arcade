@@ -443,7 +443,7 @@ export function createTogether(G) {
       const rows = [];
       if (on && S.online) rows.push({ label: 'Play this world online', value: 'Go', action: true, change: () => { G.closeMenu(); T.goOnline(); } });
       else if (on && !S.online) rows.push({ label: 'Invite friends to this world', value: 'Share', action: true, change: () => { G.closeMenu(); T.share(); } });
-      rows.push(
+      if (G.k.localPlay) rows.push(
         { label: 'Host this world for another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } },
         { label: 'Join another phone', value: 'Scan', action: true, change: () => { G.closeMenu(); T.join(); } },
       );
@@ -459,7 +459,7 @@ export function createTogether(G) {
     if (T.online) {
       rows.push({ label: 'Invite friends', value: T.info?.owned ? 'Share' : 'Code', action: true, change: () => { G.closeMenu(); if (T.info?.owned) T.share(); else T.showCode(); } });
       if (T.info?.owned) rows.push({ label: 'Friends can play without me', value: T.info.open_without_owner ? 'On' : 'Off', action: true, change: () => T.setOpen(!T.info.open_without_owner) });
-    } else if (T.host && T.s.count < 4) rows.push({ label: 'Invite another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } });
+    } else if (T.host && T.s.count < 4 && G.k.localPlay) rows.push({ label: 'Invite another phone', value: 'Show code', action: true, change: () => { G.closeMenu(); T.invite(); } });
     rows.push({ label: T.host && !T.online ? 'Stop playing together' : 'Leave', value: '✕', action: true, change: () => { G.closeMenu(); T.end(T.host && !T.online ? 'Just you again' : 'On your own copy now'); } });
     return rows;
   };

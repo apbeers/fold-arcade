@@ -34,7 +34,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     const all = [A, B, C];
 
     // Ann: Online → Host a race
-    await press(A.p, 'ArrowDown', 2); await press(A.p, 'z'); await press(A.p, 'z');
+    await press(A.p, 'ArrowDown'); await press(A.p, 'z'); await press(A.p, 'z');
     await until(async () => (await st(A)).code && (await st(A)).host, 15000);
     const code = (await st(A)).code;
     check('Ann hosts an online race from the menus and gets a code', !!code && (await st(A)).state === 'olobby', code);
@@ -42,7 +42,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
     // Bob and Cat: Online → Join with a code, typed into the kit's box
     for (const P of [B, C]) {
-      await press(P.p, 'ArrowDown', 2); await press(P.p, 'z'); await press(P.p, 'ArrowDown'); await press(P.p, 'z');
+      await press(P.p, 'ArrowDown'); await press(P.p, 'z'); await press(P.p, 'ArrowDown'); await press(P.p, 'z');
       await P.p.waitForSelector('#fa-net:not([hidden]) .fa-net-paste', { timeout: 8000 });
       if (P === B) {
         // the code screen is one column on the kit's card, each part with its own room, all on screen
