@@ -1,7 +1,7 @@
 {
  "platform": {
-  "hash": "1b54e8ea4ac8",
-  "size": 8442336,
+  "hash": "92ef8be02200",
+  "size": 8479506,
   "files": [
    [
     "index.html",
@@ -55,8 +55,8 @@
    ],
    [
     "kit/backup.js",
-    2995,
-    "6f9d23eda8df"
+    3634,
+    "8b169b6e8c76"
    ],
    [
     "kit/chat.js",
@@ -65,18 +65,23 @@
    ],
    [
     "kit/db.js",
-    3691,
-    "4c7051c7e988"
+    9382,
+    "d4d4479b7052"
    ],
    [
     "kit/diagnostics.js",
-    3133,
-    "4f70d20608e5"
+    3218,
+    "b491fa4a339a"
    ],
    [
     "kit/fx.js",
     1847,
     "b101019d8f61"
+   ],
+   [
+    "kit/health.js",
+    5568,
+    "31754567f1c1"
    ],
    [
     "kit/help.css",
@@ -105,18 +110,23 @@
    ],
    [
     "kit/kit.css",
-    9108,
-    "e9f4ad1b5698"
+    9163,
+    "94a27a9cc2b6"
    ],
    [
     "kit/kit.js",
-    33905,
-    "cfc65a2a6a11"
+    36098,
+    "0e25aaaf7c7f"
    ],
    [
     "kit/layout.js",
     10885,
     "1ffbf912443a"
+   ],
+   [
+    "kit/locks.js",
+    4938,
+    "74b7fe9440b3"
    ],
    [
     "kit/lockstep.js",
@@ -154,9 +164,19 @@
     "5ce3d870acce"
    ],
    [
+    "kit/problems.js",
+    691,
+    "b7b558c4acbc"
+   ],
+   [
+    "kit/saves.js",
+    12997,
+    "067ca7502cf6"
+   ],
+   [
     "kit/session.js",
-    6813,
-    "7b0ed758c023"
+    7414,
+    "79de135d50c3"
    ],
    [
     "kit/sound.js",
@@ -170,8 +190,8 @@
    ],
    [
     "kit/storage.js",
-    5739,
-    "b3793c10cb2f"
+    9451,
+    "b4fcb8c44487"
    ],
    [
     "kit/ui.js",
@@ -226,7 +246,7 @@
    [
     "kit/version.js",
     562,
-    "5a8679e105f1"
+    "3f92a7044471"
    ],
    [
     "games/games.js",
@@ -298,8 +318,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "06fa9cd36b68",
-   "size": 500752,
+   "hash": "1b0be13b9069",
+   "size": 502582,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -483,8 +503,8 @@
     ],
     [
      "games/cragmoor/world.js",
-     31572,
-     "3059f9f7ce0c"
+     33402,
+     "3c5829156c01"
     ],
     [
      "games/cragmoor/worlds.js",

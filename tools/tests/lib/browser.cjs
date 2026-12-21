@@ -43,6 +43,35 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   return { ctx, p };
 }
 
+// Wait until the page has drawn two more frames: the kit runs the game's steps in each frame, so a
+// key pressed before this has been seen by the game.
+const frame = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+// Press a key (n times), each press seen by the game before the next.
+async function press(p, key, n = 1) { for (let i = 0; i < n; i++) { await p.keyboard.press(key); await frame(p); } }
+// After opening play.html: wait until the game is running (the kit makes #fa-game's canvas once the
+// game's code has loaded and started).
+async function gameReady(p, ms = 20000) {
+  await until(() => p.evaluate(() => !!document.querySelector('#fa-game canvas') || !!document.getElementById('fa-block')?.textContent), ms);
+  await frame(p);
+}
+// Poll fn (async, truthy when done) until it is, or ms pass; returns its last value.
+async function until(fn, ms = 10000, every = 100) {
+  const end = Date.now() + ms;
+  let v;
+  while (!(v = await fn().catch(() => null)) && Date.now() < end) await new Promise((r) => setTimeout(r, every));
+  return v;
+}
+// The game's save as it landed on the phone (kit/saves.js: IndexedDB, the last good slot; else the older
+// localStorage save), as JSON text, or null.
+const savedGame = (p, g) => p.evaluate(async (g) => {
+  const { kitDB } = await import('./kit/db.js');
+  const ptr = await kitDB.get(`@save/${g}/ptr`);
+  const rec = ptr && !ptr.cleared ? await kitDB.get(`@save/${g}/${ptr.slot}`) : null;
+  if (rec?.json) return rec.json;
+  if (rec?.gz) return new Response(new Blob([rec.gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return ptr?.cleared ? null : localStorage.getItem(`fold-arcade.${g}.save`);
+}, g);
+
 // The pause menu's text, or 'closed'.
 const menu = (p) => p.evaluate(() => {
   const m = document.getElementById('fa-menu');
@@ -60,4 +89,4 @@ function done() {
   process.exitCode = failed ? 1 : 0;
 }
 
-module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done };
+module.exports = { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, frame, press, until, gameReady, savedGame };

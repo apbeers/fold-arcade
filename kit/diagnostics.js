@@ -6,6 +6,7 @@ import { updateLog } from './updates.js';
 import { KIT_VERSION, buildInfo } from './version.js';
 import { computeLayout, screenMode, readSafeArea, layoutHeight, knownDevice } from './layout.js';
 import { settings } from './storage.js';
+import { problemLog } from './problems.js';
 import { GAMES } from '../games/games.js';
 
 const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -43,6 +44,7 @@ export async function fullReport() {
   return {
     kit: KIT_VERSION,
     build: b,
+    problems: problemLog().slice(0, 10),
     updates: updateLog().slice(0, 8).map((e) => ({ ...e, at: new Date(e.at).toISOString() })),
     at: new Date().toISOString(),
     userAgent: navigator.userAgent,

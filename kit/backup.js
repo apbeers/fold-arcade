@@ -1,11 +1,14 @@
 // Back up and restore everything the arcade saved on this phone (Settings → Backup): the
 // localStorage keys (fold-arcade.*: saves, scores, stats, settings) and the IndexedDB data
-// (Cragmoor's worlds). One JSON file; typed arrays are stored as base64.
+// (Cragmoor's worlds, and each game's save slot, saves.js). One JSON file; typed arrays are stored as base64.
+// A backup from before saves moved to IndexedDB has the save slot in localStorage only: it's put back as
+// the newest save (saves.js restoreSave), so the restored game is the one that opens.
 //
 //   const text = await exportBackup()          a JSON string
 //   const r = await importBackup(text)         { keys, records } put back (overwrites the same keys)
 
 import { dumpDB, putDB } from './db.js';
+import { restoreSave } from './saves.js';
 
 const ROOT = 'fold-arcade.';
 const MAGIC = 'fold-arcade-backup';
@@ -53,6 +56,11 @@ export async function importBackup(text) {
   }
   const db = Array.isArray(data.db) ? decode(data.db).filter((e) => Array.isArray(e) && typeof e[0] === 'string') : [];
   await putDB(db);
+  for (const [k, v] of Object.entries(data.local)) {
+    const m = /^fold-arcade\.([^.]+)\.save$/.exec(k);
+    if (!m || typeof v !== 'string' || db.some((e) => e[0].startsWith(`@save/${m[1]}/`))) continue;
+    try { await restoreSave(m[1], k, v); localStorage.setItem(k, v); } catch { /* it's in localStorage, as before */ }   // (the same copy stays there too)
+  }
   return { keys, records: db.length };
 }
 
