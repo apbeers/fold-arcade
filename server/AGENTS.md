@@ -10,6 +10,7 @@ when you change behaviour (it's what the kit is built against).
 | `fold/settings.py` | Settings from env vars; every limit the apps rely on (bottom) |
 | `fold/api.py` | `@api` decorator: methods, `Authorization: Bearer` device auth, rate limits, JSON errors |
 | `fold/urls.py`, `fold/asgi.py` | HTTP routes (`/api/…`, `/admin/`), the `/ws` socket |
+| `fold/pool.py` | A fixed pool of `DB_THREADS` (default 4) database threads, one kept connection each, shared by HTTP requests and the socket's database calls (`pooled`); keep it well under Postgres's connection limit |
 | `fold/cors.py`, `fold/archive.py`, `fold/admin_tools.py` | CORS, archive-instead-of-delete, admin helpers |
 | `accounts/` | `Player`, `Device`, `LinkRequest`; word codes (`codes.py`), names (`names.py`), views |
 | `worlds/` | `World` (world or room: `persistent`), `Member`, `Invite`; `lease.py` (compare-and-set), `presence.py` (in memory), `rooms.py` (idle rooms close), `consumers.py` (the socket), views |
@@ -36,4 +37,4 @@ Tests: `uv run pytest -q` (parallel, SQLite, ~5 s) or `tools/tests/run.sh server
 Deploy: pushing `server/**` to `main` runs `.github/workflows/server.yml` (tests, then `git push` of
 `server/` to the Heroku app named by the `HEROKU_APP` secret, then waits for `/api/health` to show the commit).
 Heroku config vars: `DJANGO_SECRET_KEY`, `DATABASE_URL` (Heroku Postgres); optional `ALLOWED_HOSTS`,
-`ICE_SERVERS` (JSON list of STUN/TURN servers), limits like `PLAYER_QUOTA_BYTES`.
+`ICE_SERVERS` (JSON list of STUN/TURN servers), `DB_THREADS` (database threads and connections, default 4), limits like `PLAYER_QUOTA_BYTES`.
