@@ -81,3 +81,10 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
     plain distance fade that hides where the far land ends, since that isn't weather, but make it clear and
     constant (same in every weather, never flashing at ground level). Check the fog test and the looks tests
     still make sense, and say in the Guide if it mentions mist or fog.
+19. **Block-breaking cracks should be one crack that grows.** Today each of the 8 stages is drawn as new,
+    different random lines (`crack0`…`crack7` in `games/cragmoor/textures.js`, each starting its random lines
+    over with the same seed but more of them), so the cracks jump around from stage to stage. Make it one
+    crack: draw a single crack pattern once (a small start at the centre, branching outward), and let each stage
+    show more of that same pattern, so each stage contains the one before it and the crack only spreads. Small
+    first marks, long branches by the last stage, and the block breaking at the end. Same look in every texture
+    pack. Add a test that stage n's pixels are all still there in stage n+1.
