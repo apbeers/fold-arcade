@@ -20,3 +20,9 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    Esc "goes back" to the same main menu instead of opening the pause menu; a second Esc pauses. Seen in
    `browser/cragmoor.cjs`, which waits for each Esc's change to get past it. Check whether a player can reach it
    (Save and quit, a world that can't open); if so, don't push the main menu when it's already on top.
+
+## Next batch: owner's to-do list (collected 2026-12-21, not started)
+
+7. **Scan a QR code from a picture.** Next to the camera and the type-a-code box, add a way to pick an image
+   (photo library or files) and read the QR code in it, since people often send screenshots of codes. Works on
+   phones and computers, offline (decode on the device with the kit's QR reader).
