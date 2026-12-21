@@ -211,8 +211,11 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   // Edit World: rename it and change its mode
   d.toTitle();
   for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
-  g.tap('x');
-  check('X on the list opens Edit World for the picked world', H.page === 'edit' && H.target === second);
+  g.tap('x');                                              // ⋯: the kit's page for that world
+  const more = M.items().map((it) => it.label).join(', ');
+  check('X on the list opens the picked world\'s page: Play, Edit, Delete, Back (Share needs the server)', M.page()?.title === d.savedWorlds()[0].name && more === 'Play, Edit, Delete, Back', `${M.page()?.title}: ${more}`);
+  M.choose('Edit');
+  check('…Edit opens Edit World for it', H.page === 'edit' && H.target === second);
   M.more(M.items().findIndex((it) => it.label === 'Name'));   // Name: another (🎲)
   const renamed = H.edit.name;
   M.choose('Game mode', 1);                                // Mode: Creative
@@ -224,8 +227,8 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const n0 = d.savedWorlds().length;
   g.tap('down');                                           // the first world (the one played longest ago)
   const target = d.savedWorlds()[d.home.sel]?.id;
-  g.tap('x');                                              // Edit World
-  M.choose('Delete world');
+  g.tap('x');                                              // ⋯
+  M.choose('Delete');
   const asked = !!M.page()?.confirm && M.items()[M.focus]?.label === 'Cancel' && d.savedWorlds().length === n0;
   M.choose('Delete');                                      // Delete, on the question
   await wait(() => d.savedWorlds().length < n0);
@@ -254,7 +257,9 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('a world from a newer Cragmoor doesn’t open, and the menu says why', d.S.phase === 'title' && /newer Cragmoor/.test(d.S.notice?.text || '') && /kept safe/i.test(d.S.notice?.text || ''), d.S.notice?.text);
   check('…it stays on the list, marked kept safe, and its save is untouched', !!kept?.kept && d.savedWorlds().some((w) => w.id === 'wnewer1') && (await d.worldSave.get('wnewer1'))?.sv === 99);
   g.tap('x');
-  check('…Edit doesn’t open on it', H.page !== 'edit');
+  const keptMore = M.items();
+  check('…Edit doesn’t open on it: its page has no Edit, and Play is off', H.page !== 'edit' && !keptMore.some((it) => it.label === 'Edit') && keptMore.find((it) => it.label === 'Play')?.off === true, keptMore.map((it) => it.label).join(', '));
+  M.choose('Back');
 
   // a two-phone game left over (its link gone while the app was away) never blocks opening a world;
   // Continue skips the kept world for one that opens
