@@ -71,6 +71,8 @@ try {
   const linked = await until(() => A.room.peers.size === 2 && B.room.peers.size === 2 && C.room.peers.size === 2, 8000);
   check('both guests link to the host and know each other', linked && !B.room.isHost && B.room.hostId === A.room.me, `${A.room.peers.size}/${B.room.peers.size}/${C.room.peers.size}`);
   check('the links are direct (WebRTC) when they can be', A.room.via(B.room.me) === 'direct' && C.room.via(0) === 'direct');
+  const heardJoin = () => { const j = A.events.filter((e) => e.type === 'join'); return j.some((e) => e.data.name === 'Bob' && e.data.tag === 'Bob') && j.some((e) => e.data.name === 'Cat'); };
+  await until(heardJoin, 10000);                       // (the event can land a moment after the links are up)
   const joins = A.events.filter((e) => e.type === 'join');
   check('the host hears who joined, with their name from the server and the game’s info', joins.some((e) => e.data.name === 'Bob' && e.data.tag === 'Bob') && joins.some((e) => e.data.name === 'Cat'));
 

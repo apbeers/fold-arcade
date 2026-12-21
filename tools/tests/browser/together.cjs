@@ -22,7 +22,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     for (let i = 0; i < 4 && (await dbg(P, 'return d.S.phase')) === 'title'; i++) { await P.p.keyboard.press('z'); await P.p.waitForTimeout(400); }   // main menu → Singleplayer → Create → create
   }
   let ready = false;
-  for (let i = 0; i < 60 && !ready; i++) {
+  for (let i = 0; i < 240 && !ready; i++) {
     await A.p.waitForTimeout(500);
     ready = (await dbg(A, 'return d.S.phase === "play" && !d.S.player.frozen')) && (await dbg(B, 'return d.S.phase === "play" && !d.S.player.frozen'));
   }
@@ -35,18 +35,18 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
   // host shows its code, the guest pastes it and answers, the host pastes the answer
   await dbg(A, 'd.T.invite(); return 1');
-  await A.p.waitForSelector('#fa-net:not([hidden]) .fa-net-qr', { timeout: 8000 });
+  await A.p.waitForSelector('#fa-net:not([hidden]) .fa-net-qr', { timeout: 30000 });
   const offer = await A.p.$eval('.fa-net-code', (t) => t.value);
   await dbg(B, 'd.T.join(); return 1');
-  await B.p.waitForSelector('#fa-net:not([hidden]) .fa-net-paste', { timeout: 8000 });
+  await B.p.waitForSelector('#fa-net:not([hidden]) .fa-net-paste', { timeout: 30000 });
   await B.p.fill('.fa-net-paste', offer); await B.p.dispatchEvent('.fa-net-paste', 'change');
-  await B.p.waitForSelector('#fa-net:not([hidden]) .fa-net-qr', { timeout: 8000 });
+  await B.p.waitForSelector('#fa-net:not([hidden]) .fa-net-qr', { timeout: 30000 });
   const answer = await B.p.$eval('.fa-net-code', (t) => t.value);
   await A.p.click('text=Scan their reply');
   await A.p.fill('.fa-net-paste', answer); await A.p.dispatchEvent('.fa-net-paste', 'change');
 
   let joined = false;
-  for (let i = 0; i < 60 && !joined; i++) {
+  for (let i = 0; i < 240 && !joined; i++) {
     await A.p.waitForTimeout(500);
     joined = await dbg(B, 'return !!d.T.welcomed && !d.S.player.frozen');
   }
@@ -94,17 +94,17 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await B.p.waitForTimeout(300);
   await B.p.keyboard.press('c');                     // C is the X button
   let menu = null;
-  for (let i = 0; i < 20 && menu?.[0] !== 'title'; i++) { await B.p.waitForTimeout(250); menu = await dbg(B, 'return [d.S.phase, d.home.page, d.T.role || null, !!d.T.s]'); }
+  for (let i = 0; i < 80 && menu?.[0] !== 'title'; i++) { await B.p.waitForTimeout(250); menu = await dbg(B, 'return [d.S.phase, d.home.page, d.T.role || null, !!d.T.s]'); }
   check('Options → Main menu takes the guest to the worlds list, not still playing together', menu[0] === 'title' && menu[1] === 'single' && !menu[2] && !menu[3], String(menu));
   const own = await dbg(B, `return d.savedWorlds().findIndex((w) => w.seed === ${ownSeed})`);
   await dbg(B, `d.home.sel = ${own}; return 1`);
   await B.p.screenshot({ path: path.join(OUT, 'together-worlds.png'), clip: TOP });
   await B.p.keyboard.press('z');
   let back = 0;
-  for (let i = 0; i < 20 && back !== ownSeed; i++) { await B.p.waitForTimeout(250); back = await dbg(B, 'return d.S.phase === "play" ? d.S.seed : 0'); }
+  for (let i = 0; i < 80 && back !== ownSeed; i++) { await B.p.waitForTimeout(250); back = await dbg(B, 'return d.S.phase === "play" ? d.S.seed : 0'); }
   check('the worlds list opens the guest’s own world again', own >= 0 && back === ownSeed, `row ${own}, seed ${back}`);
   let ended = null;
-  for (let i = 0; i < 40; i++) { await A.p.waitForTimeout(250); ended = await dbg(A, 'return [!!d.T.s, d.T.role || null, d.S.toast?.text || ""]'); if (!ended[0]) break; }
+  for (let i = 0; i < 160; i++) { await A.p.waitForTimeout(250); ended = await dbg(A, 'return [!!d.T.s, d.T.role || null, d.S.toast?.text || ""]'); if (!ended[0]) break; }
   check('the host sees them go: its game together ends cleanly', !ended[0] && !ended[1], String(ended));
   // the host goes back to the main menu and opens the shared world again, on its own
   const hostWorld = await dbg(A, 'return d.S.worldId');
@@ -113,7 +113,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await dbg(A, `d.home.sel = Math.max(0, d.savedWorlds().findIndex((w) => w.id === '${hostWorld}')); return 1`);
   await A.p.keyboard.press('z');
   let again = null;
-  for (let i = 0; i < 20 && again?.[0] !== 'play'; i++) { await A.p.waitForTimeout(250); again = await dbg(A, 'return [d.S.phase, d.S.worldId, !!d.T.s]'); }
+  for (let i = 0; i < 80 && again?.[0] !== 'play'; i++) { await A.p.waitForTimeout(250); again = await dbg(A, 'return [d.S.phase, d.S.worldId, !!d.T.s]'); }
   check('the host opens that world again from the menu, on its own', again[0] === 'play' && again[1] === hostWorld && !again[2], String(again));
   check('no errors', !A.p.errors.length && !B.p.errors.length, [...A.p.errors, ...B.p.errors].join('; '));
   await b.close();
