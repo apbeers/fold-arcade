@@ -8,6 +8,7 @@
 #   tools/tests/run.sh --area kit      the files that matter for one area (--area list: the areas)
 #   tools/tests/run.sh                 everything (when --changed says shared core changed)
 #   tools/tests/run.sh bots            just the game bots (no browser);  browser: just the browser tests
+#   tools/tests/run.sh server          the platform server's tests (pytest via uv; in "all" when uv is installed)
 #   tools/tests/run.sh cragmoor        every test whose file name contains "cragmoor" (several names at once too)
 #   JOBS=2 tools/tests/run.sh          how many run at once (default: as many as the machine has free)
 #   REPEAT=5 tools/tests/run.sh twophones   run each file 5 times (hunting a flaky check)
@@ -33,6 +34,7 @@ cd "$(dirname "$0")/../.." || exit 1
 ROOT=$PWD DIR=tools/tests
 TIMES=$DIR/out/times.txt LOCK=/tmp/fold-arcade-suite.lock
 all=("$DIR"/bots/*.mjs "$DIR"/browser/*.cjs)
+command -v uv >/dev/null 2>&1 && all+=("$DIR"/server/pytest.mjs)
 
 # Tests as "path games": games is * (all) or the FOLD_GAMES a smoke run is narrowed to (map.mjs).
 tests=()
@@ -41,7 +43,7 @@ from_map() {   # read map.mjs's plan: show why, keep the runs; a "full" line mea
   while IFS= read -r line; do
     case "$line" in
       why\ *)  echo "${line#why }" ;;
-      run\ *)  set -- ${line#run }; tests+=("$DIR/$1.$([[ $1 == bots/* ]] && echo mjs || echo cjs) $2") ;;
+      run\ *)  set -- ${line#run }; tests+=("$DIR/$1.$([[ $1 == browser/* ]] && echo cjs || echo mjs) $2") ;;
       full\ *) echo "${line#full }"; full=1 ;;
       none)    echo "nothing to test"; exit 0 ;;
     esac
@@ -56,9 +58,10 @@ while [ $# -gt 0 ]; do
     all)     for t in "${all[@]}"; do tests+=("$t *"); done ;;
     bots)    for t in "$DIR"/bots/*.mjs; do tests+=("$t *"); done ;;
     browser) for t in "$DIR"/browser/*.cjs; do tests+=("$t *"); done ;;
+    server)  tests+=("$DIR/server/pytest.mjs *") ;;
     --area)  a=${1:-list}; shift
              plan=$(node "$DIR/map.mjs" --area "$a") || { echo "${plan#full }"; exit 2; }
-             if [ "$a" = list ]; then sed 's/^why //' <<<"$plan"; echo "(server/ has its own tests too)"; exit 0; fi
+             if [ "$a" = list ]; then sed 's/^why //' <<<"$plan"; exit 0; fi
              from_map <<<"$plan" ;;
     --changed) base=origin/main; [ -n "${1:-}" ] && [[ $1 != -* ]] && { base=$1; shift; }
              plan=$(node "$DIR/map.mjs" --changed "$base") || { echo "map.mjs failed"; exit 2; }

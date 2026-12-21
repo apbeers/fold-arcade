@@ -40,7 +40,21 @@
 //                                  // coming back to the app); the player comes back to that menu.
 //                                  // START still opens the kit's.
 //     mouseLook: true,             // desktop: click the game to capture the mouse for input.look();
-//                                  // set k.mouseLook = false while showing a screen to click on
+//                                  // set k.mouseLook = false while showing a screen to click on (and
+//                                  // back to true: the kit captures it again). Esc lets it go (menu).
+//     keys: { a: ['Space'], bag: { keys: ['KeyE'], label: 'Bag' }, b: { label: 'Brake' } },
+//                                  // keyboard and mouse on a computer: a kit button's keys for this game, and
+//                                  // the game's own actions (read like buttons: k.input.pressed('bag')); see
+//                                  // input.js; a label alone names a kit button and keeps its keys. Elsewhere
+//                                  // (a phone with a keyboard) the kit's keys stay. Shown in the key hint and
+//                                  // the pause menu's Controls (computers), where players change them
+//     mouseButtons: true,          // mouse buttons and wheel reach the game as keys without capturing
+//                                  // the mouse (a game aimed with the mouse)
+//     escape(k) {},                // Esc on a computer with the mouse free: return true if the game closed
+//                                  // a screen of its own with it, or a button's name ('b') to have it
+//                                  // pressed for one step (the kit then doesn't open the menu)
+//     wideView: true,              // 3D on a computer: the 3D view fills the whole window (k.view says how
+//                                  // far past the 320 x 225 game screen it reaches); the HUD stays 320 x 225
 //   }
 //
 // Manual and Ask: ship games/<id>/manual.js (export const MANUAL = [{ title, body }]) and the pause
@@ -62,6 +76,9 @@
 //   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
 //               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
+//   k.desktop   true on a computer (the game fills the window; keyboard and mouse; no touch controller)
+//   k.view      the 3D view in game pixels { x, y, w, h }: { 0, 0, 320, 225 } unless wideView reaches past it
+//   k.openHelp('chat' | 'manual')  opens Ask or the Manual from the game (a key for it on a computer)
 //   k.cover     what the phone draws over the game, in game pixels ({ x, y, w, h }), or null:
 //               on the outer screen, the status bar pill in the top-right corner. Keep text
 //               and buttons out of it. k.hudRight is the right edge to use for the top HUD
@@ -109,6 +126,8 @@ import { createStats } from './stats.js';
 import { createQuality } from './quality.js';
 import { loadManual } from './manual-data.js';
 import { createHelp } from './help.js';
+import { loadKeys } from './input.js';
+import { createControls, keySection, keyHint } from './controls.js';
 
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
@@ -195,6 +214,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     shakeAmount: 0,
     shake(px) { k.shakeAmount = Math.max(k.shakeAmount, px); },
     quality: createQuality(),     // Auto graphics quality: the game's levels stepped by measured frames (quality.js)
+    desktop: false,               // a computer: keyboard and mouse, the game fills the window
+    view: { x: 0, y: 0, w: W, h: H },
   };
   stats.quality = k.quality;
   // the 3D view's sharpness as a share of the screen's (a game's quality level): the drawing buffer follows it
@@ -218,6 +239,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.achieved = (id) => tracker.has(id);
   k.problem = (text) => { console.warn(`${entry.id}:`, text); noteProblem(entry.id, text); };
   tracker.opened();
+  const dialogs = {};   // kit screens over the game that are open (pairing): the mouse stays free
   // Screens over the game (pairing): the game screen's box, and --fa-top (how far down the status bar
   // reaches) so their ✕ and text stay below it.
   function placeOverGame(el) {
@@ -231,7 +253,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.net = createNet({
     parent: document.body,
     placeOver: placeOverGame,
-    onOpenChange: (open) => { input.reset(); pad.releaseAll?.(); if (open && document.pointerLockElement) document.exitPointerLock?.(); },
+    onOpenChange: (open) => { dialogs.net = open; input.reset(); pad.releaseAll?.(); if (open) releaseLock(); },
   });
   k.net.Lockstep = Lockstep;
   // More than two phones, host-led (see session.js): k.net.session({ max, info }), k.net.Smooth.
@@ -265,6 +287,18 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   }
 
   input.remap = { ...settings.get('buttons') };
+  // Keyboard and mouse (input.js): the kit's keys, the game's own (game.keys) and the player's.
+  // (the game's own keys on a computer; phones and tablets with a keyboard keep the kit's, like a controller)
+  input.setBindings(entry.id, {});
+  // the mouse's one speed and invert (Controls, Settings → Keyboard and mouse), and (a wideView game) the
+  // interface size, kept with the keys on this device
+  let uiScale = 1;
+  const applyMouse = (relay = true) => {
+    const st = loadKeys(); input.mouseSens = 2 ** (((+st.sens || 5) - 5) / 2.5); input.mouseInvert = !!st.invert;
+    const u = Math.max(0.5, Math.min(1, +st.ui || 1));
+    if (u !== uiScale) { uiScale = u; if (relay && L) { lastKey = ''; relayout(); } }
+  };
+  applyMouse(false);   // (before the first layout, which reads it)
   const pad = createPad(padEl, input, {
     layout: game.pad || 'dpad-ab', fourWay: !!game.fourWay, labels: game.padLabels || {}, onMenu: () => toggleMenu(),
     lefty: !!settings.get('lefty'), remap: input.remap,
@@ -273,40 +307,146 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // The game screen is a touch screen too: fingers (or the mouse) on it become input.pointer(),
   // in game pixels. Ignored while the mouse is captured for mouse look.
   const toGame = (e) => {
-    const r = canvas.getBoundingClientRect();
-    return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
+    const r = canvas.getBoundingClientRect(), v = k.view;
+    return [(e.clientX - r.left) / r.width * v.w + v.x, (e.clientY - r.top) / r.height * v.h + v.y];
   };
+  const mouseInfo = (e) => (e.pointerType === 'mouse' ? { mouse: true, button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey } : null);
   gameBox.addEventListener('pointerdown', (e) => {
     if (menuOpen || document.pointerLockElement) return;
-    input.pointerDown(e.pointerId, ...toGame(e));
+    input.pointerDown(e.pointerId, ...toGame(e), mouseInfo(e));
     try { gameBox.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
   });
-  gameBox.addEventListener('pointermove', (e) => input.pointerMove(e.pointerId, ...toGame(e)));
+  gameBox.addEventListener('pointermove', (e) => {
+    input.pointerMove(e.pointerId, ...toGame(e));
+    if (e.pointerType === 'mouse' && !locked()) input.setHover(...toGame(e), true, { shift: e.shiftKey, ctrl: e.ctrlKey });
+  });
+  gameBox.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') input.setHover(input.hov.x, input.hov.y, false); });
   const ptrUp = (e) => input.pointerUp(e.pointerId, ...toGame(e));
   gameBox.addEventListener('pointerup', ptrUp);
   gameBox.addEventListener('pointercancel', (e) => input.pointerUp(e.pointerId));
+  gameBox.addEventListener('contextmenu', (e) => { if (L?.mode === 'desktop' || game.mouseLook) e.preventDefault(); });
 
-  // Desktop mouse look: click the game to capture the mouse; it moves input.look(),
-  // left button = ZR, right button = ZL. Esc releases it (and opens the menu).
-  // A game turns capturing off while it shows a screen to click on: k.mouseLook = false.
+  // Mouse buttons and the wheel as keys ('Mouse0', 'WheelUp': input.js): while the mouse is captured,
+  // or over the game for a game with mouseButtons. The wheel's notches (input.wheel()) always.
+  const feedMouse = () => locked() || !!game.mouseButtons;
+  gameBox.addEventListener('mousedown', (e) => { if (feedMouse() && !menuOpen) { input.pressCode(`Mouse${e.button}`); if (e.button === 1) e.preventDefault(); } });
+  addEventListener('mouseup', (e) => input.releaseCode(`Mouse${e.button}`));
+  let wheelAcc = 0, wheelAt = 0;
+  gameBox.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (menuOpen) return;
+    const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1);
+    // a mouse wheel's notch is one big step; a trackpad sends many small ones: add them up
+    if (Math.abs(dy) >= 50) { wheelAcc = 0; input.addWheel(dy, feedMouse()); return; }
+    if (e.timeStamp - wheelAt > 250 || Math.sign(dy) !== Math.sign(wheelAcc)) wheelAcc = 0;
+    wheelAt = e.timeStamp; wheelAcc += dy;
+    if (Math.abs(wheelAcc) >= 60) { input.addWheel(wheelAcc, feedMouse()); wheelAcc = 0; }
+  }, { passive: false });
+
+  // Desktop mouse look: click the game to capture the mouse; it moves input.look() (left button =
+  // ZR, right button = ZL by default: KEYS in input.js). Esc releases it (and opens the menu).
+  // A game turns capturing off while it shows a screen to click on: k.mouseLook = false; setting it
+  // back to true captures the mouse again. The raw mouse (no acceleration) where the browser has it.
   let mouseLookOn = !!game.mouseLook, releasing = false;
   const locked = () => document.pointerLockElement === gameBox;
+  function releaseLock() { if (document.pointerLockElement) { releasing = true; document.exitPointerLock?.(); } }
+  function canLock() { return L?.mode === 'desktop' && !!game.mouseLook && mouseLookOn && started && !menuOpen && !blocked && !ownMenu() && !dialogs.net; }
+  function requestLock() {
+    if (!canLock() || locked() || !gameBox.requestPointerLock) return;
+    const plain = () => { try { gameBox.requestPointerLock()?.catch?.(() => {}); } catch { /* not now */ } };
+    try {
+      const r = gameBox.requestPointerLock({ unadjustedMovement: true });
+      r?.catch?.((err) => { if (err?.name === 'NotSupportedError') plain(); });
+    } catch { plain(); }
+  }
   Object.defineProperty(k, 'mouseLook', {
     get: () => mouseLookOn,
-    set: (on) => { mouseLookOn = !!on && !!game.mouseLook; if (!mouseLookOn && locked()) { releasing = true; document.exitPointerLock(); } },
+    set: (on) => {
+      const was = mouseLookOn;
+      mouseLookOn = !!on && !!game.mouseLook;
+      if (!mouseLookOn && locked()) releaseLock();
+      else if (mouseLookOn && !was) requestLock();   // back from a screen of the game's: capture again
+    },
   });
   if (game.mouseLook) {
-    gameBox.addEventListener('click', () => { if (L?.mode === 'desktop' && mouseLookOn && !menuOpen && !locked()) gameBox.requestPointerLock?.(); });
-    addEventListener('mousemove', (e) => { if (locked()) input.addLook(e.movementX / 700, e.movementY / 700); });
-    gameBox.addEventListener('mousedown', (e) => { if (locked()) input.down('keys', e.button === 2 ? 'zl' : 'zr'); });
-    addEventListener('mouseup', (e) => input.up('keys', e.button === 2 ? 'zl' : 'zr'));
-    gameBox.addEventListener('contextmenu', (e) => e.preventDefault());
+    gameBox.addEventListener('click', () => { if (canLock() && !locked()) requestLock(); });
+    addEventListener('mousemove', (e) => { if (locked()) input.addMouseLook(e.movementX, e.movementY); });
     document.addEventListener('pointerlockchange', () => {
+      document.body.dataset.locked = locked() ? '1' : '';
+      if (locked()) { input.reset(); return; }
       if (releasing) { releasing = false; return; }
-      if (!locked() && started && !menuOpen && L?.mode === 'desktop' && !ownMenu()) openMenu();
+      if (started && !menuOpen && L?.mode === 'desktop' && !ownMenu()) openMenu();
     });
   }
-  input.onSystem = (what) => { if (what === 'menu') toggleMenu(); };
+  // "Click to play": a computer's game with mouse look, the mouse not captured, nothing over it.
+  const clickHint = h('div', { id: 'fa-click', hidden: true }, h('b', { textContent: 'Click to play' }), h('span', { textContent: 'Esc: menu' }));
+  gameBox.append(clickHint);
+  function showClickHint() {
+    const on = canLock() && !locked() && !overlayStep && !controls.open;
+    if (clickHint.hidden === on) clickHint.hidden = !on;
+  }
+  // The keys on screen (computers): a line of the game's main keys across the top of the window, while the
+  // pause menu is open and for the first seconds of play (each time play starts again).
+  const keyBar = h('div', { id: 'fa-keyhint', hidden: true });
+  document.body.append(keyBar);
+  let keyBarUntil = 0;
+  const showKeys = (secs = 10) => { keyBarUntil = performance.now() + secs * 1000; };
+  function updateKeyBar() {
+    const on = L?.mode === 'desktop' && !blocked && !controls.open && !overlayStep && (menuOpen || performance.now() < keyBarUntil);
+    if (on && !keyBar.textContent) {   // one piece per key, each kept on one line
+      const parts = keyHint(input, game.padLabels, !!(game.mouseLook || game.mouseButtons)).split('   ·   ');
+      keyBar.replaceChildren(...parts.flatMap((t, i) => [...(i ? [' · '] : []), h('span', { textContent: t })]));
+    }
+    keyBar.classList.toggle('fade', on && !menuOpen && keyBarUntil - performance.now() < 1500);
+    if (keyBar.hidden === on) keyBar.hidden = !on;
+  }
+
+  // Keys the kit keeps for itself on a computer: F11 full screen, F3 stats; in the menu Tab moves.
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {});
+    else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {});
+  }
+  document.addEventListener('fullscreenchange', () => {
+    // in full screen Chrome lets the game keep Ctrl+W and friends (sprinting while moving won't close the tab)
+    if (document.fullscreenElement) navigator.keyboard?.lock?.(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyT', 'KeyN', 'Tab'])?.catch?.(() => {});
+    else navigator.keyboard?.unlock?.();
+    if (menuOpen && !menuSub && !overlayStep) buildMenu();
+  });
+  input.onKey = (e) => {
+    if (controls.open) return controls.key(e);
+    if (e.code === 'F11' && L?.mode === 'desktop') { if (!e.repeat) toggleFullscreen(); return true; }
+    if (e.code === 'F3' && !e.repeat && !overlayStep && !input.byCode.has('F3')) { stats.set(!stats.on); return true; }   // (unless the game has its own use for F3)
+    if (menuOpen && !overlayStep && calib.hidden && e.code === 'Tab') {
+      menuIndex = (menuIndex + (e.shiftKey ? menuItems.length - 1 : 1)) % menuItems.length; highlightMenu(); return true;
+    }
+    return false;
+  };
+  // Ctrl held (sprinting) and the window about to close: ask first (Ctrl+W by accident)
+  addEventListener('beforeunload', (e) => {
+    if (L?.mode === 'desktop' && started && (input.codes.has('ControlLeft') || input.codes.has('ControlRight'))) { e.preventDefault(); e.returnValue = ''; }
+  });
+  // The pause menu's Controls (computers): every key the game uses, and changing them.
+  const controls = createControls({
+    parent: document.body, input, gameId: entry.id, title: game.title || entry.title, labels: game.padLabels || {},
+    area: () => menuArea(),
+    onClose: () => { keyBar.textContent = ''; if (menuOpen) { buildMenu(); placeMenu(); menu.hidden = false; } input.reset(); },
+    onMouse: () => applyMouse(),
+    mouse: !!(game.mouseLook || game.mouseButtons), look: !!game.mouseLook, ui: !!(three && game.wideView),
+  });
+
+  input.onSystem = (what, how) => {
+    if (what !== 'menu') return;
+    if (controls.open) { controls.close(); return; }
+    // Esc on a computer closes the game's own screen first (its bag, a book), then opens the menu
+    if (how === 'escape' && !menuOpen && started && !blocked) {
+      try {
+        const r = game.escape?.(k);
+        // true: done; a button's name: pressed for the game for one step (its own way back)
+        if (r) { input.reset(); if (typeof r === 'string') input.latched.add(r); return; }
+      } catch (e) { console.warn(e); }
+    }
+    toggleMenu();
+  };
   // Android's Back gesture or button (and a browser's Back) works like Escape: it opens or closes the
   // pause menu instead of leaving the game. Home in the menu leaves (saving first).
   history.pushState({ faGame: 1 }, '');
@@ -326,7 +466,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   };
   let blocked = false;
   let lastScreen = null;
-  let lastKey = '';
+  let lastKey = '', lastGl = '';
 
   function relayout() {
     const next = computeLayout();
@@ -339,6 +479,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     L = next;
     lastScreen = L.screen;
     k.layout = L;
+    if (k.desktop !== (L.mode === 'desktop')) { k.desktop = L.mode === 'desktop'; input.setBindings(entry.id, k.desktop ? game.keys || {} : {}); keyBar.textContent = ''; }
     k.quality.desktop = L.mode === 'desktop';   // (a computer: Auto quality holds the display's own rate)
     // Stretch the page over the dead band iOS leaves in installed apps (see layoutHeight).
     const stretch = L.height > innerHeight ? `${L.height}px` : '';
@@ -371,10 +512,16 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     }
 
     const g = L.game;
-    const scale = Math.min(g.w / W, g.h / H);
+    // wideView (a 3D game on a computer): the view, and the 2D layer with it, fill the whole window;
+    // the game's 320 x 225 stays in the middle and k.view says how far past it they reach. Interface size
+    // (Controls) makes the 320 x 225 smaller, for a big monitor: k.view just reaches further.
+    const wide = !!(three && game.wideView && L.mode === 'desktop');
+    const scale = Math.min(g.w / W, g.h / H) * (wide ? uiScale : 1);
     const cw = W * scale, ch = H * scale;
     Object.assign(gameBox.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
-    Object.assign(canvas.style, { left: `${(g.w - cw) / 2}px`, top: `${(g.h - ch) / 2}px`, width: `${cw}px`, height: `${ch}px` });
+    k.view = wide ? { x: -(g.w - cw) / 2 / scale, y: -(g.h - ch) / 2 / scale, w: g.w / scale, h: g.h / scale } : { x: 0, y: 0, w: W, h: H };
+    Object.assign(canvas.style, wide ? { left: '0px', top: '0px', width: `${g.w}px`, height: `${g.h}px` }
+      : { left: `${(g.w - cw) / 2}px`, top: `${(g.h - ch) / 2}px`, width: `${cw}px`, height: `${ch}px` });
     // The covered corner, in game pixels.
     const c = L.cover;
     if (c) {
@@ -388,14 +535,17 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     document.body.dataset.hudRight = k.hudRight;   // for tests
     // Resizing a canvas clears it: only when the size really changed, and then draw the
     // frame again straight away so there's never an empty one on screen.
-    const bw = Math.round(cw * devicePixelRatio), bh = Math.round(ch * devicePixelRatio);
+    const bw = Math.round((wide ? g.w : cw) * devicePixelRatio), bh = Math.round((wide ? g.h : ch) * devicePixelRatio);
     const resized = canvas.width !== bw || canvas.height !== bh;
     if (resized) { canvas.width = bw; canvas.height = bh; }
-    if (three && resized) {
+    const glKey = three && (wide ? `w${g.w}x${g.h}` : `${canvas.style.left}${canvas.style.top}${cw}x${ch}`);
+    const glResized = three && (resized || glKey !== lastGl);
+    if (glResized) {
+      lastGl = glKey;
       Object.assign(three.canvas.style, { left: canvas.style.left, top: canvas.style.top, width: canvas.style.width, height: canvas.style.height });
       // Full sharpness, but capped at 2x: 3x costs a lot of battery for little gain.
       three.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * renderScale);
-      three.renderer.setSize(Math.round(cw), Math.round(ch), false);
+      three.renderer.setSize(Math.round(wide ? g.w : cw), Math.round(wide ? g.h : ch), false);
     }
     gameBox.style.background = game.background || '#000';
     calib.style.height = `${L.height}px`;
@@ -408,7 +558,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     stats.place(g.x + (g.w - cw) / 2 + 4, g.y + (g.h - ch) / 2 + GAME_INSET_TOP * scale + 2);
     if (menuOpen) placeMenu();
     help.place();
-    if (resized && started) render();
+    if ((resized || glResized) && started) render();
   }
 
   // The installed app opens at one size and settles on another a moment later, and
@@ -417,7 +567,13 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // little later in case it moved after all).
   let relayoutTimer = 0, settling = false;
   const sizeNow = () => `${innerWidth}x${innerHeight}x${visualViewport?.width || 0}x${visualViewport?.height || 0}`;
+  let rafRelayout = 0;
   function scheduleRelayout() {
+    // A computer's window being dragged bigger or smaller: follow it every frame (no fold to wait for)
+    if (L?.mode === 'desktop' && computeLayout().mode === 'desktop') {
+      if (!rafRelayout) rafRelayout = requestAnimationFrame(() => { rafRelayout = 0; relayout(); });
+      return;
+    }
     clearTimeout(relayoutTimer);
     relayoutTimer = setTimeout(relayout, 400);
     if (settling) return;
@@ -456,6 +612,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let overlayStep = null;
   let help = createHelp({ manual: null });
   (opts.manual !== undefined ? Promise.resolve(opts.manual) : loadManual(entry.id)).then((manual) => {
+    // on a computer the manual (and Ask) also know the keys: a "Keyboard and mouse" page from the bindings
+    if (manual && L?.mode === 'desktop') manual = [...manual, keySection(input, game.padLabels, !!(game.mouseLook || game.mouseButtons))];
     help = createHelp({
       title: game.title || entry.title, manual,
       fullArea: menuArea,
@@ -471,6 +629,14 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     });
     if (menuOpen && !overlayStep && !menu.hidden && !menuSub) buildMenu();
   });
+
+  // A key of the game's opens Ask or the Manual (Cragmoor's T)
+  k.openHelp = (which = 'chat') => {
+    if (!help.has || menuOpen || blocked) return false;
+    releaseLock();
+    if (which === 'manual') help.openManual(); else help.openChat();
+    return true;
+  };
 
   let menuSub = null;
   function buildMenu(sub = null) {
@@ -493,6 +659,10 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (game.music) items.push([`Music: ${settings.get('music') ? 'On' : 'Off'}`, () => { settings.set('music', !settings.get('music')); buildMenu(); }]);
     items.push([`Stats: ${stats.on ? 'On' : 'Off'}`, () => { stats.set(!stats.on); buildMenu(); }]);
     if (L.mode === 'split') items.push(['Adjust split', openCalibration]);
+    if (L.mode === 'desktop') {
+      items.push(['Controls', () => { menu.hidden = true; controls.show(); }, 'desk']);
+      if (document.fullscreenEnabled) items.push([document.fullscreenElement ? 'Window' : 'Full screen', () => toggleFullscreen(), 'desk']);
+    }
     if (help.has) items.push(['Manual', () => help.openManual(), 'help'], ['Ask', () => help.openChat(), 'help']);
     items.push(['Home', () => { autosave(); location.href = './'; }]);
     menuItems = items;
@@ -533,7 +703,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     menuNote = note;
     sound.pauseLoops(true);
     menuIndex = 0;
-    if (document.pointerLockElement) document.exitPointerLock?.();
+    releaseLock();
     buildMenu();
     placeMenu();
     menu.hidden = false;
@@ -546,6 +716,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     menu.hidden = true;
     input.reset();
     pad.releaseAll();
+    controls.close(true);
+    showKeys();
+    requestLock();          // a computer: back to looking around (or "Click to play" if the browser says not yet)
   }
 
   function menuStep() {
@@ -554,7 +727,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     // Left / right between the buttons of a shared row (Manual | Ask).
     const g = menuItems[menuIndex]?.[2], d = input.pressed('right') ? 1 : input.pressed('left') ? -1 : 0;
     if (g && d && menuItems[menuIndex + d]?.[2] === g) { menuIndex += d; highlightMenu(); }
-    if (input.pressed('a') || input.pressed('start')) menuItems[menuIndex][1]();
+    if (input.pressed('a') || input.pressed('start') || input.keyPressed('Enter') || input.keyPressed('NumpadEnter')) menuItems[menuIndex][1]();
     else if (input.pressed('b')) { if (menuSub) { menuIndex = 1; buildMenu(); } else closeMenu(); }
   }
 
@@ -610,7 +783,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     let steps = 0;
     while (acc >= STEP && steps < 8) {
       input.beginStep();
-      if (menuOpen) { if (overlayStep) overlayStep(input); else if (calib.hidden) menuStep(); }
+      if (menuOpen) { if (overlayStep) overlayStep(input); else if (calib.hidden && !controls.open) menuStep(); }
       else if (!game.handlesStart && input.pressed('start')) openMenu();
       else {
         game.update(STEP, k);
@@ -624,6 +797,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       steps++;
     }
     if (steps === 8) acc = 0;
+    if (game.mouseLook) showClickHint();
+    updateKeyBar();
     render();
   }
 
@@ -634,14 +809,14 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       ctx.fillStyle = game.background || '#000';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
-    const sx = canvas.width / W, sy = canvas.height / H;
+    const v = k.view, sx = canvas.width / v.w, sy = canvas.height / v.h;
     let ox = 0, oy = 0;
     if (k.shakeAmount > 0.1 && !menuOpen) {
       ox = (Math.random() * 2 - 1) * k.shakeAmount;
       oy = (Math.random() * 2 - 1) * k.shakeAmount;
       k.shakeAmount *= 0.88;
     } else k.shakeAmount = 0;
-    ctx.setTransform(sx, 0, 0, sy, ox * sx, oy * sy);
+    ctx.setTransform(sx, 0, 0, sy, (ox - v.x) * sx, (oy - v.y) * sy);
     game.draw(ctx, k);
     k.fx.draw(ctx);
     if (banner) drawBanner();
@@ -730,6 +905,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   relayout();
   game.init(k);
   started = true;
+  showKeys();               // a computer: the game's keys across the top for its first seconds
   // Resume the game in progress, if there is one.
   const saved = game.load && k.save.read();
   if (saved) {

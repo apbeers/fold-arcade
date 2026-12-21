@@ -368,6 +368,7 @@ let engine = null;
 export default {
   title: 'Mud Monster',
   pad: 'dpad-ab',
+  keys: { a: { label: 'Gas' }, b: { label: 'Brake · reverse' }, select: { label: 'Restart stage' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   background: '#6fbbe8',
   saveVersion: 3,      // 3: wheels have their own motion
 

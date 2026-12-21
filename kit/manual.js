@@ -29,7 +29,7 @@ export function ownTouches(el) {
   // The keyboard types into the panel's text boxes, not into the game.
   for (const ev of ['keydown', 'keyup']) {
     el.addEventListener(ev, (e) => {
-      if (!e.target.matches?.('input, textarea')) return;
+      if (!e.target.matches?.('input, textarea') || e.key === 'Escape') return;   // (Esc still closes the panel)
       e.stopPropagation();
     });
   }
@@ -107,7 +107,7 @@ export function createManualViewer({ parent, title, manual, onClose, onAsk }) {
   search.addEventListener('input', () => { sel = 0; if (view !== 'list') showList(); renderList(); });
   search.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { search.blur(); if (items[0]) openPage(items[sel]?.i ?? items[0].i); }
-    if (e.key === 'Escape') { search.blur(); }
+    if (e.key === 'Escape') { search.blur(); e.stopPropagation(); }   // (Esc leaves the search box; again closes the manual)
     if (e.key === 'ArrowDown') { search.blur(); }
   });
 

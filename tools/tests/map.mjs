@@ -37,6 +37,7 @@ const STORE = ['bots/storage', 'bots/saves', 'browser/storage', 'browser/saves',
 const NET = ['browser/twophones', 'browser/rivet-twophones', 'browser/together', 'bots/together'];
 export const KIT = {
   'kit/input.js': { tests: ['browser/touch', 'browser/desktop*'], uses: /k\.input\b/ },
+  'kit/controls.js': { tests: ['browser/desktop', 'browser/cragmoor-desktop'], uses: null },
   'kit/pad.js': { tests: ['browser/touch', 'browser/layout'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/android', 'browser/desktop*'], uses: 'all' },
   'kit/storage.js': { tests: STORE, uses: /k\.(store|save|scores)\b/ },
@@ -83,7 +84,7 @@ export const PATHS = [
   [/^index\.html$/, ['browser/arcade', 'browser/updates', 'browser/android'], 'the home screen'],
   [/^settings\.html$/, ['browser/arcade', 'browser/updates', 'browser/manual'], 'the Settings page'],
   [/^site\.css$/, ['browser/arcade', 'browser/updates'], 'the pages’ style'],
-  [/^server\//, ['bots/online*', 'browser/online*', 'bots/server*', 'browser/server*'], 'the online server (it has its own tests in server/ too)'],
+  [/^server\//, ['server/pytest', 'bots/online*', 'browser/online*'], 'the platform server (its pytest suite)'],
   [/^(probe\/|tools\/(new-game\.mjs|deploy-wait\.sh|[^/]+\.cjs)$|\.github\/|\.gitignore$)|LICENSE$/, [], 'not covered by these tests'],
 ];
 
@@ -101,7 +102,7 @@ export const AREA = {
     'browser/updates', 'browser/storage', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
   games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-twophones', 'bots/knockabout', 'bots/rivet', 'bots/rivet-twophones', 'bots/strumline',
     'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade'],
-  server: ['bots/online*', 'browser/online*', 'bots/server*', 'browser/server*'],
+  server: ['server/pytest', 'bots/online*', 'browser/online*'],
   docs: DOCS,
   perf: ['bots/quality', 'bots/cragmoor-looks', 'browser/cragmoor-looks', 'bots/cragmoor-perf', 'bots/cragmoor-mesh', 'browser/cragmoor-perf', 'browser/cragmoor-farland'],
 };
@@ -111,13 +112,13 @@ export const AREA = {
 // Every test file, as 'bots/x' / 'browser/y' (paths: tools/tests/<name>.mjs or .cjs).
 export function allTests() {
   const out = [];
-  for (const [dir, ext] of [['bots', '.mjs'], ['browser', '.cjs']]) {
+  for (const [dir, ext] of [['bots', '.mjs'], ['browser', '.cjs'], ['server', '.mjs']]) {
     const d = join(ROOT, T, dir);
     if (existsSync(d)) for (const f of readdirSync(d).sort()) if (f.endsWith(ext)) out.push(`${dir}/${f.slice(0, -ext.length)}`);
   }
   return out;
 }
-export const fileOf = (t) => `${T}/${t}${t.startsWith('bots/') ? '.mjs' : '.cjs'}`;
+export const fileOf = (t) => `${T}/${t}${t.startsWith('browser/') ? '.cjs' : '.mjs'}`;
 const src = (t) => readFileSync(join(ROOT, fileOf(t)), 'utf8');
 // A pattern ('bots/x', 'bots/x*', 'bots/*twophones') → the tests it names.
 const globRe = (p) => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);

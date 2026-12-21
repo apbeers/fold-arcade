@@ -1,0 +1,289 @@
+"""The one realtime socket each signed-in app keeps open (/ws): hello with the device token, then enter a
+world or room to be present there, exchange WebRTC signals with other present devices, relay small messages
+when a direct link fails, and chat. Nothing sent here is stored. Server pushes (host changes, store changes,
+world list changes, kicks) arrive on the same socket. Message reference: docs/online.md ("Socket")."""
+
+import asyncio
+import json
+import time
+
+from channels.db import database_sync_to_async
+from channels.generic.websocket import AsyncWebsocketConsumer
+from django.conf import settings
+from django.utils import timezone
+
+from fold.api import authenticate, iso
+from fold.cors import origin_allowed
+
+from . import presence
+from .presence import group
+
+
+class Bucket:
+    """Token bucket: `count` messages, refilled over `per` seconds."""
+
+    def __init__(self, limit):
+        self.capacity, per = limit
+        self.rate = self.capacity / per
+        self.tokens, self.at = float(self.capacity), time.monotonic()
+
+    def take(self):
+        now = time.monotonic()
+        self.tokens = min(self.capacity, self.tokens + (now - self.at) * self.rate)
+        self.at = now
+        if self.tokens >= 1:
+            self.tokens -= 1
+            return True
+        return False
+
+
+def header(scope, name):
+    for k, v in scope.get("headers", []):
+        if k.decode().lower() == name:
+            return v.decode()
+    return None
+
+
+def size_of(value):
+    return len(json.dumps(value, separators=(",", ":")).encode())
+
+
+@database_sync_to_async
+def check_enter(world_id, player_id):
+    """'ok' if the player may enter the world or room now, else an error code."""
+    from .models import Member, World
+    from .rooms import close_if_idle
+
+    m = (Member.objects.select_related("world").filter(world_id=world_id, player_id=player_id,
+                                                       world__archived_at__isnull=True).first())
+    if m is None or close_if_idle(m.world):
+        return "not_found"
+    w = m.world
+    if not w.open_without_owner and w.owner_id != m.player_id and not presence.player_in(w.id, w.owner_id):
+        return "owner_away"
+    World.objects.filter(pk=w.pk).update(updated_at=timezone.now())
+    return "ok"
+
+
+@database_sync_to_async
+def after_leave(world_id, leaving_player):
+    """After someone leaves: if it was the owner, the world is owner-only and none of the owner's devices
+    remain, close it for everyone and drop the host lease. A room's idle clock starts now."""
+    from . import lease
+    from .models import World
+
+    World.objects.filter(id=world_id).update(updated_at=timezone.now())
+    w = World.objects.filter(id=world_id).first()
+    if w is None or w.open_without_owner or str(w.owner_id) != leaving_player:
+        return
+    if presence.player_in(w.id, w.owner_id):
+        return
+    presence.kick_world(w.id, "owner_away")
+    lease.clear(w)
+
+
+@database_sync_to_async
+def host_now(world_id):
+    from . import lease
+    from .models import World
+
+    w = World.objects.select_related("host_device__player").filter(id=world_id).first()
+    return (lease.host_json(w), w.host_epoch) if w else (None, 0)
+
+
+@database_sync_to_async
+def fresh_player(player_id):
+    from accounts.models import Player
+
+    return Player.objects.get(pk=player_id)
+
+
+class Socket(AsyncWebsocketConsumer):
+    device = None  # Device once hello succeeded
+    world = None  # world/room id (str) this socket is present in
+    hello_timer = None
+
+    async def connect(self):
+        origin = header(self.scope, "origin")
+        if origin and not origin_allowed(origin):
+            await self.close(code=4403)
+            return
+        await self.accept()
+        self.relay_bucket = Bucket(settings.WS_RELAY_RATE)
+        self.signal_bucket = Bucket(settings.WS_SIGNAL_RATE)
+        self.chat_bucket = Bucket(settings.WS_CHAT_RATE)
+        self.hello_timer = asyncio.create_task(self.hello_timeout())
+
+    async def hello_timeout(self):
+        await asyncio.sleep(settings.WS_HELLO_SECS)
+        if self.device is None:
+            await self.fail("unauthorized", "say hello with your token first", close=4401)
+
+    async def send_json(self, msg):
+        await self.send(text_data=json.dumps(msg, separators=(",", ":")))
+
+    async def fail(self, code, message, ref=None, close=None):
+        msg = {"t": "error", "code": code, "message": message, **(ref or {})}
+        await self.send_json(msg)
+        if close:
+            await self.close(code=close)
+
+    async def receive(self, text_data=None, bytes_data=None):
+        if text_data is None or len(text_data) > settings.WS_MAX_BYTES:
+            return await self.fail("too_big", "frames are JSON text up to 64 KB")
+        try:
+            msg = json.loads(text_data)
+        except ValueError:
+            return await self.fail("bad_request", "frames are JSON")
+        if not isinstance(msg, dict) or not isinstance(msg.get("t"), str):
+            return await self.fail("bad_request", "frames are objects with a type: {t: ...}")
+        t = msg["t"]
+        ref = {"for": t, **({"id": msg["id"]} if isinstance(msg.get("id"), str | int) else {})}
+        if t == "ping":
+            return await self.send_json({"t": "pong", "at": iso(timezone.now()), **ref})
+        if t == "hello":
+            return await self.hello(msg, ref)
+        if self.device is None:
+            return await self.fail("unauthorized", "say hello with your token first", ref)
+        handler = {"enter": self.enter, "leave": self.on_leave, "signal": self.signal, "relay": self.relay,
+                   "chat": self.chat}.get(t)
+        if handler is None:
+            return await self.fail("bad_request", f"unknown message type {t}", ref)
+        await handler(msg, ref)
+
+    # ------------------------------------------------------------ messages from the app
+
+    async def hello(self, msg, ref):
+        if self.device is not None:
+            return await self.fail("bad_request", "already said hello", ref)
+        token = msg.get("token")
+        device = await database_sync_to_async(authenticate)(token if isinstance(token, str) else None)
+        if device is None:
+            return await self.fail("unauthorized", "sign in again: this device's token is unknown", ref, close=4401)
+        self.device = device
+        self.device_id, self.player_id = str(device.id), str(device.player_id)
+        if self.hello_timer:
+            self.hello_timer.cancel()
+        await self.channel_layer.group_add(group("p", self.player_id), self.channel_name)
+        await self.channel_layer.group_add(group("d", self.device_id), self.channel_name)
+        p = device.player
+        await self.send_json({"t": "welcome", "player": {"id": self.player_id, "name": p.name, "color": p.color,
+                                                         "icon": p.icon},
+                              "device": self.device_id, "ice_servers": settings.ICE_SERVERS,
+                              "lease_secs": settings.LEASE_SECS, **ref})
+
+    async def enter(self, msg, ref):
+        world_id = str(msg.get("world", ""))[:40]
+        status = await check_enter(world_id, self.player_id) if world_id else "not_found"
+        if status == "not_found":
+            return await self.fail("not_found", "no such world or room, or you aren't a member", ref)
+        if status == "owner_away":
+            return await self.fail("owner_away", "the owner has to be here to play this world", ref)
+        if self.world and self.world != world_id:
+            await self.leave_world()
+        p = await fresh_player(self.player_id)  # a rename on another device shows at once
+        self.device.player = p
+        presence.enter(world_id, {"device": self.device_id, "player": self.player_id, "name": p.name,
+                                  "color": p.color, "icon": p.icon, "channel": self.channel_name})
+        self.world = world_id
+        await self.channel_layer.group_add(group("w", world_id), self.channel_name)
+        host, epoch = await host_now(world_id)
+        await self.send_json({"t": "entered", "world": world_id, "here": presence.here(world_id), "host": host,
+                              "epoch": epoch, **ref})
+        await self.broadcast_presence(world_id)
+
+    async def on_leave(self, msg, ref):
+        if self.world:
+            await self.leave_world()
+        await self.send_json({"t": "left", **ref})
+
+    async def signal(self, msg, ref):
+        """WebRTC offer/answer/candidate to one present device: {t:'signal', to, data}."""
+        if not self.world:
+            return await self.fail("not_present", "enter a world first", ref)
+        to = str(msg.get("to", ""))
+        if not presence.device_in(self.world, to):
+            return await self.fail("not_present", "that device isn't here", ref)
+        if size_of(msg.get("data")) > settings.WS_SIGNAL_MAX_BYTES:
+            return await self.fail("too_big", "signals are at most 16 KB", ref)
+        if not self.signal_bucket.take():
+            return await self.fail("rate_limited", "too many signals", ref)
+        await self.channel_layer.group_send(group("d", to), {"type": "push", "msg": {
+            "t": "signal", "world": self.world, "from": self.device_id, "data": msg.get("data")}})
+
+    async def relay(self, msg, ref):
+        """A small message to one present device ({to}) or everyone else present (no `to`)."""
+        if not self.world:
+            return await self.fail("not_present", "enter a world first", ref)
+        if size_of(msg.get("data")) > settings.WS_RELAY_MAX_BYTES:
+            return await self.fail("too_big", "relayed messages are at most 8 KB", ref)
+        if not self.relay_bucket.take():
+            return await self.fail("rate_limited", "too many relayed messages", ref)
+        out = {"t": "relay", "world": self.world, "from": self.device_id, "data": msg.get("data")}
+        to = msg.get("to")
+        if to is not None:
+            to = str(to)
+            if not presence.device_in(self.world, to):
+                return await self.fail("not_present", "that device isn't here", ref)
+            await self.channel_layer.group_send(group("d", to), {"type": "push", "msg": out})
+        else:
+            await self.channel_layer.group_send(group("w", self.world),
+                                                {"type": "push_others", "msg": out, "skip": self.device_id})
+
+    async def chat(self, msg, ref):
+        """A chat line to everyone present (sender included). Passed along, never stored."""
+        if not self.world:
+            return await self.fail("not_present", "enter a world first", ref)
+        text = msg.get("text")
+        if isinstance(text, str):
+            text = " ".join("".join(ch for ch in text if ch.isprintable()).split())[: settings.WS_CHAT_MAX_CHARS]
+        if not text:
+            return await self.fail("bad_request", "chat needs text", ref)
+        if not self.chat_bucket.take():
+            return await self.fail("rate_limited", "slow down a little", ref)
+        await self.channel_layer.group_send(group("w", self.world), {"type": "push", "msg": {
+            "t": "chat", "world": self.world, "from": self.device_id, "player": self.player_id,
+            "name": self.device.player.name, "text": text, "at": iso(timezone.now())}})
+
+    # ------------------------------------------------------------ presence
+
+    async def broadcast_presence(self, world_id):
+        await self.channel_layer.group_send(group("w", world_id), {"type": "push", "msg": {
+            "t": "presence", "world": world_id, "here": presence.here(world_id)}})
+
+    async def leave_world(self):
+        world_id, self.world = self.world, None
+        if world_id is None:
+            return
+        await self.channel_layer.group_discard(group("w", world_id), self.channel_name)
+        if presence.leave(self.device_id, self.channel_name) is None:
+            return
+        await self.broadcast_presence(world_id)
+        await after_leave(world_id, self.player_id)
+
+    async def disconnect(self, code):
+        if self.hello_timer:
+            self.hello_timer.cancel()
+        if self.device is not None:
+            await self.leave_world()
+            await self.channel_layer.group_discard(group("p", self.player_id), self.channel_name)
+            await self.channel_layer.group_discard(group("d", self.device_id), self.channel_name)
+
+    # ------------------------------------------------------------ events from the server (channel layer)
+
+    async def push(self, event):
+        await self.send_json(event["msg"])
+
+    async def push_others(self, event):
+        if event.get("skip") != self.device_id:
+            await self.send_json(event["msg"])
+
+    async def kick(self, event):
+        if self.world and self.world == event["world"]:
+            await self.leave_world()
+            await self.send_json({"t": "closed", "world": event["world"], "reason": event["reason"]})
+
+    async def signed_out(self, event):
+        await self.leave_world()
+        await self.send_json({"t": "signed_out"})
+        await self.close(code=4401)

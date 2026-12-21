@@ -141,6 +141,7 @@ export class Renderer {
     camera.far = 1200;
     camera.aspect = 320 / 265;
     camera.setViewOffset(320, 265, 0, 0, 320, 225);
+    this.fovK = 1; this.viewKey = '320,225,0';
     camera.updateProjectionMatrix();
     camera.rotation.order = 'YXZ';
     scene.add(camera);
@@ -999,6 +1000,21 @@ export class Renderer {
     }
   }
 
+  // The 3D view's shape (the kit's k.view, in game pixels): the 320 x 225 game screen, or on a computer the whole
+  // window round it. The crosshair stays where the HUD draws it (160, 132.5), and the world keeps its size against
+  // the HUD: the frame is widened, never stretched.
+  fitView(view) {
+    const w = view?.w || 320, h = view?.h || 225, y = view?.y || 0, key = `${w},${h},${y}`;
+    if (key === this.viewKey) return;
+    this.viewKey = key;
+    const fullH = 2 * (132.5 - y);
+    this.fovK = fullH / 265;
+    const cam = this.camera;
+    cam.aspect = w / fullH;
+    cam.setViewOffset(w, fullH, 0, 0, w, h);
+    cam.updateProjectionMatrix();
+  }
+
   // ------------------------------------------------------------ every frame
   // v: { player, eye, yaw, pitch, time (0..1), daylight, sunDir, mobs, spits, target, crack, hand, handTorch, underwater, viewDist, bob, fov, dt }
   frame(v, world) {
@@ -1009,7 +1025,9 @@ export class Renderer {
     U.uTime.value += v.dt;
     cam.position.set(v.eye.x, v.eye.y, v.eye.z);
     cam.rotation.set(v.pitch, v.yaw, v.roll || 0);
-    if (Math.abs(cam.fov - v.fov) > 0.1) { cam.fov += (v.fov - cam.fov) * Math.min(1, v.dt * 10); cam.updateProjectionMatrix(); }
+    this.fitView(v.view);
+    const fov = this.fovK === 1 ? v.fov : 2 * Math.atan(Math.tan(v.fov * Math.PI / 360) * this.fovK) * 180 / Math.PI;
+    if (Math.abs(cam.fov - fov) > 0.1) { cam.fov += (fov - cam.fov) * Math.min(1, v.dt * 10); cam.updateProjectionMatrix(); }
     // cave culling (visibility.js): searched again only if the camera got into another section, chunks came or
     // went, or the view turned past its margin
     if (this.secInfo) this.cullSections(v.eye.x, v.eye.y, v.eye.z, v.yaw, v.pitch);

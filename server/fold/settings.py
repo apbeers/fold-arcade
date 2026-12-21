@@ -1,0 +1,212 @@
+"""Settings for the platform server. Everything that differs between a laptop and Heroku comes from
+environment variables (Heroku "config vars"); the limits players' apps rely on are at the bottom and are
+listed in docs/online.md ("Limits")."""
+
+import json
+import os
+from pathlib import Path
+
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+from django.utils.csp import CSP
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def env(name, default=None):
+    value = os.environ.get(name)
+    return default if value in (None, "") else value
+
+
+def env_bool(name, default=False):
+    return str(env(name, "1" if default else "0")).lower() in ("1", "true", "yes", "on")
+
+
+def env_int(name, default):
+    return int(env(name, str(default)))
+
+
+def env_list(name, default=""):
+    return [x.strip() for x in env(name, default).split(",") if x.strip()]
+
+
+# On a Heroku dyno the safe defaults always apply. Elsewhere DEBUG is on unless a real database is
+# configured (so `manage.py runserver` and the tests just work on a laptop).
+ON_HEROKU = "DYNO" in os.environ
+DEBUG = False if ON_HEROKU else env_bool("DEBUG", default="DATABASE_URL" not in os.environ)
+
+SECRET_KEY = env("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("Set the DJANGO_SECRET_KEY config var (a long random string).")
+    SECRET_KEY = "dev-only-not-secret"
+
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "*" if DEBUG else ".herokuapp.com")
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+
+# Websites allowed to call the API and open the socket: the arcade, and local test servers on any port.
+CORS_ORIGINS = ["https://andrewbeers.me", *env_list("CORS_EXTRA_ORIGINS")]
+CORS_ORIGIN_PATTERNS = [r"^http://localhost(:\d+)?$", r"^http://127\.0\.0\.1(:\d+)?$"]
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "channels",
+    "accounts",
+    "worlds",
+    "saves",
+]
+
+MIDDLEWARE = [
+    "fold.cors.CorsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+]
+
+ROOT_URLCONF = "fold.urls"
+ASGI_APPLICATION = "fold.asgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+DATABASES = {
+    "default": dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}", conn_max_age=env_int("DB_CONN_MAX_AGE", 600),
+        conn_health_checks=True,
+    )
+}
+if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
+    # Laptop and tests: a file (also for the test database, so threads in the tests share it), and
+    # write transactions that wait for each other instead of failing.
+    DATABASES["default"]["CONN_MAX_AGE"] = 0
+    DATABASES["default"]["OPTIONS"] = {"transaction_mode": "IMMEDIATE", "timeout": 20}
+    DATABASES["default"]["TEST"] = {"NAME": str(BASE_DIR / ".test-db.sqlite3")}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# One web dyno, one process: socket groups, presence and rate-limit counters live in memory.
+CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer", "CONFIG": {"capacity": 500}}}
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "OPTIONS": {"MAX_ENTRIES": 50000}}}
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+
+# ---------------------------------------------------------------- security
+SECURE_CSP = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF],
+    "style-src": [CSP.SELF],
+    "img-src": [CSP.SELF, "data:"],
+    "connect-src": [CSP.SELF],
+    "font-src": [CSP.SELF],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.NONE],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+}
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 8 * 3600
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
+if not DEBUG:
+    # HTTPS only: Heroku's router terminates TLS and says so in X-Forwarded-Proto.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r"^api/health$"]
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = env_int("SECURE_HSTS_SECONDS", 365 * 24 * 3600)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
+}
+
+# ---------------------------------------------------------------- limits (docs/online.md, "Limits")
+# Request bodies: a push of many save pieces at once.
+DATA_UPLOAD_MAX_MEMORY_SIZE = env_int("BODY_MAX_BYTES", 4 * 1024 * 1024)
+PIECE_MAX_BYTES = env_int("PIECE_MAX_BYTES", 1024 * 1024)  # one save piece's JSON
+PUSH_MAX_PIECES = 200  # pieces in one push
+PULL_MAX_BYTES = 2 * 1024 * 1024  # a pull answer stops after this much data (more: true)
+PULL_MAX_PIECES = 500
+PLAYER_QUOTA_BYTES = env_int("PLAYER_QUOTA_BYTES", 100 * 1024 * 1024)  # all of a player's own stores
+WORLD_QUOTA_BYTES = env_int("WORLD_QUOTA_BYTES", 200 * 1024 * 1024)  # one world's store
+ARCHIVE_EVERY_SECS = env_int("ARCHIVE_EVERY_SECS", 600)  # a piece keeps an old version at most this often
+MAX_DEVICES = 20  # linked devices per player
+MAX_WORLDS_OWNED = 100
+MAX_MEMBERS = 16  # players in one world (members, owner included)
+ROOM_IDLE_SECS = env_int("ROOM_IDLE_SECS", 120)  # an empty room closes after this
+LINK_REQUEST_SECS = 600  # an "add me" code lasts 10 minutes
+
+# Host lease (docs/online.md, "Hosting")
+LEASE_SECS = env_int("LEASE_SECS", 10)
+
+# Rate limits: (requests, per seconds)
+RATE_DEVICE = (600, 60)  # any authenticated request, per device
+RATE_CODES = (10, 60)  # attempts to use a code (sign in, join, peek, approve), per IP and per device
+RATE_NEW_PLAYERS = (30, 3600)  # new players, per IP
+RATE_LINK_POLL = (60, 60)  # polls of an "add me" request, per IP
+
+# Socket limits
+WS_MAX_BYTES = 64 * 1024  # one frame (uvicorn --ws-max-size too)
+WS_SIGNAL_MAX_BYTES = 16 * 1024  # one WebRTC offer/answer/candidate
+WS_RELAY_MAX_BYTES = 8 * 1024  # one relayed message
+WS_RELAY_RATE = (60, 1)  # relayed messages per device: 60 a second (burst), refilled every second
+WS_SIGNAL_RATE = (50, 5)  # WebRTC signals per device
+WS_CHAT_MAX_CHARS = 300
+WS_CHAT_RATE = (5, 5)  # 5 chat lines per 5 seconds
+WS_HELLO_SECS = 10  # a socket must say hello within this
+
+# STUN/TURN servers handed to the apps for WebRTC (a JSON list of RTCIceServer objects).
+ICE_SERVERS = json.loads(
+    env("ICE_SERVERS", '[{"urls": ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"]}]')
+)

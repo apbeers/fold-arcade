@@ -1,0 +1,344 @@
+"""Worlds and rooms over HTTP (one model: a room is a world with persistent=false): the player's list,
+create/rename/settings/delete, members, invite codes (Always or Once; "New code" revokes all), joining, a
+world's cloud-save store and the host lease (docs/online.md, "Worlds and rooms" and "Hosting")."""
+
+import uuid
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from accounts import codes
+from accounts.models import Device
+from accounts.views import player_json
+from fold.api import ApiError, api, bad, check_game, clean_text, client_ip, iso, not_found, rate_limit
+from saves import services as saves
+
+from . import lease, presence
+from .rooms import close_idle_rooms, close_if_idle
+from .models import Invite, Member, World, new_invite_code
+
+
+def world_json(w, player, now=None):
+    store = getattr(w, "store", None)
+    return {
+        "id": str(w.id),
+        "game": w.game,
+        "name": w.name,
+        "owner": player_json(w.owner),
+        "role": "owner" if w.owner_id == player.pk else "member",
+        "persistent": w.persistent,
+        "max_members": w.max_members,
+        "open_without_owner": w.open_without_owner,
+        "created": iso(w.created_at),
+        "updated": iso(w.updated_at),
+        "seq": store.seq if store else 0,
+        "here": presence.here(w.id),
+        "host": lease.host_json(w, now),
+        "epoch": w.host_epoch,
+    }
+
+
+def worlds_of(player):
+    return (World.objects.filter(members__player=player, members__archived_at__isnull=True)
+            .select_related("owner", "store", "host_device__player"))
+
+
+def member_world(request, world_id):
+    """The world if the caller is a (current) member, else 404."""
+    w = worlds_of(request.player).filter(id=world_id).first()
+    if w is None or close_if_idle(w):
+        raise not_found()
+    return w
+
+
+def owned_world(request, world_id):
+    w = member_world(request, world_id)
+    if w.owner_id != request.player.pk:
+        raise ApiError(403, "owner_only", "only the world's owner can do that")
+    return w
+
+
+def touch(w):
+    World.objects.filter(pk=w.pk).update(updated_at=timezone.now())
+
+
+def nudge_members(w):
+    for pid in Member.objects.filter(world=w).values_list("player_id", flat=True):
+        presence.to_player(pid, {"t": "worlds"})
+
+
+@api("GET", "POST")
+def worlds(request):
+    if request.method == "GET":
+        close_idle_rooms(request.player)
+        rows = worlds_of(request.player)
+        if request.GET.get("game"):
+            rows = rows.filter(game=request.GET["game"])
+        now = timezone.now()
+        return {"worlds": [world_json(w, request.player, now) for w in rows]}
+    d = request.data
+    game = check_game(d.get("game"))
+    name = clean_text(d.get("name", ""), "name", 40)
+    open_ = d.get("open_without_owner", True)
+    if not isinstance(open_, bool):
+        raise bad("open_without_owner must be true or false")
+    persistent = d.get("persistent", True)
+    if not isinstance(persistent, bool):
+        raise bad("persistent must be true or false")
+    max_members = d.get("max_members", settings.MAX_MEMBERS)
+    if isinstance(max_members, bool) or not isinstance(max_members, int) or not 1 <= max_members <= settings.MAX_MEMBERS:
+        raise bad(f"max_members must be 1 to {settings.MAX_MEMBERS}")
+    wid = d.get("id")
+    if wid is not None:
+        try:
+            wid = uuid.UUID(str(wid))
+        except ValueError:
+            raise bad("id must be a UUID") from None
+        existing = World.all_objects.filter(id=wid).first()
+        if existing is not None:
+            if existing.owner_id == request.player.pk and not existing.archived:
+                return {"world": world_json(member_world(request, wid), request.player)}  # already registered
+            raise ApiError(409, "id_taken", "a world with that id already exists")
+    if World.objects.filter(owner=request.player).count() >= settings.MAX_WORLDS_OWNED:
+        raise ApiError(409, "too_many_worlds", f"a player can own {settings.MAX_WORLDS_OWNED} worlds")
+    try:
+        with transaction.atomic():
+            w = World.objects.create(id=wid or uuid.uuid4(), game=game, name=name, owner=request.player,
+                                     open_without_owner=open_, persistent=persistent, max_members=max_members)
+            Member.objects.create(world=w, player=request.player)
+            if persistent:
+                saves.world_store(w)
+    except IntegrityError:
+        raise ApiError(409, "id_taken", "a world with that id already exists") from None
+    presence.to_player(request.player.pk, {"t": "worlds"})
+    return {"world": world_json(member_world(request, w.id), request.player)}, 201
+
+
+@api("GET", "PATCH", "DELETE")
+def world(request, world_id):
+    w = member_world(request, world_id)
+    if request.method == "GET":
+        return {"world": world_json(w, request.player)}
+    w = owned_world(request, world_id)
+    if request.method == "DELETE":
+        w.archive()  # staff can restore it, saves included
+        presence.kick_world(w.id, "deleted")
+        lease.clear(w)
+        nudge_members(w)
+        return {"ok": True}
+    d, fields = request.data, ["updated_at"]
+    if "name" in d:
+        w.name = clean_text(d["name"], "name", 40)
+        fields.append("name")
+    if "open_without_owner" in d:
+        if not isinstance(d["open_without_owner"], bool):
+            raise bad("open_without_owner must be true or false")
+        w.open_without_owner = d["open_without_owner"]
+        fields.append("open_without_owner")
+    w.updated_at = timezone.now()
+    w.save(update_fields=fields)
+    if not w.open_without_owner and not presence.player_in(w.id, w.owner_id):
+        presence.kick_world(w.id, "owner_away")
+        lease.clear(w)
+    presence.to_world(w.id, {"t": "world", "world": world_json(w, request.player) | {"role": None}})
+    nudge_members(w)
+    return {"world": world_json(w, request.player)}
+
+
+@api("GET")
+def members(request, world_id):
+    w = member_world(request, world_id)
+    rows = Member.objects.filter(world=w).select_related("player")
+    return {"members": [player_json(m.player) | {"role": "owner" if m.player_id == w.owner_id else "member",
+                                                 "joined": iso(m.joined_at),
+                                                 "here": presence.player_in(w.id, m.player_id)} for m in rows]}
+
+
+@api("DELETE")
+def member(request, world_id, player_id):
+    w = member_world(request, world_id)
+    is_self = str(player_id) == str(request.player.pk)
+    if not is_self and w.owner_id != request.player.pk:
+        raise ApiError(403, "owner_only", "only the owner can remove players")
+    if str(player_id) == str(w.owner_id):
+        raise ApiError(409, "owner_stays", "the owner can't leave their own world: delete it instead")
+    m = Member.objects.filter(world=w, player_id=player_id).first()
+    if m is None:
+        raise not_found()
+    m.archive()
+    presence.kick_player(player_id, w.id, "left" if is_self else "removed")
+    presence.to_player(player_id, {"t": "worlds"})
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- invites
+
+
+def invite_json(inv):
+    return {"code": inv.code, "mode": inv.mode, "created": iso(inv.created_at)}
+
+
+def always_invite(w):
+    inv = Invite.objects.filter(world=w, mode=Invite.ALWAYS, revoked_at__isnull=True).first()
+    return inv or Invite.objects.create(world=w, code=new_invite_code(), mode=Invite.ALWAYS)
+
+
+@api("GET")
+def invite(request, world_id):
+    return {"invite": invite_json(always_invite(owned_world(request, world_id)))}
+
+
+@api("POST")
+def invites(request, world_id):
+    w = owned_world(request, world_id)
+    mode = request.data.get("mode", Invite.ALWAYS)
+    if mode == Invite.ALWAYS:
+        return {"invite": invite_json(always_invite(w))}
+    if mode != Invite.ONCE:
+        raise bad("mode must be 'always' or 'once'")
+    if Invite.objects.filter(world=w, mode=Invite.ONCE, revoked_at__isnull=True, used_at__isnull=True).count() >= 50:
+        raise ApiError(409, "too_many_invites", "too many unused one-time codes: use New code to clear them")
+    return {"invite": invite_json(Invite.objects.create(world=w, code=new_invite_code(), mode=Invite.ONCE))}, 201
+
+
+@api("POST")
+def invites_reset(request, world_id):
+    w = owned_world(request, world_id)
+    Invite.objects.filter(world=w, revoked_at__isnull=True).update(revoked_at=timezone.now())
+    return {"invite": invite_json(always_invite(w))}
+
+
+def find_invite(request):
+    rate_limit("code", client_ip(request), settings.RATE_CODES)
+    rate_limit("codedev", request.device.pk, settings.RATE_CODES)
+    code = codes.normalize(request.data.get("code"), codes.INVITE_WORDS)
+    inv = (Invite.objects.select_related("world__owner").filter(code=code, world__archived_at__isnull=True).first()
+           if code else None)
+    if inv is None or not inv.usable or close_if_idle(inv.world):
+        raise not_found("code_invalid", "that invite code isn't right, was used, or a newer one replaced it")
+    return inv
+
+
+@api("POST")
+def invite_peek(request):
+    inv = find_invite(request)
+    w = inv.world
+    return {"world": {"id": str(w.id), "game": w.game, "name": w.name, "owner": player_json(w.owner),
+                      "persistent": w.persistent, "max_members": w.max_members,
+                      "members": Member.objects.filter(world=w).count(),
+                      "member": Member.objects.filter(world=w, player=request.player).exists()},
+            "mode": inv.mode}
+
+
+@api("POST")
+def join(request):
+    inv = find_invite(request)
+    w, now = inv.world, timezone.now()
+    with transaction.atomic():
+        inv = Invite.objects.select_for_update().get(pk=inv.pk)
+        if not inv.usable:
+            raise not_found("code_invalid", "that one-time code was just used")
+        m = Member.all_objects.filter(world=w, player=request.player).first()
+        if m is None or m.archived:
+            if Member.objects.filter(world=w).count() >= w.max_members:
+                raise ApiError(409, "world_full", f"this one is full ({w.max_members} players)")
+            if m is None:
+                Member.objects.create(world=w, player=request.player, joined_at=now)
+            else:
+                m.archived_at, m.joined_at = None, now
+                m.save(update_fields=["archived_at", "joined_at"])
+            inv.uses += 1
+            inv.used_at, inv.used_by = now, request.player
+            inv.save(update_fields=["uses", "used_at", "used_by"])
+    touch(w)
+    nudge_members(w)
+    return {"world": world_json(member_world(request, w.id), request.player)}
+
+
+# ---------------------------------------------------------------- the world's saves
+
+
+@api("GET", "POST")
+def world_saves(request, world_id):
+    w = member_world(request, world_id)
+    if not w.persistent:
+        raise ApiError(409, "not_persistent", "rooms have no saves")
+    store = saves.world_store(w)
+    if request.method == "GET":
+        return saves.json_response(saves.pull(store, since_of(request)))
+    text = saves.push(store, request.device, request.data.get("pieces"))
+    touch(w)
+    return saves.json_response(text)
+
+
+def since_of(request):
+    try:
+        since = int(request.GET.get("since", "0"))
+    except ValueError:
+        raise bad("since must be a whole number") from None
+    if since < 0:
+        raise bad("since must be 0 or more")
+    return since
+
+
+# ---------------------------------------------------------------- hosting
+
+
+def lease_answer(w, now=None):
+    return {"host": lease.host_json(w, now), "epoch": w.host_epoch, "lease_secs": settings.LEASE_SECS}
+
+
+def epoch_of(request):
+    epoch = request.data.get("epoch")
+    if isinstance(epoch, bool) or not isinstance(epoch, int):
+        raise bad("epoch must be the number your claim returned")
+    return epoch
+
+
+@api("POST")
+def host_claim(request, world_id):
+    w = member_world(request, world_id)
+    if not presence.device_in(w.id, request.device.pk):
+        raise ApiError(409, "not_present", "enter the world on your socket first")
+    if not w.open_without_owner and w.owner_id != request.player.pk and not presence.player_in(w.id, w.owner_id):
+        raise ApiError(409, "owner_away", "the owner has to be here to play this world")
+    won, w = lease.claim(w, request.device)
+    if not won:
+        now = timezone.now()
+        raise ApiError(409, "host_taken", "another device is hosting", **lease_answer(w, now),
+                       retry_after=max(0.0, round((w.lease_until - now).total_seconds(), 3)))
+    return lease_answer(w)
+
+
+@api("POST")
+def host_renew(request, world_id):
+    w = member_world(request, world_id)
+    fresh = lease.renew(w, request.device, epoch_of(request))
+    if fresh is None:
+        raise ApiError(409, "not_host", "you are no longer the host", **lease_answer(lease.reload(w)))
+    return lease_answer(fresh)
+
+
+@api("POST")
+def host_release(request, world_id):
+    w = member_world(request, world_id)
+    to = request.data.get("to")
+    target = None
+    if to is not None:
+        target = Device.objects.filter(id=to if isinstance(to, str) else None).first() if _is_uuid(to) else None
+        if target is None or not presence.device_in(w.id, target.pk) or \
+                not Member.objects.filter(world=w, player_id=target.player_id).exists():
+            raise ApiError(409, "not_present", "hand over only to a device in the world")
+    fresh = lease.release(w, request.device, epoch_of(request), target)
+    if fresh is None:
+        raise ApiError(409, "not_host", "you are no longer the host", **lease_answer(lease.reload(w)))
+    return lease_answer(fresh)
+
+
+def _is_uuid(value):
+    try:
+        uuid.UUID(str(value))
+        return True
+    except ValueError:
+        return False

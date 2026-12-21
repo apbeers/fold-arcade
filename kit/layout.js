@@ -11,8 +11,9 @@
 //                         above the home bar
 //   rotate       a phone sideways: "Turn the phone upright"
 //   unsupported  only when forced (?layout=unsupported): "Needs a touch screen"
-//   desktop      a computer (no touch screen): preview of the game screen, keyboard or
-//                controller only. For building and testing games.
+//   desktop      a computer (no touch screen, or a mouse or trackpad held sideways, like a
+//                touch-screen laptop): the game fills the window, played with the keyboard and
+//                mouse (or a controller); no touch controller.
 //
 // Override for testing with ?layout=split|rotate|unsupported|desktop.
 
@@ -159,6 +160,8 @@ function chooseMode() {
   const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   const device = knownDevice();
   if (!device && !touch) return 'desktop';
+  // a touch-screen laptop (or a tablet with a trackpad) held sideways: its mouse is the main pointer
+  if (!device && innerWidth > innerHeight && matchMedia('(pointer: fine) and (hover: hover)').matches) return 'desktop';
   if (controllerOn) return 'controller';
   if (innerWidth > innerHeight) return 'rotate';
   return 'split';
@@ -208,8 +211,8 @@ export function computeLayout() {
     return { mode, screen, crease: null, safe, width: w, height: h, game: { x: safe.left, y: safe.top, w: w - safe.left - safe.right, h: h - safe.top - safe.bottom }, pad: null };
   }
   if (mode === 'desktop') {
-    const m = 16;
-    return { mode, screen, crease: null, safe, width: w, height: h, game: { x: m, y: m, w: w - 2 * m, h: h - 2 * m }, pad: null };
+    // the whole window; kit.js keeps the game's shape, centres it, and (game.wideView) lets a 3D view fill it
+    return { mode, screen, crease: null, safe, width: w, height: h, game: { x: 0, y: 0, w, h }, pad: null };
   }
   return { mode, screen, crease: null, safe, width: w, height: h, game: null, pad: null };
 }

@@ -189,3 +189,44 @@ body[data-mode="overlay"] .pad > * { opacity: 0.55; }
   .fa-menu-info { display: none; }
   #fa-menu .fa-menu-list button { padding: 3px 12px; font-size: 14px; }
 }
+
+/* ---------- computers: keyboard and mouse ---------- */
+body[data-mode="desktop"] #fa-game { cursor: default; }
+body[data-locked="1"] #fa-game { cursor: none; }
+#fa-menu button { cursor: pointer; }
+@media (hover: hover) {
+  #fa-menu button:hover { border-color: #8fc3ff; }
+}
+#fa-menu button:focus-visible { outline: 2px solid #ffe28a; outline-offset: 1px; }
+/* "Click to play": the mouse isn't captured yet (kit.js) */
+#fa-click { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%); z-index: 5; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 18px; border-radius: 12px; background: #000a; color: #fff; text-align: center; }
+#fa-click[hidden] { display: none; }
+#fa-click b { font-size: 18px; letter-spacing: .04em; }
+#fa-click span { font-size: 12px; color: #c6ccd8; }
+/* Controls (kit/controls.js) */
+#fa-controls { position: fixed; z-index: 22; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 16px 14px; background: #0b0f18f4; color: #e6e9ef; overflow: hidden; }
+#fa-controls[hidden] { display: none; }
+#fa-controls button { font: inherit; color: #e6e9ef; background: #263048; border: 2px solid #3a4766; border-radius: 10px; padding: 7px 14px; cursor: pointer; }
+#fa-controls button:hover { border-color: #8fc3ff; }
+.fa-ctl-close { position: absolute; top: 10px; left: 10px; background: #3a2228 !important; border-color: #5a3238 !important; color: #ffb0b0 !important; font-size: 16px; padding: 3px 11px !important; }
+.fa-ctl-title { font-weight: 800; font-size: 18px; letter-spacing: .04em; }
+.fa-ctl-help { color: #9aa3b5; font-size: 13px; }
+.fa-ctl-list { display: flex; flex-direction: column; gap: 4px; width: min(520px, 100%); flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 4px; }
+#fa-controls .fa-ctl-row { display: flex; justify-content: space-between; gap: 16px; padding: 6px 12px; border-width: 1px; border-radius: 8px; background: #161d2c; text-align: left; flex: none; }
+#fa-controls .fa-ctl-row.sel { border-color: #8fc3ff; background: #22304d; }
+#fa-controls .fa-ctl-row.wait { border-color: #ffe28a; }
+.fa-ctl-name { font-weight: 700; }
+.fa-ctl-keys { color: #9fc3ff; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+.fa-ctl-row.wait .fa-ctl-keys { color: #ffe28a; }
+.fa-ctl-mouse { display: flex; gap: 22px; align-items: center; color: #c6ccd8; font-size: 14px; }
+.fa-ctl-mouse label { display: flex; align-items: center; gap: 6px; }
+#fa-menu .fa-menu-row button { white-space: nowrap; }
+@media (min-height: 760px) and (min-width: 900px) {
+  body[data-mode="desktop"] .fa-menu-list { min-width: 280px; font-size: 17px; gap: 10px; }
+  body[data-mode="desktop"] .fa-menu-title { font-size: 24px; }
+}
+/* the key hint over the game (kit.js keyBar, controls.js keyHint) */
+#fa-keyhint { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 24; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 5px 14px; border-radius: 10px; background: #000b; color: #dfe5f0; font: 13px/1.35 ui-monospace, Menlo, monospace; text-align: center; pointer-events: none; transition: opacity 1.5s; opacity: 1; }
+#fa-keyhint[hidden] { display: none; }
+#fa-keyhint.fade { opacity: 0; }
+#fa-keyhint span { white-space: nowrap; }
