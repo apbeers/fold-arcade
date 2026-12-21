@@ -13,6 +13,7 @@ from channels.layers import get_channel_layer
 _lock = threading.Lock()
 _worlds = {}  # world id -> {device id -> entry}
 _where = {}  # device id -> world id
+_sockets = {}  # channel -> {"device", "player", "game", "detail", "at"}: who is online and doing what
 
 # An entry: {"device", "player", "name", "color", "icon", "channel"} (ids as strings)
 
@@ -21,6 +22,7 @@ def reset():
     with _lock:
         _worlds.clear()
         _where.clear()
+        _sockets.clear()
 
 
 def enter(world_id, entry):
@@ -87,6 +89,59 @@ def update_player(player_id, **fields):
             for e in entries.values():
                 if e["player"] == player_id:
                     e.update(fields)
+
+
+# ---------------------------------------------------------------- online, and what each player is doing
+# Every signed-in socket is "online". An app says what it's doing ({t:"status", game, detail}): the game open
+# (none on the arcade's home screen) and a place in it (a world or map's name). Friends see the newest.
+
+
+def online(channel, device_id, player_id):
+    with _lock:
+        _sockets[channel] = {"device": str(device_id), "player": str(player_id), "game": None, "detail": None,
+                             "at": _tick()}
+
+
+def offline(channel):
+    """A socket closed. Returns its player id if that player has no other socket left, else None."""
+    with _lock:
+        e = _sockets.pop(channel, None)
+        if e is None:
+            return None
+        return None if any(x["player"] == e["player"] for x in _sockets.values()) else e["player"]
+
+
+def set_status(channel, game, detail):
+    with _lock:
+        e = _sockets.get(channel)
+        if e is not None:
+            e.update(game=game, detail=detail, at=_tick())
+
+
+def is_online(player_id):
+    player_id = str(player_id)
+    with _lock:
+        return any(e["player"] == player_id for e in _sockets.values())
+
+
+def status_of(player_id):
+    """None when offline, else {"game", "detail", "world"} of the player's most recently active socket
+    (world: the world or room id that device is present in, if any)."""
+    player_id = str(player_id)
+    with _lock:
+        mine = [e for e in _sockets.values() if e["player"] == player_id]
+        if not mine:
+            return None
+        e = max(mine, key=lambda x: (x["game"] is not None or x["device"] in _where, x["at"]))
+        return {"game": e["game"], "detail": e["detail"], "world": _where.get(e["device"])}
+
+
+_count = [0]
+
+
+def _tick():
+    _count[0] += 1
+    return _count[0]
 
 
 # ---------------------------------------------------------------- pushing events (from sync code)

@@ -1,0 +1,89 @@
+/* The sharing screens (kit/share.js): player and invite cards with their QR codes, the scanner, the confirm
+   card and a friend's ask. The same look as the menu frame (frame.css), over a page or the game screen. */
+.fa-share {
+  position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+  padding: max(var(--fa-top, 0px), env(safe-area-inset-top)) 8px 8px; background: #05070cc8;
+  -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px);
+  font: 700 16px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Rounded", system-ui, sans-serif;
+  color: #eef1f6; -webkit-tap-highlight-color: transparent; box-sizing: border-box;
+}
+.fa-share[hidden] { display: none; }
+.fa-share * { box-sizing: border-box; }
+.fa-sh-panel {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 10px;
+  width: min(100%, 720px); max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
+  padding: 12px 14px 14px; border-radius: 16px; background: #111827f5; border: 1.5px solid #2a3550;
+  box-shadow: 0 10px 32px #000a;
+}
+.fa-sh-panel[data-screen="confirm"], .fa-sh-panel[data-screen="ask"], .fa-sh-panel[data-screen="done"], .fa-sh-panel[data-screen="scan"] { width: min(100%, 440px); }
+.fa-sh-title { text-align: center; font-weight: 800; font-size: 1.15em; color: #ffe28a; padding: 0 2em; }
+.fa-sh-text { text-align: center; font-weight: 600; font-size: .88em; color: #aeb8cb; }
+.fa-sh-warn { text-align: center; font-weight: 700; font-size: .85em; color: #ffd08a; background: #3a2e17; border: 1px solid #6a5323; border-radius: 10px; padding: 6px 10px; }
+.fa-sh-close {
+  position: absolute; top: 8px; left: 8px; width: 34px; height: 34px; padding: 0; border-radius: 50%;
+  background: #3a2228; border: 1.5px solid #5a3238; color: #ffb0b0; font: inherit; font-size: 15px; cursor: pointer;
+}
+.fa-sh-btn {
+  font: inherit; color: inherit; cursor: pointer; min-height: 42px; padding: 6px 16px; border-radius: 12px;
+  background: #1e2840; border: 2px solid #33415f;
+}
+.fa-sh-btn.main { background: #2a4a32; border-color: #3f7a4c; }
+.fa-sh-btn.danger { background: #3a1f26; border-color: #6a3340; color: #ffb4b4; }
+.fa-sh-btn:focus-visible, .fa-sh-btn:focus { outline: 2px solid #ffe28a; outline-offset: 1px; }
+.fa-sh-btn[disabled] { opacity: .6; }
+@media (hover: hover) { .fa-sh-btn:hover { border-color: #8fc3ff; } }
+.fa-sh-small { min-height: 34px; font-size: .82em; align-self: center; }
+.fa-sh-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.fa-sh-row > .fa-sh-btn { flex: 1 1 0; min-width: 7em; max-width: 14em; }
+.fa-sh-cards { display: flex; gap: 12px; justify-content: center; align-items: stretch; flex-wrap: wrap; }
+.fa-sh-card {
+  flex: 1 1 260px; max-width: 340px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 10px 12px 12px; border-radius: 14px; background: #172036; border: 2px solid #2e3b5a;
+}
+.fa-sh-invite { border-color: #3f7a4c; background: #15281d; }
+.fa-sh-player { border-color: #3d5a8f; }
+.fa-sh-head { font-weight: 800; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; color: #9fd0ff; }
+.fa-sh-invite .fa-sh-head { color: #9fe0a8; }
+.fa-sh-body { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; font-weight: 600; font-size: .85em; color: #aeb8cb; }
+.fa-qr { width: min(100%, 200px); height: auto; image-rendering: pixelated; border-radius: 8px; background: #fff; }
+.fa-sh-words { font-family: ui-monospace, Menlo, monospace; font-size: 1.05em; font-weight: 700; color: #fff; text-align: center; word-break: break-word; user-select: all; -webkit-user-select: all; }
+.fa-sh-note { text-align: center; font-weight: 600; font-size: .8em; color: #8f9ab0; }
+.fa-sh-who { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.fa-sh-world { display: flex; align-items: center; gap: 10px; }
+.fa-sh-pic { width: 96px; height: 68px; object-fit: cover; border-radius: 8px; border: 1px solid #ffffff30; }
+.fa-sh-face { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; flex: none; box-shadow: inset 0 -3px 0 #0003; }
+.fa-sh-face-s { width: 26px; height: 26px; font-size: 15px; }
+.fa-sh-face-m { width: 34px; height: 34px; font-size: 19px; }
+.fa-sh-face-l { width: 52px; height: 52px; font-size: 30px; }
+.fa-sh-seg { display: flex; border-radius: 12px; overflow: hidden; border: 2px solid #33415f; }
+.fa-sh-seg .fa-sh-btn { border: 0; border-radius: 0; min-height: 36px; background: #1e2840; }
+.fa-sh-seg .fa-sh-btn.on { background: #2d5b8f; color: #fff; }
+.fa-sh-people { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; }
+.fa-sh-label { font-size: .85em; color: #8f9ab0; width: 100%; text-align: center; }
+.fa-sh-person { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 10px 3px 4px; font-size: .85em; border-radius: 20px; }
+.fa-sh-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; color: #dfe6f2; }
+.fa-sh-toggle input { width: 22px; height: 22px; accent-color: #4cd47f; }
+.fa-sh-cam { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 46vh; border-radius: 12px; overflow: hidden; background: #000; }
+.fa-sh-cam.none { aspect-ratio: auto; min-height: 70px; background: #1a2133; }
+.fa-sh-video { width: 100%; height: 100%; object-fit: cover; }
+.fa-sh-cam.none .fa-sh-video { display: none; }
+.fa-sh-cammsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 10px; text-align: center; font-size: .9em; color: #c8d1e0; }
+.fa-sh-cammsg:empty { display: none; }
+.fa-sh-paste { width: 100%; }
+.fa-sh-ask { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+
+/* a short screen (a game's top half, the outer screen): the card's QR beside its words, smaller type */
+.fa-share.fa-sh-short { font-size: 14px; padding-bottom: 4px; }
+.fa-sh-short .fa-sh-panel { gap: 6px; padding: 8px 10px 10px; }
+.fa-sh-short .fa-sh-title { font-size: 1.05em; }
+.fa-sh-short .fa-sh-close { width: 28px; height: 28px; top: 5px; left: 5px; }
+.fa-sh-short .fa-sh-card { max-width: none; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; padding: 6px 8px 8px; }
+.fa-sh-short .fa-sh-head { width: 100%; text-align: center; }
+.fa-sh-short .fa-sh-body { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; width: auto; flex: 1 1 260px; }
+.fa-sh-short .fa-sh-body > :not(.fa-qr) { grid-column: 2; }
+.fa-sh-short .fa-qr { grid-column: 1; grid-row: 1 / span 9; width: auto; height: min(132px, 36vh); }
+.fa-sh-short .fa-sh-btn { min-height: 34px; padding: 4px 12px; }
+.fa-sh-short .fa-sh-face-l { width: 38px; height: 38px; font-size: 22px; }
+.fa-sh-short .fa-sh-cam { max-height: 34vh; }
+.fa-sh-short .fa-sh-world .fa-sh-pic { width: 52px; height: 36px; }
+.fa-sh-short .fa-sh-body .fa-qr { align-self: start; }

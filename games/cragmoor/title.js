@@ -1,12 +1,13 @@
 // Cragmoor: World modes (Survival, Peaceful, Creative) and the main menu, on the kit's menu frame (k.menu:
 // big, centred, by touch, mouse, keys and controller) over the slowly turning world behind it:
 //   main     Singleplayer, Multiplayer, Options | Guide, and Continue for the world played last
-//   single   Select World: the worlds on this phone, newest first (tap one to play it, ✎ or X to edit it),
-//            Create New World, Back. H.host: pick one to host for a second phone (true) or put online ('online')
+//   single   Select World: the kit's worlds screen (k.worldsScreen): this phone's worlds and friends' shared
+//            ones, newest first (tap to play, ⋯ or X: Play, Share, Edit, Delete or Leave), Create New World,
+//            Back. H.host: pick one to host for a second phone
 //   create   Create New World: name (type it, or 🎲 for another), game mode, seed
 //   edit     Edit World: name, game mode, host it for a second phone, Delete (asks first), Save
 //   multi    Multiplayer: host a two-phone game (pick a world) or join one (scan the other phone's code);
-//            online: put a world online for friends, or join one with its code
+//            Join a friend (the kit's scanner: a friend's invite). Opened with ?world= (k.launch): that world
 // A world that can't be opened yet (made by a newer Cragmoor, or needing an update) stays in the list,
 // marked, and is never deleted for it. The menu's state is `H`, not `S` (it lives through a new seed);
 // titleMenu(k) keeps k.menu showing the page H says.
@@ -128,6 +129,68 @@ export function playedAt(t) {
   return `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}, ${hm}`;
 }
 const goPage = (page, extra) => () => homePage(page, extra);
+// Select World is the kit's worlds screen (k.worldsScreen: pictures, friends' worlds and who's in them,
+// synced, Share, Delete or Leave), with Cragmoor's own line for each world (mode, day) and its Edit World.
+let screen = null, screenFor = null;
+const listActs = { create() {}, back() {} };
+function worldsPage({ back, toCreate }) {
+  if (!kk?.worldsScreen) return () => fallbackWorlds({ back, toCreate });
+  if (screenFor !== kk) {
+    screenFor = kk;
+    screen = kk.worldsScreen({
+      title: 'Select World',
+      rows: () => savedWorlds().map((w) => ({
+        id: w.id, name: w.name, at: w.at, kept: !!w.kept, w,
+        sub: w.kept ? keptLine(w) : [MODE_NAMES[w.mode] || 'Saved world', w.day ? `Day ${w.day}` : ''].filter(Boolean).join(' · '),
+        icon: MODE_COLOR[w.mode],
+      })),
+      play: (row) => { H.sel = Math.max(0, savedWorlds().findIndex((w) => w.id === row.id)); playRow(row, screen.info().get(row.id)); },
+      edit: (row) => openEdit(row.w),
+      remove: async (row) => { await deleteWorld(row.id); toast(`${row.name} deleted`); },
+      create: () => listActs.create(),
+      back: () => listActs.back(),
+      empty: 'No worlds on this phone yet.',
+      hint: '↑↓ choose · A play · X more · Y create · B back',
+    });
+  }
+  listActs.create = toCreate; listActs.back = back;
+  return screen;
+}
+// Playing a world from the list: a friend's world goes online (in with whoever is there, or this phone's copy
+// hosted when nobody is); a world of yours that friends share opens and goes online; the rest just open.
+function playRow(row, info) {
+  const online = kk?.online?.available && !row.kept;
+  if (online && info?.role === 'member' && info.uuid) { enterFriendWorld(info.uuid, row); return; }
+  const shared = online && (row.w?.online || (info?.members || 0) > 1);
+  play(row.w || { id: row.id, name: row.name }, shared ? 'online' : false);
+}
+async function enterFriendWorld(uuid, row) {
+  if (!T || !T.clearStale()) { toast('Leave this game first'); return; }
+  const ok = await T.enterOnline(uuid);
+  if (!ok && !row.fromCloud) play(row.w || { id: row.id, name: row.name }, false);   // offline: your own copy
+}
+// (a kit without the worlds screen: the bots' stand-in kit) the same list, plainly
+function fallbackWorlds({ back, toCreate }) {
+  const list = savedWorlds();
+  return {
+    title: 'Select World',
+    items: [
+      ...list.map((w, i) => ({
+        label: w.name,
+        sub: w.kept ? keptLine(w) : [MODE_NAMES[w.mode] || 'Saved world', w.day ? `Day ${w.day}` : '', playedAt(w.at)].filter(Boolean).join(' · '),
+        subColor: w.kept ? '#ffd08a' : null,
+        icon: w.kept ? '#8a8a90' : MODE_COLOR[w.mode] || '#8a7a5a',
+        pick: () => { H.sel = i; play(w); },
+        more: w.kept ? null : { label: '✎', name: `Edit ${w.name}`, pick: () => { H.sel = i; openEdit(w); } },
+      })),
+      ...(list.length ? [] : [{ label: 'No worlds on this phone yet.', kind: 'note' }]),
+      { label: 'Create New World', main: true, row: 'act', pick: toCreate },
+      { label: 'Back', row: 'act', pick: back },
+    ],
+    back, keys: { y: toCreate },
+    hint: '↑↓ choose · A play · X edit · Y create · B back',
+  };
+}
 const modeStep = (cur, d) => MODES[(MODES.indexOf(cur) + d + MODES.length * 2) % MODES.length];
 
 // (tests: the page shown, as the kit's menu has it: { page, title, items })
@@ -167,28 +230,13 @@ function pageBody() {
     };
   }
   if (p === 'single') {
-    const list = savedWorlds(), back = () => homePage(H.host ? 'multi' : 'main');
+    const back = () => homePage(H.host ? 'multi' : 'main');
     const toCreate = () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } });
-    return {
-      title: H.host === 'online' ? 'Put which world online?' : H.host ? 'Host which world?' : 'Select World',
-      text: H.host === 'online' ? ['Friends join it with its invite code'] : H.host ? ['The other phone scans its code once it’s open'] : [],
-      items: [
-        ...list.map((w, i) => ({
-          label: w.name,
-          sub: w.kept ? keptLine(w) : [MODE_NAMES[w.mode] || 'Saved world', w.day ? `Day ${w.day}` : '', w.shared ? 'shared' : '', playedAt(w.at)].filter(Boolean).join(' · '),
-          subColor: w.kept ? '#ffd08a' : null,
-          icon: w.kept ? '#8a8a90' : MODE_COLOR[w.mode] || '#8a7a5a',
-          pick: () => { H.sel = i; play(w); },
-          more: w.kept || H.host ? null : { label: '✎', name: `Edit ${w.name}`, pick: () => { H.sel = i; openEdit(w); } },
-        })),
-        ...(list.length ? [] : [{ label: 'No worlds on this phone yet.', kind: 'note' }]),
-        { label: 'Create New World', main: true, row: 'act', pick: toCreate },
-        { label: 'Back', row: 'act', pick: back },
-      ],
-      back,
-      keys: { y: toCreate },
-      hint: H.host ? 'A host it · B back' : '↑↓ choose · A play · X edit · Y create · B back',
-    };
+    const page = worldsPage({ back, toCreate })();
+    if (!H.host) return page;
+    // Host which world: only this phone's own worlds, no ⋯
+    return { ...page, title: 'Host which world?', text: ['The other phone scans its code once it’s open'],
+      items: page.items.filter((it) => !it.fromCloud).map((it) => ({ ...it, more: null })), hint: 'A host it · B back' };
   }
   if (p === 'create') {
     const mode = modeOf(), back = () => (H.back ? homePage(H.back.page, H.back) : homePage('main'));
@@ -235,10 +283,7 @@ function pageBody() {
       items: [
         { label: 'Host a game', sub: 'Pick one of your worlds: the other phone scans its code', main: true, pick: () => homePage('single', { host: true }) },
         { label: 'Join a game', sub: 'Scan the code the other phone shows', pick: joinPhone },
-        ...(kk?.online?.available ? [
-          { label: 'Put a world online', sub: 'Friends anywhere join with its invite code', pick: () => homePage('single', { host: 'online' }) },
-          { label: 'Join with a code', sub: 'Type or scan a friend’s world code', pick: () => T?.joinCode() },
-        ] : []),
+        ...(kk?.scan && kk.share?.available ? [{ label: 'Join a friend', sub: 'Scan a friend’s invite, or type its words', pick: () => kk.scan() }] : []),
         { label: 'Back', pick: back },
       ],
       back,
@@ -252,8 +297,9 @@ function pageBody() {
 
 // Keep the kit's menu showing the main menu while on the title (the game calls this every step there).
 // Returns 'start' once Create New World was picked (game.js starts the world).
-let lastSel = -1;
+let lastSel = -1, launched = false;
 export function titleMenu(k) {
+  if (!launched) { launched = true; openLaunched(k); }
   const m = k?.menu;
   if (m && !m.open && !S.ui) m.show(menuPage, { focus: pageFocus() });
   // the highlighted world is H.sel (and a test or tool setting H.sel moves the highlight)
@@ -264,6 +310,16 @@ export function titleMenu(k) {
     lastSel = H.sel;
   }
   return S.startQueued ? 'start' : null;
+}
+// Opened from Join on a friend, or a scanned invite (play.html?world=<its id online>): straight into that world
+async function openLaunched(k) {
+  const uuid = k?.launch?.world;
+  if (!uuid || !k.worlds?.list) return;
+  const rows = await k.worlds.list().catch(() => []);
+  const row = rows.find((w) => w.uuid === uuid || w.id === uuid);
+  if (S.phase !== 'title') return;
+  if (row?.role === 'member' || (!row && k.online?.available)) { enterFriendWorld(uuid, { id: row?.id || uuid, name: row?.name, fromCloud: !row?.local }); return; }
+  if (row) playRow({ id: row.id, name: row.name, w: worldList().find((w) => w.id === row.id) }, row);
 }
 // Leaving the title (playing): its menu goes
 export function closeTitleMenu(k) {

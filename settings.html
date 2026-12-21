@@ -21,6 +21,8 @@
     </header>
     <h1>Settings</h1>
 
+    <section id="player-section"></section>
+
     <section>
       <h2>Sound</h2>
       <div class="group">
@@ -134,6 +136,9 @@
     import { buildInfo, KIT_VERSION } from './kit/version.js';
 
     const $ = (id) => document.getElementById(id);
+    // Your player: name, colour and picture, player card, devices, friends (kit/your-player.js)
+    import { mountYourPlayer } from './kit/your-player.js';
+    mountYourPlayer($('player-section'), { gameTitle: (id) => GAMES.find((g) => g.id === id)?.title });
     const toast = (text, tone = 'ok') => notice(text, { tone });   // the arcade's one notice (kit/notice.js)
 
     // Sound

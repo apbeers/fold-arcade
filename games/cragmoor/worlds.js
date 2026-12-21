@@ -125,7 +125,11 @@ async function openWorld(id) {
   if (id === S.worldId && S.phase !== 'title') return true;         // it's the one you're in
   // (a read the phone's storage leaves hanging is tried again on a fresh connection by the kit: vault.js)
   const raw = await worldSave.get(id, { timeout: 10000 });
-  if (!raw) { tell('That world isn’t on this phone any more', '#ff9a8a'); return false; }
+  if (!raw) {
+    // a friend's world (k.worlds.list) that hasn't come down to this phone yet, or one deleted here
+    tell(worldList().some((w) => w.id === id) ? 'That world isn’t on this phone any more' : 'That world hasn’t reached this phone yet: connect to the internet and try again in a moment', '#ff9a8a');
+    return false;
+  }
   // convert its save first; if that can't be done yet it stays as it is, for a later update
   let d;
   try {
@@ -142,6 +146,8 @@ async function openWorld(id) {
   }
   if (d !== raw) await worldSave.set(id, raw, `meta.v${Number.isInteger(raw.sv) ? raw.sv : 1}`);   // the original, until it's played
   await stashWorld();
+  // (a friend's world that came down to this phone is kept under its own id here, whatever the owner's is)
+  if (d.worldId !== id) d = { ...d, worldId: id };
   try { game.load(d, kk); } catch (e) {
     // it didn't load after all: its save stays as it is on the phone; back to the menu
     console.warn('Cragmoor: world did not load, kept safe', id, e);

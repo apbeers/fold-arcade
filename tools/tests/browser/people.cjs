@@ -1,0 +1,147 @@
+// Who you are, sharing and friends in a real browser, against the real platform server (lib/platform-server.mjs;
+// needs uv), on the open Duo, the outer screen and a computer: the first launch says hello and lets you change
+// your name; the home screen's My code (a player card with its QR and six words) and Scan (no camera here: the
+// box under it takes typed codes; not a code says so; an invite gets "Join Misty Heath, Bob's world?", then
+// "You're in"); a friend online shows in the strip at the top with the game, the world and Join; a friend's
+// ask to join shows Yes / No; Settings → Your player (name, colour and picture, devices, friends and their
+// two options); a game's pause menu has My QR code and Scan code in the same place, and its player card opens
+// over the game. Screenshots: out/people-<layout>-*.png.
+//
+//   node tools/tests/browser/people.cjs       (server: tools/test-server.sh start)
+
+const path = require('node:path');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, gameReady, until, frame } = require('../lib/browser.cjs');
+
+const LAYOUTS = [
+  ['phone', DUO_OPEN, { duo: true, standalone: true, inner: 869 }],
+  ['outer', { width: 466, height: 596 }, { duo: true, standalone: true }],
+  ['computer', { width: 1280, height: 800 }, { desktop: true }],
+];
+const text = (p, sel) => p.evaluate((s) => { const e = [...document.querySelectorAll(s)].find((x) => !x.closest('[hidden]')); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; }, sel);
+const click = (p, sel, label) => p.evaluate(([s, l]) => {
+  const b = [...document.querySelectorAll(s)].find((e) => !e.closest('[hidden]') && e.getClientRects().length && (!l || e.textContent.trim().startsWith(l)));
+  if (!b) return false; b.click(); return true;
+}, [sel, label]);
+// panel inside the window (and below the status bar on phones)
+const fits = (p) => p.evaluate(() => {
+  const r = document.querySelector('.fa-share:not([hidden]) .fa-sh-panel')?.getBoundingClientRect();
+  return !!r && r.x >= -1 && r.y >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+});
+
+(async () => {
+  const { startServer } = await import('../lib/platform-server.mjs');
+  let srv;
+  try { srv = await startServer({ env: { RATE_CODES: '500' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); return; }
+  const api = async (token, method, p, body) => {
+    const r = await fetch(srv.url + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return r.json();
+  };
+  const b = await launch();
+  const sockets = [];
+  try {
+    for (const [name, vp, o] of LAYOUTS) {
+      const shot = (p, what) => p.screenshot({ path: path.join(OUT, `people-${name}-${what}.png`) });
+      // Bob, a friend on another phone (the server's API directly), with a world
+      const bob = await api(null, 'POST', '/api/players', { name: 'Bob', label: 'Phone' });
+      const { world } = await api(bob.token, 'POST', '/api/worlds', { game: 'cragmoor', name: 'Misty Heath' });
+      const { invite } = await api(bob.token, 'GET', `/api/worlds/${world.id}/invite`);
+
+      const { ctx, p } = await page(b, vp, o);
+      await p.goto(`${BASE}index.html?server=${encodeURIComponent(srv.url)}`);
+      // ---------------------------------------------------------------- first launch: hello
+      const hello = await until(() => text(p, '.fa-share .fa-sh-title'), 12000);
+      check(`${name}: the first launch says hello with your player`, /Welcome/.test(hello || ''), hello);
+      await shot(p, 'hello');
+      await p.fill('.fa-share .fa-textbox-input', 'Ann');
+      await click(p, '.fa-share button', 'That’s me');
+      check(`${name}: …and the name changes there`, await until(() => p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.name === 'Ann')));
+
+      // ---------------------------------------------------------------- My code
+      check(`${name}: the home screen has My code and Scan`, (await text(p, '#people-btns'))?.includes('My code') && (await text(p, '#people-btns')).includes('Scan'));
+      await click(p, '.people-btn', '▦');
+      const words = await until(() => text(p, '.fa-sh-player .fa-sh-words'));
+      check(`${name}: My code: a player card with a QR and six words`, words?.split('-').length === 6 && await p.evaluate(() => !!document.querySelector('.fa-sh-player canvas.fa-qr')), words);
+      check(`${name}: …inside the screen`, await fits(p));
+      await shot(p, 'player-card');
+      await click(p, '.fa-share button', 'Done');
+
+      // ---------------------------------------------------------------- Scan
+      await click(p, '.people-btn', '⌖');
+      const camMsg = await until(() => p.evaluate(() => { const m = document.querySelector('.fa-sh-cammsg'); return m && /camera/i.test(m.textContent) && !/Starting/.test(m.textContent) ? m.textContent : null; }), 6000);
+      check(`${name}: Scan: no camera here, so the box under it is the way`, !!camMsg && await p.evaluate(() => !!document.querySelector('.fa-share .fa-textbox-input')), camMsg);
+      await shot(p, 'scan');
+      await p.fill('.fa-share .fa-textbox-input', 'hello there');
+      await p.press('.fa-share .fa-textbox-input', 'Enter');
+      const bad = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/not a Fold Arcade/.test(t) ? t : null)));
+      check(`${name}: not a code: "That’s not a Fold Arcade code"`, !!bad, bad);
+      await click(p, '.fa-share button', 'Try again');
+      await until(() => p.evaluate(() => !!document.querySelector('.fa-share .fa-textbox-input')));
+      await p.fill('.fa-share .fa-textbox-input', invite.code.toUpperCase().replace(/-/g, ' '));
+      await p.press('.fa-share .fa-textbox-input', 'Enter');
+      const ask = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/^Join/.test(t) ? t : null)));
+      check(`${name}: an invite: one confirm card, "Join Misty Heath, Bob’s world?"`, ask === 'Join Misty Heath, Bob’s world?', ask);
+      check(`${name}: …inside the screen`, await fits(p));
+      await shot(p, 'confirm');
+      await click(p, '.fa-share button', 'Join');
+      const inn = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/You’re in/.test(t) ? t : null)));
+      check(`${name}: …Join: "You’re in Misty Heath" with Play now`, !!inn && (await text(p, '.fa-share .fa-sh-row')).includes('Play now'), inn);
+      await shot(p, 'joined');
+      await click(p, '.fa-share button', 'Later');
+
+      // ---------------------------------------------------------------- the friends strip
+      const ws = new WebSocket(srv.url.replace('http', 'ws') + '/ws');
+      sockets.push(ws);
+      await new Promise((r) => { ws.onopen = r; });
+      ws.send(JSON.stringify({ t: 'hello', token: bob.token }));
+      await new Promise((r) => setTimeout(r, 300));
+      ws.send(JSON.stringify({ t: 'status', game: 'cragmoor', detail: 'Misty Heath' }));
+      ws.send(JSON.stringify({ t: 'enter', world: world.id }));
+      const strip = await until(() => text(p, '#friends').then((t) => (t && t.includes('Bob') && t.includes('Join') ? t : null)), 12000);
+      check(`${name}: a friend online at the top: Bob · Cragmoor · Misty Heath · Join`, !!strip && strip.includes('Cragmoor · Misty Heath'), strip);
+      const above = await p.evaluate(() => document.getElementById('friends').getBoundingClientRect().top < document.getElementById('games').getBoundingClientRect().top);
+      check(`${name}: …above the games`, above);
+      await shot(p, 'friends');
+
+      // a friend asks to join a world of Ann's
+      const annWorld = await p.evaluate(async () => { const { cloud } = await import('/kit/vault-cloud.js'); return (await cloud.request('POST', '/api/worlds', { game: 'cragmoor', name: 'Amber Fen' })).world.id; });
+      await api(bob.token, 'POST', '/api/asks', { world: annWorld });
+      const askCard = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/asks to join/.test(t) ? t : null)), 8000);
+      check(`${name}: a friend’s ask: "Bob asks to join Amber Fen" with Yes / No`, askCard === 'Bob asks to join Amber Fen' && (await text(p, '.fa-share .fa-sh-row')) === 'Yes No', askCard);
+      await shot(p, 'ask');
+      await click(p, '.fa-share button', 'Yes');
+      check(`${name}: …Yes: Bob is in`, await until(async () => (await api(bob.token, 'GET', '/api/worlds')).worlds.some((w) => w.id === annWorld)));
+
+      // ---------------------------------------------------------------- Settings → Your player
+      await p.goto(`${BASE}settings.html`);
+      const sect = await until(() => text(p, '#player-section').then((t) => (t && t.includes('Bob') ? t : null)), 10000);
+      check(`${name}: Settings → Your player: name, card, devices, friends and their two options`, !!sect && ['My player card', 'New code', 'Your devices', 'this one', 'Add players I play with', 'Show me online', 'Bob'].every((w) => sect.toLowerCase().includes(w.toLowerCase())), sect?.slice(0, 200));
+      await p.evaluate(() => [...document.querySelectorAll('.icon-btn')].find((x) => x.textContent === '🦉')?.click());
+      check(`${name}: …picking a picture changes it`, await until(() => p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.icon === 'owl')));
+      await shot(p, 'settings');
+
+      // ---------------------------------------------------------------- a game's pause menu
+      await p.goto(`${BASE}play.html?g=snake`);
+      await gameReady(p);
+      await p.keyboard.press('Escape'); await frame(p);
+      const m = await until(() => p.evaluate(() => { const e = document.getElementById('fa-menu'); return e && !e.hidden ? e.innerText : null; }));
+      check(`${name}: the pause menu has My QR code and Scan code`, /My QR code/.test(m || '') && /Scan code/.test(m || ''), m?.replace(/\n+/g, ' | '));
+      await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent.includes('My QR code'))?.click());
+      const card = await until(() => text(p, '.fa-sh-player .fa-sh-words'));
+      check(`${name}: …My QR code over the game: the player card`, card?.split('-').length === 6);
+      check(`${name}: …inside the screen`, await fits(p));
+      await shot(p, 'game-card');
+      await p.keyboard.press('Escape'); await frame(p);
+      check(`${name}: …Esc goes back to the pause menu`, await until(() => p.evaluate(() => document.querySelector('.fa-share').hidden && !document.getElementById('fa-menu').hidden)));
+      check(`${name}: no errors on the pages`, !p.errors.length, p.errors.join(' | '));
+      ws.close();
+      await ctx.close();
+    }
+  } catch (e) {
+    check('no surprises', false, e.stack);
+  } finally {
+    for (const s of sockets) try { s.close(); } catch { /* closed */ }
+    await b.close();
+    await srv.stop();
+  }
+  done();
+})();

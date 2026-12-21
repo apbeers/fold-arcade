@@ -3,7 +3,8 @@
 // Ann puts her world online, Bob and Cat join with its code and all three build. Ann's phone drops: one of
 // the others takes the world over from its own copy (one winner), nothing built more than a moment before
 // is lost, the creatures and the day go on; Ann comes back as a guest and gets what was built meanwhile;
-// the new host leaves gracefully and hands the world over (creatures and time with it).
+// the new host leaves gracefully and hands the world over (creatures and time with it); and with nobody in
+// it, a friend entering it from the menu gets their own copy opened and hosts it.
 //
 //   node tools/tests/bots/cragmoor-online.mjs
 
@@ -144,6 +145,20 @@ try {
   check('…with the creatures where they were, and the time', !!pet3 && Math.abs(pet3.x - at) < 2 && S(H3).time >= tLeave - 0.001);
   const last = [build(other, B.rubble), build(A2, B.ashplanks)];
   check('…and the two left play on together', await until(() => last.every((b) => has(other, b) && has(A2, b)), 6));
+
+  // ---------------------------------------------------------------- nobody there: a friend opens it from the menu
+  // (Join on a friend, a world in the list): with nobody in it, the friend's own copy opens and they host it
+  const wid = S(other).online;
+  T(A2).end('bye'); A2.alive = false;
+  const left = T(other).s;
+  T(other).end('bye');
+  await until(() => left.state === 'closed', 5);
+  S(other).toTitle();
+  await run(0.5);
+  const entering = T(other).enterOnline(wid);
+  const hosting = await until(() => S(other).phase === 'play' && T(other).host && S(other).online === wid && !S(other).player.frozen, 45);
+  check('nobody in it: a friend entering from the menu gets their own copy opened, and hosts it', hosting && await entering !== undefined, `${S(other).phase} ${T(other).role} ${S(other).online}`);
+  check('…with everything built in it', last.every((b) => has(other, b)));
 } catch (e) {
   check('no errors', false, e.stack);
 } finally {

@@ -8,6 +8,7 @@ from django.http import JsonResponse
 from django.urls import path
 
 from accounts import views as accounts
+from friends import views as friends
 from saves import views as saves
 from worlds import views as worlds
 
@@ -31,6 +32,7 @@ urlpatterns = [
     path("api/health", health),
     path("api/players", accounts.create_player),
     path("api/signin", accounts.sign_in),
+    path("api/signin/peek", accounts.sign_in_peek),
     path("api/link", accounts.link_start),
     path("api/link/poll", accounts.link_poll),
     path("api/me", accounts.me),
@@ -38,6 +40,11 @@ urlpatterns = [
     path("api/me/devices", accounts.my_devices),
     path("api/me/devices/<uuid:device_id>", accounts.my_device),
     path("api/me/link/approve", accounts.link_approve),
+    path("api/me/friends", friends.friends),
+    path("api/me/friends/<uuid:player_id>", friends.friend),
+    path("api/me/friends/join", friends.join_friend),
+    path("api/asks", friends.asks),
+    path("api/asks/<int:ask_id>", friends.ask),
     path("api/me/stores", saves.stores),
     path("api/me/saves/<str:game>", saves.store),
     path("api/worlds", worlds.worlds),

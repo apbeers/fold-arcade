@@ -62,6 +62,17 @@ def sign_in(request):
     return signed_in(player, device, token)
 
 
+@api("POST", auth=False)
+def sign_in_peek(request):
+    """Whose player code this is, before signing in with it ("Play as Ann on this computer?")."""
+    rate_limit("code", client_ip(request), settings.RATE_CODES)
+    code = codes.normalize(request.data.get("code"), codes.PLAYER_WORDS)
+    player = Player.objects.filter(code=code).first() if code else None
+    if player is None:
+        raise not_found("code_invalid", "that player code isn't right (or a newer one replaced it)")
+    return {"player": player_json(player)}
+
+
 @api("GET", "PATCH")
 def me(request):
     p = request.player
@@ -80,12 +91,29 @@ def me(request):
                 raise bad("icon must be 1-24 of a-z, 0-9 and -")
             p.icon = d["icon"]
             fields.append("icon")
+        for flag in ("auto_friends", "show_presence"):
+            if flag in d:
+                if not isinstance(d[flag], bool):
+                    raise bad(f"{flag} must be true or false")
+                setattr(p, flag, d[flag])
+                fields.append(flag)
         if fields:
             p.save(update_fields=fields)
+            if "show_presence" in fields:
+                for fid in tell_friends_all(p):
+                    presence.to_player(fid, {"t": "friends"})
             presence.update_player(p.id, name=p.name, color=p.color, icon=p.icon)
             presence.to_player(p.id, {"t": "me", "player": player_json(p)})
     return {"player": player_json(p), "device": device_json(request.device, request.device),
+            "settings": {"auto_friends": p.auto_friends, "show_presence": p.show_presence},
             "ice_servers": settings.ICE_SERVERS, "lease_secs": settings.LEASE_SECS}
+
+
+def tell_friends_all(p):
+    """Everyone who has p as a friend (presence shown or hidden: either way their list changes)."""
+    from friends.models import Friend
+
+    return Friend.objects.filter(friend=p, removed_at__isnull=True).values_list("player_id", flat=True)
 
 
 @api("GET", "POST")

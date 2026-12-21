@@ -12,7 +12,7 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 from django.conf import settings
 from django.utils import timezone
 
-from fold.api import authenticate, iso
+from fold.api import GAME_RE, authenticate, iso
 from fold.cors import origin_allowed
 
 from . import presence
@@ -96,6 +96,20 @@ def host_now(world_id):
 
 
 @database_sync_to_async
+def befriend_present(world_id, player_id):
+    from friends.services import befriend_present as go
+
+    go(world_id, player_id)
+
+
+@database_sync_to_async
+def tell_friends(player_id):
+    from friends.services import tell_friends as go
+
+    go(player_id)
+
+
+@database_sync_to_async
 def fresh_player(player_id):
     from accounts.models import Player
 
@@ -116,6 +130,7 @@ class Socket(AsyncWebsocketConsumer):
         self.relay_bucket = Bucket(settings.WS_RELAY_RATE)
         self.signal_bucket = Bucket(settings.WS_SIGNAL_RATE)
         self.chat_bucket = Bucket(settings.WS_CHAT_RATE)
+        self.status_bucket = Bucket(settings.WS_STATUS_RATE)
         self.hello_timer = asyncio.create_task(self.hello_timeout())
 
     async def hello_timeout(self):
@@ -150,7 +165,7 @@ class Socket(AsyncWebsocketConsumer):
         if self.device is None:
             return await self.fail("unauthorized", "say hello with your token first", ref)
         handler = {"enter": self.enter, "leave": self.on_leave, "signal": self.signal, "relay": self.relay,
-                   "chat": self.chat}.get(t)
+                   "chat": self.chat, "status": self.status}.get(t)
         if handler is None:
             return await self.fail("bad_request", f"unknown message type {t}", ref)
         await handler(msg, ref)
@@ -170,11 +185,15 @@ class Socket(AsyncWebsocketConsumer):
             self.hello_timer.cancel()
         await self.channel_layer.group_add(group("p", self.player_id), self.channel_name)
         await self.channel_layer.group_add(group("d", self.device_id), self.channel_name)
+        was_online = presence.is_online(self.player_id)
+        presence.online(self.channel_name, self.device_id, self.player_id)
         p = device.player
         await self.send_json({"t": "welcome", "player": {"id": self.player_id, "name": p.name, "color": p.color,
                                                          "icon": p.icon},
                               "device": self.device_id, "ice_servers": settings.ICE_SERVERS,
                               "lease_secs": settings.LEASE_SECS, **ref})
+        if not was_online:
+            await tell_friends(self.player_id)
 
     async def enter(self, msg, ref):
         world_id = str(msg.get("world", ""))[:40]
@@ -195,6 +214,8 @@ class Socket(AsyncWebsocketConsumer):
         await self.send_json({"t": "entered", "world": world_id, "here": presence.here(world_id), "host": host,
                               "epoch": epoch, **ref})
         await self.broadcast_presence(world_id)
+        await befriend_present(world_id, self.player_id)
+        await tell_friends(self.player_id)
 
     async def on_leave(self, msg, ref):
         if self.world:
@@ -249,6 +270,20 @@ class Socket(AsyncWebsocketConsumer):
             "t": "chat", "world": self.world, "from": self.device_id, "player": self.player_id,
             "name": self.device.player.name, "text": text, "at": iso(timezone.now())}})
 
+    async def status(self, msg, ref):
+        """What this app is doing, for friends: {t:'status', game, detail} (both may be null: the home screen)."""
+        game, detail = msg.get("game"), msg.get("detail")
+        if game is not None and not (isinstance(game, str) and GAME_RE.match(game)):
+            return await self.fail("bad_request", "game must be a game id", ref)
+        if detail is not None:
+            if not isinstance(detail, str):
+                return await self.fail("bad_request", "detail must be text", ref)
+            detail = " ".join("".join(ch for ch in detail if ch.isprintable()).split())[:40] or None
+        if not self.status_bucket.take():
+            return await self.fail("rate_limited", "too many status updates", ref)
+        presence.set_status(self.channel_name, game, detail)
+        await tell_friends(self.player_id)
+
     # ------------------------------------------------------------ presence
 
     async def broadcast_presence(self, world_id):
@@ -264,6 +299,7 @@ class Socket(AsyncWebsocketConsumer):
             return
         await self.broadcast_presence(world_id)
         await after_leave(world_id, self.player_id, self.device_id)
+        await tell_friends(self.player_id)
 
     async def disconnect(self, code):
         if self.hello_timer:
@@ -271,6 +307,8 @@ class Socket(AsyncWebsocketConsumer):
         if self.device is not None:
             await self.leave_world()
             await self.channel_layer.group_discard(group("p", self.player_id), self.channel_name)
+            if presence.offline(self.channel_name):
+                await tell_friends(self.player_id)
             await self.channel_layer.group_discard(group("d", self.device_id), self.channel_name)
 
     # ------------------------------------------------------------ events from the server (channel layer)

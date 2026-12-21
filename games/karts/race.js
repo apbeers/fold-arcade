@@ -355,6 +355,7 @@ function hashRace() {
 }
 
 function go(state) { s.state = state; s.cursor = -1; }
+let launched = false;     // the launch's race (k.launch.world) was joined
 
 function pair(k, host) {
   const mine = s;
@@ -605,6 +606,11 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
 
   update(dt, k) {
     const inp = k.input;
+    // opened from Join on a friend's race, or a scanned invite (play.html?world=): straight into its lobby
+    if (k.launch?.world && !launched) {
+      launched = true;
+      if (OL.available(k) && s.state === 'title' && !s.on) { go('connecting'); OL.enter(k, k.launch.world, null).catch((e) => OL.fail(k, s, e)); }
+    }
     s.bumpCool -= dt;
     s.flash = Math.max(0, s.flash - dt);
     if (s.toast && (s.toast.t -= dt) <= 0) s.toast = null;
