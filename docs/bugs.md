@@ -39,3 +39,13 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    take turns on one thread, so one big save can briefly hold up someone else's request. Let them run side by
    side (a small thread pool, plus database connections that match), keep the single process (live presence
    and sockets depend on it), and add a test that a slow request doesn't block a quick one.
+10. **Share and Scan screens get cut off on the Duo.** On the iPhone Duo's top half, "My QR code" (and its
+    invite card below the player card) runs off the bottom, and the Scan camera view is tight. Let these
+    screens grow over the controller half so the whole thing shows, scrolling only if it still doesn't fit.
+    Games' own menus stay on the top half.
+11. **Every pop-up's close ✕ goes in the top-left corner.** The iPhone Duo's status pill covers the top
+    right (it hid the Scan screen's text and would hide a ✕ there). Put the ✕ top-left on every kit pop-up
+    (Share, Scan, Ask, guide, menus) and keep titles clear of the right-hand corner.
+12. **Hide "Play on two phones" (local multiplayer) unless switched on.** Add a Settings toggle, off by
+    default, for showing the two-phone local link in the games' menus; with it off, nothing mentions it.
+    Online play and invites are separate and unchanged.
