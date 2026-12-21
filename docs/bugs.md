@@ -14,7 +14,11 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 4. **Menus not on the new frame yet.** Mud Monster's garage, Kart Rally's menus and Cragmoor's bag and craft
    screens still use the old `k.ui.fitMenu`. Move them onto `k.menu` so every menu looks and works the same.
 5. **Inviting to a brand-new world is slow.** Making an invite right after creating a world can take 6–12 s
-   on a busy server while the world's land is still uploading. The invite shouldn't wait for the upload.
+   on a busy server while the world's land is still uploading. Cause: the server answers one request at a
+   time (Django runs plain views on a single thread under uvicorn), so the invite's 3–4 requests in a row
+   (sign in, register the world, read it, get the code) queue behind dozens of land uploads. Fix: make the
+   short requests (worlds, invites, friends) answer alongside uploads (async views or a few threads), do the
+   invite in one request, and send land in fewer, bigger pieces.
 6. **Esc on Cragmoor's main menu can go back instead of pausing.** After the game jumps back to its title
    (as the test helper `toTitle()` does), the main menu's page can sit twice on the menu's stack, so the first
    Esc "goes back" to the same main menu instead of opening the pause menu; a second Esc pauses. Seen in
