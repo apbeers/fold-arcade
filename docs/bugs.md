@@ -96,3 +96,15 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
     a longer "View distance" where the phone can keep 60 fps (the auto-graphics step lowers it when it can't).
     Saves are untouched (this is drawing only). Check the speed tests and the fog test still pass, and that
     nothing else still imports the far-land files before deleting them.
+21. **URGENT: saves made before the storage change (2026-12-21) don't show up.** The new storage layer
+    (`kit/vault.js`) keeps things under new names (localStorage `fa:*`, database `fold-arcade-vault`) and the
+    old code that read the old names (localStorage `fold-arcade.*`, database `fold-arcade`; `kit/saves.js`,
+    `kit/db.js`) was deleted with no step that carries old data over. Anyone who played Cragmoor (or any game)
+    before that commit, the owner's wife included, opens the arcade to nothing: no worlds, scores, settings or
+    favourites. Their data is still on the phone under the old names, untouched, until "reset everything" in
+    Settings (`clearAll` in vault.js) deletes it. Fix: on first start, if old data exists and hasn't been
+    imported, copy it into the new layout (the game's JSON save and its `saveVersion`, each world's chunks
+    and `meta` and format record, scores, stats, settings, favourites), run the game's save migrations, keep the
+    old copies until the import is checked (and don't let "reset" remove un-imported ones silently), then
+    mark it imported. Never touches the cloud first. Add a test that seeds a pre-vault phone (from the old
+    key shapes at d966487) and checks every world opens.
