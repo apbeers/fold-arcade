@@ -38,6 +38,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
+| `looks.js`, `lamps.js`, `tufts.js`, `fireflies.js` | The Shaders looks: what each frame is told (mist, wet ground, moon phase, wind), coloured block light (worked out in `mesh.js`'s light flood), grass tufts and flowers near you, fireflies. With Shaders off none of it draws: the picture stays as it was |
+| `quality.js` | Options → Graphics (Auto, Low, Medium, High, Ultra) on the kit's `k.quality`: a ladder of caps on the player's options (looks, sharpness, distant land, shadows, Shaders, view), applied by `game.js` `applyOpts` |
 | `textures.js` | Every texture and icon, drawn in code into one atlas; the texture packs (`PACKS`, `paintPack`) |
 | `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
 | `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds |
@@ -55,7 +57,8 @@ playing together. The biggest game in the arcade, so read this map before changi
   food (`eats`), taming (`tames`, `tameAfter`, `pet`, `rideable`), drops, and add it to the spawn mix in
   `trySpawn`. Saved automatically once kept or tamed.
 - **An option:** a row in `optionRows()` (`screens.js`) and a default in `DEFAULT_OPTS` (`state.js`). Options are
-  saved per phone, not per world.
+  saved per phone, not per world. A costly one: cap it on the lower Graphics levels in `quality.js`, and read it
+  through `inEffect(S.opts)`.
 
 - **A feature:** put it in the file of its area above, or a new file for a new area (fishing, weather, ...),
   and call it from `game.js`'s loop. Don't grow `game.js`.
