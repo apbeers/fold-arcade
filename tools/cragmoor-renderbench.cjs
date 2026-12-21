@@ -80,7 +80,7 @@ async function bench(label, only) {
   // a fixed world: seed 12345, Creative, flying, noon, clear, the looks this run asks for
   console.log('reset:', await dbg(`const st = await import('/games/cragmoor/state.js'); d.reset(st.kk, ${SEED});
     Object.assign(d.S.opts, { shaders: ${!!process.env.SHADERS}, shadows: ${!process.env.NOSHADOWS}, view: 1, farLand: ${process.env.FAR ? 2 : 0} }); return d.S.seed`));
-  await p.keyboard.press('z');
+  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
   await until(() => dbg(`return d.S.phase === 'play' && d.S.seed === ${SEED}`), 60000, 300);
   await dbg(`d.S.setMode('creative'); d.setTime(0.3); d.S.timeLock = true; d.setWeather?.('clear'); return true`);
   const out = { label, scenes: {} };

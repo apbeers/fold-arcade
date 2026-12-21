@@ -27,7 +27,7 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   const middle = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
   await p.goto(BASE + 'play.html?g=cragmoor');
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 30000, 300);
-  await p.keyboard.press('z');
+  for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
   await until(() => dbg("return !d.S.player.frozen && d.S.phase === 'play'"), 30000, 300);
   // night, a thunderstorm
   await dbg("d.S.setMode('creative'); d.setTime(0.9); d.S.timeLock = true; d.setWeather('storm', { now: true }); return true");

@@ -5,7 +5,7 @@
 //   node tools/tests/browser/screens.cjs     (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until, savedGame } = require('../lib/browser.cjs');
 
 const GAMES = ['snake', 'breakout', 'karts', 'trucks', 'rivet', 'karts3d', 'cragmoor', 'knockabout', 'strumline'];
 const GL = ['karts3d', 'cragmoor'];
@@ -21,11 +21,10 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };   // the game half
     await p.keyboard.down('z'); await p.waitForTimeout(1800); await p.keyboard.up('z');
     await p.screenshot({ path: path.join(OUT, `${g}-play.png`), clip: TOP });
     if (g === 'karts3d') {
-      await p.keyboard.press('Enter'); await p.waitForTimeout(300);
-      await p.reload();
-      let m = '';
-      for (let i = 0; i < 24 && !/Resume/.test(m); i++) { await p.waitForTimeout(250); m = await menu(p); }   // the save is read before the game starts
-      check('karts3d: reload resumes on the pause menu', /Resume/.test(m));
+      await p.keyboard.press('Enter'); await until(async () => /Resume/.test(await menu(p)), 5000);   // pausing saves:
+      await until(() => savedGame(p, 'karts3d'), 5000);                                              // wait until it has landed
+      await p.reload(); await until(async () => /Resume/.test(await menu(p)), 10000);
+      check('karts3d: reload resumes on the pause menu', /Resume/.test(await menu(p)));
     }
     check(`${g}: runs with no errors`, !p.errors.length, p.errors.join('; ') || `screenshots in tools/tests/out/${g}-*.png`);
     await ctx.close();
