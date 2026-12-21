@@ -42,7 +42,10 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 10. **Share and Scan screens get cut off on the Duo.** On the iPhone Duo's top half, "My QR code" (and its
     invite card below the player card) runs off the bottom, and the Scan camera view is tight. Let these
     screens grow over the controller half so the whole thing shows, scrolling only if it still doesn't fit.
-    Games' own menus stay on the top half.
+    Games' own menus stay on the top half. Same problem on Kart Rally's "Race with me" code screen (seen
+    7:52 on the Duo): the QR picture sits on top of the "Scan this with the arcade…" text and the code words,
+    and Copy / Done are squeezed under them. Lay it out in a column with room for each part, and use the
+    kit's frame like the other share screens.
 11. **Every pop-up's close ✕ goes in the top-left corner.** The iPhone Duo's status pill covers the top
     right (it hid the Scan screen's text and would hide a ✕ there). Put the ✕ top-left on every kit pop-up
     (Share, Scan, Ask, guide, menus) and keep titles clear of the right-hand corner.
