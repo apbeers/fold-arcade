@@ -58,6 +58,17 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await p.waitForTimeout(500);
   check('switching packs back and forth reuses what was painted', await dbg('return Object.keys(d.R.packs).sort().join()') === 'classic,detailed,relief');
 
+  // the block-breaking crack is one crack that grows: each stage keeps every pixel of the one before, in every pack
+  const cracks = await p.evaluate(async () => {
+    const m = await import('/games/cragmoor/game.js'), { tile } = await import('/games/cragmoor/defs.js'), out = {};
+    for (const [name, pk] of Object.entries(m._debug.R.packs)) {
+      const n = pk.tile, g = pk.canvas.getContext('2d'), stages = [];
+      for (let s = 0; s < 8; s++) { const t = tile('crack' + s), d = g.getImageData((t % 16) * n, Math.floor(t / 16) * n, n, n).data, on = new Set(); for (let i = 0; i < n * n; i++) if (d[i * 4 + 3] > 0) on.add(i); stages.push(on); }
+      out[name] = stages.map((on, s) => ({ n: on.size, kept: s === 0 || [...stages[s - 1]].every((i) => on.has(i)) }));
+    }
+    return out;
+  });
+  for (const [name, st] of Object.entries(cracks)) check(`${name}: every crack stage keeps the pixels of the one before, and the crack grows`, st.length === 8 && st[0].n > 0 && st.every((x, i) => x.kept && (i === 0 || x.n >= st[i - 1].n)) && st[7].n > st[0].n * 4, JSON.stringify(st));
   // saved per phone: after a reload it's still Relief
   const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('fa:cragmoor/device/opts') || '{}').v?.textures);
   await p.reload();

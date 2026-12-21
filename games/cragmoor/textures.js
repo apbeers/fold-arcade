@@ -433,19 +433,41 @@ const ARMOR_SHAPES = {
 for (const mat of ARMOR_MATS) for (const slot of ARMOR_SLOTS) {
   P[`${mat}_${slot}`] = (t) => { t.clear(); const c = MAT_COL[mat]; const rows = ARMOR_SHAPES[slot]; t.sprite(rows, { a: '#' + shade(hex(c), -0.5).map((v) => clamp(v).toString(16).padStart(2, '0')).join(''), b: c }, Math.floor((16 - rows[0].length) / 2), Math.floor((16 - rows.length) / 2)); };
 }
-// Mining cracks, 8 stages.
-for (let s = 0; s < 8; s++) {
-  tile(`crack${s}`);
-  P[`crack${s}`] = (t) => {
-    t.clear();
-    const r = rng(99);
-    const lines = 2 + s;
-    for (let l = 0; l < lines; l++) {
-      let x = 8, y = 8, a = r() * Math.PI * 2;
-      const len = 3 + s * 1.2;
-      for (let k = 0; k < len; k++) { t.set(Math.round(x), Math.round(y), [20, 20, 20], 200); x += Math.cos(a); y += Math.sin(a); a += (r() - 0.5) * 0.9; }
+// Mining cracks, 8 stages: ONE crack, grown once. It starts as a few pixels at the centre and branches outward,
+// each pixel remembering the moment it appeared; stage s draws every pixel up to its moment, so each stage holds
+// all of the one before it and the crack only spreads (never jumps about). Drawn the same in every texture pack:
+// Classic as 1 pixel per mark, Detailed as 2 x 2.
+const CRACK_STAGES = 8, CRACK_TICKS = 15;
+const crackPattern = (() => {
+  const r = rng(99), at = new Map(), out = [];
+  const put = (x, y, tick) => { x = Math.round(x); y = Math.round(y); const k = y * T + x; if (x < 1 || y < 1 || x > T - 2 || y > T - 2 || at.has(k)) return; at.set(k, tick); out.push([x, y, tick]); };
+  put(8, 8, 0);
+  let tips = [0, 1, 2].map((i) => ({ x: 8, y: 8, a: (i / 3) * Math.PI * 2 + r() * 1.2, life: 13 + Math.floor(r() * 4) }));
+  for (let tick = 1; tick <= CRACK_TICKS && tips.length; tick++) {
+    const born = [];
+    for (const t of tips) {
+      t.x += Math.cos(t.a); t.y += Math.sin(t.a); t.a += (r() - 0.5) * 0.8; t.life--;
+      put(t.x, t.y, tick);
+      if (tick >= 3 && tick <= 9 && r() < 0.2) born.push({ x: t.x, y: t.y, a: t.a + (r() < 0.5 ? -1 : 1) * (0.6 + r() * 0.5), life: 4 + Math.floor(r() * 4) });
     }
-  };
+    tips = tips.concat(born).filter((t) => t.life > 0);
+  }
+  return out;
+})();
+// the pixels of crack stage s on the 16 x 16 grid: [[x, y], ...]
+const crackEnd = Math.max(...crackPattern.map((p) => p[2]));
+export const crackPixels = (s) => crackPattern.filter((p) => p[2] <= Math.round(1 + (s * (crackEnd - 1)) / (CRACK_STAGES - 1))).map((p) => [p[0], p[1]]);
+// stage s painted into a tile of size n (16 or 32): a classic pixel is an (n / 16) square
+function paintCrack(t, s) {
+  t.clear();
+  const k = t.n / T;
+  for (const [x, y] of crackPixels(s)) for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) t.set(x * k + i, y * k + j, [20, 20, 20], 200);
+}
+// (the tests: a stage's RGBA pixels at a tile size)
+export const crackTile = (s, n = T) => { const t = new Tile(1, n); paintCrack(t, s); return t.d; };
+for (let s = 0; s < CRACK_STAGES; s++) {
+  tile(`crack${s}`);
+  P[`crack${s}`] = (t) => paintCrack(t, s);
 }
 
 // ---------------------------------------------------------------- texture packs
@@ -463,6 +485,7 @@ export const PACK_NAMES = { classic: 'Classic', detailed: 'Detailed', relief: 'R
 
 const N = 32;    // Detailed tile size
 const D = {};    // tile name -> 32 x 32 painter (the rest are drawn up from Classic)
+for (let s = 0; s < CRACK_STAGES; s++) D[`crack${s}`] = (t) => paintCrack(t, s);   // (the crack is the same pattern, not smoothed up)
 
 // small helpers for the 32-pixel painters
 const jitter = (t, c, k) => shade(c, (t.r() - 0.5) * k * 2);

@@ -8,7 +8,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { BASE, OUT, DUO_OPEN, launch, page, check, until, frame } = require('./browser.cjs');
 
-const EFFECTS = ['lamps', 'water', 'mist', 'rays', 'night', 'wet', 'fireflies', 'glow', 'grade', 'grass'];
+const EFFECTS = ['lamps', 'water', 'rays', 'night', 'wet', 'fireflies', 'glow', 'grade', 'grass'];
 const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
 
 async function openLooks() {

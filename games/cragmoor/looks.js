@@ -1,13 +1,13 @@
 // Cragmoor's Shaders looks, and what the world is like for them. With Shaders on: coloured block light
 // (lamps.js), water clear in the shallows and dark in the deep with foam at the shore, light dancing on its floor
-// and the lake you stand by mirrored, mist in the low ground at dawn, light shafts through leaves and clouds, a
+// and the lake you stand by mirrored, light shafts through leaves and clouds, a
 // turning starry sky with the Milky Way and the moon's phases, ground and leaves wet after rain with puddles,
 // glowing blocks that bloom, lit windows, grass tufts and flowers near you (tufts.js), fireflies at dusk
 // (fireflies.js), and a colour grade for blue hour and storms. The graphics level (quality.js) can draw them at
 // Light: fewer tufts and fireflies, no puddles, shorter shafts. With Shaders off none of it is drawn and the
 // picture is exactly as before. Everything is uniforms and two small meshes: nothing per block per frame.
 // Also here: the wind in the leaves and grass (swayFor; storms blow, with Shaders on), and how open to the sky
-// the camera is (skyOpenAt: rain's grey fog and the mist stay out of caves).
+// the camera is (skyOpenAt: the storm's grade stays out of caves).
 //
 // looksView() (game.js's frame view: plain numbers from the weather, the day and the land) is Node-safe; the
 // Renderer's applyLooks(v) sets the shaders' numbers from it. R.looksForce ({ effect: 0..1 }) overrides an
@@ -16,13 +16,13 @@
 import { S, kk } from './state.js';
 import { inEffect } from './quality.js';
 import { wetness, weatherView } from './weather.js';
-import { SEA, B } from './defs.js';
+import { B } from './defs.js';
 
-export const EFFECTS = ['lamps', 'water', 'mist', 'rays', 'night', 'wet', 'fireflies', 'glow', 'grade', 'grass'];
+export const EFFECTS = ['lamps', 'water', 'rays', 'night', 'wet', 'fireflies', 'glow', 'grade', 'grass'];
 // how much of each effect a level draws (0 none, 1 all; in between: fewer, nearer, simpler)
 const LEVELS = {
-  full: { lamps: 1, water: 1, mist: 1, rays: 1, night: 1, wet: 1, fireflies: 1, glow: 1, grade: 1, grass: 1 },
-  light: { lamps: 1, water: 1, mist: 1, rays: 0.5, night: 1, wet: 0.5, fireflies: 0.5, glow: 1, grade: 1, grass: 0.4 },
+  full: { lamps: 1, water: 1, rays: 1, night: 1, wet: 1, fireflies: 1, glow: 1, grade: 1, grass: 1 },
+  light: { lamps: 1, water: 1, rays: 0.5, night: 1, wet: 0.5, fireflies: 0.5, glow: 1, grade: 1, grass: 0.4 },
 };
 export const effectsFor = (level) => ({ ...(LEVELS[level] || LEVELS.full) });
 // the options in effect say Full, or Light (a lower graphics level, quality.js)
@@ -57,16 +57,12 @@ export function looksView() {
   const wv = weatherView(), amt = wetness(), storm = S.weather?.kind === 'storm';
   G.wet = stepWet(G.wet, dt, { rain: wv.snow ? 0 : amt, cold: wv.snow, sun: (S.daylight ?? 1) * (1 - amt) });
   const t = S.time || 0, land = S.biome || 'Meadow';
-  const dawn = t > 0.9 ? sm(0.9, 0.98, t) : t < 0.16 ? 1 - sm(0.06, 0.16, t) : 0;
-  const humid = { Desert: 0.1, Tundra: 0.6, Highlands: 0.7 }[land] ?? 0.9;
   // wind: a breath of it in rain, a gale in a storm, from a direction that changes from day to day
   const wind = amt * (storm ? 1 : 0.4), a = dayHash(S.seed || 0, S.day || 0) * Math.PI * 2;
   return {
     looks: {
       level: lookLevel(inEffect(S.opts)),
       groundWet: G.wet,
-      mist: dawn * humid * (1 - Math.min(1, wind * 1.4)),
-      mistBase: SEA + 3,
       phase: moonPhase(S.day),
       stars: ((S.day || 0) % 365 + t) * Math.PI * 2,
       dusk: sm(0.75, 0.3, S.daylight ?? 1),
@@ -90,8 +86,8 @@ export const methods = {
     if (!this.rich) for (const k of EFFECTS) fx[k] = 0;
     return (this.fx = fx);
   },
-  // How open to the sky the camera is (0 deep in a cave or a closed room, 1 outside), eased: rain's grey fog and
-  // the valley mist fade out underground instead of filling caves.
+  // How open to the sky the camera is (0 deep in a cave or a closed room, 1 outside), eased: the storm's
+  // grade fades out underground.
   skyOpenAt(v, world) {
     const e = v.eye, L = world && e ? world.light(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)) : null;
     const want = !L || L.sky == null ? 1 : Math.max(0, Math.min(1, (L.sky - 3) / 8));
@@ -113,16 +109,8 @@ export const methods = {
   applyLooks(v) {
     const U = this.U, L = v.looks || {}, fx = this.lookFx(v);
     U.uLooks.value.set(fx.lamps, fx.water, fx.glow, fx.wet ? 1 : 0);
-    U.uLooks2.value.set(fx.mist, fx.night, fx.wet >= 1 ? 1 : 0, fx.grade);
+    U.uLooks2.value.set(0, fx.night, fx.wet >= 1 ? 1 : 0, fx.grade);
     U.uGroundWet.value = (L.groundWet || 0) * (fx.wet ? 1 : 0) * (v.underwater ? 0 : 1);
-    // mist lying in the low ground at dawn: thin, pale and grey, lit by the sky and a little by the sun
-    const mist = (L.mist || 0) * fx.mist * (v.underwater ? 0 : 1);
-    U.uMist.value.set(mist, L.mistBase ?? SEA + 3, 9, this.skyOpen ?? 1);
-    if (mist > 0.001) {
-      const c = U.uMistCol.value.copy(U.uSkyAmb.value).multiplyScalar(1.5), sc = U.uSunCol.value;
-      c.r += sc.r * 0.3; c.g += sc.g * 0.3; c.b += sc.b * 0.3;
-      const l = (c.r + c.g + c.b) / 3; c.r += (l - c.r) * 0.7; c.g += (l - c.g) * 0.7; c.b += (l - c.b) * 0.7;
-    }
     const su = this.sky.material.uniforms;
     su.uPhase.value = fx.night ? L.phase || 0 : 0;
     su.uStarRot.value = L.stars || 0;

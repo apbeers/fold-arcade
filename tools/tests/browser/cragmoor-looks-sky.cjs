@@ -1,5 +1,5 @@
 // Cragmoor's Shaders looks in the browser, the sky's and the whole picture's (games/cragmoor/looks.js and the files
-// it names): the night sky (turning stars, the Milky Way, the moon's phase), valley mist at dawn, light shafts round
+// it names): the night sky (turning stars, the Milky Way, the moon's phase), light shafts round
 // the low sun, the colour grade at blue hour, fireflies at dusk. Each one, in a scene built for it, changes the
 // picture when on, within its main-thread time and draw calls; everything on at once stays within budget; Options →
 // Graphics steps Auto, Low, Medium, High, Ultra and a fixed level caps the options; no shader fails to compile. The
@@ -21,10 +21,6 @@ const { all, openLooks } = require('../lib/cragmoor-looks.cjs');
   await scene(`${ground} d.S.time = 0.75; d.S.day = 2; const an = 0.75 * Math.PI * 2, s = { x: -Math.cos(an), y: -Math.sin(an), z: -0.3 }; const l = Math.hypot(s.x, s.y, s.z);
     Object.assign(P, { x: x0 + 0.5, y: y0 + 30, z: z0 + 0.5, yaw: Math.atan2(-s.x, -s.z), pitch: Math.asin(s.y / l) })`);
   await settle(4); await shot('moon'); await save('moon');
-  // ---- mist in the valleys at dawn, seen from above
-  await scene(`${ground} d.S.time = 0.02; Object.assign(P, { x: x0 + 0.5, y: y0 + 30, z: z0 + 0.5, yaw: 1, pitch: -0.35 })`, { mist: 1, mistBase: +(await dbg(`${ground} return y0`)) + 6 });
-  await settle(4);
-  await effect('mist', 'Mist lying in the low ground at dawn');
   // ---- light shafts, toward the low sun (time 0 is sunrise, 0.25 noon, 0.5 sunset)
   await scene(`${ground} d.S.time = 0.43; const an = 0.43 * Math.PI * 2, s = { x: Math.cos(an), z: 0.3 }; Object.assign(P, { x: x0 + 0.5, y: y0 + 30, z: z0 + 0.5, yaw: Math.atan2(-s.x, -s.z), pitch: 0.3 })`);
   await settle(4);
@@ -54,18 +50,18 @@ const { all, openLooks } = require('../lib/cragmoor-looks.cjs');
 
   // ---- Options → Graphics: Auto, Low, Medium, High, Ultra; a fixed level caps the options in effect
   await dbg('d.R.looksForce = null; d.R.looksOverride = null; return 1');
-  const opts = JSON.parse(await dbg(`const o = d.S.opts; o.farLand = 3; o.shaders = true; const g = d.kk.graphics;
+  const opts = JSON.parse(await dbg(`const o = d.S.opts; o.view = 4; o.shaders = true; const g = d.kk.graphics;
     d.openOptions(); const m = d.kk.menu, row = m.items().find((it) => it.label === 'Graphics'); m.choose('Graphics');
     const seen = []; for (const w of ['Low', 'Medium', 'High', 'Ultra', 'Auto']) { m.choose(w); seen.push(g.label()); }
     const page = m.page().title; m.close();
     return JSON.stringify({ seen, row: !!row, page })`));
   check(`Options → Graphics (the kit's selector) steps through ${opts.seen.join(', ')}`, opts.row && opts.page === 'Graphics' && opts.seen.join() === 'Low,Medium,High,Ultra,Auto (Ultra)', JSON.stringify(opts));
   await dbg("d.kk.graphics.set('low'); d.S.optsChanged = true; return 1"); await settle(3);
-  const low = JSON.parse(await dbg('return JSON.stringify({ rich: d.R.rich, far: d.R.farland?.level, scale: d.kk.renderScale, mine: d.S.opts.shaders, farMine: d.S.opts.farLand })'));
-  check('Graphics Low: Shaders off, distant land Near, a little less sharpness; your own options kept', !low.rich && low.far === 1 && low.scale === 0.8 && low.mine === true && low.farMine === 3, JSON.stringify(low));
-  await dbg("d.kk.graphics.set('auto'); d.S.opts.farLand = 2; d.S.optsChanged = true; return 1"); await settle(3);
-  const back = JSON.parse(await dbg('return JSON.stringify({ rich: d.R.rich, far: d.R.farland?.level, scale: d.kk.renderScale })'));
-  check('…Auto again: all back as you chose', back.rich && back.far === 2 && back.scale === 1, JSON.stringify(back));
+  const low = JSON.parse(await dbg('return JSON.stringify({ rich: d.R.rich, view: d.world.radius, scale: d.kk.renderScale, mine: d.S.opts.shaders, viewMine: d.S.opts.view })'));
+  check('Graphics Low: Shaders off, the view nearer, a little less sharpness; your own options kept', !low.rich && low.view === 4 && low.scale === 0.8 && low.mine === true && low.viewMine === 4, JSON.stringify(low));
+  await dbg("d.kk.graphics.set('auto'); d.S.opts.view = 2; d.S.optsChanged = true; return 1"); await settle(3);
+  const back = JSON.parse(await dbg('return JSON.stringify({ rich: d.R.rich, view: d.world.radius, scale: d.kk.renderScale })'));
+  check('…Auto again: all back as you chose', back.rich && back.view === 6 && back.scale === 1, JSON.stringify(back));
   check('no errors, and every shader compiled', !errors.length, errors.slice(0, 3).join(' | '));
   await b.close();
   done();

@@ -448,8 +448,8 @@
    ]
   },
   "cragmoor": {
-   "hash": "f78f1d708b56",
-   "size": 670764,
+   "hash": "50b0fb41324e",
+   "size": 623597,
    "files": [
     [
      "games/cragmoor/actions.js",
@@ -492,24 +492,9 @@
      "c6ad5ad9e284"
     ],
     [
-     "games/cragmoor/farland.js",
-     18551,
-     "0bf7eac189a7"
-    ],
-    [
      "games/cragmoor/farm.js",
      14126,
      "b3c68affb178"
-    ],
-    [
-     "games/cragmoor/farsample.js",
-     25012,
-     "349cae2be4ce"
-    ],
-    [
-     "games/cragmoor/farworker.js",
-     2516,
-     "78260a26070a"
     ],
     [
      "games/cragmoor/fireflies.js",
@@ -528,8 +513,8 @@
     ],
     [
      "games/cragmoor/game.js",
-     25441,
-     "9c339efb1775"
+     25329,
+     "62b6084554a0"
     ],
     [
      "games/cragmoor/gen.js",
@@ -543,8 +528,8 @@
     ],
     [
      "games/cragmoor/guide.js",
-     15499,
-     "da83bc2db696"
+     15360,
+     "d2374ecc1d34"
     ],
     [
      "games/cragmoor/inventory.js",
@@ -558,8 +543,8 @@
     ],
     [
      "games/cragmoor/looks.js",
-     9637,
-     "41b75e91a424"
+     8728,
+     "ed631a3c868c"
     ],
     [
      "games/cragmoor/manual.js",
@@ -573,8 +558,8 @@
     ],
     [
      "games/cragmoor/mesh.js",
-     29750,
-     "92f28806ed21"
+     30352,
+     "ef0351c2389f"
     ],
     [
      "games/cragmoor/mobs.js",
@@ -603,18 +588,18 @@
     ],
     [
      "games/cragmoor/quality.js",
-     4427,
-     "30d96c2e86ad"
+     4287,
+     "ceaf7bf808d8"
     ],
     [
      "games/cragmoor/render.js",
-     88178,
-     "9acff18b5c93"
+     86177,
+     "2fc5bcd5a3b3"
     ],
     [
      "games/cragmoor/screens.js",
-     43835,
-     "8a1d7b4fcbb2"
+     43611,
+     "ac895a082eea"
     ],
     [
      "games/cragmoor/sounds.js",
@@ -623,8 +608,8 @@
     ],
     [
      "games/cragmoor/state.js",
-     4085,
-     "e0c0457d9f65"
+     4073,
+     "33300e108d22"
     ],
     [
      "games/cragmoor/structures.js",
@@ -638,8 +623,8 @@
     ],
     [
      "games/cragmoor/textures.js",
-     53227,
-     "2978e9daee4a"
+     55074,
+     "b31146568134"
     ],
     [
      "games/cragmoor/title.js",

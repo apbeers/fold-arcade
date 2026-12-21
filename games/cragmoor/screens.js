@@ -17,7 +17,6 @@ const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.curs
 import { cycleWeather } from './weather.js';
 import { VIEW_NAMES, kk, S as live } from './state.js';
 import { PACKS, PACK_NAMES } from './textures.js';
-import { FAR_NAMES } from './farsample.js';
 
 
 const FONT = 'ui-rounded, system-ui, sans-serif';
@@ -602,7 +601,6 @@ export function optionRows(S) {
     { label: 'Textures', value: PACK_NAMES[o.textures] || 'Classic', change: (d) => { const i = Math.max(0, PACKS.indexOf(o.textures)), n = PACKS.length; o.textures = PACKS[(i + (d < 0 ? n - 1 : 1)) % n]; } },
     { label: 'Shadows', value: o.shadows ? 'On' : 'Off', change: () => { o.shadows = !o.shadows; } },
     { label: 'View distance', value: VIEW_NAMES[o.view] || 'Normal', change: (d) => { const n = VIEW_NAMES.length; o.view = ((o.view || 0) + (d > 0 ? 1 : n - 1)) % n; } },
-    { label: 'Distant land', value: FAR_NAMES[o.farLand ?? 2] || 'Far', change: (d) => { const n = FAR_NAMES.length; o.farLand = ((o.farLand ?? 2) + (d > 0 ? 1 : n - 1)) % n; } },
     // a computer: these are a controller's (the mouse's speed and invert are the kit's Controls)
     { label: kk?.desktop ? 'Stick speed' : 'Look speed', value: String(o.sens), change: (d) => { o.sens = ((o.sens - 1 + (d < 0 ? 9 : 1)) % 10) + 1; } },
     { label: kk?.desktop ? 'Invert stick' : 'Invert look', value: o.invert ? 'Yes' : 'No', change: () => { o.invert = !o.invert; } },

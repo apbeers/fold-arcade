@@ -1,6 +1,7 @@
-// Cragmoor's fog in the browser, with Shaders on: fog and mist stay out of caves. In a closed stone room deep
-// underground, rain draws the same picture as clear weather (the rain's fog fades out under no sky, looks.js
-// skyOpenAt), and dawn's valley mist isn't there either; out in the open the rain's haze and the mist still are.
+// Cragmoor's distance fog in the browser, with Shaders on: it is plain, clear and constant. In a closed stone room
+// deep underground rain draws the same picture as clear weather; out in the open the fog starts and ends at the same
+// distances in clear weather, rain and a storm (weather never thickens or greys it), with Shaders
+// on or off.
 // Pictures in tools/tests/out/fog-*.png.
 //
 //   node tools/tests/browser/cragmoor-fog.cjs    (server: tools/test-server.sh start)
@@ -51,7 +52,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   const frames = async (n) => { for (let i = 0; i < n; i++) { await put(); await frame(p); } };
   const weather = async (k) => { await dbg(`d.setWeather('${k}', { now: true }); return 1`); await frames(40); };
   const shot = async (name) => { await frames(2); return dbg(`return window.__cap('${name}')`); };
-  const mist = (m) => dbg(`d.R.looksOverride = ${m ? '{ mist: 1, mistBase: 200 }' : 'null'}; return 1`);
+  const fogNow = async () => JSON.parse(await dbg('const f = d.R.scene.fog, u = d.R.U; return JSON.stringify([f.near, f.far, u.uFogNear.value, u.uFogFar.value, d.R.rich])'));
 
   // ---- a closed stone room deep underground, lit by torches
   const at = JSON.parse(await dbg(`const P = d.S.player, w = d.world, x0 = Math.floor(P.x), z0 = Math.floor(P.z), y0 = 12;
@@ -66,23 +67,20 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   const rain = await diff('cave-clear', 'cave-rain');
   check(`in a closed cave, rain draws the same picture as clear weather (no fog underground: ${rain.mean.toFixed(2)} mean)`, rain.mean < 0.5 && rain.changed < 0.5, JSON.stringify(rain));
   await weather('clear');
-  await mist(true); await shot('cave-mist');
-  const m = await diff('cave-clear', 'cave-mist');
-  check(`…and dawn's mist stays outside (${m.mean.toFixed(2)} mean)`, m.mean < 0.5 && m.changed < 0.5, JSON.stringify(m));
-  await mist(false);
 
   // ---- the same in the open: the rain's haze and the mist are there
   const top = JSON.parse(await dbg(`return JSON.stringify(d.world.surface(${at[0] + 30}, ${at[2]}))`));
   cam = { x: at[0] + 30.5, y: top + 6, z: at[2] + 0.5, yaw: 0, pitch: -0.2 };
   await frames(10);
   await weather('clear'); await shot('open-clear'); await save('open-clear');
-  await weather('rain'); await shot('open-rain'); await save('open-rain');
-  const or = await diff('open-clear', 'open-rain');
-  check(`out in the open, rain hazes the distance (${or.mean.toFixed(2)} mean)`, or.mean > 2, JSON.stringify(or));
+  const fogs = [];
+  for (const k of ['clear', 'rain', 'storm']) { await weather(k); fogs.push(await fogNow()); }
+  const same = fogs.every((f) => f[0] === fogs[0][0] && f[1] === fogs[0][1] && f[2] === f[0] && f[3] === f[1]);
+  check(`out in the open the fog is the same in clear weather, rain and a storm (${fogs.map((f) => Math.round(f[0]) + '-' + Math.round(f[1])).join(', ')})`, same && fogs[0][1] > 40, JSON.stringify(fogs));
   await weather('clear');
-  await mist(true); await shot('open-mist'); await save('open-mist');
-  const om = await diff('open-clear', 'open-mist');
-  check(`…and the mist lies over the land (${om.mean.toFixed(2)} mean)`, om.mean > 1, JSON.stringify(om));
+  await dbg('d.R.setRich(false); return 1'); await frames(3);
+  const plain = await fogNow();
+  check('…and the same with Shaders off', plain[0] === fogs[0][0] && plain[1] === fogs[0][1], JSON.stringify(plain));
   check('no errors', !errors.length, errors.slice(0, 3).join(' | '));
   await b.close();
   done();
