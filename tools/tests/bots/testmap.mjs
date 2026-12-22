@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { check, done } from '../lib/kit-stub.mjs';
-import { ROOT, CORE, SMOKE, VEHICLE, KIT, PATHS, AREA, allTests, expand, gameIds, ownTests, smokeFor, kitRule, kitContracts, plan } from '../map.mjs';
+import { ROOT, CORE, SMOKE, VEHICLE, KIT, PARTS, GATE, PATHS, AREA, allTests, expand, gameIds, ownTests, smokeFor, kitRule, kitContracts, plan, gate } from '../map.mjs';
 
 const tests = allTests();
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => f && existsSync(join(ROOT, f)));
@@ -44,11 +44,14 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
   const lonely = kitFiles.filter((f) => kitRule(f) && !kitContracts(f, tests).length && !kitRule(f).uses);
   check('every kit module is tested by something: contract tests or the games that use it', !lonely.length, lonely.join(', ') || 'yes');
 }
-// ---- every test the map names exists (patterns with * may match nothing yet)
+// ---- every test the map names exists
 {
-  const named = [...Object.keys(SMOKE), ...VEHICLE, ...Object.values(KIT).flatMap((r) => r.tests), ...PATHS.flatMap(([, t]) => t), ...Object.values(AREA).flat()];
-  const missing = [...new Set(named.filter((p) => !p.includes('*') && !tests.includes(p)))];
+  const parts = Object.entries(PARTS).flatMap(([id, files]) => Object.entries(files).map(([f, t]) => [`games/${id}/${f}`, t]));
+  const named = [...Object.keys(SMOKE), ...VEHICLE, ...GATE, ...parts.flatMap(([, t]) => t), ...Object.values(KIT).flatMap((r) => r.tests), ...PATHS.flatMap(([, t]) => t), ...Object.values(AREA).flat()];
+  const missing = [...new Set(named.filter((p) => !expand([p], tests).length))];
   check('every test named in tools/tests/map.mjs exists', !missing.length, missing.join(', ') || `${new Set(named).size} names`);
+  const staleParts = parts.map(([f]) => f).filter((f) => !existsSync(join(ROOT, f)));
+  check('every game file named in PARTS exists', !staleParts.length, staleParts.join(', ') || `${parts.length} files`);
   const staleKit = Object.keys(KIT).filter((f) => !existsSync(join(ROOT, f)));
   check('every kit file named in KIT exists', !staleKit.length, staleKit.join(', ') || 'yes');
   const contracts = tests.filter((t) => /^(bots|browser)\/kit-/.test(t));
@@ -57,11 +60,16 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
 }
 // ---- every game has tests a change to it runs
 {
-  const bare = gameIds().filter((id) => !ownTests(id, tests).length && !smokeFor(id, tests).filter((t) => SMOKE[t] === 'listed').length);
-  check('every game has its own tests or a smoke run (add it to browser/screens.cjs)', !bare.length, bare.join(', ') || gameIds().join(', '));
+  const bare = gameIds().filter((id) => !ownTests(id, tests).length && !smokeFor(id, tests).length);
+  check('every game has its own tests or a smoke run (SMOKE in tools/tests/map.mjs)', !bare.length, bare.join(', ') || gameIds().join(', '));
   const snake = plan([['games', 'snake', 'game.js'].join('/')]);   // (spelt so this file isn't one of Snake's own tests)
   check('a change to one game runs its tests and smoke runs for it alone, not the whole suite', snake.runs && snake.runs.has('bots/snake') && [...snake.runs.values()].every((r) => r.games === null || [...r.games].join() === 'snake') && snake.runs.size < tests.length / 3,
     snake.runs ? [...snake.runs.keys()].join(', ') : snake.full.join('; '));
+  const part = (f) => plan([['games', 'cragmoor', f].join('/')]), small = part('fishing.js'), big = part('state.js');
+  check('a small part of Cragmoor runs its own few tests, its shared state all of them', small.runs?.has('bots/cragmoor-fishing') && small.runs.size < 12 && big.runs.size > 25,
+    `fishing.js ${small.runs?.size}, state.js ${big.runs?.size}`);
+  const g = gate(['kit/kit.js']).runs, d = gate(['docs/testing.md']).runs;
+  check('before a deploy: every bot and only the short browser tests for shared core, almost nothing for docs', g.size > 30 && [...g.keys()].every((t) => t.startsWith('bots/') || GATE.includes(t)) && d.size < 4, `${g.size} and ${d.size} files`);
   const core = plan(['kit/kit.js']);
   check('a change to shared core runs everything', !!core.full);
 }

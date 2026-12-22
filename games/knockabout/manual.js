@@ -12,3 +12,11 @@ export const MANUAL = [
   { title: 'Play a friend', body: 'Choose Play a friend to fight someone on another phone, anywhere with an internet connection. One chooses Host a match and shows the code; the other chooses Join with a code and scans it or types the four words. Each player picks a fighter; the host picks the stage, stocks and how many extra computer fighters join. The host starts with Fight! once the other player is Ready.' },
   { title: 'Results', body: 'After a match you see each fighter\'s KOs, falls and damage dealt. Choose Rematch, Change setup or Menu. In Arcade, choose Next fight to go on.' },
 ];
+
+// Questions a player might ask, and the section that must answer each (tools/tests/bots/manual.mjs).
+export const ASK = [
+  ['how do I recover when knocked off the stage', 'Getting back to the stage'],
+  ['what is Gearjack\'s down special turret', 'Fighters'],
+  ['what happens if my shield breaks', 'Shield and dodges'],
+  ['how does arcade mode work', 'Modes'],
+];

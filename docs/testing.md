@@ -31,7 +31,7 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
   (`workers: false`, no renderer).
 - **Browser tests** use `tools/tests/lib/browser.cjs`, which fakes the Duo (or a plain phone). Screenshots go
   to `tools/tests/out/` (gitignored).
-- A new game: export `_debug`, and add its id to `GAMES` in `browser/saves.cjs` and `browser/screens.cjs`.
+- A new game: export `_debug` (the template does). The smoke tests find it by its line in `games/games.js`.
 - If you retune physics, tracks or balance, change the bot's thresholds deliberately and say so in the commit.
 - A test that fails only sometimes is a bug: find out why (print the state when it fails) rather than re-running.
 

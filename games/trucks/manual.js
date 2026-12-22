@@ -11,3 +11,11 @@ export const MANUAL = [
   { title: 'Finishing', body: 'At the finish flag you see your time (with NEW RECORD! if it is your best on that stage), the coins earned in the run, and the next stage if you just unlocked it. A goes to the next stage (or drives again), B opens the garage. A tap on the game screen does the same as A.' },
   { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Ask, Sound and Home. Coins, upgrades, unlocked stages and best times are kept on the phone, and a run in progress is saved by itself.' },
 ];
+
+// Questions a player might ask, and the section that must answer each (tools/tests/bots/manual.mjs).
+export const ASK = [
+  ['how do I upgrade my engine', 'Garage and upgrades'],
+  ['how many coins for a backflip', 'Coins'],
+  ['my truck is stuck what do I do', 'Wrecks and getting stuck'],
+  ['how do I unlock Junkyard', 'Stages'],
+];
