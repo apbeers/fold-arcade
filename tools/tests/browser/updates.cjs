@@ -29,7 +29,7 @@ const realErrors = (p) => p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR
 
 (async () => {
   const b = await launch({ gl: true });
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, sw: true, fast3d: true });
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, sw: true, fast3d: true, draws: 'asked' });   // (3D not drawn: a slow machine would still be at it when the next page is due)
   let manifestOverride = null;
   await ctx.route('**/files.json*', (r) => manifestOverride
     ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(manifestOverride) })
@@ -131,7 +131,8 @@ const realErrors = (p) => p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR
   check('Settings lists the platform and every game with versions', /Platform/.test(text) && /Snake[\s\S]*v99/.test(text) && GAME_IDS.length <= (text.match(/Up to date|On this phone/g) || []).length,
     text.replace(/\n+/g, ' | ').slice(0, 200));
   check('Check now reports up to date', /Everything is up to date/.test(text));
-  const used = await p.innerText('#games');
+  let used = '';
+  await until(async () => /Game \d/.test(used = await p.innerText('#games')), 10000);   // (measured after the page shows)
   check('Settings shows how much each game and its saves take', /Game \d+(\.\d)? (KB|MB) · saves/.test(used), used.replace(/\n+/g, ' | ').slice(0, 120));
   const rep = await p.evaluate(async () => (await import('/kit/diagnostics.js')).fullReport());
   check('diagnostics report includes recent update checks', Array.isArray(rep.updates) && rep.updates.length > 0);

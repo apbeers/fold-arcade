@@ -6,7 +6,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { BASE, OUT, launch, page, menu, check, done, press, until, gameReady } = require('../lib/browser.cjs');
+const { BASE, OUT, launch, page, menu, check, done, draw3d, press, until, gameReady } = require('../lib/browser.cjs');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'files.json'), 'utf8'));
@@ -66,7 +66,7 @@ const box = (p, sel) => p.evaluate((sel) => { const r = document.querySelector(s
 
   // 3D and offline on a Pixel, with the real service worker
   {
-    const { ctx, p } = await page(b, PHONES[0][1], { ua: UA, dpr: 1, sw: true, fast3d: true });
+    const { ctx, p } = await page(b, PHONES[0][1], { ua: UA, dpr: 1, sw: true, fast3d: true, draws: 'asked' });
     await p.goto(BASE);
     let st = null;
     for (let i = 0; i < 90; i++) {
@@ -84,6 +84,7 @@ const box = (p, sel) => p.evaluate((sel) => { const r = document.querySelector(s
     for (let i = 0; i < 40 && phase !== 'play'; i++) { await p.waitForTimeout(500); phase = await p.evaluate(async () => (await import('/games/cragmoor/state.js')).S?.phase).catch(() => null); }
     const errs = p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR_FAILED|Failed to fetch|files\.json/.test(e));
     check('Pixel, airplane mode: Cragmoor (3D) builds its world and plays', phase === 'play' && !errs.length, `${phase}; ${errs.join('; ').slice(0, 200)}`);
+    await draw3d(p);
     await p.screenshot({ path: path.join(OUT, 'android-cragmoor-offline.png') });
     await ctx.close();
   }

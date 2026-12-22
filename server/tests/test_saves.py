@@ -7,6 +7,7 @@ from django.test import override_settings
 from saves.models import Piece, PieceRevision
 from saves.services import restore_revision
 from tests.conftest import App
+from worlds import presence
 
 pytestmark = pytest.mark.django_db
 
@@ -113,3 +114,87 @@ def test_pull_pages_and_reset():
             break
     assert keys == [f"c:{i}" for i in range(7)] and since == 7
     assert a.get("/api/me/saves/cragmoor?since=99")[1]["reset"] is True
+
+
+# ---------------------------------------------------------------- who may write in a shared world
+
+
+def shared_world():
+    """An owner and a friend in a world with two chunks, and what each sends."""
+    ann, bob = App.new_player("Ann"), App.new_player("Bob", ip="10.0.0.2")
+    w = ann.post("/api/worlds", {"game": "cragmoor", "name": "Ours"})[1]["world"]["id"]
+    assert bob.post("/api/join", {"code": ann.get(f"/api/worlds/{w}/invite")[1]["invite"]["code"]})[0] == 200
+    r = ann.post(f"/api/worlds/{w}/saves", {"pieces": [{"key": "meta", "data": {"day": 3}}, {"key": "0,0", "data": "land"}]})[1]
+    assert r["seq"] == 2
+    return ann, bob, w
+
+
+def host(app, w):
+    """This device is in the world and hosts it."""
+    presence.enter(w, {"device": app.device, "player": app.player, "name": "x", "color": "#000000", "icon": "x",
+                       "channel": f"test-{app.device}"})
+    status, r = app.post(f"/api/worlds/{w}/host/claim")
+    assert status == 200, r
+    return r["epoch"]
+
+
+def pieces(app, w):
+    return {p["key"]: p["data"] for p in app.get(f"/api/worlds/{w}/saves")[1]["pieces"] if not p["deleted"]}
+
+
+def test_a_member_cannot_delete_from_a_shared_world_but_the_owner_can():
+    ann, bob, w = shared_world()
+    r = bob.post(f"/api/worlds/{w}/saves", {"pieces": [{"key": k, "deleted": True, "base": i + 1}
+                                                       for i, k in enumerate(["meta", "0,0"])]})[1]
+    # an older app is told it's done (so it stops asking); a newer one gets the pieces back in `kept`
+    assert [s["key"] for s in r["saved"]] == ["meta", "0,0"] and not r["conflicts"]
+    assert {p["key"]: p["data"] for p in r["kept"]} == {"meta": {"day": 3}, "0,0": "land"}
+    assert pieces(ann, w) == {"meta": {"day": 3}, "0,0": "land"}
+    # playing alone he may still save changes to it; the owner may delete
+    assert bob.post(f"/api/worlds/{w}/saves", {"pieces": [{"key": "0,0", "data": "dug", "base": 2}]})[1]["saved"]
+    ann.post(f"/api/worlds/{w}/saves", {"pieces": [{"key": "0,0", "deleted": True}]})
+    assert pieces(ann, w) == {"meta": {"day": 3}}
+
+
+def test_while_someone_hosts_only_the_host_saves_the_world():
+    ann, bob, w = shared_world()
+    epoch = host(bob, w)
+    late = {"pieces": [{"key": "meta", "data": {"day": 1}, "base": 1}]}
+    r = ann.post(f"/api/worlds/{w}/saves", late)[1]
+    assert r["hosted"] is True and not r["saved"] and r["conflicts"][0]["data"] == {"day": 3}
+    ok = {"pieces": [{"key": "meta", "data": {"day": 4}, "base": 1}, {"key": "0,0", "deleted": True, "base": 2}]}
+    assert bob.post(f"/api/worlds/{w}/saves", {**ok, "epoch": epoch - 1})[1]["hosted"] is True  # an old hosting
+    assert len(bob.post(f"/api/worlds/{w}/saves", {**ok, "epoch": epoch})[1]["saved"]) == 2  # deletes too
+    # nobody hosting: anyone who played alone uploads again
+    bob.post(f"/api/worlds/{w}/host/release", {"epoch": epoch})
+    r = ann.post(f"/api/worlds/{w}/saves", {"pieces": [{"key": "meta", "data": {"day": 5}, "base": 3}]})[1]
+    assert not r["hosted"] and r["saved"]
+
+
+def test_a_players_own_record_is_theirs_alone():
+    ann, bob, w = shared_world()
+    host(ann, w)
+    mine = f"player.{bob.player}"
+    assert bob.post(f"/api/worlds/{w}/saves", {"pieces": [{"key": mine, "data": {"bag": 1}, "base": 0}]})[1]["saved"]
+    r = ann.post(f"/api/worlds/{w}/saves", {"pieces": [{"key": mine, "data": {"bag": 0}}]})[1]
+    assert r["kept"][0]["data"] == {"bag": 1} and pieces(ann, w)[mine] == {"bag": 1}
+
+
+def test_each_player_finds_the_last_version_they_wrote_themselves():
+    ann, bob, w = shared_world()
+    path = f"/api/worlds/{w}/saves"
+    assert bob.get(f"{path}?mine=meta")[1] == {"piece": None}
+    bob.post(path, {"pieces": [{"key": "meta", "data": {"day": 4, "bag": "bob"}, "base": 1}]})
+    ann.post(path, {"pieces": [{"key": "meta", "data": {"day": 5, "bag": "ann"}, "base": 3}]})  # seconds later
+    assert bob.get(f"{path}?mine=meta")[1]["piece"]["data"]["bag"] == "bob"
+    assert ann.get(f"{path}?mine=meta")[1]["piece"]["data"]["bag"] == "ann"
+
+
+def test_worlds_gone_are_said_outright():
+    ann, bob, w = shared_world()
+    assert bob.get("/api/worlds")[1]["gone"] == []
+    bob.delete(f"/api/worlds/{w}/members/{bob.player}")
+    assert bob.get("/api/worlds")[1]["gone"] == [w] and ann.get("/api/worlds")[1]["gone"] == []
+    ann.delete(f"/api/worlds/{w}")
+    got = ann.get("/api/worlds")[1]
+    assert got["gone"] == [w] and got["worlds"] == []

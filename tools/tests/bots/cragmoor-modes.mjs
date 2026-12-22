@@ -175,7 +175,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   d.openScreen(d.S, 'options'); g.game.update(1 / 60, g.k);
   g.tap('x');
   for (let i = 0; i < 5; i++) g.game.update(1 / 60, g.k);
-  check('Options → Main menu (X) saves and shows your worlds', d.S.phase === 'title' && H.page === 'single' && d.savedWorlds()[0]?.id === first && (await d.worldSave.get(first))?.player.inv[20]?.id === I.rod);
+  check('Options → Main menu (X) saves and shows your worlds', d.S.phase === 'title' && H.page === 'single' && d.savedWorlds()[0]?.id === first && (await d.myPart(first, {}))?.player.inv[20]?.id === I.rod);
   // Y: Create New World, with a name, a mode and a seed
   g.tap('y');
   check('Y on the list opens Create New World', H.page === 'create');

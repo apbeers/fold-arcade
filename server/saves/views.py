@@ -5,11 +5,13 @@ from fold.api import api, check_game
 from worlds.views import since_of
 
 from . import services
+from .tidy import maybe_tidy
 from .models import Store
 
 
 @api("GET")
 def stores(request):
+    maybe_tidy()
     rows = Store.objects.filter(player=request.player, world=None).order_by("game")
     return {"stores": [services.store_json(s) for s in rows]}
 

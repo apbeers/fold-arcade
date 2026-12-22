@@ -11,6 +11,10 @@ on:
     paths:
       - "server/**"
       - ".github/workflows/server.yml"
+  pull_request:               # the tests only: the deploy job is for main
+    paths:
+      - "server/**"
+      - ".github/workflows/server.yml"
   workflow_dispatch:
 
 concurrency:

@@ -54,8 +54,15 @@ export async function openSaves(id, v = V) {
     slot.unread = true;
     console.warn(`${id}: saves not read`, e);
   }
-  // a newer save from another device (the cloud) while the game is open: the next read sees it
-  slot.off = v.onChange((c) => { if (c.space === id && c.store === 'save' && c.key === 'slot') v.read(id, 'save', 'slot').then((s) => { if (s) slot.mem.set('slot', s); else slot.mem.delete('slot'); }, () => {}); });
+  slot.json = JSON.stringify(slot.mem.get('slot')?.data);
+  // A newer save from another device (the cloud) while the game is open is never written over: it waits in
+  // slot.newer, and the kit offers it (kit.js). If the game saves over it after all, it's put aside first.
+  slot.off = v.onChange((c) => {
+    if (c.space !== id || c.store !== 'save' || c.key !== 'slot') return;
+    v.read(id, 'save', 'slot').then((s) => {
+      if (c.from === 'cloud' && s && JSON.stringify(s.data) !== slot.json) { slot.newer = s; slot.onNewer?.(s); } else if (c.from !== 'cloud') { slot.newer = null; if (s) slot.mem.set('slot', s); else slot.mem.delete('slot'); slot.json = JSON.stringify(s?.data); }
+    }, () => {});
+  });
   return slot;
 }
 
@@ -72,6 +79,9 @@ export function makeSave(id, version = 1, migrations = {}, slot = null, v = V) {
   const put = (k, s) => {
     mem.set(k, s);
     if (k === 'slot') {
+      slot.json = JSON.stringify(s.data);
+      const newer = slot.newer;
+      if (newer) { slot.newer = null; v.keepCopy(id, 'save', 'slot', newer); }
       v.set(id, 'stats', 'save', { at: s.at || Date.now(), v: s.v });
       if (slot.unread) { slot.unread = false; slot.writing = setAside().then(() => v.write(id, 'save', 'slot', s)); return true; }
       slot.writing = v.write(id, 'save', 'slot', s).catch(() => {});
@@ -80,6 +90,8 @@ export function makeSave(id, version = 1, migrations = {}, slot = null, v = V) {
   };
   const drop = (k) => {
     mem.delete(k);
+    if (k === 'slot') slot.json = undefined;
+    if (k === 'slot' && slot.newer) return;        // (what's stored is another device's newer save: not ours to clear)
     if (k === 'slot') { v.set(id, 'stats', 'save', { cleared: true, at: Date.now() }); slot.writing = v.remove(id, 'save', 'slot').catch(() => {}); } else v.remove(id, 'keep', k).catch(() => {});
   };
   async function setAside() {
@@ -124,9 +136,14 @@ export function makeSave(id, version = 1, migrations = {}, slot = null, v = V) {
       put(`save.kept.v${s.v ?? 0}`, s);
       drop('slot');
     },
-    write(data) { return isReadOnly(id) ? false : put('slot', { v: version, at: Date.now(), data }); },
+    // Nothing played since it was read or last written: not written again (a new time would beat real progress
+    // made on another device).
+    write(data) { return isReadOnly(id) ? false : mem.has('slot') && !slot.unread && slot.json === JSON.stringify(data) ? true : put('slot', { v: version, at: Date.now(), data }); },
     clear() { if (!isReadOnly(id) && mem.has('slot')) drop('slot'); },
     exists() { return !!mem.get('slot'); },
+    // Another device's newer save, here since the game opened (or null), and being told of one.
+    newer: () => slot.newer || null,
+    onNewer(fn) { slot.onNewer = fn; },
     // Resolves once what's been written has landed.
     flushed() { return Promise.resolve(slot.writing).then(() => v.idle()); },
   };
@@ -185,6 +202,15 @@ export function makeDB(id, v = V) {
 //   k.worlds.name(id, name)   the name it's registered under online
 //   k.worlds.remove(id)       gone from this phone, and deleted (or left) online
 //   await k.worlds.ids()      worlds with anything stored on this phone
+//   await k.worlds.fresh(id)  get what other devices saved of it, for at most 1.5 s: call it before opening a world.
+//                             A world's own save is its 'meta' piece: if a newer one arrives while it's being
+//                             played, the kit asks the player which to go on with
+//   k.worlds.mine(id)         this player's own record in a world: { get(), set(value) }, whatever is theirs and not
+//                             the world's (bag, position, health, progress). Each player of a shared world has
+//                             their own, on all their devices, and nobody else can write it. wrote(key): the last
+//                             version of a piece this player wrote (null: never; undefined: can't tell now), for
+//                             converting a shared piece that used to hold it
+//   await k.worlds.gone()     worlds that were here and were deleted or left elsewhere (take them off your own list)
 //   k.worlds.newId()          a new world's id (a UUID: the same id online)
 //   k.worlds.playing(id, { name })   the world being played now (null: none): the pause menu's Share world,
 //                             what friends see ("Cragmoor · Misty Heath"), and its picture (taken by the kit)
@@ -202,6 +228,7 @@ export function makeWorlds(id, v = V, c = cloud) {
     current: null,
     playing(wid, { name = null } = {}) {
       api.current = wid && ok(wid) ? { id: wid, name: name || null } : null;
+      c?.playing?.(id, api.current?.id || null);
       for (const fn of fns) { try { fn(api.current); } catch (e) { console.warn(e); } }
     },
     onPlaying: (fn) => { fns.add(fn); return () => fns.delete(fn); },
@@ -211,7 +238,7 @@ export function makeWorlds(id, v = V, c = cloud) {
       for (const wid of await api.ids()) out.set(wid, { id: wid, local: true });
       for (const [cid, m] of (await v.sync?.meta.all().catch(() => [])) || []) {
         const pre = `w:${id}/world.`;
-        if (!cid.startsWith(pre) || !m || m.deleted || m.blocked) continue;
+        if (!cid.startsWith(pre) || !m || m.deleted || m.gone || m.blocked) continue;
         const wid = cid.slice(pre.length);
         out.set(wid, { ...(out.get(wid) || { id: wid }), uuid: m.uuid, name: m.name, role: m.role || 'owner', owner: m.owner || null });
       }
@@ -240,8 +267,24 @@ export function makeWorlds(id, v = V, c = cloud) {
       if (!handles.has(wid)) handles.set(wid, v.store(id, `world.${wid}`));
       return handles.get(wid);
     },
+    mine(wid) {
+      const store = api.store(wid), own = () => { const p = v.get('platform', 'device', 'cloud.last', null); return p ? `player.${p}` : null; };
+      return {
+        async get() { const key = own(); return (key && await store.get(key)) ?? await store.get('player.me'); },
+        async set(value) {
+          const key = own();
+          await store.set(key || 'player.me', value);
+          if (key && await store.get('player.me') != null) await v.sync.applyCloud(`${id}/world.${wid}/player.me`, null, false, true);   // (now under their id)
+        },
+        wrote: (key) => (c?.wroteLast ? c.wroteLast(id, wid, key) : Promise.resolve(undefined)),
+      };
+    },
+    // The newest of this world from the other devices, if it comes quickly: before opening it. Never fails.
+    fresh(wid, ms = 1500) { return ok(wid) && c?.fresh ? c.fresh([`w:${id}/world.${wid}`], ms) : Promise.resolve(false); },
     name(wid, name) { if (ok(wid)) c?.worldName(id, wid, name).catch(() => {}); },
     async remove(wid) { if (!ok(wid)) return; await v.dropStore(id, `world.${wid}`); await c?.dropWorld(id, wid).catch(() => {}); },
+    // worlds this device had that were deleted or left (on another device, or by their owner): off the game's list too
+    async gone() { const pre = `w:${id}/world.`; return (await v.sync.meta.all().catch(() => [])).filter(([cid, m]) => m?.gone && cid.startsWith(pre)).map(([cid]) => cid.slice(pre.length)); },
     async ids() { return (await v.storesOf(id)).filter((s) => s.startsWith('world.')).map((s) => s.slice(6)); },
     newId() {
       const h = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
@@ -252,5 +295,30 @@ export function makeWorlds(id, v = V, c = cloud) {
 }
 
 // ---------------------------------------------------------------- Settings → Storage
-export const clearGame = (id, v = V) => v.clearSpace(id);
+// Everything a game keeps, here and online. Its worlds go one by one: yours are deleted, a friend's you joined is
+// only left (vault-cloud.js dropWorld), never emptied.
+export async function clearGame(id, v = V, c = cloud) {
+  const worlds = makeWorlds(id, v, c), pre = `w:${id}/world.`;
+  const ids = new Set(await worlds.ids());
+  for (const [cid, m] of await v.sync.meta.all()) if (cid.startsWith(pre) && m && !m.gone && !m.deleted) ids.add(cid.slice(pre.length));
+  for (const wid of ids) await worlds.remove(wid);
+  await v.clearSpace(id);
+}
+// Saves put aside when two devices had different ones (vault.js keepCopy), newest first: [{ key, at, world }].
+export async function savesAside(id, v = V) {
+  const out = [];
+  for (const [key, value] of await v.entries(id, 'keep', 'sync.')) {
+    const m = /^sync\.(save\/slot|world\.[^/]+\/meta)\.(\d+)$/.exec(key);
+    if (m) out.push({ key, at: +m[2], world: m[1] === 'save/slot' ? null : value?.name || 'A world' });
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
+// Use one again; the save it replaces is put aside in its place.
+export async function putBack(id, key, v = V) {
+  const [, store, k] = /^sync\.(save|world\.[^/]+)\/(.+)\.\d+$/.exec(key), value = await v.read(id, 'keep', key), now = await v.read(id, store, k);
+  if (now) await v.keepCopy(id, store, k, now);
+  await v.write(id, store, k, store === 'save' ? { ...value, at: Date.now() } : { ...value, savedAt: Date.now() });
+  if (store === 'save') v.set(id, 'stats', 'save', { at: Date.now(), v: value.v });
+  await v.remove(id, 'keep', key);
+}
 export const gameBytes = (id, v = V) => v.bytes(id);

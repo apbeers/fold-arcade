@@ -48,9 +48,9 @@ export const KIT = {
   'kit/controls.js': { tests: ['bots/kit-input', 'browser/desktop', 'browser/screens', 'browser/cragmoor'], uses: null },
   'kit/pad.js': { tests: ['browser/touch', 'browser/layout'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/desktop*'], uses: 'all' },
-  'kit/storage.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
+  'kit/storage.js': { tests: [...STORE, 'browser/newer-save', 'bots/kit-save-safety', 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault.js': { tests: [...STORE, 'bots/kit-migrate*', 'browser/migrate', 'bots/together', 'browser/together', 'browser/arcade', 'browser/cragmoor-worlds'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
-  'kit/vault-cloud.js': { tests: ['bots/kit-vault-sync', 'bots/storage-only', 'browser/storage', ...ONLINE, ...PEOPLE], uses: null },
+  'kit/vault-cloud.js': { tests: ['bots/kit-vault-sync', 'bots/kit-save-safety', 'bots/storage-only', 'browser/storage', ...ONLINE, ...PEOPLE], uses: null },
   'kit/migrate.js': { tests: ['bots/kit-migrate*', 'bots/storage-only', 'browser/migrate', 'browser/storage'], uses: null },
   'kit/migrations/': { tests: ['bots/kit-migrate*', 'bots/storage-only', 'browser/migrate'], uses: null },
   'kit/versions.js': { tests: ['bots/kit-migrate*', 'bots/kit-vault*', 'bots/storage', 'browser/migrate'], uses: null },
@@ -93,7 +93,7 @@ export const KIT = {
   'kit/retired.js': { tests: ['bots/storage-only'], uses: null },
   'kit/updates.js': { tests: ['browser/updates'], uses: null },
   'kit/diagnostics.js': { tests: ['browser/updates'], uses: null },
-  'kit/version.js': { tests: ['bots/files'], uses: null },   // (bumped with every kit change)
+  'kit/version.js': { tests: ['bots/files', 'browser/layout'], uses: null },
   'kit/menu.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-worlds'], uses: /k\.menu\b/ },
   'kit/frame.js': { tests: ['browser/kit-frame', 'browser/layout-folds', 'browser/kit-theme', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
   'kit/frame.css': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/touch'], uses: /k\.menu\b/ },
@@ -302,10 +302,11 @@ export function plan(paths) {
 
 // The plan cut down to what runs before a deploy: every bot it has (all of them when shared core changed) and
 // its browser tests that are in GATE.
-export function gate(paths) {
+// GATE_PART=bots or browser (each on a machine of its own in tests.yml) keeps only those.
+export function gate(paths, part = process.env.GATE_PART) {
   const p = plan(paths), tests = allTests();
   const runs = p.runs || new Map(tests.map((t) => [t, { games: null, why: new Set(p.full) }]));
-  return { runs: new Map([...runs].filter(([t]) => t.startsWith('bots/') || GATE.includes(t))) };
+  return { runs: new Map([...runs].filter(([t]) => (t.startsWith('bots/') || GATE.includes(t)) && (!part || t.startsWith(`${part}/`)))) };
 }
 
 // The paths changed on this branch since it left `base`, plus uncommitted and new files.

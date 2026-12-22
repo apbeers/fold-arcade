@@ -17,7 +17,7 @@
 import { MOBS, everyonePeaceful } from './mobs.js';
 import { text, openScreen, openOptions } from './screens.js';
 import { S, T, kk, toast } from './state.js';
-import { worldName, worldList, openingName, switchWorld, deleteWorld, editWorld, NAME_A, NAME_B } from './worlds.js';
+import { dropGone, worldName, worldList, openingName, switchWorld, deleteWorld, editWorld, NAME_A, NAME_B } from './worlds.js';
 
 // A world's mode: Survival, Peaceful (no monsters or hunger) or Creative.
 export const MODES = ['survival', 'peaceful', 'creative'];
@@ -75,7 +75,7 @@ let info = new Map(), infoAt = 0, infoBusy = false;
 function look() {
   if (infoBusy || Date.now() - infoAt < 8000 || !kk?.worlds?.list) return;
   infoBusy = true;
-  kk.worlds.list().then((list) => { info = new Map(list.map((w) => [w.id, w])); infoAt = Date.now(); }, () => {}).finally(() => { infoBusy = false; });
+  dropGone().catch(() => {}).then(() => kk.worlds.list()).then((list) => { info = new Map(list.map((w) => [w.id, w])); infoAt = Date.now(); }, () => {}).finally(() => { infoBusy = false; });
 }
 export function listRows() {
   look();
@@ -83,6 +83,7 @@ export function listRows() {
   if (H.host) return own;
   const known = new Set(own.map((w) => w.id));
   for (const w of info.values()) if (!known.has(w.id) && w.role === 'member') own.push({ id: w.id, name: w.name || 'A friend’s world', fromCloud: true, friend: true, at: 0 });
+    else if (!known.has(w.id) && w.local) own.push({ id: w.id, name: w.name || 'A world of yours', at: 0 });     // (made on another device of yours)
   return own;
 }
 const rowInfo = (w) => (w ? info.get(w.id) : null);

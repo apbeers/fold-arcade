@@ -6,28 +6,16 @@ R = reproduced by running the code, T = traced in the code only (reproduce it fi
 Delete each item when it ships; delete this file when it's empty.
 
 ## 1. Saves you can trust
-- R Clear on a joined world wipes it for its owner: leave shared worlds instead; server refuses a non-owner's bulk deletes (`vault.js` clearSpace, `worlds/views.py` world_saves).
-- R An open game overwrites newer progress from another device: pull briefly before loading; if a newer save lands mid-game offer it, keep a copy of whichever loses (`storage.js`, `kit.js`).
-- R Signing in on a new device can replace the account's save: the account's copy wins, the local one goes to `keep` (`vault-cloud.js` switchTo/merge).
-- R "Erase all" also erases the sign-in, so cloud saves can't be reached: keep the sign-in, or show the private code first (`vault.js`, `settings.html`).
-- R Players in a shared Cragmoor world overwrite each other's bag and position: a per-player record in each world, from the kit, with a save conversion.
-- R One refused store stops the rest syncing; "Synced" is green with things still pending (`vault-cloud.js`, `save-status.js`).
-- R Deleted worlds linger on other devices. T A 401 silently makes a new player: say "signed out" and ask.
-- T An old host's saves can beat the new host's: accept saves only from the current host and its epoch. T Newest is by phone clock: use the server's revision.
-- T Opening Cragmoor re-saves the world with a new time, so an old tablet could win.
-- T Server keeps every old save version for ever: keep about 5 per piece, 30 days; lower quotas; prune asks, links, closed rooms. Check/schedule database backups and try one restore.
+- Try one restore of a database backup (steps in `server/AGENTS.md`).
 
 ## 2. Playing together that survives a phone
 - T Cragmoor: the boss after a host change (goes with the vaults).
 
 ## 3. Safety net
-- Browser game tests before each deploy (bots plus a short browser smoke; full suite nightly).
-- `deploy-wait.sh` reads only one of the two workflow runs.
-- `.claude/settings.json`: deny rules for what can't be undone (force push, hard reset, merging `full-features`); a quick check when an agent stops. The debug log stops accepting `DJANGO_SECRET_KEY`.
 - Missing tests: signed out remotely; quota full; opening a game from a friend's Join.
 
 ## 4. Remove and simplify
-- Dead: `retire_old_schema`, stale map patterns and wording ("signalling", relay 60/s).
+- Dead: `retire_old_schema`, stale wording ("signalling", relay 60/s).
 - One share/scan path: `net.js` screens into `share.js`; `k.online` stops repeating `cloud`.
 - People see two codes: My code (add me) and Invite (join this). The private sign-in code lives in Settings. "Once" invites and the 3-word add-me code go.
 - A kit "play together" screen: host, join, lobby, errors, leaving, "you're alone". Kart Rally, Knockabout, Cragmoor and the template use it.
@@ -41,6 +29,6 @@ Delete each item when it ships; delete this file when it's empty.
 
 ## Owner decisions (2026-12-22: go)
 Remove the on-device AI chatbot. Keep all games. Cut Cragmoor's extras (vaults and boss, bees and cooking, two of three
-texture packs, most option rows). Add the test gate. Keep the old-save import: its migration mechanism is a permanent
+texture packs, most option rows). Add the test gate (done). Keep the old-save import: its migration mechanism is a permanent
 feature. Fix all the bugs and do the other recommendations. On sign-in the account's save wins; Remove really keeps
 someone out; old save versions last 30 days.

@@ -6,6 +6,7 @@ import uuid
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts import codes
@@ -48,6 +49,14 @@ def worlds_of(player):
             .select_related("owner", "store", "host_device__player"))
 
 
+def gone_worlds(player):
+    """Ids of the worlds this player was in and isn't any more (deleted, left, removed): their devices let go of
+    their copies. Said outright, so a world merely missing from an answer is never taken for deleted."""
+    rows = Member.all_objects.filter(player=player, world__persistent=True).filter(
+        Q(archived_at__isnull=False) | Q(world__archived_at__isnull=False))
+    return [str(i) for i in rows.values_list("world_id", flat=True)[:1000]]
+
+
 def member_world(request, world_id):
     """The world if the caller is a (current) member, else 404."""
     w = worlds_of(request.player).filter(id=world_id).first()
@@ -85,7 +94,7 @@ def worlds(request):
         if request.GET.get("game"):
             rows = rows.filter(game=request.GET["game"])
         now = timezone.now()
-        return {"worlds": [world_json(w, request.player, now) for w in rows]}
+        return {"worlds": [world_json(w, request.player, now) for w in rows], "gone": gone_worlds(request.player)}
     d = request.data
     game = check_game(d.get("game"))
     name = clean_text(d.get("name", ""), "name", 40)
@@ -279,6 +288,27 @@ def join(request):
 # ---------------------------------------------------------------- the world's saves
 
 
+def save_rules(w, request):
+    """Who may write what in a world's store. A player's own record (`player.<their id>`) is theirs alone, any
+    time. The rest: while someone hosts, only the hosting device (with its current epoch, when it says one);
+    while nobody does, any member (playing alone, or offline earlier). Only the owner or the current host may
+    delete: a member clearing their phone must never empty the world for everyone."""
+    epoch, now = request.data.get("epoch"), timezone.now()
+    hosted = bool(w.lease_valid(now))
+    hosting = hosted and w.host_device_id == request.device.pk and (epoch is None or epoch == w.host_epoch)
+    mine = f"player.{request.player.pk}"
+    may_delete = hosting or w.owner_id == request.player.pk
+
+    def refuse(key, deleted):
+        if key.startswith("player."):
+            return None if key == mine else saves.KEPT
+        if hosted and not hosting:
+            return saves.HOSTED
+        return saves.KEPT if deleted and not may_delete else None
+
+    return refuse
+
+
 @api("GET", "POST")
 def world_saves(request, world_id):
     w = member_world(request, world_id)
@@ -286,8 +316,10 @@ def world_saves(request, world_id):
         raise ApiError(409, "not_persistent", "rooms have no saves")
     store = saves.world_store(w)
     if request.method == "GET":
+        if request.GET.get("mine"):
+            return saves.json_response(saves.last_by(store, request.GET["mine"], request.player))
         return saves.json_response(saves.pull(store, since_of(request)))
-    text = saves.push(store, request.device, request.data.get("pieces"))
+    text = saves.push(store, request.device, request.data.get("pieces"), save_rules(w, request))
     if '"conflicts":[]' not in text:
         note(request, "save.conflict", w)
     touch(w)

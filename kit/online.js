@@ -226,7 +226,7 @@ export class Room {
     this.links.clear();
     this.isHost = true; this.hostId = this.me;
     this.log('room.hosting', { epoch: this.epoch, here: this.here.length });
-    this.cloud.worldRole?.(this.id, 'host');
+    this.cloud.worldRole?.(this.id, 'host', this.epoch);
     this.renewT = this.renewT || setInterval(() => this.renew(), (this.leaseSecs * 1000) / 3);
     this.hostEvent(true);
     // what we sent the last host lately may not have reached the others: it comes to us, the host now, to

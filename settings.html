@@ -114,13 +114,14 @@
     import { startApp } from './kit/updates.js';
     import { migrate, olderDataPending } from './kit/migrate.js';
     import { GAMES } from './games/games.js';
-    import { settings, bestScore, hasSave, clearGame, gameBytes } from './kit/storage.js';
+    import { settings, bestScore, hasSave, clearGame, gameBytes, savesAside, putBack } from './kit/storage.js';
     import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight, screenMode } from './kit/layout.js';
     import { BUTTONS, BUTTON_NAMES, KEYS, keyName, loadKeys, saveKeys } from './kit/input.js';
     import { buildLine, fullReport } from './kit/diagnostics.js';
     import { checkForUpdates, updateLog, clearUpdateLog, onDownload, updateGame } from './kit/updates.js';
     import { offlineState, fetchManifest, compare, resetOffline, formatBytes } from './kit/offline.js';
     import { vault } from './kit/vault.js';
+    import { cloud } from './kit/vault-cloud.js';
     import { exportBackup, importBackup, describeBackup } from './kit/backup.js';
     import { openCalibration } from './kit/calibrate.js';
     import { notice } from './kit/notice.js';
@@ -262,13 +263,30 @@
         btn.textContent = 'Clear';
         btn.disabled = !n;
         btn.addEventListener('click', async () => {
-          if (!confirm(`Clear everything ${g.title} has saved, on this phone and your other devices: the game in progress, scores and records?`)) return;
+          if (!confirm(`Clear everything ${g.title} has saved, on this phone and your other devices: the game in progress, scores, records and worlds? Worlds you made are deleted for everyone in them; friends’ worlds you joined are only left.`)) return;
           await clearGame(g.id);
           showGames();
           toast(`${g.title} cleared`);
         });
         row.append(name, btn);
         box.append(row);
+        // saves put aside because another device's was used instead
+        savesAside(g.id).then((aside) => {
+          for (const s of aside.slice(0, 6).reverse()) {
+            const r = document.createElement('div'), what = document.createElement('span'), note = document.createElement('small'), back = document.createElement('button');
+            r.className = 'row';
+            what.textContent = `${s.world || g.title}: a save put aside`;
+            note.textContent = `${new Date(s.at).toLocaleString()} · another device’s was used instead`;
+            what.append(note);
+            back.textContent = 'Put back';
+            back.addEventListener('click', async () => {
+              if (!confirm(`Use this save of ${s.world || g.title} again, here and on your other devices? The one it replaces is put aside.`)) return;
+              await putBack(g.id, s.key); showGames(); toast('Save put back');
+            });
+            r.append(what, back);
+            row.after(r);
+          }
+        });
       }
     }
     showGames();
@@ -302,7 +320,10 @@
     });
     $('erase-all').addEventListener('click', async () => {
       const older = await olderDataPending();
-      if (!confirm(`Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings. (Your cloud saves stay online.)${older ? '\n\nThis phone also still has older saves from before the last update that haven’t been carried over yet. They will be erased too.' : ''}`)) return;
+      const c = vault.status().cloud, who = cloud.player();
+      const back = who ? ` You stay signed in as ${who.name}, so what’s saved online comes back when you’re connected.` : '';
+      const lost = c.state !== 'off' && (c.pending || c.state === 'signed_out') ? '\n\nSome of it isn’t online yet and would be gone for good.' : '';
+      if (!confirm(`Erase all Fold Arcade data on this phone? Saves, scores, records, worlds, the fold adjustment and settings.${back}${lost}${older ? '\n\nThis phone also still has older saves from before the last update that haven’t been carried over yet. They will be erased too.' : ''}`)) return;
       await vault.clearAll();
       $('sound').checked = settings.get('sound');
       showGames(); showCrease();

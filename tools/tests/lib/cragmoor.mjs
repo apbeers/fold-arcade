@@ -56,6 +56,9 @@ export function fakeWorlds() {
       });
       return stores.get(id);
     },
+    // (as k.worlds.mine: this phone's player is 'me'; wrote: what the server says they last wrote, set by a test)
+    wrote: {},
+    mine(id) { const s = this.store(id); return { get: () => s.get('player.me'), set: (v) => s.set('player.me', v), wrote: async (k) => this.wrote[`${id}:${k}`] }; },
     name() {},
     remove: (id) => later(() => { for (const k of [...m.keys()]) if (k.startsWith(`${id}:`) || k === `save:${id}` || k.startsWith(`save:${id}.`)) m.delete(k); }),
     ids: () => later(() => [...new Set([...m.keys()].map((k) => (k.startsWith('save:') ? k.slice(5).split('.')[0] : k.split(':')[0])))]),
