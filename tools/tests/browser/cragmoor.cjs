@@ -167,6 +167,9 @@ const standIns = () => {
   });
   const at = (gx, gy) => [scr.x + gx * scr.s, scr.y + gy * scr.s];
   await dbg('d.openOptions()');
+  // (the screen up and the mouse let go of, before clicking on it)
+  await until(() => p.evaluate(() => document.body.dataset.locked !== '1'), 3000);
+  await frame(p); await frame(p);
   await p.mouse.click(...at(30, 80)); await frame(p);               // Options → the Main menu button: saves, then Select World
   await until(() => dbg("return d.S.phase === 'title' && d.home.page === 'single' ? 1 : null"), 15000);
   await p.keyboard.press('Escape');

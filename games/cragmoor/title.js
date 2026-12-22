@@ -204,7 +204,7 @@ function pageOf() {
       items: [
         ...rowOf(ROW1, [{ label: H.host ? 'Host Selected World' : 'Play Selected World', off: !has, go: () => has && openRow(w) }, { label: 'Create New World', go: toCreate }]),
         ...rowOf(ROW2, [
-          { label: 'Edit', off: !mine || !!w.kept, go: () => openEdit(w) },
+          ...(has && isFriends(w) ? [] : [{ label: 'Edit', off: !mine || !!w.kept, go: () => openEdit(w) }]),   // (not for a friend's world)
           ...(canShare ? [{ label: 'Share', go: () => kk.share({ world: { id: w.id, name: w.name, picture: rowInfo(w)?.picture || null } }) }] : []),
           { label: isFriends(w) ? 'Leave' : 'Delete', off: !has, danger: true, go: () => deleteOwn(w) },
           { label: 'Back', go: back },
@@ -448,6 +448,17 @@ export function playedAt(t) {
   const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
   return `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}, ${hm}`;
 }
+// A world's picture (k.worlds.list(): a data URL taken as it saved), loaded once
+const pictures = new Map();
+function pictureOf(w) {
+  const src = rowInfo(w)?.picture;
+  if (!src || typeof Image === 'undefined') return null;
+  let img = pictures.get(src);
+  if (!img) { img = new Image(); img.src = src; pictures.set(src, img); }
+  return img.complete && img.naturalWidth ? img : null;
+}
+const LIVE = '#4cd47f';                        // someone is in the world now; also "synced"
+const dot = (ctx, x, y, color) => { ctx.fillStyle = color; ctx.beginPath?.(); ctx.arc?.(x, y, 2.5, 0, Math.PI * 2); ctx.fill?.(); };
 // A little grass block for each row, tinted by the world's mode (a kept world's is grey).
 function rowIcon(ctx, x, y, mode, kept) {
   ctx.fillStyle = kept ? '#4a4a50' : '#6b4a2b'; ctx.fillRect(x, y, 14, 14);
@@ -464,16 +475,20 @@ function drawList(ctx, pg) {
     const y = LIST.y + r * LIST.rowH, on = i === H.sel;
     ctx.fillStyle = on ? '#34405ae0' : '#ffffff0c'; ctx.fillRect(LIST.x, y, LIST.w, LIST.rowH - 2);
     if (on) { ctx.strokeStyle = H.focus === -1 ? '#ffe28a' : '#ffe28a70'; ctx.lineWidth = 1; ctx.strokeRect(LIST.x + 0.5, y + 0.5, LIST.w - 1, LIST.rowH - 3); }
-    rowIcon(ctx, LIST.x + 4, y + 3, w.mode, !!w.kept);
+    const pic = pictureOf(w), inf = rowInfo(w), here = inf?.here;
+    if (pic) ctx.drawImage(pic, LIST.x + 2, y + 2, 26, 16);
+    else rowIcon(ctx, LIST.x + 8, y + 3, w.mode, !!w.kept);
     const right = playedAt(w.at);
     const rw = right ? Math.min(110, (ctx.font = 'bold 6.5px system-ui, sans-serif', ctx.measureText(right).width) + 4) : 0;
-    text(ctx, fit(ctx, w.name, LIST.w - 34 - rw, 8.5), LIST.x + 24, y + 6.5, { size: 8.5, color: w.kept ? '#c8b89a' : on ? '#ffe28a' : '#e8ecf2' });
+    if (here?.length) dot(ctx, LIST.x + LIST.w - rw - 6, y + 6.5, LIVE);
+    text(ctx, fit(ctx, w.name, LIST.w - 48 - rw, 8.5), LIST.x + 32, y + 6.5, { size: 8.5, color: w.kept ? '#c8b89a' : on ? '#ffe28a' : '#e8ecf2' });
     if (right) text(ctx, right, LIST.x + LIST.w - 5, y + 6.5, { size: 6.5, align: 'right', color: '#9aa3b5' });
-    const inf = rowInfo(w), own = inf?.owner?.name;
+    const owner = inf?.owner?.name;
+    const playing = here?.length ? `${here[0].name}${here.length > 1 ? ` +${here.length - 1}` : ''} ${here.length > 1 ? 'are' : 'is'} playing` : '';
     const sub = w.kept ? keptLine(w)
-      : isFriends(w) ? `Friend’s world${own ? ` · ${own}` : ''}${inf?.here?.length ? ` · ${inf.here[0].name} is playing` : ''}`
-      : [MODE_NAMES[w.mode] || 'Saved world', w.day ? `Day ${w.day}` : '', w.shared || inf?.shared ? 'shared' : ''].filter(Boolean).join(' · ');
-    text(ctx, fit(ctx, sub, LIST.w - 30, 6.5), LIST.x + 24, y + 15.5, { size: 6.5, color: w.kept ? '#ffd08a' : MODE_COLOR[w.mode] || '#9aa3b5' });
+      : (isFriends(w) ? [`👥 ${owner ? `${owner}’s world` : 'A friend’s world'}`, playing]
+        : [MODE_NAMES[w.mode] || 'Saved world', w.day ? `Day ${w.day}` : '', w.shared || inf?.shared ? '👥 Shared' : '', playing]).filter(Boolean).join(' · ');
+    text(ctx, fit(ctx, sub, LIST.w - 38, 6.5), LIST.x + 32, y + 15.5, { size: 6.5, color: w.kept ? '#ffd08a' : MODE_COLOR[w.mode] || '#9aa3b5' });
   }
   if (rows.length > LIST.rows) {
     const frac = LIST.rows / rows.length, th = Math.max(10, LIST.rowH * LIST.rows * frac);
@@ -490,7 +505,11 @@ function drawPage(ctx) {
   } else if (pg.panel) panel(ctx, pg.panel.x, pg.panel.y, pg.panel.w, pg.panel.h);
   else panel(ctx, 8, 43, 304, 180);
   if (pg.title) text(ctx, fit(ctx, pg.title, 250, 9.5), 160, pg.panel ? pg.panel.y + 9 : 50.5, { size: 9.5, align: 'center', color: '#ffe28a' });
-  if (pg.list) drawList(ctx, pg);
+  if (pg.list) {
+    drawList(ctx, pg);
+    const sync = kk?.syncState?.();          // as the pause menu's dots: are the worlds on your other devices too?
+    if (sync) { dot(ctx, 17, 50.5, sync.ok ? LIVE : '#ff6a5a'); text(ctx, sync.ok ? 'Synced' : 'Not synced', 23, 50.5, { size: 6.5, color: '#9aa3b5' }); }
+  }
   for (const [t, y] of pg.notes || []) text(ctx, fit(ctx, t, 236, 6.5, 'normal'), 160, y, { size: 6.5, align: 'center', color: '#9aa3b5' });
   pg.items.forEach((o, i) => (o.row ? settingButton(ctx, o, i === H.focus)
     : button(ctx, o, i === H.focus, { size: o.main ? 8.5 : o.small ? 7 : 7.5, color: o.small && i !== H.focus ? '#e8d090' : undefined })));

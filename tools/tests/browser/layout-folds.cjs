@@ -6,7 +6,7 @@
 //
 //   node tools/tests/browser/layout-folds.cjs      (server: tools/test-server.sh start)
 
-const { BASE, OUT, launch, page, check, done, until, gameReady, frame } = require('../lib/browser.cjs');
+const { BASE, OUT, launch, page, check, done, until, gameReady, frame, drawn } = require('../lib/browser.cjs');
 
 const CLOSED = { width: 466, height: 596 };      // the closed Duo's installed app (the status bar short)
 const CLOSED_FULL = { width: 466, height: 678 }; // ... as it first starts, and as the whole screen
@@ -15,8 +15,18 @@ const O = { duo: true, standalone: true };
 const SERVER = '&server=' + encodeURIComponent('http://127.0.0.1:59999');
 const sz = (v) => `${v.width}x${v.height}`;
 
-// What's on screen: where the game, controller and hinge are, and the menu panel (if one is up).
-const snap = (p) => p.evaluate(() => {
+// What's on screen: where the game, controller and hinge are, and the menu (if one is up): the kit's panel, or
+// Cragmoor's own, drawn on the game's canvas (the box round all its text).
+const snap = async (p) => {
+  const s = await snapDom(p);
+  if (s.menu || !/[?&]g=cragmoor/.test(p.url())) return s;
+  const { texts } = await drawn(p);
+  if (!texts.length) return s;
+  const rect = [Math.min(...texts.map((q) => q.x)), Math.min(...texts.map((q) => q.y)), Math.max(...texts.map((q) => q.x + q.w)), Math.max(...texts.map((q) => q.y + q.h))].map(Math.round);
+  s.menu = { id: 'cragmoor', rect, fs: Math.round((s.game[2] - s.game[0]) / 320 * 10) / 10, over: 0, labels: texts.length };
+  return s;
+};
+const snapDom = (p) => p.evaluate(() => {
   const r = (el) => { if (!el || el.hidden) return null; const b = el.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };
   const frame = [...document.querySelectorAll('.fa-frame')].find((e) => !e.hidden);
   const pan = frame?.querySelector('.fa-frame-panel');

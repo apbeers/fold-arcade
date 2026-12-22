@@ -2,15 +2,15 @@
 // (lib/platform-server.mjs; needs uv), with Cragmoor on the open Duo, the outer screen and a computer: in a
 // world you own the pause menu has Share world, which opens two cards side by side ("Invite to this world"
 // with its picture, Always / Once and the people row, and "My friend code"); the world's picture is taken
-// as it saves; Select World is the kit's worlds screen: your world with its picture, a friend's world you
-// joined ("👥 Bob's world", "Bob is playing" with the green light), the synced line, ⋯ with Play, Share,
+// as it saves; Select World is Cragmoor's own list: your world with its picture, a friend's world you
+// joined ("👥 Bob's world", "Bob is playing" with the green light), the synced line, the picked world's Play, Share,
 // Edit, Delete (Leave for the friend's); Multiplayer has Join a friend (the scanner). Screenshots:
 // out/share-<layout>-*.png. The open Duo and the outer screen here; a computer: share-world-computer.cjs.
 //
 //   node tools/tests/browser/share-world.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame, draw3d } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame, draw3d, drawn } = require('../lib/browser.cjs');
 
 // (the computer's run is share-world-computer.cjs, so each file stays short)
 // Cragmoor is drawn with Shaders and Shadows off and only when a picture is looked at (draws: 'asked'):
@@ -130,32 +130,37 @@ const fits = (p) => p.evaluate(() => {
       const pic = await until(picture, 15000, 500);
       check(`${name}: pausing saves the world's picture with it (of the world, not a blank frame)`, !!pic, String(pic));
 
-      // ---------------------------------------------------------------- Select World: the kit's worlds screen
+      // ---------------------------------------------------------------- Select World: Cragmoor's own list
       await dbg('d.S.toTitle()');
-      await until(async () => /Select World/.test(await frameText(p)), 15000);
-      const list = await until(() => frameText(p).then((t) => (/Bob is playing/.test(t) && /Synced|Not synced/.test(t) ? t : null)), 40000, 500);
-      check(`${name}: Select World lists Bob's world: "👥 Bob’s world" and "Bob is playing"`, /Misty Heath/.test(list || '') && /Bob’s world/.test(list || '') && /Bob is playing/.test(list || ''), list);
-      check(`${name}: …your world with its picture, and the synced line`, /Amber Fen/.test(list || '') && await p.evaluate(() => !!document.querySelector('#fa-frame img.fa-frame-pic')) && /Synced|Not synced/.test(list || ''), list);
-      check(`${name}: …the green light on the friend's world`, await p.evaluate(() => [...document.querySelectorAll('#fa-frame .fa-frame-item')].some((e) => /Misty Heath/.test(e.textContent) && e.querySelector('.fa-frame-livedot'))));
+      await until(() => dbg('return d.home.page === "single" && d.S.phase === "title" ? 1 : null'), 15000);
+      const words2 = (f) => f.texts.map((q) => q.t).join(' · ');
+      const shown = async (ok, ms = 5000) => until(async () => { const f = await drawn(p); return ok(f, words2(f)) ? f : null; }, ms, 300);
+      const press = async (f, label) => { const q = f?.texts.find((x) => x.t.startsWith(label)); if (q) await p.mouse.click(q.x + q.w / 2, q.y + q.h / 2); await frame(p); return !!q; };
+      const rowNear = (f, q, name) => { const n = f.texts.find((x) => x.t.startsWith(name)); return !!n && Math.abs(q.y - (n.y + n.h / 2)) < n.h * 1.5; };
+      const list = await shown((f, t) => /Bob is playing/.test(t) && /Synced|Not synced/.test(t) && f.pics.length, 40000) || await drawn(p);
+      const all = words2(list);
+      check(`${name}: Select World lists Bob's world: "👥 Bob’s world" and "Bob is playing"`, /Misty Heath/.test(all) && /👥 Bob’s world/.test(all) && /Bob is playing/.test(all), all);
+      check(`${name}: …your world with its picture, and the synced line`, /Amber Fen/.test(all) && list.pics.some((q) => rowNear(list, q, 'Amber Fen')) && /Synced|Not synced/.test(all), all);
+      check(`${name}: …the green light on the friend's world`, list.dots.some((q) => q.color === '#4cd47f' && rowNear(list, q, 'Misty Heath')), JSON.stringify(list.dots));
       await shot(p, 'worlds');
-      // ⋯ on your world: Play, Share, Edit, Delete
-      await p.evaluate(() => [...document.querySelectorAll('#fa-frame .fa-frame-more')].find((e) => /Amber Fen/.test(e.getAttribute('aria-label') || ''))?.click());
-      const own = await until(() => frameText(p).then((t) => (/Delete/.test(t) ? t : null)));
-      check(`${name}: ⋯ on your world: Play, Share, Edit, Delete`, ['Play', 'Share', 'Edit', 'Delete'].every((w) => (own || '').includes(w)), own);
-      await shot(p, 'world-more');
-      await p.keyboard.press('Escape'); await frame(p);
-      await until(async () => /Select World/.test(await frameText(p)));
-      await p.evaluate(() => [...document.querySelectorAll('#fa-frame .fa-frame-more')].find((e) => /Misty Heath/.test(e.getAttribute('aria-label') || ''))?.click());
-      const theirs = await until(() => frameText(p).then((t) => (/Leave/.test(t) ? t : null)));
-      check(`${name}: ⋯ on Bob's world: Play and Leave (no Share, Edit or Delete)`, /Play/.test(theirs || '') && !/Share|Edit|Delete/.test(theirs || ''), theirs);
-      await p.keyboard.press('Escape'); await frame(p);
-      await until(async () => /Select World/.test(await frameText(p)));
+      // your world picked: its buttons
+      await dbg('d.home.sel = d.titlePage().list.rows.findIndex((w) => w.name === "Amber Fen")');
+      const own = await shown((f, t) => /Delete/.test(t) && /Share( |$| ·)/.test(t));
+      check(`${name}: your world picked: Play, Share, Edit, Delete`, !!own && ['Play Selected World', 'Share', 'Edit', 'Delete'].every((w) => own.texts.some((q) => q.t === w)), words2(own || await drawn(p)));
+      await press(await drawn(p), 'Misty Heath');
+      const theirs = await shown((f) => f.texts.some((q) => q.t === 'Leave'));
+      const buttons = theirs?.texts.map((q) => q.t) || [];
+      check(`${name}: Bob's world picked: Play and Leave (no Share, Edit or Delete)`, buttons.includes('Play Selected World') && buttons.includes('Leave') && !['Share', 'Edit', 'Delete'].some((w) => buttons.includes(w)), buttons.join(', '));
+      await shot(p, 'world-friend');
       // Multiplayer: Join a friend opens the scanner
       await dbg('d.homePage("multi")');
-      const mp = await until(() => frameText(p).then((t) => (/Join a friend/.test(t) ? t : null)), 5000);
-      check(`${name}: Multiplayer has Join a friend`, !!mp, await frameText(p));
-      await p.evaluate(() => [...document.querySelectorAll('#fa-frame .fa-frame-item')].find((e) => /Join a friend/.test(e.textContent))?.click());
-      check(`${name}: …it opens the scanner`, !!await until(() => p.evaluate(() => !!document.querySelector('.fa-share:not([hidden]) .fa-textbox-input')), 6000));
+      const mp = await shown((f, t) => /Join a friend/.test(t));
+      check(`${name}: Multiplayer has Join a friend`, !!mp, words2(await drawn(p)));
+      // (a tap can land between two slow frames on a busy machine: tapped again until the scanner is up)
+      const scanner = () => p.evaluate(() => !!document.querySelector('.fa-share:not([hidden]) .fa-textbox-input'));
+      let up = false;
+      for (let i = 0; i < 3 && !up; i++) { await press(await drawn(p), 'Join a friend'); up = !!await until(scanner, 4000); }
+      check(`${name}: …it opens the scanner`, up);
       check(`${name}: no errors on the pages`, !p.errors.length, p.errors.join(' | '));
       ws.close();
       await ctx.close();

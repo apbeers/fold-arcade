@@ -187,4 +187,30 @@ function done() {
   process.exitCode = failed ? 1 : 0;
 }
 
-module.exports = { BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, press, until, gameReady, savedGame, smallRecord, onlyGames };
+// One frame of a game's 2D layer, for menus drawn on the canvas (Cragmoor's own): every text drawn (its box in
+// CSS pixels of the page), pictures drawn from data URLs, and round dots (colour and middle).
+const drawn = (p) => p.evaluate(async () => {
+  const canvas = document.querySelector('#fa-game canvas:not(.fa-gl)');
+  if (!canvas) return { texts: [], pics: [], dots: [] };
+  const P = CanvasRenderingContext2D.prototype, real = { fillText: P.fillText, drawImage: P.drawImage, arc: P.arc };
+  const out = { texts: [], pics: [], dots: [] };
+  const at = (g, x, y) => { const m = g.getTransform(), r = canvas.getBoundingClientRect(), s = r.width / canvas.width; return { x: r.x + (m.a * x + m.c * y + m.e) * s, y: r.y + (m.b * x + m.d * y + m.f) * s, s: m.a * s }; };
+  P.fillText = function (t, x, y, ...more) {
+    if (this.canvas === canvas) {
+      const q = at(this, x, y), w = this.measureText(t).width * q.s, size = parseFloat(this.font.match(/([\d.]+)px/)?.[1] || 8) * q.s;
+      out.texts.push({ t: String(t), x: q.x - (this.textAlign === 'center' ? w / 2 : this.textAlign === 'right' ? w : 0), y: q.y - size / 2, w, h: size });
+    }
+    return real.fillText.call(this, t, x, y, ...more);
+  };
+  P.drawImage = function (img, ...a) { if (this.canvas === canvas && String(img?.src || '').startsWith('data:image')) out.pics.push(at(this, a[0], a[1])); return real.drawImage.call(this, img, ...a); };
+  P.arc = function (x, y, ...a) { if (this.canvas === canvas) out.dots.push({ ...at(this, x, y), color: this.fillStyle }); return real.arc.call(this, x, y, ...a); };
+  try {
+    for (let i = 0; i < 60 && !out.texts.length; i++) await new Promise((r) => requestAnimationFrame(() => r()));
+    await new Promise((r) => requestAnimationFrame(() => r()));
+  } finally { Object.assign(P, real); }
+  // (each text is drawn over its own shadow, and more than one frame may have run: once each)
+  const once = new Map(out.texts.map((q) => [`${q.t}|${Math.round(q.x / 3)}|${Math.round(q.y / 3)}`, q]));
+  return { texts: [...once.values()], pics: out.pics, dots: out.dots };
+});
+
+module.exports = { drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, press, until, gameReady, savedGame, smallRecord, onlyGames };
