@@ -50,7 +50,7 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
      different ones today, across the kit's css and the pages; the controller too, `kit/pad.js`). A theme is a file, chosen in Settings, light and dark; a test
      fails on a stray colour. Fold today's `THEME_VARS` (`kit/frame.js`) into it so a game can still dress its menus.
    - **Controller:** same palette: flat paper or ink body, hairline edges, clay for the main button, clear pressed state.
-     Sizes, places and feel don't change. Dark while playing at night, or matching the theme: show the owner both.
+     Sizes, places and feel don't change. Light or dark with the theme.
    - **Scope (owner): the platform and the controller only.** Home, Settings, share and scan, friends, the platform's
      own menus and notices, and the controller. Games keep their own styling: their art, screens, and a game's own
      `menuTheme` always win over the platform theme, and switching themes never changes them.
@@ -58,6 +58,9 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    - **Two themes from the start:** today's look is kept as a theme of its own beside the new one, with a theme switcher
      in Settings that changes everything at once (home, Settings, menus, controller) with no reload. A third theme should
      be one new file and one line in a list. The choice follows the player to their other devices.
+     Decided by the owner: the new look is the default, and it follows the device's light or dark setting by itself,
+     controller included. Today's look is called "Classic". Games without a `menuTheme` (Snake, Breakout, Strumline)
+     take the platform theme in their pause menu.
 6. **Settings: long sections fold up.** Sections with many rows (saved games, controls and the like) become collapsible:
    closed they show the title and a one-line summary ("12 saves, 4 MB"), and the page remembers which are open. Something
    that needs attention (a save put aside, signed out) shows on the closed row. One shared piece in the kit, usable by
