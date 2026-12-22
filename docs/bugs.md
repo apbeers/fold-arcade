@@ -33,3 +33,23 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    the Controls page (keys and buttons), Cragmoor's recipes in the Craft tab, and Options > Goals (off by default; the
    live goals list sits in the Guide today, so find it a small home or drop the list). Make sure nothing a player needs
    lived only in the Guide.
+5. **A new look for the arcade and the controller, in the spirit of claude.dev and anthropic.com, as a swappable theme.**
+   Owner: "how it does menus and hoverovers... the color scheme and fonts, I like all of that... make themes something
+   where the CSS is centralized so we could switch themes out."
+   - **What those sites do** (looked at 2026-12-22, phone and computer): warm paper background `#faf9f5`, near-black ink
+     `#141413`, quiet greys between (`#f5f4ed`, `#e8e6dc`, `#b0aea5`, `#73726c`, `#3d3d3a`), one clay accent
+     (`#d97757`, pressed `#c6613f`), and small touches of olive, sky, fig and cactus. A mono face for labels, tabs and
+     numbers (small, uppercase), a clean sans for reading, a serif for big statements. Lists are rows split by hairlines,
+     not cards; small pixel icons; solid ink buttons, or light pills with a hairline border; no glow or heavy shadow.
+     Hover: a row fills and its arrow slides in, a button gains a thin ring, text goes from grey to ink; 0.1-0.2 s,
+     ease-out. Claude.dev shows its keyboard shortcuts as `[S] SEARCH`. Dark sections use the same greys reversed.
+   - **Ours, not theirs:** no logos, mascot, artwork or their fonts (Anthropic Sans/Serif/Mono aren't ours to use). Pick
+     openly licensed faces with the same feel, in the offline files, keeping the download small.
+   - **One place for style:** one theme file of named values (colours, fonts, sizes, corners, lines, motion) that home,
+     Settings, share and scan, pause menus, notices and the controller all read; no colours anywhere else (152
+     different ones today, across the kit's css and the pages; the controller too, `kit/pad.js`). A theme is a file, chosen in Settings, light and dark; a test
+     fails on a stray colour. Fold today's `THEME_VARS` (`kit/frame.js`) into it so a game can still dress its menus.
+   - **Controller:** same palette: flat paper or ink body, hairline edges, clay for the main button, clear pressed state.
+     Sizes, places and feel don't change. Dark while playing at night, or matching the theme: show the owner both.
+   - Cragmoor's own drawn menus and the games' art stay as they are.
+   - Show the owner screenshots (home, Settings, pause menu, controller; phone and computer) before it goes live.
