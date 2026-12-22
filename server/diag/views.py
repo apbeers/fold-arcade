@@ -55,12 +55,13 @@ def ingest(request):
 
 
 def read_keys():
-    """What opens the log: the server's DJANGO_SECRET_KEY, a read-only key derived from it, or a
-    DEBUG_LOG_KEY config var if one is set. None of them when the secret is the development default."""
+    """What opens the log: the DEBUG_LOG_KEY config var if one is set, or a read-only key derived from
+    DJANGO_SECRET_KEY (none when that is the development default). Never DJANGO_SECRET_KEY itself: whoever reads
+    logs shouldn't need, or paste anywhere, the secret that signs everything."""
     keys = [settings.DEBUG_LOG_KEY] if len(settings.DEBUG_LOG_KEY) >= 16 else []
     secret = settings.SECRET_KEY
     if secret and secret != "dev-only-not-secret":
-        keys += [secret, derived_key(secret)]
+        keys.append(derived_key(secret))
     return keys
 
 
@@ -117,6 +118,7 @@ PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Debug log</title><link rel="stylesheet" href="/api/debug/page.css"></head>
 <body><h1>Debug log</h1>
+<p>The key is the DEBUG_LOG_KEY config var, or the read-only key made from the server's secret. Not the secret itself.</p>
 <form id="f" method="dialog" autocomplete="off">
 <label>Key <input id="key" type="password" required></label>
 <label>Last minutes <input id="minutes" inputmode="numeric" value="120"></label>

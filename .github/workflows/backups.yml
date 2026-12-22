@@ -1,0 +1,65 @@
+name: Database backups
+
+# Players' cloud saves live in the server's Postgres database on Heroku. Every day this makes sure Heroku's own
+# daily backup is scheduled (and schedules it if not), and says when the newest one was made. It goes red, and
+# GitHub emails the owner, when there is no backup from the last two days. It is separate from the deploys, so
+# it can never hold one up. Getting a backup back: server/AGENTS.md, "Backups".
+# Secrets: HEROKU_API_KEY, HEROKU_APP (as server.yml). This log is public: only ids, times and sizes are printed.
+
+on:
+  schedule:
+    - cron: "41 10 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/backups.yml"]
+
+permissions: {}
+
+concurrency:
+  group: backups
+  cancel-in-progress: false
+
+jobs:
+  backups:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+      HEROKU_APP: ${{ secrets.HEROKU_APP }}
+      NO_COLOR: "1"
+      TERM: dumb
+    steps:
+      - name: Heroku's command line
+        env:
+          HEROKU_API_KEY: ""
+        run: npm install --global --no-audit --no-fund heroku@11.15.0 > /dev/null
+      - name: Daily backup scheduled, and the newest one
+        run: |
+          if [ -z "$HEROKU_API_KEY" ] || [ -z "$HEROKU_APP" ]; then
+            echo "::notice::Heroku secrets not set: no backups to look after."; exit 0
+          fi
+          # Runs heroku with its output kept back: a failure prints only which command it was.
+          h() { heroku "$@" --app "$HEROKU_APP" 2>"$RUNNER_TEMP/err" || { echo "::error::heroku $1 failed" >&2; return 1; }; }
+
+          schedules=$(h pg:backups:schedules) || exit 1
+          if grep -qi ' at [0-9]' <<<"$schedules"; then
+            echo "Already scheduled: $(grep -oiE 'daily at [0-9: ]+[A-Za-z/_]*' <<<"$schedules" | head -1)"
+          else
+            h pg:backups:schedule DATABASE_URL --at "09:00 UTC" >/dev/null || exit 1
+            grep -qi ' at [0-9]' <<<"$(h pg:backups:schedules)" || { echo "::error::the daily backup did not get scheduled"; exit 1; }
+            echo "Scheduled now: daily at 09:00 UTC"
+          fi
+
+          # "b012  2026-12-21 09:01:12 +0000  Completed 2026-12-21 09:01:20 +0000  1.21MB  DATABASE", newest first
+          newest() { h pg:backups | grep -oE '\b[abcm][0-9]{3,} .*Completed [0-9-]+ [0-9:]+ \+0000 +[0-9.]+ ?[KMGT]?i?B' | head -1; }
+          recent() { [ -n "$1" ] && [ $(( $(date +%s) - $(date -d "$(grep -oE 'Completed [0-9-]+ [0-9:]+ \+0000' <<<"$1" | cut -d' ' -f2-)" +%s) )) -lt 172800 ]; }
+          b=$(newest)
+          if ! recent "$b"; then
+            echo "No backup from the last two days (newest: ${b:-none}): making one now"
+            h pg:backups:capture DATABASE_URL >/dev/null || exit 1
+            b=$(newest)
+          else fine=1; fi
+          echo "Newest backup: ${b:-none}" | tr -s ' ' | tee -a "$GITHUB_STEP_SUMMARY"
+          recent "$b" || { echo "::error::there is still no backup from the last two days"; exit 1; }
+          [ "${fine:-}" ] || echo "::warning::The daily backup had not run in two days: this one was made by hand. If this comes back tomorrow, look at Heroku > Resources > Postgres > Durability."

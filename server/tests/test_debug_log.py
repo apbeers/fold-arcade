@@ -144,10 +144,11 @@ def test_reading_needs_the_key(settings, client):
         assert get(bad).status_code == 404
     assert client.get(f"/api/debug/events?key={SECRET}").status_code == 404  # never from the URL
     assert client.post("/api/debug/events", headers={"X-Debug-Key": SECRET}).status_code == 404
-    for key in (SECRET, derived_key(SECRET)):
-        assert [e["kind"] for e in get(key).json()["events"]] == ["test.one", "test.two"]
-    assert [e["kind"] for e in get(SECRET, "?join=j-abcd&minutes=5").json()["events"]] == ["test.one"]
-    assert len(get(SECRET, "?world=3f2b8c1a").json()["events"]) == 1
+    assert get(SECRET).status_code == 404  # the server's own secret signs everything: it is not a reading key
+    key = derived_key(SECRET)
+    assert [e["kind"] for e in get(key).json()["events"]] == ["test.one", "test.two"]
+    assert [e["kind"] for e in get(key, "?join=j-abcd&minutes=5").json()["events"]] == ["test.one"]
+    assert len(get(key, "?world=3f2b8c1a").json()["events"]) == 1
     settings.DEBUG_LOG_KEY = "another-key-of-some-length"
     assert get("another-key-of-some-length").status_code == 200
     assert client.get("/api/debug").status_code == 200
