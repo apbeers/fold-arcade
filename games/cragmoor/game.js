@@ -20,7 +20,7 @@ import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, op
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
-import { findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
+import { adoptSave, findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
 import { F } from './formats.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
@@ -388,6 +388,8 @@ export const game = {
 
   load(d, k, how) {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
+    // opening the app: the main menu first (Continue is on it), not straight into the world
+    if (how?.opening) { adoptSave(d); return; }
     stopWorld();
     const opts = S.opts;
     if (!T) setT(createTogether(G));
@@ -414,8 +416,6 @@ export const game = {
     S.phase = d.dead ? 'dead' : 'play';
     S.deadT = 2;
     startWorld(k);
-    // opening the app: the main menu first (Continue is on it), not straight into the world
-    if (how?.opening) { G.toTitle(); homePage('main'); }
   },
 };
 export default game;

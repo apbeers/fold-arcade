@@ -188,4 +188,24 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   check('deleting a world removes everything it kept', ![...db.m.keys()].some((k) => k.startsWith(`${id}:`) || k.startsWith(`save:${id}`)));
 }
 
+// ---------------------------------------------------------------- opening the app isn't playing
+{
+  const { id } = await newWorld();
+  await d.stashWorld(); await tick();
+  const slot = structuredClone(db.m.get(`save:${id}`)) || structuredClone(await d.worldSave.get(id));
+  await d.worldSave.set(id, { ...slot, day: 9, savedAt: slot.savedAt + 60e3 });     // played since, on another device
+  const again = await loadGame('cragmoor');
+  again.k.worlds = db;
+  again.game.init(again.k);
+  again.k.store.set('worlds', []);
+  again.game.load(structuredClone(slot), again.k, { opening: true });
+  await tick(); await tick();
+  check('opening the app shows the menu and never writes the last save over a newer one', again.debug.S.phase === 'title' && (await d.worldSave.get(id)).day === 9 && (await d.worldSave.get(id)).savedAt === slot.savedAt + 60e3);
+  check('…and that world is on its list', again.debug.worldList().some((w) => w.id === id));
+  await d.worldSave.set(id, { ...slot, day: 1, savedAt: slot.savedAt - 60e3 });
+  again.game.load(structuredClone(slot), again.k, { opening: true });
+  await tick(); await tick();
+  check('…but one the app closed before writing is copied to its world, with its own time', (await d.worldSave.get(id)).savedAt === slot.savedAt);
+}
+
 done();

@@ -183,9 +183,11 @@ export async function boot() {
   const opts = { manual };
   registerGame(entry.id, { save: mod.default.saveVersion || 1, ...(mod.default.dataVersions || {}) });
   await migrate();      // data from older layouts is carried over first (migrate.js); never stops the game starting
+  const fresh = cloud.fresh([`g:${entry.id}`]);      // played on another device? its save first, if it comes within 1.5 s
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
   // One tab or window writes a game at a time (locks.js); its save is read from the vault before it starts (storage.js).
   opts.writer = await claimWriter(entry.id).catch(() => null);
+  await fresh;
   opts.saves = await openSaves(entry.id).catch(() => null);
   start(mod.default, entry, opts);
 }
@@ -325,7 +327,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // k.saveReason is 'auto' for the timed save during play (a game may spread heavy writes over the next
   // frames then), and 'now' when the player pauses, leaves or switches apps (write everything at once).
   function autosave(reason = 'now') {
-    if (!game.save || !started || isReadOnly(entry.id)) return;     // (another tab or window is the one saving it)
+    if (!game.save || !started || isReadOnly(entry.id) || newerWaits) return;     // (another tab or window is the one saving it; or the player is choosing between two saves)
     try {
       k.saveReason = reason;
       const data = game.save(k);
@@ -335,6 +337,37 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     tracker.flush();
     shareGame?.saved();
   }
+  // Newer progress of this game from another device while it's open here: ask, and until then save nothing over
+  // it. Whichever isn't chosen is put aside (Settings → Saved games). A game played in worlds is asked about the
+  // world it's in ('meta'); playing online together, the room keeps everyone in step.
+  let newerWaits = null;       // while asking: what "keep playing this one" does (also closing the question)
+  function newerProgress(store, key, theirs) {
+    if (!started || newerWaits || isReadOnly(entry.id) || k.online?.room) return;
+    let mine = null;
+    try { mine = game.save?.(k) ?? null; } catch { /* nothing to keep */ }
+    if (mine == null && !k.worlds.current) return;      // nothing in progress here: the next start has the newer one
+    if (blocked) { setTimeout(() => newerProgress(store, key, theirs), 2000); return; }      // (folded: once it's open again)
+    newerWaits = () => {
+      newerWaits = null;
+      if (store !== 'save') vault.keepCopy(entry.id, store, key, theirs);     // (the slot puts it aside itself)
+      autosave();
+    };
+    // (put aside now, not when picked: the app may be closed with the question still up)
+    const kept = mine == null ? null : vault.keepCopy(entry.id, store, key, store === 'save' ? { v: game.saveVersion || 1, at: Date.now(), data: mine } : mine);
+    if (!menuOpen) openMenu();
+    pause.show({
+      title: 'Newer progress',
+      text: ['This game was saved on another of your devices while it was open here.', 'The one you don’t pick is put aside, not deleted.'],
+      items: [{ label: 'Load the newer one', main: true, pick: async () => { await kept; await vault.idle(); location.reload(); } }, { label: 'Keep playing this one', pick: () => closeMenu() }],
+    });
+    placeMenu();
+  }
+  k.save.onNewer?.((s) => { if (!k.worlds.current) newerProgress('save', 'slot', s); });
+  vault.onChange((c) => {
+    const cur = k.worlds.current?.id;
+    if (cur && c.from === 'cloud' && !c.deleted && c.space === entry.id && c.store === `world.${cur}` && c.key === 'meta') vault.read(c.space, c.store, c.key).then((d) => { if (d) newerProgress(c.store, c.key, d); }, () => {});
+  });
+
   // Another tab or window takes the game over (locks.js): save everything, and let it go once written.
   if (opts.writer) opts.writer.beforeHandoff = async () => { autosave('now'); await Promise.all([k.save.flushed(), vault.idle()]); };
   function newGame(mode = null) {
@@ -811,6 +844,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     pad.releaseAll();
     controls.close(true);
     showKeys();
+    newerWaits?.();
     requestLock();          // a computer: back to looking around (or "Click to play" if the browser says not yet)
   }
 

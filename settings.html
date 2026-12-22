@@ -123,7 +123,7 @@
     import { startApp } from './kit/updates.js';
     import { migrate, olderDataPending } from './kit/migrate.js';
     import { GAMES } from './games/games.js';
-    import { settings, bestScore, hasSave, clearGame, gameBytes } from './kit/storage.js';
+    import { settings, bestScore, hasSave, clearGame, gameBytes, savesAside, putBack } from './kit/storage.js';
     import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight, screenMode } from './kit/layout.js';
     import { BUTTONS, BUTTON_NAMES, KEYS, keyName, loadKeys, saveKeys } from './kit/input.js';
     import { buildLine, fullReport } from './kit/diagnostics.js';
@@ -280,6 +280,23 @@
         });
         row.append(name, btn);
         box.append(row);
+        // saves put aside because another device's was used instead
+        savesAside(g.id).then((aside) => {
+          for (const s of aside.slice(0, 6).reverse()) {
+            const r = document.createElement('div'), what = document.createElement('span'), note = document.createElement('small'), back = document.createElement('button');
+            r.className = 'row';
+            what.textContent = `${s.world || g.title}: a save put aside`;
+            note.textContent = `${new Date(s.at).toLocaleString()} · another device’s was used instead`;
+            what.append(note);
+            back.textContent = 'Put back';
+            back.addEventListener('click', async () => {
+              if (!confirm(`Use this save of ${s.world || g.title} again, here and on your other devices? The one it replaces is put aside.`)) return;
+              await putBack(g.id, s.key); showGames(); toast('Save put back');
+            });
+            r.append(what, back);
+            row.after(r);
+          }
+        });
       }
     }
     showGames();

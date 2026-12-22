@@ -75,7 +75,8 @@ top. Pixel ratio is capped at 2 for battery. Kart Rally 3D shares its race logic
 - **Cloud save is on for everything** but the `device` and `keep` stores (this phone only: graphics, split,
   interface size, keys, the device token). Nothing waits on the network: writes land on the phone, a queue
   uploads them (`base` revisions; a conflict keeps the newest by the server's clock and puts the other in `keep`; scores are
-  merged). Signing in: the account's saves win. Signed out by the server: never a new player without asking. The player and device are
+  merged). Signing in: the account's saves win. Signed out by the server: never a new player without asking. A newer save
+  arriving mid-game is offered to the player (`kit.js` `newerProgress`); before opening a world, `await k.worlds.fresh(id)`. The player and device are
   made on the first online launch (`cloud.player()`, `setName`, `playerCode`, `signIn(code)`, `addMe()`).
 - **Status** for the UI: `vault.status()` / `vault.onStatus(fn)`: `local { savedAt, ok, error }`,
   `cloud { state, syncedAt, pending, error, player }`.

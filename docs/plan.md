@@ -6,10 +6,7 @@ R = reproduced by running the code, T = traced in the code only (reproduce it fi
 Delete each item when it ships; delete this file when it's empty.
 
 ## 1. Saves you can trust
-- R An open game overwrites newer progress from another device: pull briefly before loading; if a newer save lands mid-game offer it, keep a copy of whichever loses (`storage.js`, `kit.js`).
 - R Players in a shared Cragmoor world overwrite each other's bag and position: a per-player record in each world, from the kit, with a save conversion.
-- R Deleted worlds linger in Cragmoor's own list (the platform's copies go now; `k.worlds.gone()` names them).
-- T Opening Cragmoor re-saves the world with a new time, so an old tablet could win.
 - T Server keeps every old save version for ever: keep about 5 per piece, 30 days; lower quotas; prune asks, links, closed rooms. Check/schedule database backups and try one restore.
 
 ## 2. Playing together that survives a phone

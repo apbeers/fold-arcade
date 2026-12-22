@@ -42,7 +42,7 @@ export const KIT = {
   'kit/controls.js': { tests: ['bots/kit-input', 'browser/desktop', 'browser/screens', 'browser/cragmoor'], uses: null },
   'kit/pad.js': { tests: ['browser/touch', 'browser/layout'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/desktop*'], uses: 'all' },
-  'kit/storage.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
+  'kit/storage.js': { tests: [...STORE, 'browser/newer-save', 'bots/kit-save-safety', 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault.js': { tests: [...STORE, 'bots/kit-migrate*', 'browser/migrate', 'bots/together', 'browser/together', 'browser/arcade', 'browser/cragmoor-worlds'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault-cloud.js': { tests: ['bots/kit-vault-sync', 'bots/kit-save-safety', 'bots/storage-only', 'browser/storage', ...ONLINE, ...PEOPLE], uses: null },
   'kit/migrate.js': { tests: ['bots/kit-migrate*', 'bots/storage-only', 'browser/migrate', 'browser/storage'], uses: null },

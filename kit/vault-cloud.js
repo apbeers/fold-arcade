@@ -263,17 +263,12 @@ export function createCloud(v = defaultVault, opts = {}) {
     if (local.o ? srv.deleted : serverTime(local.at) >= sat) return { rec: mine, dirty: true, lost: srv.deleted ? undefined : sv };
     return { rec: theirs, dirty: false, lost: local.x ? undefined : local.v };
   }
-  // The version that lost, kept on this device: the last 3 of a save (1 of a world's many pieces of land).
+  // The version that lost, kept on this device (vault.js keepCopy).
   const KEEP_LOST = /^(save|store|db|world\..*)$/;
   async function keepLost(name, value) {
     const { space, store, key } = splitName(name);
     if (value === undefined || !KEEP_LOST.test(store) || key === 'kit.picture') return;
-    const pre = `sync.${store}/${key}.`, most = store.startsWith('world.') && /^-?\d+,-?\d+$/.test(key) ? 1 : 3;
-    try {
-      await v.write(space, 'keep', `${pre}${Date.now()}`, value);
-      const old = (await v.list(space, 'keep', pre)).sort().slice(0, -most);
-      for (const k of old) await v.remove(space, 'keep', k);
-    } catch (e) { console.warn('cloud: a copy couldn’t be kept', name, e); }
+    await v.keepCopy(space, store, key, value);
   }
   async function takeServer(cid, w, p) {
     const name = localName(cid, w, p.key);

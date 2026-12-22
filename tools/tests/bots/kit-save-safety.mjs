@@ -9,7 +9,7 @@
 
 import { createVault } from '../../../kit/vault.js';
 import { createCloud } from '../../../kit/vault-cloud.js';
-import { makeWorlds, clearGame } from '../../../kit/storage.js';
+import { makeWorlds, makeSave, openSaves, clearGame, savesAside, putBack } from '../../../kit/storage.js';
 import { startServer } from '../lib/platform-server.mjs';
 import { check, done } from '../lib/kit-stub.mjs';
 
@@ -79,6 +79,30 @@ try {
   await tab.v.write('snake', 'save', 'slot', { v: 1, at: 3, data: { len: 95 } });
   await tab.c.syncNow(); await ann.c.syncNow();
   check('…what’s played after signing in syncs as usual', (await ann.v.read('snake', 'save', 'slot'))?.data.len === 95);
+
+  // ---------------------------------------------------------------- a game open on two devices
+  const open = async (p) => { await p.c.fresh(['g:snake']); return makeSave('snake', 1, {}, await openSaves('snake', p.v), p.v); };
+  const onAnn = await open(ann);
+  await tab.v.write('snake', 'save', 'slot', { v: 1, at: 4, data: { len: 120 } }); await tab.c.syncNow();
+  check('starting a game first gets what another device saved (a short pull)', (await open(ann)).read()?.data.len === 120);
+  await ann.c.syncNow();
+  const game = await open(ann);
+  let offered = null; game.onNewer((x) => { offered = x; });
+  game.write({ len: 120 }); await ann.c.syncNow(); await tab.c.syncNow();
+  await tab.v.write('snake', 'save', 'slot', { v: 1, at: 5, data: { len: 200 } }); await tab.c.syncNow();
+  await ann.c.syncNow(); await ann.v.idle();
+  check('a newer save arriving while it’s open is offered, not taken silently', offered?.data.len === 200 && game.read().data.len === 120);
+  game.clear(); await ann.v.idle();
+  check('…a game over here doesn’t delete it', (await ann.v.read('snake', 'save', 'slot'))?.data.len === 200);
+  game.write({ len: 5 }); await ann.v.idle();
+  check('…and saving over it puts it aside first', (await kept(ann, 'snake', 'sync.save/slot.')).some((x) => x.data.len === 200) && (await ann.v.read('snake', 'save', 'slot')).data.len === 5);
+  await putBack('snake', (await savesAside('snake', ann.v))[0].key, ann.v);
+  check('…from where Settings can put it back, and the other goes aside', (await ann.v.read('snake', 'save', 'slot')).data.len === 200 && (await kept(ann, 'snake', 'sync.save/slot.')).some((x) => x.data.len === 5));
+  onAnn.write({ len: 95 });
+  await ann.v.write('snake', 'save', 'slot', { v: 1, at: 6, data: { len: 95 } }); await ann.c.syncNow(); await tab.c.syncNow();
+  const t0 = Date.now(), nowhere = createCloud(ann.v, { url: 'http://10.255.255.1', socket: false });
+  await nowhere.fresh(['g:snake'], 400);
+  check('…and a connection that doesn’t answer holds the start up only briefly', Date.now() - t0 < 900, `${Date.now() - t0} ms`);
 
   // ---------------------------------------------------------------- erase all
   const me = tab.c.player().id;

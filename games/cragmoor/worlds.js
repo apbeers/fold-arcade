@@ -91,6 +91,24 @@ export function listWorld() {
   kk.store.set('worlds', list);
   kk.worlds?.name(S.worldId, list[0].name);
 }
+// The app has opened with the kit's save of the world played last: nothing is played yet, so it stays put
+// away. Only if it's newer than the world's own save (the app was closed before that was written) is it
+// copied there, as it is: written again with a new time, it would beat what was played since on another device.
+let adopting = null;
+export function adoptSave(d) {
+  const at = d.savedAt || 0, id = d.worldId;
+  if (!worldList().some((w) => w.id === id)) kk.store.set('worlds', [{ id, name: d.name || worldName(d.seed), seed: d.seed, shared: !!d.shared, online: d.online || null, mode: d.creative ? 'creative' : d.peaceful ? 'peaceful' : 'survival', day: (d.day || 0) + 1, at }, ...worldList()]);
+  adopting = worldSave.get(id, { timeout: 10000 }).then((had) => (had && (had.savedAt || 0) >= at ? null : worldSave.set(id, d)))
+    .catch((e) => console.warn('Cragmoor: the last save wasn’t copied to its world', e));
+  return adopting;
+}
+// Worlds deleted or left on another device (or by their owner) go from the list here too.
+export async function dropGone() {
+  const gone = new Set((await kk?.worlds?.gone?.()) || []);
+  if (!gone.size || !worldList().some((w) => gone.has(w.id))) return;
+  for (const id of gone) forgetSlot(id);
+  kk.store.set('worlds', worldList().filter((w) => !gone.has(w.id) || (w.id === S.worldId && S.phase !== 'title')));
+}
 // Put the world being played away (it stays in the list).
 export function stashWorld() {
   if (!S || S.phase === 'title' || !world) return Promise.resolve();
@@ -124,6 +142,8 @@ export function switchWorld(id) {
 async function openWorld(id) {
   if (T && !T.clearStale()) { tell('Stop playing together first (Players tab)'); return false; }
   if (id === S.worldId && S.phase !== 'title') return true;         // it's the one you're in
+  await adopting;
+  await kk?.worlds?.fresh?.(id);       // played on another device? the newest of it, if it comes quickly
   // (a read the phone's storage leaves hanging is tried again on a fresh connection by the kit: vault.js)
   const raw = await worldSave.get(id, { timeout: 10000 });
   if (!raw) {
