@@ -42,8 +42,9 @@ Kept 14 days, at most 20 000 rows from the server and as many from phones; rate 
 thread, so it never slows or breaks a request.
 
 **Reading it** (read-only; anything wrong is a plain 404). The key goes in the `X-Debug-Key` header, never in a
-URL: the app's `DJANGO_SECRET_KEY` config var, or a read-only key derived from it
-(`HMAC-SHA256(secret, "fold-arcade debug log")`, hex), or an optional `DEBUG_LOG_KEY` config var (16+ chars).
+URL: the `DEBUG_LOG_KEY` config var (set one of 16+ random characters in Heroku's settings: the easy way), or the
+read-only key derived from the secret (`HMAC-SHA256(DJANGO_SECRET_KEY, "fold-arcade debug log")`, hex).
+`DJANGO_SECRET_KEY` itself doesn't open it, and should never leave Heroku.
 
 ```
 curl -H "X-Debug-Key: $KEY" "https://<app>.herokuapp.com/api/debug/events?minutes=120"
