@@ -34,7 +34,7 @@ export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/layout', '
 // Each kit file: its contract tests (besides bots/kit-<name>*, found by name) and which games use it
 // (a pattern searched in each game's files: those games get a smoke run; 'all': every game; null: none).
 const STORE = ['bots/storage', 'bots/saves', 'bots/storage-only', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
-const NET = ['browser/rivet-duo', 'browser/together', 'bots/together', 'bots/kit-duo'];
+const NET = ['browser/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'bots/together', 'bots/kit-duo'];
 const ONLINE = ['bots/kit-duo', 'bots/kit-session', 'bots/kit-online', 'bots/kit-online-join', 'bots/karts-online', 'bots/cragmoor-online', 'browser/online*'];
 const PEOPLE = ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*'];
 export const KIT = {
@@ -126,7 +126,7 @@ export const AREA = {
     'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'bots/kit-migrate*', 'browser/saves', 'browser/storage', 'browser/migrate', 'browser/cragmoor-worlds'],
   people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*', 'server/pytest'],
-  multiplayer: ['bots/together', 'bots/rivet-duo', 'browser/together', 'browser/rivet-duo', 'bots/kit-lockstep', 'bots/online*', 'browser/online*', ...ONLINE],
+  multiplayer: ['bots/together', 'bots/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'browser/rivet-duo', 'bots/kit-lockstep', 'bots/online*', 'browser/online*', ...ONLINE],
   kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/layout', 'browser/touch', 'browser/saves',
     'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
   games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-online', 'bots/knockabout', 'bots/rivet', 'bots/rivet-duo', 'bots/strumline',
