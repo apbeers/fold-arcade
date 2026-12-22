@@ -4,7 +4,7 @@
 //
 //   node tools/tests/browser/newer-save.cjs       (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, menu, check, done, press, until, gameReady, savedGame } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, menu, check, done, press, until, gameReady, savedGame, openFolds } = require('../lib/browser.cjs');
 
 // what the sync does when another device's save arrives (vault-cloud.js takeServer)
 const arrives = (p, mark) => p.evaluate(async (mark) => {
@@ -39,7 +39,7 @@ const pick = (p, label) => p.evaluate((label) => { const b = [...document.queryS
       check('Keep playing this one: it’s saved', !!(await until(async () => (await slot(p)).score !== 777, 4000)));
       check('…and the other device’s is put aside', (await kept(p)).includes('tablet'), (await kept(p)).join());
       p.on('dialog', (d) => d.accept());
-      await p.goto(BASE + 'settings.html');
+      await p.goto(BASE + 'settings.html'); await openFolds(p);
       const row = await until(() => p.evaluate(() => [...document.querySelectorAll('#games .row')].find((r) => /put aside/.test(r.textContent))?.textContent), 5000);
       check('Settings lists the save put aside', /Put back/.test(row || ''), row);
       await pick(p, 'Put back');

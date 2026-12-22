@@ -10,7 +10,7 @@
 //   node tools/tests/browser/people.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, gameReady, until, frame } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, gameReady, until, frame, openFolds } = require('../lib/browser.cjs');
 
 const LAYOUTS = [
   ['phone', DUO_OPEN, { duo: true, standalone: true, inner: 869 }],
@@ -175,7 +175,7 @@ const fits = (p) => p.evaluate(() => {
       check(`${name}: …Yes: Bob is in`, await until(async () => (await api(bob.token, 'GET', '/api/worlds')).worlds.some((w) => w.id === annWorld)));
 
       // ---------------------------------------------------------------- Settings → Your player
-      await p.goto(`${BASE}settings.html`);
+      await p.goto(`${BASE}settings.html`); await openFolds(p);
       const sect = await until(() => text(p, '#player-section').then((t) => (t && t.includes('Bob') ? t : null)), 10000);
       check(`${name}: Settings → Your player: name, card, devices, friends and their two options`, !!sect && ['Sign in on another device (private)', 'Never share this. Anyone with it can play as you and use your saves.', 'Show my private code', 'Reset private code', 'Your devices', 'this one', 'Add players I play with', 'Show me online', 'Bob'].every((w) => sect.toLowerCase().includes(w.toLowerCase())) && !/My code/.test(sect), sect?.slice(0, 200));
       // ---- the private code: hidden, guarded, no Share, auto-hides

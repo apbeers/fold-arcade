@@ -7,7 +7,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { BASE, DUO_OPEN, launch, page, check, done, frame, until, gameReady } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, frame, until, gameReady, openFolds } = require('../lib/browser.cjs');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'files.json'), 'utf8'));
@@ -125,6 +125,7 @@ const realErrors = (p) => p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR
   // ---- Settings: versions of the platform and every game, Check now
   manifestOverride = plat;
   await p.goto(BASE + 'settings.html');
+  await openFolds(p);
   await p.click('#upd-check');
   await until(() => p.evaluate(() => /Everything is up to date/.test(document.querySelector('section:has(#upd-check)')?.innerText || '')), 10000);
   const text = await p.innerText('section:has(#upd-check)');

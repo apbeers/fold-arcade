@@ -12,6 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <script type="module" src="kit/theme.js"></script>
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -24,13 +25,18 @@
     <section id="player-section"></section>
 
     <section>
+      <h2>Look</h2>
+      <div class="group" id="looks"></div>
+    </section>
+
+    <section>
       <h2>Sound</h2>
       <div class="group">
         <label class="row"><span>Sound effects</span><span class="switch"><input type="checkbox" id="sound"><span></span></span></label>
       </div>
     </section>
 
-    <section>
+    <section data-fold="controls">
       <h2>Controls</h2>
       <div class="group">
         <label class="row"><span>Left-handed<small>Stick and d-pad on the right, buttons on the left</small></span><span class="switch"><input type="checkbox" id="lefty"><span></span></span></label>
@@ -39,7 +45,7 @@
       </div>
     </section>
 
-    <section id="keys-section" hidden>
+    <section id="keys-section" data-fold="keys" hidden>
       <h2>Keyboard and mouse</h2>
       <p class="sect-note">The keys for each button in every game. A game can use its own keys too: change those in its pause menu → Controls. Click a key, then press the new one (Backspace: none, Esc: cancel).</p>
       <div class="group">
@@ -50,7 +56,7 @@
       </div>
     </section>
 
-    <section>
+    <section data-fold="screen">
       <h2>Screen</h2>
       <div class="group">
         <div class="row"><span>Fold position<small id="crease-note"></small></span><span class="val" id="crease"></span></div>
@@ -61,7 +67,7 @@
       </div>
     </section>
 
-    <section>
+    <section data-fold="saves">
       <h2>Saved games and scores</h2>
       <div class="group" id="games"></div>
       <div class="group" style="margin-top:10px">
@@ -73,7 +79,7 @@
       </div>
     </section>
 
-    <section>
+    <section data-fold="updates">
       <h2>Updates</h2>
       <p class="sect-note">Everything updates by itself: each time the arcade opens or you come back to the home screen, it checks for new versions and downloads them in the background, and every game is kept on the phone so it plays offline. A game you're playing is never interrupted: it opens with the new version next time.</p>
       <div class="group">
@@ -85,7 +91,7 @@
       </div>
     </section>
 
-    <section>
+    <section data-fold="report">
       <h2>Report</h2>
       <div class="group">
         <div class="row"><span>Diagnostics report<small>Build, screen, fold and storage, as JSON to paste into a bug report</small></span><button id="copy">Copy</button></div>
@@ -94,13 +100,13 @@
       </div>
     </section>
 
-    <section>
+    <section data-fold="help">
       <h2>Help</h2>
       <div class="group">
         <div class="help">
           <b>Playing.</b> Unfold your iPhone Duo and hold it upright: the game is on the top screen, the controller on the bottom.<br>
           <b>Pause.</b> START, or the round ☰ button on the controller (P or Esc on a computer). The menu has Sound, Invite, Scan code and Home.<br>
-          <b>Playing together.</b> In a game’s menu, or Invite in its pause menu: your friend taps Scan and points at your code.
+          <b>Playing together.</b> In a game’s menu, or Invite in its pause menu: your friend taps Scan and points at your code.<br>
           <b>Saving.</b> Games save by themselves. Pick up where you left off with ▶ Continue.<br>
           <b>Split not on the fold?</b> Settings → Screen → <b>Adjust split</b>.<br>
           <b>Install.</b> In Safari, tap Share, then <b>Add to Home Screen</b>.
@@ -125,6 +131,8 @@
     import { exportBackup, importBackup, describeBackup } from './kit/backup.js';
     import { openCalibration } from './kit/calibrate.js';
     import { notice } from './kit/notice.js';
+    import { foldSection } from './kit/fold.js';
+    import { themes, themeId, setTheme, onTheme } from './kit/theme.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
 
     await migrate({ wait: 8000 });      // older data carried over first (kit/migrate.js)
@@ -134,6 +142,30 @@
     mountYourPlayer($('player-section'), { gameTitle: (id) => GAMES.find((g) => g.id === id)?.title });
     const toast = (text, tone = 'ok') => notice(text, { tone });   // the arcade's one notice (kit/notice.js)
 
+    // The look: every theme (kit/themes/), each with a small picture in its own colours. Applies at once.
+    for (const t of themes()) {
+      const row = document.createElement('label'), pic = document.createElement('span'), words = document.createElement('span'), about = document.createElement('small'), pick = document.createElement('input');
+      row.className = 'row look'; pic.className = 'look-pic'; pic.dataset.faLook = t.id;
+      pic.append(...[1, 2, 3].map(() => document.createElement('i')));
+      about.textContent = t.about; words.append(t.name, about);
+      pick.type = 'radio'; pick.name = 'look'; pick.value = t.id; pick.checked = t.id === themeId();
+      pick.addEventListener('change', () => setTheme(t.id));
+      row.append(pic, words, pick);
+      $('looks').append(row);
+    }
+    onTheme((id) => { for (const i of document.querySelectorAll('[name=look]')) i.checked = i.value === id; });
+
+    // Long sections fold up (kit/fold.js); each says in a line what is inside.
+    const folds = Object.fromEntries([...document.querySelectorAll('[data-fold]')].map((s) => [s.dataset.fold, foldSection(s, s.dataset.fold)]));
+    folds.report.say('To paste into a bug report');
+    folds.help.say('Playing, saving, installing');
+    if (location.hash === '#keys') folds.keys.open = true;
+    const sayControls = () => {
+      const n = Object.keys(settings.get('buttons') || {}).length;
+      folds.controls.say(`${settings.get('lefty') ? 'Left-handed' : 'Right-handed'}${n ? `, ${n} buttons changed` : ''}`);
+    };
+    const sayScreen = () => folds.screen.say(`${$('crease').textContent === 'none' ? 'No fold found' : `Fold at ${$('crease').textContent}`}${settings.get('stats') ? ', stats on' : ''}`);
+
     // Sound
     $('sound').checked = settings.get('sound');
     $('sound').addEventListener('change', (e) => settings.set('sound', e.target.checked));
@@ -141,7 +173,7 @@
     // Controls: left-handed, and which job each button does (kit/input.js remap). Picking a job a
     // different button had swaps the two, so every job stays on some button.
     $('lefty').checked = !!settings.get('lefty');
-    $('lefty').addEventListener('change', (e) => settings.set('lefty', e.target.checked));
+    $('lefty').addEventListener('change', (e) => { settings.set('lefty', e.target.checked); sayControls(); });
     const JOBS = ['a', 'b', 'x', 'y', 'l', 'r'];
     function showRemap() {
       const map = { ...settings.get('buttons') }, box = $('remap');
@@ -170,6 +202,7 @@
       const n = Object.keys(map).length;
       $('remap-note').textContent = n ? `${n} buttons changed · for the touch controller, keyboard and controllers` : 'Each button does its own job';
       $('remap-reset').disabled = !n;
+      sayControls();
     }
     $('remap-reset').addEventListener('click', () => { settings.set('buttons', {}); showRemap(); toast('Buttons reset'); });
     showRemap();
@@ -202,6 +235,7 @@
         const n = Object.keys(loadKeys().buttons || {}).length;
         $('keys-note').textContent = n ? `${n} buttons changed on this computer` : 'The kit\'s own keys';
         $('keys-reset').disabled = !n;
+        folds.keys.say(n ? `${n} buttons changed` : 'The usual keys');
       }
       addEventListener('keydown', (e) => {
         if (!waiting) return;
@@ -221,7 +255,7 @@
 
     // Stats overlay in every game (kit/stats.js)
     $('stats').checked = !!settings.get('stats');
-    $('stats').addEventListener('change', (e) => settings.set('stats', e.target.checked));
+    $('stats').addEventListener('change', (e) => { settings.set('stats', e.target.checked); sayScreen(); });
 
     // Screen
     function showCrease() {
@@ -229,13 +263,21 @@
       $('crease').textContent = c ? `${Math.round(c.y)} pt` : 'none';
       $('crease-note').textContent = c ? `From ${c.source === 'calibrated' ? 'your adjustment' : c.source}` : 'Open the phone to see it';
       $('crease-reset-row').hidden = !loadCreases()[sizeKey()];
+      sayScreen();
     }
     $('crease-reset').addEventListener('click', () => { clearCrease(); showCrease(); toast('Fold reset'); });
     $('crease-adjust').addEventListener('click', () => openCalibration({ onDone: (changed) => { showCrease(); if (changed) toast('Split saved'); } }));
     showCrease();
 
     // Saved games and scores
+    async function saySaves() {
+      const [sizes, aside] = await Promise.all([Promise.all(GAMES.map((g) => gameBytes(g.id))), Promise.all(GAMES.map((g) => savesAside(g.id)))]);
+      const put = aside.flat().length, n = GAMES.filter((g) => hasSave(g.id)).length, bytes = sizes.reduce((a, b) => a + (b || 0), 0);
+      if (put) folds.saves.say(put === 1 ? 'A save was put aside' : `${put} saves were put aside`, true);
+      else folds.saves.say([n ? `${n} game${n === 1 ? '' : 's'} in progress` : '', bytes ? formatBytes(bytes) : ''].filter(Boolean).join(', ') || 'Nothing saved yet');
+    }
     function showGames() {
+      saySaves().catch(() => {});
       const box = $('games');
       box.innerHTML = '';
       for (const g of GAMES) {
@@ -347,6 +389,7 @@
       const log = updateLog();
       const errors = log.filter((e) => e.result === 'error').length;
       $('upd-summary').textContent = log.length ? `${log.length} checks${errors ? `, ${errors} with errors` : ''} · last ${ago(log[0].at)}` : 'No checks yet';
+      folds.updates.say(log[0]?.result === 'error' ? 'The last check failed' : log.length ? `Checked ${ago(log[0].at)}` : 'By themselves', log[0]?.result === 'error');
       const box = $('upd-log');
       box.innerHTML = '';
       for (const e of log) {

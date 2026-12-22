@@ -32,6 +32,13 @@ function checkServer() {
 
 const DUO_OPEN = { width: 669, height: 951 };
 
+// Settings: open every section that folds up (kit/fold.js), so what is in them can be seen and tapped.
+async function openFolds(p) {
+  await p.waitForSelector('.fa-fold-head');
+  await p.evaluate(() => { for (const b of document.querySelectorAll('.fa-fold-head[aria-expanded="false"]')) b.click(); });
+  await p.waitForTimeout(300);
+}
+
 async function launch({ gl = false, args = [] } = {}) {
   await checkServer();
   // gl: software WebGL, for the 3D games (slow, but renders; 2D canvases stay off it, or a slow machine takes
@@ -236,4 +243,4 @@ async function joinByCode(p, code) {
   await p.press('.fa-share .fa-textbox-input', 'Enter');
 }
 
-module.exports = { joinByCode, drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, press, until, gameReady, savedGame, smallRecord };
+module.exports = { openFolds, joinByCode, drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, press, until, gameReady, savedGame, smallRecord };

@@ -43,7 +43,7 @@ function button(label, fn, cls = '') {
 }
 export function avatar(p, size = 'm') {
   const a = el('span', `fa-sh-face fa-sh-face-${size}`, iconOf(p?.icon));
-  a.style.background = p?.color || '#555';
+  a.style.background = p?.color || 'var(--fa-off)';
   a.title = p?.name || '';
   return a;
 }

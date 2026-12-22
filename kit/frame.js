@@ -13,6 +13,7 @@
 import { createTextBox } from './textbox.js';
 import { qrCanvas } from './qr.js';
 import { iconOf } from './people.js';
+import { applyTheme } from './theme.js';
 
 let cssDone = false;
 // every frame's fit(): the stylesheet (and the fonts) arriving late changes the panel's size, so each frame
@@ -32,30 +33,6 @@ export function loadKitCss() {
   document.head.append(l);
 }
 const cssLoaded = () => { const l = document.querySelector('link[data-fa-frame]'); return !l || !!l.sheet; };
-
-// ---- themes: the look of menus and notices, set once by a game (`menuTheme` in its module, or k.menu.setTheme).
-// The kit keeps how menus work (menu.js, this file); a theme only changes how they look, through CSS variables
-// that frame.css reads (every one has today's look as its default, so a game with no theme looks as before).
-// Colours are any CSS colour; sizes any CSS length; `backdrop` any CSS background. All optional:
-//   { font, text, title, muted, panel, panelLine, panelBorder, panelRadius, shadow, item, itemLine, itemRadius, borderWidth,
-//     selected, selectedLine, selectedGlow, main, mainLine, mainSelected, danger, dangerLine, dangerText, dangerSelected,
-//     value, close, closeLine, closeText, field, fieldLine, fieldRadius, accent, backdrop, blur, clear,
-//     notice, noticeRadius, noticeShadow, sounds: { select: 'bump' } }   (sounds: the kit's sound names)
-const THEME_VARS = {
-  font: 'font', text: 'text', title: 'title', muted: 'muted', panel: 'panel', panelLine: 'panel-line', panelBorder: 'panel-border',
-  panelRadius: 'panel-radius', shadow: 'shadow', item: 'item', itemLine: 'item-line', itemRadius: 'item-radius', borderWidth: 'border',
-  selected: 'sel', selectedLine: 'sel-line', selectedGlow: 'sel-glow', main: 'main', mainLine: 'main-line', mainSelected: 'main-sel',
-  danger: 'danger', dangerLine: 'danger-line', dangerText: 'danger-text', dangerSelected: 'danger-sel', value: 'value',
-  close: 'close', closeLine: 'close-line', closeText: 'close-text', field: 'field', fieldLine: 'field-line', fieldRadius: 'field-radius',
-  accent: 'accent', backdrop: 'backdrop', blur: 'blur', clear: 'clear', notice: 'notice', noticeRadius: 'notice-radius', noticeShadow: 'notice-shadow',
-  more: 'more', moreLine: 'more-line',
-};
-// Put a theme on an element (the menu frame's root, the notices box); null puts the default look back.
-export function applyTheme(el, theme) {
-  if (!el) return;
-  for (const v of Object.values(THEME_VARS)) el.style.removeProperty(`--fa-${v}`);
-  for (const [key, v] of Object.entries(THEME_VARS)) if (theme?.[key] != null && theme[key] !== '') el.style.setProperty(`--fa-${v}`, String(theme[key]));
-}
 
 const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
@@ -78,7 +55,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
 
   function sig(p) {
     return JSON.stringify([p.look, p.title, p.text, p.warn, p.code, p.people, p.hint, p.foot, p.status, p.back === null, model.focus, model.editing,
-      p.items.map((it) => [it.label, it.sub, it.value, it.off, it.danger, it.main, it.row, it.color, it.icon, it.kind, it.more?.label, it.pic ? it.pic.length : 0, it.dot])]);
+      p.items.map((it) => [it.label, it.sub, it.value, it.off, it.danger, it.main, it.row, it.color, it.icon, it.kind, it.more?.label, it.pic ? it.pic.length : 0, it.dot, it.open])]);
   }
 
   function render() {
@@ -104,7 +81,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
     const list = h('div', 'fa-frame-items');
     if (p.people) {
       const who = h('div', 'fa-frame-people');
-      for (const q of p.people) { const face = h('span', 'fa-frame-face', iconOf(q.icon)); face.style.background = q.color || '#555'; const one = h('span', 'fa-frame-person'); one.append(face, h('span', null, q.you ? `${q.name} (you)` : q.name)); who.append(one); }
+      for (const q of p.people) { const face = h('span', 'fa-frame-face', iconOf(q.icon)); face.style.background = q.color || 'var(--fa-off)'; const one = h('span', 'fa-frame-person'); one.append(face, h('span', null, q.you ? `${q.name} (you)` : q.name)); who.append(one); }
       list.append(who);
     }
     let rowEl = null, rowName = null;
@@ -176,6 +153,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       }
       el.dataset.i = i;
       if (it.main) el.classList.add('main');
+      if (it.fold) { el.classList.add('fold'); el.classList.toggle('open', it.open); el.setAttribute('aria-expanded', String(it.open)); }
       if (it.danger) el.classList.add('danger');
       if (it.off) { el.classList.add('off'); if (el.tagName === 'BUTTON') el.setAttribute('aria-disabled', 'true'); }
       if (i === focusI) el.classList.add('sel');

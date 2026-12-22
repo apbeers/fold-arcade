@@ -94,7 +94,9 @@ try {
   check('…the race goes on: the clock never went back', S(B).time > before.time + 4 && S(C).time > before.time + 4);
   check('…the computer kart keeps driving (on the new host)', S(other).karts[ai].prog > before.ai + 30 && S(newHost).karts[ai].prog > before.ai + 30, `${before.ai} → ${S(other).karts[ai].prog}`);
   check('…your kart wasn’t moved back', S(B).karts[S(B).me].prog > before.mine);
-  check('…the dropped player’s kart is driven home by the computer', await until(() => { const kt = S(newHost).karts[S(A).me]; return kt.ai && !kt.remote; }, 25));   // (once they've been away too long: online.js)
+  // (whoever hosts now: on a busy machine the 3 s lease can lapse and the other phone take over again)
+  const hosts = () => [B, C].find((g) => S(g).on?.host), left = () => { const kt = hosts() && S(hosts()).karts[S(A).me]; return !!kt && kt.ai && !kt.remote; };
+  check('…the dropped player’s kart is driven home by the computer', await until(left, 25), [B, C].map((g) => { const kt = S(g).karts[S(A).me]; return `${S(g).on?.host ? 'host' : 'guest'} ai ${kt.ai} remote ${kt.remote}`; }).join(', '));   // (once they've been away too long: online.js)
 
   // to the finish
   const finished = await until(() => [B, C].every((g) => S(g).state === 'results'), 120);

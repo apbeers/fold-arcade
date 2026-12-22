@@ -12,6 +12,7 @@ import { codeLink } from './codes.js';
 import { createFriends, placeOf, COLORS, PICK_ICONS, iconOf, deviceWord } from './people.js';
 import { createTextBox } from './textbox.js';
 import { notice } from './notice.js';
+import { createFold } from './fold.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const row = (label, small, right) => {
@@ -38,10 +39,12 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
   const me = el('div', 'group'), priv = el('div', 'group fa-priv'), devs = el('div', 'group'), fr = el('div', 'group');
   const privHead = el('h2', 'sub-h2 fa-priv-h');
   privHead.append(el('span', 'fa-priv-lock', '🔒'), ' Sign in on another device (private)');
-  const rest = el('div');       // (nothing in it works while signed out)
+  const devFold = createFold({ key: 'devices', title: 'Your devices' }), frFold = createFold({ key: 'friends', title: 'Friends' });
+  devFold.body.append(el('p', 'sect-note', 'Every device signed in as you shares your saves and settings.'), devs);
+  frFold.body.append(el('p', 'sect-note', 'Anyone you play with is added. Friends see when you’re online and what you play, and can join you.'), fr);
+  const rest = el('div', 'player-rest');       // (nothing in it works while signed out)
   rest.append(privHead, el('p', 'sect-note fa-priv-note', 'Never share this. Anyone with it can play as you and use your saves.'), priv,
-    el('h2', 'sub-h2', 'Your devices'), el('p', 'sect-note', 'Every device signed in as you shares your saves and settings.'), devs,
-    el('h2', 'sub-h2', 'Friends'), el('p', 'sect-note', 'Anyone you play with is added. Friends see when you’re online and what you play, and can join you.'), fr);
+    devFold.el, frFold.el);
   section.append(el('h2', null, 'Your player'), me, rest);
 
   // ---------------------------------------------------------------- name, colour, picture, card
@@ -156,6 +159,7 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
     let list;
     try { list = await cloud.devices(); } catch (e) { devs.replaceChildren(row(offline(e) ? 'Connect to the internet to see your devices' : 'Couldn’t load your devices')); return; }
     devs.replaceChildren();
+    devFold.say(list.length === 1 ? 'Only this one' : `${list.length} devices`);
     for (const d of list) {
       const r = row(`${d.label || 'Device'}${d.current ? ' (this one)' : ''}`, `Last used ${ago(d.last_seen)}`);
       const acts = el('span', 'row-acts');
@@ -194,6 +198,8 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
       toggle('Show me online', 'Friends see when you’re online, what you play, and can join', 'show_presence'));
     if (friends.error === 'offline') fr.append(row('Connect to the internet to see your friends'));
     else if (!friends.list.length) fr.append(row(friends.ready ? 'No friends yet' : 'Loading…', friends.ready ? 'Play together and they show up here: Invite in a game, or Scan a friend’s code' : ''));
+    const on = friends.online().length;
+    frFold.say(!friends.list.length ? (friends.ready ? 'None yet' : '') : `${friends.list.length} friend${friends.list.length === 1 ? '' : 's'}${on ? `, ${on} online` : ''}`);
     for (const f of friends.list) {
       const r = el('div', 'row');
       const l = el('span', 'friend-row');

@@ -53,7 +53,7 @@ export function createGraphics(gameId, { opt = false, quality = null, desktop = 
         title: 'Graphics',
         text: 'Kept for this game on this device.',
         items: [
-          ...MODES.map((m) => ({ label: `${m === cur ? '✓ ' : ''}${MODE_NAMES[m]}`, sub: m === 'auto' ? `Smooth first: draws less when it has to · now ${api.label().replace(/^Auto ?/, '') || 'Auto'}` : null, pick: () => api.set(m), main: false, color: m === cur ? '#ffe28a' : null })),
+          ...MODES.map((m) => ({ label: `${m === cur ? '✓ ' : ''}${MODE_NAMES[m]}`, sub: m === 'auto' ? `Smooth first: draws less when it has to · now ${api.label().replace(/^Auto ?/, '') || 'Auto'}` : null, pick: () => api.set(m), main: false, color: m === cur ? 'var(--fa-title)' : null })),
           ...(api.hasResolution ? [{ label: 'Resolution', value: api.resolution === 'auto' ? 'Auto' : resName(api.resolution), change: (d) => { const i = RESOLUTIONS.indexOf(api.resolution), n = RESOLUTIONS.length; api.setResolution(RESOLUTIONS[(i + (d < 0 ? n - 1 : 1)) % n]); } }] : []),
         ],
       };

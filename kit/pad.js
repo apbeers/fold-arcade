@@ -32,7 +32,6 @@ export const PAD_LAYOUTS = {
 };
 
 // 'frets' controller
-const FRET_COLORS = ['#3ccf6e', '#f0414f', '#f4c430', '#3a8cff'];
 const STRUM_SWIPE = 14;       // px the thumb moves back the other way to strum again
 
 
@@ -85,7 +84,7 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       const row = el('pad-frets');
       const buttons = spec.frets.map((b, i) => {
         const n = faceButton(row, b);
-        n.style.background = FRET_COLORS[i];
+        n.style.background = `var(--fa-fret-${i})`;
         return { b, el: n };
       });
       sides[side] = { kind: 'frets', el: row, buttons };
@@ -93,7 +92,7 @@ export function createPad(root, input, { layout = 'dpad-ab', fourWay = false, on
       const area = el('pad-look pad-strum');
       el('pad-look-hint', area, 'swipe to strum');
       const mark = el('pad-strum-mark', area, '⇅');
-      Object.assign(mark.style, { position: 'absolute', inset: '0', display: 'grid', placeItems: 'center', fontSize: '64px', color: '#ffffff18', pointerEvents: 'none' });
+      Object.assign(mark.style, { position: 'absolute', inset: '0', display: 'grid', placeItems: 'center', fontSize: '64px', color: 'var(--fa-pad-mark)', pointerEvents: 'none' });
       sides[side] = { kind: 'strum', el: area };
     } else if (Array.isArray(kind) && kind.length) {
       const cluster = el('pad-face');

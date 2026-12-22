@@ -12,6 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <script type="module" src="kit/theme.js"></script>
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -78,7 +79,7 @@
       // the game's picture (games/<id>/thumb.png, made by tools/thumbs.cjs), on its colour
       const swatch = document.createElement('div');
       swatch.className = 'swatch';
-      swatch.style.background = g.color || '#3fa7ff';
+      swatch.style.background = g.color || 'var(--fa-off)';
       const img = document.createElement('img');
       img.src = `games/${g.id}/thumb.png`; img.alt = ''; img.loading = 'lazy';
       img.onerror = () => img.remove();

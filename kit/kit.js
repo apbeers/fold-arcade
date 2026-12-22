@@ -83,8 +83,8 @@
 //               push, back, close, confirm({ title, text, yes, go }); a page is { title, text, items, back }.
 //               While it's open the kit gives it the buttons and taps (the game's update still runs, reading
 //               no input). Big, centred, clear of the status bar pill, by touch, mouse, keys and controller
-//   menuTheme   { colours, font, shapes, sounds }: the look of the pause menu, k.menu and notices (frame.js
-//               `THEME_VARS`); the kit keeps how they work. None: the arcade's default look
+//   menuTheme   { colours, font, shapes, sounds }: the look of the pause menu, k.menu and notices (names:
+//               theme.js); the kit keeps how they work. None: the player's theme
 //   k.notice(text, { tone })  a short message that fades ("Saved"), the arcade's one notice (notice.js)
 //   k.graphics  the graphics choice (graphics.js): mode, resolution, label(), open(), onChange(fn)
 //   k.worlds.playing(id, { name })  the world being played (null: none): Invite in the pause menu (its

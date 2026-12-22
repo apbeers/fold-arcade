@@ -11,6 +11,7 @@
 //   (a game's own main menu: START still opens the pause menu)
 // An item:
 //   { label, sub, pick() }                       a button (A / tap)
+//   { label, sub, items: [...] }                 a fold: picking it shows or hides its items below it
 //   { label, value, change(d) }                  a setting: ◀ ▶ (or a tap on its halves) change it by -1 / +1;
 //                                                A or a tap in the middle steps it on (+1)
 //   { label, kind: 'text', value, placeholder, input(text), max }   a text box (frame.js shows kit/textbox.js)
@@ -23,22 +24,26 @@
 //
 //   const m = createMenu();  m.show(page) · push(page) · back() · close() · confirm({ title, text, yes, go })
 //   m.open · m.page() (the page as shown) · m.items() · m.focus · m.step(input) (one step of buttons)
-//   m.setTheme({ colours, fonts, shapes, sounds }) · m.theme: the look only (frame.js `THEME_VARS` lists it; a game
+//   m.setTheme({ colours, fonts, shapes, sounds }) · m.theme: the look only (theme.js lists them; a game
 //   sets `menuTheme` in its module, once). Pages, items and keys never depend on it.
 //   m.activate(i, d) · m.choose(label) (tests: pick the item whose label starts with it) · m.rev (bumps on change)
 
 export function createMenu({ sound = null, onClose = null } = {}) {
   let stack = [];          // [{ spec, focus }]
   let rev = 0;
+  const unfolded = new Set();   // the labels of the folds that are open
   let editing = -1;        // the text item being typed in (frame.js focuses its box)
-  let theme = null;        // the look (frame.js applies it; here only its sounds matter): see themes in frame.js
+  let theme = null;        // the look (frame.js applies it; here only its sounds matter): see theme.js
   const bump = () => { rev++; };
   const top = () => stack[stack.length - 1] || null;
   const resolve = (spec) => {
     let p;
     try { p = typeof spec === 'function' ? spec() : spec; } catch (e) { console.warn('menu page failed', e); p = null; }
     p = p || { title: '', items: [] };
-    const items = (p.items || []).filter(Boolean);
+    // (a fold: its row, and what is in it right below while it is open)
+    const items = (p.items || []).filter(Boolean).flatMap((it) => (!it.items ? [it] : [
+      { ...it, fold: true, open: unfolded.has(it.label), pick() { if (!unfolded.delete(it.label)) unfolded.add(it.label); } },
+      ...(unfolded.has(it.label) ? it.items.filter(Boolean) : [])]));
     return { ...p, items, text: p.text == null ? [] : Array.isArray(p.text) ? p.text.filter((t) => t != null && t !== '') : [p.text] };
   };
   const usable = (it) => !!it && !it.off && it.kind !== 'note';

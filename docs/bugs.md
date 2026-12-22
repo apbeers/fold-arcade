@@ -12,37 +12,8 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
-## Next pass: owner's notes (from 2026-12-22, not started; wait for the owner's go)
+## Next pass
 
-5. **A new look for the arcade and the controller, in the spirit of claude.dev and anthropic.com, as a swappable theme.**
-   Owner: "how it does menus and hoverovers... the color scheme and fonts, I like all of that... make themes something
-   where the CSS is centralized so we could switch themes out."
-   - **What those sites do** (looked at 2026-12-22, phone and computer): warm paper background `#faf9f5`, near-black ink
-     `#141413`, quiet greys between (`#f5f4ed`, `#e8e6dc`, `#b0aea5`, `#73726c`, `#3d3d3a`), one clay accent
-     (`#d97757`, pressed `#c6613f`), and small touches of olive, sky, fig and cactus. A mono face for labels, tabs and
-     numbers (small, uppercase), a clean sans for reading, a serif for big statements. Lists are rows split by hairlines,
-     not cards; small pixel icons; solid ink buttons, or light pills with a hairline border; no glow or heavy shadow.
-     Hover: a row fills and its arrow slides in, a button gains a thin ring, text goes from grey to ink; 0.1-0.2 s,
-     ease-out. Claude.dev shows its keyboard shortcuts as `[S] SEARCH`. Dark sections use the same greys reversed.
-   - **Ours, not theirs:** no logos, mascot, artwork or their fonts (Anthropic Sans/Serif/Mono aren't ours to use). Pick
-     openly licensed faces with the same feel, in the offline files, keeping the download small.
-   - **One place for style:** one theme file of named values (colours, fonts, sizes, corners, lines, motion) that home,
-     Settings, share and scan, pause menus, notices and the controller all read; no colours anywhere else (152
-     different ones today, across the kit's css and the pages; the controller too, `kit/pad.js`). A theme is a file, chosen in Settings, light and dark; a test
-     fails on a stray colour. Fold today's `THEME_VARS` (`kit/frame.js`) into it so a game can still dress its menus.
-   - **Controller:** same palette: flat paper or ink body, hairline edges, clay for the main button, clear pressed state.
-     Sizes, places and feel don't change. Light or dark with the theme.
-   - **Scope (owner): the platform and the controller only.** Home, Settings, share and scan, friends, the platform's
-     own menus and notices, and the controller. Games keep their own styling: their art, screens, and a game's own
-     `menuTheme` always win over the platform theme, and switching themes never changes them.
-   - Show the owner screenshots (home, Settings, pause menu, controller; phone and computer) before it goes live.
-   - **Two themes from the start:** today's look is kept as a theme of its own beside the new one, with a theme switcher
-     in Settings that changes everything at once (home, Settings, menus, controller) with no reload. A third theme should
-     be one new file and one line in a list. The choice follows the player to their other devices.
-     Decided by the owner: the new look is the default, and it follows the device's light or dark setting by itself,
-     controller included. Today's look is called "Classic". Games without a `menuTheme` (Snake, Breakout, Strumline)
-     take the platform theme in their pause menu.
-6. **Settings: long sections fold up.** Sections with many rows (saved games, controls and the like) become collapsible:
-   closed they show the title and a one-line summary ("12 saves, 4 MB"), and the page remembers which are open. Something
-   that needs attention (a save put aside, signed out) shows on the closed row. One shared piece in the kit, usable by
-   menus too, whose look and motion come from the theme, so it changes with the switcher.
+- **Make Paper the default look.** Built and in Settings → Look beside Classic (`kit/themes/`). The owner decided it
+  becomes the default once they have seen the screenshots: change `DEFAULT_THEME` in `kit/theme.js`, and what
+  `browser/themes.cjs` and `browser/kit-theme.cjs` say about the default.

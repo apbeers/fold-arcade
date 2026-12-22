@@ -1,0 +1,74 @@
+// The arcade's look: one place for every colour, font, corner, line and movement of the platform (home,
+// Settings, share and scan, menus, notices) and the controller. A theme is a file of named values
+// (kit/themes/<id>.js, listed in kit/themes/index.js); this file writes them out as CSS variables (--fa-<name>)
+// and puts the player's choice on the page as <html data-theme="…">. The css files and pad.js only ever read the
+// variables: a colour written anywhere else fails tools/tests/bots/theme.mjs, because it would not switch.
+//
+// The choice is a synced setting (platform/settings/theme), so it follows the player to their other devices, and
+// applies at once with no reload. A theme with `light` and `dark` follows the device by itself.
+//
+// Games are never dressed by the theme. A game's own `menuTheme` is laid over Classic, whichever theme is on: those
+// colours were picked against it, and half a dark theme over a light one would leave unreadable words.
+//
+//   themes()  [{ id, name, about }]     themeId()     setTheme(id)     onTheme(fn)
+//   applyTheme(el, menuTheme)           dress one element (a menu, the notices) in a game's menuTheme; null: undress
+
+import { vault, PLATFORM } from './vault.js';
+import * as LIST from './themes/index.js';
+
+export const DEFAULT_THEME = 'classic';
+const ALL = Object.values(LIST);
+const root = typeof document === 'undefined' ? null : document.documentElement;
+const watchers = new Set();
+
+export const themes = () => ALL.map(({ id, name, about }) => ({ id, name, about }));
+export const themeId = () => { const id = vault.get(PLATFORM, 'settings', 'theme', null); return ALL.some((t) => t.id === id) ? id : DEFAULT_THEME; };
+export function setTheme(id) { vault.set(PLATFORM, 'settings', 'theme', id); show(); }
+export function onTheme(fn) { watchers.add(fn); return () => watchers.delete(fn); }
+
+const block = (v) => Object.entries(v || {}).map(([k, x]) => (k === 'color-scheme' ? `color-scheme:${x}` : `--fa-${k}:${x}`)).join(';');
+// (exported for the test) Every theme as css. `[data-fa-look]`: one element in a theme of its own.
+export function themeCss(list = ALL, base = new URL('./themes/', import.meta.url).href) {
+  return list.map((t) => {
+    const on = `:root[data-theme="${t.id}"],[data-fa-look="${t.id}"]`;
+    const faces = (t.fonts || []).map((f) => `@font-face{font-family:"${f.family}";src:url("${base}${f.file}") format("woff2");font-weight:${f.weight};font-display:swap}`);
+    return [...faces, `${on}{${block({ ...t.values, ...t.light })}}`, t.dark ? `@media (prefers-color-scheme:dark){${on}{${block(t.dark)}}}` : ''].join('\n');
+  }).join('\n');
+}
+
+function show() {
+  if (!root) return;
+  const id = themeId(), changed = root.dataset.theme !== id;
+  root.dataset.theme = id;
+  // the browser's own bar around the page (not the game page's, which stays black round the game)
+  const meta = document.querySelector('meta[name="theme-color"]:not([data-fixed])');
+  if (meta) meta.content = getComputedStyle(root).getPropertyValue('--fa-bg').trim();
+  if (changed) for (const fn of watchers) fn(id);
+}
+if (root && !document.getElementById('fa-themes')) {
+  const s = document.createElement('style');
+  s.id = 'fa-themes'; s.textContent = themeCss();
+  document.head.prepend(s);
+  show();
+  vault.onChange((c) => { if (c.space === PLATFORM && c.store === 'settings') show(); });     // changed on another device or tab
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', show);
+}
+
+// ---------------------------------------------------------------- a game's own menuTheme
+// Colours are any CSS colour; sizes any CSS length; `backdrop` any CSS background. All optional:
+//   { font, text, title, muted, panel, panelLine, panelBorder, panelRadius, shadow, item, itemLine, itemRadius, borderWidth,
+//     selected, selectedLine, selectedGlow, main, mainLine, mainSelected, danger, dangerLine, dangerText, dangerSelected,
+//     value, close, closeLine, closeText, field, fieldLine, fieldRadius, accent, backdrop, blur, clear, more, moreLine,
+//     notice, noticeRadius, noticeShadow, sounds: { select: 'bump' } }   (sounds: the kit's sound names)
+const GAME_NAMES = { borderWidth: 'border', selected: 'sel', selectedLine: 'sel-line', selectedGlow: 'sel-glow', mainSelected: 'main-sel', dangerSelected: 'danger-sel' };
+const PLAIN = ['font', 'text', 'title', 'muted', 'panel', 'panelLine', 'panelBorder', 'panelRadius', 'shadow', 'item', 'itemLine', 'itemRadius', 'main', 'mainLine',
+  'danger', 'dangerLine', 'dangerText', 'value', 'close', 'closeLine', 'closeText', 'field', 'fieldLine', 'fieldRadius', 'accent', 'backdrop', 'blur', 'clear',
+  'notice', 'noticeRadius', 'noticeShadow', 'more', 'moreLine'];
+for (const n of PLAIN) GAME_NAMES[n] = n.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+export function applyTheme(el, theme) {
+  if (!el) return;
+  if (theme) el.dataset.faLook = 'classic'; else delete el.dataset.faLook;
+  for (const [key, v] of Object.entries(GAME_NAMES)) {
+    if (theme?.[key] != null && theme[key] !== '') el.style.setProperty(`--fa-${v}`, String(theme[key])); else el.style.removeProperty(`--fa-${v}`);
+  }
+}

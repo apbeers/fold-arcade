@@ -101,7 +101,9 @@ const measure = (id) => {
       const diff0 = await p.evaluate(async () => (await import('/games/strumline/game.js'))._debug.s.opts.diff);
       const val = await p.evaluate(() => { const v = [...document.querySelectorAll('#fa-frame .fa-frame-value')].find((e) => e.offsetParent); const r = v.getBoundingClientRect(); return { x: r.x + r.width * 0.85, y: r.y + r.height / 2 }; });
       await tap(val);
-      const diff1 = await p.evaluate(async () => (await import('/games/strumline/game.js'))._debug.s.opts.diff);
+      const diffNow = () => p.evaluate(async () => (await import('/games/strumline/game.js'))._debug.s.opts.diff);
+      let diff1 = await diffNow();
+      for (let t = 0; t < 40 && diff1 === diff0; t++) { await p.waitForTimeout(100); diff1 = await diffNow(); }   // (a busy machine takes the click late)
       check(`${name}: a tap on a setting's right side steps it on`, diff1 === (diff0 + 1) % 3, `${diff0} → ${diff1}`);
       await tap(await byText('fa-frame', 'How to play'));
       g = await p.evaluate(measure, 'fa-frame');

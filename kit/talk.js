@@ -73,7 +73,7 @@ export function createTalk({ parent, placeOver, onOpenChange = () => {} }) {
     const seen = new Set();
     who.replaceChildren(...room.here.filter((e) => e.player !== me && !seen.has(e.player) && seen.add(e.player)).map((e) => {
       const muted = room.muted.has(e.player);
-      return h('div', { className: 'fa-talk-person' }, h('span', { textContent: e.name, style: `color:${e.color || '#e6e9ef'}` }),
+      return h('div', { className: 'fa-talk-person' }, h('span', { textContent: e.name, style: `color:${e.color || 'var(--fa-ink)'}` }),
         h('button', { className: 'fa-talk-button', textContent: muted ? 'Unmute' : 'Mute', onclick: () => { room.mute(e.player, !muted); fill(); } }));
     }));
   }

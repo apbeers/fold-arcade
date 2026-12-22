@@ -9,7 +9,7 @@
 //   node tools/tests/browser/desktop.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, launch, page, menu, check, done, frame, press, until, gameReady } = require('../lib/browser.cjs');
+const { BASE, OUT, launch, page, menu, check, done, frame, press, until, gameReady, openFolds } = require('../lib/browser.cjs');
 
 const VIEW = { width: 1440, height: 900 };
 (async () => {
@@ -82,7 +82,7 @@ const VIEW = { width: 1440, height: 900 };
 
     // Settings → Keyboard and mouse (the kit's buttons, every game): a key, mouse speed, Invert mouse off at first
     await p.setViewportSize(VIEW);
-    await p.goto(BASE + 'settings.html'); await p.waitForSelector('#key-b');
+    await p.goto(BASE + 'settings.html'); await openFolds(p); await p.waitForSelector('#key-b');
     const shown = await p.evaluate(() => !document.getElementById('keys-section').hidden);
     const inv = await p.evaluate(() => [document.getElementById('mouse-invert').checked, +document.getElementById('mouse-sens').value]);
     check('Settings → Keyboard and mouse: mouse speed in the middle, Invert mouse off', shown && inv[0] === false && inv[1] === 5, JSON.stringify(inv));

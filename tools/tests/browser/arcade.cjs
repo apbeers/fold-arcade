@@ -3,7 +3,7 @@
 //
 //   node tools/tests/browser/arcade.cjs       (server: tools/test-server.sh start)
 
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, gameReady } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, gameReady, openFolds } = require('../lib/browser.cjs');
 const path = require('path');
 
 (async () => {
@@ -45,7 +45,7 @@ const path = require('path');
   await p.screenshot({ path: path.join(OUT, 'arcade-home.png'), fullPage: true });
 
   // ---- remapping and left-handed, set through the Settings page
-  await p.goto(BASE + 'settings.html'); await p.waitForSelector('#remap-a');
+  await p.goto(BASE + 'settings.html'); await openFolds(p); await p.waitForSelector('#remap-a');
   await p.selectOption('#remap-a', 'b'); await wait(100);
   const swapped = await p.evaluate(() => ({ a: document.getElementById('remap-a').value, b: document.getElementById('remap-b').value, saved: JSON.parse(localStorage.getItem('fa:platform/settings/buttons')).v }));
   check('picking B for the A button swaps A and B', swapped.a === 'b' && swapped.b === 'a' && swapped.saved.a === 'b' && swapped.saved.b === 'a', JSON.stringify(swapped));
@@ -72,7 +72,7 @@ const path = require('path');
   check('a remapped button reaches the game as its new job', moved.b && !moved.a && moved.pressedB && !moved.after, JSON.stringify(moved));
 
   // ---- backup and restore: every record in the vault, small and big (typed arrays too)
-  await p.goto(BASE + 'settings.html'); await wait(400);
+  await p.goto(BASE + 'settings.html'); await openFolds(p); await wait(400);
   // ---- Settings → Screen → Adjust split (it left the pause menu): drag the line, Save keeps it, a notice says so
   await p.click('#crease-adjust'); await wait(200);
   const calOpen = await p.evaluate(() => !!document.getElementById('fa-calib'));

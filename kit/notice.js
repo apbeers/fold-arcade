@@ -11,7 +11,8 @@
 //   placeNotices({ top, left, width })   where they sit, in page pixels (the kit: over the game, below the bar)
 //   notices()                            the texts showing (tests)
 
-import { loadKitCss, applyTheme } from './frame.js';
+import { loadKitCss } from './frame.js';
+import { applyTheme } from './theme.js';
 
 let box = null;
 const live = new Map();       // id -> handle
