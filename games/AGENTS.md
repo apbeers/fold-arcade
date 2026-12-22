@@ -15,15 +15,16 @@ uses only its own files and the `k` object the kit hands it. Read `kit/AGENTS.md
 5. Give it 3–8 `achievements` in `games.js` and call `k.achieve(id)` at those moments (`kit/AGENTS.md`).
    Use `k.scores` for high scores, `k.ui.panel` for title and game-over screens, `k.ui.hud` for the score
    line, `k.sound.play(...)` and `k.fx.burst(...)` for feedback. Don't write your own versions.
-6. Export `_debug` (the game's state and helpers) so a bot can test it, and add the id to `GAMES` in
-   `tools/tests/browser/saves.cjs` and `tools/tests/browser/screens.cjs`. If it has physics or AI, write a bot
-   in `tools/tests/bots/` (copy `karts.mjs`, or `cragmoor-farm.mjs` with `lib/cragmoor.mjs`).
+6. Export `_debug` (the game's state and helpers) so tests can read it (the template does): the
+   smoke tests (random play, screens, save and resume) find the game by its line in `games.js`, nothing to add.
+   If it has physics or AI, write a bot in `tools/tests/bots/` (copy `karts.mjs`, or `cragmoor-farm.mjs` with `lib/cragmoor.mjs`).
 7. Explain controls in the game itself (a help line on the title screen, or a guide screen); the README
    only describes the project.
    **Every game must ship `manual.js`** (the template has a starter): `export const MANUAL = [{ title, body }, ...]`,
    plain text in short sections for players: the goal, the controls, each mechanic, modes, tips. It is the pause
-   menu's **Guide** and what its search finds, the one place players look for help (no second copy anywhere). Write it from the code, keep it true when the game changes, and add a few questions for the
-   game to `ASK` in `tools/tests/bots/manual.mjs` (it checks the search finds the right section first). A game with its own
+   menu's **Guide** and what its search finds, the one place players look for help (no second copy anywhere).
+   Write it from the code, keep it true when the game changes, and export a few player questions as `ASK`
+   beside it (`tools/tests/bots/manual.mjs` checks the search finds the right section first). A game with its own
    in-game guide builds the manual from it, like `cragmoor/manual.js` from `guide.js`.
 8. Make its home screen picture with `node tools/thumbs.cjs <id>` (server running). Every file in the
    game's folder is downloaded for offline play by itself. The game must work fully offline: no network at start or in play.

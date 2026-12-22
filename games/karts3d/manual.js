@@ -12,3 +12,10 @@ export const MANUAL = [
   { title: 'Online', body: 'Choose ONLINE to race friends anywhere over the internet, up to four players. HOST A RACE makes a race with a code of four words (SHOW CODE shows it as a QR code too); friends choose JOIN WITH A CODE and type or scan it. The host picks the track and starts; computer karts fill the empty places. If the host\'s phone drops out, another player\'s phone carries the race on. The chat button sends quick messages.' },
   { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Sound and Home. A race against the computer is saved by itself and resumes with a short countdown. The 3D view needs more power than the 2D game; if it runs slowly, Kart Rally plays the same race from above.' },
 ];
+
+// Questions a player might ask, and the section that must answer each (tools/tests/bots/manual.mjs).
+export const ASK = [
+  ['how do I choose a different track', 'Title screen'],
+  ['where are my best lap records', 'Records'],
+  ['play with a friend on two phones', 'Online'],
+];

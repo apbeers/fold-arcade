@@ -10,3 +10,11 @@ export const MANUAL = [
   { title: 'Lives and levels', body: 'You start with three lives, shown as hearts at the top right. There are four brick layouts; after the fourth they repeat, and each new level starts the ball a little faster. When the last life is gone your score goes on the high score board. Press A to play again.' },
   { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Sound and Home. Your bricks, score, lives and level are saved by themselves. When you come back the ball is back on the paddle, ready to launch.' },
 ];
+
+// Questions a player might ask, and the section that must answer each (tools/tests/bots/manual.mjs).
+export const ASK = [
+  ['what does the M capsule do', 'Power-ups'],
+  ['how many points is a grey brick', 'Bricks and points'],
+  ['how do I aim the ball at an angle', 'Aiming the ball'],
+  ['how does the combo bonus work', 'Combos'],
+];

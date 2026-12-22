@@ -12,3 +12,12 @@ export const MANUAL = [
   { title: 'Online', body: 'Choose ONLINE on the title screen to race friends anywhere over the internet, up to four players. HOST A RACE makes a race with a code of four words; SHOW CODE shows it as a QR code too. Friends choose JOIN WITH A CODE and type the words or scan the QR code. The host picks the track and starts the race; computer karts fill the empty places. Your kart answers your buttons at once; the others are shown a moment behind so they move smoothly. If the host\'s phone drops out, another player\'s phone carries the race on, and a player who leaves has their kart driven home by the computer. After the race, RACE AGAIN goes back to the lobby. The chat button sends quick messages; you can mute a player in the chat panel.' },
   { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Sound and Home. A race in progress against the computer is saved by itself and resumes with a short countdown.' },
 ];
+
+// Questions a player might ask, and the section that must answer each (tools/tests/bots/manual.mjs).
+export const ASK = [
+  ['what do the yellow boost pads do', 'Boost pads'],
+  ['what happens if I drive on the grass', 'Driving tips'],
+  ['how do I race my friend on another phone', 'Online'],
+  ['how do I brake and reverse', 'Controls'],
+  ['race friends online with an invite code', 'Online'],
+];

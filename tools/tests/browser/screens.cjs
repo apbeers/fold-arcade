@@ -9,29 +9,19 @@
 //   node tools/tests/browser/screens.cjs     (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, menu, frame, press, check, done, until, gameReady, savedGame, onlyGames, asComputer } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, menu, frame, press, check, done, until, gameReady, savedGame, asComputer } = require('../lib/browser.cjs');
 
-const GAMES = onlyGames(['snake', 'breakout', 'karts', 'trucks', 'rivet', 'karts3d', 'cragmoor', 'knockabout', 'strumline']);
-const GL = ['karts3d', 'cragmoor'];
 const TOP = { x: 0, y: 0, width: 669, height: 471 };   // the game half
-// on a computer too: each game's state for "its keys did something" (the title or menu it starts on, left after Space)
-const COMPUTER = {
-  breakout: ['/games/breakout/game.js', 'd.state.state'],
-  karts: ['/games/karts/race.js', 'd.state.state'],
-  karts3d: ['/games/karts/race.js', 'd.state.state'],
-  trucks: ['/games/trucks/game.js', 'd.state.state'],
-  rivet: ['/games/rivet/game.js', 'd.S.phase'],
-  knockabout: ['/games/knockabout/game.js', 'd.s.screen'],
-  strumline: ['/games/strumline/game.js', 'd.s.screen'],
-};
+// Checked on a computer in depth by browser/desktop.cjs and browser/cragmoor.cjs: not here too.
+const NOT_COMPUTER = ['snake', 'cragmoor'];
 
 // The game on a computer, from its title: returns its checks.
-async function computer(p, g) {
+async function computer(p, g, screenOf) {
   const out = [];
   const check = (...c) => out.push(c);
-  const [mod, expr] = COMPUTER[g];
-  const st = () => p.evaluate(async ([mod, expr]) => new Function('d', `return ${expr}`)((await import(mod))._debug), [mod, expr]);
+  const st = () => p.evaluate(async ([g, fn]) => new Function(`return (${fn})`)()((await import(`/games/${g}/game.js`))._debug), [g, String(screenOf)]);
   const s0 = await st();
+  check(`${g}: its _debug export says which screen it is on (lib/games.mjs screenOf)`, s0 != null, String(s0));
   const laid = await asComputer(p);
   const look = await p.evaluate(() => ({ mode: document.body.dataset.mode, pad: !document.getElementById('fa-pad').hidden }));
   // (a screen that changes shape mid-game pauses it, as when a phone is turned: back to the game first)
@@ -57,7 +47,7 @@ async function computer(p, g) {
 }
 
 // One game in a page of its own: title, play, its checks (returned, so they print in order).
-async function one(b, g) {
+async function one(b, g, screenOf) {
   const out = [];
   const check = (...c) => out.push(c);
   // (Cragmoor without Shaders and Shadows: software WebGL draws them very slowly; browser/cragmoor.cjs checks Shaders)
@@ -67,7 +57,7 @@ async function one(b, g) {
   if (g === 'cragmoor') await until(() => p.evaluate(async () => (await import('/games/cragmoor/game.js'))._debug.world?.chunks.size >= 9), 30000, 250);
   for (let i = 0; i < 3; i++) await frame(p);
   await p.screenshot({ path: path.join(OUT, `${g}-title.png`), clip: TOP });
-  if (COMPUTER[g]) out.push(...await computer(p, g));
+  if (!NOT_COMPUTER.includes(g)) out.push(...await computer(p, g, screenOf));
   await p.keyboard.press('z'); await p.waitForTimeout(g.startsWith('karts') ? 3800 : 300);
   await p.keyboard.down('z'); await p.waitForTimeout(1800); await p.keyboard.up('z');
   await p.screenshot({ path: path.join(OUT, `${g}-play.png`), clip: TOP });
@@ -83,11 +73,13 @@ async function one(b, g) {
 }
 
 (async () => {
+  const { gameIds, is3d, screenOf } = await import('../lib/games.mjs');
+  const GAMES = gameIds();
   const b = await launch({ gl: true });
   // the 2D games all at once (each page mostly waits), then the two 3D ones side by side
   const results = [
-    ...await Promise.all(GAMES.filter((g) => !GL.includes(g)).map((g) => one(b, g))),
-    ...await Promise.all(GAMES.filter((g) => GL.includes(g)).map((g) => one(b, g))),
+    ...await Promise.all(GAMES.filter((g) => !is3d(g)).map((g) => one(b, g, screenOf))),
+    ...await Promise.all(GAMES.filter(is3d).map((g) => one(b, g, screenOf))),
   ];
   for (const r of results) for (const c of r) check(...c);
   await b.close();

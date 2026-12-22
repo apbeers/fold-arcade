@@ -9,3 +9,10 @@ export const MANUAL = [
   { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Sound and Home. A game in progress is saved by itself, so if you close the app or switch away you can carry on later from where you were.' },
   { title: 'Tips', body: 'Stay near the edges early on and leave the middle open. Avoid trapping yourself in a corner pocket made by your own tail. When the snake is long, move in wide back-and-forth lines so there is always a way out.' },
 ];
+
+// Questions a player might ask, and the section that must answer each (tools/tests/bots/manual.mjs).
+export const ASK = [
+  ['how do I get the gold apple', 'Gold apples'],
+  ['which buttons steer', 'Controls'],
+  ['why does the snake get faster', 'Speed'],
+];
