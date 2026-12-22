@@ -51,13 +51,9 @@ async function one(b, g, screenOf, threeD = false) {
   const out = [];
   const check = (...c) => out.push(c);
   // (Cragmoor without Shaders and Shadows: software WebGL draws them very slowly; browser/cragmoor.cjs checks Shaders)
-<<<<<<< HEAD
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, ...(g === 'cragmoor' ? { fast3d: true } : {}), ...(threeD ? { rest: 150 } : {}) });
-=======
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, ...(g === 'cragmoor' ? { fast3d: true } : {}), ...(threeD ? { draws: 'asked' } : {}) });
   // (3D: drawn for the screenshots only, or a slow machine is still drawing old frames when they are due)
   const shot = async (name) => { if (threeD) await draw3d(p, 2); await p.screenshot({ path: path.join(OUT, `${g}-${name}.png`), clip: TOP }); };
->>>>>>> worktree-agent-ad3047ddf626c54d9
   await p.goto(BASE + 'play.html?g=' + g); await gameReady(p, 30000);
   // the title drawn: Cragmoor's world behind it, the other games a few frames in
   if (g === 'cragmoor') await until(() => p.evaluate(async () => (await import('/games/cragmoor/game.js'))._debug.world?.chunks.size >= 9), 30000, 250);

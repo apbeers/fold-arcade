@@ -11,15 +11,12 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-<<<<<<< HEAD
-=======
     # the bots and the browser tests side by side, each on a machine of its own: quicker, and steadier
     strategy:
       fail-fast: false
       matrix:
         part: [bots, browser]
         n: [1, 2, 3, 4, full]
->>>>>>> worktree-agent-ad3047ddf626c54d9
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,18 +45,14 @@ jobs:
           EVENT: ${{ github.event_name }}
           SITE: https://andrewbeers.me/fold-arcade/
           CALLED: ${{ github.workflow }}
-<<<<<<< HEAD
+          GATE_PART: ${{ matrix.part }}
         run: |
           if [ ${{ matrix.n }} = full ]; then tools/tests/run.sh $GATE_PART; else tools/tests/run.sh --gate all; fi
       - name: Screenshots of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-<<<<<<< HEAD
-          name: test-output
-=======
           name: test-output-${{ matrix.part }}-${{ matrix.n }}
->>>>>>> worktree-agent-ad3047ddf626c54d9
           path: tools/tests/out
           if-no-files-found: ignore
           retention-days: 7
