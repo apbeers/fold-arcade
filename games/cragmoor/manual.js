@@ -10,7 +10,7 @@ export const ASK = [
   ['how do I tame a horse and ride it', 'Horses and boats'],
   ['how do I catch fish', 'Fishing'],
   ['how do I make a pickaxe and workbench on my first day', 'First day'],
-  ['where do I find the Cragmaw vault', 'Ruins and the Cragmaw'],
+  ['where do I find a dungeon with chests', 'Ruins and dungeons'],
   ['how do I dye wool', 'Sheep and colours'],
-  ['how do I change the texture pack to relief', 'Looks'],
+  ['how do I change the graphics so it runs smooth', 'Graphics'],
 ];

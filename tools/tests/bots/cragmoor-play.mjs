@@ -151,14 +151,6 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g.ctl.held = new Set(); run(g, 0.05);
   const yawLet = P.yaw; a.x += 2; run(g, 0.5);
   check('holding B after hitting an animal keeps facing it as it runs; letting go stops', hitOnce && lockedOn && worst < 0.12 && !P.foe && P.yaw === yawLet, `hit ${hitOnce}, worst ${worst.toFixed(3)} rad, let go: ${!P.foe}`);
-  d.S.opts.track = false;
-  Object.assign(a, { x: P.x, y: P.y, z: P.z - 2.2, vx: 0, vy: 0, vz: 0, hp: 99, hurtT: 0, fleeT: 0 }); P.yaw = 0; P.attackT = 0;
-  P.pitch = Math.atan2(a.y + a.h * 0.55 - (P.y + 1.62), 2.2);
-  g.ctl.held = new Set(['b']); run(g, 0.2);
-  const hit2 = a.hp < 99, foe2 = P.foe;
-  g.ctl.held = new Set();
-  d.S.opts.track = true;
-  check('Face what you hit: Off leaves the view alone', hit2 && !foe2, `hit ${hit2}, following ${!!foe2}`);
   // spawning
   d.S.mobs.length = 0;
   run(g, 20);

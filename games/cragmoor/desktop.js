@@ -47,7 +47,7 @@ export function escapeKey() {
 // The keys of our own while playing (nothing else open). Called before the player's own update.
 export function desktopKeys(k) {
   const inp = k.input, P = S.player;
-  if (inp.pressed('debug')) S.opts.debug = !S.opts.debug;
+  if (inp.pressed('debug')) S.debug = !S.debug;
   if (inp.pressed('hud')) { S.hideHud = !S.hideHud; toast(S.hideHud ? 'HUD hidden (F1 shows it)' : 'HUD back'); }
   for (let n = 1; n <= 9; n++) if (inp.pressed(`slot${n}`) && P.hand !== n - 1) { P.hand = n - 1; announceHand(); }
   if (inp.pressed('drop')) dropHeld(inp.keyHeld?.('ControlLeft') || inp.keyHeld?.('ControlRight'));

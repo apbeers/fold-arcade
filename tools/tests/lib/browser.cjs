@@ -40,11 +40,11 @@ async function launch({ gl = false, args = [] } = {}) {
 }
 
 // o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers), ua (user agent), dpr,
-//      fast3d (Cragmoor starts with Shaders and Shadows off, as a player can set in Options: software
+//      fast3d (Cragmoor draws without Shaders and Shadows, through its _debug.force (quality.js): software
 //      WebGL draws a frame in about 1 s instead of 4, so waiting on the game takes a quarter of the time;
 //      at 1x resolution, under half a second; and only every third frame is drawn.
-//      Only for tests that don't check those looks; it never overrides options the game saved.
-//      An object instead of true sets just those options, e.g. { shadows: false };
+//      Only for tests that don't check those looks.
+//      An object instead of true sets just those parts, e.g. { shadows: false };
 //      draws: 'asked' (3D games): the 3D view is drawn only when the test asks, draw3d(p) (before a screenshot or
 //      a check of what is drawn). For tests of what the game does, not how it looks: software WebGL takes a
 //      CPU core most of a second for each frame drawn, so a test that lets every frame draw spends its time
@@ -68,10 +68,6 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     if (o.duo) { fake(screen, 'width', 466); fake(screen, 'height', 678); fake(window, 'devicePixelRatio', 3); }
     if (o.standalone) fake(navigator, 'standalone', true);
     if (o.inner) fake(window, 'innerHeight', o.inner);
-    try {
-      const key = 'fa:cragmoor/device/opts';         // (kit/vault.js: a device-only record)
-      if (o.fast3d && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: { v: 4, ...(o.fast3d === true ? { shaders: false, shadows: false } : o.fast3d) }, at: 0 }));
-    } catch {}   // (no storage on about:blank)
     // and draws the 3D world at 1x instead of the kit's 2x (half the time again; the kit sets 2x back
     // whenever the layout changes, so keep at it)
     if (o.draws === 'asked' && /[?&]g=cragmoor\b/.test(location.search)) {
@@ -110,7 +106,8 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     }
     if (o.fast3d && /[?&]g=cragmoor\b/.test(location.search)) setInterval(async () => {
       if (!document.querySelector('canvas.fa-gl')) return;   // the game's module is loaded by now
-      const R = (await import('/games/cragmoor/game.js'))._debug?.R;
+      const d = (await import('/games/cragmoor/game.js'))._debug, R = d?.R;
+      if (d && !d.forced) { d.forced = true; Object.assign(d.force, o.fast3d === true ? { shaders: false, shadows: false } : o.fast3d); }
       if (R?.renderer && R.renderer.getPixelRatio() > 1) R.renderer.setPixelRatio(1);
       // fast3d: true also draws every third frame only (the game still runs every frame): each drawn
       // frame costs a CPU core most of a second here, and the tests run side by side

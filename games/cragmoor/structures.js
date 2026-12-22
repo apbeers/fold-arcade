@@ -1,31 +1,27 @@
 // Structures built by world generation, inside one chunk each so every chunk can still be made on its own:
 //   - ruined hamlets: a few broken cottages, a well and an overgrown field (meadows, forests, deserts, tundra)
 //   - cave dungeons: a mossy room deep in the stone with a chest, dark enough for monsters
-//   - sunken vaults: a big brick hall near the bottom of the world with a ladder shaft up to a marker on
-//     the surface; the Cragmaw (mobs.js) guards it, and its chests stay shut until the Cragmaw falls
+//   - sunken halls, only in worlds from before save version 3 (S.halls, formats.js), so land already explored stays
+//     as it was: a big brick hall near the bottom of the world, a ladder shaft up to a marker on the surface
 // Runs in the world worker (gen.js) and in the game (where a structure is, what a chest holds).
 
 import { hash2, rng } from './noise.js';
-import { CHUNK, HEIGHT, B, I, toolId } from './defs.js';
+import { CHUNK, HEIGHT, B, I } from './defs.js';
 
 const IDX = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK;
-const VAULT_FLOOR = 6, VAULT_TOP = 13;
+const HALL_FLOOR = 6, HALL_TOP = 13;
 
 // Where things are, from the seed alone (no blocks needed).
-export function vaultAt(seed, cx, cz) {
-  if (hash2(seed + 41, cx, cz) >= 0.012) return null;
-  return { x: cx * CHUNK + 8, y: VAULT_FLOOR + 1, z: cz * CHUNK + 8, key: `${cx},${cz}` };
-}
+export const hallAt = (seed, cx, cz) => hash2(seed + 41, cx, cz) < 0.012;
 export function dungeonAt(seed, cx, cz) {
-  if (hash2(seed + 47, cx, cz) >= 0.07 || vaultAt(seed, cx, cz)) return null;
+  if (hash2(seed + 47, cx, cz) >= 0.07 || hallAt(seed, cx, cz)) return null;
   return { y: 14 + Math.floor(hash2(seed + 48, cx, cz) * 14) };   // its floor
 }
 export const hamletRoll = (seed, cx, cz) => hash2(seed + 43, cx, cz) < 0.03;
 
-// Build what belongs in this chunk. cols: the 256 columns from gen.js ({h, biome}).
-export function buildStructures(seed, cx, cz, blocks, meta, cols, biomes) {
-  const v = vaultAt(seed, cx, cz);
-  if (v) vault(blocks, meta, cols, rng((seed ^ (cx * 73856093) ^ (cz * 19349663)) | 0));
+// Build what belongs in this chunk. cols: the 256 columns from gen.js ({h, biome}); halls: an old world's sunken halls too.
+export function buildStructures(seed, cx, cz, blocks, meta, cols, biomes, halls) {
+  if (halls && hallAt(seed, cx, cz)) hall(blocks, meta, cols);
   const d = dungeonAt(seed, cx, cz);
   if (d && cols[8 + 8 * CHUNK].h > d.y + 10) dungeon(blocks, d.y, rng((seed + cx * 131 + cz * 71) | 0));
   if (hamletRoll(seed, cx, cz)) hamlet(blocks, cols, biomes, rng((seed + cx * 57 + cz * 93) | 0));
@@ -105,9 +101,9 @@ function dungeon(blocks, y0, r) {
   for (const [x, z] of [[6, 6], [10, 6], [6, 10], [10, 10]]) if (r() < 0.5) blocks[IDX(x, y0 + 1, z)] = B.mossrubble;
 }
 
-// ---------------------------------------------------------------- the sunken vault
-function vault(blocks, meta, cols, r) {
-  const y0 = VAULT_FLOOR, y1 = VAULT_TOP;
+// ---------------------------------------------------------------- a sunken hall (old worlds)
+function hall(blocks, meta, cols) {
+  const y0 = HALL_FLOOR, y1 = HALL_TOP;
   for (let z = 1; z <= 14; z++) for (let x = 1; x <= 14; x++) for (let y = y0 - 1; y <= y1; y++) {
     const shell = x === 1 || x === 14 || z === 1 || z === 14 || y <= y0 || y === y1;
     blocks[IDX(x, y, z)] = shell ? (y === y0 && (x + z) % 2 ? B.mossrubble : B.stonebrick) : 0;
@@ -130,14 +126,13 @@ function vault(blocks, meta, cols, r) {
     meta[IDX(3, y, 3)] = 0;                                   // against the wall at z - 1
   }
   for (const [x, z] of [[2, 2], [4, 2], [2, 4], [4, 4]]) { blocks[IDX(x, top + 1, z)] = B.mossrubble; blocks[IDX(x, top + 2, z)] = (x + z) % 4 === 0 ? B.lantern : 0; }
-  void r;
 }
 
 // ---------------------------------------------------------------- what chests hold
 // Which kind of structure a chest at (x, y, z) belongs to (the chest was put there by gen).
 export function chestKind(seed, x, y, z, h) {
   const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
-  if (vaultAt(seed, cx, cz) && y <= VAULT_TOP) return 'vault';
+  if (hallAt(seed, cx, cz) && y <= HALL_TOP) return 'dungeon';     // (a sunken hall's hold the same)
   const d = dungeonAt(seed, cx, cz);
   if (d && y > d.y && y < d.y + 5) return 'dungeon';
   if (hamletRoll(seed, cx, cz) && y > h - 6) return 'hamlet';
@@ -148,13 +143,12 @@ const LOOT = {
   ruin: [[B.torch, 4, 12], [I.iron, 1, 4], [I.copper, 2, 6], [I.coal, 3, 9], [I.roast, 1, 4], [I.apple, 2, 5], [I.gel, 1, 4], [I.sunstone, 1, 2], [I.hide, 2, 5], [B.bedroll, 1, 1]],
   hamlet: [[I.bread, 1, 4], [I.seeds, 2, 6], [I.apple, 1, 4], [I.grain, 2, 5], [I.sweetroot, 1, 4], [I.copper, 1, 4], [B.torch, 2, 8], [I.egg, 1, 3], [I.hoe, 1, 1], [I.rod, 1, 1], [I.saddle, 1, 1], [I.shears, 1, 1]],
   dungeon: [[I.iron, 2, 6], [I.coal, 3, 10], [I.gel, 2, 5], [I.silk, 2, 6], [I.arrow, 4, 12], [I.roast, 2, 4], [I.saddle, 1, 1], [I.bow, 1, 1], [I.sunstone, 1, 3], [I.feather, 2, 6]],
-  vault: [[I.sunstone, 2, 6], [I.iron, 4, 10], [I.gel, 3, 8], [I.arrow, 8, 16], [I.saddle, 1, 1], [toolId('pick', 5), 1, 1], [toolId('sword', 5), 1, 1], [I.shield, 1, 1]],
 };
 export function chestLoot(seed, x, y, z, kind) {
   const r = rng((seed ^ Math.imul(x, 7919) ^ Math.imul(y, 104729) ^ Math.imul(z, 1299709)) | 0);
   const pool = LOOT[kind] || LOOT.ruin;
   const slots = new Array(27).fill(null);
-  const n = (kind === 'vault' ? 6 : kind === 'dungeon' ? 4 : 3) + Math.floor(r() * 4);
+  const n = (kind === 'dungeon' ? 4 : 3) + Math.floor(r() * 4);
   for (let i = 0; i < n; i++) {
     const [id, lo, hi] = pool[Math.floor(r() * pool.length)];
     if (id === I.sunstone && kind === 'ruin' && r() < 0.6) continue;
@@ -163,13 +157,13 @@ export function chestLoot(seed, x, y, z, kind) {
   return slots;
 }
 
-// The nearest chunk with a structure of this kind ('vault', 'dungeon' or 'hamlet') to block (x, z), for
+// The nearest chunk with a structure of this kind ('hall', 'dungeon' or 'hamlet') to block (x, z), for
 // the bots and screenshots. A hamlet roll can still fail its checks on rough ground.
 export function nearestStructure(seed, x, z, kind, radius = 24) {
   const cx0 = Math.floor(x / CHUNK), cz0 = Math.floor(z / CHUNK), out = [];
   for (let dz = -radius; dz <= radius; dz++) for (let dx = -radius; dx <= radius; dx++) {
     const cx = cx0 + dx, cz = cz0 + dz;
-    const hit = kind === 'vault' ? vaultAt(seed, cx, cz) : kind === 'dungeon' ? dungeonAt(seed, cx, cz) : hamletRoll(seed, cx, cz);
+    const hit = kind === 'hall' ? hallAt(seed, cx, cz) : kind === 'dungeon' ? dungeonAt(seed, cx, cz) : hamletRoll(seed, cx, cz);
     if (hit) out.push({ ...(typeof hit === 'object' ? hit : {}), cx, cz, x: cx * CHUNK, z: cz * CHUNK, d: dx * dx + dz * dz });   // x, z: the chunk's corner
   }
   return out.sort((a, b) => a.d - b.d);

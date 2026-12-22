@@ -1,12 +1,11 @@
 // Cragmoor's block-breaking cracks (games/cragmoor/textures.js): one crack that grows. Each of the 8 stages
 // holds every pixel of the stage before it (the crack only spreads, nothing jumps about), starting small at the
-// centre and branching outward, the same pattern in Classic (16 px) and Detailed (32 px) tiles.
-// (browser/cragmoor-textures.cjs checks the same on the painted packs.)
+// centre and branching outward.
 //
 //   node tools/tests/bots/cragmoor-cracks.mjs
 
 const { check, done } = await import('../lib/kit-stub.mjs');
-const { crackPixels, crackTile } = await import('../../../games/cragmoor/textures.js');
+const { crackPixels } = await import('../../../games/cragmoor/textures.js');
 
 const key = (p) => p[0] + ',' + p[1];
 const stages = [0, 1, 2, 3, 4, 5, 6, 7].map(crackPixels);
@@ -15,9 +14,5 @@ check('every stage keeps all the pixels of the one before', stages.every((s, i) 
 check('each stage adds to the crack', stages.every((s, i) => i === 0 || s.length > stages[i - 1].length), stages.map((s) => s.length).join());
 check('by the last stage the crack has reached well out from the centre', stages[7].some(([x, y]) => Math.hypot(x - 8, y - 8) >= 6));
 check('the same pixels every time (nothing random per call)', JSON.stringify(crackPixels(4)) === JSON.stringify(crackPixels(4)));
-for (const n of [16, 32]) {
-  const tiles = [...Array(8).keys()].map((s) => crackTile(s, n)), on = (d) => { const set = new Set(); for (let i = 0; i < n * n; i++) if (d[i * 4 + 3] > 0) set.add(i); return set; };
-  const sets = tiles.map(on);
-  check(`${n}-pixel tiles: each stage keeps the pixels of the one before`, sets.every((s, i) => i === 0 || [...sets[i - 1]].every((p) => s.has(p))) && sets.every((s, i) => i === 0 || s.size > sets[i - 1].size), sets.map((s) => s.size).join());
-}
+check('every pixel lands on the 16-pixel tile', stages[7].every(([x, y]) => x >= 0 && y >= 0 && x < 16 && y < 16) && new Set(stages[7].map(key)).size === stages[7].length);
 done();

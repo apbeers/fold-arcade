@@ -79,7 +79,7 @@ class Pool {
 class Inline {
   get idle() { return 1; }
   run(msg, transfer, cb) {
-    if (msg.op === 'gen') cb(generateChunk(msg.seed, msg.cx, msg.cz));
+    if (msg.op === 'gen') cb(generateChunk(msg.seed, msg.cx, msg.cz, msg.halls));
     else cb(meshChunk(msg.chunks, msg.meta));
   }
   stop() {}
@@ -90,7 +90,7 @@ class Inline {
 const WRITE_EVERY = 180;   // seconds between timed saves of changed ground
 
 export class World {
-  // opts: { seed, worldId, db (the world's store, k.worlds.store(id), or null: kept in memory), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
+  // opts: { seed, halls (an old world's sunken halls: structures.js), worldId, db (the world's store, k.worlds.store(id), or null: kept in memory), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
   // onChange(x, y, z, id, old) (every change: grass and soil watch it, farm.js) }
   // Playing together: onSet(x, y, z, id, meta, primary, remote) hears every change (primary:
   // made directly, not a knock-on like falling sand); remote(cx, cz) -> Promise<{ b, m } | null>
@@ -461,14 +461,14 @@ export class World {
     if (this.remote) {
       this.remote(cx, cz).then((s) => {
         if (s) { done(decodeChunk(s)); c.edited = true; this.pendingWrites.add(key); }
-        else if (this.saved.has(key) || this.memSaved.has(key)) { this.forget(key); this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done); }
-        else this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
-      }).catch(() => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done));
+        else if (this.saved.has(key) || this.memSaved.has(key)) { this.forget(key); this.generate(cx, cz, done); }
+        else this.generate(cx, cz, done);
+      }).catch(() => this.generate(cx, cz, done));
       return;
     }
     if (this.memSaved.has(key)) { const s = this.memSaved.get(key); done({ blocks: s.blocks.slice(), meta: s.meta.slice() }); c.edited = true; return; }
     if (this.saved.has(key) && this.db) {
-      const gen = () => this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
+      const gen = () => this.generate(cx, cz, done);
       this.db.get(key).then((s) => {
         if (s == null) { gen(); return; }
         let d;
@@ -480,8 +480,11 @@ export class World {
       });
       return;
     }
-    this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], done);
+    this.generate(cx, cz, done);
   }
+
+  // A chunk as the seed makes it.
+  generate(cx, cz, done) { this.backend.run({ op: 'gen', seed: this.seed, cx, cz, halls: this.halls }, [], done); }
 
   mesh(c) {
     const chunks = [];
@@ -615,7 +618,7 @@ export class World {
       else if (this.saved.has(key) && this.db && await this.db.get(key).then((d) => {
         try { ({ blocks, meta } = decodeChunk(d)); return true; } catch (e) { if (d != null) this.keepBad(key, d, e); return false; }
       })) { /* edited here before */ }
-      else ({ blocks, meta } = await new Promise((res) => (this.backend.stopped ? res(generateChunk(this.seed, cx, cz)) : this.backend.run({ op: 'gen', seed: this.seed, cx, cz }, [], res))));
+      else ({ blocks, meta } = await new Promise((res) => (this.backend.stopped ? res(generateChunk(this.seed, cx, cz, this.halls)) : this.generate(cx, cz, res))));
       for (const [x, y, z, id, m] of sets) {
         if (y < 0 || y >= HEIGHT) continue;
         const i = IDX(x - cx * CHUNK, y, z - cz * CHUNK);

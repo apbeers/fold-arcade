@@ -13,7 +13,6 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
 (async () => {
   const b = await launch({ gl: true });
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked' });   // (nothing drawn till the pictures)
-  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fa:cragmoor/device/opts', JSON.stringify({ v: { v: 4, shaders: true, shadows: false }, at: 0 })); } } catch {} });
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   const dbg = (src) => p.evaluate(async (s) => {
@@ -22,6 +21,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
     try { return await new AF('d', s)(m._debug); } catch (e) { return 'ERR ' + e.message; }
   }, src);
   await p.goto(BASE + 'play.html?g=cragmoor');
+  await dbg('d.force.shadows = false; return 1');
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 60000, 300);
   // main menu → Singleplayer → Create New World → create, each press seen landing on the next page
   const where = () => dbg('return d.S.phase + ":" + d.home.page');

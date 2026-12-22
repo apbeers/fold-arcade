@@ -23,7 +23,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   for (const P of [A, B]) {
     await P.p.goto(`${BASE}play.html?g=cragmoor&server=${encodeURIComponent(srv.url)}`);
     await until(() => dbg(P, 'return !!d.S && !!d.world'), 15000);
-    await dbg(P, 'd.S.opts.shaders = false; d.S.opts.shadows = false; d.S.opts.view = 0;');
+    await dbg(P, 'Object.assign(d.force, { shaders: false, shadows: false, view: 3 });');
     for (let i = 0; i < 4 && (await dbg(P, 'return d.S.phase')) === 'title'; i++) { await P.p.keyboard.press('z'); await P.p.waitForTimeout(400); }   // main menu → Singleplayer → Create → create
   }
   let ready = false;

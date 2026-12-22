@@ -1,14 +1,13 @@
 // The map and the compass.
 //   - Compass (held): a dial on the HUD with the direction you face and a needle pointing home (your
 //     bedroll, or where you began).
-//   - Map (held): a small map in the corner. X opens the big map: the land from above, you, home, other
-//     players, and vaults you've been near. A zooms, B / X / a tap outside closes.
+//   - Map (held): a small map in the corner. X opens the big map: the land from above, you, home and
+//     other players. A zooms, B / X / a tap outside closes.
 // Colours come from each block's top texture (textures.js makes them), sampled lazily and cached.
 
 import { BLOCKS, I, B, CHUNK } from './defs.js';
 import { S, world, R } from './state.js';
 import { text } from './screens.js';
-import { vaultAt } from './structures.js';
 
 const MINI = 56, BIG = 150;
 const cache = { key: '', t: 0, cols: null, n: 0, scale: 1 };
@@ -75,23 +74,7 @@ function overlay(ctx, x0, y0, size, n, big) {
   const home = S.bed || S.spawn;
   if (home) marker(ctx, toMap(home[0], home[2], x0, y0, size, n), '#ffd23a', big ? 2.5 : 1.5);
   for (const o of S.others || []) marker(ctx, toMap(o.x, o.z, x0, y0, size, n), '#7ac8ff', big ? 2 : 1.5);
-  if (big) for (const key of S.seenVaults || []) {
-    const [cx, cz] = key.split(',').map(Number);
-    marker(ctx, toMap(cx * CHUNK + 8, cz * CHUNK + 8, x0, y0, size, n), S.vaults?.[key] ? '#8a8f98' : '#ff6a3a', 2.5);
-  }
   you(ctx, [x0 + size / 2, y0 + size / 2], S.player.yaw);
-}
-
-// Remember vaults you've passed near (their marker shows on the surface), for the big map.
-let seenT = 0;
-export function noteVaults(dt) {
-  if ((seenT -= dt) > 0) return;
-  seenT = 2;
-  const P = S.player, cx = Math.floor(P.x / CHUNK), cz = Math.floor(P.z / CHUNK);
-  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
-    const v = vaultAt(S.seed, cx + dx, cz + dz);
-    if (v && !(S.seenVaults ||= []).includes(v.key)) S.seenVaults.push(v.key);
-  }
 }
 
 const held = (id) => { const s = S.player.inv[S.player.hand]; return s && s.id === id; };
@@ -127,13 +110,13 @@ export function drawHeldMap(ctx, k, dt) {
   const P = S.player;
   if (held(I.map) && !S.mapView) {
     refresh(MINI / 2, 1, dt);
-    const x0 = 8, y0 = (S.opts.debug ? 98 : 58);
+    const x0 = 8, y0 = (S.debug ? 98 : 58);
     drawGrid(ctx, x0, y0, MINI, MINI / 2);
     overlay(ctx, x0, y0, MINI, MINI / 2, false);
     text(ctx, 'X: open map', x0 + MINI / 2, y0 + MINI + 9, { size: 6, align: 'center', color: '#c8d0dc' });
   }
   if (held(I.compass)) {
-    const cx = 30, cy = (S.opts.debug ? 122 : 82), r = 18;
+    const cx = 30, cy = (S.debug ? 122 : 82), r = 18;
     ctx.fillStyle = '#0b0e14c0'; ctx.beginPath(); ctx.arc(cx, cy, r + 2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#d9cfb8'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
     // the dial turns with you: north is where north is, relative to the way you face

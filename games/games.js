@@ -45,7 +45,6 @@ export const GAMES = [
     ['farm', 'Green Thumb', 'Plant a crop'],
     ['animal', 'Herder', 'Keep or tame an animal'],
     ['fish', 'Angler', 'Catch a fish'],
-    ['heart', 'Vault Breaker', 'Defeat the Cragmaw'],
     ['t60', 'Moorlander', 'Play for an hour', { minutes: 60 }],
   ] },
   { id: 'rivet', title: 'Rivet Raid', blurb: 'Run, gun and free the captives. Ride the Strider.', color: '#e0703a',

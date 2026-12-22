@@ -48,20 +48,20 @@ const { all, openLooks } = require('../lib/cragmoor-looks.cjs');
   console.log('  costs a frame (main thread, ms; draw calls):', JSON.stringify(costs));
   check(`Everything on costs ${(sum.on - sum.off).toFixed(2)} ms a frame more on the main thread (${sum.on.toFixed(2)} for ${sum.off.toFixed(2)}) and ${sum.calls} draw calls`, sum.on - sum.off < 1.5 && sum.calls <= 3, JSON.stringify(sum));
 
-  // ---- Options → Graphics: Auto, Low, Medium, High, Ultra; a fixed level caps the options in effect
+  // ---- Options → Graphics: Auto, Low, Medium, High, Ultra; a fixed level draws less
   await dbg('d.R.looksForce = null; d.R.looksOverride = null; return 1');
-  const opts = JSON.parse(await dbg(`const o = d.S.opts; o.view = 4; o.shaders = true; const g = d.kk.graphics;
+  const opts = JSON.parse(await dbg(`const g = d.kk.graphics;
     d.openOptions(); const row = d.optionRows().find((r) => r.label === 'Graphics');
     const seen = []; for (let i = 0; i < 5; i++) { row.change(1); seen.push(g.label()); }
     const page = d.S.ui?.screen; d.S.ui = null;
     return JSON.stringify({ seen, row: !!row, page })`));
   check(`Options → Graphics (the kit's selector) steps through ${opts.seen.join(', ')}`, opts.row && opts.page === 'options' && opts.seen.join() === 'Low,Medium,High,Ultra,Auto (Ultra)', JSON.stringify(opts));
-  await dbg("d.kk.graphics.set('low'); d.S.optsChanged = true; return 1"); await settle(3);
-  const low = JSON.parse(await dbg('return JSON.stringify({ rich: d.R.rich, view: d.world.radius, scale: d.kk.renderScale, mine: d.S.opts.shaders, viewMine: d.S.opts.view })'));
-  check('Graphics Low: Shaders off, the view nearer, a little less sharpness; your own options kept', !low.rich && low.view === 4 && low.scale === 0.8 && low.mine === true && low.viewMine === 4, JSON.stringify(low));
-  await dbg("d.kk.graphics.set('auto'); d.S.opts.view = 2; d.S.optsChanged = true; return 1"); await settle(3);
+  await dbg("d.kk.graphics.set('low'); return 1"); await settle(3);
+  const low = JSON.parse(await dbg('return JSON.stringify({ rich: d.R.rich, view: d.world.radius, scale: d.kk.renderScale })'));
+  check('Graphics Low: Shaders off, the view nearer, a little less sharpness', !low.rich && low.view === 4 && low.scale === 0.8, JSON.stringify(low));
+  await dbg("d.kk.graphics.set('auto'); return 1"); await settle(3);
   const back = JSON.parse(await dbg('return JSON.stringify({ rich: d.R.rich, view: d.world.radius, scale: d.kk.renderScale })'));
-  check('…Auto again: all back as you chose', back.rich && back.view === 6 && back.scale === 1, JSON.stringify(back));
+  check('…Auto again: all of it back', back.rich && back.view === 6 && back.scale === 1, JSON.stringify(back));
   check('no errors, and every shader compiled', !errors.length, errors.slice(0, 3).join(' | '));
   await b.close();
   done();

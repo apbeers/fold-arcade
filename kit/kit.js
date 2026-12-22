@@ -318,7 +318,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.online = createOnline({ cloud, game: entry.id, ui: k.net });
   const talk = game.chat ? createTalk({ parent: document.body, placeOver: placeOverGame }) : null;
   if (talk) k.online.changed = () => { const r = k.online.room; if (r && r.state !== 'closed') talk.attach(r); else talk.detach(); };
-  sound.setMuted(!settings.get('sound'));
+  // the player's Sound choice (the pause menu's): soundOn() is it, soundOn(true or false) changes it
+  k.soundOn = (on) => { if (on != null) { settings.set('sound', !!on); sound.setMuted(!on); } return !!settings.get('sound'); };
+  sound.setMuted(!k.soundOn());
   requestPersistence();
 
   // ---------------------------------------------------------------- saving
@@ -795,7 +797,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (help.has) items.push({ label: 'Guide', pick: () => help.open() });
     items.push(...shareGame.items());     // Share world (its owner) or My QR code, and Scan code: share-game.js
     if (k.graphics.on) items.push({ label: 'Graphics', value: k.graphics.label(), pick: () => k.graphics.open(pause) });
-    items.push({ label: `Sound: ${on(settings.get('sound'))}`, row: 'sound', pick: () => { settings.set('sound', !settings.get('sound')); sound.setMuted(!settings.get('sound')); } });
+    items.push({ label: `Sound: ${on(k.soundOn())}`, row: 'sound', pick: () => k.soundOn(!k.soundOn()) });
     if (game.music) items.push({ label: `Music: ${on(settings.get('music'))}`, row: 'sound', pick: () => settings.set('music', !settings.get('music')) });
     if (L.mode === 'desktop') {
       items.push({ label: 'Controls', row: 'desk', pick: () => { pauseFrame.suppress = true; pauseFrame.sync(); controls.show(); } });

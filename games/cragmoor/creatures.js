@@ -1,7 +1,6 @@
 // Cragmoor: The player and creatures: feeding and taming, riding horses and boats, the hooks creatures call (hurting players, laying, births, deaths), spit.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { slam, bossDied } from './vault.js';
 import { BLOCKS, ITEMS, B, I, SOLID, WOOL0 } from './defs.js';
 import { useOnSheep } from './wool.js';
 import { MOBS, spawnMob, feed, wants, isMonster } from './mobs.js';
@@ -118,10 +117,8 @@ export function mobHooks(k) {
       hearts(baby);
       if (Math.hypot(x - S.player.x, z - S.player.z) < 16) toast(`A baby ${MOBS[type].name.toLowerCase()}!`, '#ffe28a');
     },
-    slam: (m) => slam(m, k),
     landed: (m) => trample(Math.floor(m.x), Math.floor(m.y - 0.05), Math.floor(m.z)),
     died: (m) => {
-      bossDied(m);
       const t0 = MOBS[m.type];
       const t = t0.woolly && !m.shorn ? { ...t0, drops: [...t0.drops, [WOOL0 + (m.color || 0), 1, 1]] } : t0;   // a woolly sheep gives its wool
       if (m.lastHit != null && T.host) {

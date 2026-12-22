@@ -159,19 +159,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('cut a tree down and its leaves wither away', l0 > 10 && leaves() === 0, `${l0} → ${leaves()} leaves`);
   check('withering leaves drop saplings and crabapples', items.has(I.apple) && items.has(B.ashsapling), [...items].join(','));
 
-  // fast forward
-  S.fast = 16;
-  const t0 = S.time;
-  run(g, 1);
-  const ff = (S.time - t0 + 1) % 1;
-  S.fast = 1;
-  const t1 = S.time;
-  run(g, 1);
-  const n1 = (S.time - t1 + 1) % 1;
-  check('fast forward 16× runs the day 16 times as fast', Math.abs(ff / n1 - 16) < 0.5, `${(ff / n1).toFixed(1)}×`);
-
-  // grow while away: off by default; on, crops count the time the game was closed
-  check('Grow while away is off by default', S.opts.growAway === false);
+  // a crop waits while the game is closed
   const [cx, cy, cz] = flatSpot(d);
   run(g, 0.2);
   const key = `${cx + 2},${cy + 1},${cz}`;
@@ -179,22 +167,10 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   S.growers = { [key]: 60 };
   const saved = JSON.parse(JSON.stringify(g.game.save()));
   saved.savedAt = Date.now() - 3600 * 1000;
-  const left = [];
-  for (const on of [false, true]) {
-    const g2 = await loadGame('cragmoor');
-    g2.debug.reset(g2.k, SEED);
-    g2.debug.S.opts.growAway = on;
-    g2.game.load(JSON.parse(JSON.stringify(saved)), g2.k);
-    left.push(g2.debug.S.growers[key]);
-  }
-  check('with it off, crops wait while the game is closed', left[0] === 60, String(left[0]));
-  check('with it on, an hour closed counts against the crop', Math.abs(left[1] - (60 - 3600)) < 5, String(left[1]));
-  // an overdue crop catches up several stages at once
-  S.opts.growAway = true;
-  S.growers[key] = -3500;
-  run(g, 0.5);
-  check('an overdue crop grows ripe straight away', w.get(cx + 2, cy + 1, cz) === B.grain3, BLOCKS[w.get(cx + 2, cy + 1, cz)]?.key);
-  S.opts.growAway = false;
+  const g2 = await loadGame('cragmoor');
+  g2.debug.reset(g2.k, SEED);
+  g2.game.load(saved, g2.k);
+  check('crops wait while the game is closed', g2.debug.S.growers[key] === 60, String(g2.debug.S.growers[key]));
 }
 
 

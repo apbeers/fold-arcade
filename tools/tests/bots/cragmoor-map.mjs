@@ -42,12 +42,4 @@ P.hand = 1; g.tap('x'); run(g, 0.1);
 g.ctl.ptr = { x: 5, y: 120, down: true, pressed: true, released: false }; run(g, 1 / 60); g.ctl.ptr = null; run(g, 0.1);
 check('a tap outside closes it', !S.mapView);
 
-// vaults you pass near go on the map, and are saved
-const v = d.nearestStructure('vault')[0];
-Object.assign(P, { x: v.x + 8, z: v.z + 8, y: 90, flying: true });
-run(g, 3);
-check('a vault you pass near goes on the map', S.seenVaults.includes(v.key));
-const saved = JSON.parse(JSON.stringify(g.game.save(g.k)));
-g.game.load(saved, g.k);
-check('and stays on it after a save', d.S.seenVaults.includes(v.key));
 done();

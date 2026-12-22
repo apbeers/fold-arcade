@@ -21,8 +21,6 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
 (async () => {
   const b = await launch({ gl: true });
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked' });
-  // shadows off to start with (software WebGL draws a frame in a fraction of the time), as a player can set
-  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fa:cragmoor/device/opts', JSON.stringify({ v: { v: 4, shaders: false, shadows: false }, at: 0 })); } } catch {} });
   const dbg = (src) => p.evaluate(async (s) => {
     const m = await import('/games/cragmoor/game.js');
     const AsyncFunction = (async () => {}).constructor;
@@ -30,6 +28,8 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   }, src);
   const middle = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
   await p.goto(BASE + 'play.html?g=cragmoor');
+  // shadows and Shaders off to start with (software WebGL draws a frame in a fraction of the time)
+  await dbg('Object.assign(d.force, { shaders: false, shadows: false }); return 1');
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 30000, 300);
   // main menu → Singleplayer → Create New World → create, each press seen landing on the next page
   const where = () => dbg('return d.S.phase + ":" + d.home.page');
@@ -64,7 +64,7 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   check(`the 3D frame's main-thread work stays under 8 ms (${f.toFixed(2)} ms)`, f < 8);
   check(`draw calls stay under 600 (${calls}), triangles under 3 million (${Math.round(tris / 1000)}k)`, calls < 600 && tris < 3e6);
   // the same scene with Shaders on: still within the same budgets
-  await dbg('d.S.opts.shaders = true; d.S.optsChanged = true; return true');
+  await dbg('d.force.shaders = true; return true');
   for (let i = 0; i < 20; i++) await frame(p);
   await dbg('const t = window.__perf; for (const k in t) t[k].length = 0; return true');
   for (let i = 0; i < 40; i++) await frame(p);
@@ -72,7 +72,7 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   const ua = middle(all.update), fa = middle(all.frame);
   console.log(`  Shaders on: update ${ua.toFixed(2)} ms, 3D frame ${fa.toFixed(2)} ms`);
   check(`Shaders on: the 3D frame stays under 8 ms (${fa.toFixed(2)} ms), the update under 5 ms (${ua.toFixed(2)} ms)`, all.rich && fa < 8 && ua < 5);
-  await dbg('d.S.opts.shaders = false; d.S.optsChanged = true; return true');
+  await dbg('d.force.shaders = false; return true');
   for (let i = 0; i < 5; i++) await frame(p);
   // cave culling (visibility.js): the same frame drawn with it and without it, into a picture each: fewer
   // triangles and no more draw calls, and not one pixel different. Looking down from over the land, where
@@ -118,7 +118,7 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   // frame (R.render) runs every frame now and decides; only the GPU's drawing is left out
   await draw3d(p, Infinity);
   await dbg('const r = d.R.renderer; r.drawGL = r.render; r.render = function () {}; return true');
-  await dbg(`d.setWeather('clear', { now: true }); d.setTime(0.3); d.S.opts.shadows = true; d.S.optsChanged = true;
+  await dbg(`d.setWeather('clear', { now: true }); d.setTime(0.3); d.force.shadows = true;
     d.S.mobs.length = 0; d.S.loose.length = 0; Object.assign(d.S.player, { y: 118, vx: 0, vy: 0, vz: 0, pitch: -0.6 }); return true`);
   for (let i = 0; i < 20; i++) await frame(p);
   // a new chunk shown draws the shadows again (rightly): on a busy machine chunks still arrive, so wait

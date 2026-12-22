@@ -1,4 +1,4 @@
-// Goals for new players: a short path through the game, from the first log to the Cragmaw. Shown as the
+// Goals for new players: a short path through the game, from the first log to a map. Shown as the
 // first Guide topic with ticks; with Options -> Goals on (off unless the player turns it on), a hint line on
 // the HUD for the next one and a message when one is done. Progress is saved with the world (S.goals); what you've ever held is S.seen.
 
@@ -21,7 +21,6 @@ export const GOALS = [
   ['animal', 'Keep an animal', 'Feed an animal the food it likes. Tame a dog or cat with meat.', () => S.mobs.some((m) => m.kept || m.tame)],
   ['fish', 'Catch a fish', 'Make a rod (3 sticks, 2 silk) and fish in water.', () => (S.stats.fish || 0) > 0],
   ['map', 'Make a map', 'A compass and hide at a Workbench. Explore and find ruins.', () => has(I.map)],
-  ['heart', 'Beat the Cragmaw', 'Find a sunken vault and beat its guardian. Its heart makes the Heartblade.', () => has(I.mawheart, I.heartblade) || (S.peaceful && S.seenVaults?.length > 0)],
 ];
 
 let checkT = 0;

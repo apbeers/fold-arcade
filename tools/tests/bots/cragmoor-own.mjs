@@ -53,7 +53,7 @@ try {
   check('an old shared world opens with your own bag, not the last player’s', ann.bag() === '1x11' && ann.d.S.stats.mined === 11, ann.bag());
   await ann.leave();
   const now = await ann.meta(wid).get('meta');
-  check('…and the world’s record holds no player any more', now.sv === 2 && !now.player && !now.goals && now.day >= 3);
+  check('…and the world’s record holds no player any more', now.sv === ann.d.F.save && !now.player && !now.goals && now.day >= 3);
   await bob.open(wid);
   check('…and the other player gets theirs, though the world was converted first', bob.bag() === '2x22' && bob.d.S.stats.mined === 22, bob.bag());
 

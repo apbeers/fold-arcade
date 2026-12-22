@@ -7,25 +7,23 @@ playing together. The biggest game in the arcade, so read this map before changi
 
 | File | What's in it |
 |---|---|
-| `defs.js` | Every block (ids 1–127) and item (128–255): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
+| `defs.js` | Every block (ids 1–127) and item (128–255; `RETIRED_ITEMS` are never used again): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
 | `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins; then `structures.js` |
 | `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to the world's store, the change list for shared worlds |
 | `mesh.js`, `worker.js` | Light flood-fill and chunk meshes (faces joined greedily, packed 19-byte vertices, which sections see each other), in web workers (or inline in Node); torches as leaning sticks, with where their flames go (`flames`, drawn by `render.js`) |
 | `visibility.js` | Cave culling: from the camera, which 16-block sections can be seen through open space; the rest of each chunk is left out of the frame (shadows still see it) |
 | `physics.js` | Moving boxes through blocks (`step`), collision shapes; `canHop` (what a walker may jump onto: never fences or gateways) and `gateNudge` |
 | `mobs.js` | Every creature (`MOBS`): models, food, taming, AI (`updateMobs`), breeding, riding and floating, spawning, saving kept animals |
-| `game.js` | The entry the kit loads: `init/update/draw/save/load`, the frame loop, time of day and fast forward, options, the `_debug` export. Keep it thin: features live in the files below |
+| `game.js` | The entry the kit loads: `init/update/draw/save/load`, the frame loop, time of day, options, the `_debug` export. Keep it thin: features live in the files below |
 | `state.js` | Shared live state every module imports: `S` (game state), `world`, `R` (renderer), `kk` (the kit's `k`), `T` (together); `newState`, `newPlayer`, `DEFAULT_OPTS`, `give`, `toast`. Change them only with `setS`, `setWorld`, ... |
 | `player.js` | Player movement (sprint: double flick of the stick), falling, trampling, swimming, eating (hold X), hurting, dying, respawning, hunger and air |
 | `actions.js` | Mining (`breakBlock`), using (`interact`), placing, eating, tilling |
 | `farm.js` | Crops and growers, wet and dry tilled soil (`soilWet`, `moisten`), trampling, grass spreading back (`tickSoil`, `S.sprout`), saplings and trees, leaves withering, eggs and loose items on the ground (`dropLoose`: what you mine, mob drops, your things when you die) |
 | `fishing.js` | Fishing: casting, the float, bites, what you catch where (`catchTable`) |
 | `combat.js` | The bow (drawing, arrows flying, hitting, sticking) and the shield (blocking hits from in front) |
-| `structures.js` | Structures built by `gen.js` (ruined hamlets, cave dungeons, sunken vaults), where they are (`vaultAt`, `nearestStructure`), what their chests hold (`chestLoot`) |
-| `vault.js` | The Cragmaw mini-boss: waking it in its vault, its ground slam, sealed chests until it falls, the boss bar |
-| `mapview.js` | The compass dial and the map (small while held, big with X), vaults you've seen |
+| `structures.js` | Structures built by `gen.js` (ruined hamlets, cave dungeons, and the sunken halls of worlds from before save 3, `S.halls`), where they are (`nearestStructure`), what their chests hold (`chestLoot`) |
+| `mapview.js` | The compass dial and the map (small while held, big with X) |
 | `switches.js` | Levers, buttons and pressure plates opening doors and gates near them (state in the block's meta bit 8) |
-| `bees.js` | Beehives filling with honey near flowers, bees coming and going, harvesting with a jar or shears (the Cooking Pot is a station in `defs.js`) |
 | `weather.js` | Rain, thunderstorms and snow: when they come (host), lightning and the rain sound, what `render.js` draws (`weatherView`); `wetness()` for the rest of the game |
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
@@ -34,13 +32,13 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
 | `desktop.js` | Keyboard and mouse on a computer: the key map (`KEYS`, the game's `keys`), the keys that aren't kit buttons (hotbar 1–9, drop, pick block, the Guide, players, map, hide HUD, debug: `desktopKeys`), what Esc closes first (`escapeKey`), when the mouse is free for menus (`wantsMouse`). Mouse clicks, hover and the wheel in the bag and craft screens are `mouseScreen` in `screens.js` (the main menu's own mouse is `title.js`) |
-| `screens.js` | HUD and the screens, all drawn here and read through `k.ui.fitMenu` / `menuPoint`: Bag, Chest, Craft, Items (Creative), Options (long lists scroll), Players (while playing together), Guide, and Where do you start (a join, `worlds.js` `askJoinSpot`); the tab row, ✕, touch, mouse and controller; what's under the crosshair. Messages are `toast()` (state.js → `k.notice`, the top pill); the item name by the hotbar is `itemTag` (HUD). Menus are checked for clipped labels by `browser/cragmoor-menus.cjs` |
+| `screens.js` | HUD and the screens, all drawn here and read through `k.ui.fitMenu` / `menuPoint`: Bag, Chest, Craft, Items (Creative), Options, Players (while playing together), Guide, and Where do you start (a join, `worlds.js` `askJoinSpot`); the tab row, ✕, touch, mouse and controller; what's under the crosshair. Messages are `toast()` (state.js → `k.notice`, the top pill); the item name by the hotbar is `itemTag` (HUD). Menus are checked for clipped labels by `browser/cragmoor-menus.cjs` |
 | `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint (off by default: Options → Goals) and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
 | `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
 | `looks.js`, `lamps.js`, `tufts.js`, `fireflies.js` | The Shaders looks: what each frame is told (wet ground, moon phase, wind), coloured block light (worked out in `mesh.js`'s light flood), grass tufts and flowers near you, fireflies. With Shaders off none of it draws: the picture stays as it was |
-| `quality.js` | Graphics (the kit's selector, `k.graphics`, kept per device: Auto, Low, Medium, High, Ultra, Resolution on a computer) on the kit's `k.quality`: a ladder of caps on the player's options (looks, sharpness, shadows, Shaders, view), applied by `game.js` `applyOpts` |
-| `textures.js` | Every texture and icon, drawn in code into one atlas; the texture packs (`PACKS`, `paintPack`) |
+| `quality.js` | Graphics (the kit's selector, `k.graphics`, kept per device: Auto, Low, Medium, High, Ultra, Resolution on a computer) on the kit's `k.quality`: everything the game can draw (`FULL`) and the ladder of what each lower level leaves out (looks, sharpness, shadows, Shaders, view), applied by `game.js` `applyOpts`, read through `inEffect()` |
+| `textures.js` | Every texture and icon, drawn in code into one atlas |
 | `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
 | `together.js` | Playing together online through `k.online`: the host owns the world and creatures, guests send what they do; merging shared worlds |
 | `inventory.js` | Bags, stacks, crafting, wear |
@@ -57,8 +55,8 @@ playing together. The biggest game in the arcade, so read this map before changi
   food (`eats`), taming (`tames`, `tameAfter`, `pet`, `rideable`), drops, and add it to the spawn mix in
   `trySpawn`. Saved automatically once kept or tamed.
 - **An option:** a row in `optionRows()` (`screens.js`) and a default in `DEFAULT_OPTS` (`state.js`). Options are
-  saved per phone, not per world. A costly one: cap it on the lower Graphics levels in `quality.js`, and read it
-  through `inEffect(S.opts)`.
+  saved per phone, not per world. Keep them few: give things one good fixed behaviour. How it looks is no option:
+  it belongs to a Graphics level (`quality.js`).
 
 - **A feature:** put it in the file of its area above, or a new file for a new area (fishing, weather, ...),
   and call it from `game.js`'s loop. Don't grow `game.js`.
@@ -132,18 +130,3 @@ Versions are listed for Copy report through `dataVersions` in `game.js` (`F.save
 - Playing together: the host sends its world format in `welcome`; a guest with another format leaves with
   a message, and a guest whose own copy can't be converted yet doesn't share it (`copyOf` → `kept`).
 - A world's store is removed (`k.worlds.remove`) only when the world is deleted.
-
-## Texture packs
-
-Options → Textures (`S.opts.textures`, saved per phone): **Classic** (the 16-pixel tiles), **Detailed**
-(32-pixel tiles: the main ground, stone, wood, leaves, bricks and ores have their own painters, `D.<tile>`
-in `textures.js`; every other tile is drawn up from Classic with Scale2x and soft shading) and **Relief**
-(Classic colours plus a height map from each pixel's brightness, `paintHeights`; `RELIEF_GLSL` in
-`render.js` raises and lowers the pixels for the sun and, in `litMaterial`, for torchlight and sky light,
-with Shaders on or off). A pack is painted the first time it's picked; `R.setTextures(name)` swaps the
-picture of the one atlas texture, so nothing is rebuilt. HUD icons and flat item models stay Classic.
-
-To add a pack: add its name to `PACKS` and `PACK_NAMES` and build it in `paintPack()` (same tile order,
-16 tiles per row, any power-of-two tile size; art painted in code, no image files). A new block's tile
-appears in every pack (Detailed draws it up from Classic unless you add a `D.<tile>` painter too).
-

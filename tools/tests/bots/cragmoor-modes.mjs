@@ -9,8 +9,6 @@ import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
 import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID } from '../../../games/cragmoor/defs.js';
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
-import { viewDistance, VIEW_NAMES } from '../../../games/cragmoor/state.js';
-const viewName = (S) => VIEW_NAMES[S.opts.view];
 import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- creative mode
@@ -96,7 +94,6 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   // time of day: set and stopped
   S.ui = null; g.tap('y');
   touch(tx(3), 48);
-  const rows = ['Shaders', 'Shadows', 'View', 'Look', 'Invert', 'Auto', 'Face', 'Debug', 'Grow', 'Fast', 'Game mode', 'Time', 'Day cycle'];
   S.time = 0.25;
   touch(150, d.optionY('Time'));
   const t1 = S.time;
@@ -105,7 +102,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   run(g, 3);
   check('Creative: Time steps an hour and the day cycle stops', Math.abs(t1 - (0.25 + 1 / 24)) < 1e-3 && S.timeLock && S.time === t2, `time ${t1.toFixed(4)}, then ${t2.toFixed(4)} → ${S.time.toFixed(4)}`);
   touch(150, d.optionY('Game mode'));
-  check('Game mode back to Survival', S.creative === false && !P.flying && !S.timeLock && rows.length === 13);
+  check('Game mode back to Survival', S.creative === false && !P.flying && !S.timeLock);
   // saved with the world
   S.creative = true; S.timeLock = true;
   const data = g.game.save();
@@ -121,29 +118,21 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const g = await loadGame('cragmoor');
   g.store.opts = { invert: true, autoJump: false, sens: 7, coords: true, fps: true };        // saved by an older version
   g.debug.reset(g.k, SEED);
-  const o = g.debug.S.opts;
-  check('Invert look off, Auto jump on and Debug info off by default, even with older saved options', o.invert === false && o.autoJump === true && o.sens === 7 && o.shaders === true && o.debug === false && !('coords' in o) && !('fps' in o));
-  // View distance: six steps, from Near out to Max, and the fog moves out with it
+  check('Invert look is off by default even with an older saved one; the look speed is kept', g.debug.S.opts.invert === false && g.debug.S.opts.sens === 7);
+  // the last version's options: the ones that are gone are dropped, the rest kept
+  g.store.opts = { shadows: false, view: 5, sens: 3, invert: true, autoJump: false, debug: true, shaders: false, textures: 'relief', track: false, growAway: true, goalHints: true, graphics: 'auto', render: 'auto', v: 5 };
+  g.debug.reset(g.k, SEED);
+  const o = g.debug.S.opts, notes = g.k.notices.length;
+  check('options that are gone are dropped, the ones left are kept', JSON.stringify(o) === JSON.stringify({ sens: 3, invert: true, goalHints: true, v: 6 }), JSON.stringify(o));
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  g.tap('a'); g.tap('a'); for (let i = 0; i < 30; i++) g.game.update(1 / 60, g.k);     // into the world (Singleplayer → Create)
-  const S = g.debug.S, names = [], radii = [], fog = [];
-  o.view = 0;
-  // (the world stops loading meanwhile: out to Max it would make some 700 chunks, seconds of work
-  // that has nothing to do with these checks)
-  const w = g.debug.world, load = w.update;
-  w.update = () => {};
-  for (let i = 0; i < 6; i++) {
-    g.debug.openScreen(S, 'options'); g.game.update(1 / 60, g.k);
-    const row = g.debug.optionY('View distance');
-    g.ctl.ptr = { x: 150, y: row, down: true, pressed: true, released: false }; g.game.update(1 / 60, g.k);
-    g.ctl.ptr = { x: 150, y: row, down: false, pressed: false, released: true }; g.game.update(1 / 60, g.k);
-    g.ctl.ptr = null; g.game.update(1 / 60, g.k);
-    names.push(viewName(S)); radii.push(g.debug.world.radius); fog.push(viewDistance(S.opts));
-  }
-  check('View distance goes Near, Normal, Far, Very far, Extreme, Max and round again', names.join(',') === 'Normal,Far,Very far,Extreme,Max,Near', names.join(','));
-  check('farther views load more of the world, and the fog sits further out', radii.slice(0, 5).every((r, i) => i === 0 || r > radii[i - 1]) && Math.max(...radii) >= 14 && Math.max(...fog) > fog[0] * 3 && fog[0] > 55, `${radii.join(' ')} chunks; fog ${fog.map(Math.round).join(' ')}`);
-  o.view = 1;
-  w.update = load;
+  check('…saved that way, with nothing said about it', JSON.stringify(g.store.opts) === JSON.stringify(o) && g.k.notices.length === notes);
+  check('a look that was turned down there is the full one again', g.debug.inEffect().shaders && g.debug.inEffect().shadows && g.debug.world.radius === g.debug.inEffect().view);
+  g.debug.openOptions();
+  const rows = g.debug.optionRows();
+  check('Options is short: what a player needs, and nothing else', rows.map((r) => r.label).join() === 'Graphics,Look speed,Invert look,Sound,Goals,Game mode', rows.map((r) => r.label).join());
+  g.debug.S.creative = true;
+  check('Creative adds its time and weather', ['Time', 'Day cycle', 'Weather'].every((l) => g.debug.optionRows().some((r) => r.label === l)));
+  g.debug.S.creative = false;
 }
 
 // ---------------------------------------------------------------- the main menu: worlds on this phone

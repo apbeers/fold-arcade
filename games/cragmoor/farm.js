@@ -15,9 +15,7 @@ export function tickGrowers(dt) {
     if (S.growers[key] > 0) continue;
     const [x, y, z] = key.split(',').map(Number);
     const id = world.get(x, y, z);
-    // not loaded: it waits, or with Grow while away on, keeps its overdue time to catch up
-    if (id < 0) { if (!S.opts.growAway) S.growers[key] = 5; continue; }
-    const over = Math.max(-86400, S.growers[key]);
+    if (id < 0) { S.growers[key] = 5; continue; }       // not loaded: it waits
     delete S.growers[key];
     if (id === B.ashleaves || id === B.pineleaves) {
       if (nearLog(x, y, z)) continue;
@@ -38,7 +36,6 @@ export function tickGrowers(dt) {
       if (!(world.getMeta(x, y - 1, z) & 1)) moisten(x, y - 1, z);
       world.set(x, y, z, BLOCKS[id].crop.next, 0);
       plantGrower(x, y, z);
-      if (S.opts.growAway && S.growers[key] != null) S.growers[key] += over;   // several stages at once
       continue;
     }
     if (id === B.bush) world.set(x, y, z, B.berrybush, 0);

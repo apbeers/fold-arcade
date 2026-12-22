@@ -1,69 +1,48 @@
-// Cragmoor's graphics quality (the kit's Graphics choice, k.graphics: Auto, Low, Medium, High, Ultra, kept per
-// device; in the pause menu and Options), on the kit's Auto quality controller (k.quality, kit/quality.js). A ladder of levels, best first, each a set of caps on the player's own
-// options, what costs least to the look going first: the Shaders looks at Light (looks.js), a little less
-// sharpness, a nearer view, no shadows, less sharpness again, Shaders off, a nearer view still
-// (on a computer, less sharpness still, to 60%; phones never under 80%). The caps only ever lower what the
-// player chose, never raise it. Auto (the default) starts at the top and steps down only when frames are
-// measured missing 60 a second (a computer: its display's rate), back up after steady headroom; a fixed level
-// is kept as chosen. Pure (no imports): the bots read it.
+// Cragmoor's graphics: the kit's Graphics choice (k.graphics: Auto, Low, Medium, High, Ultra, kept per device; in
+// the pause menu and Options) is the only one, and what it draws is here. FULL is the best look; a ladder of levels
+// on the kit's Auto quality controller (k.quality, kit/quality.js) takes from it, what costs least to the look going
+// first: the Shaders looks at Light (looks.js), a little less sharpness, no shadows, less sharpness again, Shaders
+// off, a nearer view (on a computer, less sharpness still, to 60%; phones never under 80%). Auto (the default)
+// starts at the top and steps down only when frames are measured missing 60 a second (a computer: its display's
+// rate), back up after steady headroom; a fixed level is kept as chosen. Pure (no imports): the bots read it.
 
-export const GRAPHICS = ['auto', 'low', 'medium', 'high', 'ultra'];
-
-// the ladder: caps on the options (looks: 'light'; scale: the 3D view's sharpness; view: at most;
-// shadows, shaders: false turns them off)
+// everything there is to draw. view: chunks around you; scale: the 3D view's sharpness
+export const FULL = { looks: 'full', shaders: true, shadows: true, view: 6, scale: 1 };
+const LOW = { looks: 'light', shadows: false, shaders: false, scale: 0.8 };
 const STEPS = [
   { name: 'Ultra' },
   { name: 'High', looks: 'light' },
   { name: 'High (90%)', looks: 'light', scale: 0.9 },
-  { name: 'Medium (nearer view)', looks: 'light', scale: 0.9, view: 3 },
-  { name: 'Medium', looks: 'light', scale: 0.9, view: 3, shadows: false },
-  { name: 'Medium (80%)', looks: 'light', scale: 0.8, view: 2, shadows: false },
-  { name: 'Low (no shaders)', looks: 'light', scale: 0.8, view: 2, shadows: false, shaders: false },
-  { name: 'Low', scale: 0.8, shadows: false, shaders: false, view: 1 },
-  { name: 'Lowest', scale: 0.8, shadows: false, shaders: false, view: 0 },
+  { name: 'Medium', looks: 'light', scale: 0.9, shadows: false },
+  { name: 'Medium (80%)', looks: 'light', scale: 0.8, shadows: false },
+  { name: 'Low (far view)', ...LOW },
+  { name: 'Low', ...LOW, view: 4 },
+  { name: 'Lowest', ...LOW, view: 3 },
 ];
-const DESKTOP = [{ scale: 0.7 }, { scale: 0.6 }];
+const DESKTOP = [0.7, 0.6];
 // where each fixed choice sits on the ladder
-export const PRESET = { ultra: 0, high: 1, medium: 4, low: 7 };
+export const PRESET = { ultra: 0, high: 1, medium: 3, low: 6 };
 
 export function ladder(desktop = false) {
   if (!desktop) return STEPS;
-  const last = STEPS[STEPS.length - 1];
-  return [...STEPS, ...DESKTOP.map((d) => ({ ...last, ...d, name: `Lowest (${Math.round(d.scale * 100)}%)` }))];
+  return [...STEPS, ...DESKTOP.map((scale) => ({ ...STEPS[STEPS.length - 1], scale, name: `Lowest (${Math.round(scale * 100)}%)` }))];
 }
 
-// the options in effect at a level: the player's, capped
-export function capOpts(o, step = {}) {
-  const e = { ...o };
-  if (step.looks === 'light' && o.shaders) e.looks = 'light';
-  if (step.shadows === false) e.shadows = false;
-  if (step.shaders === false) e.shaders = false;
-  if (step.view != null) e.view = Math.min(o.view ?? 1, step.view);
-  return e;
-}
-export const scaleFor = (step = {}) => step.scale ?? 1;
+// How far you see before the fog closes in, in blocks: the edge of what's drawn
+export const viewDistance = (e) => (e.view - 0.15) * 16;
 
 // The game's link to k.quality: its ladder (again when the screen turns into a computer's or back), its mode from
-// Options → Graphics, its hold outside play; effective() is the options to draw with (S.opts capped).
-let eff = null, desktopNow = null;
+// the Graphics choice, its hold outside play; effective() is what to draw with at the level in use.
+let eff = FULL, desktopNow = null;
+export const force = {};       // (the tests: parts of the look set by hand)
 export function syncQuality(k, S, onChange) {
   const q = k?.quality;
   if (!q) return;
   const desk = !!q.desktop;
   if (desktopNow !== desk) { desktopNow = desk; q.define(ladder(desk), { start: 0, onChange }); }
-  const g = graphicsMode(k, S.opts);
-  q.setMode(g === 'auto' ? 'auto' : PRESET[g] ?? 'auto');
+  q.setMode(PRESET[k.graphics?.mode] ?? 'auto');
   q.hold(S.phase !== 'play');
 }
-export function effective(k, o) {
-  const step = k?.quality?.current || {};
-  eff = capOpts(o, step);
-  eff.scale = scaleFor(step);
-  return eff;
-}
-// the options in effect as last worked out (game.js applyOpts, whenever the options or the level change)
-export const inEffect = (o) => eff || o;
-// the graphics choice: the kit's (per device), or the old option where there's no kit choice (bots set either)
-export const graphicsMode = (k, o) => (k?.graphics?.on && (k.graphics.stored || !o.graphics || o.graphics === 'auto') ? k.graphics.mode : o.graphics || 'auto');
-// a computer's Resolution: the kit's choice ('auto' or a share of the screen's sharpness)
-export const resolution = (k, o) => (k?.graphics?.on && (k.graphics.stored || o.render == null || o.render === 'auto') ? k.graphics.resolution : o.render ?? 'auto');
+export const effective = (k) => (eff = { ...FULL, ...k?.quality?.current, ...force });
+// what's drawn with, as last worked out (game.js applyOpts, whenever the choice or the level changes)
+export const inEffect = () => eff;

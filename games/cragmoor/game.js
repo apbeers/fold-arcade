@@ -19,7 +19,7 @@ import { MOBS, everyonePeaceful, updateMobs, trySpawn, spawnMob, packAnimals, un
 import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
-import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
+import { DAY, EYE, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { adoptSave, saveWorld, myPart, ownRecord, findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
 import { F } from './formats.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
@@ -27,11 +27,9 @@ import { breakBlock, interact, place } from './actions.js';
 import { updateFishing, fishView } from './fishing.js';
 import { updateAmbient } from './ambient.js';
 import { tickWool } from './wool.js';
-import { tickVaults, bossInView } from './vault.js';
 import { tickSwitches } from './switches.js';
-import { tickBees } from './bees.js';
 import { tickGoals } from './goals.js';
-import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.js';
+import { openMap, updateMap, drawMap, drawHeldMap } from './mapview.js';
 import { nearestStructure } from './structures.js';
 import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather } from './weather.js';
 import { updateArrows, arrowsView } from './combat.js';
@@ -41,7 +39,7 @@ import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, upd
 import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse on a computer
 import { quietDrops, DEFAULT_OPTS } from './state.js';
-import { syncQuality, effective, inEffect, graphicsMode, resolution } from './quality.js';
+import { syncQuality, effective, inEffect, viewDistance, force } from './quality.js';
 import { looksView } from './looks.js';
 
 // What together.js gets to use.
@@ -89,10 +87,8 @@ function countFrame() {
 
 
 // ---------------------------------------------------------------- the game
-// Fast forward (Options): the host runs the world this many times a frame. Not saved.
-const fastBy = () => (T?.guest ? 1 : S.fast || 1);
 let shownNotice = null, playingNow = null;
-let spawnT = 0, titleSpin = 0, lastOpts = '', lastE = null, openChest = null;
+let spawnT = 0, titleSpin = 0, lastOpts = '', lastE = null, lastSaved = '', openChest = null;
 
 function sunDir(t) {
   const a = t * Math.PI * 2;
@@ -101,21 +97,20 @@ function sunDir(t) {
   return { x: v[0] / l, y: v[1] / l, z: v[2] / l };
 }
 
-// Every frame: the player's options, capped by the graphics level in use (quality.js), put into effect when they
-// or the level change. The player's own options are what's saved.
+// Every frame: the player's options saved when they change, and the graphics level in use (quality.js) put into
+// effect when it does.
 function applyOpts(k) {
   syncQuality(k, S, () => { S.optsChanged = true; });
-  const key = `${JSON.stringify(S.opts)}|${k.quality?.level ?? 0}|${!!k.desktop}|${graphicsMode(k, S.opts)}|${resolution(k, S.opts)}`;
+  const saved = JSON.stringify(S.opts);
+  if (saved !== lastSaved) { lastSaved = saved; (k.deviceStore || k.store).set('opts', S.opts); }     // (per device)
+  const res = k.graphics?.resolution, prev = lastOpts ? lastE : null, E = lastE = effective(k);
+  const key = `${JSON.stringify(E)}|${!!k.desktop}|${res}`;
   if (key === lastOpts) return;
-  const prev = lastOpts ? lastE : null, E = lastE = effective(k, S.opts);
   lastOpts = key;
-  (k.deviceStore || k.store).set('opts', S.opts);       // options are per device (graphics)
-  if (R && (!prev || prev.shadows !== E.shadows)) R.setShadows(E.shadows);
-  if (R && (!prev || prev.shaders !== E.shaders)) R.setRich(E.shaders);
-  if (R && (!prev || prev.textures !== E.textures)) R.setTextures(E.textures);   // painted the first time it's picked
-  if (world) world.radius = viewRadius(E);
-  // the 3D view's sharpness: the graphics level's, or on a computer Options → Resolution fixed by the player
-  const res = resolution(k, S.opts);
+  if (R && prev?.shadows !== E.shadows) R.setShadows(E.shadows);
+  if (R && prev?.shaders !== E.shaders) R.setRich(E.shaders);
+  if (world) world.radius = E.view;
+  // the 3D view's sharpness: the graphics level's, or on a computer the pause menu's Resolution fixed by the player
   const scale = k.desktop && typeof res === 'number' ? res : E.scale;
   if (k.renderScale !== undefined && k.renderScale !== scale) k.renderScale = scale;
 }
@@ -124,25 +119,22 @@ function reset(k, seed) {
   setKk(k);
   stopWorld();
   if (k.three && !R) {
-    setR(new Renderer(k.three, { shadows: ((k.deviceStore || k.store).get('opts', {}) || {}).shadows !== false }));
+    setR(new Renderer(k.three, { shadows: effective(k).shadows }));
     k.three.render = () => R.render();
   }
   if (!T) setT(createTogether(G));
   setS(newState(seed));
   wire();
-  const stored = (k.deviceStore || k.store).get('opts', {}) || {};
-  // options from before v2 lose Invert look, and from before v3 Auto jump: both go back to
-  // their defaults (off, on) unless you change them yourself
-  if (!(stored.v >= 2)) delete stored.invert;
-  if (!(stored.v >= 3)) delete stored.autoJump;
-  // v4: Show position and Show FPS became one Debug info option, off
-  delete stored.coords; delete stored.fps;
-  // v5: goals are off unless you turn them on (Options → Goals); Graphics and Resolution are the kit's now, kept
-  // per device (brought over once)
-  if (!(stored.v >= 5)) { delete stored.goalHints; k.graphics?.adopt?.({ mode: stored.graphics, resolution: stored.render }); }
-  stored.v = 5;
-  S.opts = { ...DEFAULT_OPTS, ...stored };
-  lastOpts = '';
+  const stored = (k.deviceStore || k.store).get('opts', {}) || {}, v = stored.v || 1;
+  // v5: Graphics and Resolution are the kit's now, kept per device (brought over once)
+  if (v < 5) k.graphics?.adopt?.({ mode: stored.graphics, resolution: stored.render });
+  // Only the options there still are; v6 dropped most of them. Invert look from before v2 and Goals from before v5
+  // go back to off.
+  S.opts = { ...DEFAULT_OPTS };
+  if (stored.sens >= 1 && stored.sens <= 10) S.opts.sens = stored.sens;
+  if (v >= 2) S.opts.invert = !!stored.invert;
+  if (v >= 5) S.opts.goalHints = stored.goalHints === true;
+  lastOpts = lastSaved = '';
   startWorld(k);
   const P = S.player;
   [P.x, P.y, P.z] = S.spawn;
@@ -260,13 +252,13 @@ export const game = {
       return;
     }
 
-    // time of day (fast forward runs the whole world several times a frame)
+    // time of day
     if (S.sleepT) {
       S.sleepT += dt;
       if (S.sleepT > 1.6) { S.time = 0.02; S.day++; S.sleepT = 0; toast('Good morning'); if (T.host) T.morning(); S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); }
     } else {
       const before = S.time;
-      if (!(S.creative && S.timeLock)) S.time = (S.time + dt * fastBy() / DAY) % 1;
+      if (!(S.creative && S.timeLock)) S.time = (S.time + dt / DAY) % 1;
       if (S.time < before) S.day++;
     }
     const sd = sunDir(S.time);
@@ -288,33 +280,28 @@ export const game = {
       step(world, P, dt);
     } else { if (k.desktop) desktopKeys(k); if (!S.ui && !S.mapView) updatePlayer(dt, k); }   // (a computer's own keys: desktop.js)
     updateSurvival(dt, k);
-    for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
+    updateFishing(dt, k);
     updateArrows(dt, k);
     updateWeatherFx(dt, k);
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
-    if (!T.guest) for (let i = fastBy(); i > 0; i--) {
+    if (!T.guest) {
       updateMobs(S, world, dt, mobHooks(k));
       updateSpits(dt, k);
       updateEggs(dt);
       updateLoose(dt, k);
       tickWool(dt);
       tickWeather(dt);
-      tickVaults(dt);
       tickSwitches(dt, k);
-      tickBees(dt);
-      noteVaults(dt);
       tickGrowers(dt * (1 + wetness() * 0.6));        // rain helps the crops along
       tickSoil(dt);                                    // grass creeping back over bare dirt
       if (everyonePeaceful(S) && S.mobs.some((m) => MOBS[m.type].hostile)) clearMonsters();   // (only when nobody playing is Survival)
       spawnT -= dt;
       if (spawnT <= 0) { spawnT = 1; trySpawn(S, world, T.spawnAround()); }
-      if (P.riding) rideTick(0, k);        // stay on your mount between the extra steps
     }
     S.biome = BIOMES[column(S.seed, Math.floor(P.x), Math.floor(P.z)).biome];
-    S.boss = bossInView();
     tickGoals(dt);
-    if (S.opts.debug) {
+    if (S.debug) {
       const lv = world.light(Math.floor(P.x), Math.floor(P.y + 1.5), Math.floor(P.z));
       S.debugInfo = `Light: sky ${lv.sky}, block ${lv.blk}  ${world.chunks.size} chunks  ${S.mobs.length} mobs${T.active ? `  ${T.s.count} players` : ''}`;
     }
@@ -338,7 +325,7 @@ export const game = {
         hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
         fish: fishView(), arrows: arrowsView(), ...weatherView(), ...looksView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
-        view: k.view, viewDist: viewDistance(inEffect(S.opts)), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
+        view: k.view, viewDist: viewDistance(inEffect()), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }, world);
       r.hand.visible = S.phase === 'play' && !S.hideHud;
     }
@@ -377,7 +364,7 @@ export const game = {
       sprout: Object.keys(S.sprout || {}).slice(0, 5000),
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
       goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
-      weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], dead: S.phase === 'dead', creative: S.creative, peaceful: S.worldPeaceful, timeLock: S.timeLock, flying: !!P.flying,
+      halls: !!S.halls, weather: S.weather, dead: S.phase === 'dead', creative: S.creative, peaceful: S.worldPeaceful, timeLock: S.timeLock, flying: !!P.flying,
       savedAt: Date.now(), sv: F.save,
     };
     // a copy with the world's other data too, once it has opened: if the kit's copy ever can't be
@@ -402,15 +389,9 @@ export const game = {
     S.goals = d.goals && typeof d.goals === 'object' ? { ...d.goals } : {};
     S.seen = d.seen && typeof d.seen === 'object' ? { ...d.seen } : {};
     S.placedKinds = d.placedKinds && typeof d.placedKinds === 'object' ? { ...d.placedKinds } : {};
-    S.seenVaults = Array.isArray(d.seenVaults) ? d.seenVaults.filter((v) => typeof v === 'string') : [];
-    S.vaults = d.vaults && typeof d.vaults === 'object' ? { ...d.vaults } : {};
+    S.halls = !!d.halls;
     S.weather = d.weather && typeof d.weather.kind === 'string' ? { kind: d.weather.kind, t: +d.weather.t || 300, amt: +d.weather.amt || 0 } : newWeather();
     S.mobs = unpackAnimals(d.animals);
-    // Grow while away: crops, saplings and bushes count the time the game was closed (up to a day)
-    if (S.opts.growAway && d.savedAt > 0) {
-      const away = Math.min(86400, Math.max(0, (Date.now() - d.savedAt) / 1000));
-      for (const key of Object.keys(S.growers)) S.growers[key] -= away;
-    }
     S.loose = (Array.isArray(d.loose) ? d.loose : []).filter((l) => Array.isArray(l) && ITEMS[l[0]] && [l[2], l[3], l[4]].every(Number.isFinite)).map(([item, n, x, y, z, age, dmg, keep]) => ({ id: Math.random(), item, n: n || 1, x, y, z, age: age || 0, dmg: dmg || 0, keep: !!keep }));
     S.sprout = Object.fromEntries((Array.isArray(d.sprout) ? d.sprout : []).filter((k) => typeof k === 'string').map((k) => [k, 1]));
     S.phase = d.dead ? 'dead' : 'play';
@@ -429,8 +410,8 @@ export const _debug = {
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, worldSave, saveWorld, myPart, worldStore, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
-  cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
+  cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind),
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
-  looksView, optionRows: () => optionRows(S), openOptions: (inPlay = true) => openOptions(kk, { inPlay }), get kk() { return kk; },
+  looksView, force, inEffect, optionRows: () => optionRows(S), openOptions: (inPlay = true) => openOptions(kk, { inPlay }), get kk() { return kk; },
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
 };

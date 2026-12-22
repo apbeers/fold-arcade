@@ -33,8 +33,8 @@ export const gentleDmg = (dmg) => Math.max(0.5, dmg / 4);
 
 // A creature (or its spit) hurts a player: you, or on the host a guest's figure. Every creature's hit
 // goes through here, so each player's own mode counts: a night monster leaves a Peaceful player alone
-// unless that player provoked it (hit it: m.foe); anything else that can hurt them (a bee, the
-// Cragmaw) does a quarter of the harm, and one such hit never takes their last heart.
+// unless that player provoked it (hit it: m.foe); anything else that can hurt them (an
+// animal hitting back) does a quarter of the harm, and one such hit never takes their last heart.
 // Returns false when the creature left them alone.
 export function harmPlayer(p, dmg, source, k) {
   const who = p || S.player;
@@ -133,8 +133,7 @@ export function nearStations(P) {
   for (let y = -3; y <= 3; y++) for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) {
     const b = world.get(P.x + x, P.y + 1 + y, P.z + z);
     if (b === B.workbench) st.add('bench');
-    else if (b === B.forge) st.add('forge');
-    else if (b === B.pot) st.add('pot');
+    else if (b === B.forge || b === B.oldpot) st.add('forge');
   }
   return st;
 }
@@ -228,7 +227,7 @@ export function updatePlayer(dt, k) {
       if (P.sprinting) { P.vx += fx * 2; P.vz += fz * 2; }
     } else if (P.onGround && P.hitWall && mag > 0.4) {
       gateNudge(world, P, wx, wz);
-      if (o.autoJump && canAutoJump(P, wx, wz)) { P.vy = 8.6; P.jumpCool = 0.25; }
+      if (canAutoJump(P, wx, wz)) { P.vy = 8.6; P.jumpCool = 0.25; }
     }
   }
   P.jumpCool = Math.max(0, (P.jumpCool || 0) - dt);
@@ -281,7 +280,7 @@ export function updatePlayer(dt, k) {
   P.attackT = Math.max(0, P.attackT - dt);
   if (mob && mining) {
     P.mine = null;
-    if (o.track) P.foe = mob;                 // keep turning to face it while B stays held
+    P.foe = mob;                 // keep turning to face it while B stays held
     if (P.attackT <= 0) {
       const held = heldSlot();
       const tool = held && ITEMS[held.id].tool;

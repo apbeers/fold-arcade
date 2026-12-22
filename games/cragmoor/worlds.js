@@ -4,7 +4,7 @@
 import { World } from './world.js';
 import { SEA, HEIGHT } from './defs.js';
 import { column } from './gen.js';
-import { viewRadius, S, world, R, kk, T, quietDrops, newState, newPlayer, toast, setS, setWorld, setQuietDrops } from './state.js';
+import { S, world, R, kk, T, quietDrops, newState, newPlayer, toast, setS, setWorld, setQuietDrops } from './state.js';
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
 import { clearMonsters, worldModeOf, peacefulIn, homePage } from './title.js';
@@ -12,6 +12,7 @@ import { openScreen, closeScreen } from './screens.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, splitSave, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
+import { inEffect } from './quality.js';
 
 // ---------------------------------------------------------------- world setup
 
@@ -29,7 +30,7 @@ export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges
   if (world) stopWorld();
   S.name ||= worldName(S.seed);
   setWorld(new World({
-    seed: S.seed, worldId: S.worldId, db: worldStore(S.worldId), freshChanges, radius: viewRadius(S.opts), workers: !!R,
+    seed: S.seed, halls: !!S.halls, worldId: S.worldId, db: worldStore(S.worldId), freshChanges, radius: inEffect().view, workers: !!R,
     chests: S.chests, growers: S.growers,
     onMesh: (c, data) => R?.setChunk(c, data),
     onUnload: (c) => R?.removeChunk(c),
@@ -309,8 +310,13 @@ export async function copyOf(id) {
   return { save, changes: Array.from(changes), chests };
 }
 
-// This player's own record in a world this phone has no copy of (it's on their other devices), or null.
-export const ownRecord = async (id) => (await mineIn(id).get()) || null;
+// This player's own record in a world this phone has no copy of (it's on their other devices), in this version's
+// format, or null; { kept } if it can't be converted yet (as copyOf).
+export async function ownRecord(id) {
+  const own = await mineIn(id).get();
+  if (!own) return null;
+  try { return upgradeSave(own); } catch (e) { return { kept: keptMessage('Your bag in this world', e) }; }
+}
 
 // The host: another copy's changes come in. Where both changed the same block or chest, ours stays.
 export async function applyMerge(m) {
@@ -337,7 +343,7 @@ export function enterShared(w, m, copy, who = 'the host', own = null) {
   setS(newState(w.seed));
   wire();
   S.opts = opts;
-  Object.assign(S, { worldId: w.worldId, name: w.name, shared: true, time: m.time, day: m.day, spawn: m.spawn, chests: m.chests || {}, growers: m.growers || {}, chestChanged: {} });
+  Object.assign(S, { halls: !!w.halls, worldId: w.worldId, name: w.name, shared: true, time: m.time, day: m.day, spawn: m.spawn, chests: m.chests || {}, growers: m.growers || {}, chestChanged: {} });
   applyMode(m.mode, { join: true });
   const P = S.player;
   const me = copy?.save?.player ? copy.save : own?.player ? own : null;
@@ -347,7 +353,7 @@ export function enterShared(w, m, copy, who = 'the host', own = null) {
   // where you could start: next to a player already here (the host's spot), or where this copy last had you
   S.joining = { who, near: [...w.at], left: usableSpot(mine) ? [mine.x, mine.y, mine.z] : null, never: !mine };
   S.bed = (me || m.you)?.bed || null;
-  for (const k of ['stats', 'goals', 'seen', 'placedKinds', 'seenVaults']) if (me?.[k]) S[k] = structuredClone(me[k]);
+  for (const k of ['stats', 'goals', 'seen', 'placedKinds']) if (me?.[k]) S[k] = structuredClone(me[k]);
   [P.x, P.y, P.z] = w.at;
   Object.assign(P, { frozen: true, vx: 0, vy: 0, vz: 0, flying: false });
   S.phase = 'play';

@@ -33,19 +33,69 @@
 // in place or returns a new one. Never remove a step: old saves still need it.
 
 export const F = {
-  save: 2,          // the JSON save's version (game.saveVersion)
+  save: 3,          // the JSON save's version (game.saveVersion)
   saveSteps: {      // N: (save) => save, from version N - 1 to N
     // 2: a world's "meta" no longer holds a player (whoever saved last): each has their own record, MINE below.
     // The slot's save (this player's) is as it was; a meta from version 1 still has a player in it, and
     // worlds.js myPart() works out whose.
     2: (d) => d,
+    // 3: Cragmoor made simpler: vaults and their boss, bees and honey, the Cooking Pot and stews are gone. What a
+    // player had of them becomes something ordinary worth about as much (swapSlot below), wherever it is: bags,
+    // chests, on the ground, what the host keeps for each guest. Worlds from before keep their sunken halls as plain
+    // ruins (halls: gen.js builds them only for these), so explored land stays as it was.
+    3: (d) => {
+      const slots = (list) => (Array.isArray(list) ? list.map(swapSlot) : list);
+      const bag = (p) => (p && typeof p === 'object' ? { ...p, inv: slots(p.inv) } : p);
+      const without = (o, ids) => (o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([k]) => !ids.includes(k))) : o);
+      const each = (o, fn) => (o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fn(v)])) : o);
+      const { vaults, seenVaults, ...out } = d;
+      if (out.player) out.player = bag(out.player);
+      if (out.guests) out.guests = each(out.guests, bag);
+      if (out.chests) out.chests = each(out.chests, slots);
+      if (Array.isArray(out.loose)) out.loose = out.loose.map((l) => {      // [item, n, x, y, z, age, wear, keep]
+        if (!Array.isArray(l) || !SWAPS[l[0]]) return l;
+        const s = swapSlot({ id: l[0], n: l[1], dmg: l[6] });
+        return [s.id, s.n, l[2], l[3], l[4], l[5], s.dmg, ...l.slice(7)];
+      });
+      if (out.goals) out.goals = without(out.goals, ['heart']);
+      if (out.seen) out.seen = without(out.seen, Object.keys(SWAPS));
+      if (out.placedKinds) out.placedKinds = without(out.placedKinds, Object.keys(SWAPS));
+      if (typeof out.seed === 'number') out.halls = true;                     // (the world's part, not a player's)
+      return out;
+    },
   },
-  world: 1,         // the world blocks' format
-  worldSteps: {},   // N: { chunk(blocks, meta, key), changes(list) }, from format N - 1 to N
+  world: 2,         // the world blocks' format
+  worldSteps: {     // N: { chunk(blocks, meta, key), changes(list) }, from format N - 1 to N
+    // 2: beehives (102) become a log like the trunk they hung on, cooking pots (103) a forge, which cooks too
+    2: {
+      chunk(blocks, meta) { for (let i = 0; i < blocks.length; i++) if (OLD_BLOCKS[blocks[i]]) { blocks[i] = OLD_BLOCKS[blocks[i]]; meta[i] = 0; } },
+      changes(list) { for (let i = 3; i < list.length; i += 5) if (OLD_BLOCKS[list[i]]) { list[i] = OLD_BLOCKS[list[i]]; list[i + 1] = 0; } },
+    },
+  },
 };
 
+// Save step 3 and world step 2: what each thing that's gone becomes. Plain numbers, never to change: old saves need them.
+const OLD_BLOCKS = { 102: 8, 103: 26 };
+const SWAPS = {             // item: [what it becomes, how many for one]
+  102: [12, 8],             // beehive: ashwood planks
+  103: [131, 3],            // cooking pot: iron ingots
+  141: [185, 1], 221: [185, 1],     // berry stew, harvest stew: root pie
+  212: [132, 5],            // maw heart: sunstone
+  213: [163, 1],            // Heartblade: sunstone sword, as worn as it was
+  216: [19, 1],             // glass jar: glass
+  217: [167, 1], 219: [167, 2],     // honey jar, honey cake: bread
+  218: [138, 1],            // honeycomb: silk
+  220: [194, 2],            // fish stew: grilled fish
+  222: [134, 2],            // glazed roast: roast meat
+};
+function swapSlot(s) {
+  const to = s && SWAPS[s.id];
+  if (!to) return s;
+  return { ...s, id: to[0], n: (s.n || 1) * to[1], dmg: s.id === 213 ? Math.floor((s.dmg || 0) * 1500 / 2500) : 0 };
+}
+
 // What in a save is the player's, not the world's: kept in their own record in the world (k.worlds.mine).
-const MINE = ['player', 'bed', 'stats', 'goals', 'seen', 'placedKinds', 'seenVaults', 'dead', 'flying'];
+const MINE = ['player', 'bed', 'stats', 'goals', 'seen', 'placedKinds', 'dead', 'flying'];
 // A save as [the world's part (its "meta"), the player's part].
 export function splitSave(d) {
   const w = {}, me = { sv: d.sv, savedAt: d.savedAt };
@@ -88,13 +138,11 @@ const CHUNK_KEY = /^-?\d+,-?\d+$/;
 export async function prepareWorld(db, id, { rle, decode }) {
   if (!db) return { v: F.world };
   const rec = await db.get('format');
+  // a new world writes nothing until it has something to keep (world.js put): no empty worlds online
+  if (!rec && !(await db.keys('')).length) return { v: F.world, fresh: true };
   const v = Number.isInteger(rec?.v) ? rec.v : 1;
   if (v > F.world) throw new WorldKept(`made by a newer Cragmoor (world format ${v})`, { newer: true });
-  if (v === F.world) {
-    // a new world writes nothing until it has something to keep (world.js put): no empty worlds online
-    if (!rec) { if (!(await db.keys('')).length) return { v, fresh: true }; const r = { v }; await db.set('format', r); return r; }
-    return rec;
-  }
+  if (v === F.world) return rec;
   const was = `was${v}:`;
   const keys = (await db.keys('')).filter((k) => CHUNK_KEY.test(k));
   const out = [];

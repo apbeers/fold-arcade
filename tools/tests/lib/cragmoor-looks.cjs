@@ -14,8 +14,6 @@ const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
 async function openLooks() {
   const b = await launch({ gl: true });
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked' });   // (nothing drawn till the pictures)
-  // shadows off (software WebGL draws a frame in a fraction of the time), as a player can set
-  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('fa:cragmoor/device/opts', JSON.stringify({ v: { v: 4, shaders: true, shadows: false }, at: 0 })); } } catch {} });
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/build\.json|404/.test(m.text()) || /shader|program/i.test(m.text()) && m.type() === 'warning') errors.push(m.text().slice(0, 300)); });
@@ -25,6 +23,7 @@ async function openLooks() {
     try { return await new AF('d', s)(m._debug); } catch (e) { return 'ERR ' + e.message; }
   }, src);
   await p.goto(BASE + 'play.html?g=cragmoor');
+  await dbg('d.force.shadows = false; return 1');       // (software WebGL draws a frame in a fraction of the time)
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 60000, 300);
   // main menu → Singleplayer → Create New World → create, each press seen landing on the next page
   const where = () => dbg('return d.S.phase + ":" + d.home.page');
@@ -70,7 +69,7 @@ async function openLooks() {
   const settle = async (n = 3) => { for (let i = 0; i < n; i++) { await hold(); await frame(p); } };
   const shot = async (name, still = false) => { await hold(); await frame(p); await hold(); return dbg(`return window.__cap('${name}', ${still})`); };
   const diff = async (a, c) => JSON.parse(await dbg(`return JSON.stringify(window.__diff('${a}', '${c}'))`));
-  const shaders = async (on) => { await dbg(`d.S.opts.shaders = ${on}; d.S.optsChanged = true; return 1`); await settle(4); };
+  const shaders = async (on) => { await dbg(`d.force.shaders = ${on}; return 1`); await settle(4); };
   const costs = {};
   // one effect: its picture off and on (the rest on), the difference, and its main-thread time and draw calls
   // (the grass near you gathered first, so it's the same in both pictures)

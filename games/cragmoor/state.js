@@ -10,19 +10,13 @@ export const newWorldId = () => `${hex4()}${hex4()}-${hex4()}-4${hex4().slice(1)
 export const DAY = 720;                    // seconds for a full day and night
 export const EYE = 1.62;
 export const REACH = 5;
-// chunks loaded around you, by the View distance option (the last few are for trying on a phone)
-export const VIEW_RADIUS = [3, 4, 6, 8, 11, 14];
-export const VIEW_NAMES = ['Near', 'Normal', 'Far', 'Very far', 'Extreme', 'Max'];
-export const viewRadius = (o) => VIEW_RADIUS[o?.view] ?? 4;
-// How far you see before the fog closes in, in blocks: the edge of what's drawn
-export const viewDistance = (o) => (viewRadius(o) - 0.15) * 16;
 export let S = null;                       // everything that is saved (and some that isn't)
 export let world = null;
 export let R = null;                       // the Renderer (3D only)
 export let kk = null;
 export let T = null;                       // playing together (together.js), made once
 export let quietDrops = false;             // the host applying a guest's digging: what falls is theirs
-export const DEFAULT_OPTS = { shadows: true, view: 2, sens: 5, invert: false, autoJump: true, debug: false, shaders: true, textures: 'classic', track: true, growAway: false, goalHints: false, graphics: 'auto', render: 'auto', v: 5 };
+export const DEFAULT_OPTS = { sens: 5, invert: false, goalHints: false, v: 6 };
 
 export function newState(seed) {
   return {
@@ -30,8 +24,9 @@ export function newState(seed) {
     time: 0.04, day: 0,
     player: newPlayer(),
     spawn: null,
-    mobs: [], spits: [], loose: [], sprout: {}, eggs: [], arrows: [], vaults: {}, seenVaults: [], mapView: null, ui: null, itemName: null, weather: null,
+    mobs: [], spits: [], loose: [], sprout: {}, eggs: [], arrows: [], mapView: null, ui: null, itemName: null, weather: null,
     chests: {}, growers: {},
+    halls: false,         // a world from before save version 3: its land has sunken halls (structures.js)
     stats: { mined: 0, placed: 0, kills: 0, crafted: 0 },
     creative: false,      // Creative mode: no harm, no hunger, any item, flying, instant mining
     peaceful: false,      // Peaceful: no monsters, no hunger, health comes back (YOUR mode: each player has their own)

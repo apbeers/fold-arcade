@@ -81,7 +81,7 @@ function caveField(seed, cx, cz) {
   };
 }
 
-export function generateChunk(seed, cx, cz) {
+export function generateChunk(seed, cx, cz, halls = false) {
   const S = CHUNK * CHUNK;
   const blocks = new Uint8Array(S * HEIGHT);
   const meta = new Uint8Array(S * HEIGHT);
@@ -199,11 +199,6 @@ export function generateChunk(seed, cx, cz) {
       const pine = col.biome === TUNDRA || col.biome === HIGH || (col.biome === FOREST && hash2(seed + 14, gx, gz) < 0.25);
       const height = (pine ? 6 : 4) + Math.floor(hash2(seed + 15, gx, gz) * 3);
       tree(blocks, x0, z0, tx, col.h + 1, tz, height, pine, hash2(seed + 16, gx, gz));
-      // now and then a wild beehive hangs on the trunk, full of honey
-      if (!pine && (col.biome === MEADOW || col.biome === FOREST) && hash2(seed + 19, gx, gz) < (col.biome === MEADOW ? 0.25 : 0.05)) {
-        const hx = tx - x0 + 1, hy = col.h + height - 2, hz = tz - z0;   // just under the leaves
-        if (hx >= 0 && hx < CHUNK && hz >= 0 && hz < CHUNK && hy < HEIGHT) { blocks[IDX(hx, hy, hz)] = B.hive; meta[IDX(hx, hy, hz)] = 5; }
-      }
     }
   }
 
@@ -212,8 +207,8 @@ export function generateChunk(seed, cx, cz) {
     const c = cols[8 + 8 * CHUNK];
     if (c.h > SEA + 1 && c.biome !== HIGH) ruin(blocks, meta, c.h, rng((seed + cx * 31 + cz * 17) | 0));
   }
-  // ---- hamlets, dungeons and vaults (structures.js)
-  buildStructures(seed, cx, cz, blocks, meta, cols, { MEADOW, FOREST, DESERT, TUNDRA });
+  // ---- hamlets, dungeons and an old world's sunken halls (structures.js)
+  buildStructures(seed, cx, cz, blocks, meta, cols, { MEADOW, FOREST, DESERT, TUNDRA }, halls);
   return { blocks, meta };
 }
 

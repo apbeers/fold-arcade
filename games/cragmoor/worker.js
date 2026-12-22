@@ -1,7 +1,7 @@
 // World worker: generates chunks and builds their lit meshes off the main thread, so
 // the game never stutters while the world loads around you.
 //
-//   { op: 'gen', job, seed, cx, cz }            -> { job, blocks, meta }
+//   { op: 'gen', job, seed, cx, cz, halls }     -> { job, blocks, meta }
 //   { op: 'mesh', job, chunks: [9], meta }      -> { job, solid, water, light, flames, tufts, vis, shadowFrom }   (mesh.js)
 
 import { generateChunk } from './gen.js';
@@ -13,7 +13,7 @@ self.onmessage = (e) => {
   const d = e.data;
   try {
     if (d.op === 'gen') {
-      const { blocks, meta } = generateChunk(d.seed, d.cx, d.cz);
+      const { blocks, meta } = generateChunk(d.seed, d.cx, d.cz, d.halls);
       self.postMessage({ job: d.job, blocks, meta }, [blocks.buffer, meta.buffer]);
     } else if (d.op === 'mesh') {
       const r = meshChunk(d.chunks, d.meta);

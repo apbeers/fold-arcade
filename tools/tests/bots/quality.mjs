@@ -8,7 +8,7 @@
 //   node tools/tests/bots/quality.mjs
 
 import { createQuality } from '../../../kit/quality.js';
-import { ladder, capOpts, scaleFor, PRESET, GRAPHICS } from '../../../games/cragmoor/quality.js';
+import { ladder, FULL, PRESET } from '../../../games/cragmoor/quality.js';
 
 let pass = 0, fail = 0;
 const check = (name, ok, detail = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
@@ -127,30 +127,28 @@ function make(opts) {
   const L = ladder(false), D = ladder(true);
   check('Cragmoor: a ladder of levels, best first, the computer\'s longer (sharpness to 60%)', L.length >= 8 && D.length === L.length + 2 && D[D.length - 1].scale === 0.6);
   check('…phones never under 80% sharpness', L.every((s) => (s.scale ?? 1) >= 0.8));
-  const mine = { shaders: true, shadows: true, view: 4 };
-  check('the top level changes none of your options', JSON.stringify(capOpts(mine, L[0])) === JSON.stringify(mine));
-  let ok = true;
-  for (const s of D) { const e = capOpts(mine, s); if ((e.shadows && !mine.shadows) || (e.shaders && !mine.shaders) || e.view > mine.view) ok = false; }
-  const off = { shaders: false, shadows: false, view: 0 };
-  for (const s of D) { const e = capOpts(off, s); if (e.shaders || e.shadows || e.view > 0 || e.looks) ok = false; }
-  check('every level only ever lowers your options, never raises them', ok);
+  const at = (s) => ({ ...FULL, ...s });
+  const full = at(L[0]);
+  check('the top level draws everything', full.looks === 'full' && full.shaders && full.shadows && full.scale === 1);
   let mono = true;
-  for (let i = 1; i < D.length; i++) { const a = capOpts(mine, D[i - 1]), b = capOpts(mine, D[i]); if (b.view > a.view || (b.shaders && !a.shaders) || (b.shadows && !a.shadows) || (D[i].scale ?? 1) > (D[i - 1].scale ?? 1)) mono = false; }
+  for (let i = 1; i < D.length; i++) { const a = at(D[i - 1]), b = at(D[i]); if (b.view > a.view || (b.shaders && !a.shaders) || (b.shadows && !a.shadows) || b.scale > a.scale || (b.looks === 'full' && a.looks !== 'full')) mono = false; }
   check('each level is no better than the one above it', mono);
-  check('presets Low, Medium, High, Ultra sit on the ladder, in order', PRESET.ultra === 0 && PRESET.ultra < PRESET.high && PRESET.high < PRESET.medium && PRESET.medium < PRESET.low && PRESET.low < L.length && GRAPHICS[0] === 'auto');
-  check('sharpness follows the level (full at the top)', scaleFor(L[0]) === 1 && scaleFor(L[2]) === 0.9);
-  check('Low turns Shaders off and the view down to Normal; Medium keeps Shaders, without shadows', !capOpts(mine, L[PRESET.low]).shaders && capOpts(mine, L[PRESET.low]).view === 1 && capOpts(mine, L[PRESET.medium]).shaders && !capOpts(mine, L[PRESET.medium]).shadows);
+  check('…and draws something less', D.every((s, i) => !i || JSON.stringify(at(s)) !== JSON.stringify(at(D[i - 1]))));
+  check('presets Low, Medium, High, Ultra sit on the ladder, in order', PRESET.ultra === 0 && PRESET.ultra < PRESET.high && PRESET.high < PRESET.medium && PRESET.medium < PRESET.low && PRESET.low < L.length);
+  const low = at(L[PRESET.low]), medium = at(L[PRESET.medium]);
+  check('Low turns Shaders off and brings the view nearer; Medium keeps Shaders, without shadows', !low.shaders && !low.shadows && low.view < full.view && medium.shaders && !medium.shadows && medium.view === full.view);
 }
-// ---- Cragmoor in play: the Graphics option drives k.quality, and the options in effect follow the level
+// ---- Cragmoor in play: the Graphics option drives k.quality, and what is drawn follows the level
 {
   const { startGame, run } = await import('../lib/cragmoor.mjs');
   const g = await startGame(), d = g.debug, k = g.k;
   g.step = (secs) => run(g, secs / 60);
   check('the running game defines its ladder on k.quality', k.quality.levels.length >= 8, k.quality.levels.length);
-  k.graphics.set('low'); d.S.optsChanged = true; g.step(3);
+  k.graphics.set('low'); g.step(3);
   check('Options → Graphics Low: the fixed level in use', k.quality.level === PRESET.low && !k.quality.auto, JSON.stringify(k.quality.info()));
-  k.graphics.set('auto'); d.S.optsChanged = true; g.step(3);
-  check('Options → Graphics Auto: Auto again', k.quality.auto);
+  check('…and what is drawn follows it: a nearer view, no Shaders', d.world.radius === 4 && !d.inEffect().shaders && k.renderScale === 0.8, JSON.stringify(d.inEffect()));
+  k.graphics.set('auto'); g.step(3);
+  check('Options → Graphics Auto: Auto again', k.quality.auto && d.world.radius === FULL.view && d.inEffect().shaders);
 }
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

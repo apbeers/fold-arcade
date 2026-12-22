@@ -3,7 +3,7 @@
 // about. For each scene: draw calls and triangles of one frame (and of the shadow map), the chunks' geometry in
 // memory, the main thread's time a frame (the 3D frame's own work and the draw, the middle of 20), and a picture
 // drawn at 640 x 450 straight from the renderer (no HUD, clouds or flames, which change from run to
-// run: what changes with the meshes) as tools/tests/out/bench-<label>-<scene>.png. VIEW=n sets the View distance step.
+// run: what changes with the meshes) as tools/tests/out/bench-<label>-<scene>.png. VIEW=n sets how many chunks you see.
 //
 //   node tools/cragmoor-renderbench.cjs [label] [scene,scene...]     (server: tools/test-server.sh start)
 //   node tools/cragmoor-renderbench.cjs --diff <labelA> <labelB>      pixel differences between two runs
@@ -78,7 +78,7 @@ async function bench(label, only) {
   await until(() => dbg('return !!d.world && d.world.chunks.size >= 9'), 60000, 300);
   // a fixed world: seed 12345, Creative, flying, noon, clear, the looks this run asks for
   console.log('reset:', await dbg(`const st = await import('/games/cragmoor/state.js'); d.reset(st.kk, ${SEED});
-    Object.assign(d.S.opts, { shaders: ${!!process.env.SHADERS}, shadows: ${!process.env.NOSHADOWS}, view: ${process.env.VIEW || 1} }); return d.S.seed`));
+    Object.assign(d.force, { shaders: ${!!process.env.SHADERS}, shadows: ${!process.env.NOSHADOWS}, view: ${process.env.VIEW || 4} }); return d.S.seed`));
   for (let i = 0; i < 4 && (await dbg("return d.S.phase")) === 'title'; i++) { await p.keyboard.press('z'); await p.waitForTimeout(400); }   // main menu → Singleplayer → Create New World → create
   await until(() => dbg(`return d.S.phase === 'play' && d.S.seed === ${SEED}`), 60000, 300);
   await dbg(`d.S.setMode('creative'); d.setTime(0.3); d.S.timeLock = true; d.setWeather?.('clear'); return true`);

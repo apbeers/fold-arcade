@@ -33,6 +33,7 @@ The game API (every field a game module can set) is documented at the top of `ki
 | Particles and floating text | `k.fx.burst(x, y, color)`, `k.fx.text(x, y, '+50')` | `fx.js` |
 | Sound effects without audio files | `k.sound.play('coin' \| 'hit' \| 'jump' \| 'shoot' \| 'explode' \| 'power' \| 'die' \| 'clear' \| 'start' \| 'select' \| 'bump')`, `tone()`, `noise()`, `loop()` | `sound.js` |
 | Background music without audio files | `music: true`, then `k.music.play({ mood: 'day' \| 'night' \| 'cave' \| 'title' })`, `k.music.set({ mood })`, `k.music.stop()`; adds Music On/Off to the menu | `music.js` |
+| A Sound on/off row in the game's own options | `k.soundOn()` reads the player's choice (the pause menu's), `k.soundOn(true or false)` sets it | `kit.js` |
 | Wind, rain, water hiss | `k.sound.loop({ noise: true, filter: 600, vol: 0.02 })`, `.set({ vol, filter })` | `sound.js` |
 | Maths and collisions | `k.util.clamp`, `lerp`, `randInt`, `pick`, `dist`, `rectsOverlap`, `circleRect`, `timers()` | `util.js` |
 | Screen shake, clock | `k.shake(px)`, `k.time` | `kit.js` |

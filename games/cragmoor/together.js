@@ -18,7 +18,7 @@
 // Messages (type: data):
 //   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
 //                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items } (they fell)
-//   host -> guest  welcome: { worldId, name, seed, wf (world format), at } · merged: time, chests, mode, … ·
+//   host -> guest  welcome: { worldId, name, seed, halls (it has sunken halls), wf (world format), at } · merged: time, chests, mode, … ·
 //                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
 //                  chunk: { k, d } · mobs: creatures, spit, time · hurt · give · mode (the world's own setting) · morning
 //   everyone       p: where you are · chest: { k, slots }
@@ -184,7 +184,7 @@ export function createTogether(G) {
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
           lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z)]),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
-          t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100] : null, va: Object.keys(S.vaults || {}),
+          t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100] : null,
         });
         const key = `${S.creative}${S.worldPeaceful}${S.timeLock}`;
         if (key !== T.modeKey) { T.modeKey = key; s.send('mode', modeOf(S)); }
@@ -331,7 +331,8 @@ export function createTogether(G) {
       G.copyOf(d.worldId).then(async (copy) => {
         T.own = copy ? null : await G.ownRecord(d.worldId).catch(() => null);      // (played on another device of ours)
         if (T.welcome !== d) return;               // (left meanwhile)
-        if (copy?.kept) { T.end(copy.kept); return; }   // our copy can't be opened yet: it isn't touched
+        const kept = copy?.kept || T.own?.kept;
+        if (kept) { T.end(kept); return; }   // our copy can't be opened yet: it isn't touched
         T.copy = copy;
         T.s?.send('merge', { changes: copy?.changes || [], chests: copy?.chests || {} }, 0);
       });
@@ -377,7 +378,6 @@ export function createTogether(G) {
       if (Math.abs(S.time - d.t) > 0.002) S.time = d.t;
       S.day = d.d;
       if (Array.isArray(d.we)) S.weather = { kind: d.we[0], amt: +d.we[1] || 0, t: 999 };
-      if (Array.isArray(d.va)) S.vaults = Object.fromEntries(d.va.map((v) => [v, true]));
     } else if (type === 'hurt') {
       G.hurtPlayer(d.dmg, { x: d.x, z: d.z }, { gentle: !!d.g });
     } else if (type === 'give') {
@@ -455,7 +455,7 @@ export function createTogether(G) {
   const online = () => G.k.online;
   const welcome = (to) => {
     const S = G.S, P = S.player;
-    T.s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, wf: F.world, at: [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)], id: to }, to);
+    T.s.send('welcome', { worldId: S.worldId, name: S.name, seed: S.seed, halls: !!S.halls, wf: F.world, at: [r2(P.x + 1.5), r2(P.y), r2(P.z + 1.5)], id: to }, to);
   };
   // A guest's own copy of an online world: the one it has under the host's id or with this online id.
   const localId = (w) => {

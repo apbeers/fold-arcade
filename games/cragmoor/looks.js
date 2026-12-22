@@ -25,9 +25,6 @@ const LEVELS = {
   light: { lamps: 1, water: 1, rays: 0.5, night: 1, wet: 0.5, fireflies: 0.5, glow: 1, grade: 1, grass: 0.4 },
 };
 export const effectsFor = (level) => ({ ...(LEVELS[level] || LEVELS.full) });
-// the options in effect say Full, or Light (a lower graphics level, quality.js)
-export const lookLevel = (opts) => (opts?.looks === 'light' ? 'light' : 'full');
-
 // Wind in the leaves and grass: a stronger wind sways them only a little faster (at most 1.3 times, calm to gale)
 // but bends them farther, and leans them steadily downwind. speed: the sway's clock rate; amp: how far they swing
 // (1: as in still air); lean: the steady lean downwind (blocks at the top of a plant).
@@ -61,7 +58,7 @@ export function looksView() {
   const wind = amt * (storm ? 1 : 0.4), a = dayHash(S.seed || 0, S.day || 0) * Math.PI * 2;
   return {
     looks: {
-      level: lookLevel(inEffect(S.opts)),
+      level: inEffect().looks,
       groundWet: G.wet,
       phase: moonPhase(S.day),
       stars: ((S.day || 0) % 365 + t) * Math.PI * 2,

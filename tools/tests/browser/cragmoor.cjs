@@ -65,8 +65,8 @@ const standIns = () => {
   await draw3d(p); await p.screenshot({ path: path.join(OUT, 'cragmoor-play.png'), clip: TOP });
   const rich = await dbg('return !!(d.R && d.R.rich && d.R.post && d.R.post.rt)');
   check('Shaders mode renders through post-processing', rich);
-  await dbg('d.S.opts.shaders = false; d.S.optsChanged = true;');
-  await until(() => dbg('return !d.R.rich && !d.S.optsChanged'), 5000);
+  await dbg('d.force.shaders = false');
+  await until(() => dbg('return !d.R.rich'), 5000);
 
   // ---------------------------------------------------------------- touch (the Duo)
   const cdp = await ctx.newCDPSession(p);
@@ -116,16 +116,16 @@ const standIns = () => {
   const bag = await ui();
   await tapGame(160 - 4 * 24 + 2 * 48 + 23, 48);          // Bag, Craft, Options, Guide
   const opts = await ui();
-  const fps0 = await dbg('return d.S.opts.debug');
-  await tapGame(150, await dbg("return d.optionY('Debug')"));
-  const fps1 = await dbg('return d.S.opts.debug');
+  const inv0 = await dbg('return d.S.opts.invert');
+  await tapGame(150, await dbg("return d.optionY('Invert')"));
+  const inv1 = await dbg('return d.S.opts.invert');
   await draw3d(p); await p.screenshot({ path: path.join(OUT, 'cragmoor-options.png'), clip: TOP });
   await tapGame(302, 48);
   const closed = await ui();
-  check('touching the game screen: hotbar → bag → Options → a setting → ✕', bag === 'bag' && opts === 'options' && fps1 === !fps0 && closed === null, `${bag} → ${opts} → debug ${fps0}→${fps1} → ${closed}`);
+  check('touching the game screen: hotbar → bag → Options → a setting → ✕', bag === 'bag' && opts === 'options' && inv1 === !inv0 && closed === null, `${bag} → ${opts} → invert ${inv0}→${inv1} → ${closed}`);
   const phoneOpts = await dbg('return d.optionRows().map((r) => r.label)');
-  check('a phone\'s Options list: Look speed, Invert look, Debug info; no Resolution', !!phoneOpts && phoneOpts.includes('Debug info') && phoneOpts.includes('Look speed') && phoneOpts.includes('Invert look') && !phoneOpts.includes('Resolution'), phoneOpts?.join(', '));
-  if (fps1 !== fps0) await dbg('d.S.opts.debug = a', fps0);
+  check('a phone\'s Options list: Graphics, Look speed, Invert look, Sound, Goals, Game mode', phoneOpts?.join() === 'Graphics,Look speed,Invert look,Sound,Goals,Game mode', phoneOpts?.join(', '));
+  if (inv1 !== inv0) await dbg('d.S.opts.invert = a', inv0);
 
   // ---------------------------------------------------------------- a controller
   const pad = (fn) => p.evaluate(fn);
@@ -156,7 +156,7 @@ const standIns = () => {
   // The same page as a computer: 1440 × 900, the kit's desktop layout (asComputer, lib/browser.cjs).
   await asComputer(p);
   // software WebGL is slow at this size: the lowest graphics and half sharpness (Options → Graphics, Resolution)
-  const fast = () => dbg("Object.assign(d.S.opts, { graphics: 'low', render: 0.5, shadows: false, shaders: false })");
+  const fast = () => dbg("d.kk.graphics.set('low'); d.kk.graphics.setResolution(0.5)");
   // Options → Save and quit (a click): Select World; Esc back to the main menu (a world kept, so Continue first)
   // (a screen that changes shape mid-game pauses it, as when a phone is turned: Resume)
   if (await until(async () => /Resume/.test(await menu(p)), 3000)) await p.click('#fa-menu button:has-text("Resume")');
@@ -368,7 +368,7 @@ const standIns = () => {
   // Graphics on a computer: Resolution too (the kit's selector, kept for Cragmoor on this computer); Options
   // keeps Debug info, with the stick's speed and invert (the mouse's are the kit's Controls)
   const optsD = await dbg('return d.optionRows().map((r) => r.label)');
-  check('Options on a computer: Stick speed and Invert stick, Debug info; Resolution is in Graphics', !optsD.includes('Resolution') && optsD.includes('Debug info') && optsD.includes('Stick speed') && optsD.includes('Invert stick'), optsD.join(', '));
+  check('Options on a computer: Stick speed and Invert stick; Resolution is in Graphics', !optsD.includes('Resolution') && optsD.includes('Stick speed') && optsD.includes('Invert stick'), optsD.join(', '));
   await p.evaluate(() => (document.body.dataset.locked === '1' ? window.__escLock() : document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }))));
   await until(() => p.evaluate(() => !document.getElementById('fa-menu').hidden), 3000);
   await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((e) => /Graphics/.test(e.textContent))?.click()); await frame(p);
@@ -381,9 +381,9 @@ const standIns = () => {
   await dbg("d.kk.graphics.setResolution('auto')");
   const auto = await until(() => dbg('return d.kk.renderScale !== 0.75 ? d.kk.graphics.resolutionLabel() : null'), 3000);
   check('…Resolution 75% draws the 3D view at three quarters sharpness, Auto follows Graphics', rs === 0.75 && /^Auto/.test(auto), `${rs} ${auto}`);
-  const debug0 = await dbg('return d.S.opts.debug');
+  const debug0 = await dbg('return !!d.S.debug');
   await press(p, 'F3');
-  const debug1 = await dbg('return d.S.opts.debug');
+  const debug1 = await dbg('return !!d.S.debug');
   check('…and F3 turns Debug info on', debug1 === !debug0, `${debug0} ${debug1} ${await menu(p)} ${await dbg('return JSON.stringify([d.S.ui, d.S.phase, d.kk.input.enabled])')}`);
 
   const manual = await p.evaluate(async () => (await import('/games/cragmoor/manual.js')).MANUAL.map((s) => s.title + ' ' + s.body).join(' '));

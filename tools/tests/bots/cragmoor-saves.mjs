@@ -17,6 +17,7 @@ const db = fakeWorlds();          // k.worlds in memory, every world's pieces in
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const g = await loadGame('cragmoor');
 const d = g.debug, F = d.F;
+const W = F.world, V = F.save;      // today's formats: the conversions below are the next ones
 g.k.worlds = db;
 async function play(secs) { for (let i = 0; i < secs * 60; i++) { g.game.update(1 / 60, g.k); if (i % 4 === 0) await tick(); } }
 async function untilOpen(max = 10) {
@@ -56,36 +57,36 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   await d.stashWorld();
   await tick();
   const key = keyOf(x, z);
-  check('its edited chunk and format are saved', !!db.m.get(`${id}:${key}`) && db.m.get(`${id}:format`)?.v === 1);
+  check('its edited chunk and format are saved', !!db.m.get(`${id}:${key}`) && db.m.get(`${id}:format`)?.v === W);
   await newWorld();                                       // play somewhere else meanwhile
 
-  // two updates later: planks became bricks (format 2), bricks became stone bricks (format 3);
+  // two updates later: planks became bricks, then bricks became stone bricks;
   // the save gained a field in each
   const order = [];
-  F.world = 3;
-  F.worldSteps[2] = {
-    chunk(blocks) { order.push(2); for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.ashplanks) blocks[i] = B.brick; },
+  F.world = W + 2;
+  F.worldSteps[W + 1] = {
+    chunk(blocks) { order.push(1); for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.ashplanks) blocks[i] = B.brick; },
     changes(list) { for (let i = 3; i < list.length; i += 5) if (list[i] === B.ashplanks) list[i] = B.brick; },
   };
-  F.worldSteps[3] = {
-    chunk(blocks) { order.push(3); for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.brick) blocks[i] = B.stonebrick; },
+  F.worldSteps[W + 2] = {
+    chunk(blocks) { order.push(2); for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.brick) blocks[i] = B.stonebrick; },
     changes(list) { for (let i = 3; i < list.length; i += 5) if (list[i] === B.brick) list[i] = B.stonebrick; },
   };
   let converted = null, convertedMe = null;
-  F.save = 4;                               // (a step gets a whole save, or only the world's or the player's part)
-  F.saveSteps[3] = (s) => ({ ...s, testA: 1 });
-  F.saveSteps[4] = (s) => { const out = { ...s, testB: s.testA + 1 }; if (s.seed != null) converted = out; else convertedMe = out; return out; };
+  F.save = V + 2;                               // (a step gets a whole save, or only the world's or the player's part)
+  F.saveSteps[V + 1] = (s) => ({ ...s, testA: 1 });
+  F.saveSteps[V + 2] = (s) => { const out = { ...s, testB: s.testA + 1 }; if (s.seed != null) converted = out; else convertedMe = out; return out; };
 
   await d.switchWorld(id);
   const opened = await untilOpen();
-  check('the old world opens after two world conversions, in order', opened && d.S.worldId === id && order.join('') === '23', `order ${order.join('')}`);
+  check('the old world opens after two world conversions, in order', opened && d.S.worldId === id && order.join('') === '12', `order ${order.join('')}`);
   check('its block went planks → bricks → stone bricks', d.world.get(x, y + 1, z) === B.stonebrick, `block ${d.world.get(x, y + 1, z)}`);
-  check('its save went through both save conversions', converted?.testB === 2 && converted.sv === 4 && convertedMe?.testB === 2 && d.S.player.hp === 13);
+  check('its save went through both save conversions', converted?.testB === 2 && converted.sv === V + 2 && convertedMe?.testB === 2 && d.S.player.hp === 13);
   const ch = db.m.get(`${id}:changes`);
   check('the shared-world change list was converted too', Array.isArray(ch) && ch[3] === B.stonebrick, JSON.stringify(ch));
   const fmt = db.m.get(`${id}:format`);
-  check('the world records its new format, not yet confirmed', fmt?.v === 3 && fmt.from === 1 && fmt.checked === false);
-  check('the originals are kept while it is new', blockIn(db.m.get(`${id}:was1:${key}`), x, y + 1, z) === B.ashplanks && db.m.get(`${id}:was1:changes`)?.[3] === B.ashplanks && db.m.get(`save:${id}.v2`)?.seed === SEED);
+  check('the world records its new format, not yet confirmed', fmt?.v === W + 2 && fmt.from === W && fmt.checked === false);
+  check('the originals are kept while it is new', blockIn(db.m.get(`${id}:was${W}:${key}`), x, y + 1, z) === B.ashplanks && db.m.get(`${id}:was${W}:changes`)?.[3] === B.ashplanks && db.m.get(`save:${id}.v${V}`)?.seed === SEED);
   await play(32);
   await tick(); await tick();
   check('after playing a while the old copies go', db.m.get(`${id}:format`)?.checked === true && ![...db.m.keys()].some((k) => k.startsWith(`${id}:was`)));
@@ -96,7 +97,7 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   makeSave('cragmoor', 1, {}, null, KV).write(slotSave);
   await KV.idle();
   const up = makeSave('cragmoor', F.save, g.game.saveMigrations, await openSaves('cragmoor', KV), KV).read();
-  check('the kit converts the save slot with the same chain', up?.v === 4 && up.data.testB === 2);
+  check('the kit converts the save slot with the same chain', up?.v === V + 2 && up.data.testB === 2);
 }
 
 // ---------------------------------------------------------------- 2. a conversion that throws
@@ -107,8 +108,8 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   await d.stashWorld();
   await newWorld();
   const before = snapshot(id);
-  F.world = 4;
-  F.worldSteps[4] = { chunk() { throw new Error('a bug in the conversion'); } };
+  F.world = W + 3;
+  F.worldSteps[W + 3] = { chunk() { throw new Error('a bug in the conversion'); } };
 
   const copy = await d.copyOf(id);
   check('a copy that can’t be converted isn’t shared with a host', !!copy?.kept, copy?.kept);
@@ -120,13 +121,13 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   const entry = d.worldList().find((w) => w.id === id);
   check('a failed conversion doesn’t open the world', !opened && d.S.worldId !== id && d.S.phase === 'title');
   check('…the player is told it is kept safe', /kept safe/.test(d.S.notice?.text || '') && /needs an update/.test(entry?.kept || ''), d.S.notice?.text);
-  check('…and nothing of it changed', snapshot(id) === before && db.m.get(`${id}:format`)?.v === 3);
+  check('…and nothing of it changed', snapshot(id) === before && db.m.get(`${id}:format`)?.v === W + 2);
   // starting a new world from the title doesn't lose it either
   d.S.startQueued = true; await untilOpen(); await play(1);   // (Create New World)
   check('…not even after playing another world', snapshot(id) === before && d.worldList().some((w) => w.id === id));
 
   // the next update fixes the conversion: the world opens
-  F.worldSteps[4] = { chunk(blocks) { for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.stonebrick) blocks[i] = B.rubble; } };
+  F.worldSteps[W + 3] = { chunk(blocks) { for (let i = 0; i < blocks.length; i++) if (blocks[i] === B.stonebrick) blocks[i] = B.rubble; } };
   await d.switchWorld(id);
   check('with the conversion fixed, it opens', await untilOpen() && d.S.worldId === id && d.world.get(x, y + 1, z) === B.rubble, `block ${d.world?.get(x, y + 1, z)}`);
   check('…and isn’t marked as needing an update any more', !d.worldList().find((w) => w.id === id)?.kept);
@@ -138,7 +139,7 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   await d.switchWorld(id);
   await untilOpen();
   check('a world from a newer version is kept, not opened', d.S.worldId !== id && /newer Cragmoor/.test(d.S.notice?.text || ''));
-  db.m.set(`${id}:format`, { v: 4 });
+  db.m.set(`${id}:format`, { v: W + 3 });
 }
 
 // ---------------------------------------------------------------- 3. a save conversion that throws
@@ -147,13 +148,13 @@ for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await tick(); }
   await d.stashWorld();
   await newWorld();
   const here = d.S.worldId;
-  F.save = 5;
-  F.saveSteps[5] = () => { throw new Error('bad save conversion'); };
+  F.save = V + 3;
+  F.saveSteps[V + 3] = () => { throw new Error('bad save conversion'); };
   const raw = JSON.stringify(db.m.get(`save:${id}`));
   await d.switchWorld(id);
   check('a save whose conversion fails isn’t opened, and the game carries on', d.S.worldId === here && d.world && /kept safe/.test(d.worldList().find((w) => w.id === id)?.kept || ''));
   check('…its save is untouched', JSON.stringify(db.m.get(`save:${id}`)) === raw);
-  F.saveSteps[5] = (s) => s;
+  F.saveSteps[V + 3] = (s) => s;
   await d.switchWorld(id);
   check('…and opens once fixed', await untilOpen() && d.S.worldId === id);
 }

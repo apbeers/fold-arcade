@@ -1,5 +1,5 @@
 // Cragmoor's 3D view: the colours of block light (pure, no imports: mesh.js in the world worker and the bots read
-// it). Torches, lanterns, the forge and the cooking pot burn warm orange, magma red-orange, glowgel green, sunstone
+// it). Torches, lanterns, and the forge burn warm orange, magma red-orange, glowgel green, sunstone
 // gold. Each light's colour spreads with its light in the
 // world worker's flood fill (mesh.js computeLight: a cell takes the colour of the brightest light reaching it),
 // and each vertex gets the colour of the light round it, mixed by how bright each is. Stored as two numbers (an
@@ -10,7 +10,7 @@
 // Linear RGB, brightest channel 1. The default (any glowing block not listed) is a torch's.
 const WARM = [1, 0.5, 0.17];
 const C = {
-  20: WARM, 42: [1, 0.6, 0.26], 26: [1, 0.42, 0.12], 103: [1, 0.55, 0.22],   // torch, lantern, forge, cooking pot
+  20: WARM, 42: [1, 0.6, 0.26], 26: [1, 0.42, 0.12], 103: [1, 0.42, 0.12],   // torch, lantern, forge (103: an old one, defs.js)
   37: [1, 0.26, 0.05],                                                        // magma
   43: [0.5, 1, 0.55],                                                         // glowgel
   18: [1, 0.82, 0.38],                                                        // sunstone

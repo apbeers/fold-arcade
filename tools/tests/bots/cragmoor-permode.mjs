@@ -85,12 +85,12 @@ const HOSTILE = ['shambler', 'skitter', 'spitter'];
 
   // anything else that can hurt a Peaceful player is gentle
   reset(); S.peaceful = true;
-  const boss = spawnAt('cragmaw', 1.5);
-  P.hp = 20; P.hurtT = 0; d.mobHooks().hurtPlayer(6, boss, P);
-  check('the Cragmaw does a quarter of the harm to a Peaceful player', Math.abs(P.hp - 18.5) < 0.01, `hp ${P.hp}`);
-  P.hp = 2; P.hurtT = 0; d.mobHooks().hurtPlayer(6, boss, P);
+  const bull = spawnAt('dog', 1.5);
+  P.hp = 20; P.hurtT = 0; d.mobHooks().hurtPlayer(6, bull, P);
+  check('an animal does a quarter of the harm to a Peaceful player', Math.abs(P.hp - 18.5) < 0.01, `hp ${P.hp}`);
+  P.hp = 2; P.hurtT = 0; d.mobHooks().hurtPlayer(6, bull, P);
   check('…and never the last heart', P.hp >= 1, `hp ${P.hp}`);
-  S.peaceful = false; P.hp = 20; P.hurtT = 0; d.mobHooks().hurtPlayer(6, boss, P);
+  S.peaceful = false; P.hp = 20; P.hurtT = 0; d.mobHooks().hurtPlayer(6, bull, P);
   check('a Survival player takes the full hit', P.hp === 14, `hp ${P.hp}`);
   S.peaceful = true; S.mobs = []; P.hp = 20; P.hurtT = 0;
   const wolf = spawnAt('dog', 1.2); damageMob(S, wolf, 1, P, d.mobHooks()); P.hurtT = 0; log = [];
@@ -100,8 +100,8 @@ const HOSTILE = ['shambler', 'skitter', 'spitter'];
   const hit = []; const realHG = d.T.hurtGuest; d.T.hurtGuest = (who, dmg, from, o) => hit.push({ who, dmg, o });
   reset(); S.peaceful = false;
   const fp = friend(2, 'peaceful'), fs = friend(-2, 'survival'); S.others = [fp, fs];
-  d.mobHooks().hurtPlayer(6, boss, fp); d.mobHooks().hurtPlayer(6, boss, fs);
-  check('a Peaceful friend takes the Cragmaw gently, a Survival one fully', hit.length === 2 && hit[0].dmg === 1.5 && hit[0].o.gentle === true && hit[1].dmg === 6 && !hit[1].o.gentle, JSON.stringify(hit.map((h) => h.dmg)));
+  d.mobHooks().hurtPlayer(6, bull, fp); d.mobHooks().hurtPlayer(6, bull, fs);
+  check('a Peaceful friend takes an animal’s hit gently, a Survival one fully', hit.length === 2 && hit[0].dmg === 1.5 && hit[0].o.gentle === true && hit[1].dmg === 6 && !hit[1].o.gentle, JSON.stringify(hit.map((h) => h.dmg)));
   hit.length = 0;
   const night = spawnAt('shambler', 5); d.mobHooks().hurtPlayer(3, night, fp); d.mobHooks().hurtPlayer(3, night, fs);
   check('a night monster’s bite lands on the Survival friend only', hit.length === 1 && hit[0].who === fs);

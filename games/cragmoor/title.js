@@ -3,7 +3,7 @@
 //   main     Singleplayer, Multiplayer, Options, Guide, and a Continue line for the world played last
 //   single   Select World: the worlds on this phone and friends' shared ones, newest first; Play Selected World,
 //            Create New World, Edit, Share, Delete (Leave, for a friend's), Back. H.host: pick one to host
-//   create   Create New World: name, game mode, seed
+//   create   Create New World: name, game mode, seed, goals (or not)
 //   edit     Edit World: rename, game mode, play it with friends
 //   confirm  Are you sure? (deleting)
 //   multi    Multiplayer (needs the internet): host a game (pick a world, show its code) or Join a friend
@@ -221,12 +221,13 @@ function pageOf() {
     return {
       title: H.host ? 'Create a world to host' : 'Create New World',
       items: [
-        settingRow(68, 'Name', H.name || worldName(S.seed), (d) => { H.name = cycleName(H.name || worldName(S.seed), d); }),
-        settingRow(90, 'Game mode', MODE_NAMES[mode], (d) => { const i = MODES.indexOf(modeOf()); setMode(MODES[(i + d + MODES.length) % MODES.length], true); }, { color: MODE_COLOR[mode] }),
-        settingRow(124, 'Seed', String(S.seed), () => setSeed(Math.floor(Math.random() * 2 ** 31))),
+        settingRow(62, 'Name', H.name || worldName(S.seed), (d) => { H.name = cycleName(H.name || worldName(S.seed), d); }),
+        settingRow(82, 'Game mode', MODE_NAMES[mode], (d) => { const i = MODES.indexOf(modeOf()); setMode(MODES[(i + d + MODES.length) % MODES.length], true); }, { color: MODE_COLOR[mode] }),
+        settingRow(114, 'Seed', String(S.seed), () => setSeed(Math.floor(Math.random() * 2 ** 31))),
+        ...(mode === 'creative' ? [] : [settingRow(146, 'Goals', S.opts.goalHints ? 'On' : 'Off', () => { S.opts.goalHints = !S.opts.goalHints; })]),   // (the same choice as Options → Goals)
         ...rowOf(172, [{ label: 'Create New World', go: create, main: true }, { label: 'Cancel', go: back }], 46, 228),
       ],
-      notes: [[MODE_HELP[mode], 112], ['◀▶ a new seed: its land is the one behind this menu', 146]],
+      notes: [[MODE_HELP[mode], 105], ['◀▶ a new seed: its land is the one behind this menu', 137]],
       keys: { a: create, b: back },
       hint: 'A create · B cancel · ◀▶ change',
       panel: box(36, 44, 248, 152),

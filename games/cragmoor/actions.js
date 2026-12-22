@@ -5,9 +5,7 @@ import { blockHitsEntity } from './physics.js';
 import { BLOCKS, ITEMS, B, I, HEIGHT, DIRS, breakInfo, SOLID, dropsOf } from './defs.js';
 import { column } from './gen.js';
 import { chestKind, chestLoot } from './structures.js';
-import { vaultLocked } from './vault.js';
 import { useSwitch } from './switches.js';
-import { useHive } from './bees.js';
 import { MOBS } from './mobs.js';
 import { removeItem, wear } from './inventory.js';
 import { openScreen } from './screens.js';
@@ -81,7 +79,6 @@ export function interact(t, k) {
     return true;
   }
   if (id === B.lever || id === B.button) return useSwitch(x, y, z, id, k);
-  if (id === B.hive) return useHive(x, y, z, k);
   if (id === B.gate) {
     const m = world.getMeta(x, y, z) ^ 4;
     world.set(x, y, z, B.gate, m);
@@ -103,14 +100,13 @@ export function interact(t, k) {
     const key = `${x},${y},${z}`;
     // Chests you build start empty (see place); the ones in ruins hold something.
     const kind = chestKind(S.seed, x, y, z, column(S.seed, x, z).h);
-    if (!S.chests[key] && kind === 'vault' && vaultLocked(x, z)) { toast('Sealed shut. Something guards this vault.'); snd.door?.(k); return true; }
     if (!S.chests[key]) S.chests[key] = chestLoot(S.seed, x, y, z, kind);
     const json = JSON.stringify(S.chests[key]);
     openScreen(S, 'chest', { chest: { slots: S.chests[key], title: 'Chest', key, base: json, orig: json } });
     snd.chest(k);
     return true;
   }
-  if (id === B.workbench || id === B.forge) {
+  if (id === B.workbench || id === B.forge || id === B.oldpot) {
     S.stations = nearStations(P);
     openScreen(S, 'craft');
     return true;

@@ -16,7 +16,7 @@ const g = await startGame();
 const d = g.debug, S = d.S, P = S.player;
 d.setTime(0.3); S.timeLock = true;
 run(g, 1);
-check('there are goals, from the first log to the Cragmaw', GOALS.length >= 12 && GOALS[0][0] === 'wood' && GOALS.at(-1)[0] === 'heart');
+check('there are goals, from the first log on', GOALS.length >= 11 && GOALS[0][0] === 'wood' && new Set(GOALS.map((x) => x[0])).size === GOALS.length);
 check('a new world starts with none done', Object.keys(S.goals || {}).length === 0);
 check('goals are off by default: no hint on the HUD', S.opts.goalHints !== true && !draw(g).some((t) => t.startsWith('Goal:')));
 d.give(B.ashlog, 1); run(g, 1);

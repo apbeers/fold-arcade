@@ -11,7 +11,7 @@ import { check, done } from '../lib/kit-stub.mjs';
 import { meshChunk, MARK, DEPTH_STEP, POS_SCALE, POS_OFF } from '../../../games/cragmoor/mesh.js';
 import { B, HEIGHT, EMIT } from '../../../games/cragmoor/defs.js';
 import { encodeLamp, decodeLamp, lampRGB, lampTable, lampCode, codeRGB, LAMP_BITS, NEUTRAL } from '../../../games/cragmoor/lamps.js';
-import { lookLevel, effectsFor, EFFECTS, stepWet, moonPhase, swayFor } from '../../../games/cragmoor/looks.js';
+import { effectsFor, EFFECTS, stepWet, moonPhase, swayFor } from '../../../games/cragmoor/looks.js';
 import { tuftAt } from '../../../games/cragmoor/tufts.js';
 import { startGame, run } from '../lib/cragmoor.mjs';
 
@@ -125,7 +125,6 @@ const show = (c) => c.map((x) => x.toFixed(2)).join(' ');
 
 // ---------------------------------------------------------------- levels, wet ground, the moon
 {
-  check('Full unless the graphics level asks for Light', lookLevel({}) === 'full' && lookLevel({ looks: 'light' }) === 'light');
   const F = effectsFor('full'), L = effectsFor('light');
   check('Full draws every look; Light less of the costly ones and never more', EFFECTS.every((e) => F[e] === 1 && L[e] <= F[e]) && L.grass < 1 && L.fireflies < 1);
   let w = 0; for (let i = 0; i < 40 * 60; i++) w = stepWet(w, 1 / 60, { rain: 1 });
