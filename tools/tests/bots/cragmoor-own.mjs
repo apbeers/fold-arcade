@@ -44,7 +44,7 @@ try {
   const wid = ann.g.k.worlds.newId(), t = Date.now() - 1e6;
   await ann.meta(wid).set('meta', v1(wid, 1, 11, t)); await ann.c.syncNow();
   await bob.c.syncNow();
-  await bob.c.joinInvite((await ann.c.invite('cragmoor', wid)).code); await bob.c.syncNow();
+  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cragmoor', wid)).uuid)).code); await bob.c.syncNow();
   await bob.meta(wid).set('meta', v1(wid, 2, 22, t + 1000)); await bob.c.syncNow();      // Bob saved last
   await ann.c.syncNow();
   check('(before: the shared world holds one player, whoever saved last)', (await ann.meta(wid).get('meta')).player.inv[0].n === 22);
@@ -79,7 +79,7 @@ try {
   // someone new
   const cat = await phone();
   await cat.c.syncNow();
-  await cat.c.joinInvite((await ann.c.invite('cragmoor', wid)).code);
+  await cat.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cragmoor', wid)).uuid)).code);
   await cat.open(wid);
   check('someone new to the world starts with an empty bag, where it begins', cat.bag() === '' && Math.abs(cat.d.S.player.x - x) < 2, cat.bag());
 

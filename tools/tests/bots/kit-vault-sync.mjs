@@ -118,15 +118,8 @@ try {
   await ca.syncNow(); await cb.syncNow();
   const me = await cb._call('GET', '/api/me');
   check('a new name reaches the server (and every device)', me.player.name === 'Moss Fox' && ca.player().name === 'Moss Fox');
-  // "add me": a new device asks, a signed-in one lets it in
-  const E = phone(), ce = sync(E, { pollMs: 200 });
-  const ask = ce.addMe();
-  await ask.ready;
-  await ca.approve(ask.code);
-  const who = await ask.done;
-  check('"add me": a new device let in by a signed-in one becomes that player', who?.id === ca.player().id && ask.code.split('-').length === 3);
   const devs = await ca.devices();
-  check('the player’s devices are listed', devs.length >= 3, devs.length);
+  check('the player’s devices are listed', devs.length >= 2, devs.length);
 } finally {
   await srv.stop();
 }

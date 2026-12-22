@@ -1,5 +1,5 @@
-// QR codes for the whole arcade, made and read in one place: the pairing screen (net.js), player cards,
-// world invites and the scanner (share.js) all use it. Wraps the vendored maker and reader (vendor/qr.min.js).
+// QR codes for the whole arcade, made and read in one place: my code, invites, the lobby
+// (together.js) and the scanner (share.js) all use it. Wraps the vendored maker and reader (vendor/qr.min.js).
 //
 //   qrMatrix(text, ecc = 'M')       { n, dark(x, y) }: the code's modules (pure: Node tests use it)
 //   qrCanvas(text, { px, cls, ecc }) a <canvas> of it, white border included

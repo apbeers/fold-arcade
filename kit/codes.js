@@ -2,14 +2,15 @@
 // QR): what kind of code some text is, and the link a QR carries for it (docs/online.md → Codes). The word list
 // is the server's (server/accounts/codes.py; bots/kit-codes.mjs checks they match). Pure: no DOM, no network.
 //
-//   readCode(text)        { kind: 'player' | 'friend' | 'invite' | 'addme', code } or null ("That's not a Fold Arcade
-//                         code"): a link with #p= / #f= / #w= / #a=, or the bare words in any case and spacing;
-//                         the number of words says the kind (6 player = PRIVATE, 5 friend = safe to share, 4 invite, 3 add-me)
+//   readCode(text)        { kind: 'player' | 'friend' | 'invite', code } or null ("That's not a Fold Arcade
+//                         code"): a link with #p= / #f= / #w=, or the bare words in any case and spacing;
+//                         the number of words says the kind (6 player = PRIVATE, 4 invite; 5 friend: older versions'
+//                         friend codes, known only to say they're gone)
 //   codeLink(kind, code)  'https://andrewbeers.me/fold-arcade/#w=otter-maple-ruby-cedar'
 //   linkHash(hash)        the code a page was opened with (location.hash), or null
 
 export const SITE = 'https://andrewbeers.me/fold-arcade/';
-export const KINDS = { player: { words: 6, tag: 'p' }, friend: { words: 5, tag: 'f' }, invite: { words: 4, tag: 'w' }, addme: { words: 3, tag: 'a' } };
+export const KINDS = { player: { words: 6, tag: 'p' }, friend: { words: 5, tag: 'f' }, invite: { words: 4, tag: 'w' } };
 export const WORDS = [
   'acorn amber anchor apple arrow aspen autumn badge bagel bamboo banjo barley basil beach kitten bean',
   'berry birch biscuit blaze bloom blossom bramble branch breeze brick bridge brook bubble bucket bunny',
@@ -30,7 +31,7 @@ export const WORDS = [
   'winter wizard wolf yarn zebra zinc zipper',
 ].join(' ').split(' ');
 const WORD_SET = new Set(WORDS);
-const BY_TAG = { p: 'player', f: 'friend', w: 'invite', a: 'addme' };
+const BY_TAG = { p: 'player', f: 'friend', w: 'invite' };
 
 function words(text) {
   const parts = String(text || '').toLowerCase().split(/[^a-z]+/).filter(Boolean);
@@ -40,16 +41,17 @@ function words(text) {
 export function readCode(text) {
   const s = String(text || '').trim();
   if (!s || s.length > 300) return null;
-  const m = s.match(/#([pwfa])=([^&\s]*)/i);
-  const parts = words(m ? decodeURIComponent(m[2]) : s);
+  const m = s.match(/#([pwf])=([^&\s]*)([^&]*)/i);           // (what follows a pasted link is not the code, unless its dashes became spaces)
+  const need = m && KINDS[BY_TAG[m[1].toLowerCase()]].words;
+  const parts = m ? [words(m[2]), words(m[2] + m[3])].find((p) => p?.length === need) : words(s);
   if (!parts) return null;
   const kind = Object.keys(KINDS).find((k) => KINDS[k].words === parts.length);
-  if (!kind || (m && BY_TAG[m[1].toLowerCase()] !== kind)) return null;
+  if (!kind) return null;
   return { kind, code: parts.join('-') };
 }
 
 export const codeLink = (kind, code) => `${SITE}#${KINDS[kind].tag}=${code}`;
 
 export function linkHash(hash) {
-  return /^#[pwfa]=/i.test(String(hash || '')) ? readCode(hash) : null;
+  return /^#[pwf]=/i.test(String(hash || '')) ? readCode(hash) : null;
 }

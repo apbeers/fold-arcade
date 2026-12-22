@@ -1,4 +1,4 @@
-"""Worlds and rooms over HTTP: create, list, owner-only settings and invites, Always/Once codes and
+"""Worlds and rooms over HTTP: create, list, owner-only settings and invites, invite codes and
 New code, joining, removing members, saves only for worlds, rooms closing when idle."""
 
 import time
@@ -34,7 +34,7 @@ def test_create_list_and_register_offline_world_id():
     assert other.get(f"/api/worlds/{wid}")[0] == 404
 
 
-def test_invites_always_once_new_code_and_owner_only():
+def test_invite_new_code_and_owner_only():
     owner, a, b, c = (App.new_player() for _ in range(4))
     w = make_world(owner)
     always = owner.get(f"/api/worlds/{w['id']}/invite")[1]["invite"]
@@ -47,10 +47,11 @@ def test_invites_always_once_new_code_and_owner_only():
     # members can't invite or change settings
     assert a.get(f"/api/worlds/{w['id']}/invite")[1]["error"] == "owner_only"
     assert a.patch(f"/api/worlds/{w['id']}", {"name": "Mine"})[1]["error"] == "owner_only"
-    once = owner.post(f"/api/worlds/{w['id']}/invites", {"mode": "once"})[1]["invite"]
-    assert c.post("/api/join", {"code": once["code"]})[0] == 200
+    assert c.post("/api/join", {"code": always["code"]})[0] == 200
     d = App.new_player()
-    assert d.post("/api/join", {"code": once["code"]})[1]["error"] == "code_invalid"
+    # an older app's one-time code: refused, never answered with one that keeps working
+    assert owner.post(f"/api/worlds/{w['id']}/invites", {"mode": "once"})[1]["error"] == "retired"
+    assert owner.post(f"/api/worlds/{w['id']}/invites", {"mode": "always"})[1]["invite"]["code"] == always["code"]
     # New code revokes every older code
     fresh = owner.post(f"/api/worlds/{w['id']}/invites/reset")[1]["invite"]
     assert fresh["code"] != always["code"]
@@ -133,14 +134,12 @@ def test_a_removed_player_stays_out_until_the_owner_invites_them_again():
     owner, guest, other = App.new_player(), App.new_player(), App.new_player()
     w = make_world(owner, persistent=False)
     code = owner.get(f"/api/worlds/{w['id']}/invite")[1]["invite"]["code"]
-    once = owner.post(f"/api/worlds/{w['id']}/invites", {"mode": "once"})[1]["invite"]["code"]
     guest.post("/api/join", {"code": code})
     # leaving by yourself: the same code still works
     assert guest.delete(f"/api/worlds/{w['id']}/members/{guest.player}")[0] == 200
     assert guest.post("/api/join", {"code": code})[0] == 200
     assert owner.delete(f"/api/worlds/{w['id']}/members/{guest.player}")[0] == 200
-    for old in (code, once):
-        assert guest.post("/api/join", {"code": old})[1]["error"] == "code_invalid"
+    assert guest.post("/api/join", {"code": code})[1]["error"] == "code_invalid"
     # still the owner's friend, but a room of theirs isn't open to them any more: they must ask
     assert guest.post("/api/me/friends/join", {"world": w["id"]})[1]["error"] == "ask_needed"
     fresh = owner.get(f"/api/worlds/{w['id']}/invite")[1]["invite"]["code"]
@@ -155,3 +154,25 @@ def test_bad_input():
     assert owner.post("/api/worlds", {"game": "cragmoor", "name": ""})[0] == 400
     assert owner.post("/api/worlds", {"game": "cragmoor", "name": "x", "max_members": 99})[0] == 400
     assert owner.post("/api/join", {"code": 5})[1]["error"] == "code_invalid"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_one_time_codes_from_before_never_become_codes_that_keep_working():
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+
+    app = App.new_player()
+    w = make_world(app)
+    def to(name):
+        ex = MigrationExecutor(connection)
+        ex.migrate([("worlds", name)])
+        return ex.loader.project_state([("worlds", name)]).apps.get_model("worlds", "Invite")
+    try:
+        old = to("0002_removed")
+        old.objects.create(world_id=w["id"], code="acorn-amber-anchor-apple", mode="once")
+        old.objects.create(world_id=w["id"], code="acorn-amber-anchor-arrow", mode="always")
+    finally:
+        to("0004_remove_invite_mode")
+    late = App.new_player(ip="10.0.0.9")
+    assert late.post("/api/join", {"code": "acorn-amber-anchor-apple"})[1]["error"] == "code_invalid"
+    assert late.post("/api/join", {"code": "acorn-amber-anchor-arrow"})[0] == 200

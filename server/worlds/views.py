@@ -1,5 +1,5 @@
 """Worlds and rooms over HTTP (one model: a room is a world with persistent=false): the player's list,
-create/rename/settings/delete, members, invite codes (Always or Once; "New code" revokes all), joining, a
+create/rename/settings/delete, members, invite codes ("New code" revokes the old one), joining, a
 world's cloud-save store and the host lease (docs/online.md, "Worlds and rooms" and "Hosting")."""
 
 import uuid
@@ -199,33 +199,29 @@ def member(request, world_id, player_id):
 
 
 def invite_json(inv):
-    return {"code": inv.code, "mode": inv.mode, "created": iso(inv.created_at)}
+    return {"code": inv.code, "mode": "always", "created": iso(inv.created_at)}  # (mode: apps from before Dec 2026)
 
 
-def always_invite(w):
-    inv = Invite.objects.filter(world=w, mode=Invite.ALWAYS, revoked_at__isnull=True).first()
-    return inv or Invite.objects.create(world=w, code=new_invite_code(), mode=Invite.ALWAYS)
+def invite_of(w):
+    inv = Invite.objects.filter(world=w, revoked_at__isnull=True).first()
+    return inv or Invite.objects.create(world=w, code=new_invite_code())
 
 
 @api("GET")
 def invite(request, world_id):
     w = owned_world(request, world_id)
-    note(request, "invite.shown", w, mode="always", here=len(presence.here(w.id)))
-    return {"invite": invite_json(always_invite(w))}
+    note(request, "invite.shown", w, here=len(presence.here(w.id)))
+    return {"invite": invite_json(invite_of(w))}
 
 
 @api("POST")
 def invites(request, world_id):
+    """An older app's Always / Once choice. Once is gone, and it isn't given an Always code in its place: its
+    player would hand that out thinking it works a single time."""
     w = owned_world(request, world_id)
-    mode = request.data.get("mode", Invite.ALWAYS)
-    if mode == Invite.ALWAYS:
-        return {"invite": invite_json(always_invite(w))}
-    if mode != Invite.ONCE:
-        raise bad("mode must be 'always' or 'once'")
-    if Invite.objects.filter(world=w, mode=Invite.ONCE, revoked_at__isnull=True, used_at__isnull=True).count() >= 50:
-        raise ApiError(409, "too_many_invites", "too many unused one-time codes: use New code to clear them")
-    note(request, "invite.created", w, mode="once")
-    return {"invite": invite_json(Invite.objects.create(world=w, code=new_invite_code(), mode=Invite.ONCE))}, 201
+    if request.data.get("mode") == "once":
+        raise ApiError(410, "retired", "one-time codes are gone: use the invite code, and New code to stop it working")
+    return {"invite": invite_json(invite_of(w))}
 
 
 @api("POST")
@@ -233,7 +229,7 @@ def invites_reset(request, world_id):
     w = owned_world(request, world_id)
     Invite.objects.filter(world=w, revoked_at__isnull=True).update(revoked_at=timezone.now())
     note(request, "invite.reset", w)
-    return {"invite": invite_json(always_invite(w))}
+    return {"invite": invite_json(invite_of(w))}
 
 
 def find_invite(request):
@@ -243,11 +239,11 @@ def find_invite(request):
     inv = (Invite.objects.select_related("world__owner").filter(code=code, world__archived_at__isnull=True).first()
            if code else None)
     why = ("not a code" if not code else "no such code" if inv is None else
-           ("replaced" if inv.revoked_at else "already used") if not inv.usable else
+           "replaced" if not inv.usable else
            "room closed" if close_if_idle(inv.world) else None)
     if why:
         note(request, "invite.refused", inv.world if inv else None, reason=why)
-        raise not_found("code_invalid", "that invite code isn't right, was used, or a newer one replaced it")
+        raise not_found("code_invalid", "that invite code isn't right, or a newer one replaced it")
     return inv
 
 
@@ -255,13 +251,13 @@ def find_invite(request):
 def invite_peek(request):
     inv = find_invite(request)
     w = inv.world
-    note(request, "invite.peek", w, mode=inv.mode, game=w.game, here=len(presence.here(w.id)),
+    note(request, "invite.peek", w, game=w.game, here=len(presence.here(w.id)),
          member=Member.objects.filter(world=w, player=request.player).exists())
     return {"world": {"id": str(w.id), "game": w.game, "name": w.name, "owner": player_json(w.owner),
                       "persistent": w.persistent, "max_members": w.max_members,
                       "members": Member.objects.filter(world=w).count(),
                       "member": Member.objects.filter(world=w, player=request.player).exists()},
-            "mode": inv.mode}
+            "mode": "always"}
 
 
 @api("POST")
@@ -271,18 +267,18 @@ def join(request):
     with transaction.atomic():
         inv = Invite.objects.select_for_update().get(pk=inv.pk)
         if not inv.usable:
-            raise not_found("code_invalid", "that code was just used or replaced")
+            raise not_found("code_invalid", "that code was just replaced")
         if add_member(w, request.player):
             inv.uses += 1
             inv.used_at, inv.used_by = timezone.now(), request.player
             inv.save(update_fields=["uses", "used_at", "used_by"])
-    note(request, "invite.redeemed", w, mode=inv.mode, game=w.game, here=len(presence.here(w.id)),
+    note(request, "invite.redeemed", w, game=w.game, here=len(presence.here(w.id)),
          host=bool(w.lease_valid()))
     touch(w)
     nudge_members(w)
     # a code given and used: they know each other (the owner's say as of when the code was made)
-    friends.befriend(request.player, w.owner, explicit=True, invited_at=inv.created_at)
-    return {"world": world_json(member_world(request, w.id), request.player)}
+    added = friends.befriend(request.player, w.owner, inviter=w.owner, at=inv.created_at)
+    return {"world": world_json(member_world(request, w.id), request.player), "added": w.owner.name if added else None}
 
 
 # ---------------------------------------------------------------- the world's saves

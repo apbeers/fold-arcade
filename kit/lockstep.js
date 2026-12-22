@@ -18,7 +18,7 @@
 
 export class Lockstep {
   constructor(link, { delay = link.delay || 3, every = link.every || 1, redundancy = Math.max(8, delay + every), checkEvery = 30 } = {}) {
-    this.link = link;
+    this.link = link; link.ls = this;     // (kit/together.js says it when the other phone keeps us waiting)
     this.every = every;
     this.unsent = 0;
     this.sentAt = 0;

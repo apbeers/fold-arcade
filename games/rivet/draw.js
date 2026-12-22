@@ -501,34 +501,23 @@ export function drawTitle(ctx, k, best, menu = null) {
   const lx = Math.round((k.hudRight - W) / 2);   // the logo stays clear of the outer screen's status bar
   chunky(ctx, 'RIVET RAID', 160 + lx, 88, { size: 40, top: '#fff4c8', bottom: '#e0782a', line: '#1a0a04' });
   for (let i = 0; i < 9; i++) { ctx.fillStyle = '#1a0a04'; ctx.fillRect(59 + lx + i * 25, 110, 5, 5); ctx.fillStyle = '#d4a640'; ctx.fillRect(60 + lx + i * 25, 111, 3, 3); }
-  if (!menu || menu.screen === 'title') {
-    chunky(ctx, 'FREE THE CAPTIVES. SCRAP THE BRASS DOMINION.', 160, 126, { size: 8, top: '#ffffff', bottom: '#f0d8b0' });
-    chunky(ctx, `BEST ${best}`, 160, 192, { size: 9, top: '#ffffff', bottom: '#c8d0e0' });
-    text(ctx, 'A jump · B fire · X grenade · Y swap gun / ride', 160, 212, { size: 7, color: '#ffffff', weight: 800 });
-  }
+  chunky(ctx, 'FREE THE CAPTIVES. SCRAP THE BRASS DOMINION.', 160, 126, { size: 8, top: '#ffffff', bottom: '#f0d8b0' });
+  chunky(ctx, `BEST ${best}`, 160, 192, { size: 9, top: '#ffffff', bottom: '#c8d0e0' });
+  text(ctx, 'A jump · B fire · X grenade · Y swap gun / ride', 160, 212, { size: 7, color: '#ffffff', weight: 800 });
   if (menu) drawMenu(ctx, k, menu);
 }
 
-// The title's choices, and the two-phone screens over the same backdrop. Rows sit at
-// MENU_Y; the ✕ in BACK_BOX backs out. game.js hit-tests taps against the same boxes.
+// The title's choices, at MENU_Y: game.js hit-tests taps against the same boxes.
 export const MENU_Y = [148, 168];
 export const MENU_X = [88, 232];
-export const BACK_BOX = { x: 6, y: 44, w: 22, h: 18 };
 function drawMenu(ctx, k, m) {
-  if (m.screen !== 'title') {
-    ctx.fillStyle = '#0c0a14b8'; ctx.fillRect(0, 118, W, H - 118);
-    plate(ctx, BACK_BOX.x, BACK_BOX.y, BACK_BOX.w, BACK_BOX.h);
-    text(ctx, '✕', BACK_BOX.x + BACK_BOX.w / 2, BACK_BOX.y + BACK_BOX.h / 2 + 1, { size: 10, color: '#ffffff' });
-    (m.lines || []).forEach(([str, c], i) => text(ctx, str, 160, 128 + i * 10, { size: 7, color: c || '#d8dce6', weight: 800 }));
-    if (m.help) m.help.forEach((str, i) => text(ctx, str, 160, 190 + i * 10, { size: 6.5, color: '#c8d0e0', weight: 700 }));
-  }
   m.rows.forEach((r, i) => {
     const y = MENU_Y[i], on = i === m.cursor;
     if (y == null) return;
     plate(ctx, MENU_X[0], y - 8, MENU_X[1] - MENU_X[0], 16);
     if (on) { ctx.strokeStyle = '#ffd060'; ctx.lineWidth = 1; ctx.strokeRect(MENU_X[0] - 0.5, y - 8.5, MENU_X[1] - MENU_X[0] + 1, 17); }
-    const blink = on && !r.idle && k.ui.blink();
-    chunky(ctx, (on && !r.idle ? '▸ ' : '') + r.label, 160, y, { size: 10, top: r.idle ? '#c8d0e0' : '#fff6c0', bottom: r.idle ? '#7d879a' : blink ? '#ffd060' : '#ffb040' });
+    const blink = on && k.ui.blink();
+    chunky(ctx, (on ? '▸ ' : '') + r.label, 160, y, { size: 10, top: '#fff6c0', bottom: blink ? '#ffd060' : '#ffb040' });
   });
 }
 

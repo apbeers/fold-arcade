@@ -1,5 +1,5 @@
 """Three players end to end, the way the apps will use the server: sign in, link a second device, make a
-persistent world (Cragmoor-style) and a short-lived room (Kart-style race), invite (Always and Once), join,
+persistent world (Cragmoor-style) and a short-lived room (Kart-style race), invite, join,
 presence, host lease claim/renew/lapse/hand-over, relay, chat (passed along, never
 stored), cloud saves pushed and pulled incrementally with archiving, owner-away and removal."""
 
@@ -94,11 +94,9 @@ async def test_three_players_world_and_race(settings):
     status, body = await ann.post("/api/worlds", {"game": "cragmoor", "name": "Riverside"})
     wid = body["world"]["id"]
     always = (await ann.get(f"/api/worlds/{wid}/invite"))[1]["invite"]["code"]
-    once = (await ann.post(f"/api/worlds/{wid}/invites", {"mode": "once"}))[1]["invite"]["code"]
     assert (await bob.post("/api/join", {"code": always}))[0] == 200
-    assert (await cat.post("/api/join", {"code": once}))[0] == 200
+    assert (await cat.post("/api/join", {"code": always}))[0] == 200
     late = await AApp.new_player(ip="10.0.0.9")
-    assert (await late.post("/api/join", {"code": once}))[1]["error"] == "code_invalid"
     assert (await bob.get(f"/api/worlds/{wid}/invite"))[1]["error"] == "owner_only"
 
     # ------------------------------------------------------------ sockets and presence

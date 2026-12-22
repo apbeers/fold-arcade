@@ -21,27 +21,25 @@
 //   cloud.player()                    { id, name, color, icon } or null; cloud.onPlayer(fn)
 //   cloud.setName(name)               kept and sent when online
 //   await cloud.playerCode()          the PRIVATE 6-word code (Settings only, never shared); newPlayerCode() replaces it
-//   await cloud.friendCode()          the safe 5-word friend code (My code); newFriendCode(); peekFriend(code); addFriend(code)
 //   await cloud.signIn(code)          this device becomes that player's (their saves win; ours that lose are kept aside)
 //   cloud.signedOut()                 the player this device was signed out of (its token stopped working), or null:
 //                                     it never becomes a new player by itself; signIn, or startNew() if they want one
 //   await cloud.fresh([ids], ms)      pull a game's store ('g:<id>') or worlds ('w:<id>/world.<wid>') now, for at
 //                                     most `ms`: before a save is loaded. Never throws; offline it answers at once
-//   cloud.addMe()                     { code, link, done: Promise<player>, cancel() }: a new device asks
-//   await cloud.approve(code)         a signed-in device lets it in
 //   await cloud.devices()             the player's devices; signOutDevice(id), renameDevice(id, label)
 //   cloud.dropWorld(space, id)        a world deleted here: deleted (or left) on the server too
 //   cloud.worldName(space, id, name)  the name a world is registered under
 //   cloud.live                        the socket for online play (kit/online.js): open(), send, on(fn), welcome
-//   await cloud.request(method, path, body)   a world, invite or hosting call (docs/online.md); worldRole(uuid, role)
-//   await cloud.request(method, path, body)   any other call of docs/online.md (signed in first)
+//   await cloud.request(method, path, body)   any other call of docs/online.md (signed in first); worldRole(uuid, role)
 // People and sharing (kit/people.js builds the screens' flows on these):
 //   await cloud.setLook({ color, icon })   the player's colour and picture
 //   cloud.prefs() { auto_friends, show_presence } (kept here), await setPrefs({...}); await friends();
 //   removeFriend(id); joinFriend(worldId); ask(worldId); asks(); answerAsk(id, yes)
-//   await peekPlayer(code) / peekInvite(code) / joinInvite(code); await worldInfo(space, id) (registers a world
-//   made here; { uuid, role, ... } or null offline); invite(space, id, { once }); newInvite(space, id);
-//   members(space, id); removeMember(space, id, player); setOpen(space, id, on); localWorld(uuid)
+//   await peekPlayer(code) / peekInvite(code) / joinInvite(code) { ...world, added: a new friend's name, or null }
+//   A world or room by its id online (uuid): createWorld({ game, name, ... }), world(uuid), invite(uuid) { code,
+//   link }, newInvite(uuid), members(uuid), removeMember(uuid, player), setOpen(uuid, on)
+//   A game's own world: await worldInfo(space, id) (registers one made here; { uuid, role, ... } or null offline);
+//   worldMeta(space, id) (what's known without asking); localWorld(uuid)
 //   cloud.setActivity(game, detail)   what this app is doing, for friends (the socket's status frame)
 //   cloud.onSocket(fn)                every frame the server pushes ({ t: 'friends' | 'ask' | 'asked' | ... })
 //   cloud.log                         the debug log of joining and online play (clientlog.js)
@@ -50,8 +48,10 @@
 
 import { vault as defaultVault, PLATFORM, splitName, nameOf, encode, decode, isStoreName } from './vault.js';
 import { createClientLog } from './clientlog.js';
+import { codeLink } from './codes.js';
 
 export const LIVE_SERVER = 'https://fold-arcade-01fd476582a6.herokuapp.com';
+const withLink = (inv) => ({ ...inv, link: codeLink('invite', inv.code) });
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LOCAL_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 // calls that are part of joining and playing together: they carry the join attempt's id, and failures are logged
@@ -312,6 +312,11 @@ export function createCloud(v = defaultVault, opts = {}) {
       await setCursor(cid, c);
       if (!a.more) return;
     }
+  }
+  // A friend's world just joined: known here at once (k.worlds.fresh can fetch it), before the next sync lists it.
+  async function noteWorld(wd) {
+    if (!wd?.persistent || wd.role === 'owner' || [...await v.sync.meta.all()].some(([, m]) => m?.uuid === wd.id && !m.gone)) return;
+    await setCursor(`w:${wd.game}/world.${wd.id}`, { uuid: wd.id, registered: true, name: wd.name, role: wd.role, owner: wd.owner, open: wd.open_without_owner });
   }
   async function register(cid, c, w) {
     if (c.registered) return true;
@@ -639,11 +644,7 @@ export function createCloud(v = defaultVault, opts = {}) {
       const id = ident(); if (id) keep({ ...id, player: { ...id.player, name } });
       kick(0);
     },
-    // The friend code is safe to share (it only lets people add you); the player code below is PRIVATE.
-    async friendCode() { await ensurePlayer(); return (await call('GET', '/api/me/friend-code')).code; },
-    async newFriendCode() { await ensurePlayer(); return (await call('POST', '/api/me/friend-code')).code; },
-    async peekFriend(code) { return api.request('POST', '/api/friends/peek', { code }); },
-    async addFriend(code) { const a = await api.request('POST', '/api/friends/add', { code }); kick(0); return a; },
+    // The player code is PRIVATE: it signs a device in.
     async playerCode() { await ensurePlayer(); return (await call('GET', '/api/me/code')).code; },
     async newPlayerCode() { await ensurePlayer(); return (await call('POST', '/api/me/code')).code; },
     signedOut: () => outOf()?.player || null,
@@ -676,25 +677,6 @@ export function createCloud(v = defaultVault, opts = {}) {
     // The world open in the game now (k.worlds.playing), or null: one deleted elsewhere isn't taken from under it.
     playing(space, id) { playing = id ? `w:${space}/world.${id}` : null; },
     async signIn(code) { return switchTo(await call('POST', '/api/signin', { code, label }, { auth: false })); },
-    addMe() {
-      let stop = false;
-      const start = call('POST', '/api/link', { label }, { auth: false });
-      const out = {
-        code: null, link: null,
-        cancel: () => { stop = true; },
-        ready: start.then((a) => { out.code = a.code; out.link = `#a=${a.code}`; return a; }),
-      };
-      out.done = start.then(async (a) => {
-        for (;;) {
-          if (stop) throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
-          await sleep(opts.pollMs ?? 2000);
-          const r = await call('POST', '/api/link/poll', { secret: a.secret }, { auth: false });
-          if (r.status === 'approved') return switchTo(r);
-        }
-      });
-      return out;
-    },
-    async approve(code) { await ensurePlayer(); return call('POST', '/api/me/link/approve', { code }); },
     async devices() { return (await call('GET', '/api/me/devices')).devices; },
     async renameDevice(id, lbl) { return (await call('PATCH', `/api/me/devices/${id}`, { label: lbl })).device; },
     async signOutDevice(id) { return call('DELETE', `/api/me/devices/${id}`); },
@@ -745,13 +727,13 @@ export function createCloud(v = defaultVault, opts = {}) {
       return a.friends || [];
     },
     removeFriend: (id) => api.request('DELETE', `/api/me/friends/${id}`),
-    async joinFriend(world) { const a = await api.request('POST', '/api/me/friends/join', { world }); kick(0); return a.world; },
+    async joinFriend(world) { const a = await api.request('POST', '/api/me/friends/join', { world }); await noteWorld(a.world); kick(0); return a.world; },
     async ask(world) { return (await api.request('POST', '/api/asks', { world })).ask; },
     asks: () => api.request('GET', '/api/asks'),
     async answerAsk(id, yes) { return (await api.request('POST', `/api/asks/${id}`, { answer: yes ? 'yes' : 'no' })).ask; },
     async peekPlayer(code) { return (await call('POST', '/api/signin/peek', { code }, { auth: false })).player; },
     async peekInvite(code) { return api.request('POST', '/api/invites/peek', { code }); },
-    async joinInvite(code) { const a = await api.request('POST', '/api/join', { code }); kick(0); return a.world; },
+    async joinInvite(code) { const a = await api.request('POST', '/api/join', { code }); await noteWorld(a.world); kick(0); return { ...a.world, added: a.added }; },
     // A world of this game made here or joined: its id online, and whether we own it. Registers one made here.
     async worldInfo(space, id) {
       const cid = `w:${space}/world.${id}`;
@@ -776,16 +758,13 @@ export function createCloud(v = defaultVault, opts = {}) {
       for (const [cid, c] of await v.sync.meta.all()) if (c?.uuid === uuid && cid.startsWith('w:')) return cid.slice(cid.indexOf('/world.') + 7);
       return null;
     },
-    async invite(space, id, { once = false } = {}) {
-      const info = await api.worldInfo(space, id);
-      if (!info) throw Object.assign(new Error('offline'), { offline: true });
-      const a = once ? await call('POST', `/api/worlds/${info.uuid}/invites`, { mode: 'once' }) : await call('GET', `/api/worlds/${info.uuid}/invite`);
-      return { ...a.invite, world: info };
-    },
-    async newInvite(space, id) { const info = await api.worldInfo(space, id); return (await call('POST', `/api/worlds/${info.uuid}/invites/reset`)).invite; },
-    async members(space, id) { const { uuid } = await api.worldMeta(space, id); return (await call('GET', `/api/worlds/${uuid}/members`)).members; },
-    async removeMember(space, id, player) { const { uuid } = await api.worldMeta(space, id); return call('DELETE', `/api/worlds/${uuid}/members/${player}`); },
-    async setOpen(space, id, on) { const { uuid } = await api.worldMeta(space, id); return (await call('PATCH', `/api/worlds/${uuid}`, { open_without_owner: !!on })).world; },
+    async createWorld(body) { return (await api.request('POST', '/api/worlds', body)).world; },
+    async world(uuid) { return (await api.request('GET', `/api/worlds/${uuid}`)).world; },
+    async invite(uuid) { return withLink((await api.request('GET', `/api/worlds/${uuid}/invite`)).invite); },
+    async newInvite(uuid) { return withLink((await api.request('POST', `/api/worlds/${uuid}/invites/reset`)).invite); },
+    async members(uuid) { return (await api.request('GET', `/api/worlds/${uuid}/members`)).members; },
+    removeMember: (uuid, player) => api.request('DELETE', `/api/worlds/${uuid}/members/${player}`),
+    async setOpen(uuid, on) { return (await api.request('PATCH', `/api/worlds/${uuid}`, { open_without_owner: !!on })).world; },
     // tests
     _call: call,
   };

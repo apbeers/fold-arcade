@@ -1,7 +1,7 @@
-"""Friends' rules in one place: making friends (automatically when players are in the same world or room at
-the same time, or explicitly when one joins the other's world), what a friend sees of another (online, the
-game, the place in it, which world, and whether they can join it or must ask), and telling friends' apps
-that something changed ({t:"friends"} on the socket; the app fetches the list again)."""
+"""Friends' rules in one place: players become friends only by playing together (in the same world or room at
+the same time, or one uses the other's invite to it), what a friend sees of another (online, the game, the place
+in it, which world, and whether they can join it or must ask), and telling friends' apps that something changed
+({t:"friends", added?: name} on the socket; the app fetches the list again)."""
 
 from django.db import transaction
 from django.utils import timezone
@@ -14,21 +14,21 @@ from worlds import presence
 from .models import Friend
 
 
-def befriend(a, b, explicit=False, invited_at=None):
-    """Make players a and b friends (both directions). Automatic (explicit=False): only if both have
-    auto_friends on and neither removed the other. Explicit: a did something to get b (added them by code, said
-    yes to their ask), which also brings back a friend a removed, but not one b removed: that's b's to undo.
-    invited_at: a used an invite b made then, which counts as b's doing if b made it after removing a.
-    Returns True if they are friends now (and weren't before)."""
+def befriend(a, b, inviter=None, at=None):
+    """Make players a and b friends (both directions). inviter None: they're in the same place now, which counts only
+    if both have auto_friends on and neither removed the other. inviter (a or b): that player let the other in, by an
+    invite made `at` (used now) or a yes. Someone who was removed comes back only if whoever removed them is the
+    inviter, and did it after removing them. Returns True if they are friends now (and weren't before)."""
     if a.pk == b.pk:
         return False
     rows = {(r.player_id, r.friend_id): r for r in Friend.objects.filter(player__in=[a, b], friend__in=[a, b])}
     ab, ba = rows.get((a.pk, b.pk)), rows.get((b.pk, a.pk))
-    if ab and ba and not ab.removed_at and not ba.removed_at:
+    gone = [r for r in (ab, ba) if r and r.removed_at]
+    if ab and ba and not gone:
         return False
-    if not explicit and (not a.auto_friends or not b.auto_friends or (ab and ab.removed_at) or (ba and ba.removed_at)):
+    if inviter is None and (gone or not a.auto_friends or not b.auto_friends):
         return False
-    if ba and ba.removed_at and ba.removed_them and not (invited_at and invited_at > ba.removed_at):
+    if any(r.removed_them and not (r.player_id == inviter.pk and at > r.removed_at) for r in gone):
         return False
     now = timezone.now()
     with transaction.atomic():
@@ -38,8 +38,8 @@ def befriend(a, b, explicit=False, invited_at=None):
             elif row.removed_at:
                 row.removed_at, row.removed_them, row.created_at = None, False, now
                 row.save(update_fields=["removed_at", "removed_them", "created_at"])
-    presence.to_player(a.pk, {"t": "friends"})
-    presence.to_player(b.pk, {"t": "friends"})
+    presence.to_player(a.pk, {"t": "friends", "added": b.name})
+    presence.to_player(b.pk, {"t": "friends", "added": a.name})
     return True
 
 
@@ -70,7 +70,7 @@ def friend_ids(player_id):
 
 
 def removed_by(player_id, other_id):
-    """`player_id` removed `other_id` from their friends (and hasn't added them again)."""
+    """`player_id` removed `other_id` from their friends (and hasn't invited them since)."""
     return Friend.objects.filter(player_id=player_id, friend_id=other_id, removed_at__isnull=False, removed_them=True).exists()
 
 

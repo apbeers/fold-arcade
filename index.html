@@ -186,7 +186,7 @@
     });
     // Service worker, plus: reload into a newer deploy on launch (kit/updates.js).
     startApp({ home: true });
-    // Friends online, My code and Scan, codes opened from a QR (kit/home-people.js)
+    // Friends online, Scan, codes opened from a QR (kit/home-people.js)
     import { mountHomePeople } from './kit/home-people.js';
     mountHomePeople({ buttons: document.getElementById('people-btns'), strip: document.getElementById('friends'), gameTitle: (id) => GAMES.find((g) => g.id === id)?.title });
   </script>

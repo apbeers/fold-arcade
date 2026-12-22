@@ -1,12 +1,13 @@
 // Rivet Raid on two phones (Play a friend). Two copies of the game, joined by a laggy fake link through
 // kit/lockstep.js: two bot players run mission 1 together and beat its boss while both
-// phones' simulations stay identical frame by frame. Then the real game module on two
-// "phones": the title's Play a friend menu (and backing out of it), host / join, the start,
-// play in step, player 2's own buttons, no saving, and a dropped link back to the title.
+// phones' simulations stay identical frame by frame. Then the real game module on two "phones" over the kit's own
+// rooms (lib/fakecloud.mjs): the title's Play a friend, invite / join, the start, play in step, player 2's own
+// buttons, no saving, back to the lobby after a game, and the other phone leaving. (The screens: kit-together.mjs.)
 //
 //   node tools/tests/bots/rivet-duo.mjs
 
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { fakeHub } from '../lib/fakecloud.mjs';
 import { Lockstep } from '../../../kit/lockstep.js';
 
 const STEP = 1 / 60;
@@ -167,45 +168,45 @@ function botBits(sim, h, t, jump) {
 // ---------------------------------------------------------------- the game module on two phones
 {
   const ga = await loadGame('rivet'), gb = await loadGame('rivet');
-  const { A: la, B: lb, net } = fakeLinks(3);
-  for (const [g, link] of [[ga, la], [gb, lb]]) {
+  const hub = fakeHub();
+  for (const [g, name] of [[ga, 'Ann'], [gb, 'Bob']]) {
     g.k.scores = { best: 0, submit: (s) => ({ best: s > 0, rank: 1 }) };
     g.k.ui.blink = () => true;
-    g.k.online = { duo: ({ host }) => Promise.resolve(host ? la : lb) };
+    g.k.online = hub.online('rivet', name);
     g.k.net = { Lockstep };
-    void link;
     g.game.init(g.k);
   }
-  const ui = (g) => g.debug.ui;
-  const tick = async (n = 1) => { for (let i = 0; i < n; i++) { net.tick(); ga.game.update(STEP, ga.k); gb.game.update(STEP, gb.k); } await new Promise((r) => setTimeout(r, 0)); };
-  const tapAt = (g, x, y) => { g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(STEP, g.k); g.ctl.ptr = null; };
+  const ui = (g) => g.debug.ui, label = (g) => g.k.menu.items().map((i) => i.label).join(' | ');
+  const tick = async (n = 1) => { for (let i = 0; i < n; i++) { ga.game.update(STEP, ga.k); gb.game.update(STEP, gb.k); await new Promise((r) => setTimeout(r, 0)); } };
+  const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (!fn() && Date.now() < end) { await tick(); await new Promise((r) => setTimeout(r, 5)); } return !!fn(); };
 
-  // the title: Play a friend, and back out of it with B or the ✕
+  // the title: Play a friend, and back out of it
   ga.tap('down'); ga.tap('a');
-  check('down + A on the title opens Play a friend', ui(ga).screen === 'net');
-  ga.tap('b');
-  check('B backs out to the title', ui(ga).screen === 'title' && ga.debug.S.phase === 'title');
-  tapAt(ga, 160, 168);
-  check('tapping PLAY A FRIEND opens it too', ui(ga).screen === 'net');
-  tapAt(ga, 14, 52);
-  check('the ✕ backs out', ui(ga).screen === 'title');
+  check('down + A on the title opens Play a friend: Invite or Join', /^Invite a friend \| Join a friend/.test(label(ga)), label(ga));
+  ga.k.menu.back(); await tick();
+  check('…and backs out to the title', ui(ga).screen === 'title' && !ga.k.menu.open && !ga.k.together.at);
 
-  // host and join
-  ga.tap('down'); ga.tap('a'); ga.tap('a');          // Play a friend → Host
-  tapAt(gb, 160, 168); gb.tap('down'); gb.tap('a');   // Play a friend → Join
-  await tick(2);
-  check('host and guest pair and wait in the lobby', ui(ga).screen === 'lobby' && ui(gb).screen === 'lobby' && ui(ga).net?.me === 0 && ui(gb).net?.me === 1);
-  gb.tap('a'); await tick(2);
-  check('the guest can\'t start the mission', ui(gb).screen === 'lobby');
-  ga.tap('a'); await tick(10);
+  // invite and join
+  ga.k.together.invite();
+  await until(() => hub.code);
+  gb.k.together.join(hub.world());
+  const paired = await until(() => /Rook/.test(label(ga)) && /Wren/.test(label(gb)));
+  check('host and guest meet in the lobby, each told who they are', paired && ui(ga).net?.me === 0 && ui(gb).net?.me === 1, `${label(ga)} // ${label(gb)}`);
+  check('the guest can\'t start the mission', !/Start/.test(label(gb)));
+  ga.k.menu.choose('Start mission 1'); await until(() => ui(gb).net.ls);
   const SA = () => ga.debug.S, SB = () => gb.debug.S;
-  check('the host starts: both phones play mission 1 with two heroes', ui(ga).screen === 'game' && ui(gb).screen === 'game' && SA().hero2 && SB().hero2 && SA().phase === 'play' && SB().phase === 'play');
+  check('the host starts: both phones play mission 1 with two heroes', ui(ga).screen === 'game' && ui(gb).screen === 'game' && SA().hero2 && SB().hero2 && SA().phase === 'play' && SB().phase === 'play' && !ga.k.menu.open && !gb.k.menu.open);
   check('two-phone games are not saved', ga.game.save(ga.k) === null && gb.game.save(gb.k) === null);
 
   // play: both bots mash, phones stay in step
   let seed = 5;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   let same = 0, diff = 0;
+  const seen = [ga, gb].map((g) => {         // each phone's state by frame
+    const hs = new Map(), { ls } = ui(g).net, advance = ls.advance.bind(ls);
+    ls.advance = (h) => { hs.set(ls.frame, h); return advance(h); };
+    return hs;
+  });
   for (let f = 0; f < 60 * 25; f++) {
     for (const g of [ga, gb]) {
       if (f % 10 === 0) {
@@ -217,46 +218,35 @@ function botBits(sim, h, t, jump) {
       g.debug.S.credits = 99;
     }
     await tick();
-    const fa = ui(ga).net.ls.frame, fb = ui(gb).net.ls.frame;
-    if (fa === fb) { if (ga.debug.sim.hashState() === gb.debug.sim.hashState()) same++; else diff++; }
   }
   for (const g of [ga, gb]) { g.ctl.x = 0; g.ctl.y = 0; g.ctl.held = new Set(); g.ctl.pressed = new Set(); }
-  check('25 s of play over the laggy link: both phones agree', same > 300 && diff === 0 && ui(ga).net.ls.desync == null && ui(gb).net.ls.desync == null, `${same} checks equal, ${diff} differ, frame ${ui(ga).net.ls.frame}`);
+  for (const [f, h] of seen[0]) if (seen[1].has(f)) { if (seen[1].get(f) === h) same++; else diff++; }
+  check('25 s of play over the kit\'s rooms: both phones agree', same > 300 && diff === 0 && ui(ga).net.ls.desync == null && ui(gb).net.ls.desync == null, `${same} checks equal, ${diff} differ, frame ${ui(ga).net.ls.frame}`);
   check('the heroes got somewhere', SA().cam.x > 200, `camera ${SA().cam.x.toFixed(0)}`);
 
   // player 2's own button: a grenade from the guest's phone
+  await until(() => [SA(), SB()].every((S) => S.phase === 'play' && S.hero2.onGround && !S.hero2.dead));
   const g2 = SB().hero2.grenades, g1 = SB().hero.grenades;
   gb.ctl.pressed = new Set(['x']); await tick(); gb.ctl.pressed = new Set();
-  await tick(20);
+  await until(() => SB().hero2.grenades < g2 && SA().hero2.grenades < g2);
   check('the guest\'s X throws Wren\'s grenade, on both phones', SB().hero2.grenades === g2 - 1 && SA().hero2.grenades === g2 - 1 && SA().hero.grenades === g1, `${g2} → ${SB().hero2.grenades} / ${SA().hero2.grenades}`);
 
-  // the link drops: both back to the title, with a message
-  la.close(); lb.close();
-  await tick(2);
-  check('a dropped link returns both phones to the title with a message', ui(ga).screen === 'title' && ui(gb).screen === 'title' && !ui(ga).net && !ui(gb).net && ga.k.notices.some((n) => /other phone/i.test(n[0])) && SA().phase === 'title', JSON.stringify(ga.k.notices));
+  // the game ends: back to the lobby together, and again
+  for (const g of [ga, gb]) { g.debug.S.phase = 'over'; g.debug.S.phaseT = 9; }
+  gb.ctl.pressed = new Set(['a']); await tick(); gb.ctl.pressed = new Set();
+  const again = await until(() => /Start mission/.test(label(ga)) && /Waiting for Ann/.test(label(gb)));
+  check('game over: both back in the lobby', again, `${label(ga)} // ${label(gb)}`);
+  ga.k.menu.choose('Start mission 1'); await until(() => ui(ga).net.ls?.frame > 0 && ui(gb).net.ls?.frame > 0);
+  check('…and another go together', SA().phase === 'play' && SB().phase === 'play' && ui(ga).net.ls.frame > 0 && ga.debug.sim.S.hero2, `${SA().phase} ${SB().phase}`);
+
+  // the guest leaves (New game or Home from the pause menu)
+  gb.k.together.leave();
+  await until(() => !ga.k.together.on);
+  check('when the other phone leaves, you go back and are told', ui(ga).screen === 'title' && !ui(ga).net && /Bob left/.test(ga.k.menu.page()?.warn || ''), ga.k.menu.page()?.warn);
+  check('…and the one who left is on the title', ui(gb).screen === 'title' && !ui(gb).net && !gb.k.menu.open);
+  ga.k.menu.back(); await tick();
   ga.tap('a');
   check('…and A plays on alone from there', SA().phase === 'play' && !SA().hero2);
-}
-
-// ---------------------------------------------------------------- the other phone leaves
-{
-  const ga = await loadGame('rivet'), gb = await loadGame('rivet');
-  const { A: la, B: lb, net } = fakeLinks(11);
-  for (const g of [ga, gb]) {
-    g.k.scores = { best: 0, submit: () => ({ best: false, rank: 1 }) };
-    g.k.online = { duo: ({ host }) => Promise.resolve(host ? la : lb) };
-    g.k.net = { Lockstep };
-    g.game.init(g.k);
-  }
-  const tick = async (n = 1) => { for (let i = 0; i < n; i++) { net.tick(); ga.game.update(STEP, ga.k); gb.game.update(STEP, gb.k); } await new Promise((r) => setTimeout(r, 0)); };
-  ga.tap('down'); ga.tap('a'); ga.tap('a');
-  gb.tap('down'); gb.tap('a'); gb.tap('down'); gb.tap('a');
-  await tick(2);
-  ga.tap('a'); await tick(30);
-  const playing = ga.debug.ui.screen === 'game' && gb.debug.ui.screen === 'game';
-  gb.game.init(gb.k);   // the guest picks New game from the pause menu
-  await tick(10);
-  check('when the other phone leaves mid-mission, you go back to the title and are told', playing && ga.debug.ui.screen === 'title' && ga.k.notices.some((n) => /left/.test(n[0])) && la.closed, JSON.stringify(ga.k.notices));
 }
 
 done();

@@ -26,6 +26,7 @@
 
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
 import { worldUUID } from '../../kit/vault-cloud.js';
+import { whyOf, WORDS } from '../../kit/together.js';
 import { F } from './formats.js';
 import { B, ITEMS, BLOCKS, COLORS } from './defs.js';
 import { shear } from './wool.js';
@@ -34,7 +35,8 @@ const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
 const ME_EVERY = 5;           // a guest's state to the host, for keeping
 const SEEN_EVERY = 30;        // how often the debug log notes which players this phone draws
 const QUIET_LIMIT = 15;       // a guest that has heard nothing this long says so
-const NOT_ONLINE = 'Couldn’t get online: nobody can see you or join you. You’re playing alone';
+// what went wrong, in the kit's words, when it leaves you in your own world
+const alone = (e, S) => `${whyOf(e, 'world')}${S?.phase === 'title' ? '' : ' You’re playing alone.'}`;
 const r2 = (v) => Math.round(v * 100) / 100;
 
 // G: what the game lends us (see G in game.js).
@@ -132,8 +134,8 @@ export function createTogether(G) {
     if (!T.s) return;                                  // ended while reading
     if (s.state === 'entering') return;               // (open once it's in)
     if (!s.open) {
-      const why = s.reason === 'owner_away' ? (T.role ? 'The owner left: you’re on your own copy now' : onlineWhy({ code: s.reason }))
-        : T.role ? 'Lost the connection: you’re playing alone now, on your own copy' : NOT_ONLINE;
+      const why = s.reason === 'owner_away' ? (T.role ? 'The owner left: you’re on your own copy now' : alone({ code: s.reason }, G.S))
+        : T.role ? 'Lost the connection: you’re playing alone now, on your own copy' : alone({ code: s.reason || 'offline' }, G.S);
       T.end(); warn(why); return;
     }
     if (!T.role) return;                               // waiting to hear who hosts
@@ -150,7 +152,7 @@ export function createTogether(G) {
     // a guest nobody answers (the host gone, and this phone can't take over)
     T.quietT = T.guest && s.silent ? T.quietT + dt : 0;
     if (!T.quietT) T.toldQuiet = false;
-    else if (T.quietT > QUIET_LIMIT && !T.toldQuiet) { T.toldQuiet = true; warn('Can’t reach the other players: they may not see what you do'); }
+    else if (T.quietT > QUIET_LIMIT && !T.toldQuiet) { T.toldQuiet = true; warn(WORDS.cantReach); }
 
     // host: bring each new guest's copy up to date, a few chunks at a time
     for (const [id, st] of T.streams) {
@@ -437,7 +439,7 @@ export function createTogether(G) {
       if (on && S.online) rows.push({ label: 'Not online: you’re playing alone', value: '' });
       if (on && S.online) rows.push({ label: 'Play this world online', value: 'Go', action: true, change: () => { G.closeMenu(); T.goOnline(); } });
       else if (on) rows.push({ label: 'Invite friends to this world', value: 'Share', action: true, change: () => { G.closeMenu(); T.share(); } });
-      if (on) rows.push({ label: 'Join a friend', value: 'Scan', action: true, change: () => { G.closeMenu(); G.k.scan ? G.k.scan() : T.joinCode(); } });
+      if (on) rows.push({ label: 'Join a friend', value: 'Scan', action: true, change: () => { G.closeMenu(); G.k.scan(); } });
       return rows;
     }
     const rows = [{ label: T.host ? `Hosting ${S.name}` : T.welcomed ? `In ${S.name}` : !T.role ? 'Going online…' : 'Joining…', value: `${T.s.count} playing` }];
@@ -447,7 +449,7 @@ export function createTogether(G) {
       const f = T.players.get(id), P = S.player;
       rows.push({ label: name(id) + (id === T.s.hostId ? ' (hosting)' : ''), value: (f.y > -50 ? `${Math.round(Math.hypot(f.x - P.x, f.z - P.z))} m away` : '…') + (f.mode ? ` · ${f.mode[0].toUpperCase()}${f.mode.slice(1)}` : '') });
     }
-    rows.push({ label: 'Invite friends', value: T.info?.owned ? 'Share' : 'Code', action: true, change: () => { G.closeMenu(); if (T.info?.owned) T.share(); else T.showCode(); } });
+    if (T.info?.owned) rows.push({ label: 'Invite friends', value: 'Share', action: true, change: () => { G.closeMenu(); T.share(); } });
     if (T.info?.owned) rows.push({ label: 'Friends can play without me', value: T.info.open_without_owner ? 'On' : 'Off', action: true, change: () => T.setOpen(!T.info.open_without_owner) });
     rows.push({ label: 'Leave', value: '✕', action: true, change: () => { G.closeMenu(); T.end('On your own copy now'); } });
     return rows;
@@ -484,7 +486,7 @@ export function createTogether(G) {
   T.goOnline = async (uuid = null) => {
     const S = G.S;
     if (uuid && !S.online) S.online = uuid;
-    if (!online()?.available || (typeof navigator !== 'undefined' && navigator.onLine === false)) { G.toast('Playing together needs an internet connection'); return false; }
+    if (!online()?.available || (typeof navigator !== 'undefined' && navigator.onLine === false)) { G.toast(WORDS.offline); return false; }
     if (!T.clearStale()) { G.toast('Leave this game first'); return false; }
     try {
       if (!S.online) {
@@ -492,19 +494,17 @@ export function createTogether(G) {
         S.online = w.id; S.shared = true; G.listWorld();
       }
       return await T.enterOnline(S.online);
-    } catch (e) { warn(onlineWhy(e)); return false; }
+    } catch (e) { warn(alone(e, G.S)); return false; }
   };
-  // A code from a friend (typed or scanned): you're a member, then in.
+  // A friend's code: you're a member, then in. (The kit's scanner opens the world by itself: k.launch.world)
   T.joinCode = async (code) => {
-    if (!online()?.available || (typeof navigator !== 'undefined' && navigator.onLine === false)) { G.toast('Playing together needs an internet connection'); return false; }
+    if (!online()?.available || (typeof navigator !== 'undefined' && navigator.onLine === false)) { G.toast(WORDS.offline); return false; }
     if (!T.clearStale()) { G.toast('Leave this game first'); return false; }
-    code ??= await online().askCode({ title: 'Join a world', help: 'Scan a friend’s code or type its four words' });
-    if (!code) return false;
     try {
       const w = await online().join(code);
       if (w.game && w.game !== 'cragmoor') { G.toast('That code is for another game', '#ff9a8a'); return false; }
       return await T.enterOnline(w.id);
-    } catch (e) { G.toast(onlineWhy(e), '#ff9a8a'); return false; }
+    } catch (e) { G.toast(whyOf(e, 'world'), '#ff9a8a'); return false; }
   };
   T.enterOnline = async (id) => {
     warned?.close?.();                     // (what an earlier try said no longer holds)
@@ -513,30 +513,18 @@ export function createTogether(G) {
     T.info = null; T.toldAlone = false;
     G.toast('Going online…');
     try { await room.ready; } catch (e) {
-      if (T.s === room) { T.end(); warn(onlineWhy(e)); }
+      if (T.s === room) { T.end(); warn(alone(e, G.S)); }
       return false;
     }
     online().world(id).then((w) => { if (T.online === id) T.info = { ...w, owned: w.role === 'owner' }; }).catch(() => {});
     return true;
   };
-  // The owner's invite card (the kit's: k.share), and the world online so a friend can come in now
-  T.share = () => {
-    const S = G.S;
-    if (G.k.share?.available) G.k.share({ world: { id: S.worldId, name: S.name } }); else T.showCode();
-  };
-  T.showCode = async () => {
-    try { const inv = await online().invite(T.online); online().showInvite(inv.code, { title: `Join ${G.S.name}`, link: inv.link }); }
-    catch (e) { G.toast(onlineWhy(e), '#ff9a8a'); }
-  };
+  // The owner's invite (the kit's: k.share), and the world online so a friend can come in now
+  T.share = () => G.k.share?.({ world: { id: G.S.worldId, name: G.S.name } });
   T.setOpen = async (on) => {
     try { const w = await online().setOpen(T.online, on); T.info = { ...T.info, ...w }; G.toast(on ? 'Friends can play while you’re away' : 'Only while you’re here'); }
-    catch (e) { G.toast(onlineWhy(e), '#ff9a8a'); }
+    catch (e) { G.toast(whyOf(e, 'world'), '#ff9a8a'); }
   };
-  const onlineWhy = (e) => ({
-    owner_away: 'The owner isn’t here: this world can only be played with them',
-    code_invalid: 'That code isn’t right', not_found: 'That world isn’t there any more', world_full: 'That world is full',
-    offline: NOT_ONLINE,
-  })[e?.code] || (e?.message ? `${NOT_ONLINE} (${e.message})` : NOT_ONLINE);
 
   // What a leaving host hands the next one: its creatures, time, weather, crops and chests.
   T.snapshot = () => {
@@ -572,7 +560,7 @@ export function createTogether(G) {
           const id = T.online, local = localId({ worldId: null }), was = T.s;
           T.end();
           G.switchWorld(local).then(async (ok) => {
-            if (ok) { await closed(was); T.goOnline(id); } else warn('Nobody is playing that world now, and it isn’t on this phone yet: try again when its owner is in it');
+            if (ok) { await closed(was); T.goOnline(id); }       // (if not, why has been said)
           });
           return;
         }

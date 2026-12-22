@@ -230,7 +230,7 @@ const fmt = (secs) => {
 
 // ---------------------------------------------------------------- game states
 
-const MENUS = ['title', 'online', 'connecting', 'olobby'];
+const MENUS = ['title', 'olobby'];
 const WAIT_SECS = 45;          // online: how long the first to finish waits for the other
 const NONE = { gas: false, brake: false, steer: 0 };
 
@@ -323,7 +323,6 @@ function raceSounds(k) {
 }
 
 function go(state) { s.state = state; }
-let launched = false;     // the launch's race (k.launch.world) was joined
 
 // ---------------------------------------------------------------- menus
 // Title, online and results screens are pages on the kit's menu frame (k.menu): buttons by touch,
@@ -347,12 +346,11 @@ function screen(k, title) {
       trackRow(k, true),
       note(`Best race ${fmt(best.race)}  ·  best lap ${fmt(best.lap)}`),
       { label: 'Race', main: true, pick: () => { k.sound.play('start'); startRace(k); } },
-      ...(k.online ? [{ label: 'Online', pick: () => { k.sound.play('select'); go('online'); } }] : []),
+      ...(k.together?.available ? [{ label: 'Race friends', pick: () => k.together.open() }] : []),
     ] };
-    case 'online': case 'connecting': case 'olobby': return OL.screen(k);
     case 'results': {   // online
       const mine = s.final.indexOf(s.me);
-      const again = () => OL.toLobby(), leave = () => OL.leave(k);
+      const again = () => OL.toLobby(k), leave = () => k.together.leave();
       return { title: mine === 0 ? 'You win!' : `You finished ${ordinal(mine + 1)}`, back: again, hint: 'A pick · B race again', items: [
         ...s.final.map((i, p) => {
           const kt = s.karts[i];
@@ -371,9 +369,9 @@ const inMenuState = () => MENUS.includes(s.state) || (s.state === 'results' && !
 let shownState = null;
 function syncMenu(k, title) {
   const m = k.menu, mine = !!m.page()?.kart;
+  if (s.state === 'olobby' || m.page()?.together || m.page()?.confirm) { shownState = null; return; }   // (the kit's lobby is up: kit/together.js)
   if (!inMenuState()) { if (mine) m.close(); shownState = null; return; }
-  // (a lobby's host is decided a moment after it opens, and Start race appears once a friend is in: the page starts again then, highlighting it)
-  const key = `${s.state}|${s.on?.host ? 1 : 0}|${s.on && Object.keys(s.on.slots).length >= 2 ? 1 : 0}`;
+  const key = s.state;
   if (!m.open || !mine || shownState !== key) {
     shownState = key;
     m.show(() => ({ ...(screen(k, title) || { title, items: [] }), kart: true }));
@@ -414,6 +412,8 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
   title,
   chat,                       // online: the kit's chat over the race
   menuTheme: KART_THEME,
+  together: { what: 'race', max: 4, startLabel: 'Start race', rows: (k) => OL.rows(k), ready: () => OL.ready(),
+    join: (k, room) => OL.join(k, room), start: (k) => OL.start(k), handOver: () => OL.snapshot() },
   pad: 'dpad-ab',
   keys: { a: { label: 'Gas' }, b: { label: 'Brake' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   background,
@@ -422,7 +422,6 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
 
   init(k) {
     kit = k;
-    if (s?.on) OL.close();
     s = { state: 'title', time: 0, bumpCool: 0, flash: 0, me: 0, frame: 0 };
     setTrack(k.store.get('track', 0));
     engine ||= k.sound.loop({ type: 'sawtooth', freq: 50, vol: 0 });
@@ -447,11 +446,6 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
 
   update(dt, k) {
     const inp = k.input;
-    // opened from Join on a friend's race, or a scanned invite (play.html?world=): straight into its lobby
-    if (k.launch?.world && !launched) {
-      launched = true;
-      if (OL.available(k) && s.state === 'title' && !s.on) { go('connecting'); OL.enter(k, k.launch.world, null).catch((e) => OL.fail(k, s, e)); }
-    }
     syncMenu(k, title);
     s.bumpCool -= dt;
     s.flash = Math.max(0, s.flash - dt);

@@ -3,9 +3,9 @@
 // race clock and results. Every phone drives its own kart itself, so your kart answers your buttons at once;
 // the others' karts are smoothed between their updates. If the host drops or leaves, another racer's phone
 // takes over the race where it was (the kit swaps hosts). The race logic is race.js's; this file is the
-// lobby, the messages and who drives what.
+// messages and who drives what (the kit has the lobby: kit/together.js).
 //
-// Messages: lobby { track, slots, names, code } · start { track, slots, names } (host) · k: your kart (20 a
+// Messages: lobby { track, slots, names } · start { track, slots, names } (host) · k: your kart (20 a
 // second) · rs: the race (state, clock, computer karts, results; host, 20 a second).
 // Test: tools/tests/bots/karts-online.mjs.
 
@@ -23,54 +23,15 @@ export function createKartsOnline(R) {
   const O = {};
   const on = () => R.s.on;
 
-  // ------------------------------------------------------------ getting in
-  O.available = (k) => !!k.online?.available;
-  O.host = async (k) => {
-    const mine = R.s;
-    R.go('connecting');
-    try {
-      const name = `${(k.online.player()?.name || 'A friend').slice(0, 30)}’s race`;
-      const w = await k.online.create({ name, persistent: false, max: 4 });
-      const inv = await k.online.invite(w.id);
-      if (R.s === mine) await O.enter(k, w.id, inv);
-    } catch (e) { O.fail(k, mine, e); }
-  };
-  O.join = async (k, code = null) => {
-    const mine = R.s;
-    code ??= await k.online.askCode({ title: 'Join a race', help: 'Scan the host’s code, or type its four words.' });
-    if (R.s !== mine) return;
-    if (!code) { R.go('online'); return; }
-    R.go('connecting');
-    try {
-      const w = await k.online.join(code);
-      if (R.s === mine) await O.enter(k, w.id, null);
-    } catch (e) { O.fail(k, mine, e); }
-  };
-  O.fail = (k, mine, e) => {
-    if (R.s !== mine) return;
-    const why = e?.code === 'code_invalid' ? 'That code isn’t right, or the race is over.' : e?.code === 'world_full' ? 'That race is full.'
-      : e?.code === 'offline' || e?.status === 0 ? 'No connection to the arcade’s server.' : `Couldn’t join: ${String(e?.message || e).slice(0, 40)}`;
-    O.close();
-    R.go('online');
-    k.notice(why, { tone: 'bad' });
-    k.sound.play('die');
-  };
-  O.enter = async (k, id, invite) => {
-    const room = k.online.enter(id, { info: {}, max: 4, handOver: () => O.snapshot() });
-    R.s.on = { room, code: invite?.code || null, link: invite?.link || null, slots: {}, names: {}, raw: new Map(), smooth: new k.online.Smooth({ delay: 110, angles: ['a'] }), sendT: 0, lobbyT: 0, rsAt: 0, host: false };
-    await room.ready;
-    if (R.s.on?.room !== room) return;
+  // ------------------------------------------------------------ getting in: what the kit's lobby needs (race.js `together`)
+  O.join = (k, room) => {
+    R.s.on = { room, slots: {}, names: {}, raw: new Map(), smooth: new k.online.Smooth({ delay: 110, angles: ['a'] }), sendT: 0, lobbyT: 0, rsAt: 0, host: false };
     R.go('olobby');
     R.setTrack(R.s.trackIndex);
     k.sound.play('power');
   };
-  O.close = () => { const o = on(); if (o) { o.room.leave(); R.s.on = null; R.s.me = 0; } };
-  O.leave = (k, why = null) => {
-    O.close();
-    R.go('title');
-    R.setTrack(R.s.trackIndex);
-    if (why) { k.notice(why, { tone: 'bad' }); k.sound.play('die'); }
-  };
+  O.rows = (k) => [k.together.host ? { label: 'Track', value: R.T.name, change: (d) => R.pickTrack(k, d) } : { label: `Track: ${R.T.name}`, kind: 'note' }];
+  O.ready = () => Object.keys(on()?.slots || {}).length >= 2 || 'Waiting for a friend…';
 
   // ------------------------------------------------------------ who drives which kart
   const me = () => on().room.me;
@@ -89,12 +50,10 @@ export function createKartsOnline(R) {
       ? { ...kt, ai: false, top: 1, baseTop: 1, name: o.names[i] || `P${i + 1}`, color: R.DRIVERS[i].color }
       : { ...kt, ...R.DRIVERS[i === 0 ? 3 : i], ai: true, baseTop: R.DRIVERS[i === 0 ? 3 : i].top, name: R.DRIVERS[i === 0 ? 3 : i].name, color: R.DRIVERS[i].color }));
   }
-  function lobbyMsg() { const o = on(); return { track: R.s.trackIndex, slots: o.slots, names: o.names, code: o.code, link: o.link }; }
+  function lobbyMsg() { const o = on(); return { track: R.s.trackIndex, slots: o.slots, names: o.names }; }
   O.pickTrack = () => { if (on()?.host) on().room.send('lobby', lobbyMsg()); };
-  O.canStart = () => on()?.host && Object.keys(on().slots).length >= 2;
   O.start = (k) => {
     const o = on();
-    if (!O.canStart()) { k.sound.play('bump'); return; }
     hostSlots();
     o.room.send('start', lobbyMsg());
     begin(k);
@@ -111,16 +70,15 @@ export function createKartsOnline(R) {
     o.watching = !(me() in o.slots);
     R.s.camA = R.s.karts[R.s.me].a;
     k.sound.play('start');
+    k.together.play();
   }
-  O.toLobby = () => { R.go('olobby'); R.setTrack(R.s.trackIndex); if (on()?.host) on().room.send('lobby', lobbyMsg()); };
+  O.toLobby = (k) => { R.go('olobby'); k.together.lobby(); R.setTrack(R.s.trackIndex); if (on()?.host) on().room.send('lobby', lobbyMsg()); };
 
   // ------------------------------------------------------------ every step
   // Returns true when it handled the step (the race), false to let race.js run its menus.
   O.update = (k, dt) => {
     const o = on(), r = o.room;
     for (const m of r.poll()) got(k, m);
-    if (!R.s.on) return true;                         // left while reading
-    if (r.state === 'closed') { O.leave(k, 'The race is over: the room closed.'); return true; }
     if (o.host && ['olobby', 'results'].includes(R.s.state) && (o.lobbyT -= dt) <= 0) {
       o.lobbyT = 1;
       if (R.s.state === 'olobby') hostSlots();
@@ -199,10 +157,9 @@ export function createKartsOnline(R) {
         else delete o.slots[m.from];
         if (o.host && s.state === 'olobby') { hostSlots(); o.room.send('lobby', lobbyMsg()); }
         return;
-      case 'end': O.leave(k, d?.reason === 'owner_away' ? 'The owner left.' : 'The race is over.'); return;
       case 'lobby':
         if (o.host) return;
-        o.slots = d.slots; o.names = d.names; o.code = d.code || o.code; o.link = d.link || o.link;
+        o.slots = d.slots; o.names = d.names;
         if (s.state === 'olobby' && d.track !== s.trackIndex) R.setTrack(d.track);
         return;
       case 'start':
@@ -241,27 +198,5 @@ export function createKartsOnline(R) {
     for (const [i, ai, p] of snap.karts) if (ai && s.karts[i]) { s.karts[i].ai = true; unpack(s.karts[i], p); o.raw.set(i, p); }
   };
 
-  // ------------------------------------------------------------ the screens
-  O.screen = (k) => {
-    const s = R.s, o = on(), note = (label) => ({ label, kind: 'note' });
-    if (s.state === 'online') {
-      return { title: 'Online', back: () => R.go('title'), hint: 'A pick · B back', items: O.available(k) ? [
-        { label: 'Host a race', main: true, pick: () => O.host(k) },
-        { label: 'Join with a code', pick: () => O.join(k) },
-        note('Up to four friends anywhere, over the internet.'),
-        note('The host shares a code; friends scan or type it.'),
-      ] : [note('Online races need the arcade online.'), note('Open it with a connection first.')] };
-    }
-    if (s.state === 'connecting') return { title: 'Online', back: () => O.leave(k), items: [note('Connecting…')] };
-    if (s.state !== 'olobby' || !o) return null;
-    const host = o.host, n = Object.keys(o.slots).length;
-    const names = Object.entries(o.names).map(([i, nm]) => (Number(i) === o.slots[me()] ? `${nm} (you)` : nm)).join(' · ');
-    return { title: 'Online race', back: () => O.leave(k), hint: '◀▶ track · A pick · B leave', text: [o.code ? `Code: ${o.code}` : 'Getting a code…', names || '…'], items: [
-      host ? { label: 'Track', value: R.T.name, change: (d) => R.pickTrack(k, d) } : note(`Track: ${R.T.name}`),
-      ...(o.code ? [{ label: 'Show code', pick: () => k.online.showInvite(o.code, { link: o.link || o.code, title: 'Race with me', help: 'Scan this with the arcade (Kart Rally → Online → Join), or type the words.' }) }] : []),
-      host ? (n >= 2 ? { label: 'Start race', main: true, pick: () => O.start(k) } : { label: 'Waiting for a friend…', off: true }) : note('Waiting for the host to start…'),
-      { label: 'Leave', danger: true, pick: () => O.leave(k) },
-    ] };
-  };
   return O;
 }

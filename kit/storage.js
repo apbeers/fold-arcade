@@ -212,7 +212,7 @@ export function makeDB(id, v = V) {
 //                             converting a shared piece that used to hold it
 //   await k.worlds.gone()     worlds that were here and were deleted or left elsewhere (take them off your own list)
 //   k.worlds.newId()          a new world's id (a UUID: the same id online)
-//   k.worlds.playing(id, { name })   the world being played now (null: none): the pause menu's Share world,
+//   k.worlds.playing(id, { name })   the world being played now (null: none): the pause menu's Invite,
 //                             what friends see ("Cragmoor · Misty Heath"), and its picture (taken by the kit)
 //   k.worlds.current          { id, name } or null
 //   await k.worlds.list()     every world of this game this device knows, its own and friends' shared ones:

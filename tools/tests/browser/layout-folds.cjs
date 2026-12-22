@@ -147,7 +147,7 @@ const finalOf = (name) => FINAL[name] || CLOSED;
   }
   for (const game of ['snake', 'trucks']) {
     // 4. the pause menu and a game's own menu, on every size, and the Share screen
-    const { ctx, p } = await open(b, game, CLOSED_FULL, { query: SERVER });   // (a server address with no platform server behind it: the menu offers My QR code)
+    const { ctx, p } = await open(b, game, CLOSED_FULL, { query: SERVER });   // (a server address with no platform server behind it: the menu offers Scan code)
     await gameReady(p, 30000); await settle(p, 800);
     if (game === 'trucks') {
       const s0 = await snap(p);
@@ -169,8 +169,8 @@ const finalOf = (name) => FINAL[name] || CLOSED;
       for (const [label, vp] of [['closed', CLOSED], ['open', OPEN], ['closed-again', CLOSED]]) {
         await p.setViewportSize(vp); await settle(p, 1500);
         if (!(await snap(p)).menu) await pauseOpen(p);
-        const my = p.locator('#fa-menu .fa-frame-item', { hasText: /QR code/ }).first();
-        check(`share screen, ${label}: the pause menu offers My QR code`, (await my.count()) > 0);
+        const my = p.locator('#fa-menu .fa-frame-item', { hasText: 'Scan code' }).first();
+        check(`share screen, ${label}: the pause menu offers Scan code`, (await my.count()) > 0);
         if (await my.count()) { await my.click(); await settle(p, 1200); }
         const s = await snap(p);
         await p.screenshot({ path: `${OUT}/folds-share-${label}.png` });

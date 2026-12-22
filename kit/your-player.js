@@ -1,8 +1,6 @@
-// Settings → Your player: your name (change it any time), colour and picture, your FRIEND code (safe to
-// share) and New friend code, then the separate PRIVATE section "Sign in on another device": the private code
+// Settings → Your player: your name (change it any time), colour and picture, then the separate PRIVATE section "Sign in on another device": the private code
 // is hidden until shown behind a confirm, has no Share button, Copy only behind one more confirm, and hides
-// again after 60 seconds, when the page goes to the background and when you leave; also "Add this device to
-// your player" (one-time) and Reset private code. Then your devices (rename one, sign one out), and friends:
+// again after 60 seconds, when the page goes to the background and when you leave, and Reset private code. Then your devices (rename one, sign one out), and friends:
 // the list (remove one), Add players I play with, Show me online.
 //
 //   mountYourPlayer(section, { gameTitle })   fills the section (a <section> on the Settings page)
@@ -36,7 +34,7 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
     section.append(el('h2', null, 'Your player'), el('p', 'sect-note', 'This copy of the arcade has no online server, so there are no players, cloud saves or friends here.'));
     return;
   }
-  const share = createShare({ cloud, gameTitle, onDone: (r) => { if (r.kind === 'player') location.reload(); else if (r.kind === 'invite') location.href = `play.html?g=${encodeURIComponent(r.world.game)}&world=${encodeURIComponent(r.world.id)}`; } });
+  const share = createShare({ cloud, gameTitle });
   const me = el('div', 'group'), priv = el('div', 'group fa-priv'), devs = el('div', 'group'), fr = el('div', 'group');
   const privHead = el('h2', 'sub-h2 fa-priv-h');
   privHead.append(el('span', 'fa-priv-lock', '🔒'), ' Sign in on another device (private)');
@@ -67,9 +65,8 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
     if (out) {
       // signed out by the server: never a new player by itself (their saves would seem gone); they choose
       me.replaceChildren(
-        row(`This ${deviceWord()} was signed out of ${out.name}`, 'Everything on it is still here, but nothing syncs until you sign in again: scan or type your private code, or use a device that’s still you'),
+        row(`This ${deviceWord()} was signed out of ${out.name}`, 'Everything on it is still here, but nothing syncs until you sign in again: scan or type your private code'),
         row('Sign in again', 'With your private code from another device', btn('Scan or type', () => share.scan())),
-        row('Add this device', 'Approve it from a device that’s still you', btn('Show code', () => share.addMe())),
         row('Start as a new player', `Only if you can’t sign in as ${out.name}: what’s on this ${deviceWord()} stays`, btn('New player', async () => {
           if (!confirm(`Start as a new player? This ${deviceWord()} won’t be ${out.name} any more. ${out.name}’s saves stay online.`)) return;
           try { await cloud.startNew(); drawMe(); drawDevices(); } catch (e) { notice(offline(e) ? 'Connect to the internet to do this' : 'That didn’t work right now', { tone: 'warn' }); }
@@ -90,9 +87,7 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
       icons.append(b);
     }
     me.append(colors, icons,
-      row('My friend code', 'Safe to share: it only lets people add you as a friend', btn('Show', () => share.cards())),
-      fcRow,
-      row('Scan a code', 'A friend’s code, a world’s invite, or a new device’s code', btn('Scan', () => share.scan())));
+      row('Scan a code', 'A friend’s invite, or your private code from another device', btn('Scan', () => share.scan())));
   }
   // an "are you sure?" inside a box of rows (no pop-up window: works with the controller and in tests)
   function sure(box, title, small, yes, go, back) {
@@ -104,13 +99,6 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
     box.replaceChildren(r);
     acts.lastChild.focus?.({ preventScroll: true });
   }
-  // New friend code: the old one stops working (friends stay)
-  const fcRow = el('div');
-  function drawFc() {
-    fcRow.replaceChildren(row('New friend code', 'Your old friend code stops working; your friends stay', btn('New friend code', () => sure(fcRow, 'Make a new friend code?', 'The old one stops working. Your friends stay your friends.', 'New friend code', async () => { await cloud.newFriendCode(); notice('New friend code made'); drawFc(); }, drawFc), 'danger')));
-  }
-  drawFc();
-
   // ---------------------------------------------------------------- the PRIVATE code: hidden, guarded
   // Never on a share card, never offered to the share sheet, never in a notice or log. The words live only in
   // this closure and the DOM while shown; hide() clears both.
@@ -124,7 +112,7 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
     const body = el('div');
     priv.replaceChildren(body);
     if (!shownCode) {
-      body.append(row('Private sign-in code', 'Hidden. Scan it with another device to make that device you', btn('Show my private code', () => sure(body, 'Show your private code?', 'Make sure nobody can see your screen.', 'Show it', async () => {
+      body.append(row('Private sign-in code', 'Your key to being you on another device: scan it there. Never share it', btn('Show my private code', () => sure(body, 'Show your private code?', 'Make sure nobody can see your screen.', 'Show it', async () => {
         const code = await cloud.playerCode();
         shownCode = code;
         clearTimeout(privTimer); privTimer = setTimeout(() => hidePrivate('Private code hidden again'), 60000);
@@ -145,7 +133,6 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
       body.append(show, acts);
     }
     priv.append(
-      row('Add this device to your player (one-time, private)', `This ${deviceWord()} becomes you: scan its code with one that already is`, btn('Show code', () => share.addMe())),
       row('Reset private code', 'Your old private code stops working; devices already signed in stay', btn('Reset private code', () => newCode(), 'danger')));
   }
   drawPriv();
@@ -201,10 +188,10 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
   };
   function drawFriends() {
     fr.replaceChildren(
-      toggle('Add players I play with', 'Anyone in the same world as you becomes a friend', 'auto_friends'),
+      toggle('Add players I play with', 'Anyone you play together with becomes a friend', 'auto_friends'),
       toggle('Show me online', 'Friends see when you’re online, what you play, and can join', 'show_presence'));
     if (friends.error === 'offline') fr.append(row('Connect to the internet to see your friends'));
-    else if (!friends.list.length) fr.append(row(friends.ready ? 'No friends yet' : 'Loading…', friends.ready ? 'Play with someone, or join a world by its code' : ''));
+    else if (!friends.list.length) fr.append(row(friends.ready ? 'No friends yet' : 'Loading…', friends.ready ? 'Play together and they show up here: Invite in a game, or Scan a friend’s code' : ''));
     for (const f of friends.list) {
       const r = el('div', 'row');
       const l = el('span', 'friend-row');

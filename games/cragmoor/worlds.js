@@ -185,10 +185,11 @@ async function openWorld(id) {
   await adopting;
   await kk?.worlds?.fresh?.(id);       // played on another device? the newest of it, if it comes quickly
   // (a read the phone's storage leaves hanging is tried again on a fresh connection by the kit: vault.js)
-  const raw = await worldSave.get(id, { timeout: 10000 });
+  let raw = await worldSave.get(id, { timeout: 10000 });
+  if (!raw && await kk?.worlds?.fresh?.(id, 60000)) raw = await worldSave.get(id, { timeout: 10000 });   // a friend's world, here for the first time: it comes down now
   if (!raw) {
     // a friend's world (k.worlds.list) that hasn't come down to this phone yet, or one deleted here
-    tell(worldList().some((w) => w.id === id) ? 'That world isn’t on this phone any more' : 'That world hasn’t reached this phone yet: connect to the internet and try again in a moment', '#ff9a8a');
+    tell(worldList().some((w) => w.id === id) ? 'That world isn’t on this phone any more' : 'Nobody is playing that world now, and it hasn’t reached this phone yet. Try again when your friend is in it', '#ff9a8a');
     return false;
   }
   // convert its save first; if that can't be done yet it stays as it is, for a later update
@@ -360,7 +361,11 @@ export function enterShared(w, m, copy, who = 'the host', own = null, { stay = f
   if (!(P.hp > 0)) Object.assign(P, { hp: 20, food: 20, air: 10 });       // (left while down: up again)
   S.phase = 'play';
   startWorld(kk, { freshChanges: true });
-  if (stay && S.joining.left) chooseJoin('left', { remember: false }); else askJoinSpot();
+  const scanned = kk?.launch?.scanned;       // a friend's code: straight in beside them, nothing asked
+  if (scanned) kk.launch.scanned = false;
+  if (stay && S.joining.left) chooseJoin('left', { remember: false });
+  else if (scanned) chooseJoin('near', { remember: false });
+  else askJoinSpot();
 }
 
 // ---------------------------------------------------------------- where you appear when you join

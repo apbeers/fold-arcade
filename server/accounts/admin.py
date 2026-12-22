@@ -5,7 +5,7 @@ from django.contrib import admin
 
 from fold.admin_tools import ArchiveAdmin, NoDeleteMixin
 
-from .models import Device, LinkRequest, Player
+from .models import Device, Player
 
 
 class DeviceInline(NoDeleteMixin, admin.TabularInline):
@@ -44,10 +44,3 @@ class DeviceAdmin(ArchiveAdmin):
     list_select_related = ["player"]
     readonly_fields = ["id", "player", "created_at", "last_seen", "archived_at"]
     exclude = ["token_hash"]
-
-
-@admin.register(LinkRequest)
-class LinkRequestAdmin(NoDeleteMixin, admin.ModelAdmin):
-    list_display = ["code", "label", "created_at", "expires_at", "approved_player", "device"]
-    readonly_fields = ["code", "label", "created_at", "expires_at", "approved_player", "approved_at", "device"]
-    exclude = ["secret_hash"]

@@ -202,7 +202,6 @@ KEEP_VERSIONS = env_int("KEEP_VERSIONS", 5)  # old versions of a piece always ke
 KEEP_DAYS = env_int("KEEP_DAYS", 30)  # and everything replaced in the last this many days
 TIDY_EVERY_SECS = env_int("TIDY_EVERY_SECS", 86400)  # 0: never
 ROOM_IDLE_SECS = env_int("ROOM_IDLE_SECS", 120)  # an empty room closes after this
-LINK_REQUEST_SECS = 600  # an "add me" code lasts 10 minutes
 ASK_SECS = 600  # an ask to join waits this long for the owner's answer
 
 # Host lease (docs/online.md, "Hosting")
@@ -212,10 +211,8 @@ OWNER_GONE_SECS = env_int("OWNER_GONE_SECS", 10)  # owner-only world: the owner'
 
 # Rate limits: (requests, per seconds)
 RATE_DEVICE = (600, 60)  # any authenticated request, per device
-RATE_CODES = (env_int("RATE_CODES", 10), 60)  # attempts to use a code (sign in, join, peek, approve), per IP and per device
+RATE_CODES = (env_int("RATE_CODES", 10), 60)  # attempts to use a code (sign in, join, peek), per IP and per device
 RATE_NEW_PLAYERS = (30, 3600)  # new players, per IP
-RATE_LINK_POLL = (60, 60)  # polls of an "add me" request, per IP
-RATE_FRIEND_ADD = (env_int("RATE_FRIEND_ADD", 10), 60)  # tries to add a friend by code, per player and per IP
 RATE_ASKS = (10, 60)  # asks to join, per player
 WS_STATUS_RATE = (20, 10)  # "what I'm playing" updates per socket
 

@@ -1,7 +1,7 @@
 // Sharing a world and the kit's worlds screen in a real browser, against the real platform server
 // (lib/platform-server.mjs; needs uv), with Cragmoor on the open Duo, the outer screen and a computer: in a
-// world you own the pause menu has Share world, which opens two cards side by side ("Invite to this world"
-// with its picture, Always / Once and the people row, and "My friend code"); the world's picture is taken
+// world you own the pause menu has Invite (the world with its picture, the QR and four words, who has joined,
+// Friends can play without me, New code) and Scan code; the world's picture is taken
 // as it saves; Select World is Cragmoor's own list: your world with its picture, a friend's world you
 // joined ("👥 Bob's world", "Bob is playing" with the green light), the synced line, the picked world's Play, Share,
 // Edit, Delete (Leave for the friend's); Multiplayer has Join a friend (the scanner). Screenshots:
@@ -82,7 +82,7 @@ const fits = (p) => p.evaluate(() => {
       await new Promise((r) => setTimeout(r, 300));
       ws.send(JSON.stringify({ t: 'enter', world: world.id }));
 
-      // ---------------------------------------------------------------- a world of Ann's: Share world
+      // ---------------------------------------------------------------- a world of Ann's: Invite
       await p.goto(`${BASE}play.html?g=cragmoor`);
       await until(() => dbg('return d.S.phase === "title" && d.world.chunks.size >= 9'), 30000, 250);
       await dbg('d.kk.menu.close(); d.S.name = "Amber Fen"; d.S.startQueued = true');
@@ -108,19 +108,13 @@ const fits = (p) => p.evaluate(() => {
       const pm = await until(() => menuText(p).then((t) => (t ? t : null)));
       await until(() => picture(false), 30000, 50);
       await p.evaluate(() => { window.__faDraws = 0; });
-      check(`${name}: your world's pause menu has Share world and Scan code`, /Share world/.test(pm || '') && /Scan code/.test(pm || '') && !/My QR code/.test(pm || ''), pm);
-      await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent.includes('Share world'))?.click());
+      check(`${name}: your world's pause menu has Invite and Scan code`, ['Invite', 'Scan code'].every((w) => pm?.includes(w)), pm);
+      await shot(p, 'pause');
+      await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent.includes('Invite'))?.click());
       const words = await until(() => text(p, '.fa-sh-invite .fa-sh-words'), 40000, 250);   // (a new world registers first, while its land uploads)
-      const cards = await p.evaluate(() => {
-        const a = document.querySelector('.fa-sh-invite')?.getBoundingClientRect(), c = document.querySelector('.fa-sh-player')?.getBoundingClientRect();
-        // side by side where both fit (a narrow screen, the closed Duo's: one under the other, scrolling)
-        const narrow = document.querySelector('.fa-sh-cards')?.clientWidth < 560;
-        return { both: !!a && !!c, side: !!a && !!c && (narrow ? c.top > a.top : Math.abs(a.top - c.top) < 4) };
-      });
       const inv = await text(p, '.fa-sh-invite');
-      check(`${name}: Share world: "Invite to this world" (four words) and "My friend code", side by side (stacked on a narrow screen)`, words?.split('-').length === 4 && cards.both && cards.side && /Invite to this world/i.test(inv || '') && /Amber Fen/.test(inv || ''), `${words} ${JSON.stringify(cards)} ${inv}`);
-      check(`${name}: …with Always / Once (Always picked), the people row and Friends can play without me`, /Always/.test(inv) && /Once/.test(inv) && /Friends can play without me/.test(inv)
-        && await p.evaluate(() => /Always/.test(document.querySelector('.fa-sh-invite .on, .fa-sh-invite [aria-pressed="true"]')?.textContent || '')), inv);
+      check(`${name}: Invite: one card, the world's name and picture, four words`, words?.split('-').length === 4 && /Amber Fen/.test(inv || '') && await p.evaluate(() => document.querySelectorAll('.fa-sh-card').length === 1 && !!document.querySelector('.fa-sh-invite .fa-sh-pic')), `${words} ${inv}`);
+      check(`${name}: …with who has joined, Friends can play without me and New code`, /Nobody has joined yet|People/.test(inv) && /Friends can play without me/.test(inv) && /New code/.test(inv) && !/Once|Always/.test(inv), inv);
       check(`${name}: …inside the screen`, await fits(p));
       await shot(p, 'cards');
       await p.keyboard.press('Escape'); await frame(p);

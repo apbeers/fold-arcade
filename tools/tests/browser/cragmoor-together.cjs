@@ -44,7 +44,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
     return route.fulfill({ status: 409, headers: cors, contentType: 'application/json', body: JSON.stringify({ error: 'not_present', message: 'enter the world on your socket first' }) });
   });
   await dbg(A, 'd.T.goOnline(); return 1');
-  const warned = await says(A, /Couldn’t get online.*playing alone/);
+  const warned = await says(A, /Couldn’t connect.*playing alone/);
   check('a phone that can’t claim the world says it isn’t online', refused > 0 && !!warned, `${refused} claims refused: ${await said(A)}`);
   const off = await dbg(A, 'return { room: !!d.T.s, phase: d.S.phase, rows: d.S.togetherRows().map((r) => r.label) }');
   check('it plays on alone, and the Players tab says so', !off.room && off.phase === 'play' && off.rows.some((r) => /Not online/.test(r)), JSON.stringify(off));

@@ -105,3 +105,6 @@
 .fa-priv-warn { color: #ff9b9b; font-weight: 800; text-align: center; font-size: 14px; }
 .fa-priv-acts { justify-content: center; }
 .fa-priv-ask { background: #2a1a20; }
+.fa-sh-bar { width: min(260px, 80%); height: 10px; margin: 14px auto; border-radius: 5px; background: #fff3; overflow: hidden; }
+.fa-sh-bar[hidden] { display: none; }
+.fa-sh-bar span { display: block; height: 100%; width: 4%; border-radius: 5px; background: #ffd97a; transition: width .2s; }

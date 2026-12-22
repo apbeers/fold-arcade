@@ -5,6 +5,8 @@
 //
 // A page is plain data (or a function returning it, read again whenever it's shown, so values stay live):
 //   { title, text: 'a line' | ['lines'], items: [...], back: () => {} | null, hint: '…' }
+//   warn: 'what went wrong' (amber, under the title); code: { code, link } (its QR and words, beside the items);
+//   people: [{ name, color, icon, you, host }] (who's here, above the items): kit/together.js's lobby
 //   back: what B, Esc, ✕ and a tap outside do (default: the page before, or close); null: no way back
 //   (a game's own main menu: START still opens the pause menu)
 // An item:

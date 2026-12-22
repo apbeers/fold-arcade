@@ -1,7 +1,6 @@
-"""Word codes people can read aloud, type or scan: private player codes (6 words), friend codes (5 words,
-safe to share), world invites (4 words) and
-"add me" codes (3 words), from one list of 256 short words (8 bits a word). Normalising accepts any
-case, spaces, dots or dashes between words, so "Otter maple  BRAVE" == "otter-maple-brave"."""
+"""Word codes people can read aloud, type or scan: private player codes (6 words) and world invites (4 words), from
+one list of 256 short words (8 bits a word). Normalising accepts any case, spaces, dots or dashes between words, so
+"Otter maple  BRAVE" == "otter-maple-brave"."""
 
 import re
 import secrets
@@ -28,9 +27,7 @@ assert len(WORDS) == 256 and len(set(WORDS)) == 256
 WORD_SET = frozenset(WORDS)
 
 PLAYER_WORDS = 6  # 48 bits: signs a device in as the player (PRIVATE: never shared)
-FRIEND_WORDS = 5  # 40 bits: lets someone add the player as a friend, nothing else (safe to share)
 INVITE_WORDS = 4  # 32 bits: joins a world (revocable)
-LINK_WORDS = 3  # 24 bits: an "add me" request, lives 10 minutes, approved by a signed-in device
 
 
 def make(n):

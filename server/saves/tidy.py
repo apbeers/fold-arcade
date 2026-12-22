@@ -3,7 +3,7 @@
 - old versions of saves (PieceRevision): every piece keeps its newest KEEP_VERSIONS and everything replaced in
   the last KEEP_DAYS. History counts too: a store whose saves and history together pass its quota lets its oldest
   versions go sooner, but never the newest KEEP_VERSIONS (and a save is never refused because of history).
-- asks to join and add-me codes a day after they ran out, and rooms closed that long.
+- asks to join a day after they ran out, and rooms closed that long.
 
 Current saves, worlds, members and players are never deleted here, nor the old server's `legacy` tables.
 Runs in a thread of its own, started by a request (maybe_tidy), so nobody waits for it."""
@@ -19,7 +19,6 @@ from django.db.models import F, Sum, Window
 from django.db.models.functions import RowNumber
 from django.utils import timezone
 
-from accounts.models import LinkRequest
 from friends.models import Ask
 from worlds.models import World
 from worlds.rooms import close_idle_rooms
@@ -67,7 +66,6 @@ def tidy():
     counts = {
         "versions": tidy_history(now),
         "asks": Ask.objects.filter(created_at__lt=day_ago).delete()[0],
-        "codes": LinkRequest.objects.filter(expires_at__lt=day_ago).delete()[0],
         "rooms": World.all_objects.filter(persistent=False, store=None, archived_at__lt=day_ago).delete()[0],
     }
     log.info("tidy: %s", counts)

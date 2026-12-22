@@ -8,7 +8,7 @@ from django.db import connection
 
 from tests.conftest import App
 from worlds import presence
-from worlds.models import Member, World
+from worlds.models import Invite, Member, World, new_invite_code
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -67,12 +67,15 @@ def test_joins_at_the_same_moment_never_pass_the_limit(round_):
     owner = App.new_player()
     room = {"game": "karts", "name": "Race", "persistent": False, "max_members": 3}
     wid = owner.post("/api/worlds", room)[1]["world"]["id"]
-    # each with a code of their own (the same code would queue on its row), half of them straight from the friends list
+    # each with a code of their own in the table (the same code would queue on its row), half of them straight from the friends list
     players = [App.new_player(ip=f"10.2.0.{i}") for i in range(6)]
-    codes = [owner.post(f"/api/worlds/{wid}/invites", {"mode": "once"})[1]["invite"]["code"] for _ in players]
-    mine = owner.get("/api/me/friend-code")[1]["code"]
+    codes = [new_invite_code() for _ in players]
+    Invite.objects.bulk_create(Invite(world_id=wid, code=c) for c in codes)
+    # (friends of the owner: through another game of theirs)
+    other = owner.post("/api/worlds", {**room, "max_members": 8})[1]["world"]["id"]
+    mine = owner.get(f"/api/worlds/{other}/invite")[1]["invite"]["code"]
     for p in players[3:]:
-        assert p.post("/api/friends/add", {"code": mine})[0] == 200
+        assert p.post("/api/join", {"code": mine})[0] == 200
     barrier, results = threading.Barrier(len(players)), {}
 
     def join(i, p):

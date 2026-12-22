@@ -36,7 +36,8 @@ if (!src.includes(marker)) {
   process.exit(1);
 }
 const hue = Math.floor(Math.random() * 360);
-const entry = `  { id: '${id}', title: ${JSON.stringify(title)}, blurb: '', color: 'hsl(${hue} 70% 60%)' },\n`;
+const entry = `  { id: '${id}', title: ${JSON.stringify(title)}, blurb: '', color: 'hsl(${hue} 70% 60%)',
+    achievements: [['gold10', 'Gold rush', 'Collect 10 gold dots in one game']] },\n`;
 writeFileSync(registry, src.replace(marker, entry + marker));
 
 console.log(`Created games/${id}/game.js and added "${title}" to games/games.js`);

@@ -11,6 +11,8 @@
 //   f.el       the root element (hidden while the model is closed)
 
 import { createTextBox } from './textbox.js';
+import { qrCanvas } from './qr.js';
+import { iconOf } from './people.js';
 
 let cssDone = false;
 // every frame's fit(): the stylesheet (and the fonts) arriving late changes the panel's size, so each frame
@@ -75,7 +77,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
   const theming = () => { if (model.theme !== themed) { themed = model.theme; applyTheme(root, themed); shownSig = ''; fitKey = ''; } };
 
   function sig(p) {
-    return JSON.stringify([p.look, p.title, p.text, p.hint, p.foot, p.status, p.back === null, model.focus, model.editing,
+    return JSON.stringify([p.look, p.title, p.text, p.warn, p.code, p.people, p.hint, p.foot, p.status, p.back === null, model.focus, model.editing,
       p.items.map((it) => [it.label, it.sub, it.value, it.off, it.danger, it.main, it.row, it.color, it.icon, it.kind, it.more?.label, it.pic ? it.pic.length : 0, it.dot])]);
   }
 
@@ -98,7 +100,13 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
     }
     if (p.title) panel.append(h('div', 'fa-frame-title', p.title));
     for (const line of p.text) panel.append(h('div', 'fa-frame-text', line));
+    if (p.warn) panel.append(h('div', 'fa-frame-warn', p.warn));
     const list = h('div', 'fa-frame-items');
+    if (p.people) {
+      const who = h('div', 'fa-frame-people');
+      for (const q of p.people) { const face = h('span', 'fa-frame-face', iconOf(q.icon)); face.style.background = q.color || '#555'; const one = h('span', 'fa-frame-person'); one.append(face, h('span', null, q.you ? `${q.name} (you)` : q.name)); who.append(one); }
+      list.append(who);
+    }
     let rowEl = null, rowName = null;
     p.items.forEach((it, i) => {
       let el;
@@ -176,7 +184,11 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
         rowEl.append(el);
       } else { rowEl = null; rowName = null; list.append(el); }
     });
-    panel.append(list);
+    if (p.code) {
+      const side = h('div', 'fa-frame-code'), both = h('div', 'fa-frame-beside');
+      side.append(qrCanvas(p.code.link, { cls: 'fa-frame-qr' }), h('div', 'fa-frame-words4', p.code.code), h('div', 'fa-frame-note', 'Your friend scans this, or types the words'));
+      both.append(side, list); panel.append(both);
+    } else panel.append(list);
     if (p.status?.length) {
       // the saved / synced line (storage status): a green or red dot each
       const st = h('div', 'fa-frame-status');

@@ -40,18 +40,18 @@ const { PLATFORM_MANUAL } = await import('../../../kit/platform-manual.js');
 check('the platform manual has the arcade\'s topics', normalize(PLATFORM_MANUAL)?.length === PLATFORM_MANUAL.length && ['Saving your game', 'Playing together', 'Settings', 'Graphics'].every((t) => PLATFORM_MANUAL.some((s) => s.title === t)));
 {
   const body = (t) => PLATFORM_MANUAL.find((s) => s.title === t)?.body || '';
-  check('…and is true to what\'s live: cloud saves, signing your devices in, private and friend codes, sharing worlds, online play, chat and friends, nothing left "coming"',
+  check('…and is true to what\'s live: cloud saves, signing your devices in, private codes, sharing worlds, online play, chat and friends, nothing left "coming"',
     /Cloud saves are on by default/.test(body('Cloud saves and your devices')) && /scan your private code/.test(body('Cloud saves and your devices'))
-    && /My code/.test(body('Player card and codes')) && /Share world/.test(body('Playing together')) && /Chat/.test(body('Playing together'))
+    && /Invite/.test(body('Invites and the private code')) && !/My code/.test(JSON.stringify(PLATFORM_MANUAL)) && /Invite/.test(body('Playing together')) && /Chat/.test(body('Playing together'))
     && /Ask to join/.test(body('Friends')) && !PLATFORM_MANUAL.some((x) => /\bComing\b/i.test(x.body)));
 }
 const PLATFORM_ASK = [['is my save safe with no connection in airplane mode', 'Saving your game'], ['how do I join my friend on another phone', 'Playing together'],
   ['how do I move the split between the game and the controller', 'Settings'], ['do cloud saves follow me to my other devices', 'Cloud saves and your devices'],
-  ['how do I change the graphics quality', 'Graphics'], ['where is the player code for signing in', 'Player card and codes'],
+  ['how do I change the graphics quality', 'Graphics'], ['where is the player code for signing in', 'Invites and the private code'],
   ['how do I see which friends are online and join them', 'Friends'], ['play online with friends anywhere in my world', 'Playing together'],
   ['multiplayer', 'Playing together'], ['cloud sync', 'Cloud saves and your devices'], ['backup', 'Saving your game'], ['airplane', 'Saving your game'],
   ['how do I use a bluetooth gamepad', 'Controls on a phone, controller or computer'], ['left-handed', 'Controls on a phone, controller or computer'],
-  ['how do I add a friend', 'Friends'], ['private code', 'Player card and codes'], ['my game is slow', 'Graphics'], ['check for updates', 'Offline and updates']];
+  ['how do I add a friend', 'Friends'], ['private code', 'Invites and the private code'], ['my game is slow', 'Graphics'], ['check for updates', 'Offline and updates']];
 for (const id of ['snake', 'cragmoor', 'strumline']) {
   const m = [...(await loadManual(id)), ...PLATFORM_MANUAL];
   for (const [q, want] of PLATFORM_ASK) {

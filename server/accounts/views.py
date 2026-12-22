@@ -2,7 +2,6 @@
 flow, the player's own profile, code and devices (docs/online.md, "Players and devices")."""
 
 import re
-from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -12,7 +11,7 @@ from fold.api import ApiError, api, bad, clean_text, client_ip, iso, not_found, 
 from worlds import presence
 
 from . import codes
-from .models import Device, LinkRequest, Player, hash_secret, new_token
+from .models import Device, Player
 from .names import COLOR_RE, ICON_RE, NAME_MAX
 
 
@@ -124,14 +123,6 @@ def my_code(request):
     return {"code": p.code, "issued": iso(p.code_issued_at)}
 
 
-@api("GET", "POST")
-def my_friend_code(request):
-    """The safe code: lets someone add this player as a friend and nothing else."""
-    p = request.player
-    code = p.ensure_friend_code(new=request.method == "POST")
-    return {"code": code, "issued": iso(p.friend_code_issued_at)}
-
-
 @api("GET")
 def my_devices(request):
     rows = request.player.devices.filter(archived_at__isnull=True)
@@ -152,55 +143,10 @@ def my_device(request, device_id):
     return {"ok": True}
 
 
-# ---------------------------------------------------------------- "add me": a new device asks to join
+# ---------------------------------------------------------------- gone, answered for apps still open on an older version
 
 
 @api("POST", auth=False)
-def link_start(request):
-    rate_limit("newplayer", client_ip(request), settings.RATE_NEW_PLAYERS)
-    now = timezone.now()
-    while True:
-        code = codes.make(codes.LINK_WORDS)
-        if not LinkRequest.objects.filter(code=code, expires_at__gt=now).exists():
-            break
-    secret = new_token()
-    req = LinkRequest.objects.create(code=code, secret_hash=hash_secret(secret), label=label_of(request.data),
-                                     expires_at=now + timedelta(seconds=settings.LINK_REQUEST_SECS))
-    return {"code": req.code, "secret": secret, "expires": iso(req.expires_at),
-            "ttl": settings.LINK_REQUEST_SECS}, 201
-
-
-@api("POST", auth=False)
-def link_poll(request):
-    rate_limit("linkpoll", client_ip(request), settings.RATE_LINK_POLL)
-    secret = request.data.get("secret")
-    req = LinkRequest.objects.filter(secret_hash=hash_secret(secret)).first() if isinstance(secret, str) else None
-    if req is None or req.device_id or (req.expired and not req.approved_at):
-        raise not_found("code_expired", "this request expired or was already used: start again")
-    if not req.approved_at:
-        return {"status": "waiting", "ttl": round((req.expires_at - timezone.now()).total_seconds())}
-    with transaction.atomic():
-        req = LinkRequest.objects.select_for_update().get(pk=req.pk)
-        if req.device_id:
-            raise not_found("code_expired", "already used")
-        player = req.approved_player
-        device, token = new_device(player, req.label)
-        req.device = device
-        req.save(update_fields=["device"])
-    return {"status": "approved", **signed_in(player, device, token)}
-
-
-@api("POST")
-def link_approve(request):
-    rate_limit("code", client_ip(request), settings.RATE_CODES)
-    rate_limit("codedev", request.device.pk, settings.RATE_CODES)
-    code = codes.normalize(request.data.get("code"), codes.LINK_WORDS)
-    now = timezone.now()
-    with transaction.atomic():
-        req = (LinkRequest.objects.select_for_update()
-               .filter(code=code, expires_at__gt=now, approved_at__isnull=True).first()) if code else None
-        if req is None:
-            raise not_found("code_invalid", "that code isn't right or has expired")
-        req.approved_player, req.approved_at = request.player, now
-        req.save(update_fields=["approved_player", "approved_at"])
-    return {"ok": True, "label": req.label}
+def link_retired(request):
+    """The three-word "add me" code: a new device signs in with the private code instead."""
+    raise ApiError(410, "retired", "this kind of code is gone: sign in with your private code (Settings, Your player)")

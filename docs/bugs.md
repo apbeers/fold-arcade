@@ -11,12 +11,3 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    request thread; that was wrong (each request already had its own thread). The server's database
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
-
-## Next batch: owner's to-do list (collected 2026-12-21, not started)
-
-6. **Scanning a friend code adds them straight away.** Drop the "Add <name> as a friend?" confirm card. When a
-   friend code is scanned (camera, picture, typed words or link) the friend is added at once and a "Added
-   <name>" pill says so (the kit's top pill, `k.notice`). Keep the quick messages for the odd cases ("You're
-   already friends", "That's your own code", "That code isn't active any more"). Only friend codes skip the
-   confirm: scanning a private sign-in code keeps its strong warning card, and invites keep theirs. The server's
-   `peek` call is then only needed to learn the name; adding and peeking can be one request.

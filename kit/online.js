@@ -3,11 +3,8 @@
 //
 //   const w = await k.online.create({ name, persistent: false, max: 4 })   a room (a race); persistent: a world
 //   await k.online.join(code)     a 4-word invite code (or a #w= link): you're a member now
-//   await k.online.world(id)      the world as the server has it (owner, members, open without the owner)
-//   await k.online.invite(id, { once })   { code, link } (owner); setOpen(id, on) (owner: "Friends can play
-//                                 without me")
-//   await k.online.askCode()      the kit's "scan or type a code" box: the code, or null
-//   k.online.showInvite(code)     the kit's box with the code as a QR and words
+//   await k.online.world(id), invite(id) { code, link }, setOpen(id, on)   vault-cloud's calls
+//   (most games need none of this: kit/together.js hosts, invites and joins, and hands over the room)
 //   const room = k.online.enter(id, { info, max, handOver: () => snapshot })   (k.online.room: the current one)
 //   await room.ready              entered; you know who hosts (rejects with .code 'owner_away', 'not_found', 'offline')
 //
@@ -24,7 +21,7 @@
 //        host, but you were away so long that you missed things: ask it for its state again.
 //   room.isHost, room.me, room.hostId (ids are device ids), room.peers (Map id -> info), room.here (everyone present),
 //        room.count, room.epoch, room.open, room.connected (someone to play with), room.buffered(id) (still on its way)
-//   await k.online.duo({ host })  two phones playing one lockstep game: a link (duo.js)
+//   room.code ({ code, link }), room.name   the invite, once the host has it: every player's phone can show it
 //
 // What the kit does: enters over the socket (vault-cloud's), claims the host lease when nobody holds it, renews
 // it every few seconds, links each guest to the host through the server's relay (peer.js), stamps every message with
@@ -40,7 +37,7 @@
 
 import { Smooth } from './smooth.js';
 import { PeerLink, newSid } from './peer.js';
-import { duoLink } from './duo.js';
+import { readCode } from './codes.js';
 
 const RESEND_SECS = 3;          // what a guest sent in this long before it last heard the host goes again to a new host
 const REJOIN_SECS = 15;         // a new host's news, sent again to a guest still linking up: at most this far back
@@ -54,16 +51,13 @@ const KEEPALIVE_MS = 1000;      // the host says "still here" this often on ever
 const SILENT_MS = 4000;         // a guest that hears nothing from the host this long asks again (and may take over)
 
 export const QUICK = ['Over here!', 'Need help', 'Going to bed', 'Thanks!'];
-export const codeOf = (text) => {
-  const s = String(text || '').trim();
-  const m = s.match(/#w=([a-z][a-z\s_.,-]*)/i);
-  return (m ? m[1] : s).toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
-};
+// A code's words from what was typed or a link (words we don't know go to the server as they are: it says no)
+const codeOf = (text) => readCode(text)?.code || String(text || '').trim().toLowerCase().replace(/[^a-z]+/g, '-');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Room {
-  constructor(online, id, { info = {}, max = 16, handOver = null, role = null } = {}) {
-    Object.assign(this, { online, id, info, max, role, handOverFn: handOver });
+  constructor(online, id, { info = {}, max = 16, handOver = null, role = null, name = null, code = null } = {}) {
+    Object.assign(this, { online, id, info, max, role, name, code, handOverFn: handOver });
     this.cloud = online.cloud;
     this.lockstep = !!role;      // (a paused lockstep game waits for both: kit.js)
     this.grace = GRACE_SECS; this.pongMs = PONG_MS;
@@ -108,7 +102,7 @@ export class Room {
     // in, and we know who hosts (it may be us, once our claim is answered)
     const ok = await Promise.race([got.then(async () => { while (this.hostId == null && this.state === 'in') await sleep(20); return this.state === 'in'; }), sleep(ENTER_SECS * 1000).then(() => null)]);
     if (this.state === 'closed') throw Object.assign(new Error(this.reason || 'left'), { code: this.reason || 'left' });
-    if (!ok) { this.end('offline'); throw Object.assign(new Error('the server didn’t answer'), { code: 'offline' }); }
+    if (!ok) { this.end('offline'); throw Object.assign(new Error('the server didn’t answer'), { code: 'no_server' }); }
     return this;
   }
   say_(m) { return this.cloud.live.send(m); }
@@ -452,7 +446,7 @@ export class Room {
     const pres = (d) => presenceInfo(this.here.find((e) => e.device === d) || {}), info = { ...pres(id), ...own };
     const link = this.links.get(id);
     link.info = own;
-    link.send({ _s: 'id', id, peers: [[this.me, { ...pres(this.me), ...this.info }], ...[...this.peers].filter(([d]) => d !== id)] });
+    link.send({ _s: 'id', id, code: this.code || undefined, name: this.name || undefined, peers: [[this.me, { ...pres(this.me), ...this.info }], ...[...this.peers].filter(([d]) => d !== id)] });
     this.peers.set(id, info);
     for (const [d, l] of this.links) if (d !== id) l.send({ _s: 'join', id, info, rejoin });
     this.inbox.push({ type: 'join', from: id, data: info, rejoin });
@@ -460,6 +454,7 @@ export class Room {
   guestGot(m) {
     if (m._s === 'id') {
       this.welcomed = true;
+      this.code = m.code || this.code; this.name = m.name || this.name;
       const here = new Set(m.peers.map(([d]) => d));
       for (const d of [...this.peers.keys()]) if (!here.has(d)) this.drop(d);           // left while we were away
       for (const [pid, info] of m.peers) {
@@ -535,25 +530,20 @@ export class Room {
 
 const presenceInfo = (e) => ({ name: e.name, color: e.color, icon: e.icon, player: e.player });
 
-// k.online for one game. cloud: vault-cloud's api; ui: the kit's code screen (net.js).
-export function createOnline({ cloud, game, ui = null } = {}) {
+// k.online for one game. cloud: vault-cloud's api
+export function createOnline({ cloud, game } = {}) {
   const online = {
-    cloud, game, ui, room: null,
+    cloud, game, room: null,
     get available() { return !!cloud?.url; },
     player: () => cloud.player(),
-    async create({ name, persistent = false, max = 4, id, openWithoutOwner } = {}) {
-      const body = { game, name: String(name || 'Game').slice(0, 40), persistent, max_members: max };
-      if (id) body.id = id;
-      if (openWithoutOwner != null) body.open_without_owner = !!openWithoutOwner;
-      return (await cloud.request('POST', '/api/worlds', body)).world;
+    create({ name, persistent = false, max = 4, id, openWithoutOwner } = {}) {
+      return cloud.createWorld({ game, name: String(name || 'Game').slice(0, 40), persistent, max_members: max,
+        ...(id ? { id } : {}), ...(openWithoutOwner != null ? { open_without_owner: !!openWithoutOwner } : {}) });
     },
-    async join(code) { return (await cloud.request('POST', '/api/join', { code: codeOf(code) })).world; },
-    async world(id) { return (await cloud.request('GET', `/api/worlds/${id}`)).world; },
-    async invite(id, { once = false } = {}) {
-      const a = once ? await cloud.request('POST', `/api/worlds/${id}/invites`, { mode: 'once' }) : await cloud.request('GET', `/api/worlds/${id}/invite`);
-      return { ...a.invite, link: inviteLink(a.invite.code) };
-    },
-    async setOpen(id, on) { return (await cloud.request('PATCH', `/api/worlds/${id}`, { open_without_owner: !!on })).world; },
+    join: (code) => cloud.joinInvite(codeOf(code)),
+    world: (id) => cloud.world(id),
+    invite: (id) => cloud.invite(id),
+    setOpen: (id, on) => cloud.setOpen(id, on),
     enter(id, opts = {}) {
       if (online.room && online.room.id === id && online.room.state !== 'closed' && !online.room.leaving) return online.room;
       online.room?.leave();
@@ -561,13 +551,7 @@ export function createOnline({ cloud, game, ui = null } = {}) {
       online.changed?.();
       return online.room;
     },
-    askCode: (o) => (ui ? ui.askCode(o) : Promise.resolve(null)),
-    showInvite: (code, o) => ui?.showInvite(code, o),
     Smooth,
-    // Two phones playing one lockstep game (kit/duo.js): a link, or null if the player closed the code screen.
-    duo: (opts) => duoLink(online, opts),
   };
   return online;
 }
-
-export const inviteLink = (code) => `https://andrewbeers.me/fold-arcade/#w=${code}`;

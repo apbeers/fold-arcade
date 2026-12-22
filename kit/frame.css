@@ -60,6 +60,18 @@
 .fa-frame-dot { width: .7em; height: .7em; border-radius: 50%; background: #e0525a; box-shadow: 0 0 .4em #e0525a99; }
 .fa-frame-dot[data-ok="1"] { background: #4cd47f; box-shadow: 0 0 .4em #4cd47f99; }
 
+/* a lobby (kit/together.js): the code beside who's here and the buttons */
+.fa-frame-warn { text-align: center; font-weight: 700; font-size: .82em; line-height: 1.35; color: #ffd08a; background: #3a2e17; border: 1px solid #6a5323; border-radius: var(--fa-item-radius, .7em); padding: .35em .8em; }
+.fa-frame-panel:has(.fa-frame-beside) { width: min(var(--fa-maxw, 560px), 34em); }
+.fa-frame-beside { display: flex; gap: .8em; align-items: center; }
+.fa-frame-beside > .fa-frame-items { flex: 1 1 0; min-width: 0; }
+.fa-frame-code { flex: 0 1 40%; display: flex; flex-direction: column; align-items: center; gap: .3em; min-width: 0; }
+.fa-frame-qr { width: min(100%, 9.5em); height: auto; image-rendering: pixelated; border-radius: .4em; background: #fff; }
+.fa-frame-words4 { font: 700 .74em/1.25 ui-monospace, Menlo, monospace; text-align: center; text-wrap: balance; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.fa-frame-people { display: flex; flex-wrap: wrap; gap: .3em .7em; justify-content: center; padding: .1em 0; }
+.fa-frame-person { display: inline-flex; align-items: center; gap: .35em; font-size: .85em; }
+.fa-frame-face { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; box-shadow: inset 0 -.15em 0 #0003; }
+
 /* ---------- text box: a rounded box, the send arrow inside it ---------- */
 .fa-textbox {
   position: relative; display: flex; align-items: center; margin: 0; min-width: 0;

@@ -143,7 +143,7 @@ function reset(k, seed) {
 export const game = {
   title: 'Cragmoor',
   chat: true,                    // online: the kit's chat over the game
-  onShare() { if (!T.s && S.phase === 'play') T.goOnline(); },    // Share world: online, so a friend can come in now
+  onShare() { if (!T.s && S.phase === 'play') T.goOnline(); },    // Invite: online, so a friend can come in now
   pad: 'fps',
   padLabels: { a: 'JUMP', b: 'MINE', x: 'USE', y: 'BAG', l: '◀ ITEM', r: 'ITEM ▶' },
   renderer: 'three',
@@ -206,7 +206,7 @@ export const game = {
       if (S.ui) updateScreen(S, k, dt);
       else if (titleInput(k) === 'start') S.startQueued = true;
     }
-    // the world being played, for the kit (the pause menu's Share world, friends seeing where you are)
+    // the world being played, for the kit (the pause menu's Invite, friends seeing where you are)
     const now = S.phase === 'play' ? `${S.worldId}\n${S.name}` : '';
     if (now !== playingNow) { playingNow = now; k.worlds?.playing?.(S.phase === 'play' ? S.worldId : null, { name: S.name }); }
     // a world that couldn't be opened, said on the menu: the kit's notice

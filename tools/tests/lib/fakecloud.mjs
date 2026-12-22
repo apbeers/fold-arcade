@@ -1,19 +1,19 @@
 // A stand-in for the platform server in plain Node, for game bots: the kit's real online play (kit/online.js,
-// its Room, links and kit/duo.js) on top of rooms kept in memory, with no network and no uv. Messages arrive in
+// its Room and links, kit/duo.js, kit/together.js) on top of rooms kept in memory, with no network and no uv. Messages arrive in
 // order, as JSON copies, right after they're sent. The server itself is tested by the kit's online contract bots
 // (bots/kit-online*.mjs, kit-duo.mjs); a game bot uses this to play its two phones.
 //
 //   const hub = fakeHub();
 //   a.k.online = hub.online('cragmoor', 'Ann');   b.k.online = hub.online('cragmoor', 'Bob');
 //
-// The code screen: showInvite() records the code (hub.code); askCode() answers with it.
+// hub.code is the newest invite; hub.world(code) the world to give k.together.join (as the scanner does).
 
 import { createOnline } from '../../../kit/online.js';
 
 export function fakeHub() {
   const worlds = new Map();          // id -> { id, game, name, code, owner, here: Map(device -> phone), host, epoch }
   let devices = 0, codes = 0;
-  const hub = { code: null, worlds, frames: 0 };
+  const hub = { code: null, worlds, frames: 0, world: (code = hub.code) => { const w = [...worlds.values()].find((x) => x.code === code); return w && { id: w.id, name: w.name, game: w.game }; } };
   const deliver = (phone, m) => { const copy = JSON.stringify(m); queueMicrotask(() => { for (const fn of [...phone.fns]) fn(JSON.parse(copy)); }); };
   const fail = (code, body = {}) => Object.assign(new Error(code), { code, body });
   const presence = (w) => [...w.here.values()].map((p) => ({ device: p.device, player: p.device, name: p.name }));
@@ -58,6 +58,11 @@ export function fakeHub() {
           return true;
         },
       },
+      createWorld: async (body) => (await cloud.request('POST', '/api/worlds', body)).world,
+      joinInvite: async (code) => (await cloud.request('POST', '/api/join', { code })).world,
+      world: async (id) => (await cloud.request('GET', `/api/worlds/${id}`)).world,
+      invite: async (id) => { const { invite: v } = await cloud.request('GET', `/api/worlds/${id}/invite`); hub.code = v.code; return { ...v, link: `#w=${v.code}` }; },
+      setOpen: async (id, on) => (await cloud.request('PATCH', `/api/worlds/${id}`, { open_without_owner: on })).world,
       async request(method, path, body = {}) {
         if (phone.offline) throw fail('offline');
         const [, id, rest = ''] = path.match(/^\/api\/worlds\/([^/?]+)(.*)$/) || [];
@@ -90,13 +95,7 @@ export function fakeHub() {
         return { world: view(w) };
       },
     };
-    let closeCode = null;
-    const ui = {
-      showInvite(code) { hub.code = code; return new Promise((done) => { closeCode = done; }); },
-      askCode: async () => hub.code,
-      close() { closeCode?.(); closeCode = null; },
-    };
-    const online = createOnline({ cloud, game, ui });
+    const online = createOnline({ cloud, game });
     online.phone = phone;
     online.deaf = (on = true) => { phone.deaf = on; };          // the server stops answering this phone
     // its connection is down for a while (the others see it missing), and back again (false)

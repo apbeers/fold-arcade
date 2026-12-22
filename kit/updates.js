@@ -78,6 +78,18 @@ export function checkForUpdates({ reason = 'manual', only } = {}) {
   return inFlight;
 }
 
+// A game about to be opened, if it isn't on the phone yet: the platform and it, before any other. Resolves once it's
+// here (at once if it was); rejects if it couldn't be fetched. onProgress(0..1)
+export async function ensureGame(id, onProgress = () => {}) {
+  if (!('caches' in globalThis) || (await offlineState()).groups[id]) return;
+  const off = onDownload((e) => { if (e.group === id && e.total) onProgress(e.done / e.total); });
+  try {
+    const m = await fetchManifest();
+    await syncGroup('platform', m, { onProgress: progress });
+    emitResults({ [id]: await syncGroup(id, m, { onProgress: progress }) });
+  } finally { off(); }
+}
+
 // One game (Settings → Update): needs the platform to be current.
 export async function updateGame(id) {
   const m = await fetchManifest();

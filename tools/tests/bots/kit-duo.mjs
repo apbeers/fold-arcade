@@ -1,7 +1,7 @@
-// Contract of kit/duo.js (k.online.duo), in plain Node against the real platform server
-// (lib/platform-server.mjs; needs uv): one phone hosts and shows a code, the other joins with it, both get
-// the same input delay and play the same lockstep game, with messages the server accepts; leaving is
-// noticed; a wrong code and no connection say so in plain words. Then Knockabout's "Play a friend" over it.
+// Contract of kit/duo.js (two phones linked for a lockstep game), in plain Node against the real platform server
+// (lib/platform-server.mjs; needs uv): one hosts, the other joins with its code, both get the same input delay
+// and play the same lockstep game, with messages the server accepts; leaving is noticed; a wrong code and no
+// connection say so in plain words. Then Knockabout's "Play a friend" (kit/together.js) over it.
 //
 //   node tools/tests/bots/kit-duo.mjs
 
@@ -9,6 +9,8 @@ import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { createVault } from '../../../kit/vault.js';
 import { createCloud } from '../../../kit/vault-cloud.js';
 import { createOnline } from '../../../kit/online.js';
+import { duoLink } from '../../../kit/duo.js';
+import { whyOf } from '../../../kit/together.js';
 import { Lockstep } from '../../../kit/lockstep.js';
 import { fakeHub } from '../lib/fakecloud.mjs';
 import { startServer } from '../lib/platform-server.mjs';
@@ -17,22 +19,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let srv;
 try { srv = await startServer({ env: { RATE_CODES: '500' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
 
-let shown = null;
 function phone(name) {
   const cloud = createCloud(createVault({ local: null, idb: null, report: false }), { url: srv.url, sockMaxWait: 1000 });
   cloud.setName(name);
-  let closeCode = null;
-  const ui = { showInvite: (code) => { shown = code; return new Promise((r) => { closeCode = r; }); }, askCode: async () => shown, close: () => closeCode?.() };
-  return { cloud, online: createOnline({ cloud, game: 'knockabout', ui }) };
+  return { cloud, online: createOnline({ cloud, game: 'knockabout' }) };
 }
 
 try {
   const A = phone('Ann'), B = phone('Bob');
-  shown = null;
-  const hosting = A.online.duo({ host: true });
-  for (let i = 0; i < 200 && !shown; i++) await sleep(50);
-  check('hosting shows a code', !!shown, String(!!shown));
-  const [a, b] = await Promise.all([hosting, B.online.duo({ host: false })]);
+  const w = await A.online.create({ name: 'Duo', max: 2 }), inv = await A.online.invite(w.id);
+  const hosting = duoLink(A.online.enter(w.id, { max: 2, role: 'host' }));
+  await B.online.join(inv.code);
+  const [a, b] = await Promise.all([hosting, duoLink(B.online.enter(w.id, { max: 2, role: 'guest' }))]);
   check('the friend joins with it: a link on both phones', !!a && !!b && a.isHost && !b.isHost && a.open && b.open);
   check('both pick the same input delay from the connection’s speed', a.delay === b.delay && a.delay >= 4 && a.delay <= 40, `${a.delay}/${b.delay}`);
 
@@ -57,12 +55,11 @@ try {
 
   const C = phone('Cat');
   let said = null;
-  shown = 'otter-maple-ruby-cedar';
-  try { await C.online.duo({ host: false }); } catch (e) { said = e.message; }
-  check('a wrong code says so in plain words', /code isn’t right/.test(said || ''), said);
-  const D = createOnline({ cloud: createCloud(createVault({ local: null, idb: null, report: false }), { url: '' }), game: 'knockabout' });
+  try { await C.online.join('otter-maple-ruby-cedar'); } catch (e) { said = whyOf(e); }
+  check('a wrong code says so in plain words', /code isn’t active/.test(said || ''), said);
+  const D = createOnline({ cloud: createCloud(createVault({ local: null, idb: null, report: false }), { url: 'http://127.0.0.1:9' }), game: 'knockabout' });
   said = null;
-  try { await D.duo({ host: true }); } catch (e) { said = e.message; }
+  try { await D.create({ name: 'x' }); } catch (e) { said = whyOf(e); }
   check('with no connection it says it needs the internet', /internet/.test(said || ''), said);
 } catch (e) {
   check('no crash', false, e.stack);
@@ -83,12 +80,15 @@ try {
   // the game's own menu: move down to the row, then A
   const pick = async (g, row) => { for (let i = 0; i < row; i++) { g.tap('down'); await both(32); } g.tap('a'); await both(100); };
   ga.tap('a'); gb.tap('a'); await both(100);
-  await pick(ga, 2); await pick(gb, 2);          // Play a friend
-  await pick(ga, 0); await both(200);            // Host a match
-  await pick(gb, 1); await both(1500);           // Join with a code
-  check('Knockabout: host a match, join with its code, both reach the setup', ga.debug.s.screen === 'netsetup' && gb.debug.s.screen === 'netsetup', `${ga.debug.s.screen} ${gb.debug.s.screen}`);
-  await pick(gb, 1); await both(300);            // Ready?
-  await pick(ga, 4); await both(2500);           // Fight!
+  await pick(ga, 2); ga.k.menu.choose('Invite');                       // Play a friend
+  await both(300);
+  gb.k.together.join(hub.world()); await both(1500);                   // (scanned)
+  const label = (g) => g.k.menu.items().map((i) => i.label).join(' | ');
+  check('Knockabout: invite, join with the code, both in the lobby', ga.k.together.link && gb.k.together.link && /Stage/.test(label(ga)) && /ready/.test(label(gb)), `${label(ga)} // ${label(gb)}`);
+  check('…the host waits for the friend to be ready', ga.k.menu.items().some((i) => /to be ready/.test(i.label) && i.off));
+  ga.k.menu.choose('Stage', 1); gb.k.menu.choose('Your fighter', 1); gb.k.menu.choose('I’m ready'); await both(300);
+  check('…each sees what the other picked', ga.debug.s.net.otherFighter === gb.debug.s.opts.fighter && gb.debug.s.opts.stage === ga.debug.s.opts.stage && ga.debug.s.opts.stage === 1);
+  ga.k.menu.choose('Fight!'); await both(2500);
   const a = ga.debug.s, b = gb.debug.s;
   check('Knockabout: the match runs in step on both phones', a.screen === b.screen && a.net?.ls?.frame > 60 && b.net?.ls?.frame > 60 && a.net.ls.desync == null && b.net.ls.desync == null, `${a.screen} frames ${a.net?.ls?.frame}/${b.net?.ls?.frame}`);
 }

@@ -1,14 +1,15 @@
-// Sharing and friends inside a game (kit.js wires it in): the pause menu's share row ("Share world" in a
-// world you own, else "My QR code" (the friend card), and "Scan code"; the same spot in every game), a friend's ask to join
-// one of your worlds (a notice, and a line at the top of the pause menu), what friends see you playing
-// (the game, and the world's name: k.worlds.playing), the world's picture (taken from the game screen when
-// the game saves, at most once a minute, kept in the world's store), and a link the game was opened with
-// (play.html?g=<id>&world=<id online>: k.launch.world, from Join on a friend or a scanned invite).
+// Sharing and friends inside a game (kit.js wires it in): the pause menu's row (Invite when there's a
+// world or a game of yours to join, Scan code; the same spot in every game), a friend's ask to join one of your
+// worlds (a notice, and a line at the top of the pause menu), what friends see you playing (the game, and the
+// world's name: k.worlds.playing), the world's picture (taken from the game screen when the game saves, at most
+// once a minute, kept in the world's store), and a link the game was opened with (play.html?g=<id>&world=<id
+// online>: k.launch.world, from Join on a friend; &by=code: k.launch.scanned, from an invite, so nothing is asked).
 //
-//   const sg = createShareGame({ k, entry, cloud, gameTitle, place, hold, release, snapSource })
+//   const sg = createShareGame({ k, entry, cloud, gameTitle, place, hold, release, play, snapSource })
 //   sg.items()  the pause menu's items (before Graphics)  · sg.step(input) · sg.escape() · sg.open · sg.scan()
-//   sg.cards({ world })  the cards from a game's own screen (k.share)
+//   sg.invite({ world })  a world's invite from a game's own screen (k.share)
 //   onShare(world)  the owner opened the invite for the world being played (the game's onShare: go online)
+//   play()  back to the game, whatever is open: a friend's game is joined in place (kit/together.js)
 //   sg.saved()  the game just saved (a picture is due)    · sg.afterRender() (takes it, once due)
 
 import { createShare } from './share.js';
@@ -16,17 +17,19 @@ import { PICTURE_KEY } from './storage.js';
 
 const PICTURE_W = 160, PICTURE_H = 112, PICTURE_EVERY = 60000;
 
-export function createShareGame({ k, entry, cloud, gameTitle, place, hold, release, snapSource, onShare = () => {} }) {
+export function createShareGame({ k, entry, cloud, gameTitle, place, hold, release, play = () => {}, snapSource, onShare = () => {} }) {
   let fromMenu = true, owned = false, asks = [], due = false, lastSnap = 0;
   const share = createShare({
-    cloud, gameTitle, place,
+    cloud, gameTitle, place, say: k.notice,
     onOpenChange: (open) => { if (open) hold(share.step); else release(fromMenu); },
-    onDone: (r) => {
-      if (r.kind === 'player') { location.reload(); return; }
-      if (r.kind === 'invite' && r.world) location.href = `play.html?g=${encodeURIComponent(r.world.game)}&world=${encodeURIComponent(r.world.id)}`;
+    playHere: (w) => {
+      if (k.online?.room?.id === w.id) { play(); return true; }       // (the one being played)
+      if (w.game !== entry.id || !k.together?.available) return false;
+      play(); k.together.join(w); return true;
     },
   });
-  k.launch = { world: new URLSearchParams(location.search).get('world') || null };
+  const query = new URLSearchParams(location.search);
+  k.launch = { world: query.get('world') || null, scanned: query.get('by') === 'code' };
   if (k.launch.world) {
     if (!cloud.log?.joinId()) cloud.log?.join('launch');
     cloud.log?.add('join.launch', { game: entry.id }, { world: k.launch.world });
@@ -55,21 +58,19 @@ export function createShareGame({ k, entry, cloud, gameTitle, place, hold, relea
     step: (input) => share.step(input),
     escape: () => share.escape(),
     scan: () => share.scan(),
-    // Share a world from a game's own screen (the worlds list): its invite card beside my friend card
-    async cards({ world = null } = {}) {
+    async invite({ world }) {
       fromMenu = false;
-      const w = world ? { space: entry.id, id: world.id, name: world.name, picture: world.picture || await k.worlds.picture(world.id) } : null;
-      share.cards({ world: w });
-      if (world && k.worlds.current?.id === world.id && owned) told(k.worlds.current);
+      share.invite({ world: { space: entry.id, id: world.id, name: world.name, picture: world.picture || await k.worlds.picture(world.id) } });
+      if (k.worlds.current?.id === world.id && owned) told(k.worlds.current);
     },
     items() {
       if (!cloud.url) return [];      // a copy of the arcade with no server: nothing to share
       const out = asks.map((a) => ({ label: `${a.from.name} asks to join`, sub: a.world.name, main: true, pick: () => { fromMenu = true; share.ask(a, answerer); } }));
       const cur = k.worlds.current;
-      out.push(
-        { label: cur && owned ? 'Share world' : 'My QR code', row: 'share', pick: () => { fromMenu = true; openCards(); } },
-        { label: 'Scan code', row: 'share', pick: () => { fromMenu = true; share.scan(); } },
-      );
+      const room = k.online?.room, row = 'share';
+      if (cur && owned) out.push({ label: 'Invite', row, pick: () => { fromMenu = true; inviteHere(cur); } });
+      else if (room?.code) out.push({ label: 'Invite', row, pick: () => { fromMenu = true; share.invite({ room: { ...room.code, name: room.name } }); } });
+      out.push({ label: 'Scan code', row, pick: () => { fromMenu = true; share.scan(); } });
       return out;
     },
     saved() { if (k.worlds.current && Date.now() - lastSnap > PICTURE_EVERY) due = true; },
@@ -91,11 +92,9 @@ export function createShareGame({ k, entry, cloud, gameTitle, place, hold, relea
       } catch (e) { console.warn('world picture', e); }
     },
   };
-  async function openCards() {
-    const cur = k.worlds.current;
-    const world = cur ? { space: entry.id, id: cur.id, name: cur.name, picture: await k.worlds.picture(cur.id) } : null;
-    share.cards({ world });
-    if (cur && owned) told(cur);
+  async function inviteHere(cur) {
+    share.invite({ world: { space: entry.id, id: cur.id, name: cur.name, picture: await k.worlds.picture(cur.id) } });
+    told(cur);
   }
   // The owner shares the world being played: the game puts it online so a friend can come in now
   function told(w) { cloud.log?.add('share.world', { game: entry.id }); try { onShare(w); } catch (e) { console.warn(e); } }

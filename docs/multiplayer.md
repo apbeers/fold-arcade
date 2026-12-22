@@ -4,15 +4,16 @@ Multiplayer is part of the kit and goes through the platform server (`docs/onlin
 code (QR or four words), a friend's Join button or a link, from anywhere. It needs the internet on each phone;
 everything single-player stays offline. The server only passes messages on (and keeps worlds' saves and who
 hosts): **one player's phone runs the game**. There is no direct phone-to-phone link and no pairing without
-the internet. A new game reuses one of the two models below; it never builds its own networking.
+the internet. A new game reuses one of the two models below; it never builds its own networking, nor its own
+screens: hosting, inviting, joining, the lobby and the words for what goes wrong are the kit's (`together` in the
+game module: `kit/together.js`).
 
-## Model 1: lockstep, two phones run the same game (`k.online.duo`, `kit/duo.js`, `kit/lockstep.js`)
+## Model 1: lockstep, two phones run the same game (`together: { lockstep: true }`, `kit/duo.js`, `kit/lockstep.js`)
 
 For games where both phones simulate the whole match (fighters, run-and-gun). Only button presses cross.
 
 ```js
-const link = await k.online.duo({ host: true });   // shows a code, waits for the friend; join: { host: false }
-if (!link) return;                                 // they closed the code screen (errors: e.message to show)
+// in begin(k, link, data), once the host picks Start:
 const ls = new k.net.Lockstep(link);               // input delay measured from the connection (link.delay)
 // each step:
 ls.poll(); ls.local(bits);
@@ -25,7 +26,7 @@ feels a little laggy rather than stuttering. The game's step must be determinist
 numbers, no clocks, nothing outside its inputs. Examples: `games/knockabout/sim.js`, `games/rivet/`.
 Tests: `tools/tests/bots/kit-duo.mjs` (real server), `bots/knockabout.mjs`, `bots/rivet-duo.mjs`.
 
-## Model 2: host-led room, up to four phones or more (`k.online.enter`, `kit/online.js`)
+## Model 2: host-led room, up to four phones or more (`together`, `kit/online.js`)
 
 For games with one world the host owns (Cragmoor, Kart Rally online). Guests send what they do; the host
 sends the world; if the host leaves or drops, another phone takes over. See "Add online play to a game" in

@@ -227,4 +227,13 @@ const drawn = (p) => p.evaluate(async () => {
   return { texts: [...once.values()], pics: out.pics, dots: out.dots };
 });
 
-module.exports = { drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, press, until, gameReady, savedGame, smallRecord };
+// Join a friend's game by its code, as a player does: the game's Play together menu is up, Join a friend, the
+// scanner's box: straight in. (P: a page.)
+async function joinByCode(p, code) {
+  await p.locator('.fa-frame button', { hasText: 'Join a friend' }).click();
+  await p.waitForSelector('.fa-share:not([hidden]) .fa-textbox-input', { timeout: 8000 });
+  await p.fill('.fa-share .fa-textbox-input', code);
+  await p.press('.fa-share .fa-textbox-input', 'Enter');
+}
+
+module.exports = { joinByCode, drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, press, until, gameReady, savedGame, smallRecord };

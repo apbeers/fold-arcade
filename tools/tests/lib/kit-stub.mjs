@@ -10,6 +10,7 @@ import * as nodeModule from 'node:module';
 import { join, dirname } from 'node:path';
 import { createQuality } from '../../../kit/quality.js';
 import { createMenu } from '../../../kit/menu.js';
+import { createTogether } from '../../../kit/together.js';
 import { createGraphics } from '../../../kit/graphics.js';
 import * as util from '../../../kit/util.js';
 
@@ -80,12 +81,15 @@ export async function loadGame(id, file = 'game.js') {
   // with the buttons or k.menu.choose(label)
   k.menu = createMenu({});
   k.graphics = createGraphics(id, { opt: mod.default.graphics, quality: k.quality, desktop: () => k.desktop, scale: () => k.renderScale, menu: k.menu });
+  // playing together (kit/together.js), once a test gives the phone k.online (lib/fakecloud.mjs, or the real one)
+  k.together = createTogether({ k, cfg: mod.default.together, restart: () => mod.default.init(k) });
   k.input.keyPressed = () => false;
   const muted = { held: () => false, pressed: () => false, dir: () => ({ x: 0, y: 0 }), axis: () => 0, look: () => ({ x: 0, y: 0 }), keyPressed: () => false,
     pointer: () => ({ x: 0, y: 0, down: false, pressed: false, released: false }) };
   // update as the kit runs it: the menu first, then the game (which reads no input while the menu is open)
   const game = Object.create(mod.default);
   game.update = (dt, kk) => {
+    k.together.step();
     if (!k.menu.open) return mod.default.update(dt, kk);
     k.menu.step(k.input);
     const real = k.input; k.input = muted;

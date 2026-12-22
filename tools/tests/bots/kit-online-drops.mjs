@@ -9,6 +9,7 @@
 import { createVault } from '../../../kit/vault.js';
 import { createCloud } from '../../../kit/vault-cloud.js';
 import { createOnline } from '../../../kit/online.js';
+import { duoLink } from '../../../kit/duo.js';
 import { Lockstep } from '../../../kit/lockstep.js';
 import { startServer } from '../lib/platform-server.mjs';
 import { check, done } from '../lib/kit-stub.mjs';
@@ -28,7 +29,7 @@ function phone(name) {
   }
   p.cloud = createCloud(createVault({ local: null, idb: null, report: false }), { url: srv.url, sockMaxWait: 500, socket: Socket });
   p.cloud.setName(name);
-  p.online = createOnline({ cloud: p.cloud, game: 'karts', ui: { showInvite: () => new Promise((r) => { p.closeCode = r; }), close: () => p.closeCode?.() } });
+  p.online = createOnline({ cloud: p.cloud, game: 'karts' });
   p.enter = async (id) => { p.room = p.online.enter(id, { info: { tag: name } }); p.room.pongMs = 3000; await p.room.ready; };
   p.cut = (secs) => { p.offline = true; p.sock.close(); return wait(secs * 1000).then(() => { p.offline = false; }); };
   p.step = () => { if (p.room) for (const m of p.room.poll()) (['join', 'leave', 'host', 'end'].includes(m.type) ? p.events : p.got).push(m); };
@@ -133,9 +134,9 @@ try {
     for (const who of ['guest', 'host']) {
       const A = phone('Ida'), B = phone('Jon');
       const w = await A.online.create({ name: 'Duo', max: 2 });
-      const inv = await A.online.invite(w.id);
-      A.online.create = async () => w;
-      const [a, b] = await Promise.all([A.online.duo({ host: true }), B.online.duo({ host: false, code: inv.code })]);
+      await B.online.join((await A.online.invite(w.id)).code);
+      const link = (p, role) => duoLink(p.online.enter(w.id, { max: 2, role }));
+      const [a, b] = await Promise.all([link(A, 'host'), link(B, 'guest')]);
       const sides = [a, b].map((link) => ({ link, ls: new Lockstep(link), log: [] }));
       const play = async (ms, stop = () => false) => {
         const end = Date.now() + ms;

@@ -1,32 +1,25 @@
-// The arcade home screen's people: "My code" (the friend code, safe to share) and "Scan" in the header (the same two as every game's pause
-// menu), the friends strip at the top (friends online: who, the game, the world or map, and Join or Ask to
-// join), asks from friends to join your worlds (Yes / No), and a code the arcade was opened with (a phone's
-// camera opening a QR's link: #p= / #f= / #w= / #a=) going straight to its confirm card, and on the first launch
-// online a hello with the player's name to change.
+// The arcade home screen's people: "Scan" in the header (the same scanner as every game's pause menu), the friends
+// strip at the top (friends online: who, the game, the world or map, and Join or Ask to join), asks from friends to
+// join your worlds (Yes / No), a code the arcade was opened with (a phone's camera opening a QR's link: #p= / #w=)
+// read straight away, and on the first launch online a hello with the player's name to change.
 //
-//   mountHomePeople({ buttons, strip, gameTitle })   buttons: where the two header buttons go; strip: the
-//   friends section (always shown: with no friends it says how to add them). Also the saved / synced dot
+//   mountHomePeople({ buttons, strip, gameTitle })   buttons: where the header's buttons go; strip: the
+//   friends section (always shown: with no friends it says how they come). Also the saved / synced dot
 //   beside the buttons (save-status.js): tap it for what it means. Returns { share, friends }.
 
 import { cloud } from './vault-cloud.js';
-import { createShare, avatar } from './share.js';
+import { createShare, avatar, playUrl } from './share.js';
 import { createFriends, placeOf } from './people.js';
 import { linkHash } from './codes.js';
+import { whyOf } from './together.js';
 import { notice } from './notice.js';
 import { vault, PLATFORM } from './vault.js';
 import { saveStatus, statusWords } from './save-status.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-const playUrl = (w) => `play.html?g=${encodeURIComponent(w.game)}&world=${encodeURIComponent(w.id)}`;
 
 export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
-  const share = createShare({
-    cloud, gameTitle,
-    onDone: (r) => {
-      if (r.kind === 'player') location.reload();
-      else if (r.kind === 'invite' && r.world) location.href = playUrl(r.world);
-    },
-  });
+  const share = createShare({ cloud, gameTitle });
   cloud.setActivity?.(null, null);       // on the home screen: online, not playing anything
 
   // the saved / synced dot: green when this device and (if online saves are on) the server are fine, red when not
@@ -48,23 +41,23 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
   }
   if (buttons && cloud.url) {
     const mk = (label, aria, fn) => { const b = el('button', 'people-btn', label); b.type = 'button'; b.setAttribute('aria-label', aria); b.onclick = fn; return b; };
-    buttons.append(mk('▦ My code', 'Show my QR code', () => share.cards()), mk('⌖ Scan', 'Scan a QR code', () => share.scan()));
+    buttons.append(mk('⌖ Scan', 'Scan a friend’s invite to join them', () => share.scan()));
   }
+  // a code this page was opened with (then no hello: they came to join something)
+  const linked = linkHash(location.hash);
+  if (linked) {
+    history.replaceState(null, '', location.pathname + location.search);
+    if (cloud.url) share.read(linked.code, 'link');
+    else notice('Open this code in the arcade online to use it', { tone: 'warn' });
+  }
+
   // the first launch online: say hello and offer to change the name (once per device)
   const hello = () => {
     if (!cloud.url || vault.get(PLATFORM, 'device', 'hello', false) || share.open) return;
     vault.set(PLATFORM, 'device', 'hello', true);
     share.hello();
   };
-  if (cloud.player()) hello(); else { const off = cloud.onPlayer((p) => { if (p) { off(); setTimeout(hello, 300); } }); }
-  // a code this page was opened with
-  const linked = linkHash(location.hash);
-  if (linked) {
-    history.replaceState(null, '', location.pathname + location.search);
-    if (cloud.url) share.confirm(linked.code, 'link');
-    else notice('Open this code in the arcade online to use it', { tone: 'warn' });
-  }
-
+  if (linked) { /* next time */ } else if (cloud.player()) hello(); else { const off = cloud.onPlayer((p) => { if (p) { off(); setTimeout(hello, 300); } }); }
   const friends = cloud.url ? createFriends(cloud) : null;
   if (!friends || !strip) return { share, friends };
   let shownAsks = new Set();
@@ -107,7 +100,7 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
     }
     if (!all.length && !friends.incoming.length) {
       const none = el('div', 'friends-none');
-      none.append(el('b', null, 'No friends yet'), el('small', null, 'Use My code and Scan at the top to add friends. Anyone you play with is added automatically.'));
+      none.append(el('b', null, 'No friends yet'), el('small', null, 'Play together and they show up here: Invite in a game, or Scan a friend’s code.'));
       strip.append(none);
     }
     strip.append(list);
@@ -128,7 +121,7 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
         return;
       }
     } catch (e) {
-      notice(e?.offline || e?.status === 0 ? 'Connect to the internet to join' : e?.code === 'world_full' ? 'That world is full' : 'Couldn’t join right now', { tone: 'warn' });
+      notice(whyOf(e), { tone: 'warn' });
     }
     b.disabled = false;
   }

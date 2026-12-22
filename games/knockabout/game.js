@@ -1,6 +1,6 @@
 // Knockabout: an original platform fighter. Raise the other fighters' damage, then
 // launch them off the screen. Versus the computer, a short Arcade run, or two phones
-// linked with a code over the internet (k.online.duo) playing the same match in lockstep (k.net.Lockstep).
+// playing the same match in lockstep (k.net.Lockstep; the kit's lobby: kit/together.js, `together` below).
 //
 // Controls (stick + A B X Y + L/R): stick moves (flick up to jump, flick + A for a smash
 // attack), A attack, B special, X jump, Y grab, L / R shield (with a direction: roll,
@@ -54,8 +54,6 @@ function readInput(k) {
   return b;
 }
 
-let launched = false;     // the launch's match (k.launch.world) was joined
-
 // ---------------------------------------------------------------- screens
 function go(screen, extra = {}) { s.screen = screen; s.cursor = 0; Object.assign(s, extra); }
 
@@ -67,7 +65,7 @@ function rowsFor(k) {
     case 'menu': return [
       { label: 'Versus CPU', act: () => go('setup') },
       { label: 'Arcade', act: () => go('arcadepick') },
-      ...(k.online ? [{ label: 'Play a friend', act: () => go('net') }] : []),
+      ...(k.together?.available ? [{ label: 'Play a friend', act: () => k.together.open() }] : []),
       { label: `Up flick jumps: ${o.tapJump ? 'On' : 'Off'}`, act: () => { o.tapJump = !o.tapJump; save(k); } },
       { label: 'How to play', act: () => go('help') },
     ];
@@ -83,28 +81,11 @@ function rowsFor(k) {
       { label: 'Fighter', value: F(o.fighter).name, change: (d) => { o.fighter = wrap(o.fighter + d, FIGHTERS.length); } },
       { label: 'Start arcade', act: () => { save(k); startArcade(k); }, big: true },
     ];
-    case 'net': return [
-      { label: 'Host a match', act: () => pair(k, true) },
-      { label: 'Join with a code', act: () => pair(k, false) },
-    ];
-    case 'netsetup': {
-      const n = s.net, host = n.link.isHost;
-      const rows = [{ label: 'Your fighter', value: F(o.fighter).name, change: (d) => { o.fighter = wrap(o.fighter + d, FIGHTERS.length); n.ready = false; sendPick(); } }];
-      if (host) {
-        rows.push(
-          { label: 'Stage', value: STAGES[o.stage].name, change: (d) => { o.stage = wrap(o.stage + d, STAGES.length); sendCfg(); } },
-          { label: 'Stocks', value: String(o.stocks), change: (d) => { o.stocks = wrap(o.stocks - 1 + d, 5) + 1; sendCfg(); } },
-          { label: 'Extra CPUs', value: String(n.cpus), change: (d) => { n.cpus = wrap(n.cpus + d, 3); sendCfg(); } },
-          { label: n.otherReady ? 'Fight!' : 'Waiting for them…', act: () => { if (n.otherReady) startNet(k); }, big: true },
-        );
-      } else rows.push({ label: n.ready ? 'Ready! (tap to wait)' : 'Ready?', act: () => { n.ready = !n.ready; sendPick(); }, big: true });
-      return rows;
-    }
     case 'results': return s.arcade ? [
       { label: s.arcade.lost || s.arcade.done ? 'Menu' : 'Next fight', act: () => (s.arcade.lost || s.arcade.done ? go('menu', { arcade: null }) : nextArcade(k)), big: true },
     ] : s.net ? [
-      { label: 'Back to setup', act: () => { s.net.ready = false; s.net.otherReady = false; go('netsetup'); sendPick(); }, big: true },
-      { label: 'Leave', act: () => leaveNet('menu') },
+      { label: 'Back to setup', act: () => { Object.assign(s.net, { ls: null, ready: false, otherReady: false }); go('menu'); k.together.lobby(); sendPick(); }, big: true },
+      { label: 'Leave', act: () => k.together.leave() },
     ] : [
       { label: 'Rematch', act: () => startLocal(k), big: true },
       { label: 'Change setup', act: () => go('setup') },
@@ -119,9 +100,9 @@ const ROW_Y = (i) => 112 + i * 17 + (s?.screen === 'results' ? 30 : 0);
 const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
 
 function backFrom(k) {
-  const to = { setup: 'menu', arcadepick: 'menu', net: 'menu', help: 'menu', netsetup: 'leave', results: s.net ? 'netsetup' : 'menu', menu: 'title' }[s.screen];
-  if (to === 'leave') leaveNet('net');
-  else if (to) { if (s.screen === 'results' && s.arcade) s.arcade = null; go(to); }
+  const to = { setup: 'menu', arcadepick: 'menu', help: 'menu', results: 'menu', menu: 'title' }[s.screen];
+  if (s.screen === 'results' && s.net) { rowsFor(k)[0].act(); return; }
+  if (to) { if (s.screen === 'results' && s.arcade) s.arcade = null; go(to); }
   k.sound.play('select');
 }
 
@@ -210,52 +191,43 @@ function endMatch(k) {
 }
 
 // ---------------------------------------------------------------- two phones
-function pair(k, host, world = null) {
-  if (s.pairing) return;
-  s.net = null;
-  const mine = (s.pairing = {});
-  k.online.duo({ host, world, title: 'Fight me' }).then((link) => {
-    if (s.pairing !== mine) { link?.close(); return; }
-    s.pairing = null;
-    if (!link) return;                  // closed the code screen
+// The lobby and the pause menu in the logo's colours (the kit's menu theme: kit/frame.js)
+const menuTheme = {
+  title: '#ffb04a', panel: '#101626f5', panelLine: '#e0405a', panelRadius: '1.1em', item: '#1d2540', itemLine: '#34406a', itemRadius: '1em',
+  selected: '#2f3d63', selectedLine: '#ffe28a', selectedGlow: '#ffe28a33', main: '#b8324a', mainLine: '#ff7a4a', mainSelected: '#d23c56', value: '#ffb04a', accent: '#ff7a4a',
+};
+// The kit's lobby (kit/together.js) with each player's fighter; the host picks the stage, stocks and extra CPUs.
+const together = {
+  what: 'match', max: 2, lockstep: true, startLabel: 'Fight!',
+  join(k, link) {
     s.net = { link, ready: false, otherReady: false, otherFighter: 0, cpus: 0, ls: null };
-    go('netsetup');
-    sendPick(); if (link.isHost) sendCfg();
-    k.sound.play('power');
-  }).catch((e) => { if (s.pairing === mine) s.pairing = null; k.notice(e.message, { tone: 'bad' }); });
-}
-
-function sendPick() { s.net?.link.send({ t: 'pick', fighter: s.opts.fighter, ready: s.net.ready }); }
-function sendCfg() { const n = s.net; if (n?.link.isHost) n.link.send({ t: 'cfg', stage: s.opts.stage, stocks: s.opts.stocks, cpus: n.cpus }); }
-
-function leaveNet(to) {
-  if (s.net) { s.net.link.send({ t: 'bye' }); s.net.link.close(); }
-  s.net = null;
-  go(to);
-}
-
-function netMessage(k, msg, rest) {
-  const n = s.net;
-  if (msg.t === 'pick') { n.otherFighter = msg.fighter; n.otherReady = !!msg.ready; }
-  else if (msg.t === 'cfg') { n.cfg = msg; }
-  else if (msg.t === 'bye') { lost(k, 'The other phone left the match.'); }
-  else if (msg.t === 'start') {
-    n.link.queue.unshift(...rest);   // inputs that came with it belong to the match
-    beginNet(k, msg.cfg, msg.seed);
-    return true;
-  }
-  return false;
-}
-
-function startNet(k) {
-  const n = s.net, o = s.opts;
-  const fighters = [{ fighter: FIGHTERS[o.fighter].id, cpu: 0 }, { fighter: FIGHTERS[n.otherFighter].id, cpu: 0 }];
-  for (let i = 0; i < n.cpus; i++) fighters.push({ fighter: FIGHTERS[(o.fighter + 2 + i) % FIGHTERS.length].id, cpu: 2 });
-  const cfg = { fighters, stage: o.stage, stocks: o.stocks };
-  const seed = (Date.now() & 0x7fffffff) | 1;
-  n.link.send({ t: 'start', cfg, seed });
-  beginNet(k, cfg, seed);
-}
+    sendPick(); sendCfg();
+  },
+  message(k, m) {
+    if (m.t === 'pick') { s.net.otherFighter = m.fighter; s.net.otherReady = !!m.ready; }
+    else if (m.t === 'cfg') { s.opts.stage = m.stage; s.opts.stocks = m.stocks; s.net.cpus = m.cpus; }
+  },
+  rows() {
+    const n = s.net, o = s.opts, wrap = (v, len) => (v + len) % len, them = FIGHTERS[n.otherFighter], me = FIGHTERS[o.fighter];
+    const mine = { label: 'Your fighter', value: me.name, icon: me.color, change: (d) => { o.fighter = wrap(o.fighter + d, FIGHTERS.length); n.ready = false; sendPick(); } };
+    const theirs = { label: `Friend: ${them.name}${n.link.isHost ? (n.otherReady ? ' · ready' : ' · choosing…') : ''}`, kind: 'note' };
+    if (!n.link.isHost) return [mine, theirs, { label: `${STAGES[o.stage].name} · ${o.stocks} stocks${n.cpus ? ` · ${n.cpus} CPU` : ''}`, kind: 'note' }, { label: n.ready ? 'Ready ✓' : 'I’m ready', main: !n.ready, pick: () => { n.ready = !n.ready; sendPick(); } }];
+    return [mine, theirs,
+      { label: 'Stage', value: STAGES[o.stage].name, change: (d) => { o.stage = wrap(o.stage + d, STAGES.length); sendCfg(); } },
+      { label: 'Stocks', value: String(o.stocks), change: (d) => { o.stocks = wrap(o.stocks - 1 + d, 5) + 1; sendCfg(); } },
+      { label: 'Extra CPUs', value: String(n.cpus), change: (d) => { n.cpus = wrap(n.cpus + d, 3); sendCfg(); } }];
+  },
+  ready: () => s.net.otherReady || 'Waiting for your friend to be ready…',
+  start() {
+    const o = s.opts, n = s.net;
+    const fighters = [{ fighter: FIGHTERS[o.fighter].id, cpu: 0 }, { fighter: FIGHTERS[n.otherFighter].id, cpu: 0 }];
+    for (let i = 0; i < n.cpus; i++) fighters.push({ fighter: FIGHTERS[(o.fighter + 2 + i) % FIGHTERS.length].id, cpu: 2 });
+    return { cfg: { fighters, stage: o.stage, stocks: o.stocks }, seed: (Date.now() & 0x7fffffff) | 1 };
+  },
+  begin: (k, link, { cfg, seed }) => beginNet(k, cfg, seed),
+};
+function sendPick() { s.net.link.send({ t: 'pick', fighter: s.opts.fighter, ready: s.net.ready }); }
+function sendCfg() { const n = s.net; if (n.link.isHost) n.link.send({ t: 'cfg', stage: s.opts.stage, stocks: s.opts.stocks, cpus: n.cpus }); }
 
 function beginNet(k, cfg, seed) {
   const n = s.net;
@@ -267,24 +239,19 @@ function beginNet(k, cfg, seed) {
   s.countdown = 120;
 }
 
-function lost(k, why) {
-  s.net?.link.close();
-  s.net = null; k.notice(why, { tone: 'warn' });
-  go('menu');
-  k.sound.play('die');
-}
-
 // ---------------------------------------------------------------- the game
 export default {
   title: 'Knockabout',
+  together,
+  menuTheme,
   pad: 'stick-abxy',
   padLabels: { a: 'ATTACK', b: 'SPECIAL', x: 'JUMP', y: 'GRAB', l: 'SHIELD', r: 'SHIELD' },
   background: '#0b1230',
   saveVersion: 1,
 
   init(k) {
-    s = { screen: 'title', cursor: 0, pairing: null, opts: { ...DEFAULTS, ...(k.store.get('opts', {}) || {}) }, stick: { restT: 9, flickT: 0, smash: false, upJump: 0 },
-      match: null, cam: newCamera(), fx: newFx(), net: s?.net || null, arcade: null, time: 0, demo: null };
+    s = { screen: 'title', cursor: 0, opts: { ...DEFAULTS, ...(k.store.get('opts', {}) || {}) }, stick: { restT: 9, flickT: 0, smash: false, upJump: 0 },
+      match: null, cam: newCamera(), fx: newFx(), net: null, arcade: null, time: 0, demo: null };
     // a CPU match plays behind the title
     s.demo = createMatch({ fighters: [{ fighter: 'brick', cpu: 2 }, { fighter: 'wisp', cpu: 2 }, { fighter: 'fern', cpu: 2 }, { fighter: 'gearjack', cpu: 2 }], stage: 0, stocks: 99, seed: 12345 });
   },
@@ -293,18 +260,6 @@ export default {
 
   update(dt, k) {
     s.time += dt;
-    // opened from Join on a friend (play.html?world=): straight into their match
-    if (k.launch?.world && !launched) { launched = true; if (k.online) { go('net'); pair(k, false, k.launch.world); } }
-    // two phones: watch the link
-    if (s.net) {
-      const n = s.net;
-      if (n.link.closed) { lost(k, 'Lost the other phone. Check the connection and join again.'); return; }
-      if (s.screen !== 'match') {
-        const msgs = n.ls ? n.ls.messages() : n.link.receive();
-        for (let i = 0; i < msgs.length; i++) if (netMessage(k, msgs[i], msgs.slice(i + 1))) break;
-        if (n.cfg && !n.link.isHost) { s.opts.stage = n.cfg.stage; s.opts.stocks = n.cfg.stocks; n.cpus = n.cfg.cpus; }
-      }
-    }
     if (s.screen !== 'match') {
       if (s.demo && (s.screen === 'title' || s.screen === 'menu')) { step(s.demo, []); moveCamera(s.cam, s.demo, dt); fxEvents(s.fx, s.demo, s.cam); }
       menuUpdate(k);
@@ -318,7 +273,6 @@ export default {
     if (s.net) {
       const ls = s.net.ls;
       ls.poll();
-      for (const msg of ls.messages()) { if (msg.t === 'bye') { lost(k, 'The other phone left the match.'); return; } }
       if (s.countdown > 0) s.countdown--;
       ls.local(bits);
       let n = 0;
@@ -330,8 +284,6 @@ export default {
         ls.advance(hashMatch(m));
         n++;
       }
-      s.stalled = ls.stalled > 0.25;
-      s.desync = ls.desync != null;
     } else {
       if (s.countdown > 0) s.countdown--;
       else {
@@ -352,8 +304,6 @@ export default {
         text(ctx, s.countdown < 30 ? 'GO!' : n > 3 ? '' : String(n), W / 2, 100, { size: 30, align: 'center', color: '#ffe28a', weight: '900' });
       }
       if (s.match.over) text(ctx, s.match.winner === s.me ? 'YOU WIN!' : s.match.winner >= 0 ? 'GAME!' : 'DRAW', W / 2, 96, { size: 26, align: 'center', color: '#fff4c0', weight: '900' });
-      if (s.stalled) text(ctx, 'Waiting for the other phone…', W / 2, 52, { size: 7.5, align: 'center', color: '#9fc3ff' });
-      if (s.desync) text(ctx, 'Out of sync: the phones disagree', W / 2, 62, { size: 7, align: 'center', color: '#ff9a8a' });
       return;
     }
     // menus over the demo match
@@ -370,19 +320,12 @@ export default {
     text(ctx, '‹ Back', BACK.x + BACK.w / 2, BACK.y + 7, { size: 7, align: 'center', color: '#c8d4ea' });
     if (s.screen === 'help') { drawHelp(ctx); return; }
     // fighter preview on screens that pick one
-    if (['setup', 'arcadepick', 'netsetup'].includes(s.screen)) {
+    if (['setup', 'arcadepick'].includes(s.screen)) {
       const F = FIGHTERS[s.opts.fighter];
       drawPortrait(ctx, s.opts.fighter, 34, 150, 1.5, s.time);
       text(ctx, F.name, 34, 160, { size: 8, align: 'center', color: F.color });
-      if (s.screen === 'netsetup') {
-        const o = FIGHTERS[s.net.otherFighter];
-        drawPortrait(ctx, s.net.otherFighter, 288, 150, 1.5, s.time, 1);
-        text(ctx, `Them: ${o.name}`, 288, 160, { size: 7, align: 'center', color: o.color });
-        text(ctx, s.net.otherReady ? 'Ready' : 'Choosing…', 288, 170, { size: 6.5, align: 'center', color: s.net.otherReady ? '#8ff0a0' : '#9aa3b5' });
-        text(ctx, s.net.link.isHost ? 'Connected: you are hosting' : 'Connected: the host picks the stage', W / 2, 96, { size: 7, align: 'center', color: '#8ff0a0' });
-      } else text(ctx, F.blurb, W / 2, 96, { size: 6.5, align: 'center', color: '#9aa3b5' });
+      text(ctx, F.blurb, W / 2, 96, { size: 6.5, align: 'center', color: '#9aa3b5' });
     }
-    if (s.screen === 'net') text(ctx, 'Needs the internet: one shows a code, the other types it.', W / 2, 96, { size: 6.5, align: 'center', color: '#9aa3b5' });
     if (s.screen === 'results') drawResults(ctx);
     const rows = rowsFor(k);
     rows.forEach((r, i) => {

@@ -5,7 +5,7 @@ removing a friend (both sides, and playing again doesn't bring them back; an inv
 
 import pytest
 
-from tests.conftest import AApp
+from tests.conftest import AApp, App
 from tests.test_three_clients import Sock
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -177,3 +177,61 @@ async def test_ask_to_join_and_join_a_friends_room():
     assert (await bob.post("/api/me/friends/join", {"world": "nope"}))[0] == 400
     await s_ann.close()
     await s_bob.close()
+
+
+def names_of(app):
+    return [f["name"] for f in app.get("/api/me/friends")[1]["friends"]]
+
+
+def invite_from(app, name="World"):
+    w = app.post("/api/worlds", {"game": "cragmoor", "name": name})[1]["world"]["id"]
+    return app.get(f"/api/worlds/{w}/invite")[1]["invite"]["code"]
+
+
+def test_a_removed_friend_comes_back_only_when_the_remover_invites_them_and_they_join():
+    ann, bob = App.new_player("Ann"), App.new_player("Bob", ip="10.0.0.2")
+    first, second = invite_from(ann, "One"), invite_from(ann, "Two")
+    bob.post("/api/join", {"code": first})
+    assert names_of(ann) == ["Bob"]
+    ann.delete(f"/api/me/friends/{bob.player}")
+    assert names_of(ann) == [] and names_of(bob) == []
+    # a code Ann gave out before that: Bob gets in, but isn't a friend again
+    assert bob.post("/api/join", {"code": second})[0] == 200 and names_of(ann) == []
+    # Bob's own invite, used by Ann, isn't Ann inviting him
+    assert ann.post("/api/join", {"code": invite_from(bob, "Bob's")})[0] == 200
+    assert names_of(ann) == [] and names_of(bob) == []
+    # Ann invites him, and he joins
+    assert bob.post("/api/join", {"code": invite_from(ann, "Three")})[0] == 200
+    assert names_of(ann) == ["Bob"] and names_of(bob) == ["Ann"]
+
+
+async def test_a_removed_friend_stays_removed_in_someone_elses_room_and_a_yes_brings_them_back():
+    ann, bob = await AApp.new_player("Ann", ip="10.0.3.1"), await AApp.new_player("Bob", ip="10.0.3.2")
+    cat = await AApp.new_player("Cat", ip="10.0.3.3")
+    rid = await world(cat, persistent=False, max_members=4)
+    code = (await cat.get(f"/api/worlds/{rid}/invite"))[1]["invite"]["code"]
+    socks = [Sock(p) for p in (cat, ann, bob)]
+    for p, x in zip((cat, ann, bob), socks, strict=True):
+        assert (await p.post("/api/join", {"code": code}))[0] == 200 or p is cat
+        await x.open()
+        await x.send(t="enter", world=rid)
+        await x.expect("entered")
+    assert sorted(await names(ann)) == ["Bob", "Cat"]
+    # who was added is said to both, for the "Added Bob" pill
+    assert (await socks[1].expect("friends", added="Bob")) and (await socks[2].expect("friends", added="Ann"))
+    await ann.delete(f"/api/me/friends/{bob.player}")
+    await socks[2].send(t="leave")
+    await socks[2].expect("left")
+    await socks[2].send(t="enter", world=rid)
+    await socks[2].expect("entered")
+    assert await names(ann) == ["Cat"] and await names(bob) == ["Cat"]
+    for x in socks:
+        await x.close()
+
+
+def test_older_apps_asking_for_friend_codes_get_a_plain_answer():
+    ann = App.new_player("Ann")
+    for method, path in ((ann.get, "/api/me/friend-code"), (ann.post, "/api/me/friend-code"),
+                         (ann.post, "/api/friends/add"), (ann.post, "/api/friends/peek")):
+        status, body = method(path)
+        assert status == 410 and body["error"] == "retired" and "play together" in body["message"]

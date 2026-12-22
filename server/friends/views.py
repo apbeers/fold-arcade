@@ -8,11 +8,9 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from accounts import codes
-from accounts.models import Player
 from accounts.views import player_json
 from diag.events import event
-from fold.api import ApiError, api, bad, client_ip, iso, not_found, rate_limit
+from fold.api import ApiError, api, bad, iso, not_found, rate_limit
 from worlds import presence
 
 from . import services
@@ -59,37 +57,10 @@ def friend(request, player_id):
     return {"ok": True}
 
 
-def _by_friend_code(request):
-    """The player a friend code names (rate limited like every code try), or the same 404 as other codes."""
-    rate_limit("friendadd", client_ip(request), settings.RATE_FRIEND_ADD)
-    rate_limit("friendadddev", request.device.pk, settings.RATE_FRIEND_ADD)
-    code = codes.normalize(request.data.get("code"), codes.FRIEND_WORDS)
-    other = Player.objects.filter(friend_code=code, archived_at__isnull=True).first() if code else None
-    # (someone they removed finds the code wrong: it's theirs to undo, and not told)
-    if other is None or services.removed_by(other.pk, request.player.pk):
-        raise not_found("code_invalid", "that friend code isn't right (or a newer one replaced it)")
-    if other.pk == request.player.pk:
-        raise ApiError(409, "self", "that's your own friend code")
-    return other
-
-
-@api("POST")
-def peek_friend(request):
-    """Whose friend code is this, for "Add Ann as a friend?". Adds nobody."""
-    other = _by_friend_code(request)
-    return {"player": player_json(other), "already": services.are_friends(request.player.pk, other.pk)}
-
-
-@api("POST")
-def add_friend(request):
-    """Add a player by their friend code (5 words, safe to share). Both ways, like an explicit invite: it also
-    brings back someone you removed. The code gives nothing else (no saves, no sign-in)."""
-    other = _by_friend_code(request)
-    already = services.are_friends(request.player.pk, other.pk)
-    if not already:
-        services.befriend(request.player, other, explicit=True)
-    note(request, "friend.added", friend=str(other.pk), already=already)
-    return {"friend": player_json(other), "already": already}
+@api("GET", "POST")
+def friend_code_retired(request):
+    """Friend codes ("My code", older apps) are gone: friends come only from playing together."""
+    raise ApiError(410, "retired", "friends are added when you play together: invite them to a game or a world")
 
 
 @api("POST")
@@ -162,7 +133,7 @@ def ask(request, ask_id):
     a = live_asks().get(pk=a.pk)
     note(request, "ask.answered", a.world_id, ask=a.pk, answer=a.answer, asker=str(a.player_id))
     if answer == "yes":
-        services.befriend(a.world.owner, a.player, explicit=True, invited_at=a.created_at)  # they asked, the owner agreed
+        services.befriend(a.world.owner, a.player, inviter=a.world.owner, at=timezone.now())  # they asked, the owner agreed
         presence.to_player(a.player_id, {"t": "worlds"})
         presence.to_player(a.player_id, {"t": "friends"})  # the friend's world: Join now, not Ask
     presence.to_player(a.player_id, {"t": "asked", "ask": ask_json(a)})

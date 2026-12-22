@@ -1,2 +1,2 @@
 web: bin/start
-release: python manage.py retire_old_schema && python manage.py migrate --noinput
+release: python manage.py migrate --noinput

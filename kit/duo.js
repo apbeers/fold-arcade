@@ -1,57 +1,27 @@
-// Two phones playing one game in lockstep (kit/lockstep.js) over an online room: one shows a code, the other
-// scans or types it, and only their button presses cross the server.
+// Two phones playing one game in lockstep (kit/lockstep.js) over an online room: only their button presses cross
+// the server. kit/together.js makes the room (role: 'host' | 'guest') and the lobby; this is the link in it.
 //
-//   const link = await k.online.duo({ host: true });        // shows the code, waits for the friend
-//   const link = await k.online.duo({ host: false });       // asks for the code (or { world } from a Join)
-//   // null: they closed the code screen. Throws an Error with a short message to show.
+//   const link = await duoLink(room)   once the friend is in and the connection is timed. Throws with a .code
+//                                      ('no_answer', 'host_left', 'offline'...: whyOf in together.js says it in words)
 //   link.send(json)   link.receive()   link.queue   link.closed   link.close()   link.isHost
-//   new k.net.Lockstep(link)          // the input delay is picked from the connection's speed (link.delay)
+//   new k.net.Lockstep(link)           the input delay is picked from the connection's speed (link.delay)
 
 const WAIT_MS = 20000;
 const PINGS = 5;
-const OFFLINE = 'Playing together needs an internet connection';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const why = (e) => (e?.code === 'code_invalid' ? 'That code isn’t right, or the game is over'
-  : e?.code === 'world_full' ? 'That game is full'
-    : e?.code === 'offline' || e?.status === 0 ? OFFLINE : e?.message || 'Couldn’t connect');
+const fail = (code) => Object.assign(new Error(code), { code });
 
 // Frames of input delay for a round trip of `ms`: the one-way time, plus the batching and a little slack.
 export const delayFor = (ms) => Math.max(4, Math.min(40, Math.ceil(ms / 2 / (1000 / 60)) + 5));
 
-export async function duoLink(online, { host, code = null, world = null, title = 'Play with a friend', help = 'They choose Join and scan this, or type the words. Waiting for them…' } = {}) {
-  if (!online.available || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw new Error(OFFLINE);
-  let room = null;
-  try {
-    let id = world, inv = null;
-    if (host) {
-      const w = await online.create({ name: `${(online.player()?.name || 'A friend').slice(0, 30)}’s game`, max: 2 });
-      id = w.id; inv = await online.invite(id);
-    } else if (!id) {
-      code ??= await online.askCode({ title: 'Join a game', help: 'Scan the other phone’s code, or type its four words.' });
-      if (!code) return null;
-      const w = await online.join(code);
-      if (w.game && w.game !== online.game) throw new Error('That code is for another game');
-      id = w.id;
-    }
-    room = online.enter(id, { max: 2, role: host ? 'host' : 'guest' });     // (the host never changes; a dropped phone has a while to come back)
-    await room.ready;
-    const link = makeLink(room, !!host);
-    if (host) {
-      let closed = false;
-      const shown = Promise.resolve(online.showInvite(inv.code, { title, link: inv.link, help, waiting: true })).then(() => { closed = true; });
-      while (!link.peer && !closed) { await sleep(40); link.pump(); }
-      if (link.peer) { online.ui?.close(); await shown; } else { link.close(); return null; }
-    } else {
-      const end = Date.now() + WAIT_MS;
-      while (!link.peer && !link.closed && Date.now() < end) await sleep(40);
-      if (!link.peer) throw new Error('The other phone didn’t answer: try joining again');
-    }
-    await link.agree();
-    return link;
-  } catch (e) {
-    room?.leave();
-    throw new Error(why(e), { cause: e });
-  }
+export async function duoLink(room) {
+  await room.ready;
+  const host = room.role === 'host', link = makeLink(room, host), end = Date.now() + WAIT_MS;
+  // (a host waits as long as it takes: the lobby is up, showing its code)
+  while (!link.peer && !link.closed && (host || Date.now() < end)) await sleep(40);
+  if (!link.peer) { const why = room.reason; link.close(); throw fail(why || 'no_answer'); }
+  await link.agree();
+  return link;
 }
 
 function makeLink(room, isHost) {
@@ -87,7 +57,7 @@ function makeLink(room, isHost) {
           room.send('duo', { delay }, link.peer);
         }
       } else while (delay == null && !done && Date.now() < end) { await sleep(40); link.pump(); }
-      if (delay == null || done) { link.close(); throw new Error('Lost the other phone: try again'); }
+      if (delay == null || done) { link.close(); throw fail('no_answer'); }
       link.delay = delay;
     },
   };

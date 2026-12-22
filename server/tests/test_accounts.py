@@ -50,22 +50,11 @@ def test_rename_any_time_names_not_unique():
     assert a.patch("/api/me", {"color": "red"})[0] == 400
 
 
-def test_add_me_flow():
-    phone = App.new_player()
-    laptop = App()
-    status, req = laptop.post("/api/link", {"label": "Laptop"})
-    assert status == 201 and len(req["code"].split("-")) == 3
-    assert laptop.post("/api/link/poll", {"secret": req["secret"]})[1]["status"] == "waiting"
-    assert phone.post("/api/me/link/approve", {"code": "otter-otter-otter"})[1]["error"] in ("code_invalid",)
-    status, ok = phone.post("/api/me/link/approve", {"code": req["code"].replace("-", " ")})
-    assert status == 200 and ok["label"] == "Laptop"
-    status, got = laptop.post("/api/link/poll", {"secret": req["secret"]})
-    assert got["status"] == "approved" and got["player"]["id"] == phone.player
-    laptop.adopt(got)
-    assert laptop.get("/api/me")[1]["device"]["label"] == "Laptop"
-    # used once
-    assert laptop.post("/api/link/poll", {"secret": req["secret"]})[1]["error"] == "code_expired"
-    assert phone.post("/api/me/link/approve", {"code": req["code"]})[0] == 404
+def test_an_older_app_asking_for_an_add_me_code_is_told_theyre_gone():
+    for path in ("/api/link", "/api/link/poll", "/api/me/link/approve"):
+        for app in (App(), App.new_player()):
+            status, got = app.post(path, {"label": "Laptop", "secret": "x", "code": "otter-otter-otter"})
+            assert (status, got["error"]) == (410, "retired") and "private code" in got["message"]
 
 
 def test_sign_out_a_device():

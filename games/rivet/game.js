@@ -10,20 +10,19 @@
 // HUD), sprites.js (pixel grids, outlines) and scenery.js (backdrops, set dressing, tiles), the levels in
 // levels.js. Tap the top screen to start or continue.
 //
-// Two phones: "Play a friend" on the title links them with a code over the internet (k.online.duo), then
-// both run the same mission in lockstep (k.net.Lockstep): only button presses cross the link, and the
-// simulation (sim.js) is deterministic, so each phone plays the identical game. Player 1 (the
-// host) is Rook, player 2 is Wren. Two-phone games aren't saved.
+// Two phones: "Play a friend" on the title (the kit's lobby: kit/together.js, `together` below), then both run
+// the same mission in lockstep (k.net.Lockstep): only button presses cross the link, and the simulation
+// (sim.js) is deterministic, so each phone plays the identical game. Player 1 (the host) is Rook, player 2 is
+// Wren. Two-phone games aren't saved.
 
 import * as sim from './sim.js';
 import { buildLevel } from './levels.js';
 import { V } from './vfx.js';
-import { drawWorld, drawHUD, drawTitle, drawOverlay, MENU_Y, MENU_X, BACK_BOX } from './draw.js';
+import { drawWorld, drawHUD, drawTitle, drawOverlay, MENU_Y, MENU_X } from './draw.js';
 
 let k0 = null;
 let music = null;
 let submitted = null;
-let launched = false;     // the launch's game (k.launch.world) was joined
 
 // ---------------------------------------------------------------- music
 // A little original march for each mission: triangle bass, square lead stabs, noise drums.
@@ -56,10 +55,9 @@ function tickMusic(dt, k) {
 // ---------------------------------------------------------------- the kit game
 
 const STEP = 1 / 60;
-// ui.screen: 'title' (One player / Play a friend), 'net' (Host / Join), 'lobby' (paired, waiting
-// to start), 'game' (a mission is on: S.phase says which part). ui.net, on two phones:
+// ui.screen: 'title', 'game' (a mission is on: S.phase says which part). ui.net, on two phones:
 // { link, ls, me, pending }.
-let ui = { screen: 'title', cursor: 0, net: null, pairing: false };
+let ui = { screen: 'title', cursor: 0, net: null };
 
 function wireIO(k) {
   sim.setIO({
@@ -78,94 +76,42 @@ function begin(k) {
   k.sound.play('start');
 }
 
-function toTitle(k, toast = null) {
+function toTitle() {
   sim.setState(sim.newState((Date.now() * 2654435761) >>> 0));
   V.clear();
   music = null; submitted = null;
-  ui.screen = 'title'; ui.cursor = 0; ui.pairing = false;
-  if (toast) k.notice(toast, { tone: 'warn' });
+  ui.screen = 'title'; ui.cursor = 0;
 }
 
 // ---------------------------------------------------------------- menus
 
-function menuFor(k) {
-  const n = ui.net;
-  switch (ui.screen) {
-    case 'title': return { rows: [{ label: 'ONE PLAYER', act: (k) => begin(k) }, ...(k?.online ? [{ label: 'PLAY A FRIEND', act: () => go('net') }] : [])] };
-    case 'net': return {
-      rows: [{ label: 'HOST A GAME', act: (k) => pair(k, true) }, { label: 'JOIN WITH A CODE', act: (k) => pair(k, false) }],
-      lines: [['TWO PHONES, ONE MISSION', '#ffe08a']],
-      help: ['Needs the internet. The host shows a code; the other phone scans or types it.',
-        'Host plays Rook (red), the other phone Wren (blue). Score, lives and continues are shared;',
-        'the screen only scrolls when you both move on. Only one of you fits in a Strider.'],
-    };
-    case 'lobby': return n?.link.isHost
-      ? { rows: [{ label: 'START MISSION 1', act: (k) => startNet(k) }, { label: 'LEAVE', act: (k) => leaveNet(k) }],
-        lines: [['CONNECTED! YOU ARE ROOK (P1)', '#7ce07a']], help: ['Start when you are both ready.'] }
-      : { rows: [{ label: 'WAITING FOR HOST…', idle: true }, { label: 'LEAVE', act: (k) => leaveNet(k) }],
-        lines: [['CONNECTED! YOU ARE WREN (P2)', '#8ab8ff']], help: ['The host starts the mission.'] };
-    default: return { rows: [] };
-  }
-}
-
-function go(screen) { ui.screen = screen; ui.cursor = 0; }
-
-function back(k) {
-  if (ui.screen === 'net') go('title');
-  else if (ui.screen === 'lobby') leaveNet(k);
-  k.sound.play('select');
-}
-
-const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
+const rowsFor = (k) => [{ label: 'ONE PLAYER', act: begin }, ...(k.together?.available ? [{ label: 'PLAY A FRIEND', act: () => k.together.open() }] : [])];
 
 function menuUpdate(k) {
-  const inp = k.input, p = inp.pointer();
-  if (ui.pairing) return;   // the kit's pairing screen is up
-  const m = menuFor(k), rows = m.rows;
+  const inp = k.input, p = inp.pointer(), rows = rowsFor(k);
   if (inp.pressed('down')) { ui.cursor = (ui.cursor + 1) % rows.length; k.sound.play('select'); }
   if (inp.pressed('up')) { ui.cursor = (ui.cursor - 1 + rows.length) % rows.length; k.sound.play('select'); }
-  if (inp.pressed('a') || inp.pressed('start')) { rows[ui.cursor]?.act?.(k); return; }
-  if (inp.pressed('b') && ui.screen !== 'title') { back(k); return; }
+  if (inp.pressed('a') || inp.pressed('start')) { rows[ui.cursor].act(k); return; }
   if (p.released) {
-    if (ui.screen !== 'title' && inBox(p, BACK_BOX)) { back(k); return; }
-    const i = rows.findIndex((r, j) => MENU_Y[j] != null && p.y >= MENU_Y[j] - 9 && p.y < MENU_Y[j] + 9 && p.x >= MENU_X[0] - 8 && p.x < MENU_X[1] + 8);
-    if (i >= 0) { ui.cursor = i; rows[i].act?.(k); k.sound.play('select'); }
-    else if (ui.screen === 'title') begin(k);   // a tap anywhere else starts, as before
+    const i = rows.findIndex((r, j) => p.y >= MENU_Y[j] - 9 && p.y < MENU_Y[j] + 9 && p.x >= MENU_X[0] - 8 && p.x < MENU_X[1] + 8);
+    if (i >= 0) { ui.cursor = i; rows[i].act(k); k.sound.play('select'); } else begin(k);   // a tap anywhere else starts
   }
 }
 
 // ---------------------------------------------------------------- two phones
 
-function pair(k, host, world = null) {
-  if (ui.pairing) return;
-  const mine = (ui.pairing = {});
-  k.online.duo({ host, world, title: 'Play Rivet Raid' }).then((link) => {
-    if (ui.pairing !== mine) { link?.close(); return; }
-    ui.pairing = false;
-    if (!link) return;                  // closed the code screen
-    ui.net = { link, ls: null, me: link.isHost ? 0 : 1, pending: 0 };
-    go('lobby');
-    k.sound.play('power');
-  }).catch((e) => { if (ui.pairing === mine) ui.pairing = false; k.notice(e.message, { tone: 'bad' }); });
-}
-
-function leaveNet(k, toast = null) {
-  const n = ui.net;
-  if (n) { try { n.link.send({ t: 'bye' }); n.link.close(); } catch { /* already gone */ } }
-  ui.net = null;
-  toTitle(k, toast);
-}
-
-function lost(k, why) {
-  leaveNet(k, why);
-  k.sound.play('die');
-}
-
-function startNet(k) {
-  const seed = ((Date.now() * 2654435761) >>> 0) | 1;
-  ui.net.link.send({ t: 'start', seed });
-  beginNet(k, seed);
-}
+// The lobby and the pause menu in brass and rivets (the kit's menu theme: kit/frame.js)
+const menuTheme = {
+  title: '#ffd060', panel: '#1b1822f5', panelLine: '#d4a640', panelRadius: '.4em', item: '#2b2733', itemLine: '#5b4a34', itemRadius: '.3em',
+  selected: '#40364a', selectedLine: '#ffd060', selectedGlow: '#ffd06033', main: '#8a3a1c', mainLine: '#e0782a', mainSelected: '#a84a24', value: '#ffd060', accent: '#e0782a',
+};
+const together = {
+  what: 'mission', max: 2, lockstep: true, startLabel: 'Start mission 1',
+  rows: (k) => [{ label: k.together.host ? 'You are Rook, in red' : 'You are Wren, in blue', kind: 'note' }],
+  join(k, link) { ui.net = { link, ls: null, me: link.isHost ? 0 : 1, pending: 0 }; },
+  start: () => ({ seed: ((Date.now() * 2654435761) >>> 0) | 1 }),
+  begin: (k, link, { seed }) => beginNet(k, seed),
+};
 
 function beginNet(k, seed) {
   const n = ui.net;
@@ -176,29 +122,11 @@ function beginNet(k, seed) {
   begin(k);
 }
 
-// Lobby: watch for the host's start (and anything that came with it).
-function lobbyUpdate(k) {
-  const n = ui.net;
-  const msgs = n.link.receive();
-  for (let i = 0; i < msgs.length; i++) {
-    const m = msgs[i];
-    if (m?.t === 'bye') { lost(k, 'The other phone left.'); return; }
-    if (m?.t === 'start' && !n.link.isHost) {
-      n.link.queue?.unshift(...msgs.slice(i + 1));   // inputs that came with it belong to the game
-      beginNet(k, m.seed);
-      return;
-    }
-  }
-}
-
 const PRESS_BITS = sim.IN.PA | sim.IN.PB | sim.IN.PX | sim.IN.PY | sim.IN.GO;
 
 function netUpdate(k, tap) {
   const n = ui.net, ls = n.ls;
   ls.poll();
-  for (const m of ls.messages()) {
-    if (m?.t === 'bye') { lost(k, ['over', 'win'].includes(sim.S.phase) ? null : 'The other phone left the game.'); return; }
-  }
   // presses wait until the lockstep takes them, so a tap is never dropped
   const b = sim.bitsFrom(k.input, tap);
   n.pending |= b & PRESS_BITS;
@@ -206,16 +134,14 @@ function netUpdate(k, tap) {
   ls.local((b & ~PRESS_BITS) | n.pending);
   if (ls.nextLocal !== before) n.pending = 0;
   let steps = 0;
-  while (ls.ready() && steps < 4 && ui.net) {
+  while (ls.ready() && steps < 4) {
     const pads = ls.inputs().map(sim.padFromBits);
     const any = pads.some((p) => p.go);
     frame(k, pads, any, any);
-    if (!ui.net) return;   // the game ended
+    if (ui.screen !== 'game') return;   // over: back in the lobby
     ls.advance(sim.hashState());
     steps++;
   }
-  n.stalled = ls.stalled > 0.25;
-  n.desync = ls.desync != null;
 }
 
 // ---------------------------------------------------------------- one step of a mission
@@ -244,12 +170,14 @@ function frame(k, pads, go, goA) {
     else if (left <= 0 || S.credits <= 0) { S.phase = 'over'; S.phaseT = 0; }
   } else if (S.phase === 'over' || S.phase === 'win') {
     if (!submitted) { submitted = k.scores.submit(S.score); if (!ui.net) k.save.clear(); }
-    if (S.phaseT > 1.2 && go) { if (ui.net) leaveNet(k); else toTitle(k); }
+    if (S.phaseT > 1.2 && go) { toTitle(); if (ui.net) { ui.net.ls = null; k.together.lobby(); } }
   }
 }
 
 export default {
   title: 'Rivet Raid',
+  together,
+  menuTheme,
   pad: 'dpad-abxy',
   padLabels: { a: 'JUMP', b: 'FIRE', x: 'BOMB', y: 'SWAP' },
   background: '#10141c',
@@ -258,8 +186,8 @@ export default {
   init(k) {
     k0 = k;
     wireIO(k);
-    if (ui.net) leaveNet(k);   // New game from the menu ends a two-phone game
-    toTitle(k);
+    ui.net = null;
+    toTitle();
   },
 
   save() {
@@ -279,15 +207,9 @@ export default {
   },
 
   update(dt, k) {
-    // opened from Join on a friend (play.html?world=): straight into their game
-    if (k.launch?.world && !launched) { launched = true; if (k.online && !ui.net) { ui.screen = 'net'; pair(k, false, k.launch.world); } }
     const S = sim.S, inp = k.input;
     const tap = inp.pointer().released;
-    if (ui.net) {
-      if (ui.net.link.closed) { lost(k, ['over', 'win'].includes(S.phase) && ui.screen === 'game' ? null : 'Lost the other phone. Check the connection and join again.'); return; }
-      if (ui.screen === 'lobby') { lobbyUpdate(k); if (ui.screen === 'lobby') menuUpdate(k); return; }
-      if (ui.screen === 'game') { netUpdate(k, tap); return; }
-    }
+    if (ui.net && ui.screen === 'game') { netUpdate(k, tap); return; }
     if (S.phase === 'title' || ui.screen !== 'game') {
       S.phaseT += dt;
       if (ui.screen === 'game') ui.screen = 'title';
@@ -301,16 +223,13 @@ export default {
   draw(ctx, k) {
     const S = sim.S;
     if (S.phase === 'title' || ui.screen !== 'game') {
-      const m = menuFor(k);
-      drawTitle(ctx, k, k.scores.best, { screen: ui.screen, cursor: ui.cursor, rows: m.rows, lines: m.lines, help: m.help });
+      drawTitle(ctx, k, k.scores.best, { cursor: ui.cursor, rows: rowsFor(k) });
       return;
     }
     const me = ui.net ? ui.net.me : 0;
     drawWorld(ctx, k);
     drawHUD(ctx, k, me);
     const n = ui.net;
-    if (n?.stalled) drawOverlayText(ctx, 'WAITING FOR THE OTHER PHONE…', 70, '#9fc3ff');
-    if (n?.desync) drawOverlayText(ctx, 'OUT OF SYNC: THE PHONES DISAGREE', 80, '#ff9a8a');
     const pressA = n ? 'EITHER PLAYER: A' : 'PRESS A';
     if (S.phase === 'clear') {
       drawOverlay(ctx, k, { title: 'MISSION COMPLETE', color: '#7ce07a', lines: [
@@ -327,12 +246,6 @@ export default {
     }
   },
 };
-
-function drawOverlayText(ctx, str, y, color) {
-  ctx.font = `800 7px ui-rounded, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#000000c0'; ctx.fillText(str, 161, y + 1);
-  ctx.fillStyle = color; ctx.fillText(str, 160, y);
-}
 
 // For the tests (tools/tests/bots/rivet.mjs).
 export const _debug = {

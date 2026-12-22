@@ -1,6 +1,6 @@
 // Kart Rally online in Node: three copies of the game ("phones"), each with the kit's online play (kit/online.js)
 // against the real platform server (lib/platform-server.mjs; needs uv).
-// One hosts a race from the menus (Online → Host a race), two join with its code, everyone races with the
+// One hosts a race from the menus (Race friends → Invite a friend), two join with its code, everyone races with the
 // computer drivers' steering. Mid-race the host's phone drops: another phone takes the race over where it
 // was (the clock and the karts carry on, the computer karts keep driving), and the two left finish it and
 // agree on the results.
@@ -27,6 +27,7 @@ async function phone(name) {
   g.k.online = createOnline({ cloud: g.cloud, game: 'karts' });
   g.k.ui = { ...g.k.ui, text() {}, hud() {}, panel() {}, blink: () => true };
   g.k.achieve = () => {};
+  g.k.together.available || check('playing together is on', false);
   g.game.init(g.k);
   g.name = name; g.alive = true;
   phones.push(g);
@@ -49,24 +50,24 @@ async function until(cond, secs = 10) { for (let t = 0; t < secs * 4 && !cond();
 
 try {
   const A = await phone('Ann'), B = await phone('Bob'), C = await phone('Cat');
-  // Ann: Online → Host a race, from the menus
+  // Ann: Race friends → Invite a friend, from the menus
   tap(A, 'down');
   tap(A, 'a');
-  check('the title has an Online choice', S(A).state === 'online');
+  check('the title has Race friends: Invite or Join', A.k.menu.items().map((i) => i.label).slice(0, 2).join() === 'Invite a friend,Join a friend');
   tap(A, 'a');
-  const hosting = await until(() => S(A).state === 'olobby' && S(A).on?.code && S(A).on.host, 10);
-  check('hosting a race makes a room with a code to share', hosting, S(A).state);
-  const code = S(A).on.code;
-  // Bob types the code; Cat scans the QR (a link)
-  B.k.online.askCode = async () => code.toUpperCase().replace(/-/g, ' ');
-  C.k.online.askCode = async () => `https://andrewbeers.me/fold-arcade/#w=${code}`;
-  for (const g of [B, C]) { tap(g, 'down'); tap(g, 'a'); tap(g, 'down'); tap(g, 'a'); }
-  const inLobby = await until(() => [B, C].every((g) => S(g).state === 'olobby') && Object.keys(S(A).on.slots).length === 3 && [B, C].every((g) => Object.keys(S(g).on.slots).length === 3), 10);
+  const hosting = await until(() => S(A).state === 'olobby' && A.k.together.room?.code && A.k.together.host, 10);
+  check('hosting a race makes a room with a code to share, shown in the lobby', hosting && A.k.menu.page().code.code === A.k.together.room.code.code, S(A).state);
+  const code = A.k.together.room.code.code;
+  // Bob types the code; Cat scans the QR (a link): the scanner hands the world over
+  B.k.together.join(await B.k.online.join(code.toUpperCase().replace(/-/g, ' ')));
+  C.k.together.join(await C.k.online.join(`https://andrewbeers.me/fold-arcade/#w=${code}`));
+  const inLobby = await until(() => [B, C].every((g) => S(g).state === 'olobby') && Object.keys(S(A).on?.slots || {}).length === 3 && [B, C].every((g) => Object.keys(S(g).on?.slots || {}).length === 3), 10);
   check('two friends join with the code (typed, or scanned as a link) and see the lobby', inLobby, `${S(B).state} ${S(C).state} ${Object.keys(S(A).on.slots).length}`);
   // the host picks the track; the others follow
   tick(A); A.k.menu.focus = A.k.menu.items().findIndex((it) => it.label === 'Track'); tap(A, 'right');   // (◀▶ on the Track button)
   check('the host picks the track, and the others see it', await until(() => S(B).trackIndex === S(A).trackIndex && S(C).trackIndex === S(A).trackIndex && S(A).trackIndex === 1, 5));
-  A.debug.online.start(A.k);
+  check('everyone sees who’s here, and the code to pass on', phones.every((g) => g.k.menu.page().people.length === 3 && g.k.menu.page().code?.code === code));
+  A.k.menu.choose('Start race');
   const racing = await until(() => phones.every((g) => S(g).state === 'race'), 8);
   check('the host starts the race for everyone', racing, phones.map((g) => S(g).state).join());
   check('each player drives their own kart; the computer the fourth', new Set(phones.map((g) => S(g).me)).size === 3 && S(A).karts.filter((kt) => kt.ai).length === 1);
@@ -84,7 +85,7 @@ try {
 
   // ---------------------------------------------------------------- the host's phone drops mid-race
   const before = { time: S(B).time, ai: S(B).karts[ai].prog, mine: S(B).karts[S(B).me].prog };
-  A.alive = false; A.cloud.live.close(); A.cloud.live._drop(); S(A).on.room.end('gone', false);
+  A.alive = false; A.cloud.live.close(); A.cloud.live._drop(); A.k.together.room.end('gone', false);
   const t0 = Date.now();
   const took = await until(() => [B, C].filter((g) => S(g).on?.host).length === 1 && [B, C].every((g) => S(g).on.room.connected), 10);
   const newHost = [B, C].find((g) => S(g).on?.host), other = newHost === B ? C : B;
@@ -106,7 +107,7 @@ try {
 } catch (e) {
   check('no errors', false, e.stack);
 } finally {
-  for (const g of phones) { try { g.debug.state.on?.room.end('test over', false); g.cloud.stop(); } catch { /* gone */ } }
+  for (const g of phones) { try { g.k.together.room?.end('test over', false); g.cloud.stop(); } catch { /* gone */ } }
   await srv.stop();
 }
 done();

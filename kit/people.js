@@ -1,23 +1,26 @@
 // Who you are, codes and friends: the arcade's rules for them, with no DOM (kit/share.js draws them; Node
 // tests drive them against the real server). Every screen asks the same way, so a code means the same thing
-// wherever it's scanned or typed, and there is always exactly one confirm card before anything happens.
+// wherever it's scanned or typed. There is no code for friends: playing together makes them.
 //
-//   const c = await confirmFor(cloud, text, { gameTitle })   what a scanned or typed code would do:
+//   const c = await confirmFor(cloud, text, { gameTitle, how })   what a scanned or typed code would do:
 //     { kind, title, text: [lines], warn, yes, no, go: async () => result } or { bad: true, title, text }
+//     An invite (4 words) scanned, picked or typed in the arcade: { kind: 'invite', now: true, go }: no card, go()
+//     straight away. how: 'link' (a link opened from outside, maybe by accident) gets one "Join ...?" card.
 //     A private player code (6 words) first gets a strong warning card { kind: 'private', warn, next: <the
-//     usual 'Play as ...?' card> }: nothing happens until yes, which shows `next`. A friend code (5 words)
-//     gets 'Add <name> as a friend?'.
-//     result: { kind: 'player', player } | { kind: 'friend', player } | { kind: 'invite', world } | { kind: 'addme' } | { kind: 'own' }
+//     usual 'Play as ...?' card> }: nothing happens until yes, which shows `next`.
+//     result: { kind: 'player', player } | { kind: 'invite', world (world.added: the new friend's name) }
 //   const f = createFriends(cloud)   the friends list kept fresh from the server's nudges:
 //     f.list · f.online() (online friends, playing first) · f.onChange(fn) · await f.refresh()
 //     f.incoming (asks to join your worlds) · f.answer(ask, yes) · await f.join(friend) →
 //     { world } (joined, or already a member) | { asked: ask } (the owner must say yes: f.onAnswer(fn))
 //     f.remove(friend) · f.stop()
+//   failCard(e)                                     the card for a code that didn't go through
 //   ICONS, iconOf(id), COLORS                       the player's picture: an emoji per icon id
 //   placeOf(friend, gameTitle)                      "Cragmoor · Misty Heath" (or "Online")
 //   deviceWord()                                    'phone' | 'computer' | 'tablet' (for "on this computer")
 
 import { readCode } from './codes.js';
+import { whyOf, isOffline } from './together.js';
 
 export const COLORS = ['#e4572e', '#f3a712', '#a8c256', '#29bf12', '#17bebb', '#2e86ab', '#4062bb', '#8e44ad', '#d81e5b', '#f18f01', '#6c757d', '#795548'];
 export const ICONS = {
@@ -38,21 +41,15 @@ export function deviceWord() {
   } catch { return 'device'; }
 }
 
-const offline = (e) => e?.offline || e?.status === 0 || e?.code === 'off';
-function failCard(e) {
-  if (offline(e)) return { bad: true, title: 'Connect to the internet to use a code', text: ['Codes are checked online. Try again once you have a connection.'] };
-  if (e?.code === 'code_invalid' || e?.code === 'code_expired') return { bad: true, title: 'That code isn’t working', text: ['It may have been used up, or a newer code replaced it. Ask for a new one.'] };
-  if (e?.code === 'rate_limited') return { bad: true, title: 'Too many tries', text: ['Wait a minute, then try again.'] };
-  return { bad: true, title: 'That didn’t work', text: [String(e?.message || e)] };
-}
+export const failCard = (e) => ({ bad: true, title: isOffline(e) ? 'Connect to the internet to use a code' : 'That code didn’t work', text: [whyOf(e)] });
 
-// What a code would do, as one confirm card. Nothing happens until its go() is called.
+// What a code would do. Nothing happens until its go() is called.
 // how: how the code came (typed, camera, picture, link), for the debug log, which never holds the code itself.
 export async function confirmFor(cloud, text, { gameTitle = (id) => id, how = 'code' } = {}) {
   const c = readCode(text);
   if (c?.kind === 'invite') cloud.log?.join(how);
   cloud.log?.add('code.read', { kind: c?.kind || 'unreadable', how });
-  const card = await cardFor(cloud, c, gameTitle);
+  const card = await cardFor(cloud, c, gameTitle, how);
   if (card.bad) cloud.log?.add('code.refused', { kind: c?.kind, why: card.title }, { level: 'warning' });
   if (card.go) {
     const go = card.go;
@@ -66,26 +63,11 @@ export async function confirmFor(cloud, text, { gameTitle = (id) => id, how = 'c
   }
   return card;
 }
-async function cardFor(cloud, c, gameTitle) {
+async function cardFor(cloud, c, gameTitle, how) {
   if (!c) return { bad: true, title: 'That’s not a Fold Arcade code', text: ['Fold Arcade codes are words like otter-maple-ruby-cedar.'] };
   const me = cloud.player();
   try {
-    if (c.kind === 'friend') {
-      let r;
-      try { r = await cloud.peekFriend(c.code); } catch (e) {
-        if (e?.code === 'self') return { kind: 'friend', title: 'That’s your own friend code', text: ['Give it to a friend so they can add you.'], own: true };
-        throw e;
-      }
-      const p = r.player;
-      if (r.already) return { kind: 'friend', player: p, title: `You and ${p.name} are already friends`, text: [], own: true };
-      return {
-        kind: 'friend', player: p,
-        title: `Add ${p.name} as a friend?`,
-        text: ['You will see each other online and can join each other’s games.'],
-        yes: 'Add friend',
-        go: async () => ({ kind: 'friend', player: (await cloud.addFriend(c.code)).friend }),
-      };
-    }
+    if (c.kind === 'friend') return { bad: true, title: 'Friends are added when you play together', text: ['Ask your friend for an Invite instead: it’s in their game’s pause menu.'] };
     if (c.kind === 'player') {
       const p = await cloud.peekPlayer(c.code);
       if (me && p.id === me.id) return { kind: 'player', title: 'That’s you already', text: [`This ${deviceWord()} is already signed in as ${p.name}.`], own: true };
@@ -106,29 +88,13 @@ async function cardFor(cloud, c, gameTitle) {
       };
     }
     if (c.kind === 'invite') {
+      const go = async () => ({ kind: 'invite', world: await cloud.joinInvite(c.code) });
+      if (how !== 'link') return { kind: 'invite', now: true, go };
       const { world: w } = await cloud.peekInvite(c.code);
       const whose = me && w.owner?.id === me.id ? 'your' : `${w.owner?.name || 'a friend'}’s`;
       const game = gameTitle(w.game) || w.game;
-      if (w.member) {
-        return { kind: 'invite', title: `You’re already in ${w.name}`, text: [`${game} · ${whose} ${w.persistent ? 'world' : 'game'}`], yes: 'Play',
-          go: async () => ({ kind: 'invite', world: { ...w, role: me && w.owner?.id === me.id ? 'owner' : 'member' } }) };
-      }
-      return {
-        kind: 'invite', world: w,
-        title: `Join ${w.name}, ${whose} ${w.persistent ? 'world' : 'game'}?`,
-        text: [`${game} · ${w.members} player${w.members === 1 ? '' : 's'}`, w.persistent ? 'It stays in your worlds list on all your devices.' : ''].filter(Boolean),
-        yes: 'Join',
-        go: async () => ({ kind: 'invite', world: await cloud.joinInvite(c.code) }),
-      };
+      return { kind: 'invite', title: w.persistent ? `Join ${w.name}, ${whose} world?` : `Join ${w.name}?`, text: [game], yes: 'Join', go };
     }
-    // add me: a new device wants to be this player
-    return {
-      kind: 'addme',
-      title: 'Let a new device in as you?',
-      text: [`It gets ${me ? `${me.name}’s` : 'your'} saves and settings. Only say yes for your own device.`],
-      yes: 'Let it in',
-      go: async () => { await cloud.approve(c.code); return { kind: 'addme' }; },
-    };
   } catch (e) {
     return failCard(e);
   }
@@ -155,7 +121,7 @@ export function createFriends(cloud, { every = 60000 } = {}) {
       try {
         const [list, asks] = await Promise.all([cloud.friends(), cloud.asks().catch(() => ({ incoming: [] }))]);
         out.list = list; out.incoming = asks.incoming || []; out.ready = true; out.error = null;
-      } catch (e) { out.error = offline(e) ? 'offline' : String(e?.message || e); }
+      } catch (e) { out.error = isOffline(e) ? 'offline' : String(e?.message || e); }
       tell();
       if (!stopped && every) timer = setTimeout(() => out.refresh(), every);
       return out.list;

@@ -1,14 +1,12 @@
-// __TITLE__: starter game. Collect the gold dots with the d-pad or stick; touch a red one
-// and it's game over. Shows every kit feature a new game usually needs:
-// title / game-over screens, HUD, score table, particles, sound presets and save/resume, and online
-// play with friends (k.online: B on the title hosts a game and shows its code, Y joins one; the host's
-// phone runs the dots, everyone sends where they are; if the host leaves, another phone carries on).
-// Delete the online parts if the game is for one player. See kit/kit.js for the full game API.
+// __TITLE__: starter game. Collect the gold dots with the d-pad or stick; touch a red one and it's game over.
+// It shows what most games need: menus (k.menu), HUD, high scores, an achievement, sound, particles, saving with
+// a conversion for older saves, and playing with friends (`together`: the kit has the lobby, the game only says
+// what is sent). For one player, delete the online part at the bottom. The full game API: kit/kit.js.
 
 // Every game is 320 x 225 game pixels: the top half of the iPhone Duo's inner screen.
 // The top 40 rows (k.insetTop) are under the status bar: draw there, but keep text below.
 const W = 320, H = 225;
-let s;         // ALL game state lives here, so New game (init) resets everything
+let s;         // ALL game state lives here, so init resets everything
 
 function spawn(k, kind) {
   const at = () => ({ x: k.util.randInt(12, W - 12), y: k.util.randInt(k.insetTop + 24, H - 12), kind });
@@ -16,63 +14,79 @@ function spawn(k, kind) {
   while (kind === 'red' && k.util.dist(d.x, d.y, s.x, s.y) < 40) d = at();   // never on top of you
   return d;
 }
+function play(k) {
+  Object.assign(s, { state: 'play', score: 0, gold: 0, x: W / 2, y: H / 2 });
+  s.dots = [spawn(k, 'gold'), spawn(k, 'gold'), spawn(k, 'red')];
+  k.menu.close();
+  k.sound.play('start');
+}
+// Menus are plain data: the kit draws them, and runs them by touch, keys and controller.
+const titleMenu = (k) => ({
+  title: '__TITLE__', back: null, text: `Best: ${k.scores.best}`, items: [
+    { label: 'Play', main: true, pick: () => play(k) },
+    ...(k.together?.available ? [{ label: 'Play a friend', pick: () => k.together.open() }] : []),
+  ],
+});
+const overMenu = (k, best) => ({
+  title: 'Game over', back: null, text: [`Score: ${s.score}`, best ? 'New best!' : `Best: ${k.scores.best}`], items: [
+    { label: 'Play again', main: true, pick: () => play(k) },
+    { label: 'Title', pick: () => { s.state = 'title'; k.menu.show(titleMenu(k)); } },
+  ],
+});
+
+// A dot was touched. Online only the host decides, so everyone sees the same dots.
+function touch(k, d) {
+  if (d.kind === 'red') {
+    k.sound.play('die');
+    k.shake(4);
+    if (s.room) { s.score = Math.max(0, s.score - 10); Object.assign(d, spawn(k, 'red')); return; }   // (together: it only costs points)
+    s.state = 'over';
+    k.menu.show(overMenu(k, k.scores.submit(s.score).best));
+    k.save.clear();
+    return;
+  }
+  s.score += 10;
+  if (++s.gold >= 10) k.achieve('gold10');       // listed in games/games.js
+  k.fx.burst(d.x, d.y, '#ffd34d');
+  k.fx.text(d.x, d.y - 6, '+10', '#ffd34d');
+  k.sound.play('coin');
+  Object.assign(d, spawn(k, 'gold'));
+  if (s.gold % 5 === 0) s.dots.push(spawn(k, 'red'));
+}
 
 export default {
   title: '__TITLE__',
   pad: 'dpad-ab',        // 'dpad-ab' | 'dpad-abxy' | 'dpad' | 'stick-ab' | 'dual-stick'
   background: '#0a0d12',
-  saveVersion: 1,        // bump when save() data changes shape
-  chat: true,            // online: the kit's chat over the game (quick messages, mute)
 
   init(k) {
-    s?.room?.leave();
-    s = { state: 'title', x: W / 2, y: H / 2, score: 0, dots: [], result: null, room: null, others: {}, sendT: 0 };
+    s = { state: 'title', x: W / 2, y: H / 2, score: 0, gold: 0, dots: [], room: null, friends: {}, sendT: 0 };
+    k.menu.show(titleMenu(k));
   },
+  inMenu: () => s.state !== 'play',
 
-  // Optional: plain data to resume later, or null when there's nothing to resume.
+  // Plain data to resume later, or null when there's nothing to resume.
   save() {
-    return s.state === 'play' && !s.room ? { x: s.x, y: s.y, score: s.score, dots: s.dots } : null;
+    return s.state === 'play' && !s.room ? { x: s.x, y: s.y, score: s.score, gold: s.gold, dots: s.dots } : null;
   },
-
-  // Optional: restore what save() returned. Throw if it doesn't fit; the kit starts fresh.
-  load(d) {
+  load(d, k) {
+    if (!Array.isArray(d.dots)) throw new Error('not a save');   // the kit keeps it aside and starts fresh
     Object.assign(s, d, { state: 'play' });
+    k.menu.close();
   },
+  // When what save() returns changes: a higher version, and how to make the new from the last one. Keep them all.
+  saveVersion: 2,
+  saveMigrations: { 2: (d) => ({ ...d, gold: Math.floor(d.score / 10) }) },   // version 1 didn't count the gold
 
   update(dt, k) {
-    const { input, util } = k;
     if (s.room) online(k, dt);
-    if (s.state === 'title' && k.online?.available && input.pressed('b')) goOnline(k, null);
-    if (s.state === 'title' && k.online?.available && input.pressed('y')) k.online.askCode().then((code) => code && goOnline(k, code));
-    if (s.state !== 'play') {
-      if (input.pressed('a')) {
-        Object.assign(s, { state: 'play', score: 0, result: null, x: W / 2, y: H / 2 });
-        s.dots = [spawn(k, 'gold'), spawn(k, 'gold'), spawn(k, 'red')];
-        k.sound.play('start');
-      }
-      return;
-    }
-    const { x, y } = input.dir();
-    s.x = util.clamp(s.x + x * 120 * dt, 8, W - 8);
-    s.y = util.clamp(s.y + y * 120 * dt, 8, H - 8);
-    for (const d of s.dots) {
-      if (util.dist(s.x, s.y, d.x, d.y) > 10) continue;
-      if (s.room && !s.room.isHost) { s.room.send('got', s.dots.indexOf(d), 0); continue; }   // the host decides
-      if (d.kind === 'red') {
-        s.state = 'over';
-        s.result = k.scores.submit(s.score);
-        k.save.clear();
-        k.sound.play('die');
-        k.shake(4);
-        return;
-      }
-      s.score += 10;
-      k.fx.burst(d.x, d.y, '#ffd34d');
-      k.fx.text(d.x, d.y - 6, '+10', '#ffd34d');
-      k.sound.play('coin');
-      Object.assign(d, spawn(k, 'gold'));
-      if (s.score % 50 === 0) s.dots.push(spawn(k, 'red'));
-    }
+    if (s.state !== 'play') return;
+    const { x, y } = k.input.dir();
+    s.x = k.util.clamp(s.x + x * 120 * dt, 8, W - 8);
+    s.y = k.util.clamp(s.y + y * 120 * dt, 8, H - 8);
+    const hit = s.dots.findIndex((d) => k.util.dist(s.x, s.y, d.x, d.y) <= 10);
+    if (hit < 0) return;
+    if (s.room && !s.room.isHost) s.room.send('got', hit, 0); else touch(k, s.dots[hit]);
   },
 
   draw(ctx, k) {
@@ -81,50 +95,37 @@ export default {
       ctx.beginPath(); ctx.arc(d.x, d.y, 4, 0, Math.PI * 2); ctx.fill();
     }
     ctx.fillStyle = '#9fc3ff';
-    for (const o of Object.values(s.others)) ctx.fillRect(o.x - 5, o.y - 5, 10, 10);   // friends, online
+    for (const f of Object.values(s.friends)) ctx.fillRect(f.x - 5, f.y - 5, 10, 10);
     ctx.fillStyle = '#3fa7ff';
     ctx.fillRect(s.x - 6, s.y - 6, 12, 12);
+    if (s.state === 'play') k.ui.hud(ctx, { left: `SCORE ${s.score}`, right: `BEST ${Math.max(k.scores.best, s.score)}` });
+  },
 
-    k.ui.hud(ctx, { left: `SCORE ${s.score}`, right: `BEST ${Math.max(k.scores.best, s.score)}` });
-    if (s.state === 'title') {
-      k.ui.panel(ctx, { title: '__TITLE__', color: '#3fa7ff', lines: [`BEST ${k.scores.best}`, ['PRESS A TO START', '#e6e9ef', true],
-        ...(k.online?.available ? ['B PLAY ONLINE · Y JOIN WITH A CODE'] : [])] });
-    } else if (s.state === 'over') {
-      k.ui.panel(ctx, { title: 'GAME OVER', color: '#ff5d73', lines: [
-        [`SCORE ${s.score}`, '#e6e9ef'],
-        s.result?.best ? ['NEW BEST!', '#ffd34d'] : `BEST ${k.scores.best}`,
-        ['PRESS A TO PLAY AGAIN', '#e6e9ef', true],
-      ] });
-    }
+  // ---------------------------------------------------------------- with friends (kit/together.js)
+  // One phone hosts: it runs the dots. Everyone sends where they are; if the host leaves, another carries on.
+  together: {
+    what: 'game', max: 4,
+    join(k, room) { s.room = room; },
+    start(k) { play(k); k.together.play(); },
+    handOver: () => ({ dots: s.dots, score: s.score, gold: s.gold }),
   },
 };
 
-// ---------------------------------------------------------------- online play (k.online)
-// Host: a room with a code to share (B). Join: someone's code (Y). Either way the room tells us who hosts.
-async function goOnline(k, code) {
-  try {
-    const w = code ? await k.online.join(code) : await k.online.create({ name: '__TITLE__', max: 4 });
-    s.room = k.online.enter(w.id, { handOver: () => ({ dots: s.dots, score: s.score }) });
-    await s.room.ready;
-    if (!code) k.online.invite(w.id).then((inv) => k.online.showInvite(inv.code, { link: inv.link }));
-    Object.assign(s, { state: 'play', score: 0, x: W / 2, y: H / 2, dots: [spawn(k, 'gold'), spawn(k, 'gold'), spawn(k, 'red')] });
-  } catch (e) { s.room?.leave(); s.room = null; }
-}
 function online(k, dt) {
   const r = s.room;
   for (const { type, data, from } of r.poll()) {
-    if (type === 'p') s.others[from] = data;                                  // where a friend is
-    else if (type === 'leave') delete s.others[from];
-    else if (type === 'dots' && !r.isHost) Object.assign(s, data);            // the host's dots and score
-    else if (type === 'host' && data.snapshot) Object.assign(s, data.snapshot);   // we host now, from the last host's
-    else if (type === 'got' && r.isHost && s.dots[data]) {                    // a friend touched a dot
-      if (s.dots[data].kind === 'gold') { s.score += 10; Object.assign(s.dots[data], spawn(k, 'gold')); }
-    } else if (type === 'end') { s.room = null; s.others = {}; s.state = 'title'; return; }
+    if (type === 'p') s.friends[from] = data;                                 // where a friend is
+    else if (type === 'leave') delete s.friends[from];
+    else if (type === 'dots' && !r.isHost) {                                  // the host's game: we're in it too
+      if (s.state !== 'play') { play(k); k.together.play(); }
+      Object.assign(s, data);
+    } else if (type === 'host' && data.snapshot) Object.assign(s, data.snapshot);   // we host now, from where the last host was
+    else if (type === 'got' && r.isHost && s.dots[data]) touch(k, s.dots[data]);
   }
-  if ((s.sendT -= dt) > 0) return;
+  if (s.state !== 'play' || (s.sendT -= dt) > 0) return;
   s.sendT = 0.1;                                                              // 10 times a second
-  r.send('p', { x: Math.round(s.x), y: Math.round(s.y) });
-  if (r.isHost) r.send('dots', { dots: s.dots, score: s.score });
+  r.send('p', { x: Math.round(s.x), y: Math.round(s.y) }, undefined, { live: true });
+  if (r.isHost) r.send('dots', { dots: s.dots, score: s.score, gold: s.gold });
 }
 
 // The game's state for its tests (tools/tests/lib/games.mjs reads the screen from it).

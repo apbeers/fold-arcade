@@ -67,12 +67,10 @@ def new_invite_code():
 
 
 class Invite(models.Model):
-    """A code that makes its user a member. Always: usable until revoked (the default). Once: one use."""
+    """A code that makes its user a member, until the owner makes a new one."""
 
-    ALWAYS, ONCE = "always", "once"
     world = models.ForeignKey(World, on_delete=models.CASCADE, related_name="invites")
     code = models.CharField(max_length=60, unique=True)
-    mode = models.CharField(max_length=6, choices=[(ALWAYS, "Always"), (ONCE, "Once")], default=ALWAYS)
     created_at = models.DateTimeField(default=timezone.now)
     revoked_at = models.DateTimeField(null=True, blank=True)
     used_at = models.DateTimeField(null=True, blank=True)
@@ -83,11 +81,11 @@ class Invite(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"{self.code} ({self.mode})"
+        return self.code
 
     @property
     def usable(self):
-        return self.revoked_at is None and not (self.mode == self.ONCE and self.used_at is not None)
+        return self.revoked_at is None
 
 
 def lease_seconds():

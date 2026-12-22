@@ -31,7 +31,7 @@ try {
   await ann.store(wid).set('0,0', { b: [1, 2] });
   await ann.c.syncNow();
   await bob.c.syncNow();
-  await bob.c.joinInvite((await ann.c.invite('cragmoor', wid)).code);
+  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cragmoor', wid)).uuid)).code);
   await bob.store(own).set('meta', { name: 'Bob’s own' });
   await bob.c.syncNow();
   check('a friend’s world comes down to the one who joined', (await bob.store(wid).get('meta'))?.day === 3);
@@ -39,12 +39,12 @@ try {
   await bob.c.syncNow(); await ann.c.syncNow();
   check('Clear: nothing of the game is left on that phone', !(await bob.worlds.ids()).length);
   check('…the friend’s world is whole, for its owner and online', (await ann.store(wid).get('meta'))?.day === 3 && !!(await ann.store(wid).get('0,0')) && !!(await onServer(ann, `/api/worlds/${wid}/saves`)).meta);
-  check('…it was only left, and Bob’s own world deleted', !(await bob.c._call('GET', '/api/worlds')).worlds.length && (await ann.c.members('cragmoor', wid)).length === 1);
+  check('…it was only left, and Bob’s own world deleted', !(await bob.c._call('GET', '/api/worlds')).worlds.length && (await ann.c.members((await ann.c.worldInfo('cragmoor', wid)).uuid)).length === 1);
   await bob.c.syncNow();
   check('…and none of it comes back', !(await bob.worlds.ids()).length && !(await bob.worlds.list({ online: false })).length);
 
   // an app from before this still sends deletes for a friend's world: the server doesn't do it
-  await bob.c.joinInvite((await ann.c.invite('cragmoor', wid)).code);
+  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cragmoor', wid)).uuid)).code);
   await bob.c.syncNow();
   await bob.store(wid).del('0,0'); await bob.store(wid).del('meta');
   await bob.c.syncNow(); await ann.c.syncNow();
@@ -165,7 +165,7 @@ try {
   // ---------------------------------------------------------------- a world being hosted
   const shared = ann.worlds.newId();
   await ann.store(shared).set('meta', { day: 1 }); await ann.c.syncNow();
-  await bob.c.joinInvite((await ann.c.invite('cragmoor', shared)).code); await bob.c.syncNow();
+  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cragmoor', shared)).uuid)).code); await bob.c.syncNow();
   const hosted = { fetch: async (u, o) => {      // the server says Bob's phone hosts it
     const r = await fetch(u, o);
     if (!/\/api\/worlds$/.test(u) || o.method !== 'GET') return r;

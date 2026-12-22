@@ -1,13 +1,13 @@
 // Online play in real pages: three Kart Rally pages (each its own phone: own storage, own device) against
 // the platform server started here (lib/platform-server.mjs; needs uv), everything between them through it.
-// Ann hosts a race from the menus, Bob and Cat type its code into the kit's code box, they're in,
+// Ann hosts a race from the menus, Bob and Cat type its code into the scanner, they're in,
 // chat (a quick message, and a mute), start the race, and then Ann's page closes mid-race: one of the
 // others takes the race over and it goes on.
 //
 //   node tools/tests/browser/online.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until, joinByCode } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
@@ -29,41 +29,33 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
       return P;
     };
     const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/karts/race.js'))._debug), src);
-    const st = (P) => dbg(P, 'return { state: d.state.state, host: !!d.state.on?.host, code: d.state.on?.code || null, slots: Object.keys(d.state.on?.slots || {}).length, via: d.state.on?.room?.isHost ? "host" : d.state.on?.room?.via(0), time: d.state.time }');
+    const st = (P) => dbg(P, 'return { state: d.state.state, host: !!d.state.on?.host, code: d.state.on?.room?.code?.code || null, slots: Object.keys(d.state.on?.slots || {}).length, via: d.state.on?.room?.isHost ? "host" : d.state.on?.room?.via(0), time: d.state.time }');
     const A = await open('Ann'), B = await open('Bob'), C = await open('Cat');
     const all = [A, B, C];
 
-    // Ann: Online → Host a race
+    // Ann: Race friends → Invite a friend
     await press(A.p, 'ArrowDown'); await press(A.p, 'z'); await press(A.p, 'z');
     await until(async () => (await st(A)).code && (await st(A)).host, 15000);
     const code = (await st(A)).code;
     check('Ann hosts an online race from the menus and gets a code', !!code && (await st(A)).state === 'olobby', code);
     await A.p.screenshot({ path: path.join(OUT, 'online-lobby.png'), clip: TOP });
-    // the host's code screen ("Race with me"): QR, words and buttons all on screen
-    await A.p.locator('.fa-frame button', { hasText: 'Show code' }).click();
-    await A.p.waitForSelector('#fa-net:not([hidden]) .fa-net-panel', { timeout: 8000 });
-    const own = await A.p.evaluate(() => { const pn = document.querySelector('.fa-net-panel').getBoundingClientRect(), x = document.querySelector('.fa-net-close').getBoundingClientRect(); return { inside: pn.y >= 0 && pn.bottom <= innerHeight + 1 && pn.x >= 0 && pn.right <= innerWidth + 1, xLeft: x.x < innerWidth / 2 }; });
-    check('Race with me (the host’s code screen) fits on screen, ✕ at the left', own.inside && own.xLeft, JSON.stringify(own));
-    await A.p.screenshot({ path: path.join(OUT, 'online-host-code.png') });
-    await A.p.click('.fa-net-close');
-    await A.p.waitForSelector('#fa-net', { state: 'hidden', timeout: 8000 });
+    // the lobby: the QR, the words, who's here and the buttons, all on screen and clear of the status bar pill
+    const fits = (P) => P.p.evaluate(() => {
+      const g = document.getElementById('fa-game').getBoundingClientRect(), q = document.querySelector('.fa-frame .fa-frame-qr')?.getBoundingClientRect(), ls = [...document.querySelectorAll('.fa-frame .fa-frame-item')].map((e) => e.getBoundingClientRect());
+      return { qr: !!q && q.width > 80 && q.top >= g.top && q.bottom <= g.bottom, words: document.querySelector('.fa-frame-words4')?.innerText, items: ls.every((r) => r.top >= g.top - 1 && r.bottom <= g.bottom + 1), people: document.querySelector('.fa-frame-people')?.innerText.replace(/\s+/g, ' ') };
+    });
+    const own = await fits(A);
+    check('the lobby fits: the QR and the words to share, who is here, every button', own.qr && own.items && /Ann/.test(own.people || ''), JSON.stringify(own));
 
-    // Bob and Cat: Online → Join with a code, typed into the kit's box
+    // Bob and Cat: Race friends → Join a friend, typed into the scanner's box
     for (const P of [B, C]) {
-      await press(P.p, 'ArrowDown'); await press(P.p, 'z'); await press(P.p, 'ArrowDown'); await press(P.p, 'z');
-      await P.p.waitForSelector('#fa-net:not([hidden]) .fa-net-paste', { timeout: 8000 });
-      if (P === B) {
-        // the code screen is one column on the kit's card, each part with its own room, all on screen
-        const col = await P.p.evaluate(() => { const R = (s) => document.querySelector(s)?.getBoundingClientRect(); const pn = R('.fa-net-panel'), t = R('.fa-net-title'), st = R('.fa-net-stage'), hp = R('.fa-net-help'), rw = R('.fa-net-row'), x = R('.fa-net-close');
-          return { inside: pn.y >= 0 && pn.bottom <= innerHeight + 1 && pn.x >= 0 && pn.right <= innerWidth + 1, order: t.bottom <= st.y + 1 && st.bottom <= hp.y + 1 && hp.bottom <= rw.y + 1, xLeft: x.x < innerWidth / 2 }; });
-        check('the code screen is a column on the kit’s card, with nothing on top of anything, ✕ at the left', col.inside && col.order && col.xLeft, JSON.stringify(col));
-        await P.p.screenshot({ path: path.join(OUT, 'online-code-screen.png') });
-      }
-      await P.p.fill('.fa-net-paste', P === B ? code : code.replace(/-/g, ' ').toUpperCase());
-      await P.p.press('.fa-net-paste', 'Enter');
+      await press(P.p, 'ArrowDown'); await press(P.p, 'z');
+      if (P === B) await P.p.screenshot({ path: path.join(OUT, 'online-choose.png'), clip: TOP });
+      await joinByCode(P.p, P === B ? code : code.replace(/-/g, ' ').toUpperCase());
     }
     const lobby = await until(async () => (await Promise.all(all.map(st))).every((s) => s.state === 'olobby' && s.slots === 3), 20000);
     check('Bob and Cat join with the code and everyone is in the lobby', lobby, JSON.stringify(await Promise.all(all.map(st))));
+    for (const P of [A, B]) await P.p.screenshot({ path: path.join(OUT, `online-lobby-${P === A ? 'host' : 'guest'}.png`), clip: TOP });
     const linked = await until(async () => (await st(B)).via === 'relay' && (await st(C)).via === 'relay', 15000);
     check('their phones talk to Ann’s through the server', linked, `${(await st(B)).via} ${(await st(C)).via}`);
 

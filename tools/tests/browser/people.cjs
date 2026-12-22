@@ -1,12 +1,11 @@
 // Who you are, sharing and friends in a real browser, against the real platform server (lib/platform-server.mjs;
 // needs uv), on the open Duo, the outer screen and a computer: the first launch says hello and lets you change
-// your name; the home screen's My code (the FRIEND card: QR and five words, Copy and Share, none of the private
-// words) and Scan (a private code gets a strong warning, a friend code "Add Ann as a friend?") (no camera here: the
-// box under it takes typed codes; not a code says so; an invite gets "Join Misty Heath, Bob's world?", then
-// "You're in"); a friend online shows in the strip at the top with the game, the world and Join; a friend's
-// ask to join shows Yes / No; Settings → Your player (name, colour and picture, devices, friends and their
-// two options); a game's pause menu has My QR code and Scan code in the same place, and its player card opens
-// over the game. Screenshots: out/people-<layout>-*.png.
+// your name; the home screen's Scan (no camera here: the box under it takes typed codes, and a picture of a code
+// works; not a code says so; an old friend code says friends come from playing together; a private code gets a strong
+// warning; an invite goes straight into the game, "Added Bob" said there; the same invite opened as a link asks
+// once); a friend online shows in the strip at the top with the game, the world and Join; a friend's ask to join
+// shows Yes / No; Settings → Your player (name, colour and picture, devices, friends and their two options); a
+// game's pause menu has Scan code, which opens over the game. Screenshots: out/people-<layout>-*.png.
 //
 //   node tools/tests/browser/people.cjs       (server: tools/test-server.sh start)
 
@@ -32,7 +31,7 @@ const fits = (p) => p.evaluate(() => {
 (async () => {
   const { startServer } = await import('../lib/platform-server.mjs');
   let srv;
-  try { srv = await startServer({ env: { RATE_CODES: '500', RATE_FRIEND_ADD: '500' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); return; }
+  try { srv = await startServer({ env: { RATE_CODES: '500' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); return; }
   const api = async (token, method, p, body) => {
     const r = await fetch(srv.url + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return r.json();
@@ -59,9 +58,9 @@ const fits = (p) => p.evaluate(() => {
 
       // ---------------------------------------------------------------- the friends strip starts out showing how to add friends
       const empty = await until(() => text(p, '#friends').then((t) => (t && t.includes('No friends yet') ? t : null)), 8000);
-      check(`${name}: with no friends the strip says "No friends yet" and how to add them`, !!empty && /My code/.test(empty) && /Scan/.test(empty) && /added automatically/.test(empty), empty);
+      check(`${name}: with no friends the strip says "No friends yet" and how they come`, !!empty && /Play together/.test(empty) && /Invite in a game/.test(empty) && /Scan/.test(empty), empty);
       // ---------------------------------------------------------------- the saved / synced dot beside the buttons
-      check(`${name}: the save status dot sits beside My code and Scan`, await p.evaluate(() => !!document.querySelector('#people-btns .status-dot') && !!document.querySelector('#people-btns .people-btn')));
+      check(`${name}: the save status dot sits beside Scan`, await p.evaluate(() => !!document.querySelector('#people-btns .status-dot') && !!document.querySelector('#people-btns .people-btn')));
       // the page never gets wider than the screen, (the header's own checks: home-header.cjs)
       check(`${name}: the home page fits the screen width`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.body.scrollWidth <= innerWidth + 1));
       await click(p, '.status-dot');
@@ -75,25 +74,7 @@ const fits = (p) => p.evaluate(() => {
       await p.click('#fa-notices .fa-notice:not(.out) .fa-notice-close', { timeout: 3000 });
       check(`${name}: the pill's ✕ closes it`, await until(() => p.evaluate(() => !document.querySelector('#fa-notices .fa-notice:not(.out)')), 3000));
 
-      // ---------------------------------------------------------------- My code
-      check(`${name}: the home screen has My code and Scan`, (await text(p, '#people-btns'))?.includes('My code') && (await text(p, '#people-btns')).includes('Scan'));
-      await p.evaluate(() => { window.__shared = null; navigator.share = async (d) => { window.__shared = d; }; });
-      await click(p, '.people-btn', '▦');
-      const words = await until(() => text(p, '.fa-sh-player .fa-sh-words'));
-      check(`${name}: My code: the friend card with a QR and five words`, words?.split('-').length === 5 && await p.evaluate(() => !!document.querySelector('.fa-sh-player canvas.fa-qr')), words);
-      const card1 = await text(p, '.fa-sh-player');
-      check(`${name}: …says it is safe to share, with Copy and Share`, /Friend code: safe to share\. It only lets people add you as a friend\./.test(card1 || '') && /Ann/.test(card1 || ''), card1);
-      check(`${name}: …inside the screen`, await fits(p));
-      await shot(p, 'friend-card');
-      const priv = await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.playerCode());
-      const privWords = priv.split('-');
-      check(`${name}: …none of the private code's words appear on the card (a Share button would only carry the friend link)`, !(await p.evaluate((w) => { const t = document.querySelector('.fa-share').innerText.toLowerCase(); return w.every((x) => t.includes(x)); }, privWords)) && !(card1 || '').includes(priv));
-      check(`${name}: Copy and Share buttons are on the card`, await p.evaluate(() => { const t = [...document.querySelectorAll('.fa-sh-player button')].map((b) => b.textContent); return t.includes('Copy') && t.includes('Share'); }));
-      await click(p, '.fa-sh-player button', 'Share');
-      const sharedData = await until(() => p.evaluate(() => window.__shared));
-      check(`${name}: Share offers "Add me as a friend on Fold Arcade: <link>" and nothing private`, !!sharedData && /^Add me as a friend on Fold Arcade: https:\/\/andrewbeers\.me\/fold-arcade\/#f=[a-z]+(-[a-z]+){4}$/.test(sharedData.text) && !JSON.stringify(sharedData).includes(priv), JSON.stringify(sharedData));
-      await click(p, '.fa-share button', 'Done');
-
+      check(`${name}: the home screen has Scan, and no friend code`, /Scan/.test(await text(p, '#people-btns')) && !/My code/.test(await text(p, 'body')));
       // ---------------------------------------------------------------- Scan
       await click(p, '.people-btn', '⌖');
       const camMsg = await until(() => p.evaluate(() => { const m = document.querySelector('.fa-sh-cammsg'); return m && /camera/i.test(m.textContent) && !/Starting/.test(m.textContent) ? m.textContent : null; }), 6000);
@@ -105,17 +86,8 @@ const fits = (p) => p.evaluate(() => {
       check(`${name}: not a code: "That’s not a Fold Arcade code"`, !!bad, bad);
       await click(p, '.fa-share button', 'Try again');
       await until(() => p.evaluate(() => !!document.querySelector('.fa-share .fa-textbox-input')));
-      await p.fill('.fa-share .fa-textbox-input', invite.code.toUpperCase().replace(/-/g, ' '));
-      await p.press('.fa-share .fa-textbox-input', 'Enter');
-      const ask = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/^Join/.test(t) ? t : null)));
-      check(`${name}: an invite: one confirm card, "Join Misty Heath, Bob’s world?"`, ask === 'Join Misty Heath, Bob’s world?', ask);
-      check(`${name}: …inside the screen`, await fits(p));
-      await shot(p, 'confirm');
-      await click(p, '.fa-share button', 'Join');
-      const inn = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/You’re in/.test(t) ? t : null)));
-      check(`${name}: …Join: "You’re in Misty Heath" with Play now`, !!inn && (await text(p, '.fa-share .fa-sh-row')).includes('Play now'), inn);
-      await shot(p, 'joined');
-      await click(p, '.fa-share button', 'Later');
+      await click(p, '.fa-share .fa-sh-close');
+      const joinedIn = async () => (await api(bob.token, 'GET', `/api/worlds/${world.id}/members`)).members.some((m) => m.name === 'Ann');
 
       // ---------------------------------------------------------------- Scan from a picture: a screenshot of a code
       const pic = async (text) => Buffer.from((await p.evaluate(async (t) => { const { qrCanvas } = await import('/kit/qr.js'); return qrCanvas(t, { px: 6 }).toDataURL('image/png'); }, text)).split(',')[1], 'base64');
@@ -128,13 +100,15 @@ const fits = (p) => p.evaluate(() => {
       await p.setInputFiles('.fa-share .fa-sh-file', { name: 'text.png', mimeType: 'image/png', buffer: await pic('hello there') });
       const notFa = await until(() => text(p, '.fa-sh-picnote').then((t) => (/isn’t a Fold Arcade code/.test(t || '') ? t : null)));
       check(`${name}: a picture of some other QR code says it isn't ours`, !!notFa, notFa);
-      await p.setInputFiles('.fa-share .fa-sh-file', { name: 'code.png', mimeType: 'image/png', buffer: await pic(`https://andrewbeers.me/fold-arcade/#w=${invite.code}`) });
-      const fromPic = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (t && !/Scan a code/.test(t) && !/Checking/.test(t) ? t : null)));
-      check(`${name}: a picture of an invite QR gets the confirm card, read on the device`, !!fromPic && !/not a Fold Arcade/.test(fromPic), fromPic);
-      await click(p, '.fa-share button', 'Cancel') || await click(p, '.fa-share button', 'Try again') || await click(p, '.fa-share button', 'OK');
-      await until(() => p.evaluate(() => document.querySelector('.fa-share').hidden));
+      await p.setInputFiles('.fa-share .fa-sh-file', { name: 'friend.png', mimeType: 'image/png', buffer: await pic('https://andrewbeers.me/fold-arcade/#f=otter-maple-ruby-cedar-owl') });
+      const old = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/play together/.test(t || '') ? t : null)));
+      check(`${name}: an old friend code says friends are added when you play together`, !!old && /Invite/.test(await text(p, '.fa-share')), old);
+      check(`${name}: …inside the screen`, await fits(p));
+      await shot(p, 'old-friend-code');
+      await click(p, '.fa-share .fa-sh-close');
+      if (!(await p.evaluate(() => document.querySelector('.fa-share').hidden))) await click(p, '.fa-share .fa-sh-close');
 
-      // ---------------------------------------------------------------- scanning a private code, a friend code
+      // ---------------------------------------------------------------- scanning a private code
       const typeCode = async (code) => {
         await click(p, '.people-btn', '⌖');
         await until(() => p.evaluate(() => !!document.querySelector('.fa-share .fa-textbox-input')));
@@ -154,30 +128,28 @@ const fits = (p) => p.evaluate(() => {
       await until(() => p.evaluate(() => document.querySelector('.fa-share').hidden));
       check(`${name}: …Cancel: still Ann`, (await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.name)) === 'Ann');
 
-      const cy = await api(null, 'POST', '/api/players', { name: 'Cy', label: 'Phone' });
-      const cyFriend = (await api(cy.token, 'GET', '/api/me/friend-code')).code;
-      await typeCode(`https://andrewbeers.me/fold-arcade/#f=${cyFriend}`);
-      const addT = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/^Add Cy/.test(t || '') ? t : null)));
-      check(`${name}: a friend code (link): "Add Cy as a friend?"`, addT === 'Add Cy as a friend?', addT);
-      check(`${name}: …nothing added until yes`, !(await api(cy.token, 'GET', '/api/me/friends')).friends.some((f) => f.name === 'Ann'));
-      await shot(p, 'friend-confirm');
-      await click(p, '.fa-share button', 'Add friend');
-      const added = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/are friends/.test(t || '') ? t : null)));
-      check(`${name}: …yes: they are friends`, !!added && (await api(cy.token, 'GET', '/api/me/friends')).friends.some((f) => f.name === 'Ann'), added);
-      await click(p, '.fa-share button', 'OK');
-      const dee = await api(null, 'POST', '/api/players', { name: 'Dee', label: 'Phone' });
-      const deeFriend = (await api(dee.token, 'GET', '/api/me/friend-code')).code;
-      await typeCode(deeFriend.toUpperCase().replace(/-/g, ' '));
-      const typed = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/^Add Dee/.test(t || '') ? t : null)));
-      check(`${name}: a friend code typed as plain words reads the same`, !!typed, typed);
+      // ---------------------------------------------------------------- an invite: a link asks once, a code goes straight in
+      await p.goto('about:blank'); await p.goto(`${BASE}index.html#w=${invite.code}`);
+      const ask = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/^Join/.test(t || '') ? t : null)));
+      check(`${name}: an invite opened as a link: one card, "Join Misty Heath, Bob’s world?"`, ask === 'Join Misty Heath, Bob’s world?', ask);
+      check(`${name}: …inside the screen`, await fits(p));
+      await shot(p, 'confirm');
       await click(p, '.fa-share button', 'Cancel');
+      check(`${name}: …Cancel: not joined`, !(await joinedIn()));
+      const inGame = () => p.url().includes(`play.html?g=cragmoor&world=${world.id}&by=code`);
+      await typeCode(invite.code.toUpperCase().replace(/-/g, ' '));
+      check(`${name}: an invite typed as plain words: nothing asked, the game opens`, await until(async () => inGame(), 60000) && await joinedIn(), p.url());
+      const pill = (re) => until(() => p.evaluate((s) => [...document.querySelectorAll('#fa-notices .fa-notice-text')].map((n) => n.textContent).find((t) => new RegExp(s).test(t)), re).catch(() => null), 20000);
+      check(`${name}: …"Added Bob" there`, !!await pill('^Added Bob$'));
+      await shot(p, 'added');
+      await p.goto(`${BASE}index.html`);
+      await until(() => p.evaluate(() => !!document.querySelector('.people-btn')));
       await click(p, '.people-btn', '⌖');
       await until(() => p.evaluate(() => !!document.querySelector('.fa-share .fa-sh-file')));
-      await p.setInputFiles('.fa-share .fa-sh-file', { name: 'friend.png', mimeType: 'image/png', buffer: await pic(`https://andrewbeers.me/fold-arcade/#f=${deeFriend}`) });
-      const picF = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/^Add Dee/.test(t || '') ? t : null)));
-      check(`${name}: a picture of a friend code gets "Add Dee as a friend?"`, !!picF, picF);
-      await click(p, '.fa-share button', 'Cancel');
-      await until(() => p.evaluate(() => document.querySelector('.fa-share').hidden));
+      await p.setInputFiles('.fa-share .fa-sh-file', { name: 'code.png', mimeType: 'image/png', buffer: await pic(`https://andrewbeers.me/fold-arcade/#w=${invite.code}`) });
+      check(`${name}: …from a picture of it too`, await until(async () => inGame(), 60000), p.url());
+      await p.goto(`${BASE}index.html`);
+      await until(() => p.evaluate(() => !!document.querySelector('.people-btn')));
 
       // ---------------------------------------------------------------- the friends strip
       const ws = new WebSocket(srv.url.replace('http', 'ws') + '/ws');
@@ -205,7 +177,7 @@ const fits = (p) => p.evaluate(() => {
       // ---------------------------------------------------------------- Settings → Your player
       await p.goto(`${BASE}settings.html`);
       const sect = await until(() => text(p, '#player-section').then((t) => (t && t.includes('Bob') ? t : null)), 10000);
-      check(`${name}: Settings → Your player: name, card, devices, friends and their two options`, !!sect && ['My friend code', 'New friend code', 'Sign in on another device (private)', 'Never share this. Anyone with it can play as you and use your saves.', 'Show my private code', 'Reset private code', 'Your devices', 'this one', 'Add players I play with', 'Show me online', 'Bob'].every((w) => sect.toLowerCase().includes(w.toLowerCase())), sect?.slice(0, 200));
+      check(`${name}: Settings → Your player: name, card, devices, friends and their two options`, !!sect && ['Sign in on another device (private)', 'Never share this. Anyone with it can play as you and use your saves.', 'Show my private code', 'Reset private code', 'Your devices', 'this one', 'Add players I play with', 'Show me online', 'Bob'].every((w) => sect.toLowerCase().includes(w.toLowerCase())) && !/My code/.test(sect), sect?.slice(0, 200));
       // ---- the private code: hidden, guarded, no Share, auto-hides
       const secText = () => p.evaluate(() => document.getElementById('player-section').innerText.toLowerCase());
       const privCode = await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.playerCode());
@@ -239,12 +211,6 @@ const fits = (p) => p.evaluate(() => {
       await until(() => text(p, '#player-section .fa-priv-words'));
       await p.evaluate(() => { for (const f of window.__timers) f(); });
       check(`${name}: …and by itself after 60 seconds`, !(await p.evaluate(() => !!document.querySelector('#player-section canvas'))) && (await p.evaluate(() => window.__timers.length)) >= 1);
-      // New friend code (confirm first): the old one stops working
-      const oldFc = await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.friendCode());
-      await click(p, '#player-section button', 'New friend code');
-      await until(() => text(p, '#player-section .fa-priv-ask'));
-      await p.evaluate(() => { [...document.querySelectorAll('#player-section .fa-priv-ask button')].find((b) => b.textContent.trim() === 'New friend code')?.click(); });
-      check(`${name}: Settings → New friend code (after a confirm) replaces the code`, await until(async () => (await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.friendCode())) !== oldFc));
       await p.evaluate(() => [...document.querySelectorAll('.icon-btn')].find((x) => x.textContent === '🦉')?.click());
       check(`${name}: …picking a picture changes it`, await until(() => p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.icon === 'owl')));
       // the name box has a Save button that fits on screen; Save changes the name and the pill says "Saved"
@@ -261,13 +227,9 @@ const fits = (p) => p.evaluate(() => {
       await gameReady(p);
       await p.keyboard.press('Escape'); await frame(p);
       const m = await until(() => p.evaluate(() => { const e = document.getElementById('fa-menu'); return e && !e.hidden ? e.innerText : null; }));
-      check(`${name}: the pause menu has My QR code and Scan code`, /My QR code/.test(m || '') && /Scan code/.test(m || ''), m?.replace(/\n+/g, ' | '));
-      await p.evaluate(() => { navigator.share = async () => {}; });
-      await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent.includes('My QR code'))?.click());
-      const card = await until(() => text(p, '.fa-sh-player .fa-sh-words'));
-      check(`${name}: …My QR code over the game: the friend card (five words)`, card?.split('-').length === 5);
-      const gameCard = await text(p, '.fa-sh-player');
-      check(`${name}: …with the safe-to-share line, Copy and Share, and none of the private words`, /Friend code: safe to share\. It only lets people add you as a friend\./.test(gameCard || '') && !(await p.evaluate((w) => w.every((x) => document.querySelector('.fa-share').innerText.toLowerCase().includes(x)), privWords)) && await p.evaluate(() => { const t = [...document.querySelectorAll('.fa-sh-player button')].map((b) => b.textContent); return t.includes('Copy') && t.includes('Share'); }), gameCard);
+      check(`${name}: the pause menu has Scan code, and no friend code`, !/My code/.test(m || '') && /Scan code/.test(m || ''), m?.replace(/\n+/g, ' | '));
+      await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent.includes('Scan code'))?.click());
+      check(`${name}: …it opens over the game`, await until(() => text(p, '.fa-share .fa-sh-title').then((t) => t === 'Scan a code')));
       check(`${name}: …inside the screen`, await fits(p));
       // on the open Duo the cards grow over the controller half (nothing cut off, the ✕ top-left, the pill clear)
       const grown = await p.evaluate(() => { const r = document.querySelector('.fa-share:not([hidden])').getBoundingClientRect(), g = document.getElementById('fa-game').getBoundingClientRect(), x = document.querySelector('.fa-share:not([hidden]) .fa-sh-close').getBoundingClientRect(), pn = document.querySelector('.fa-share:not([hidden]) .fa-sh-panel'); return { split: document.body.dataset.mode === 'split', over: r.height > g.height + 50, xLeft: x.x < innerWidth / 2, scrolls: pn.scrollHeight > pn.clientHeight + 1 }; });

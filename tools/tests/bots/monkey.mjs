@@ -56,10 +56,8 @@ const rand = () => ((rnd = (rnd * 1103515245 + 12345) >>> 0) / 4294967296);
 for (const id of GAMES) {
   const { game, debug, k, ctl } = await loadGame(id);
   k.ui = createUI(k);
-  // two phones: joining never connects here, so those screens just wait (and can be backed out of)
-  const never = () => new Promise(() => {});
   k.net = { Lockstep: class {} };
-  k.online = { available: false, duo: never };
+  k.online = { available: false };
   const ctx = fakeCtx();
   game.init(k);
   let err = null, nan = null, frame = 0, saves = 0, saveErr = null;

@@ -1,10 +1,10 @@
-// Hosting online with the pause menu up (where the Share QR code lives): the host's game goes on under it, so
+// Hosting online with the pause menu up (where Invite lives): the host's game goes on under it, so
 // a friend who joins then is let in, instead of waiting until they give up. Two Kart Rally pages, each its own
 // phone, against the platform server started here (lib/platform-server.mjs; needs uv).
 //
 //   node tools/tests/browser/online-paused-host.cjs    (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, check, done, press, until } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, press, until, joinByCode } = require('../lib/browser.cjs');
 
 (async () => {
   let srv;
@@ -15,7 +15,7 @@ const { BASE, DUO_OPEN, launch, page, check, done, press, until } = require('../
   const b = await launch();
   try {
     const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/karts/race.js'))._debug), src);
-    const st = (P) => dbg(P, 'return { state: d.state.state, host: !!d.state.on?.host, code: d.state.on?.code || null, slots: Object.keys(d.state.on?.slots || {}).length }');
+    const st = (P) => dbg(P, 'return { state: d.state.state, host: !!d.state.on?.host, code: d.state.on?.room?.code?.code || null, slots: Object.keys(d.state.on?.slots || {}).length }');
     const open = async () => {
       const P = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
       await P.p.goto(`${BASE}play.html?g=karts&server=${encodeURIComponent(srv.url)}`);
@@ -32,10 +32,8 @@ const { BASE, DUO_OPEN, launch, page, check, done, press, until } = require('../
     await A.p.mouse.click(m.x + m.width / 2, m.y + m.height / 2);
     check('Ann has the pause menu up', await until(paused, 5000));
 
-    await press(B.p, 'ArrowDown'); await press(B.p, 'z'); await press(B.p, 'ArrowDown'); await press(B.p, 'z');
-    await B.p.waitForSelector('#fa-net:not([hidden]) .fa-net-paste', { timeout: 8000 });
-    await B.p.fill('.fa-net-paste', code);
-    await B.p.press('.fa-net-paste', 'Enter');
+    await press(B.p, 'ArrowDown'); await press(B.p, 'z');
+    await joinByCode(B.p, code);
     const inLobby = await until(async () => (await st(B)).state === 'olobby' && (await st(B)).slots === 2, 20000);
     check('Bob is let in while Ann’s menu is still up', inLobby && (await paused()), JSON.stringify([await st(A), await st(B)]));
   } catch (e) {

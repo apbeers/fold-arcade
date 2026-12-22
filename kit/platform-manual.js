@@ -14,28 +14,28 @@ export const PLATFORM_MANUAL = [
     title: 'Cloud saves and your devices',
     body: 'Cloud saves are on by default: whenever you have a connection, your saves, worlds, scores and settings are also copied online in the background. Play never waits for it, and with no connection everything keeps working and catches up later. The pause menu shows two dots: saved on this device, and synced online (green: done, red: not yet).\n'
       + 'Graphics, the screen split and your keys belong to each device, so they are not copied.\n'
-      + 'A new phone or your other devices can be you too: on the new one tap Scan on the home screen and scan your private code (Settings → Your player → Sign in on another device: Show my private code, then scan it from the new device, or type its six words), or on the new one open Settings → Your player → Add this device and approve it from a device that is already you. Your saves and settings then follow you there. Settings → Your player lists your devices: rename one, or sign it out.',
+      + 'A new phone or your other devices can be you too: on the new one tap Scan on the home screen and scan your private code (Settings → Your player → Sign in on another device: Show my private code, then scan it from the new device, or type its six words). Your saves and settings then follow you there. Settings → Your player lists your devices: rename one, or sign it out.',
   },
   {
-    title: 'Player card and codes',
+    title: 'Invites and the private code',
     body: 'You are a player: a name, a colour and a picture (Settings → Your player; change them any time). The first time you open the arcade online it gives you a friendly name you can change there and then.\n'
-      + 'There are two codes. Your FRIEND code is safe to share: My code (on the home screen, and in every game\'s pause menu) shows it as a QR code and five words, and it only lets people add you as a friend. New friend code (Settings → Your player) makes a new one and stops the old one working. Your PRIVATE code (Settings → Your player → Sign in on another device) works like a password: anyone with it can play as you and use your saves. It is hidden until you ask, never has a Share button, and hides itself again; never give it to anyone. Reset private code makes a new one.\n'
-      + 'Scan (home screen and pause menu) reads any Fold Arcade code with the camera, or type its words in the box under it: six words are a private sign-in code (it warns you first: only for your own code), five words are a friend\'s code (it asks to add them as a friend), four words are an invite to a friend\'s world or race, three words are a device asking to be added. It always asks first.',
+      + 'The code to show a friend is an Invite: open it from the pause menu of a world or a game of yours. Your friend taps Scan and points the camera at it, picks a picture of it, or types its words, and is in the game with you.\n'
+      + 'Your PRIVATE code is in Settings → Your player (Sign in on another device): it works like a password, so never give it to anyone. Anyone with it can play as you and use your saves. It is hidden until you ask and hides itself again; Reset private code makes a new one.',
   },
   {
     title: 'Playing together',
-    body: 'Games that can be played together have it in their own menu (for example Cragmoor: Multiplayer, Host a game or Join a friend; Knockabout and Rivet Raid: Play a friend; Kart Rally: Online). It needs an internet connection on each phone (Wi-Fi or mobile data); everything else works without one. One phone hosts and shows a code, as a QR code and four words; the others scan it with the camera or type the words. Online, friends can play with you from anywhere, in your world or your race. Up to four can play a Cragmoor world or a Kart Rally race together.\n'
-      + 'In a world of yours the pause menu has Share world: an invite card with a QR code and four words (Copy, Share, Always for every friend or Once for one), the people in it (tap one to remove them), and Friends can play without me. A friend scans it with Scan, or Join a friend in the game\'s Multiplayer menu, and the world is theirs to come back to on every device.\n'
+    body: 'Games that can be played together have it in their own menu (Cragmoor: Multiplayer; Kart Rally: Race friends; Knockabout and Rivet Raid: Play a friend). You play online with friends anywhere: each phone needs an internet connection (everything else works without one). Invite a friend shows a code, as a QR code and four words; your friend chooses Join a friend, or Scan on their home screen, and scans it or types the words. You can also send them the invite as a message. Up to four can play a Cragmoor world or a Kart Rally race together.\n'
+      + 'In a world of yours the pause menu has Invite: its code, the people in it (tap one to remove them), Friends can play without me, and New code. The world stays in your friend\'s list on all their devices.\n'
       + 'While you play together one phone hosts; if it leaves, another player\'s phone carries on. Chat with the 💬 button: quick messages or your own, and mute anyone.',
   },
   {
     title: 'Friends',
-    body: 'To add a friend, scan their friend code (Scan on the home screen, or in any pause menu), or let them scan yours. Anyone you play with online becomes a friend by themselves, and so does anyone who scans your friend code (My code). The top of the home screen shows friends who are online, the game they are playing and which world or map, with Join: straight in if you are in that world or it is an open race, otherwise Ask to join, which asks the owner (only owners invite). Asks to join your worlds show at the top too, and in the pause menu, with Yes or No.\n'
-      + 'Settings → Your player → Friends: remove a friend, turn off adding the people you play with, or turn off Show me online so nobody sees what you are playing.',
+    body: 'Anyone you play with online becomes a friend by themselves: use Invite in a game, or Scan a friend\'s code. The top of the home screen shows friends who are online, the game they are playing and which world or map, with Join: straight in if you are in that world or it is an open race, otherwise Ask to join, which asks the owner (only owners invite). Asks to join your worlds show at the top too, and in the pause menu, with Yes or No.\n'
+      + 'Settings → Your player → Friends: remove a friend (they stay removed until you invite them again with a new code), turn off adding the people you play with, or turn off Show me online so nobody sees what you are playing.',
   },
   {
     title: 'Pause menu',
-    body: 'START (the ☰ button, Esc on a computer, or Back on Android) pauses any game. From the pause menu: Resume, Guide, My QR code, your friend code (Share world in a world of yours), Scan code, Sound, Music, Graphics (in games that have it), Controls (on a computer) and Home (saves and leaves the game: how to quit). Starting a new game is on each game\'s own main screen.',
+    body: 'START (the ☰ button, Esc on a computer, or Back on Android) pauses any game. From the pause menu: Resume, Guide, Invite (in a world or game of yours), Scan code, Sound, Music, Graphics (in games that have it), Controls (on a computer) and Home (saves and leaves the game: how to quit). Starting a new game is on each game\'s own main screen.',
   },
   {
     title: 'Guide',

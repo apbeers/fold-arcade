@@ -28,8 +28,8 @@ deploy: `server/AGENTS.md`. In the arcade only `kit/vault-cloud.js` talks to the
 | 401 | `unauthorized` | No or unknown token: sign in again |
 | 403 | `owner_only` | Only the world's owner can do that |
 | 404 | `not_found` | No such thing, or you aren't a member |
-| 404 | `code_invalid` | A code is wrong, used up (Once), replaced (New code) or its room closed |
-| 404 | `code_expired` | An "add me" request expired or was already collected |
+| 404 | `code_invalid` | A code is wrong, replaced (New code) or its room closed |
+| 410 | `retired` | Something only older apps ask for (one-time invites, "add me" and friend codes): update the app |
 | 405 | `method_not_allowed` | |
 | 409 | `host_taken` | Someone else holds the lease (`host`, `epoch`, `retry_after` included) |
 | 409 | `not_host` | Renew/release by a device that no longer holds the lease (current `host`, `epoch` included) |
@@ -43,17 +43,16 @@ deploy: `server/AGENTS.md`. In the arcade only `kit/vault-cloud.js` talks to the
 
 All codes are lowercase words from one 256-word list, joined by `-` (e.g. `otter-maple-ruby-cedar`). The
 server accepts any case and any spaces/punctuation between words, so people can type them loosely. **The
-number of words says what a code is**, so one "Scan or type a code" box handles all four:
+number of words says what a code is**, so one "Scan or type a code" box handles both
+(older versions' friend codes, 5 words, are recognised only to say friends come from playing together):
 
 | Words | Code | Lives | Used for |
 |---|---|---|---|
 | 6 | **Private code** (player code) | Until "Reset private code" | Sign another device in as this player (sync). **Secret: works like a password, never shared** |
-| 5 | **Friend code** | Until "New friend code" | Lets someone add this player as a friend and nothing else (no saves, settings, devices or sign-in). **Safe to share**: it is what My code shows |
-| 4 | Invite code | Always: until "New code"; Once: one join; both: until the room closes | Join a world or room |
-| 3 | "Add me" code | 10 minutes, once | A new device asks a signed-in one to let it in |
+| 4 | Invite code | Until "New code", or the room closes | Join a world or room: the one code people share |
 
 QR codes carry a link so a phone's own camera opens the arcade:
-`https://andrewbeers.me/fold-arcade/#p=<player code>`, `#w=<invite code>`, `#a=<add-me code>` (in the
+`https://andrewbeers.me/fold-arcade/#p=<player code>`, `#w=<invite code>` (in the
 fragment, so codes never reach any server's logs). The kit's scanner accepts the link or the bare words.
 
 ## Players and devices
@@ -66,16 +65,11 @@ ones). Each browser/app is a **device** with its own token.
 |---|---|---|
 | `POST /api/players` | `{name?, label?}` | `201` signed-in: `{player, device, token, code}`. First launch online |
 | `POST /api/signin` | `{code, label?}` (player code) | signed-in. A second device of the same player |
-| `POST /api/link` | `{label?}` | `201 {code, secret, expires, ttl}`: start "add me" (unsigned device) |
-| `POST /api/link/poll` | `{secret}` | `{status: "waiting", ttl}` or `{status: "approved", player, device, token, code}` (once) |
-| `POST /api/me/link/approve` | `{code}` (add-me code) | `{ok, label}`: a signed-in device lets the new one in |
 | `POST /api/signin/peek` | `{code}` (player code) | `{player}`: whose card it is, for "Play as Andrew on this computer?" (counts as a code attempt) |
 | `GET /api/me` | | `{player, device, lease_secs, settings: {auto_friends, show_presence}}` |
 | `PATCH /api/me` | `{name?, color?, icon?, auto_friends?, show_presence?}` | same as GET; all the player's sockets get `{t:"me"}` |
 | `GET /api/me/code` | | `{code, issued}`: the PRIVATE player code, for Settings → Your player (hidden until asked; never on a share card) |
 | `POST /api/me/code` | | `{code, issued}`: **Reset private code** (the old one stops working; signed-in devices stay) |
-| `GET /api/me/friend-code` | | `{code, issued}`: the safe 5-word friend code (made on first ask, then stable); what My code shows |
-| `POST /api/me/friend-code` | | `{code, issued}`: **New friend code** (the old one stops working; friends stay) |
 | `GET /api/me/devices` | | `{devices: [{id, label, created, last_seen, current}]}` |
 | `PATCH /api/me/devices/<id>` | `{label}` | `{device}` |
 | `DELETE /api/me/devices/<id>` | | `{ok}`: sign that device out (its sockets get `signed_out`) |
@@ -84,10 +78,8 @@ ones). Each browser/app is a **device** with its own token.
 "Signed-in" answers: `{player: {id, name, color, icon, created}, device: {id, label, ...}, token, code}`.
 
 **Flows.** First launch with a connection: `POST /api/players`, store `token`, then sync (below).
-*My code* (friends): `GET /api/me/friend-code` → QR of `#f=<code>`. *Private code* (Settings, behind a confirm): `GET /api/me/code` → QR of `#p=<code>`, never shared. *Scan on the new device*: `POST /api/signin`,
-store the token, pull everything. *Reverse ("add me")*: the new device calls `POST /api/link`, shows `#a=<code>`
-and polls `/api/link/poll` every 2 s; the signed-in device scans it and calls `/api/me/link/approve`; the
-next poll returns the token. A player has at most 20 devices.
+*Private code* (Settings, behind a confirm): `GET /api/me/code` → QR of `#p=<code>`, never shared. *Scan on the new device*: `POST /api/signin`,
+store the token, pull everything. A player has at most 20 devices.
 
 ## Cloud saves
 
@@ -156,9 +148,8 @@ a race: same owner, members, invites, presence, host lease, relay and chat, but 
 | `DELETE /api/worlds/<id>` (owner) | | `{ok}`: archived (staff can restore); present players get `closed` |
 | `GET /api/worlds/<id>/members` | | `{members: [{id, name, color, icon, role, joined, here}]}` |
 | `DELETE /api/worlds/<id>/members/<player>` | | Owner removes a player, or a player removes themself (leave). A removed player stays out until the owner invites them again: the world's codes are replaced, and its rooms no longer open to them from the friends list |
-| `GET /api/worlds/<id>/invite` (owner) | | `{invite: {code, mode: "always", created}}`: the current Always code (made on first ask) |
-| `POST /api/worlds/<id>/invites` (owner) | `{mode: "once"}` | `201 {invite}`: a new one-time code |
-| `POST /api/worlds/<id>/invites/reset` (owner) | | **New code**: every old code stops working; returns a fresh Always code |
+| `GET /api/worlds/<id>/invite` (owner) | | `{invite: {code, mode: "always", created}}`: the world's code (made on first ask; `mode` is for older apps) |
+| `POST /api/worlds/<id>/invites/reset` (owner) | | **New code**: the old code stops working; returns a fresh one |
 | `POST /api/invites/peek` | `{code}` | `{world: {id, game, name, owner, persistent, max_members, members, member}, mode}`: for "Join Ann's world 'Riverside'?" |
 | `POST /api/join` | `{code}` | `{world}`: now a member (joining again is harmless) |
 
@@ -202,8 +193,10 @@ Close codes: 4401 unauthorized, 4403 origin not allowed. Reconnect with backoff 
 ## Friends
 
 Anyone you play with becomes a **friend**: entering a world with someone present, or joining by an invite,
-adds both ways (`auto_friends`, default on; off: only invites add). A removed friend stays removed until
-whoever removed them adds them, gives them a new invite or says yes to their ask. Friends see each other online (`show_presence`, default on) with
+adds both ways (`auto_friends`, default on; off: only invites add); there is no other way. Both players' sockets get
+`{t:"friends", added: name}`, and `POST /api/join` answers `added`. A removed friend stays removed until
+whoever removed them gives them an invite made since (New code, or a new game) and they use it, or says yes to
+their ask; in anyone else's world nothing changes. Friends see each other online (`show_presence`, default on) with
 the game and detail from the socket's `status` frame and the world they're in.
 
 | Call | Body | Answer |
@@ -211,8 +204,6 @@ the game and detail from the socket's `status` frame and the world they're in.
 | `GET /api/me/friends` | | `{friends: [player + {since, online, playing: {game, detail, world: {id, name, game, persistent, owner, join: "join"\|"ask"}}}], settings}`, online first |
 | `DELETE /api/me/friends/<player>` | | `{ok}`: removed both ways |
 | `POST /api/me/friends/join` | `{world}` | `{world}`: in as a member when allowed (a member already, or a friend's open room); else `403 ask_needed`, `409 world_full` |
-| `POST /api/friends/peek` | `{code}` (friend code) | `{player, already}`: whose code it is, for "Add Ann as a friend?"; adds nobody; same errors and limit as add |
-| `POST /api/friends/add` | `{code}` (friend code) | `{friend: player, already}`: both ways, like an invite (also brings back a friend you removed). `404 code_invalid` (wrong, replaced, not a 5-word code, or its player removed you), `409 self`; 10 tries a minute per IP and per device (`RATE_FRIEND_ADD`) |
 | `GET /api/asks` | | `{incoming: [ask], outgoing: [ask]}` (open asks to your worlds; your own) |
 | `POST /api/asks` | `{world}` | `{ask}`: ask the owner to join (a friend of the owner or of someone in it; `409 already_member`; 10 a minute) |
 | `POST /api/asks/<id>` (owner) | `{answer: "yes"\|"no"}` | `{ask}`; yes: a member, and friends. Asks last 10 minutes |
@@ -267,42 +258,27 @@ phone's queued events. Relayed frames are measured as JSON with non-ASCII escape
 
 ## Add online play to a game
 
-The game runs on the host's phone; the kit does the rest. The top of `kit/online.js` lists a room's calls and events:
-
-```js
-const w = await k.online.create({ name: 'My race', max: 4 });        // a room (persistent: true: a world)
-// or: const w = await k.online.join(await k.online.askCode());     // a friend's code, typed or scanned
-const room = k.online.enter(w.id, { info, handOver: () => snapshot }); // snapshot: what the next host needs
-await room.ready;                                                    // in; rejects with .code (owner_away…)
-const inv = await k.online.invite(w.id); k.online.showInvite(inv.code, { link: inv.link });
-// each step:
-for (const { type, data, from } of room.poll()) {
-  // your messages, plus 'join' (data: their info and name), 'leave', 'end', and
-  // 'host' (data.me: you host now, from your own copy; data.snapshot from a host that left gracefully)
-}
-room.send('pos', me, undefined, { live: true });   // to everyone, only worth having now; send(type, data, 0) to the host, whoever it is
-room.send('act', a, 0, { resend: true });      // a guest's action: sent again to a new host if this one drops
-room.leave();                                  // hands the host over first (also when the app is hidden)
-```
+`together` in the game module is all most games need (`kit/together.js`, its header is the reference): the kit
+hosts, shows the code, joins, shows the lobby and says what goes wrong; the game gets the room (or, with
+`lockstep: true`, a link to the other phone) and sends its own messages. `games/_template/game.js` is the
+smallest example. The room's calls and events are at the top of `kit/online.js`.
 
 `chat: true` in the game turns on the chat overlay. `k.online.world(id)`, `setOpen(id, on)` ("Friends can play without me") and `k.online.room` are there for menus.
 Examples: `games/_template/game.js` (smallest), `games/karts/online.js` (a race room: the host runs the race
-and the computer karts, each phone drives its own kart), `games/cragmoor/together.js` (a world: QR and
-online share one protocol). Tests: `bots/kit-online.mjs` (the module's contract: several phones in one
+and the computer karts, each phone drives its own kart), `games/cragmoor/together.js` (a world). Tests: `bots/kit-online.mjs` (the module's contract: several phones in one
 process against the real server, `bots/karts-online.mjs`, `bots/cragmoor-online.mjs`.
 
 ## Worked examples
 
 **Cragmoor-style shared world (persistent).** Ann puts a world online: the game calls
 `POST /api/worlds {game:"cragmoor", name:"Riverside", persistent:true, id:<the world's UUID>}` and from then on pushes
-`meta` and changed `chunk:x:z` pieces to `/api/worlds/<id>/saves`. Pause → "Invite a friend": `GET …/invite`,
-show the QR (`#w=`) and the words; options there: "One-time code" (`POST …/invites {mode:"once"}`) and
-"New code" (`…/invites/reset`). Bob scans: `POST /api/invites/peek` → "Join Ann's world Riverside?" → `POST
+`meta` and changed `chunk:x:z` pieces to `/api/worlds/<id>/saves`. Pause → Invite: `GET …/invite`,
+show the QR (`#w=`) and the words; "New code" there is `…/invites/reset`. Bob scans: `POST /api/invites/peek` → "Join Ann's world Riverside?" → `POST
 /api/join`; the world is now in Bob's list on all his devices. Bob opens it: pull the world's store, socket
 `enter`, claim or connect to Ann's phone. While Bob hosts (Ann away, "Friends can play without me" on), Bob's
 phone pushes the world's pieces; Ann's devices get `changed` and pull them.
 
-**Kart-style race (room).** Bob taps "Race online": `POST /api/worlds {game:"karts", name:"Bob's race",
+**Kart-style race (room).** Bob taps Race friends → Invite a friend: `POST /api/worlds {game:"karts", name:"Bob's race",
 persistent:false, max_members:4}`, `enter`, `claim` (Bob hosts), shows `GET …/invite` as QR/words. Friends scan,
 `join`, `enter`, see each other in `presence`, talk to Bob through the relay and race with the lockstep
 or session model from `docs/multiplayer.md` over that link. If Bob drops mid-race, the lease lapses and one
@@ -318,8 +294,7 @@ results go in each player's own `karts` store if the game keeps them).
 | Pull answer | 2 MB or 500 pieces (`more: true`) |
 | Storage | 50 MB per player (own stores), 100 MB per world |
 | Devices / owned worlds / members | 20 per player / 100 per player / 16 per world (or `max_members`) |
-| Unused Once codes | 50 per world |
-| Requests | 600 a minute per device; code attempts (sign in, join, peek, approve) 10 a minute per IP and per device (`RATE_CODES`), friend-code adds the same (`RATE_FRIEND_ADD`); asks 10 a minute; new players and add-me requests 30 an hour per IP |
+| Requests | 600 a minute per device; code attempts (sign in, join, peek) 10 a minute per IP and per device (`RATE_CODES`); asks 10 a minute; new players 30 an hour per IP |
 | Socket | frame 64 KB, relay 8 KB (150/s), chat 300 chars (5/5 s) |
 | Name / world name / device label | 1–24 / 1–40 / 0–40 characters |
 

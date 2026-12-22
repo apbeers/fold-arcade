@@ -19,7 +19,7 @@ class MemberInline(NoDeleteMixin, admin.TabularInline):
 
 class InviteInline(NoDeleteMixin, admin.TabularInline):
     model = Invite
-    fields = ["code", "mode", "created_at", "revoked_at", "uses", "used_at", "used_by"]
+    fields = ["code", "created_at", "revoked_at", "uses", "used_at", "used_by"]
     readonly_fields = fields
     extra = 0
 

@@ -51,8 +51,9 @@
 //     escape(k) {},                // Esc on a computer with the mouse free: return true if the game closed
 //                                  // a screen of its own with it, or a button's name ('b') to have it
 //                                  // pressed for one step (the kit then doesn't open the menu)
+//     together: { what: 'race', ... },   // playing with friends (together.js): what the kit's lobby needs
 //     chat: true,                  // online play: the chat overlay (talk.js) while in a room (k.online)
-//     onShare(k, world) {},        // the owner opened Share world for the world being played: e.g. put it
+//     onShare(k, world) {},        // the owner opened Invite for the world being played: e.g. put it
 //                                  // online (k.online) so the friend who scans it can come in now
 //     wideView: true,              // 3D on a computer: the 3D view fills the whole window (k.view says how
 //                                  // far past the 320 x 225 game screen it reaches); the HUD stays 320 x 225
@@ -76,10 +77,9 @@
 //   k.db        big data, async (storage.js, vault.js); get(key, { timeout }) gives up on a read the phone's
 //               storage never answers (after trying a fresh connection). A write that fails is reported and rejects
 //   k.problem(text)  note something that went wrong for the player (Settings → Copy report)
-//   k.online    online play through the platform server (online.js): create / join / invite / enter a
-//               world or room; a room plays like a session, with host swaps. `chat: true` in the game
-//               turns on the chat overlay (talk.js)
-//               k.online.duo({ host }) links two phones for a lockstep game (duo.js)
+//   k.together  playing with friends: open() shows Invite / Join, the lobby and the errors; `together: {...}` in
+//               the game says what is played (together.js). `chat: true` turns on the chat overlay (talk.js)
+//   k.online    what's under it: worlds and rooms on the platform server, with host swaps (online.js)
 //   k.net.Lockstep  runs the same game on two phones from their button presses (lockstep.js);
 //   k.net.Smooth  steadies other players' positions (smooth.js). Playing together needs the internet
 //   k.menu      the menu frame for the game's own menus (menu.js; drawn by frame.js): k.menu.show(page),
@@ -90,12 +90,12 @@
 //               `THEME_VARS`); the kit keeps how they work. None: the arcade's default look
 //   k.notice(text, { tone })  a short message that fades ("Saved"), the arcade's one notice (notice.js)
 //   k.graphics  the graphics choice (graphics.js): mode, resolution, label(), open(), onChange(fn)
-//   k.worlds.playing(id, { name })  the world being played (null: none): Share world in the pause menu (its
+//   k.worlds.playing(id, { name })  the world being played (null: none): Invite in the pause menu (its
 //               owner only), what friends see, and its picture (share-game.js); k.worlds.list() every world of
 //               the game this device knows, friends' shared ones too. k.launch.world: the world (its id
 //               online) a link asked to open (Join on a friend, a scanned invite): open it if you can
-//   k.share({ world: { id, name } })  that world's invite card (its owner) beside the player card
-//   k.scan()    the kit's scanner (Join a friend on a game's main menu): codes of every kind, one confirm card
+//   k.share({ world: { id, name } })  that world's invite (its owner)
+//   k.scan()    the kit's scanner (Join a friend on a game's main menu): codes of every kind
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //   k.desktop   true on a computer (the game fills the window; keyboard and mouse; no touch controller)
 //   k.view      the 3D view in game pixels { x, y, w, h }: { 0, 0, 320, 225 } unless wideView reaches past it
@@ -140,7 +140,6 @@ import { claimWriter } from './locks.js';
 import { isReadOnly } from './health.js';
 import { noteProblem } from './problems.js';
 import { createUI } from './ui.js';
-import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
 import { Smooth } from './smooth.js';
 import { createOnline } from './online.js';
@@ -162,6 +161,8 @@ import { PLATFORM_MANUAL } from './platform-manual.js';
 import { migrate } from './migrate.js';
 import { registerGame } from './versions.js';
 import { createShareGame } from './share-game.js';
+import { createTogether } from './together.js';
+import { sendInvite } from './share.js';
 
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
@@ -294,7 +295,6 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.achieved = (id) => tracker.has(id);
   k.problem = (text) => { console.warn(`${entry.id}:`, text); noteProblem(entry.id, text); cloud.log?.add('game.problem', { game: entry.id, message: String(text) }, { level: 'warning' }); };
   tracker.opened();
-  const dialogs = {};   // kit screens over the game that are open (a code screen): the mouse stays free
   // Screens over the game: the game screen's box, and --fa-top (how far down the status bar
   // reaches) so their ✕ and text stay below it.
   // grow: the screen may cover the controller half too (Share, Scan, a code to join with): the whole page inside
@@ -306,16 +306,10 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, paddingTop: `${Math.round(top) + 4}px`, paddingBottom: wide ? `${Math.round((L.safe?.bottom || 0) + 4)}px` : '' });
     el.style.setProperty('--fa-top', `${Math.round(top)}px`);
   }
-  // k.net: the code screen (net.js), and what games that play together need: k.net.Lockstep (two phones
-  // running the same game; k.online.duo makes their link) and k.net.Smooth.
-  k.net = createNet({
-    parent: document.body,
-    placeOver: (el) => placeOverGame(el, { grow: true }),
-    onOpenChange: (open) => { dialogs.net = open; input.reset(); pad.releaseAll?.(); if (open) releaseLock(); },
-  });
-  k.net.Lockstep = Lockstep;
-  k.net.Smooth = Smooth;
-  k.online = createOnline({ cloud, game: entry.id, ui: k.net });
+  // What games that play together need: k.net.Lockstep (two phones running the same game) and k.net.Smooth; and
+  // the screens that get them there (together.js)
+  k.net = { Lockstep, Smooth };
+  k.online = createOnline({ cloud, game: entry.id });
   const talk = game.chat ? createTalk({ parent: document.body, placeOver: placeOverGame }) : null;
   if (talk) k.online.changed = () => { const r = k.online.room; if (r && r.state !== 'closed') talk.attach(r); else talk.detach(); };
   // the player's Sound choice (the pause menu's): soundOn() is it, soundOn(true or false) changes it
@@ -334,7 +328,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     try {
       k.saveReason = reason;
       const data = game.save(k);
-      if (data == null) k.save.clear(); else k.save.write(data);
+      if (data != null) k.save.write(data); else if (!k.together.busy) k.save.clear();     // (playing with a friend: your own game waits)
     } catch (e) { console.warn('save failed', e); }
     lastSave = k.time;
     tracker.flush();
@@ -379,6 +373,22 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     k.save.clear();
     k.fx.clear();
     game.init(k);
+  }
+  // The game in progress as it was saved, paused; false if there is none.
+  function resume(note) {
+    const saved = game.load && k.save.read();
+    if (!saved) return false;
+    try {
+      game.load(saved.data, k, { opening: true });   // the app has just opened (a game may show its own title first)
+      if (!game.resumePlaying) openMenu(note);
+      return true;
+    } catch (e) {
+      // keep it (a later update can fix and load it), then start fresh
+      console.warn('save did not load, kept for later; starting fresh', e);
+      k.save.keep();
+      if (!guard(newGame)) crash();
+      return false;
+    }
   }
 
   input.remap = { ...settings.get('buttons') };
@@ -445,7 +455,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   let mouseLookOn = !!game.mouseLook, releasing = false;
   const locked = () => document.pointerLockElement === gameBox;
   function releaseLock() { if (document.pointerLockElement) { releasing = true; document.exitPointerLock?.(); } }
-  function canLock() { return L?.mode === 'desktop' && !!game.mouseLook && mouseLookOn && started && !menuOpen && !blocked && !ownMenu() && !dialogs.net && !k.menu.open; }
+  function canLock() { return L?.mode === 'desktop' && !!game.mouseLook && mouseLookOn && started && !menuOpen && !blocked && !ownMenu() && !k.menu.open; }
   function requestLock() {
     if (!canLock() || locked() || !gameBox.requestPointerLock) return;
     const plain = () => { try { gameBox.requestPointerLock()?.catch?.(() => {}); } catch { /* not now */ } };
@@ -759,6 +769,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     k, entry, cloud, gameTitle: (id) => GAMES.find((g) => g.id === id)?.title,
     place: (el) => placeOverGame(el, { grow: true }),
     snapSource: () => (three ? three.canvas : canvas),
+    play: () => { if (menuOpen) closeMenu(); },
     onShare: (w) => game.onShare?.(k, w),
     hold: (step) => {
       shareFromGame = !menuOpen;
@@ -775,8 +786,10 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       pauseFrame.suppress = false; placeMenu(); pause.refresh(); pauseFrame.sync(); input.reset();
     },
   });
+  k.together = createTogether({ k, cfg: game.together, send: (inv) => sendInvite(inv, k.notice),
+    restart: () => { k.fx.clear(); game.init(k); }, resume: () => started && resume('Your game is as you left it') });
   k.scan = () => { if (!menuOpen && !blocked) shareGame.scan(); };
-  k.share = (o) => { if (!menuOpen && !blocked && cloud.url) shareGame.cards(o); };
+  k.share = (o) => { if (!menuOpen && !blocked && cloud.url) shareGame.invite(o); };
   k.share.available = !!cloud.url;
   // Everything uploaded (green) or not yet (red), for a game's own list of worlds; null: no online saves
   k.syncState = () => { const c = saveStatus()[1]; return c ? { ok: c.ok && !vault.status().cloud.pending } : null; };
@@ -795,7 +808,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     const on = (v) => (v ? 'On' : 'Off');
     const items = [{ label: 'Resume', main: true, pick: () => closeMenu() }];
     if (help.has) items.push({ label: 'Guide', pick: () => help.open() });
-    items.push(...shareGame.items());     // Share world (its owner) or My QR code, and Scan code: share-game.js
+    items.push(...shareGame.items());     // Invite, Scan code (share-game.js)
     if (k.graphics.on) items.push({ label: 'Graphics', value: k.graphics.label(), pick: () => k.graphics.open(pause) });
     items.push({ label: `Sound: ${on(k.soundOn())}`, row: 'sound', pick: () => k.soundOn(!k.soundOn()) });
     if (game.music) items.push({ label: `Music: ${on(settings.get('music'))}`, row: 'sound', pick: () => settings.set('music', !settings.get('music')) });
@@ -803,6 +816,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       items.push({ label: 'Controls', row: 'desk', pick: () => { pauseFrame.suppress = true; pauseFrame.sync(); controls.show(); } });
       if (document.fullscreenEnabled) items.push({ label: document.fullscreenElement ? 'Window' : 'Full screen', row: 'desk', pick: () => toggleFullscreen() });
     }
+    if (k.together.on) items.push({ label: `Leave ${k.together.host ? 'your' : 'this'} ${k.together.what}`, danger: true, pick: () => { closeMenu(); k.together.leave(); } });
     items.push({ label: 'Home', pick: () => { autosave(); location.href = './'; } });
     return {
       title: game.title || entry.title,
@@ -917,6 +931,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     let steps = 0;
     while (acc >= STEP && steps < 8) {
       input.beginStep();
+      if (!crashed) k.together.step();
       if (menuOpen) {
         if (overlayStep) overlayStep(input); else if (!controls.open) menuStep();
         // Hosting others online: their game is this phone's, so it goes on under the menu (which has the
@@ -1048,19 +1063,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   if (!guard(() => game.init(k))) { crash(); requestAnimationFrame(frame); return k; }
   started = true;
   showKeys();               // a computer: the game's keys across the top for its first seconds
-  // Resume the game in progress, if there is one.
-  const saved = game.load && k.save.read();
-  if (saved) {
-    try {
-      game.load(saved.data, k, { opening: true });   // the app has just opened (a game may show its own title first)
-      if (!game.resumePlaying) openMenu('Game restored');
-    } catch (e) {
-      // keep it (a later update can fix and load it), then start fresh
-      console.warn('save did not load, kept for later; starting fresh', e);
-      k.save.keep();
-      if (!guard(newGame)) crash();
-    }
-  }
+  // A friend's game this was opened for (Join, a scanned invite), else the game in progress, if there is one.
+  if (k.launch.world && k.together.available) k.together.join({ id: k.launch.world });
+  else resume('Game restored');
   requestAnimationFrame(frame);
   return k;
 }

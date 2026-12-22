@@ -42,7 +42,7 @@ export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/kit-crash'
 const STORE = ['bots/storage', 'bots/saves', 'bots/storage-only', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
 const NET = ['browser/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'bots/together', 'bots/kit-duo'];
 const ONLINE = ['bots/kit-duo', 'bots/kit-session', 'bots/kit-online*', 'bots/karts-online', 'bots/cragmoor-online', 'browser/online*'];
-const PEOPLE = ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*'];
+const PEOPLE = ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/scan-join', 'browser/share-world*'];
 export const KIT = {
   'kit/input.js': { tests: ['browser/touch', 'browser/desktop*'], uses: /k\.input\b/ },
   'kit/controls.js': { tests: ['bots/kit-input', 'browser/desktop', 'browser/screens', 'browser/cragmoor'], uses: null },
@@ -66,8 +66,8 @@ export const KIT = {
   'kit/sound.js': { tests: [], uses: /k\.sound\b/ },
   'kit/music.js': { tests: [], uses: /k\.music\b/ },
   'kit/util.js': { tests: ['bots/kit-util'], uses: /k\.util\b/ },
-  'kit/net.js': { tests: [...NET, 'browser/online*'], uses: /k\.net\b/ },
-  'kit/qr.js': { tests: [...NET, 'bots/kit-codes', 'browser/people'], uses: /k\.net\b/ },
+  'kit/together.js': { tests: ['bots/kit-together', 'bots/kit-duo', 'bots/karts-online', 'bots/rivet-duo', 'browser/rivet-duo', 'browser/online*', 'browser/new-game', ...PEOPLE], uses: /k\.together/ },
+  'kit/qr.js': { tests: [...PEOPLE, 'bots/kit-codes', 'browser/people'], uses: null },
   'kit/codes.js': { tests: PEOPLE, uses: null },
   'kit/people.js': { tests: PEOPLE, uses: null },
   'kit/share.js': { tests: PEOPLE, uses: null },
@@ -77,13 +77,13 @@ export const KIT = {
   'kit/home-people.js': { tests: ['browser/home-header', 'browser/people'], uses: null },
   'kit/your-player.js': { tests: ['browser/people'], uses: null },
   'kit/online.js': { tests: ONLINE, uses: /k\.online\b/ },
-  'kit/duo.js': { tests: ['bots/kit-duo', 'bots/knockabout', 'bots/rivet-duo', 'browser/rivet-duo'], uses: /\.duo\(/ },
+  'kit/duo.js': { tests: ['bots/kit-duo', 'bots/knockabout', 'bots/rivet-duo', 'browser/rivet-duo'], uses: /lockstep: true/ },
   'kit/peer.js': { tests: ONLINE, uses: /k\.online\b/ },
   'kit/clientlog.js': { tests: ['bots/kit-clientlog', 'bots/storage-only', ...ONLINE, ...PEOPLE], uses: null },
   'kit/talk.js': { tests: ['browser/online*'], uses: /chat: true/ },
   'kit/lockstep.js': { tests: ['bots/knockabout', 'bots/kit-duo', 'bots/rivet-duo', 'browser/rivet-duo'], uses: /Lockstep/ },
   'kit/smooth.js': { tests: ['bots/kit-session', 'bots/together'], uses: /\bSmooth\b/ },
-  'kit/vendor/qr.min.js': { tests: [...NET, 'bots/kit-codes', 'browser/people'], uses: /k\.net\b/ },
+  'kit/vendor/qr.min.js': { tests: [...PEOPLE, 'bots/kit-codes', 'browser/people'], uses: null },
   'kit/vendor/three.min.js': { tests: [], uses: /k\.three\b/ },
   'kit/manual.js': { tests: ['bots/manual', 'browser/manual'], uses: null },
   'kit/manual-data.js': { tests: ['bots/manual', 'browser/manual'], uses: null },
@@ -179,7 +179,7 @@ export const AREA = {
   'cragmoor-ui': ['browser/cragmoor-fog', 'browser/cragmoor-looks*', 'bots/cragmoor-looks', 'bots/quality', 'browser/cragmoor',
     'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-retired', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'bots/kit-migrate*', 'browser/saves', 'browser/storage', 'browser/migrate', 'browser/cragmoor-worlds'],
-  people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*', 'server/pytest'],
+  people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/scan-join', 'browser/share-world*', 'server/pytest'],
   multiplayer: ['bots/together', 'bots/cragmoor-coop', 'bots/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'browser/rivet-duo', 'bots/kit-lockstep', ...ONLINE],
   kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/kit-crash', 'browser/layout', 'browser/touch', 'browser/saves',
     'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
