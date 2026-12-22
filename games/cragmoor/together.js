@@ -17,7 +17,8 @@
 //
 // Messages (type: data):
 //   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
-//                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items } (they fell)
+//                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items: [id, n, dmg, its id on
+//                  the ground], back } (they fell; back: it didn't fit in their bag, or they threw it)
 //   host -> guest  welcome: { worldId, name, seed, wf (world format), at } · merged: time, chests, mode, … ·
 //                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
 //                  chunk: { k, d } · mobs: creatures, spit, time · hurt · give · mode (the world's own setting) · morning
@@ -45,7 +46,8 @@ export function createTogether(G) {
     sets: [], want: new Map(),
     t: 0, meT: 0, staleT: 0, modeKey: '', chestT: 0, lastChest: null, welcomed: false,
     streams: new Map(),                     // host: guest id -> the changed chunks still to send them
-    welcome: null, copy: null,
+    welcome: null, copy: null, stay: false, // (stay: back in a world we were playing, only fetching what we missed)
+    lastShared: null,                       // the last chest we changed, for a new host that may not have heard
     waitT: 0,                               // a guest: waiting for the welcome
     welcomeLimit: 25,                       // seconds before giving up on it (tests shorten it)
     get host() { return T.role === 'host'; },
@@ -91,7 +93,7 @@ export function createTogether(G) {
     const wasHost = T.host;
     if (T.guest && T.s.open) T.s.send('me', G.playerState(), 0);
     T.s.close();                    // a host hands the world over to someone still here first
-    T.s = null; T.role = null; T.welcomed = false; T.welcome = null; T.copy = null; T.online = null; T.info = null;
+    T.s = null; T.role = null; T.welcomed = false; T.welcome = null; T.copy = null; T.stay = false; T.lastShared = null; T.online = null; T.info = null;
     T.names.clear(); T.slots.clear();
     T.toldAlone = T.toldQuiet = false; T.quietT = 0; T.seenT = SEEN_EVERY - 5;
     T.players.clear(); T.mobs.clear(); T.sets = []; T.streams.clear();
@@ -177,15 +179,15 @@ export function createTogether(G) {
       T.t = 0;
       const P = S.player;
       const held = P.inv[P.hand];
-      s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1, m: S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival' });
+      s.send('p', { x: r2(P.x), y: r2(P.y), z: r2(P.z), yaw: r2(P.yaw), vx: r2(P.vx), vz: r2(P.vz), dead: S.phase === 'dead' ? 1 : 0, h: held ? held.id : -1, m: S.creative ? 'creative' : S.peaceful ? 'peaceful' : 'survival' }, undefined, { live: true });
       if (T.host) {
         s.send('mobs', {
           m: S.mobs.map(wireMob),
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
-          lo: S.loose.map((l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z)]),
+          lo: S.loose.map(wireLoose),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
           t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100] : null, va: Object.keys(S.vaults || {}),
-        });
+        }, undefined, { live: true });
         const key = `${S.creative}${S.worldPeaceful}${S.timeLock}`;
         if (key !== T.modeKey) { T.modeKey = key; s.send('mode', modeOf(S)); }
       }
@@ -289,7 +291,7 @@ export function createTogether(G) {
           if (id === B.ashsapling || id === B.pinesapling) S.growers[key] ??= 120 + Math.random() * 240;
           if (id === B.bush) S.growers[key] ??= 60 + Math.random() * 120;
           if (BLOCKS[id]?.crop?.next != null && S.growers[key] == null) G.plantGrower(x, y, z);
-          if (id === B.chest && !S.chests[key]) S.chests[key] = new Array(27).fill(null);
+          chestAt(key, id);
           if (from === s.me) T.sets.push(x, y, z, id, meta);   // ours, sent to the last host: the others need it from us now
         }
       } else if (type === 'hit') {
@@ -308,8 +310,13 @@ export function createTogether(G) {
       } else if (type === 'boat') {
         if ([d.x, d.y, d.z].every(Number.isFinite)) { const b = spawnMob('boat', d.x, d.y, d.z, { kept: true }); b.yaw = d.yaw || 0; S.mobs.push(b); }
       } else if (type === 'drops') {
-        // a guest fell: everything they carried lies where they fell (the host keeps loose items)
-        if ([d.x, d.y, d.z].every(Number.isFinite) && Array.isArray(d.items)) for (const [id, n, dmg] of d.items) if (ITEMS[id] && n > 0) G.dropLoose(id, d.x, d.y, d.z, n, { dmg: dmg || 0, keep: true, spread: 2.2 });
+        // a guest fell: everything they carried lies where they fell (the host keeps loose items); or it had no room
+        if ([d.x, d.y, d.z].every(Number.isFinite) && Array.isArray(d.items)) for (const [id, n, dmg, lid] of d.items) {
+          if (!ITEMS[id] || !(n > 0) || (lid && S.loose.some((l) => l.id === lid))) continue;      // (told twice: a new host has it already)
+          const l = G.dropLoose(id, d.x, d.y, d.z, n, { dmg: dmg || 0, keep: !d.back || !!d.keep, spread: d.back ? 0 : 2.2 });
+          if (lid) l.id = lid;
+          if (d.back) l.wait = 2;
+        }
       } else if (type === 'throw') {
         if ([d.x, d.y, d.z, d.vx, d.vy, d.vz].every(Number.isFinite)) S.eggs.push({ id: Math.random(), x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz, life: 4 });
       } else if (type === 'me') {
@@ -334,18 +341,20 @@ export function createTogether(G) {
         T.s?.send('merge', { changes: copy?.changes || [], chests: copy?.chests || {} }, 0);
       });
     } else if (type === 'merged') {
-      T.welcomed = true;
-      G.enterShared(T.welcome, d, T.copy, name(from));
+      const stay = T.stay;
+      T.welcomed = true; T.stay = false;
+      G.enterShared(T.welcome, d, T.copy, name(from), { stay });
       G.S.online = T.online; G.listWorld();
       T.attach(G.world);
       T.modeKey = '';
       const n = d.n || {};
-      G.toast(T.copy ? `Back together in ${T.welcome.name}${n.blocks ? `: ${n.blocks} of your changes merged` : ''}${n.conflicts ? `, ${n.conflicts} kept as the host had them` : ''}`
+      if (!stay) G.toast(T.copy ? `Back together in ${T.welcome.name}${n.blocks ? `: ${n.blocks} of your changes merged` : ''}${n.conflicts ? `, ${n.conflicts} kept as the host had them` : ''}`
         : `You’re in ${T.welcome.name}: it’s saved on this phone too`, '#c8f0a0');
     } else if (!T.welcomed) {
       // nothing else makes sense before the welcome
     } else if (type === 'b') {
       G.world?.applyRemote(d);
+      for (let i = 0; i < d.length; i += 5) chestAt(`${d[i]},${d[i + 1]},${d[i + 2]}`, d[i + 3]);
     } else if (type === 'chunk') {
       const r = T.want.get(d.k);
       if (r) { T.want.delete(d.k); r(d.d); } else G.world?.storeChunk(d.k, d.d);
@@ -370,8 +379,8 @@ export function createTogether(G) {
       }
       for (const id of T.mobs.keys()) if (!live.has(id)) { T.mobs.delete(id); T.mobSmooth.remove(id); }
       S.spits = d.sp.map(([id, x, y, z]) => ({ id, x, y, z }));
-      S.loose = (d.lo || []).map(([id, item, x, y, z]) => ({ id, item, n: 1, x, y, z, age: 0 }));
-      S.eggs = (d.eg || []).map(([id, x, y, z]) => ({ id, x, y, z, life: 1 }));
+      S.loose = (d.lo || []).map(looseFrom).filter(Boolean);
+      S.eggs = (d.eg || []).map(([id, x, y, z]) => ({ id, x, y, z, vx: 0, vy: 0, vz: 0, life: 1 }));
       if (Math.abs(S.time - d.t) > 0.002) S.time = d.t;
       S.day = d.d;
       if (Array.isArray(d.we)) S.weather = { kind: d.we[0], amt: +d.we[1] || 0, t: 999 };
@@ -379,8 +388,9 @@ export function createTogether(G) {
     } else if (type === 'hurt') {
       G.hurtPlayer(d.dmg, { x: d.x, z: d.z }, { gentle: !!d.g });
     } else if (type === 'give') {
+      for (const [id, n, dmg, keep] of d) if (ITEMS[id]) { const fit = G.stow(id, n, dmg, { keep: !!keep }); if (fit) G.toast(`+${fit} ${ITEMS[id].name}`, '#c8f0a0'); }
+    } else if (type === 'killed') {
       S.stats.kills++;
-      for (const [id, n, dmg] of d) { G.give(id, n, dmg); G.toast(`+${n} ${ITEMS[id].name}`, '#c8f0a0'); }
     } else if (type === 'mode') {
       G.applyMode(d);
     } else if (type === 'morning') {
@@ -391,7 +401,7 @@ export function createTogether(G) {
   // chest.base: what it held when we last sent or got it (set when it's opened)
   T.shareChest = (chest) => {
     const json = JSON.stringify(chest.slots);
-    if (json !== chest.base) { chest.base = json; T.s?.send('chest', { k: chest.key, slots: chest.slots }); }
+    if (json !== chest.base) { chest.base = json; T.lastShared = { k: chest.key, slots: chest.slots, at: Date.now() }; T.s?.send('chest', { k: chest.key, slots: chest.slots }); }
   };
 
   T.addPlayer = (id) => {
@@ -405,8 +415,9 @@ export function createTogether(G) {
   // ---------------------------------------------------------------- the host's side of things
   // A creature of the host's hurts a guest.
   T.hurtGuest = (who, dmg, from, o = {}) => T.s?.send('hurt', { dmg, x: r2(from.x), z: r2(from.z), g: o.gentle ? 1 : 0 }, who.id);
-  // A guest killed something: its drops go to them.
+  // What a guest picks up or wins, into their bag; and a creature they beat, counted.
   T.giveTo = (id, items) => { if (items.length) T.s?.send('give', items, id); };
+  T.killed = (id) => T.s?.send('killed', 1, id);
   T.morning = () => T.s?.send('morning', 1);
   // Where to try spawning creatures next: around you, or now and then around a guest.
   T.spawnAround = () => {
@@ -528,7 +539,7 @@ export function createTogether(G) {
   // What a leaving host hands the next one: its creatures, time, weather, crops and chests.
   T.snapshot = () => {
     const S = G.S;
-    return { m: S.mobs.map(wireMob), t: S.time, d: S.day, we: S.weather || null, growers: S.growers, chests: S.chests, guests: S.guests || {}, spawn: S.spawn };
+    return { m: S.mobs.map(wireMob), lo: S.loose.map(wireLoose), t: S.time, d: S.day, we: S.weather || null, growers: S.growers, chests: S.chests, guests: S.guests || {}, spawn: S.spawn };
   };
 
   // A room we left, once it's gone (entering the world again before then would race its goodbye)
@@ -536,7 +547,20 @@ export function createTogether(G) {
     const t0 = Date.now(), t = setInterval(() => { if (!r || r.state === 'closed' || Date.now() - t0 > 5000) { clearInterval(t); res(); } }, 50);
   });
   // The kit says who hosts now.
-  function hostChanged({ me, snapshot }) {
+  // A block somewhere changed: a chest that's gone takes its contents with it, a new one is empty.
+  const chestAt = (key, id) => {
+    const c = G.S.chests;
+    if (id !== B.chest) { if (c[key]) { delete c[key]; G.markChest(key); } } else c[key] ??= new Array(27).fill(null);
+  };
+  // We missed things (a long time without a connection): the host's world again, as if joining, with what we
+  // changed meanwhile merged in, but as we are and where we are.
+  const catchUp = () => {
+    T.role = 'guest'; T.stay ||= T.welcomed; T.welcomed = false; T.welcome = null; T.waitT = 0;
+    for (const r of T.want.values()) r(null);
+    T.want.clear(); T.mobs.clear(); T.mobSmooth.clear(); T.streams.clear();
+    T.s.send('again', 1, 0, { resend: true });
+  };
+  function hostChanged({ me, snapshot, missed }) {
     const S = G.S, world = G.world;
     if (!T.role) {
       // just in: hosting from our own copy (we're in the world), or a guest waiting for the welcome
@@ -568,6 +592,7 @@ export function createTogether(G) {
       if (snapshot) {
         Object.assign(S, { time: snapshot.t, day: snapshot.d, growers: snapshot.growers || S.growers, chests: snapshot.chests || S.chests, guests: snapshot.guests || {}, spawn: snapshot.spawn || S.spawn });
         if (snapshot.we) S.weather = snapshot.we;
+        if (snapshot.lo) S.loose = snapshot.lo.map(looseFrom).filter(Boolean);
       }
       S.mobs = (snapshot?.m || [...T.mobs.values()].map(wireMob)).map(fromWire).filter(Boolean);
       T.mobs.clear(); T.streams.clear(); T.modeKey = '';
@@ -575,19 +600,26 @@ export function createTogether(G) {
       G.toast('You’re hosting now', '#c8f0a0');
     } else if (!me && T.host) {
       // we handed the world over (leaving, or the app went to the background): a guest from now on
-      T.role = 'guest'; T.welcomed = true;
-      S.mobs = []; T.mobs.clear(); T.streams.clear();
-      T.attach(world);
+      // (or lost it with our connection): what the others did since, and what we did, come together
+      S.mobs = []; T.welcomed = true;
+      catchUp();
+    } else if (missed && T.guest) {
+      catchUp();
     } else if (!me && T.guest) {
       T.mobs.clear(); T.mobSmooth.clear();                         // the new host's creatures have their own ids
       if (!T.welcomed) { T.waitT = 0; T.welcome = null; T.s.send('again', 1, 0, { resend: true }); }
       for (const key of T.want.keys()) T.s.send('want', key, 0);      // chunks asked of the last host
+      const c = T.lastShared;
+      if (c && Date.now() - c.at < 5000) T.s.send('chest', { k: c.k, slots: c.slots });
     }
   }
 
   return T;
 }
 
+// Something on the ground as it goes over the link, and back.
+const wireLoose = (l) => [l.id, l.item, r2(l.x), r2(l.y), r2(l.z), l.n, l.dmg || 0, l.keep ? 1 : 0];
+const looseFrom = ([id, item, x, y, z, n, dmg, keep]) => (ITEMS[item] && [x, y, z].every(Number.isFinite) ? { id, item, n: n || 1, dmg: dmg || 0, keep: !!keep, x, y, z, age: 0 } : null);
 // A creature as it goes over the link, and back into one the host runs.
 function wireMob(m) {
   return [m.id, m.type, r2(m.x), r2(m.y), r2(m.z), r2(m.yaw), r2(m.vx), r2(m.vz), m.hurtT > 0 ? 1 : 0, m.baby > 0 ? Math.ceil(m.baby) : 0, m.kept ? 1 : 0, (m.tame ? 1 : 0) | (m.saddled ? 2 : 0) | (m.angry > 0 ? 4 : 0) | (m.shorn ? 8 : 0) | (m.love > 0 ? 16 : 0) | (m.kissT > 0 ? 32 : 0), m.color || 0];

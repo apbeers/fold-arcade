@@ -23,9 +23,9 @@ export function fakeHub() {
     w.host = phone ? { device: phone.device, player: phone.device, name: phone.name, epoch: w.epoch } : null;
     tell(w, { t: 'host', host: w.host, epoch: w.epoch });
   };
-  function out(w, phone) {
+  function out(w, phone, gone = [phone.device]) {
     if (!w.here.delete(phone.device)) return;
-    tell(w, { t: 'presence', here: presence(w), gone: [phone.device] });
+    tell(w, { t: 'presence', here: presence(w), gone });
     if (w.host?.device === phone.device) hostIs(w, null);
   }
 
@@ -41,6 +41,7 @@ export function fakeHub() {
         async open() { return { t: 'welcome', device: phone.device, lease_secs: 30 }; },
         send(m) {
           hub.frames++;
+          if (phone.offline) return false;
           if (phone.deaf) return true;
           if (m.t === 'ping') deliver(phone, { t: 'pong' });
           else if (m.t === 'enter') {
@@ -58,6 +59,7 @@ export function fakeHub() {
         },
       },
       async request(method, path, body = {}) {
+        if (phone.offline) throw fail('offline');
         const [, id, rest = ''] = path.match(/^\/api\/worlds\/([^/?]+)(.*)$/) || [];
         if (method === 'POST' && path === '/api/worlds') {
           const made = body.id || `world-${worlds.size + 1}`;
@@ -97,6 +99,12 @@ export function fakeHub() {
     const online = createOnline({ cloud, game, ui });
     online.phone = phone;
     online.deaf = (on = true) => { phone.deaf = on; };          // the server stops answering this phone
+    // its connection is down for a while (the others see it missing), and back again (false)
+    online.offline = (on) => {
+      phone.offline = on;
+      if (on) { if (phone.at) out(phone.at, phone, []); phone.at = null; }
+      deliver(phone, on ? { t: '_down' } : { t: 'welcome', device: phone.device, lease_secs: 30 });
+    };
     // the phone drops off the network (or its app is killed): the others see it go
     online.drop = () => { if (phone.at) out(phone.at, phone); phone.at = null; phone.fns.clear(); };
     return online;

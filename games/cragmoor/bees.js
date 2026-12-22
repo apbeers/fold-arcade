@@ -7,7 +7,8 @@
 
 import { B, I, ITEMS } from './defs.js';
 import { spawnMob } from './mobs.js';
-import { S, world, give, toast, heldSlot } from './state.js';
+import { stow } from './farm.js';
+import { S, world, toast, heldSlot } from './state.js';
 import { removeItem, wear } from './inventory.js';
 import { snd } from './sounds.js';
 
@@ -56,8 +57,8 @@ export function tickBees(dt) {
 export function useHive(x, y, z, k) {
   const m = world.getMeta(x, y, z), slot = heldSlot(), P = S.player;
   if (m < FULL) { toast(m ? 'The bees are still making honey' : 'An empty hive: bees fill it near flowers'); return true; }
-  if (slot?.id === I.jar) { removeItem(P.inv, I.jar, 1); give(I.honey, 1); toast(`+1 ${ITEMS[I.honey].name}`, '#ffd27a'); }
-  else if (slot && ITEMS[slot.id].tool?.kind === 'shears') { wear(P.inv, P.hand); give(I.comb, 3); toast(`+3 ${ITEMS[I.comb].name}`, '#ffd27a'); }
+  if (slot?.id === I.jar) { removeItem(P.inv, I.jar, 1); stow(I.honey, 1); toast(`+1 ${ITEMS[I.honey].name}`, '#ffd27a'); }
+  else if (slot && ITEMS[slot.id].tool?.kind === 'shears') { wear(P.inv, P.hand); stow(I.comb, 3); toast(`+3 ${ITEMS[I.comb].name}`, '#ffd27a'); }
   else { toast('Full of honey: use a Glass Jar or Shears'); return true; }
   world.set(x, y, z, B.hive, 0);
   snd.pickup(k);

@@ -73,13 +73,14 @@ export function hurtPlayer(dmg, from, k, { armor = true, gentle = false } = {}) 
 }
 
 export function die(k) {
+  dismount();
+  closeScreen(S);
   // Survival: everything you carry falls where you fell, to go back for
   if (!S.creative && !S.peaceful) dropEverything();
   S.player.eating = null;
   S.phase = 'dead';
   S.player.dead = true;
   S.deadT = 0;
-  closeScreen(S);
   k.sound.play('die');
 }
 

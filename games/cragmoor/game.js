@@ -16,7 +16,7 @@ import { step, GRAVITY } from './physics.js';
 import { ITEMS, B, I, HEIGHT, CHUNK } from './defs.js';
 import { column, BIOMES, generateChunk } from './gen.js';
 import { MOBS, everyonePeaceful, updateMobs, trySpawn, spawnMob, packAnimals, unpackAnimals } from './mobs.js';
-import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor } from './screens.js';
+import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, optionRows, openOptions, text, cellsFor, savedBag } from './screens.js';
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
@@ -35,7 +35,7 @@ import { openMap, updateMap, drawMap, drawHeldMap, noteVaults } from './mapview.
 import { nearestStructure } from './structures.js';
 import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather } from './weather.js';
 import { updateArrows, arrowsView } from './combat.js';
-import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
+import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, stow, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
@@ -47,10 +47,10 @@ import { looksView } from './looks.js';
 // What together.js gets to use.
 const G = {
   get S() { return S; }, get world() { return world; }, get k() { return kk; }, get R() { return R; },
-  give: (id, n, dmg) => give(id, n, dmg || 0), toast: (t, c) => toast(t, c),
+  stow: (id, n, dmg, o) => stow(id, n, dmg || 0, o), toast: (t, c) => toast(t, c),
   dropLoose: (id, x, y, z, n, o) => dropLoose(id, x, y, z, n, o),
   hurtPlayer: (dmg, from, o) => hurtPlayer(dmg, from, kk, o),
-  copyOf: (id) => copyOf(id), enterShared: (w, m, copy, who) => enterShared(w, m, copy, who), applyMerge: (m) => applyMerge(m),
+  copyOf: (id) => copyOf(id), enterShared: (w, m, copy, who, o) => enterShared(w, m, copy, who, o), applyMerge: (m) => applyMerge(m),
   markChest: (key) => markChest(key), listWorld: () => listWorld(),
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
@@ -256,9 +256,10 @@ export const game = {
     if (S.phase === 'play') { const how = takePendingHost(); if (how) T.goOnline().then((ok) => { if (ok && how !== 'online') T.share(); }); }   // Multiplayer → Host: go online and show its code
     if (S.phase === 'dead') {
       S.deadT += dt;
-      if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || k.input.pressed('zr') || tapped)) respawn();
-      return;
+      if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || k.input.pressed('zr') || tapped)) { respawn(); return; }
+      if (!T.active || T.guest) return;                  // (the host fell: the world goes on for the others)
     }
+    const alive = S.phase === 'play';
 
     // time of day (fast forward runs the whole world several times a frame)
     if (S.sleepT) {
@@ -275,7 +276,7 @@ export const game = {
     // a chest you closed with something moved: a change to share with the other copies
     if (openChest && S.ui?.chest !== openChest) { if (JSON.stringify(openChest.slots) !== openChest.orig) markChest(openChest.key); openChest = null; }
     if (S.ui?.chest?.key) openChest = S.ui.chest;
-    if (S.mapView && !S.ui) {
+    if (!alive) { /* waiting to wake up */ } else if (S.mapView && !S.ui) {
       updateMap(k, dt);
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
       step(world, P, dt);
@@ -287,9 +288,11 @@ export const game = {
       P.vx *= 0.8; P.vz *= 0.8; P.vy -= GRAVITY * dt; P.vy = Math.max(P.vy, -50);
       step(world, P, dt);
     } else { if (k.desktop) desktopKeys(k); if (!S.ui && !S.mapView) updatePlayer(dt, k); }   // (a computer's own keys: desktop.js)
-    updateSurvival(dt, k);
-    for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
-    updateArrows(dt, k);
+    if (alive) {
+      updateSurvival(dt, k);
+      for (let i = fastBy(); i > 0; i--) updateFishing(dt, k);
+      updateArrows(dt, k);
+    }
     updateWeatherFx(dt, k);
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
@@ -375,7 +378,7 @@ export const game = {
       chests: S.chests, growers: S.growers, stats: S.stats, guests: S.guests || {},
       animals: packAnimals(S.mobs), loose: S.loose.map((l) => [l.item, l.n, Math.round(l.x * 100) / 100, Math.round(l.y * 100) / 100, Math.round(l.z * 100) / 100, Math.round(l.age), l.dmg || 0, l.keep ? 1 : 0]),
       sprout: Object.keys(S.sprout || {}).slice(0, 5000),
-      player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand },
+      player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: savedBag(S), armor: P.armor, hand: P.hand },
       goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
       weather: S.weather, vaults: S.vaults, seenVaults: S.seenVaults || [], dead: S.phase === 'dead', creative: S.creative, peaceful: S.worldPeaceful, timeLock: S.timeLock, flying: !!P.flying,
       savedAt: Date.now(), sv: F.save,
@@ -411,7 +414,7 @@ export const game = {
     }
     S.loose = (Array.isArray(d.loose) ? d.loose : []).filter((l) => Array.isArray(l) && ITEMS[l[0]] && [l[2], l[3], l[4]].every(Number.isFinite)).map(([item, n, x, y, z, age, dmg, keep]) => ({ id: Math.random(), item, n: n || 1, x, y, z, age: age || 0, dmg: dmg || 0, keep: !!keep }));
     S.sprout = Object.fromEntries((Array.isArray(d.sprout) ? d.sprout : []).filter((k) => typeof k === 'string').map((k) => [k, 1]));
-    S.phase = d.dead ? 'dead' : 'play';
+    S.phase = d.dead ? 'dead' : 'play'; S.player.dead = !!d.dead;
     S.deadT = 2;
     startWorld(k);
     // opening the app: the main menu first (Continue is on it), not straight into the world

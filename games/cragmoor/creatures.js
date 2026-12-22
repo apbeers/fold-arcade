@@ -6,7 +6,7 @@ import { BLOCKS, ITEMS, B, I, SOLID, WOOL0 } from './defs.js';
 import { useOnSheep } from './wool.js';
 import { MOBS, spawnMob, feed, wants, isMonster } from './mobs.js';
 import { removeItem } from './inventory.js';
-import { EYE, REACH, S, world, R, T, give, toast, lookDir } from './state.js';
+import { EYE, REACH, S, world, R, T, toast, lookDir } from './state.js';
 import { snd } from './sounds.js';
 import { harmPlayer } from './player.js';
 import { dropLoose, trample } from './farm.js';
@@ -124,10 +124,11 @@ export function mobHooks(k) {
       bossDied(m);
       const t0 = MOBS[m.type];
       const t = t0.woolly && !m.shorn ? { ...t0, drops: [...t0.drops, [WOOL0 + (m.color || 0), 1, 1]] } : t0;   // a woolly sheep gives its wool
-      if (m.lastHit != null && T.host) {
+      if (m.lastHit != null && T.host && T.players.has(m.lastHit)) {
         // a guest's kill: theirs to pick up
         const items = [];
         for (const [id, lo, hi] of t.drops) { const n = lo + Math.floor(Math.random() * (hi - lo + 1)); if (n > 0) items.push([id, n]); }
+        if (!t.boat) T.killed(m.lastHit);
         T.giveTo(m.lastHit, items);
         R?.burst(m.x, m.y + m.h / 2, m.z, BLOCKS[B.dirt].side, 12);
         return;

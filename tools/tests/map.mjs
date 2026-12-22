@@ -111,7 +111,7 @@ export const KIT = {
 // A game whose tests take long: which of them each of its files needs (besides the tests named after the file or
 // importing it, and the game's smoke run). A file not listed, or a new one, runs all the game's own tests.
 const LOOKS = ['bots/cragmoor-looks', 'browser/cragmoor-looks*', 'browser/cragmoor-fog'];
-const JOINED = ['bots/cragmoor-permode', 'bots/together'];
+const JOINED = ['bots/cragmoor-coop', 'bots/cragmoor-permode', 'bots/together'];
 const SHARED = ['bots/cragmoor-online', ...JOINED, 'browser/together', 'browser/cragmoor-together', 'browser/share-world*'];
 const SCREENS = ['bots/cragmoor-play', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-menus'];
 export const PARTS = {
@@ -119,7 +119,7 @@ export const PARTS = {
     'actions.js': ['bots/cragmoor-play', 'bots/cragmoor-farm', 'bots/cragmoor-switches', 'bots/cragmoor-moves', 'bots/cragmoor-animals', ...JOINED, 'browser/cragmoor'],
     'ambient.js': ['bots/cragmoor-play', 'bots/cragmoor-weather'],
     'atmos.js': LOOKS,
-    'bees.js': ['bots/cragmoor-farm'],
+    'bees.js': ['bots/cragmoor-farm', 'bots/cragmoor-bees'],
     'combat.js': ['bots/cragmoor-play', ...JOINED],
     'creatures.js': ['bots/cragmoor-animals', 'bots/cragmoor-sheep', 'bots/cragmoor-combat', 'bots/cragmoor-moves', 'bots/cragmoor-play', ...JOINED],
     'desktop.js': ['bots/cragmoor-play', 'browser/cragmoor', 'browser/share-world-computer'],
@@ -138,7 +138,7 @@ export const PARTS = {
     'post.js': [...LOOKS, 'browser/cragmoor', 'browser/cragmoor-perf'],
     'quality.js': [...LOOKS, 'browser/cragmoor', 'browser/cragmoor-perf'],
     'render.js': [...LOOKS, 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-menus', 'browser/cragmoor-perf', 'browser/cragmoor-textures', 'browser/cragmoor-together', 'browser/share-world'],
-    'screens.js': [...SCREENS, 'bots/cragmoor-goals', 'bots/cragmoor-map', 'bots/cragmoor-permode', 'browser/cragmoor-worlds'],
+    'screens.js': [...SCREENS, 'bots/cragmoor-coop', 'bots/cragmoor-goals', 'bots/cragmoor-map', 'bots/cragmoor-permode', 'browser/cragmoor-worlds'],
     'sounds.js': ['bots/cragmoor-play'],
     'structures.js': ['bots/cragmoor-world', 'bots/cragmoor-mesh', 'bots/cragmoor-combat'],
     'switches.js': ['bots/cragmoor-play', ...JOINED],
@@ -186,7 +186,7 @@ export const AREA = {
     'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'bots/kit-migrate*', 'browser/saves', 'browser/storage', 'browser/migrate', 'browser/cragmoor-worlds'],
   people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*', 'server/pytest'],
-  multiplayer: ['bots/together', 'bots/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'browser/rivet-duo', 'bots/kit-lockstep', ...ONLINE],
+  multiplayer: ['bots/together', 'bots/cragmoor-coop', 'bots/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'browser/rivet-duo', 'bots/kit-lockstep', ...ONLINE],
   kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/layout', 'browser/touch', 'browser/saves',
     'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
   games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-online', 'bots/knockabout', 'bots/rivet', 'bots/rivet-duo', 'bots/strumline',

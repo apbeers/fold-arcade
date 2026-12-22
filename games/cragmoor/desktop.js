@@ -68,7 +68,7 @@ function dropHeld(all) {
   const n = all ? slot.n : 1;
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
   const at = { x: P.x + fx * 0.6, y: P.y + 1.2, z: P.z + fz * 0.6 };
-  if (T?.guest) T.s.send('drops', { ...at, items: [[slot.id, n, slot.dmg || 0]] }, 0);
+  if (T?.guest) T.s.send('drops', { ...at, items: [[slot.id, n, slot.dmg || 0, Math.random()]], back: 1 }, 0, { resend: true });
   else {
     const l = dropLoose(slot.id, at.x, at.y, at.z, n, { dmg: slot.dmg || 0 });
     l.vx = fx * 4; l.vz = fz * 4; l.vy = 3; l.wait = 1.5;     // tossed ahead, not straight back into the bag

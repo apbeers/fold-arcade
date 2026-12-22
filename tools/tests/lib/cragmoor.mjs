@@ -1,5 +1,6 @@
 // Helpers shared by the Cragmoor bots (bots/cragmoor-*.mjs).
 import { loadGame } from './kit-stub.mjs';
+import { fakeHub } from './fakecloud.mjs';
 import { B, BLOCKS, SEA } from '../../../games/cragmoor/defs.js';
 
 export const SEED = 12345;
@@ -60,4 +61,40 @@ export function fakeWorlds() {
     ids: () => later(() => [...new Set([...m.keys()].map((k) => (k.startsWith('save:') ? k.slice(5).split('.')[0] : k.split(':')[0])))]),
     newId: () => crypto.randomUUID(),
   };
+}
+
+// Phones playing Cragmoor together over an in-memory server (lib/fakecloud.mjs), side by side.
+export function twoPhones() {
+  const hub = fakeHub(), sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+  async function startGame(seed) {
+    const g = await loadGame('cragmoor');
+    g.k.online = hub.online('cragmoor', `Player ${seed}`);
+    g.k.worlds = fakeWorlds();
+    g.debug.reset(g.k, seed);
+    for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
+    g.tap('a'); g.tap('a');                  // Singleplayer (no worlds: Create New World), then Create
+    for (let i = 0; i < 60; i++) { g.game.update(1 / 60, g.k); if (i % 5 === 0) await sleep(); }
+    return g;
+  }
+  // Run both phones side by side (and let promises settle).
+  async function both(h, g, secs) {
+    for (let i = 0; i < secs * 60; i++) {
+      h.game.update(1 / 60, h.k);
+      g.game.update(1 / 60, g.k);
+      if (i % 6 === 0) await sleep(30);                    // (real time passes too: the kit gathers messages for a moment)
+    }
+  }
+  async function until(h, g, cond, secs = 10) {
+    for (let t = 0; t < secs && !cond(); t += 0.1) await both(h, g, 0.1);
+    return cond();
+  }
+  // h's world goes online (if it isn't) and g joins it with its code
+  async function joinUp(h, g) {
+    if (!h.debug.T.host) h.debug.T.goOnline();
+    await until(h, g, () => h.debug.T.host, 10);
+    const { code } = await h.k.online.invite(h.debug.T.online);
+    g.debug.T.joinCode(code);
+    await until(h, g, () => g.debug.T.welcomed, 15);
+  }
+  return { hub, startGame, both, until, joinUp };
 }

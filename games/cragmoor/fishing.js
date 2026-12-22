@@ -2,11 +2,12 @@
 // What bites depends on where you fish (biome, deep water, from a boat) and the time of day.
 // Each player fishes on their own phone: the catch goes into their own bag, nothing in the world changes.
 
-import { S, world, R, give, toast, lookDir, heldSlot, EYE } from './state.js';
+import { S, world, R, toast, lookDir, heldSlot, EYE } from './state.js';
 import { B, I, ITEMS, BLOCKS } from './defs.js';
 import { column, BIOMES } from './gen.js';
 import { wear } from './inventory.js';
 import { snd } from './sounds.js';
+import { stow } from './farm.js';
 import { wetness } from './weather.js';
 
 const BITE_WINDOW = 0.9;
@@ -70,7 +71,7 @@ function reel(k) {
   R?.doSwing();
   if (!f || f.state !== 'bite') { if (f?.state === 'wait') toast('Too soon: nothing on the line'); return; }
   const c = rollCatch(f.place);
-  give(c.id, c.n);
+  stow(c.id, c.n);
   const name = ITEMS[c.id]?.name || 'something';
   if (c.treasure) { toast(`Sunken treasure! ${c.n > 1 ? c.n + ' × ' : ''}${name}`, '#ffe28a'); k.sound.play('power'); }
   else if (c.junk) toast(`Fished up ${name}`, '#b8c0d0');

@@ -18,7 +18,7 @@ Delete each item when it ships; delete this file when it's empty.
 - T Server keeps every old save version for ever: keep about 5 per piece, 30 days; lower quotas; prune asks, links, closed rooms. Check/schedule database backups and try one restore.
 
 ## 2. Playing together that survives a phone
-- T Cragmoor: a guest's full bag loses items; dropped stacks become 1 on a host change; breaking an unopened chest destroys loot; the world stops when the host dies; dying while riding; the boss after a host change; goals reset on rejoin.
+- T Cragmoor: the boss after a host change (goes with the vaults).
 
 ## 3. Safety net
 - Browser game tests before each deploy (bots plus a short browser smoke; full suite nightly).

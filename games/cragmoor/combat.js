@@ -2,7 +2,8 @@
 // weak arrow); arrows fly, drop, hit creatures and stick in blocks, where you can pick them up again.
 // Hold X with a shield to raise it: hits from in front are blocked, and you walk slower.
 
-import { S, world, R, T, give, toast, lookDir, heldSlot, EYE } from './state.js';
+import { stow } from './farm.js';
+import { S, world, R, T, toast, lookDir, heldSlot, EYE } from './state.js';
 import { B, I, ITEMS, BLOCKS } from './defs.js';
 import { MOBS, damageMob, alertPets, provoke } from './mobs.js';
 import { countItem, removeItem, wear } from './inventory.js';
@@ -49,7 +50,7 @@ export function updateArrows(dt, k) {
     a.life -= dt;
     if (a.stuck) {
       if (a.mine && Math.hypot(a.x - P.x, a.y - (P.y + 0.8), a.z - P.z) < 1.4) {   // walk past to pick it up
-        if (!S.creative) give(I.arrow, 1);
+        if (!S.creative) stow(I.arrow, 1);
         k.sound.tone({ freq: 1100, to: 1500, dur: 0.05, vol: 0.05 });
         return false;
       }
