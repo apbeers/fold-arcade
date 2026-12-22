@@ -112,9 +112,13 @@ check('the imported records wait to be uploaded like any write (and only after t
   check('…and changes nothing', JSON.stringify(await V.dump()) === dump);
   const writes = [];
   const spy = { ...V, write: (...a) => { writes.push(a.slice(0, 3).join('/')); return V.write(...a); }, set: (...a) => { writes.push(a.slice(0, 3).join('/')); return V.set(...a); } };
-  const again = await legacyFoldArcade.run({ vault: spy, legacy: { local, idb } });
-  const wrote = writes.filter((w) => !/^platform\/device\/migrations/.test(w) && !/dev\.legacy/.test(w));
-  check('even run by hand over its own work, it writes nothing new', again.written <= 3 && wrote.length === 0 && again.skipped > 20, `${again.written} written, ${again.skipped} skipped, ${wrote.slice(0, 4)}`);
+  const wrote = () => writes.splice(0).filter((w) => !/^platform\/device\/migrations/.test(w) && !/dev\.legacy/.test(w));
+  // (Cragmoor has converted its save since, to its next version: the old one is kept aside, once)
+  await legacyFoldArcade.run({ vault: spy, legacy: { local, idb } });
+  const aside = wrote();
+  check('run by hand over its own work, it only keeps aside the save that has been converted since', aside.join() === `cragmoor/keep/save.legacy.v2.${phone.world.slot.at}`, aside.join());
+  const again = await legacyFoldArcade.run({ vault: spy, legacy: { local, idb } }), more = wrote();
+  check('even run by hand over its own work, it writes nothing new', again.written <= 3 && more.length === 0 && again.skipped > 20, `${again.written} written, ${again.skipped} skipped, ${more.slice(0, 4)}`);
   check('…and the scores don’t double', V.get('snake', 'scores', 'list').length === 2);
 }
 

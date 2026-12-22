@@ -1,4 +1,4 @@
-// Cragmoor checks, in plain Node: pets, horses, boats, trees, fast forward and growing while away.
+// Cragmoor checks, in plain Node: pets, horses, boats, trees, and crops waiting while the game is closed.
 // Shared helpers: tools/tests/lib/cragmoor.mjs. All Cragmoor bots: tools/tests/run.sh cragmoor
 //
 //   node tools/tests/bots/cragmoor-animals.mjs

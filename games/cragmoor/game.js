@@ -35,7 +35,7 @@ import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWe
 import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, stow, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
-import { feedAnimal, hearts, mount, dismount, rideTick, placeBoat, mobHooks, updateSpits } from './creatures.js';
+import { feedAnimal, hearts, mount, dismount, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse on a computer
 import { quietDrops, DEFAULT_OPTS } from './state.js';

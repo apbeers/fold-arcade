@@ -58,7 +58,6 @@ const stand = (x, z) => { Object.assign(P, { x, y: fy + 1, z, vx: 0, vy: 0, vz: 
   check('an open gate is nothing to hop onto (nor is a fence)', open && !canHop(w, { x: fx + 0.5, y: fy + 1, z: gz + 0.9, w: 0.3, h: 1.8 }, 0, -1) && !canHop(w, { x: fx + 1.5, y: fy + 1, z: gz + 0.9, w: 0.3, h: 1.8 }, 0, -1));
   // walk through a little off the middle, so you brush the fence beside the gate
   stand(fx + 0.72, gz + 3.5);
-  S.opts.autoJump = true;
   let jumps = 0, wasGround = true;
   g.ctl.y = -1;
   for (let i = 0; i < 180; i++) { run(g, 1 / 60); if (wasGround && P.vy > 3) jumps++; wasGround = P.onGround; }

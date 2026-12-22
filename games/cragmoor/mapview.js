@@ -5,7 +5,7 @@
 //     other players. A zooms, B / X / a tap outside closes.
 // Colours come from each block's top texture (textures.js makes them), sampled lazily and cached.
 
-import { BLOCKS, I, B, CHUNK } from './defs.js';
+import { BLOCKS, I, B } from './defs.js';
 import { S, world, R } from './state.js';
 import { text } from './screens.js';
 

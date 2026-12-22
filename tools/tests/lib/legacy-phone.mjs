@@ -24,10 +24,11 @@ async function gz(text) {
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
 
-// A Cragmoor world made by the current game, laid out in the old k.db keys ('save:<id>', '<id>:<piece>').
+// A Cragmoor world made by the current game but in the formats of then (save 2, blocks 1), laid out in the old k.db keys ('save:<id>', '<id>:<piece>').
 async function oldCragmoorWorld() {
   const g = await loadGame('cragmoor');
   const d = g.debug, db = fakeWorlds();
+  Object.assign(d.F, { save: 2, world: 1 });
   g.k.worlds = db;
   d.reset(g.k, SEED);
   const play = async (secs) => { for (let i = 0; i < secs * 60; i++) { g.game.update(1 / 60, g.k); if (i % 4 === 0) await tick(); } };
@@ -45,7 +46,7 @@ async function oldCragmoorWorld() {
   const rename = (s) => s.split(id).join(OLD_WORLD);
   const kv = new Map();
   for (const [k, v] of db.m) kv.set(`cragmoor:${rename(k)}`, v && typeof v === 'object' && v.worldId ? { ...v, worldId: OLD_WORLD } : v);
-  const slot = { v: g.game.saveVersion, at: Date.now(), data: { ...g.game.save(g.k), worldId: OLD_WORLD } };
+  const slot = { v: 2, at: Date.now(), data: { ...g.game.save(g.k), worldId: OLD_WORLD } };
   return { kv, slot, list: list.map((w) => (w.id === id ? { ...w, id: OLD_WORLD } : w)), block: [x, y + 1, z], blockId: B.ashplanks, hp: 13 };
 }
 

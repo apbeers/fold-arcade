@@ -18,7 +18,7 @@
 // same physics as the player. Models (boxes) are drawn by render.js from MOBS[type].model.
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
-import { B, I, SOLID, HEIGHT } from './defs.js';
+import { B, SOLID, HEIGHT } from './defs.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
 
