@@ -799,7 +799,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   function crash() {
     if (crashed) return;
     crashed = threw;
-    try { k.online.room?.background(); } catch { /* not hosting */ }      // (friends playing carry on without this phone)
+    k.online.room?.background()?.catch(() => {});      // (friends playing carry on without this phone)
     help.closeAll(); controls.close(true); k.menu.close();
     overlayStep = null; menuOpen = true;
     sound.pauseLoops(true); releaseLock();
