@@ -306,10 +306,11 @@ export function plan(paths) {
 
 // The plan cut down to what runs before a deploy: every bot it has (all of them when shared core changed) and
 // its browser tests that are in GATE.
-export function gate(paths) {
+// GATE_PART=bots or browser (each on a machine of its own in tests.yml) keeps only those.
+export function gate(paths, part = process.env.GATE_PART) {
   const p = plan(paths), tests = allTests();
   const runs = p.runs || new Map(tests.map((t) => [t, { games: null, why: new Set(p.full) }]));
-  return { runs: new Map([...runs].filter(([t]) => t.startsWith('bots/') || GATE.includes(t))) };
+  return { runs: new Map([...runs].filter(([t]) => (t.startsWith('bots/') || GATE.includes(t)) && (!part || t.startsWith(`${part}/`)))) };
 }
 
 // The paths changed on this branch since it left `base`, plus uncommitted and new files.

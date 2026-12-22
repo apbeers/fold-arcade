@@ -1,11 +1,5 @@
 name: Flake hunt
 
-# What must pass before anything goes live, and the whole suite every night.
-# - Called by pages.yml on a push to main: the tests for everything changed since the version that is live now
-#   (tools/tests/run.sh --gate: the bots the change needs and a short browser smoke, chosen by tools/tests/map.mjs).
-# - Pull requests: the same, compared with the branch they go into. No secrets, and a read-only token.
-# - Every night, and by hand (Actions > Tests > Run workflow): every test.
-
 on:
   push:
     branches: [claude/gate-proof]
@@ -16,11 +10,16 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+<<<<<<< HEAD
+=======
+    # the bots and the browser tests side by side, each on a machine of its own: quicker, and steadier
     strategy:
       fail-fast: false
       matrix:
-        n: [gate1, gate2, gate3, gate4, gate5, gate6]
-    timeout-minutes: 40
+        part: [bots, browser]
+        n: [1, 2, 3, 4, full]
+>>>>>>> worktree-agent-ad3047ddf626c54d9
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,5 +43,23 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/browser/node_modules" >> "$GITHUB_ENV"
           (cd server && uv sync --locked --quiet)
       - name: Tests
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT: ${{ github.event_name }}
+          SITE: https://andrewbeers.me/fold-arcade/
+          CALLED: ${{ github.workflow }}
+<<<<<<< HEAD
         run: |
-          case ${{ matrix.n }} in gate*) tools/tests/run.sh --gate all ;; *) tools/tests/run.sh ;; esac
+          if [ ${{ matrix.n }} = full ]; then tools/tests/run.sh $GATE_PART; else tools/tests/run.sh --gate all; fi
+      - name: Screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+<<<<<<< HEAD
+          name: test-output
+=======
+          name: test-output-${{ matrix.part }}-${{ matrix.n }}
+>>>>>>> worktree-agent-ad3047ddf626c54d9
+          path: tools/tests/out
+          if-no-files-found: ignore
+          retention-days: 7

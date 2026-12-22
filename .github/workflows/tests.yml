@@ -20,6 +20,14 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+<<<<<<< HEAD
+=======
+    # the bots and the browser tests side by side, each on a machine of its own: quicker, and steadier
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [bots, browser]
+>>>>>>> worktree-agent-ad3047ddf626c54d9
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,9 +56,17 @@ jobs:
           EVENT: ${{ github.event_name }}
           SITE: https://andrewbeers.me/fold-arcade/
           CALLED: ${{ github.workflow }}
+<<<<<<< HEAD
         run: |
           if [ "$EVENT" = pull_request ]; then base="origin/$BASE_REF"
           elif [ "$EVENT" = schedule ] || [ "$CALLED" = Tests ]; then tools/tests/run.sh; exit
+=======
+          GATE_PART: ${{ matrix.part }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="origin/$BASE_REF"
+          elif [ "$EVENT" = schedule ] || [ "$CALLED" = Tests ]; then
+            if [ "$GATE_PART" = bots ]; then tools/tests/run.sh bots server; else tools/tests/run.sh browser; fi; exit
+>>>>>>> worktree-agent-ad3047ddf626c54d9
           else
             # Compared with what is live, not with the last push: a change whose tests failed (or were
             # overtaken by a newer push) is tested again with the next one. If in doubt: every bot.
@@ -63,7 +79,11 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
+<<<<<<< HEAD
           name: test-output
+=======
+          name: test-output-${{ matrix.part }}
+>>>>>>> worktree-agent-ad3047ddf626c54d9
           path: tools/tests/out
           if-no-files-found: ignore
           retention-days: 7
