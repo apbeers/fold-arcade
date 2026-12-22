@@ -51,7 +51,9 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
      fails on a stray colour. Fold today's `THEME_VARS` (`kit/frame.js`) into it so a game can still dress its menus.
    - **Controller:** same palette: flat paper or ink body, hairline edges, clay for the main button, clear pressed state.
      Sizes, places and feel don't change. Dark while playing at night, or matching the theme: show the owner both.
-   - Cragmoor's own drawn menus and the games' art stay as they are.
+   - **Scope (owner): the platform and the controller only.** Home, Settings, share and scan, friends, the platform's
+     own menus and notices, and the controller. Games keep their own styling: their art, screens, and a game's own
+     `menuTheme` always win over the platform theme, and switching themes never changes them.
    - Show the owner screenshots (home, Settings, pause menu, controller; phone and computer) before it goes live.
    - **Two themes from the start:** today's look is kept as a theme of its own beside the new one, with a theme switcher
      in Settings that changes everything at once (home, Settings, menus, controller) with no reload. A third theme should
