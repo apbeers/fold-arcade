@@ -11,3 +11,45 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    request thread; that was wrong (each request already had its own thread). The server's database
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
+
+## Next pass: owner's notes (from 2026-12-22, not started; wait for the owner's go)
+
+1. **Computer: get rid of the "your mouse pointer is hidden, press Esc" banner.** Nothing in our code draws it: it's
+   the browser's own notice when a game takes the mouse (`requestPointerLock`, `kit/kit.js`), and a page can't switch it
+   off. Find out what can be done: take the mouse as rarely as possible (menus in and out may be re-taken quietly if we
+   let go of it ourselves rather than by Esc), and compare browsers and the installed app. If it can't go
+   completely, tell the owner the choice left: show it once per session, or look around without taking the mouse.
+2. **Weather is rain and snow only** (plus clear skies), each from light to heavy.
+   - **Rain:** heavy rain gets properly dark and stormy, with lightning and thunder. Today's storm is too mild.
+   - **Snow:** from light snowfall to a heavy snowstorm.
+   - **Snow settles:** thin layers build up on the ground while it snows. They never replace or destroy what's there:
+     grass and flowers poke up through them. It melts away after the storm once
+     the sun comes out; in cold places (tundra, high mountains) it stays all the time. Decide in the build: digging,
+     depth, what a host shares, and keeping it cheap to draw and small to save (any saved change ships its conversion).
+3. **No shiny ground in the rain.** Remove the slight reflection on wet ground (`looks.js` and the ground's shader).
+4. **Remove the Guide altogether** (owner: "more complicated than it's worth"), everywhere: the kit's manual pages, search
+   and viewer (`kit/manual*.js`, `platform-manual.js`), every game's `manual.js`, Cragmoor's `guide.js` and its Guide tab
+   and title entry, the pause menu, home and Settings entries, the T key, its tests, the template and the docs. Keep:
+   the Controls page (keys and buttons), Cragmoor's recipes in the Craft tab, and Options > Goals (off by default; the
+   live goals list sits in the Guide today, so find it a small home or drop the list). Make sure nothing a player needs
+   lived only in the Guide.
+5. **A new look for the arcade and the controller, in the spirit of claude.dev and anthropic.com, as a swappable theme.**
+   Owner: "how it does menus and hoverovers... the color scheme and fonts, I like all of that... make themes something
+   where the CSS is centralized so we could switch themes out."
+   - **What those sites do** (looked at 2026-12-22, phone and computer): warm paper background `#faf9f5`, near-black ink
+     `#141413`, quiet greys between (`#f5f4ed`, `#e8e6dc`, `#b0aea5`, `#73726c`, `#3d3d3a`), one clay accent
+     (`#d97757`, pressed `#c6613f`), and small touches of olive, sky, fig and cactus. A mono face for labels, tabs and
+     numbers (small, uppercase), a clean sans for reading, a serif for big statements. Lists are rows split by hairlines,
+     not cards; small pixel icons; solid ink buttons, or light pills with a hairline border; no glow or heavy shadow.
+     Hover: a row fills and its arrow slides in, a button gains a thin ring, text goes from grey to ink; 0.1-0.2 s,
+     ease-out. Claude.dev shows its keyboard shortcuts as `[S] SEARCH`. Dark sections use the same greys reversed.
+   - **Ours, not theirs:** no logos, mascot, artwork or their fonts (Anthropic Sans/Serif/Mono aren't ours to use). Pick
+     openly licensed faces with the same feel, in the offline files, keeping the download small.
+   - **One place for style:** one theme file of named values (colours, fonts, sizes, corners, lines, motion) that home,
+     Settings, share and scan, pause menus, notices and the controller all read; no colours anywhere else (152
+     different ones today, across the kit's css and the pages; the controller too, `kit/pad.js`). A theme is a file, chosen in Settings, light and dark; a test
+     fails on a stray colour. Fold today's `THEME_VARS` (`kit/frame.js`) into it so a game can still dress its menus.
+   - **Controller:** same palette: flat paper or ink body, hairline edges, clay for the main button, clear pressed state.
+     Sizes, places and feel don't change. Dark while playing at night, or matching the theme: show the owner both.
+   - Cragmoor's own drawn menus and the games' art stay as they are.
+   - Show the owner screenshots (home, Settings, pause menu, controller; phone and computer) before it goes live.
