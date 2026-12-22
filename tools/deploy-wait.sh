@@ -15,12 +15,12 @@ REPO=apbeers/fold-arcade
 SHA=$(git rev-parse "${1:-HEAD}") || exit 1
 END=$((SECONDS + ${DEPLOY_WAIT:-100}))
 api() { gh api "repos/$REPO/$1" "${@:2}" 2>/dev/null; }
-# one line per run: id, status, conclusion, attempt, name (the last attempt of each)
-runs() { api "actions/runs?head_sha=$SHA&per_page=50" --jq '.workflow_runs[] | [.id, .status, (.conclusion // "-"), .run_attempt, .name] | @tsv'; }
+# one line per run the push set off (not nightly or by-hand ones): id, status, conclusion, attempt, name
+runs() { api "actions/runs?head_sha=$SHA&per_page=50" --jq '.workflow_runs[] | select(.event == "push" or .event == "pull_request") | [.id, .status, (.conclusion // "-"), .run_attempt, .name] | @tsv'; }
 why() {   # the failed jobs of a run, and what they said
   api "actions/runs/$1/jobs" --jq '.jobs[] | select(.conclusion == "failure") | [.id, .name] | @tsv' | while IFS=$'\t' read -r job name; do
     echo "  $name:"
-    api "actions/jobs/$job/logs" | sed 's/^[0-9TZ:.-]* //' | grep -E '^(FAIL|FAILED|TIMED OUT)|##\[error\]' | head -12 | sed 's/^/    /'
+    api "actions/jobs/$job/logs" | sed 's/^[0-9TZ:.-]* //' | grep -E '^(FAIL|FAILED|TIMED OUT)|##\[error\]' | awk '!seen[$0]++' | cut -c1-240 | head -12 | sed 's/^/    /'
   done
 }
 seen=

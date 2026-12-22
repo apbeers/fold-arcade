@@ -38,7 +38,7 @@
 // People and sharing (kit/people.js builds the screens' flows on these):
 //   await cloud.setLook({ color, icon })   the player's colour and picture
 //   cloud.prefs() { auto_friends, show_presence } (kept here), await setPrefs({...}); await friends();
-//   removeFriend(id); joinFriend(worldId); ask(worldId); asks(); answerAsk(id, yes); askOf(id)
+//   removeFriend(id); joinFriend(worldId); ask(worldId); asks(); answerAsk(id, yes)
 //   await peekPlayer(code) / peekInvite(code) / joinInvite(code); await worldInfo(space, id) (registers a world
 //   made here; { uuid, role, ... } or null offline); invite(space, id, { once }); newInvite(space, id);
 //   members(space, id); removeMember(space, id, player); setOpen(space, id, on); localWorld(uuid)
@@ -514,10 +514,11 @@ export function createCloud(v = defaultVault, opts = {}) {
   const liveFns = new Set();
   let liveWanted = false, welcome = null, waiters = [];
   const tell = (m) => { for (const fn of liveFns) { try { fn(m); } catch (e) { console.warn('online: a listener failed', e); } } };
+  const Socket = opts.socket ?? globalThis.WebSocket;      // (tests: false for none, or their own)
   function connect() {
-    if (!(started || liveWanted) || sock || !url || typeof WebSocket !== 'function' || opts.socket === false || !ident()?.token) return;
+    if (!(started || liveWanted) || sock || !url || typeof Socket !== 'function' || !ident()?.token) return;
     let ws;
-    try { ws = new WebSocket(url.replace(/^http/, 'ws') + '/ws'); } catch { return; }
+    try { ws = new Socket(url.replace(/^http/, 'ws') + '/ws'); } catch { return; }
     sock = ws;
     ws.onopen = () => { sockWait = 1000; ws.send(JSON.stringify({ t: 'hello', token: ident()?.token })); };
     ws.onmessage = async (e) => {
@@ -537,13 +538,14 @@ export function createCloud(v = defaultVault, opts = {}) {
       else if (m.t === 'signed_out') signedOut();
     };
     ws.onclose = (e) => {
-      if (sock === ws) sock = null;
+      if (sock !== ws) return;                 // (given up on already: restart)
+      sock = null;
       const was = welcome;
       welcome = null;
       if (liveWanted || log.joinId()) log.add('socket.down', { close: e.code, was: !!was }, { level: 'warning' });
       if (was) tell({ t: '_down' });
       if (e.code === 4401) { signedOut(); const w = waiters; waiters = []; for (const x of w) x.rej(Object.assign(new Error('signed out'), { code: 'unauthorized' })); return; }
-      if (started || liveWanted) { setTimeout(connect, sockWait); sockWait = Math.min(opts.sockMaxWait ?? 30e3, sockWait * 2); }
+      if (started || liveWanted) { setTimeout(connect, sockWait); sockWait = Math.min(opts.sockMaxWait ?? (liveWanted ? 4000 : 30e3), sockWait * 2); }
     };
     ws.onerror = () => { /* onclose follows */ };
   }
@@ -564,6 +566,15 @@ export function createCloud(v = defaultVault, opts = {}) {
     on(fn) { liveFns.add(fn); return () => liveFns.delete(fn); },
     get welcome() { return welcome; },
     get up() { return !!(sock && welcome); },
+    // The socket looks open but nothing comes from it (a phone that changed networks): a new one, now.
+    restart() {
+      const ws = sock;
+      sockWait = 200;
+      if (!ws) { connect(); return; }
+      ws.onmessage = null;
+      try { ws.close(); } catch { /* gone */ }
+      ws.onclose?.({ code: 4000 });            // (a dead one can take a minute to say so itself)
+    },
     // tests: the socket drops, as when a phone loses its connection
     _drop() { try { sock?.close(); } catch { /* gone */ } },
   };
@@ -737,7 +748,6 @@ export function createCloud(v = defaultVault, opts = {}) {
     async joinFriend(world) { const a = await api.request('POST', '/api/me/friends/join', { world }); kick(0); return a.world; },
     async ask(world) { return (await api.request('POST', '/api/asks', { world })).ask; },
     asks: () => api.request('GET', '/api/asks'),
-    async askOf(id) { return (await api.request('GET', `/api/asks/${id}`)).ask; },
     async answerAsk(id, yes) { return (await api.request('POST', `/api/asks/${id}`, { answer: yes ? 'yes' : 'no' })).ask; },
     async peekPlayer(code) { return (await call('POST', '/api/signin/peek', { code }, { auth: false })).player; },
     async peekInvite(code) { return api.request('POST', '/api/invites/peek', { code }); },

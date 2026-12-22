@@ -1,6 +1,6 @@
 """The one realtime socket each signed-in app keeps open (/ws): hello with the device token, then enter a
 world or room to be present there, relay small messages
-when a direct link fails, and chat. Nothing sent here is stored. Server pushes (host changes, store changes,
+to one device there, and chat. Nothing sent here is stored. Server pushes (host changes, store changes,
 world list changes, kicks) arrive on the same socket. Message reference: docs/online.md ("Socket")."""
 
 import asyncio
@@ -21,6 +21,9 @@ from fold.pool import pooled
 
 from . import presence
 from .presence import group
+
+
+waiting = set()  # worlds whose owner's connection dropped: tasks that close them unless the owner is back
 
 
 class Bucket:
@@ -72,19 +75,25 @@ def check_enter(world_id, player_id):
 @pooled
 def after_leave(world_id, leaving_player, leaving_device=None):
     """After someone leaves: a host that left keeps its lease only a few seconds more (HOST_GONE_SECS: time
-    to come back after a blip), so another member can take over soon. If it was the owner, the world is
-    owner-only and none of the owner's devices remain, close it for everyone and drop the host lease. A
-    room's idle clock starts now."""
+    to come back after a blip), so another member can take over soon. A room's idle clock starts now. True if
+    this may leave an owner-only world without its owner (close_ownerless)."""
     from . import lease
     from .models import World
 
     World.objects.filter(id=world_id).update(updated_at=timezone.now())
     if leaving_device is not None:
         lease.host_left(world_id, leaving_device)
-    w = World.objects.filter(id=world_id).first()
-    if w is None or w.open_without_owner or str(w.owner_id) != leaving_player:
-        return
-    if presence.player_in(w.id, w.owner_id):
+    return World.objects.filter(id=world_id, open_without_owner=False, owner_id=leaving_player).exists()
+
+
+@pooled
+def close_ownerless(world_id):
+    """An owner-only world none of the owner's devices are in: closed for everyone, the host lease dropped."""
+    from . import lease
+    from .models import World
+
+    w = World.objects.filter(id=world_id, open_without_owner=False).first()
+    if w is None or presence.player_in(w.id, w.owner_id):
         return
     presence.kick_world(w.id, "owner_away")
     lease.clear(w)
@@ -144,7 +153,7 @@ class Socket(AsyncWebsocketConsumer):
 
     async def connect(self):
         self.opened = time.monotonic()
-        self.relayed = {}  # relayed messages sent, per device ("all": to everyone)
+        self.relayed = {}  # relayed messages sent, per device
         origin = header(self.scope, "origin")
         if origin and not origin_allowed(origin):
             self.note("ws.refused", logging.WARNING, reason="origin", close=4403, origin=origin[:80])
@@ -257,7 +266,7 @@ class Socket(AsyncWebsocketConsumer):
         await self.send_json({"t": "left", **ref})
 
     async def relay(self, msg, ref):
-        """A small message to one present device ({to}) or everyone else present (no `to`)."""
+        """A small message to one present device ({to})."""
         if not self.world:
             return await self.fail("not_present", "enter a world first", ref)
         size = size_of(msg.get("data"))
@@ -270,24 +279,15 @@ class Socket(AsyncWebsocketConsumer):
                 self.note("ws.relay_refused", logging.WARNING, reason="rate_limited")
             return await self.fail("rate_limited", "too many relayed messages", ref)
         out = {"t": "relay", "world": self.world, "from": self.device_id, "data": msg.get("data")}
-        to = msg.get("to")
-        if to is not None:
-            to = str(to)
-            if not presence.device_in(self.world, to):
-                if once(("absent", self.channel_name, to, "relay"), 5):
-                    self.note("ws.target_absent", logging.WARNING, on="relay", to=to[:36])
-                return await self.fail("not_present", "that device isn't here", ref)
-            self.count_relay(to)
-            await self.channel_layer.group_send(group("d", to), {"type": "push", "msg": out})
-        else:
-            self.count_relay("all")
-            await self.channel_layer.group_send(group("w", self.world),
-                                                {"type": "push_others", "msg": out, "skip": self.device_id})
-
-    def count_relay(self, to):
+        to = str(msg.get("to", ""))
+        if not presence.device_in(self.world, to):
+            if once(("absent", self.channel_name, to, "relay"), 5):
+                self.note("ws.target_absent", logging.WARNING, on="relay", to=to[:36])
+            return await self.fail("not_present", "that device isn't here", ref)
         if to not in self.relayed:
             self.note("ws.relay_start", to=to[:36])
         self.relayed[to] = self.relayed.get(to, 0) + 1
+        await self.channel_layer.group_send(group("d", to), {"type": "push", "msg": out})
 
     async def chat(self, msg, ref):
         """A chat line to everyone present (sender included). Passed along, never stored."""
@@ -320,11 +320,13 @@ class Socket(AsyncWebsocketConsumer):
 
     # ------------------------------------------------------------ presence
 
-    async def broadcast_presence(self, world_id):
+    async def broadcast_presence(self, world_id, **more):
         await self.channel_layer.group_send(group("w", world_id), {"type": "push", "msg": {
-            "t": "presence", "world": world_id, "here": presence.here(world_id)}})
+            "t": "presence", "world": world_id, "here": presence.here(world_id), **more}})
 
-    async def leave_world(self):
+    async def leave_world(self, dropped=False):
+        """Out of the world. dropped: the connection went, so they may be back in a moment; otherwise the others
+        hear they're gone for good (`gone`)."""
         world_id, self.world = self.world, None
         if world_id is None:
             return
@@ -333,9 +335,16 @@ class Socket(AsyncWebsocketConsumer):
         await self.channel_layer.group_discard(group("w", world_id), self.channel_name)
         if presence.leave(self.device_id, self.channel_name) is None:
             return
-        await self.broadcast_presence(world_id)
-        await after_leave(world_id, self.player_id, self.device_id)
+        await self.broadcast_presence(world_id, **({} if dropped else {"gone": [self.device_id]}))
+        if await after_leave(world_id, self.player_id, self.device_id):
+            task = asyncio.create_task(self.owner_gone(world_id, settings.OWNER_GONE_SECS if dropped else 0))
+            waiting.add(task)  # (asyncio itself keeps only a weak reference)
+            task.add_done_callback(waiting.discard)
         await tell_friends(self.player_id)
+
+    async def owner_gone(self, world_id, secs):
+        await asyncio.sleep(secs)
+        await close_ownerless(world_id)
 
     async def disconnect(self, code):
         if self.hello_timer:
@@ -343,7 +352,7 @@ class Socket(AsyncWebsocketConsumer):
         self.note("ws.disconnect", close=code, secs=round(time.monotonic() - self.opened),
                   signed_in=self.device is not None)
         if self.device is not None:
-            await self.leave_world()
+            await self.leave_world(dropped=True)
             await self.channel_layer.group_discard(group("p", self.player_id), self.channel_name)
             if presence.offline(self.channel_name):
                 await tell_friends(self.player_id)
@@ -353,10 +362,6 @@ class Socket(AsyncWebsocketConsumer):
 
     async def push(self, event):
         await self.send_json(event["msg"])
-
-    async def push_others(self, event):
-        if event.get("skip") != self.device_id:
-            await self.send_json(event["msg"])
 
     async def kick(self, event):
         if self.world and self.world == event["world"]:

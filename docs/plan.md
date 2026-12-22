@@ -8,23 +8,15 @@ Delete each item when it ships; delete this file when it's empty.
 ## 1. Saves you can trust
 - Try one restore of a database backup (steps in `server/AGENTS.md`).
 
-## 2. Playing together that survives a phone
-- R A short connection drop loses a guest's actions and the host forgets them: relink after every re-entry, keep unsent messages (`peer.js`, `online.js`).
-- R A host with a dead socket can keep renewing: require presence, send the existing ping. R A server crash can close live rooms: grace after start.
-- R A removed player can rejoin with the old code. T Same for a removed friend.
-- T Two-phone (lockstep) games end on any blip: 10 s grace.
-- T Cragmoor: a guest's full bag loses items; dropped stacks become 1 on a host change; breaking an unopened chest destroys loot; the world stops when the host dies; dying while riding; the boss after a host change; goals reset on rejoin.
-
 ## 3. Safety net
 - Missing tests: signed out remotely; quota full; opening a game from a friend's Join.
 
 ## 4. Remove and simplify
-- Dead: relay-to-all, `GET /asks/<id>`, `retire_old_schema`, stale wording ("signalling", relay 60/s).
-- One share/scan path: `net.js` screens into `share.js`; `k.online` stops repeating `cloud`; `session.js` folds into `online.js`; one `add_member` on the server.
+- Dead: `retire_old_schema`, stale wording ("signalling", relay 60/s).
+- One share/scan path: `net.js` screens into `share.js`; `k.online` stops repeating `cloud`.
 - People see two codes: My code (add me) and Invite (join this). The private sign-in code lives in Settings. "Once" invites and the 3-word add-me code go.
 - A kit "play together" screen: host, join, lobby, errors, leaving, "you're alone". Kart Rally, Knockabout, Cragmoor and the template use it.
 - Split `kit.js` (991 lines) into desktop/mouse, layout, pause menu.
-- The Cragmoor extras, as decided below.
 
 ## 5. Easy to add a game
 - Template: joining works by touch (it says Y; the pad has A and B), shows online errors, opens from `k.launch.world`, uses `k.menu`.
@@ -32,7 +24,6 @@ Delete each item when it ships; delete this file when it's empty.
   Targets: root 4-5 KB (platform first, fix the "online server is on full-features" line) · games 5 · kit 22 → 7 · Cragmoor 15 → 7 · `docs/online.md` 25 → 4 with the wire contract in `server/API.md` · tests README 18 → 3. A test checks sizes and dead links.
 
 ## Owner decisions (2026-12-22: go)
-Remove the on-device AI chatbot. Keep all games. Cut Cragmoor's extras (vaults and boss, bees and cooking, two of three
-texture packs, most option rows). Add the test gate (done). Keep the old-save import: its migration mechanism is a permanent
+Remove the on-device AI chatbot. Keep all games. Cragmoor stays cut down to its core (done). Add the test gate (done). Keep the old-save import: its migration mechanism is a permanent
 feature. Fix all the bugs and do the other recommendations. On sign-in the account's save wins; Remove really keeps
 someone out; old save versions last 30 days.

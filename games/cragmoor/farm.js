@@ -199,14 +199,22 @@ export function dropLoose(item, x, y, z, n = 1, { dmg = 0, keep = false, pop = f
   return l;
 }
 
+// Into your bag; what doesn't fit lands at your feet, for when there's room. Returns how many fitted.
+export function stow(id, n = 1, dmg = 0, { keep = false } = {}) {
+  const left = give(id, n, dmg), P = S.player;
+  if (left && T?.guest) T.s.send('drops', { x: P.x, y: P.y, z: P.z, items: [[id, left, dmg, Math.random()]], back: 1, keep: keep ? 1 : 0 }, 0, { resend: true });
+  else if (left) dropLoose(id, P.x, P.y, P.z, left, { dmg, keep }).wait = 2;
+  return n - left;
+}
+
 // Dying in Survival: your bag and armor scatter where you fell.
 export function dropEverything() {
   const P = S.player, items = [];
-  P.inv.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0]); P.inv[i] = null; });
-  P.armor.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0]); P.armor[i] = null; });
+  P.inv.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0, Math.random()]); P.inv[i] = null; });
+  P.armor.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0, Math.random()]); P.armor[i] = null; });
   if (!items.length) return 0;
   const at = { x: P.x, y: Math.max(1, P.y), z: P.z };
-  if (T?.guest) T.s.send('drops', { ...at, items }, 0);
+  if (T?.guest) T.s.send('drops', { ...at, items }, 0, { resend: true });
   else for (const [id, n, dmg] of items) dropLoose(id, at.x, at.y, at.z, n, { dmg, keep: true, spread: 2.2 });
   return items.length;
 }
@@ -239,24 +247,28 @@ export function updateLoose(dt, k) {
     if (l.age < 0.5) return true;
     l.wait = Math.max(0, (l.wait || 0) - dt);
     const near = (o, r) => !o.dead && Math.abs(o.x - l.x) < r && Math.abs(o.z - l.z) < r && l.y > o.y - 1 && l.y < o.y + 2;
-    if (S.phase === 'play' && !l.wait) {
+    if (l.wait) return true;
+    if (S.phase === 'play') {
       if (near(P, 1.2)) {
         const left = give(l.item, l.n, l.dmg || 0);
-        if (left === l.n) { l.wait = 2; return true; }          // bag full
-        snd.pickup(k);
-        toast(`+${l.n - left} ${ITEMS[l.item].name}`, '#c8f0a0');
-        if (left) { l.n = left; l.wait = 2; return true; }
-        return false;
-      }
-      if (near(P, 2.6)) {
+        if (left < l.n) {
+          snd.pickup(k);
+          toast(`+${l.n - left} ${ITEMS[l.item].name}`, '#c8f0a0');
+          if (!left) return false;
+          l.n = left;
+        }
+        l.wait = 2;                                             // bag full: someone else may have room
+      } else if (near(P, 2.6)) {
         // close by: it slides over to you
         const dx = P.x - l.x, dz = P.z - l.z, d = Math.hypot(dx, dz) || 1, v = Math.min(d, 7 * dt);
         if (!world.isSolid(l.x + dx / d * v, l.y + 0.1, l.z + dz / d * v)) { l.x += dx / d * v; l.z += dz / d * v; }
         if (P.y > l.y + 0.3 && !world.isSolid(l.x, l.y + 0.5, l.z)) l.y += Math.min(P.y - l.y, 4 * dt);
       }
     }
-    for (const o of S.others || []) if (near(o, 1.2)) { T.giveTo(o.id, [[l.item, l.n, l.dmg || 0]]); return false; }
-    return true;
+    const by = (S.others || []).filter((o) => near(o, 1.2));    // (any of them: the nearest may have a full bag)
+    if (!by.length) return true;
+    T.giveTo(by[Math.floor(Math.random() * by.length)].id, [[l.item, l.n, l.dmg || 0, l.keep ? 1 : 0]]);
+    return false;
   });
 }
 

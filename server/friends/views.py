@@ -65,7 +65,8 @@ def _by_friend_code(request):
     rate_limit("friendadddev", request.device.pk, settings.RATE_FRIEND_ADD)
     code = codes.normalize(request.data.get("code"), codes.FRIEND_WORDS)
     other = Player.objects.filter(friend_code=code, archived_at__isnull=True).first() if code else None
-    if other is None:
+    # (someone they removed finds the code wrong: it's theirs to undo, and not told)
+    if other is None or services.removed_by(other.pk, request.player.pk):
         raise not_found("code_invalid", "that friend code isn't right (or a newer one replaced it)")
     if other.pk == request.player.pk:
         raise ApiError(409, "self", "that's your own friend code")
@@ -82,7 +83,7 @@ def peek_friend(request):
 @api("POST")
 def add_friend(request):
     """Add a player by their friend code (5 words, safe to share). Both ways, like an explicit invite: it also
-    brings back someone who was removed. The code gives nothing else (no saves, no sign-in)."""
+    brings back someone you removed. The code gives nothing else (no saves, no sign-in)."""
     other = _by_friend_code(request)
     already = services.are_friends(request.player.pk, other.pk)
     if not already:
@@ -95,7 +96,8 @@ def add_friend(request):
 def join_friend(request):
     """Join a friend's world or room straight from the friends list: a member enters as usual; a room lets
     friends of anyone in it in; anything else needs an ask."""
-    from worlds.models import Member, World
+    from worlds.members import add_member
+    from worlds.models import World
     from worlds.views import member_world, world_json
 
     w = World.objects.select_related("owner").filter(id=_uuid(request.data.get("world"))).first()
@@ -103,16 +105,7 @@ def join_friend(request):
         raise not_found()
     if not services.can_join_directly(w, request.player):
         raise ApiError(403, "ask_needed", "ask the owner to let you in")
-    if not Member.objects.filter(world=w, player=request.player).exists():
-        with transaction.atomic():
-            if Member.objects.filter(world=w).count() >= w.max_members:
-                raise ApiError(409, "world_full", f"this one is full ({w.max_members} players)")
-            m = Member.all_objects.filter(world=w, player=request.player).first()
-            if m is None:
-                Member.objects.create(world=w, player=request.player)
-            else:
-                m.archived_at, m.joined_at = None, timezone.now()
-                m.save(update_fields=["archived_at", "joined_at"])
+    if add_member(w, request.player):
         presence.to_player(request.player.pk, {"t": "worlds"})
     note(request, "friend.join", w.pk, game=w.game, persistent=w.persistent, here=len(presence.here(w.id)))
     return {"world": world_json(member_world(request, w.id), request.player)}
@@ -145,13 +138,11 @@ def asks(request):
     return {"ask": ask_json(a)}, 201
 
 
-@api("GET", "POST")
+@api("POST")
 def ask(request, ask_id):
     a = live_asks().filter(pk=ask_id).first()
     if a is None or request.player.pk not in (a.player_id, a.world.owner_id):
         raise not_found()
-    if request.method == "GET":
-        return {"ask": ask_json(a)}
     if a.world.owner_id != request.player.pk:
         raise ApiError(403, "owner_only", "only the world's owner can answer")
     answer = request.data.get("answer")
@@ -159,28 +150,19 @@ def ask(request, ask_id):
         raise bad("answer must be 'yes' or 'no'")
     if a.answer:
         return {"ask": ask_json(a)}
-    from worlds.models import Member
+    from worlds.members import add_member
 
     with transaction.atomic():
         a = Ask.objects.select_for_update().get(pk=a.pk)
         if not a.answer:
             if answer == "yes":
-                w = a.world
-                m = Member.all_objects.filter(world=w, player=a.player).first()
-                if m is None or m.archived:
-                    if Member.objects.filter(world=w).count() >= w.max_members:
-                        raise ApiError(409, "world_full", f"this one is full ({w.max_members} players)")
-                    if m is None:
-                        Member.objects.create(world=w, player=a.player)
-                    else:
-                        m.archived_at, m.joined_at = None, timezone.now()
-                        m.save(update_fields=["archived_at", "joined_at"])
+                add_member(a.world, a.player)
             a.answer, a.answered_at = answer, timezone.now()
             a.save(update_fields=["answer", "answered_at"])
     a = live_asks().get(pk=a.pk)
     note(request, "ask.answered", a.world_id, ask=a.pk, answer=a.answer, asker=str(a.player_id))
     if answer == "yes":
-        services.befriend(a.world.owner, a.player, explicit=True)
+        services.befriend(a.world.owner, a.player, explicit=True, invited_at=a.created_at)  # they asked, the owner agreed
         presence.to_player(a.player_id, {"t": "worlds"})
         presence.to_player(a.player_id, {"t": "friends"})  # the friend's world: Join now, not Ask
     presence.to_player(a.player_id, {"t": "asked", "ask": ask_json(a)})

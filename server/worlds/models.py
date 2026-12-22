@@ -44,11 +44,12 @@ class World(Archivable):
 
 
 class Member(Archivable):
-    """A player in a world. Archived = removed by the owner or left; joining again restores the row."""
+    """A player in a world. Archived = left, or removed by the owner (`removed`); worlds/members.py adds and removes."""
 
     world = models.ForeignKey(World, on_delete=models.CASCADE, related_name="members")
     player = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="memberships")
     joined_at = models.DateTimeField(default=timezone.now)
+    removed = models.BooleanField(default=False, help_text="Removed by the owner: only the owner can let them back in.")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["world", "player"], name="one_membership")]

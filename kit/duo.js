@@ -33,8 +33,7 @@ export async function duoLink(online, { host, code = null, world = null, title =
       if (w.game && w.game !== online.game) throw new Error('That code is for another game');
       id = w.id;
     }
-    room = online.enter(id, { max: 2 });
-    room.lockstep = true;               // (a paused lockstep game waits for both: kit.js)
+    room = online.enter(id, { max: 2, role: host ? 'host' : 'guest' });     // (the host never changes; a dropped phone has a while to come back)
     await room.ready;
     const link = makeLink(room, !!host);
     if (host) {
@@ -56,7 +55,7 @@ export async function duoLink(online, { host, code = null, world = null, title =
 }
 
 function makeLink(room, isHost) {
-  let done = false, delay = null;
+  let done = false, left = false, delay = null;
   const rtts = [];
   const link = {
     isHost, peer: null, queue: [], every: 3, delay: 4,
@@ -66,7 +65,7 @@ function makeLink(room, isHost) {
         if (m.type === 'd' && m.from === link.peer) link.queue.push(m.data);
         else if (m.type === 'duo' && m.from === link.peer) control(m.data);
         else if (m.type === 'join' && isHost && !link.peer) link.peer = m.from;
-        else if ((m.type === 'leave' && m.from === link.peer) || m.type === 'end' || (m.type === 'host' && m.data.me !== isHost)) done = true;
+        else if ((m.type === 'leave' && m.from === link.peer) || m.type === 'end') done = true;
       }
       if (!isHost && !link.peer && room.welcomed) link.peer = room.hostId;
       if (room.state === 'closed') done = true;
@@ -75,7 +74,7 @@ function makeLink(room, isHost) {
     get open() { return !link.closed; },
     send(m) { if (done) return false; room.send('d', m, link.peer); return true; },
     receive() { link.pump(); const q = link.queue; link.queue = []; return q; },
-    close() { if (done) return; done = true; room.leave(); },
+    close() { done = true; if (!left) { left = true; room.leave(); } },
     // the host times the connection and picks the input delay, the same on both phones
     async agree() {
       const end = Date.now() + WAIT_MS;

@@ -1,7 +1,9 @@
 """Closing idle rooms. A room (World with persistent=False) is open while anyone is present or was within
 ROOM_IDLE_SECS; after that it is archived (its invite codes stop working) the next time anyone looks at it.
-Checked lazily, so nothing needs a timer and a server restart changes nothing."""
+Checked lazily, so nothing needs a timer. Presence starts empty when the server restarts, so no room closes in
+the first ROOM_IDLE_SECS after that: the phones playing in it are still coming back."""
 
+import time
 from datetime import timedelta
 
 from django.conf import settings
@@ -18,7 +20,7 @@ def close_if_idle(world):
         return False
     if world.archived:
         return True
-    if presence.here(world.id):
+    if presence.here(world.id) or time.monotonic() - presence.started < settings.ROOM_IDLE_SECS:
         return False
     if timezone.now() - world.updated_at < timedelta(seconds=settings.ROOM_IDLE_SECS):
         return False

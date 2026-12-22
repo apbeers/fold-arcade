@@ -1,7 +1,7 @@
 """Friends and ask-to-join requests. A friendship is two rows, one per direction (each player's own list);
 players who play together are made friends automatically (unless either turned that off). Removing a friend
-marks both rows removed, and only an explicit act (joining by an invite code, a "yes" to an ask) makes them
-friends again. An ask is a player asking a world's owner to let them in; only the owner answers."""
+marks both rows removed, and only an explicit act by whoever removed the other (adding them by code, inviting
+them with a new code, a "yes" to their ask) makes them friends again. An ask is a player asking a world's owner to let them in; only the owner answers."""
 
 from django.db import models
 from django.utils import timezone
@@ -14,6 +14,8 @@ class Friend(models.Model):
     friend = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="+")
     created_at = models.DateTimeField(default=timezone.now)
     removed_at = models.DateTimeField(null=True, blank=True, help_text="Removed by either: not re-added by playing.")
+    removed_them = models.BooleanField(
+        default=False, help_text="`player` did the removing: only they can bring the friendship back.")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["player", "friend"], name="one_friend_row")]

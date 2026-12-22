@@ -1,6 +1,7 @@
 """Worlds and rooms over HTTP: create, list, owner-only settings and invites, Always/Once codes and
 New code, joining, removing members, saves only for worlds, rooms closing when idle."""
 
+import time
 import uuid
 from datetime import timedelta
 
@@ -8,6 +9,7 @@ import pytest
 from django.utils import timezone
 
 from tests.conftest import App
+from worlds import presence
 from worlds.models import World
 
 pytestmark = pytest.mark.django_db
@@ -115,6 +117,36 @@ def test_room_is_full_at_max_members():
     code = host.get(f"/api/worlds/{room['id']}/invite")[1]["invite"]["code"]
     assert a.post("/api/join", {"code": code})[0] == 200
     assert b.post("/api/join", {"code": code})[1]["error"] == "world_full"
+
+
+def test_a_restarted_server_gives_a_room_time_to_fill_again(monkeypatch):
+    host = App.new_player()
+    room = host.post("/api/worlds", {"game": "karts", "name": "Race", "persistent": False})[1]["world"]
+    World.objects.filter(id=room["id"]).update(updated_at=timezone.now() - timedelta(minutes=10))
+    monkeypatch.setattr(presence, "started", time.monotonic())  # just started: nobody seems to be anywhere
+    assert [w["id"] for w in host.get("/api/worlds")[1]["worlds"]] == [room["id"]]
+    monkeypatch.setattr(presence, "started", time.monotonic() - 121)
+    assert host.get("/api/worlds")[1]["worlds"] == []
+
+
+def test_a_removed_player_stays_out_until_the_owner_invites_them_again():
+    owner, guest, other = App.new_player(), App.new_player(), App.new_player()
+    w = make_world(owner, persistent=False)
+    code = owner.get(f"/api/worlds/{w['id']}/invite")[1]["invite"]["code"]
+    once = owner.post(f"/api/worlds/{w['id']}/invites", {"mode": "once"})[1]["invite"]["code"]
+    guest.post("/api/join", {"code": code})
+    # leaving by yourself: the same code still works
+    assert guest.delete(f"/api/worlds/{w['id']}/members/{guest.player}")[0] == 200
+    assert guest.post("/api/join", {"code": code})[0] == 200
+    assert owner.delete(f"/api/worlds/{w['id']}/members/{guest.player}")[0] == 200
+    for old in (code, once):
+        assert guest.post("/api/join", {"code": old})[1]["error"] == "code_invalid"
+    # still the owner's friend, but a room of theirs isn't open to them any more: they must ask
+    assert guest.post("/api/me/friends/join", {"world": w["id"]})[1]["error"] == "ask_needed"
+    fresh = owner.get(f"/api/worlds/{w['id']}/invite")[1]["invite"]["code"]
+    assert fresh != code and other.post("/api/join", {"code": fresh})[0] == 200
+    assert guest.post("/api/join", {"code": fresh})[0] == 200
+    assert guest.post("/api/me/friends/join", {"world": w["id"]})[0] == 200
 
 
 def test_bad_input():

@@ -155,7 +155,7 @@ a race: same owner, members, invites, presence, host lease, relay and chat, but 
 | `PATCH /api/worlds/<id>` (owner) | `{name?, open_without_owner?}` | `{world}`; present sockets get `{t:"world"}` |
 | `DELETE /api/worlds/<id>` (owner) | | `{ok}`: archived (staff can restore); present players get `closed` |
 | `GET /api/worlds/<id>/members` | | `{members: [{id, name, color, icon, role, joined, here}]}` |
-| `DELETE /api/worlds/<id>/members/<player>` | | Owner removes a player, or a player removes themself (leave) |
+| `DELETE /api/worlds/<id>/members/<player>` | | Owner removes a player, or a player removes themself (leave). A removed player stays out until the owner invites them again: the world's codes are replaced, and its rooms no longer open to them from the friends list |
 | `GET /api/worlds/<id>/invite` (owner) | | `{invite: {code, mode: "always", created}}`: the current Always code (made on first ask) |
 | `POST /api/worlds/<id>/invites` (owner) | `{mode: "once"}` | `201 {invite}`: a new one-time code |
 | `POST /api/worlds/<id>/invites/reset` (owner) | | **New code**: every old code stops working; returns a fresh Always code |
@@ -182,13 +182,13 @@ Any client frame may carry `id` (string or number); replies and errors echo it w
 |---|---|
 | `{t:"hello", token}` (first, within 10 s) | `{t:"welcome", player, device, lease_secs}`; bad token: error + close 4401 |
 | `{t:"enter", world}` | `{t:"entered", world, here, host, epoch}`; everyone present gets `presence`. Entering another world leaves the current one (one at a time) |
-| `{t:"leave"}` | `{t:"left"}`; others get `presence` |
-| `{t:"relay", to?: <device>, data}` | `{t:"relay", world, from, data}` to that device, or to everyone else present without `to` (≤ 8 KB; 60/s) |
+| `{t:"leave"}` | `{t:"left"}`; others get `presence` with `gone` |
+| `{t:"relay", to: <device>, data}` | `{t:"relay", world, from, data}` to that device (≤ 8 KB; 150/s) |
 | `{t:"chat", text}` | `{t:"chat", world, from, player, name, text, at}` to everyone present, sender too (≤ 300 chars; 5 per 5 s). Never stored |
 | `{t:"status", game, detail}` | What this app is doing, for friends: a game id or null, detail ≤ 40 chars (a world or map); 20 per 10 s |
 | `{t:"ping"}` | `{t:"pong", at}` |
 
-Server pushes: `presence {world, here}` · `host {world, host, epoch}` (the host changed) ·
+Server pushes: `presence {world, here, gone?}` (`gone`: devices that left on purpose or were removed; one missing without it lost its connection and may be back) · `host {world, host, epoch}` (the host changed) ·
 `changed {game | world, seq, by}` (a store changed: pull it) · `worlds` (your list changed: refetch) ·
 `world {world}` (settings changed) · `me {player}` (renamed on another device) · `friends` (a friend came,
 went or changed what they play: refetch) · `ask {ask}` (someone asks to join your world) · `asked {ask}` (your
@@ -202,8 +202,8 @@ Close codes: 4401 unauthorized, 4403 origin not allowed. Reconnect with backoff 
 ## Friends
 
 Anyone you play with becomes a **friend**: entering a world with someone present, or joining by an invite,
-adds both ways (`auto_friends`, default on; off: only invites add). A removed friend stays removed until an
-invite or an answered ask brings them back. Friends see each other online (`show_presence`, default on) with
+adds both ways (`auto_friends`, default on; off: only invites add). A removed friend stays removed until
+whoever removed them adds them, gives them a new invite or says yes to their ask. Friends see each other online (`show_presence`, default on) with
 the game and detail from the socket's `status` frame and the world they're in.
 
 | Call | Body | Answer |
@@ -212,22 +212,22 @@ the game and detail from the socket's `status` frame and the world they're in.
 | `DELETE /api/me/friends/<player>` | | `{ok}`: removed both ways |
 | `POST /api/me/friends/join` | `{world}` | `{world}`: in as a member when allowed (a member already, or a friend's open room); else `403 ask_needed`, `409 world_full` |
 | `POST /api/friends/peek` | `{code}` (friend code) | `{player, already}`: whose code it is, for "Add Ann as a friend?"; adds nobody; same errors and limit as add |
-| `POST /api/friends/add` | `{code}` (friend code) | `{friend: player, already}`: both ways, like an invite (also brings back a removed friend). `404 code_invalid` (wrong, replaced, or not a 5-word code), `409 self`; 10 tries a minute per IP and per device (`RATE_FRIEND_ADD`) |
+| `POST /api/friends/add` | `{code}` (friend code) | `{friend: player, already}`: both ways, like an invite (also brings back a friend you removed). `404 code_invalid` (wrong, replaced, not a 5-word code, or its player removed you), `409 self`; 10 tries a minute per IP and per device (`RATE_FRIEND_ADD`) |
 | `GET /api/asks` | | `{incoming: [ask], outgoing: [ask]}` (open asks to your worlds; your own) |
 | `POST /api/asks` | `{world}` | `{ask}`: ask the owner to join (a friend of the owner or of someone in it; `409 already_member`; 10 a minute) |
-| `GET /api/asks/<id>` · `POST /api/asks/<id>` (owner) | `{answer: "yes"\|"no"}` | `{ask}`; yes: a member, and friends. Asks last 10 minutes |
+| `POST /api/asks/<id>` (owner) | `{answer: "yes"\|"no"}` | `{ask}`; yes: a member, and friends. Asks last 10 minutes |
 
 `ask` = `{id, world: {id, name, game, ...}, from: player, created, answer: null | "yes" | "no", answered}`.
 
 ## Hosting (phone-hosted play)
 
-One present device **hosts** (runs the game's authority, like `kit/session.js` host); the rest connect to it.
+One present device **hosts** (runs the game's authority); the rest connect to it.
 The **host lease** says who: `host = {device, player, name, epoch, until, ttl}` or `null`.
 
 | Call | Body | Answer |
 |---|---|---|
 | `POST /api/worlds/<id>/host/claim` | | `{host, epoch, lease_secs}` if nobody holds a valid lease (or you already do); else `409 host_taken` with `retry_after` |
-| `POST /api/worlds/<id>/host/renew` | `{epoch}` | `{host, epoch, lease_secs}`; `409 not_host` if you lost it |
+| `POST /api/worlds/<id>/host/renew` | `{epoch}` | `{host, epoch, lease_secs}`; `409 not_host` if you lost it, `409 not_present` if you aren't in the world on a socket |
 | `POST /api/worlds/<id>/host/release` | `{epoch, to?: <device>}` | Hand over to a present member (`to`) or free it; everyone gets `host` |
 
 - Lease: `lease_secs` = 10. The host renews every 3 s. A lease not renewed for 10 s lapses. When the host's
@@ -249,7 +249,11 @@ The **host lease** says who: `host = {device, player, name, epoch, until, ttl}` 
    `presence`) and no `host` event comes, wait `retry_after`/`ttl`, then claim; the winner hosts, the rest
    reconnect to it. The new host loads the world from its own copy (synced via the world's store).
 5. Chat goes over the socket (`{t:"chat"}`); nothing is saved.
-6. Every game message carries the host's epoch. A guest's messages sent with `{ resend: true }` from 3 s
+6. A phone whose connection drops is kept for 10 s: the others don't see it leave, and what was sent either way
+   arrives when it's back (`kit/peer.js`: numbered frames, sent again until answered). After that it has left;
+   back later, it joins again and is told it missed things. A host away for more than `HOST_GONE_SECS` loses its place, and is
+   told what the new host never got from it. The kit pings the server, and replaces a socket nothing comes from.
+7. Every game message carries the host's epoch. A guest's messages sent with `{ resend: true }` from 3 s
    before it last heard the host go again to a new host, and a new host's to guests still linking up. The host says "still here" every
    second on each link; a guest that hears nothing for 4 s links again and may claim (a frozen host).
 
@@ -263,8 +267,7 @@ phone's queued events. Relayed frames are measured as JSON with non-ASCII escape
 
 ## Add online play to a game
 
-The game runs on the host's phone; the kit does the rest. A room is a `kit/session.js` session, so a game
-reads the same as any session:
+The game runs on the host's phone; the kit does the rest. The top of `kit/online.js` lists a room's calls and events:
 
 ```js
 const w = await k.online.create({ name: 'My race', max: 4 });        // a room (persistent: true: a world)
@@ -277,13 +280,12 @@ for (const { type, data, from } of room.poll()) {
   // your messages, plus 'join' (data: their info and name), 'leave', 'end', and
   // 'host' (data.me: you host now, from your own copy; data.snapshot from a host that left gracefully)
 }
-room.send('pos', me);                          // to everyone; send(type, data, 0) to the host, whoever it is
+room.send('pos', me, undefined, { live: true });   // to everyone, only worth having now; send(type, data, 0) to the host, whoever it is
 room.send('act', a, 0, { resend: true });      // a guest's action: sent again to a new host if this one drops
 room.leave();                                  // hands the host over first (also when the app is hidden)
 ```
 
-`chat: true` in the game turns on the chat overlay. `k.online.worlds()`, `members(id)`, `peek(code)`,
-`newCode(id)`, `setOpen(id, on)` ("Friends can play without me") and `k.online.room` are there for menus.
+`chat: true` in the game turns on the chat overlay. `k.online.world(id)`, `setOpen(id, on)` ("Friends can play without me") and `k.online.room` are there for menus.
 Examples: `games/_template/game.js` (smallest), `games/karts/online.js` (a race room: the host runs the race
 and the computer karts, each phone drives its own kart), `games/cragmoor/together.js` (a world: QR and
 online share one protocol). Tests: `bots/kit-online.mjs` (the module's contract: several phones in one

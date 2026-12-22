@@ -19,6 +19,7 @@ def fresh_state(settings):
                          "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}
     cache.clear()
     presence.reset()
+    presence.started = -1e9  # the server has been up for long (rooms.py)
     channel_layers.backends.clear()
     settings.TIDY_EVERY_SECS = 0
     settings.DEBUG_LOG_BACKGROUND = False  # events wait in the queue until a test flushes them (test_debug_log.py)

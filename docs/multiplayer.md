@@ -35,7 +35,8 @@ Examples: `games/cragmoor/together.js`, `games/karts/online.js`. Tests: `bots/ki
 
 ## Things to know
 
-- If a phone goes to the home screen or locks, iOS stops it: a room's host hands over; a lockstep game ends.
+- If a phone goes to the home screen or locks, iOS stops it: a room's host hands over; a lockstep game waits
+  10 s for it, then ends. The same for a lost connection: back within 10 s, nothing sent was lost.
 - Every message is relayed: keep them small and under ~20 a second per phone (the server takes 150 frames a
   second, the kit packs what is sent within 25 ms into one frame).
 - Tests can't use real phones or mobile data: say so when you report multiplayer work.

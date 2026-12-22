@@ -6,11 +6,13 @@ Socket groups (channel layer): p_<player> every socket of a player, d_<device> o
 w_<world> the sockets present in a world. Event types handled by sockets.consumers.Socket."""
 
 import threading
+import time
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
 _lock = threading.Lock()
+started = time.monotonic()  # until ROOM_IDLE_SECS after this, an empty world may only look empty: phones are coming back
 _worlds = {}  # world id -> {device id -> entry}
 _where = {}  # device id -> world id
 _sockets = {}  # channel -> {"device", "player", "game", "detail", "at"}: who is online and doing what

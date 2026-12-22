@@ -164,7 +164,7 @@ async def test_ask_to_join_and_join_a_friends_room():
     aid = (await cat.post("/api/asks", {"world": wid}))[1]["ask"]["id"]
     assert (await ann.post(f"/api/asks/{aid}", {"answer": "no"}))[1]["ask"]["answer"] == "no"
     assert wid not in [w["id"] for w in (await cat.get("/api/worlds"))[1]["worlds"]]
-    assert (await cat.get(f"/api/asks/{aid}"))[1]["ask"]["answer"] == "no"
+    assert (await cat.get("/api/asks"))[1]["outgoing"][0]["answer"] == "no"
 
     # a room: a friend of someone in it joins straight in
     await s_ann.send(t="enter", world=rid)

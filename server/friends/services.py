@@ -14,10 +14,12 @@ from worlds import presence
 from .models import Friend
 
 
-def befriend(a, b, explicit=False):
+def befriend(a, b, explicit=False, invited_at=None):
     """Make players a and b friends (both directions). Automatic (explicit=False): only if both have
-    auto_friends on and neither removed the other. Explicit (an invite code used, an ask said yes): also
-    brings back a removed friend. Returns True if they are friends now (and weren't before)."""
+    auto_friends on and neither removed the other. Explicit: a did something to get b (added them by code, said
+    yes to their ask), which also brings back a friend a removed, but not one b removed: that's b's to undo.
+    invited_at: a used an invite b made then, which counts as b's doing if b made it after removing a.
+    Returns True if they are friends now (and weren't before)."""
     if a.pk == b.pk:
         return False
     rows = {(r.player_id, r.friend_id): r for r in Friend.objects.filter(player__in=[a, b], friend__in=[a, b])}
@@ -26,14 +28,16 @@ def befriend(a, b, explicit=False):
         return False
     if not explicit and (not a.auto_friends or not b.auto_friends or (ab and ab.removed_at) or (ba and ba.removed_at)):
         return False
+    if ba and ba.removed_at and ba.removed_them and not (invited_at and invited_at > ba.removed_at):
+        return False
     now = timezone.now()
     with transaction.atomic():
         for row, p, f in ((ab, a, b), (ba, b, a)):
             if row is None:
                 Friend.objects.get_or_create(player=p, friend=f, defaults={"created_at": now})
             elif row.removed_at:
-                row.removed_at, row.created_at = None, now
-                row.save(update_fields=["removed_at", "created_at"])
+                row.removed_at, row.removed_them, row.created_at = None, False, now
+                row.save(update_fields=["removed_at", "removed_them", "created_at"])
     presence.to_player(a.pk, {"t": "friends"})
     presence.to_player(b.pk, {"t": "friends"})
     return True
@@ -54,7 +58,8 @@ def befriend_present(world_id, player_id):
 def remove(player, friend_id):
     """Both rows marked removed: neither sees the other, playing together doesn't bring them back."""
     now = timezone.now()
-    n = Friend.objects.filter(player=player, friend_id=friend_id, removed_at__isnull=True).update(removed_at=now)
+    n = Friend.objects.filter(player=player, friend_id=friend_id, removed_at__isnull=True).update(
+        removed_at=now, removed_them=True)
     Friend.objects.filter(player_id=friend_id, friend=player, removed_at__isnull=True).update(removed_at=now)
     presence.to_player(friend_id, {"t": "friends"})
     return n > 0
@@ -62,6 +67,11 @@ def remove(player, friend_id):
 
 def friend_ids(player_id):
     return list(Friend.objects.filter(player_id=player_id, removed_at__isnull=True).values_list("friend_id", flat=True))
+
+
+def removed_by(player_id, other_id):
+    """`player_id` removed `other_id` from their friends (and hasn't added them again)."""
+    return Friend.objects.filter(player_id=player_id, friend_id=other_id, removed_at__isnull=False, removed_them=True).exists()
 
 
 def are_friends(a_id, b_id):
@@ -78,12 +88,14 @@ def tell_friends(player_id):
 
 
 def can_join_directly(world, player):
-    """A member joins (enters) at once; a room is open to friends of anyone in it (if not full)."""
+    """A member joins (enters) at once; a room is open to friends of anyone in it (if not full), but not to
+    someone its owner removed from it or from their friends."""
+    from worlds.members import is_removed
     from worlds.models import Member
 
     if Member.objects.filter(world=world, player=player).exists():
         return True
-    if world.persistent:
+    if world.persistent or is_removed(world, player) or removed_by(world.owner_id, player.pk):
         return False
     here = {e["player"] for e in presence.here(world.id)} | {str(world.owner_id)}
     return Friend.objects.filter(player=player, friend_id__in=here, removed_at__isnull=True).exists()

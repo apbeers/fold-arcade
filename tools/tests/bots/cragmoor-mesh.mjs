@@ -8,7 +8,7 @@
 //
 //   node tools/tests/bots/cragmoor-mesh.mjs
 
-import { check, done } from '../lib/kit-stub.mjs';
+import { check, done, timeInTurns } from '../lib/kit-stub.mjs';
 import { generateChunk } from '../../../games/cragmoor/gen.js';
 import { meshChunk, sectionVis, buildRegion, POS_SCALE, POS_OFF, UV_OFF, SECTIONS, SECTION } from '../../../games/cragmoor/mesh.js';
 import { CHUNK, HEIGHT, B } from '../../../games/cragmoor/defs.js';
@@ -70,16 +70,9 @@ function faces(m, cells, others) {
 {
   let trisA = 0, trisB = 0, bytesA = 0, bytesB = 0, cellsN = 0;
   const bad = [];
-  const tA = [], tB = [];
   for (const [cx, cz] of SPOTS) {
     const inp = input(cx, cz);
-    // the best of three runs each, alternating: other tests share the CPU when the whole suite runs
-    let a, b, bestA = Infinity, bestB = Infinity;
-    for (let r = 0; r < 3; r++) {
-      let t0 = cpuMs(); a = mesh(inp, false); bestA = Math.min(bestA, cpuMs() - t0);
-      t0 = cpuMs(); b = mesh(inp, true); bestB = Math.min(bestB, cpuMs() - t0);
-    }
-    tA.push(bestA); tB.push(bestB);
+    const a = mesh(inp, false), b = mesh(inp, true);
     for (const k of ['solid', 'water']) {
       trisA += a[k].index.length / 3; trisB += b[k].index.length / 3;
       bytesA += a[k].tile.length * 27 + a[k].index.byteLength;     // as they were before: float positions and atlas uvs, 27 bytes a vertex
@@ -100,6 +93,12 @@ function faces(m, cells, others) {
     if (bad.length > 6) break;
   }
   const mid = (x) => [...x].sort((p, q) => p - q)[x.length >> 1];
+  // The cost, timed once both ways are warm (the first few chunks are mostly the JIT compiler's time), in turns,
+  // each chunk's fastest of eight: other work on the machine only ever adds time.
+  const inputs = SPOTS.map(([cx, cz]) => input(cx, cz));
+  const ways = [(i) => mesh(inputs[i], false), (i) => mesh(inputs[i], true)];
+  timeInTurns(ways, SPOTS.length, 2);
+  const [tA, tB] = timeInTurns(ways, SPOTS.length, 8);
   check(`joined faces draw exactly what the faces one by one drew (${cellsN} block faces in ${SPOTS.length} chunks)`, !bad.length, bad.slice(0, 6).join(' | '));
   check(`…with fewer triangles: ${trisB} for ${trisA} (${Math.round(100 - trisB / trisA * 100)}% fewer)`, trisB < trisA * 0.92);
   check(`…and smaller, packed: ${(bytesB / 1024) | 0} KB for ${(bytesA / 1024) | 0} KB as faces one by one in floats`, bytesB < bytesA * 0.7);

@@ -8,35 +8,12 @@
 //   node tools/tests/bots/together.mjs
 
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
-import { fakeWorlds } from '../lib/cragmoor.mjs';
-import { fakeHub } from '../lib/fakecloud.mjs';
+import { twoPhones } from '../lib/cragmoor.mjs';
 import { B, I } from '../../../games/cragmoor/defs.js';
 import { countItem } from '../../../games/cragmoor/inventory.js';
 
-const hub = fakeHub();
+const { hub, startGame, both, until, joinUp } = twoPhones();
 const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
-async function startGame(seed) {
-  const g = await loadGame('cragmoor');
-  g.k.online = hub.online('cragmoor', `Player ${seed}`);
-  g.k.worlds = fakeWorlds();
-  g.debug.reset(g.k, seed);
-  for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
-  g.tap('a'); g.tap('a');                  // Singleplayer (no worlds: Create New World), then Create
-  for (let i = 0; i < 60; i++) { g.game.update(1 / 60, g.k); if (i % 5 === 0) await sleep(); }
-  return g;
-}
-// Run both phones side by side (and let promises settle).
-async function both(h, g, secs) {
-  for (let i = 0; i < secs * 60; i++) {
-    h.game.update(1 / 60, h.k);
-    g.game.update(1 / 60, g.k);
-    if (i % 6 === 0) await sleep(30);                    // (real time passes too: the kit gathers messages for a moment)
-  }
-}
-async function until(h, g, cond, secs = 10) {
-  for (let t = 0; t < secs && !cond(); t += 0.1) await both(h, g, 0.1);
-  return cond();
-}
 
 const host = await startGame(4242);
 const guest = await startGame(777);
@@ -55,14 +32,6 @@ const hy = host.debug.world.surface(hx, hz) + 1;
 host.debug.world.set(hx, hy, hz, B.ashplanks, 0);
 
 // host's world goes online, the guest joins with its code, both games running while it happens
-async function joinUp(h, g) {
-  const before = h.debug.T.host;
-  if (!before) h.debug.T.goOnline();
-  await until(h, g, () => h.debug.T.host, 10);
-  const { code } = await h.k.online.invite(h.debug.T.online);
-  g.debug.T.joinCode(code);
-  await until(h, g, () => g.debug.T.welcomed, 15);
-}
 await joinUp(host, guest);
 check('the guest joins the host’s world with its code', host.debug.T.host && guest.debug.T.guest && guest.debug.T.s.hostId === host.debug.T.s.me, JSON.stringify([host.debug.T.role, guest.debug.T.role, host.k.notices, guest.k.notices]));
 const welcomed = await until(host, guest, () => guest.debug.T.welcomed && !GP().frozen, 15);

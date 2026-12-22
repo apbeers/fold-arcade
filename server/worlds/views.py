@@ -18,6 +18,7 @@ from friends import services as friends
 from saves import services as saves
 
 from . import lease, presence
+from .members import add_member, remove_member
 from .rooms import close_idle_rooms, close_if_idle
 from .models import Invite, Member, World, new_invite_code
 
@@ -188,7 +189,7 @@ def member(request, world_id, player_id):
     m = Member.objects.filter(world=w, player_id=player_id).first()
     if m is None:
         raise not_found()
-    m.archive()
+    remove_member(m, by_owner=not is_self)
     presence.kick_player(player_id, w.id, "left" if is_self else "removed")
     presence.to_player(player_id, {"t": "worlds"})
     return {"ok": True}
@@ -266,28 +267,21 @@ def invite_peek(request):
 @api("POST")
 def join(request):
     inv = find_invite(request)
-    w, now = inv.world, timezone.now()
+    w = inv.world
     with transaction.atomic():
         inv = Invite.objects.select_for_update().get(pk=inv.pk)
         if not inv.usable:
-            raise not_found("code_invalid", "that one-time code was just used")
-        m = Member.all_objects.filter(world=w, player=request.player).first()
-        if m is None or m.archived:
-            if Member.objects.filter(world=w).count() >= w.max_members:
-                raise ApiError(409, "world_full", f"this one is full ({w.max_members} players)")
-            if m is None:
-                Member.objects.create(world=w, player=request.player, joined_at=now)
-            else:
-                m.archived_at, m.joined_at = None, now
-                m.save(update_fields=["archived_at", "joined_at"])
+            raise not_found("code_invalid", "that code was just used or replaced")
+        if add_member(w, request.player):
             inv.uses += 1
-            inv.used_at, inv.used_by = now, request.player
+            inv.used_at, inv.used_by = timezone.now(), request.player
             inv.save(update_fields=["uses", "used_at", "used_by"])
     note(request, "invite.redeemed", w, mode=inv.mode, game=w.game, here=len(presence.here(w.id)),
          host=bool(w.lease_valid()))
     touch(w)
     nudge_members(w)
-    friends.befriend(w.owner, request.player, explicit=True)  # a code given and used: they know each other
+    # a code given and used: they know each other (the owner's say as of when the code was made)
+    friends.befriend(request.player, w.owner, explicit=True, invited_at=inv.created_at)
     return {"world": world_json(member_world(request, w.id), request.player)}
 
 
@@ -374,6 +368,8 @@ def host_claim(request, world_id):
 @api("POST")
 def host_renew(request, world_id):
     w = member_world(request, world_id)
+    if not presence.device_in(w.id, request.device.pk):  # nobody can reach a host whose socket is gone
+        raise ApiError(409, "not_present", "enter the world on your socket first")
     fresh = lease.renew(w, request.device, epoch_of(request))
     if fresh is None:
         raise ApiError(409, "not_host", "you are no longer the host", **lease_answer(lease.reload(w)))

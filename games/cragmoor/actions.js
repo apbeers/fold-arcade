@@ -9,11 +9,11 @@ import { useSwitch } from './switches.js';
 import { MOBS } from './mobs.js';
 import { removeItem, wear } from './inventory.js';
 import { openScreen } from './screens.js';
-import { S, world, R, T, quietDrops, give, toast, heldSlot } from './state.js';
+import { S, world, R, T, quietDrops, toast, heldSlot } from './state.js';
 import { snd } from './sounds.js';
 import { markChest } from './worlds.js';
 import { nearStations } from './player.js';
-import { plantGrower, logGone, dropLoose, soilWet, moisten } from './farm.js';
+import { plantGrower, logGone, dropLoose, stow, soilWet, moisten } from './farm.js';
 
 export const EAT_TIME = 1.6;      // seconds of holding X to eat something
 
@@ -30,9 +30,14 @@ export function popDrop(x, y, z, id) {
 // updateLoose). A guest gets it straight away: loose items belong to the host's world.
 export function dropOrGive(list, x, y, z) {
   for (const [gid, n, dmg] of list) {
-    if (T.guest) give(gid, n, dmg || 0);
+    if (T.guest) stow(gid, n, dmg || 0);
     else dropLoose(gid, x, y, z, n, { dmg: dmg || 0, pop: true });
   }
+}
+// What the chest here holds: what's been put in it, or, in one world generation left that nobody has opened,
+// its loot (chests you build start empty: see place).
+function chestSlots(x, y, z) {
+  return (S.chests[`${x},${y},${z}`] ??= chestLoot(S.seed, x, y, z, chestKind(S.seed, x, y, z, column(S.seed, x, z).h)));
 }
 // ---------------------------------------------------------------- actions
 
@@ -54,7 +59,7 @@ export function breakBlock(t, k) {
   if (held && ITEMS[held.id].tool && def.hardness > 0) if (wear(P.inv, P.hand)) toast('Your tool broke', '#ff9a8a');
   if (t.id === B.chest) {
     const key = `${t.x},${t.y},${t.z}`;
-    dropOrGive((S.chests[key] || []).filter(Boolean).map((s) => [s.id, s.n, s.dmg]), t.x + 0.5, t.y + 0.25, t.z + 0.5);
+    dropOrGive(chestSlots(t.x, t.y, t.z).filter(Boolean).map((s) => [s.id, s.n, s.dmg]), t.x + 0.5, t.y + 0.25, t.z + 0.5);
     delete S.chests[key];
     markChest(key);
   }
@@ -88,7 +93,7 @@ export function interact(t, k) {
   if (BLOCKS[id].crop && BLOCKS[id].crop.next == null) {
     // tap a ripe crop: pick it. You get the crop and 1-3 seeds; the soil is left bare to plant again.
     const got = dropsOf(id);
-    for (const [gid, n] of got) { give(gid, n); toast(`+${n} ${ITEMS[gid].name}`, '#c8f0a0'); }
+    for (const [gid, n] of got) { const fit = stow(gid, n); if (fit) toast(`+${fit} ${ITEMS[gid].name}`, '#c8f0a0'); }
     world.set(x, y, z, 0, 0);
     plantGrower(x, y, z);
     R?.burst(x + 0.5, y + 0.4, z + 0.5, BLOCKS[id].side, 8);
@@ -98,11 +103,8 @@ export function interact(t, k) {
   }
   if (id === B.chest) {
     const key = `${x},${y},${z}`;
-    // Chests you build start empty (see place); the ones in ruins hold something.
-    const kind = chestKind(S.seed, x, y, z, column(S.seed, x, z).h);
-    if (!S.chests[key]) S.chests[key] = chestLoot(S.seed, x, y, z, kind);
-    const json = JSON.stringify(S.chests[key]);
-    openScreen(S, 'chest', { chest: { slots: S.chests[key], title: 'Chest', key, base: json, orig: json } });
+    const slots = chestSlots(x, y, z), json = JSON.stringify(slots);
+    openScreen(S, 'chest', { chest: { slots, title: 'Chest', key, base: json, orig: json } });
     snd.chest(k);
     return true;
   }
@@ -122,7 +124,7 @@ export function interact(t, k) {
     return true;
   }
   if (id === B.berrybush) {
-    give(I.berries, 1 + (Math.random() < 0.5 ? 1 : 0));
+    stow(I.berries, 1 + (Math.random() < 0.5 ? 1 : 0));
     world.set(x, y, z, B.bush, 0);
     S.growers[`${x},${y},${z}`] = 60 + Math.random() * 120;
     snd.pickup(k);

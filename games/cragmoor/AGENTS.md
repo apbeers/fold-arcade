@@ -18,7 +18,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `state.js` | Shared live state every module imports: `S` (game state), `world`, `R` (renderer), `kk` (the kit's `k`), `T` (together); `newState`, `newPlayer`, `DEFAULT_OPTS`, `give`, `toast`. Change them only with `setS`, `setWorld`, ... |
 | `player.js` | Player movement (sprint: double flick of the stick), falling, trampling, swimming, eating (hold X), hurting, dying, respawning, hunger and air |
 | `actions.js` | Mining (`breakBlock`), using (`interact`), placing, eating, tilling |
-| `farm.js` | Crops and growers, wet and dry tilled soil (`soilWet`, `moisten`), trampling, grass spreading back (`tickSoil`, `S.sprout`), saplings and trees, leaves withering, eggs and loose items on the ground (`dropLoose`: what you mine, mob drops, your things when you die) |
+| `farm.js` | Crops and growers, wet and dry tilled soil (`soilWet`, `moisten`), trampling, grass spreading back (`tickSoil`, `S.sprout`), saplings and trees, leaves withering, eggs and loose items on the ground (`dropLoose`: what you mine, mob drops, your things when you die; `stow`: into the bag, and what doesn't fit at your feet: use it, not `give`, for anything a player earned) |
 | `fishing.js` | Fishing: casting, the float, bites, what you catch where (`catchTable`) |
 | `combat.js` | The bow (drawing, arrows flying, hitting, sticking) and the shield (blocking hits from in front) |
 | `structures.js` | Structures built by `gen.js` (ruined hamlets, cave dungeons, and the sunken halls of worlds from before save 3, `S.halls`), where they are (`nearestStructure`), what their chests hold (`chestLoot`) |
@@ -80,7 +80,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 - To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)
   writes `tools/tests/out/shot-<name>.png`, e.g. `"d.openScreen(d.S, 'guide')"`.
 - Test with `tools/tests/run.sh --changed` (or `run.sh cragmoor` for all: the `bots/cragmoor-*.mjs` files, split by area, plus the browser test), `bots/together.mjs`
-  (two copies playing together), and `browser/cragmoor.cjs` and `browser/together.cjs`.
+  (two copies playing together), `bots/cragmoor-coop.mjs` (nothing a player has is lost), and `browser/cragmoor.cjs` and `browser/together.cjs`.
 
 ## Saves (they must survive every update)
 

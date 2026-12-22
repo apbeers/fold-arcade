@@ -8,7 +8,7 @@ import { S, world, R, kk, T, quietDrops, newState, newPlayer, toast, setS, setWo
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
 import { clearMonsters, worldModeOf, peacefulIn, homePage } from './title.js';
-import { openScreen, closeScreen } from './screens.js';
+import { openScreen, closeScreen, savedBag } from './screens.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, splitSave, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
@@ -336,7 +336,9 @@ export async function applyMerge(m) {
 
 // A guest: into the shared world, as the host has it. Our copy (if any) gives our bag; the
 // world it held is now merged and comes over from the host.
-export function enterShared(w, m, copy, who = 'the host', own = null) {
+// stay: we were already playing in it, and only fetch it again: as we are, where we are.
+export function enterShared(w, m, copy, who = 'the host', own = null, { stay = false } = {}) {
+  if (stay) { closeScreen(S); copy = { save: game.save(kk) }; }
   if (S.worldId !== w.worldId) stashWorld();
   stopWorld();
   const opts = S.opts;
@@ -349,16 +351,16 @@ export function enterShared(w, m, copy, who = 'the host', own = null) {
   const me = copy?.save?.player ? copy.save : own?.player ? own : null;
   const mine = me?.player || m.you;
   if (mine) { const { bed, ...rest } = mine; Object.assign(P, rest); }
-  if (!(P.hp > 0)) P.hp = 20;
   // where you could start: next to a player already here (the host's spot), or where this copy last had you
   S.joining = { who, near: [...w.at], left: usableSpot(mine) ? [mine.x, mine.y, mine.z] : null, never: !mine };
   S.bed = (me || m.you)?.bed || null;
   for (const k of ['stats', 'goals', 'seen', 'placedKinds']) if (me?.[k]) S[k] = structuredClone(me[k]);
   [P.x, P.y, P.z] = w.at;
   Object.assign(P, { frozen: true, vx: 0, vy: 0, vz: 0, flying: false });
+  if (!(P.hp > 0)) Object.assign(P, { hp: 20, food: 20, air: 10 });       // (left while down: up again)
   S.phase = 'play';
   startWorld(kk, { freshChanges: true });
-  askJoinSpot();
+  if (stay && S.joining.left) chooseJoin('left', { remember: false }); else askJoinSpot();
 }
 
 // ---------------------------------------------------------------- where you appear when you join
@@ -404,7 +406,7 @@ export function askJoinSpot() {
 // What a guest's host keeps for them.
 export function playerState() {
   const P = S.player;
-  return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand, bed: S.bed || null };
+  return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: savedBag(S), armor: P.armor, hand: P.hand, bed: S.bed || null };
 }
 
 // The host's setting for this world (Creative, the time lock, the mode it was made with). Your own Survival

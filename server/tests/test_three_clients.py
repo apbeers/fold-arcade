@@ -133,11 +133,9 @@ async def test_three_players_world_and_race(settings):
     await s_cat.send(t="relay", to=ann_pc.device, data={})
     assert (await s_cat.expect("error", **{"for": "relay"}))["code"] == "not_present"
 
-    # ------------------------------------------------------------ relay fallback
+    # ------------------------------------------------------------ relay: to one device, never to everyone
     await s_cat.send(t="relay", data={"move": [1, 2]})
-    for s in (s_ann, s_bob):
-        assert (await s.expect("relay"))["data"] == {"move": [1, 2]}
-    await s_cat.nothing("relay")
+    assert (await s_cat.expect("error", **{"for": "relay"}))["code"] == "not_present"
     await s_bob.send(t="relay", to=ann.device, data="just-ann")
     assert (await s_ann.expect("relay"))["data"] == "just-ann"
     await s_cat.nothing("relay")
@@ -197,7 +195,14 @@ async def test_three_players_world_and_race(settings):
 
     # ------------------------------------------------------------ "friends can play without me" off
     assert (await ann.patch(f"/api/worlds/{wid}", {"open_without_owner": False}))[0] == 200
-    await s_ann.close()  # the owner leaves: the world closes for everyone
+    settings.OWNER_GONE_SECS = 0.5
+    await s_ann.close()  # the owner's connection blinks: the world waits
+    s_ann = Sock(ann)
+    await s_ann.open()
+    await s_ann.send(t="enter", world=wid)
+    await s_ann.expect("entered")
+    await s_bob.nothing("closed", secs=0.7)
+    await s_ann.close()  # the owner is gone: the world closes for everyone
     for s in (s_bob, s_cat):
         assert (await s.expect("closed", world=wid))["reason"] == "owner_away"
     await s_bob.send(t="enter", world=wid)
@@ -216,6 +221,7 @@ async def test_three_players_world_and_race(settings):
     assert (await cat.get("/api/worlds"))[1]["worlds"] == []
 
     # ------------------------------------------------------------ a Kart-style race: a room, no saves
+    assert (await cat.post("/api/join", {"code": always}))[1]["error"] == "code_invalid"  # the old code
     status, body = await bob.post("/api/worlds", {"game": "karts", "name": "Bob's race", "persistent": False,
                                                   "max_members": 4})
     rid = body["world"]["id"]

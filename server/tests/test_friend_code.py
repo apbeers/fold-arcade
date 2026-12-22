@@ -40,14 +40,39 @@ def test_reset_makes_a_new_code_and_the_old_one_stops_working():
     assert bob.post("/api/friends/add", {"code": new})[0] == 200
 
 
-def test_a_removed_friend_comes_back_only_by_an_explicit_code():
+def test_a_removed_friend_comes_back_only_when_the_remover_adds_them():
     ann, bob = App.new_player("Ann"), App.new_player("Bob", ip="10.0.0.2")
     code = ann.get("/api/me/friend-code")[1]["code"]
     bob.post("/api/friends/add", {"code": code})
     assert ann.delete(f"/api/me/friends/{bob.player}")[0] == 200
     assert names(ann) == [] and names(bob) == []
-    assert bob.post("/api/friends/add", {"code": code})[1]["already"] is False
+    # Bob still has Ann's code: it no longer works for him
+    assert bob.post("/api/friends/add", {"code": code})[1]["error"] == "code_invalid"
+    assert bob.post("/api/friends/peek", {"code": code})[1]["error"] == "code_invalid"
+    assert names(ann) == [] and names(bob) == []
+    his = bob.get("/api/me/friend-code")[1]["code"]
+    assert ann.post("/api/friends/add", {"code": his})[1]["already"] is False
     assert names(ann) == ["Bob"] and names(bob) == ["Ann"]
+    # the other way round: whoever removed can use the other's code again
+    ann.delete(f"/api/me/friends/{bob.player}")
+    ann.post("/api/friends/add", {"code": his})
+    bob.delete(f"/api/me/friends/{ann.player}")
+    assert bob.post("/api/friends/add", {"code": code})[0] == 200 and names(bob) == ["Ann"]
+
+
+def test_an_old_invite_doesnt_bring_back_a_removed_friend_a_new_one_does():
+    ann, bob = App.new_player("Ann"), App.new_player("Bob", ip="10.0.0.2")
+
+    def world(name):
+        w = ann.post("/api/worlds", {"game": "cragmoor", "name": name})[1]["world"]["id"]
+        return ann.get(f"/api/worlds/{w}/invite")[1]["invite"]["code"]
+
+    first, second = world("One"), world("Two")
+    bob.post("/api/join", {"code": first})
+    assert names(ann) == ["Bob"]
+    ann.delete(f"/api/me/friends/{bob.player}")
+    assert bob.post("/api/join", {"code": second})[0] == 200 and names(ann) == []
+    assert bob.post("/api/join", {"code": world("Three")})[0] == 200 and names(ann) == ["Bob"]
 
 
 def test_adding_yourself_and_unknown_or_wrong_kind_codes():

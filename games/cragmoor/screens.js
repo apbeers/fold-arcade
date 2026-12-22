@@ -7,6 +7,7 @@
 import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from './defs.js';
 import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
 import { MOBS } from './mobs.js';
+import { stow } from './farm.js';
 import { GUIDE as BASE_GUIDE, wrapGuide } from './guide.js';
 import { goalsText, nextGoal } from './goals.js';
 // the Guide's topics: Goals (live) first, then guide.js
@@ -200,7 +201,7 @@ const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y
 // Close, putting back anything held.
 export function closeScreen(S) {
   const ui = S.ui;
-  if (ui?.held) { const left = addItem(S.player.inv, ui.held.id, ui.held.n, ui.held.dmg); if (left) toast('Bag full: dropped', '#ff9a8a'); }
+  if (ui?.held) closeHeld(S);
   S.ui = null;
   ui?.onClose?.();
 }
@@ -541,8 +542,16 @@ export function dropDrag(cells, a, b) {
 
 function closeHeld(S) {
   const h = S.ui.held;
-  if (h) addItem(S.player.inv, h.id, h.n, h.dmg);
   S.ui.held = null;
+  if (h) stow(h.id, h.n, h.dmg);                 // (no room: at your feet)
+}
+// Your bag as it's saved: with what's in your hand on an open screen back in it.
+export function savedBag(S) {
+  const h = S.ui?.held;
+  if (!h) return S.player.inv;
+  const inv = S.player.inv.map((s) => s && { ...s });
+  addItem(inv, h.id, h.n, h.dmg);
+  return inv;
 }
 
 function dirPressed(ui, inp, dt) {
