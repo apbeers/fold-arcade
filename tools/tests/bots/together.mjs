@@ -59,6 +59,15 @@ const fig = H().others?.[0];
 check('the host sees the guest where they are', fig && Math.hypot(fig.x - GP().x, fig.z - GP().z) < 0.6, fig ? `${Math.hypot(fig.x - GP().x, fig.z - GP().z).toFixed(2)} off` : 'no one');
 check('the guest sees the host', Gs().others?.length === 1 && Math.hypot(Gs().others[0].x - HP().x, Gs().others[0].z - HP().z) < 0.6);
 check('other players are drawn as figures', /^friend\d$/.test(guest.debug.T.figures()[0]?.type) && /^friend\d$/.test(host.debug.T.figures()[0]?.type));
+// facing each other: each figure's front (where a creature looks: +sin, +cos of its yaw) is towards the other player
+{
+  const at = (P, Q) => { P.yaw = Math.atan2(-(Q.x - P.x), -(Q.z - P.z)); };
+  GP().x = HP().x + 3; at(HP(), GP()); at(GP(), HP());
+  const front = (f, me) => (Math.sin(f.yaw) * (me.x - f.x) + Math.cos(f.yaw) * (me.z - f.z)) / Math.hypot(me.x - f.x, me.z - f.z);
+  let a, b;
+  await until(host, guest, () => (a = front(host.debug.T.figures()[0], HP())) > 0.9 && (b = front(guest.debug.T.figures()[0], GP())) > 0.9, 3);
+  check('two players facing each other see each other’s face', a > 0.9 && b > 0.9, `${a.toFixed(2)} ${b.toFixed(2)}`);
+}
 
 // the host's time of day and mode
 host.debug.setTime(0.3);

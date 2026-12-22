@@ -26,13 +26,6 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
      grass and flowers poke up through them. It melts away after the storm once
      the sun comes out; in cold places (tundra, high mountains) it stays all the time. Decide in the build: digging,
      depth, what a host shares, and keeping it cheap to draw and small to save (any saved change ships its conversion).
-3. **Bug: friends face backwards in shared Cragmoor worlds** (off by 180 degrees). Seen by the owner: two players facing
-   each other, one sees the other's back. Cause, read in the code: a player's yaw points along (-sin, -cos)
-   (`player.js`), creatures are drawn facing (+sin, +cos) (`mobs.js`, `render.js`), and a friend's yaw is drawn as a
-   creature's without the half turn (`together.js`). Turn it where it's received, not where it's sent, so phones on
-   different versions agree. Check what else reads a friend's yaw (held item, riding, map). Test: two pages face each
-   other and each sees the other's face.
-   (The slight gloss on wet ground stays as it is: the owner changed their mind.)
 4. **Remove the Guide altogether** (owner: "more complicated than it's worth"), everywhere: the kit's manual pages, search
    and viewer (`kit/manual*.js`, `platform-manual.js`), every game's `manual.js`, Cragmoor's `guide.js` and its Guide tab
    and title entry, the pause menu, home and Settings entries, the T key, its tests, the template and the docs. Keep:

@@ -209,7 +209,9 @@ export function createTogether(G) {
     for (const [id, f] of T.players) {
       const v = T.smooth.sample(id);
       if (!v) continue;
-      Object.assign(f, { x: v.x, y: v.y, z: v.z, yaw: v.yaw, vx: v.vx, vz: v.vz, dead: !!v.dead, held: v.h });
+      // (a player looks along (-sin, -cos) of their yaw, a creature's figure faces (+sin, +cos): half a turn, made
+      // here and not where it's sent, so phones on different versions agree)
+      Object.assign(f, { x: v.x, y: v.y, z: v.z, yaw: v.yaw + Math.PI, vx: v.vx, vz: v.vz, dead: !!v.dead, held: v.h });
       f.walk += Math.hypot(f.vx, f.vz) * dt * 3;
       if (!f.dead) others.push(f);
     }

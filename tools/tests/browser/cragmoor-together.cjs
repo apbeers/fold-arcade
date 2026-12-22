@@ -103,6 +103,10 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
   for (const [P, who, file] of [[A, 'the host sees the guest’s figure', 'seen-host.png'], [B, 'the guest sees the host’s figure', 'seen-guest.png']]) {
     const px = await figurePixels(P, file);
     console.log(who, JSON.stringify(px));
+    // they stand face to face: the figure as drawn has its front (+z of the model, where its eyes are) to the camera
+    const face = await dbg(P, `const g = d.R.mobMeshes.get(d.S.others[0].fid), c = d.R.camera.position, n = g.position.clone().set(0, 0, 1).applyQuaternion(g.quaternion);
+      return (n.x * (c.x - g.position.x) + n.z * (c.z - g.position.z)) / Math.hypot(c.x - g.position.x, c.z - g.position.z)`);
+    check(`${who} from the front, not the back`, face > 0.95, String(face));
     check(who, px.changed > 0.04 && px.middle > 0.6 && px.red > 0.01, JSON.stringify(px));
   }
   await drawing(false);
