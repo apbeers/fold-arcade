@@ -156,6 +156,7 @@ import { createGraphics } from './graphics.js';
 import { migrate } from './migrate.js';
 import { registerGame } from './versions.js';
 import { createTogether } from './together.js';
+import { createGoing } from './going.js';
 import { sendInvite } from './share.js';
 export { KIT_VERSION } from './version.js';
 
@@ -289,6 +290,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // The menu frame (menu.js, frame.js): the game's own menus (k.menu) and the kit's pause menu look and work
   // alike; notices (notice.js); the graphics choice, per game and per device (graphics.js).
   k.menu = createMenu({ sound });
+  k.going = createGoing({ menu: k.menu, log: () => cloud.log });      // joining, opening a world: one wait, with a Cancel (going.js)
   k.notice = (text, o) => {
     // while joining or playing online, what the player was told about it goes in the debug log (never a
     // "Name: ..." line, which could be chat)
@@ -336,6 +338,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // world it's in ('meta'); playing online together, the room keeps everyone in step.
   function newerProgress(store, key, theirs) {
     if (!sh.started || sh.crashed || sh.newerWaits || isReadOnly(entry.id) || k.online?.room) return;
+    if (store !== 'save' && game.newer?.(k, store.slice(6))) return;      // (only just opened: the game opens the newer one itself)
     let mine = null;
     try { mine = game.save?.(k) ?? null; } catch { /* nothing to keep */ }
     if (mine == null && !k.worlds.current) return;      // nothing in progress here: the next start has the newer one
@@ -352,7 +355,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (!sh.menuOpen) sh.openMenu();
     sh.pause.show({
       title: 'Newer progress',
-      text: ['This game was saved on another of your devices while it was open here.', 'The one you don’t pick is put aside, not deleted.'],
+      text: ['This game was saved on another device while it was open here.', 'The one you don’t pick is put aside, not deleted.'],
       items: [{ label: 'Load the newer one', main: true, pick: async () => { await kept; await vault.idle(); location.reload(); } }, { label: 'Keep playing this one', pick: () => sh.closeMenu() }],
     });
     sh.placeMenu();

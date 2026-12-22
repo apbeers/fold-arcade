@@ -20,7 +20,7 @@ import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, op
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
-import { adoptSave, saveWorld, myPart, ownRecord, findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
+import { adoptSave, saveWorld, myPart, ownRecord, findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, reopenNewer, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
 import { F } from './formats.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
@@ -378,6 +378,8 @@ export const game = {
     if (world.ready && !world.failed && !P.frozen) saveWorld(S.worldId, d).catch(() => {});
     return d;
   },
+
+  newer: (k, id) => reopenNewer(id),        // (a newer copy of this world came down)
 
   load(d, k, how) {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');

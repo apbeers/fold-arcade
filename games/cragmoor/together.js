@@ -509,7 +509,31 @@ export function createTogether(G) {
       return await T.enterOnline(w.id);
     } catch (e) { G.toast(whyOf(e, 'world'), '#ff9a8a'); return false; }
   };
-  T.enterOnline = async (id) => {
+  // From the menu it's a wait like any other (k.going: said on screen, with a Cancel) until you're in, or this
+  // phone's own copy opens because nobody is there; in a world you play on meanwhile. Resolves once in the room.
+  T.enterOnline = (id, name) => {
+    if (G.S?.phase !== 'title') return enter(id);
+    return new Promise((res) => {
+      let room = null;
+      G.k.going.to({
+        title: `Joining ${name || 'your friend’s world'}`, what: 'join', words: 'Connecting…', secs: T.welcomeLimit + 1,
+        stopped: () => { if (room && T.s === room) T.end(); res(null); },      // (null: not wanted any more)
+        failed: (e) => alone(e, G.S),
+        run: async (g) => {
+          const going = enter(id);
+          room = T.s;
+          const ok = await going;
+          res(ok);
+          while (ok && g.on && T.s === room && !T.welcomed && !T.host) {
+            if (T.role && g.words === 'Connecting…') g.say('Waiting for the other phone…');
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          return ok;
+        },
+      });
+    });
+  };
+  const enter = async (id) => {
     warned?.close?.();                     // (what an earlier try said no longer holds)
     const room = newRoom(id);
     T.s = room; T.online = id; T.role = null; T.welcomed = false; T.waitT = 0; T.welcome = null;

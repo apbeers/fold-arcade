@@ -10,6 +10,7 @@ import * as nodeModule from 'node:module';
 import { join, dirname } from 'node:path';
 import { createQuality } from '../../../kit/quality.js';
 import { createMenu } from '../../../kit/menu.js';
+import { createGoing } from '../../../kit/going.js';
 import { createTogether } from '../../../kit/together.js';
 import { createGraphics } from '../../../kit/graphics.js';
 import * as util from '../../../kit/util.js';
@@ -80,6 +81,7 @@ export async function loadGame(id, file = 'game.js') {
   // the kit's menu frame (kit/menu.js, no DOM): while it's open it gets the buttons, as in the kit; bots pick
   // with the buttons or k.menu.choose(label)
   k.menu = createMenu({});
+  k.going = createGoing({ menu: k.menu });
   k.graphics = createGraphics(id, { opt: mod.default.graphics, quality: k.quality, desktop: () => k.desktop, scale: () => k.renderScale, menu: k.menu });
   // playing together (kit/together.js), once a test gives the phone k.online (lib/fakecloud.mjs, or the real one)
   k.together = createTogether({ k, cfg: mod.default.together, restart: () => mod.default.init(k) });

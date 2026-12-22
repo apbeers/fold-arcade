@@ -18,6 +18,7 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | Big data, worlds | `k.db`, `k.worlds` | `storage.js`, `vault.js` |
 | Achievements | `achievements` in `games.js`, `k.achieve(id)` | `achievements.js` |
 | Playing together: invite, lobby, errors, chat | `together: {...}`, `k.together.open()`, `chat: true` | `together.js`, `docs/multiplayer.md` |
+| A wait in a game (joining, opening a world): said, with Cancel, always ends | `k.going.to({ title, run })` | `going.js` |
 | 3D, graphics choice, keeping it at 60 fps | `renderer: 'three'`, `graphics: true`, `k.quality` | `graphics.js`, `quality.js` |
 | Maths, collisions, timers | `k.util` | `util.js` |
 | A guitar-style or first-person controller | `pad: 'frets'`, `pad: 'fps'` with `mouseLook: true` | `pad.js` |
@@ -41,7 +42,7 @@ The platform's own pages also use `fold.js` (sections that fold up), `share.js` 
   memory and tries again. Never `.catch(() => {})` on a save path.
 - **No wait without an end.** After a sleep iOS can leave the phone's storage never answering, with no error. The vault finds
   that out and asks on a new connection, and each page watches its own opening (`opening.js`): a new step in starting a
-  page or game needs a name there. A save that couldn't be read is never taken for no save: nothing starts over it.
+  page or game needs a name there; a wait inside a game is `k.going`. A save that couldn't be read is never taken for no save: nothing starts over it.
 - **Never wait on the network** to start, play or save. Send later, from a queue.
 - **People share one thing: Invite,** four words that let a friend into the world being played. The six-word private code
   signs someone in **as** you: it stays in Settings behind a confirm, and never goes on a card, in a share, a notice, a

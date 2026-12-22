@@ -17,7 +17,7 @@
 import { MOBS, everyonePeaceful } from './mobs.js';
 import { text, openScreen, openOptions } from './screens.js';
 import { S, T, kk, toast } from './state.js';
-import { dropGone, worldName, worldList, openingName, switchWorld, deleteWorld, editWorld, NAME_A, NAME_B } from './worlds.js';
+import { dropGone, worldName, worldList, switchWorld, deleteWorld, editWorld, NAME_A, NAME_B } from './worlds.js';
 
 // A world's mode: Survival, Peaceful (no monsters or hunger) or Creative.
 export const MODES = ['survival', 'peaceful', 'creative'];
@@ -49,6 +49,7 @@ export function setMode(mode, remember = false) {
 export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); S.spits = []; }
 
 // ---------------------------------------------------------------- the menu's own state
+let picks = 0;
 let pendingHost = false;     // once the picked world is open: go online (true: and show its code; 'online': just go)
 const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, target: null, edit: null, confirm: null, back: null });
 const H = { page: 'main', ...fresh() };
@@ -92,12 +93,12 @@ const isFriends = (w) => !!w && (w.fromCloud || rowInfo(w)?.role === 'member');
 const keptLine = (w) => (/newer/i.test(String(w.kept)) ? 'Made by a newer Cragmoor · kept safe' : 'Needs an update to open · kept safe');
 
 // ---------------------------------------------------------------- what the buttons do
-const joining = () => !!T?.s && !T.welcomed && !T.host;      // a join under way (or one left hanging)
 function play(w, host = H.host) {
   if (!w) return;
   if (w.kept) { S.notice = { text: w.kept, t: 8 }; }         // says why; trying again is fine (after an update it opens)
   if (host) pendingHost = host;
-  switchWorld(w.id).then((ok) => { if (!ok) pendingHost = false; });
+  const mine = ++picks;
+  switchWorld(w.id).then((ok) => { if (!ok && mine === picks) pendingHost = false; });      // (a later pick keeps its own)
 }
 // Playing a world from the list: a friend's world goes online (in with whoever is there, or this phone's copy
 // hosted when nobody is); a world of yours that friends share opens and goes online; the rest just open.
@@ -109,8 +110,8 @@ function openRow(w) {
 }
 async function enterFriendWorld(uuid, row) {
   if (!T || !T.clearStale()) { toast('Leave this game first'); return; }
-  const ok = await T.enterOnline(uuid);
-  if (!ok && !row.fromCloud) play(row, false);   // offline: your own copy
+  const ok = await T.enterOnline(uuid, row.name);
+  if (ok === false && !row.fromCloud) play(row, false);   // offline: your own copy
 }
 function create() {
   T?.clearStale?.();
@@ -162,7 +163,6 @@ function deleteOwn(w) {
   Object.assign(H, { page: 'confirm', focus: 1, back: { page: 'single', sel } });
 }
 const canPlayTogether = () => !!kk?.online?.available;
-function cancelJoin() { if (T?.s) T.end('Stopped joining'); }
 
 // ---------------------------------------------------------------- the pages
 const box = (x, y, w, h) => ({ x, y, w, h });
@@ -340,8 +340,6 @@ export function titleInput(k) {
   const wheel = base.wheel?.() || 0;
   if (wheel && list) { H.sel = Math.max(0, Math.min(list.rows.length - 1, H.sel + wheel)); H.focus = -1; if (H.sel < H.scroll) H.scroll = H.sel; if (H.sel >= H.scroll + LIST.rows) H.scroll = H.sel - LIST.rows + 1; }
 
-  // a join under way: B or its Cancel stops it
-  if (joining() && (inp.pressed('b') || (tap && inside(tap, CANCEL)))) { run(cancelJoin); return null; }
 
   if (list) {
     const n = list.rows.length;
@@ -399,7 +397,6 @@ export function titleInput(k) {
 }
 
 // ---------------------------------------------------------------- drawing
-const CANCEL = box(222, 209, 70, 13);
 const MODE_COLOR = { survival: '#c89a5a', peaceful: '#6ac27a', creative: '#6a9ae0' };
 function button(ctx, o, on, { size = 8, color } = {}) {
   const b = o.b;
@@ -515,12 +512,7 @@ function drawPage(ctx) {
   for (const [t, y] of pg.notes || []) text(ctx, fit(ctx, t, 236, 6.5, 'normal'), 160, y, { size: 6.5, align: 'center', color: '#9aa3b5' });
   pg.items.forEach((o, i) => (o.row ? settingButton(ctx, o, i === H.focus)
     : button(ctx, o, i === H.focus, { size: o.main ? 8.5 : o.small ? 7 : 7.5, color: o.small && i !== H.focus ? '#e8d090' : undefined })));
-  // the line at the bottom: keys, or a join under way (with Cancel)
-  if (joining()) {
-    ctx.fillStyle = '#1c2a3ae8'; ctx.fillRect(20, 208, 280, 15);
-    text(ctx, T.role ? 'Joining your friend’s world…' : 'Connecting…', 28, 215.5, { size: 7, color: '#c8e0ff' });
-    button(ctx, { label: 'Cancel (B)', b: CANCEL }, false, { size: 6.5 });
-  } else if (pg.hint) text(ctx, fit(ctx, pg.hint, 296, 6.5), 160, H.page === 'main' ? 200 : 215, { size: 6.5, align: 'center', color: '#8a93a8' });
+  if (pg.hint) text(ctx, fit(ctx, pg.hint, 296, 6.5), 160, H.page === 'main' ? 200 : 215, { size: 6.5, align: 'center', color: '#8a93a8' });
 }
 
 export function drawTitle(ctx, k, covered = false) {   // covered: Options or Guide is open over it
@@ -529,11 +521,4 @@ export function drawTitle(ctx, k, covered = false) {   // covered: Options or Gu
   ctx.fillStyle = g; ctx.fillRect(-320, -225, 960, 675);
   if (covered) return;
   if (k?.ui?.fitMenu) k.ui.fitMenu(ctx, () => drawPage(ctx)); else drawPage(ctx);
-
-  // a world being opened (worlds.js switchWorld): say so, so Play never looks like it did nothing
-  if (openingName) {
-    ctx.fillStyle = '#0b0f18e8'; ctx.fillRect(60, 96, 200, 30);
-    text(ctx, fit(ctx, `Opening ${openingName}…`, 186, 9), 160, 107, { size: 9, align: 'center', color: '#f4f6fa' });
-    ctx.fillStyle = '#ffd34d'; ctx.fillRect(110 + Math.abs(((performance.now() / 8) % 160) - 80), 117, 20, 2);
-  }
 }

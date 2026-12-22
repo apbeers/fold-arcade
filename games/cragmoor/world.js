@@ -44,33 +44,53 @@ export function decodeChunk(s, len = S * HEIGHT) {
 }
 
 // ---------------------------------------------------------------- jobs
-class Pool {
+// A worker that breaks or stops answering (a phone short of memory does that) is replaced and its job answered
+// { lost: true }, to be asked for again; three lost in a row and the work is done here instead, so ground always comes.
+const LOST_SECS = 10, LOST_MOST = 3;
+export class Pool {
   constructor(n) {
     this.workers = [];
     this.free = [];
-    this.waiting = new Map();
+    this.waiting = new Map();    // job -> { cb, w, t (seconds it has taken) }
     this.queue = [];             // jobs waiting for a free worker
     this.next = 1;
-    for (let i = 0; i < n; i++) {
-      const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-      w.onmessage = (e) => {
-        const cb = this.waiting.get(e.data.job);
-        this.waiting.delete(e.data.job);
-        this.free.push(w);
-        cb?.(e.data);
-        if (this.queue.length && this.free.length) this.run(...this.queue.shift());
-      };
-      w.onerror = (e) => console.error('world worker', e.message);
-      this.workers.push(w); this.free.push(w);
-    }
+    this.lost = 0;
+    for (let i = 0; i < n; i++) this.hire();
   }
-  get idle() { return this.free.length; }
+  hire() {
+    const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    w.onmessage = (e) => {
+      const j = this.waiting.get(e.data.job);
+      if (!j) return;
+      this.waiting.delete(e.data.job);
+      this.lost = 0;
+      this.free.push(w);
+      j.cb?.(e.data);
+      this.pump();
+    };
+    w.onerror = (e) => { console.error('world worker', e.message); this.lose(w); };
+    this.workers.push(w); this.free.push(w);
+  }
+  lose(w) {
+    if (this.stopped || !this.workers.includes(w)) return;
+    w.terminate();
+    this.workers = this.workers.filter((x) => x !== w);
+    this.free = this.free.filter((x) => x !== w);
+    if (++this.lost < LOST_MOST) this.hire();
+    else if (!this.workers.length) this.inline ||= new Inline();
+    for (const [job, j] of [...this.waiting]) if (j.w === w) { this.waiting.delete(job); j.cb?.({ lost: true }); }
+    this.pump();
+  }
+  pump() { while (this.queue.length && (this.inline || this.free.length)) this.run(...this.queue.shift()); }
+  tick(dt) { for (const j of [...this.waiting.values()]) if ((j.t += dt) > LOST_SECS) this.lose(j.w); }
+  get idle() { return this.inline ? 1 : this.free.length; }
   run(msg, transfer, cb) {
     if (this.stopped) return;
+    if (this.inline) { this.inline.run(msg, transfer, cb); return; }
     const w = this.free.pop();
     if (!w) { this.queue.push([msg, transfer, cb]); return; }   // (chunks from the host come in bunches)
     const job = this.next++;
-    this.waiting.set(job, cb);
+    this.waiting.set(job, { cb, w, t: 0 });
     w.postMessage({ ...msg, job }, transfer);
   }
   stop() { this.stopped = true; this.queue = []; this.workers.forEach((w) => w.terminate()); }
@@ -382,6 +402,7 @@ export class World {
   // Load chunks around (px, pz), mesh them, unload far ones. Call every step.
   update(px, pz, dt = 1 / 60) {
     if (!this.ready) return;
+    this.backend.tick?.(dt);
     const pcx = Math.floor(px / CHUNK), pcz = Math.floor(pz / CHUNK);
     const R = this.radius;
     // 1. generate (or load) everything within R + 1
@@ -484,7 +505,7 @@ export class World {
   }
 
   // A chunk as the seed makes it.
-  generate(cx, cz, done) { this.backend.run({ op: 'gen', seed: this.seed, cx, cz, halls: this.halls }, [], done); }
+  generate(cx, cz, done) { this.backend.run({ op: 'gen', seed: this.seed, cx, cz, halls: this.halls }, [], (r) => (r.lost ? this.generate(cx, cz, done) : done(r))); }
 
   mesh(c) {
     const chunks = [];
@@ -495,6 +516,7 @@ export class World {
     const meta = c.meta.slice();
     this.backend.run({ op: 'mesh', chunks, meta, place: [this.seed, c.cx, c.cz] }, [...chunks.map((b) => b.buffer), meta.buffer], (r) => {
       c.meshing = false;
+      if (r.lost) return;                    // (asked for again with the next update)
       if (r.error) { console.error(r.error); c.meshed = version; return; }
       if (this.chunks.get(c.key) !== c) return;
       c.meshed = version;

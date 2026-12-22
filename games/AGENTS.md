@@ -24,6 +24,7 @@ export default {
   inMenu: () => false,       // true on your title or menus: the kit doesn't pause by itself there
   saveVersion: 1,
   save(k) {},                // plain JSON for the game in progress, or null when there is nothing to resume
+  newer(k, id) {},           // optional, games with worlds: a newer copy of the world being played came down; true if the game took it itself
   load(data, k) {},          // put it back; throw if it doesn't fit (the kit keeps it aside)
 };
 export const _debug = { get state() { return s; } };   // for the tests

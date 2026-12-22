@@ -81,19 +81,27 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
     drop();
     const mine = ++turn, late = () => mine !== turn;
     restart();
-    error = null; at = 'connecting'; show();
-    try {
+    error = null; at = 'connecting';
+    const fell = (e) => { if (!late()) out('choose', whyOf(e, what)); };
+    // (into the room: a wait like any other (going.js); then the lobby, which waits as long as it takes)
+    const r = await k.going.to({ title: 'Play together', what: 'together', words: 'Connecting…', atOnce: true, secs: 14,
+      failed: (e) => { fell(e); }, stopped: (why) => { if (why === 'cancelled' && !late()) out('choose'); },
+      run: async (g) => {
       let id = world?.id, name = world?.name, code = null;
       if (!world) {
         name = `${(k.online.player()?.name || 'A friend').slice(0, 30)}’s ${what}`;
         id = (await k.online.create({ name, max: cfg.max || 2 })).id;
         code = await k.online.invite(id);
-        if (late()) return;
+        if (late()) return null;
+        g.alive();
       }
       const r = room = k.online.enter(id, { max: cfg.max || 2, name, code, handOver: () => cfg.handOver?.(k),
         role: cfg.lockstep ? (world ? 'guest' : 'host') : null });
       await r.ready;
-      if (late()) return;
+      return r;
+    } });
+    if (!r || late()) return;
+    try {
       at = 'lobby'; show();
       if (cfg.lockstep) {
         const l = await duoLink(r);
@@ -102,10 +110,11 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
       }
       cfg.join?.(k, link || r);
       k.menu.refresh();
-    } catch (e) { if (!late()) out('choose', whyOf(e, what)); }
+    } catch (e) { fell(e); }
   }
   function drop() {
     turn++;
+    if (at === 'connecting') k.going.stop();
     link?.close(); room?.leave();
     room = link = null; others = new Map(); trouble(null);
   }
@@ -122,8 +131,9 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
 
   // ------------------------------------------------------------ every step
   function step() {
+    if (at === 'connecting') return;
     if (at && at !== 'playing' && !k.menu.page()?.together && !k.menu.page()?.confirm) { if (at === 'choose') at = null; else show(); }   // (closed)
-    if (!room || at === 'connecting') return;
+    if (!room) return;
     if (room.state === 'closed' || link?.closed) { const [one] = others.values(); out('choose', room.reason === 'offline' || !one ? whyOf({ code: room.reason || 'host_left' }, what) : `${one} left.`); return; }
     // who's here: said once play has begun (the lobby shows them)
     const now = new Map(room.here.filter((p) => p.device !== room.me).map((p) => [p.device, p.name]));
@@ -171,8 +181,7 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
   }
   const note = (label) => ({ label, kind: 'note' });
   function page() {
-    const p = at === 'lobby' && room ? lobbyPage() : at === 'connecting'
-      ? { title: 'Play together', items: [note('Connecting…')], back: () => out('choose') }
+    const p = at === 'lobby' && room ? lobbyPage()
       : { title: 'Play together', warn: error, items: [
         { label: 'Invite a friend', sub: 'They scan your code', main: true, pick: () => enter(null) },
         { label: 'Join a friend', sub: 'Scan their code', pick: () => k.scan() },

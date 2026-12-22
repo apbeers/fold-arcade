@@ -16,12 +16,6 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 
 Reported on an iPhone Duo (installed app) and a computer. C = seen in the code, S = suspected, needs reproducing.
 
-B. **"Opening <world>…" for ever** (host left on the phone, second player left on the computer, phone goes back in).
-   C: only the main read has a limit; `adopting`, `fresh(id, 60000)` and `stashWorld()` (`cragmoor/worlds.js`) can
-   wait a minute or for ever, with no Cancel, and every later tap returns the same stuck attempt (`switching`).
-   Plan: one clear set of states for being in a world (menu, opening, joining, playing, leaving), one place that
-   changes them, for the kit and Cragmoor; a limit and Cancel (B) on every waiting state; leaving always ends the
-   room and lets go of the host's hold within seconds; a new try replaces an old one.
 C. **Private code stuck on "One moment…"** (code on the laptop, scanned by the phone). C: `signIn` -> `switchTo`
    (`kit/vault-cloud.js`) then rewrites the phone's storage records with no limit, and the card has no timeout or error.
    S: same dead storage as A, or a slow upload. Plan: show steps, a limit, a plain error with Try again; safe to

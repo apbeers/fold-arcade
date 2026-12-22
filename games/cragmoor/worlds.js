@@ -159,8 +159,6 @@ export function stashWorld() {
 // Open a world from the phone. Resolves true once it's open. Never fails silently: anything that
 // stops it says why. From the main menu a game played together left over from before is ended first
 // (you're on the menu, so it's over); while really playing together, leave first.
-let switching = null;
-export let openingName = null;      // a world being opened from the menu: the title shows "Opening …"
 // Said where the player will see it: on the main menu as its notice, else a toast; and noted for
 // Settings → Copy report.
 function tell(text, color = '#ffd08a') {
@@ -169,24 +167,45 @@ function tell(text, color = '#ffd08a') {
   try { kk?.problem?.(`Cragmoor: ${text}`); } catch { /* no diagnostics (bots) */ }
 }
 export function switchWorld(id) {
-  if (switching) return switching;
-  openingName = worldList().find((w) => w.id === id)?.name || 'the world';
-  switching = openWorld(id).catch((e) => {
-    console.warn('Cragmoor: world not opened', id, e);
-    tell(e?.name === 'StorageTimeout' ? 'The phone’s storage isn’t answering, so the world didn’t open. Try again, or close Cragmoor and open it again: your world is safe.'
-      : `Couldn’t open that world: ${e?.message || e}`, '#ff9a8a');
-    return false;
-  }).finally(() => { switching = null; openingName = null; });
-  return switching;
+  const name = worldList().find((w) => w.id === id)?.name || 'the world';
+  return kk.going.to({
+    title: `Opening ${name}`, what: 'world', words: 'One moment…', secs: 9, most: Infinity, run: (g) => openWorld(id, g),
+    stopped: () => { if (loading === id) backToMenu(); },
+    failed: (e) => {
+      const why = noAnswer(e) ? 'This device’s storage isn’t answering, so the world didn’t open. Try again, or close Cragmoor and open it again: your world is safe.'
+        : `Couldn’t open that world: ${e?.message || e}`;
+      kk?.problem?.(`Cragmoor: ${why}`);
+      return why;
+    },
+  }).then((ok) => !!ok);
 }
-async function openWorld(id) {
+const noAnswer = (e) => e?.code === 'late' || /StorageTimeout|AbortError/.test(e?.name);
+let loading = null;                    // the world whose ground is being read: still a wait with a Cancel
+function backToMenu() {
+  loading = null;
+  stopWorld();
+  game.init(kk);
+  homePage('single');
+}
+// g: the kit's wait (k.going). Once it's stopped (Cancel, another world picked) nothing more is opened.
+// A newer copy of the world you're in came down (the kit asks: game.newer). Opened only a moment ago, with nothing
+// done in it yet, it's simply opened again: a friend who has just left it, or your other phone, saved it as you came in.
+export function reopenNewer(id) {
+  if (!S || S.worldId !== id || S.phase !== 'play' || T?.s || (!S.player.frozen && ((S.playT || 0) > 5 || world?.pendingWrites.size))) return false;
+  S.phase = 'title';                    // (not the world in progress any more: nothing of it is saved over the newer one)
+  switchWorld(id);
+  return true;
+}
+async function openWorld(id, g) {
   if (T && !T.clearStale()) { tell('Stop playing together first (Players tab)'); return false; }
   if (id === S.worldId && S.phase !== 'title') return true;         // it's the one you're in
   await adopting;
   await kk?.worlds?.fresh?.(id);       // played on another device? the newest of it, if it comes quickly
-  // (a read the phone's storage leaves hanging is tried again on a fresh connection by the kit: vault.js)
-  let raw = await worldSave.get(id, { timeout: 10000 });
-  if (!raw && await kk?.worlds?.fresh?.(id, 60000)) raw = await worldSave.get(id, { timeout: 10000 });   // a friend's world, here for the first time: it comes down now
+  g.say('Reading it…');
+  let raw = await worldSave.get(id);
+  if (!raw) g.say('Getting it from online…');
+  if (!raw && g.on && await kk?.worlds?.fresh?.(id, 60000)) raw = await worldSave.get(id);   // a friend's world, here for the first time: it comes down now
+  if (!g.on) return false;
   if (!raw) {
     // a friend's world (k.worlds.list) that hasn't come down to this phone yet, or one deleted here
     tell(worldList().some((w) => w.id === id) ? 'That world isn’t on this phone any more' : 'Nobody is playing that world now, and it hasn’t reached this phone yet. Try again when your friend is in it', '#ff9a8a');
@@ -211,6 +230,7 @@ async function openWorld(id) {
   }
   if (raw.sv !== d.sv) await worldSave.set(id, raw, `meta.v${Number.isInteger(raw.sv) ? raw.sv : 1}`);   // the original, until it's played
   await stashWorld();
+  if (!g.on) return false;
   // (a friend's world that came down to this phone is kept under its own id here, whatever the owner's is)
   if (d.worldId !== id) d = { ...d, worldId: id };
   try { game.load(d, kk); } catch (e) {
@@ -224,6 +244,14 @@ async function openWorld(id) {
     kk?.problem?.(`Cragmoor: ${why}`);
     return false;
   }
+  loading = id;
+  g.say('Reading the ground…');
+  const mine = world;
+  await mine.opened;
+  if (!g.on || world !== mine) return false;
+  if (noAnswer(mine.failed)) throw mine.failed;
+  loading = null;
+  if (mine.failed) { parkWorld(mine.failed); return false; }
   markKept(id, null);
   toast(S.name);
   return true;
@@ -258,6 +286,7 @@ function forgetSlot(id) {
 // or one failed): keep everything as it is, say so, and go back to the title with a new world.
 // Picking it again (after an update) tries again.
 export function parkWorld(e) {
+  if (loading === S.worldId) return;             // (still being opened: openWorld says it)
   const id = S.worldId, name = S.name || worldName(S.seed);
   const why = keptMessage(name, e);
   if (T?.active) T.end(why);

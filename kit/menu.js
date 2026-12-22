@@ -118,6 +118,8 @@ export function createMenu({ sound = null, onClose = null } = {}) {
       api.close();
       return true;
     },
+    // The page on top away, whatever its back does
+    pop() { if (stack.length > 1) { stack.pop(); editing = -1; bump(); } else api.close(); },
     // Are you sure? Two buttons: yes (go) and Cancel; B cancels.
     confirm({ title, text = [], yes = 'OK', no = 'Cancel', danger = false, go }) {
       api.push({

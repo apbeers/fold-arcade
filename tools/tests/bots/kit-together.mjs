@@ -6,6 +6,7 @@
 //   node tools/tests/bots/kit-together.mjs
 
 import { createTogether, whyOf, WORDS } from '../../../kit/together.js';
+import { createGoing } from '../../../kit/going.js';
 import { createMenu } from '../../../kit/menu.js';
 import { fakeHub } from '../lib/fakecloud.mjs';
 import { check, done } from '../lib/kit-stub.mjs';
@@ -22,6 +23,7 @@ function phone(hub, name, cfg = {}, opts = {}) {
     notice: (text, o = {}) => { p.notices.push(text); p.up.add(text); return { close: () => p.up.delete(text), sticky: o.sticky }; },
   };
   p.k.menu = createMenu({});
+  p.k.going = createGoing({ menu: p.k.menu });
   p.t = p.k.together = createTogether({
     k: p.k, restart: () => p.log.push('init'), resume: opts.resume, send: (inv) => p.log.push(['send', inv]),
     cfg: { what: 'race', max: 3, startLabel: 'Go', rows: () => [{ label: 'Track', value: 'One', change() {} }],
