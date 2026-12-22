@@ -82,3 +82,15 @@ F. **Grass that can't be broken (Cragmoor).** C, two causes: the little tufts fr
    `world.js` skips a box you're inside). Plan: only real, breakable grass: drop the decorative tufts, grow a bit more
    real grass in new land, and let the aim hit grass you stand in without blocking the block behind it for building.
 G. **Crafting shows how many you have.** "You have 12" beside the item being made, counting the bar and the bag.
+H. **"My code" comes back, on the home screen only** (owner, 2026-12-22; changes the earlier "friends only by playing").
+   - **Home:** a My code button shows a QR and a typed code that only adds a friend: scan it, both are friends at once,
+     an "Added <name>" pill on both phones, no question, nothing joined. It works for reading by camera, picture or typing.
+   - **In a game:** Invite stays the only code; it joins the game, and adds each other as friends when the player's
+     "add people I play with" setting is on (the default). Off: they play together and nobody is added.
+   - The two must look different and say what they do ("Add me as a friend" / "Join my game"). The private sign-in code
+     stays in Settings, marked never to share, and never looks like either.
+   - Someone you removed comes back if you show them your code after that; keep a New code button. One friend code per
+     player, not the old three-word code with its polling. The home header must still fit narrow phones (dot, My code,
+     Scan, Settings). The empty friends strip points to My code and Scan.
+
+Order (owner): the agent finishes the list it's on first; then this plan.
