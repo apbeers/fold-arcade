@@ -93,7 +93,7 @@ export const KIT = {
   'kit/retired.js': { tests: ['bots/storage-only'], uses: null },
   'kit/updates.js': { tests: ['browser/updates'], uses: null },
   'kit/diagnostics.js': { tests: ['browser/updates'], uses: null },
-  'kit/version.js': { tests: ['bots/files'], uses: null },   // (bumped with every kit change)
+  'kit/version.js': { tests: ['bots/files', 'browser/layout'], uses: null },
   'kit/menu.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-worlds'], uses: /k\.menu\b/ },
   'kit/frame.js': { tests: ['browser/kit-frame', 'browser/layout-folds', 'browser/kit-theme', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
   'kit/frame.css': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/touch'], uses: /k\.menu\b/ },
@@ -302,10 +302,11 @@ export function plan(paths) {
 
 // The plan cut down to what runs before a deploy: every bot it has (all of them when shared core changed) and
 // its browser tests that are in GATE.
-export function gate(paths) {
+// GATE_PART=bots or browser (each on a machine of its own in tests.yml) keeps only those.
+export function gate(paths, part = process.env.GATE_PART) {
   const p = plan(paths), tests = allTests();
   const runs = p.runs || new Map(tests.map((t) => [t, { games: null, why: new Set(p.full) }]));
-  return { runs: new Map([...runs].filter(([t]) => t.startsWith('bots/') || GATE.includes(t))) };
+  return { runs: new Map([...runs].filter(([t]) => (t.startsWith('bots/') || GATE.includes(t)) && (!part || t.startsWith(`${part}/`)))) };
 }
 
 // The paths changed on this branch since it left `base`, plus uncommitted and new files.
