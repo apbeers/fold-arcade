@@ -77,13 +77,14 @@ async function one(b, g, screenOf, threeD = false) {
 (async () => {
   const { gameIds, is3d, screenOf } = await import('../lib/games.mjs');
   const GAMES = gameIds();
-  const b = await launch({ gl: true });
+  // (software WebGL only for the 3D games: it slows a whole browser down)
+  const flat = await launch(), b = await launch({ gl: true });
   // the 2D games all at once (each page mostly waits), then the two 3D ones side by side
   const results = [
-    ...await Promise.all(GAMES.filter((g) => !is3d(g)).map((g) => one(b, g, screenOf))),
+    ...await Promise.all(GAMES.filter((g) => !is3d(g)).map((g) => one(flat, g, screenOf))),
     ...await Promise.all(GAMES.filter(is3d).map((g) => one(b, g, screenOf, true))),
   ];
   for (const r of results) for (const c of r) check(...c);
-  await b.close();
+  await flat.close(); await b.close();
   done();
 })();

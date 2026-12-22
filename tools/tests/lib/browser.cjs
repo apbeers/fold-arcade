@@ -34,8 +34,9 @@ const DUO_OPEN = { width: 669, height: 951 };
 
 async function launch({ gl = false, args = [] } = {}) {
   await checkServer();
-  // gl: software WebGL, for the 3D game (slow, but renders). args: more Chromium flags.
-  return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []), ...args] });
+  // gl: software WebGL, for the 3D games (slow, but renders; 2D canvases stay off it, or a slow machine takes
+  // seconds for each of their frames too). args: more Chromium flags.
+  return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-accelerated-2d-canvas', '--disable-gpu-rasterization'] : []), ...args] });
 }
 
 // o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers), ua (user agent), dpr,
