@@ -9,8 +9,6 @@
 const { BASE, DUO_OPEN, launch, page, check, done, until, frame } = require('../lib/browser.cjs');
 
 const LIMIT = 15000;
-const FIRST = 1200;      // ms the first world takes on an idle machine (measured)
-let slow = 1;      // how much slower than on an idle machine the worlds are built now (many tests at once): opening one gets that much longer
 (async () => {
   let srv;
   try {
@@ -38,7 +36,7 @@ let slow = 1;      // how much slower than on an idle machine the worlds are bui
   // Playing it (and online), or a plain message on the menu: within the limit
   async function ends(P, t0, want = () => playing(P)) {
     let msg = null;
-    const ok = await until(async () => { if (await want()) return 'playing'; msg = (await at(P))?.note || (await waiting(P)).failed; return msg && 'message'; }, LIMIT * slow, 100);
+    const ok = await until(async () => { if (await want()) return 'playing'; msg = (await at(P))?.note || (await waiting(P)).failed; return msg && 'message'; }, LIMIT, 100);
     const st = ok ? undefined : await dbg(P, 'return { frozen: d.S.player.frozen, playT: d.S.playT, writes: d.world?.pendingWrites.size, ready: d.world?.ready }');
     return { ok, ms: Date.now() - t0, msg, st, page: ok ? undefined : await P.p.evaluate(() => document.body.innerText.split('✕').pop().slice(0, 200)).catch(() => null) };
   }
@@ -51,11 +49,8 @@ let slow = 1;      // how much slower than on an idle machine the worlds are bui
     B.desk = true;
     // the phone makes a world and hosts it
     await title(A);
-    const first = Date.now();
     for (let i = 0; i < 4 && (await dbg(A, 'return d.S.phase')) === 'title'; i++) { await A.p.keyboard.press('z'); await A.p.waitForTimeout(400); }
-    check('the phone plays a world of its own', await until(() => playing(A), 60000, 100));
-    slow = Math.min(4, Math.max(1, (Date.now() - first) / FIRST));
-    console.log(`the first world took ${Date.now() - first} ms: ${slow.toFixed(1)} times an idle machine's`);
+    check('the phone plays a world of its own', await until(() => playing(A), 60000, 300));
     const name = await dbg(A, 'return d.S.name');
     await dbg(A, 'd.T.goOnline(); return 1');
     await until(hosting(A), 30000, 200);
@@ -67,7 +62,7 @@ let slow = 1;      // how much slower than on an idle machine the worlds are bui
 
     // ---------------------------------------------------------------- the owner's story
     await leave(A);
-    const took = await until(async () => (await dbg(B, 'return d.T.role')) === 'host', LIMIT * slow, 100);
+    const took = await until(async () => (await dbg(B, 'return d.T.role')) === 'host', LIMIT, 100);
     check('the phone leaves: the computer carries on', took, JSON.stringify(await at(B)));
     await leave(B);
     let r = await ends(A, await openIt(A, name), hosting(A));
