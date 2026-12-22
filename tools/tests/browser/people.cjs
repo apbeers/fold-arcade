@@ -62,15 +62,8 @@ const fits = (p) => p.evaluate(() => {
       check(`${name}: with no friends the strip says "No friends yet" and how to add them`, !!empty && /My code/.test(empty) && /Scan/.test(empty) && /added automatically/.test(empty), empty);
       // ---------------------------------------------------------------- the saved / synced dot beside the buttons
       check(`${name}: the save status dot sits beside My code and Scan`, await p.evaluate(() => !!document.querySelector('#people-btns .status-dot') && !!document.querySelector('#people-btns .people-btn')));
-      // the page never gets wider than the screen, and the row of buttons scrolls sideways so every button can be reached
+      // the page never gets wider than the screen, (the header's own checks: home-header.cjs)
       check(`${name}: the home page fits the screen width`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.body.scrollWidth <= innerWidth + 1));
-      check(`${name}: every header button can be reached (the row scrolls sideways)`, await p.evaluate(() => {
-        const row = document.getElementById('people-btns'); row.scrollLeft = row.scrollWidth;
-        const gear = row.querySelector('.icon-link').getBoundingClientRect(), box = row.getBoundingClientRect();
-        row.scrollLeft = 0;
-        const first = row.firstElementChild.getBoundingClientRect();
-        return gear.right <= box.right + 1 && first.left >= box.left - 1 && getComputedStyle(row).overflowX === 'auto';
-      }));
       await click(p, '.status-dot');
       const said = await until(() => p.evaluate(() => document.getElementById('fa-notices')?.innerText.trim() || null), 4000);
       check(`${name}: tapping the dot says what it means in words`, !!said && /saved|synced|offline/i.test(said), said);

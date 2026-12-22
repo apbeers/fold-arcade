@@ -15,7 +15,6 @@ Delete each item when it ships; delete this file when it's empty.
 - Dead: `retire_old_schema`, stale wording ("signalling", relay 60/s).
 - One share/scan path: `net.js` screens into `share.js`; `k.online` stops repeating `cloud`.
 - One code people share: Invite (join this). No add-a-friend: friends are added only by playing together (owner, 2026-12-22). The private sign-in code lives in Settings. "Once" invites and the 3-word add-me code go.
-- Home header on narrow screens: status dot, scan and settings go under the title; they are cut off today.
 - A kit "play together" screen: host, join, lobby, errors, leaving, "you're alone". Kart Rally, Knockabout, Cragmoor and the template use it.
 - Split `kit.js` (991 lines) into desktop/mouse, layout, pause menu.
 

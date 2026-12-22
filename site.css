@@ -38,7 +38,7 @@ h1 { margin: 8px 0 4px; font-size: 28px; letter-spacing: .02em; }
 /* Header with the settings button */
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 header h1 { flex: 0 1 auto; min-width: 0; font-size: clamp(22px, 7vw, 28px); }
-.icon-link { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #151923; border: 1px solid #2a3142; color: #9aa3b5; font-size: 20px; text-decoration: none; }
+.icon-link { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #151923; border: 1px solid #2a3142; color: #9aa3b5; font-size: 20px; text-decoration: none; }
 .back { color: #8fc3ff; text-decoration: none; font-size: 16px; }
 
 /* Small build line at the bottom of a page */
@@ -127,12 +127,17 @@ a:focus-visible, button:focus-visible, .game:focus-visible, input:focus-visible,
 input[type=range] { accent-color: #8fc3ff; }
 
 /* Home: My code and Scan, and the friends strip (kit/home-people.js) */
-.head-btns { display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px; }
-.head-btns::-webkit-scrollbar { display: none; }
-.head-btns > :first-child { margin-left: auto; }
-.people-btn { flex: none; height: 40px; padding: 0 12px; border-radius: 20px; background: #151923; border: 1px solid #2a3142; color: #c6ccd8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.head-btns { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; flex: 1 1 0; min-width: 0; }
+.people-btn { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; background: #151923; border: 1px solid #2a3142; color: #c6ccd8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .head-btns .icon-link { order: 9; }
-.status-dot { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #151923; border: 1px solid #2a3142; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.status-dot { flex: none; width: 44px; height: 44px; border-radius: 50%; background: #151923; border: 1px solid #2a3142; display: grid; place-items: center; cursor: pointer; padding: 0; }
+@media (max-width: 600px) {          /* no room beside the title: a row of their own under it, Settings at the end */
+  header:has(.head-btns) { flex-wrap: wrap; gap: 10px; }
+  .head-btns { flex-basis: 100%; justify-content: flex-start; margin-bottom: 18px; }
+  .head-btns .icon-link { margin-left: auto; }
+  .head-btns .people-btn { padding: 0 10px; }
+  header:has(.head-btns) h1 { flex-basis: 100%; margin-bottom: 0; }
+}
 .status-dot-light { width: 12px; height: 12px; border-radius: 50%; background: #3fcf6a; box-shadow: 0 0 6px #3fcf6a88; }
 .status-dot.bad .status-dot-light { background: #ef5350; box-shadow: 0 0 6px #ef535088; }
 .friends-none { display: flex; flex-direction: column; gap: 2px; padding: 4px 0 0; color: #8fa0ba; font-size: 14px; }
