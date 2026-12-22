@@ -322,6 +322,8 @@ def world_saves(request, world_id):
         raise ApiError(409, "not_persistent", "rooms have no saves")
     store = saves.world_store(w)
     if request.method == "GET":
+        if request.GET.get("mine"):
+            return saves.json_response(saves.last_by(store, request.GET["mine"], request.player))
         return saves.json_response(saves.pull(store, since_of(request)))
     text = saves.push(store, request.device, request.data.get("pieces"), save_rules(w, request))
     if '"conflicts":[]' not in text:

@@ -85,7 +85,9 @@ def _write(store, piece, key, text, deleted, size, device, now):
         return Piece.objects.create(store=store, key=key, data=text, deleted=deleted, rev=store.seq, size=size,
                                     updated_at=now, device=device)
     gap = timedelta(seconds=settings.ARCHIVE_EVERY_SECS)
-    if not piece.deleted and (deleted or piece.archived_last is None or now - piece.archived_last >= gap):
+    # (another device's version in a shared world is always kept: it may be another player's)
+    theirs = store.world_id and piece.device_id != device.pk
+    if not piece.deleted and (deleted or theirs or piece.archived_last is None or now - piece.archived_last >= gap):
         _archive(piece, now)
     piece.data, piece.deleted, piece.size, piece.rev, piece.updated_at, piece.device = (
         text, deleted, size, store.seq, now, device)
@@ -97,6 +99,18 @@ def piece_out(piece):
     """A piece as a JSON fragment, its data inserted as stored (no re-encoding)."""
     return (f'{{"key":{json.dumps(piece.key)},"rev":{piece.rev},"updated":"{iso(piece.updated_at)}",'
             f'"deleted":{"true" if piece.deleted else "false"},"data":{piece.data}}}')
+
+
+def last_by(store, key, player):
+    """The newest version of a piece this player's devices wrote, as JSON: {"piece": {...} | null}. A shared
+    world's save used to hold whoever saved last; this is how each player finds their own part of it again."""
+    piece = Piece.objects.filter(store=store, key=key).select_related("device").first()
+    if piece and piece.device and piece.device.player_id == player.pk and not piece.deleted:
+        return f'{{"piece":{piece_out(piece)}}}'
+    rev = PieceRevision.objects.filter(piece=piece, device__player=player, deleted=False).order_by("-rev").first() if piece else None
+    if rev is None:
+        return '{"piece":null}'
+    return f'{{"piece":{{"key":{json.dumps(key)},"rev":{rev.rev},"updated":"{iso(rev.saved_at)}","deleted":false,"data":{rev.data}}}}}'
 
 
 def _there(piece, key):

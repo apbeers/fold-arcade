@@ -20,7 +20,7 @@ import { drawHUD, drawScreen, updateScreen, closeScreen, openScreen, optionY, op
 import { Renderer } from './render.js';
 import { createTogether } from './together.js';
 import { DAY, EYE, viewRadius, viewDistance, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
-import { adoptSave, findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
+import { adoptSave, saveWorld, myPart, ownRecord, findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
 import { F } from './formats.js';
 import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
@@ -50,7 +50,7 @@ const G = {
   give: (id, n, dmg) => give(id, n, dmg || 0), toast: (t, c) => toast(t, c),
   dropLoose: (id, x, y, z, n, o) => dropLoose(id, x, y, z, n, o),
   hurtPlayer: (dmg, from, o) => hurtPlayer(dmg, from, kk, o),
-  copyOf: (id) => copyOf(id), enterShared: (w, m, copy, who) => enterShared(w, m, copy, who), applyMerge: (m) => applyMerge(m),
+  copyOf: (id) => copyOf(id), enterShared: (w, m, copy, who, own) => enterShared(w, m, copy, who, own), ownRecord: (id) => ownRecord(id), applyMerge: (m) => applyMerge(m),
   markChest: (key) => markChest(key), listWorld: () => listWorld(),
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
@@ -382,7 +382,7 @@ export const game = {
     };
     // a copy with the world's other data too, once it has opened: if the kit's copy ever can't be
     // loaded, the world is still on the phone (Worlds list) for a later update to open
-    if (world.ready && !world.failed && !P.frozen) worldSave.set(S.worldId, d).catch?.(() => {});
+    if (world.ready && !world.failed && !P.frozen) saveWorld(S.worldId, d).catch(() => {});
     return d;
   },
 
@@ -428,7 +428,7 @@ export const _debug = {
   get T() { return T; },
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
-  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, worldSave, worldStore, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
+  stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, worldSave, saveWorld, myPart, worldStore, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind), tickVaults,
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   looksView, optionRows: () => optionRows(S), openOptions: (inPlay = true) => openOptions(kk, { inPlay }), get kk() { return kk; },

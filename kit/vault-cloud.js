@@ -218,7 +218,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     session++;
     keep(answer);
     // signed in again as the same player: everything here is still theirs, as it was
-    if (was?.id !== answer.player.id) await v.sync.resetRevisions({ before: true });
+    if (was?.id !== answer.player.id) { await v.sync.resetRevisions({ before: true }); await moveOwn(was?.id); }
     kick(0);
     return answer.player;
   }
@@ -328,15 +328,40 @@ export function createCloud(v = defaultVault, opts = {}) {
   }
   // Not this device's to upload now: a world someone else hosts (a guest's copy follows the host's).
   const hostsElsewhere = (uuid) => roles.get(uuid) === 'guest' || (roles.get(uuid) !== 'host' && hostedElsewhere.has(uuid));
+  // What a store has to upload. In a world, a player's own record goes up only from that player's devices.
+  async function toSend(cid) {
+    const own = `player.${ident()?.player?.id}`;
+    return (await v.sync.dirtyOf(cid)).filter((d) => !cid.startsWith('w:') || !d.key.startsWith('player.') || d.key === own);
+  }
+  // A record made before there was a player ('player.me', k.worlds.mine) becomes theirs, unless they have one.
+  async function claimOwn(w) {
+    const base = `${w.space}/${w.store}/player.`, me = await v.sync.recOf(`${base}me`);
+    if (!me || me.x) return;
+    const own = await v.sync.recOf(`${base}${ident().player.id}`);
+    if (own && !own.x) await v.keepCopy(w.space, w.store, 'player.me', me.v);
+    else await v.write(w.space, w.store, `player.${ident().player.id}`, me.v);
+    await v.sync.applyCloud(`${base}me`, null, false, true);
+  }
+  // This device is another player now, usually the same person's: what they are in the worlds on it comes along.
+  async function moveOwn(from) {
+    const to = ident()?.player?.id;
+    if (!from || !to || from === to) return;
+    for (const cid of await v.sync.dirtyStores()) {
+      if (!cid.startsWith('w:')) continue;
+      const w = where(cid, {}), was = await v.sync.recOf(`${w.space}/${w.store}/player.${from}`);
+      if (was && !was.x) await v.sync.applyCloud(`${w.space}/${w.store}/player.me`, { v: was.v, at: was.at }, true, true);
+    }
+  }
   const notOurs = (c) => !!c.blocked || !!c.gone || goneIds.has(c.uuid);
   async function push(cid) {
     let c = await cursorOf(cid);
     if (notOurs(c)) return;
     const w = where(cid, c);
     if (w.world && !hostsElsewhere(w.world) && !(await register(cid, c, w))) return;
+    if (w.world) await claimOwn(w);
     const refused = [];
     for (let round = 0; round < 4; round++) {
-      let dirty = (await v.sync.dirtyOf(cid)).filter((d) => tooBig.get(d.name) !== d.rec.at);
+      let dirty = (await toSend(cid)).filter((d) => tooBig.get(d.name) !== d.rec.at);
       // while someone else hosts, only this player's own record in the world goes up
       const own = `player.${ident()?.player?.id}`, waits = !!w.world && hostsElsewhere(w.world);
       if (waits) dirty = dirty.filter((d) => d.key === own);
@@ -444,7 +469,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     let n = 0;
     for (const cid of await v.sync.dirtyStores()) {
       const c = await cursorOf(cid);
-      if (!notOurs(c) && !(cid.startsWith('w:') && roles.get(where(cid, c).world) === 'guest')) n++;
+      if (!notOurs(c) && !(cid.startsWith('w:') && roles.get(where(cid, c).world) === 'guest') && (await toSend(cid)).length) n++;
     }
     return n;
   }
@@ -611,7 +636,25 @@ export function createCloud(v = defaultVault, opts = {}) {
     async newPlayerCode() { await ensurePlayer(); return (await call('POST', '/api/me/code')).code; },
     signedOut: () => outOf()?.player || null,
     // The player says so: this device starts as someone new, with everything that's on it.
-    async startNew() { v.del(PLATFORM, 'device', 'cloud.out'); setStatus({ state: 'offline' }); await ensurePlayer(); kick(0); return api.player(); },
+    async startNew() {
+      const was = outOf();
+      v.del(PLATFORM, 'device', 'cloud.out');
+      try { await ensurePlayer(); } catch (e) { if (was) v.set(PLATFORM, 'device', 'cloud.out', was); throw e; }
+      session++;
+      await v.sync.resetRevisions(); await moveOwn(was?.player?.id);
+      setStatus({ state: 'offline' }); kick(0);
+      return api.player();
+    },
+    // The last version of a world's piece this player wrote (k.worlds.mine(id).wrote): its value, null if they
+    // never did, undefined if it can't be told now.
+    async wroteLast(space, id, key) {
+      const cid = `w:${space}/world.${id}`, c = await cursorOf(cid), here = await v.sync.recOf(`${space}/world.${id}/${key}`);
+      if (here?.d && !here.x) return here.v;
+      if (!url || !ident()) return undefined;
+      if (!c.registered) return null;
+      const got = await Promise.race([call('GET', `/api/worlds/${c.uuid}/saves?mine=${encodeURIComponent(key)}`).catch(() => undefined), sleep(3000)]);
+      return got ? (got.piece ? (wrapped(got.piece.data) ? decode(got.piece.data.v) : got.piece.data) : null) : undefined;
+    },
     async fresh(cids, ms = 1500) {
       if (!url || !ident() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
       let t;

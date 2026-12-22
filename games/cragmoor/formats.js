@@ -33,11 +33,25 @@
 // in place or returns a new one. Never remove a step: old saves still need it.
 
 export const F = {
-  save: 1,          // the JSON save's version (game.saveVersion)
-  saveSteps: {},    // N: (save) => save, from version N - 1 to N
+  save: 2,          // the JSON save's version (game.saveVersion)
+  saveSteps: {      // N: (save) => save, from version N - 1 to N
+    // 2: a world's "meta" no longer holds a player (whoever saved last): each has their own record, MINE below.
+    // The slot's save (this player's) is as it was; a meta from version 1 still has a player in it, and
+    // worlds.js myPart() works out whose.
+    2: (d) => d,
+  },
   world: 1,         // the world blocks' format
   worldSteps: {},   // N: { chunk(blocks, meta, key), changes(list) }, from format N - 1 to N
 };
+
+// What in a save is the player's, not the world's: kept in their own record in the world (k.worlds.mine).
+const MINE = ['player', 'bed', 'stats', 'goals', 'seen', 'placedKinds', 'seenVaults', 'dead', 'flying'];
+// A save as [the world's part (its "meta"), the player's part].
+export function splitSave(d) {
+  const w = {}, me = { sv: d.sv, savedAt: d.savedAt };
+  for (const [k, v] of Object.entries(d)) (MINE.includes(k) ? me : w)[k] = v;
+  return [w, me];
+}
 
 // A world that can't be opened yet; its data is untouched.
 export class WorldKept extends Error {

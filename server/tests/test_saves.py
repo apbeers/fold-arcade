@@ -180,6 +180,16 @@ def test_a_players_own_record_is_theirs_alone():
     assert r["kept"][0]["data"] == {"bag": 1} and pieces(ann, w)[mine] == {"bag": 1}
 
 
+def test_each_player_finds_the_last_version_they_wrote_themselves():
+    ann, bob, w = shared_world()
+    path = f"/api/worlds/{w}/saves"
+    assert bob.get(f"{path}?mine=meta")[1] == {"piece": None}
+    bob.post(path, {"pieces": [{"key": "meta", "data": {"day": 4, "bag": "bob"}, "base": 1}]})
+    ann.post(path, {"pieces": [{"key": "meta", "data": {"day": 5, "bag": "ann"}, "base": 3}]})  # seconds later
+    assert bob.get(f"{path}?mine=meta")[1]["piece"]["data"]["bag"] == "bob"
+    assert ann.get(f"{path}?mine=meta")[1]["piece"]["data"]["bag"] == "ann"
+
+
 def test_worlds_gone_are_said_outright():
     ann, bob, w = shared_world()
     assert bob.get("/api/worlds")[1]["gone"] == []

@@ -6,8 +6,7 @@ R = reproduced by running the code, T = traced in the code only (reproduce it fi
 Delete each item when it ships; delete this file when it's empty.
 
 ## 1. Saves you can trust
-- R Players in a shared Cragmoor world overwrite each other's bag and position: a per-player record in each world, from the kit, with a save conversion.
-- T Server keeps every old save version for ever: keep about 5 per piece, 30 days; lower quotas; prune asks, links, closed rooms. Check/schedule database backups and try one restore.
+- Check the scheduled database backups, and try one restore.
 
 ## 2. Playing together that survives a phone
 - R A short connection drop loses a guest's actions and the host forgets them: relink after every re-entry, keep unsent messages (`peer.js`, `online.js`).

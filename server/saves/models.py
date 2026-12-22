@@ -2,7 +2,8 @@
 or one shared world's data. It holds keyed Pieces (any JSON, stored as compact JSON text). Each write bumps
 the store's `seq` and stamps the piece with it (`rev`), so "what changed since N" is one indexed query.
 Older versions go to PieceRevision (at most one every ARCHIVE_EVERY_SECS per piece, always before a delete);
-nothing is hard-deleted: a deleted piece is a tombstone and staff can restore any archived version."""
+a deleted piece is a tombstone, and staff can restore any archived version. Old versions go after a while
+(saves/tidy.py)."""
 
 from django.db import models
 from django.db.models import Q

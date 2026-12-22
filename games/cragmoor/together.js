@@ -45,7 +45,7 @@ export function createTogether(G) {
     sets: [], want: new Map(),
     t: 0, meT: 0, staleT: 0, modeKey: '', chestT: 0, lastChest: null, welcomed: false,
     streams: new Map(),                     // host: guest id -> the changed chunks still to send them
-    welcome: null, copy: null,
+    welcome: null, copy: null, own: null,
     waitT: 0,                               // a guest: waiting for the welcome
     welcomeLimit: 25,                       // seconds before giving up on it (tests shorten it)
     get host() { return T.role === 'host'; },
@@ -328,14 +328,16 @@ export function createTogether(G) {
       T.welcome = d;
       // the same world format on both phones, or chunks from one would be stored in the other's old shape
       if ((d.wf ?? 1) !== F.world) { T.end((d.wf ?? 1) > F.world ? 'The host has a newer Cragmoor: update this phone to play together' : 'The host needs the Cragmoor update to play together'); return; }
-      G.copyOf(d.worldId).then((copy) => {
+      G.copyOf(d.worldId).then(async (copy) => {
+        T.own = copy ? null : await G.ownRecord(d.worldId).catch(() => null);      // (played on another device of ours)
+        if (T.welcome !== d) return;               // (left meanwhile)
         if (copy?.kept) { T.end(copy.kept); return; }   // our copy can't be opened yet: it isn't touched
         T.copy = copy;
         T.s?.send('merge', { changes: copy?.changes || [], chests: copy?.chests || {} }, 0);
       });
     } else if (type === 'merged') {
       T.welcomed = true;
-      G.enterShared(T.welcome, d, T.copy, name(from));
+      G.enterShared(T.welcome, d, T.copy, name(from), T.own);
       G.S.online = T.online; G.listWorld();
       T.attach(G.world);
       T.modeKey = '';

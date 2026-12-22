@@ -205,6 +205,11 @@ export function makeDB(id, v = V) {
 //   await k.worlds.fresh(id)  get what other devices saved of it, for at most 1.5 s: call it before opening a world.
 //                             A world's own save is its 'meta' piece: if a newer one arrives while it's being
 //                             played, the kit asks the player which to go on with
+//   k.worlds.mine(id)         this player's own record in a world: { get(), set(value) }, whatever is theirs and not
+//                             the world's (bag, position, health, progress). Each player of a shared world has
+//                             their own, on all their devices, and nobody else can write it. wrote(key): the last
+//                             version of a piece this player wrote (null: never; undefined: can't tell now), for
+//                             converting a shared piece that used to hold it
 //   await k.worlds.gone()     worlds that were here and were deleted or left elsewhere (take them off your own list)
 //   k.worlds.newId()          a new world's id (a UUID: the same id online)
 //   k.worlds.playing(id, { name })   the world being played now (null: none): the pause menu's Share world,
@@ -261,6 +266,18 @@ export function makeWorlds(id, v = V, c = cloud) {
       if (!ok(wid)) throw new TypeError(`not a world id: ${wid}`);
       if (!handles.has(wid)) handles.set(wid, v.store(id, `world.${wid}`));
       return handles.get(wid);
+    },
+    mine(wid) {
+      const store = api.store(wid), own = () => { const p = v.get('platform', 'device', 'cloud.last', null); return p ? `player.${p}` : null; };
+      return {
+        async get() { const key = own(); return (key && await store.get(key)) ?? await store.get('player.me'); },
+        async set(value) {
+          const key = own();
+          await store.set(key || 'player.me', value);
+          if (key && await store.get('player.me') != null) await v.sync.applyCloud(`${id}/world.${wid}/player.me`, null, false, true);   // (now under their id)
+        },
+        wrote: (key) => (c?.wroteLast ? c.wroteLast(id, wid, key) : Promise.resolve(undefined)),
+      };
     },
     // The newest of this world from the other devices, if it comes quickly: before opening it. Never fails.
     fresh(wid, ms = 1500) { return ok(wid) && c?.fresh ? c.fresh([`w:${id}/world.${wid}`], ms) : Promise.resolve(false); },

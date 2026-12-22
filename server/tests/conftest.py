@@ -20,6 +20,7 @@ def fresh_state(settings):
     cache.clear()
     presence.reset()
     channel_layers.backends.clear()
+    settings.TIDY_EVERY_SECS = 0
     settings.DEBUG_LOG_BACKGROUND = False  # events wait in the queue until a test flushes them (test_debug_log.py)
     record.reset()
     events._seen.clear()
