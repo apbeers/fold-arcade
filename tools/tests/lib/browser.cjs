@@ -49,6 +49,8 @@ async function launch({ gl = false, args = [] } = {}) {
 //      CPU core most of a second for each frame drawn, so a test that lets every frame draw spends its time
 //      (and, side by side with others, everyone's) drawing pictures nobody looks at, and every wait on the game
 //      waits on them. The game runs and lays out its frame (R.frame) as ever; draw3d(p, Infinity) draws all again.
+//      rest: ms left idle after each frame (3D games in the smoke tests): software WebGL otherwise keeps a slow
+//      machine's cores so busy that a screenshot never gets its turn (it timed out on GitHub's);
 //      quality: let Auto graphics quality (kit/quality.js) change levels: software WebGL misses every frame,
 //      so by default it measures but stays at its start, and the looks a test sets are the ones drawn) }
 async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
@@ -59,6 +61,7 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   });
   await ctx.addInitScript((o) => {
     if (!o.quality) window.__FA_QUALITY_STILL__ = true;
+    if (o.rest) { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (fn) => setTimeout(() => raf(fn), o.rest); }
     // the phone's stand-ins; each gives the browser's own value again while asComputer(p) has made the page a computer's
     const fake = (obj, name, value) => {
       const d = Object.getOwnPropertyDescriptor(obj, name) || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(obj), name);
