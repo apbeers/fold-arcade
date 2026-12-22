@@ -5,6 +5,8 @@
 #   tools/tests/run.sh --changed       the tests your change needs (this branch since origin/main, plus
 #                                      uncommitted files), each with why; everything if shared core changed
 #   tools/tests/run.sh --changed main  …compared with another base
+#   tools/tests/run.sh --gate <base>   what must pass before a deploy: the bots the change since <base> needs and
+#                                      a short browser smoke (GATE in map.mjs)
 #   tools/tests/run.sh --area kit      the files that matter for one area (--area list: the areas)
 #   tools/tests/run.sh                 everything (when --changed says shared core changed)
 #   tools/tests/run.sh bots            just the game bots (no browser);  browser: just the browser tests
@@ -63,6 +65,8 @@ while [ $# -gt 0 ]; do
              plan=$(node "$DIR/map.mjs" --area "$a") || { echo "${plan#full }"; exit 2; }
              if [ "$a" = list ]; then sed 's/^why //' <<<"$plan"; exit 0; fi
              from_map <<<"$plan" ;;
+    --gate)  plan=$(node "$DIR/map.mjs" --gate "${1:?--gate needs a base commit}") || { echo "map.mjs failed"; exit 2; }
+             shift; from_map <<<"$plan" ;;
     --changed) base=origin/main; [ -n "${1:-}" ] && [[ $1 != -* ]] && { base=$1; shift; }
              plan=$(node "$DIR/map.mjs" --changed "$base") || { echo "map.mjs failed"; exit 2; }
              if ! from_map <<<"$plan"; then echo "→ shared core changed: running everything"; tests=(); for t in "${all[@]}"; do tests+=("$t *"); done; fi ;;
@@ -114,6 +118,7 @@ trap stop_server EXIT
 trap 'stop_server; exit 130' INT TERM
 needs_server=0
 for t in "${tests[@]}"; do [[ ${t%% *} == *.cjs ]] && needs_server=1; done
+[ $needs_server = 1 ] && { node tools/precache.mjs >/dev/null || exit 1; }   # the offline file list, as it is now
 if [ $needs_server = 1 ] && [ -z "${FOLD_BASE:-}" ]; then
   printf '%s\n' "$ROOT" >"$DIR/out/server-root.txt"     # lib/browser.cjs checks the server serves this checkout
   port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')

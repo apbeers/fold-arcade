@@ -23,6 +23,7 @@ case "${1:-}" in
       if serves_here "$port"; then echo "already running: http://127.0.0.1:$port/ (pid $(cat "$PIDFILE"))"; exit 0; fi
       kill "$(cat "$PIDFILE")" 2>/dev/null     # ours (by its pid file) but not answering for this checkout
     fi
+    node tools/precache.mjs >/dev/null || exit 1      # the offline file list, as it is now
     port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
     nohup python3 -m http.server "$port" --bind 127.0.0.1 >/dev/null 2>&1 </dev/null &
     echo $! > "$PIDFILE"; echo "$port" > "$PORTFILE"

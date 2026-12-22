@@ -44,8 +44,8 @@ contributor:
 5. **Test before you push.** See `docs/testing.md`. Every game has a bot or browser test; new features get
    new checks.
 6. **Offline first, always.** Everything on the platform must work with no connection once the app has
-   been opened online: every game, page and asset is listed in `files.json` (`node tools/precache.mjs`),
-   downloaded to the phone and served from there. No game may need the network to start or play (only
+   been opened online: every game, page and asset is listed in the offline file
+   list (`files.json`, generated), downloaded to the phone and served from there. No game may need the network to start or play (only
    multiplayer, which goes through the platform server, and the first download). Nothing loads from another site at runtime,
    except the game helper's model, downloaded once and kept on the phone.
 7. **Saves survive updates.** A player's save from any older version must still load. Bump `saveVersion`
@@ -66,7 +66,7 @@ contributor:
 | `games/_template/` | Copied by `npm run new -- <id> "<Title>"` for a new game | |
 | `kit/` | The shared shell every game runs in | `kit/AGENTS.md` |
 | `index.html`, `play.html`, `settings.html`, `site.css` | Home screen, game page, settings page | |
-| `sw.js`, `files.json` | Offline: the service worker serves every file from the phone; `files.json` lists them (generated) | `kit/AGENTS.md` → "Offline and updates" |
+| `sw.js`, `files.json` | Offline: the service worker serves every file from the phone; `files.json` lists them (generated, not committed) | `kit/AGENTS.md` → "Offline and updates" |
 | `server/` | The platform server (Heroku): players, cloud saves, worlds and rooms, host lease, signalling, relay. Never runs a game | `server/AGENTS.md`, `docs/online.md` (client API) |
 | `probe/` | Fold Probe, a tool that measures the phone's screen | |
 | `tools/tests/` | Game bots (Node) and browser tests (Playwright) | `tools/tests/README.md`, `docs/testing.md` |
@@ -91,7 +91,6 @@ contributor:
   controller, and always have a visible way to close them (✕, B, or a tap outside).
 - START opens the kit's pause menu: don't build a pause screen.
 - Saves are plain JSON. Bump the game's `saveVersion` when the saved shape changes, with a conversion.
-- When any file is added, removed or changed: run `node tools/precache.mjs` (writes `files.json`, the offline
-  file list; tests fail if it's stale). When `kit/` changes, also bump `KIT_VERSION` in `kit/version.js`.
-  Each game and the platform get their version number, commit and date from git at deploy.
+- Never commit `files.json` (the offline file list) or edit `KIT_VERSION`: the deploy, the test runner and the
+  test server generate them. Each game, the kit and the platform get their version from git at deploy.
 - Write for players in user-facing text and commit messages: what it does, not how.
