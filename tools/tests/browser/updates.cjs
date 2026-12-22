@@ -29,7 +29,7 @@ const realErrors = (p) => p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR
 
 (async () => {
   const b = await launch({ gl: true });
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, sw: true, fast3d: true });
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, sw: true, fast3d: true, draws: 'asked' });   // (3D not drawn: a slow machine would still be at it when the next page is due)
   let manifestOverride = null;
   await ctx.route('**/files.json*', (r) => manifestOverride
     ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(manifestOverride) })

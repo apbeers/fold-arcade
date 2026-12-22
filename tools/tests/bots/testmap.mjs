@@ -68,7 +68,7 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
   const part = (f) => plan([['games', 'cragmoor', f].join('/')]), small = part('fishing.js'), big = part('state.js');
   check('a small part of Cragmoor runs its own few tests, its shared state all of them', small.runs?.has('bots/cragmoor-fishing') && small.runs.size < 12 && big.runs.size > 25,
     `fishing.js ${small.runs?.size}, state.js ${big.runs?.size}`);
-  const g = gate(['kit/kit.js']).runs, d = gate(['docs/testing.md']).runs;
+  const g = gate(['kit/kit.js'], null).runs, d = gate(['docs/testing.md'], null).runs;
   check('before a deploy: every bot and only the short browser tests for shared core, almost nothing for docs', g.size > 30 && [...g.keys()].every((t) => t.startsWith('bots/') || GATE.includes(t)) && d.size < 4, `${g.size} and ${d.size} files`);
   const core = plan(['kit/kit.js']);
   check('a change to shared core runs everything', !!core.full);

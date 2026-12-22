@@ -44,7 +44,7 @@ async function launch({ gl = false, args = [] } = {}) {
 //      at 1x resolution, under half a second; and only every third frame is drawn.
 //      Only for tests that don't check those looks; it never overrides options the game saved.
 //      An object instead of true sets just those options, e.g. { shadows: false };
-//      draws: 'asked' (Cragmoor): the 3D view is drawn only when the test asks, draw3d(p) (before a screenshot or
+//      draws: 'asked' (3D games): the 3D view is drawn only when the test asks, draw3d(p) (before a screenshot or
 //      a check of what is drawn). For tests of what the game does, not how it looks: software WebGL takes a
 //      CPU core most of a second for each frame drawn, so a test that lets every frame draw spends its time
 //      (and, side by side with others, everyone's) drawing pictures nobody looks at, and every wait on the game
@@ -84,6 +84,28 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
         R.asked = true;
       }, 30);
       window.addEventListener('pagehide', () => clearInterval(hook));
+    }
+    // the other 3D games: their WebGL calls that draw (and clear) do nothing but in the frames asked for, so the
+    // last picture stays up
+    else if (o.draws === 'asked') {
+      if (!(window.__faDraws > 0)) window.__faDraws = 0;
+      const get = HTMLCanvasElement.prototype.getContext, raf = window.requestAnimationFrame.bind(window);
+      let now = false, asked = false;
+      HTMLCanvasElement.prototype.getContext = function (kind, ...a) {
+        const gl = get.call(this, kind, ...a);
+        if (gl && /^webgl/.test(kind) && !gl.faAsked) {
+          gl.faAsked = true;
+          for (const f of ['clear', 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+            const real = gl[f]?.bind(gl);
+            if (real) gl[f] = (...b) => { if (now) { asked = true; real(...b); } };
+          }
+        }
+        return gl;
+      };
+      window.requestAnimationFrame = (fn) => raf((t) => {
+        now = window.__faDraws > 0; asked = false;
+        try { fn(t); } finally { if (asked) window.__faDraws--; now = false; }
+      });
     }
     if (o.fast3d && /[?&]g=cragmoor\b/.test(location.search)) setInterval(async () => {
       if (!document.querySelector('canvas.fa-gl')) return;   // the game's module is loaded by now
