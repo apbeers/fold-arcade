@@ -15,7 +15,7 @@
 
 import { S, kk } from './state.js';
 import { inEffect } from './quality.js';
-import { wetness, weatherView } from './weather.js';
+import { weatherView } from './weather.js';
 import { B } from './defs.js';
 
 export const EFFECTS = ['lamps', 'water', 'rays', 'night', 'wet', 'fireflies', 'glow', 'grade', 'grass'];
@@ -51,11 +51,11 @@ export function stepWet(wet, dt, { rain = 0, cold = false, sun = 1 } = {}) {
 export function looksView() {
   if (!S) return {};
   const now = kk?.time ?? 0, dt = Math.min(0.1, Math.max(0, now - G.last)); G.last = now;
-  const wv = weatherView(), amt = wetness(), storm = S.weather?.kind === 'storm';
-  G.wet = stepWet(G.wet, dt, { rain: wv.snow ? 0 : amt, cold: wv.snow, sun: (S.daylight ?? 1) * (1 - amt) });
+  const wv = weatherView(), amt = S.weather?.amt || 0, hard = S.weather?.hard ?? 0.5;
+  G.wet = stepWet(G.wet, dt, { rain: wv.snow ? 0 : amt * Math.min(1, 0.4 + hard), cold: wv.snow, sun: (S.daylight ?? 1) * (1 - amt) });
   const t = S.time || 0, land = S.biome || 'Meadow';
-  // wind: a breath of it in rain, a gale in a storm, from a direction that changes from day to day
-  const wind = amt * (storm ? 1 : 0.4), a = dayHash(S.seed || 0, S.day || 0) * Math.PI * 2;
+  // wind: a breath of it in rain, a gale in a storm or a snowstorm, from a direction that changes from day to day
+  const wind = amt * (hard > 0.7 ? 1 : 0.15 + 0.6 * hard), a = dayHash(S.seed || 0, S.day || 0) * Math.PI * 2;
   return {
     looks: {
       level: inEffect().looks,

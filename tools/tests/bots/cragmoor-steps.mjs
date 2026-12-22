@@ -14,11 +14,14 @@ const { materialOf, groundAt } = await g.own('sounds.js');
 d.setTime(0.3); S.timeLock = true; S.mobs = [];
 let heard = [];
 g.k.sound.noise = (o) => heard.push(['n', o.dur, o.vol, o.filter || 0]);
-g.k.sound.tone = (o) => heard.push(['t', o.dur, o.vol, o.freq]);
+g.k.sound.tone = (o) => { if (o.type !== 'sine' || o.vol > 0.03) heard.push(['t', o.dur, o.vol, o.freq]); };      // (not the birds)
 const loud = () => heard.reduce((s, h) => s + h[2], 0);
 // what it is by its shape in time, whatever the pitch
 const shape = () => [...new Set(heard.map((h) => `${h[0]}${h[1].toFixed(3)}`))].sort().join(' ');
 
+// (no weather, nothing settled)
+const bare = (lay = 0) => { S.weather = { kind: 'clear', t: 9999, amt: 0, hard: 0.5, lay, cold: lay }; };
+bare();
 const none = BLOCKS.filter((b) => b.id && !materialOf(b.id)).map((b) => b.key);
 check('every block has a material', !none.length, none.join(' '));
 const want = { turf: 'grass', ashleaves: 'grass', dirt: 'dirt', farmland: 'dirt', sand: 'sand', gravel: 'sand', sandstone: 'stone', brick: 'stone', ironore: 'stone', ashplanks: 'wood', plankslab: 'wood', chest: 'wood', snow: 'snow', snowturf: 'snow', wool_red: 'wool', carpet_blue: 'wool', ice: 'glass', water: 'water' };
@@ -27,15 +30,15 @@ check('blocks are the material they look like', !wrong.length, wrong.join(', '))
 
 // a strip of each, walked along
 const [x0, y0, z0] = flatSpot(d);
-const top = 90;
-const walk = (id, { held = [], over = 0 } = {}) => {
+const top = y0 + 16;      // (over the trees, under where mountains keep their snow)
+const walk = (id, { held = [], over = 0, lay = 0 } = {}) => {
   for (let z = -12; z <= 1; z++) for (let x = -1; x <= 1; x++) { w.set(x0 + x, top, z0 + z, id, 0); w.set(x0 + x, top + 1, z0 + z, over, 0); }
   S.mobs = [];
   Object.assign(P, { x: x0 + 0.5, y: top + 1.01, z: z0 + 0.5, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, fallPeak: null, stepDist: 0, hp: 20, food: 20 });
-  run(g, 0.2); heard = [];
+  run(g, 0.2); heard = []; bare(lay);
   g.ctl.y = -1; g.ctl.held = new Set(held); run(g, 1.2); g.ctl.y = 0; g.ctl.held = new Set();
   const out = { shape: shape(), loud: loud() };
-  run(g, 0.3);
+  bare(); run(g, 0.3); bare();
   return out;
 };
 const by = {};
@@ -47,6 +50,7 @@ check('walking on each material is heard', Object.values(by).every((r) => r.loud
 check('each sounds different', new Set(Object.values(by).map((r) => r.shape)).size === 7);
 const carpet = walk(B.stone, { over: B.carpet_red });
 check('a carpet on stone sounds like wool', carpet.shape === by.wool.shape, carpet.shape);
+check('settled snow crunches, whatever is under it', walk(B.stone, { lay: 0.8 }).shape === by.snow.shape);
 const wet = walk(B.stone, { over: B.water });
 check('wading through shallow water splashes', groundAt(P.x, top + 1.01, P.z) === 'water' && wet.shape !== by.stone.shape && wet.loud > 0, wet.shape);
 const walking = walk(B.stone).loud, sneak = walk(B.stone, { held: ['sneak'] }).loud, sprint = walk(B.stone, { held: ['sprint'] }).loud;

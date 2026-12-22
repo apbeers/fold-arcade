@@ -22,6 +22,7 @@ import { methods as cullMethods, CULL_LAYER } from './visibility.js';
 import { methods as looksMethods } from './looks.js';
 import { methods as tuftMethods } from './tufts.js';
 import { methods as fireflyMethods } from './fireflies.js';
+import { methods as snowMethods, SNOW_VERT_HEAD, SNOW_VERT, SNOW_FRAG_HEAD, SNOW_FRAG } from './settle.js';
 import { LAMP_GLSL, LAMP_BITS } from './lamps.js';
 
 const WATER_TILE = BLOCKS[B.water].side;
@@ -30,11 +31,11 @@ export const WATER_PLANE = SEA - 0.17;     // sea surface: top of a source block
 // The sky as Shaders mode sees it (for fog and reflections): sunlit air, a little moonlit
 // air, and the night.
 export const SKY_GLSL = `${ATMOS_GLSL}
-uniform float uMoon; uniform vec3 uNightSky; uniform float uWet; uniform float uBolt;
+uniform float uMoon; uniform vec3 uNightSky; uniform float uWet; uniform float uDark; uniform float uBolt;
 vec3 skyCol(vec3 d, vec3 s) {
   vec3 c = atmos(d, s) + atmos(d, -s) * uMoon * vec3(0.55, 0.7, 1.0) + uNightSky;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return mix(c, vec3(l * 0.3, l * 0.32, l * 0.37), uWet * 0.9) + vec3(0.55, 0.6, 0.75) * uBolt;   // overcast, lightning
+  return mix(c, vec3(l * 0.3, l * 0.32, l * 0.37), uWet * 0.9) * (1.0 - 0.74 * uDark) + vec3(0.55, 0.6, 0.75) * uBolt;   // overcast, lightning
 }`;
 
 // The chunks' texture coordinates (mesh.js Buf): each vertex has its tile (tileData) and where in it, in tiles
@@ -136,6 +137,8 @@ export class Renderer {
       uNightSky: { value: new THREE.Color(...NIGHT_SKY) },
       uUnder: { value: 0 },
       uWet: { value: 0 },                        // overcast: rain and storms (weather.js)
+      uDark: { value: 0 },                      // a heavy storm's gloom
+      uLay: { value: new THREE.Vector2(0, 0) },  // settled snow (settle.js)
       uBolt: { value: 0 },                      // lightning
       uTiles: { value: null },                   // the atlas as a texture array, a tile a layer (the chunks' blocks: tileArray)
       // Shaders' looks (looks.js): x coloured light, y water's depth and caustics, z glowing blocks, w wet ground;
@@ -223,7 +226,7 @@ export class Renderer {
   // ------------------------------------------------------------ materials
   // Patch a Lambert material with block-world lighting. world: per-vertex light from the
   // mesh (and swaying plants); otherwise a uniform uLight (sky, block, ao, _) per object.
-  litMaterial(mat, { world = false } = {}) {
+  litMaterial(mat, { world = false, snow = false } = {}) {
     const U = this.U;
     const own = { uLight: { value: new this.T.Vector4(1, 0, 1, 0) }, uFlash: { value: 0 } };
     mat.userData = own;
@@ -231,9 +234,10 @@ export class Renderer {
       Object.assign(sh.uniforms, U, own);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-          ${world ? 'attribute vec4 lightData; attribute float tileData; varying float vTile; varying vec2 vLamp; varying float vMark; uniform vec4 uSway; uniform vec3 uWind;' : 'uniform vec4 uLight;'}
+          ${world ? 'attribute vec4 lightData; attribute float tileData; varying float vTile; varying vec2 vLamp; varying float vMark; uniform vec4 uSway; uniform vec3 uWind;' : snow ? '' : 'uniform vec4 uLight;'}
           uniform float uTime;
-          varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;`)
+          varying vec4 vLight; varying vec3 vWorldP; varying vec3 vWN;
+          ${snow ? SNOW_VERT_HEAD : ''}`)
         .replace('#include <uv_vertex>', `#include <uv_vertex>
           ${world ? TILE_UV_VERT : ''}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -250,7 +254,7 @@ export class Renderer {
             float gust = 0.7 + 0.3 * sin(uTime * 0.9 + wp0.x * 0.05 + wp0.z * 0.035);
             transformed.x += (sin(uSway.x * 1.6 + wp0.x * 0.7 + wp0.z * 0.4) * 0.045 * uSway.y + uWind.x * uSway.z * gust) * lightData.w * ${POS_SCALE.toFixed(1)};
             transformed.z += (cos(uSway.x * 1.2 + wp0.z * 0.6 + wp0.y * 0.3) * 0.035 * uSway.y + uWind.y * uSway.z * gust) * lightData.w * ${POS_SCALE.toFixed(1)};
-          }` : 'vLight = uLight;'}
+          }` : snow ? SNOW_VERT : 'vLight = uLight;'}
           vWN = normalize(mat3(modelMatrix) * objectNormal);`)
         .replace('#include <project_vertex>', `#include <project_vertex>
           vWorldP = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
@@ -262,8 +266,8 @@ export class Renderer {
           uniform vec4 uLooks; uniform vec4 uLooks2; uniform float uGroundWet; uniform float uTime;
           ${world ? `varying vec2 vLamp; varying float vMark; ${TILE_UV_HEAD}` : ''}
           ${SKY_GLSL}
-          ${world ? LAMP_GLSL + LOOKS_GLSL : ''}`)
-        .replace('#include <map_fragment>', world ? TILE_UV_GLSL : '#include <map_fragment>')
+          ${world ? LAMP_GLSL + LOOKS_GLSL : ''}${snow ? SNOW_FRAG_HEAD : ''}`)
+        .replace('#include <map_fragment>', world ? TILE_UV_GLSL : snow ? SNOW_FRAG : '#include <map_fragment>')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           float skyL = vLight.x, blkL = vLight.y;
           float ao = mix(0.38, 1.0, vLight.z);
@@ -305,7 +309,7 @@ export class Renderer {
             gl_FragColor.rgb = mix(gl_FragColor.rgb, fogC, fogF);
           #endif`);
     };
-    mat.customProgramCacheKey = () => (world ? 'cm-world' : 'cm-obj');
+    mat.customProgramCacheKey = () => (world ? 'cm-world' : snow ? 'cm-snow' : 'cm-obj');
     return mat;
   }
 
@@ -463,7 +467,7 @@ export class Renderer {
     const mat = new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, fog: false,
       uniforms: { uTop: { value: new T.Color() }, uHorizon: { value: new T.Color() }, uSunDir: this.U.uSunDir, uGlow: { value: new T.Color() }, uNight: { value: 0 }, uTime: this.U.uTime,
-        uRich: this.U.uRich, uMoon: this.U.uMoon, uNightSky: this.U.uNightSky, uWet: this.U.uWet, uBolt: this.U.uBolt,
+        uRich: this.U.uRich, uMoon: this.U.uMoon, uNightSky: this.U.uNightSky, uWet: this.U.uWet, uBolt: this.U.uBolt, uDark: this.U.uDark,
         uLooks2: this.U.uLooks2, uPhase: { value: 0 }, uStarRot: { value: 0 } },      // Shaders' night sky (looks.js)
       vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
@@ -510,7 +514,7 @@ export class Renderer {
               vec3 amb = atmos(vec3(0.0, 1.0, 0.0), s) * 2.2 + uNightSky * 4.0 + atmos(vec3(0.0, 1.0, 0.0), -s) * uMoon * 40.0;
               vec3 lit = st * clamp(s.y * 4.0 + 0.35, 0.0, 1.0) * (0.9 + 5.0 * pow(max(ds, 0.0), 10.0)) * 1.6;
               vec3 cc = (amb + lit * (1.0 - cov * 0.45)) * mix(1.0, 0.7, cov);
-              cc = mix(cc, vec3(dot(cc, vec3(0.3, 0.55, 0.15))) * vec3(0.3, 0.32, 0.37) + vec3(0.55, 0.6, 0.75) * uBolt, uWet * 0.9);   // rain clouds: dark grey
+              cc = mix(cc, vec3(dot(cc, vec3(0.3, 0.55, 0.15))) * vec3(0.3, 0.32, 0.37) + vec3(0.55, 0.6, 0.75) * uBolt, uWet * 0.9) * (1.0 - 0.74 * uDark);   // rain clouds: dark grey, near black in a thunderstorm
               col = mix(col, cc, cov * fade * 0.92);
             }
             if (uNight > 0.01 && d.y > 0.0 && uWet < 0.5) {
@@ -740,6 +744,7 @@ export class Renderer {
     };
     meshes.solid = build(data.solid, this.worldMat, true);
     meshes.water = build(data.water, this.waterMat, false);
+    this.snowChunk(c, meshes, data.snow);            // snow that can lie on it (settle.js)
     this.chunkMeshes.set(c.key, meshes);
     this.sectionsOf(c, meshes, data);               // cave culling (visibility.js)
     if (data.flames?.length) this.chunkFlames.set(c.key, { x: c.cx * CHUNK, z: c.cz * CHUNK, f: data.flames });
@@ -753,7 +758,7 @@ export class Renderer {
     if (!m) return;
     this.sectionsGone(c);
     this.shadowGen = (this.shadowGen || 0) + 1;
-    for (const mesh of [m.solid, m.water]) if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
+    for (const mesh of [m.solid, m.water, m.snow]) if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
     this.chunkMeshes.delete(c.key);
   }
 
@@ -1001,8 +1006,9 @@ export class Renderer {
 
     U.uUnder.value = v.underwater ? 1 : 0;
     if (this.rich) this.richLight(v, day, amb);
-    this.weatherLight(v);
     this.skyOpenAt(v, world);                             // under open sky or underground (looks.js: the storm grade)
+    this.weatherLight(v);
+    this.drawSnow(v);
     this.applyLooks(v);                                   // Shaders' looks: coloured light, the night sky, wet ground, the grade (looks.js)
     this.waterPlane(v, world);
     this.windSway(v);
@@ -1226,29 +1232,34 @@ export class Renderer {
   // Light colours from the same sky the player sees: the sun's colour is what gets through
   // the air (gold, then orange and red as it sets), sky light takes the sky's hue, clouds
   // catch the sunset, and the grade warms at golden hour and cools into a blue night.
-  // Rain and storms: a grey sky and a dim sun (the distance fog never changes with weather); lightning lights everything for a moment.
+  // Rain and storms: a grey sky and a dim sun, near night in a heavy thunderstorm (the fog's distances never change with
+  // weather, and nothing changes underground); lightning lights everything for a moment.
   weatherLight(v) {
-    const T = this.T, U = this.U, wet = v.wet || 0, fl = v.flash || 0;
-    U.uWet.value = wet; U.uBolt.value = fl;
+    const T = this.T, U = this.U, wet = v.wet || 0, fl = v.flash || 0, dark = (v.dark || 0) * (this.skyOpen ?? 1);
+    U.uWet.value = wet; U.uBolt.value = fl; U.uDark.value = dark;
     if (wet <= 0.001 && fl <= 0.001) return;
     const grey = (c, k, dim = 1) => { const l = (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) * dim; c.lerp(new T.Color(l * 0.92, l * 0.96, l * 1.06), k); };
-    this.sun.intensity *= 1 - 0.85 * wet;
-    U.uSunCol.value.multiplyScalar(1 - 0.85 * wet);
+    const lit = (1 - 0.85 * wet) * (1 - 0.8 * dark);
+    this.sun.intensity *= lit;
+    U.uSunCol.value.multiplyScalar(lit);
     grey(U.uSkyAmb.value, wet * 0.6);
-    U.uSkyAmb.value.multiplyScalar(1 - 0.3 * wet).add(new T.Color(0.5, 0.55, 0.7).multiplyScalar(fl * 0.9));
+    U.uSkyAmb.value.multiplyScalar((1 - 0.3 * wet) * (1 - 0.5 * dark)).add(new T.Color(0.5, 0.55, 0.7).multiplyScalar(fl * 0.9));
     if (!this.rich) {
-      const su = this.sky.material.uniforms;
+      const su = this.sky.material.uniforms, gloom = 1 - 0.55 * dark;
       grey(su.uTop.value, wet * 0.9, 0.42); grey(su.uHorizon.value, wet * 0.9, 0.55);
+      su.uTop.value.multiplyScalar(gloom); su.uHorizon.value.multiplyScalar(gloom);
       su.uTop.value.add(new T.Color(0.4, 0.45, 0.6).multiplyScalar(fl)); su.uHorizon.value.add(new T.Color(0.4, 0.45, 0.6).multiplyScalar(fl));
       su.uGlow.value.multiplyScalar(1 - wet);
       su.uNight.value *= 1 - wet;
-    } else if (this.cloudCol) grey(this.cloudCol, wet, 0.6);
+      // the far land fades into this sky, not into a bright one
+      if (!v.underwater) for (const c of [this.scene.fog.color, U.uFogColor.value]) c.lerp(su.uHorizon.value, dark);
+    } else if (this.cloudCol) { grey(this.cloudCol, wet, 0.6); this.cloudCol.multiplyScalar(1 - 0.88 * dark); grey(this.scene.fog.color, dark, 0.12); }
   }
 
-  // Falling rain (short streaks) or snow (drifting flakes) in a box around the camera, stopping at the
-  // first solid block below each drop, so it doesn't rain indoors.
+  // Falling rain (streaks) or snow (drifting flakes) in a box around the camera, more and more slanted the heavier it
+  // is, stopping at the first solid block below each drop, so it doesn't rain indoors. Fewer on the lighter looks.
   precipitation(v, world) {
-    const T = this.T, N = 700, amt = v.precip || 0;
+    const T = this.T, N = 1800, amt = v.precip || 0;
     if (!this.precip) {
       const rg = new T.BufferGeometry();
       rg.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(N * 6), 3));
@@ -1258,31 +1269,35 @@ export class Renderer {
       const snow = new T.Points(sg, new T.PointsMaterial({ color: 0xf4f8ff, size: 0.13, transparent: true, opacity: 0.9, fog: true }));
       rain.frustumCulled = snow.frustumCulled = false;
       this.scene.add(rain, snow);
-      this.precip = { rain, snow, drops: Array.from({ length: N }, () => ({ x: 0, y: -999, z: 0, ground: -999, s: Math.random() })) };
+      this.precip = { rain, snow, drops: Array.from({ length: N }, () => ({ x: 0, y: -999, z: 0, bx: 0, bz: 0, ground: -999, s: Math.random() })) };
     }
-    const Pp = this.precip, n = Math.floor(N * Math.min(1, amt * 1.2));
+    const Pp = this.precip, n = amt > 0.01 ? Math.floor(N * Math.min(1, 0.04 + 0.96 * amt) * (v.looks?.level === 'light' ? 0.6 : 1)) : 0;
     Pp.rain.visible = !v.snow && n > 0; Pp.snow.visible = v.snow && n > 0;
     if (!n) return;
-    const cx = v.eye.x, cy = v.eye.y, cz = v.eye.z, R = 14, t = this.U.uTime.value;
-    const rp = Pp.rain.geometry.attributes.position.array, sp = Pp.snow.geometry.attributes.position.array;
-    const fall = v.snow ? 1.6 : 20, dt = v.dt;
-    for (let i = 0; i < N; i++) {
+    const cx = v.eye.x, cy = v.eye.y, cz = v.eye.z, R = 14, t = this.U.uTime.value, dt = v.dt;
+    const line = v.snow ? Pp.snow : Pp.rain, arr = line.geometry.attributes.position.array;
+    const heavy = Math.max(0, amt - 0.45) / 0.55, w = v.wind || [1, 0, 0], blow = (v.snow ? 0.4 + 8 * heavy : 0.5 + 4.5 * heavy) * Math.min(1, w[2] * 2);
+    const fall = v.snow ? 1.5 + 2.5 * heavy : 20 + 5 * heavy, wx = w[0] * blow, wz = w[1] * blow, tail = 0.55 + 0.4 * heavy;
+    for (let i = 0; i < n; i++) {
       const d = Pp.drops[i];
-      if (i >= n) { rp.fill(0, i * 6, i * 6 + 6); sp[i * 3 + 1] = -999; continue; }
-      d.y -= fall * dt * (0.8 + d.s * 0.4);
+      d.y -= fall * dt * (0.8 + d.s * 0.4); d.x += wx * dt; d.z += wz * dt;
       if (v.snow) { d.x += Math.sin(t * 0.9 + d.s * 20) * dt * 0.5; d.z += Math.cos(t * 0.7 + d.s * 13) * dt * 0.5; }
+      const bx = Math.floor(d.x), bz = Math.floor(d.z);
+      if (d.y > -900 && (bx !== d.bx || bz !== d.bz)) { d.bx = bx; d.bz = bz; d.ground = world.surface(bx, bz) + 1; }   // blown over other ground: into a wall or under a roof, it's gone
       if (d.y < d.ground || d.y < cy - 10 || Math.abs(d.x - cx) > R || Math.abs(d.z - cz) > R) {
         d.x = cx + (Math.random() * 2 - 1) * R; d.z = cz + (Math.random() * 2 - 1) * R;
-        d.y = cy + 4 + Math.random() * 10;
-        d.ground = world.surface(Math.floor(d.x), Math.floor(d.z)) + 1;
+        d.y = cy + (v.snow ? -4 + Math.random() * 14 : 4 + Math.random() * 10);
+        d.bx = Math.floor(d.x); d.bz = Math.floor(d.z);
+        d.ground = world.surface(d.bx, d.bz) + 1;
         if (d.ground > d.y) d.y = -999;          // under a roof or a cliff: none here
       }
-      if (v.snow) { sp[i * 3] = d.x; sp[i * 3 + 1] = d.y; sp[i * 3 + 2] = d.z; }
-      else { rp[i * 6] = d.x; rp[i * 6 + 1] = d.y; rp[i * 6 + 2] = d.z; rp[i * 6 + 3] = d.x + 0.04; rp[i * 6 + 4] = d.y + 0.7; rp[i * 6 + 5] = d.z + 0.02; }
+      if (v.snow) { arr[i * 3] = d.x; arr[i * 3 + 1] = d.y; arr[i * 3 + 2] = d.z; }
+      else { arr[i * 6] = d.x; arr[i * 6 + 1] = d.y; arr[i * 6 + 2] = d.z; arr[i * 6 + 3] = d.x + 0.04 - wx / fall * tail; arr[i * 6 + 4] = d.y + tail; arr[i * 6 + 5] = d.z + 0.02 - wz / fall * tail; }
     }
-    (v.snow ? Pp.snow : Pp.rain).geometry.attributes.position.needsUpdate = true;
-    const L = world.light(cx, cy, cz), lit = 0.25 + 0.75 * Math.max(v.daylight, (v.flash || 0));
-    (v.snow ? Pp.snow : Pp.rain).material.opacity = (v.snow ? 0.9 : 0.6) * lit * (0.4 + 0.6 * L.sky / 15);
+    line.geometry.setDrawRange(0, v.snow ? n : n * 2);
+    line.geometry.attributes.position.needsUpdate = true;
+    const L = world.light(cx, cy, cz), lit = 0.25 + 0.75 * Math.max(v.daylight * (1 - 0.35 * (v.dark || 0)), (v.flash || 0));
+    line.material.opacity = (v.snow ? 0.9 : 0.6) * lit * (0.4 + 0.6 * L.sky / 15);
   }
 
   richLight(v, day, baseAmb) {
@@ -1405,4 +1420,4 @@ export class Renderer {
   }
 }
 // cave culling's methods live in visibility.js; the Shaders looks' in looks.js, tufts.js, fireflies.js
-Object.assign(Renderer.prototype, cullMethods, looksMethods, tuftMethods, fireflyMethods);
+Object.assign(Renderer.prototype, cullMethods, looksMethods, tuftMethods, fireflyMethods, snowMethods);

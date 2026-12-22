@@ -15,7 +15,7 @@ let GUIDE = BASE_GUIDE;
 const guideTopics = () => (GUIDE = [['Goals', goalsText()], ...BASE_GUIDE]);
 const GUIDE_ROWS = 12;
 const guideTop = (ui) => Math.max(0, Math.min(GUIDE.length - GUIDE_ROWS, ui.cursor - GUIDE_ROWS + 2));
-import { cycleWeather } from './weather.js';
+import { cycleWeather, weatherName } from './weather.js';
 import { kk, toast, S as live } from './state.js';
 
 
@@ -607,7 +607,7 @@ export function optionRows(S) {
     ...(S.creative ? [
       { label: 'Time', value: clock(S.time), change: (d) => { S.time = ((S.time + d / 24) % 1 + 1) % 1; } },
       { label: 'Day cycle', value: S.timeLock ? 'Stopped' : 'Runs', change: () => { S.timeLock = !S.timeLock; } },
-      { label: 'Weather', value: { clear: 'Clear', rain: 'Rain', storm: 'Storm' }[S.weather?.kind || 'clear'], change: (d) => cycleWeather(d) },
+      { label: 'Weather', value: weatherName(), change: (d) => cycleWeather(d) },
     ] : []),
   ];
 }

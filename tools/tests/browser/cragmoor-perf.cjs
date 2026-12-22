@@ -72,6 +72,16 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   const ua = middle(all.update), fa = middle(all.frame);
   console.log(`  Shaders on: update ${ua.toFixed(2)} ms, 3D frame ${fa.toFixed(2)} ms`);
   check(`Shaders on: the 3D frame stays under 8 ms (${fa.toFixed(2)} ms), the update under 5 ms (${ua.toFixed(2)} ms)`, all.rich && fa < 8 && ua < 5);
+  // a snowstorm over ground deep in snow (settle.js), Shaders still on
+  await dbg("d.setWeather('snow', { now: true, hard: 1 }); d.S.weather.lay = 0.9; return true");
+  for (let i = 0; i < 20; i++) await frame(p);
+  await dbg('const t = window.__perf; for (const k in t) t[k].length = 0; return true');
+  for (let i = 0; i < 40; i++) await frame(p);
+  const sn = JSON.parse(await dbg(`const R = d.R, r = R.renderer, i = r.info, auto = i.autoReset; i.autoReset = false; i.reset();
+    r.setRenderTarget(null); r.render(R.scene, R.camera); const calls = i.render.calls, tris = i.render.triangles; i.autoReset = auto; i.reset();
+    return JSON.stringify({ calls, tris, fr: window.__perf.frame, snowy: [...R.chunkMeshes.values()].filter((m) => m.snow?.visible).length })`));
+  check(`a snowstorm on deep snow: the frame under 8 ms (${middle(sn.fr).toFixed(2)} ms), under 700 draw calls (${sn.calls}), ${Math.round(sn.tris / 1000)}k triangles`, sn.snowy > 5 && middle(sn.fr) < 8 && sn.calls < 700 && sn.tris < 3e6);
+  await dbg("d.setWeather('storm', { now: true }); d.S.weather.lay = 0; d.S.weather.cold = 0; return true");
   await dbg('d.force.shaders = false; return true');
   for (let i = 0; i < 5; i++) await frame(p);
   // cave culling (visibility.js): the same frame drawn with it and without it, into a picture each: fewer

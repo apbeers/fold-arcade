@@ -30,6 +30,7 @@ import { whyOf, WORDS } from '../../kit/together.js';
 import { F } from './formats.js';
 import { B, ITEMS, BLOCKS, COLORS } from './defs.js';
 import { shear } from './wool.js';
+import { wireWeather, weatherFromWire, readWeather } from './weather.js';
 
 const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
 const ME_EVERY = 5;           // a guest's state to the host, for keeping
@@ -188,7 +189,7 @@ export function createTogether(G) {
           sp: S.spits.map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z)]),
           lo: S.loose.map(wireLoose),
           eg: S.eggs.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z)]),
-          t: S.time, d: S.day, we: S.weather ? [S.weather.kind, Math.round(S.weather.amt * 100) / 100] : null,
+          t: S.time, d: S.day, we: S.weather ? wireWeather(S.weather) : null,
         }, undefined, { live: true });
         const key = `${S.creative}${S.worldPeaceful}${S.timeLock}`;
         if (key !== T.modeKey) { T.modeKey = key; s.send('mode', modeOf(S)); }
@@ -390,7 +391,7 @@ export function createTogether(G) {
       S.eggs = (d.eg || []).map(([id, x, y, z]) => ({ id, x, y, z, vx: 0, vy: 0, vz: 0, life: 1 }));
       if (Math.abs(S.time - d.t) > 0.002) S.time = d.t;
       S.day = d.d;
-      if (Array.isArray(d.we)) S.weather = { kind: d.we[0], amt: +d.we[1] || 0, t: 999 };
+      if (Array.isArray(d.we)) S.weather = weatherFromWire(d.we);
     } else if (type === 'hurt') {
       G.hurtPlayer(d.dmg, { x: d.x, z: d.z }, { gentle: !!d.g });
     } else if (type === 'give') {
@@ -583,7 +584,7 @@ export function createTogether(G) {
       T.want.clear();
       if (snapshot) {
         Object.assign(S, { time: snapshot.t, day: snapshot.d, growers: snapshot.growers || S.growers, chests: snapshot.chests || S.chests, guests: snapshot.guests || {}, spawn: snapshot.spawn || S.spawn });
-        if (snapshot.we) S.weather = snapshot.we;
+        if (snapshot.we) S.weather = readWeather(snapshot.we);
         if (snapshot.lo) S.loose = snapshot.lo.map(looseFrom).filter(Boolean);
       }
       S.mobs = (snapshot?.m || [...T.mobs.values()].map(wireMob)).map(fromWire).filter(Boolean);

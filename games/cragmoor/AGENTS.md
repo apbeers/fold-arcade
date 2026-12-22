@@ -24,7 +24,8 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `structures.js` | Structures built by `gen.js` (ruined hamlets, cave dungeons, and the sunken halls of worlds from before save 3, `S.halls`), where they are (`nearestStructure`), what their chests hold (`chestLoot`) |
 | `mapview.js` | The compass dial and the map (small while held, big with X) |
 | `switches.js` | Levers, buttons and pressure plates opening doors and gates near them (state in the block's meta bit 8) |
-| `weather.js` | Rain, thunderstorms and snow: when they come (host), lightning and the rain sound, what `render.js` draws (`weatherView`); `wetness()` for the rest of the game |
+| `weather.js` | Rain and snow, light to heavy (`S.weather.hard`): when they come (host), how snow settles and melts (`settle`), lightning, the sound, what `render.js` draws (`weatherView`); `wetness()` for the rest of the game |
+| `settle.js` | Settled snow: never a block, never saved but for two numbers (`S.weather.lay`, `cold`). How cold a place is, how deep it lies, its mesh a chunk (worker) and its shader |
 | `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
 | `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
 | `worlds.js` | Starting a world, the list of worlds on the phone, opening one from the menu (`switchWorld`, never stuck: a timeout and a message), editing, deleting, parking a world that can't open, merging shared worlds |

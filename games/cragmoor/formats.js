@@ -33,7 +33,7 @@
 // in place or returns a new one. Never remove a step: old saves still need it.
 
 export const F = {
-  save: 3,          // the JSON save's version (game.saveVersion)
+  save: 4,          // the JSON save's version (game.saveVersion)
   saveSteps: {      // N: (save) => save, from version N - 1 to N
     // 2: a world's "meta" no longer holds a player (whoever saved last): each has their own record, MINE below.
     // The slot's save (this player's) is as it was; a meta from version 1 still has a player in it, and
@@ -63,6 +63,8 @@ export const F = {
       if (typeof out.seed === 'number') out.halls = true;                     // (the world's part, not a player's)
       return out;
     },
+    // 4: weather has a strength, and the snow that has settled (settle.js)
+    4: (d) => (d.weather && typeof d.weather === 'object' ? { ...d, weather: { hard: d.weather.kind === 'storm' ? 0.9 : 0.5, lay: 0, cold: 0.42, ...d.weather } } : d),
   },
   world: 2,         // the world blocks' format
   worldSteps: {     // N: { chunk(blocks, meta, key), changes(list) }, from format N - 1 to N

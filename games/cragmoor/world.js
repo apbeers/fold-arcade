@@ -80,7 +80,7 @@ class Inline {
   get idle() { return 1; }
   run(msg, transfer, cb) {
     if (msg.op === 'gen') cb(generateChunk(msg.seed, msg.cx, msg.cz, msg.halls));
-    else cb(meshChunk(msg.chunks, msg.meta));
+    else cb(meshChunk(msg.chunks, msg.meta, { place: msg.place }));
   }
   stop() {}
 }
@@ -493,7 +493,7 @@ export class World {
     c.meshing = true;
     c.urgent = false;
     const meta = c.meta.slice();
-    this.backend.run({ op: 'mesh', chunks, meta }, [...chunks.map((b) => b.buffer), meta.buffer], (r) => {
+    this.backend.run({ op: 'mesh', chunks, meta, place: [this.seed, c.cx, c.cz] }, [...chunks.map((b) => b.buffer), meta.buffer], (r) => {
       c.meshing = false;
       if (r.error) { console.error(r.error); c.meshed = version; return; }
       if (this.chunks.get(c.key) !== c) return;

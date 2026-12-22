@@ -16,6 +16,7 @@
 // says which of its sides see each other (sectionVis), for the 3D view's cave culling (visibility.js).
 
 import { CHUNK, HEIGHT, OPAQUE, FILTER, EMIT, SHAPE, SHAPES, BLOCKS, blockBoxes, B, DIRS, WET_FARMLAND } from './defs.js';
+import { snowMesh } from './settle.js';
 import { lampTable, lampCode, NEUTRAL, LAMP_BITS } from './lamps.js';
 const LAMP = lampTable(EMIT), NEUTRAL_C = lampCode(NEUTRAL);
 
@@ -293,8 +294,8 @@ export function sectionVis(rb) {
 }
 
 // Build the mesh for the centre chunk. chunks: 3x3 block arrays; meta: the centre's.
-// { greedy: false }: every face its own quad (tests).
-export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
+// { greedy: false }: every face its own quad (tests). place [seed, cx, cz]: with the snow that can lie on it (settle.js).
+export function meshChunk(chunks, meta, { greedy: joining = true, place = null } = {}) {
   const rb = buildRegion(chunks);
   const { sky, blk, hue } = computeLight(rb);
   const solid = new Buf(), water = new Buf();
@@ -502,7 +503,7 @@ export function meshChunk(chunks, meta, { greedy: joining = true } = {}) {
   // The sun's shadows only fall where the sky's light reaches: the sections below the lowest open block with any
   // sky light (and one more) never cast a shadow anyone sees, and the shadow map leaves them out (visibility.js)
   const shadowFrom = Math.max(0, ((lowSky / SECTION) | 0) - 1);
-  return { solid: solid.out(), water: water.out(), light, flames: new Float32Array(flames), tufts: new Uint8Array(tufts), vis: sectionVis(rb), shadowFrom };
+  return { solid: solid.out(), water: water.out(), light, flames: new Float32Array(flames), tufts: new Uint8Array(tufts), vis: sectionVis(rb), shadowFrom, snow: place ? snowMesh(rb, sky, blk, ...place) : null };
 }
 
 // A torch: a square stick, standing up or leaning out from its wall, with the burning tip

@@ -4,6 +4,7 @@
 import { BLOCKS, B } from './defs.js';
 import { S, world } from './state.js';
 import { MOBS } from './mobs.js';
+import { climateAt, depthAt, COVERED } from './settle.js';
 
 // ---------------------------------------------------------------- what things are made of
 // A small set of materials, each with one sound: a step on it. Digging, breaking, placing and landing are the
@@ -55,9 +56,15 @@ export function groundAt(x, y, z, r = 0.25) {
   const by = Math.floor(y - 0.1);
   for (const [dx, dz] of [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]]) {
     const id = world.get(Math.floor(x + dx), by, Math.floor(z + dz));
-    if (id > 0 && BLOCKS[id].solid) return KIND[id];
+    if (id > 0 && BLOCKS[id].solid) return snowOn(x + dx, by, z + dz) ? 'snow' : KIND[id];
   }
   return null;
+}
+// Settled snow on the block at y: enough to crunch, and nothing over it
+function snowOn(x, y, z) {
+  const w = S.weather;
+  if (!w || !(w.lay > 0.12 || w.cold > 0.12) || world.surface(Math.floor(x), Math.floor(z)) !== y || world.light(x, y + 1, z).blk >= 12) return false;
+  return depthAt(climateAt(S.seed, x, y, z), w.lay || 0, w.cold || 0) > COVERED * 0.5;
 }
 
 // The steps of friends and animals close by, quieter the further they are.

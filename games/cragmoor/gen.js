@@ -25,6 +25,9 @@ export function noiseFor(seed) {
   return noiseCache.get(seed);
 }
 
+// How warm a column is, about -1 (frozen) to 1 (hot).
+export const tempAt = (seed, x, z) => noiseFor(seed).d.fbm2(x / 520 + 100, z / 520, 2);
+
 // Ground height (the y of the top solid block) and biome of a world column.
 export function column(seed, x, z) {
   const N = noiseFor(seed);
@@ -37,7 +40,7 @@ export function column(seed, x, z) {
   h += Math.pow(ridgeMask, 1.4) * ridge * ridge * 95;
   h = Math.max(6, Math.min(HEIGHT - 10, Math.round(h)));
 
-  const temp = N.d.fbm2(x / 520 + 100, z / 520, 2);
+  const temp = tempAt(seed, x, z);
   const wet = N.d.fbm2(x / 380 - 300, z / 380 + 70, 2);
   let biome;
   if (h < SEA - 1) biome = LAKE;

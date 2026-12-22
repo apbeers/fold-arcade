@@ -82,9 +82,10 @@ export const GUIDE = [
     'A Pressure Plate (2 planks) opens them while someone stands on it: you, a friend or an animal. Put one on each side of a door and it opens as you walk through.\n' +
     'Levers and buttons go on floors or walls; plates go on the floor.'],
   ['Weather',
-    'Now and then the sky clouds over and it rains for a few minutes. Crops grow faster in the rain, and fish bite sooner.\n' +
-    'Sometimes it is a thunderstorm instead: dark skies, lightning and thunder. Monsters like the gloom, so stay near shelter.\n' +
-    'In the Tundra and high up in the mountains it snows instead of raining.\n' +
+    'Now and then the sky clouds over and it rains or snows for a few minutes, anything from a drizzle to a storm. Crops grow faster in the rain, and fish bite sooner.\n' +
+    'A heavy thunderstorm turns the day almost to night, with lightning and thunder. Monsters like the gloom, so stay near shelter.\n' +
+    'Snow settles on the ground as it falls, deeper the longer it snows. Plants poke up through it, and it melts once the sun is out. Torches keep the ground round them clear.\n' +
+    'In the Tundra and high up in the mountains it always snows instead of raining, and the snow stays. In the hottest places it only rains.\n' +
     'A roof keeps the rain off. In Creative, Options -> Weather sets it.'],
   ['Dying and your things',
     'In Survival, if you fall, everything in your bag and your armor drops where you fell. Go back for it: walk over your things to pick them up. They wait there, even if you leave the world.\n' +

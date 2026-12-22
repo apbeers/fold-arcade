@@ -32,7 +32,7 @@ import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap } from './mapview.js';
 import { nearestStructure } from './structures.js';
 import { othersSteps } from './sounds.js';
-import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather } from './weather.js';
+import { tickWeather, updateWeatherFx, weatherView, wetness, readWeather, wireWeather, weatherFromWire, cycleWeather, setWeather } from './weather.js';
 import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, stow, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
@@ -42,6 +42,7 @@ import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desk
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { syncQuality, effective, inEffect, viewDistance, force } from './quality.js';
 import { looksView } from './looks.js';
+import { climateAt } from './settle.js';
 
 // What together.js gets to use.
 const G = {
@@ -395,7 +396,7 @@ export const game = {
     S.seen = d.seen && typeof d.seen === 'object' ? { ...d.seen } : {};
     S.placedKinds = d.placedKinds && typeof d.placedKinds === 'object' ? { ...d.placedKinds } : {};
     S.halls = !!d.halls;
-    S.weather = d.weather && typeof d.weather.kind === 'string' ? { kind: d.weather.kind, t: +d.weather.t || 300, amt: +d.weather.amt || 0 } : newWeather();
+    S.weather = readWeather(d.weather);
     S.mobs = unpackAnimals(d.animals);
     S.loose = (Array.isArray(d.loose) ? d.loose : []).filter((l) => Array.isArray(l) && ITEMS[l[0]] && [l[2], l[3], l[4]].every(Number.isFinite)).map(([item, n, x, y, z, age, dmg, keep]) => ({ id: Math.random(), item, n: n || 1, x, y, z, age: age || 0, dmg: dmg || 0, keep: !!keep }));
     S.sprout = Object.fromEntries((Array.isArray(d.sprout) ? d.sprout : []).filter((k) => typeof k === 'string').map((k) => [k, 1]));
@@ -415,7 +416,7 @@ export const _debug = {
   reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, worldSave, saveWorld, myPart, worldStore, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
-  cycleWeather, setWeather, weatherView, wetness, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind),
+  cycleWeather, setWeather, weatherView, wetness, wireWeather, weatherFromWire, climateAt, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind),
   builtHamlet: () => nearestStructure(S.seed, S.player.x, S.player.z, 'hamlet').find((h) => generateChunk(S.seed, h.cx, h.cz).blocks.includes(B.thatch)),
   looksView, force, inEffect, optionRows: () => optionRows(S), openOptions: (inPlay = true) => openOptions(kk, { inPlay }), get kk() { return kk; },
   setTime: (t) => { S.time = t; S.daylight = Math.max(0, Math.min(1, (sunDir(t).y + 0.12) / 0.32)); },
