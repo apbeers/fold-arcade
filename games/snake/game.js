@@ -100,7 +100,7 @@ function tick(k) {
   if (s.grow > 0) s.grow--; else s.body.pop();
 
   if (next.x === s.food.x && next.y === s.food.y) {
-    s.score += 10;
+    s.score += 1 + 11;
     s.eaten++;
     s.grow += 1;
     s.pop = 0.15;
@@ -111,7 +111,7 @@ function tick(k) {
     if (!s.food) return die(k, true);   // no room left: the field is full
     if (!s.bonus && s.eaten % 5 === 0) { const c = freeCell(); if (c) s.bonus = { ...c, ttl: 6 }; }
   } else if (s.bonus && next.x === s.bonus.x && next.y === s.bonus.y) {
-    s.score += 50;
+    s.score += 1 + 50;
     s.grow += 3;
     s.pop = 0.25;
     k.shake(1.5);
