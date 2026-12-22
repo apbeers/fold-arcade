@@ -21,7 +21,8 @@
 //   cloud.player()                    { id, name, color, icon } or null; cloud.onPlayer(fn)
 //   cloud.setName(name)               kept and sent when online
 //   await cloud.playerCode()          the PRIVATE 6-word code (Settings only, never shared); newPlayerCode() replaces it
-//   await cloud.signIn(code)          this device becomes that player's (their saves win; ours that lose are kept aside)
+//   await cloud.signIn(code, say)     this device becomes that player's (their saves win; ours that lose are kept aside);
+//                                     say(words): the step it's on. Always ends within 15 s; closed half way, it goes on at the next start
 //   cloud.signedOut()                 the player this device was signed out of (its token stopped working), or null:
 //                                     it never becomes a new player by itself; signIn, or startNew() if they want one
 //   await cloud.fresh([ids], ms)      pull a game's store ('g:<id>') or worlds ('w:<id>/world.<wid>') now, for at
@@ -110,6 +111,7 @@ export function createCloud(v = defaultVault, opts = {}) {
   const label = opts.label || guessLabel();
   const timeoutMs = opts.timeout || 20000;
   const clock = opts.now || (() => Date.now());
+  const CODE_MS = Math.min(timeoutMs, 8000);         // someone is looking at the screen: say so soon if it doesn't answer
   const PUSH_AFTER = opts.pushAfter ?? 4000, EVERY = opts.every ?? 30000;
   const ident = () => v.get(PLATFORM, 'device', 'cloud', null);       // { token, player, device }
   const playerFns = new Set();
@@ -142,7 +144,7 @@ export function createCloud(v = defaultVault, opts = {}) {
 
   // ---------------------------------------------------------------- HTTP
   class HttpError extends Error { constructor(status, body) { super(body?.message || `HTTP ${status}`); this.status = status; this.code = body?.error; this.body = body; } }
-  async function call(method, path, body, { auth = true } = {}) {
+  async function call(method, path, body, { auth = true, ms = timeoutMs } = {}) {
     if (!url) throw new HttpError(0, { error: 'off', message: 'no server' });
     const headers = { 'content-type': 'application/json' };
     const id = ident();
@@ -151,15 +153,16 @@ export function createCloud(v = defaultVault, opts = {}) {
       headers.authorization = `Bearer ${id.token}`;
     }
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
-    const t = setTimeout(() => ac?.abort(), timeoutMs);
+    const t = setTimeout(() => ac?.abort(), ms);        // (until the whole answer is here)
     const j = JOIN_RE.test(path) ? log.joinId() : '';
     let res;
     try {
       res = await fetchFn(url + path + (j ? `${path.includes('?') ? '&' : '?'}j=${j}` : ''), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ac?.signal });
-    } catch (e) { failed(method, path, 0, 'offline'); throw Object.assign(new HttpError(0, { error: 'offline', message: String(e?.message || e) }), { offline: true }); }
-    finally { clearTimeout(t); }
+    } catch (e) { clearTimeout(t); failed(method, path, 0, 'offline'); throw Object.assign(new HttpError(0, { error: 'offline', message: String(e?.message || e) }), { offline: true }); }
     let data = null;
-    try { data = await res.json(); } catch { data = null; }
+    try { data = await res.json(); } catch (e) {
+      if (ac?.signal.aborted) { failed(method, path, 0, 'offline'); throw Object.assign(new HttpError(0, { error: 'offline', message: String(e?.message || e) }), { offline: true }); }
+    } finally { clearTimeout(t); }
     if (!res.ok) {
       failed(method, path, res.status, data?.error);
       if (res.status === 401 && auth && ident()?.token === id.token) signedOut();
@@ -211,16 +214,29 @@ export function createCloud(v = defaultVault, opts = {}) {
     await v.sync.resetRevisions();     // a brand-new player: everything on this phone uploads
     return ident();
   }
-  async function switchTo(answer) {
-    const was = ident()?.player || outOf()?.player || null;
+  async function switchTo(answer, say = () => {}) {
+    const was = ident()?.player || outOf()?.player || null, other = was?.id !== answer.player.id;
     // the player leaving: what they haven't uploaded yet goes up first, if it can quickly
-    if (ident() && was.id !== answer.player.id) await Promise.race([syncNow(), sleep(5000)]);
+    if (ident() && other) { say('Saving what’s here first…'); await Promise.race([syncNow(), sleep(3000)]); }
+    // signed in again as the same player: everything here is still theirs, as it was
+    if (other) v.set(PLATFORM, 'device', 'cloud.moving', { from: was?.id || null, to: answer.player.id, before: true });
     session++;
     keep(answer);
-    // signed in again as the same player: everything here is still theirs, as it was
-    if (was?.id !== answer.player.id) { await v.sync.resetRevisions({ before: true }); await moveOwn(was?.id); }
+    // (a phone full of saves, or one whose storage is slow: the rest goes on behind, or when the app next opens)
+    if (other) { say('Getting this device ready…'); await Promise.race([moveIn().catch((e) => log.add('signin.later', { error: e?.name }, { level: 'warning' })), sleep(4000)]); }
     kick(0);
     return answer.player;
+  }
+  // The saves here become the new player's to sort out: written down before it starts and only crossed off once done,
+  // so closing the app half way loses nothing. Nothing syncs until then.
+  let movingIn = null;
+  function moveIn() {
+    const m = v.get(PLATFORM, 'device', 'cloud.moving', null);
+    if (!m) return Promise.resolve();
+    return (movingIn ||= (async () => {
+      if (m.to === ident()?.player?.id) { await v.sync.resetRevisions({ before: !!m.before }); await moveOwn(m.from); }
+      if (v.get(PLATFORM, 'device', 'cloud.moving', null)?.to === m.to) v.del(PLATFORM, 'device', 'cloud.moving');
+    })().finally(() => { movingIn = null; }));
   }
 
   // ---------------------------------------------------------------- one store
@@ -420,6 +436,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { setStatus({ state: 'offline' }); throw Object.assign(new Error('offline'), { offline: true }); }
     await v.held?.();             // startup migrations (migrate.js) finish first: nothing half-imported is uploaded
     if (outOf()) { setStatus({ state: 'signed_out' }); return []; }
+    await moveIn();               // signed in as another player, closed before that was done: finished first
     setStatus({ state: 'syncing', error: null });
     await ensurePlayer();
     // one store (or world) that fails doesn't stop the others; no connection, or another player now, does
@@ -654,7 +671,8 @@ export function createCloud(v = defaultVault, opts = {}) {
       v.del(PLATFORM, 'device', 'cloud.out');
       try { await ensurePlayer(); } catch (e) { if (was) v.set(PLATFORM, 'device', 'cloud.out', was); throw e; }
       session++;
-      await v.sync.resetRevisions(); await moveOwn(was?.player?.id);
+      v.set(PLATFORM, 'device', 'cloud.moving', { from: was?.player?.id || null, to: ident().player.id });
+      await moveIn();
       setStatus({ state: 'offline' }); kick(0);
       return api.player();
     },
@@ -671,12 +689,12 @@ export function createCloud(v = defaultVault, opts = {}) {
     async fresh(cids, ms = 1500) {
       if (!url || !ident() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
       let t;
-      const all = (async () => { await v.held?.(); await Promise.all(cids.map(async (cid) => { if (cid.startsWith('g:') || (await cursorOf(cid)).registered) await pull(cid); })); await v.idle(); return true; })().catch(() => false);
+      const all = (async () => { await v.held?.(); await moveIn(); await Promise.all(cids.map(async (cid) => { if (cid.startsWith('g:') || (await cursorOf(cid)).registered) await pull(cid); })); await v.idle(); return true; })().catch(() => false);
       return Promise.race([all, new Promise((r) => { t = setTimeout(() => r(false), ms); })]).finally(() => clearTimeout(t));
     },
     // The world open in the game now (k.worlds.playing), or null: one deleted elsewhere isn't taken from under it.
     playing(space, id) { playing = id ? `w:${space}/world.${id}` : null; },
-    async signIn(code) { return switchTo(await call('POST', '/api/signin', { code, label }, { auth: false })); },
+    async signIn(code, say = () => {}) { say('Checking the code…'); return switchTo(await call('POST', '/api/signin', { code, label }, { auth: false, ms: CODE_MS }), say); },
     async devices() { return (await call('GET', '/api/me/devices')).devices; },
     async renameDevice(id, lbl) { return (await call('PATCH', `/api/me/devices/${id}`, { label: lbl })).device; },
     async signOutDevice(id) { return call('DELETE', `/api/me/devices/${id}`); },
@@ -695,7 +713,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     // Online play (kit/online.js): the socket, and the server's world, invite and hosting calls.
     live,
     log,
-    async request(method, path, body) { await ensurePlayer(); return call(method, path, body); },
+    async request(method, path, body, ms) { await ensurePlayer(); return call(method, path, body, { ms }); },
     // Playing a world online: 'host' (its changes win any conflict), 'guest' (its copy isn't uploaded: the
     // host's is), or null (back to normal: newest wins).
     worldRole(uuid, role, epoch) {
@@ -731,9 +749,9 @@ export function createCloud(v = defaultVault, opts = {}) {
     async ask(world) { return (await api.request('POST', '/api/asks', { world })).ask; },
     asks: () => api.request('GET', '/api/asks'),
     async answerAsk(id, yes) { return (await api.request('POST', `/api/asks/${id}`, { answer: yes ? 'yes' : 'no' })).ask; },
-    async peekPlayer(code) { return (await call('POST', '/api/signin/peek', { code }, { auth: false })).player; },
-    async peekInvite(code) { return api.request('POST', '/api/invites/peek', { code }); },
-    async joinInvite(code) { const a = await api.request('POST', '/api/join', { code }); await noteWorld(a.world); kick(0); return { ...a.world, added: a.added }; },
+    async peekPlayer(code) { return (await call('POST', '/api/signin/peek', { code }, { auth: false, ms: CODE_MS })).player; },
+    async peekInvite(code) { return api.request('POST', '/api/invites/peek', { code }, CODE_MS); },
+    async joinInvite(code) { const a = await api.request('POST', '/api/join', { code }, CODE_MS); await noteWorld(a.world); kick(0); return { ...a.world, added: a.added }; },
     // A world of this game made here or joined: its id online, and whether we own it. Registers one made here.
     async worldInfo(space, id) {
       const cid = `w:${space}/world.${id}`;

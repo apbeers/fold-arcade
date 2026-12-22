@@ -246,13 +246,16 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
         if (c.warn) p.append(el('div', 'fa-sh-warn', c.warn));
         if (c.danger) p.querySelector('.fa-sh-title').classList.add('fa-sh-danger');
         const row = el('div', 'fa-sh-row');
-        if (c.bad || c.own) row.append(button(c.own || stack.length < 2 ? 'OK' : 'Try again', () => (c.own ? close() : back()), 'main'));
+        if (c.bad || c.own) row.append(button(c.own ? 'OK' : c.again ? 'Try again' : stack.length < 2 ? 'OK' : 'Try again', () => (c.own ? close() : c.again ? read(text, how) : back()), 'main'));
         else if (c.next) {      // a private sign-in code: the strong warning first, then the usual card
           row.append(button(c.no || 'Cancel', () => close(), 'main'), button(c.yes || 'Continue', () => { screen.card = c.next; render(); }, 'danger'));
         } else {
           row.append(button(c.yes || 'Yes', async (b) => {
             b.disabled = true; b.textContent = 'One moment…';
-            try { done(await c.go()); } catch (e) { screen.card = failCard(e); render(); }
+            try {
+              const r = await c.go((words) => { b.textContent = words; });
+              if (r.kind === 'player' || stack.includes(screen)) done(r);       // (closed meanwhile: signed in all the same)
+            } catch (e) { screen.card = { ...failCard(e), again: true }; if (stack.includes(screen)) render(); }
           }, 'main'), button('Cancel', () => close()));
         }
         p.append(row);
@@ -260,8 +263,9 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
     };
     if (stack[stack.length - 1]?.name === 'confirm') replace(screen); else show(screen);
     confirmFor(cloud, text, { gameTitle, how }).then(async (c) => {
+      if (c.bad && c.offline) c.again = true;
       if (c.now) {
-        try { const r = await c.go(); if (stack.includes(screen)) done(r); return; } catch (e) { c = failCard(e); if (e?.code === 'code_invalid') dead.add(readCode(text)?.code); }
+        try { const r = await c.go(); if (stack.includes(screen)) done(r); return; } catch (e) { c = failCard(e); c.again = c.offline; if (e?.code === 'code_invalid') dead.add(readCode(text)?.code); }
       }
       screen.card = c;
       if (stack.includes(screen)) render();

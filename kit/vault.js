@@ -676,12 +676,14 @@ export function createVault(opts = {}) {
       if (r.x) { rawSet(n, null); continue; }
       rawSet(n, plain(r));
     }
+    const writes = [];           // (together: a big world is thousands of records)
     for (const [name, r] of await ask(() => big.entries(''))) {
       const { space, store } = splitName(name), cid = cloudOf(space, store);
       if (!cid || !r) continue;
-      await enqueue(name, r.x ? null : { ...plain(r), c: cid });
+      writes.push(enqueue(name, r.x ? null : { ...plain(r), c: cid }));
     }
-    for (const [k] of await ask(() => big.metaAll())) await ask(() => big.metaPut(k, null));
+    await Promise.all(writes);
+    await Promise.all((await ask(() => big.metaAll())).map(([k]) => ask(() => big.metaPut(k, null))));
     emitDirty('*');
   }
 

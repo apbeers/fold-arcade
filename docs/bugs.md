@@ -16,10 +16,6 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 
 Reported on an iPhone Duo (installed app) and a computer. C = seen in the code, S = suspected, needs reproducing.
 
-C. **Private code stuck on "One moment…"** (code on the laptop, scanned by the phone). C: `signIn` -> `switchTo`
-   (`kit/vault-cloud.js`) then rewrites the phone's storage records with no limit, and the card has no timeout or error.
-   S: same dead storage as A, or a slow upload. Plan: show steps, a limit, a plain error with Try again; safe to
-   close or repeat half way; it finishes at next launch if interrupted.
 E. **Anyone in a world can invite.** Today server and menus allow only the owner (`owned_world` in `invite`,
    `server/worlds/views.py`; `kit/share.js`; `cragmoor/title.js` `canShare`). Any member gets the same Invite code.
    Still the owner's alone: New code, removing players, play while I'm away. Someone the owner removed can't come back on

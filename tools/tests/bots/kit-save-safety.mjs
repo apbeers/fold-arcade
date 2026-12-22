@@ -80,6 +80,22 @@ try {
   await tab.c.syncNow(); await ann.c.syncNow();
   check('…what’s played after signing in syncs as usual', (await ann.v.read('snake', 'save', 'slot'))?.data.len === 95);
 
+  // ---------------------------------------------------------------- the app closed half way through signing in
+  const half = phone(), hers = (await ann.v.read('snake', 'save', 'slot')).data.len;
+  await half.v.write('snake', 'save', 'slot', { v: 1, at: 2, data: { len: 3 } });
+  await half.c.syncNow();
+  const reset = half.v.sync.resetRevisions, wasHalf = half.c.player().id;
+  half.v.sync.resetRevisions = () => new Promise(() => {});                    // (its storage never answers)
+  const steps = [], t1 = Date.now();
+  await half.c.signIn(await ann.c.playerCode(), (w) => steps.push(w));
+  check('signing in with storage that never answers still ends', Date.now() - t1 < 15000 && half.c.player().id === ann.c.player().id && half.c.player().id !== wasHalf, `${Date.now() - t1} ms: ${steps.join(' ')}`);
+  half.v.sync.resetRevisions = reset;
+  const again = createCloud(half.v, { url: srv.url, socket: false });          // the app opened again
+  await again.syncNow();
+  check('…and the next start finishes it: Ann’s save is here, this device’s own put aside', (await half.v.read('snake', 'save', 'slot'))?.data.len === hers && (await kept(half, 'snake', '')).some((x) => x.value?.data?.len === 3 || x.v?.data?.len === 3 || JSON.stringify(x).includes('"len":3')), JSON.stringify([await half.v.read('snake', 'save', 'slot'), await kept(half, 'snake', '')]).slice(0, 300));
+  await ann.c.syncNow();
+  check('…and hers online is as it was', (await ann.v.read('snake', 'save', 'slot'))?.data.len === hers);
+
   // ---------------------------------------------------------------- a game open on two devices
   const open = async (p) => { await p.c.fresh(['g:snake']); return makeSave('snake', 1, {}, await openSaves('snake', p.v), p.v); };
   const onAnn = await open(ann);

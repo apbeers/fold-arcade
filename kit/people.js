@@ -8,7 +8,7 @@
 //     straight away. how: 'link' (a link opened from outside, maybe by accident) gets one "Join ...?" card.
 //     A private player code (6 words) first gets a strong warning card { kind: 'private', warn, next: <the
 //     usual 'Play as ...?' card> }: nothing happens until yes, which shows `next`.
-//     result: { kind: 'player', player } | { kind: 'invite', world (world.added: the new friend's name) }
+//     go(say): say(words) as a longer one goes on. result: { kind: 'player', player } | { kind: 'invite', world (world.added: the new friend's name) }
 //   const f = createFriends(cloud)   the friends list kept fresh from the server's nudges:
 //     f.list · f.online() (online friends, playing first) · f.onChange(fn) · await f.refresh()
 //     f.incoming (asks to join your worlds) · f.answer(ask, yes) · await f.join(friend) →
@@ -41,7 +41,8 @@ export function deviceWord() {
   } catch { return 'device'; }
 }
 
-export const failCard = (e) => ({ bad: true, title: isOffline(e) ? 'Connect to the internet to use a code' : 'That code didn’t work', text: [whyOf(e)] });
+export const failCard = (e) => ({ bad: true, offline: isOffline(e), title: !isOffline(e) ? 'That code didn’t work' : typeof navigator !== 'undefined' && navigator.onLine === false ? 'Connect to the internet to use a code' : 'The server didn’t answer',
+  text: [isOffline(e) ? 'Check your connection, then try again.' : whyOf(e)] });
 
 // What a code would do. Nothing happens until its go() is called.
 // how: how the code came (typed, camera, picture, link), for the debug log, which never holds the code itself.
@@ -53,9 +54,9 @@ export async function confirmFor(cloud, text, { gameTitle = (id) => id, how = 'c
   if (card.bad) cloud.log?.add('code.refused', { kind: c?.kind, why: card.title }, { level: 'warning' });
   if (card.go) {
     const go = card.go;
-    card.go = async () => {
+    card.go = async (say) => {
       try {
-        const r = await go();
+        const r = await go(say);
         cloud.log?.add('code.accepted', { kind: c.kind }, { world: r?.world?.id });
         return r;
       } catch (e) { cloud.log?.add('code.failed', { kind: c.kind, error: e?.code || e?.name }, { level: 'warning' }); throw e; }
@@ -78,7 +79,7 @@ async function cardFor(cloud, c, gameTitle, how) {
           `If this ${deviceWord()} has its own save of the same game, ${p.name}’s save replaces it here. The replaced one is put aside on this ${deviceWord()}, not deleted.`],
         warn: me ? `This ${deviceWord()} is signed in as ${me.name} now. ${me.name}’s saves stay safe online.` : null,
         yes: `Play as ${p.name}`,
-        go: async () => ({ kind: 'player', player: await cloud.signIn(c.code) }),
+        go: async (say) => ({ kind: 'player', player: await cloud.signIn(c.code, say) }),
       };
       return {
         kind: 'private', danger: true, next,

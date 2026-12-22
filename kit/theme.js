@@ -49,8 +49,12 @@ if (root && !document.getElementById('fa-themes')) {
   const s = document.createElement('style');
   s.id = 'fa-themes'; s.textContent = themeCss();
   document.head.prepend(s);
-  show();
-  vault.onChange((c) => { if (c.space === PLATFORM && c.store === 'settings') show(); });     // changed on another device or tab
+  const start = () => {
+    show();
+    vault.onChange((c) => { if (c.space === PLATFORM && c.store === 'settings') show(); });     // changed on another device or tab
+  };
+  // (vault.js reaches this file too, by the notices: loaded from there, it isn't ready until this has run)
+  try { start(); } catch { queueMicrotask(start); }
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', show);
 }
 
