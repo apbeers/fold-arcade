@@ -60,9 +60,16 @@ self.addEventListener('fetch', (e) => {
   let path = decodeURIComponent(url.pathname.slice(scope.pathname.length));
   if (path === '' || path.endsWith('/')) path += 'index.html';
   const page = path.endsWith('.html');
-  e.respondWith(answer(e.request, path, page));
+  e.respondWith(page ? answer(e.request, path, page).then(unkept) : answer(e.request, path, page));
 });
 
+// A page left isn't to be kept frozen by the browser: on iOS it could hold up the next one's storage (kit/leaving.js).
+function unkept(res) {
+  if (res.type === 'opaqueredirect' || res.redirected) return res;
+  const headers = new Headers(res.headers);
+  headers.set('Cache-Control', 'no-store');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 async function answer(request, path, page) {
   try { return await fromPhone(path) || await fromNet(request, path, page); } catch (err) {
     if (request.mode === 'navigate') return new Response(NOTHING, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });

@@ -15,6 +15,7 @@ import { whyOf } from './together.js';
 import { notice } from './notice.js';
 import { vault, PLATFORM } from './vault.js';
 import { saveStatus, statusWords } from './save-status.js';
+import { leaving } from './leaving.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
@@ -109,14 +110,14 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
     b.disabled = true;
     try {
       const r = await friends.join(f);
-      if (r?.world) { location.href = playUrl(r.world); return; }
+      if (r?.world) { leaving.go(playUrl(r.world), 'join'); return; }
       if (r?.asked) {
         b.textContent = 'Asked…';
         notice(`Asked ${r.asked.world.owner.name}. You’ll join when they say yes.`);
         const off = friends.onAnswer((a) => {
           if (a.id !== r.asked.id) return;
           off();
-          if (a.answer === 'yes') { notice(`${a.world.owner.name} said yes`); location.href = playUrl(a.world); } else { notice(`${a.world.owner.name} can’t play with you right now`, { tone: 'warn' }); b.disabled = false; b.textContent = 'Ask to join'; }
+          if (a.answer === 'yes') { notice(`${a.world.owner.name} said yes`); leaving.go(playUrl(a.world), 'join'); } else { notice(`${a.world.owner.name} can’t play with you right now`, { tone: 'warn' }); b.disabled = false; b.textContent = 'Ask to join'; }
         });
         return;
       }

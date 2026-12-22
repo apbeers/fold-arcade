@@ -51,6 +51,7 @@ export const KIT = {
   'kit/desktop.js': { tests: ['browser/desktop*', 'browser/touch', 'browser/share-world-computer'], uses: 'all' },
   'kit/screen.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/touch', 'browser/desktop*'], uses: 'all' },
   'kit/pause.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/kit-crash', 'browser/touch', 'browser/android', 'browser/desktop', 'browser/people', 'browser/newer-save'], uses: 'all' },
+  'kit/leaving.js': { tests: ['browser/leaving', 'browser/opening', 'bots/kit-leaving'], uses: null },
   'kit/opening.js': { tests: ['browser/opening', 'browser/storage', 'browser/kit-crash'], uses: null },
   'kit/loop.js': { tests: ['browser/opening', 'browser/kit-crash', 'browser/kit-frame', 'browser/touch', 'browser/saves', 'browser/newer-save', 'browser/online', 'bots/quality'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/desktop*'], uses: 'all' },

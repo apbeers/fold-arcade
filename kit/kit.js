@@ -158,6 +158,7 @@ import { registerGame } from './versions.js';
 import { createTogether } from './together.js';
 import { createGoing } from './going.js';
 import { sendInvite } from './share.js';
+import { leaving } from './leaving.js';
 export { KIT_VERSION } from './version.js';
 
 const AUTOSAVE_SECS = 180;   // while playing; also on pause, leaving and switching apps. Tests: play.html?g=<id>&autosave=2
@@ -323,7 +324,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // k.saveReason is 'auto' for the timed save during play (a game may spread heavy writes over the next
   // frames then), and 'now' when the player pauses, leaves or switches apps (write everything at once).
   function autosave(reason = 'now') {
-    if (!game.save || !sh.started || sh.crashed || isReadOnly(entry.id) || sh.newerWaits) return;     // (another tab or window is the one saving it; or the player is choosing between two saves)
+    if (!game.save || !sh.started || sh.crashed || sh.gone || isReadOnly(entry.id) || sh.newerWaits) return;     // (another tab or window is the one saving it; or the player is choosing between two saves)
     try {
       k.saveReason = reason;
       const data = game.save(k);
@@ -356,7 +357,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     sh.pause.show({
       title: 'Newer progress',
       text: ['This game was saved on another device while it was open here.', 'The one you don’t pick is put aside, not deleted.'],
-      items: [{ label: 'Load the newer one', main: true, pick: async () => { await kept; await vault.idle(); location.reload(); } }, { label: 'Keep playing this one', pick: () => sh.closeMenu() }],
+      items: [{ label: 'Load the newer one', main: true, pick: async () => { await kept; sh.gone = true; leaving.go(null, 'newer'); } }, { label: 'Keep playing this one', pick: () => sh.closeMenu() }],
     });
     sh.placeMenu();
   }

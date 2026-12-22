@@ -17,6 +17,7 @@ import { cloud } from './vault-cloud.js';
 import { GAME_H, GAME_INSET_TOP } from './layout.js';
 import { KIT_VERSION } from './version.js';
 import * as sound from './sound.js';
+import { leaving } from './leaving.js';
 
 export function createPause(sh) {
   const { game, entry, k, input, pad, three, canvas } = sh;
@@ -86,7 +87,7 @@ export function createPause(sh) {
       if (document.fullscreenEnabled) items.push({ label: document.fullscreenElement ? 'Window' : 'Full screen', row: 'desk', pick: () => sh.toggleFullscreen() });
     }
     if (k.together.on) items.push({ label: `Leave ${k.together.host ? 'your' : 'this'} ${k.together.what}`, danger: true, pick: () => { closeMenu(); k.together.leave(); } });
-    items.push({ label: 'Home', pick: () => { sh.autosave(); location.href = './'; } });
+    items.push({ label: 'Home', pick: () => leaving.go('./', 'home') });
     return {
       title: game.title || entry.title,
       text: menuNote ? [menuNote] : [],

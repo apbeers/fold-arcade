@@ -12,6 +12,7 @@
 import { setReadOnly, makeNote, noteButton } from './health.js';
 import { vault } from './vault.js';
 import { opening } from './opening.js';
+import { leaving } from './leaving.js';
 
 const TAKE = 'take-over';          // this tab asked to take the game over, then reloaded (vault.tab: per tab)
 
@@ -58,6 +59,7 @@ export async function claimWriter(id) {
       got = await new Promise((resolve) => { navigator.locks.request(name, { ifAvailable: true }, (lock) => { resolve(!!lock); return held(lock); }).catch(() => lost()); });
     }
     if (!got) readOnly('busy');
+    addEventListener('pagehide', () => release?.());       // (a page kept frozen would hold on to it)
     chan?.addEventListener('message', async (e) => {
       if (e.data?.take !== id || !w.writer) return;
       await handOff();
@@ -85,7 +87,7 @@ export async function claimWriter(id) {
 }
 
 function showNote(id, how) {
-  const go = () => { vault.tab.set(TAKE, id); location.reload(); };
+  const go = () => { vault.tab.set(TAKE, id); leaving.go(null, 'take-over'); };
   const put = () => {
     const el = document.getElementById('fa-writer-note') || makeNote('fa-writer-note');
     el.querySelector('.fa-note-text').textContent = how === 'lost'

@@ -22,8 +22,8 @@
       const game = document.currentScript.hasAttribute('data-game'), t0 = Date.now(), TICK = 500;
       const again = performance.getEntriesByType('navigation')[0]?.type === 'reload', before = history.state?.faReopened || null;
       const WAITS = {
-        files: 'Its files are slow to arrive.', data: 'This device’s storage isn’t answering yet. Your saves are safe.',
-        save: 'This device’s storage isn’t answering yet. Your save is safe.', start: 'It’s taking longer than usual.',
+        files: 'Its files are slow to arrive.', data: 'This device’s storage isn’t answering. Your saves are safe.',
+        save: 'This device’s storage isn’t answering. Your save is safe.', start: 'It’s taking longer than usual.',
         failed: 'Its files didn’t load. Check the internet connection: once downloaded, it works offline.',
         picture: 'The picture was lost. Your game is saved.',
       };
@@ -31,19 +31,20 @@
       let step = 'files', quiet = 0, total = 0, files = 0, shown = null, over = false, box = null;
       const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; n.textContent = text || ''; return n; };
       let title = 'Opening…';
+      const stuck = () => shown === 'data' || shown === 'save';       // (only a fresh start of the app frees storage that's held up)
       function draw() {
         if (!box) { box = el('div', ''); box.id = 'fa-opening'; box.setAttribute('role', 'status'); document.documentElement.append(box); }
-        box.replaceChildren(el('b', '', shown === 'picture' || shown === 'failed' ? 'That didn’t work' : title));
+        box.replaceChildren(el('b', '', stuck() ? 'Close the app all the way and open it again' : shown === 'picture' || shown === 'failed' ? 'That didn’t work' : title));
         if (!shown) { box.append(el('i', '')); return; }
         const wait = shown !== 'picture' && shown !== 'failed';
-        box.append(el('p', '', WAITS[shown] + (wait ? ' It opens by itself as soon as it can. If it doesn’t, close the app all the way and open it again.' : '')));
-        if (wait) box.append(el('i', ''));
+        box.append(el('p', '', WAITS[shown] + (wait && !stuck() ? ' It opens by itself as soon as it can. If it doesn’t, close the app all the way and open it again.' : '')));
+        if (wait && !stuck()) box.append(el('i', ''));
         const b = el('button', '', 'Try again'); b.onclick = () => location.reload();
         box.append(b);
         if (game) { const h = el('button', '', 'Home'); h.onclick = () => { location.href = './'; }; box.append(h); }
-        b.focus({ preventScroll: true });
+        if (!stuck()) b.focus({ preventScroll: true });
       }
-      const say = (what) => { const was = WAITS[shown]; shown = what; if (WAITS[what] !== was) draw(); };
+      const say = (what) => { const was = WAITS[shown]; shown = what; if (WAITS[what] !== was) draw(); window.faOpening?.told?.(what); };
       function reopen(why) {
         if (again && Date.now() - t0 < 120000) { say(why === 'frames' ? 'picture' : why); return false; }
         history.replaceState({ faReopened: why }, '');
@@ -62,12 +63,13 @@
         if (shown) return;
         const ours = step !== 'files' || navigator.serviceWorker?.controller;       // (a first download only takes its time)
         if (quiet >= 6000 && !again && ours) reopen(step);
-        else if (total >= (again ? 7000 : 10000) || (again && quiet >= 4000)) say(step);
+        else if (total >= (again ? 6000 : 10000) || (again && quiet >= 4000)) say(step);
       }, TICK);
       addEventListener('error', (e) => { if (!over && e.target?.tagName === 'SCRIPT') say('failed'); }, true);
       performance.setResourceTimingBufferSize?.(2000);
       window.faOpening = {
-        again, reopen,
+        again, reopen, told: null,
+        get shown() { return shown; }, get steps() { return steps; }, get before() { return before; },
         step(name) { step = name; quiet = 0; steps.push([name, Date.now() - t0]); if (shown && shown !== 'failed') say(name); },
         title(t) { title = `Opening ${t}…`; if (box) draw(); },
         alive() { quiet = 0; },
@@ -238,8 +240,6 @@
       }
       awards.append(d);
     }
-    // Coming back with the back gesture shows a cached page: reload for fresh Continue badges.
-    addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     const android = /Android/i.test(navigator.userAgent);
     const desk = screenMode() === 'desktop';

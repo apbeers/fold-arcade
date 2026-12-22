@@ -22,6 +22,7 @@ import { vault, PLATFORM } from './vault.js';
 import { cloud } from './vault-cloud.js';
 import { migrate } from './migrate.js';
 import { clearRetired } from './retired.js';
+import { leaving } from './leaving.js';
 
 const LOG_KEY = 'updates';
 const MAX_LOG = 20;
@@ -106,7 +107,7 @@ export async function updateGame(id) {
 async function maybeReload(home) {
   if (!home || document.visibilityState !== 'visible') return;
   const [was, st] = await Promise.all([loadedPlatform, offlineState()]);
-  if (was && st.groups.platform?.hash && st.groups.platform.hash !== was) location.reload();
+  if (was && st.groups.platform?.hash && st.groups.platform.hash !== was) leaving.go(null, 'update');
 }
 
 export function startApp({ home = false } = {}) {

@@ -8,6 +8,7 @@ import { setController } from './layout.js';
 import { cloud } from './vault-cloud.js';
 import * as sound from './sound.js';
 import { opening } from './opening.js';
+import { leaving } from './leaving.js';
 
 const STEP = 1 / 60;
 const BROKE = 'kit.broke';      // k.deviceStore: when the game last broke
@@ -51,15 +52,15 @@ export function createLoop(sh) {
   const crashPage = () => (sh.crashed.name === 'StorageUnread' ? {
     title: 'Your save couldn’t be read',
     text: ['It’s still there and hasn’t been touched. Close the app all the way and open it again, or restart the phone.'],
-    items: [{ label: 'Try again', main: true, pick: () => location.reload() }, { label: 'Home', pick: () => { location.href = './'; } },
+    items: [{ label: 'Try again', main: true, pick: () => leaving.go() }, { label: 'Home', pick: () => leaving.go('./', 'home') },
       { label: 'Play without saving', sub: 'A new game, just for now', pick: () => opening.playUnsaved(entry.id) }],
     back: null,
   } : {
     title: sh.started ? `${game.title || entry.title} stopped working` : `${game.title || entry.title} couldn’t start`,
     text: [/import|module/i.test(sh.crashed.message) && !sh.started ? 'Its files didn’t load. Check the internet connection and try again: once downloaded, it works offline.' : 'Something went wrong in the game. Your last save is safe.', 'If it keeps happening, Settings → Copy report says what went wrong.'],
-    items: [{ label: 'Try again', main: true, pick: () => location.reload() },
-      ...(canPutAside ? [{ label: 'Start fresh', sub: 'This save waits in Settings → Saved games', pick: () => k.save.putAside().finally(() => location.reload()) }] : []),
-      { label: 'Home', pick: () => { location.href = './'; } }],
+    items: [{ label: 'Try again', main: true, pick: () => leaving.go() },
+      ...(canPutAside ? [{ label: 'Start fresh', sub: 'This save waits in Settings → Saved games', pick: () => k.save.putAside().finally(() => leaving.go()) }] : []),
+      { label: 'Home', pick: () => leaving.go('./', 'home') }],
     back: null,
   });
   // ---------------------------------------------------------------- loop
@@ -185,7 +186,6 @@ export function createLoop(sh) {
       watchResume();
     }
   });
-  addEventListener('pageshow', (e) => { if (e.persisted) { last = performance.now(); acc = 0; running = true; watchResume(); } });
 
   // Coming back from the background: iOS sometimes hands back a page that never draws again (a
   // lost 3D context, a stalled frame loop), which shows as a black screen. If no frame has been
@@ -203,8 +203,16 @@ export function createLoop(sh) {
     }, 2000);
   }
 
-  // Last chance to save when iOS closes the app.
-  addEventListener('pagehide', sh.autosave);
+  // Going to another page (leaving.js): stop, let friends playing carry on, save. And the last chance to save when iOS
+  // closes the app (`capture`: before leaving.js closes the storage).
+  leaving.on(async () => {
+    running = false;
+    const over = k.online.room?.background();
+    sh.autosave();
+    sh.gone = true;
+    await Promise.race([Promise.all([over?.catch?.(() => {}), k.save.flushed()]), new Promise((r) => setTimeout(r, 2500))]);
+  });
+  addEventListener('pagehide', () => sh.autosave(), { capture: true });
 
   const firstTouch = () => { sound.unlock(); keepAwake(); };
   addEventListener('pointerdown', firstTouch);

@@ -19,11 +19,16 @@
 // A connection that stops answering (iOS after the app was in the background) is torn down and opened again:
 // its transactions are aborted and their writes queued again, never lost. Without localStorage or IndexedDB
 // (Node, some private modes) the same records live in memory.
+// Writes still waiting when the page goes are put aside in localStorage, which is written at once (tuck), and the
+// next page writes them first, unless the database has something newer by then.
 //
 //   import { vault } from './vault.js'
 //   vault.get(space, store, key, fallback)  set / del / keys(space, store)       small stores, synchronous
 //   await vault.read(space, store, key, { timeout })  write / remove / list / entries   big stores
 //   vault.status() / onStatus(fn)   { local: { savedAt, ok, error, working }, cloud: { state, syncedAt, ... } }
+//   vault.leave()                   the page is going: put what isn't written yet aside, close the storage (leaving.js)
+//   vault.tuck() / rest()           only put it aside / close the storage while nothing needs it (in the background)
+//   await vault.look()              asks the storage a few plain things: which of them answer (the debug log)
 //   vault.onHeard(fn)               the phone's storage answered something: it's alive (opening.js)
 //   vault.onChange(fn)              a record changed by the cloud (or another tab): { space, store, key }
 //   createVault({ local, idb })     another vault (tests: two "phones" in one process)
@@ -107,13 +112,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // One record into a store, inside a write: a record marked $keepRev takes the cloud revision the record it
 // replaces had (so a write never waits on a read first), and a tombstone of a record never uploaded is
 // simply a delete.
+const plainRec = ({ $keepRev, $ifNewer, $drop, ...r }) => r;
 function putOne(s, k, rec, getOld, fail = (e) => { throw e; }) {
   if (rec == null) { s.delete(k); return; }
-  if (!rec.$keepRev) { s.put(rec, k); return; }
+  if (!rec.$keepRev && !rec.$ifNewer) { s.put(rec, k); return; }
   getOld((old) => {
     try {
-      const r = { ...rec };
-      delete r.$keepRev;
+      if (rec.$ifNewer && old?.at >= rec.at) return;
+      if (rec.$drop) { s.delete(k); return; }
+      const r = plainRec(rec);
       if (r.r == null && old?.r) r.r = old.r;
       if (r.x && !r.r) s.delete(k); else s.put(r, k);
     } catch (e) { fail(e); }   // a write refused inside a callback: fail the whole batch with its own error
@@ -133,6 +140,7 @@ function idbBackend(factory, dbName) {
   const live = new Set();          // { t, fail }: transactions not finished
   let generation = 0;              // bumped by reset(): work on an older connection is retried
   let heard = () => {};            // told each time the database answers (createVault)
+  let closed = false;              // the page is going: nothing is opened any more
   let quiet = 0, patience = QUIET, asking = false, pulse = 0;
   const answered = () => { quiet = 0; heard(); };
   function watch() {
@@ -148,7 +156,10 @@ function idbBackend(factory, dbName) {
     asking = true;
     try {
       const db = await conn;
-      const q = db.transaction('meta', 'readonly').objectStore('meta').count('?');
+      // (none of our transactions has had its turn: ask for `pieces` itself, which another page's unfinished write
+      // holds up. Once one has, it's ours that takes long, and any answer will do.)
+      const s = [...live].some((j) => j.began) ? 'meta' : 'pieces';
+      const q = db.transaction(s, 'readonly').objectStore(s).count('?');
       q.onsuccess = () => { asking = false; if (gen === generation) answered(); };
       q.onerror = () => { asking = false; };
     } catch { asking = false; }
@@ -182,6 +193,7 @@ function idbBackend(factory, dbName) {
     });
   }
   function open() {
+    if (closed) return new Promise(() => {});
     if (conn) return conn;
     const mine = { p: null, db: null, over: false };
     mine.p = conn = wake().then(() => new Promise((resolve, reject) => {
@@ -208,6 +220,7 @@ function idbBackend(factory, dbName) {
       let out, why = null;
       const over = () => { if (live.delete(job)) answered(); };       // (not: given up on by reset)
       const fail = (e) => { why ||= e; try { t.abort(); } catch { /* done */ } };
+      try { t.objectStore([].concat(names)[0]).count('?').onsuccess = () => { job.began = true; }; } catch { /* the body says why */ }
       try { out = body(...[].concat(names).map((n) => t.objectStore(n)), fail); } catch (e) { live.delete(job); try { t.abort(); } catch { /* done */ } reject(e); return; }
       t.oncomplete = () => { over(); resolve(typeof out === 'function' ? out() : out?.result); };
       t.onerror = () => { over(); reject(why || t.error); };
@@ -226,12 +239,36 @@ function idbBackend(factory, dbName) {
     conn = null;
     was?.then((db) => { try { db.close(); } catch { /* gone */ } }, () => {});
   }
+  function close() { closed = true; const n = live.size; reset(); return n; }
+  // Close the connection if nothing is using it: the next call opens it again.
+  function rest() {
+    if (live.size || !conn) return !conn;
+    const was = conn;
+    conn = null;
+    was.then((db) => { try { db.close(); } catch { /* gone */ } }, () => {});
+    return true;
+  }
+  // Which of a few plain questions the storage answers, on a connection of its own ('open yes, meta yes, pieces no')
+  async function look(ms = 1500) {
+    const out = [];
+    const ask = (what, p) => Promise.race([p.then((v) => { out.push(`${what} yes`); return v; }, (e) => { out.push(`${what} ${e?.name || 'error'}`); }), sleep(ms).then(() => null)]).then((v) => { if (!out.some((o) => o.startsWith(what))) out.push(`${what} no`); return v; });
+    if (typeof factory.databases === 'function') await ask('list', factory.databases());
+    const mine = { p: null, db: null, over: false };
+    const db = await ask('open', openOnce(mine));
+    if (!db) mine.over = true;
+    else {
+      const count = (s) => new Promise((res, rej) => { const q = db.transaction(s, 'readonly').objectStore(s).count('?'); q.onsuccess = () => res(1); q.onerror = () => rej(q.error); });
+      await ask('meta', count('meta')); await ask('pieces', count('pieces'));
+      db.close();
+    }
+    return out.join(', ');
+  }
   const range = (p) => IDBKeyRange.bound(p, p + '\uffff');
   return {
     kind: 'indexeddb',
     get gen() { return generation; },
     set heard(fn) { heard = fn; },
-    reset,
+    reset, close, rest, look,
     get: (name) => tx('pieces', 'readonly', (s) => s.get(name)),
     put: (entries) => tx('pieces', 'readwrite', (s, fail) => { for (const [k, rec] of entries) putOne(s, k, rec, (cb) => { const q = s.get(k); q.onsuccess = () => cb(q.result); }, fail); }),
     keys: (prefix) => tx('pieces', 'readonly', (s) => s.getAllKeys(range(prefix))),
@@ -256,7 +293,7 @@ export function memoryBig() {
   const later = (fn) => new Promise((r) => setTimeout(() => r(fn()), 0));
   const inRange = (k, p) => k.startsWith(p);
   return {
-    kind: 'memory', gen: 0, reset() {}, map: m,
+    kind: 'memory', gen: 0, reset() {}, close() {}, rest() {}, look: async () => 'memory', map: m,
     get: (name) => later(() => (m.has(name) ? clone(m.get(name)) : undefined)),
     put: (entries) => later(() => { const s = { put: (v, k) => m.set(k, clone(v)), delete: (k) => m.delete(k) }; for (const [k, rec] of entries) putOne(s, k, rec, (cb) => cb(m.get(k))); }),
     keys: (p) => later(() => [...m.keys()].filter((k) => inRange(k, p)).sort()),
@@ -390,6 +427,7 @@ export function createVault(opts = {}) {
     return new Promise((resolve, reject) => {
       const q = queue.get(name);
       if (q) { q.rec = rec; q.waiters.push([resolve, reject]); } else queue.set(name, { rec, waiters: [[resolve, reject]] });
+      if (left) { retuck ||= queueMicrotask(() => { retuck = null; tuck(); }) || true; return; }      // (the last of a save, as the page goes)
       pump();
     });
   }
@@ -419,7 +457,7 @@ export function createVault(opts = {}) {
           }
           inflight = new Map();
           bigFails++;
-          for (const name of batch.keys()) { failed(splitName(name).space, name, e); break; }
+          for (const [name, q] of batch) if (!q.rec?.$ifNewer) { failed(splitName(name).space, name, e); break; }      // (what a page before put aside waits quietly: it's still aside)
           if (bigFails === 1 || /InvalidState|lost|closing|closed|AbortError|UnknownError/i.test(`${e?.name} ${e?.message}`)) big.reset();
           // a write that keeps failing tells whoever is waiting on it (the game keeps its data and tries again)
           if (bigFails >= 3) for (const [name, q] of batch) { const w = queue.get(name); if (w) { w.waiters.forEach(([, rej]) => rej(e)); w.waiters = []; } }
@@ -428,6 +466,7 @@ export function createVault(opts = {}) {
         inflight = new Map();
       }
       pumping = null;
+      if (tucked) { tucked = false; rawSet(TUCK + me, null); }      // (all written after all)
       st.local.working = false; emitStatus();
       for (const fn of idleWaiters.splice(0)) fn();
     })();
@@ -435,6 +474,38 @@ export function createVault(opts = {}) {
   }
   const idleWaiters = [];
   const idle = () => (pumping ? new Promise((r) => idleWaiters.push(r)) : Promise.resolve());
+
+  // ---------------------------------------------------------------- the page is going
+  // What isn't written yet, put aside in localStorage: that is written at once, where the database can't be waited
+  // for. The smallest first (a save before its world's land), as much as fits. { waiting, kept, lost }
+  const TUCK = 'platform/device/unfinished.', me = Math.random().toString(36).slice(2, 10), TUCK_MOST = 1.5e6;
+  let left = false, tucked = false, retuck = null;
+  function tuck() {
+    const all = new Map([...inflight, ...queue]);
+    if (!all.size) return { waiting: 0, kept: 0, lost: 0 };
+    const rows = [...all].map(([name, q]) => JSON.stringify([name, encode(q.rec || { $drop: 1, x: 1, at: now() })])).sort((a, b) => a.length - b.length);
+    for (let most = TUCK_MOST; most > 1000; most /= 2) {
+      let n = 0, size = 0;
+      while (n < rows.length && (size += rows[n].length) < most) n++;
+      try { ls.setItem(P + TUCK + me, `{"v":[${rows.slice(0, n).join()}]}`); tucked = true; return { waiting: rows.length, kept: n, lost: rows.length - n }; } catch { /* no room for that much */ }
+    }
+    return { waiting: rows.length, kept: 0, lost: rows.length };
+  }
+  // What a page before put aside: written now, before anything is uploaded (hold)
+  function untuck() {
+    for (const n of smallNames(TUCK)) {
+      const rows = rawGet(n)?.v;
+      if (!Array.isArray(rows)) { rawSet(n, null); continue; }
+      hold(Promise.all(rows.map(([name, rec]) => enqueue(name, { ...decode(rec), $ifNewer: 1 }))).then(() => rawSet(n, null), () => {}));
+    }
+  }
+  function leave() {
+    if (left) return null;
+    left = true;
+    const t = tuck();
+    return { ...t, cut: big.close?.() || 0 };
+  }
+  function rest() { tuck(); idle().then(() => { if (typeof document === 'undefined' || document.hidden) big.rest?.(); }); }
 
   // Ask the database, patiently: a read that doesn't answer in `wait` ms tears the connection down and asks
   // a fresh one (twice), then fails with name 'StorageTimeout'. wait 0: no limit.
@@ -464,23 +535,25 @@ export function createVault(opts = {}) {
   }
   async function readRec(name, wait = 0) {
     const p = pendingRec(name);
-    if (p.hit) return p.rec;
+    if (p.hit && !p.rec?.$ifNewer) return p.rec;
     const rec = await ask(() => big.get(name), wait);
     const again = pendingRec(name);       // written while we waited: that's newer
+    const put = again.hit ? again.rec : p.rec;
+    if (put?.$ifNewer) return rec?.at >= put.at ? rec : plainRec(put);      // (put aside by the page before: the newer of the two)
     return again.hit ? again.rec : rec || null;
   }
   async function read(space, store, key, o = {}) {
     checkName(space, store, key);
     if (isSmall(store)) return get(space, store, key, null);
     const name = nameOf(space, store, key), p = pendingRec(name);
-    if (p.hit) return p.rec && !p.rec.x ? clone(p.rec.v) : null;
+    if (p.hit && !p.rec?.$ifNewer) return p.rec && !p.rec.x ? clone(p.rec.v) : null;
     const r = await readRec(name, o.timeout || 0);
     return r && !r.x ? r.v : null;
   }
   // A record for the queue, carrying the revision of the one it replaces (known now, or in the write).
   function queued(name, rec) {
     const p = pendingRec(name);
-    if (p.hit) { if (p.rec?.r) rec.r = p.rec.r; else if (p.rec?.$keepRev) rec.$keepRev = 1; } else rec.$keepRev = 1;
+    if (p.hit && !p.rec?.$ifNewer) { if (p.rec?.r) rec.r = p.rec.r; else if (p.rec?.$keepRev) rec.$keepRev = 1; } else rec.$keepRev = 1;
     return rec;
   }
   function write(space, store, key, value) {
@@ -512,7 +585,7 @@ export function createVault(opts = {}) {
   }
   async function bigEntries(prefix, wait = 0) {
     const rows = new Map(await ask(() => big.entries(prefix), wait));
-    for (const m of [inflight, queue]) for (const [name, q] of m) if (name.startsWith(prefix)) { if (q.rec) rows.set(name, q.rec); else rows.delete(name); }
+    for (const m of [inflight, queue]) for (const [name, q] of m) if (name.startsWith(prefix) && !(q.rec?.$ifNewer && rows.get(name)?.at >= q.rec.at)) { if (q.rec) rows.set(name, q.rec); else rows.delete(name); }
     return [...rows].filter(([, r]) => r && !r.x).sort(([a], [b]) => (a < b ? -1 : 1));
   }
   async function list(space, store, prefix = '') {
@@ -590,7 +663,7 @@ export function createVault(opts = {}) {
   }
   // Every record (backup), and putting them back (restore: uploaded again, as new changes).
   async function dump() {
-    const small = smallNames('').filter((n) => !n.startsWith('platform/device/cloud')).map((n) => [n, rawGet(n)]).filter(([, r]) => r && !r.x);
+    const small = smallNames('').filter((n) => !n.startsWith('platform/device/cloud') && !n.startsWith(TUCK)).map((n) => [n, rawGet(n)]).filter(([, r]) => r && !r.x);
     const bigRows = (await ask(() => big.entries(''))).filter(([, r]) => r && !r.x);
     return { small: small.map(([n, r]) => [n, r.v]), big: bigRows.map(([n, r]) => [n, encode(r.v)]) };
   }
@@ -717,7 +790,10 @@ export function createVault(opts = {}) {
   // the last commit this phone ran, until build.json says which one runs now (migrate.js)
   if (codeCommit() === 'dev' && opts.local === undefined) setCommit(rawGet('platform/device/commit')?.v);
 
+  untuck();
+
   return {
+    leave, tuck, rest, look: () => big.look?.() ?? Promise.resolve(''),
     get, set, del, keys,
     read, write, remove, list, entries, dropStore, idle,
     keepCopy, clearSpace, clearAll, bytes, spaces, storesOf, dump, restore, summary, hold, held, version, writtenBy,

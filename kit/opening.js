@@ -6,8 +6,9 @@
 //                (a dead service worker hangs every file). It draws "Opening..." from the first moment (a game's
 //                page), counts the time since the last sign of life (a file arrived, the storage answered), and:
 //                  no sign of life for 6 s      opens the page again by itself, once: never twice in a row
-//                  that didn't help, or 10 s    says what it's waiting for, with Try again and Home; the work goes
-//                                               on underneath, and the page opens by itself if it finishes
+//                  that didn't help, or 10 s    says what it's waiting for, with Try again and Home; the work goes on
+//                                               underneath. Storage that doesn't answer: close the app all the way
+//                                               and open it again, the one thing known to help (iPhone, Dec 2026)
 //                Seconds the page is hidden, asleep or busy working don't count.
 //   this file    what the kit tells it: which step it's on, that the storage answered, that it's open.
 //
@@ -21,6 +22,7 @@
 
 import { vault } from './vault.js';
 import { cloud } from './vault-cloud.js';
+import { leaving } from './leaving.js';
 
 const UNSAVED = 'unsaved';
 const none = { step() {}, title() {}, alive() {}, done: () => null, reopen: () => false, again: false };
@@ -28,11 +30,25 @@ const o = (typeof window !== 'undefined' && window.faOpening) || none;
 
 vault.onHeard(() => o.alive());
 
+// How this page came to be, for the debug log: how the one before was left, and whether the browser had kept this one.
+const came = () => ({ left: leaving.last && Object.entries(leaving.last).map(([k, v]) => `${k} ${v}`).join(', '), way: performance.getEntriesByType?.('navigation')[0]?.type });
+// The message is up: which step, and what the storage still answers
+async function stuck(what) {
+  cloud.log?.add('page.stuck', { step: what, steps: o.steps?.map(([name, ms]) => `${name} ${ms}`).join(', '), before: o.before, ...came() }, { level: 'warning' });
+  const storage = await vault.look().catch((e) => e?.name);
+  let held = null;
+  try { held = await Promise.race([navigator.locks.query().then((q) => q.held.map((l) => l.name).join(', ')), new Promise((r) => setTimeout(r, 1000, 'no answer'))]); } catch { /* not supported */ }
+  cloud.log?.add('page.storage', { storage, locks: held }, { level: 'warning' });
+  cloud.log?.flush();
+}
+if (o !== none) { o.told = stuck; if (o.shown) stuck(o.shown); }
+
 function done(more = {}) {
   const r = o.done();
   if (!r) return;
+  if (leaving.last?.lost) import('./notice.js').then((n) => n.notice('The last moments before you left couldn’t be saved.', { tone: 'warn', ms: 8000 }));
   const late = r.shown || r.before || more.failed;
-  cloud.log?.add('page.opened', { ms: r.ms, steps: r.steps.map(([name, ms]) => `${name} ${ms}`).join(', '), shown: r.shown, before: r.before, ...more }, late ? { level: 'warning' } : {});
+  cloud.log?.add('page.opened', { ms: r.ms, steps: r.steps.map(([name, ms]) => `${name} ${ms}`).join(', '), shown: r.shown, before: r.before, ...came(), ...more }, late ? { level: 'warning' } : {});
 }
 export const opening = {
   get again() { return o.again; },
@@ -41,7 +57,7 @@ export const opening = {
   started: () => requestAnimationFrame(() => requestAnimationFrame(() => done())),
   done,
   reopen(why) { cloud.log?.add('page.reopened', { why }, { level: 'warning' }); return o.reopen(why); },
-  playUnsaved(id) { vault.tab.set(UNSAVED, id); location.reload(); },
+  playUnsaved(id) { vault.tab.set(UNSAVED, id); leaving.go(null, 'unsaved'); },
   unsaved(id) { const yes = vault.tab.get(UNSAVED) === id; if (yes) vault.tab.set(UNSAVED, null); return yes; },
 };
 

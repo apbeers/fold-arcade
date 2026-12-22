@@ -27,6 +27,7 @@ import { isOffline } from './together.js';
 import { notice } from './notice.js';
 import { ensureGame } from './updates.js';
 import { vault, PLATFORM } from './vault.js';
+import { leaving } from './leaving.js';
 
 let cssDone = false;
 function loadCss() {
@@ -308,7 +309,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
       name: 'done',
       show() {
         title(`You’re ${result.player.name} on this ${deviceWord()} now`, 'Your saves and settings are coming down. The arcade opens again in a moment.');
-        setTimeout(() => location.reload(), 1500);
+        setTimeout(() => leaving.go(null, 'signed-in'), 1500);
       },
     });
   }
@@ -338,7 +339,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
     }
     if (!stack.includes(screen)) return;
     if (world.added) vault.set(PLATFORM, 'device', 'added', world.added);       // (said once the game is up)
-    location.href = playUrl(world, 'code');
+    leaving.go(playUrl(world, 'code'), 'join');
   }
   // Playing together, or a code, made a friend
   const added = (name) => say(`Added ${name}`, { tone: 'ok', id: `added ${name}` });
