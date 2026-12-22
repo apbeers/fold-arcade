@@ -93,8 +93,7 @@ try {
   check('…the race goes on: the clock never went back', S(B).time > before.time + 4 && S(C).time > before.time + 4);
   check('…the computer kart keeps driving (on the new host)', S(other).karts[ai].prog > before.ai + 30 && S(newHost).karts[ai].prog > before.ai + 30, `${before.ai} → ${S(other).karts[ai].prog}`);
   check('…your kart wasn’t moved back', S(B).karts[S(B).me].prog > before.mine);
-  const annKart = S(newHost).karts[S(A).me];
-  check('…the dropped player’s kart is driven home by the computer', annKart.ai && !annKart.remote);
+  check('…the dropped player’s kart is driven home by the computer', await until(() => { const kt = S(newHost).karts[S(A).me]; return kt.ai && !kt.remote; }, 10));   // (once the server says who left)
 
   // to the finish
   const finished = await until(() => [B, C].every((g) => S(g).state === 'results'), 120);

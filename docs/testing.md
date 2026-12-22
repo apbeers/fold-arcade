@@ -37,17 +37,34 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 
 ## Deploying
 
-- Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`); the workflow writes
-  `build.json` (commit and time) for the update check.
-- After a push, run `tools/deploy-wait.sh`. It asks the Actions API, returns within 100 s, and says if it's
-  still running (run it again). Don't poll the site's `build.json`: the CDN caches it for up to 10 minutes.
-  To look at the live site, add `?t=<timestamp>` to the URL.
+- A push to `main` goes live only if its tests pass (`.github/workflows/pages.yml`, `tests.yml`): the bots that
+  everything changed since the live version needs, and a short browser smoke (`run.sh --gate`; the browser tests
+  allowed there are `GATE` in `map.mjs`: short ones that never fail by luck). A failed test publishes nothing: fix
+  it, or revert the commit, and push. Pull requests run the same tests, with no secrets.
+- Every night all the tests run (Actions > Tests; also by hand). GitHub emails the owner when they fail. They
+  include the browser tests the gate leaves out, so look there after a big change.
+- After a push, run `tools/deploy-wait.sh`: it reports every run of the commit (tests, website, server), names the
+  checks that failed, returns within 100 s and says if it's still running (run it again). When pushes come close
+  together the newest goes out for all of them. Don't poll the site's `build.json`: the CDN caches it for up to
+  10 minutes. To look at the live site, add `?t=<timestamp>` to the URL.
 - `deploy-pages` sometimes fails with "No artifacts named github-pages" although the upload worked.
   `deploy-wait.sh` re-runs the failed job once, only while that commit is still the newest on `main`.
 - Keep every foreground command under 2 minutes: no `sleep 60` polling loops.
-
 - Pushing changes under `server/` also runs `.github/workflows/server.yml`: the server's tests on Postgres,
   then the deploy to Heroku, which waits until `/api/health` reports the new commit.
+
+### Going back
+
+Something broken went live and a fix will take a while:
+
+1. On GitHub: Actions > Deploy to GitHub Pages > Run workflow, and give it the last good commit (one whose own
+   deploy is green in that list). It is online in about a minute, without tests: it was live before. Phones take
+   it as any update. By command: `gh workflow run pages.yml -f commit=<sha>`.
+2. Then fix or `git revert` the bad commit on `main`: the next push publishes `main` again, bad commit included.
+
+Don't go back past a commit that raised a save version (`saveVersion`, `kit/versions.js`): the older game can't
+read saves the newer one has already converted. For the server, revert on `main` and push; it has no such button
+(database migrations only go forward).
 
 ## Updates on players' phones
 

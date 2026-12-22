@@ -15,7 +15,7 @@ Delete each item when it ships; delete this file when it's empty.
 - R Deleted worlds linger on other devices. T A 401 silently makes a new player: say "signed out" and ask.
 - T An old host's saves can beat the new host's: accept saves only from the current host and its epoch. T Newest is by phone clock: use the server's revision.
 - T Opening Cragmoor re-saves the world with a new time, so an old tablet could win.
-- T Server keeps every old save version for ever: keep about 5 per piece, 30 days; lower quotas; prune asks, links, closed rooms. Check/schedule database backups and try one restore.
+- T Server keeps every old save version for ever: keep about 5 per piece, 30 days; lower quotas; prune asks, links, closed rooms. Try one restore of a database backup (steps in `server/AGENTS.md`).
 
 ## 2. Playing together that survives a phone
 - R A short connection drop loses a guest's actions and the host forgets them: relink after every re-entry, keep unsent messages (`peer.js`, `online.js`).
@@ -25,9 +25,6 @@ Delete each item when it ships; delete this file when it's empty.
 - T Cragmoor: a guest's full bag loses items; dropped stacks become 1 on a host change; breaking an unopened chest destroys loot; the world stops when the host dies; dying while riding; the boss after a host change; goals reset on rejoin.
 
 ## 3. Safety net
-- Browser game tests before each deploy (bots plus a short browser smoke; full suite nightly).
-- `deploy-wait.sh` reads only one of the two workflow runs.
-- `.claude/settings.json`: deny rules for what can't be undone (force push, hard reset, merging `full-features`); a quick check when an agent stops. The debug log stops accepting `DJANGO_SECRET_KEY`.
 - Missing tests: signed out remotely; quota full; opening a game from a friend's Join.
 
 ## 4. Remove and simplify
