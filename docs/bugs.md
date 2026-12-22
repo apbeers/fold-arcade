@@ -12,7 +12,7 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
-## Faster tests: plan (owner, 2026-12-22: not started; don't build until the owner says go)
+## Faster tests (owner's go 2026-12-22 for the basics: 1 to 4, 6 and 7; step 5, more machines, waits for the owner)
 
 Goal: the full suite in under 2 minutes, start to finish, on GitHub's free machines. Every check stays, and so does every
 time limit that protects a player.
@@ -35,7 +35,7 @@ In order, measuring after each:
    browser's check only once the bot fails for the same bug.
 4. **The other long files:** no file over about 45 s. First look for real waits a fake clock could replace, and pages opened
    again and again; split by subject only what's left. The looks tests already share one world: their time is drawing pictures.
-5. **Split the full run over 8 to 10 GitHub machines** (`tests.yml`, now 2), balanced by measured times; every file runs
+5. (On hold) **Split the full run over 8 to 10 GitHub machines** (`tests.yml`, now 2), balanced by measured times; every file runs
    exactly once, checked. Trim each machine's setup. The deploy gate uses the same split when it has a lot to run.
 6. **Quickest checks first,** here and on GitHub: a broken change fails in seconds. The slow ones still all run when the quick
    ones pass.
