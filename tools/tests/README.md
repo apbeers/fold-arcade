@@ -4,6 +4,7 @@ Automated checks for the kit and the games. How to run them and when: `docs/test
 
 ```sh
 tools/tests/run.sh --changed       # what your change needs, each with why (this branch + uncommitted files)
+tools/tests/run.sh --gate <base>   # what must pass before a deploy: its bots and a short browser smoke (GATE in map.mjs)
 tools/tests/run.sh --area kit      # one part's files (--area list)
 npm test                           # everything, in parallel (only when --changed says shared core changed)
 tools/tests/run.sh bots            # game bots only: plain Node, no browser (browser: the browser tests)
@@ -13,8 +14,9 @@ tools/tests/run.sh server          # the platform server's tests (pytest via uv;
 ```
 
 Which tests a path needs is `map.mjs`: a game's own tests are found by name (`<id>`, `<id>-*`) and by what they
-load; the tests that go through every game (`browser/screens`, `browser/saves`, `bots/monkey`) run narrowed to
-the changed games (`FOLD_GAMES`, `onlyGames()` in the libs); a kit module's contract tests are
+load; the tests that go through every game (`browser/screens`, `browser/saves`, `bots/monkey`, `bots/manual`) take
+the list from `games/games.js` (`lib/games.mjs`) and run narrowed to the changed games (`FOLD_GAMES`); a big game's
+files can each name the tests they need (`PARTS`; a file not listed runs all the game's tests); a kit module's contract tests are
 `bots/kit-<module>.mjs` plus those listed in `KIT`, and the games that use it get a smoke run. `bots/testmap.mjs`
 fails when a test is reachable from no change, a file has no rule, or the map names a test that's gone.
 
@@ -90,7 +92,8 @@ Headless Chromium and Playwright come preinstalled in Claude Code cloud sessions
 ## Adding a game or a test
 
 - Export `_debug` with the game's state so a bot can read it.
-- Add the game's id to `GAMES` in `saves.cjs` and `screens.cjs` (its smoke run).
+- The smoke tests find the game by its line in `games/games.js`: nothing to add. `npm run new` gives a game that
+  passes them as it stands (`bots/new-game.mjs`, `browser/new-game.cjs`).
 - Name a game's tests after it (`bots/<id>.mjs`, `bots/<id>-<feature>.mjs`) and a kit module's after it
   (`bots/kit-<module>.mjs`): `--changed` finds them by name. Anything else gets a line in `map.mjs`.
 - If the game has physics or AI worth checking, copy `bots/karts.mjs` as a starting point.

@@ -1,7 +1,7 @@
 // Shared Playwright setup for the browser tests: an iPhone Duo, open, as Chromium can
 // fake it (viewport 669x951, screen 466x678 at 3x, which is how the kit recognises it).
 // The local server must be running: tools/test-server.sh start (run.sh starts its own and sets FOLD_BASE).
-// FOLD_GAMES=snake,karts (run.sh --changed sets it) narrows the tests that go through every game to those.
+// Tests that go through every game take the list from lib/games.mjs.
 
 const { chromium } = require('playwright');
 const path = require('node:path');
@@ -28,12 +28,6 @@ function checkServer() {
       : `FAIL  the server at ${BASE} serves another checkout (${text}), not ${ROOT}: run tools/test-server.sh start here`);
     process.exit(1);
   })();
-}
-// The games a test that goes through every game should check: its whole list, or those of FOLD_GAMES
-// that are on it (run.sh --changed sets FOLD_GAMES to the games a change touched).
-function onlyGames(list) {
-  const want = (process.env.FOLD_GAMES || '').split(',').filter(Boolean);
-  return want.length ? list.filter((g) => want.includes(g)) : list;
 }
 
 const DUO_OPEN = { width: 669, height: 951 };
@@ -213,4 +207,4 @@ const drawn = (p) => p.evaluate(async () => {
   return { texts: [...once.values()], pics: out.pics, dots: out.dots };
 });
 
-module.exports = { drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, press, until, gameReady, savedGame, smallRecord, onlyGames };
+module.exports = { drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, press, until, gameReady, savedGame, smallRecord };

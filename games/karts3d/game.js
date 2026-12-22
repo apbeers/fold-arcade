@@ -6,6 +6,7 @@
 // World units are the race's: x and y on the track become Three's x and z, up is y.
 
 import { makeRaceGame, HW, DRIVERS, wrapAngle, W, H } from '../karts/race.js';
+export { _debug } from '../karts/race.js';
 
 const LOOK = {
   meadow: {

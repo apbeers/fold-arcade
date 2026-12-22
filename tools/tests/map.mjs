@@ -3,17 +3,21 @@
 // rules: a game's folder runs that game's own tests (found by name and by what they load) and one quick
 // smoke run per game through the tests that go over every game (narrowed with FOLD_GAMES); a kit module
 // runs its contract tests (`bots/kit-<module>` by name, plus the ones listed in KIT) and the smoke run of
-// each game that uses it (found by searching the games for its `k.` API); docs run the docs checks; shared
-// core (CORE) or a path no rule knows runs everything. bots/testmap.mjs keeps it honest: every test is
+// each game that uses it (found by searching the games for its `k.` API); a big game's files can each name
+// the tests they need (PARTS); docs run the docs checks; shared core (CORE) or a path no rule knows runs
+// everything. `--gate` is the same plan kept short enough to run before every deploy (GATE). bots/testmap.mjs keeps it honest: every test is
 // reachable, every kit file has a rule, every listed test exists.
 //
 //   node tools/tests/map.mjs --changed [base]   the plan for a change (what run.sh --changed runs)
+//   node tools/tests/map.mjs --gate <base>      the plan before a deploy (run.sh --gate, .github/workflows/tests.yml);
+//                                               base 'all': as if shared core had changed
 //   node tools/tests/map.mjs --area <name>      the files of an area;  --area list  every area
 
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { is3d, resumes } from './lib/games.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const T = 'tools/tests';
@@ -21,15 +25,17 @@ const T = 'tools/tests';
 // ---------------------------------------------------------------- the rules (edit these)
 
 // Paths whose change can break anything: the whole suite runs.
-export const CORE = [/^kit\/kit\.(js|css)$/, /^play\.html$/, /^sw\.js$/, /^tools\/precache\.mjs$/, /^tools\/tests\/(run\.sh|map\.mjs)$/,
-  /^tools\/test-server\.sh$/, /^package\.json$/];
+export const CORE = [/^kit\/kit\.(js|css)$/, /^play\.html$/, /^sw\.js$/, /^tools\/tests\/run\.sh$/];
 
 // Tests that go through every game, each game a quick smoke run: a game's change runs them for that game
-// only (FOLD_GAMES=<ids>; the test narrows its list with onlyGames). 'listed': the games named in the file.
-export const SMOKE = { 'browser/screens': 'listed', 'browser/saves': 'listed', 'bots/monkey': 'listed', 'bots/manual': 'all' };
+// only (FOLD_GAMES=<ids>; the test takes its games from lib/games.mjs). Which games each one covers:
+export const SMOKE = {
+  'browser/screens': () => true, 'bots/manual': () => true,
+  'browser/saves': (id) => !is3d(id) && resumes(id), 'bots/monkey': (id) => !is3d(id),
+};
 
 // Kit tests that open a game only as something to test the kit with: a change to that game doesn't run them.
-export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/layout', 'browser/manual', 'browser/migrate', 'browser/storage', 'browser/touch', 'browser/updates'];
+export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/layout', 'browser/manual', 'browser/migrate', 'browser/people', 'browser/storage', 'browser/touch', 'browser/updates'];
 
 // Each kit file: its contract tests (besides bots/kit-<name>*, found by name) and which games use it
 // (a pattern searched in each game's files: those games get a smoke run; 'all': every game; null: none).
@@ -59,7 +65,7 @@ export const KIT = {
   'kit/fx.js': { tests: [], uses: /k\.fx\b/ },
   'kit/sound.js': { tests: [], uses: /k\.sound\b/ },
   'kit/music.js': { tests: [], uses: /k\.music\b/ },
-  'kit/util.js': { tests: [], uses: /k\.util\b/ },
+  'kit/util.js': { tests: ['bots/kit-util'], uses: /k\.util\b/ },
   'kit/net.js': { tests: [...NET, 'browser/online*'], uses: /k\.net\b/ },
   'kit/qr.js': { tests: [...NET, 'bots/kit-codes', 'browser/people'], uses: /k\.net\b/ },
   'kit/codes.js': { tests: PEOPLE, uses: null },
@@ -102,18 +108,72 @@ export const KIT = {
   'kit/calibrate.js': { tests: ['browser/arcade', 'browser/layout'], uses: null },
 };
 
+// A game whose tests take long: which of them each of its files needs (besides the tests named after the file or
+// importing it, and the game's smoke run). A file not listed, or a new one, runs all the game's own tests.
+const LOOKS = ['bots/cragmoor-looks', 'browser/cragmoor-looks*', 'browser/cragmoor-fog'];
+const JOINED = ['bots/cragmoor-permode', 'bots/together'];
+const SHARED = ['bots/cragmoor-online', ...JOINED, 'browser/together', 'browser/cragmoor-together', 'browser/share-world*'];
+const SCREENS = ['bots/cragmoor-play', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-menus'];
+export const PARTS = {
+  cragmoor: {
+    'actions.js': ['bots/cragmoor-play', 'bots/cragmoor-farm', 'bots/cragmoor-switches', 'bots/cragmoor-moves', 'bots/cragmoor-animals', ...JOINED, 'browser/cragmoor'],
+    'ambient.js': ['bots/cragmoor-play', 'bots/cragmoor-weather'],
+    'atmos.js': LOOKS,
+    'bees.js': ['bots/cragmoor-farm'],
+    'combat.js': ['bots/cragmoor-play', ...JOINED],
+    'creatures.js': ['bots/cragmoor-animals', 'bots/cragmoor-sheep', 'bots/cragmoor-combat', 'bots/cragmoor-moves', 'bots/cragmoor-play', ...JOINED],
+    'desktop.js': ['bots/cragmoor-play', 'browser/cragmoor', 'browser/share-world-computer'],
+    'farm.js': ['bots/cragmoor-grass', 'bots/cragmoor-animals', 'bots/cragmoor-play', ...JOINED],
+    'fireflies.js': LOOKS,
+    'fishing.js': ['bots/cragmoor-play', ...JOINED],
+    'formats.js': ['bots/cragmoor-moves', 'bots/storage', 'bots/kit-migrate*', 'browser/migrate', 'browser/cragmoor-worlds'],
+    'goals.js': SCREENS,
+    'guide.js': ['bots/cragmoor-goals', ...SCREENS],
+    'lamps.js': ['bots/cragmoor-mesh', ...LOOKS],
+    'looks.js': ['bots/quality', ...LOOKS, 'browser/cragmoor-perf'],
+    'manual.js': [],
+    'mapview.js': SCREENS,
+    'mesh.js': ['bots/cragmoor-play', ...LOOKS, 'browser/cragmoor', 'browser/cragmoor-textures'],
+    'mobs.js': ['bots/cragmoor-fishing', 'bots/cragmoor-bees', 'browser/cragmoor-perf', ...JOINED],
+    'post.js': [...LOOKS, 'browser/cragmoor', 'browser/cragmoor-perf'],
+    'quality.js': [...LOOKS, 'browser/cragmoor', 'browser/cragmoor-perf'],
+    'render.js': [...LOOKS, 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-menus', 'browser/cragmoor-perf', 'browser/cragmoor-textures', 'browser/cragmoor-together', 'browser/share-world'],
+    'screens.js': [...SCREENS, 'bots/cragmoor-goals', 'bots/cragmoor-map', 'bots/cragmoor-permode', 'browser/cragmoor-worlds'],
+    'sounds.js': ['bots/cragmoor-play'],
+    'structures.js': ['bots/cragmoor-world', 'bots/cragmoor-mesh', 'bots/cragmoor-combat'],
+    'switches.js': ['bots/cragmoor-play', ...JOINED],
+    'textures.js': ['browser/cragmoor', 'browser/cragmoor-textures'],
+    'thumb.png': ['bots/files'],
+    'title.js': [...SCREENS, 'browser/cragmoor-worlds', 'browser/share-world*'],
+    'together.js': SHARED,
+    'tufts.js': LOOKS,
+    'vault.js': ['bots/cragmoor-structures', 'bots/cragmoor-combat', ...JOINED],
+    'visibility.js': ['bots/cragmoor-perf', 'browser/cragmoor-perf'],
+    'weather.js': ['bots/cragmoor-play', ...LOOKS],
+    'wool.js': ['bots/cragmoor-sheep', 'bots/cragmoor-animals'],
+    'worker.js': ['bots/cragmoor-mesh', 'browser/cragmoor', 'browser/cragmoor-textures'],
+    'worlds.js': ['bots/cragmoor-saves', 'bots/cragmoor-modes', ...SHARED, 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
+  },
+};
+
+// Before a deploy (`--gate`): the bots the change needs, and of its browser tests only these: short and steady.
+// Everything else waits for the nightly full run. server/pytest runs in the server's own workflow.
+export const GATE = ['browser/screens', 'browser/saves', 'browser/arcade', 'browser/touch', 'browser/updates', 'browser/layout', 'browser/new-game'];
+
 // Every other path: [pattern, tests, why]. First match wins; a path no rule matches runs everything.
-const DOCS = ['bots/files', 'bots/testmap', 'bots/docs*'];
+const DOCS = ['bots/testmap'];
 export const PATHS = [
   [/\.md$|^docs\/|^CLAUDE\.md$/, DOCS, 'docs'],
-  [/^files\.json$|^manifest\.webmanifest$|^icons\//, ['bots/files', 'bots/storage-only', 'browser/arcade'], 'the offline file list, app manifest and icons'],
-  [/^games\/games\.js$/, ['bots/files', 'bots/manual', 'browser/arcade', 'browser/saves'], 'the list of games'],
-  [/^games\/_template\//, ['bots/files'], 'the new-game template'],
+  [/^manifest\.webmanifest$|^icons\//, ['bots/files', 'bots/storage-only', 'browser/arcade'], 'the offline file list, app manifest and icons'],
+  [/^games\/games\.js$/, ['bots/files', 'bots/manual', 'bots/new-game', 'browser/arcade', 'browser/saves'], 'the list of games'],
+  [/^games\/_template\/|^tools\/new-game\.mjs$|^package\.json$/, ['bots/new-game', 'browser/new-game'], 'making a new game'],
   [/^index\.html$/, ['browser/arcade', 'browser/updates', 'browser/android', 'browser/people'], 'the home screen'],
   [/^settings\.html$/, ['browser/arcade', 'browser/updates', 'browser/manual', 'browser/people'], 'the Settings page'],
   [/^site\.css$/, ['browser/arcade', 'browser/updates', 'browser/people'], 'the pages’ style'],
-  [/^server\//, ['server/pytest', 'bots/online*', 'browser/online*', ...ONLINE, ...PEOPLE], 'the platform server (its pytest suite)'],
-  [/^(probe\/|tools\/(new-game\.mjs|deploy-wait\.sh|[^/]+\.cjs)$|\.github\/|\.gitignore$)|LICENSE$/, [], 'not covered by these tests'],
+  [/^server\//, ['server/pytest', ...ONLINE, ...PEOPLE], 'the platform server (its pytest suite)'],
+  [/^tools\/precache\.mjs$/, ['bots/files', 'browser/updates', 'browser/android'], 'the offline file list'],
+  [/^tools\/tests\/map\.mjs$/, ['bots/testmap'], 'which tests a change needs'],
+  [/^(probe\/|tools\/(deploy-wait\.sh|test-server\.sh|quick-check\.sh|[^/]+\.cjs)$|\.claude\/|\.github\/|\.gitignore$)|LICENSE$/, [], 'not covered by these tests'],
 ];
 
 // Areas: the files that matter while building one part (`run.sh --area <name>`). Patterns as above.
@@ -126,12 +186,12 @@ export const AREA = {
     'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'bots/kit-migrate*', 'browser/saves', 'browser/storage', 'browser/migrate', 'browser/cragmoor-worlds'],
   people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*', 'server/pytest'],
-  multiplayer: ['bots/together', 'bots/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'browser/rivet-duo', 'bots/kit-lockstep', 'bots/online*', 'browser/online*', ...ONLINE],
+  multiplayer: ['bots/together', 'bots/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'browser/rivet-duo', 'bots/kit-lockstep', ...ONLINE],
   kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/layout', 'browser/touch', 'browser/saves',
     'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
   games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-online', 'bots/knockabout', 'bots/rivet', 'bots/rivet-duo', 'bots/strumline',
-    'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade'],
-  server: ['server/pytest', 'bots/online*', 'browser/online*', ...ONLINE, ...PEOPLE],
+    'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade', 'bots/new-game', 'browser/new-game'],
+  server: ['server/pytest', ...ONLINE, ...PEOPLE],
   docs: DOCS,
   perf: ['bots/quality', 'bots/cragmoor-looks', 'browser/cragmoor-looks*', 'bots/cragmoor-perf', 'bots/cragmoor-mesh', 'browser/cragmoor-perf'],
 };
@@ -176,14 +236,23 @@ export function ownTests(id, tests = allTests()) {
   });
 }
 // The smoke tests that go through this game.
-export const smokeFor = (id, tests = allTests()) => Object.entries(SMOKE).filter(([t, how]) => tests.includes(t) && (how === 'all' || new RegExp(`'${id}'`).test(src(t)))).map(([t]) => t);
+export const smokeFor = (id, tests = allTests()) => Object.entries(SMOKE).filter(([t, covers]) => tests.includes(t) && covers(id)).map(([t]) => t);
+// The game's own tests a change to one of its files needs: all of them, unless PARTS says which.
+export function partTests(id, file, tests = allTests()) {
+  const own = ownTests(id, tests), listed = PARTS[id]?.[file];
+  if (!listed) return own;
+  const named = `${id}-${file.replace(/\.\w+$/, '')}`;
+  return [...new Set([...own.filter((t) => t.split('/')[1].startsWith(named) || src(t).includes(`${id}/${file}`)), ...expand(listed, tests)])].filter((t) => !(t in SMOKE));
+}
 // Games built on another game's files (Kart Rally 3D on Kart Rally's race): a change there is theirs too.
 export const dependents = (id) => gameIds().filter((g) => g !== id && new RegExp(`['"]\\.\\./${id}/`).test(gameSource(g)));
 // The games that use a kit file, by its rule.
 export function kitUsers(file) {
   const rule = kitRule(file);
   if (!rule || !rule.uses) return [];
-  const direct = gameIds().filter((g) => rule.uses === 'all' || rule.uses.test(gameSource(g)));
+  // (`const { input, util } = k` uses k.input and k.util)
+  const api = (g) => { const s = gameSource(g); return s + [...s.matchAll(/\{([^{}]*)\}\s*=\s*k\b/g)].flatMap((m) => m[1].split(',').map((n) => `\nk.${n.split(/[:=]/)[0].trim()}`)).join(''); };
+  const direct = gameIds().filter((g) => rule.uses === 'all' || rule.uses.test(api(g)));
   return [...new Set([...direct, ...direct.flatMap(dependents)])].sort();
 }
 export const kitRule = (file) => KIT[file] || Object.entries(KIT).find(([k]) => k.endsWith('/') && file.startsWith(k))?.[1];
@@ -213,10 +282,11 @@ export function plan(paths) {
       if (!users.length) full.push(`${p}: no test uses it directly (a helper of the helpers)`);
       continue;
     }
-    if ((m = p.match(/^games\/([^/_][^/]*)\//)) && gameIds().includes(m[1])) {
+    if (/\.md$/.test(p)) { for (const t of DOCS) add(t, 'docs'); continue; }
+    if ((m = p.match(/^games\/([^/_][^/]*)\/(.+)$/)) && gameIds().includes(m[1])) {
       for (const id of [m[1], ...dependents(m[1])]) {
         const why = id === m[1] ? `${id}'s own (${p})` : `${id} is built on ${m[1]} (${p})`;
-        for (const t of ownTests(id, tests)) add(t, why);
+        for (const t of id === m[1] ? partTests(id, m[2], tests) : ownTests(id, tests)) add(t, why);
         smoke([id], `${id} smoke run (${p})`);
       }
       continue;
@@ -234,6 +304,14 @@ export function plan(paths) {
   return full.length ? { full } : { runs };
 }
 
+// The plan cut down to what runs before a deploy: every bot it has (all of them when shared core changed) and
+// its browser tests that are in GATE.
+export function gate(paths) {
+  const p = plan(paths), tests = allTests();
+  const runs = p.runs || new Map(tests.map((t) => [t, { games: null, why: new Set(p.full) }]));
+  return { runs: new Map([...runs].filter(([t]) => t.startsWith('bots/') || GATE.includes(t))) };
+}
+
 // The paths changed on this branch since it left `base`, plus uncommitted and new files.
 export function changedPaths(base = 'origin/main') {
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -246,12 +324,12 @@ export function changedPaths(base = 'origin/main') {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [cmd, arg] = process.argv.slice(2);
   const say = (s) => process.stdout.write(s + '\n');
-  if (cmd === '--changed') {
+  if (cmd === '--changed' || cmd === '--gate') {
     let paths;
-    try { paths = changedPaths(arg || 'origin/main'); } catch (e) { say(`full cannot compare with ${arg || 'origin/main'} (${e.message.split('\n')[0]})`); process.exit(0); }
+    try { paths = cmd === '--gate' && arg === 'all' ? ['kit/kit.js'] : changedPaths(arg || 'origin/main'); } catch (e) { if (cmd === '--gate') throw e; say(`full cannot compare with ${arg || 'origin/main'} (${e.message.split('\n')[0]})`); process.exit(0); }
     if (!paths.length) { say('none'); process.exit(0); }
     say(`why ${paths.length} changed path(s) since ${arg || 'origin/main'}`);
-    const p = plan(paths);
+    const p = cmd === '--gate' ? gate(paths) : plan(paths);
     if (p.full) { for (const r of p.full) say(`full ${r}`); process.exit(0); }
     for (const [t, r] of [...p.runs].sort()) {
       say(`why   ${t}${r.games ? ` [${[...r.games].join(',')}]` : ''}  ← ${[...r.why].slice(0, 3).join('; ')}${r.why.size > 3 ? `; +${r.why.size - 3} more` : ''}`);
@@ -263,5 +341,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       for (const [a, pats] of Object.entries(AREA).sort()) say(`why ${a.padEnd(15)} ${String(expand(pats).length).padStart(2)} files: ${pats.join(' ')}`);
     } else if (!AREA[arg]) { say(`full no area '${arg}': tools/tests/run.sh --area list`); process.exit(2); }
     else for (const t of expand(AREA[arg])) say(`run ${t} *`);
-  } else { console.error('usage: node tools/tests/map.mjs --changed [base] | --area <name>|list'); process.exit(2); }
+  } else { console.error('usage: node tools/tests/map.mjs --changed [base] | --gate <base> | --area <name>|list'); process.exit(2); }
 }

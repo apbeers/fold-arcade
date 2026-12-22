@@ -1,4 +1,4 @@
-// Monkey test for every 2D game except Cragmoor (which has its own bots): random buttons,
+// Monkey test for every 2D game (the 3D ones, Cragmoor and Kart Rally 3D, have their own): random buttons,
 // stick moves and taps on the game screen for several minutes of play each, calling update()
 // and draw() every frame with a stand-in canvas. Fails on any exception, on numbers in the
 // game's state going NaN, and if a game's save() can't be turned into JSON and loaded back.
@@ -6,10 +6,11 @@
 //
 //   node tools/tests/bots/monkey.mjs            (MONKEY_SECS=600 for a longer run)
 
-import { loadGame, check, done, onlyGames } from '../lib/kit-stub.mjs';
+import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { gameIds, is3d, screenOf } from '../lib/games.mjs';
 import { createUI } from '../../../kit/ui.js';
 
-const GAMES = onlyGames(['snake', 'breakout', 'karts', 'trucks', 'rivet', 'knockabout', 'strumline']);   // (FOLD_GAMES narrows it)
+const GAMES = gameIds().filter((id) => !is3d(id));   // (FOLD_GAMES narrows it)
 const SECS = Number(process.env.MONKEY_SECS) || 240;
 const BUTTONS = ['a', 'b', 'x', 'y', 'l', 'r', 'select', 'up', 'down', 'left', 'right'];
 
@@ -55,8 +56,6 @@ const rand = () => ((rnd = (rnd * 1103515245 + 12345) >>> 0) / 4294967296);
 for (const id of GAMES) {
   const { game, debug, k, ctl } = await loadGame(id);
   k.ui = createUI(k);
-  k.scores = { best: 0, list: [], submit: () => ({ rank: 0, best: true }) };
-  k.achieve = () => {};
   k.newGameMode = undefined;
   // two phones: pairing never connects here, so those screens just wait (and can be backed out of)
   const never = () => new Promise(() => {});
@@ -86,7 +85,7 @@ for (const id of GAMES) {
       game.update(1 / 60, k);
       game.draw(ctx, k);
     } catch (e) { err = e; break; }
-    if (frame % 60 === 0) { const st = debug && (debug.state ?? debug.S ?? debug.s); seen.add(st?.state ?? st?.screen ?? st?.phase ?? st?.mode); }
+    if (frame % 60 === 0) seen.add(screenOf(debug));
     if (frame % 600 === 0) {
       const st = debug && (debug.state ?? debug.S ?? debug.s);
       nan ||= st ? findNaN(st) : null;
@@ -97,7 +96,7 @@ for (const id of GAMES) {
           if (data != null) {
             saves++;
             const copy = await loadGame(id);
-            copy.k.ui = createUI(copy.k); copy.k.scores = k.scores; copy.k.achieve = () => {}; copy.k.net = k.net; copy.k.online = k.online;
+            copy.k.ui = createUI(copy.k); copy.k.net = k.net; copy.k.online = k.online;
             copy.game.init(copy.k);
             copy.game.load(JSON.parse(JSON.stringify(data)), copy.k, { opening: false });
             copy.game.update(1 / 60, copy.k); copy.game.draw(ctx, copy.k);

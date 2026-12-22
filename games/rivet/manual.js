@@ -13,3 +13,11 @@ export const MANUAL = [
   { title: 'Play a friend', body: 'Choose PLAY A FRIEND on the title screen to play with someone on another phone, anywhere with an internet connection. One hosts and shows the code; the other chooses JOIN WITH A CODE and scans it or types the four words. Player one is Rook and player two is Wren; you share the score, lives and credits. Two-phone games are not saved.' },
   { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Ask, Sound and Home. A one-player game is saved by itself and can be continued later. Your best score is kept on the high score board.' },
 ];
+
+// Questions a player might ask, and the section that must answer each (tools/tests/bots/manual.mjs).
+export const ASK = [
+  ['how do I ride the Strider walker', 'The Strider'],
+  ['what does the Fanshot gun do', 'Guns and grenades'],
+  ['what happens when I run out of lives', 'Lives and continues'],
+  ['who is the boss of Smelter Heights', 'Missions'],
+];

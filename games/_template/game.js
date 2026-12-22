@@ -11,7 +11,10 @@ const W = 320, H = 225;
 let s;         // ALL game state lives here, so New game (init) resets everything
 
 function spawn(k, kind) {
-  return { x: k.util.randInt(12, W - 12), y: k.util.randInt(k.insetTop + 24, H - 12), kind };
+  const at = () => ({ x: k.util.randInt(12, W - 12), y: k.util.randInt(k.insetTop + 24, H - 12), kind });
+  let d = at();
+  while (kind === 'red' && k.util.dist(d.x, d.y, s.x, s.y) < 40) d = at();   // never on top of you
+  return d;
 }
 
 export default {
@@ -123,3 +126,6 @@ function online(k, dt) {
   r.send('p', { x: Math.round(s.x), y: Math.round(s.y) });
   if (r.isHost) r.send('dots', { dots: s.dots, score: s.score });
 }
+
+// The game's state for its tests (tools/tests/lib/games.mjs reads the screen from it).
+export const _debug = { get state() { return s; } };

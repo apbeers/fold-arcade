@@ -9,3 +9,10 @@ export const MANUAL = [
   { title: 'Playing online', body: 'On the title screen press B to play online: you get a code of four words (and a QR code) for your friends. They press Y and type or scan it. Everyone collects the same dots for one score. If the phone hosting the game leaves, another phone carries on. The chat button sends quick messages.' },
   { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Ask, Sound and Home. A game in progress is saved by itself, so you can close the app and carry on later.' },
 ];
+
+// Questions a player might ask, and the section that must answer each (tools/tests/bots/manual.mjs).
+export const ASK = [
+  ['how do I move', 'Controls'],
+  ['what does a red dot do', 'The goal'],
+  ['can I play with a friend online', 'Playing online'],
+];

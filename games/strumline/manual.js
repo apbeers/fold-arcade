@@ -13,3 +13,11 @@ export const MANUAL = [
   { title: 'Audio offset', body: 'Phones and Bluetooth headphones play sound a little late. If notes feel out of time with the music, use Tap along to set the offset in the menu: tap in time with the clicks and the game works out the delay. You can also change Audio offset by hand, in steps of 10 milliseconds.' },
   { title: 'Menus', body: 'Strum up and down to move through a menu, the green fret (A) picks and the red fret (B) goes back. You can also tap rows on the game screen. How to play in the menu shows a short reminder of the controls.' },
 ];
+
+// Questions a player might ask, and the section that must answer each (tools/tests/bots/manual.mjs).
+export const ASK = [
+  ['how do I use surge for double points', 'Surge'],
+  ['the notes feel late, how do I fix the audio offset', 'Audio offset'],
+  ['what does the multiplier do', 'Streak and multiplier'],
+  ['how many stars do I need', 'Stars and scores'],
+];

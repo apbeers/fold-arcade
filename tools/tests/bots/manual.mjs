@@ -1,6 +1,6 @@
 // Game manuals and the helper's retrieval, in plain Node (no browser, no model).
 // Every game in games/games.js ships games/<id>/manual.js with the right shape, and for a few
-// questions per game the helper's keyword ranking (kit/manual-data.js) puts the section that
+// questions per game (its ASK export) the helper's keyword ranking (kit/manual-data.js) puts the section that
 // answers it first. The same ranking picks the manual text the model gets, and is the answer
 // itself when there is no model, so this is what keeps the helper on topic.
 //
@@ -13,24 +13,11 @@ import { loadManual, normalize, rankSections, searchManual, contextFor, manualAn
 
 const root = new URL('../../../', import.meta.url).pathname;
 
-// Questions a player might ask, and the title of the section that answers each.
-const ASK = {
-  snake: [['how do I get the gold apple', 'Gold apples'], ['which buttons steer', 'Controls'], ['why does the snake get faster', 'Speed']],
-  breakout: [['what does the M capsule do', 'Power-ups'], ['how many points is a grey brick', 'Bricks and points'], ['how do I aim the ball at an angle', 'Aiming the ball'], ['how does the combo bonus work', 'Combos']],
-  karts: [['what do the yellow boost pads do', 'Boost pads'], ['what happens if I drive on the grass', 'Driving tips'], ['how do I race my friend on another phone', 'Online'], ['how do I brake and reverse', 'Controls'], ['race friends online with an invite code', 'Online']],
-  karts3d: [['how do I choose a different track', 'Title screen'], ['where are my best lap records', 'Records'], ['play with a friend on two phones', 'Online']],
-  trucks: [['how do I upgrade my engine', 'Garage and upgrades'], ['how many coins for a backflip', 'Coins'], ['my truck is stuck what do I do', 'Wrecks and getting stuck'], ['how do I unlock Junkyard', 'Stages']],
-  rivet: [['how do I ride the Strider walker', 'The Strider'], ['what does the Fanshot gun do', 'Guns and grenades'], ['what happens when I run out of lives', 'Lives and continues'], ['who is the boss of Smelter Heights', 'Missions']],
-  knockabout: [['how do I recover when knocked off the stage', 'Getting back to the stage'], ['what is Gearjack\'s down special turret', 'Fighters'], ['what happens if my shield breaks', 'Shield and dodges'], ['how does arcade mode work', 'Modes']],
-  cragmoor: [['how do I tame a horse and ride it', 'Horses and boats'], ['how do I catch fish', 'Fishing'], ['how do I make a pickaxe and workbench on my first day', 'First day'], ['where do I find the Cragmaw vault', 'Ruins and the Cragmaw'], ['how do I dye wool', 'Sheep and colours'], ['how do I change the texture pack to relief', 'Looks']],
-  strumline: [['how do I use surge for double points', 'Surge'], ['the notes feel late, how do I fix the audio offset', 'Audio offset'], ['what does the multiplier do', 'Streak and multiplier'], ['how many stars do I need', 'Stars and scores']],
-};
-
 // Every game folder (and every game on the home screen) has a manual.
 const folders = readdirSync(root + 'games').filter((d) => !d.startsWith('_') && statSync(root + 'games/' + d).isDirectory());
 for (const id of new Set([...GAMES.map((g) => g.id), ...folders])) {
   if (!existsSync(`${root}games/${id}/game.js`)) continue;
-  const raw = existsSync(`${root}games/${id}/manual.js`) ? (await import(`../../../games/${id}/manual.js`)).MANUAL : null;
+  const { MANUAL: raw = null, ASK = [] } = existsSync(`${root}games/${id}/manual.js`) ? await import(`../../../games/${id}/manual.js`) : {};
   const okShape = Array.isArray(raw) && raw.length >= 3 && raw.every((s) => s && typeof s.title === 'string' && typeof s.body === 'string' && s.title.trim() && s.body.trim().length > 40);
   check(`${id}: manual.js exports MANUAL [{ title, body }] with 3+ sections`, okShape, raw ? `${raw.length} sections` : 'missing');
   if (!okShape) continue;
@@ -38,13 +25,13 @@ for (const id of new Set([...GAMES.map((g) => g.id), ...folders])) {
   check(`${id}: section titles are unique and short`, new Set(titles).size === titles.length && titles.every((t) => t.length <= 40), titles.join(' | ').slice(0, 120));
   const m = await loadManual(id);
   check(`${id}: the kit loads it`, m && m.length === raw.length);
-  for (const [q, want] of ASK[id] || []) {
+  for (const [q, want] of ASK) {
     const top = rankSections(m, q)[0];
     check(`${id}: "${q}" ranks "${want}" first`, top.section.title === want && top.score > 0, `got "${top.section.title}"`);
   }
-  if (!ASK[id]) check(`${id}: has retrieval questions in this test`, false, 'add a few to ASK');
+  if (!ASK.length) check(`${id}: its manual.js exports ASK, a few questions and the section that answers each`, false);
   // The model's context: the best section comes first, within the budget.
-  const [q, want] = (ASK[id] || [['controls', '']])[0];
+  const [q, want] = ASK[0] || ['controls', ''];
   const ctx = contextFor(m, q, 1500);
   check(`${id}: context for the model fits its budget and starts with the best section`, ctx.text.length <= 1500 && (!want || ctx.text.startsWith(`## ${want}`)), `${ctx.text.length} chars`);
 }
