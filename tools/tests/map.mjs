@@ -144,7 +144,6 @@ export const PARTS = {
     'thumb.png': ['bots/files'],
     'title.js': [...SCREENS, 'browser/cragmoor-worlds', 'browser/share-world*'],
     'together.js': SHARED,
-    'tufts.js': LOOKS,
     'visibility.js': ['bots/cragmoor-perf', 'browser/cragmoor-perf'],
     'settle.js': ['bots/cragmoor-weather', 'bots/cragmoor-steps', 'bots/cragmoor-mesh', 'browser/cragmoor-perf', ...LOOKS],
     'weather.js': ['bots/cragmoor-play', ...LOOKS],

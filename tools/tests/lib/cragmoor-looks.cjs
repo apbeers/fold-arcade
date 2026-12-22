@@ -8,7 +8,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { BASE, OUT, DUO_OPEN, launch, page, check, until, frame } = require('./browser.cjs');
 
-const EFFECTS = ['lamps', 'water', 'rays', 'night', 'wet', 'fireflies', 'glow', 'grade', 'grass'];
+const EFFECTS = ['lamps', 'water', 'rays', 'night', 'wet', 'fireflies', 'glow', 'grade'];
 const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
 
 async function openLooks() {
@@ -72,10 +72,8 @@ async function openLooks() {
   const shaders = async (on) => { await dbg(`d.force.shaders = ${on}; return 1`); await settle(4); };
   const costs = {};
   // one effect: its picture off and on (the rest on), the difference, and its main-thread time and draw calls
-  // (the grass near you gathered first, so it's the same in both pictures)
-  const gathered = () => until(async () => { await hold(); await frame(p); return dbg('return !d.R.grassDirty && !d.R.grass?.job'); }, 20000, 50);
   const effect = async (e, label, minMean = 0.4) => {
-    await force(all(1)); await settle(2); await gathered();
+    await force(all(1)); await settle(2);
     await force({ ...all(1), [e]: 0 }); await settle(3); await shot(`${e}-off`);
     await force(all(1)); await settle(3); await shot(`${e}-on`);
     const [off, on] = JSON.parse(await dbg(`const R = d.R, m = () => [window.__cpu(15), window.__calls()];
@@ -89,7 +87,7 @@ async function openLooks() {
     return dd;
   };
   const ground = 'const P = d.S.player, w = d.world, x0 = Math.floor(P.x), z0 = Math.floor(P.z), y0 = w.surface(x0, z0);';
-  return { b, p, dbg, errors, save, force, scene, hold, settle, shot, diff, shaders, costs, gathered, effect, ground };
+  return { b, p, dbg, errors, save, force, scene, hold, settle, shot, diff, shaders, costs, effect, ground };
 }
 
 module.exports = { EFFECTS, all, openLooks };

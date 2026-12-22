@@ -2,10 +2,10 @@
 // (lamps.js), water clear in the shallows and dark in the deep with foam at the shore, light dancing on its floor
 // and the lake you stand by mirrored, light shafts through leaves and clouds, a
 // turning starry sky with the Milky Way and the moon's phases, ground and leaves wet after rain with puddles,
-// glowing blocks that bloom, lit windows, grass tufts and flowers near you (tufts.js), fireflies at dusk
+// glowing blocks that bloom, lit windows, fireflies at dusk
 // (fireflies.js), and a colour grade for blue hour and storms. The graphics level (quality.js) can draw them at
-// Light: fewer tufts and fireflies, no puddles, shorter shafts. With Shaders off none of it is drawn and the
-// picture is exactly as before. Everything is uniforms and two small meshes: nothing per block per frame.
+// Light: fewer fireflies, no puddles, shorter shafts. With Shaders off none of it is drawn and the
+// picture is exactly as before. Everything is uniforms and a small mesh: nothing per block per frame.
 // Also here: the wind in the leaves and grass (swayFor; storms blow, with Shaders on), and how open to the sky
 // the camera is (skyOpenAt: the storm's grade stays out of caves).
 //
@@ -18,11 +18,11 @@ import { inEffect } from './quality.js';
 import { weatherView } from './weather.js';
 import { B } from './defs.js';
 
-export const EFFECTS = ['lamps', 'water', 'rays', 'night', 'wet', 'fireflies', 'glow', 'grade', 'grass'];
+export const EFFECTS = ['lamps', 'water', 'rays', 'night', 'wet', 'fireflies', 'glow', 'grade'];
 // how much of each effect a level draws (0 none, 1 all; in between: fewer, nearer, simpler)
 const LEVELS = {
-  full: { lamps: 1, water: 1, rays: 1, night: 1, wet: 1, fireflies: 1, glow: 1, grade: 1, grass: 1 },
-  light: { lamps: 1, water: 1, rays: 0.5, night: 1, wet: 0.5, fireflies: 0.5, glow: 1, grade: 1, grass: 0.4 },
+  full: { lamps: 1, water: 1, rays: 1, night: 1, wet: 1, fireflies: 1, glow: 1, grade: 1 },
+  light: { lamps: 1, water: 1, rays: 0.5, night: 1, wet: 0.5, fireflies: 0.5, glow: 1, grade: 1 },
 };
 export const effectsFor = (level) => ({ ...(LEVELS[level] || LEVELS.full) });
 // Wind in the leaves and grass: a stronger wind sways them only a little faster (at most 1.3 times, calm to gale)

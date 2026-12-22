@@ -12,12 +12,6 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
-## Next pass
-
-- **Make Paper the default look.** Built and in Settings → Look beside Classic (`kit/themes/`). The owner decided it
-  becomes the default once they have seen the screenshots: change `DEFAULT_THEME` in `kit/theme.js`, and what
-  `browser/themes.cjs` and `browser/kit-theme.cjs` say about the default.
-
 ## Never stuck: plan (owner's report 2026-12-22, not started; wait for the owner's go)
 
 Reported on an iPhone Duo (installed app) and a computer. C = seen in the code, S = suspected, needs reproducing.
@@ -48,11 +42,6 @@ E. **Anyone in a world can invite.** Today server and menus allow only the owner
    `server/worlds/views.py`; `kit/share.js`; `cragmoor/title.js` `canShare`). Any member gets the same Invite code.
    Still the owner's alone: New code, removing players, play while I'm away. Someone the owner removed can't come back on
    another member's invite.
-F. **Grass that can't be broken (Cragmoor).** C, two causes: the little tufts from the graphics extras (`tufts.js`) are
-   decoration, not blocks, but look the same; and real grass can't be aimed at while you stand in it (`boxHit` in
-   `world.js` skips a box you're inside). Plan: only real, breakable grass: drop the decorative tufts, grow a bit more
-   real grass in new land, and let the aim hit grass you stand in without blocking the block behind it for building.
-G. **Crafting shows how many you have.** "You have 12" beside the item being made, counting the bar and the bag.
 H. **"My code" comes back, on the home screen only** (owner, 2026-12-22; changes the earlier "friends only by playing").
    - **Home:** a My code button shows a QR and a typed code that only adds a friend: scan it, both are friends at once,
      an "Added <name>" pill on both phones, no question, nothing joined. It works for reading by camera, picture or typing.

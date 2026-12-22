@@ -1,11 +1,13 @@
 // Cragmoor checks, in plain Node: grass growing back over bare dirt, only where turf touches it, slowly
 // (most of a bare patch is green again after a couple of in-game days), and remembered with the world.
+// And the grass tufts: every bit of one you can see can be aimed at, one short tap breaks it, wherever you stand.
 // Shared helpers: tools/tests/lib/cragmoor.mjs. All Cragmoor bots: tools/tests/run.sh cragmoor
 //
 //   node tools/tests/bots/cragmoor-grass.mjs
 
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { B } from '../../../games/cragmoor/defs.js';
+import { EYE } from '../../../games/cragmoor/state.js';
 import { DAY } from '../../../games/cragmoor/state.js';
 import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
@@ -79,5 +81,36 @@ const g3 = await loadGame('cragmoor');
 g3.debug.reset(g3.k, SEED);
 g3.game.load(data, g3.k);
 check('older saves without it still load', g3.debug.S.phase === 'play' && typeof g3.debug.S.sprout === 'object');
+
+// ---------------------------------------------------------------- tufts: always breakable
+{
+  const g = await startGame(), d = g.debug, S = d.S, w = d.world, P = S.player;
+  S.setMode('peaceful'); S.timeLock = true;
+  const [x, y, z] = flatSpot(d);
+  for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) { w.set(x + dx, y, z + dz, B.turf, 0); for (let h = 1; h <= 4; h++) w.set(x + dx, y + h, z + dz, 0, 0); }
+  run(g, 0.5);
+  // aim from a place at a point of the tuft as it's drawn (two crossed panes, nearly corner to corner)
+  const misses = [];
+  const aim = (px, pz, tx, ty, tz) => { const e = [px, y + 1 + EYE, pz], v = [tx - e[0], ty - e[1], tz - e[2]], l = Math.hypot(...v); return w.raycast(...e, v[0] / l, v[1] / l, v[2] / l, 5); };
+  w.set(x, y + 1, z, B.tuft, 0);
+  for (const [px, pz] of [[0.5, 0.5], [0.3, 0.8], [0.5, 2.2], [-1.4, 0.5], [2, -1], [0.05, 0.05]])
+    for (const u of [0.08, 0.3, 0.5, 0.7, 0.92]) for (const h of [0.1, 0.4, 0.8]) for (const [ax, az] of [[u, u], [u, 1 - u]]) {
+      const hit = aim(x + px, z + pz, x + ax, y + 1 + h, z + az);
+      if (hit?.id !== B.tuft) misses.push([px, pz, ax, h]);
+    }
+  check('every bit of a grass tuft you can see can be aimed at, standing in it or beside it', !misses.length, `${misses.length}: ${JSON.stringify(misses.slice(0, 4))}`);
+  // one press as short as a frame
+  const tap = (px, pz, yaw, pitch) => {
+    w.set(x, y + 1, z, B.tuft, 0);
+    S.mobs = []; S.ui = null;
+    Object.assign(P, { x: x + px, y: y + 1, z: z + pz, vx: 0, vy: 0, vz: 0, yaw, pitch, mine: null, foe: null });
+    run(g, 0.1); g.tap('b'); run(g, 0.1);
+    return w.get(x, y + 1, z);
+  };
+  check('one quick tap breaks grass in front of you', tap(0.5, 2, 0, -0.75) === 0);
+  check('…and grass you’re standing in, looking down', tap(0.5, 0.5, 0, -1.5) === 0);
+  P.inv[P.hand] = { id: B.dirt, n: 5, dmg: 0 };
+  check('…and with something in your hand', tap(0.5, 2, 0, -0.75) === 0);
+}
 
 done();

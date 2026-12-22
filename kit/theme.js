@@ -16,7 +16,7 @@
 import { vault, PLATFORM } from './vault.js';
 import * as LIST from './themes/index.js';
 
-export const DEFAULT_THEME = 'classic';
+export const DEFAULT_THEME = 'paper';
 const ALL = Object.values(LIST);
 const root = typeof document === 'undefined' ? null : document.documentElement;
 const watchers = new Set();
@@ -41,8 +41,8 @@ function show() {
   const id = themeId(), changed = root.dataset.theme !== id;
   root.dataset.theme = id;
   // the browser's own bar around the page (not the game page's, which stays black round the game)
-  const meta = document.querySelector('meta[name="theme-color"]:not([data-fixed])');
-  if (meta) meta.content = getComputedStyle(root).getPropertyValue('--fa-bg').trim();
+  // (two of them: light and dark, for the moment before this runs)
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]:not([data-fixed])')) meta.content = getComputedStyle(root).getPropertyValue('--fa-bg').trim();
   if (changed) for (const fn of watchers) fn(id);
 }
 if (root && !document.getElementById('fa-themes')) {

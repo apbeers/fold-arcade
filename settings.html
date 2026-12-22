@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Settings · Fold Arcade</title>
-  <meta name="theme-color" content="#0b0d12">
+  <!-- Paper's background (kit/themes/paper.js), for the moment before the theme is on: no dark or white flash -->
+  <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+  <style id="first-look">html:not([data-theme]) { background: #faf9f5; } @media (prefers-color-scheme: dark) { html:not([data-theme]) { background: #141413; } }</style>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

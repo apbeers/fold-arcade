@@ -300,7 +300,6 @@ export function meshChunk(chunks, meta, { greedy: joining = true, place = null }
   const { sky, blk, hue } = computeLight(rb);
   const solid = new Buf(), water = new Buf();
   const flames = [];        // where torch flames burn (drawn and flickered by render.js)
-  const tufts = [];         // turf open to the sky: x, y (the cell above), z, its sky and block light (tufts.js)
   const at = (x, y, z) => x + z * R + y * LAYER;
 
   // per-vertex helpers
@@ -340,8 +339,6 @@ export function meshChunk(chunks, meta, { greedy: joining = true, place = null }
     if (shape === S_CUBE || shape === S_CUTOUT) {
       const sway = (id === B.ashleaves || id === B.pineleaves) ? 1 : 0;
       const mark0 = EMIT[id] ? MARK.glow : id === B.glass ? MARK.glass : 0;
-      // turf open to the sky: a place for the Shaders looks' tufts of grass and flowers (tufts.js)
-      if (id === B.turf && y + 1 < HEIGHT && !rb[c + LAYER]) tufts.push(lx, y + 1, lz, sky[c + LAYER], blk[c + LAYER]);
       for (let fi = 0; fi < 6; fi++) {
         const f = FACES[fi];
         const pos = [x, y, z];
@@ -503,7 +500,7 @@ export function meshChunk(chunks, meta, { greedy: joining = true, place = null }
   // The sun's shadows only fall where the sky's light reaches: the sections below the lowest open block with any
   // sky light (and one more) never cast a shadow anyone sees, and the shadow map leaves them out (visibility.js)
   const shadowFrom = Math.max(0, ((lowSky / SECTION) | 0) - 1);
-  return { solid: solid.out(), water: water.out(), light, flames: new Float32Array(flames), tufts: new Uint8Array(tufts), vis: sectionVis(rb), shadowFrom, snow: place ? snowMesh(rb, sky, blk, ...place) : null };
+  return { solid: solid.out(), water: water.out(), light, flames: new Float32Array(flames), vis: sectionVis(rb), shadowFrom, snow: place ? snowMesh(rb, sky, blk, ...place) : null };
 }
 
 // A torch: a square stick, standing up or leaning out from its wall, with the burning tip

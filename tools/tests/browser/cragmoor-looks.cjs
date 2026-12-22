@@ -1,7 +1,7 @@
 // Cragmoor's Shaders looks in the browser, near the ground (games/cragmoor/looks.js and the files it names): coloured
-// block light, glowing blocks, water's depth, foam and caustics, wet ground and puddles, grass tufts and the wind in a
+// block light, glowing blocks, water's depth, foam and caustics, wet ground and puddles, and the wind in a
 // storm. Each one, in a scene built for it, changes the picture when on; its main-thread time a frame (R.frame alone,
-// called by hand, the middle of many) and its draw calls stay within budget; the Light level draws less grass; with
+// called by hand, the middle of many) and its draw calls stay within budget; with
 // Shaders off the picture is the same whatever the looks would be, and the same as before them (no wind, no
 // colours); no shader fails to compile. The sky's looks, the colour grade, fireflies, everything on at once and
 // Options → Graphics: cragmoor-looks-sky.cjs (a file of its own, so the two run side by side). The shared start:
@@ -31,7 +31,7 @@ const { all, openLooks } = require('../lib/cragmoor-looks.cjs');
   await save('shadersoff-a');
   const so = await diff('shadersoff-a', 'shadersoff-b');
   check('Shaders off: the looks change nothing, pixel for pixel', so.mean === 0, JSON.stringify(so));
-  check('…and nothing of theirs is drawn (no grass, no fireflies), and the leaves sway as they always did', await dbg('const U = d.R.U; return !(d.R.grass?.mesh.visible) && !(d.R.motes?.p.visible) && U.uSway.value.y === 1 && U.uSway.value.z === 0 && U.uSway.value.x === U.uTime.value'));
+  check('…and nothing of theirs is drawn (no fireflies), and the leaves sway as they always did', await dbg('const U = d.R.U; return !(d.R.motes?.p.visible) && U.uSway.value.y === 1 && U.uSway.value.z === 0 && U.uSway.value.x === U.uTime.value'));
   await shaders(true);
   await effect('lamps', 'Coloured light: magma red-orange, glowgel green, sunstone gold');
   await effect('glow', 'Glowing blocks bloom');
@@ -51,19 +51,10 @@ const { all, openLooks } = require('../lib/cragmoor-looks.cjs');
     d.S.time = 0.32; Object.assign(P, { x: x0 + 0.5, y: y0 + 3, z: z0 + 6.5, yaw: 0.3, pitch: -0.4 })`, { groundWet: 1 });
   await settle(4);
   await effect('wet', 'Wet ground and leaves after rain, and puddles');
-  // ---- grass and flowers near you (a lawn of turf away from the pool and the room, with nothing on it)
+  // ---- a lawn of turf away from the pool and the room, with nothing on it
   await scene(`${ground.replace('Math.floor(P.z)', 'Math.floor(P.z) + 24')} for (let x = -21; x <= 21; x++) for (let z = -21; z <= 21; z++) { w.set(x0 + x, y0, z0 + z, 3, 0); for (let h = 1; h <= 6; h++) w.set(x0 + x, y0 + h, z0 + z, 0, 0); }
     d.S.time = 0.3; Object.assign(P, { x: x0 + 0.5, y: y0 + 2.6, z: z0 + 0.5, yaw: 2.2, pitch: -0.45 })`);
   await settle(4);
-  await until(() => dbg('d.R.lastView && window.__cpu(1); return (d.R.grassCount?.() || 0) > 0'), 30000, 200);
-  await effect('grass', 'Grass tufts and flowers on the turf near you');
-  const tufts = JSON.parse(await dbg('return JSON.stringify([d.R.grassCount(), d.R.grass.at.R])'));
-  check(`…a few thousand at most, out to ${tufts[1]} blocks (${tufts[0]} now)`, tufts[0] > 50 && tufts[0] <= 6000);
-  await force({ ...all(1), grass: 0.4 }); await settle(2);
-  await until(() => dbg('window.__cpu(1); return d.R.grass.at.R < 20'), 20000, 200);
-  const light = await dbg('return d.R.grassCount()');
-  check(`Light draws fewer, nearer (${light} for ${tufts[0]})`, light < tufts[0] * 0.6 && light > 0);
-  await force(all(1));
   // ---- the same lawn in a storm: the grass and leaves bend and lean in the wind (Shaders on)
   await dbg('d.setWeather(\'storm\', { now: true }); return 1'); await settle(30);
   const wind = JSON.parse(await dbg('const q = d.R.U.uSway.value, w = d.R.U.uWind.value; return JSON.stringify({ amp: q.y, lean: q.z, wind: w.z })'));

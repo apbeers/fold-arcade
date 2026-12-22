@@ -14,12 +14,31 @@ const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13,
   const b = await launch();
   const { p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
   await p.emulateMedia({ colorScheme: 'light' });
-  await p.goto(BASE + 'play.html?g=karts'); await gameReady(p); await p.waitForTimeout(400);
   const kart = () => p.evaluate(() => { const f = [...document.querySelectorAll('.fa-frame')].find((x) => !x.hidden); const s = getComputedStyle(f.querySelector('.fa-frame-panel')), t = getComputedStyle(f.querySelector('.fa-frame-title')); return [s.backgroundColor, s.borderTopColor, s.color, t.fontFamily, t.color, t.fontSize].join('|'); });
-  const before = await kart(), padWas = await css(p, '.pad-btn-a', 'backgroundColor');
 
   await p.goto(BASE + 'settings.html'); await p.waitForSelector('.look');
-  check('Classic is the look until another is picked', await css(p, 'body', 'backgroundColor') === OLD && await p.isChecked('[name=look][value=classic]'));
+  check('Paper is the look until another is picked', await css(p, 'body', 'backgroundColor') === LIGHT && await p.isChecked('[name=look][value=paper]'));
+  // the first moment: the theme's file held back, the page is already Paper's colour, with nothing of another look on it
+  for (const scheme of ['light', 'dark']) {
+    await p.emulateMedia({ colorScheme: scheme });
+    let go; const held = new Promise((r) => { go = r; });
+    await p.route('**/kit/theme.js', async (r) => { await held; await r.continue(); });
+    await p.goto(BASE + 'index.html', { waitUntil: 'commit' }); await p.waitForSelector('main', { state: 'attached' });
+    const first = await p.evaluate(() => [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).visibility, matchMedia('(prefers-color-scheme: dark)').matches, [...document.querySelectorAll('meta[name=theme-color]')].find((m) => matchMedia(m.media).matches)?.content]);
+    check(`a ${scheme} device: the first thing on screen is ${scheme} paper, never the old look`, first[0] === (scheme === 'light' ? LIGHT : DARK) && first[1] === 'hidden' && first[3] === (scheme === 'light' ? '#faf9f5' : '#141413'), JSON.stringify(first));
+    go();
+    await p.waitForFunction(() => document.documentElement.dataset.theme === 'paper');
+    await p.unroute('**/kit/theme.js');
+  }
+  await p.emulateMedia({ colorScheme: 'light' });
+  await p.goto(BASE + 'settings.html'); await p.waitForSelector('.look');
+  await p.click('.look:has([value=classic])');
+  check('Classic is still there to pick', await css(p, 'body', 'backgroundColor') === OLD);
+  await p.reload(); await p.waitForSelector('.look');
+  check('…and stays picked', await css(p, 'body', 'backgroundColor') === OLD && await p.isChecked('[name=look][value=classic]'));
+  await p.goto(BASE + 'play.html?g=karts'); await gameReady(p); await p.waitForTimeout(400);
+  const before = await kart(), padWas = await css(p, '.pad-btn-a', 'backgroundColor');
+  await p.goto(BASE + 'settings.html'); await p.waitForSelector('.look');
   await p.evaluate(() => { window.__same = true; });
   await p.click('.look:has([value=paper])');
   check('picking Paper changes the page at once, with no reload', await css(p, 'body', 'backgroundColor') === LIGHT && await p.evaluate(() => window.__same === true));
@@ -42,7 +61,7 @@ const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13,
   check('a game with its own menu colours keeps every one of them', after === before, `${before}  ${after}`);
   // another device picks one while this page is open
   await p.evaluate(async () => { (await import('/kit/theme.js')).setTheme('no-such-theme'); });
-  check('a theme this version doesn’t know falls back to the default', await p.evaluate(() => document.documentElement.dataset.theme) === 'classic');
+  check('a theme this version doesn’t know falls back to the default', await p.evaluate(() => document.documentElement.dataset.theme) === 'paper');
 
   // ---- folds
   await p.goto(BASE + 'settings.html'); await p.waitForSelector('.fa-fold-head');

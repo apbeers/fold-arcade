@@ -10,7 +10,7 @@
 // Speed: chunk meshes are packed small and joined (mesh.js), caves and land that can't be seen aren't drawn
 // (visibility.js), and the shadow map is drawn again only when something in it changes.
 // Shaders mode adds the looks (looks.js: coloured light, water's depth and foam, the night sky, wet ground,
-// grass tufts in tufts.js, fireflies in fireflies.js); with Shaders off the picture is as it always was.
+// fireflies in fireflies.js); with Shaders off the picture is as it always was.
 
 import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS } from './defs.js';
 import { MOBS, babyLook, HEAD_PARTS } from './mobs.js';
@@ -20,7 +20,6 @@ import { Post } from './post.js';
 import { POS_SCALE, POS_OFF, UV_OFF, DEPTH_STEP } from './mesh.js';
 import { methods as cullMethods, CULL_LAYER } from './visibility.js';
 import { methods as looksMethods } from './looks.js';
-import { methods as tuftMethods } from './tufts.js';
 import { methods as fireflyMethods } from './fireflies.js';
 import { methods as snowMethods, SNOW_VERT_HEAD, SNOW_VERT, SNOW_FRAG_HEAD, SNOW_FRAG } from './settle.js';
 import { LAMP_GLSL, LAMP_BITS } from './lamps.js';
@@ -748,12 +747,10 @@ export class Renderer {
     this.chunkMeshes.set(c.key, meshes);
     this.sectionsOf(c, meshes, data);               // cave culling (visibility.js)
     if (data.flames?.length) this.chunkFlames.set(c.key, { x: c.cx * CHUNK, z: c.cz * CHUNK, f: data.flames });
-    this.grassChunk(c, data.tufts);                  // where grass and flowers grow near you (tufts.js)
   }
 
   removeChunk(c) {
     this.chunkFlames.delete(c.key);
-    this.grassChunk(c, null);
     const m = this.chunkMeshes.get(c.key);
     if (!m) return;
     this.sectionsGone(c);
@@ -1155,7 +1152,6 @@ export class Renderer {
 
     this.precipitation(v, world);
     this.drawMotes(v, world);                             // fireflies (fireflies.js)
-    this.drawGrass(v);                                    // grass and flowers near you (tufts.js)
 
     // ---- a fishing float and its line back to the rod tip
     if (v.fish && !this.floatMesh) {
@@ -1419,5 +1415,5 @@ export class Renderer {
     this.post.render((target) => { r.setRenderTarget(target); r.render(scene, cam); r.shadowMap.needsUpdate = false; }, this.grading);
   }
 }
-// cave culling's methods live in visibility.js; the Shaders looks' in looks.js, tufts.js, fireflies.js
-Object.assign(Renderer.prototype, cullMethods, looksMethods, tuftMethods, fireflyMethods, snowMethods);
+// cave culling's methods live in visibility.js; the Shaders looks' in looks.js, fireflies.js
+Object.assign(Renderer.prototype, cullMethods, looksMethods, fireflyMethods, snowMethods);

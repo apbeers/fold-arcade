@@ -1,7 +1,7 @@
-// Cragmoor's Shaders looks, the sums behind them, in plain Node (games/cragmoor/lamps.js, looks.js, tufts.js,
+// Cragmoor's Shaders looks, the sums behind them, in plain Node (games/cragmoor/lamps.js, looks.js,
 // mesh.js): each light's colour spreads with its light and mixes between lights; a mesh lit only by torches carries
 // no colours; the marks for glass, faces under water and glowing blocks; how deep water is under its surface; the
-// grass blocks listed for tufts; which grass gets a tuft or a flower; the Full and Light levels; the wind bending
+// Full and Light levels; the wind bending
 // leaves farther but only a little faster; the ground wetting in rain and drying after; the moon's phases; what the
 // looks are told each frame. (The pictures and their costs: browser/cragmoor-looks.cjs.)
 //
@@ -12,7 +12,6 @@ import { meshChunk, MARK, DEPTH_STEP, POS_SCALE, POS_OFF } from '../../../games/
 import { B, HEIGHT, EMIT } from '../../../games/cragmoor/defs.js';
 import { encodeLamp, decodeLamp, lampRGB, lampTable, lampCode, codeRGB, LAMP_BITS, NEUTRAL } from '../../../games/cragmoor/lamps.js';
 import { effectsFor, EFFECTS, stepWet, moonPhase, swayFor } from '../../../games/cragmoor/looks.js';
-import { tuftAt } from '../../../games/cragmoor/tufts.js';
 import { startGame, run } from '../lib/cragmoor.mjs';
 
 const cpuMs = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
@@ -79,7 +78,7 @@ const show = (c) => c.map((x) => x.toFixed(2)).join(' ');
   check(`…in about the time of torches' light, which has none (${ms.toFixed(1)} ms, ${ms0.toFixed(1)} ms with torches)`, ms < ms0 * 1.3 + 3);
 }
 
-// ---------------------------------------------------------------- marks, water depth, grass listed for tufts
+// ---------------------------------------------------------------- marks, water depth
 {
   const ch = empty(), c = ch[4];
   for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) { c[idx(x, 10, z)] = B.stone; c[idx(x, 11, z)] = B.turf; }
@@ -97,18 +96,6 @@ const show = (c) => c.map((x) => x.toFixed(2)).join(' ');
   const surf = wv.filter((v) => v.ny > 100);
   const at = (x, z) => surf.find((v) => Math.abs(v.x - x) < 0.01 && Math.abs(v.z - z) < 0.01)?.ao;
   check('the water\'s surface knows how deep it is under each corner: 3 in the middle, less toward the shore', at(5, 5) === 3 * DEPTH_STEP && at(3, 4) < at(5, 5) && at(2, 2) < at(3, 4), `middle ${at(5, 5)}, near the shallow end ${at(3, 4)}, corner ${at(2, 2)}`);
-  const tufts = [];
-  for (let i = 0; i < m.tufts.length; i += 5) tufts.push(`${m.tufts[i]},${m.tufts[i + 1]},${m.tufts[i + 2]}`);
-  check('grass open to the sky is listed for tufts (with its light), not under a block or water', tufts.includes('0,12,0') && !tufts.includes('8,12,8') && !tufts.includes('4,12,4') && m.tufts[3] === 15, `${tufts.length} listed`);
-}
-
-// ---------------------------------------------------------------- tufts and flowers by place
-{
-  let n = 0, fl = 0, same = true;
-  for (let x = 0; x < 100; x++) for (let z = 0; z < 100; z++) { const a = tuftAt(x, z, 0.55), b = tuftAt(x, z, 0.55); if (JSON.stringify(a) !== JSON.stringify(b)) same = false; if (a) { n++; if (a[0]) fl++; } }
-  check(`about half the grass has a tuft (${n} of 10000), a few of them flowers (${fl})`, same && n > 4800 && n < 6200 && fl > 200 && fl < 800);
-  let l = 0; for (let x = 0; x < 100; x++) for (let z = 0; z < 100; z++) if (tuftAt(x, z, 0.35)) l++;
-  check('Light has fewer', l < n * 0.75);
 }
 
 // ---------------------------------------------------------------- wind in the leaves and grass
@@ -126,7 +113,7 @@ const show = (c) => c.map((x) => x.toFixed(2)).join(' ');
 // ---------------------------------------------------------------- levels, wet ground, the moon
 {
   const F = effectsFor('full'), L = effectsFor('light');
-  check('Full draws every look; Light less of the costly ones and never more', EFFECTS.every((e) => F[e] === 1 && L[e] <= F[e]) && L.grass < 1 && L.fireflies < 1);
+  check('Full draws every look; Light less of the costly ones and never more', EFFECTS.every((e) => F[e] === 1 && L[e] <= F[e]) && L.fireflies < 1);
   let w = 0; for (let i = 0; i < 40 * 60; i++) w = stepWet(w, 1 / 60, { rain: 1 });
   const soaked = w; let t = 0; while (w > 0.05 && t < 3600) { w = stepWet(w, 1, { rain: 0, sun: 1 }); t++; }
   let w2 = soaked, t2 = 0; while (w2 > 0.05 && t2 < 3600) { w2 = stepWet(w2, 1, { rain: 0, sun: 0.2 }); t2++; }

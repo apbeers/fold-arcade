@@ -753,7 +753,9 @@ export function drawScreen(ctx, S, icons) {
     if (sel) {
       const r = sel.r;
       drawItem(ctx, icons, { id: r.out, n: r.n }, 184, 62, 20);
-      text(ctx, itemName(r.out), 210, 72, { size: 8, color: '#ffe28a' });
+      text(ctx, itemName(r.out), 210, 70, { size: 8, color: '#ffe28a' });
+      const own = countItem(S.player.inv, r.out);      // (the bar and the bag)
+      text(ctx, `You have ${own}`, 210, 82, { size: 6.5, color: own ? '#e8ecf2' : '#9aa3b5' });
       text(ctx, r.at ? `at a ${STATIONS[r.at]}${sel.here ? '' : ' (none near)'}` : 'by hand', 184, 92, { size: 6.5, color: sel.here ? '#8fd18f' : '#e88a7a' });
       r.ins.forEach(([w, n], i) => {
         const y = 104 + i * 18;

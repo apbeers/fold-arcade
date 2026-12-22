@@ -238,7 +238,7 @@ export function blockBoxes(id, meta = 0) {
       const open = (meta >> 2) & 1;
       return [panel(((meta & 3) + (open ? 1 : 0)) & 3, 3 * p)];
     }
-    case 'cross': return [[0.15, 0, 0.15, 0.85, 0.8, 0.85]];
+    case 'cross': return [[0.05, 0, 0.05, 0.95, 0.88, 0.95]];   // (as wide and tall as it's drawn: what you see is what you hit)
     default: return [[0, 0, 0, 1, 1, 1]];
   }
 }
@@ -483,6 +483,6 @@ export function breakInfo(id, held) {
   const drops = !b.tier || (right && tool.tier >= b.tier);
   let time = b.hardness * (drops ? 1.5 : 5);
   if (right) time /= tool.speed;
-  if (b.hardness === 0) time = 0.05;
+  if (b.hardness === 0) time = 0;       // gone at a touch: a quick tap breaks grass too
   return { time, drops };
 }

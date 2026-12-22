@@ -182,7 +182,7 @@ const fits = (p) => p.evaluate(() => {
       const secText = () => p.evaluate(() => document.getElementById('player-section').innerText.toLowerCase());
       const privCode = await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.playerCode());
       check(`${name}: the private code is hidden by default (no QR, none of its words)`, !(await secText()).includes(privCode.split('-').slice(0, 3).join('-')) && await p.evaluate(() => !document.querySelector('#player-section canvas')));
-      check(`${name}: …a red lock marks its section`, await p.evaluate(() => { const h = document.querySelector('.fa-priv-h'); return !!h && h.textContent.includes('🔒') && getComputedStyle(h).color.startsWith('rgb(255'); }));
+      check(`${name}: …a red lock marks its section`, await p.evaluate(() => { const h = document.querySelector('.fa-priv-h'); return !!h && h.textContent.includes('🔒') && (([r, g, b]) => r > 150 && r > g * 1.5 && r > b * 1.5)(getComputedStyle(h).color.match(/\d+/g).map(Number)); }));
       await p.evaluate(() => { window.__timers = []; const st = window.setTimeout; window.setTimeout = (fn, ms, ...r) => { if (ms === 60000) window.__timers.push(fn); return st(fn, ms, ...r); }; });
       await click(p, '#player-section button', 'Show my private code');
       const ask1 = await until(() => text(p, '#player-section .fa-priv-ask'));

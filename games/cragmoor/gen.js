@@ -166,19 +166,23 @@ export function generateChunk(seed, cx, cz, halls = false) {
     const top = blocks[IDX(x, h, z)], above = IDX(x, h + 1, z);
     if (blocks[above] !== 0) continue;
     const p = hash2(seed + 77, x0 + x, z0 + z);
+    // (flowers and grass from the low end, more grass from the high end: that came later, and moved nothing)
     if (top === B.turf) {
       if (biome === MEADOW) {
         if (p < 0.2) blocks[above] = B.tuft;
         else if (p < 0.225) blocks[above] = B.redbloom;
         else if (p < 0.25) blocks[above] = B.goldbloom;
         else if (p < 0.254) blocks[above] = B.berrybush;
+        else if (p > 0.84) blocks[above] = B.tuft;
       } else if (biome === FOREST) {
         if (p < 0.12) blocks[above] = B.tuft;
         else if (p < 0.135) blocks[above] = B.berrybush;
         else if (p < 0.142) blocks[above] = B.redbloom;
         else if (p < 0.148) blocks[above] = B.frostbell;
+        else if (p > 0.92) blocks[above] = B.tuft;
       } else if (p < 0.08) blocks[above] = B.tuft;
       else if (p < 0.083) blocks[above] = B.frostbell;
+      else if (p > 0.95) blocks[above] = B.tuft;
     } else if (top === B.sand && biome === DESERT) {
       if (p < 0.008) {
         const tall = 1 + Math.floor(hash2(seed + 5, x0 + x, z0 + z) * 3);

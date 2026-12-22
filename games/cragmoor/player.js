@@ -278,7 +278,7 @@ export function updatePlayer(dt, k) {
   S.targetMob = mob;
 
   // ---- B / hold on the pad: mine or attack
-  const mining = inp.held('b') || inp.held('zr');
+  const mining = inp.held('b') || inp.held('zr') || inp.pressed('b') || inp.pressed('zr');   // (pressed: a tap shorter than a frame)
   P.attackT = Math.max(0, P.attackT - dt);
   if (mob && mining) {
     P.mine = null;
@@ -303,7 +303,7 @@ export function updatePlayer(dt, k) {
     P.mine.t += dt;
     P.mine.tick -= dt;
     if (P.mine.tick <= 0) { P.mine.tick = 0.22; snd.dig(k, hit.id); R?.doSwing(); if (Math.random() < 0.5) R?.burst(hit.x + 0.5 + hit.face[0] * 0.5, hit.y + 0.5 + hit.face[1] * 0.5, hit.z + 0.5 + hit.face[2] * 0.5, BLOCKS[hit.id].side, 2, 1.5); }
-    P.mine.progress = P.mine.t / time;
+    P.mine.progress = time ? P.mine.t / time : 1;
     if (P.mine.t >= time) { breakBlock(hit, k); P.mine = null; }
   } else {
     P.mine = null;
