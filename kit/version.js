@@ -1,8 +1,9 @@
-// Which version is running. KIT_VERSION is bumped by hand when the kit changes;
+// Which version is running. Never edit KIT_VERSION: the deploy numbers it (commits that touched kit/,
+// tools/precache.mjs --stamp);
 // build.json is written by the deploy workflow (.github/workflows/pages.yml) with the
 // commit and time of the deploy. Locally there is no build.json, so it reads "dev".
 
-export const KIT_VERSION = 'kit 71';
+export const KIT_VERSION = 'kit dev';
 
 let cached = null;
 export function buildInfo() {

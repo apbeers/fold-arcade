@@ -26,7 +26,6 @@ Delete each item when it ships; delete this file when it's empty.
 
 ## 3. Safety net
 - Browser game tests before each deploy (bots plus a short browser smoke; full suite nightly).
-- Generate `files.json` and the kit version instead of committing them (parallel branches collide on them).
 - `map.mjs` changes run only `testmap`; split Cragmoor's rule by file (any change runs 40 files today); game lists come from `games.js`; `kit/util.js` changes run nothing.
 - `deploy-wait.sh` reads only one of the two workflow runs.
 - `.claude/settings.json`: deny rules for what can't be undone (force push, hard reset, merging `full-features`); a quick check when an agent stops. The debug log stops accepting `DJANGO_SECRET_KEY`.

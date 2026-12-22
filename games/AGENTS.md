@@ -26,9 +26,8 @@ uses only its own files and the `k` object the kit hands it. Read `kit/AGENTS.md
    copy anywhere). Write it from the code, keep it true when the game changes, and add a few questions for the
    game to `ASK` in `tools/tests/bots/manual.mjs` (it checks the right section ranks first). A game with its own
    in-game guide builds the manual from it, like `cragmoor/manual.js` from `guide.js`.
-8. Make its home screen picture with `node tools/thumbs.cjs <id>` (server running), and list its files for
-   offline play with `node tools/precache.mjs`. Run `precache.mjs` again whenever any file changes (the tests
-   check `files.json` is current). The game must work fully offline: no network at start or in play.
+8. Make its home screen picture with `node tools/thumbs.cjs <id>` (server running). Every file in the
+   game's folder is downloaded for offline play by itself. The game must work fully offline: no network at start or in play.
 
 ```js
 export default {
