@@ -53,7 +53,7 @@
 //                                  // pressed for one step (the kit then doesn't open the menu)
 //     together: { what: 'race', ... },   // playing with friends (together.js): what the kit's lobby needs
 //     chat: true,                  // online play: the chat overlay (talk.js) while in a room (k.online)
-//     onShare(k, world) {},        // the owner opened Invite for the world being played: e.g. put it
+//     onShare(k, world) {},        // a player opened Invite for the world being played: e.g. put it
 //                                  // online (k.online) so the friend who scans it can come in now
 //     wideView: true,              // 3D on a computer: the 3D view fills the whole window (k.view says how
 //                                  // far past the 320 x 225 game screen it reaches); the HUD stays 320 x 225
@@ -91,7 +91,7 @@
 //               owner only), what friends see, and its picture (share-game.js); k.worlds.list() every world of
 //               the game this device knows, friends' shared ones too. k.launch.world: the world (its id
 //               online) a link asked to open (Join on a friend, a scanned invite): open it if you can
-//   k.share({ world: { id, name } })  that world's invite (its owner)
+//   k.share({ world: { id, name } })  that world's invite (anyone in it)
 //   k.scan()    the kit's scanner (Join a friend on a game's main menu): codes of every kind
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //   k.desktop   true on a computer (the game fills the window; keyboard and mouse; no touch controller)

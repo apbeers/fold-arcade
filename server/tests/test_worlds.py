@@ -44,8 +44,11 @@ def test_invite_new_code_and_owner_only():
     assert peek["world"]["name"] == "Riverside" and peek["world"]["member"] is False
     assert a.post("/api/join", {"code": always["code"]})[1]["world"]["role"] == "member"
     assert b.post("/api/join", {"code": always["code"]})[0] == 200  # Always: again and again
-    # members can't invite or change settings
-    assert a.get(f"/api/worlds/{w['id']}/invite")[1]["error"] == "owner_only"
+    # anyone in it can invite, with the same code; New code and the settings are the owner's, and outsiders see nothing
+    assert a.get(f"/api/worlds/{w['id']}/invite")[1]["invite"]["code"] == always["code"]
+    assert a.post(f"/api/worlds/{w['id']}/invites", {"mode": "always"})[1]["invite"]["code"] == always["code"]
+    assert a.post(f"/api/worlds/{w['id']}/invites/reset")[1]["error"] == "owner_only"
+    assert c.get(f"/api/worlds/{w['id']}/invite")[0] == 404
     assert a.patch(f"/api/worlds/{w['id']}", {"name": "Mine"})[1]["error"] == "owner_only"
     assert c.post("/api/join", {"code": always["code"]})[0] == 200
     d = App.new_player()
@@ -148,6 +151,28 @@ def test_a_removed_player_stays_out_until_the_owner_invites_them_again():
     assert guest.post("/api/me/friends/join", {"world": w["id"]})[0] == 200
 
 
+def test_a_member_invites_anyone_but_whoever_the_owner_removed():
+    owner, guest, other, late = (App.new_player() for _ in range(4))
+    w = make_world(owner)
+    path = f"/api/worlds/{w['id']}/invite"
+    code = owner.get(path)[1]["invite"]["code"]
+    for p in (guest, other):
+        assert p.post("/api/join", {"code": code})[0] == 200
+    assert owner.delete(f"/api/worlds/{w['id']}/members/{guest.player}")[0] == 200
+    # a member's code, before or after the owner's: friends yes, the removed one no
+    theirs = other.get(path)[1]["invite"]["code"]
+    for path2 in ("/api/invites/peek", "/api/join"):
+        assert guest.post(path2, {"code": theirs})[1]["error"] == "removed"
+    assert late.post("/api/join", {"code": theirs})[0] == 200
+    mine = owner.get(path)[1]["invite"]["code"]
+    assert mine != theirs and other.get(path)[1]["invite"]["code"] == theirs
+    assert guest.post("/api/join", {"code": theirs})[1]["error"] == "removed"
+    # the owner's: back in, and one code for everyone again
+    assert guest.post("/api/join", {"code": mine})[0] == 200
+    codes = {p.get(path)[1]["invite"]["code"] for p in (owner, other, guest)}
+    assert len(codes) == 1 and codes <= {mine, theirs}
+
+
 def test_bad_input():
     owner = App.new_player()
     assert owner.post("/api/worlds", {"game": "Crag Moor", "name": "x"})[0] == 400
@@ -172,7 +197,7 @@ def test_one_time_codes_from_before_never_become_codes_that_keep_working():
         old.objects.create(world_id=w["id"], code="acorn-amber-anchor-apple", mode="once")
         old.objects.create(world_id=w["id"], code="acorn-amber-anchor-arrow", mode="always")
     finally:
-        to("0004_remove_invite_mode")
+        to("0006_invite_by_owner")
     late = App.new_player(ip="10.0.0.9")
     assert late.post("/api/join", {"code": "acorn-amber-anchor-apple"})[1]["error"] == "code_invalid"
     assert late.post("/api/join", {"code": "acorn-amber-anchor-arrow"})[0] == 200

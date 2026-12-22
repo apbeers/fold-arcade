@@ -32,7 +32,7 @@ deploy: `server/AGENTS.md`. In the arcade only `kit/vault-cloud.js` talks to the
 | 403 | `owner_only` | Only the world's owner can do that |
 | 404 | `not_found` | No such thing, or you aren't a member |
 | 404 | `code_invalid` | A code is wrong, replaced (New code) or its room closed |
-| 410 | `retired` | Something only older apps ask for (one-time invites, "add me" and friend codes): update the app |
+| 410 | `retired` | Something only older apps ask for (one-time invites, "add me" codes): update the app |
 | 405 | `method_not_allowed` | |
 | 409 | `host_taken` | Someone else holds the lease (`host`, `epoch`, `retry_after` included) |
 | 409 | `not_host` | Renew/release by a device that no longer holds the lease (current `host`, `epoch` included) |
@@ -46,16 +46,16 @@ deploy: `server/AGENTS.md`. In the arcade only `kit/vault-cloud.js` talks to the
 
 All codes are lowercase words from one 256-word list, joined by `-` (e.g. `otter-maple-ruby-cedar`). The
 server accepts any case and any spaces/punctuation between words, so people can type them loosely. **The
-number of words says what a code is**, so one "Scan or type a code" box handles both
-(older versions' friend codes, 5 words, are recognised only to say friends come from playing together):
+number of words says what a code is**, so one "Scan or type a code" box handles them all:
 
 | Words | Code | Lives | Used for |
 |---|---|---|---|
 | 6 | **Private code** (player code) | Until "Reset private code" | Sign another device in as this player (sync). **Secret: works like a password, never shared** |
-| 4 | Invite code | Until "New code", or the room closes | Join a world or room: the one code people share |
+| 5 | Friend code ("My code") | Until "New code", or its owner removes a friend | Makes its user a friend, nothing else |
+| 4 | Invite code | Until "New code", or the room closes | Join a world or room: what a game shares |
 
 QR codes carry a link so a phone's own camera opens the arcade:
-`https://andrewbeers.me/fold-arcade/#p=<player code>`, `#w=<invite code>` (in the
+`https://andrewbeers.me/fold-arcade/#p=<player code>`, `#f=<friend code>`, `#w=<invite code>` (in the
 fragment, so codes never reach any server's logs). The kit's scanner accepts the link or the bare words.
 
 ## Players and devices
@@ -151,7 +151,7 @@ a race: same owner, members, invites, presence, host lease, relay and chat, but 
 | `DELETE /api/worlds/<id>` (owner) | | `{ok}`: archived (staff can restore); present players get `closed` |
 | `GET /api/worlds/<id>/members` | | `{members: [{id, name, color, icon, role, joined, here}]}` |
 | `DELETE /api/worlds/<id>/members/<player>` | | Owner removes a player, or a player removes themself (leave). A removed player stays out until the owner invites them again: the world's codes are replaced, and its rooms no longer open to them from the friends list |
-| `GET /api/worlds/<id>/invite` (owner) | | `{invite: {code, mode: "always", created}}`: the world's code (made on first ask; `mode` is for older apps) |
+| `GET /api/worlds/<id>/invite` | | `{invite: {code, mode: "always", created}}`: the world's code, the same for everyone in it (made on first ask; `mode` is for older apps). While someone the owner removed is out, members get a code of their own that doesn't let them back (`403 removed`) |
 | `POST /api/worlds/<id>/invites/reset` (owner) | | **New code**: the old code stops working; returns a fresh one |
 | `POST /api/invites/peek` | `{code}` | `{world: {id, game, name, owner, persistent, max_members, members, member}, mode}`: for "Join Ann's world 'Riverside'?" |
 | `POST /api/join` | `{code}` | `{world}`: now a member (joining again is harmless) |
@@ -162,7 +162,7 @@ open_without_owner, created, updated, seq, members, here: [{device, player, name
 
 - `id` lets a game register a world it already made offline under its own UUID (`POST` again is harmless;
   someone else's id → `409 id_taken`). `max_members` 1–16 (default 16). `open_without_owner` ("Friends can
-  play without me") defaults to true. Only the owner invites, changes settings or removes players.
+  play without me") defaults to true. Anyone in it invites; only the owner makes a New code, changes settings or removes players.
 - When "Friends can play without me" is off, members can only enter while one of the owner's devices is in
   the world; when the owner leaves, everyone present gets `{t:"closed", reason:"owner_away"}` and the lease
   is dropped.
@@ -195,17 +195,20 @@ Close codes: 4401 unauthorized, 4403 origin not allowed. Reconnect with backoff 
 
 ## Friends
 
-Anyone you play with becomes a **friend**: entering a world with someone present, or joining by an invite,
-adds both ways (`auto_friends`, default on; off: only invites add); there is no other way. Both players' sockets get
+**Friends** come two ways, always for both. Scanning someone's friend code adds them. So does playing together:
+entering a world with someone present, or joining by the owner's invite, if both have `auto_friends` on (the default). Both players' sockets get
 `{t:"friends", added: name}`, and `POST /api/join` answers `added`. A removed friend stays removed until
-whoever removed them gives them an invite made since (New code, or a new game) and they use it, or says yes to
-their ask; in anyone else's world nothing changes. Friends see each other online (`show_presence`, default on) with
+whoever removed them gives them an invite made since (New code, or a new game) and they use it, shows them their
+friend code (removing someone replaces it), or says yes to their ask; in anyone else's world nothing changes. Friends see each other online (`show_presence`, default on) with
 the game and detail from the socket's `status` frame and the world they're in.
 
 | Call | Body | Answer |
 |---|---|---|
 | `GET /api/me/friends` | | `{friends: [player + {since, online, playing: {game, detail, world: {id, name, game, persistent, owner, join: "join"\|"ask"}}}], settings}`, online first |
-| `DELETE /api/me/friends/<player>` | | `{ok}`: removed both ways |
+| `DELETE /api/me/friends/<player>` | | `{ok}`: removed both ways; your friend code is replaced |
+| `GET /api/me/friend-code` · `POST` | | `{code, issued}`: My code, one per player · a new one instead |
+| `POST /api/friends/add` | `{code}` | `{friend, already}`: friends now (`409 self`: your own) |
+| `POST /api/friends/peek` | `{code}` | `{player, already}`: for "Add Ann as a friend?". Adds nobody |
 | `POST /api/me/friends/join` | `{world}` | `{world}`: in as a member when allowed (a member already, or a friend's open room); else `403 ask_needed`, `409 world_full` |
 | `GET /api/asks` | | `{incoming: [ask], outgoing: [ask]}` (open asks to your worlds; your own) |
 | `POST /api/asks` | `{world}` | `{ask}`: ask the owner to join (a friend of the owner or of someone in it; `409 already_member`; 10 a minute) |

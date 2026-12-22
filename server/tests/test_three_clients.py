@@ -97,7 +97,7 @@ async def test_three_players_world_and_race(settings):
     assert (await bob.post("/api/join", {"code": always}))[0] == 200
     assert (await cat.post("/api/join", {"code": always}))[0] == 200
     late = await AApp.new_player(ip="10.0.0.9")
-    assert (await bob.get(f"/api/worlds/{wid}/invite"))[1]["error"] == "owner_only"
+    assert (await bob.get(f"/api/worlds/{wid}/invite"))[1]["invite"]["code"] == always  # (anyone in it can invite)
 
     # ------------------------------------------------------------ sockets and presence
     s_ann, s_pc, s_bob, s_cat = Sock(ann), Sock(ann_pc), Sock(bob), Sock(cat)

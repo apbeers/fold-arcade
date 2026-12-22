@@ -4,8 +4,8 @@
 //
 //   readCode(text)        { kind: 'player' | 'friend' | 'invite', code } or null ("That's not a Fold Arcade
 //                         code"): a link with #p= / #f= / #w=, or the bare words in any case and spacing;
-//                         the number of words says the kind (6 player = PRIVATE, 4 invite; 5 friend: older versions'
-//                         friend codes, known only to say they're gone)
+//                         the number of words says the kind (6 player = PRIVATE, 5 friend = "My code", which only
+//                         adds a friend, 4 invite)
 //   codeLink(kind, code)  'https://andrewbeers.me/fold-arcade/#w=otter-maple-ruby-cedar'
 //   linkHash(hash)        the code a page was opened with (location.hash), or null
 

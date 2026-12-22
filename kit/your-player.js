@@ -1,7 +1,7 @@
 // Settings → Your player: your name (change it any time), colour and picture, then the separate PRIVATE section "Sign in on another device": the private code
 // is hidden until shown behind a confirm, has no Share button, Copy only behind one more confirm, and hides
 // again after 60 seconds, when the page goes to the background and when you leave, and Reset private code. Then your devices (rename one, sign one out), and friends:
-// the list (remove one), Add players I play with, Show me online.
+// the list (remove one), Add people I play with as friends, Show me online.
 //
 //   mountYourPlayer(section, { gameTitle })   fills the section (a <section> on the Settings page)
 
@@ -41,7 +41,7 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
   privHead.append(el('span', 'fa-priv-lock', '🔒'), ' Sign in on another device (private)');
   const devFold = createFold({ key: 'devices', title: 'Your devices' }), frFold = createFold({ key: 'friends', title: 'Friends' });
   devFold.body.append(el('p', 'sect-note', 'Every device signed in as you shares your saves and settings.'), devs);
-  frFold.body.append(el('p', 'sect-note', 'Anyone you play with is added. Friends see when you’re online and what you play, and can join you.'), fr);
+  frFold.body.append(el('p', 'sect-note', 'Friends see when you’re online and what you play, and can join you.'), fr);
   const rest = el('div', 'player-rest');       // (nothing in it works while signed out)
   rest.append(privHead, el('p', 'sect-note fa-priv-note', 'Never share this. Anyone with it can play as you and use your saves.'), priv,
     devFold.el, frFold.el);
@@ -92,7 +92,7 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
       icons.append(b);
     }
     me.append(colors, icons,
-      row('Scan a code', 'A friend’s invite, or your private code from another device', btn('Scan', () => share.scan())));
+      row('Scan a code', 'A friend’s code or invite, or your private code from another device', btn('Scan', () => share.scan())));
   }
   // an "are you sure?" inside a box of rows (no pop-up window: works with the controller and in tests)
   function sure(box, title, small, yes, go, back) {
@@ -194,10 +194,10 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
   };
   function drawFriends() {
     fr.replaceChildren(
-      toggle('Add players I play with', 'Anyone you play together with becomes a friend', 'auto_friends'),
+      toggle('Add people I play with as friends', 'Off: you still play together, and nobody is added', 'auto_friends'),
       toggle('Show me online', 'Friends see when you’re online, what you play, and can join', 'show_presence'));
     if (friends.error === 'offline') fr.append(row('Connect to the internet to see your friends'));
-    else if (!friends.list.length) fr.append(row(friends.ready ? 'No friends yet' : 'Loading…', friends.ready ? 'Play together and they show up here: Invite in a game, or Scan a friend’s code' : ''));
+    else if (!friends.list.length) fr.append(row(friends.ready ? 'No friends yet' : 'Loading…', friends.ready ? 'Show a friend My code on the home screen, or play together' : ''));
     const on = friends.online().length;
     frFold.say(!friends.list.length ? (friends.ready ? 'None yet' : '') : `${friends.list.length} friend${friends.list.length === 1 ? '' : 's'}${on ? `, ${on} online` : ''}`);
     for (const f of friends.list) {

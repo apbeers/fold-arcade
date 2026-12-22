@@ -1,6 +1,6 @@
-// The arcade home screen's people: "Scan" in the header (the same scanner as every game's pause menu), the friends
+// The arcade home screen's people: "My code" (it adds a friend) and "Scan" in the header (the same scanner as every game's pause menu), the friends
 // strip at the top (friends online: who, the game, the world or map, and Join or Ask to join), asks from friends to
-// join your worlds (Yes / No), a code the arcade was opened with (a phone's camera opening a QR's link: #p= / #w=)
+// join your worlds (Yes / No), a code the arcade was opened with (a phone's camera opening a QR's link: #p= / #f= / #w=)
 // read straight away, and on the first launch online a hello with the player's name to change.
 //
 //   mountHomePeople({ buttons, strip, gameTitle })   buttons: where the header's buttons go; strip: the
@@ -41,7 +41,7 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
   }
   if (buttons && cloud.url) {
     const mk = (label, aria, fn) => { const b = el('button', 'people-btn', label); b.type = 'button'; b.setAttribute('aria-label', aria); b.onclick = fn; return b; };
-    buttons.append(mk('⌖ Scan', 'Scan a friend’s invite to join them', () => share.scan()));
+    buttons.append(mk('My code', 'Show my code, so a friend can add me', () => share.myCode()), mk('⌖ Scan', 'Scan a friend’s code or invite', () => share.scan()));
   }
   // a code this page was opened with (then no hello: they came to join something)
   const linked = linkHash(location.hash);
@@ -100,7 +100,7 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
     }
     if (!all.length && !friends.incoming.length) {
       const none = el('div', 'friends-none');
-      none.append(el('b', null, 'No friends yet'), el('small', null, 'Play together and they show up here: Invite in a game, or Scan a friend’s code.'));
+      none.append(el('b', null, 'No friends yet'), el('small', null, 'Show a friend My code, or Scan theirs. People you play with show up here too.'));
       strip.append(none);
     }
     strip.append(list);

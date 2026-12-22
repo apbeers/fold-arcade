@@ -1,14 +1,15 @@
 // Who you are, codes and friends: the arcade's rules for them, with no DOM (kit/share.js draws them; Node
 // tests drive them against the real server). Every screen asks the same way, so a code means the same thing
-// wherever it's scanned or typed. There is no code for friends: playing together makes them.
+// wherever it's scanned or typed. Friends come from My code (5 words) and from playing together.
 //
 //   const c = await confirmFor(cloud, text, { gameTitle, how })   what a scanned or typed code would do:
 //     { kind, title, text: [lines], warn, yes, no, go: async () => result } or { bad: true, title, text }
 //     An invite (4 words) scanned, picked or typed in the arcade: { kind: 'invite', now: true, go }: no card, go()
-//     straight away. how: 'link' (a link opened from outside, maybe by accident) gets one "Join ...?" card.
+//     straight away; a friend's code (5 words) the same: friends at once. how: 'link' (a link opened from outside, maybe by accident) gets one card.
 //     A private player code (6 words) first gets a strong warning card { kind: 'private', warn, next: <the
 //     usual 'Play as ...?' card> }: nothing happens until yes, which shows `next`.
-//     go(say): say(words) as a longer one goes on. result: { kind: 'player', player } | { kind: 'invite', world (world.added: the new friend's name) }
+//     go(say): say(words) as a longer one goes on. result: { kind: 'player', player } | { kind: 'invite', world (world.added: the new friend's name) } |
+//     { kind: 'friend', friend, already }
 //   const f = createFriends(cloud)   the friends list kept fresh from the server's nudges:
 //     f.list · f.online() (online friends, playing first) · f.onChange(fn) · await f.refresh()
 //     f.incoming (asks to join your worlds) · f.answer(ask, yes) · await f.join(friend) →
@@ -41,7 +42,7 @@ export function deviceWord() {
   } catch { return 'device'; }
 }
 
-export const failCard = (e) => ({ bad: true, offline: isOffline(e), title: !isOffline(e) ? 'That code didn’t work' : typeof navigator !== 'undefined' && navigator.onLine === false ? 'Connect to the internet to use a code' : 'The server didn’t answer',
+export const failCard = (e) => (e?.code === 'self' ? { bad: true, own: true, title: 'That’s your own code', text: ['A friend scans it to add you.'] } : { bad: true, offline: isOffline(e), title: !isOffline(e) ? 'That code didn’t work' : typeof navigator !== 'undefined' && navigator.onLine === false ? 'Connect to the internet to use a code' : 'The server didn’t answer',
   text: [isOffline(e) ? 'Check your connection, then try again.' : whyOf(e)] });
 
 // What a code would do. Nothing happens until its go() is called.
@@ -68,7 +69,12 @@ async function cardFor(cloud, c, gameTitle, how) {
   if (!c) return { bad: true, title: 'That’s not a Fold Arcade code', text: ['Fold Arcade codes are words like otter-maple-ruby-cedar.'] };
   const me = cloud.player();
   try {
-    if (c.kind === 'friend') return { bad: true, title: 'Friends are added when you play together', text: ['Ask your friend for an Invite instead: it’s in their game’s pause menu.'] };
+    if (c.kind === 'friend') {
+      const go = async () => { const a = await cloud.addFriend(c.code); return { kind: 'friend', friend: a.friend, already: a.already }; };
+      if (how !== 'link') return { kind: 'friend', now: true, go };
+      const { player: p } = await cloud.peekFriend(c.code);
+      return { kind: 'friend', player: p, title: `Add ${p.name} as a friend?`, text: ['You’ll see each other online and can join each other’s games.'], yes: 'Add', go };
+    }
     if (c.kind === 'player') {
       const p = await cloud.peekPlayer(c.code);
       if (me && p.id === me.id) return { kind: 'player', title: 'That’s you already', text: [`This ${deviceWord()} is already signed in as ${p.name}.`], own: true };

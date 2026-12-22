@@ -1,5 +1,5 @@
-"""Word codes people can read aloud, type or scan: private player codes (6 words) and world invites (4 words), from
-one list of 256 short words (8 bits a word). Normalising accepts any case, spaces, dots or dashes between words, so
+"""Word codes people can read aloud, type or scan: private player codes (6 words), friend codes (5 words) and
+world invites (4 words), from one list of 256 short words (8 bits a word). Normalising accepts any case, spaces, dots or dashes between words, so
 "Otter maple  BRAVE" == "otter-maple-brave"."""
 
 import re
@@ -27,6 +27,7 @@ assert len(WORDS) == 256 and len(set(WORDS)) == 256
 WORD_SET = frozenset(WORDS)
 
 PLAYER_WORDS = 6  # 48 bits: signs a device in as the player (PRIVATE: never shared)
+FRIEND_WORDS = 5  # 40 bits: makes its user a friend, nothing else ("My code")
 INVITE_WORDS = 4  # 32 bits: joins a world (revocable)
 
 

@@ -42,7 +42,7 @@ export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/kit-crash'
 const STORE = ['browser/opening', 'bots/kit-opening', 'bots/storage', 'bots/saves', 'bots/storage-only', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
 const NET = ['browser/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'bots/together', 'bots/kit-duo'];
 const ONLINE = ['bots/kit-duo', 'bots/kit-session', 'bots/kit-online*', 'bots/karts-online', 'bots/cragmoor-online', 'browser/online*'];
-const PEOPLE = ['browser/sign-in', 'bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/scan-join', 'browser/share-world*'];
+const PEOPLE = ['browser/sign-in', 'browser/my-code', 'bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/scan-join', 'browser/share-world*'];
 export const KIT = {
   'kit/input.js': { tests: ['browser/touch', 'browser/desktop*'], uses: /k\.input\b/ },
   'kit/controls.js': { tests: ['bots/kit-input', 'browser/desktop', 'browser/screens', 'browser/cragmoor'], uses: null },

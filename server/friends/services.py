@@ -1,5 +1,6 @@
-"""Friends' rules in one place: players become friends only by playing together (in the same world or room at
-the same time, or one uses the other's invite to it), what a friend sees of another (online, the game, the place
+"""Friends' rules in one place: players become friends by playing together (in the same world or room at
+the same time, or one uses the other's invite to it) if both have auto_friends on, or by one scanning the other's
+friend code ("My code": always), what a friend sees of another (online, the game, the place
 in it, which world, and whether they can join it or must ask), and telling friends' apps that something changed
 ({t:"friends", added?: name} on the socket; the app fetches the list again)."""
 
@@ -14,11 +15,12 @@ from worlds import presence
 from .models import Friend
 
 
-def befriend(a, b, inviter=None, at=None):
+def befriend(a, b, inviter=None, at=None, code=False):
     """Make players a and b friends (both directions). inviter None: they're in the same place now, which counts only
-    if both have auto_friends on and neither removed the other. inviter (a or b): that player let the other in, by an
-    invite made `at` (used now) or a yes. Someone who was removed comes back only if whoever removed them is the
-    inviter, and did it after removing them. Returns True if they are friends now (and weren't before)."""
+    if neither removed the other. inviter (a or b): that player let the other in, by an invite made `at` (used now) or a
+    yes. Someone who was removed comes back only if whoever removed them is the inviter, and did it after removing
+    them. Both need auto_friends on, except with code: the inviter's friend code, made `at`, used now by the other,
+    which is what it's for (and the other's say too, if they had removed the inviter). Returns True if they are friends now (and weren't before)."""
     if a.pk == b.pk:
         return False
     rows = {(r.player_id, r.friend_id): r for r in Friend.objects.filter(player__in=[a, b], friend__in=[a, b])}
@@ -26,9 +28,9 @@ def befriend(a, b, inviter=None, at=None):
     gone = [r for r in (ab, ba) if r and r.removed_at]
     if ab and ba and not gone:
         return False
-    if inviter is None and (gone or not a.auto_friends or not b.auto_friends):
+    if not code and not (a.auto_friends and b.auto_friends) or inviter is None and gone:
         return False
-    if any(r.removed_them and not (r.player_id == inviter.pk and at > r.removed_at) for r in gone):
+    if any(r.removed_them and not (at > r.removed_at if r.player_id == inviter.pk else code) for r in gone):
         return False
     now = timezone.now()
     with transaction.atomic():
@@ -56,8 +58,10 @@ def befriend_present(world_id, player_id):
 
 
 def remove(player, friend_id):
-    """Both rows marked removed: neither sees the other, playing together doesn't bring them back."""
+    """Both rows marked removed: neither sees the other, playing together doesn't bring them back. The friend code
+    they may have stops working too: shown the new one, they're back."""
     now = timezone.now()
+    Player.objects.filter(pk=player.pk).update(friend_code=None, friend_code_issued_at=None)
     n = Friend.objects.filter(player=player, friend_id=friend_id, removed_at__isnull=True).update(
         removed_at=now, removed_them=True)
     Friend.objects.filter(player_id=friend_id, friend=player, removed_at__isnull=True).update(removed_at=now)

@@ -8,9 +8,11 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from accounts import codes
+from accounts.models import Player
 from accounts.views import player_json
 from diag.events import event
-from fold.api import ApiError, api, bad, iso, not_found, rate_limit
+from fold.api import ApiError, api, bad, client_ip, iso, not_found, rate_limit
 from worlds import presence
 
 from . import services
@@ -58,9 +60,42 @@ def friend(request, player_id):
 
 
 @api("GET", "POST")
-def friend_code_retired(request):
-    """Friend codes ("My code", older apps) are gone: friends come only from playing together."""
-    raise ApiError(410, "retired", "friends are added when you play together: invite them to a game or a world")
+def friend_code(request):
+    """My code: 5 words, one per player, that only add a friend. Made when first shown; POST: a new one instead."""
+    p = request.player
+    if request.method == "POST" or not p.friend_code:
+        p.new_friend_code()
+        note(request, "friend.code", new=request.method == "POST")
+    return {"code": p.friend_code, "issued": iso(p.friend_code_issued_at)}
+
+
+def _by_friend_code(request):
+    """The player a friend code names (rate limited like every code try), or the same 404 as other codes."""
+    rate_limit("code", client_ip(request), settings.RATE_CODES)
+    rate_limit("codedev", request.device.pk, settings.RATE_CODES)
+    code = codes.normalize(request.data.get("code"), codes.FRIEND_WORDS)
+    other = Player.objects.filter(friend_code=code).first() if code else None
+    if other is None:
+        raise not_found("code_invalid", "that friend code isn't right (or a newer one replaced it)")
+    if other.pk == request.player.pk:
+        raise ApiError(409, "self", "that's your own friend code")
+    return other
+
+
+@api("POST")
+def peek_friend(request):
+    """Whose friend code this is (a link opened from outside asks first). Adds nobody."""
+    other = _by_friend_code(request)
+    return {"player": player_json(other), "already": services.are_friends(request.player.pk, other.pk)}
+
+
+@api("POST")
+def add_friend(request):
+    """Friends, both ways and at once, by the other's friend code. It gives nothing else."""
+    other = _by_friend_code(request)
+    added = services.befriend(request.player, other, inviter=other, at=other.friend_code_issued_at, code=True)
+    note(request, "friend.added", friend=str(other.pk), already=not added)
+    return {"friend": player_json(other), "already": not added}
 
 
 @api("POST")

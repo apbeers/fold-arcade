@@ -105,9 +105,8 @@ async def test_auto_add_on_entering_together_hide_and_turn_off():
     assert (await dan.patch("/api/me", {"auto_friends": False}))[1]["settings"]["auto_friends"] is False
     rid = await world(ann, persistent=False)
     code = (await ann.get(f"/api/worlds/{rid}/invite"))[1]["invite"]["code"]
-    assert (await dan.post("/api/join", {"code": code}))[0] == 200  # an invite used still makes friends
-    assert await names(dan) == ["Ann"]
-    assert (await dan.delete(f"/api/me/friends/{ann.player}"))[0] == 200
+    assert (await dan.post("/api/join", {"code": code}))[0] == 200  # in, but nobody is added
+    assert await names(dan) == []
     sd = Sock(dan)
     await sd.open()
     await s[ann].send(t="enter", world=rid)
@@ -229,9 +228,34 @@ async def test_a_removed_friend_stays_removed_in_someone_elses_room_and_a_yes_br
         await x.close()
 
 
-def test_older_apps_asking_for_friend_codes_get_a_plain_answer():
-    ann = App.new_player("Ann")
-    for method, path in ((ann.get, "/api/me/friend-code"), (ann.post, "/api/me/friend-code"),
-                         (ann.post, "/api/friends/add"), (ann.post, "/api/friends/peek")):
-        status, body = method(path)
-        assert status == 410 and body["error"] == "retired" and "play together" in body["message"]
+def test_a_friend_code_makes_friends_and_nothing_else():
+    ann, bob, cat = (App.new_player(n, ip=f"10.0.4.{i}") for i, n in enumerate(("Ann", "Bob", "Cat"), 1))
+    code = ann.get("/api/me/friend-code")[1]["code"]
+    assert len(code.split("-")) == 5 and ann.get("/api/me/friend-code")[1]["code"] == code  # one per player
+    ann.patch("/api/me", {"auto_friends": False})  # (about playing together: her code still works)
+    assert bob.post("/api/friends/peek", {"code": code})[1]["player"]["name"] == "Ann" and names_of(ann) == []
+    status, body = bob.post("/api/friends/add", {"code": code.upper().replace("-", " ")})
+    assert status == 200 and body["friend"]["name"] == "Ann" and body["already"] is False
+    assert names_of(ann) == ["Bob"] and names_of(bob) == ["Ann"]
+    assert bob.post("/api/friends/add", {"code": code})[1]["already"] is True
+    assert ann.post("/api/friends/add", {"code": code})[1]["error"] == "self"
+    assert bob.post("/api/signin", {"code": code})[0] == 404 and bob.post("/api/join", {"code": code})[0] == 404
+    # New code: the old one stops, friends stay
+    fresh = ann.post("/api/me/friend-code")[1]["code"]
+    assert fresh != code and cat.post("/api/friends/add", {"code": code})[1]["error"] == "code_invalid"
+    assert names_of(ann) == ["Bob"]
+
+
+def test_someone_removed_comes_back_when_shown_the_code_after_that():
+    ann, bob = App.new_player("Ann", ip="10.0.5.1"), App.new_player("Bob", ip="10.0.5.2")
+    code = ann.get("/api/me/friend-code")[1]["code"]
+    bob.post("/api/friends/add", {"code": code})
+    ann.delete(f"/api/me/friends/{bob.player}")
+    assert bob.post("/api/friends/add", {"code": code})[1]["error"] == "code_invalid" and names_of(ann) == []  # an old picture of it
+    # shown the one she has now, he's back
+    assert bob.post("/api/friends/add", {"code": ann.get("/api/me/friend-code")[1]["code"]})[0] == 200
+    assert names_of(ann) == ["Bob"] and names_of(bob) == ["Ann"]
+    # and Ann scanning his is her say as much
+    ann.delete(f"/api/me/friends/{bob.player}")
+    assert ann.post("/api/friends/add", {"code": bob.get("/api/me/friend-code")[1]["code"]})[1]["already"] is False
+    assert names_of(ann) == ["Bob"]

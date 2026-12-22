@@ -10,7 +10,7 @@ runs a game.** In each world or room one phone is the **host** and runs it; the 
 stays cheap, knows no game's rules, and a game works alone with no server at all.
 
 - A **world** keeps its members and its saves. A **room** is for one session: no saves, gone 2 minutes after everyone left.
-- **Codes:** four words invite someone into a world. Six words sign a device in as that player: a password, never shared.
+- **Codes:** four words invite someone into a world. Five words (My code) only add a friend. Six words sign a device in as that player: a password, never shared.
 
 ## Who hosts
 

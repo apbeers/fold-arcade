@@ -67,11 +67,13 @@ def new_invite_code():
 
 
 class Invite(models.Model):
-    """A code that makes its user a member, until the owner makes a new one."""
+    """A code that makes its user a member, until the owner makes a new one. Anyone in the world shows the same
+    one, unless the owner has removed someone: then members have a code of their own, which doesn't let them back."""
 
     world = models.ForeignKey(World, on_delete=models.CASCADE, related_name="invites")
     code = models.CharField(max_length=60, unique=True)
     created_at = models.DateTimeField(default=timezone.now)
+    by_owner = models.BooleanField(default=True, db_default=True, help_text="The owner has shown it: it lets in someone they removed.")
     revoked_at = models.DateTimeField(null=True, blank=True)
     used_at = models.DateTimeField(null=True, blank=True)
     used_by = models.ForeignKey(Player, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

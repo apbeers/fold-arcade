@@ -41,7 +41,9 @@
   padding: 10px 12px 12px; border-radius: var(--fa-card-radius); background: var(--fa-item); border: var(--fa-border) solid var(--fa-item-line);
 }
 .fa-sh-invite { border-color: var(--fa-invite-line); background: var(--fa-invite); }
-.fa-sh-player { border-color: var(--fa-more-line); }
+/* My code: a card of its own kind, so it's never taken for an invite */
+.fa-sh-friend { border-style: dashed; border-color: var(--fa-link); background: var(--fa-card); }
+.fa-sh-friend .fa-sh-head { color: var(--fa-link); }
 .fa-sh-head { font-family: var(--fa-label-font); font-weight: var(--fa-label-weight); font-size: .8em; letter-spacing: .08em; text-transform: var(--fa-label-case); color: var(--fa-value); }
 .fa-sh-invite .fa-sh-head { color: var(--fa-good-text); }
 .fa-sh-body { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; font-weight: var(--fa-weight-mid); font-size: .85em; color: var(--fa-muted); }
@@ -92,8 +94,7 @@
 .fa-sh-picnote { font-size: .85em; color: var(--fa-soft); text-align: center; }
 .fa-sh-picnote:empty { display: none; }
 
-/* the friend code is safe to share (green note); a private sign-in code's warning is red */
-.fa-sh-safe { color: var(--fa-good-text); }
+/* a private sign-in code's warning is red */
 .fa-sh-title.fa-sh-danger { color: var(--fa-bad-text); }
 
 /* Settings → Your player: the private sign-in code section (red: never share) */

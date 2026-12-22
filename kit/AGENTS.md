@@ -44,9 +44,10 @@ The platform's own pages also use `fold.js` (sections that fold up), `share.js` 
   that out and asks on a new connection, and each page watches its own opening (`opening.js`): a new step in starting a
   page or game needs a name there; a wait inside a game is `k.going`. A save that couldn't be read is never taken for no save: nothing starts over it.
 - **Never wait on the network** to start, play or save. Send later, from a queue.
-- **People share one thing: Invite,** four words that let a friend into the world being played. The six-word private code
-  signs someone in **as** you: it stays in Settings behind a confirm, and never goes on a card, in a share, a notice, a
-  log or a report. Friends come only from playing together. A scanned code goes straight in; only a link
+- **People share two codes, and they never look alike.** Invite (four words, in a game: "Join my game") lets a friend into
+  the world being played, from anyone in it. My code (five words, on the home screen: "Add me as a friend") only adds a
+  friend. The six-word private code signs someone in **as** you: it stays in Settings behind a confirm, and never goes on
+  a card, in a share, a notice, a log or a report. A scanned code goes straight in; only a link
   opened from outside asks first, since anyone can send one.
 - **iOS lies about sizes** just after a turn, a fold or a launch. `layout.js` measures again; don't read `innerHeight`
   yourself (`docs/devices.md`).

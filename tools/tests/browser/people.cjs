@@ -1,7 +1,7 @@
 // Who you are, sharing and friends in a real browser, against the real platform server (lib/platform-server.mjs;
 // needs uv), on the open Duo, the outer screen and a computer: the first launch says hello and lets you change
 // your name; the home screen's Scan (no camera here: the box under it takes typed codes, and a picture of a code
-// works; not a code says so; an old friend code says friends come from playing together; a private code gets a strong
+// works; not a code says so; a friend's code that isn't active says so (My code itself: my-code.cjs); a private code gets a strong
 // warning; an invite goes straight into the game, "Added Bob" said there; the same invite opened as a link asks
 // once); a friend online shows in the strip at the top with the game, the world and Join; a friend's ask to join
 // shows Yes / No; Settings → Your player (name, colour and picture, devices, friends and their two options); a
@@ -58,7 +58,7 @@ const fits = (p) => p.evaluate(() => {
 
       // ---------------------------------------------------------------- the friends strip starts out showing how to add friends
       const empty = await until(() => text(p, '#friends').then((t) => (t && t.includes('No friends yet') ? t : null)), 8000);
-      check(`${name}: with no friends the strip says "No friends yet" and how they come`, !!empty && /Play together/.test(empty) && /Invite in a game/.test(empty) && /Scan/.test(empty), empty);
+      check(`${name}: with no friends the strip says "No friends yet" and how they come`, !!empty && /My code/.test(empty) && /Scan/.test(empty) && /play with/.test(empty), empty);
       // ---------------------------------------------------------------- the saved / synced dot beside the buttons
       check(`${name}: the save status dot sits beside Scan`, await p.evaluate(() => !!document.querySelector('#people-btns .status-dot') && !!document.querySelector('#people-btns .people-btn')));
       // the page never gets wider than the screen, (the header's own checks: home-header.cjs)
@@ -74,7 +74,7 @@ const fits = (p) => p.evaluate(() => {
       await p.click('#fa-notices .fa-notice:not(.out) .fa-notice-close', { timeout: 3000 });
       check(`${name}: the pill's ✕ closes it`, await until(() => p.evaluate(() => !document.querySelector('#fa-notices .fa-notice:not(.out)')), 3000));
 
-      check(`${name}: the home screen has Scan, and no friend code`, /Scan/.test(await text(p, '#people-btns')) && !/My code/.test(await text(p, 'body')));
+      check(`${name}: the home screen has My code and Scan`, /My code.*Scan/.test(await text(p, '#people-btns')));
       // ---------------------------------------------------------------- Scan
       await click(p, '.people-btn', '⌖');
       const camMsg = await until(() => p.evaluate(() => { const m = document.querySelector('.fa-sh-cammsg'); return m && /camera/i.test(m.textContent) && !/Starting/.test(m.textContent) ? m.textContent : null; }), 6000);
@@ -101,8 +101,8 @@ const fits = (p) => p.evaluate(() => {
       const notFa = await until(() => text(p, '.fa-sh-picnote').then((t) => (/isn’t a Fold Arcade code/.test(t || '') ? t : null)));
       check(`${name}: a picture of some other QR code says it isn't ours`, !!notFa, notFa);
       await p.setInputFiles('.fa-share .fa-sh-file', { name: 'friend.png', mimeType: 'image/png', buffer: await pic('https://andrewbeers.me/fold-arcade/#f=otter-maple-ruby-cedar-owl') });
-      const old = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/play together/.test(t || '') ? t : null)));
-      check(`${name}: an old friend code says friends are added when you play together`, !!old && /Invite/.test(await text(p, '.fa-share')), old);
+      const old = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/didn’t work/.test(t || '') ? t : null)));
+      check(`${name}: a friend's code that was replaced says it isn't active`, !!old && /isn’t active any more/.test(await text(p, '.fa-share')), old);
       check(`${name}: …inside the screen`, await fits(p));
       await shot(p, 'old-friend-code');
       await click(p, '.fa-share .fa-sh-close');
@@ -227,7 +227,7 @@ const fits = (p) => p.evaluate(() => {
       await gameReady(p);
       await p.keyboard.press('Escape'); await frame(p);
       const m = await until(() => p.evaluate(() => { const e = document.getElementById('fa-menu'); return e && !e.hidden ? e.innerText : null; }));
-      check(`${name}: the pause menu has Scan code, and no friend code`, !/My code/.test(m || '') && /Scan code/.test(m || ''), m?.replace(/\n+/g, ' | '));
+      check(`${name}: the pause menu has Scan code, and not My code (that's the home screen's)`, !/My code/.test(m || '') && /Scan code/.test(m || ''), m?.replace(/\n+/g, ' | '));
       await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent.includes('Scan code'))?.click());
       check(`${name}: …it opens over the game`, await until(() => text(p, '.fa-share .fa-sh-title').then((t) => t === 'Scan a code')));
       check(`${name}: …inside the screen`, await fits(p));

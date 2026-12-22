@@ -452,7 +452,7 @@ export function createTogether(G) {
       const f = T.players.get(id), P = S.player;
       rows.push({ label: name(id) + (id === T.s.hostId ? ' (hosting)' : ''), value: (f.y > -50 ? `${Math.round(Math.hypot(f.x - P.x, f.z - P.z))} m away` : '…') + (f.mode ? ` · ${f.mode[0].toUpperCase()}${f.mode.slice(1)}` : '') });
     }
-    if (T.info?.owned) rows.push({ label: 'Invite friends', value: 'Share', action: true, change: () => { G.closeMenu(); T.share(); } });
+    rows.push({ label: 'Invite friends', value: 'Share', action: true, change: () => { G.closeMenu(); T.share(); } });
     if (T.info?.owned) rows.push({ label: 'Friends can play without me', value: T.info.open_without_owner ? 'On' : 'Off', action: true, change: () => T.setOpen(!T.info.open_without_owner) });
     rows.push({ label: 'Leave', value: '✕', action: true, change: () => { G.closeMenu(); T.end('On your own copy now'); } });
     return rows;
@@ -546,7 +546,7 @@ export function createTogether(G) {
     online().world(id).then((w) => { if (T.online === id) T.info = { ...w, owned: w.role === 'owner' }; }).catch(() => {});
     return true;
   };
-  // The owner's invite (the kit's: k.share), and the world online so a friend can come in now
+  // The world's invite (the kit's: k.share), and the world online so a friend can come in now
   T.share = () => G.k.share?.({ world: { id: G.S.worldId, name: G.S.name } });
   T.setOpen = async (on) => {
     try { const w = await online().setOpen(T.online, on); T.info = { ...T.info, ...w }; G.toast(on ? 'Friends can play while you’re away' : 'Only while you’re here'); }

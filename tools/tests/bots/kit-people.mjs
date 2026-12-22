@@ -2,14 +2,14 @@
 // (lib/platform-server.mjs; needs uv): a friend's code adds them at once; a private code or an invite gets one
 // confirm card that says what will happen and does nothing until yes (player: "Play as Ann on this computer?"
 // with a warning when signed in as someone else; invite: "Join Misty Heath, Ann's world?"); wrong and replaced
-// codes say so; the invite's code and New code; only the owner shares a world; friends are added by playing
+// codes say so; the invite's code and New code; anyone in a world shares it, New code is the owner's; friends are added by playing
 // together, shown online with the game and world, removed, hidden; asking to join and the owner's answer.
 //
 //   node tools/tests/bots/kit-people.mjs
 
 import { createVault } from '../../../kit/vault.js';
 import { createCloud } from '../../../kit/vault-cloud.js';
-import { confirmFor, createFriends, placeOf } from '../../../kit/people.js';
+import { confirmFor, createFriends, failCard, placeOf } from '../../../kit/people.js';
 import { startServer } from '../lib/platform-server.mjs';
 import { check, done } from '../lib/kit-stub.mjs';
 
@@ -54,10 +54,20 @@ try {
   card = await confirmFor(ann.c, annCode);
   check('your own code on your own device: "That’s you already"', card.own && /you already/.test(card.title));
 
-  // friend codes (older versions): gone, and said so without asking the server
-  const off = { c: createCloud(createVault({ local: null, idb: null, report: false }), { url: 'http://127.0.0.1:9' }) };
-  card = await confirmFor(off.c, 'https://andrewbeers.me/fold-arcade/#f=otter-maple-ruby-cedar-owl');
-  check('an old friend code: friends are added when you play together', card.bad && /added when you play together/.test(card.title) && /Invite/.test(card.text[0]), card.title);
+  // My code: five words that make friends, and nothing else
+  const eve = device('Eve'), fay = device('Fay');
+  await eve.c.syncNow(); await fay.c.syncNow();
+  const hers = await eve.c.friendCode();
+  check('My code: five words and their link, the same each time', hers.code.split('-').length === 5 && hers.link.endsWith(`#f=${hers.code}`) && (await eve.c.friendCode()).code === hers.code);
+  card = await confirmFor(fay.c, hers.link, { how: 'link' });
+  check('…opened as a link: asks once, nobody added yet', card.kind === 'friend' && card.title === 'Add Eve as a friend?' && !(await eve.c.friends()).length, card.title);
+  card = await confirmFor(fay.c, hers.code, { how: 'typed' });
+  const met = await card.go();
+  check('…scanned or typed: no question, friends on both sides', card.now && met.kind === 'friend' && met.friend.name === 'Eve' && !met.already && (await eve.c.friends())[0]?.name === 'Fay' && (await fay.c.friends())[0]?.name === 'Eve');
+  check('…again: friends already', (await (await confirmFor(fay.c, hers.code)).go()).already === true);
+  check('…your own: said so', failCard(await (await confirmFor(eve.c, hers.code)).go().catch((e) => e)).title === 'That’s your own code');
+  const newer = await eve.c.newFriendCode();
+  check('…New code: the old one stops working', newer.code !== hers.code && (await (await confirmFor(fay.c, hers.code)).go().catch((e) => e.code)) === 'code_invalid');
   check('three words (a code older apps made) are not a code any more', (await confirmFor(ann.c, 'otter-maple-ruby')).bad);
 
   // ---------------------------------------------------------------- sharing a world
@@ -84,9 +94,9 @@ try {
   await bob.c.syncNow();
   const bw = await bob.c.localWorld(w1.uuid);
   check('…it’s in Bob’s worlds (on all his devices: it comes from his list online)', !!bw && (await bob.c.worldMeta('cragmoor', bw)).role === 'member', bw);
-  let threw = null;
-  try { await bob.c.invite(w1.uuid); } catch (e) { threw = e.code; }
-  check('only the owner shares: a member’s invite is refused', threw === 'owner_only', threw);
+  check('anyone in it can invite: Bob shows the same code', (await bob.c.invite(w1.uuid)).code === inv.code);
+  const threw = await bob.c.newInvite(w1.uuid).catch((e) => e.code);
+  check('…New code is the owner’s alone', threw === 'owner_only', threw);
   const cat = device('Cat');
   card = await confirmFor(cat.c, inv.code); await card.go();
   const dan = device('Dan');
@@ -98,6 +108,8 @@ try {
   check('the People row: owner and members', people.map((p) => p.name).sort().join() === 'Ann,Bob,Cat', people.map((p) => p.name).join());
   await ann.c.removeMember(w1.uuid, people.find((p) => p.name === 'Cat').id);
   check('…the owner removes one', (await ann.c.members(w1.uuid)).length === 2);
+  const back = await (await confirmFor(cat.c, (await bob.c.invite(w1.uuid)).code)).go().catch((e) => failCard(e).text[0]);
+  check('…who can’t come back on another member’s invite, and is told', back === 'You were taken out of this game.', back);
   check('"Friends can play without me": on by default, the owner turns it off', (await ann.c.setOpen(w1.uuid, false)).open_without_owner === false);
   await ann.c.setOpen(w1.uuid, true);
 

@@ -21,6 +21,8 @@
 //   cloud.player()                    { id, name, color, icon } or null; cloud.onPlayer(fn)
 //   cloud.setName(name)               kept and sent when online
 //   await cloud.playerCode()          the PRIVATE 6-word code (Settings only, never shared); newPlayerCode() replaces it
+//   await cloud.friendCode() / newFriendCode() { code, link }   My code: it only adds a friend.
+//                                     peekFriend(code) { player, already }, addFriend(code) { friend, already }
 //   await cloud.signIn(code, say)     this device becomes that player's (their saves win; ours that lose are kept aside);
 //                                     say(words): the step it's on. Always ends within 15 s; closed half way, it goes on at the next start
 //   cloud.signedOut()                 the player this device was signed out of (its token stopped working), or null:
@@ -664,6 +666,11 @@ export function createCloud(v = defaultVault, opts = {}) {
     // The player code is PRIVATE: it signs a device in.
     async playerCode() { await ensurePlayer(); return (await call('GET', '/api/me/code')).code; },
     async newPlayerCode() { await ensurePlayer(); return (await call('POST', '/api/me/code')).code; },
+    // My code: five words that only add a friend ({ code, link }); one per player until New code.
+    async friendCode() { const a = await api.request('GET', '/api/me/friend-code', undefined, CODE_MS); return { code: a.code, link: codeLink('friend', a.code) }; },
+    async newFriendCode() { const a = await api.request('POST', '/api/me/friend-code', undefined, CODE_MS); return { code: a.code, link: codeLink('friend', a.code) }; },
+    async peekFriend(code) { return api.request('POST', '/api/friends/peek', { code }, CODE_MS); },
+    async addFriend(code) { return api.request('POST', '/api/friends/add', { code }, CODE_MS); },
     signedOut: () => outOf()?.player || null,
     // The player says so: this device starts as someone new, with everything that's on it.
     async startNew() {
@@ -723,6 +730,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     },
     // ------------------------------------------------ people and sharing
     onSocket: (fn) => live.on(fn),
+    listen() { if (started && url && ident()) connect(); },     // the socket now, not a moment after the start: news is about to come
     setActivity(game = null, detail = null) {
       activity = { game: game || null, detail: detail ? String(detail).slice(0, 40) : null };
       sendFrame({ t: 'status', ...activity });

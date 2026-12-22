@@ -11,24 +11,3 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    request thread; that was wrong (each request already had its own thread). The server's database
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
-
-## Never stuck: plan (owner's report 2026-12-22, being built)
-
-Reported on an iPhone Duo (installed app) and a computer. C = seen in the code, S = suspected, needs reproducing.
-
-E. **Anyone in a world can invite.** Today server and menus allow only the owner (`owned_world` in `invite`,
-   `server/worlds/views.py`; `kit/share.js`; `cragmoor/title.js` `canShare`). Any member gets the same Invite code.
-   Still the owner's alone: New code, removing players, play while I'm away. Someone the owner removed can't come back on
-   another member's invite.
-H. **"My code" comes back, on the home screen only** (owner, 2026-12-22; changes the earlier "friends only by playing").
-   - **Home:** a My code button shows a QR and a typed code that only adds a friend: scan it, both are friends at once,
-     an "Added <name>" pill on both phones, no question, nothing joined. It works for reading by camera, picture or typing.
-   - **In a game:** Invite stays the only code; it joins the game, and adds each other as friends when the player's
-     "add people I play with" setting is on (the default). Off: they play together and nobody is added.
-   - The two must look different and say what they do ("Add me as a friend" / "Join my game"). The private sign-in code
-     stays in Settings, marked never to share, and never looks like either.
-   - Someone you removed comes back if you show them your code after that; keep a New code button. One friend code per
-     player, not the old three-word code with its polling. The home header must still fit narrow phones (dot, My code,
-     Scan, Settings). The empty friends strip points to My code and Scan.
-
-Order (owner): the agent finishes the list it's on first; then this plan.

@@ -1,5 +1,5 @@
 """Who belongs to a world: the one way in (add_member) and being removed. A player the owner removed stays out
-until the owner invites them again: a code made since, or a yes to their ask."""
+until the owner invites them again: a code of the owner's made since (not another member's), or a yes to their ask."""
 
 from django.db import transaction
 from django.utils import timezone

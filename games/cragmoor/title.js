@@ -198,7 +198,7 @@ function pageOf() {
   if (p === 'single') {
     const list = listRows(), w = list[H.sel], has = !!w, back = () => homePage(H.host ? 'multi' : 'main');
     const toCreate = () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } });
-    const mine = has && !isFriends(w), canShare = mine && !w.kept && !H.host && kk?.share && kk.online?.available;
+    const mine = has && !isFriends(w), canShare = has && !w.kept && !H.host && kk?.share && kk.online?.available;
     return {
       title: H.host ? 'Host which world?' : 'Select World',
       list: { rows: list, open: (i) => openRow(list[i]) },

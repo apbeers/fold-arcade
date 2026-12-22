@@ -18,7 +18,7 @@ from friends import services as friends
 from saves import services as saves
 
 from . import lease, presence
-from .members import add_member, remove_member
+from .members import add_member, is_removed, remove_member
 from .rooms import close_idle_rooms, close_if_idle
 from .models import Invite, Member, World, new_invite_code
 
@@ -202,26 +202,36 @@ def invite_json(inv):
     return {"code": inv.code, "mode": "always", "created": iso(inv.created_at)}  # (mode: apps from before Dec 2026)
 
 
-def invite_of(w):
-    inv = Invite.objects.filter(world=w, revoked_at__isnull=True).first()
-    return inv or Invite.objects.create(world=w, code=new_invite_code())
+def invite_of(w, player):
+    """The world's code, the same for everyone in it. Once the owner has removed someone, members have a code of their
+    own: it lets friends in, but not whoever was removed (the owner's does: a code made since is their say)."""
+    by_owner = w.owner_id == player.pk
+    live = Invite.objects.filter(world=w, revoked_at__isnull=True)
+    if Member.all_objects.filter(world=w, removed=True, archived_at__isnull=False).exists():
+        inv = live.filter(by_owner=by_owner).first()
+    else:
+        inv = live.first()
+        if inv is not None and by_owner and not inv.by_owner:
+            inv.by_owner = True
+            inv.save(update_fields=["by_owner"])
+    return inv or Invite.objects.create(world=w, code=new_invite_code(), by_owner=by_owner)
 
 
 @api("GET")
 def invite(request, world_id):
-    w = owned_world(request, world_id)
+    w = member_world(request, world_id)
     note(request, "invite.shown", w, here=len(presence.here(w.id)))
-    return {"invite": invite_json(invite_of(w))}
+    return {"invite": invite_json(invite_of(w, request.player))}
 
 
 @api("POST")
 def invites(request, world_id):
     """An older app's Always / Once choice. Once is gone, and it isn't given an Always code in its place: its
     player would hand that out thinking it works a single time."""
-    w = owned_world(request, world_id)
+    w = member_world(request, world_id)
     if request.data.get("mode") == "once":
         raise ApiError(410, "retired", "one-time codes are gone: use the invite code, and New code to stop it working")
-    return {"invite": invite_json(invite_of(w))}
+    return {"invite": invite_json(invite_of(w, request.player))}
 
 
 @api("POST")
@@ -229,7 +239,7 @@ def invites_reset(request, world_id):
     w = owned_world(request, world_id)
     Invite.objects.filter(world=w, revoked_at__isnull=True).update(revoked_at=timezone.now())
     note(request, "invite.reset", w)
-    return {"invite": invite_json(invite_of(w))}
+    return {"invite": invite_json(invite_of(w, request.player))}
 
 
 def find_invite(request):
@@ -240,9 +250,12 @@ def find_invite(request):
            if code else None)
     why = ("not a code" if not code else "no such code" if inv is None else
            "replaced" if not inv.usable else
-           "room closed" if close_if_idle(inv.world) else None)
+           "room closed" if close_if_idle(inv.world) else
+           "removed" if not inv.by_owner and is_removed(inv.world, request.player) else None)
     if why:
         note(request, "invite.refused", inv.world if inv else None, reason=why)
+        if why == "removed":
+            raise ApiError(403, "removed", "the owner took you out of this one: only they can invite you back")
         raise not_found("code_invalid", "that invite code isn't right, or a newer one replaced it")
     return inv
 
@@ -276,8 +289,9 @@ def join(request):
          host=bool(w.lease_valid()))
     touch(w)
     nudge_members(w)
-    # a code given and used: they know each other (the owner's say as of when the code was made)
-    added = friends.befriend(request.player, w.owner, inviter=w.owner, at=inv.created_at)
+    # the owner's code, given and used: they know each other (the owner's say as of when the code was made). Whoever
+    # else invited them becomes a friend by playing: both are in it
+    added = inv.by_owner and friends.befriend(request.player, w.owner, inviter=w.owner, at=inv.created_at)
     return {"world": world_json(member_world(request, w.id), request.player), "added": w.owner.name if added else None}
 
 
