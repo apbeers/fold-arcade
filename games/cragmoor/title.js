@@ -188,7 +188,7 @@ function pageOf() {
         { label: 'Singleplayer', go: () => homePage('single'), b: box(85, 104, 150, 19), main: true },
         ...(multi ? [{ label: 'Multiplayer', go: () => homePage('multi'), b: box(85, 127, 150, 19), main: true }] : []),
         { label: 'Options', go: () => openOptions(kk, { inPlay: false }), b: box(85, multi ? 150 : 127, 73, 17) },
-        { label: 'Guide', go: () => (kk?.openHelp ? kk.openHelp('manual') : openScreen(S, 'guide', { only: true })), b: box(162, multi ? 150 : 127, 73, 17) },
+        { label: 'Guide', go: () => openScreen(S, 'guide', { only: true }), b: box(162, multi ? 150 : 127, 73, 17) },
         ...(last ? [{ label: `▶ Continue: ${last.name}`, go: () => play(last, false), b: box(85, 172, 150, 14), small: true }] : []),
       ],
       keys: multi ? { y: () => homePage('multi') } : {},

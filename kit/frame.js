@@ -257,7 +257,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
   return {
     el: root,
     place,
-    // hidden for a moment while a kit screen opened from it is up (Guide, Controls); the model stays open
+    // hidden for a moment while a kit screen opened from it is up (Share, Controls); the model stays open
     get suppress() { return suppress; },
     set suppress(v) { suppress = !!v; },
     sync() {

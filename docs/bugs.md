@@ -26,12 +26,6 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
      grass and flowers poke up through them. It melts away after the storm once
      the sun comes out; in cold places (tundra, high mountains) it stays all the time. Decide in the build: digging,
      depth, what a host shares, and keeping it cheap to draw and small to save (any saved change ships its conversion).
-4. **Remove the arcade's Guide; Cragmoor keeps its own** (owner, revised 2026-12-22). Goes: the kit's manual pages, search
-   and viewer (`kit/manual*.js`, `platform-manual.js`), every other game's `manual.js`, the Guide in the pause menu, home and
-   Settings, its tests, the template and the docs. Stays: Cragmoor's `guide.js`, its Guide tab and title entry, with the
-   live Goals topic, standing on its own inside the game with nothing of the kit's manual or search behind it (T opens
-   Cragmoor's Guide there). Keep its text true. The Controls page and Options > Goals stay as they are. Make sure
-   nothing a player needs lived only in the pages that go.
 5. **A new look for the arcade and the controller, in the spirit of claude.dev and anthropic.com, as a swappable theme.**
    Owner: "how it does menus and hoverovers... the color scheme and fonts, I like all of that... make themes something
    where the CSS is centralized so we could switch themes out."

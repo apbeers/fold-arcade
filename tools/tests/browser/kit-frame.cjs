@@ -62,13 +62,13 @@ const measure = (id) => {
       check(`${name}: and below the status bar`, m.panel.y >= m.area.y + Math.min(m.top, 60) - 1, `panel at ${Math.round(m.panel.y)}`);
       check(`${name}: big enough to read`, m.font >= (desk ? 18 : 13), `smallest button text ${m.font}px`);
       if (desk) check(`${name}: on a computer it is big`, m.panel.w >= 420 && m.panel.h >= 300, `${Math.round(m.panel.w)}×${Math.round(m.panel.h)}`);
-      check(`${name}: Resume, Guide, Sound and Home; no New game, no Adjust split`, ['Resume', 'Guide', 'Sound', 'Home'].every((t) => m.labels.some((l) => l.startsWith(t))) && !m.labels.some((l) => /New game|Adjust split/.test(l)), m.labels.join(' | '));
+      check(`${name}: Resume, Sound and Home; no Guide, New game or Adjust split`, ['Resume', 'Sound', 'Home'].every((t) => m.labels.some((l) => l.startsWith(t))) && !m.labels.some((l) => /Guide|New game|Adjust split/.test(l)), m.labels.join(' | '));
       const stat = await p.evaluate(() => [...document.querySelectorAll('#fa-menu .fa-frame-stat')].map((e) => `${e.querySelector('.fa-frame-dot')?.dataset.ok === '1' ? 'green' : 'red'} ${e.textContent.trim()}`));
       check(`${name}: the saved / synced line shows a green dot for this device`, /^green (Saved|Saving)/.test(stat[0] || ''), stat.join(' | '));
       check(`${name}: Resume starts highlighted`, m.sel.startsWith('Resume'), m.sel);
       await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150);
       m = await p.evaluate(measure, 'fa-menu');
-      check(`${name}: the arrow keys move the highlight`, m.sel.startsWith('Guide'), m.sel);
+      check(`${name}: the arrow keys move the highlight`, m.sel.startsWith('Sound'), m.sel);
       await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
       check(`${name}: Enter picks (Resume)`, await hidden('fa-menu'));
       // ✕ closes

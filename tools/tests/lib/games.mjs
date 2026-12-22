@@ -1,5 +1,5 @@
 // The games, from games/games.js: the tests that go through every game ask here, so a new game is covered by
-// the smoke tests (browser/screens, browser/saves, bots/monkey, bots/manual) with no list to edit.
+// the smoke tests (browser/screens, browser/saves, bots/monkey) with no list to edit.
 //
 //   import { gameIds, is3d, resumes } from '../lib/games.mjs';   (in a .cjs test: await import('../lib/games.mjs'))
 

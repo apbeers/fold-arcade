@@ -38,7 +38,7 @@ export function createLoop(sh) {
     canPutAside = again && !!k.save.exists();
     k.deviceStore.set(BROKE, Date.now());
     k.online.room?.background()?.catch(() => {});      // (friends playing carry on without this phone)
-    sh.help.closeAll(); sh.controls.close(true); k.menu.close();
+    sh.controls.close(true); k.menu.close();
     sh.overlayStep = null; sh.menuOpen = true;
     sound.pauseLoops(true); sh.releaseLock();
     input.enabled = true; input.reset(); pad.releaseAll();

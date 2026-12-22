@@ -14,7 +14,7 @@ export const GUIDE = [
     'Ctrl, or tap W twice: sprint.\n' +
     'Left click (hold): mine or attack. Right click (hold): use, place, eat. Middle click: pick the block you look at. ' +
     'Mouse wheel or 1 to 9: what you hold. Q: drop one (Ctrl+Q: the stack).\n' +
-    'E: your bag. C: crafting. M: the map (one in your hotbar). T or Enter: search this Guide. Tab: players, playing together. ' +
+    'E: your bag. C: crafting. M: the map (one in your hotbar). T or Enter: this Guide. Tab: players, playing together. ' +
     'F1: hide the HUD. F3: debug info. F11: full screen.\n' +
     'In the bag: click to take and put, drag to move, right click to take half or put one, shift-click to move a stack ' +
     'between the bag and the hotbar (or a chest), or to wear armor. Hover over a slot to see what it is.\n' +

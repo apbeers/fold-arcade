@@ -1,18 +1,13 @@
-// The pause menu and what opens from it: the Guide, Share and Scan, Controls, Home; the game's own menus (k.menu) are
+// The pause menu and what opens from it: Share and Scan, Controls, Home; the game's own menus (k.menu) are
 // drawn here too. START, Escape and Android's Back come here. Part of the shell kit.js starts (sh: what its parts
 // share, listed there).
 //
 // Gives sh: menuArea, frameArea, pause, pauseFrame, gameFrame, placeMenu, shareGame, ownMenu, openMenu, closeMenu,
-// toggleMenu, menuStep; sets sh.menuOpen, sh.overlayStep (a page over the menu that has the buttons), sh.help; and
-// k.openHelp.
+// toggleMenu, menuStep; sets sh.menuOpen, sh.overlayStep (a page over the menu that has the buttons).
 
 import { GAMES } from '../games/games.js';
 import { createMenu } from './menu.js';
 import { createFrame } from './frame.js';
-import { createHelp } from './help.js';
-import { loadManual } from './manual-data.js';
-import { PLATFORM_MANUAL } from './platform-manual.js';
-import { keySection } from './controls.js';
 import { createShareGame } from './share-game.js';
 import { placeNotices, setNoticeTheme } from './notice.js';
 import { saveStatus } from './save-status.js';
@@ -24,7 +19,7 @@ import { KIT_VERSION } from './version.js';
 import * as sound from './sound.js';
 
 export function createPause(sh) {
-  const { game, entry, k, input, pad, three, canvas, opts } = sh;
+  const { game, entry, k, input, pad, three, canvas } = sh;
   // ---------------------------------------------------------------- menus (menu.js model, frame.js on screen)
   let menuNote = '';
 
@@ -52,31 +47,9 @@ export function createPause(sh) {
     placeNotices({ top: r.y + Math.max(r.insetTop, 8) + 4, left: r.x + (r.w - w) / 2, width: Math.max(180, w) });
   }
 
-  // ---------------------------------------------------------------- the Guide (help.js): every game
-  // The game's manual, then the arcade's own pages (platform-manual.js). While it's up the game stays paused and
-  // overlayStep reads the controller.
-  sh.help = createHelp({ manual: null });
-  (opts.manual !== undefined ? Promise.resolve(opts.manual) : loadManual(entry.id)).then((manual) => {
-    manual = [...(manual || []), ...PLATFORM_MANUAL.map((s) => ({ ...s, platform: true }))];
-    // on a computer it also has the keys: a "Keyboard and mouse" page from the bindings
-    if (sh.L?.mode === 'desktop') manual.splice(manual.findIndex((s) => s.platform), 0, keySection(input, game.padLabels, !!game.mouseLook));
-    sh.help = createHelp({
-      title: game.title || entry.title, manual,
-      area: menuArea,
-      hold: (step) => {
-        if (!sh.menuOpen) { sh.autosave(); sound.pauseLoops(true); sh.menuOpen = true; sh.releaseLock(); }
-        pauseFrame.suppress = true; pauseFrame.sync();
-        sh.overlayStep = step;
-        input.reset(); pad.releaseAll();
-      },
-      toMenu: () => { sh.overlayStep = null; if (!pause.open) pause.show(menuPage()); pauseFrame.suppress = false; placeMenu(); pauseFrame.sync(); input.reset(); },
-      play: () => { sh.overlayStep = null; pauseFrame.suppress = false; closeMenu(); },
-    });
-    if (sh.menuOpen && !sh.overlayStep) pause.refresh();
-  });
-
   // Sharing and friends (share-game.js): the share row in the pause menu, the scanner (k.scan), a friend's ask
-  // to join, what friends see, world pictures. While its screen is up the game stays paused, like the Guide's.
+  // to join, what friends see, world pictures. While its screen is up the game stays paused
+  // and overlayStep reads the controller.
   let shareFromGame = false;
   const shareGame = createShareGame({
     k, entry, cloud, gameTitle: (id) => GAMES.find((g) => g.id === id)?.title,
@@ -99,20 +72,11 @@ export function createPause(sh) {
       pauseFrame.suppress = false; placeMenu(); pause.refresh(); pauseFrame.sync(); input.reset();
     },
   });
-  // A key or button of the game's opens the Guide (Cragmoor's T: ready to search); closing it goes back to the game
-  k.openHelp = (which = 'manual') => {
-    if (!sh.help.has || sh.menuOpen || sh.blocked) return false;
-    sh.releaseLock();
-    sh.help.open({ from: 'game', search: which !== 'manual' });
-    return true;
-  };
-
-  // The pause menu: Resume, Guide, the game's Graphics, Sound | Music, Controls (computers), Home.
+  // The pause menu: Resume, Invite and Scan code, the game's Graphics, Sound | Music, Controls (computers), Home.
   // New games start from each game's own main screen; Adjust split is in Settings → Screen.
   function pausePage() {
     const on = (v) => (v ? 'On' : 'Off');
     const items = [{ label: 'Resume', main: true, pick: () => closeMenu() }];
-    if (sh.help.has) items.push({ label: 'Guide', pick: () => sh.help.open() });
     items.push(...shareGame.items());     // Invite, Scan code (share-game.js)
     if (k.graphics.on) items.push({ label: 'Graphics', value: k.graphics.label(), pick: () => k.graphics.open(pause) });
     items.push({ label: `Sound: ${on(k.soundOn())}`, row: 'sound', pick: () => k.soundOn(!k.soundOn()) });
@@ -196,7 +160,6 @@ export function createPause(sh) {
   addEventListener('popstate', () => { history.pushState({ faGame: 1 }, ''); input.onSystem?.('menu'); });
   function toggleMenu() {
     if (shareGame?.open) { shareGame.escape(); return; }
-    if (sh.overlayStep && sh.help.escape()) return;   // START / Escape on the Guide: back to the menu
     if (sh.menuOpen) closeMenu(); else openMenu();
   }
   Object.assign(sh, { menuArea, frameArea, pause, pauseFrame, gameFrame, placeMenu, shareGame, ownMenu, openMenu, closeMenu, toggleMenu, menuStep });

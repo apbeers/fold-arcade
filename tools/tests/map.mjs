@@ -30,12 +30,12 @@ export const CORE = [/^kit\/kit\.(js|css)$/, /^play\.html$/, /^sw\.js$/, /^tools
 // Tests that go through every game, each game a quick smoke run: a game's change runs them for that game
 // only (FOLD_GAMES=<ids>; the test takes its games from lib/games.mjs). Which games each one covers:
 export const SMOKE = {
-  'browser/screens': () => true, 'bots/manual': () => true,
+  'browser/screens': () => true,
   'browser/saves': (id) => !is3d(id) && resumes(id), 'bots/monkey': (id) => !is3d(id),
 };
 
 // Kit tests that open a game only as something to test the kit with: a change to that game doesn't run them.
-export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/kit-crash', 'browser/layout', 'browser/manual', 'browser/migrate', 'browser/people', 'browser/storage', 'browser/touch', 'browser/updates'];
+export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/kit-crash', 'browser/layout', 'browser/migrate', 'browser/people', 'browser/storage', 'browser/touch', 'browser/updates'];
 
 // Each kit file: its contract tests (besides bots/kit-<name>*, found by name) and which games use it
 // (a pattern searched in each game's files: those games get a smoke run; 'all': every game; null: none).
@@ -50,7 +50,7 @@ export const KIT = {
   // the shell kit.js starts, in four parts: every game runs in them, so each has a smoke run
   'kit/desktop.js': { tests: ['browser/desktop*', 'browser/touch', 'browser/share-world-computer'], uses: 'all' },
   'kit/screen.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/touch', 'browser/desktop*'], uses: 'all' },
-  'kit/pause.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/kit-crash', 'browser/touch', 'browser/manual', 'browser/android', 'browser/desktop', 'browser/people', 'browser/newer-save'], uses: 'all' },
+  'kit/pause.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/kit-crash', 'browser/touch', 'browser/android', 'browser/desktop', 'browser/people', 'browser/newer-save'], uses: 'all' },
   'kit/loop.js': { tests: ['browser/kit-crash', 'browser/kit-frame', 'browser/touch', 'browser/saves', 'browser/newer-save', 'browser/online', 'bots/quality'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/desktop*'], uses: 'all' },
   'kit/storage.js': { tests: [...STORE, 'browser/newer-save', 'bots/kit-save-safety', 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
@@ -90,10 +90,6 @@ export const KIT = {
   'kit/smooth.js': { tests: ['bots/kit-session', 'bots/together'], uses: /\bSmooth\b/ },
   'kit/vendor/qr.min.js': { tests: [...PEOPLE, 'bots/kit-codes', 'browser/people'], uses: null },
   'kit/vendor/three.min.js': { tests: [], uses: /k\.three\b/ },
-  'kit/manual.js': { tests: ['bots/manual', 'browser/manual'], uses: null },
-  'kit/manual-data.js': { tests: ['bots/manual', 'browser/manual'], uses: null },
-  'kit/help.js': { tests: ['browser/manual'], uses: null },
-  'kit/help.css': { tests: ['browser/manual'], uses: null },
   'kit/offline.js': { tests: ['browser/updates', 'browser/android'], uses: null },
   'kit/retired.js': { tests: ['bots/storage-only'], uses: null },
   'kit/updates.js': { tests: ['browser/updates'], uses: null },
@@ -102,10 +98,10 @@ export const KIT = {
   'kit/menu.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-worlds'], uses: /k\.menu\b/ },
   'kit/frame.js': { tests: ['browser/kit-frame', 'browser/layout-folds', 'browser/kit-theme', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
   'kit/frame.css': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/touch'], uses: /k\.menu\b/ },
-  'kit/textbox.js': { tests: ['browser/kit-frame', 'browser/manual'], uses: null },
+  'kit/dom.js': { tests: ['browser/online*'], uses: null },
+  'kit/textbox.js': { tests: ['browser/kit-frame'], uses: null },
   'kit/notice.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/storage', 'browser/arcade'], uses: /k\.notice\b/ },
   'kit/graphics.js': { tests: ['bots/quality', 'browser/kit-frame'], uses: /k\.graphics\b|graphics:/ },
-  'kit/platform-manual.js': { tests: ['bots/manual', 'browser/manual'], uses: null },
   'kit/calibrate.js': { tests: ['browser/arcade', 'browser/layout'], uses: null },
 };
 
@@ -131,7 +127,6 @@ export const PARTS = {
     'guide.js': ['bots/cragmoor-goals', ...SCREENS],
     'lamps.js': ['bots/cragmoor-mesh', ...LOOKS],
     'looks.js': ['bots/quality', ...LOOKS, 'browser/cragmoor-perf'],
-    'manual.js': [],
     'mapview.js': SCREENS,
     'mesh.js': ['bots/cragmoor-play', ...LOOKS, 'browser/cragmoor'],
     'mobs.js': ['bots/cragmoor-fishing', 'browser/cragmoor-perf', ...JOINED],
@@ -164,10 +159,10 @@ const DOCS = ['bots/testmap'];
 export const PATHS = [
   [/\.md$|^docs\/|^CLAUDE\.md$/, DOCS, 'docs'],
   [/^manifest\.webmanifest$|^icons\//, ['bots/files', 'bots/storage-only', 'browser/arcade'], 'the offline file list, app manifest and icons'],
-  [/^games\/games\.js$/, ['bots/files', 'bots/manual', 'bots/new-game', 'browser/arcade', 'browser/saves'], 'the list of games'],
+  [/^games\/games\.js$/, ['bots/files', 'bots/new-game', 'browser/arcade', 'browser/saves'], 'the list of games'],
   [/^games\/_template\/|^tools\/new-game\.mjs$|^package\.json$/, ['bots/new-game', 'browser/new-game'], 'making a new game'],
   [/^index\.html$/, ['browser/home-header', 'browser/arcade', 'browser/updates', 'browser/android', 'browser/people'], 'the home screen'],
-  [/^settings\.html$/, ['browser/arcade', 'browser/updates', 'browser/manual', 'browser/people'], 'the Settings page'],
+  [/^settings\.html$/, ['browser/arcade', 'browser/updates', 'browser/people'], 'the Settings page'],
   [/^site\.css$/, ['browser/home-header', 'browser/arcade', 'browser/updates', 'browser/people'], 'the pages’ style'],
   [/^server\//, ['server/pytest', ...ONLINE, ...PEOPLE], 'the platform server (its pytest suite)'],
   [/^tools\/precache\.mjs$/, ['bots/files', 'browser/updates', 'browser/android'], 'the offline file list'],
@@ -182,14 +177,14 @@ export const AREA = {
     'bots/cragmoor-grass', 'bots/cragmoor-goals', 'bots/cragmoor-moves', 'bots/cragmoor-sheep', 'bots/cragmoor-switches', 'bots/cragmoor-weather', 'bots/cragmoor-modes',
     'bots/cragmoor-play', 'bots/cragmoor-map'],
   'cragmoor-ui': ['browser/cragmoor-fog', 'browser/cragmoor-looks*', 'bots/cragmoor-looks', 'bots/quality', 'browser/cragmoor',
-    'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
+    'bots/cragmoor-modes', 'bots/cragmoor-goals', 'browser/desktop*', 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-retired', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'bots/kit-migrate*', 'browser/saves', 'browser/storage', 'browser/migrate', 'browser/cragmoor-worlds'],
   people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/scan-join', 'browser/share-world*', 'browser/launch-join', 'browser/cloud-trouble', 'server/pytest'],
   multiplayer: ['bots/together', 'bots/cragmoor-coop', 'bots/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'browser/rivet-duo', 'bots/kit-lockstep', ...ONLINE],
-  kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/kit-crash', 'browser/layout', 'browser/touch', 'browser/saves',
-    'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
+  kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/monkey', 'browser/kit-crash', 'browser/layout', 'browser/touch', 'browser/saves',
+    'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/screens', 'browser/desktop*'],
   games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-online', 'bots/knockabout', 'bots/rivet', 'bots/rivet-duo', 'bots/strumline',
-    'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade', 'bots/new-game', 'browser/new-game'],
+    'bots/trucks', 'bots/monkey', 'browser/screens', 'browser/saves', 'browser/arcade', 'bots/new-game', 'browser/new-game'],
   server: ['server/pytest', ...ONLINE, ...PEOPLE],
   docs: DOCS,
   perf: ['bots/quality', 'bots/cragmoor-looks', 'browser/cragmoor-looks*', 'bots/cragmoor-perf', 'bots/cragmoor-mesh', 'browser/cragmoor-perf'],

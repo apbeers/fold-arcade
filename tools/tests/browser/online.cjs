@@ -67,13 +67,13 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     await A.p.screenshot({ path: path.join(OUT, 'online-chat.png'), clip: TOP });
     await C.p.click('.fa-talk-btn');
     await C.p.click('#fa-talk-panel .fa-talk-person:has-text("Bob") button');
-    await C.p.click('#fa-talk-panel .fa-help-close');
+    await C.p.click('#fa-talk-panel .fa-talk-close');
     await B.p.waitForTimeout(1100);                                   // (one line a second from each phone)
     await B.p.fill('#fa-talk-panel .fa-talk-input', 'only Ann hears this');
     await B.p.press('#fa-talk-panel .fa-talk-input', 'Enter');
     await until(() => A.p.evaluate(() => document.body.textContent.includes('only Ann hears this')), 8000);
     check('…Cat muted Bob: his next message reaches Ann, not Cat', await A.p.evaluate(() => document.body.textContent.includes('only Ann hears this')) && !(await C.p.evaluate(() => document.body.textContent.includes('only Ann hears this'))));
-    await B.p.click('#fa-talk-panel .fa-help-close');
+    await B.p.click('#fa-talk-panel .fa-talk-close');
 
     // the race
     await A.p.bringToFront();

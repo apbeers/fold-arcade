@@ -159,10 +159,20 @@ body[data-locked="1"] #fa-game { cursor: none; }
 .fa-talk-old { opacity: 0; }
 .fa-talk-join, .fa-talk-leave { color: #c8f0a0; font-style: italic; }
 .fa-talk-btn { position: absolute; right: 8px; bottom: 8px; pointer-events: auto; font-size: 17px; background: #0b0f18c0; border: 1.5px solid #3a4766; border-radius: 10px; padding: 3px 8px; -webkit-tap-highlight-color: transparent; }
-.fa-talk-panel { z-index: 24; border-radius: 12px 12px 0 0; }
+/* the chat panel: 14-15 px text on a game screen of about 460 x 330 (open Duo) or 390 x 280 (a plain phone) */
+.fa-talk-panel { position: fixed; z-index: 24; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px 12px 0 0; background: #0b0f18; color: #e6e9ef; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Rounded", system-ui, sans-serif; }
+.fa-talk-panel[hidden] { display: none; }
+.fa-talk-panel button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+.fa-talk-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #141a27; border-bottom: 1px solid #222b3d; flex: none; }
+.fa-talk-title { font-weight: 800; font-size: 15px; letter-spacing: .03em; }
+.fa-talk-panel .fa-talk-button { flex: none; background: #263048; border: 1.5px solid #3a4766; border-radius: 9px; padding: 5px 10px; font-weight: 700; font-size: 14px; min-height: 34px; min-width: 34px; }
+.fa-talk-panel .fa-talk-button:active { background: #34416a; }
+.fa-talk-panel .fa-talk-close { background: #3a2228; border-color: #5a3238; color: #ffb0b0; }
+.fa-talk-input { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 16px; /* 16px: iOS doesn't zoom */ color: #e6e9ef; background: #0e1320; border: 1.5px solid #2f3a55; border-radius: 9px; padding: 5px 9px; height: 34px; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.fa-talk-input:focus { outline: none; border-color: #8fc3ff; }
 .fa-talk-quick { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 8px 0; flex: none; }
 .fa-talk-row { display: flex; gap: 6px; padding: 6px 8px; flex: none; }
-.fa-talk-log { padding: 0 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.fa-talk-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; padding: 0 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .fa-talk-log .fa-talk-line { background: #1a2232; text-shadow: none; }
 .fa-talk-who { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 5px 8px 7px; border-top: 1px solid #1c2333; flex: none; font-size: 13px; }
 .fa-talk-person { display: flex; align-items: center; gap: 5px; }

@@ -44,7 +44,7 @@ const VIEW = { width: 1440, height: 900 };
     const home = await p.evaluate(() => { const r = [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent === 'Home').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     await p.mouse.move(home.x, home.y); await frame(p);
     const hov = await p.evaluate(() => document.querySelector('#fa-menu button.sel')?.textContent);
-    check('…the arrows and Tab move down it, the mouse picks what it is over', sel === 'Sound: On' && hov === 'Home', `${sel}, ${hov}`);
+    check('…the arrows and Tab move down it, the mouse picks what it is over', sel === 'Controls' && hov === 'Home', `${sel}, ${hov}`);
     // Enter picks: Resume back to playing; a click on Resume does the same
     const res = await p.evaluate(() => { const r = [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent === 'Resume').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     await p.mouse.move(res.x, res.y); await frame(p); await p.mouse.move(5, 5); await frame(p);

@@ -55,7 +55,7 @@ export function createScreen(sh) {
     gameBox.hidden = sh.blocked;
     block.hidden = !sh.blocked;
     if (sh.blocked) {
-      if (!wasBlocked && (sh.started || sh.crashed)) { sh.autosave(); sh.help.closeAll(); sh.closeMenu(); input.reset(); pad.releaseAll(); }
+      if (!wasBlocked && (sh.started || sh.crashed)) { sh.autosave(); sh.closeMenu(); input.reset(); pad.releaseAll(); }
       sound.pauseLoops(true);
       const [title, text] = BLOCK_TEXT[sh.L.mode];
       block.innerHTML = '';
@@ -120,7 +120,6 @@ export function createScreen(sh) {
     if (sh.L.pad) pad.layout(sh.L.pad, sh.L.mode);
     stats.place(g.x + (g.w - cw) / 2 + 4, g.y + (g.h - ch) / 2 + GAME_INSET_TOP * scale + 2);
     sh.placeMenu();
-    sh.help.place();
     talk?.place();
     if ((resized || glResized) && sh.started) sh.render();
   }

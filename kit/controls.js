@@ -9,7 +9,6 @@
 //     ui: true shows Interface size (a wideView game: its HUD and menus smaller on a big screen; kept with
 //     the keys as `ui`, 1 to 0.5, for every such game on this device; onMouse is called on a change)
 //     .show() / .close(force) / .open / .key(e) (a key while open: true when used)
-//   keySection(input, padLabels, mouse) -> { title, body }   the manual's "Keyboard and mouse" page
 //   keyHint(input, padLabels, mouse) -> 'WASD / arrows: move · Space: Jump · … · Esc: menu'   the line over the game
 
 import { BUTTONS, keyName, loadKeys, saveKeys } from './input.js';
@@ -35,16 +34,6 @@ export function rows(input, padLabels = {}, mouse = true) {
 }
 
 const keysText = (codes) => (codes.length ? codes.map(keyName).join(', ') : '(none)');
-
-export function keySection(input, padLabels, mouse = true) {
-  const list = rows(input, padLabels, mouse);
-  const move = list.filter((r) => r.move).map((r) => shown(input, r.name, mouse).map(keyName)).flat();
-  const lines = [`Move: ${move.join(', ')}.`];
-  for (const r of list) if (!r.move && shown(input, r.name, mouse).length) lines.push(`${r.label}: ${keysText(shown(input, r.name, mouse))}.`);
-  lines.push('Esc: pause menu (and lets go of the mouse). F11: full screen. F3: stats.',
-    'Change any key in the pause menu → Controls (this game), or Settings → Keyboard and mouse (every game).');
-  return { title: 'Keyboard and mouse', body: lines.join('\n') };
-}
 
 // The one-line key hint over the game on a computer (desktop.js): moving, then the buttons the game names
 // (padLabels, game.keys labels; their first words), each with its first key, then Esc. Kit buttons the game

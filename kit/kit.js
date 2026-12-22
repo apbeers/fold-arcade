@@ -59,9 +59,6 @@
 //                                  // far past the 320 x 225 game screen it reaches); the HUD stays 320 x 225
 //   }
 //
-// The Guide, every game: ship games/<id>/manual.js (export const MANUAL = [{ title, body }]); the pause menu's
-// Guide shows it followed by the arcade's own pages (platform-manual.js), with one search over both; see help.js.
-//
 // `k` gives the game:
 //   k.input     buttons and sticks (input.js)        k.sound    tone/noise/play('coin') (sound.js)
 //   k.store     the game's own key/value storage (synced to the player's other devices)
@@ -99,7 +96,6 @@
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //   k.desktop   true on a computer (the game fills the window; keyboard and mouse; no touch controller)
 //   k.view      the 3D view in game pixels { x, y, w, h }: { 0, 0, 320, 225 } unless wideView reaches past it
-//   k.openHelp('manual' | 'search')  opens the Guide from the game (search: ready to type a question)
 //   k.cover     what the phone draws over the game, in game pixels ({ x, y, w, h }), or null:
 //               on the outer screen, the status bar pill in the top-right corner. Keep text
 //               and buttons out of it. k.hudRight is the right edge to use for the top HUD
@@ -153,7 +149,6 @@ import * as util from './util.js';
 import { createTracker } from './achievements.js';
 import { createStats } from './stats.js';
 import { createQuality } from './quality.js';
-import { loadManual } from './manual-data.js';
 import { createMenu } from './menu.js';
 import { notice } from './notice.js';
 import { createGraphics } from './graphics.js';
@@ -173,13 +168,11 @@ export async function boot() {
   try { await open(entry, opts); } catch (e) {
     // it couldn't even start: the same shell, with a stand-in that says so (and never touches its save)
     document.body.replaceChildren();
-    start({ title: entry.title, init() { throw e; }, update() {}, draw() {} }, entry, { manual: opts.manual });
+    start({ title: entry.title, init() { throw e; }, update() {}, draw() {} }, entry);
   }
 }
 async function open(entry, opts) {
-  // The game's manual (games/<id>/manual.js) loads alongside it, for the Guide.
-  const [mod, manual] = await Promise.all([import(`../games/${entry.id}/game.js`), loadManual(entry.id)]);
-  opts.manual = manual;
+  const mod = await import(`../games/${entry.id}/game.js`);
   registerGame(entry.id, { save: mod.default.saveVersion || 1, ...(mod.default.dataVersions || {}) });
   await migrate();      // data from older layouts is carried over first (migrate.js); never stops the game starting
   const fresh = cloud.fresh([`g:${entry.id}`]);      // played on another device? its save first, if it comes within 1.5 s
@@ -238,10 +231,10 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     started: false,      // the game's init has run
     blocked: false,      // the game can't be shown (held sideways)
     crashed: null,       // the error that stopped the game
-    menuOpen: false,     // the pause menu, or a kit page from it (Guide, Controls), is up: the game waits
+    menuOpen: false,     // the pause menu, or a kit page from it (Share, Controls), is up: the game waits
     overlayStep: null,   // a kit page over the menu that reads the buttons: step(input)
     newerWaits: null,    // while asking about newer progress: what "Keep playing this one" does (also closing the question)
-    help: null, uiScale: 1, savedAt: 0,
+    uiScale: 1, savedAt: 0,
   };
   const input = new Input();
   const k = {

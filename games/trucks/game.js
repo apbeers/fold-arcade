@@ -546,6 +546,7 @@ export default {
         locked ? [`LOCKED: FINISH ${STAGES[s.stageIndex - 1].name}`, '#ff5d73'] : best != null ? `BEST ${fmtTime(best)}` : 'NOT FINISHED YET',
         [locked ? 'B: GARAGE' : 'A: DRIVE    B: GARAGE', '#e6e9ef', !locked],
         [`COINS ${s.wallet}`, '#ffd34d'],
+        ['A GAS · B BRAKE · ◀▶ LEAN AND FLIP', '#5d6578'],
       ] });
       // a button to tap for the garage (B does the same)
       const g = GARAGE_BTN;

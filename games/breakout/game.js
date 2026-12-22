@@ -52,10 +52,10 @@ const LEVELS = [
 const COLORS = { 1: '#ff5d73', 2: '#ff9f43', 3: '#ffd34d', 4: '#4cd47f', 5: '#3fa7ff', H: '#a0a8bd' };
 const POINTS = { 1: 50, 2: 40, 3: 30, 4: 20, 5: 10, H: 60 };
 const POWERS = {
-  wide: { label: 'W', color: '#3fa7ff' },
-  multi: { label: 'M', color: '#4cd47f' },
-  slow: { label: 'S', color: '#ffd34d' },
-  life: { label: '+', color: '#ff5d73' },
+  wide: { label: 'W', says: 'WIDE PADDLE', color: '#3fa7ff' },
+  multi: { label: 'M', says: 'MULTIBALL', color: '#4cd47f' },
+  slow: { label: 'S', says: 'SLOW BALL', color: '#ffd34d' },
+  life: { label: '+', says: 'EXTRA LIFE', color: '#ff5d73' },
 };
 
 let s; // all game state; init() rebuilds it
@@ -175,6 +175,7 @@ function hitBrick(k, ball, b, prevX, prevY) {
 
 function applyPower(k, type) {
   burst(k, s.paddle.x, PADDLE_Y, POWERS[type].color, 14);
+  k.fx.text(s.paddle.x, PADDLE_Y - 14, POWERS[type].says, POWERS[type].color);
   k.sound.play('coin');
   if (type === 'wide') s.wideTimer = 12;
   if (type === 'slow') { s.slowTimer = 10; s.balls.forEach((b) => { if (!b.stuck) setSpeed(b); }); }
