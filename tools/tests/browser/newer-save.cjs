@@ -38,6 +38,12 @@ const pick = (p, label) => p.evaluate((label) => { const b = [...document.queryS
       await pick(p, 'Keep playing this one');
       check('Keep playing this one: it’s saved', !!(await until(async () => (await slot(p)).score !== 777, 4000)));
       check('…and the other device’s is put aside', (await kept(p)).includes('tablet'), (await kept(p)).join());
+      p.on('dialog', (d) => d.accept());
+      await p.goto(BASE + 'settings.html');
+      const row = await until(() => p.evaluate(() => [...document.querySelectorAll('#games .row')].find((r) => /put aside/.test(r.textContent))?.textContent), 5000);
+      check('Settings lists the save put aside', /Put back/.test(row || ''), row);
+      await pick(p, 'Put back');
+      check('…and puts it back, putting the other aside', !!(await until(async () => (await slot(p)).score === 777, 4000)) && (await kept(p)).includes('mine'));
     }
     check('no errors', !p.errors.length, p.errors.join('; '));
     await ctx.close();
