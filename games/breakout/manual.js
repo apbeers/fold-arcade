@@ -1,4 +1,4 @@
-// Breakout's player manual: shown by the kit's Guide viewer and used by the game helper (Ask).
+// Breakout's player manual: shown and searched by the kit's Guide (kit/manual.js).
 // Plain text, short sections. Keep it true to game.js when the game changes.
 export const MANUAL = [
   { title: 'The goal', body: 'Bounce the ball off your paddle to smash every brick on the screen. Clear all the bricks to finish the level and move on to the next one. You lose a life when every ball falls past your paddle.' },
@@ -8,5 +8,5 @@ export const MANUAL = [
   { title: 'Combos', body: 'Break bricks one after another without the ball touching your paddle to build a combo: each brick in the combo rings a little higher. Every fifth brick in a combo pays a bonus of ten points times the combo, so 50 at five, 100 at ten and so on. The combo starts again when the ball hits the paddle or you lose a life.' },
   { title: 'Power-ups', body: 'Sometimes a broken brick drops a capsule. Catch it with the paddle to use it.\nW (blue): wide paddle for about 12 seconds.\nM (green): multiball, every ball in play splits into three.\nS (yellow): slow ball for about 10 seconds.\n+ (red): an extra life, up to nine.\nPower-ups end when you lose a life.' },
   { title: 'Lives and levels', body: 'You start with three lives, shown as hearts at the top right. There are four brick layouts; after the fourth they repeat, and each new level starts the ball a little faster. When the last life is gone your score goes on the high score board. Press A to play again.' },
-  { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Ask, Sound and Home. Your bricks, score, lives and level are saved by themselves. When you come back the ball is back on the paddle, ready to launch.' },
+  { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Sound and Home. Your bricks, score, lives and level are saved by themselves. When you come back the ball is back on the paddle, ready to launch.' },
 ];

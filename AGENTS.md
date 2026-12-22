@@ -46,8 +46,7 @@ contributor:
 6. **Offline first, always.** Everything on the platform must work with no connection once the app has
    been opened online: every game, page and asset is listed in `files.json` (`node tools/precache.mjs`),
    downloaded to the phone and served from there. No game may need the network to start or play (only
-   multiplayer, which goes through the platform server, and the first download). Nothing loads from another site at runtime,
-   except the game helper's model, downloaded once and kept on the phone.
+   multiplayer, which goes through the platform server, and the first download). Nothing loads from another site at runtime.
 7. **Saves survive updates.** A player's save from any older version must still load. Bump `saveVersion`
    and add a conversion in `saveMigrations` (the kit chains them and keeps any save that fails to convert,
    so a fixed update can bring it back). Big games like Cragmoor always do this; never just drop old saves.

@@ -33,12 +33,12 @@ Delete each item when it ships; delete this file when it's empty.
 - Missing tests: a scaffolded game runs; signed out remotely; quota full; opening a game from a friend's Join.
 
 ## 4. Remove and simplify
-- Dead: `kit/worlds-screen.js` (~115), unused menu/frame canvas pages (~60), `newGameMode`, unused exports, `net.pairing` check, relay-to-all, `GET /asks/<id>`, `retire_old_schema`, stale map patterns and wording ("signalling", relay 60/s).
+- Dead: relay-to-all, `GET /asks/<id>`, `retire_old_schema`, stale map patterns and wording ("signalling", relay 60/s).
 - One share/scan path: `net.js` screens into `share.js`; `k.online` stops repeating `cloud`; `session.js` folds into `online.js`; one `add_member` on the server.
 - People see two codes: My code (add me) and Invite (join this). The private sign-in code lives in Settings. "Once" invites and the 3-word add-me code go.
 - A kit "play together" screen: host, join, lobby, errors, leaving, "you're alone". Kart Rally, Knockabout, Cragmoor and the template use it.
-- Split `kit.js` (991 lines) into desktop/mouse, layout, pause menu. A game that throws shows a message and Home, not a black screen.
-- If the owner agrees: the AI helper model, games and Cragmoor extras below.
+- Split `kit.js` (991 lines) into desktop/mouse, layout, pause menu.
+- The Cragmoor extras below.
 
 ## 5. Easy to add a game
 - Template: joining works by touch (it says Y; the pad has A and B), shows online errors, opens from `k.launch.world`, uses `k.menu`, exports `_debug`, passes the tests as generated. The test stub gains `k.util`, `k.scores`, `k.achieve`.
@@ -46,5 +46,5 @@ Delete each item when it ships; delete this file when it's empty.
   Targets: root 4-5 KB (platform first, fix the "online server is on full-features" line) · games 5 · kit 22 → 7 · Cragmoor 15 → 7 · `docs/online.md` 25 → 4 with the wire contract in `server/API.md` · tests README 18 → 3. A test checks sizes and dead links.
 
 ## Owner decisions
-1. Remove the on-device AI model (keep Guide search)? 2. Which games stay? 3. Cragmoor extras (vaults and boss, bees and cooking, two of three texture packs, many option rows)? 4. Test gate now, or later?
-Assumed unless the owner says otherwise: on sign-in the account's save wins; Remove really keeps someone out; old save versions last 30 days. The old-save importer stays until the owner says their wife's old world has carried over.
+1. (done) 2. Which games stay? 3. Cragmoor extras (vaults and boss, bees and cooking, two of three texture packs, many option rows)? 4. Test gate now, or later?
+Assumed unless the owner says otherwise: on sign-in the account's save wins; Remove really keeps someone out; old save versions last 30 days. The old-save importer is permanent.

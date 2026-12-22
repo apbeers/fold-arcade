@@ -24,7 +24,7 @@
 // swaps hosts: when the host drops, the others claim the lease (the server lets exactly one win), the winner
 // hosts from its own copy, the rest link to it and send again what they sent in the last few seconds with
 // send(type, data, 0, { resend: true }). Leaving, or the app going to the background, hands the host over
-// to another player first (with the game's handOver() snapshot). Chat (room.say, chat.js overlay) goes
+// to another player first (with the game's handOver() snapshot). Chat (room.say, talk.js overlay) goes
 // through the server and is never stored. A world's cloud store follows the host: its copy wins (vault-cloud
 // worldRole).
 

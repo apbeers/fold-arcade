@@ -4,8 +4,7 @@
 // clear of the outer screen's status bar pill (the panel is centred and no wider than the room left of it),
 // and works by touch, mouse (hover highlights, click picks, the wheel scrolls), keyboard and controller (the
 // kit calls model.step). Always closable: ✕ on the panel, B, Esc, or a tap outside it (unless the page has
-// no way back: a game's own main menu). Also owns loadKitCss() (frame.css: frame, text box and notices) and
-// swipeAway() (drag a panel away to close it, used by Ask).
+// no way back: a game's own main menu). Also owns loadKitCss() (frame.css: frame, text box and notices).
 //
 //   const f = createFrame({ model, id: 'fa-frame', area: () => ({ x, y, w, h }), cover: () => rect | null })
 //   f.sync()   each frame: draws again when the page changed;  f.place()   after the layout changed
@@ -49,7 +48,6 @@ const THEME_VARS = {
   accent: 'accent', backdrop: 'backdrop', blur: 'blur', clear: 'clear', notice: 'notice', noticeRadius: 'notice-radius', noticeShadow: 'notice-shadow',
   more: 'more', moreLine: 'more-line',
 };
-export const themeNames = () => Object.keys(THEME_VARS);
 // Put a theme on an element (the menu frame's root, the notices box); null puts the default look back.
 export function applyTheme(el, theme) {
   if (!el) return;
@@ -73,14 +71,12 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
   root.addEventListener('click', (e) => { if (e.target === root) model.back(); });
 
   let shownRev = -1, shownSig = '', boxes = new Map(), fitKey = '', suppress = false, themed;
-  // a page's own screen (custom: see menu.js): one canvas, kept between renders so a drag isn't cut off
-  let canvasEl = null, custom = null, ptrId = null;
   // the model's theme, put on the root when it changes
   const theming = () => { if (model.theme !== themed) { themed = model.theme; applyTheme(root, themed); shownSig = ''; fitKey = ''; } };
 
   function sig(p) {
-    return JSON.stringify([p.logo, p.look, p.custom ? [p.custom.w, p.custom.h] : 0, p.title, p.text, p.hint, p.foot, p.status, p.back === null, model.focus, model.editing,
-      p.items.map((it) => [it.label, it.sub, it.value, it.off, it.danger, it.main, it.row, it.color, it.icon, it.kind, it.more?.label, it.subColor, it.pic ? it.pic.length : 0, it.dot])]);
+    return JSON.stringify([p.look, p.title, p.text, p.hint, p.foot, p.status, p.back === null, model.focus, model.editing,
+      p.items.map((it) => [it.label, it.sub, it.value, it.off, it.danger, it.main, it.row, it.color, it.icon, it.kind, it.more?.label, it.pic ? it.pic.length : 0, it.dot])]);
   }
 
   function render() {
@@ -100,7 +96,6 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       x.addEventListener('click', (e) => { e.stopPropagation(); model.back(); });
       panel.append(x);
     }
-    if (p.logo) panel.append(h('div', 'fa-frame-logo', p.logo));
     if (p.title) panel.append(h('div', 'fa-frame-title', p.title));
     for (const line of p.text) panel.append(h('div', 'fa-frame-text', line));
     const list = h('div', 'fa-frame-items');
@@ -139,7 +134,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
         if (it.dot) { const d = h('span', 'fa-frame-livedot'); d.style.background = it.dot; d.style.color = it.dot; lab.prepend(d); }
         if (it.color && !it.value) lab.style.color = it.color;
         words.append(lab);
-        if (it.sub) { const sb = h('span', 'fa-frame-sub', it.sub); if (it.subColor) sb.style.color = it.subColor; words.append(sb); }
+        if (it.sub) words.append(h('span', 'fa-frame-sub', it.sub));
         el.append(words);
         if (it.value != null && it.value !== '') {
           const v = h('span', 'fa-frame-value');
@@ -182,8 +177,6 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       } else { rowEl = null; rowName = null; list.append(el); }
     });
     panel.append(list);
-    custom = p.custom || null;
-    if (custom) panel.append(customCanvas());
     if (p.status?.length) {
       // the saved / synced line (storage status): a green or red dot each
       const st = h('div', 'fa-frame-status');
@@ -200,40 +193,6 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
     fit();
   }
 
-  function customCanvas() {
-    if (!canvasEl) {
-      const c = canvasEl = h('canvas', 'fa-frame-canvas');
-      const at = (e) => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) / (r.width || 1) * custom.w, y: (e.clientY - r.top) / (r.height || 1) * custom.h }; };
-      const send = (type, e) => { if (!custom?.pointer) return; try { custom.pointer({ type, ...at(e), mouse: e.pointerType === 'mouse', button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }); } catch (err) { console.warn(err); } };
-      c.addEventListener('pointerdown', (e) => {
-        if (ptrId != null) return;
-        ptrId = e.pointerId; try { c.setPointerCapture(e.pointerId); } catch { /* fine */ }
-        e.preventDefault(); send('down', e);
-      });
-      c.addEventListener('pointermove', (e) => { if (ptrId == null || ptrId === e.pointerId) send('move', e); });
-      const end = (type) => (e) => { if (ptrId !== e.pointerId) return; ptrId = null; send(type, e); };
-      c.addEventListener('pointerup', end('up'));
-      c.addEventListener('pointercancel', end('cancel'));
-      c.addEventListener('pointerleave', (e) => { if (ptrId == null) send('leave', e); });
-      c.addEventListener('contextmenu', (e) => e.preventDefault());
-      c.addEventListener('click', (e) => e.stopPropagation());
-    }
-    return canvasEl;
-  }
-  // The custom canvas, drawn again every frame at the size it has (sharp on any screen)
-  function paintCustom() {
-    if (!custom || !canvasEl?.isConnected) return;
-    const cw = canvasEl.clientWidth;
-    if (!cw) return;
-    const dpr = Math.min(2, globalThis.devicePixelRatio || 1), bw = Math.round(cw * dpr), bh = Math.round(bw * custom.h / custom.w);
-    if (canvasEl.width !== bw || canvasEl.height !== bh) { canvasEl.width = bw; canvasEl.height = bh; }
-    const g = canvasEl.getContext('2d');
-    g.setTransform(bw / custom.w, 0, 0, bw / custom.w, 0, 0);
-    g.clearRect(0, 0, custom.w, custom.h);
-    g.imageSmoothingEnabled = false;
-    try { g.save(); custom.draw?.(g); g.restore(); } catch (e) { console.warn('menu custom draw failed', e); }
-  }
-
   // Text size: as big as fits (on a computer it feels big); if the content is still taller than the room, smaller
   // first (down to MIN_FS), and only then does the panel scroll. Never fits against a hidden or unstyled panel
   // (nothing to measure: it would stay at the biggest size), and never trusts a size it measured before: place()
@@ -246,14 +205,8 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
     if (!force && key === fitKey) return;
     fitKey = key;
     const big = Math.max(14, Math.min(30, r.w * 0.045, r.h * 0.07));
-    let size = custom ? Math.min(big, 16) : big;
+    let size = big;
     root.style.setProperty('--fa-fs', `${size}px`);
-    if (custom && canvasEl?.isConnected) {
-      // a page's own screen takes what the buttons leave, never wider than the panel: its width follows the room
-      canvasEl.style.width = '';
-      const spare = panel.clientHeight - (panel.scrollHeight - canvasEl.clientHeight);
-      if (panel.scrollHeight > panel.clientHeight + 1 && spare > 60) canvasEl.style.width = `${Math.floor(spare * custom.w / custom.h)}px`;
-    }
     for (let n = 0; n < 24 && size > MIN_FS && panel.scrollHeight > panel.clientHeight + 1; n++) {
       size = Math.max(MIN_FS, size * 0.93);
       root.style.setProperty('--fa-fs', `${size}px`);
@@ -292,7 +245,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
   return {
     el: root,
     place,
-    // hidden for a moment while a kit screen opened from it is up (Guide, Ask, Controls); the model stays open
+    // hidden for a moment while a kit screen opened from it is up (Guide, Controls); the model stays open
     get suppress() { return suppress; },
     set suppress(v) { suppress = !!v; },
     sync() {
@@ -303,48 +256,8 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       if (!open) return;
       if (model.rev !== shownRev) { shownRev = model.rev; render(); }
       if ((++looks & 7) === 0) recheck();
-      paintCustom();
     },
     // every few frames: values that change by themselves (a page read from live state)
     refresh() { if (model.open && !suppress) { theming(); render(); } },
   };
-}
-
-// Drag a panel away to close it: a swipe down from its top part, or a sideways swipe anywhere (not on a
-// text box or while selecting text). The panel follows the finger and springs back if not far enough.
-export function swipeAway(el, onClose, { handle = null, enabled = () => true } = {}) {
-  let s = null;
-  const start = (e) => {
-    if (e.pointerType === 'mouse' || !enabled() || e.target.closest?.('input, textarea, .fa-textbox')) return;
-    const r = el.getBoundingClientRect();
-    const fromTop = (handle && handle.contains(e.target)) || e.clientY - r.top < Math.min(90, r.height * 0.2);
-    s = { id: e.pointerId, x: e.clientX, y: e.clientY, fromTop, axis: null, w: r.width, h: r.height };
-  };
-  const move = (e) => {
-    if (!s || s.id !== e.pointerId) return;
-    const dx = e.clientX - s.x, dy = e.clientY - s.y;
-    if (!s.axis && Math.hypot(dx, dy) > 12) s.axis = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'x' : (s.fromTop && dy > 0 ? 'y' : 'none');
-    if (s.axis === 'x') el.style.transform = `translateX(${dx}px)`;
-    else if (s.axis === 'y') el.style.transform = `translateY(${Math.max(0, dy)}px)`;
-    if (s.axis === 'x' || s.axis === 'y') el.style.opacity = String(Math.max(0.35, 1 - (s.axis === 'x' ? Math.abs(dx) / s.w : dy / s.h)));
-  };
-  const end = (e) => {
-    if (!s || s.id !== e.pointerId) return;
-    const dx = e.clientX - s.x, dy = e.clientY - s.y, a = s.axis;
-    s = null;
-    const gone = (a === 'x' && Math.abs(dx) > Math.min(140, el.clientWidth * 0.3)) || (a === 'y' && dy > Math.min(150, el.clientHeight * 0.25));
-    el.style.transition = 'transform .18s, opacity .18s';
-    if (gone) {
-      el.style.transform = a === 'x' ? `translateX(${Math.sign(dx) * el.clientWidth}px)` : `translateY(${el.clientHeight}px)`;
-      el.style.opacity = '0';
-      setTimeout(() => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = ''; onClose(); }, 180);
-    } else {
-      el.style.transform = ''; el.style.opacity = '';
-      setTimeout(() => { el.style.transition = ''; }, 200);
-    }
-  };
-  el.addEventListener('pointerdown', start);
-  el.addEventListener('pointermove', move);
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', (e) => { if (s?.id === e.pointerId) { s = null; el.style.transform = ''; el.style.opacity = ''; } });
 }

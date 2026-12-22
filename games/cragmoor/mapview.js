@@ -5,7 +5,7 @@
 //     players, and vaults you've been near. A zooms, B / X / a tap outside closes.
 // Colours come from each block's top texture (textures.js makes them), sampled lazily and cached.
 
-import { BLOCKS, ITEMS, I, B, CHUNK } from './defs.js';
+import { BLOCKS, I, B, CHUNK } from './defs.js';
 import { S, world, R } from './state.js';
 import { text } from './screens.js';
 import { vaultAt } from './structures.js';
@@ -155,4 +155,3 @@ export function drawHeldMap(ctx, k, dt) {
     }
   }
 }
-export const MAP_ITEMS = () => [ITEMS[I.map], ITEMS[I.compass]];

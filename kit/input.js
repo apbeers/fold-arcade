@@ -29,8 +29,8 @@
 // player changes them in Settings (the kit's buttons, every game) or a game's Controls (that game).
 // A kit button given only a label ({ b: { label: 'Brake' } }) keeps its keys and is named that way.
 // Mouse buttons and the wheel are keys too: 'Mouse0' left, 'Mouse1' middle, 'Mouse2' right,
-// 'WheelUp', 'WheelDown'. They reach the game while the mouse is captured (mouse look), or always
-// over the game screen for a game with mouseButtons: true. Keys typed into a text box never do.
+// 'WheelUp', 'WheelDown'. They reach the game while the mouse is captured (mouse look), and always
+// for the wheel's notches (wheel()). Keys typed into a text box never do.
 
 // zl / zr are the triggers (controller), the look pad's hold / tap ('fps' controller) and the mouse buttons.
 import { vault, PLATFORM } from './vault.js';

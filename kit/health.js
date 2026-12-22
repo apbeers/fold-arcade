@@ -16,7 +16,6 @@ import { noticeElement, noticeButton } from './notice.js';
 
 const bad = new Map();            // "game\u0000key" -> { game, key, err, at }
 const noted = new Map();          // game -> last time a problem was noted (one note a minute per game)
-const listeners = new Set();
 const readOnly = new Set();
 
 export const isReadOnly = (game) => readOnly.has(game);
@@ -40,17 +39,14 @@ export function storageFailed(game, key, err) {
   }
   try { console.warn(`${game}: couldn’t save ${key}`, err); } catch { /* no console */ }
   show();
-  emit();
 }
 
 export function storageOk(game, key) {
   if (!bad.size || !bad.delete(`${game}\u0000${key}`)) return;
-  if (!bad.size) { show(); emit(); }
+  if (!bad.size) show();
 }
 
 export function failing() { return [...bad.values()].map((b) => [b.game, b.key, whyText(b.err)]); }
-export function onHealth(fn) { listeners.add(fn); return () => listeners.delete(fn); }
-function emit() { for (const fn of listeners) { try { fn(failing()); } catch { /* theirs */ } } }
 
 // ---------------------------------------------------------------- the notice
 let el = null, closedAt = 0, hideTimer = 0;

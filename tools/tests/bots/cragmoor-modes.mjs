@@ -18,9 +18,9 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const g = await startGame();
   const d = g.debug, S = d.S, P = S.player;
   check('a new world starts in Survival', S.creative === false);
-  // New game → Creative from the kit menu, and the title's switch
+  // Create New World, and its Game mode row
   const g3 = await loadGame('cragmoor');
-  g3.k.newGameMode = 'creative'; g3.game.init(g3.k);
+  g3.game.init(g3.k); g3.debug.homePage('create'); g3.debug.S.setMode('creative');
   const c1 = g3.debug.S.creative;
   for (let i = 0; i < 10; i++) g3.game.update(1 / 60, g3.k);
   const tapAt = (x, y) => {
@@ -36,10 +36,10 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g3.tap('right');
   const c3 = g3.debug.S.creative, ph = g3.debug.S.phase;
   g3.tap('a'); for (let i = 0; i < 30; i++) g3.game.update(1 / 60, g3.k);
-  check('New Creative game opens Create New World, which cycles Survival / Peaceful / Creative', page0 === 'create' && c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
+  check('Create New World cycles Survival / Peaceful / Creative', page0 === 'create' && c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
   // Peaceful: monsters go, none come at night, no hunger, health comes back
   const g4 = await loadGame('cragmoor');
-  g4.k.newGameMode = 'peaceful'; g4.game.init(g4.k);
+  g4.game.init(g4.k); g4.debug.homePage('create'); g4.debug.S.setMode('peaceful');
   for (let i = 0; i < 10; i++) g4.game.update(1 / 60, g4.k);
   g4.tap('a'); for (let i = 0; i < 60; i++) g4.game.update(1 / 60, g4.k);
   const S4 = g4.debug.S, P4 = S4.player;

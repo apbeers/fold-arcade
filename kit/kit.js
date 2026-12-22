@@ -27,7 +27,6 @@
 //     saveMigrations: { 2: (data) => newData },   // from the version before; chained for old
 //                                  // saves. A save that fails to convert or load is kept
 //                                  // aside (storage.js), never deleted, and retried later.
-//     handlesStart: false,         // true: the game reads START itself instead of the kit pausing
 //     renderer: 'three',           // 3D: see "3D games" below
 //     padLabels: { a: 'JUMP' },    // small labels under the controller's buttons
 //     graphics: true,              // the kit's graphics choice (Auto, Low … Ultra) in the pause menu, kept per
@@ -49,8 +48,6 @@
 //                                  // input.js; a label alone names a kit button and keeps its keys. Elsewhere
 //                                  // (a phone with a keyboard) the kit's keys stay. Shown in the key hint and
 //                                  // the pause menu's Controls (computers), where players change them
-//     mouseButtons: true,          // mouse buttons and wheel reach the game as keys without capturing
-//                                  // the mouse (a game aimed with the mouse)
 //     escape(k) {},                // Esc on a computer with the mouse free: return true if the game closed
 //                                  // a screen of its own with it, or a button's name ('b') to have it
 //                                  // pressed for one step (the kit then doesn't open the menu)
@@ -61,9 +58,8 @@
 //                                  // far past the 320 x 225 game screen it reaches); the HUD stays 320 x 225
 //   }
 //
-// Guide and Ask, every game: ship games/<id>/manual.js (export const MANUAL = [{ title, body }]); the pause
-// menu's Guide shows it followed by the arcade's own pages (platform-manual.js), and Ask (the offline helper
-// chat, the whole screen) answers from both; see help.js.
+// The Guide, every game: ship games/<id>/manual.js (export const MANUAL = [{ title, body }]); the pause menu's
+// Guide shows it followed by the arcade's own pages (platform-manual.js), with one search over both; see help.js.
 //
 // `k` gives the game:
 //   k.input     buttons and sticks (input.js)        k.sound    tone/noise/play('coin') (sound.js)
@@ -87,8 +83,7 @@
 //   k.net.Lockstep  runs the same game on two phones from their button presses (lockstep.js);
 //   k.net.Smooth  steadies other players' positions (session.js). Playing together needs the internet
 //   k.menu      the menu frame for the game's own menus (menu.js; drawn by frame.js): k.menu.show(page),
-//               push, back, close, confirm({ title, text, yes, go }); a page is { title, text, items, back }, or holds a
-//               screen of the game's own (a bag with drag and drop): `custom: { w, h, draw(ctx), pointer(ev) }` and `step(input)` (menu.js).
+//               push, back, close, confirm({ title, text, yes, go }); a page is { title, text, items, back }.
 //               While it's open the kit gives it the buttons and taps (the game's update still runs, reading
 //               no input). Big, centred, clear of the status bar pill, by touch, mouse, keys and controller
 //   menuTheme   { colours, font, shapes, sounds }: the look of the pause menu, k.menu and notices (frame.js
@@ -100,13 +95,11 @@
 //               the game this device knows, friends' shared ones too. k.launch.world: the world (its id
 //               online) a link asked to open (Join on a friend, a scanned invite): open it if you can
 //   k.share({ world: { id, name } })  that world's invite card (its owner) beside the player card
-//   k.worldsScreen({ title, rows, play, create, edit, remove, back })  the worlds screen, a k.menu page
-//               (worlds-screen.js): pictures, shared worlds and friends in them, synced, Share, Delete/Leave
 //   k.scan()    the kit's scanner (Join a friend on a game's main menu): codes of every kind, one confirm card
 //   k.width (320), k.height (225), k.insetTop (40: rows under the status bar), k.time, k.shake(px)
 //   k.desktop   true on a computer (the game fills the window; keyboard and mouse; no touch controller)
 //   k.view      the 3D view in game pixels { x, y, w, h }: { 0, 0, 320, 225 } unless wideView reaches past it
-//   k.openHelp('chat' | 'manual')  opens Ask or the Manual from the game (a key for it on a computer)
+//   k.openHelp('manual' | 'search')  opens the Guide from the game (search: ready to type a question)
 //   k.cover     what the phone draws over the game, in game pixels ({ x, y, w, h }), or null:
 //               on the outer screen, the status bar pill in the top-right corner. Keep text
 //               and buttons out of it. k.hudRight is the right edge to use for the top HUD
@@ -115,7 +108,9 @@
 // Saving: the kit calls save(k) every few seconds while playing, when the menu opens and
 // when the app goes to the background. On the next launch it calls init(k), then
 // load(data, k), and opens the menu paused so the player picks up where they left off.
-// START pauses (opens the menu) unless the game sets handlesStart.
+// START pauses (opens the menu).
+// A game that throws at start, or in every frame, is stopped: a page says so, with Try again and Home, and it's
+// noted for Settings → Copy report. Its last save stays as it was.
 //
 // 3D games: set renderer: 'three'. The kit loads Three.js (kit/vendor/three.min.js) and
 // gives k.three = { THREE, scene, camera, renderer }. Build the scene in init (or lazily),
@@ -167,7 +162,6 @@ import { PLATFORM_MANUAL } from './platform-manual.js';
 import { migrate } from './migrate.js';
 import { registerGame } from './versions.js';
 import { createShareGame } from './share-game.js';
-import { createWorldsScreen } from './worlds-screen.js';
 
 const STEP = 1 / 60;
 import { KIT_VERSION } from './version.js';
@@ -178,9 +172,17 @@ export async function boot() {
   const id = new URLSearchParams(location.search).get('g');
   const entry = GAMES.find((g) => g.id === id);   // only ids from the registry can be loaded
   if (!entry) { location.replace('./'); return; }
-  // The game's manual (games/<id>/manual.js) loads alongside it: Manual and Ask in the menu.
+  const opts = {};
+  try { await open(entry, opts); } catch (e) {
+    // it couldn't even start: the same shell, with a stand-in that says so (and never touches its save)
+    document.body.replaceChildren();
+    start({ title: entry.title, init() { throw e; }, update() {}, draw() {} }, entry, { manual: opts.manual });
+  }
+}
+async function open(entry, opts) {
+  // The game's manual (games/<id>/manual.js) loads alongside it, for the Guide.
   const [mod, manual] = await Promise.all([import(`../games/${entry.id}/game.js`), loadManual(entry.id)]);
-  const opts = { manual };
+  opts.manual = manual;
   registerGame(entry.id, { save: mod.default.saveVersion || 1, ...(mod.default.dataVersions || {}) });
   await migrate();      // data from older layouts is carried over first (migrate.js); never stops the game starting
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
@@ -226,7 +228,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const block = h('div', { id: 'fa-block', hidden: true });
   document.body.append(gameBox, hinge, padEl, block);
   const ctx = canvas.getContext('2d');
-  const stats = createStats({ parent: document.body, id: entry.id, three });
+  const stats = createStats({ parent: document.body, three });
 
   // ---------------------------------------------------------------- game context
   const input = new Input();
@@ -236,7 +238,6 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     input,
     sound,
     music,
-    newGameMode: null,
     store: makeStore(entry.id),
     deviceStore: makeDeviceStore(entry.id),
     save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}, opts.saves || null),
@@ -291,10 +292,10 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.achieved = (id) => tracker.has(id);
   k.problem = (text) => { console.warn(`${entry.id}:`, text); noteProblem(entry.id, text); cloud.log?.add('game.problem', { game: entry.id, message: String(text) }, { level: 'warning' }); };
   tracker.opened();
-  const dialogs = {};   // kit screens over the game that are open (pairing): the mouse stays free
-  // Screens over the game (pairing): the game screen's box, and --fa-top (how far down the status bar
+  const dialogs = {};   // kit screens over the game that are open (a code screen): the mouse stays free
+  // Screens over the game: the game screen's box, and --fa-top (how far down the status bar
   // reaches) so their ✕ and text stay below it.
-  // grow: the screen may cover the controller half too (Share, Scan, the pairing codes): the whole page inside
+  // grow: the screen may cover the controller half too (Share, Scan, a code to join with): the whole page inside
   // its safe areas, so a tall card shows whole (it scrolls only if it still doesn't fit).
   function placeOverGame(el, { grow = false } = {}) {
     const wide = grow && L.mode === 'split';
@@ -325,7 +326,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // k.saveReason is 'auto' for the timed save during play (a game may spread heavy writes over the next
   // frames then), and 'now' when the player pauses, leaves or switches apps (write everything at once).
   function autosave(reason = 'now') {
-    if (!game.save || !started || isReadOnly(entry.id)) return;     // (another tab or window is the one saving it)
+    if (!game.save || !started || crashed || isReadOnly(entry.id)) return;     // (another tab or window is the one saving it)
     try {
       k.saveReason = reason;
       const data = game.save(k);
@@ -337,10 +338,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   }
   // Another tab or window takes the game over (locks.js): save everything, and let it go once written.
   if (opts.writer) opts.writer.beforeHandoff = async () => { autosave('now'); await Promise.all([k.save.flushed(), vault.idle()]); };
-  function newGame(mode = null) {
+  function newGame() {
     k.save.clear();
     k.fx.clear();
-    k.newGameMode = mode;
     game.init(k);
   }
 
@@ -385,10 +385,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   gameBox.addEventListener('lostpointercapture', (e) => input.pointerUp(e.pointerId));   // a finger the page lost track of is let go
   gameBox.addEventListener('contextmenu', (e) => { if (L?.mode === 'desktop' || game.mouseLook) e.preventDefault(); });
 
-  // Mouse buttons and the wheel as keys ('Mouse0', 'WheelUp': input.js): while the mouse is captured,
-  // or over the game for a game with mouseButtons. The wheel's notches (input.wheel()) always.
-  const feedMouse = () => locked() || !!game.mouseButtons;
-  gameBox.addEventListener('mousedown', (e) => { if (feedMouse() && !menuOpen) { input.pressCode(`Mouse${e.button}`); if (e.button === 1) e.preventDefault(); } });
+  // Mouse buttons and the wheel as keys ('Mouse0', 'WheelUp': input.js): while the mouse is captured.
+  // The wheel's notches (input.wheel()) always.
+  gameBox.addEventListener('mousedown', (e) => { if (locked() && !menuOpen) { input.pressCode(`Mouse${e.button}`); if (e.button === 1) e.preventDefault(); } });
   addEventListener('mouseup', (e) => input.releaseCode(`Mouse${e.button}`));
   let wheelAcc = 0, wheelAt = 0;
   gameBox.addEventListener('wheel', (e) => {
@@ -396,10 +395,10 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (menuOpen) return;
     const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1);
     // a mouse wheel's notch is one big step; a trackpad sends many small ones: add them up
-    if (Math.abs(dy) >= 50) { wheelAcc = 0; input.addWheel(dy, feedMouse()); return; }
+    if (Math.abs(dy) >= 50) { wheelAcc = 0; input.addWheel(dy, locked()); return; }
     if (e.timeStamp - wheelAt > 250 || Math.sign(dy) !== Math.sign(wheelAcc)) wheelAcc = 0;
     wheelAt = e.timeStamp; wheelAcc += dy;
-    if (Math.abs(wheelAcc) >= 60) { input.addWheel(wheelAcc, feedMouse()); wheelAcc = 0; }
+    if (Math.abs(wheelAcc) >= 60) { input.addWheel(wheelAcc, locked()); wheelAcc = 0; }
   }, { passive: false });
 
   // Desktop mouse look: click the game to capture the mouse; it moves input.look() (left button =
@@ -453,7 +452,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   function updateKeyBar() {
     const on = L?.mode === 'desktop' && !blocked && !controls.open && !overlayStep && (menuOpen || performance.now() < keyBarUntil);
     if (on && !keyBar.textContent) {   // one piece per key, each kept on one line
-      const parts = keyHint(input, game.padLabels, !!(game.mouseLook || game.mouseButtons)).split('   ·   ');
+      const parts = keyHint(input, game.padLabels, !!game.mouseLook).split('   ·   ');
       keyBar.replaceChildren(...parts.flatMap((t, i) => [...(i ? [' · '] : []), h('span', { textContent: t })]));
     }
     keyBar.classList.toggle('fade', on && !menuOpen && keyBarUntil - performance.now() < 1500);
@@ -488,7 +487,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     area: () => menuArea(),
     onClose: () => { keyBar.textContent = ''; pauseFrame.suppress = false; if (menuOpen) { pause.refresh(); placeMenu(); } input.reset(); },
     onMouse: () => applyMouse(),
-    mouse: !!(game.mouseLook || game.mouseButtons), look: !!game.mouseLook, ui: !!(three && game.wideView),
+    mouse: !!game.mouseLook, look: !!game.mouseLook, ui: !!(three && game.wideView),
   });
 
   input.onSystem = (what, how) => {
@@ -512,7 +511,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   addEventListener('popstate', () => { history.pushState({ faGame: 1 }, ''); input.onSystem?.('menu'); });
   function toggleMenu() {
     if (shareGame?.open) { shareGame.escape(); return; }
-    if (overlayStep && help.escape()) return;   // START / Escape on the manual or helper: back to the menu
+    if (overlayStep && help.escape()) return;   // START / Escape on the Guide: back to the menu
     if (menuOpen) closeMenu(); else openMenu();
   }
 
@@ -552,7 +551,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     gameBox.hidden = blocked;
     block.hidden = !blocked;
     if (blocked) {
-      if (!wasBlocked && started) { autosave(); help.closeAll(); closeMenu(); input.reset(); pad.releaseAll(); }
+      if (!wasBlocked && (started || crashed)) { autosave(); help.closeAll(); closeMenu(); input.reset(); pad.releaseAll(); }
       sound.pauseLoops(true);
       const [title, text] = BLOCK_TEXT[L.mode];
       block.innerHTML = '';
@@ -566,7 +565,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     }
     // Back to playing after turning upright, or after folding or unfolding mid-game
     // (inner screen to outer or back): save, and come back paused.
-    if (started && (wasBlocked || (before && before !== L.screen))) {
+    if ((started || crashed) && (wasBlocked || (before && before !== L.screen))) {
       if (!wasBlocked) { autosave(); input.reset(); pad.releaseAll(); }
       if (!ownMenu()) openMenu();          // (on the game's own menu: back to that menu)
     }
@@ -665,7 +664,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   screen.orientation?.addEventListener?.('change', scheduleRelayout);
 
   // ---------------------------------------------------------------- menus (menu.js model, frame.js on screen)
-  let menuOpen = false;     // the pause menu (or a kit screen from it: Guide, Ask, Controls) is up: the game waits
+  let menuOpen = false;     // the pause menu (or a kit screen from it: Guide, Controls) is up: the game waits
   let menuNote = '';
 
   // In split mode menus cover only the game screen, so the pad can drive them; elsewhere the window.
@@ -692,36 +691,32 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     placeNotices({ top: r.y + Math.max(r.insetTop, 8) + 4, left: r.x + (r.w - w) / 2, width: Math.max(180, w) });
   }
 
-  // ---------------------------------------------------------------- Guide and Ask (help.js): every game
-  // Every game gets the Guide (its manual, then the arcade's own pages: platform-manual.js) and Ask, which
-  // answers from both. While one is up the game stays paused and overlayStep reads the controller; Ask
-  // minimized sits in a corner while the game runs.
+  // ---------------------------------------------------------------- the Guide (help.js): every game
+  // The game's manual, then the arcade's own pages (platform-manual.js). While it's up the game stays paused and
+  // overlayStep reads the controller.
   let overlayStep = null;
   let help = createHelp({ manual: null });
   (opts.manual !== undefined ? Promise.resolve(opts.manual) : loadManual(entry.id)).then((manual) => {
     manual = [...(manual || []), ...PLATFORM_MANUAL.map((s) => ({ ...s, platform: true }))];
-    // on a computer the Guide (and Ask) also know the keys: a "Keyboard and mouse" page from the bindings
-    if (L?.mode === 'desktop') manual.splice(manual.findIndex((s) => s.platform), 0, keySection(input, game.padLabels, !!(game.mouseLook || game.mouseButtons)));
+    // on a computer it also has the keys: a "Keyboard and mouse" page from the bindings
+    if (L?.mode === 'desktop') manual.splice(manual.findIndex((s) => s.platform), 0, keySection(input, game.padLabels, !!game.mouseLook));
     help = createHelp({
       title: game.title || entry.title, manual,
-      fullArea: menuArea,
-      // Ask uses the whole screen; its buttons stay below the status bar and clear of the pill
-      chatArea: () => ({ x: 0, y: 0, w: L.width, h: L.height, top: L.safe?.top || 0, cover: L.cover || null }),
-      gameArea: () => L.game || menuArea(),
+      area: menuArea,
       hold: (step) => {
         if (!menuOpen) { autosave(); sound.pauseLoops(true); menuOpen = true; releaseLock(); }
         pauseFrame.suppress = true; pauseFrame.sync();
         overlayStep = step;
         input.reset(); pad.releaseAll();
       },
-      toMenu: () => { overlayStep = null; if (!menuOpen) { menuOpen = true; sound.pauseLoops(true); } if (!pause.open) pause.show(pausePage); pauseFrame.suppress = false; placeMenu(); pauseFrame.sync(); input.reset(); },
+      toMenu: () => { overlayStep = null; if (!pause.open) pause.show(menuPage()); pauseFrame.suppress = false; placeMenu(); pauseFrame.sync(); input.reset(); },
       play: () => { overlayStep = null; pauseFrame.suppress = false; closeMenu(); },
     });
     if (menuOpen && !overlayStep) pause.refresh();
   });
 
   // Sharing and friends (share-game.js): the share row in the pause menu, the scanner (k.scan), a friend's ask
-  // to join, what friends see, world pictures. While its screen is up the game stays paused, like Ask's.
+  // to join, what friends see, world pictures. While its screen is up the game stays paused, like the Guide's.
   let shareFromGame = false;
   shareGame = createShareGame({
     k, entry, cloud, gameTitle: (id) => GAMES.find((g) => g.id === id)?.title,
@@ -739,31 +734,30 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     release: () => {
       overlayStep = null;
       if (shareFromGame) { pauseFrame.suppress = false; closeMenu(); return; }
-      if (!pause.open) pause.show(pausePage);
+      if (!pause.open) pause.show(menuPage());
       pauseFrame.suppress = false; placeMenu(); pause.refresh(); pauseFrame.sync(); input.reset();
     },
   });
   k.scan = () => { if (!menuOpen && !blocked) shareGame.scan(); };
   k.share = (o) => { if (!menuOpen && !blocked && cloud.url) shareGame.cards(o); };
   k.share.available = !!cloud.url;
-  // The worlds screen (worlds-screen.js) and its synced line: everything uploaded (green) or not yet (red)
-  k.worldsScreen = (o) => createWorldsScreen(k, o);
+  // Everything uploaded (green) or not yet (red), for a game's own list of worlds; null: no online saves
   k.syncState = () => { const c = saveStatus()[1]; return c ? { ok: c.ok } : null; };
 
-  // A key of the game's opens Ask or the Guide (Cragmoor's T)
-  k.openHelp = (which = 'chat') => {
+  // A key or button of the game's opens the Guide (Cragmoor's T: ready to search); closing it goes back to the game
+  k.openHelp = (which = 'manual') => {
     if (!help.has || menuOpen || blocked) return false;
     releaseLock();
-    if (which === 'manual') help.openManual(null, 'game'); else help.openChat({ from: 'game' });   // closing goes back to the game
+    help.open({ from: 'game', search: which !== 'manual' });
     return true;
   };
 
-  // The pause menu: Resume, Guide | Ask, the game's Graphics, Sound | Music, Controls (computers), Home.
+  // The pause menu: Resume, Guide, the game's Graphics, Sound | Music, Controls (computers), Home.
   // New games start from each game's own main screen; Adjust split is in Settings → Screen.
   function pausePage() {
     const on = (v) => (v ? 'On' : 'Off');
     const items = [{ label: 'Resume', main: true, pick: () => closeMenu() }];
-    if (help.has) items.push({ label: 'Guide', row: 'help', pick: () => help.openManual() }, { label: 'Ask', row: 'help', pick: () => help.openChat() });
+    if (help.has) items.push({ label: 'Guide', pick: () => help.open() });
     items.push(...shareGame.items());     // Share world (its owner) or My QR code, and Scan code: share-game.js
     if (k.graphics.on) items.push({ label: 'Graphics', value: k.graphics.label(), pick: () => k.graphics.open(pause) });
     items.push({ label: `Sound: ${on(settings.get('sound'))}`, row: 'sound', pick: () => { settings.set('sound', !settings.get('sound')); sound.setMuted(!settings.get('sound')); } });
@@ -785,8 +779,45 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // The saved / synced line (save-status.js) in the pause menu
   vault.onStatus(() => { if (menuOpen) pause.refresh?.(); });
 
+  // ---------------------------------------------------------------- a game that breaks
+  // An error in one frame is noted and the game goes on; at start, or for about a third of a second of frames,
+  // the game is stopped (it isn't updated, drawn or saved any more: its last good save stays) and this page is
+  // the menu. The loop runs on, so the page works by touch, controller and keys like any other.
+  let crashed = false, trouble = 0, threw = null;
+  const noted = new Set();
+  function gameThrew(e) {
+    threw = e || new Error('stopped');
+    const text = `${e?.name || 'Error'}: ${e?.message || e}`;
+    if (noted.has(text) || noted.size >= 5) return;        // (the same one every frame: once)
+    noted.add(text);
+    console.error(e);
+    const where = String(e?.stack || '').replace(text, '').trim().split('\n')[0].trim();
+    k.problem(`The game hit an error. ${text}${where ? ` [${where.slice(0, 120)}]` : ''}`);
+  }
+  // Runs a piece of the game; false if it threw.
+  function guard(fn) { try { fn(); return true; } catch (e) { gameThrew(e); return false; } }
+  function crash() {
+    if (crashed) return;
+    crashed = threw;
+    try { k.online.room?.background(); } catch { /* not hosting */ }      // (friends playing carry on without this phone)
+    help.closeAll(); controls.close(true); k.menu.close();
+    overlayStep = null; menuOpen = true;
+    sound.pauseLoops(true); releaseLock();
+    input.enabled = true; input.reset(); pad.releaseAll();
+    pause.show(crashPage);
+    pauseFrame.suppress = false; placeMenu(); pauseFrame.sync();
+  }
+  // (a script that doesn't load is a TypeError naming the import or module, in every browser)
+  const crashPage = () => ({
+    title: started ? `${game.title || entry.title} stopped working` : `${game.title || entry.title} couldn’t start`,
+    text: [/import|module/i.test(crashed.message) && !started ? 'Its files didn’t load. Check the internet connection and try again: once downloaded, it works offline.' : 'Something went wrong in the game. Your last save is safe.', 'If it keeps happening, Settings → Copy report says what went wrong.'],
+    items: [{ label: 'Try again', main: true, pick: () => location.reload() }, { label: 'Home', pick: () => { location.href = './'; } }],
+    back: null,
+  });
+  const menuPage = () => (crashed ? crashPage : pausePage);
+
   // The game is on its own menu (inMenu): nothing to pause.
-  function ownMenu() { try { return !!game.inMenu?.(k); } catch { return false; } }
+  function ownMenu() { if (crashed) return false; try { return !!game.inMenu?.(k); } catch { return false; } }
 
   function openMenu(note = '') {
     if (menuOpen || blocked) return;
@@ -795,13 +826,14 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     menuNote = note;
     sound.pauseLoops(true);
     releaseLock();
-    pause.show(pausePage);
+    pause.show(menuPage());
     pauseFrame.suppress = false;
     placeMenu();
     pauseFrame.sync();
   }
 
   function closeMenu() {
+    if (crashed && !blocked) return;
     menuOpen = false;
     overlayStep = null;
     if (!blocked) sound.pauseLoops(false);
@@ -831,7 +863,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     frames++;
     const w0 = stats.on ? performance.now() : 0;
     const q0 = performance.now();
+    threw = null;
     frameInner(now);
+    if (!crashed) { trouble = threw ? trouble + 2 : Math.max(0, trouble - 1); if (trouble >= 40) crash(); }
     if (running && !blocked && !menuOpen) k.quality.work(performance.now() - q0);
     if (stats.on && running && !blocked) stats.frame(performance.now() - w0);
   }
@@ -850,19 +884,21 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
         // Hosting others online: their game is this phone's, so it goes on under the menu (which has the
         // buttons). Without this, showing the Share QR left a joiner waiting until they gave up.
         const room = k.online.room;
-        if (menuOpen && room?.isHost && !room.lockstep && room.state === 'in' && room.here.length > 1) {
+        if (menuOpen && !crashed && room?.isHost && !room.lockstep && room.state === 'in' && room.here.length > 1) {
           input.enabled = false;
-          try { game.update(STEP, k); } finally { input.enabled = true; }
+          guard(() => game.update(STEP, k));
+          input.enabled = true;
           k.time += STEP;
         }
       }
-      else if (!game.handlesStart && input.pressed('start') && !(k.menu.open && input.keyPressed?.('Enter'))) openMenu();   // (Enter picks in a game's menu)
+      else if (input.pressed('start') && !(k.menu.open && input.keyPressed?.('Enter'))) openMenu();   // (Enter picks in a game's menu)
       else {
         // the game's own menu open (k.menu): the menu has the buttons; the game runs on (a world turning
         // behind its title) but reads no input this step
         const own = k.menu.open;
         if (own) { k.menu.step(input); input.enabled = false; }
-        try { game.update(STEP, k); } finally { input.enabled = true; }
+        guard(() => game.update(STEP, k));
+        input.enabled = true;
         k.fx.update(STEP);
         k.time += STEP;
         tracker.tick(STEP);
@@ -888,6 +924,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       ctx.fillStyle = game.background || '#000';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
+    if (crashed) return;
     const v = k.view, sx = canvas.width / v.w, sy = canvas.height / v.h;
     let ox = 0, oy = 0;
     if (k.shakeAmount > 0.1 && !menuOpen) {
@@ -896,9 +933,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       k.shakeAmount *= 0.88;
     } else k.shakeAmount = 0;
     ctx.setTransform(sx, 0, 0, sy, (ox - v.x) * sx, (oy - v.y) * sy);
-    game.draw(ctx, k);
-    k.fx.draw(ctx);
-    if (three) { if (three.render) three.render(); else three.renderer.render(three.scene, three.camera); }
+    // (a draw that breaks off leaves the canvas clipped or shifted: setting its size starts it clean)
+    if (guard(() => game.draw(ctx, k))) k.fx.draw(ctx); else canvas.width = canvas.width;
+    if (three) guard(() => { if (three.render) three.render(); else three.renderer.render(three.scene, three.camera); });
     shareGame?.afterRender();
   }
 
@@ -970,7 +1007,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
 
   // ---------------------------------------------------------------- go
   relayout();
-  game.init(k);
+  if (!guard(() => game.init(k))) { crash(); requestAnimationFrame(frame); return k; }
   started = true;
   showKeys();               // a computer: the game's keys across the top for its first seconds
   // Resume the game in progress, if there is one.
@@ -983,7 +1020,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       // keep it (a later update can fix and load it), then start fresh
       console.warn('save did not load, kept for later; starting fresh', e);
       k.save.keep();
-      newGame();
+      if (!guard(newGame)) crash();
     }
   }
   requestAnimationFrame(frame);

@@ -1,4 +1,4 @@
-// Kart Rally's player manual: shown by the kit's Guide viewer and used by the game helper (Ask).
+// Kart Rally's player manual: shown and searched by the kit's Guide (kit/manual.js).
 // Plain text, short sections. Keep it true to race.js when the race changes.
 export const MANUAL = [
   { title: 'The goal', body: 'Race your red kart against three computer drivers, Blu, Sun and Moss, over three laps. Finish first to win. The view is from above and turns with your kart, so up on the screen is always straight ahead.' },
@@ -10,5 +10,5 @@ export const MANUAL = [
   { title: 'Race screen', body: 'The top line shows your lap (LAP 1/3), the race clock in the middle and your place on the right (1ST to 4TH). A small map shows the track and every kart. A countdown from 3 starts the race; you can rev on the grid by holding A.' },
   { title: 'Records', body: 'When you finish, the game shows your place, your race time and your best lap. If either beats your record for that track it says NEW RECORD! Records are kept separately for each track. Press A to continue.' },
   { title: 'Online', body: 'Choose ONLINE on the title screen to race friends anywhere over the internet, up to four players. HOST A RACE makes a race with a code of four words; SHOW CODE shows it as a QR code too. Friends choose JOIN WITH A CODE and type the words or scan the QR code. The host picks the track and starts the race; computer karts fill the empty places. Your kart answers your buttons at once; the others are shown a moment behind so they move smoothly. If the host\'s phone drops out, another player\'s phone carries the race on, and a player who leaves has their kart driven home by the computer. After the race, RACE AGAIN goes back to the lobby. The chat button sends quick messages; you can mute a player in the chat panel.' },
-  { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Ask, Sound and Home. A race in progress against the computer is saved by itself and resumes with a short countdown.' },
+  { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Sound and Home. A race in progress against the computer is saved by itself and resumes with a short countdown.' },
 ];

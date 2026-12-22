@@ -1,6 +1,6 @@
 // The platform manual: how the arcade itself works, for players, in plain words. Every game's Guide ends with
-// these pages and Ask answers from them as well as from the game's own manual (manual-data.js joins them), so
-// a question about saving, playing together or settings gets an answer in any game.
+// these pages and its search covers them, so a question about saving, playing together or settings gets an
+// answer in any game.
 // Keep it short and true to what the arcade does today: anything not live yet says "coming".
 
 export const PLATFORM_MANUAL = [
@@ -14,7 +14,7 @@ export const PLATFORM_MANUAL = [
     title: 'Cloud saves and your devices',
     body: 'Cloud saves are on by default: whenever you have a connection, your saves, worlds, scores and settings are also copied online in the background. Play never waits for it, and with no connection everything keeps working and catches up later. The pause menu shows two dots: saved on this device, and synced online (green: done, red: not yet).\n'
       + 'Graphics, the screen split and your keys belong to each device, so they are not copied.\n'
-      + 'Your other devices can be you too: on the new one tap Scan on the home screen and scan your private code (Settings → Your player → Sign in on another device: Show my private code, then scan it from the new device, or type its six words), or on the new one open Settings → Your player → Add this device and approve it from a device that is already you. Your saves and settings then follow you there. Settings → Your player lists your devices: rename one, or sign it out.',
+      + 'A new phone or your other devices can be you too: on the new one tap Scan on the home screen and scan your private code (Settings → Your player → Sign in on another device: Show my private code, then scan it from the new device, or type its six words), or on the new one open Settings → Your player → Add this device and approve it from a device that is already you. Your saves and settings then follow you there. Settings → Your player lists your devices: rename one, or sign it out.',
   },
   {
     title: 'Player card and codes',
@@ -30,16 +30,16 @@ export const PLATFORM_MANUAL = [
   },
   {
     title: 'Friends',
-    body: 'Anyone you play with online becomes a friend by themselves, and so does anyone who scans your friend code (My code) or whose friend code you scan. The top of the home screen shows friends who are online, the game they are playing and which world or map, with Join: straight in if you are in that world or it is an open race, otherwise Ask to join, which asks the owner (only owners invite). Asks to join your worlds show at the top too, and in the pause menu, with Yes or No.\n'
+    body: 'To add a friend, scan their friend code (Scan on the home screen, or in any pause menu), or let them scan yours. Anyone you play with online becomes a friend by themselves, and so does anyone who scans your friend code (My code). The top of the home screen shows friends who are online, the game they are playing and which world or map, with Join: straight in if you are in that world or it is an open race, otherwise Ask to join, which asks the owner (only owners invite). Asks to join your worlds show at the top too, and in the pause menu, with Yes or No.\n'
       + 'Settings → Your player → Friends: remove a friend, turn off adding the people you play with, or turn off Show me online so nobody sees what you are playing.',
   },
   {
     title: 'Pause menu',
-    body: 'START (the ☰ button, Esc on a computer, or Back on Android) pauses any game. From the pause menu: Resume, Guide, Ask, My QR code, your friend code (Share world in a world of yours), Scan code, Sound, Music, Stats, Graphics (in games that have it), Controls (on a computer) and Home. Starting a new game is on each game\'s own main screen.',
+    body: 'START (the ☰ button, Esc on a computer, or Back on Android) pauses any game. From the pause menu: Resume, Guide, My QR code, your friend code (Share world in a world of yours), Scan code, Sound, Music, Graphics (in games that have it), Controls (on a computer) and Home (saves and leaves the game: how to quit). Starting a new game is on each game\'s own main screen.',
   },
   {
-    title: 'Guide and Ask',
-    body: 'Guide is the game\'s manual: topics, pages and search, ending with these pages about the arcade. Ask answers a question from the Guide, right on your device and offline. Type your question in the box and tap the arrow. Swipe Ask away, or tap ✕, to go back.',
+    title: 'Guide',
+    body: 'The Guide, in every game\'s pause menu, is where to look for help: how to play this game, then these pages about the arcade. Type a word or a whole question in its search box (Y on a controller), like "gold apple" or "how do I play with a friend". It works offline.',
   },
   {
     title: 'Controls on a phone, controller or computer',
@@ -48,7 +48,7 @@ export const PLATFORM_MANUAL = [
   },
   {
     title: 'Settings',
-    body: 'Settings (the gear on the home screen) has Sound, Controls, Keyboard and mouse (computers), Screen (Adjust split moves the line between game and controller to your phone\'s fold; Show stats), saved games and scores, Backup, Updates, the Game helper download and Copy report.',
+    body: 'Settings (the gear on the home screen) has Sound, Controls, Keyboard and mouse (computers), Screen (Adjust split moves the line between game and controller to your phone\'s fold; Show stats, the fps), saved games and scores with Erase for one game or everything, Backup, Updates and Copy report.',
   },
   {
     title: 'Graphics',

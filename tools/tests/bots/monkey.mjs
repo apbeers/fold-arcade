@@ -57,8 +57,7 @@ for (const id of GAMES) {
   k.ui = createUI(k);
   k.scores = { best: 0, list: [], submit: () => ({ rank: 0, best: true }) };
   k.achieve = () => {};
-  k.newGameMode = undefined;
-  // two phones: pairing never connects here, so those screens just wait (and can be backed out of)
+  // two phones: joining never connects here, so those screens just wait (and can be backed out of)
   const never = () => new Promise(() => {});
   k.net = { Lockstep: class {} };
   k.online = { available: false, duo: never };

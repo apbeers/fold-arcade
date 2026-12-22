@@ -1,6 +1,6 @@
 // Chat while playing online (a game turns it on with `chat: true`; kit/online.js carries the lines through
 // the server, which never stores them). Over the game screen: the last lines fade in and out at the bottom
-// left, and a chat button opens a small floating panel (the helper's panel style, help.css) with one-tap
+// left, and a chat button opens a small floating panel (the Guide's panel style, help.css) with one-tap
 // messages, a text box (120 characters), who's here with a Mute switch each, and the recent lines. The game
 // keeps running underneath; typing never reaches the game.
 //

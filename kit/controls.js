@@ -19,7 +19,7 @@ const nice = (s) => s.charAt(0) + s.slice(1).toLowerCase();
 
 // The names to list, with what players call them: movement, the buttons the game names (padLabels,
 // game.keys) or that have keys, then the game's own actions.
-// mouse: false for a game that never gets mouse buttons or the wheel (no mouseLook, no mouseButtons):
+// mouse: false for a game that never gets mouse buttons or the wheel (no mouseLook):
 // those codes are left out of what's shown.
 const MOUSE = /^(Mouse|Wheel)/;
 const shown = (input, name, mouse) => input.keysOf(name).filter((c) => mouse !== false || !MOUSE.test(c));

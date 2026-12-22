@@ -7,7 +7,7 @@
 // by mouse and Enter, the mouse captured (pointer lock, a stand-in: headless browsers have none; the kit's
 // capture, release and "Click to play" are what's tested), WASD and the mouse, Invert mouse, Shift sneaks, left
 // click mines, right click places, wheel and 1-9, Q drops, E's bag with drag-and-drop, right click and
-// shift-click, Esc closes the bag then pauses, T's Ask never moves you, Graphics → Resolution, F3. The world's
+// shift-click, Esc closes the bag then pauses, T's Guide search never moves you, Graphics → Resolution, F3. The world's
 // saving, reloading and menus: browser/cragmoor-worlds.cjs.
 // The 3D view is drawn only for the screenshots and the checks of what's drawn (draws: 'asked', lib/browser.cjs):
 // the rest is the game's own doing. Screenshots: tools/tests/out/cragmoor-*.png, desktop-cragmoor-*.png.
@@ -351,19 +351,18 @@ const standIns = () => {
   const relock2 = await until(() => p.evaluate(() => document.body.dataset.locked === '1'), 2000);
   check('Resume captures the mouse again', !!relock2);
 
-  // T: Ask; typing there types, and never moves you
+  // T: the Guide, ready to search; typing there types, and never moves you
   const x0 = await dbg('return [d.S.player.x, d.S.player.z]');
   await press(p, 'KeyT');
-  const chat = await until(() => p.evaluate(() => { const c = document.getElementById('fa-chat'); return c && !c.hidden ? 'open' : null; }), 3000);
-  await p.click('.fa-chat-input');
+  const guide = await until(() => p.evaluate(() => { const c = document.getElementById('fa-manual'); return c && !c.hidden && document.activeElement?.closest('#fa-manual') ? 'open' : null; }), 3000);
   await p.keyboard.type('wasd world');
-  const typed = await until(() => p.evaluate(() => { const v = document.querySelector('.fa-chat-input')?.value; return v === 'wasd world' ? v : null; }), 3000);
+  const typed = await until(() => p.evaluate(() => { const v = document.querySelector('#fa-manual .fa-help-search')?.value; return v === 'wasd world' ? v : null; }), 3000);
   for (let i = 0; i < 10; i++) await frame(p);   // (time for the game to have moved, if the keys reached it)
   const x1 = await dbg('return [d.S.player.x, d.S.player.z]');
-  check('T opens Ask; typing WASD into it types, the player stays put', chat === 'open' && typed === 'wasd world' && Math.hypot(x1[0] - x0[0], x1[1] - x0[1]) < 0.2, JSON.stringify([chat, typed, x0, x1]));
-  await p.keyboard.press('Escape'); await frame(p);
-  const askGone = await p.evaluate(() => [document.getElementById('fa-chat').hidden, document.getElementById('fa-menu').hidden]);
-  check('Esc (even while typing) closes Ask, straight back to the game it was opened from', askGone[0] && askGone[1], JSON.stringify(askGone));
+  check('T opens the Guide’s search; typing WASD into it types, the player stays put', guide === 'open' && typed === 'wasd world' && Math.hypot(x1[0] - x0[0], x1[1] - x0[1]) < 0.2, JSON.stringify([guide, typed, x0, x1]));
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await frame(p);
+  const guideGone = await p.evaluate(() => [document.getElementById('fa-manual').hidden, document.getElementById('fa-menu').hidden]);
+  check('Esc leaves the search box, again closes the Guide, straight back to the game it was opened from', guideGone[0] && guideGone[1], JSON.stringify(guideGone));
   if (await p.evaluate(() => !document.getElementById('fa-menu').hidden)) await p.click('#fa-menu button:has-text("Resume")');
 
   // Graphics on a computer: Resolution too (the kit's selector, kept for Cragmoor on this computer); Options

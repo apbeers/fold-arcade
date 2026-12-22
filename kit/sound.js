@@ -63,7 +63,6 @@ export function noise({ dur = 0.25, vol = 0.2, delay = 0 } = {}) {
 
 // ---------------------------------------------------------------- settings and presets
 export function setMuted(m) { muted = !!m; loops.forEach((l) => l.apply()); }
-export function isMuted() { return muted; }
 
 // Ready-made effects so games sound alike: k.sound.play('coin')
 const PRESETS = {
@@ -80,7 +79,6 @@ const PRESETS = {
   clear:  () => [0, 1, 2, 3].forEach((i) => tone({ freq: 523 * Math.pow(1.26, i), dur: 0.12, vol: 0.12, delay: i * 0.08 })),
 };
 export function play(name) { PRESETS[name]?.(); }
-export const PRESET_NAMES = Object.keys(PRESETS);
 
 // ---------------------------------------------------------------- looping sounds
 // A sound that keeps playing until stopped, like an engine. Change it every step:

@@ -1,4 +1,4 @@
-// Kart Rally 3D's player manual: shown by the kit's Guide viewer and used by the game helper (Ask).
+// Kart Rally 3D's player manual: shown and searched by the kit's Guide (kit/manual.js).
 // Plain text, short sections. The race itself is shared with Kart Rally (games/karts/race.js).
 export const MANUAL = [
   { title: 'The goal', body: 'Kart Rally 3D is the same race as Kart Rally, seen in 3D from a camera behind your red kart. Race three computer drivers, Blu, Sun and Moss, over three laps and finish first to win.' },
@@ -10,5 +10,5 @@ export const MANUAL = [
   { title: 'Race screen', body: 'The top line shows your lap (LAP 1/3), the race clock and your place (1ST to 4TH). A small map shows the whole track and every kart. A countdown from 3 starts the race.' },
   { title: 'Records', body: 'At the finish you see your place, race time and best lap, with NEW RECORD! when you beat your best on that track. Records are kept per track. Press A to continue.' },
   { title: 'Online', body: 'Choose ONLINE to race friends anywhere over the internet, up to four players. HOST A RACE makes a race with a code of four words (SHOW CODE shows it as a QR code too); friends choose JOIN WITH A CODE and type or scan it. The host picks the track and starts; computer karts fill the empty places. If the host\'s phone drops out, another player\'s phone carries the race on. The chat button sends quick messages.' },
-  { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Ask, Sound and Home. A race against the computer is saved by itself and resumes with a short countdown. The 3D view needs more power than the 2D game; if it runs slowly, Kart Rally plays the same race from above.' },
+  { title: 'Pausing and saving', body: 'START pauses and opens the menu: Resume, Guide, Sound and Home. A race against the computer is saved by itself and resumes with a short countdown. The 3D view needs more power than the 2D game; if it runs slowly, Kart Rally plays the same race from above.' },
 ];
