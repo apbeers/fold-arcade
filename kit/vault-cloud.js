@@ -368,7 +368,7 @@ export function createCloud(v = defaultVault, opts = {}) {
   }
 
   // ---------------------------------------------------------------- the socket (the server's nudges; online play)
-  // One socket per app: the cloud's nudges, and online play's presence, signals, relay and chat (kit/online.js
+  // One socket per app: the cloud's nudges, and online play's presence, relay and chat (kit/online.js
   // through `live`). Open while the cloud runs (start) or while online play wants it (live.open).
   const liveFns = new Set();
   let liveWanted = false, welcome = null, waiters = [];

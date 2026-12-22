@@ -34,15 +34,15 @@ export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/layout', '
 // Each kit file: its contract tests (besides bots/kit-<name>*, found by name) and which games use it
 // (a pattern searched in each game's files: those games get a smoke run; 'all': every game; null: none).
 const STORE = ['bots/storage', 'bots/saves', 'bots/storage-only', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
-const NET = ['browser/twophones', 'browser/rivet-twophones', 'browser/together', 'bots/together'];
-const ONLINE = ['bots/kit-online', 'bots/kit-online-join', 'bots/karts-online', 'bots/cragmoor-online', 'browser/online*'];
+const NET = ['browser/rivet-duo', 'browser/together', 'bots/together', 'bots/kit-duo'];
+const ONLINE = ['bots/kit-duo', 'bots/kit-session', 'bots/kit-online', 'bots/kit-online-join', 'bots/karts-online', 'bots/cragmoor-online', 'browser/online*'];
 const PEOPLE = ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*'];
 export const KIT = {
   'kit/input.js': { tests: ['browser/touch', 'browser/desktop*'], uses: /k\.input\b/ },
   'kit/controls.js': { tests: ['bots/kit-input', 'browser/desktop', 'browser/screens', 'browser/cragmoor'], uses: null },
   'kit/pad.js': { tests: ['browser/touch', 'browser/layout'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/desktop*'], uses: 'all' },
-  'kit/storage.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*', 'bots/kit-localplay'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
+  'kit/storage.js': { tests: [...STORE, 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault.js': { tests: [...STORE, 'bots/kit-migrate*', 'browser/migrate', 'bots/together', 'browser/together', 'browser/arcade', 'browser/cragmoor-worlds'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault-cloud.js': { tests: ['bots/kit-vault-sync', 'bots/storage-only', 'browser/storage', ...ONLINE, ...PEOPLE], uses: null },
   'kit/migrate.js': { tests: ['bots/kit-migrate*', 'bots/storage-only', 'browser/migrate', 'browser/storage'], uses: null },
@@ -67,15 +67,16 @@ export const KIT = {
   'kit/share.js': { tests: PEOPLE, uses: null },
   'kit/share.css': { tests: PEOPLE, uses: null },
   'kit/share-game.js': { tests: PEOPLE, uses: /k\.(worlds|scan|share)\b/ },
-  'kit/save-status.js': { tests: ['browser/people', 'bots/kit-localplay'], uses: null },
+  'kit/save-status.js': { tests: ['browser/people'], uses: null },
   'kit/home-people.js': { tests: ['browser/people'], uses: null },
   'kit/your-player.js': { tests: ['browser/people'], uses: null },
   'kit/worlds-screen.js': { tests: ['browser/share-world*', 'browser/cragmoor', 'browser/cragmoor-worlds', 'bots/cragmoor-modes'], uses: /k\.worldsScreen\b/ },
   'kit/online.js': { tests: ONLINE, uses: /k\.online\b/ },
+  'kit/duo.js': { tests: ['bots/kit-duo', 'bots/knockabout', 'bots/rivet-duo', 'browser/rivet-duo'], uses: /\.duo\(/ },
   'kit/peer.js': { tests: ONLINE, uses: /k\.online\b/ },
   'kit/clientlog.js': { tests: ['bots/kit-clientlog', 'bots/storage-only', ...ONLINE, ...PEOPLE], uses: null },
   'kit/talk.js': { tests: ['browser/online*'], uses: /chat: true/ },
-  'kit/lockstep.js': { tests: ['bots/knockabout', 'bots/karts-twophones', 'bots/rivet-twophones', 'browser/twophones'], uses: /Lockstep/ },
+  'kit/lockstep.js': { tests: ['bots/knockabout', 'bots/kit-duo', 'bots/rivet-duo', 'browser/rivet-duo'], uses: /Lockstep/ },
   'kit/session.js': { tests: ['bots/together', 'browser/together', ...ONLINE], uses: /\.session\(|k\.online\b/ },
   'kit/vendor/qr.min.js': { tests: [...NET, 'bots/kit-codes', 'browser/people'], uses: /k\.net\b/ },
   'kit/vendor/three.min.js': { tests: [], uses: /k\.three\b/ },
@@ -125,10 +126,10 @@ export const AREA = {
     'bots/cragmoor-modes', 'bots/cragmoor-goals', 'bots/manual', 'browser/desktop*', 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'bots/kit-migrate*', 'browser/saves', 'browser/storage', 'browser/migrate', 'browser/cragmoor-worlds'],
   people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*', 'server/pytest'],
-  multiplayer: ['bots/together', 'bots/*twophones', 'browser/together', 'browser/*twophones', 'bots/kit-session', 'bots/kit-lockstep', 'bots/online*', 'browser/online*', ...ONLINE],
+  multiplayer: ['bots/together', 'bots/rivet-duo', 'browser/together', 'browser/rivet-duo', 'bots/kit-lockstep', 'bots/online*', 'browser/online*', ...ONLINE],
   kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/layout', 'browser/touch', 'browser/saves',
     'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
-  games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-twophones', 'bots/knockabout', 'bots/rivet', 'bots/rivet-twophones', 'bots/strumline',
+  games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-online', 'bots/knockabout', 'bots/rivet', 'bots/rivet-duo', 'bots/strumline',
     'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade'],
   server: ['server/pytest', 'bots/online*', 'browser/online*', ...ONLINE, ...PEOPLE],
   docs: DOCS,
@@ -148,7 +149,7 @@ export function allTests() {
 }
 export const fileOf = (t) => `${T}/${t}${t.startsWith('browser/') ? '.cjs' : '.mjs'}`;
 const src = (t) => readFileSync(join(ROOT, fileOf(t)), 'utf8');
-// A pattern ('bots/x', 'bots/x*', 'bots/*twophones') → the tests it names.
+// A pattern ('bots/x', 'bots/x*', 'bots/*duo') → the tests it names.
 const globRe = (p) => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
 export const expand = (pats, tests = allTests()) => pats.flatMap((p) => tests.filter((t) => globRe(p).test(t)));
 
@@ -163,7 +164,7 @@ function gameSource(id) {
   return out.join('\n');
 }
 
-// A game's own tests: named after it (snake, cragmoor-farm, karts-twophones), or loading it (its folder,
+// A game's own tests: named after it (snake, cragmoor-farm, karts-online), or loading it (its folder,
 // loadGame('<id>'), play.html?g=<id>, lib/<id>.mjs), but not the smoke tests (run narrowed instead) nor the
 // kit tests that only use a game as a vehicle.
 export function ownTests(id, tests = allTests()) {

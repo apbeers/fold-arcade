@@ -1,7 +1,7 @@
 [project]
 name = "fold-arcade-server"
 version = "0.2.0"
-description = "Fold Arcade's platform server: players, devices, cloud saves, shared worlds, presence, host leases, signalling and relay. It never runs a game."
+description = "Fold Arcade's platform server: players, devices, cloud saves, shared worlds, presence, host leases and message relay. It never runs a game."
 requires-python = ">=3.15"
 dependencies = [
     "channels>=4.3.2",

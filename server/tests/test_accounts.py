@@ -15,7 +15,7 @@ def test_new_player_gets_friendly_name_token_and_six_word_code():
     assert status == 200
     assert len(me["player"]["name"].split()) == 2
     assert me["player"]["icon"] == me["player"]["name"].split()[-1].lower()
-    assert me["player"]["color"].startswith("#") and me["ice_servers"]
+    assert me["player"]["color"].startswith("#") and me["lease_secs"]
     assert codes.normalize(a.code, 6) == a.code
     assert a.get("/api/me/code")[1]["code"] == a.code
 

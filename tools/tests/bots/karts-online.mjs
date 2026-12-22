@@ -1,5 +1,5 @@
 // Kart Rally online in Node: three copies of the game ("phones"), each with the kit's online play (kit/online.js)
-// against the real platform server (lib/platform-server.mjs; needs uv) and WebRTC faked (lib/fakertc.mjs).
+// against the real platform server (lib/platform-server.mjs; needs uv).
 // One hosts a race from the menus (Online → Host a race), two join with its code, everyone races with the
 // computer drivers' steering. Mid-race the host's phone drops: another phone takes the race over where it
 // was (the clock and the karts carry on, the computer karts keep driving), and the two left finish it and
@@ -11,12 +11,10 @@ import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { createVault } from '../../../kit/vault.js';
 import { createCloud } from '../../../kit/vault-cloud.js';
 import { createOnline } from '../../../kit/online.js';
-import { fakeRtc } from '../lib/fakertc.mjs';
 import { startServer } from '../lib/platform-server.mjs';
 
 let srv;
 try { srv = await startServer({ env: { LEASE_SECS: '3', HOST_GONE_SECS: '1', RATE_CODES: '500' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
-const rtc = fakeRtc();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const ctx = new Proxy({}, { get: (o, p) => (p in o ? o[p] : () => ({ addColorStop() {} })), set: (o, p, v) => { o[p] = v; return true; } });
 
@@ -26,7 +24,7 @@ async function phone(name) {
   const v = createVault({ local: null, idb: null, report: false });
   g.cloud = createCloud(v, { url: srv.url, sockMaxWait: 1000 });
   g.cloud.setName(name);
-  g.k.online = createOnline({ cloud: g.cloud, game: 'karts', rtc: rtc.make });
+  g.k.online = createOnline({ cloud: g.cloud, game: 'karts' });
   g.k.ui = { ...g.k.ui, text() {}, hud() {}, panel() {}, blink: () => true };
   g.k.achieve = () => {};
   g.game.init(g.k);
@@ -52,7 +50,7 @@ async function until(cond, secs = 10) { for (let t = 0; t < secs * 4 && !cond();
 try {
   const A = await phone('Ann'), B = await phone('Bob'), C = await phone('Cat');
   // Ann: Online → Host a race, from the menus
-  tap(A, 'down'); tap(A, 'down');
+  tap(A, 'down');
   tap(A, 'a');
   check('the title has an Online choice', S(A).state === 'online');
   tap(A, 'a');
@@ -62,7 +60,7 @@ try {
   // Bob types the code; Cat scans the QR (a link)
   B.k.online.askCode = async () => code.toUpperCase().replace(/-/g, ' ');
   C.k.online.askCode = async () => `https://andrewbeers.me/fold-arcade/#w=${code}`;
-  for (const g of [B, C]) { tap(g, 'down'); tap(g, 'down'); tap(g, 'a'); tap(g, 'down'); tap(g, 'a'); }
+  for (const g of [B, C]) { tap(g, 'down'); tap(g, 'a'); tap(g, 'down'); tap(g, 'a'); }
   const inLobby = await until(() => [B, C].every((g) => S(g).state === 'olobby') && Object.keys(S(A).on.slots).length === 3 && [B, C].every((g) => Object.keys(S(g).on.slots).length === 3), 10);
   check('two friends join with the code (typed, or scanned as a link) and see the lobby', inLobby, `${S(B).state} ${S(C).state} ${Object.keys(S(A).on.slots).length}`);
   // the host picks the track; the others follow

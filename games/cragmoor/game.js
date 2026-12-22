@@ -210,7 +210,7 @@ export const game = {
     const ptr = k.input.pointer();
     const tapped = ptr.released;
     if (S.phase === 'title') {
-      // the main menu (title.js): worlds on this phone, a new one, two phones; Options or Guide over it
+      // the main menu (title.js): worlds on this phone, a new one, multiplayer; Options or Guide over it
       if (S.ui) updateScreen(S, k, dt);
       else if (titleInput(k) === 'start') S.startQueued = true;
     }
@@ -253,7 +253,7 @@ export const game = {
       }
       return;
     }
-    if (S.phase === 'play') { const how = takePendingHost(); if (how === 'online') T.goOnline(); else if (how) T.invite(); }   // Multiplayer → Host: show its code, or go online
+    if (S.phase === 'play') { const how = takePendingHost(); if (how) T.goOnline().then((ok) => { if (ok && how !== 'online') T.share(); }); }   // Multiplayer → Host: go online and show its code
     if (S.phase === 'dead') {
       S.deadT += dt;
       if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || k.input.pressed('zr') || tapped)) respawn();

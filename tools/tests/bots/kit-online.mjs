@@ -1,17 +1,16 @@
 // Online play (kit/online.js, kit/peer.js) against the real platform server (server/, run here on a free port:
 // lib/platform-server.mjs; needs uv), with several pretend phones in one process (each its own vault, cloud
-// and room; WebRTC faked by lib/fakertc.mjs, its signalling really through the server). A tiny game on top:
+// and room; every message between them through the server's relay). A tiny game on top:
 // the host keeps the blocks, guests send theirs, everyone sees everyone. Checks: entering and who hosts, live
 // state, the host dropping (one new host, no block changes lost but the last moment's), a graceful hand-over
-// (with the game's snapshot) and one when the app goes to the background, the relay when direct links can't
-// open or fail, chat (delivered, limited, muted, never stored) and "Friends can play without me" off.
+// (with the game's snapshot) and one when the app goes to the background, big messages and bursts, a guest
+// whose connection drops and comes back, chat (delivered, limited, muted, never stored) and "Friends can play without me" off.
 //
 //   node tools/tests/bots/kit-online.mjs
 
 import { createVault } from '../../../kit/vault.js';
 import { createCloud } from '../../../kit/vault-cloud.js';
 import { createOnline } from '../../../kit/online.js';
-import { fakeRtc } from '../lib/fakertc.mjs';
 import { startServer } from '../lib/platform-server.mjs';
 import { check, done } from '../lib/kit-stub.mjs';
 
@@ -19,14 +18,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let srv;
 try { srv = await startServer({ env: { LEASE_SECS: '3', HOST_GONE_SECS: '1', RATE_CODES: '500' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
 
-const rtc = fakeRtc();
 const phones = [];
 // A pretend phone running a tiny game: blocks (key -> value) the host owns, positions, chat.
 function phone(name, same = null) {
   const v = same?.v || createVault({ local: null, idb: null, report: false });
   const cloud = same?.cloud || createCloud(v, { url: srv.url, sockMaxWait: 1000 });
   if (!same) cloud.setName(name);
-  const online = createOnline({ cloud, game: 'karts', rtc: rtc.make, relayAfter: 1500 });
+  const online = createOnline({ cloud, game: 'karts' });
   const p = { name, v, cloud, online, room: null, blocks: new Map(), pos: new Map(), events: [], hosts: [], ends: [], alive: true, snap: null };
   p.enter = (id, o = {}) => { p.room = online.enter(id, { info: { tag: name }, handOver: () => ({ from: name, blocks: [...p.blocks] }), ...o }); return p.room.ready; };
   p.step = () => {
@@ -70,7 +68,7 @@ try {
   await Promise.all([B.enter(room.id), C.enter(room.id)]);
   const linked = await until(() => A.room.peers.size === 2 && B.room.peers.size === 2 && C.room.peers.size === 2, 8000);
   check('both guests link to the host and know each other', linked && !B.room.isHost && B.room.hostId === A.room.me, `${A.room.peers.size}/${B.room.peers.size}/${C.room.peers.size}`);
-  check('the links are direct (WebRTC) when they can be', A.room.via(B.room.me) === 'direct' && C.room.via(0) === 'direct');
+  check('every link goes through the server', A.room.via(B.room.me) === 'relay' && C.room.via(0) === 'relay');
   const heardJoin = () => { const j = A.events.filter((e) => e.type === 'join'); return j.some((e) => e.data.name === 'Bob' && e.data.tag === 'Bob') && j.some((e) => e.data.name === 'Cat'); };
   await until(heardJoin, 10000);                       // (the event can land a moment after the links are up)
   const joins = A.events.filter((e) => e.type === 'join');
@@ -139,36 +137,33 @@ try {
   fz.end('frozen', false);
   for (const p of [staying]) { await p.room.leave(); p.alive = false; }
 
-  // ---------------------------------------------------------------- the relay
-  rtc.block = true;
+  // ---------------------------------------------------------------- big messages, bursts, a dropped connection
   const D = phone('Dan'), E = phone('Eve');
   const r2 = await D.online.create({ name: 'Relay race', max: 4 });
   await D.enter(r2.id);
   await E.online.join((await D.online.invite(r2.id)).code);
-  const t0 = Date.now();
   await E.enter(r2.id);
-  const relayed = await until(() => D.room.peers.size === 1 && E.room.via(0) === 'relay' && E.room.connected && E.room.welcomed, 8000);
-  check('no direct link possible: the relay takes over after a few seconds', relayed && D.room.via(E.room.me) === 'relay', `${Date.now() - t0} ms`);
+  await until(() => D.room.peers.size === 1 && E.room.welcomed, 8000);
   E.place('r', 1);
   const big = 'x'.repeat(40000);
   D.room.send('big', { big });
-  check('…and carries play, big messages too (in pieces)', await until(() => D.blocks.get('r') === 1 && E.big?.big === big, 5000));
+  check('play crosses the server, big messages too (in pieces)', await until(() => D.blocks.get('r') === 1 && E.big?.big === big, 5000));
   // many small messages at once stay under the server's relay limit (nothing refused)
   for (let i = 0; i < 300; i++) E.room.send('p', { i });
   check('…paced under the server’s limit: a burst of 300 all arrive', await until(() => D.pos.get(E.room.me)?.i === 299, 8000));
-  rtc.block = false;
   await D.room.leave(); await E.room.leave(); D.alive = E.alive = false;
-  // a direct link that fails mid-game falls back to the relay
+  // a guest whose connection drops (a lift, a tunnel) reconnects and carries on
   const F = phone('Fay'), G = phone('Gus');
-  const r3 = await F.online.create({ name: 'Wobbly Wi-Fi' });
+  const r3 = await F.online.create({ name: 'Wobbly signal' });
   await F.enter(r3.id);
   await G.online.join((await F.online.invite(r3.id)).code);
   await G.enter(r3.id);
-  await until(() => G.room.via(0) === 'direct' && F.room.peers.size === 1, 5000);
-  rtc.dropAll();
+  await until(() => G.room.welcomed && F.room.peers.size === 1, 5000);
+  G.cloud.live._drop();
+  await run(300);
   G.place('after-drop', 2);
-  const fell = await until(() => F.blocks.get('after-drop') === 2, 5000);
-  check('a direct link that fails mid-game carries on over the relay', fell && G.room.via(0) === 'relay', G.room.via(0));
+  const fell = await until(() => F.blocks.get('after-drop') === 2 && F.room.peers.size === 1, 12000);
+  check('a guest whose connection drops comes back and carries on, nothing lost', fell, JSON.stringify([...F.blocks]));
 
   // ---------------------------------------------------------------- chat
   const H = phone('Hal');

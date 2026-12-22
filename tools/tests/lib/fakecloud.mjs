@@ -1,0 +1,104 @@
+// A stand-in for the platform server in plain Node, for game bots: the kit's real online play (kit/online.js,
+// its Room, links and kit/duo.js) on top of rooms kept in memory, with no network and no uv. Messages arrive in
+// order, as JSON copies, right after they're sent. The server itself is tested by the kit's online contract bots
+// (bots/kit-online*.mjs, kit-duo.mjs); a game bot uses this to play its two phones.
+//
+//   const hub = fakeHub();
+//   a.k.online = hub.online('cragmoor', 'Ann');   b.k.online = hub.online('cragmoor', 'Bob');
+//
+// The code screen: showInvite() records the code (hub.code); askCode() answers with it.
+
+import { createOnline } from '../../../kit/online.js';
+
+export function fakeHub() {
+  const worlds = new Map();          // id -> { id, game, name, code, owner, here: Map(device -> phone), host, epoch }
+  let devices = 0, codes = 0;
+  const hub = { code: null, worlds, frames: 0 };
+  const deliver = (phone, m) => { const copy = JSON.stringify(m); queueMicrotask(() => { for (const fn of [...phone.fns]) fn(JSON.parse(copy)); }); };
+  const fail = (code, body = {}) => Object.assign(new Error(code), { code, body });
+  const presence = (w) => [...w.here.values()].map((p) => ({ device: p.device, player: p.device, name: p.name }));
+  const tell = (w, m, except = null) => { for (const p of w.here.values()) if (p !== except) deliver(p, { world: w.id, ...m }); };
+  const hostIs = (w, phone) => {
+    w.epoch++;
+    w.host = phone ? { device: phone.device, player: phone.device, name: phone.name, epoch: w.epoch } : null;
+    tell(w, { t: 'host', host: w.host, epoch: w.epoch });
+  };
+  function out(w, phone) {
+    if (!w.here.delete(phone.device)) return;
+    tell(w, { t: 'presence', here: presence(w) });
+    if (w.host?.device === phone.device) hostIs(w, null);
+  }
+
+  hub.online = (game, name = 'Player') => {
+    const phone = { device: `device-${++devices}`, name, fns: new Set(), at: null };
+    const view = (w) => ({ id: w.id, game: w.game, name: w.name, role: w.owner === phone ? 'owner' : 'member', open_without_owner: w.open });
+    const world = (id) => { const w = worlds.get(id); if (!w) throw fail('not_found'); return w; };
+    const cloud = {
+      url: 'fake:',
+      player: () => ({ id: phone.device, name }),
+      live: {
+        on(fn) { phone.fns.add(fn); return () => phone.fns.delete(fn); },
+        async open() { return { t: 'welcome', device: phone.device, lease_secs: 30 }; },
+        send(m) {
+          hub.frames++;
+          if (phone.deaf) return true;
+          if (m.t === 'enter') {
+            const w = world(m.world);
+            if (phone.at && phone.at !== w) out(phone.at, phone);
+            phone.at = w; w.here.set(phone.device, phone);
+            deliver(phone, { t: 'entered', world: w.id, here: presence(w), host: w.host, epoch: w.epoch });
+            tell(w, { t: 'presence', here: presence(w) }, phone);
+          } else if (m.t === 'leave') { if (phone.at) out(phone.at, phone); phone.at = null; }
+          else if (m.t === 'relay' && phone.at) {
+            const w = phone.at, to = m.to == null ? [...w.here.values()].filter((p) => p !== phone) : [w.here.get(m.to)].filter(Boolean);
+            for (const p of to) deliver(p, { t: 'relay', world: w.id, from: phone.device, data: m.data });
+          }
+          return true;
+        },
+      },
+      async request(method, path, body = {}) {
+        const [, id, rest = ''] = path.match(/^\/api\/worlds\/([^/?]+)(.*)$/) || [];
+        if (method === 'POST' && path === '/api/worlds') {
+          const made = body.id || `world-${worlds.size + 1}`;
+          if (!worlds.has(made)) worlds.set(made, { id: made, game: body.game, name: body.name, code: `fake-code-here-${String.fromCharCode(97 + (codes++ % 26))}`, owner: phone, here: new Map(), host: null, epoch: 0, open: true });
+          return { world: view(worlds.get(made)) };
+        }
+        if (method === 'POST' && path === '/api/join') {
+          const w = [...worlds.values()].find((x) => x.code === body.code);
+          if (!w) throw fail('code_invalid');
+          return { world: view(w) };
+        }
+        if (method === 'GET' && path.startsWith('/api/worlds?')) return { worlds: [...worlds.values()].map(view) };
+        const w = world(id);
+        if (rest === '/host/claim') {
+          if (w.host && w.host.device !== phone.device && w.here.has(w.host.device)) throw fail('host_taken', { host: w.host, epoch: w.epoch, retry_after: 1 });
+          hostIs(w, phone);
+          return { host: w.host, epoch: w.epoch };
+        }
+        if (rest === '/host/renew') { if (w.host?.device !== phone.device) throw fail('not_host', { host: w.host, epoch: w.epoch }); return { host: w.host, epoch: w.epoch }; }
+        if (rest === '/host/release') {
+          const to = body.to ? w.here.get(body.to) : null;
+          if (body.to && !to) throw fail('not_present');
+          hostIs(w, to);
+          return { host: w.host, epoch: w.epoch };
+        }
+        if (rest.startsWith('/invite')) return { invite: { code: w.code, mode: 'always' } };
+        if (method === 'PATCH') w.open = body.open_without_owner;
+        return { world: view(w) };
+      },
+    };
+    let closeCode = null;
+    const ui = {
+      showInvite(code) { hub.code = code; return new Promise((done) => { closeCode = done; }); },
+      askCode: async () => hub.code,
+      close() { closeCode?.(); closeCode = null; },
+    };
+    const online = createOnline({ cloud, game, ui });
+    online.phone = phone;
+    online.deaf = (on = true) => { phone.deaf = on; };          // the server stops answering this phone
+    // the phone drops off the network (or its app is killed): the others see it go
+    online.drop = () => { if (phone.at) out(phone.at, phone); phone.at = null; phone.fns.clear(); };
+    return online;
+  };
+  return hub;
+}

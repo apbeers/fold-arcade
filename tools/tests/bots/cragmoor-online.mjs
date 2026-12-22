@@ -1,5 +1,5 @@
 // Cragmoor online in Node: three copies of the game ("phones") with the kit's online play (kit/online.js)
-// against the real platform server (lib/platform-server.mjs; needs uv), WebRTC faked (lib/fakertc.mjs).
+// against the real platform server (lib/platform-server.mjs; needs uv).
 // Ann puts her world online, Bob and Cat join with its code and all three build. Ann's phone drops: one of
 // the others takes the world over from its own copy (one winner), nothing built more than a moment before
 // is lost, the creatures and the day go on; Ann comes back as a guest and gets what was built meanwhile;
@@ -13,7 +13,6 @@ import { fakeWorlds } from '../lib/cragmoor.mjs';
 import { createVault } from '../../../kit/vault.js';
 import { createCloud } from '../../../kit/vault-cloud.js';
 import { createOnline } from '../../../kit/online.js';
-import { fakeRtc } from '../lib/fakertc.mjs';
 import { startServer } from '../lib/platform-server.mjs';
 import { B } from '../../../games/cragmoor/defs.js';
 
@@ -22,7 +21,6 @@ let srv;
 // starve the renewals for seconds, and a short lease lapsed under a host that was still there. A host that
 // drops still hands over within HOST_GONE_SECS, and the lease running out is checked in kit-online.mjs)
 try { srv = await startServer({ env: { LEASE_SECS: '30', HOST_GONE_SECS: '1', RATE_CODES: '500' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
-const rtc = fakeRtc();
 const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 const phones = [];
@@ -34,7 +32,7 @@ async function phone(name, seed, same = null) {
   g.vault = v;
   g.cloud = same ? same.cloud : createCloud(v, { url: srv.url, sockMaxWait: 1000 });
   g.cloud.setName(name);
-  g.k.online = createOnline({ cloud: g.cloud, game: 'cragmoor', rtc: rtc.make });
+  g.k.online = createOnline({ cloud: g.cloud, game: 'cragmoor' });
   g.debug.reset(g.k, seed);
   for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
   g.tap('a'); g.tap('a');                  // Singleplayer (no worlds: Create New World), then Create

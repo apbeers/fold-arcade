@@ -99,7 +99,7 @@ export function stashWorld() {
   return worldSave.set(S.worldId, d);
 }
 // Open a world from the phone. Resolves true once it's open. Never fails silently: anything that
-// stops it says why. From the main menu a two-phone game left over from before is ended first
+// stops it says why. From the main menu a game played together left over from before is ended first
 // (you're on the menu, so it's over); while really playing together, leave first.
 let switching = null;
 export let openingName = null;      // a world being opened from the menu: the title shows "Opening …"

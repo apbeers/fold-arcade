@@ -46,6 +46,22 @@ const play = ({ lag = 0, frames = 600, cheat = false } = {}) => {
   check('a game that drifts apart is caught by the hashes', A.ls.desync != null || B.ls.desync != null, `desync at ${A.ls.desync ?? B.ls.desync}`);
 }
 {
+  // as kit/duo.js sets it up over the internet: a longer delay, inputs sent a few frames at a time
+  const [la, lb] = linkPair({ lag: 4 });
+  for (const l of [la, lb]) { l.delay = 12; l.every = 3; }
+  const phones = [la, lb].map((link) => ({ ls: new Lockstep(link), log: [] }));
+  for (let t = 0; t < 2400 && phones.some((p) => p.ls.frame < 400); t++) {
+    phones.forEach((p, i) => {
+      p.ls.poll();
+      p.ls.local((t * (i + 3)) % 5);
+      while (p.ls.ready() && p.ls.frame < 400) { p.log.push(p.ls.inputs().join()); p.ls.advance(p.ls.frame); }
+    });
+  }
+  const [A, B] = phones;
+  check('with a long input delay and batched sends: still identical, frame for frame', A.ls.frame === 400 && B.ls.frame === 400 && A.log.join() === B.log.join(), `frames ${A.ls.frame}/${B.ls.frame}`);
+  check('…and far fewer messages than frames', la.sent < 400 * 2 * 40, `${la.sent} bytes from one phone`);
+}
+{
   const [la, lb] = linkPair();
   const a = new Lockstep(la), b = new Lockstep(lb);
   la.send({ rematch: true });

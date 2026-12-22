@@ -9,7 +9,7 @@
 
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { fakeWorlds, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
-import { Session, Smooth } from '../../../kit/session.js';
+import { fakeHub } from '../lib/fakecloud.mjs';
 import { createVault, cloudOf } from '../../../kit/vault.js';
 import { makeStore } from '../../../kit/storage.js';
 import { updateMobs, trySpawn, damageMob, MOBS, everyonePeaceful } from '../../../games/cragmoor/mobs.js';
@@ -244,30 +244,10 @@ const HOSTILE = ['shambler', 'skitter', 'spitter'];
 }
 
 // ---------------------------------------------------------------- two phones in one hosted world
-class FakeLink {
-  constructor() { this.queue = []; this.open = true; this.closed = false; this.ready = Promise.resolve(this); }
-  send(msg) { if (!this.open) return false; this.peer.queue.push(JSON.parse(JSON.stringify(msg))); return true; }
-  receive() { const q = this.queue; this.queue = []; return q; }
-  close() { if (this.closed) return; this.open = false; this.closed = true; this.peer.close(); }
-  get buffered() { return 0; }
-}
-const waiting = { host: [], guest: [] };
-function fakeNet() {
-  const net = {
-    pairing: false,
-    pair: (asHost) => new Promise((resolve) => {
-      const other = waiting[asHost ? 'guest' : 'host'].shift();
-      if (!other) { waiting[asHost ? 'host' : 'guest'].push(resolve); return; }
-      const a = new FakeLink(), b = new FakeLink(); a.peer = b; b.peer = a; resolve(a); other(b);
-    }),
-  };
-  net.session = (opts) => new Session(net, opts);
-  net.Smooth = Smooth;
-  return net;
-}
+const hub = fakeHub();
 async function phone(seed, mode) {
   const g = await loadGame('cragmoor');
-  g.k.net = fakeNet(); g.k.worlds = fakeWorlds();
+  g.k.online = hub.online('cragmoor', `Player ${seed}`); g.k.worlds = fakeWorlds();
   if (mode) g.k.store.set('playerMode', mode);        // this player's own choice, made before
   g.debug.reset(g.k, seed);
   if (mode) g.debug.S.setMode(mode);                    // (a new game opens in it: game.init)
@@ -279,14 +259,17 @@ async function phone(seed, mode) {
 {
   const host = await phone(4242, 'survival'), guest = await phone(777, 'peaceful');
   const H = () => host.debug.S, Gs = () => guest.debug.S, HP = () => H().player, GP = () => Gs().player;
-  const both = async (secs) => { for (let i = 0; i < secs * 60; i++) { host.game.update(1 / 60, host.k); guest.game.update(1 / 60, guest.k); if (i % 6 === 0) await sleep(); } };
+  const both = async (secs) => { for (let i = 0; i < secs * 60; i++) { host.game.update(1 / 60, host.k); guest.game.update(1 / 60, guest.k); if (i % 6 === 0) await sleep(30); } };
   const until = async (cond, secs = 10) => { for (let t = 0; t < secs && !cond(); t += 0.1) await both(0.1); return cond(); };
   check('two phones, two players with their own modes', H().peaceful === false && Gs().peaceful === true);
   const hostSaved = host.game.save(host.k).peaceful;
 
-  const inviting = host.debug.T.invite(); await both(0.5);
-  const joining = guest.debug.T.join(); await both(0.5);
-  await Promise.all([inviting, joining]);
+  const joinUp = async () => {
+    if (!host.debug.T.host) host.debug.T.goOnline();
+    await until(() => host.debug.T.host);
+    guest.debug.T.joinCode((await host.k.online.invite(host.debug.T.online)).code);
+  };
+  await joinUp();
   check('the guest joins and is asked where to start', await until(() => Gs().ui?.screen === 'joinspot', 15));
   chooseSpot(Gs(), 'Next to');
   await until(() => !GP().frozen, 15);
@@ -309,7 +292,7 @@ async function phone(seed, mode) {
   // the guest hits it: it goes for them (gently)
   guest.debug.T.s.send('hit', { id: sham.id, dmg: 1, x: GP().x, z: GP().z }, 0);
   await both(0.3);
-  check('a guest who hits it provokes it', sham.foe && sham.foe.fid === 'p1', String(sham.foe?.fid));
+  check('a guest who hits it provokes it', sham.foe && sham.foe.fid === H().others[0]?.fid, String(sham.foe?.fid));
   let low = GP().hp;
   for (let i = 0; i < 50; i++) { await both(0.1); low = Math.min(low, GP().hp); }
   check('…and then it hurts only a little', low < 20 && low >= 19, `lowest hp ${low}`);
@@ -346,9 +329,7 @@ async function phone(seed, mode) {
   GP().x += 25; GP().z += 5; await both(1);
   const spot = [GP().x, GP().z];
   guest.debug.T.end('bye'); await both(0.5);
-  const inv2 = host.debug.T.invite(); await both(0.5);
-  const jn2 = guest.debug.T.join(); await both(0.5);
-  await Promise.all([inv2, jn2]);
+  await joinUp();
   check('coming back, the guest is asked again', await until(() => Gs().ui?.screen === 'joinspot', 15));
   chooseSpot(Gs(), 'Where I left off');
   await until(() => !GP().frozen, 15);
@@ -357,3 +338,4 @@ async function phone(seed, mode) {
 }
 
 done();
+process.exit(process.exitCode);

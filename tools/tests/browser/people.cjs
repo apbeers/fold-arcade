@@ -261,9 +261,7 @@ const fits = (p) => p.evaluate(() => {
       await p.fill('.player-name input', 'Annie'); await p.click('.save-btn');
       check(`${name}: …Save changes the name and the pill says Saved`, await until(async () => (await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.name)) === 'Annie' && (await p.evaluate(() => [...document.querySelectorAll('.fa-notice:not(.out) .fa-notice-text')].some((n) => n.textContent === 'Saved')))), await p.evaluate(() => [...document.querySelectorAll('.fa-notice-text')].map((n) => n.textContent).join(' | ')));
       await shot(p, 'settings');
-      check(`${name}: Settings has Two-phone play, off until switched on`, await p.evaluate(() => document.getElementById('localplay')?.checked === false));
-      await p.evaluate(() => document.getElementById('localplay').click());
-      check(`${name}: …switching it on is kept`, await until(() => p.evaluate(async () => (await import('/kit/storage.js')).settings.get('localPlay') === true)));
+      check(`${name}: Settings has no Two-phone play switch (playing together is always online)`, await p.evaluate(() => !document.getElementById('localplay')));
 
       // ---------------------------------------------------------------- a game's pause menu
       await p.goto(`${BASE}play.html?g=snake`);

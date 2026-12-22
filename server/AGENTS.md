@@ -1,7 +1,7 @@
 # The platform server (`server/`)
 
 Django app on one Heroku web dyno: players and devices, cloud saves, shared worlds and short-lived rooms,
-invites, presence, the host lease, WebRTC signalling, relay and chat. **It never runs a game** and has no
+invites, presence, the host lease, relay and chat. **It never runs a game** and has no
 game-specific code: every game uses it the same way. The client contract is `docs/online.md`; keep it exact
 when you change behaviour (it's what the kit is built against).
 
@@ -27,15 +27,15 @@ when you change behaviour (it's what the kit is built against).
 - One process: anything shared across requests in memory (presence) assumes it. State that must survive a
   restart goes in the database. Host lease changes are single conditional UPDATEs only.
 - Never hard-delete player data: archive (`archived_at`) or keep a revision. Staff restore from `/admin/`.
-- Chat, signals and relayed messages are never stored or logged (the debug log keeps only a signal's type and counts).
+- Chat and relayed messages are never stored or logged (the debug log keeps only counts).
 - Change a model → `uv run python manage.py makemigrations`; CI fails on missing migrations.
 
 ## The debug log
 
 For "joining didn't work": one table (`diag_debugevent`, app `diag/`) holds what the server saw and what the
 phones sent (`kit/clientlog.js`): invite made/shown/peeked/redeemed, friend join and asks, every refusal with
-its error code, sockets opening and closing (close codes), rooms entered and left, host taken/lost, signal
-types, relay use, link progress on each phone (direct or relay, how long), join timeouts, JS errors. All
+its error code, sockets opening and closing (close codes), rooms entered and left, host taken/lost,
+relay use, the first message from each phone, join timeouts, JS errors. All
 warnings and errors (Django's and ours, tracebacks too) land there and on stdout (Heroku "View logs").
 Never in it: codes, tokens, chat, SDP, candidates, IP addresses (`diag/redact.py`, `tests/test_debug_log.py`).
 Kept 14 days, at most 20 000 rows from the server and as many from phones; rate limited; written on a pool
@@ -62,4 +62,4 @@ Tests: `uv run pytest -q` (parallel, SQLite, ~5 s) or `tools/tests/run.sh server
 Deploy: pushing `server/**` to `main` runs `.github/workflows/server.yml` (tests, then `git push` of
 `server/` to the Heroku app named by the `HEROKU_APP` secret, then waits for `/api/health` to show the commit).
 Heroku config vars: `DJANGO_SECRET_KEY`, `DATABASE_URL` (Heroku Postgres); optional `ALLOWED_HOSTS`,
-`ICE_SERVERS` (JSON list of STUN/TURN servers), `DB_THREADS` (database threads and connections, default 4), limits like `PLAYER_QUOTA_BYTES`.
+`DB_THREADS` (database threads and connections, default 4), limits like `PLAYER_QUOTA_BYTES`.

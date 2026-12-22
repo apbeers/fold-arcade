@@ -1,5 +1,5 @@
-// Cragmoor played together, in plain Node: two copies of the game joined by a fake link
-// (the kit's Session on top, as on the phones, with the QR pairing skipped) and each with a
+// Cragmoor played together, in plain Node: two copies of the game with the kit's online play over an
+// in-memory server (lib/fakecloud.mjs; bots/cragmoor-online.mjs does the real one) and each with a
 // fake k.worlds. The host's world and edits reach the guest; the guest's digging, hits and chest
 // moves reach the host; creatures chase and hurt the guest. Then the shared world as copies:
 // the guest keeps one, both play apart, and meeting again merges them (the host's copy wins
@@ -9,39 +9,15 @@
 
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { fakeWorlds } from '../lib/cragmoor.mjs';
-import { Session, Smooth } from '../../../kit/session.js';
+import { fakeHub } from '../lib/fakecloud.mjs';
 import { B, I } from '../../../games/cragmoor/defs.js';
 import { countItem } from '../../../games/cragmoor/inventory.js';
 
-// ---------------------------------------------------------------- a fake pairing
-class FakeLink {
-  constructor() { this.queue = []; this.open = true; this.closed = false; this.ready = Promise.resolve(this); this.sent = 0; }
-  send(m) { if (!this.open) return false; const s = JSON.stringify(m); this.sent += s.length; this.peer.queue.push(JSON.parse(s)); return true; }
-  receive() { const q = this.queue; this.queue = []; return q; }
-  close() { if (this.closed) return; this.open = false; this.closed = true; this.peer.close(); }
-  get buffered() { return 0; }
-}
-const waiting = { host: [], guest: [] };
-function fakeNet() {
-  const net = {
-    pairing: false,
-    pair: (asHost) => new Promise((resolve) => {
-      const other = waiting[asHost ? 'guest' : 'host'].shift();
-      if (!other) { waiting[asHost ? 'host' : 'guest'].push(resolve); return; }
-      const a = new FakeLink(), b = new FakeLink();
-      a.peer = b; b.peer = a;
-      resolve(a); other(b);
-    }),
-  };
-  net.session = (opts) => new Session(net, opts);
-  net.Smooth = Smooth;
-  return net;
-}
-
+const hub = fakeHub();
 const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 async function startGame(seed) {
   const g = await loadGame('cragmoor');
-  g.k.net = fakeNet();
+  g.k.online = hub.online('cragmoor', `Player ${seed}`);
   g.k.worlds = fakeWorlds();
   g.debug.reset(g.k, seed);
   for (let i = 0; i < 10; i++) { g.game.update(1 / 60, g.k); await sleep(); }
@@ -54,7 +30,7 @@ async function both(h, g, secs) {
   for (let i = 0; i < secs * 60; i++) {
     h.game.update(1 / 60, h.k);
     g.game.update(1 / 60, g.k);
-    if (i % 6 === 0) await sleep();
+    if (i % 6 === 0) await sleep(30);                    // (real time passes too: the kit gathers messages for a moment)
   }
 }
 async function until(h, g, cond, secs = 10) {
@@ -78,13 +54,17 @@ const [hx, hz] = [Math.floor(HP().x) + 3, Math.floor(HP().z)];
 const hy = host.debug.world.surface(hx, hz) + 1;
 host.debug.world.set(hx, hy, hz, B.ashplanks, 0);
 
-// pair, with both games running while the codes go back and forth (as on the phones)
-const inviting = host.debug.T.invite();
-await both(host, guest, 0.5);
-const joining = guest.debug.T.join();
-await both(host, guest, 0.5);
-await Promise.all([inviting, joining]);
-check('the guest joins the host’s session', host.debug.T.host && guest.debug.T.guest && guest.debug.T.s.me === 1);
+// host's world goes online, the guest joins with its code, both games running while it happens
+async function joinUp(h, g) {
+  const before = h.debug.T.host;
+  if (!before) h.debug.T.goOnline();
+  await until(h, g, () => h.debug.T.host, 10);
+  const { code } = await h.k.online.invite(h.debug.T.online);
+  g.debug.T.joinCode(code);
+  await until(h, g, () => g.debug.T.welcomed, 15);
+}
+await joinUp(host, guest);
+check('the guest joins the host’s world with its code', host.debug.T.host && guest.debug.T.guest && guest.debug.T.s.hostId === host.debug.T.s.me, JSON.stringify([host.debug.T.role, guest.debug.T.role, host.k.notices, guest.k.notices]));
 const welcomed = await until(host, guest, () => guest.debug.T.welcomed && !GP().frozen, 15);
 check('the guest is welcomed into the host’s world', welcomed && Gs().seed === H().seed && Gs().worldId === H().worldId, `guest seed ${Gs().seed}, host ${H().seed}`);
 const ownId = guest.debug.worldList().find((w) => w.seed === ownSeed)?.id;
@@ -109,7 +89,7 @@ await both(host, guest, 0.6);
 const fig = H().others?.[0];
 check('the host sees the guest where they are', fig && Math.hypot(fig.x - GP().x, fig.z - GP().z) < 0.6, fig ? `${Math.hypot(fig.x - GP().x, fig.z - GP().z).toFixed(2)} off` : 'no one');
 check('the guest sees the host', Gs().others?.length === 1 && Math.hypot(Gs().others[0].x - HP().x, Gs().others[0].z - HP().z) < 0.6);
-check('other players are drawn as figures', guest.debug.T.figures()[0]?.type === 'friend0' && host.debug.T.figures()[0]?.type === 'friend1');
+check('other players are drawn as figures', /^friend\d$/.test(guest.debug.T.figures()[0]?.type) && /^friend\d$/.test(host.debug.T.figures()[0]?.type));
 
 // the host's time of day and mode
 host.debug.setTime(0.3);
@@ -173,7 +153,7 @@ guest.debug.give(I.torch, 5);
 guest.debug.T.end('bye');
 await both(host, guest, 0.5);
 check('a guest who leaves plays on in the shared world, alone', !guest.debug.T.s && Gs().worldId === H().worldId && Gs().phase === 'play' && guest.debug.world.track);
-check('the host sees them go: with everyone gone, just the host again', !host.debug.T.s && !host.debug.T.active && !H().others.length && H().phase === 'play' && host.k.notices.some((n) => /Everyone left/.test(n[0])), JSON.stringify(host.k.notices));
+check('the host sees them go, and stays online for them to come back', host.debug.T.host && !H().others.length && H().phase === 'play');
 const kept = Object.values(H().guests || {})[0];
 check('the host keeps the guest’s bag too', kept && countItem(kept.inv, I.torch) === 5);
 host.debug.T.end('done');
@@ -203,12 +183,8 @@ await both(host, guest, 0.5);
 check('the guest can switch back to their own world', Gs().worldId === ownId && Gs().seed === ownSeed && countItem(GP().inv, I.apple) === ownApples, `seed ${Gs().seed}, apples ${countItem(GP().inv, I.apple)}`);
 
 // together again, the host hosting: merged, the host's copy winning on X
-const inv2 = host.debug.T.invite();
-await both(host, guest, 0.3);
-const join2 = guest.debug.T.join();
-await both(host, guest, 0.3);
-await Promise.all([inv2, join2]);
-await until(host, guest, () => guest.debug.T.welcomed && !GP().frozen, 15);
+await joinUp(host, guest);
+await until(host, guest, () => !GP().frozen, 15);
 await until(host, guest, () => !host.debug.T.streams.size, 10);
 await both(host, guest, 0.5);
 const hw = host.debug.world, gw = guest.debug.world;
@@ -225,35 +201,31 @@ const W = spot(-10);
 host.debug.world.set(...W, B.ashplanks, 0);
 guest.debug.world.set(...W, B.rubble, 0);
 await both(host, guest, 0.3);
-const inv3 = guest.debug.T.invite();
-await both(host, guest, 0.3);
-const join3 = host.debug.T.join();
-await both(host, guest, 0.3);
-await Promise.all([inv3, join3]);
-await until(host, guest, () => host.debug.T.welcomed && !HP().frozen, 15);
+await joinUp(guest, host);
+await until(host, guest, () => !HP().frozen, 15);
 await both(host, guest, 0.5);
 check('either phone can host the shared world: then its copy wins', host.debug.T.guest && guest.debug.T.host && H().worldId === sharedId && host.debug.world.get(...W) === B.rubble, `${host.debug.world.get(...W)}`);
 
 // the guest ending it: the other phone plays on in the world
 guest.debug.T.end('done');
-await both(host, guest, 0.5);
-check('when the host stops, the guest plays on in the shared world', !host.debug.T.s && H().worldId === sharedId && H().phase === 'play');
-check('and the host carries on', !guest.debug.T.s && Gs().phase === 'play' && !guest.debug.world.onSet);
+await until(host, guest, () => host.debug.T.host, 8);
+check('when the host leaves, the other phone takes the world over', host.debug.T.host && H().worldId === sharedId && H().phase === 'play', `${host.debug.T.role}`);
+check('and the one who left carries on alone', !guest.debug.T.s && Gs().phase === 'play' && !guest.debug.world.onSet);
+host.debug.T.end('done');
+await both(host, guest, 0.3);
 
 // ---------------------------------------------------------------- rejoining from the main menu
-// The other phone hosts the shared world again, this phone joins and leaves: the host's game ends, and
-// from the main menu the host opens another world (a game with nobody left in it used to still count
-// as playing together, and the menu did nothing).
+// The host's phone drops off without a word, then from the main menu this phone opens another world (a
+// game with nobody left in it used to still count as playing together, and the menu did nothing).
 {
-  const inv4 = guest.debug.T.invite();
-  await both(host, guest, 0.3);
-  const join4 = host.debug.T.join();
-  await both(host, guest, 0.3);
-  await Promise.all([inv4, join4]);
-  await until(host, guest, () => host.debug.T.welcomed && !HP().frozen, 15);
-  host.debug.T.end('bye');
+  await joinUp(guest, host);
+  guest.k.online.drop();
+  await until(host, guest, () => host.debug.T.host, 8);
+  check('when the host’s phone vanishes, the guest takes the world over', host.debug.T.host && H().phase === 'play');
+  host.debug.T.end('done');
+  guest.debug.T.end('done');
   await both(host, guest, 0.5);
-  check('when its guest leaves, the hosting phone’s game ends', !guest.debug.T.s && !guest.debug.T.active && guest.k.notices.some((n) => /Everyone left/.test(n[0])), JSON.stringify(guest.k.notices));
+  guest.k.online = hub.online('cragmoor', 'Back again');
   guest.debug.toTitle();
   await both(host, guest, 0.2);
   const H2 = guest.debug.home, pick = (id) => { H2.sel = guest.debug.savedWorlds().findIndex((w) => w.id === id); };
@@ -261,37 +233,22 @@ check('and the host carries on', !guest.debug.T.s && Gs().phase === 'play' && !g
   pick(ownId); guest.game.update(1 / 60, guest.k); guest.tap('a');   // (the highlight follows the pick on the next step)
   await until(host, guest, () => Gs().worldId === ownId && Gs().phase === 'play', 5);
   check('…and A opens one', Gs().worldId === ownId && Gs().phase === 'play' && countItem(GP().inv, I.apple) === ownApples, `${Gs().worldId} ${Gs().phase}`);
-  // a guest whose host vanished without a word (the phone slept, the Wi-Fi went): the game ends by itself
-  const inv5 = host.debug.T.invite();
-  await both(host, guest, 0.3);
-  const join5 = guest.debug.T.join();
-  await both(host, guest, 0.3);
-  await Promise.all([inv5, join5]);
-  await until(host, guest, () => guest.debug.T.welcomed && !GP().frozen, 15);
-  guest.debug.T.quietLimit = 1;
-  const hostUpdate = host.game.update;
-  host.game.update = () => {};                          // the host's phone goes silent, its link still "open"
-  await both(host, guest, 1.5);
-  host.game.update = hostUpdate;
-  check('a guest whose host went silent is back on their own copy, and told so', !guest.debug.T.s && Gs().phase === 'play' && guest.k.notices.some((n) => /Lost the connection/.test(n[0])), JSON.stringify(guest.k.notices));
-  host.debug.T.end();
-  await both(host, guest, 0.3);
-  // a join that never finished (no host answered) doesn't stop the menu either
+  // a join that never finished (the server never answered) doesn't stop the menu either
   guest.debug.toTitle();
   await both(host, guest, 0.2);
-  guest.debug.T.join();                              // nobody is hosting: it waits
+  guest.k.online.deaf();
+  guest.debug.T.enterOnline(sharedId);
   await both(host, guest, 0.3);
   const hanging = !!guest.debug.T.s;
   guest.debug.homePage('single');
   pick(ownId); guest.game.update(1 / 60, guest.k); guest.tap('a');   // (the highlight follows the pick on the next step)
   await until(host, guest, () => Gs().phase === 'play', 5);
   check('a hanging join is ended when you pick a world on the main menu, which opens', hanging && !guest.debug.T.s && Gs().worldId === ownId && Gs().phase === 'play');
-  waiting.guest.length = 0;                            // (the fake pairing forgets the hanging join)
   // reopening the app: the main menu, nothing left over, and Continue opens the world played last
   const data = guest.game.save(guest.k);
   const again = await loadGame('cragmoor');
   Object.assign(again.store, guest.store);
-  again.k.worlds = guest.k.worlds; again.k.net = fakeNet();
+  again.k.worlds = guest.k.worlds; again.k.online = hub.online('cragmoor', 'Reopened');
   again.game.init(again.k);
   again.game.load(JSON.parse(JSON.stringify(data)), again.k, { opening: true });
   for (let i = 0; i < 10; i++) { again.game.update(1 / 60, again.k); await sleep(); }
@@ -308,3 +265,4 @@ await guest.debug.deleteWorld(ownId);
 check('a world can be deleted from the phone', !guest.debug.worldList().some((w) => w.id === ownId) && !(await guest.k.worlds.store(ownId).get('meta')));
 
 done();
+process.exit(process.exitCode);

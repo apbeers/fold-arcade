@@ -11,7 +11,7 @@
 #   tools/tests/run.sh server          the platform server's tests (pytest via uv; in "all" when uv is installed)
 #   tools/tests/run.sh cragmoor        every test whose file name contains "cragmoor" (several names at once too)
 #   JOBS=2 tools/tests/run.sh          how many run at once (default: as many as the machine has free)
-#   REPEAT=5 tools/tests/run.sh twophones   run each file 5 times (hunting a flaky check)
+#   REPEAT=5 tools/tests/run.sh knockabout   run each file 5 times (hunting a flaky check)
 #   TEST_SEED=random tools/tests/run.sh bots   bots with new random numbers (default: the same every run)
 #
 # Which tests a path needs is tools/tests/map.mjs (bots/testmap.mjs keeps it complete). Each test's output

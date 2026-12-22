@@ -76,7 +76,6 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     try {
       const key = 'fa:cragmoor/device/opts';         // (kit/vault.js: a device-only record)
       if (o.fast3d && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: { v: 4, ...(o.fast3d === true ? { shaders: false, shadows: false } : o.fast3d) }, at: 0 }));
-      if (o.localPlay && !localStorage.getItem('fa:platform/device/localPlay')) localStorage.setItem('fa:platform/device/localPlay', JSON.stringify({ v: true, at: 0 }));   // Settings → Two-phone play
     } catch {}   // (no storage on about:blank)
     // and draws the 3D world at 1x instead of the kit's 2x (half the time again; the kit sets 2x back
     // whenever the layout changes, so keep at it)

@@ -1,6 +1,6 @@
 // Knockabout: an original platform fighter. Raise the other fighters' damage, then
 // launch them off the screen. Versus the computer, a short Arcade run, or two phones
-// paired by QR code (kit/net.js) playing the same match in lockstep (kit/lockstep.js).
+// linked with a code over the internet (k.online.duo) playing the same match in lockstep (k.net.Lockstep).
 //
 // Controls (stick + A B X Y + L/R): stick moves (flick up to jump, flick + A for a smash
 // attack), A attack, B special, X jump, Y grab, L / R shield (with a direction: roll,
@@ -54,6 +54,8 @@ function readInput(k) {
   return b;
 }
 
+let launched = false;     // the launch's match (k.launch.world) was joined
+
 // ---------------------------------------------------------------- screens
 function go(screen, extra = {}) { s.screen = screen; s.cursor = 0; Object.assign(s, extra); }
 
@@ -65,7 +67,7 @@ function rowsFor(k) {
     case 'menu': return [
       { label: 'Versus CPU', act: () => go('setup') },
       { label: 'Arcade', act: () => go('arcadepick') },
-      ...(k.localPlay ? [{ label: 'Two phones', act: () => go('net') }] : []),
+      ...(k.online ? [{ label: 'Play a friend', act: () => go('net') }] : []),
       { label: `Up flick jumps: ${o.tapJump ? 'On' : 'Off'}`, act: () => { o.tapJump = !o.tapJump; save(k); } },
       { label: 'How to play', act: () => go('help') },
     ];
@@ -83,7 +85,7 @@ function rowsFor(k) {
     ];
     case 'net': return [
       { label: 'Host a match', act: () => pair(k, true) },
-      { label: 'Join a match', act: () => pair(k, false) },
+      { label: 'Join with a code', act: () => pair(k, false) },
     ];
     case 'netsetup': {
       const n = s.net, host = n.link.isHost;
@@ -208,14 +210,19 @@ function endMatch(k) {
 }
 
 // ---------------------------------------------------------------- two phones
-function pair(k, host) {
+function pair(k, host, world = null) {
+  if (s.pairing) return;
   s.net = null;
-  (host ? k.net.host() : k.net.join()).then((link) => {
+  const mine = (s.pairing = {});
+  k.online.duo({ host, world, title: 'Fight me' }).then((link) => {
+    if (s.pairing !== mine) { link?.close(); return; }
+    s.pairing = null;
+    if (!link) return;                  // closed the code screen
     s.net = { link, ready: false, otherReady: false, otherFighter: 0, cpus: 0, ls: null };
     go('netsetup');
     sendPick(); if (link.isHost) sendCfg();
     k.sound.play('power');
-  }).catch(() => { /* closed the pairing screen */ });
+  }).catch((e) => { if (s.pairing === mine) s.pairing = null; k.notice(e.message, { tone: 'bad' }); });
 }
 
 function sendPick() { s.net?.link.send({ t: 'pick', fighter: s.opts.fighter, ready: s.net.ready }); }
@@ -252,7 +259,7 @@ function startNet(k) {
 
 function beginNet(k, cfg, seed) {
   const n = s.net;
-  n.ls = new k.net.Lockstep(n.link, { delay: 3 });
+  n.ls = new k.net.Lockstep(n.link);
   const me = n.link.isHost ? 0 : 1;
   const labels = cfg.fighters.map((f, i) => (i === me ? 'YOU' : i < 2 ? (i === 0 ? 'P1' : 'P2') : 'CPU'));
   begin(k, cfg, seed, labels, me);
@@ -276,7 +283,7 @@ export default {
   saveVersion: 1,
 
   init(k) {
-    s = { screen: 'title', cursor: 0, opts: { ...DEFAULTS, ...(k.store.get('opts', {}) || {}) }, stick: { restT: 9, flickT: 0, smash: false, upJump: 0 },
+    s = { screen: 'title', cursor: 0, pairing: null, opts: { ...DEFAULTS, ...(k.store.get('opts', {}) || {}) }, stick: { restT: 9, flickT: 0, smash: false, upJump: 0 },
       match: null, cam: newCamera(), fx: newFx(), net: s?.net || null, arcade: null, time: 0, demo: null };
     // a CPU match plays behind the title
     s.demo = createMatch({ fighters: [{ fighter: 'brick', cpu: 2 }, { fighter: 'wisp', cpu: 2 }, { fighter: 'fern', cpu: 2 }, { fighter: 'gearjack', cpu: 2 }], stage: 0, stocks: 99, seed: 12345 });
@@ -286,10 +293,12 @@ export default {
 
   update(dt, k) {
     s.time += dt;
+    // opened from Join on a friend (play.html?world=): straight into their match
+    if (k.launch?.world && !launched) { launched = true; if (k.online) { go('net'); pair(k, false, k.launch.world); } }
     // two phones: watch the link
     if (s.net) {
       const n = s.net;
-      if (n.link.closed) { lost(k, 'Lost the other phone. Same Wi-Fi? Pair again to play.'); return; }
+      if (n.link.closed) { lost(k, 'Lost the other phone. Check the connection and join again.'); return; }
       if (s.screen !== 'match') {
         const msgs = n.ls ? n.ls.messages() : n.link.receive();
         for (let i = 0; i < msgs.length; i++) if (netMessage(k, msgs[i], msgs.slice(i + 1))) break;
@@ -373,7 +382,7 @@ export default {
         text(ctx, s.net.link.isHost ? 'Connected: you are hosting' : 'Connected: the host picks the stage', W / 2, 96, { size: 7, align: 'center', color: '#8ff0a0' });
       } else text(ctx, F.blurb, W / 2, 96, { size: 6.5, align: 'center', color: '#9aa3b5' });
     }
-    if (s.screen === 'net') text(ctx, 'Both phones on the same Wi-Fi (or one on the other’s hotspot).', W / 2, 96, { size: 6.5, align: 'center', color: '#9aa3b5' });
+    if (s.screen === 'net') text(ctx, 'Needs the internet: one shows a code, the other types it.', W / 2, 96, { size: 6.5, align: 'center', color: '#9aa3b5' });
     if (s.screen === 'results') drawResults(ctx);
     const rows = rowsFor(k);
     rows.forEach((r, i) => {

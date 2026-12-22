@@ -1,7 +1,7 @@
-// Cragmoor together, for real: two Duo pages pair over WebRTC through the kit's pairing
-// screen (pasting the codes), the second joins the first's world, they see each other and
-// each other's building; the guest leaves with a copy saved (IndexedDB), and can switch back
-// to their own world from the Worlds tab.
+// Cragmoor together, for real: two Duo pages (each its own phone) against the platform server started here
+// (lib/platform-server.mjs; needs uv). One puts its world online, the second joins with its code, they see
+// each other and each other's building; the guest leaves with a copy saved (IndexedDB), and can switch back
+// to their own world from the worlds list.
 //
 //   node tools/tests/browser/together.cjs    (server: tools/test-server.sh start)
 
@@ -11,12 +11,17 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until } = require
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
 (async () => {
-  const b = await launch({ gl: true, args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true, localPlay: true });
-  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true, localPlay: true });
+  let srv;
+  try {
+    const { startServer } = await import('../lib/platform-server.mjs');
+    srv = await startServer({ env: { RATE_CODES: '500' } });
+  } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
+  const b = await launch({ gl: true });
+  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
+  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
   const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/cragmoor/game.js'))._debug), src);
   for (const P of [A, B]) {
-    await P.p.goto(BASE + 'play.html?g=cragmoor');
+    await P.p.goto(`${BASE}play.html?g=cragmoor&server=${encodeURIComponent(srv.url)}`);
     await until(() => dbg(P, 'return !!d.S && !!d.world'), 15000);
     await dbg(P, 'd.S.opts.shaders = false; d.S.opts.shadows = false; d.S.opts.view = 0;');
     for (let i = 0; i < 4 && (await dbg(P, 'return d.S.phase')) === 'title'; i++) { await P.p.keyboard.press('z'); await P.p.waitForTimeout(400); }   // main menu → Singleplayer → Create → create
@@ -33,17 +38,12 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await drawing(false);
   const ownSeed = await dbg(B, 'return d.S.seed');
 
-  // host shows its code, the guest pastes it and answers, the host pastes the answer
-  await dbg(A, 'd.T.invite(); return 1');
-  await A.p.waitForSelector('#fa-net:not([hidden]) .fa-net-qr', { timeout: 30000 });
-  const offer = await A.p.$eval('.fa-net-code', (t) => t.value);
-  await dbg(B, 'd.T.join(); return 1');
-  await B.p.waitForSelector('#fa-net:not([hidden]) .fa-net-paste', { timeout: 30000 });
-  await B.p.fill('.fa-net-paste', offer); await B.p.dispatchEvent('.fa-net-paste', 'change');
-  await B.p.waitForSelector('#fa-net:not([hidden]) .fa-net-qr', { timeout: 30000 });
-  const answer = await B.p.$eval('.fa-net-code', (t) => t.value);
-  await A.p.click('text=Scan their reply');
-  await A.p.fill('.fa-net-paste', answer); await A.p.dispatchEvent('.fa-net-paste', 'change');
+  // the host puts its world online; the guest joins with its code
+  await dbg(A, 'd.T.goOnline(); return 1');
+  await until(async () => (await dbg(A, 'return d.T.role')) === 'host', 30000, 250);
+  const code = await A.p.evaluate(async () => { const { T } = (await import('/games/cragmoor/game.js'))._debug; const { cloud } = await import('/kit/vault-cloud.js'); return (await cloud.request('GET', `/api/worlds/${T.online}/invite`)).invite.code; });
+  check('the host’s world is online, with an invite code', String(code).split('-').length === 4, code);
+  await dbg(B, `d.T.joinCode('${code}'); return 1`);
 
   let joined = false;
   for (let i = 0; i < 240 && !joined; i++) {
@@ -79,7 +79,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await A.p.waitForTimeout(300);
   await A.p.screenshot({ path: path.join(OUT, 'together-tab.png'), clip: TOP });
   const rows = await dbg(A, 'return d.S.togetherRows().map((r) => r.label)');
-  check('the host’s Players tab lists both players', rows.includes('Player 2') && rows.some((r) => /Stop playing together/.test(r)), rows.join(' | '));
+  check('the host’s Players tab lists both players', rows.length >= 4 && rows.includes('Leave') && rows.some((r) => /^Hosting/.test(r)), rows.join(' | '));
   await dbg(A, 'd.S.ui = null; return 1');
 
   // the guest leaves: they play on in the shared world, which their phone has saved
@@ -103,9 +103,9 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   let back = 0;
   for (let i = 0; i < 80 && back !== ownSeed; i++) { await B.p.waitForTimeout(250); back = await dbg(B, 'return d.S.phase === "play" ? d.S.seed : 0'); }
   check('the worlds list opens the guest’s own world again', own >= 0 && back === ownSeed, `row ${own}, seed ${back}`);
-  let ended = null;
-  for (let i = 0; i < 160; i++) { await A.p.waitForTimeout(250); ended = await dbg(A, 'return [!!d.T.s, d.T.role || null, d.S.toast?.text || ""]'); if (!ended[0]) break; }
-  check('the host sees them go: its game together ends cleanly', !ended[0] && !ended[1], String(ended));
+  let seenGone = null;
+  for (let i = 0; i < 80; i++) { await A.p.waitForTimeout(250); seenGone = await dbg(A, 'return [d.S.others.length, d.T.role]'); if (!seenGone[0]) break; }
+  check('the host sees them go, and stays online', seenGone[0] === 0 && seenGone[1] === 'host', String(seenGone));
   // the host goes back to the main menu and opens the shared world again, on its own
   const hostWorld = await dbg(A, 'return d.S.worldId');
   await dbg(A, 'd.toTitle(); return 1');
@@ -117,5 +117,6 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   check('the host opens that world again from the menu, on its own', again[0] === 'play' && again[1] === hostWorld && !again[2], String(again));
   check('no errors', !A.p.errors.length && !B.p.errors.length, [...A.p.errors, ...B.p.errors].join('; '));
   await b.close();
+  await srv.stop();
   done();
 })();

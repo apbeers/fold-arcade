@@ -24,10 +24,9 @@ export const PLATFORM_MANUAL = [
   },
   {
     title: 'Playing together',
-    body: 'Games that can be played together have it in their own menu (for example Cragmoor: Multiplayer, Host a game or Join a game). One phone hosts and shows a QR code; the other phone scans it with the camera, then shows its own code for the host to scan. On a computer, copy and paste the code instead.\n'
-      + 'Both need the same Wi-Fi, or one phone\'s personal hotspot: no internet is needed. Up to four phones can play a Cragmoor world together.\n'
-      + 'Online, friends can play from anywhere. In a world of yours the pause menu has Share world: an invite card with a QR code and four words (Copy, Share, Always for every friend or Once for one), the people in it (tap one to remove them), and Friends can play without me. A friend scans it with Scan, or Join a friend in the game\'s Multiplayer menu, and the world is theirs to come back to on every device. Kart Rally has Online races with a code too.\n'
-      + 'While you play online one phone hosts; if it leaves, another player\'s phone carries on. Chat with the 💬 button: quick messages or your own, and mute anyone.',
+    body: 'Games that can be played together have it in their own menu (for example Cragmoor: Multiplayer, Host a game or Join a friend; Knockabout and Rivet Raid: Play a friend; Kart Rally: Online). It needs an internet connection on each phone (Wi-Fi or mobile data); everything else works without one. One phone hosts and shows a code, as a QR code and four words; the others scan it with the camera or type the words. Online, friends can play with you from anywhere, in your world or your race. Up to four can play a Cragmoor world or a Kart Rally race together.\n'
+      + 'In a world of yours the pause menu has Share world: an invite card with a QR code and four words (Copy, Share, Always for every friend or Once for one), the people in it (tap one to remove them), and Friends can play without me. A friend scans it with Scan, or Join a friend in the game\'s Multiplayer menu, and the world is theirs to come back to on every device.\n'
+      + 'While you play together one phone hosts; if it leaves, another player\'s phone carries on. Chat with the 💬 button: quick messages or your own, and mute anyone.',
   },
   {
     title: 'Friends',

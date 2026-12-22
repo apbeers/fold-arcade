@@ -10,8 +10,8 @@
 // HUD), sprites.js (pixel grids, outlines) and scenery.js (backdrops, set dressing, tiles), the levels in
 // levels.js. Tap the top screen to start or continue.
 //
-// Two phones: "Two phones" on the title pairs them by QR code (k.net.host() / join()), then both
-// run the same mission in lockstep (k.net.Lockstep): only button presses cross the link, and the
+// Two phones: "Play a friend" on the title links them with a code over the internet (k.online.duo), then
+// both run the same mission in lockstep (k.net.Lockstep): only button presses cross the link, and the
 // simulation (sim.js) is deterministic, so each phone plays the identical game. Player 1 (the
 // host) is Rook, player 2 is Wren. Two-phone games aren't saved.
 
@@ -23,6 +23,7 @@ import { drawWorld, drawHUD, drawTitle, drawOverlay, MENU_Y, MENU_X, BACK_BOX } 
 let k0 = null;
 let music = null;
 let submitted = null;
+let launched = false;     // the launch's game (k.launch.world) was joined
 
 // ---------------------------------------------------------------- music
 // A little original march for each mission: triangle bass, square lead stabs, noise drums.
@@ -55,7 +56,7 @@ function tickMusic(dt, k) {
 // ---------------------------------------------------------------- the kit game
 
 const STEP = 1 / 60;
-// ui.screen: 'title' (One player / Two phones), 'net' (Host / Join), 'lobby' (paired, waiting
+// ui.screen: 'title' (One player / Play a friend), 'net' (Host / Join), 'lobby' (paired, waiting
 // to start), 'game' (a mission is on: S.phase says which part). ui.net, on two phones:
 // { link, ls, me, pending }.
 let ui = { screen: 'title', cursor: 0, net: null, pairing: false };
@@ -90,11 +91,11 @@ function toTitle(k, toast = null) {
 function menuFor(k) {
   const n = ui.net;
   switch (ui.screen) {
-    case 'title': return { rows: [{ label: 'ONE PLAYER', act: (k) => begin(k) }, ...(k?.localPlay ? [{ label: 'TWO PHONES', act: () => go('net') }] : [])] };
+    case 'title': return { rows: [{ label: 'ONE PLAYER', act: (k) => begin(k) }, ...(k?.online ? [{ label: 'PLAY A FRIEND', act: () => go('net') }] : [])] };
     case 'net': return {
-      rows: [{ label: 'HOST A GAME', act: (k) => pair(k, true) }, { label: 'JOIN A GAME', act: (k) => pair(k, false) }],
+      rows: [{ label: 'HOST A GAME', act: (k) => pair(k, true) }, { label: 'JOIN WITH A CODE', act: (k) => pair(k, false) }],
       lines: [['TWO PHONES, ONE MISSION', '#ffe08a']],
-      help: ['Same Wi-Fi, or one phone on the other’s hotspot. Host shows a code, the other scans it.',
+      help: ['Needs the internet. The host shows a code; the other phone scans or types it.',
         'Host plays Rook (red), the other phone Wren (blue). Score, lives and continues are shared;',
         'the screen only scrolls when you both move on. Only one of you fits in a Strider.'],
     };
@@ -135,14 +136,17 @@ function menuUpdate(k) {
 
 // ---------------------------------------------------------------- two phones
 
-function pair(k, host) {
-  ui.pairing = true;
-  (host ? k.net.host() : k.net.join()).then((link) => {
+function pair(k, host, world = null) {
+  if (ui.pairing) return;
+  const mine = (ui.pairing = {});
+  k.online.duo({ host, world, title: 'Play Rivet Raid' }).then((link) => {
+    if (ui.pairing !== mine) { link?.close(); return; }
     ui.pairing = false;
+    if (!link) return;                  // closed the code screen
     ui.net = { link, ls: null, me: link.isHost ? 0 : 1, pending: 0 };
     go('lobby');
     k.sound.play('power');
-  }).catch(() => { ui.pairing = false; });   // closed the pairing screen
+  }).catch((e) => { if (ui.pairing === mine) ui.pairing = false; k.notice(e.message, { tone: 'bad' }); });
 }
 
 function leaveNet(k, toast = null) {
@@ -167,7 +171,7 @@ function beginNet(k, seed) {
   const n = ui.net;
   sim.setState(sim.newState(seed, 2));
   V.clear();
-  n.ls = new k.net.Lockstep(n.link, { delay: 3 });
+  n.ls = new k.net.Lockstep(n.link);
   n.pending = 0;
   begin(k);
 }
@@ -275,10 +279,12 @@ export default {
   },
 
   update(dt, k) {
+    // opened from Join on a friend (play.html?world=): straight into their game
+    if (k.launch?.world && !launched) { launched = true; if (k.online && !ui.net) { ui.screen = 'net'; pair(k, false, k.launch.world); } }
     const S = sim.S, inp = k.input;
     const tap = inp.pointer().released;
     if (ui.net) {
-      if (ui.net.link.closed) { lost(k, ['over', 'win'].includes(S.phase) && ui.screen === 'game' ? null : 'Lost the other phone. Same Wi-Fi? Pair again to play.'); return; }
+      if (ui.net.link.closed) { lost(k, ['over', 'win'].includes(S.phase) && ui.screen === 'game' ? null : 'Lost the other phone. Check the connection and join again.'); return; }
       if (ui.screen === 'lobby') { lobbyUpdate(k); if (ui.screen === 'lobby') menuUpdate(k); return; }
       if (ui.screen === 'game') { netUpdate(k, tap); return; }
     }

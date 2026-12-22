@@ -1,6 +1,6 @@
 // Lockstep for two phones: both run the same deterministic game and swap only inputs.
 //
-//   const ls = new Lockstep(link, { delay: 3 });
+//   const ls = new Lockstep(link);      // delay (frames) and every (send each n inputs) come from the link
 //   // every kit update step:
 //   ls.poll();                          // read the link
 //   ls.local(bits);                     // this phone's input (an integer), sent for a later frame
@@ -11,14 +11,17 @@
 //   }
 //   ls.stalled                          // seconds spent waiting for the other phone
 //
-// Inputs are scheduled `delay` frames ahead, which hides the network's round trip on a
-// home Wi-Fi (~10-30 ms) at 50 ms of input delay. Each message carries the last few
-// inputs too, so one lost or late message costs nothing. Both phones must step the game
-// only through ready()/advance(): the simulation then sees the same inputs on both.
+// Inputs are scheduled `delay` frames ahead, which hides the trip through the server (kit/duo.js measures it
+// and sets the delay). Inputs go `every` few frames at a time (the server limits messages), each message
+// carrying the last several too. Both phones must step the game only through ready()/advance(): the
+// simulation then sees the same inputs on both.
 
 export class Lockstep {
-  constructor(link, { delay = 3, redundancy = 8, checkEvery = 30 } = {}) {
+  constructor(link, { delay = link.delay || 3, every = link.every || 1, redundancy = Math.max(8, delay + every), checkEvery = 30 } = {}) {
     this.link = link;
+    this.every = every;
+    this.unsent = 0;
+    this.sentAt = 0;
     this.delay = delay;
     this.redundancy = redundancy;
     this.checkEvery = checkEvery;
@@ -51,11 +54,21 @@ export class Lockstep {
 
   local(bits) {
     // don't run more than `delay` frames ahead of the simulation
-    if (this.nextLocal > this.frame + this.delay) return;
+    if (this.nextLocal > this.frame + this.delay) {
+      // waiting on the other phone: say ours again now and then, in case it never got them
+      if (this.every > 1 && performance.now() - this.sentAt > 500) this.post();
+      return;
+    }
     const f = this.nextLocal++;
     this.inputs_[this.me].set(f, bits);
     this.sent.push([f, bits]);
     if (this.sent.length > this.redundancy) this.sent.shift();
+    if (++this.unsent >= this.every || this.nextLocal > this.frame + this.delay) this.post();
+  }
+
+  post() {
+    this.unsent = 0;
+    this.sentAt = performance.now();
     const h = [];
     for (const [hf, hv] of this.hashes) if (hf % this.checkEvery === 0 && hf > this.frame - 120) h.push([hf, hv]);
     this.link.send({ ls: 'in', i: this.sent, h: h.length ? h.slice(-2) : undefined });

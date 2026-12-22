@@ -1,6 +1,6 @@
 // Kart Rally 3D: the Kart Rally race (same tracks, drivers, physics and laps, from
 // ../karts/race.js) drawn in 3D with Three.js, from a chase camera behind your kart.
-// Only the world is new here; the HUD, map, menus and two-phone races come from race.js on the kit's
+// Only the world is new here; the HUD, map, menus and online races come from race.js on the kit's
 // 2D layer, which sits on top of the 3D view.
 //
 // World units are the race's: x and y on the track become Three's x and z, up is y.

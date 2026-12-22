@@ -55,12 +55,12 @@ export const GAMES = [
     ['s20000', 'Sharpshooter', 'Score 20,000', { score: 20000 }],
     ['free', 'Liberator', 'Free a captive'],
   ] },
-  { id: 'knockabout', title: 'Knockabout', blurb: 'Platform brawler: launch them off the stage. Two phones by QR code.', color: '#ff7a4a',
+  { id: 'knockabout', title: 'Knockabout', blurb: 'Platform brawler: launch them off the stage. Fight a friend online.', color: '#ff7a4a',
     achievements: [
     ['ko', 'Knockout', 'Knock a fighter off the stage'],
     ['win', 'Last One Standing', 'Win a match'],
     ['arcade', 'Arcade Champion', 'Beat Arcade mode'],
-    ['pair', 'Phone a Friend', 'Play a two-phone match'],
+    ['pair', 'Phone a Friend', 'Play a match with a friend'],
   ] },
   { id: 'strumline', title: 'Strumline', blurb: 'Hold the frets, strum the notes, play the band’s songs.', color: '#ff4fa3',
     achievements: [

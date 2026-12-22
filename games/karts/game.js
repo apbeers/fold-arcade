@@ -1,5 +1,5 @@
 // Kart Rally: a top-down kart race against three computer drivers, three laps, or against
-// a friend on a second phone (Two phones on the title screen).
+// friends online (Online on the title screen).
 // The race itself (tracks, physics, drivers, laps, saving, HUD) is in race.js, shared
 // with Kart Rally 3D; this file only draws the world from above, turning with your kart.
 

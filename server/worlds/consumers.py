@@ -1,5 +1,5 @@
 """The one realtime socket each signed-in app keeps open (/ws): hello with the device token, then enter a
-world or room to be present there, exchange WebRTC signals with other present devices, relay small messages
+world or room to be present there, relay small messages
 when a direct link fails, and chat. Nothing sent here is stored. Server pushes (host changes, store changes,
 world list changes, kicks) arrive on the same socket. Message reference: docs/online.md ("Socket")."""
 
@@ -144,7 +144,6 @@ class Socket(AsyncWebsocketConsumer):
 
     async def connect(self):
         self.opened = time.monotonic()
-        self.signals = {}  # ICE candidates passed, per device (counted, not logged one by one)
         self.relayed = {}  # relayed messages sent, per device ("all": to everyone)
         origin = header(self.scope, "origin")
         if origin and not origin_allowed(origin):
@@ -153,7 +152,6 @@ class Socket(AsyncWebsocketConsumer):
             return
         await self.accept()
         self.relay_bucket = Bucket(settings.WS_RELAY_RATE)
-        self.signal_bucket = Bucket(settings.WS_SIGNAL_RATE)
         self.chat_bucket = Bucket(settings.WS_CHAT_RATE)
         self.status_bucket = Bucket(settings.WS_STATUS_RATE)
         self.hello_timer = asyncio.create_task(self.hello_timeout())
@@ -193,7 +191,7 @@ class Socket(AsyncWebsocketConsumer):
             return await self.hello(msg, ref)
         if self.device is None:
             return await self.fail("unauthorized", "say hello with your token first", ref)
-        handler = {"enter": self.enter, "leave": self.on_leave, "signal": self.signal, "relay": self.relay,
+        handler = {"enter": self.enter, "leave": self.on_leave, "relay": self.relay,
                    "chat": self.chat, "status": self.status}.get(t)
         if handler is None:
             return await self.fail("bad_request", f"unknown message type {t}", ref)
@@ -220,7 +218,7 @@ class Socket(AsyncWebsocketConsumer):
         self.note("ws.hello")
         await self.send_json({"t": "welcome", "player": {"id": self.player_id, "name": p.name, "color": p.color,
                                                          "icon": p.icon},
-                              "device": self.device_id, "ice_servers": settings.ICE_SERVERS,
+                              "device": self.device_id,
                               "lease_secs": settings.LEASE_SECS, **ref})
         if not was_online:
             await tell_friends(self.player_id)
@@ -258,23 +256,6 @@ class Socket(AsyncWebsocketConsumer):
             await self.leave_world()
         await self.send_json({"t": "left", **ref})
 
-    async def signal(self, msg, ref):
-        """WebRTC offer/answer/candidate to one present device: {t:'signal', to, data}."""
-        if not self.world:
-            return await self.fail("not_present", "enter a world first", ref)
-        to = str(msg.get("to", ""))
-        if not presence.device_in(self.world, to):
-            if once(("absent", self.channel_name, to, "signal"), 5):
-                self.note("ws.target_absent", logging.WARNING, on="signal", to=to[:36])
-            return await self.fail("not_present", "that device isn't here", ref)
-        if size_of(msg.get("data")) > settings.WS_SIGNAL_MAX_BYTES:
-            return await self.fail("too_big", "signals are at most 16 KB", ref)
-        if not self.signal_bucket.take():
-            return await self.fail("rate_limited", "too many signals", ref)
-        self.note_signal(to, msg.get("data"))
-        await self.channel_layer.group_send(group("d", to), {"type": "push", "msg": {
-            "t": "signal", "world": self.world, "from": self.device_id, "data": msg.get("data")}})
-
     async def relay(self, msg, ref):
         """A small message to one present device ({to}) or everyone else present (no `to`)."""
         if not self.world:
@@ -302,23 +283,6 @@ class Socket(AsyncWebsocketConsumer):
             self.count_relay("all")
             await self.channel_layer.group_send(group("w", self.world),
                                                 {"type": "push_others", "msg": out, "skip": self.device_id})
-
-    def note_signal(self, to, data):
-        """The type of a signal only: never its SDP or candidate."""
-        data = data if isinstance(data, dict) else {}
-        if "c" in data:
-            self.signals[to] = self.signals.get(to, 0) + 1
-            if self.signals[to] != 1:
-                return
-            kind = "first candidate"
-        elif "relay" in data:
-            kind = "use relay"
-        else:
-            sdp = data.get("sdp")
-            kind = sdp.get("type") if isinstance(sdp, dict) else None
-            kind = kind if kind in ("offer", "answer") else "other"
-        if once(("signal", self.channel_name, to, kind), 2):
-            self.note("ws.signal", type=kind, to=to[:36])
 
     def count_relay(self, to):
         if to not in self.relayed:
@@ -364,9 +328,8 @@ class Socket(AsyncWebsocketConsumer):
         world_id, self.world = self.world, None
         if world_id is None:
             return
-        self.note("room.leave", world=world_id, candidates=sum(self.signals.values()),
-                  relayed=sum(self.relayed.values()))
-        self.signals, self.relayed = {}, {}
+        self.note("room.leave", world=world_id, relayed=sum(self.relayed.values()))
+        self.relayed = {}
         await self.channel_layer.group_discard(group("w", world_id), self.channel_name)
         if presence.leave(self.device_id, self.channel_name) is None:
             return

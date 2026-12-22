@@ -1,9 +1,9 @@
-// Rivet Raid on two phones, for real WebRTC: two Duo pages pair through the kit's pairing
-// screen (pasting codes instead of the camera), the host starts mission 1, both players run
-// and shoot, and both pages must show the same game (lockstep hashes agree). Then one page
-// goes away and the other returns to the title with a message.
+// Rivet Raid on two phones for real: two Duo pages (each its own phone) against the platform server started
+// here (lib/platform-server.mjs; needs uv). One hosts and shows a code, the other types it, the host starts
+// mission 1, both players run and shoot, and both pages must show the same game (lockstep hashes agree). Then
+// one page goes away and the other returns to the title with a message.
 //
-//   node tools/tests/browser/rivet-twophones.cjs    (server: tools/test-server.sh start)
+//   node tools/tests/browser/rivet-duo.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
 const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until } = require('../lib/browser.cjs');
@@ -11,27 +11,30 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until } = require
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
 (async () => {
-  const b = await launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, localPlay: true });
-  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, localPlay: true });
+  let srv;
+  try {
+    const { startServer } = await import('../lib/platform-server.mjs');
+    srv = await startServer({ env: { RATE_CODES: '500' } });
+  } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
+  const b = await launch();
+  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
   const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/rivet/game.js'))._debug), src);
-  for (const P of [A, B]) { await P.p.goto(BASE + 'play.html?g=rivet'); await until(() => dbg(P, 'return !!d.ui')); }
+  for (const P of [A, B]) { await P.p.goto(`${BASE}play.html?g=rivet&server=${encodeURIComponent(srv.url)}`); await until(() => dbg(P, 'return !!d.ui')); }
   // each press seen by the game before the next (a fixed pause can be outlasted by a slow frame)
   const key = (P, k, n = 1) => press(P.p, k, n);
 
-  // title → Two phones → Host / Join
+  // title → Play a friend → Host / Join with a code
   await key(A, 'ArrowDown'); await key(A, 'z');
-  await A.p.screenshot({ path: path.join(OUT, 'rivet-twophones-menu.png'), clip: TOP });
-  check('the title opens the Two phones screen', (await dbg(A, 'return d.ui.screen')) === 'net');
+  await A.p.screenshot({ path: path.join(OUT, 'rivet-duo-menu.png'), clip: TOP });
+  check('the title opens the Play a friend screen', (await dbg(A, 'return d.ui.screen')) === 'net');
   await key(A, 'z');
   await key(B, 'ArrowDown'); await key(B, 'z'); await key(B, 'ArrowDown'); await key(B, 'z');
-  await A.p.waitForSelector('#fa-net:not([hidden]) .fa-net-qr', { timeout: 8000 });
-  const offer = await A.p.$eval('.fa-net-code', (t) => t.value);
-  await B.p.fill('.fa-net-paste', offer); await B.p.dispatchEvent('.fa-net-paste', 'change');
-  await B.p.waitForSelector('#fa-net:not([hidden]) .fa-net-qr', { timeout: 8000 });
-  const answer = await B.p.$eval('.fa-net-code', (t) => t.value);
-  await A.p.click('text=Scan their reply');
-  await A.p.fill('.fa-net-paste', answer); await A.p.dispatchEvent('.fa-net-paste', 'change');
+  await A.p.waitForSelector('#fa-net:not([hidden]) .fa-net-qr', { timeout: 15000 });
+  const code = await A.p.$eval('.fa-net-stage .fa-net-title', (t) => t.textContent);
+  check('the host shows a code of four words', code.split('-').length === 4, code);
+  await B.p.waitForSelector('#fa-net:not([hidden]) .fa-net-paste', { timeout: 8000 });
+  await B.p.fill('.fa-net-paste', code); await B.p.press('.fa-net-paste', 'Enter');
   let screens = [];
   for (let i = 0; i < 40; i++) {
     await A.p.waitForTimeout(250);
@@ -39,7 +42,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     if (screens[0] === 'lobby' && screens[1] === 'lobby') break;
   }
   check('the phones connect and wait in the lobby', screens.join() === 'lobby,lobby', screens.join());
-  await B.p.screenshot({ path: path.join(OUT, 'rivet-twophones-lobby.png'), clip: TOP });
+  await B.p.screenshot({ path: path.join(OUT, 'rivet-duo-lobby.png'), clip: TOP });
 
   // the host starts; both run right and shoot
   await key(A, 'z');
@@ -63,8 +66,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const agree = common.length > 0 && common.every(([f, h]) => mb.get(f) === h);
   check('both phones play the same game (state hashes agree, no desync)', ha[0] > 200 && common.length >= 4 && agree && ha[2] == null && hb[2] == null, `frames ${ha[0]} / ${hb[0]}, ${common.length} hashes compared, agree ${agree}`);
   check('the heroes moved on', ha[3] > 50, `camera ${Math.round(ha[3])}`);
-  await A.p.screenshot({ path: path.join(OUT, 'rivet-twophones-host.png'), clip: TOP });
-  await B.p.screenshot({ path: path.join(OUT, 'rivet-twophones-guest.png'), clip: TOP });
+  await A.p.screenshot({ path: path.join(OUT, 'rivet-duo-host.png'), clip: TOP });
+  await B.p.screenshot({ path: path.join(OUT, 'rivet-duo-guest.png'), clip: TOP });
 
   // the guest goes away: the host goes back to the title and says so
   await B.p.close();
@@ -72,8 +75,9 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   for (let i = 0; i < 40 && left !== 'title'; i++) { await A.p.waitForTimeout(250); left = await dbg(A, 'return d.ui.screen'); }
   const toast = await A.p.evaluate(() => [...document.querySelectorAll('#fa-notices .fa-notice-text')].map((n) => n.textContent).join(' | '));   // the kit's notice pill
   check('when the other phone goes away, the host returns to the title with a message', left === 'title' && !!toast, `${left}: ${toast}`);
-  await A.p.screenshot({ path: path.join(OUT, 'rivet-twophones-lost.png'), clip: TOP });
+  await A.p.screenshot({ path: path.join(OUT, 'rivet-duo-lost.png'), clip: TOP });
   check('no errors', !A.p.errors.length && !B.p.errors.length, [...A.p.errors, ...B.p.errors].join('; '));
   await b.close();
+  await srv.stop();
   done();
 })();

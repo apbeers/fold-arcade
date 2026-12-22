@@ -1,10 +1,10 @@
-// Rivet Raid on two phones. Two copies of the game, joined by a laggy fake link through
+// Rivet Raid on two phones (Play a friend). Two copies of the game, joined by a laggy fake link through
 // kit/lockstep.js: two bot players run mission 1 together and beat its boss while both
 // phones' simulations stay identical frame by frame. Then the real game module on two
-// "phones": the title's Two phones menu (and backing out of it), host / join, the start,
+// "phones": the title's Play a friend menu (and backing out of it), host / join, the start,
 // play in step, player 2's own buttons, no saving, and a dropped link back to the title.
 //
-//   node tools/tests/bots/rivet-twophones.mjs
+//   node tools/tests/bots/rivet-duo.mjs
 
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { Lockstep } from '../../../kit/lockstep.js';
@@ -171,7 +171,8 @@ function botBits(sim, h, t, jump) {
   for (const [g, link] of [[ga, la], [gb, lb]]) {
     g.k.scores = { best: 0, submit: (s) => ({ best: s > 0, rank: 1 }) };
     g.k.ui.blink = () => true;
-    g.k.net = { host: () => Promise.resolve(la), join: () => Promise.resolve(lb), Lockstep };
+    g.k.online = { duo: ({ host }) => Promise.resolve(host ? la : lb) };
+    g.k.net = { Lockstep };
     void link;
     g.game.init(g.k);
   }
@@ -179,19 +180,19 @@ function botBits(sim, h, t, jump) {
   const tick = async (n = 1) => { for (let i = 0; i < n; i++) { net.tick(); ga.game.update(STEP, ga.k); gb.game.update(STEP, gb.k); } await new Promise((r) => setTimeout(r, 0)); };
   const tapAt = (g, x, y) => { g.ctl.ptr = { x, y, down: false, pressed: false, released: true }; g.game.update(STEP, g.k); g.ctl.ptr = null; };
 
-  // the title: Two phones, and back out of it with B or the ✕
+  // the title: Play a friend, and back out of it with B or the ✕
   ga.tap('down'); ga.tap('a');
-  check('down + A on the title opens Two phones', ui(ga).screen === 'net');
+  check('down + A on the title opens Play a friend', ui(ga).screen === 'net');
   ga.tap('b');
   check('B backs out to the title', ui(ga).screen === 'title' && ga.debug.S.phase === 'title');
   tapAt(ga, 160, 168);
-  check('tapping TWO PHONES opens it too', ui(ga).screen === 'net');
+  check('tapping PLAY A FRIEND opens it too', ui(ga).screen === 'net');
   tapAt(ga, 14, 52);
   check('the ✕ backs out', ui(ga).screen === 'title');
 
   // host and join
-  ga.tap('down'); ga.tap('a'); ga.tap('a');          // Two phones → Host
-  tapAt(gb, 160, 168); gb.tap('down'); gb.tap('a');   // Two phones → Join
+  ga.tap('down'); ga.tap('a'); ga.tap('a');          // Play a friend → Host
+  tapAt(gb, 160, 168); gb.tap('down'); gb.tap('a');   // Play a friend → Join
   await tick(2);
   check('host and guest pair and wait in the lobby', ui(ga).screen === 'lobby' && ui(gb).screen === 'lobby' && ui(ga).net?.me === 0 && ui(gb).net?.me === 1);
   gb.tap('a'); await tick(2);
@@ -243,7 +244,8 @@ function botBits(sim, h, t, jump) {
   const { A: la, B: lb, net } = fakeLinks(11);
   for (const g of [ga, gb]) {
     g.k.scores = { best: 0, submit: () => ({ best: false, rank: 1 }) };
-    g.k.net = { host: () => Promise.resolve(la), join: () => Promise.resolve(lb), Lockstep };
+    g.k.online = { duo: ({ host }) => Promise.resolve(host ? la : lb) };
+    g.k.net = { Lockstep };
     g.game.init(g.k);
   }
   const tick = async (n = 1) => { for (let i = 0; i < n; i++) { net.tick(); ga.game.update(STEP, ga.k); gb.game.update(STEP, gb.k); } await new Promise((r) => setTimeout(r, 0)); };

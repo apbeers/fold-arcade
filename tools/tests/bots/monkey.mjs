@@ -60,7 +60,8 @@ for (const id of GAMES) {
   k.newGameMode = undefined;
   // two phones: pairing never connects here, so those screens just wait (and can be backed out of)
   const never = () => new Promise(() => {});
-  k.net = { host: never, join: never, Lockstep: class {}, session: never };
+  k.net = { Lockstep: class {} };
+  k.online = { available: false, duo: never };
   const ctx = fakeCtx();
   game.init(k);
   let err = null, nan = null, frame = 0, saves = 0, saveErr = null;
@@ -96,7 +97,7 @@ for (const id of GAMES) {
           if (data != null) {
             saves++;
             const copy = await loadGame(id);
-            copy.k.ui = createUI(copy.k); copy.k.scores = k.scores; copy.k.achieve = () => {}; copy.k.net = k.net;
+            copy.k.ui = createUI(copy.k); copy.k.scores = k.scores; copy.k.achieve = () => {}; copy.k.net = k.net; copy.k.online = k.online;
             copy.game.init(copy.k);
             copy.game.load(JSON.parse(JSON.stringify(data)), copy.k, { opening: false });
             copy.game.update(1 / 60, copy.k); copy.game.draw(ctx, copy.k);

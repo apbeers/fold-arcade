@@ -48,6 +48,7 @@ Good things to say every time:
 - **Original games only.** A game can be in a familiar genre, but its name, characters, art, music and
   levels must be our own, never copied from an existing game.
 - **Every game works by touch and with a controller**, on the iPhone Duo and on ordinary phones held upright.
-- **No servers or accounts.** Everything runs on the phone; multiplayer pairs phones directly.
+- **Offline first.** Games run on the phone and work with no connection; only playing together goes through the
+  arcade's own server.
 - If something you want needs a change to the shared kit (it would affect every game), the agent will say so
   and test every game. That's fine, just expect it to take a little longer.

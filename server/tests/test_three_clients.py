@@ -1,6 +1,6 @@
 """Three players end to end, the way the apps will use the server: sign in, link a second device, make a
 persistent world (Cragmoor-style) and a short-lived room (Kart-style race), invite (Always and Once), join,
-presence, host lease claim/renew/lapse/hand-over, WebRTC signalling, relay, chat (passed along, never
+presence, host lease claim/renew/lapse/hand-over, relay, chat (passed along, never
 stored), cloud saves pushed and pulled incrementally with archiving, owner-away and removal."""
 
 import asyncio
@@ -104,7 +104,7 @@ async def test_three_players_world_and_race(settings):
     # ------------------------------------------------------------ sockets and presence
     s_ann, s_pc, s_bob, s_cat = Sock(ann), Sock(ann_pc), Sock(bob), Sock(cat)
     welcome = await s_ann.open()
-    assert welcome["player"]["name"] == "Ann" and welcome["ice_servers"]
+    assert welcome["player"]["name"] == "Ann" and welcome["lease_secs"]
     for s in (s_pc, s_bob, s_cat):
         await s.open()
     await s_ann.send(t="enter", world=wid, id=1)
@@ -129,14 +129,9 @@ async def test_three_players_world_and_race(settings):
     assert (await bob.post(f"/api/worlds/{wid}/host/renew", {"epoch": 1}))[1]["error"] == "not_host"
     assert (await ann_pc.post(f"/api/worlds/{wid}/host/claim"))[1]["error"] == "not_present"
 
-    # ------------------------------------------------------------ WebRTC signalling through the server
-    await s_bob.send(t="signal", to=ann.device, data={"sdp": "offer-from-bob"})
-    got = await s_ann.expect("signal")
-    assert got == {"t": "signal", "world": wid, "from": bob.device, "data": {"sdp": "offer-from-bob"}}
-    await s_ann.send(t="signal", to=bob.device, data={"sdp": "answer"})
-    assert (await s_bob.expect("signal"))["data"] == {"sdp": "answer"}
-    await s_cat.send(t="signal", to=ann_pc.device, data={})  # not in the world
-    assert (await s_cat.expect("error", **{"for": "signal"}))["code"] == "not_present"
+    # ------------------------------------------------------------ a relayed message to someone who isn't here
+    await s_cat.send(t="relay", to=ann_pc.device, data={})
+    assert (await s_cat.expect("error", **{"for": "relay"}))["code"] == "not_present"
 
     # ------------------------------------------------------------ relay fallback
     await s_cat.send(t="relay", data={"move": [1, 2]})

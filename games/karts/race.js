@@ -3,18 +3,12 @@
 // only how the world is drawn (`world`), so the race plays the same in both.
 //   d-pad / stick  steer
 //   A              accelerate          B   brake, then reverse
-//   on the title screen, left / right picks the track; RACE or TWO PHONES (up / down, A, or tap)
+//   on the title screen, left / right picks the track; RACE or ONLINE (up / down, A, or tap)
 // Grass slows you down; yellow boost pads speed you up. Best race and lap times are kept
 // per track, and a race in progress is saved and resumes with a quick countdown.
 //
 // Online (online.js): up to four friends anywhere, in a room on the arcade's server; one phone hosts the
 // race, each phone drives its own kart, and another phone takes over if the host drops.
-//
-// Two phones: one player hosts (and picks the track), the other joins by scanning its QR
-// code (k.net). Both phones then run the same race in lockstep (k.net.Lockstep): the two
-// players plus two computer karts, each phone drawing it from its own kart. Only the
-// players' buttons cross the link, so the race step (step()) must stay deterministic: no
-// Math.random, no clocks, a fixed step. Test: tools/tests/bots/karts-twophones.mjs.
 
 import { createKartsOnline } from './online.js';
 
@@ -111,17 +105,17 @@ export const DRIVERS = [
   { name: 'MOSS', color: '#4cd47f', ai: true, top: 0.85, lane: 0 },
 ];
 
-// A two-phone race: the host drives kart 0, the other phone kart 1, the computer the rest.
+// A race between players: they start side by side, the computer drives the rest.
 const NET_DRIVERS = [
   { ...DRIVERS[0], name: 'P1' },
   { name: 'P2', color: DRIVERS[1].color, ai: false, top: 1 },
   DRIVERS[2], DRIVERS[3],
 ];
 
-function makeKarts(net = !!s?.net) {
+function makeKarts(net = false) {
   const p0 = T.pts[0], a = T.dir[0];
   const fx = Math.cos(a), fy = Math.sin(a), lx = -fy, ly = fx;
-  // 2 x 2 grid behind the start line; you start at the back (both players, on two phones).
+  // 2 x 2 grid behind the start line; you start at the back (both players, online).
   const grid = net ? [[-58, 9], [-58, -9], [-22, -9], [-22, 9]] : [[-58, 9], [-22, -9], [-22, 9], [-58, -9]];
   return (net ? NET_DRIVERS : DRIVERS).map((d, i) => {
     const [back, side] = grid[i];
@@ -236,8 +230,8 @@ const fmt = (secs) => {
 
 // ---------------------------------------------------------------- game states
 
-const MENUS = ['title', 'net', 'pairing', 'lobby', 'online', 'connecting', 'olobby'];
-const WAIT_SECS = 45;          // two phones: how long the first to finish waits for the other
+const MENUS = ['title', 'online', 'connecting', 'olobby'];
+const WAIT_SECS = 45;          // online: how long the first to finish waits for the other
 const NONE = { gas: false, brake: false, steer: 0 };
 
 function setTrack(i) {
@@ -270,8 +264,8 @@ function record(kit) {
 }
 
 // One step of the race. Everything here depends only on the state and `ctrls` (one
-// { gas, brake, steer } per player's kart), so two phones given the same inputs run the
-// same race: no clocks, no Math.random. Sounds are only for this phone's kart (s.me).
+// { gas, brake, steer } per player's kart), so the same inputs always run the same
+// race: no clocks, no Math.random. Sounds are only for this phone's kart (s.me).
 function step(dt, ctrls, k) {
   s.frame++;
   if (s.state === 'countdown') {
@@ -306,15 +300,6 @@ function step(dt, ctrls, k) {
     }
   });
   bumpKarts(k);
-
-  // Two phones: the race ends for both at the same step, once both players are over the
-  // line (or the first has waited WAIT_SECS for the other).
-  if (s.net && s.state === 'race') {
-    const humans = s.karts.filter((kt) => !kt.ai);
-    if (s.firstDone == null && humans.some((kt) => kt.done)) s.firstDone = s.time;
-    if (s.allDone == null && (humans.every((kt) => kt.done) || (s.firstDone != null && s.time - s.firstDone > WAIT_SECS))) s.allDone = s.time;
-    if (s.allDone != null && s.time - s.allDone > 2.5) { s.state = 'results'; s.final = ranking().map((kt) => s.karts.indexOf(kt)); }
-  }
 }
 
 // This phone's player crossed the line: achievements and records, for this player only.
@@ -322,7 +307,7 @@ function localFinish(k) {
   const you = s.karts[s.me];
   if (!you.done || s.finished) return;
   s.finished = true;
-  if (!s.net && !s.on) { s.state = 'finish'; s.finishTimer = 0; }
+  if (!s.on) { s.state = 'finish'; s.finishTimer = 0; }
   k.achieve?.('finish');
   if (ranking().indexOf(you) === 0) k.achieve?.('win');
   record(k);
@@ -337,117 +322,11 @@ function raceSounds(k) {
   if (useDust && you.off && Math.abs(you.speed) > 30 && Math.random() < 0.3) k.fx.burst(W / 2 + (Math.random() - 0.5) * 8, H * 0.72 + 6, T.tuft, { n: 1, speed: 25, life: 0.4 });
 }
 
-// ---------------------------------------------------------------- two phones
-// Paired by QR code (k.net.host / join); then both phones run the same race in lockstep
-// (k.net.Lockstep): only each player's buttons cross the link, packed into a number.
-const GAS = 1, BRK = 2;
-function readBits(k) {
-  const inp = k.input;
-  const st = Math.max(-1, Math.min(1, inp.dir().x || inp.axis('lx') || 0));
-  return (inp.held('a') ? GAS : 0) | (inp.held('b') ? BRK : 0) | ((Math.round(st * 15) + 15) << 2);
-}
-const fromBits = (b) => ({ gas: !!(b & GAS), brake: !!(b & BRK), steer: (((b >> 2) & 31) - 15) / 15 });
-
-function hashRace() {
-  let h = s.frame | 0;
-  for (const kt of s.karts) for (const v of [kt.x, kt.y, kt.a, kt.speed, kt.prog]) h = (Math.imul(h, 31) + Math.round(v * 1000)) | 0;
-  return h;
-}
-
 function go(state) { s.state = state; }
 let launched = false;     // the launch's race (k.launch.world) was joined
 
-function pair(k, host) {
-  const mine = s;
-  go('pairing');
-  (host ? k.net.host() : k.net.join()).then((link) => {
-    if (s !== mine || s.state !== 'pairing') { link.close(); return; }
-    s.net = { link, ls: null, otherIn: false };
-    s.me = link.isHost ? 0 : 1;
-    k.sound.play('power');
-    enterLobby(k);
-  }).catch(() => { if (s === mine && s.state === 'pairing') go('net'); });
-}
-
-function enterLobby(k) {
-  const n = s.net;
-  n.ls = null;
-  go('lobby');
-  setTrack(s.trackIndex);
-  if (n.link.isHost) n.link.send({ t: 'track', track: s.trackIndex });
-  else n.link.send({ t: 'lobby' });
-}
-
-function hostStart(k) {
-  const n = s.net;
-  if (!n.otherIn) return;
-  n.link.send({ t: 'start', track: s.trackIndex });
-  beginNetRace(k);
-}
-
-function beginNetRace(k) {
-  const n = s.net;
-  n.otherIn = false;
-  n.ls = new k.net.Lockstep(n.link, { delay: 3 });
-  startRace(k);
-  k.sound.play('start');
-}
-
-// Back to the title, hanging up. `why`: a message to show there.
-function leaveNet(k, why = null, bye = true) {
-  const n = s.net;
-  if (n) { if (bye && !n.link.closed) n.link.send({ t: 'bye' }); n.link.close(); }
-  s.net = null; s.me = 0;
-  go('title');
-  setTrack(s.trackIndex);
-  if (why) { k.notice(why, { tone: 'bad' }); k.sound.play('die'); }
-}
-
-// Messages between races (the lobby).
-function netMessages(k) {
-  const n = s.net, msgs = n.link.receive();
-  for (let i = 0; i < msgs.length; i++) {
-    const m = msgs[i];
-    if (!m || m.ls) continue;                 // a finished race's last inputs
-    if (m.t === 'bye') { leaveNet(k, 'The other player left.', false); return; }
-    if (m.t === 'lobby') n.otherIn = true;
-    else if (m.t === 'track' && !n.link.isHost) { if (m.track !== s.trackIndex) setTrack(m.track); }
-    else if (m.t === 'start' && !n.link.isHost && s.state === 'lobby') {
-      n.link.queue.unshift(...msgs.slice(i + 1));   // inputs that came with it belong to the race
-      if (m.track !== s.trackIndex) setTrack(m.track);
-      beginNetRace(k);
-      return;
-    }
-  }
-}
-
-// During a two-phone race: swap inputs, step when both phones' inputs are in.
-function netRace(k) {
-  const n = s.net, ls = n.ls;
-  ls.poll();
-  for (const m of ls.messages()) if (m?.t === 'bye') { leaveNet(k, 'The other player left.', false); return; }
-  ls.local(readBits(k));
-  let steps = 0;
-  while (s.state !== 'results' && ls.ready() && steps < 4) {
-    const [a, b] = ls.inputs();
-    step(1 / 60, [fromBits(a), fromBits(b)], k);
-    localFinish(k);
-    const h = hashRace();
-    _debug.onStep?.(s.frame, h);
-    ls.advance(h);
-    steps++;
-  }
-  s.stalled = ls.stalled > 0.25;
-  s.desync = ls.desync != null;
-  if (s.state === 'results') {
-    n.link.queue.unshift(...ls.messages());
-    n.ls = null;
-    k.sound.play(s.final[0] === s.me ? 'clear' : 'select');
-  }
-}
-
 // ---------------------------------------------------------------- menus
-// Title, two-phone, online and results screens are pages on the kit's menu frame (k.menu): buttons by touch,
+// Title, online and results screens are pages on the kit's menu frame (k.menu): buttons by touch,
 // keys and controller, ✕ / B to go back. screen() says what the current state's page holds; update() keeps
 // the frame showing it (and closed while racing).
 const label = (i) => (i === s.me && !s.on?.watching ? 'YOU' : s.karts[i].name);
@@ -458,41 +337,22 @@ function pickTrack(k, d) {
   setTrack(s.trackIndex + d);
   k.store.set('track', s.trackIndex);
   k.sound.play('select');
-  if (s.net?.link.isHost) s.net.link.send({ t: 'track', track: s.trackIndex });
   OL.pickTrack();
 }
 
 function screen(k, title) {
   const best = k.store.get(`best.${T.id}`, {});
-  const n = s.net;
   switch (s.state) {
     case 'title': return { title, back: null, hint: '↑↓ choose · ◀▶ track · A pick', text: ['A gas · B brake · D-pad steers'], items: [
       trackRow(k, true),
       note(`Best race ${fmt(best.race)}  ·  best lap ${fmt(best.lap)}`),
       { label: 'Race', main: true, pick: () => { k.sound.play('start'); startRace(k); } },
-      ...(k.localPlay ? [{ label: 'Two phones', pick: () => { k.sound.play('select'); go('net'); } }] : []),
       ...(k.online ? [{ label: 'Online', pick: () => { k.sound.play('select'); go('online'); } }] : []),
     ] };
-    case 'net': return { title: 'Two phones', back: () => go('title'), hint: 'A pick · B back', items: [
-      { label: 'Host a race', main: true, pick: () => pair(k, true) },
-      { label: 'Join a race', pick: () => pair(k, false) },
-      note('Race a friend on their phone. One hosts and picks the track; the other joins by scanning its code.'),
-      note('Same Wi-Fi, or one phone on the other’s hotspot.'),
-    ] };
-    case 'pairing': return { title: 'Two phones', back: null, items: [note('Pairing…')] };
-    case 'lobby': {
-      const host = n.link.isHost;
-      return { title: 'Two phones', back: () => leaveNet(k), hint: '◀▶ track · A pick · B leave', text: [host ? 'Connected: you pick the track' : 'Connected: the host picks the track'], items: [
-        trackRow(k, host),
-        host ? (n.otherIn ? { label: 'Start race', main: true, pick: () => hostStart(k) } : { label: 'Waiting for the other phone…', off: true })
-          : note('Waiting for the host to start…'),
-        { label: 'Leave', danger: true, pick: () => leaveNet(k) },
-      ] };
-    }
     case 'online': case 'connecting': case 'olobby': return OL.screen(k);
-    case 'results': {   // two phones, online
+    case 'results': {   // online
       const mine = s.final.indexOf(s.me);
-      const again = () => (s.on ? OL.toLobby() : enterLobby(k)), leave = () => (s.on ? OL.leave(k) : leaveNet(k));
+      const again = () => OL.toLobby(), leave = () => OL.leave(k);
       return { title: mine === 0 ? 'You win!' : `You finished ${ordinal(mine + 1)}`, back: again, hint: 'A pick · B race again', items: [
         ...s.final.map((i, p) => {
           const kt = s.karts[i];
@@ -505,7 +365,7 @@ function screen(k, title) {
   }
   return null;
 }
-const inMenuState = () => MENUS.includes(s.state) || (s.state === 'results' && !!(s.net || s.on));
+const inMenuState = () => MENUS.includes(s.state) || (s.state === 'results' && !!s.on);
 // Keep the kit's menu showing this state's page (a fresh page, with its highlight at the start, whenever the
 // state changes) and closed during a race. Called every step.
 let shownState = null;
@@ -513,7 +373,7 @@ function syncMenu(k, title) {
   const m = k.menu, mine = !!m.page()?.kart;
   if (!inMenuState()) { if (mine) m.close(); shownState = null; return; }
   // (a lobby's host is decided a moment after it opens, and Start race appears once a friend is in: the page starts again then, highlighting it)
-  const key = `${s.state}|${s.on?.host ? 1 : 0}|${s.net?.otherIn || (s.on && Object.keys(s.on.slots).length >= 2) ? 1 : 0}`;
+  const key = `${s.state}|${s.on?.host ? 1 : 0}|${s.on && Object.keys(s.on.slots).length >= 2 ? 1 : 0}`;
   if (!m.open || !mine || shownState !== key) {
     shownState = key;
     m.show(() => ({ ...(screen(k, title) || { title, items: [] }), kart: true }));
@@ -521,7 +381,7 @@ function syncMenu(k, title) {
 }
 
 // world: { setTrack?(T, k), draw(ctx, k, s, T) }. dust: false when the world draws its own.
-// The world draws from s.karts[s.me]: your kart (on two phones, each phone's own).
+// The world draws from s.karts[s.me]: your kart (online, each phone's own).
 let useDust = true;
 let useBand = false;   // a soft dark band behind the HUD line (the 3D sky is too light for its text)
 let band = null;       // that band's gradient, made once per canvas and HUD line
@@ -562,18 +422,17 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
 
   init(k) {
     kit = k;
-    if (s?.net) { try { if (!s.net.link.closed) s.net.link.send({ t: 'bye' }); s.net.link.close(); } catch { /* gone */ } }
     if (s?.on) OL.close();
-    s = { state: 'title', time: 0, bumpCool: 0, flash: 0, me: 0, net: null, frame: 0 };
+    s = { state: 'title', time: 0, bumpCool: 0, flash: 0, me: 0, frame: 0 };
     setTrack(k.store.get('track', 0));
     engine ||= k.sound.loop({ type: 'sawtooth', freq: 50, vol: 0 });
     engine.set({ vol: 0 });
     shownState = null; syncMenu(k, title);   // the title's buttons are up from the first frame
   },
 
-  // A two-phone or online race can't be resumed, so only races against the computer are saved.
+  // An online race can't be resumed, so only races against the computer are saved.
   save() {
-    if (s.net || s.on || (s.state !== 'race' && s.state !== 'countdown')) return null;
+    if (s.on || (s.state !== 'race' && s.state !== 'countdown')) return null;
     return { track: s.trackIndex, time: s.time, karts: s.karts };
   },
 
@@ -597,18 +456,11 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
     s.bumpCool -= dt;
     s.flash = Math.max(0, s.flash - dt);
 
-    if (s.net) {
-      if (s.net.link.closed) { leaveNet(k, 'Lost the other phone. Pair again to race.', false); return; }
-      if (s.state === 'countdown' || s.state === 'race') { netRace(k); if (s.net) raceSounds(k); return; }
-      netMessages(k);
-      if (s.net && s.state === 'countdown') return;   // the host just started the race
-    }
-
     if (s.on) {
       if (OL.update(k, dt)) { if (s?.on && s.state !== 'results') raceSounds(k); return; }
     }
 
-    if (MENUS.includes(s.state) || (s.state === 'results' && (s.net || s.on))) {
+    if (MENUS.includes(s.state) || (s.state === 'results' && s.on)) {
       engine.set({ vol: 0 });
       return;
     }
@@ -652,8 +504,8 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
     else if (s.state === 'countdown') {
       const n = Math.ceil(s.count);
       k.ui.text(ctx, String(n), W / 2, H * 0.42, { size: 48, color: '#ffffff', shadow: true });
-    } else if (s.state === 'finish' || ((s.net || s.on) && you.done && s.state === 'race')) {
-      if ((s.net || s.on) && s.time - you.time > 2.5) k.ui.text(ctx, 'WAITING FOR THE OTHER PLAYER…', W / 2, H * 0.42, { size: 11, color: '#ffffff', shadow: true });
+    } else if (s.state === 'finish' || (s.on && you.done && s.state === 'race')) {
+      if (s.on && s.time - you.time > 2.5) k.ui.text(ctx, 'WAITING FOR THE OTHER PLAYER…', W / 2, H * 0.42, { size: 11, color: '#ffffff', shadow: true });
       else k.ui.text(ctx, 'FINISH!', W / 2, H * 0.42, { size: 34, color: '#ffffff', shadow: true });
     } else if (s.flash > 0 && s.state === 'race') {
       const lap = lapOf(you);
@@ -667,10 +519,6 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
         ['PRESS A TO CONTINUE', '#e6e9ef', true],
       ];
       k.ui.panel(ctx, { title: s.place === 1 ? 'YOU WIN!' : 'RACE OVER', color: s.place === 1 ? '#ffd34d' : color, lines });
-    }
-    if (s.net && (s.state === 'race' || s.state === 'countdown')) {
-      if (s.stalled) k.ui.text(ctx, 'WAITING FOR THE OTHER PHONE…', W / 2, k.insetTop + 40, { size: 9, color: '#9fc3ff', shadow: true });
-      if (s.desync) k.ui.text(ctx, 'OUT OF SYNC: THE PHONES DISAGREE', W / 2, k.insetTop + 52, { size: 8, color: '#ff9a8a', shadow: true });
     }
   },
 
@@ -707,8 +555,8 @@ const OL = createKartsOnline({
   raceDone: (k) => (k.sound.play(s.final?.[0] === s.me ? 'clear' : 'select')),
 });
 
-// For automated tests only. onStep(frame, hash) is called after each two-phone race step.
+// For automated tests only.
 export const _debug = {
   get state() { return s; }, get track() { return T; },
-  aiControl: (k) => aiControl(k, 1 / 60), hash: () => hashRace(), fromBits, onStep: null, online: OL,
+  aiControl: (k) => aiControl(k, 1 / 60), online: OL,
 };

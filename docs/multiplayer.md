@@ -1,54 +1,41 @@
 # Playing on several phones
 
-Multiplayer is part of the kit, with no server: phones pair by showing each other QR codes and then talk
-directly over WebRTC. They need the same Wi-Fi, or one phone's personal hotspot (which works with no
-internet). A new game reuses one of the two models below; it never builds its own networking.
+Multiplayer is part of the kit and goes through the platform server (`docs/online.md`): phones join with a
+code (QR or four words), a friend's Join button or a link, from anywhere. It needs the internet on each phone;
+everything single-player stays offline. The server only passes messages on (and keeps worlds' saves and who
+hosts): **one player's phone runs the game**. There is no direct phone-to-phone link and no pairing without
+the internet. A new game reuses one of the two models below; it never builds its own networking.
 
-## Pairing: `k.net.host()` / `k.net.join()` (`kit/net.js`)
+## Model 1: lockstep, two phones run the same game (`k.online.duo`, `kit/duo.js`, `kit/lockstep.js`)
 
-Opens the kit's pairing screen (QR code on the game screen, camera scanning; on a computer, paste the code)
-and resolves to a link: `link.send(json)`, `link.receive()` (poll each step), `link.open`, `link.closed`,
-`link.isHost`.
-
-## Model 1: lockstep, two phones run the same game (`kit/lockstep.js`)
-
-For games where both phones simulate the whole match (fighters, racers). Only button presses cross the link.
+For games where both phones simulate the whole match (fighters, run-and-gun). Only button presses cross.
 
 ```js
-const ls = new k.net.Lockstep(link, { delay: 3 });
+const link = await k.online.duo({ host: true });   // shows a code, waits for the friend; join: { host: false }
+if (!link) return;                                 // they closed the code screen (errors: e.message to show)
+const ls = new k.net.Lockstep(link);               // input delay measured from the connection (link.delay)
 // each step:
 ls.poll(); ls.local(bits);
 while (ls.ready()) { step(ls.inputs()); ls.advance(hash); }
 ```
 
-The game's step must be deterministic: its own seeded random numbers, no clocks, nothing outside its inputs.
-Example: `games/knockabout/sim.js`. Test: `tools/tests/bots/knockabout.mjs` (two fake phones over a laggy link)
-and `tools/tests/browser/twophones.cjs` (two real pages).
+`link.send`, `link.receive()`, `link.queue`, `link.closed`, `link.isHost` carry lobby messages. Inputs go a few
+frames at a time (the server limits messages) and are scheduled ahead by the round trip, so a slow connection
+feels a little laggy rather than stuttering. The game's step must be deterministic: its own seeded random
+numbers, no clocks, nothing outside its inputs. Examples: `games/knockabout/sim.js`, `games/rivet/`.
+Tests: `tools/tests/bots/kit-duo.mjs` (real server), `bots/knockabout.mjs`, `bots/rivet-duo.mjs`.
 
-## Model 2: host-led session, up to four phones (`kit/session.js`)
+## Model 2: host-led room, up to four phones or more (`k.online.enter`, `kit/online.js`)
 
-For games with one world the host owns (Cragmoor). Guests send what they do; the host sends the world.
-
-```js
-const s = k.net.session({ max: 4, info });
-await s.invite();            // host: pair one more phone (again for each)
-await s.join();              // guest: resolves to your player number (host is 0)
-s.send(type, data, to);      // to one player, or everyone else without `to`
-s.poll();                    // each step: { type, data, from }, plus 'join', 'leave', 'end'
-const sm = new k.net.Smooth({ delay, angles });   // smooth other players: push(id, state), sample(id)
-```
-
-Big messages are split for you. Example: `games/cragmoor/together.js`. Tests: `tools/tests/bots/together.mjs`
-and `tools/tests/browser/together.cjs`.
-
-## Online: friends anywhere (`k.online`, `kit/online.js`)
-
-The same session over the internet: worlds and rooms on the platform server, invite codes, host swaps when
-the host drops or leaves, a relay when phones can't link directly, and chat. See "Add online play to a
-game" in `docs/online.md`. Two-phone QR pairing stays for playing with no internet.
+For games with one world the host owns (Cragmoor, Kart Rally online). Guests send what they do; the host
+sends the world; if the host leaves or drops, another phone takes over. See "Add online play to a game" in
+`docs/online.md`. Big messages are split for you; `new k.net.Smooth({ delay, angles })` smooths other players.
+Examples: `games/cragmoor/together.js`, `games/karts/online.js`. Tests: `bots/kit-online.mjs`,
+`bots/together.mjs`, `bots/karts-online.mjs`, `bots/cragmoor-online.mjs`.
 
 ## Things to know
 
-- If a phone goes to the home screen or locks, iOS drops the connection; games should notice and recover.
-- Tests can pair pages and fake links, but not scan real cameras or use two real phones: say so when you
-  report multiplayer work.
+- If a phone goes to the home screen or locks, iOS stops it: a room's host hands over; a lockstep game ends.
+- Every message is relayed: keep them small and under ~20 a second per phone (the server takes 150 frames a
+  second, the kit packs what is sent within 25 ms into one frame).
+- Tests can't use real phones or mobile data: say so when you report multiplayer work.

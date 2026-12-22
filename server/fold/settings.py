@@ -2,7 +2,6 @@
 environment variables (Heroku "config vars"); the limits players' apps rely on are at the bottom and are
 listed in docs/online.md ("Limits")."""
 
-import json
 import os
 from pathlib import Path
 
@@ -218,15 +217,9 @@ WS_STATUS_RATE = (20, 10)  # "what I'm playing" updates per socket
 
 # Socket limits
 WS_MAX_BYTES = 64 * 1024  # one frame (uvicorn --ws-max-size too)
-WS_SIGNAL_MAX_BYTES = 16 * 1024  # one WebRTC offer/answer/candidate
 WS_RELAY_MAX_BYTES = 8 * 1024  # one relayed message
-WS_RELAY_RATE = (60, 1)  # relayed messages per device: 60 a second (burst), refilled every second
-WS_SIGNAL_RATE = (50, 5)  # WebRTC signals per device
+WS_RELAY_RATE = (150, 1)  # relayed frames per device: 150 a second (burst); all play goes through the relay
 WS_CHAT_MAX_CHARS = 300
 WS_CHAT_RATE = (5, 5)  # 5 chat lines per 5 seconds
 WS_HELLO_SECS = 10  # a socket must say hello within this
 
-# STUN/TURN servers handed to the apps for WebRTC (a JSON list of RTCIceServer objects).
-ICE_SERVERS = json.loads(
-    env("ICE_SERVERS", '[{"urls": ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"]}]')
-)

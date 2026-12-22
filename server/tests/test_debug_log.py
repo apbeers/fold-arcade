@@ -56,9 +56,7 @@ async def test_the_join_path_is_recorded_and_nothing_secret_is(settings):
         a = await socket(ann, wid, "")
         b = await socket(bob, wid, "j-abc123")
         sdp = "v=0\r\no=- 1 2 IN IP4 203.0.113.9\r\na=candidate:1 1 udp 1 203.0.113.9 5 typ host"
-        await b.send_json_to({"t": "signal", "to": ann.device, "data": {"sdp": {"type": "offer", "sdp": sdp}}})
-        await b.send_json_to({"t": "signal", "to": ann.device, "data": {"c": {"candidate": "candidate:1 1 udp 1 203.0.113.9 5"}}})
-        await b.send_json_to({"t": "signal", "to": "nobody", "data": {"c": {}}})
+        await b.send_json_to({"t": "relay", "to": "nobody", "data": {"p": [sdp]}})
         await b.send_json_to({"t": "chat", "text": "meet me at the secret cave"})
         await b.send_json_to({"t": "relay", "to": ann.device, "data": {"p": ["x" * 9000]}})
         await b.send_json_to({"t": "relay", "to": ann.device, "data": {"p": ["hello"]}})
@@ -82,16 +80,14 @@ async def test_the_join_path_is_recorded_and_nothing_secret_is(settings):
         handler.setStream(old)
     kinds = {e.kind for e in found}
     for kind in ("world.created", "invite.shown", "invite.refused", "invite.peek", "invite.redeemed", "api.error",
-                 "ws.hello", "room.enter", "ws.signal", "ws.target_absent", "ws.relay_refused", "ws.relay_start",
+                 "ws.hello", "room.enter", "ws.target_absent", "ws.relay_refused", "ws.relay_start",
                  "room.leave", "ws.disconnect", "host.gone" if "host.gone" in kinds else "ws.error",
                  "log.worlds.something"):
         assert kind in kinds, (kind, sorted(kinds))
     joined = [e for e in found if e.join == "j-abc123"]
-    assert {"invite.refused", "invite.redeemed", "room.enter", "ws.signal", "ws.disconnect"} <= {e.kind for e in joined}
+    assert {"invite.refused", "invite.redeemed", "room.enter", "ws.relay_start", "ws.disconnect"} <= {e.kind for e in joined}
     assert any(e.kind == "ws.disconnect" and e.detail["close"] == 1006 for e in found)
     assert any(e.kind == "api.error" and e.detail["error"] == "code_invalid" for e in found)
-    signals = [e.detail["type"] for e in found if e.kind == "ws.signal"]
-    assert signals == ["offer", "first candidate"]
     assert "ValueError" in text and "[code]" in text and wid in text
     for where, out in (("table", text), ("stdout", console.getvalue())):
         for secret in (code, ann.code, ann.token, bob.token, friend, "203.0.113.9", "198.51.100.7", "2001:db8",

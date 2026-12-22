@@ -46,7 +46,7 @@ contributor:
 6. **Offline first, always.** Everything on the platform must work with no connection once the app has
    been opened online: every game, page and asset is listed in `files.json` (`node tools/precache.mjs`),
    downloaded to the phone and served from there. No game may need the network to start or play (only
-   multiplayer's phone-to-phone link and the first download). Nothing loads from another site at runtime,
+   multiplayer, which goes through the platform server, and the first download). Nothing loads from another site at runtime,
    except the game helper's model, downloaded once and kept on the phone.
 7. **Saves survive updates.** A player's save from any older version must still load. Bump `saveVersion`
    and add a conversion in `saveMigrations` (the kit chains them and keeps any save that fails to convert,

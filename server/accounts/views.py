@@ -106,7 +106,7 @@ def me(request):
             presence.to_player(p.id, {"t": "me", "player": player_json(p)})
     return {"player": player_json(p), "device": device_json(request.device, request.device),
             "settings": {"auto_friends": p.auto_friends, "show_presence": p.show_presence},
-            "ice_servers": settings.ICE_SERVERS, "lease_secs": settings.LEASE_SECS}
+            "lease_secs": settings.LEASE_SECS}
 
 
 def tell_friends_all(p):

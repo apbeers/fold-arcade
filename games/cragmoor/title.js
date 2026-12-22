@@ -4,10 +4,10 @@
 //   single   Select World: the worlds on this phone and friends' shared ones, newest first; Play Selected World,
 //            Create New World, Edit, Share, Delete (Leave, for a friend's), Back. H.host: pick one to host
 //   create   Create New World: name, game mode, seed
-//   edit     Edit World: rename, game mode, host it for a second phone
+//   edit     Edit World: rename, game mode, play it with friends
 //   confirm  Are you sure? (deleting)
-//   multi    Multiplayer: host a two-phone game (pick a world) or join one (scan the other phone's code);
-//            Join a friend (the kit's scanner). Opened with ?world= (k.launch): that world
+//   multi    Multiplayer (needs the internet): host a game (pick a world, show its code) or Join a friend
+//            (the kit's scanner). Opened with ?world= (k.launch): that world
 // A world that can't be opened yet (made by a newer Cragmoor, or needing an update) stays in the list,
 // marked, and is never deleted for it. Works by tapping the screen (drawn and read through k.ui.fitMenu /
 // menuPoint) and with the controller: the d-pad moves (▲▼ in a list, then on to the buttons), ◀▶ change a
@@ -49,7 +49,7 @@ export function setMode(mode, remember = false) {
 export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].hostile); S.spits = []; }
 
 // ---------------------------------------------------------------- the menu's own state
-let pendingHost = false;     // Host (true: for a second phone, 'online': online): once the picked world is open
+let pendingHost = false;     // once the picked world is open: go online (true: and show its code; 'online': just go)
 const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, target: null, edit: null, confirm: null, back: null });
 const H = { page: 'main', ...fresh() };
 const LIST_PAGES = new Set(['single']);
@@ -70,7 +70,7 @@ export function savedWorlds() {
   return worldList().filter((w) => w.id !== S.worldId || S.phase === 'title').sort((a, b) => (b.at || 0) - (a.at || 0));
 }
 // The list's rows: this phone's worlds, then friends' worlds not opened here yet (the kit knows them,
-// k.worlds.list(): looked up again every few seconds). Hosting a second phone lists only this phone's own.
+// k.worlds.list(): looked up again every few seconds). Hosting lists only this phone's own.
 let info = new Map(), infoAt = 0, infoBusy = false;
 function look() {
   if (infoBusy || Date.now() - infoAt < 8000 || !kk?.worlds?.list) return;
@@ -160,7 +160,7 @@ function deleteOwn(w) {
   };
   Object.assign(H, { page: 'confirm', focus: 1, back: { page: 'single', sel } });
 }
-function joinPhone() { T?.join(); }
+const canPlayTogether = () => !!kk?.online?.available;
 function cancelJoin() { if (T?.s) T.end('Stopped joining'); }
 
 // ---------------------------------------------------------------- the pages
@@ -176,7 +176,7 @@ function rowOf(y, items, x0 = 16, width = 288) {
 const settingRow = (y, label, value, change, more = {}) => ({ label, value, change, b: box(50, y, 220, 17), row: true, ...more });
 
 // (tests: the page's items and their boxes)
-const multiOn = () => !!(kk?.localPlay || (kk?.scan && kk.share?.available));
+const multiOn = () => !!(kk?.scan || kk?.online);      // shown offline too: it says it needs the internet
 export const titlePage = () => pageOf();
 function pageOf() {
   const p = H.page;
@@ -211,7 +211,7 @@ function pageOf() {
         ]),
       ],
       keys: { y: toCreate, x: () => mine && openEdit(w), b: back },
-      hint: H.host ? 'A host it · the other phone scans its code · B back' : '▲▼ choose · A play · Y create · X edit · B back',
+      hint: H.host ? 'A host it · friends scan its code · B back' : '▲▼ choose · A play · Y create · X edit · B back',
       empty: ['No worlds on this phone yet.', 'Create New World (Y) makes one.'],
     };
   }
@@ -239,7 +239,7 @@ function pageOf() {
       items: [
         settingRow(68, 'Name', e.name, (d) => { e.name = cycleName(e.name, d); }),
         settingRow(90, 'Game mode', MODE_NAMES[e.mode] || 'Survival', (d) => { const i = MODES.indexOf(e.mode); e.mode = MODES[(i + d + MODES.length * 2) % MODES.length]; }, { color: MODE_COLOR[e.mode] }),
-        { label: 'Host it for a second phone', go: () => saveEdit(() => play({ id }, true)), b: box(70, 132, 180, 15) },
+        ...(canPlayTogether() ? [{ label: 'Play it with friends', go: () => saveEdit(() => play({ id }, true)), b: box(70, 132, 180, 15) }] : []),
         ...rowOf(172, [{ label: 'Save', go: () => saveEdit(), main: true }, { label: 'Cancel', go: back }], 46, 228),
       ],
       notes: [[MODE_HELP[e.mode] || '', 112]],
@@ -262,11 +262,8 @@ function pageOf() {
   if (p === 'multi') {
     const back = () => homePage('main');
     const acts = [
-      ...(kk?.localPlay ? [
-        { label: 'Host a game', note: 'Pick one of your worlds: the other phone scans its code', go: () => homePage('single', { host: true }) },
-        { label: 'Join a game', note: 'Scan the code the other phone shows', go: joinPhone },
-      ] : []),
-      ...(kk?.scan && kk.share?.available ? [{ label: 'Join a friend', note: 'Scan a friend’s invite, or type its words', go: () => kk.scan() }] : []),
+      { label: 'Host a game', note: 'Pick one of your worlds: friends scan or type its code', go: () => homePage('single', { host: true }) },
+      { label: 'Join a friend', note: 'Scan a friend’s invite, or type its words', go: () => kk.scan() },
     ];
     return {
       title: 'Multiplayer',
@@ -275,8 +272,8 @@ function pageOf() {
         { label: 'Back', go: back, b: box(110, 172, 100, 16) },
       ],
       notes: acts.map((o, i) => [o.note, 64 + i * 33 + 26]),
-      keys: kk?.localPlay ? { b: back, y: joinPhone } : { b: back },
-      hint: kk?.localPlay ? 'Two phones on one Wi-Fi · A pick · Y join · B back' : 'A pick · B back',
+      keys: { b: back, y: () => kk.scan() },
+      hint: 'Needs the internet · A pick · Y join · B back',
       panel: box(26, 44, 268, 150),
     };
   }
@@ -500,7 +497,7 @@ function drawPage(ctx) {
   // the line at the bottom: keys, or a join under way (with Cancel)
   if (joining()) {
     ctx.fillStyle = '#1c2a3ae8'; ctx.fillRect(20, 208, 280, 15);
-    text(ctx, T.role ? 'Joining the other phone’s world…' : 'Connecting to the other phone…', 28, 215.5, { size: 7, color: '#c8e0ff' });
+    text(ctx, T.role ? 'Joining your friend’s world…' : 'Connecting…', 28, 215.5, { size: 7, color: '#c8e0ff' });
     button(ctx, { label: 'Cancel (B)', b: CANCEL }, false, { size: 6.5 });
   } else if (pg.hint) text(ctx, fit(ctx, pg.hint, 296, 6.5), 160, H.page === 'main' ? 200 : 215, { size: 6.5, align: 'center', color: '#8a93a8' });
 }

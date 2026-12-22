@@ -17,8 +17,8 @@ const root = new URL('../../../', import.meta.url).pathname;
 const ASK = {
   snake: [['how do I get the gold apple', 'Gold apples'], ['which buttons steer', 'Controls'], ['why does the snake get faster', 'Speed']],
   breakout: [['what does the M capsule do', 'Power-ups'], ['how many points is a grey brick', 'Bricks and points'], ['how do I aim the ball at an angle', 'Aiming the ball'], ['how does the combo bonus work', 'Combos']],
-  karts: [['what do the yellow boost pads do', 'Boost pads'], ['what happens if I drive on the grass', 'Driving tips'], ['how do I race my friend on another phone', 'Two phones'], ['how do I brake and reverse', 'Controls'], ['race friends online with an invite code', 'Online']],
-  karts3d: [['how do I choose a different track', 'Title screen'], ['where are my best lap records', 'Records'], ['play with a friend on two phones', 'Two phones']],
+  karts: [['what do the yellow boost pads do', 'Boost pads'], ['what happens if I drive on the grass', 'Driving tips'], ['how do I race my friend on another phone', 'Online'], ['how do I brake and reverse', 'Controls'], ['race friends online with an invite code', 'Online']],
+  karts3d: [['how do I choose a different track', 'Title screen'], ['where are my best lap records', 'Records'], ['play with a friend on two phones', 'Online']],
   trucks: [['how do I upgrade my engine', 'Garage and upgrades'], ['how many coins for a backflip', 'Coins'], ['my truck is stuck what do I do', 'Wrecks and getting stuck'], ['how do I unlock Junkyard', 'Stages']],
   rivet: [['how do I ride the Strider walker', 'The Strider'], ['what does the Fanshot gun do', 'Guns and grenades'], ['what happens when I run out of lives', 'Lives and continues'], ['who is the boss of Smelter Heights', 'Missions']],
   knockabout: [['how do I recover when knocked off the stage', 'Getting back to the stage'], ['what is Gearjack\'s down special turret', 'Fighters'], ['what happens if my shield breaks', 'Shield and dodges'], ['how does arcade mode work', 'Modes']],

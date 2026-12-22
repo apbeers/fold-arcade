@@ -11,17 +11,16 @@
 //   const room = k.online.enter(id, { info, max, handOver: () => snapshot })   (k.online.room: the current one)
 //   await room.ready              entered; you know who hosts (rejects with .code 'owner_away', 'not_found', 'offline')
 //
-// A room is a session (kit/session.js), so a game plays it exactly like a two-phone session: room.send(type,
-// data, to) (to: a player's id, 0 = the host whoever it is, nothing = everyone), room.poll() each step →
+// A room is a session (kit/session.js): room.send(type, data, to) (to: a player's id, 0 = the host whoever it is, nothing = everyone), room.poll() each step →
 // { type, data, from } plus 'join' (data: their info and presence { name, color, icon, player }; rejoin:
 // true when they were already here under the last host), 'leave', 'end' (data: { reason }), and
 // 'host' (data: { me, epoch, snapshot }): the host changed; me: you host now, from your own copy (snapshot:
 // what the last host handed over, if it left gracefully). Ids are device ids. room.isHost, room.me,
-// room.hostId, room.peers, room.here (everyone present), room.epoch, room.via(id) ('direct' | 'relay').
+// room.hostId, room.peers, room.here (everyone present), room.epoch.
+//   await k.online.duo({ host })  two phones playing one lockstep game: a link (duo.js)
 //
 // What the kit does: enters over the socket (vault-cloud's), claims the host lease when nobody holds it,
-// renews it every few seconds, links each guest to the host (WebRTC, the server's relay after ~5 s without a
-// direct link), stamps every message with the host's epoch (messages from an older host are dropped), and
+// renews it every few seconds, links each guest to the host through the server's relay (peer.js), stamps every message with the host's epoch (messages from an older host are dropped), and
 // swaps hosts: when the host drops, the others claim the lease (the server lets exactly one win), the winner
 // hosts from its own copy, the rest link to it and send again what they sent in the last few seconds with
 // send(type, data, 0, { resend: true }). Leaving, or the app going to the background, hands the host over
@@ -31,6 +30,7 @@
 
 import { Session, Smooth } from './session.js';
 import { PeerLink } from './peer.js';
+import { duoLink } from './duo.js';
 
 const RESEND_SECS = 3;          // what a guest sent in this long before it last heard the host goes again to a new host
 const REJOIN_SECS = 15;         // a new host's news, sent again to a guest still linking up: at most this far back
@@ -49,17 +49,17 @@ export const codeOf = (text) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Room extends Session {
-  constructor(online, id, { info = {}, max = 16, handOver = null, relayAfter = 5000 } = {}) {
-    super(null, { max, info });
-    Object.assign(this, { online, id, handOverFn: handOver, relayAfter });
+  constructor(online, id, { info = {}, max = 16, handOver = null } = {}) {
+    super({ max, info });
+    Object.assign(this, { online, id, handOverFn: handOver });
     this.cloud = online.cloud;
     this.me = null; this.hostId = null; this.isHost = false; this.epoch = 0;
     this.here = []; this.kept = []; this.chat = []; this.muted = new Set(); this.chatFns = new Set();
     this.lastSay = 0; this.state = 'entering'; this.reason = null;
-    this.early = [];             // signals and relayed frames that came before we knew we host
+    this.early = [];             // relayed frames that came before we knew we host
     this.known = new Set();      // devices that said hi to some host of ours (a 'join' again is a rejoin)
     this.snapshot = null;        // what a leaving host handed us
-    this.tokens = 50; this.tokenAt = Date.now();
+    this.tokens = 120; this.tokenAt = Date.now();
     this.since = Date.now(); this.types = new Set();      // for the debug log
     this.log('room.enter');
     this.offs = [this.cloud.live.on((m) => this.frame(m))];
@@ -109,12 +109,10 @@ export class Room extends Session {
         return;
       case 'presence': this.presence(m.here); return;
       case 'host': if (this.state === 'in') this.hostIs(m.host, m.epoch); return;   // (before we're in: 'entered' says who hosts)
-      case 'signal': case 'relay': {
-        // a guest calling again (its link to us broke): a fresh link
-        if (m.t === 'signal' && this.isHost && m.data?.sdp?.type === 'offer' && this.links.get(m.from)?.pc?.remoteDescription) { this.links.get(m.from).close(); this.links.delete(m.from); }
+      case 'relay': {
         const l = this.linkFor(m.from);
         if (!l) { this.early.push({ at: Date.now(), m }); if (this.early.length > 200) this.early.shift(); return; }
-        if (m.t === 'signal') l.signal(m.data); else l.relayed(m.data);
+        l.relayed(m.data);
         return;
       }
       case 'chat': this.heard(m); return;
@@ -128,6 +126,7 @@ export class Room extends Session {
 
   presence(here) {
     const before = new Map(this.here.map((e) => [e.device, e]));
+    this.pump();                  // what someone sent just before leaving (a guest's bag) is read first
     this.here = here || [];
     const now = new Map(this.here.map((e) => [e.device, e]));
     if (this.state !== 'in') return;
@@ -218,8 +217,8 @@ export class Room extends Session {
     const device = this.hostId;
     this.links.get(device)?.close();
     this.heardAt = Date.now();
-    const link = this.newLink(device, true);
-    link.ready.then(() => {
+    const link = this.newLink(device);
+    queueMicrotask(() => {
       if (this.links.get(device) !== link || link.closed) return;
       this.heardAt = Date.now();          // open now: the host has its full while to say something on it
       link.send({ _s: 'hi', info: this.info, rejoin: this.welcomed || false, join: this.joinId });
@@ -247,7 +246,6 @@ export class Room extends Session {
     if (!this.isHost || this.state !== 'in') return false;
     const others = this.here.filter((e) => e.device !== this.me && this.links.get(e.device)?.open);
     if (!others.length) return false;
-    others.sort((a, b) => (this.links.get(a.device).via === 'direct' ? 0 : 1) - (this.links.get(b.device).via === 'direct' ? 0 : 1));
     const to = others[0].device;
     let snapshot = null;
     try { snapshot = this.handOverFn ? this.handOverFn() : null; } catch (e) { console.warn('online: hand-over snapshot failed', e); }
@@ -265,12 +263,8 @@ export class Room extends Session {
   async background() { if (this.isHost) await this.handOver(); }
 
   // ------------------------------------------------------------ links
-  newLink(device, initiator) {
-    const l = new PeerLink({
-      to: device, initiator, out: (m) => this.say_(m), rtc: this.online.rtc, iceServers: this.welcome?.ice_servers || [],
-      relayAfter: this.relayAfter, pace: () => this.pace(), stamp: (m) => ({ ...m, e: this.epoch }),
-      note: (kind, d) => this.log(`link.${kind}`, { ...d, role: this.isHost ? 'host' : 'guest', peer: device.slice(0, 8) }),
-    });
+  newLink(device) {
+    const l = new PeerLink({ to: device, out: (m) => this.say_(m), pace: () => this.pace(), stamp: (m) => ({ ...m, e: this.epoch }) });
     this.links.set(device, l);
     return l;
   }
@@ -279,17 +273,18 @@ export class Room extends Session {
     let l = this.links.get(device);
     if (l && !l.closed) return l;
     if (!this.isHost || !this.here.some((e) => e.device === device)) return null;
-    return this.newLink(device, false);
+    return this.newLink(device);
   }
-  // The server takes 60 relayed frames a second from one phone: stay under it.
+  // The server takes 150 relayed frames a second from one phone (settings.py): stay under it.
   pace() {
     const now = Date.now();
-    this.tokens = Math.min(50, this.tokens + ((now - this.tokenAt) / 1000) * 50);
+    this.tokens = Math.min(120, this.tokens + ((now - this.tokenAt) / 1000) * 120);
     this.tokenAt = now;
     if (this.tokens < 1) return false;
     this.tokens--;
     return true;
   }
+  flush() { for (const l of this.links.values()) l.flush(); }
   via(id) { return this.links.get(id === 0 ? this.hostId : id)?.via || null; }
   // Links are read here too (into the inbox, in order), so hand-overs and relays go on while a game isn't polling.
   tick() {
@@ -304,10 +299,7 @@ export class Room extends Session {
     if (!this.isHost && this.hostId && now - Math.max(this.heardAt, l?.lastIn || 0) > SILENT_MS) {
       if (!this.silent) this.log('room.silent', { via: this.via(0) }, { level: 'warning' });
       this.silent = true;
-      // A link still being made is left to finish: dropping it here meant the relay (after relayAfter) never got
-      // its turn, so phones with no direct path to each other (both on cellular) could never join.
-      if (l && !l.closed && !l.open && now - l.opened < this.relayAfter + SILENT_MS) this.heardAt = now;
-      else this.relink();
+      this.relink();
       this.claimSoon(0);
     }
     for (const l of this.links.values()) l.flush();
@@ -404,6 +396,7 @@ export class Room extends Session {
     this.leaving = true;              // (entering the same world again meanwhile makes a new room)
     clearInterval(this.renewT); this.renewT = 0;   // (no renewing a lease being handed over or freed)
     if (this.isHost && !(await this.handOver())) { try { await this.call('POST', '/host/release', { epoch: this.epoch }); } catch { /* lapses anyway */ } }
+    this.flush();
     this.say_({ t: 'leave' });
     this.end(null, false);
   }
@@ -426,10 +419,10 @@ export class Room extends Session {
 
 const presenceInfo = (e) => ({ name: e.name, color: e.color, icon: e.icon, player: e.player });
 
-// k.online for one game. cloud: vault-cloud's api; rtc: (config) => RTCPeerConnection (tests pass a fake).
-export function createOnline({ cloud, game, rtc = typeof RTCPeerConnection === 'function' ? (c) => new RTCPeerConnection(c) : null, ui = null, relayAfter } = {}) {
+// k.online for one game. cloud: vault-cloud's api; ui: the kit's code screen (net.js).
+export function createOnline({ cloud, game, ui = null } = {}) {
   const online = {
-    cloud, game, rtc, room: null,
+    cloud, game, ui, room: null,
     get available() { return !!cloud?.url; },
     player: () => cloud.player(),
     async create({ name, persistent = false, max = 4, id, openWithoutOwner } = {}) {
@@ -452,13 +445,15 @@ export function createOnline({ cloud, game, rtc = typeof RTCPeerConnection === '
     enter(id, opts = {}) {
       if (online.room && online.room.id === id && online.room.state !== 'closed' && !online.room.leaving) return online.room;
       online.room?.leave();
-      online.room = new Room(online, id, { relayAfter, ...opts });
+      online.room = new Room(online, id, opts);
       online.changed?.();
       return online.room;
     },
     askCode: (o) => (ui ? ui.askCode(o) : Promise.resolve(null)),
     showInvite: (code, o) => ui?.showInvite(code, o),
     Smooth,
+    // Two phones playing one lockstep game (kit/duo.js): a link, or null if the player closed the code screen.
+    duo: (opts) => duoLink(online, opts),
   };
   return online;
 }

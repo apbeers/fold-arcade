@@ -42,7 +42,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `quality.js` | Graphics (the kit's selector, `k.graphics`, kept per device: Auto, Low, Medium, High, Ultra, Resolution on a computer) on the kit's `k.quality`: a ladder of caps on the player's options (looks, sharpness, shadows, Shaders, view), applied by `game.js` `applyOpts` |
 | `textures.js` | Every texture and icon, drawn in code into one atlas; the texture packs (`PACKS`, `paintPack`) |
 | `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
-| `together.js` | Playing together through `k.net.session()`: the host owns the world and creatures, guests send what they do; merging shared worlds |
+| `together.js` | Playing together online through `k.online`: the host owns the world and creatures, guests send what they do; merging shared worlds |
 | `inventory.js` | Bags, stacks, crafting, wear |
 
 ## How to add things

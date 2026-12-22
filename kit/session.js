@@ -1,23 +1,14 @@
-// A play-together session: one phone hosts, up to three more join, each paired with the
-// host by one QR exchange (k.net). The host is the hub: guests talk to the host, and the host
-// passes on what a guest sends to everyone. Use it for games where the host keeps the
-// world and the others send what they do (Cragmoor); for a game that runs the same
-// simulation on two phones, use k.net.Lockstep instead.
+// The shared half of an online room (kit/online.js is the whole of it): one phone hosts, the others join; the
+// host is the hub (guests talk to the host, and the host passes on what a guest sends to everyone).
 //
-//   const s = k.net.session({ max: 4, info: { name: 'Ash' } });
-//   await s.invite();            // host: pair one more phone (QR screens); resolves its id
-//   await s.join();              // guest: pair with a host; resolves your id (1, 2, 3)
-//   s.send('chat', { text }, to) // to: a player id, or leave it out for everyone else
-//   for (const m of s.poll()) …  // { type, data, from }, plus { type: 'join', from, data: info }
+//   room.send(type, data, to)   // to: a player id (0: the host), or leave it out for everyone else
+//   for (const m of room.poll()) …  // { type, data, from }, plus { type: 'join', from, data: info }
 //                                // and { type: 'leave', from }; a guest gets { type: 'end' } when
 //                                // the host goes
-//   s.isHost, s.me (0 = host), s.peers (Map id -> info), s.count (players, you included)
-//   s.open (false once it's over), s.close()
-//   s.connected                  // really playing with someone: open, and a guest's link to the host
+//   room.isHost, room.me, room.peers (Map id -> info), room.count (players, you included)
+//   room.open (false once it's over), room.close()
+//   room.connected              // really playing with someone: open, and a guest's link to the host
 //                                // is up, or a host still has a guest
-//
-// Online rooms (kit/online.js) are this same session over the server: ids are then device ids, the host
-// can change (a 'host' message), and `to: 0` still means "the host", whoever it is now.
 //
 // Smooth makes other players' positions look steady between updates:
 //   const sm = new Smooth({ delay: 120, angles: ['yaw'] });
@@ -25,15 +16,14 @@
 //   sm.sample(id)                     // the values a moment ago, blended; null if none
 
 export class Session {
-  constructor(net, { max = 4, info = {} } = {}) {
-    this.net = net; this.max = max; this.info = info;
+  constructor({ max = 4, info = {} } = {}) {
+    this.max = max; this.info = info;
     this.isHost = null; this.me = null;
-    this.hostId = 0;              // the host's id (0 here; a device id in an online room)
+    this.hostId = 0;              // the host's id (a device id)
     this.peers = new Map();       // id -> info (everyone but you)
     this.links = new Map();       // host: id -> link; guest: 0 -> link to the host
     this.inbox = [];
     this.open = false;
-    this.nextId = 1;
   }
 
   get count() { return this.peers.size + (this.open ? 1 : 0); }
@@ -46,37 +36,6 @@ export class Session {
     if (this.isHost) return [...this.links.values()].some((l) => !l.closed);
     const l = this.links.get(this.hostId);
     return !!l && !l.closed;
-  }
-
-  // Host: bring in one more phone. The first call makes you the host.
-  async invite() {
-    if (this.isHost === false) throw new Error('only the host can invite');
-    if (this.peers.size + 1 >= this.max) throw new Error(`a session holds ${this.max} phones`);
-    const link = await this.net.pair(true);
-    this.isHost = true; this.me = 0; this.open = true;
-    const id = this.nextId++;
-    this.links.set(id, link);
-    link.send({ _s: 'id', id, peers: [[0, this.info], ...this.peers] });
-    this.pendingHello = this.pendingHello || new Set();
-    this.pendingHello.add(id);
-    return id;
-  }
-
-  // Guest: pair with a host and wait to be given a number.
-  async join() {
-    if (this.open) throw new Error('already in a session');
-    const link = await this.net.pair(false);
-    this.isHost = false;
-    this.links.set(0, link);
-    link.send({ _s: 'hi', info: this.info });
-    const t0 = Date.now();
-    while (this.me == null) {
-      if (link.closed || Date.now() - t0 > 10000) { link.close(); this.links.clear(); throw new Error('the host didn’t answer'); }
-      this.pump();
-      await new Promise((r) => setTimeout(r, 30));
-    }
-    this.open = true;
-    return this.me;
   }
 
   send(type, data, to) {
@@ -110,7 +69,6 @@ export class Session {
 
   hostGot(id, m) {
     if (m._s === 'hi') {
-      this.pendingHello?.delete(id);
       for (const l of this.links.values()) if (l !== this.links.get(id)) l.send({ _s: 'join', id, info: m.info });
       this.peers.set(id, m.info);
       this.inbox.push({ type: 'join', from: id, data: m.info });
@@ -135,14 +93,10 @@ export class Session {
   drop(id) {
     const was = this.peers.has(id);
     this.peers.delete(id);
-    this.pendingHello?.delete(id);
     if (!was) return;
     this.inbox.push({ type: 'leave', from: id });
     for (const l of this.links.values()) l.send({ _s: 'leave', id });
   }
-
-  // Host: let one guest go.
-  kick(id) { this.links.get(id)?.close(); this.pump(); }
 
   close() {
     for (const l of this.links.values()) l.close();

@@ -83,8 +83,9 @@
 //   k.online    online play through the platform server (online.js): create / join / invite / enter a
 //               world or room; a room plays like a session, with host swaps. `chat: true` in the game
 //               turns on the chat overlay (talk.js)
-//   k.net.session(opts)  a play-together Session (session.js): s.open, and s.connected (open with
-//               someone still linked: a host whose guests all left, or a guest whose link died, isn't)
+//               k.online.duo({ host }) links two phones for a lockstep game (duo.js)
+//   k.net.Lockstep  runs the same game on two phones from their button presses (lockstep.js);
+//   k.net.Smooth  steadies other players' positions (session.js). Playing together needs the internet
 //   k.menu      the menu frame for the game's own menus (menu.js; drawn by frame.js): k.menu.show(page),
 //               push, back, close, confirm({ title, text, yes, go }); a page is { title, text, items, back }, or holds a
 //               screen of the game's own (a bag with drag and drop): `custom: { w, h, draw(ctx), pointer(ev) }` and `step(input)` (menu.js).
@@ -146,7 +147,7 @@ import { noteProblem } from './problems.js';
 import { createUI } from './ui.js';
 import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
-import { Session, Smooth } from './session.js';
+import { Smooth } from './session.js';
 import { createOnline } from './online.js';
 import { createTalk } from './talk.js';
 import { cloud } from './vault-cloud.js';
@@ -302,21 +303,15 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, paddingTop: `${Math.round(top) + 4}px`, paddingBottom: wide ? `${Math.round((L.safe?.bottom || 0) + 4)}px` : '' });
     el.style.setProperty('--fa-top', `${Math.round(top)}px`);
   }
-  // Two phones: k.net.host() / join() pair over QR codes (see net.js); k.net.Lockstep runs a
-  // deterministic game on both (see lockstep.js). The pairing screen sits over the game screen.
+  // k.net: the code screen (net.js), and what games that play together need: k.net.Lockstep (two phones
+  // running the same game; k.online.duo makes their link) and k.net.Smooth.
   k.net = createNet({
     parent: document.body,
     placeOver: (el) => placeOverGame(el, { grow: true }),
     onOpenChange: (open) => { dialogs.net = open; input.reset(); pad.releaseAll?.(); if (open) releaseLock(); },
   });
   k.net.Lockstep = Lockstep;
-  // Settings → "Two-phone play" (off by default): games show their local two-phone menus only while it is on.
-  Object.defineProperty(k, 'localPlay', { get: () => !!settings.get('localPlay'), enumerable: true });
-  // More than two phones, host-led (see session.js): k.net.session({ max, info }), k.net.Smooth.
-  k.net.session = (opts) => new Session(k.net, opts);
   k.net.Smooth = Smooth;
-  // Online play through the platform server (see online.js): worlds and rooms, a host phone, host swaps.
-  // A game with `chat: true` gets the chat overlay (talk.js) while it's in a room.
   k.online = createOnline({ cloud, game: entry.id, ui: k.net });
   const talk = game.chat ? createTalk({ parent: document.body, placeOver: placeOverGame }) : null;
   if (talk) k.online.changed = () => { const r = k.online.room; if (r && r.state !== 'closed') talk.attach(r); else talk.detach(); };
@@ -855,7 +850,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
         // Hosting others online: their game is this phone's, so it goes on under the menu (which has the
         // buttons). Without this, showing the Share QR left a joiner waiting until they gave up.
         const room = k.online.room;
-        if (menuOpen && room?.isHost && room.state === 'in' && room.here.length > 1) {
+        if (menuOpen && room?.isHost && !room.lockstep && room.state === 'in' && room.here.length > 1) {
           input.enabled = false;
           try { game.update(STEP, k); } finally { input.enabled = true; }
           k.time += STEP;

@@ -3,7 +3,7 @@
 The platform server (`server/`, Django on one Heroku dyno) is the arcade's online backbone, shared by every
 game. It keeps **players and their devices**, **cloud saves** (every game and all arcade settings), **shared
 worlds and short-lived rooms** with invite codes, and helps phones **play together**: presence, a host lease,
-WebRTC signalling, a relay fallback and chat. **It never runs a game:** one phone hosts, the others connect to
+a relay for their messages and chat. **It never runs a game:** one phone hosts, the others connect to
 it. Everything still works offline; the server is an extra that the kit syncs with when it can.
 
 Server: `https://fold-arcade-01fd476582a6.herokuapp.com` (health: `GET /api/health`). Code, tests, admin and
@@ -70,7 +70,7 @@ ones). Each browser/app is a **device** with its own token.
 | `POST /api/link/poll` | `{secret}` | `{status: "waiting", ttl}` or `{status: "approved", player, device, token, code}` (once) |
 | `POST /api/me/link/approve` | `{code}` (add-me code) | `{ok, label}`: a signed-in device lets the new one in |
 | `POST /api/signin/peek` | `{code}` (player code) | `{player}`: whose card it is, for "Play as Andrew on this computer?" (counts as a code attempt) |
-| `GET /api/me` | | `{player, device, ice_servers, lease_secs, settings: {auto_friends, show_presence}}` |
+| `GET /api/me` | | `{player, device, lease_secs, settings: {auto_friends, show_presence}}` |
 | `PATCH /api/me` | `{name?, color?, icon?, auto_friends?, show_presence?}` | same as GET; all the player's sockets get `{t:"me"}` |
 | `GET /api/me/code` | | `{code, issued}`: the PRIVATE player code, for Settings → Your player (hidden until asked; never on a share card) |
 | `POST /api/me/code` | | `{code, issued}`: **Reset private code** (the old one stops working; signed-in devices stay) |
@@ -136,7 +136,7 @@ version from the admin (it comes back as a new revision, so every device pulls i
 
 One model, two uses. A **world** (`persistent: true`, the default) keeps its members for good and has a saved
 store; it's in every member's list on all their devices. A **room** (`persistent: false`) is for a session like
-a race: same owner, members, invites, presence, host lease, signalling, relay and chat, but **no saves**, and it
+a race: same owner, members, invites, presence, host lease, relay and chat, but **no saves**, and it
 **closes by itself** once nobody has been in it for 2 minutes (its invite codes stop working; it leaves lists).
 
 | Call | Body | Answer |
@@ -172,10 +172,9 @@ Any client frame may carry `id` (string or number); replies and errors echo it w
 
 | App sends | Server answers / does |
 |---|---|
-| `{t:"hello", token}` (first, within 10 s) | `{t:"welcome", player, device, ice_servers, lease_secs}`; bad token: error + close 4401 |
+| `{t:"hello", token}` (first, within 10 s) | `{t:"welcome", player, device, lease_secs}`; bad token: error + close 4401 |
 | `{t:"enter", world}` | `{t:"entered", world, here, host, epoch}`; everyone present gets `presence`. Entering another world leaves the current one (one at a time) |
 | `{t:"leave"}` | `{t:"left"}`; others get `presence` |
-| `{t:"signal", to: <device>, data}` | Delivered as `{t:"signal", world, from, data}` to that present device (≤ 16 KB; 50 per 5 s) |
 | `{t:"relay", to?: <device>, data}` | `{t:"relay", world, from, data}` to that device, or to everyone else present without `to` (≤ 8 KB; 60/s) |
 | `{t:"chat", text}` | `{t:"chat", world, from, player, name, text, at}` to everyone present, sender too (≤ 300 chars; 5 per 5 s). Never stored |
 | `{t:"status", game, detail}` | What this app is doing, for friends: a game id or null, detail ≤ 40 chars (a world or map); 20 per 10 s |
@@ -233,10 +232,8 @@ The **host lease** says who: `host = {device, player, name, epoch, until, ttl}` 
 
 **What the kit does** (`kit/online.js`, used through `k.online`; see "Add online play to a game" below):
 1. `enter`. If `entered.host` is null: claim. If you win, you host. If `host_taken`, connect to the host.
-2. Connect to the host with WebRTC (`ice_servers` from `welcome`): the joiner sends an offer via `signal`
-   to `host.device`, the host answers, both trickle ICE candidates via `signal`. The game's link is the data
-   channel. If no direct connection within ~5 s (or WebRTC says it failed), fall back to `relay` (same messages, via the server; keep them
-   small, ~20/s at most per device).
+2. Talk to the host through `relay` (the server passes it on and keeps nothing). Frames are at most 8 KB as
+   the server measures them (JSON, non-ASCII escaped), 150 a second per phone; the kit packs and splits.
 3. Host: renew every 3 s; on `not_host`, stop hosting at once and reconnect as a guest. On leaving
    (pause → Quit, Home, app hidden for long), `release` with `to` = a present member (e.g. the one with the
    best link), or without `to`.
@@ -259,7 +256,7 @@ phone's queued events. Relayed frames are measured as JSON with non-ASCII escape
 ## Add online play to a game
 
 The game runs on the host's phone; the kit does the rest. A room is a `kit/session.js` session, so a game
-written for two-phone play reads the same:
+reads the same as any session:
 
 ```js
 const w = await k.online.create({ name: 'My race', max: 4 });        // a room (persistent: true: a world)
@@ -282,7 +279,7 @@ room.leave();                                  // hands the host over first (als
 Examples: `games/_template/game.js` (smallest), `games/karts/online.js` (a race room: the host runs the race
 and the computer karts, each phone drives its own kart), `games/cragmoor/together.js` (a world: QR and
 online share one protocol). Tests: `bots/kit-online.mjs` (the module's contract: several phones in one
-process against the real server, WebRTC faked), `bots/karts-online.mjs`, `bots/cragmoor-online.mjs`.
+process against the real server, `bots/karts-online.mjs`, `bots/cragmoor-online.mjs`.
 
 ## Worked examples
 
@@ -297,7 +294,7 @@ phone pushes the world's pieces; Ann's devices get `changed` and pull them.
 
 **Kart-style race (room).** Bob taps "Race online": `POST /api/worlds {game:"karts", name:"Bob's race",
 persistent:false, max_members:4}`, `enter`, `claim` (Bob hosts), shows `GET …/invite` as QR/words. Friends scan,
-`join`, `enter`, see each other in `presence`, connect to Bob by WebRTC (or relay) and race with the lockstep
+`join`, `enter`, see each other in `presence`, talk to Bob through the relay and race with the lockstep
 or session model from `docs/multiplayer.md` over that link. If Bob drops mid-race, the lease lapses and one
 racer takes over by `claim`. When everyone leaves, the room closes after 2 minutes; nothing was saved (race
 results go in each player's own `karts` store if the game keeps them).
@@ -313,16 +310,16 @@ results go in each player's own `karts` store if the game keeps them).
 | Devices / owned worlds / members | 20 per player / 100 per player / 16 per world (or `max_members`) |
 | Unused Once codes | 50 per world |
 | Requests | 600 a minute per device; code attempts (sign in, join, peek, approve) 10 a minute per IP and per device (`RATE_CODES`), friend-code adds the same (`RATE_FRIEND_ADD`); asks 10 a minute; new players and add-me requests 30 an hour per IP |
-| Socket | frame 64 KB, signal 16 KB (50/5 s), relay 8 KB (60/s), chat 300 chars (5/5 s) |
+| Socket | frame 64 KB, relay 8 KB (150/s), chat 300 chars (5/5 s) |
 | Name / world name / device label | 1–24 / 1–40 / 0–40 characters |
 
 ## Why one dyno and Channels
 
 Realtime uses **Django Channels WebSockets on uvicorn, one process, in-memory channel layer**: one socket per
-app carries signalling, relay, chat, presence and the server's nudges both ways with no polling, which keeps
+app carries relayed messages, chat, presence and the server's nudges both ways with no polling, which keeps
 load tiny; WebSockets work in every browser the arcade supports; and one process means presence, socket groups
 and rate-limit counters are plain memory: nothing else to run or pay for. Everything that must survive a
 restart (players, saves, worlds, invites, the host lease) is in Postgres, and the lease is a single conditional
-UPDATE, so it stays correct anyway. SSE + POST was the alternative; it needs a request per signal/relay message
+UPDATE, so it stays correct anyway. SSE + POST was the alternative; it needs a request per relayed message
 and still a fan-out in memory, so it would be heavier for the same result. Scaling past one dyno would need a
 Redis channel layer and presence in Redis: not needed at this size.
