@@ -35,7 +35,7 @@ export const SMOKE = {
 };
 
 // Kit tests that open a game only as something to test the kit with: a change to that game doesn't run them.
-export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/layout', 'browser/manual', 'browser/migrate', 'browser/people', 'browser/storage', 'browser/touch', 'browser/updates'];
+export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/kit-crash', 'browser/layout', 'browser/manual', 'browser/migrate', 'browser/people', 'browser/storage', 'browser/touch', 'browser/updates'];
 
 // Each kit file: its contract tests (besides bots/kit-<name>*, found by name) and which games use it
 // (a pattern searched in each game's files: those games get a smoke run; 'all': every game; null: none).
@@ -55,7 +55,7 @@ export const KIT = {
   'kit/migrations/': { tests: ['bots/kit-migrate*', 'bots/storage-only', 'browser/migrate'], uses: null },
   'kit/versions.js': { tests: ['bots/kit-migrate*', 'bots/kit-vault*', 'bots/storage', 'browser/migrate'], uses: null },
   'kit/health.js': { tests: ['bots/storage', 'browser/storage'], uses: null },
-  'kit/problems.js': { tests: ['bots/storage'], uses: /k\.problem\b/ },
+  'kit/problems.js': { tests: ['bots/storage', 'browser/kit-crash'], uses: /k\.problem\b/ },
   'kit/locks.js': { tests: ['browser/storage'], uses: null },
   'kit/backup.js': { tests: ['browser/arcade'], uses: null },
   'kit/achievements.js': { tests: ['browser/arcade'], uses: /k\.achieve/ },
@@ -76,7 +76,6 @@ export const KIT = {
   'kit/save-status.js': { tests: ['browser/people'], uses: null },
   'kit/home-people.js': { tests: ['browser/people'], uses: null },
   'kit/your-player.js': { tests: ['browser/people'], uses: null },
-  'kit/worlds-screen.js': { tests: ['browser/share-world*', 'browser/cragmoor', 'browser/cragmoor-worlds', 'bots/cragmoor-modes'], uses: /k\.worldsScreen\b/ },
   'kit/online.js': { tests: ONLINE, uses: /k\.online\b/ },
   'kit/duo.js': { tests: ['bots/kit-duo', 'bots/knockabout', 'bots/rivet-duo', 'browser/rivet-duo'], uses: /\.duo\(/ },
   'kit/peer.js': { tests: ONLINE, uses: /k\.online\b/ },
@@ -90,11 +89,8 @@ export const KIT = {
   'kit/manual-data.js': { tests: ['bots/manual', 'browser/manual'], uses: null },
   'kit/help.js': { tests: ['browser/manual'], uses: null },
   'kit/help.css': { tests: ['browser/manual'], uses: null },
-  'kit/chat.js': { tests: ['browser/manual'], uses: null },
-  'kit/helper.js': { tests: ['browser/manual'], uses: null },
-  'kit/helper-worker.js': { tests: ['browser/manual'], uses: null },
-  'kit/vendor/web-llm/': { tests: ['browser/manual'], uses: null },
   'kit/offline.js': { tests: ['browser/updates', 'browser/android'], uses: null },
+  'kit/retired.js': { tests: ['bots/storage-only'], uses: null },
   'kit/updates.js': { tests: ['browser/updates'], uses: null },
   'kit/diagnostics.js': { tests: ['browser/updates'], uses: null },
   'kit/version.js': { tests: ['bots/files'], uses: null },   // (bumped with every kit change)
@@ -187,7 +183,7 @@ export const AREA = {
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'bots/kit-migrate*', 'browser/saves', 'browser/storage', 'browser/migrate', 'browser/cragmoor-worlds'],
   people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*', 'server/pytest'],
   multiplayer: ['bots/together', 'bots/cragmoor-coop', 'bots/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'browser/rivet-duo', 'bots/kit-lockstep', ...ONLINE],
-  kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/layout', 'browser/touch', 'browser/saves',
+  kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/manual', 'bots/monkey', 'browser/kit-crash', 'browser/layout', 'browser/touch', 'browser/saves',
     'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/manual', 'browser/screens', 'browser/desktop*'],
   games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-online', 'bots/knockabout', 'bots/rivet', 'bots/rivet-duo', 'bots/strumline',
     'bots/trucks', 'bots/monkey', 'bots/manual', 'browser/screens', 'browser/saves', 'browser/arcade', 'bots/new-game', 'browser/new-game'],

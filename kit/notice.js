@@ -7,7 +7,7 @@
 //   notice('Couldn’t save', { tone: 'bad' })          tone: 'info' | 'ok' | 'warn' | 'bad' (a coloured dot)
 //   notice(text, { id: 'storage', sticky: true, action: { label: 'Play here', fn } })
 //       id: one notice of that id at a time (a new one replaces its text); sticky: stays until closed (✕) or
-//       dismissNotice(id); action: one button. Returns { el, close(), update(text) }
+//       its close(); action: one button. Returns { el, close(), update(text) }
 //   placeNotices({ top, left, width })   where they sit, in page pixels (the kit: over the game, below the bar)
 //   notices()                            the texts showing (tests)
 
@@ -98,7 +98,6 @@ export function notice(text, { tone = 'info', ms = null, id = null, sticky = fal
   h.update(text, { tone, sticky, ms });
   return h;
 }
-export function dismissNotice(id) { live.get(id)?.close(); }
 export function notices() { return box ? [...box.querySelectorAll('.fa-notice:not(.out) .fa-notice-text')].map((n) => n.textContent) : []; }
 
 // A notice that stays until it's dealt with, kept by its owner (health.js: storage trouble; locks.js: another

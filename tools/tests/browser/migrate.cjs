@@ -1,5 +1,5 @@
-// Older data on a real phone's storage (kit/migrate.js, kit/migrations/legacy-fold-arcade.js; delete this test
-// with the script): a phone that was used before the vault (localStorage 'fold-arcade.*' and the IndexedDB
+// Older data on a real phone's storage (kit/migrate.js, kit/migrations/legacy-fold-arcade.js):
+// a phone that was used before the vault (localStorage 'fold-arcade.*' and the IndexedDB
 // 'fold-arcade', seeded from the old key shapes, lib/legacy-phone.mjs) opens the arcade and everything is
 // there: the old Cragmoor world opens and plays, scores, settings and favourites show, nothing old is
 // deleted, a second launch imports nothing again, and a phone with nothing old is unaffected.

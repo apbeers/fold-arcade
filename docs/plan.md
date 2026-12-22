@@ -27,12 +27,12 @@ Delete each item when it ships; delete this file when it's empty.
 - Missing tests: signed out remotely; quota full; opening a game from a friend's Join.
 
 ## 4. Remove and simplify
-- Dead: `kit/worlds-screen.js` (~115), unused menu/frame canvas pages (~60), `newGameMode`, unused exports, `net.pairing` check, `retire_old_schema`, stale map patterns and wording ("signalling", relay 60/s).
+- Dead: `retire_old_schema`, stale map patterns and wording ("signalling", relay 60/s).
 - One share/scan path: `net.js` screens into `share.js`; `k.online` stops repeating `cloud`.
 - People see two codes: My code (add me) and Invite (join this). The private sign-in code lives in Settings. "Once" invites and the 3-word add-me code go.
 - A kit "play together" screen: host, join, lobby, errors, leaving, "you're alone". Kart Rally, Knockabout, Cragmoor and the template use it.
-- Split `kit.js` (991 lines) into desktop/mouse, layout, pause menu. A game that throws shows a message and Home, not a black screen.
-- The AI helper and Cragmoor's extras, as decided below.
+- Split `kit.js` (991 lines) into desktop/mouse, layout, pause menu.
+- The Cragmoor extras, as decided below.
 
 ## 5. Easy to add a game
 - Template: joining works by touch (it says Y; the pad has A and B), shows online errors, opens from `k.launch.world`, uses `k.menu`.

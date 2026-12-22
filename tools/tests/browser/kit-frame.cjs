@@ -1,10 +1,9 @@
-// Contract of the kit's menu frame, notices, text box and Ask, in a real browser on the open Duo, the outer
+// Contract of the kit's menu frame, notices and text box, in a real browser on the open Duo, the outer
 // screen (with its status bar pill) and a computer: the pause menu and a game's own menu (k.menu, Strumline's)
 // are centred on the game screen, big enough to read, with every button clear of the pill and below the status
 // bar; they work by touch, mouse, keyboard (arrows, Enter, Esc) and always close (✕, Esc, a tap outside);
 // the pause menu has no New game or Adjust split and shows the saved / synced dots; notices sit clear of the pill and fade; the text box keeps
-// its send arrow inside and keeps typing from the game; Ask fills the screen with no title bar, its buttons
-// clear of the pill, and a swipe closes it. Screenshots: out/kit-frame-<layout>-*.png.
+// its send arrow inside and keeps typing from the game. Screenshots: out/kit-frame-<layout>-*.png.
 //
 //   node tools/tests/browser/kit-frame.cjs       (server: tools/test-server.sh start)
 
@@ -63,7 +62,7 @@ const measure = (id) => {
       check(`${name}: and below the status bar`, m.panel.y >= m.area.y + Math.min(m.top, 60) - 1, `panel at ${Math.round(m.panel.y)}`);
       check(`${name}: big enough to read`, m.font >= (desk ? 18 : 13), `smallest button text ${m.font}px`);
       if (desk) check(`${name}: on a computer it is big`, m.panel.w >= 420 && m.panel.h >= 300, `${Math.round(m.panel.w)}×${Math.round(m.panel.h)}`);
-      check(`${name}: Resume, Guide, Ask, Sound and Home; no New game, no Adjust split`, ['Resume', 'Guide', 'Ask', 'Sound', 'Home'].every((t) => m.labels.some((l) => l.startsWith(t))) && !m.labels.some((l) => /New game|Adjust split/.test(l)), m.labels.join(' | '));
+      check(`${name}: Resume, Guide, Sound and Home; no New game, no Adjust split`, ['Resume', 'Guide', 'Sound', 'Home'].every((t) => m.labels.some((l) => l.startsWith(t))) && !m.labels.some((l) => /New game|Adjust split/.test(l)), m.labels.join(' | '));
       const stat = await p.evaluate(() => [...document.querySelectorAll('#fa-menu .fa-frame-stat')].map((e) => `${e.querySelector('.fa-frame-dot')?.dataset.ok === '1' ? 'green' : 'red'} ${e.textContent.trim()}`));
       check(`${name}: the saved / synced line shows a green dot for this device`, /^green (Saved|Saving)/.test(stat[0] || ''), stat.join(' | '));
       check(`${name}: Resume starts highlighted`, m.sel.startsWith('Resume'), m.sel);
@@ -145,45 +144,6 @@ const measure = (id) => {
     check(`${name}: Enter sends what was typed`, typed === 'Hollow Tarn', typed);
     await p.evaluate(() => window.__tb.box.el.remove());
 
-    // ---- Ask: the whole screen, no title bar, every button clear of the pill, swiped away
-    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-    if (!(await hidden('fa-frame'))) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
-    if (await hidden('fa-menu')) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
-    await tap(await byText('fa-menu', 'Ask'));
-    await p.waitForTimeout(400);
-    const ask = await p.evaluate(() => {
-      const el = document.getElementById('fa-chat');
-      if (!el || el.hidden) return null;
-      const r = el.getBoundingClientRect();
-      const c = (document.body.dataset.cover || '').split(',').map(Number);
-      const btns = [...el.querySelectorAll('button')].filter((x) => x.offsetParent).map((x) => { const q = x.getBoundingClientRect(); return { t: x.getAttribute('aria-label') || x.textContent, x: q.x, y: q.y, r: q.right, b: q.bottom }; });
-      const form = el.querySelector('.fa-textbox').getBoundingClientRect(), send = el.querySelector('.fa-chat-send').getBoundingClientRect();
-      return {
-        full: r.x <= 1 && r.y <= 1 && r.width >= innerWidth - 2 && r.height >= innerHeight - 2,
-        under: btns.filter((q) => c.length === 4 && q.x < c[0] + c[2] && q.r > c[0] && q.y < c[1] + c[3] && q.b > c[1]).map((q) => q.t),
-        titleBar: /Qwen|WebLLM|model/i.test([...el.querySelectorAll('.fa-chat-bar, .fa-help-title')].filter((x) => x.offsetParent).map((x) => x.textContent).join(' ')),
-        sendInside: send.x >= form.x && send.right <= form.right,
-      };
-    });
-    await shot('ask');
-    check(`${name}: Ask opens over the whole screen`, !!ask && ask.full, JSON.stringify(ask));
-    if (ask) {
-      check(`${name}: Ask has no title bar with the model's name`, !ask.titleBar);
-      check(`${name}: every Ask button is clear of the pill`, !ask.under.length, ask.under.join(', '));
-      check(`${name}: Ask's text box has its send arrow inside`, ask.sendInside);
-      if (!desk) {
-        const W = vp.width;
-        const cdp = await ctx.newCDPSession(p);
-        const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
-        await t('touchStart', [{ x: W * 0.3, y: 120 }]);
-        for (let i = 1; i <= 10; i++) { await t('touchMove', [{ x: W * 0.3 + i * 30, y: 125 }]); await p.waitForTimeout(16); }
-        await t('touchEnd', []); await p.waitForTimeout(500);
-        check(`${name}: a swipe closes Ask`, await hidden('fa-chat'));
-      } else {
-        await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-        check(`${name}: Esc closes Ask`, await hidden('fa-chat'));
-      }
-    }
     check(`${name}: no errors`, !p.errors.length, p.errors.join('; '));
     await ctx.close();
   }

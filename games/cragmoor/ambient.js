@@ -64,4 +64,3 @@ export function updateAmbient(dt, k) {
 }
 
 // Leaving the world (title, switching worlds): quiet the loops.
-export function hushAmbient() { A.wind?.set({ vol: 0 }); A.water?.set({ vol: 0 }); A.env = null; }

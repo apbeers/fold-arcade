@@ -1,42 +1,22 @@
 // The stats overlay every game gets: frames per second, how long each frame takes, memory, and
 // for 3D games what the GPU holds. Shown in the game's top-left corner.
 //
-// On or off is a global setting (Settings → Show stats), and a computer's F3 overrides it for the game being played. A game's override lasts until the global setting is changed
-// again: changing it bumps a counter, and overrides made under an older counter are ignored.
-//
-// Stored on this phone only (vault.js): 'platform/device/stats', 'statsGen'; '<id>/device/stats-override' { on, gen }.
+// On or off is one setting for the whole arcade, kept on this phone: Settings → Show stats, or F3 on a computer.
 
 import { settings } from './storage.js';
-import { vault } from './vault.js';
-
-const readOverride = (id) => vault.get(id, 'device', 'stats-override', null);
-
-export function statsOn(id) {
-  const o = readOverride(id), gen = settings.get('statsGen') || 0;
-  return o && o.gen === gen ? !!o.on : !!settings.get('stats');
-}
-export function setGameStats(id, on) {
-  vault.set(id, 'device', 'stats-override', { on: !!on, gen: settings.get('statsGen') || 0 });
-}
-// Settings → Show stats: sets it everywhere, ending every game's own override.
-export function setGlobalStats(on) {
-  settings.set('stats', !!on);
-  settings.set('statsGen', (settings.get('statsGen') || 0) + 1);
-}
 
 const mb = (b) => `${(b / 1048576).toFixed(0)} MB`;
 
-export function createStats({ parent, id, three = null }) {
+export function createStats({ parent, three = null }) {
   const el = document.createElement('div');
   el.id = 'fa-stats';
   el.hidden = true;
   parent.append(el);
-  let on = statsOn(id), frames = 0, t0 = performance.now(), work = 0, workN = 0, worst = 0, last = '';
+  let on = !!settings.get('stats'), frames = 0, t0 = performance.now(), work = 0, workN = 0, worst = 0, last = '';
   const api = {
     quality: null,   // k.quality (kit.js sets it): the graphics level, when the game has levels
     get on() { return on; },
-    set(v) { on = v; setGameStats(id, v); el.hidden = !on; },
-    refresh() { on = statsOn(id); el.hidden = !on; },
+    set(v) { on = !!v; settings.set('stats', on); el.hidden = !on; },
     // place it over the game's top-left corner, below the status bar (CSS px)
     place(x, y) { el.style.left = `${x}px`; el.style.top = `${y}px`; },
     // each drawn frame: ms spent in update + draw

@@ -6,7 +6,7 @@ import { BLOCKS, ITEMS, B, I, breakInfo, SOLID } from './defs.js';
 import { MOBS, damageMob, alertPets, isPeaceful, isMonster } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
 import { openScreen, closeScreen } from './screens.js';
-import { EYE, REACH, S, world, R, kk, T, toast, itemTag, lookDir, heldSlot } from './state.js';
+import { EYE, REACH, S, world, R, T, toast, itemTag, lookDir, heldSlot } from './state.js';
 import { snd } from './sounds.js';
 import { breakBlock, interact, eat, place, till, EAT_TIME } from './actions.js';
 import { throwEgg, trample, dropEverything } from './farm.js';
@@ -33,7 +33,7 @@ export const gentleDmg = (dmg) => Math.max(0.5, dmg / 4);
 
 // A creature (or its spit) hurts a player: you, or on the host a guest's figure. Every creature's hit
 // goes through here, so each player's own mode counts: a night monster leaves a Peaceful player alone
-// unless that player provoked it (hit it: m.foe); anything else that can hurt them (a wolf, a bee, the
+// unless that player provoked it (hit it: m.foe); anything else that can hurt them (a bee, the
 // Cragmaw) does a quarter of the harm, and one such hit never takes their last heart.
 // Returns false when the creature left them alone.
 export function harmPlayer(p, dmg, source, k) {
@@ -51,7 +51,6 @@ export function harmPlayer(p, dmg, source, k) {
 export function hurtPlayer(dmg, from, k, { armor = true, gentle = false } = {}) {
   const P = S.player;
   if (S.phase !== 'play' || S.creative || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
-  if (kk?.net?.pairing) return;      // nobody gets hurt while scanning codes
   if (shieldBlocks(from, k)) { P.hurtT = 0.25; return; }
   if (armor) {
     const pts = armorPoints(P.armor);

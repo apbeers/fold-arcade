@@ -1,5 +1,5 @@
-// The one-time import of what the arcade kept before the vault (kit/migrations/legacy-fold-arcade.js; delete
-// this test with it). A fake pre-vault phone, built from the old key shapes (lib/legacy-phone.mjs), is run
+// The one-time import of what the arcade kept before the vault (kit/migrations/legacy-fold-arcade.js,
+// which stays: copy this test for the next migration). A fake pre-vault phone, built from the old key shapes (lib/legacy-phone.mjs), is run
 // through the real startup migration: the old Cragmoor world opens and plays, scores, settings and favourites
 // carry over, nothing old is deleted or changed, a second run imports nothing twice, a record that can't be
 // read leaves the old data intact and is retried, a phone with nothing old is unaffected.

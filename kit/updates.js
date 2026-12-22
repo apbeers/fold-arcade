@@ -21,6 +21,7 @@ import { fetchManifest, offlineState, syncAll, syncGroup, compare } from './offl
 import { vault, PLATFORM } from './vault.js';
 import { cloud } from './vault-cloud.js';
 import { migrate } from './migrate.js';
+import { clearRetired } from './retired.js';
 
 const LOG_KEY = 'updates';
 const MAX_LOG = 20;
@@ -106,6 +107,7 @@ export function startApp({ home = false } = {}) {
     navigator.serviceWorker.addEventListener?.('controllerchange', () => { navigator.serviceWorker.controller?.postMessage({ type: 'meta' }); });
   }
   if (!home) return Promise.resolve({ status: 'skipped' });
+  migrate().then(() => clearRetired());      // the space a removed feature took (retired.js)
   const run = (reason) => checkForUpdates({ reason }).then((r) => { maybeReload(home); return r; }).catch(() => {});
   const launch = run('launch');
   document.addEventListener('visibilitychange', () => {

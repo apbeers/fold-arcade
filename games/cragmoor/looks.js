@@ -73,7 +73,6 @@ export function looksView() {
   };
 }
 // (the bots: ground as wet as this now)
-export function setGroundWet(x) { G.wet = Math.max(0, Math.min(1, x)); }
 
 const WATER_ID = B.water;
 

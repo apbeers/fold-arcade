@@ -55,7 +55,7 @@ const G = {
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
   closeMenu: () => closeScreen(S),
-  toTitle: () => { closeScreen(S); kk.newGameMode = null; game.init(kk); homePage('single'); },   // the world stays on the phone
+  toTitle: () => { closeScreen(S); game.init(kk); homePage('single'); },   // the world stays on the phone
   mobHooks: () => mobHooks(kk),
   plantGrower: (x, y, z) => plantGrower(x, y, z), hearts: (m) => hearts(m), logGone: (x, y, z) => logGone(x, y, z),
   set quietDrops(v) { setQuietDrops(v); },
@@ -184,8 +184,8 @@ export const game = {
     T?.end();
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
     reset(k, Math.floor(Math.random() * 2 ** 31));
-    setMode(k.newGameMode || chosenMode() || 'survival');   // (your own mode, if you've picked one)
-    homePage(k.newGameMode ? 'create' : 'main');   // (a mode asked for: straight to Create New World)
+    setMode(chosenMode() || 'survival');   // (your own mode, if you've picked one)
+    homePage('main');
     setReseed((seed) => reset(k, seed));
     checkWorlds();                   // worlds from a newer Cragmoor are marked kept safe on the list
   },

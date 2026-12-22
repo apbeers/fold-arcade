@@ -35,7 +35,7 @@
 // A phone whose connection drops is kept for `grace` seconds: the others don't see it leave, and what was sent
 // either way arrives when it's back (peer.js). After that it has left; back later, it joins again.
 // Two-phone lockstep games (role: 'host' | 'guest') never swap hosts: the game waits `grace` seconds, then ends.
-// Chat (room.say, chat.js overlay) goes through the server and is never stored. A world's cloud store follows the
+// Chat (room.say, talk.js overlay) goes through the server and is never stored. A world's cloud store follows the
 // host: its copy wins (vault-cloud worldRole).
 
 import { Smooth } from './smooth.js';

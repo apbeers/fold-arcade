@@ -17,12 +17,7 @@
 //   pic: a picture's URL (a world's: in place of the icon), dot: '#hex' (a small light before the label)
 //   row: 'name'  items next to each other with the same row share a line (◀ ▶ move between them)
 //   more: { label: '✎', name: 'Edit', pick() }   a small second button on the item (X on a controller)
-// A page may also hold a screen of the game's own, for what isn't a list of buttons (Cragmoor's bag: slots,
-// drag and drop, a crafting grid): `custom: { w, h, draw(ctx), pointer(ev), label }` puts a canvas of w × h
-// (the game's own units) in the panel below the items: draw(ctx) paints it (every frame), pointer(ev) gets
-// `{ type: 'down' | 'move' | 'up' | 'cancel' | 'leave', x, y, mouse, button, shift, ctrl }` in those units
-// (touch, drag, mouse, right and shift clicks); and `step(input) => true` takes the buttons and keys for the
-// page (the model's own moving about is skipped while it returns true; B and ✕ still call `back`).
+// look: 'clear' shows the game behind the menu (no dimming)
 //
 //   const m = createMenu();  m.show(page) · push(page) · back() · close() · confirm({ title, text, yes, go })
 //   m.open · m.page() (the page as shown) · m.items() · m.focus · m.step(input) (one step of buttons)
@@ -195,9 +190,6 @@ export function createMenu({ sound = null, onClose = null } = {}) {
     step(input) {
       if (!stack.length) return;
       if (editing >= 0) { if (input.pressed('b')) api.endEdit(); return; }   // typing: the text box has the keys (B on a controller stops)
-      // a page with a screen of its own (custom) reads the buttons itself
-      const own = api.page()?.step;
-      if (own) { try { if (own(input) === true) { bump(); return; } } catch (e) { console.warn('menu page step failed', e); } if (!stack.length) return; }
       if (input.pressed('down')) api.move(0, 1);
       else if (input.pressed('up')) api.move(0, -1);
       else if (input.pressed('left')) api.move(-1, 0);

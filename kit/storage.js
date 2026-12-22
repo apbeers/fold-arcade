@@ -15,8 +15,8 @@ import { isReadOnly } from './health.js';
 export { requestPersistence };
 
 // ---------------------------------------------------------------- arcade-wide settings
-const DEFAULTS = { sound: true, music: true, lefty: false, buttons: {}, stats: false, statsGen: 0, favorites: [] };   // buttons: input.remap
-const DEVICE_SETTINGS = new Set(['stats', 'statsGen']);
+const DEFAULTS = { sound: true, music: true, lefty: false, buttons: {}, stats: false, favorites: [] };   // buttons: input.remap
+const DEVICE_SETTINGS = new Set(['stats']);
 const storeFor = (name) => (DEVICE_SETTINGS.has(name) ? 'device' : 'settings');
 export const settings = {
   get(name) { return V.get(PLATFORM, storeFor(name), name, DEFAULTS[name] ?? null); },
@@ -254,4 +254,3 @@ export function makeWorlds(id, v = V, c = cloud) {
 // ---------------------------------------------------------------- Settings → Storage
 export const clearGame = (id, v = V) => v.clearSpace(id);
 export const gameBytes = (id, v = V) => v.bytes(id);
-export const unsavedKeys = (v = V) => v.unsaved();

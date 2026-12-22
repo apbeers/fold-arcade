@@ -190,11 +190,5 @@
     import { mountHomePeople } from './kit/home-people.js';
     mountHomePeople({ buttons: document.getElementById('people-btns'), strip: document.getElementById('friends'), gameTitle: (id) => GAMES.find((g) => g.id === id)?.title });
   </script>
-  <!-- Game helper (kit/helper.js): download its language model in the background, once,
-       resumable; it never blocks the arcade. Settings → Game helper turns it off or deletes it. -->
-  <script type="module">
-    import { startHelperDownload } from './kit/helper.js';
-    setTimeout(() => startHelperDownload(), 4000);   // after the arcade's own files
-  </script>
 </body>
 </html>

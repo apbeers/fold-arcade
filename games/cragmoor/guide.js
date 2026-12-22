@@ -14,7 +14,7 @@ export const GUIDE = [
     'Ctrl, or tap W twice: sprint.\n' +
     'Left click (hold): mine or attack. Right click (hold): use, place, eat. Middle click: pick the block you look at. ' +
     'Mouse wheel or 1 to 9: what you hold. Q: drop one (Ctrl+Q: the stack).\n' +
-    'E: your bag. C: crafting. M: the map (one in your hotbar). T or Enter: Ask. Tab: players, playing together. ' +
+    'E: your bag. C: crafting. M: the map (one in your hotbar). T or Enter: search this Guide. Tab: players, playing together. ' +
     'F1: hide the HUD. F3: debug info. F11: full screen.\n' +
     'In the bag: click to take and put, drag to move, right click to take half or put one, shift-click to move a stack ' +
     'between the bag and the hotbar (or a chest), or to wear armor. Hover over a slot to see what it is.\n' +
@@ -33,7 +33,7 @@ export const GUIDE = [
     'Hearts are your health and drumsticks are your hunger. Running, jumping and fighting make you hungry; when you are full, health comes back by itself.\n' +
     'To eat, hold food and keep holding X for a moment: you hear yourself munch, and letting go stops. A quick tap does not eat, so you can plant seeds or lead animals with food in hand. With nothing in reach, holding your thumb on the look pad eats too.\n' +
     'Cooked food fills you more: roast meat, bread, fried eggs, root pie, grilled fish.\n' +
-    'Falling far, drowning, lava and cactus hurt. Armor (hide, copper, iron, sunstone) takes some of each hit.'],
+    'Falling far, drowning, magma and cactus hurt. Armor (hide, copper, iron, sunstone) takes some of each hit.'],
   ['Farming',
     'Punch grass tufts for grain seeds and sweetroot. Make a Hoe and use it (X) on grass or dirt to till it, then plant seeds on the soil.\n' +
     'Crops need water: soil with water within 4 blocks (on its level or one below) turns dark and wet, and only then do crops grow. Dry soil stays pale, and left bare it turns back to dirt.\n' +
@@ -108,7 +108,7 @@ export const GUIDE = [
     'Survival: health, hunger and monsters. Peaceful: no monsters and no hunger, for building and farming. Creative: every item, flying, no harm, and you can set the time of day.\n' +
     'Cragmoor opens on its main menu. Continue goes back to the world you played last. Singleplayer lists every world on this phone, newest first, with its mode, day and when you last played it: play one, create a new one (pick its name, mode and seed), edit one (rename it, change its mode) or delete one (it asks first).\n' +
     'While playing, Options → Main menu (or X there) saves and goes back to the menu. Your own mode (Survival or Peaceful) is picked in Options and stays yours in every world and on every phone of yours.\n' +
-    'Playing together, each player has their own mode: night monsters ignore a Peaceful player unless that player hits them, and come out only near Survival players (with everyone Peaceful there are none). Other creatures, like wolves, bees or the Cragmaw, only nibble a Peaceful player. When you join a game you choose to start next to a player already there, or where you left off.\n' +
+    'Playing together, each player has their own mode: night monsters ignore a Peaceful player unless that player hits them, and come out only near Survival players (with everyone Peaceful there are none). Other creatures, like bees or the Cragmaw, only nibble a Peaceful player. When you join a game you choose to start next to a player already there, or where you left off.\n' +
     'Game updates keep your worlds: an old world is brought up to date when you open it. A world that can\'t be opened yet (made by a newer Cragmoor, or needing an update) stays in the list marked "kept safe", untouched; open it again after the next update.'],
   ['Looks',
     'Options → Textures picks how blocks look. Classic: the original pixels. Detailed: finer, sharper textures in the same colours. Relief: the classic pixels, each one a little raised or sunk, so sunlight and torchlight pick out their edges, with Shaders on or off.\n' +
