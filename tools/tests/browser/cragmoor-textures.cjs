@@ -71,7 +71,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   });
   for (const [name, st] of Object.entries(cracks)) check(`${name}: every crack stage keeps the pixels of the one before, and the crack grows`, st.length === 8 && st[0].n > 0 && st.every((x, i) => x.kept && (i === 0 || x.n >= st[i - 1].n)) && st[7].n > st[0].n * 4, JSON.stringify(st));
   // saved per phone: after a reload it's still Relief
-  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('fa:cragmoor/device/opts') || '{}').v?.textures);
+  let saved = null;   // (the game saves it on its next frame, which a busy machine can take a while over)
+  await until(async () => (saved = await p.evaluate(() => JSON.parse(localStorage.getItem('fa:cragmoor/device/opts') || '{}').v?.textures)) === 'relief', 20000);
   await p.reload();
   let after = null;
   for (let i = 0; i < 40 && !(after && after[1] === 'relief'); i++) { await p.waitForTimeout(500); after = await pack(); }
