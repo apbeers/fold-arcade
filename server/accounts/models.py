@@ -1,6 +1,5 @@
-"""Players (no passwords: an id, a name, a colour and an icon), the devices signed in as them (each with
-its own secret token, stored hashed) and "add me" requests (an unsigned device asks a signed-in one to let
-it in). The player code is kept in plain text so any of the player's devices can show it again."""
+"""Players (no passwords: an id, a name, a colour and an icon) and the devices signed in as them (each with
+its own secret token, stored hashed). The player code is kept in plain text so any of the player's devices can show it again."""
 
 import hashlib
 import secrets

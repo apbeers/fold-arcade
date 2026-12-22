@@ -1,5 +1,5 @@
-"""Players and devices over HTTP: start a new player, sign a device in with the player code, the "add me"
-flow, the player's own profile, code and devices (docs/online.md, "Players and devices")."""
+"""Players and devices over HTTP: start a new player, sign a device in with the player code,
+the player's own profile, code and devices (docs/online.md, "Players and devices")."""
 
 import re
 

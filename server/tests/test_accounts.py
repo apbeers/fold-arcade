@@ -1,4 +1,4 @@
-"""Players and devices: start, sign in with the player code, New code, the "add me" flow, profile,
+"""Players and devices: start, sign in with the player code, New code, profile,
 device list and signing a device out."""
 
 import pytest

@@ -1,4 +1,4 @@
-"""The accounts app: players, their devices and "add me" requests."""
+"""The accounts app: players and their devices."""
 
 from django.apps import AppConfig
 
