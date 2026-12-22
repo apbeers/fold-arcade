@@ -4,18 +4,19 @@
 // (kit/offline.js) and the service worker serves them from there, so everything works offline.
 // A group whose hash changed is downloaded again: that's how each game updates on its own.
 //
-//   node tools/precache.mjs           write files.json (run after adding, removing or changing files;
-//                                     the deploy runs it too, so a stale copy never ships)
-//   node tools/precache.mjs --check   exit 1 if files.json is out of date (tests run this)
-//   node tools/precache.mjs --stamp   also stamp each group's version (number of commits that touched
-//                                     it), last commit and date from git: the deploy does this
-import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+// files.json is never committed: the deploy, the test runner, tools/test-server.sh and `npm run serve`
+// each write their own (tools/tests/bots/files.mjs checks that nothing is missing from it).
+//
+//   node tools/precache.mjs           write files.json
+//   node tools/precache.mjs --stamp   the deploy only (it edits kit/version.js): number the kit, and stamp each
+//                                     group's version (commits that touched it), last commit and date from git
+import { readFileSync, writeFileSync, renameSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const root = new URL('..', import.meta.url).pathname;
-const args = process.argv.slice(2);
 const OUT = join(root, 'files.json');
 
 // What the platform group holds (paths from the repo root; folders are walked).
@@ -35,35 +36,38 @@ const group = (paths) => {
   return { hash: hashOf(files.map((f) => f.join(':')).join('\n')), size: files.reduce((n, f) => n + f[1], 0), files };
 };
 
-const gameIds = readdirSync(join(root, 'games')).sort()
-  .filter((id) => !id.startsWith('_') && statSync(join(root, 'games', id)).isDirectory());
-const thumbs = gameIds.map((id) => `games/${id}/thumb.png`).filter((p) => existsSync(join(root, p)));
-const manifest = { platform: group([...PLATFORM.flatMap(walk), ...thumbs]), games: {} };
-for (const id of gameIds) manifest.games[id] = group(walk(`games/${id}`).filter((p) => !p.endsWith('/thumb.png')));
-
-if (args.includes('--stamp')) {
-  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
-  const stamp = (g, paths) => {
-    const [sha, date] = git('log', '-1', '--format=%h %cI', '--', ...paths).split(' ');
-    g.rev = Number(git('rev-list', '--count', 'HEAD', '--', ...paths)) || 0;
-    if (sha) { g.sha = sha; g.date = date; }
-  };
-  stamp(manifest.platform, PLATFORM);
-  for (const id of gameIds) stamp(manifest.games[id], [`games/${id}`]);
+export function buildManifest() {
+  const gameIds = readdirSync(join(root, 'games')).sort()
+    .filter((id) => !id.startsWith('_') && statSync(join(root, 'games', id)).isDirectory());
+  const thumbs = gameIds.map((id) => `games/${id}/thumb.png`).filter((p) => existsSync(join(root, p)));
+  const manifest = { platform: group([...PLATFORM.flatMap(walk), ...thumbs]), games: {} };
+  for (const id of gameIds) manifest.games[id] = group(walk(`games/${id}`).filter((p) => !p.endsWith('/thumb.png')));
+  return manifest;
 }
 
-const text = JSON.stringify(manifest, null, 1) + '\n';
-if (args.includes('--check')) {
-  // compare lists and hashes only (stamps are added at deploy)
-  const strip = (m) => JSON.stringify(m, (k, v) => (['rev', 'sha', 'date'].includes(k) ? undefined : v));
-  const cur = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : null;
-  if (!cur || strip(cur) !== strip(manifest)) {
-    console.error('files.json is out of date: run node tools/precache.mjs');
-    process.exit(1);
+const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
+const commits = (paths) => Number(git('rev-list', '--count', 'HEAD', '--', ...paths)) || 0;
+function stamp(g, paths) {
+  const [sha, date] = git('log', '-1', '--format=%h %cI', '--', ...paths).split(' ');
+  g.rev = commits(paths);
+  if (sha) { g.sha = sha; g.date = date; }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const stamped = process.argv.includes('--stamp');
+  if (stamped) {
+    const f = join(root, 'kit/version.js'), src = readFileSync(f, 'utf8');
+    const out = src.replace(/KIT_VERSION = '[^']*'/, `KIT_VERSION = 'kit ${commits(['kit'])}'`);
+    if (out === src) throw new Error('kit/version.js: no KIT_VERSION to number');
+    writeFileSync(f, out);
   }
-  console.log('files.json is up to date');
-} else {
-  writeFileSync(OUT, text);
+  const manifest = buildManifest();
+  if (stamped) {
+    stamp(manifest.platform, PLATFORM);
+    for (const id of Object.keys(manifest.games)) stamp(manifest.games[id], [`games/${id}`]);
+  }
+  writeFileSync(`${OUT}.${process.pid}`, JSON.stringify(manifest, null, 1) + '\n');
+  renameSync(`${OUT}.${process.pid}`, OUT);    // (whole, even with two test runs at once)
   const n = manifest.platform.files.length + Object.values(manifest.games).reduce((a, g) => a + g.files.length, 0);
-  console.log(`files.json: ${n} files, platform + ${gameIds.length} games${args.includes('--stamp') ? ' (stamped)' : ''} (${relative(process.cwd(), OUT) || OUT})`);
+  console.log(`files.json: ${n} files, platform + ${Object.keys(manifest.games).length} games${stamped ? ' (stamped)' : ''} (${relative(process.cwd(), OUT) || OUT})`);
 }

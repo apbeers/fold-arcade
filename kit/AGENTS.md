@@ -114,19 +114,19 @@ top. Pixel ratio is capped at 2 for battery. Kart Rally 3D shares its race logic
 Every game depends on the kit, so changes here need the most care.
 
 1. Keep existing behaviour working: add options rather than change what games already rely on.
-2. Bump `KIT_VERSION` in `kit/version.js` and run `node tools/precache.mjs` (new kit files are picked up by it).
-3. Document the addition: the header of `kit/kit.js` (game API) and this file's table.
-4. Run `tools/tests/run.sh --changed`: the module's contract tests (`bots/kit-<module>.mjs`, add one for a new
+2. Document the addition: the header of `kit/kit.js` (game API) and this file's table.
+3. Run `tools/tests/run.sh --changed`: the module's contract tests (`bots/kit-<module>.mjs`, add one for a new
    module) and a smoke run of every game that uses it; a new kit file needs a line in `tools/tests/map.mjs`.
-5. Layout changes: test the open Duo, the closed Duo, a plain phone and sideways (`browser/layout.cjs` covers them), and folds in iOS's event orders (`browser/layout-folds.cjs`: any history must equal a cold start at the final size).
+4. Layout changes: test the open Duo, the closed Duo, a plain phone and sideways (`browser/layout.cjs` covers them), and folds in iOS's event orders (`browser/layout-folds.cjs`: any history must equal a cold start at the final size).
 
 ## Offline and updates
 
 Offline play is a core requirement: everything must work in airplane mode once the app has been opened online.
 
 - `tools/precache.mjs` writes `files.json`: every file, grouped into the **platform** (pages, kit, icons,
-  `games/games.js`, home-screen pictures) and **one group per game**, with sizes and content hashes. The
-  deploy regenerates it and stamps each group's version (its commit count), last commit and date.
+  `games/games.js`, home-screen pictures) and **one group per game**, with sizes and content hashes. It is
+  generated, never committed (by the deploy, the test runner and the test server); the deploy also numbers the
+  kit (`KIT_VERSION`) and stamps each group's version (its commit count), last commit and date.
 - `kit/offline.js` (run by `startApp({ home: true })` on the home screen and Settings, at launch and every time
   they're shown again) downloads each group whose hash changed into a new cache, and switches to it only when
   every file has arrived; a failed download keeps the old copy and what it already fetched, so the next try only

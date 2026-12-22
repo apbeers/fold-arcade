@@ -1,4 +1,4 @@
-# Plan: platform first (2026-12-22, waiting for the owner's go)
+# Plan: platform first (2026-12-22, approved, in progress)
 
 From a review of the whole codebase at aaa537c. The product is the platform: saves, cloud saves, offline copies,
 multiplayer, friends, and context that lets anyone's agent add a game. The games are proofs of concept.
@@ -26,7 +26,6 @@ Delete each item when it ships; delete this file when it's empty.
 
 ## 3. Safety net
 - Browser game tests before each deploy (bots plus a short browser smoke; full suite nightly).
-- Generate `files.json` and the kit version instead of committing them (parallel branches collide on them).
 - `map.mjs` changes run only `testmap`; split Cragmoor's rule by file (any change runs 40 files today); game lists come from `games.js`; `kit/util.js` changes run nothing.
 - `deploy-wait.sh` reads only one of the two workflow runs.
 - `.claude/settings.json`: deny rules for what can't be undone (force push, hard reset, merging `full-features`); a quick check when an agent stops. The debug log stops accepting `DJANGO_SECRET_KEY`.
@@ -38,13 +37,15 @@ Delete each item when it ships; delete this file when it's empty.
 - People see two codes: My code (add me) and Invite (join this). The private sign-in code lives in Settings. "Once" invites and the 3-word add-me code go.
 - A kit "play together" screen: host, join, lobby, errors, leaving, "you're alone". Kart Rally, Knockabout, Cragmoor and the template use it.
 - Split `kit.js` (991 lines) into desktop/mouse, layout, pause menu.
-- The Cragmoor extras below.
+- The Cragmoor extras, as decided below.
 
 ## 5. Easy to add a game
 - Template: joining works by touch (it says Y; the pad has A and B), shows online errors, opens from `k.launch.world`, uses `k.menu`, exports `_debug`, passes the tests as generated. The test stub gains `k.util`, `k.scores`, `k.achieve`.
 - Context files, by the claude.dev guide (Dec 16, 2026): keep what the code can't tell, with reasons; no file tours; enforce hard rules with tests or settings. Keep a short map for contributors' agents.
   Targets: root 4-5 KB (platform first, fix the "online server is on full-features" line) · games 5 · kit 22 → 7 · Cragmoor 15 → 7 · `docs/online.md` 25 → 4 with the wire contract in `server/API.md` · tests README 18 → 3. A test checks sizes and dead links.
 
-## Owner decisions
-1. (done) 2. Which games stay? 3. Cragmoor extras (vaults and boss, bees and cooking, two of three texture packs, many option rows)? 4. Test gate now, or later?
-Assumed unless the owner says otherwise: on sign-in the account's save wins; Remove really keeps someone out; old save versions last 30 days. The old-save importer is permanent.
+## Owner decisions (2026-12-22: go)
+Remove the on-device AI chatbot. Keep all games. Cut Cragmoor's extras (vaults and boss, bees and cooking, two of three
+texture packs, most option rows). Add the test gate. Keep the old-save import: its migration mechanism is a permanent
+feature. Fix all the bugs and do the other recommendations. On sign-in the account's save wins; Remove really keeps
+someone out; old save versions last 30 days.
