@@ -65,3 +65,8 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    closed they show the title and a one-line summary ("12 saves, 4 MB"), and the page remembers which are open. Something
    that needs attention (a save put aside, signed out) shows on the closed row. One shared piece in the kit, usable by
    menus too, whose look and motion come from the theme, so it changes with the switcher.
+7. **Footsteps by material (Cragmoor).** A small set, not a sound per block: grass (and leaves, crops), dirt, sand and
+   gravel, stone and brick, wood, snow, wool, and splashing through shallow water. Landing, sprinting and sneaking use the
+   same set, louder or softer; a little random pitch so it never drills. Snow layers (note 2) sound like snow. Breaking
+   and placing should match the material too. Reuse what `sounds.js` already tells apart; friends' and animals' steps
+   nearby can use the same set, quietly, if it stays cheap.
