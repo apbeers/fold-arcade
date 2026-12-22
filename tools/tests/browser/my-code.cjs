@@ -91,7 +91,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until, gameReady }
     check('Invite says "Join my game", for the owner and for a friend in the world, with the same code', /Join my game/i.test(owners) && /Join my game/i.test(members) && owners.includes(inv) && members.includes(inv), members);
     check('…New code and playing while they’re away are the owner’s alone', /New code/.test(owners) && /play without me/.test(owners) && !/New code|play without me/.test(members), members);
     await A.p.screenshot({ path: `${OUT}/mycode-invite.png` });
-    check('…a friend can’t remove anyone', await B.p.evaluate(() => !document.querySelector('.fa-share .fa-sh-people button')) && /Ann/.test(members), members);
+    check('…a friend can’t remove anyone', await until(async () => /Ann/.test((await card(B)).split('everyone.')[1] || ''), 5000) && await B.p.evaluate(() => !document.querySelector('.fa-share .fa-sh-people button')), await card(B));
     // the two cards never look alike
     for (const theme of ['paper', 'classic']) for (const scheme of ['light', 'dark']) {
       await A.p.emulateMedia({ colorScheme: scheme });
