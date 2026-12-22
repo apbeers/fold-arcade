@@ -159,7 +159,7 @@ export default {
     Object.assign(s, { body: d.body, dir: DIRS[d.dir], grow: d.grow, score: d.score, eaten: d.eaten, food: d.food, bonus: d.bonus, queue: [], timer: 0, state: 'play' });
   },
 
-  update(dt, k) {
+  update(dt, k) { throw new Error('broken on purpose');
     const inp = k.input;
     s.t += dt;
 
