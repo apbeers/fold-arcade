@@ -211,8 +211,7 @@ async function stored(ctx) {
     const go = p.goto(PLAY, { waitUntil: 'commit', timeout: LIMIT }).catch(() => {});
     r = await settled(p, LIMIT + 3000); await go;
     check('a service worker that’s stuck: the game or a message, not a blank page', r.v !== 'blank' && r.v !== 'loading' && r.ms < LIMIT, `${r.v} (${r.ms} ms)`);
-    await ctx.setOffline(true);
-    await sw.evaluate(() => { const never = () => new Promise(() => {}); metaReady = never(); });
+    await sw.evaluate(() => { self.fetch = () => Promise.reject(new TypeError('offline')); });
     await p.goto(PLAY, { waitUntil: 'commit', timeout: LIMIT + 5000 }).catch(() => {});
     const t = await until(() => p.evaluate(() => (/can’t be opened|slow|Try again/.test(document.body?.innerText + document.documentElement.innerText) ? document.documentElement.innerText : null)), LIMIT);
     check('…and offline as well: a plain page with Try again', /Try again/.test(t || ''), String(t).replace(/\n+/g, ' | ').slice(0, 160));

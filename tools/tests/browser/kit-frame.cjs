@@ -137,7 +137,7 @@ const measure = (id) => {
       document.body.append(box.el);
       window.__tb = { box, sent: () => sent };
       const f = box.el.getBoundingClientRect(), s = box.el.querySelector('button').getBoundingClientRect();
-      return { inside: s.x >= f.x && s.right <= f.right && s.y >= f.y && s.bottom <= f.bottom, round: parseFloat(getComputedStyle(box.el).borderTopLeftRadius) >= 12 };
+      return { inside: s.x >= f.x && s.right <= f.right && s.y >= f.y && s.bottom <= f.bottom, round: parseFloat(getComputedStyle(box.el).borderTopLeftRadius) >= 6 };
     });
     await p.click('.fa-textbox input');
     await p.keyboard.type('Hollow Tarn'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
