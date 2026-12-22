@@ -27,6 +27,7 @@
 //   await vault.read(space, store, key, { timeout })  write / remove / list / entries   big stores
 //   vault.status() / onStatus(fn)   { local: { savedAt, ok, error, working }, cloud: { state, syncedAt, ... } }
 //   vault.leave()                   the page is going: put what isn't written yet aside, close the storage (leaving.js)
+//   vault.stay()                    it didn't go after all: open it again
 //   vault.tuck() / rest()           only put it aside / close the storage while nothing needs it (in the background)
 //   await vault.look()              asks the storage a few plain things: which of them answer (the debug log)
 //   vault.onHeard(fn)               the phone's storage answered something: it's alive (opening.js)
@@ -140,7 +141,8 @@ function idbBackend(factory, dbName) {
   const live = new Set();          // { t, fail }: transactions not finished
   let generation = 0;              // bumped by reset(): work on an older connection is retried
   let heard = () => {};            // told each time the database answers (createVault)
-  let closed = false;              // the page is going: nothing is opened any more
+  let closed = false;              // the page is going: nothing is opened any more, unless it stays after all
+  let waiting = [];
   let quiet = 0, patience = QUIET, asking = false, pulse = 0;
   const answered = () => { quiet = 0; heard(); };
   function watch() {
@@ -193,7 +195,7 @@ function idbBackend(factory, dbName) {
     });
   }
   function open() {
-    if (closed) return new Promise(() => {});
+    if (closed) return new Promise((r) => { waiting.push(r); }).then(open);
     if (conn) return conn;
     const mine = { p: null, db: null, over: false };
     mine.p = conn = wake().then(() => new Promise((resolve, reject) => {
@@ -240,6 +242,7 @@ function idbBackend(factory, dbName) {
     was?.then((db) => { try { db.close(); } catch { /* gone */ } }, () => {});
   }
   function close() { closed = true; const n = live.size; reset(); return n; }
+  function stay() { closed = false; for (const r of waiting.splice(0)) r(); }
   // Close the connection if nothing is using it: the next call opens it again.
   function rest() {
     if (live.size || !conn) return !conn;
@@ -268,7 +271,7 @@ function idbBackend(factory, dbName) {
     kind: 'indexeddb',
     get gen() { return generation; },
     set heard(fn) { heard = fn; },
-    reset, close, rest, look,
+    reset, close, stay, rest, look,
     get: (name) => tx('pieces', 'readonly', (s) => s.get(name)),
     put: (entries) => tx('pieces', 'readwrite', (s, fail) => { for (const [k, rec] of entries) putOne(s, k, rec, (cb) => { const q = s.get(k); q.onsuccess = () => cb(q.result); }, fail); }),
     keys: (prefix) => tx('pieces', 'readonly', (s) => s.getAllKeys(range(prefix))),
@@ -293,7 +296,7 @@ export function memoryBig() {
   const later = (fn) => new Promise((r) => setTimeout(() => r(fn()), 0));
   const inRange = (k, p) => k.startsWith(p);
   return {
-    kind: 'memory', gen: 0, reset() {}, close() {}, rest() {}, look: async () => 'memory', map: m,
+    kind: 'memory', gen: 0, reset() {}, close() {}, stay() {}, rest() {}, look: async () => 'memory', map: m,
     get: (name) => later(() => (m.has(name) ? clone(m.get(name)) : undefined)),
     put: (entries) => later(() => { const s = { put: (v, k) => m.set(k, clone(v)), delete: (k) => m.delete(k) }; for (const [k, rec] of entries) putOne(s, k, rec, (cb) => cb(m.get(k))); }),
     keys: (p) => later(() => [...m.keys()].filter((k) => inRange(k, p)).sort()),
@@ -505,6 +508,7 @@ export function createVault(opts = {}) {
     const t = tuck();
     return { ...t, cut: big.close?.() || 0 };
   }
+  function stay() { if (!left) return; left = false; big.stay?.(); if (queue.size) pump(); }
   function rest() { tuck(); idle().then(() => { if (typeof document === 'undefined' || document.hidden) big.rest?.(); }); }
 
   // Ask the database, patiently: a read that doesn't answer in `wait` ms tears the connection down and asks
@@ -793,7 +797,7 @@ export function createVault(opts = {}) {
   untuck();
 
   return {
-    leave, tuck, rest, look: () => big.look?.() ?? Promise.resolve(''),
+    leave, stay, tuck, rest, look: () => big.look?.() ?? Promise.resolve(''),
     get, set, del, keys,
     read, write, remove, list, entries, dropStore, idle,
     keepCopy, clearSpace, clearAll, bytes, spaces, storesOf, dump, restore, summary, hold, held, version, writtenBy,

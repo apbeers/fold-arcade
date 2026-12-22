@@ -42,7 +42,11 @@ export const leaving = {
   },
 };
 if (page) {
-  addEventListener('pagehide', () => letGo('closed', Date.now()));
+  addEventListener('pagehide', () => {
+    letGo('closed', Date.now());
+    // (told it's going, and it isn't: a page that's still running saves again)
+    setTimeout(() => { if (!going) vault.stay(); }, 300);
+  });
   addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   // In the background nothing stays open either: iOS may stop the app there at any moment.
   addEventListener('visibilitychange', () => { if (page.hidden) setTimeout(() => { if (page.hidden) vault.rest(); }, 0); });

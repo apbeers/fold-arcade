@@ -54,6 +54,14 @@ await db.put([]);
   check('never over something newer', (await d.read('snake', 'save', 'slot')).data.len === 20);
 }
 
+// told it's going, and it stays: it saves again
+const st = phone();
+st.leave();
+st.write('snake', 'save', 'slot', { data: { len: 33 } });
+await wait(10);
+st.stay(); await st.idle();
+check('a page that didn’t go after all saves again', (await db.get('snake/save/slot')).v.data.len === 33 && ![...Array(local.length).keys()].some((i) => local.key(i).includes('unfinished')));
+
 // more than fits: the save first, the land as far as it goes, and it says what was lost
 const e = phone(true);
 for (let i = 0; i < 40; i++) e.write('cragmoor', 'world.w2', `${i},0`, new Uint8Array(60000).fill(i));
