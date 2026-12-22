@@ -6,7 +6,7 @@
 //   controller: up / down choose (or scroll a page), A opens, left / right turn pages,
 //               B goes back (and closes from the list), Y searches, START closes
 //
-// Created by help.js, which the kit (kit.js) drives; games never touch it.
+// Created by help.js, which the kit (pause.js) drives; games never touch it.
 
 import { searchManual, terms } from './manual-data.js';
 

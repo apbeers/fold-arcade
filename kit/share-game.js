@@ -1,4 +1,4 @@
-// Sharing and friends inside a game (kit.js wires it in): the pause menu's row (Invite when there's a
+// Sharing and friends inside a game (pause.js wires it in): the pause menu's row (Invite when there's a
 // world or a game of yours to join, Scan code; the same spot in every game), a friend's ask to join one of your
 // worlds (a notice, and a line at the top of the pause menu), what friends see you playing (the game, and the
 // world's name: k.worlds.playing), the world's picture (taken from the game screen when the game saves, at most

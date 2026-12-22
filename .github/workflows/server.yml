@@ -1,7 +1,7 @@
 name: Platform server (Heroku)
 
 # Tests the platform server (server/: players, cloud saves, worlds and rooms, presence, host leases,
-# signalling, relay) against Postgres, then deploys server/ to the Heroku app. It never runs a game.
+# relay) against Postgres, then deploys server/ to the Heroku app. It never runs a game.
 # Secrets: HEROKU_API_KEY, HEROKU_APP, HEROKU_EMAIL (Settings > Secrets and variables > Actions).
 # DJANGO_SECRET_KEY and DATABASE_URL are config vars on the Heroku app itself.
 

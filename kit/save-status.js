@@ -16,6 +16,7 @@ export function saveStatus() {
   const c = cl.state === 'off' ? null           // no online saves on this copy of the arcade
     : cl.state === 'signed_out' ? { ok: false, label: 'Signed out: not syncing' }
     : cl.state === 'offline' ? { ok: false, label: 'Offline: syncs when back online' }
+    : cl.state === 'error' && /full/.test(cl.error || '') ? { ok: false, label: 'Online storage is full' }
     : cl.state === 'error' ? { ok: false, label: "Couldn't sync everything yet" }
     : late ? { ok: false, label: 'Not everything is synced yet' }
     : cl.pending || !cl.syncedAt ? { ok: true, label: 'Syncing…' }
@@ -34,6 +35,7 @@ export function statusWords(s) {
   if (/^Syncing/.test(l)) return 'Sending your saves online now.';
   if (/^Signed out/.test(l)) return 'This device was signed out of your player, so nothing is sent online. Everything is still here: sign in again in Settings → Your player.';
   if (/^Not everything/.test(l)) return 'Some of your progress hasn’t reached the server yet. It’s safe on this device and keeps trying by itself.';
+  if (/^Online storage/.test(l)) return 'There’s no room online for some of your saves. They’re safe on this device: delete a world or a game’s save you don’t need, and the rest go up by themselves.';
   if (/^Offline/.test(l)) return 'This device is offline. Everything still works and is saved here; it will sync when you’re back online.';
   return 'Your saves couldn’t reach the server yet. They’re safe on this device and will be tried again.';
 }

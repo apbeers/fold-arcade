@@ -1,4 +1,4 @@
-// A game that breaks (kit.js, "a game that breaks"): thrown errors at start, in every step, in every picture, or
+// A game that breaks (kit/loop.js, "a game that breaks"): thrown errors at start, in every step, in every picture, or
 // a game whose code can't be loaded, never leave a black or frozen screen. A page says so, with Try again and
 // Home, by touch and keys; it's noted for Copy report once; the last save stays as it was. One bad frame doesn't
 // stop a game.
@@ -14,7 +14,7 @@ const source = (bad) => `
   export default {
     title: 'Snake', pad: 'dpad-ab', saveVersion: 1,
     init() { if (bad === 'init') throw new Error('broken at start'); },
-    update() { n++; if ((bad === 'update' && n > 90) || (bad === 'once' && n === 30)) throw new Error('broken step'); },
+    update() { n++; if ((bad === 'update' && n > 90) || (bad === 'once' && n === 30) || (bad === 'save' && window.__loaded)) throw new Error('broken step'); },
     draw(ctx) { draws++; window.__draws = draws; ctx.save(); if (bad === 'draw' && draws > 20) throw new Error('broken picture'); ctx.restore(); ctx.fillStyle = '#0f0'; ctx.fillRect(0, 0, 320, 225); },
     save() { return { n }; }, load(d) { n = 0; window.__loaded = d; },
     resumePlaying: true,
@@ -64,6 +64,28 @@ const source = (bad) => `
     check('a broken game no longer saves over its last good save', !!good && !!before && (await savedGame(p, 'snake')) === before, `${good} / ${before}`);
     await p.click('#fa-menu button:has-text("Home")').catch(() => {});
     check('Home goes to the home screen', !!(await until(() => p.evaluate(() => !!document.getElementById('games')), 8000)));
+    await ctx.close();
+  }
+
+  // a save the game breaks with every time: the second time, Start fresh puts it aside (never deletes it)
+  {
+    const { ctx, p, become } = await open('fine');
+    await p.goto(BASE + 'play.html?g=snake&autosave=1'); await gameReady(p);
+    await until(() => savedGame(p, 'snake'), 8000);
+    become('save');
+    await p.goto(BASE + 'play.html?g=snake');
+    const first = await shown(p);
+    const save = await savedGame(p, 'snake');
+    await p.click('#fa-menu button:has-text("Try again")');
+    const second = await until(async () => { const m = await menu(p).catch(() => ''); return /Start fresh/.test(m) ? m : null; }, 10000);
+    check('a save that breaks the game: Start fresh is offered once Try again didn’t help', !!first && !/Start fresh/.test(first) && !!second && !!save, `${first} / ${second}`);
+    await p.waitForTimeout(150); await p.screenshot({ path: 'tools/tests/out/crash-start-fresh.png' });
+    await p.click('#fa-menu button:has-text("Start fresh")').catch(() => {});
+    check('…and the game plays again, from the start', !!(await until(() => p.evaluate(() => window.__draws > 5 && !window.__loaded && document.getElementById('fa-menu').hidden), 8000)));
+    const aside = await p.evaluate(async () => { const s = await import('./kit/storage.js'), { vault } = await import('./kit/vault.js'); const a = await s.savesAside('snake'); return a[0] && JSON.stringify(await vault.read('snake', 'keep', a[0].key)); });
+    check('…the save is put aside as it was', !!aside && aside === save, `${aside} / ${save}`);
+    await p.goto(BASE + 'settings.html');
+    check('…and Settings → Saved games lists it, to put back', !!(await until(() => p.evaluate(() => /Snake: a save put aside/.test(document.body.textContent) && [...document.querySelectorAll('button')].some((b) => b.textContent === 'Put back')), 8000)));
     await ctx.close();
   }
 

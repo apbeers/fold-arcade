@@ -1,5 +1,5 @@
 // The Guide for every game: the pause menu's help item and its viewer (manual.js), from the game's
-// games/<id>/manual.js followed by the arcade's own pages (platform-manual.js). kit.js creates one and drives it:
+// games/<id>/manual.js followed by the arcade's own pages (platform-manual.js). pause.js creates one and drives it:
 //
 //   help.has                      there is a Guide (show it in the menu)
 //   help.open({ from, search })   the Guide (pauses the game); from: 'menu' | 'game', where closing it goes;

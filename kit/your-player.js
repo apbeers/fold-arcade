@@ -38,15 +38,17 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
   const me = el('div', 'group'), priv = el('div', 'group fa-priv'), devs = el('div', 'group'), fr = el('div', 'group');
   const privHead = el('h2', 'sub-h2 fa-priv-h');
   privHead.append(el('span', 'fa-priv-lock', '🔒'), ' Sign in on another device (private)');
-  section.append(el('h2', null, 'Your player'), me,
-    privHead, el('p', 'sect-note fa-priv-note', 'Never share this. Anyone with it can play as you and use your saves.'), priv,
+  const rest = el('div');       // (nothing in it works while signed out)
+  rest.append(privHead, el('p', 'sect-note fa-priv-note', 'Never share this. Anyone with it can play as you and use your saves.'), priv,
     el('h2', 'sub-h2', 'Your devices'), el('p', 'sect-note', 'Every device signed in as you shares your saves and settings.'), devs,
     el('h2', 'sub-h2', 'Friends'), el('p', 'sect-note', 'Anyone you play with is added. Friends see when you’re online and what you play, and can join you.'), fr);
+  section.append(el('h2', null, 'Your player'), me, rest);
 
   // ---------------------------------------------------------------- name, colour, picture, card
   function drawMe() {
     const p = cloud.player();
     me.replaceChildren();
+    rest.hidden = !!cloud.signedOut?.();
     const top = el('div', 'row player-top');
     const face = avatar(p || { name: '?' }, 'l');
     // a plain box and a Save button that always fits beside it; Save (or Enter) saves and the pill says "Saved"

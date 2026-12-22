@@ -136,6 +136,15 @@ export function makeSave(id, version = 1, migrations = {}, slot = null, v = V) {
       put(`save.kept.v${s.v ?? 0}`, s);
       drop('slot');
     },
+    // Out of the way for good (the game breaks with it every time): listed in Settings → Saved games, and not tried
+    // again by itself. False: it couldn't be kept, and is still the save.
+    async putAside() {
+      const s = mem.get('slot');
+      if (!s || isReadOnly(id) || !await v.keepCopy(id, 'save', 'slot', s)) return false;
+      drop('slot');
+      await slot.writing;
+      return true;
+    },
     // Nothing played since it was read or last written: not written again (a new time would beat real progress
     // made on another device).
     write(data) { return isReadOnly(id) ? false : mem.has('slot') && !slot.unread && slot.json === JSON.stringify(data) ? true : put('slot', { v: version, at: Date.now(), data }); },

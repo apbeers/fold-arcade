@@ -270,13 +270,13 @@
         });
         row.append(name, btn);
         box.append(row);
-        // saves put aside because another device's was used instead
+        // saves put aside: another device's was used instead, or the game broke with this one (Start fresh)
         savesAside(g.id).then((aside) => {
           for (const s of aside.slice(0, 6).reverse()) {
             const r = document.createElement('div'), what = document.createElement('span'), note = document.createElement('small'), back = document.createElement('button');
             r.className = 'row';
             what.textContent = `${s.world || g.title}: a save put aside`;
-            note.textContent = `${new Date(s.at).toLocaleString()} · another device’s was used instead`;
+            note.textContent = `${new Date(s.at).toLocaleString()} · not in use, kept just in case`;
             what.append(note);
             back.textContent = 'Put back';
             back.addEventListener('click', async () => {

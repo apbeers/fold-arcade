@@ -112,7 +112,7 @@ const fits = (p) => p.evaluate(() => {
       await shot(p, 'pause');
       await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent.includes('Invite'))?.click());
       const words = await until(() => text(p, '.fa-sh-invite .fa-sh-words'), 40000, 250);   // (a new world registers first, while its land uploads)
-      const inv = await text(p, '.fa-sh-invite');
+      const inv = await until(() => text(p, '.fa-sh-invite').then((t) => (/Nobody has joined yet|People/.test(t || '') ? t : null)), 15000) || await text(p, '.fa-sh-invite');   // (who has joined is asked for separately)
       check(`${name}: Invite: one card, the world's name and picture, four words`, words?.split('-').length === 4 && /Amber Fen/.test(inv || '') && await p.evaluate(() => document.querySelectorAll('.fa-sh-card').length === 1 && !!document.querySelector('.fa-sh-invite .fa-sh-pic')), `${words} ${inv}`);
       check(`${name}: …with who has joined, Friends can play without me and New code`, /Nobody has joined yet|People/.test(inv) && /Friends can play without me/.test(inv) && /New code/.test(inv) && !/Once|Always/.test(inv), inv);
       check(`${name}: …inside the screen`, await fits(p));

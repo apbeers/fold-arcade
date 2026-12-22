@@ -207,7 +207,7 @@ export class Input {
   // The captured mouse (pixels moved), with the player's speed and invert (Settings → Keyboard and mouse).
   addMouseLook(dx, dy) { this.addLook(dx / 700 * this.mouseSens, dy / 700 * this.mouseSens * (this.mouseInvert ? -1 : 1)); }
 
-  // The game screen (kit.js feeds these, already in game pixels).
+  // The game screen (desktop.js feeds these, already in game pixels).
   // info (computers): { mouse: true, button: 0 | 1 | 2, shift, ctrl }, kept in pointer() while it's down
   // primary: a first finger (or the mouse) arriving. If an older touch is still "down" because its release
   // never reached us (the page lost it as a menu opened), it is let go first, never left holding the pointer.

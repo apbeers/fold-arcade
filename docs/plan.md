@@ -8,15 +8,7 @@ Delete each item when it ships; delete this file when it's empty.
 ## 1. Saves you can trust
 - Try one restore of a database backup (steps in `server/AGENTS.md`).
 
-## 3. Safety net
-- Missing tests: signed out remotely; quota full; opening a game from a friend's Join.
-
-## 4. Remove and simplify
-- Drop the unused columns `accounts_player.friend_code*` and `worlds_invite.mode` (a migration, one server deploy after 2026-12-22).
-- Split `kit.js` (991 lines) into desktop/mouse, layout, pause menu.
-
 ## 5. Easy to add a game
-- Template: joining works by touch (it says Y; the pad has A and B), shows online errors, opens from `k.launch.world`, uses `k.menu`.
 - Context files, by the claude.dev guide (Dec 16, 2026): keep what the code can't tell, with reasons; no file tours; enforce hard rules with tests or settings. Keep a short map for contributors' agents.
   Targets: root 4-5 KB (platform first, fix the "online server is on full-features" line) · games 5 · kit 22 → 7 · Cragmoor 15 → 7 · `docs/online.md` 25 → 4 with the wire contract in `server/API.md` · tests README 18 → 3. A test checks sizes and dead links.
 

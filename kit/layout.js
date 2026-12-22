@@ -94,7 +94,7 @@ function isStandalone() {
 // too short (WebKit bugs 301108 / 301994), leaving a dead band at the bottom, even when
 // the status bar is on the side (iPhone Duo's outer screen). In the installed app we lay
 // out against the real screen height: the known panel height for a measured device (open
-// or closed), otherwise 100lvh. The kit stretches the page to match (see kit.js relayout).
+// or closed), otherwise 100lvh. The kit stretches the page to match (see screen.js relayout).
 // Same answer whatever the history: folding, unfolding or a cold start at the same size
 // all give the same height, and the controller always reaches the bottom edge.
 export function layoutHeight() {
@@ -154,7 +154,7 @@ export function findCrease(h = layoutHeight()) {
 const MODES = ['split', 'rotate', 'unsupported', 'desktop', 'controller'];
 
 // A Bluetooth (or USB) controller is connected: the touch controller goes away and the game
-// fills the screen, upright or sideways, on either of the Duo's screens (kit.js sets this).
+// fills the screen, upright or sideways, on either of the Duo's screens (loop.js sets this).
 let controllerOn = false;
 export function setController(on) { controllerOn = !!on; }
 
@@ -211,11 +211,11 @@ export function computeLayout() {
     };
   }
   if (mode === 'controller') {
-    // the whole screen inside the safe area; kit.js keeps the game's shape and centres it
+    // the whole screen inside the safe area; screen.js keeps the game's shape and centres it
     return { mode, screen, crease: null, safe, width: w, height: h, game: { x: safe.left, y: safe.top, w: w - safe.left - safe.right, h: h - safe.top - safe.bottom }, pad: null };
   }
   if (mode === 'desktop') {
-    // the whole window; kit.js keeps the game's shape, centres it, and (game.wideView) lets a 3D view fill it
+    // the whole window; screen.js keeps the game's shape, centres it, and (game.wideView) lets a 3D view fill it
     return { mode, screen, crease: null, safe, width: w, height: h, game: { x: 0, y: 0, w, h }, pad: null };
   }
   return { mode, screen, crease: null, safe, width: w, height: h, game: null, pad: null };

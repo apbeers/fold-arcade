@@ -46,7 +46,7 @@ export function keySection(input, padLabels, mouse = true) {
   return { title: 'Keyboard and mouse', body: lines.join('\n') };
 }
 
-// The one-line key hint over the game on a computer (kit.js): moving, then the buttons the game names
+// The one-line key hint over the game on a computer (desktop.js): moving, then the buttons the game names
 // (padLabels, game.keys labels; their first words), each with its first key, then Esc. Kit buttons the game
 // doesn't name are listed by their letters (A, B) only when the game names none.
 export function keyHint(input, padLabels, mouse = true) {

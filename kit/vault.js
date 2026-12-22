@@ -489,13 +489,14 @@ export function createVault(opts = {}) {
 
   // ---------------------------------------------------------------- whole spaces (Settings → Storage, backups)
   // Put a copy of something about to be replaced aside on this phone: keep 'sync.<store>/<key>.<time>', the
-  // last few of each (3 of a save, 1 of a world's many pieces of land). Settings can put it back.
+  // last few of each (3 of a save, 1 of a world's many pieces of land). Settings can put it back. False: not kept.
   async function keepCopy(space, store, key, value) {
     const pre = `sync.${store}/${key}.`, most = isWorldStore(store) && /^-?\d+,-?\d+$/.test(key) ? 1 : 3;
     try {
       await write(space, 'keep', `${pre}${Date.now()}`, value);
       for (const k of (await list(space, 'keep', pre)).sort().slice(0, -most)) await remove(space, 'keep', k);
-    } catch (e) { console.warn('vault: a copy couldn’t be kept', space, store, key, e); }
+      return true;
+    } catch (e) { console.warn('vault: a copy couldn’t be kept', space, store, key, e); return false; }
   }
   // Clear a game (or the platform) everywhere: what was uploaded is deleted in the cloud too. Its worlds only
   // go from this phone: others may be in them, so online they're deleted or left as a whole (storage.js clearGame).

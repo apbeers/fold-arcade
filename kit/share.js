@@ -18,7 +18,7 @@
 //   sendInvite({ code, link, name }, say)   the phone's share sheet, else the link copied
 
 import { qrCanvas, startCamera, readQRFromImage } from './qr.js';
-import { codeLink, readCode } from './codes.js';
+import { readCode } from './codes.js';
 import { confirmFor, failCard, iconOf, deviceWord } from './people.js';
 import { createTextBox } from './textbox.js';
 import { isOffline } from './together.js';

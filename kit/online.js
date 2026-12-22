@@ -59,7 +59,7 @@ export class Room {
   constructor(online, id, { info = {}, max = 16, handOver = null, role = null, name = null, code = null } = {}) {
     Object.assign(this, { online, id, info, max, role, name, code, handOverFn: handOver });
     this.cloud = online.cloud;
-    this.lockstep = !!role;      // (a paused lockstep game waits for both: kit.js)
+    this.lockstep = !!role;      // (a paused lockstep game waits for both: loop.js)
     this.grace = GRACE_SECS; this.pongMs = PONG_MS;
     this.me = null; this.hostId = null; this.isHost = false; this.open = false;
     this.epoch = 0; this.hostEpoch = 0;      // hostEpoch: when hostId started hosting (older messages are another host's)
