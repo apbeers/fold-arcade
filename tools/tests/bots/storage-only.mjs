@@ -2,7 +2,9 @@
 // sessionStorage or IndexedDB, or call the server's player, save and sync endpoints. Every other file (games,
 // the kit, the pages, the probe) goes through it. Fails naming each file and line that doesn't.
 // (Not checked: kit/vendor/, the service worker's file caches (downloads, not saves), tests and tools.)
-// One narrow exception: the one-time import of what older versions kept (kit/migrations/legacy-fold-arcade.js)
+// A second narrow exception: the first script of each page reads the two settings of the look (never writes), once,
+// before any file has arrived, or the page would flash the wrong shade.
+// The other narrow exception: the one-time import of what older versions kept (kit/migrations/legacy-fold-arcade.js)
 // may READ the old names. It is checked for the opposite: no write, delete or
 // clear call on storage, and no use of the vault's own names (it writes only through vault.js).
 //
@@ -33,9 +35,11 @@ const files = [];
   }
 })(ROOT);
 
+const LOOK = 'localStorage.getItem(`fa:platform/settings/${key}`)', PAGES = new Set(['index.html', 'play.html', 'settings.html']);
 const found = [];
 for (const rel of files) {
-  code(readFileSync(join(ROOT, rel), 'utf8')).forEach((line, i) => {
+  const text = readFileSync(join(ROOT, rel), 'utf8');
+  code(PAGES.has(rel) ? text.replace(LOOK, 'null') : text).forEach((line, i) => {
     for (const [re, what] of BANNED) if (re.test(line)) found.push(`${rel}:${i + 1} uses ${what}`);
   });
 }
