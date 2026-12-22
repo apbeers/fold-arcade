@@ -58,7 +58,7 @@ const CASES = [
   {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
     await p.goto(BASE); await p.waitForTimeout(300);
-    const line = await p.evaluate(() => document.body.innerText.match(/kit \d+.*split \d+[^\n]*/)?.[0] || '');
+    const line = await p.evaluate(() => document.body.innerText.match(/kit (?:\d+|dev).*split \d+[^\n]*/)?.[0] || '');
     check('arcade build line shows the split at 476', /split 476/.test(line), line);
     await ctx.close();
   }

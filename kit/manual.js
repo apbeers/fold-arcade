@@ -4,11 +4,11 @@
 //
 //   touch: tap a topic, scroll with a finger, ‹ Topics goes back, ✕ closes
 //   controller: up / down choose (or scroll a page), A opens, left / right turn pages,
-//               B goes back (and closes from the list), Y searches, X asks the helper, START closes
+//               B goes back (and closes from the list), Y searches, START closes
 //
 // Created by help.js, which the kit (kit.js) drives; games never touch it.
 
-import { searchManual } from './manual-data.js';
+import { searchManual, terms } from './manual-data.js';
 
 export function h(tag, attrs = {}, ...children) {
   const n = document.createElement(tag);
@@ -36,13 +36,12 @@ export function ownTouches(el) {
   }
 }
 
-export function createManualViewer({ parent, title, manual, onClose, onAsk }) {
+export function createManualViewer({ parent, title, manual, onClose }) {
   const root = h('div', { id: 'fa-manual', className: 'fa-help fa-manual', hidden: true, role: 'dialog', 'aria-label': `${title} guide` });
   ownTouches(root);
-  const search = h('input', { className: 'fa-help-search', type: 'search', placeholder: 'Search the Guide', 'aria-label': 'Search the Guide', enterkeyhint: 'search', autocomplete: 'off' });
-  const askBtn = h('button', { className: 'fa-help-btn', textContent: 'Ask', title: 'Ask the helper (X)', onclick: () => onAsk(view === 'page' ? pageIndex : null) });
+  const search = h('input', { className: 'fa-help-search', type: 'search', placeholder: 'Search: save, friends, controls…', 'aria-label': 'Search the Guide', enterkeyhint: 'search', autocomplete: 'off' });
   const closeBtn = h('button', { className: 'fa-help-btn fa-help-close', textContent: '✕', title: 'Close (B)', 'aria-label': 'Close', onclick: () => onClose() });
-  const head = h('div', { className: 'fa-help-head' }, closeBtn, h('div', { className: 'fa-help-title', textContent: 'Guide' }), search, askBtn);
+  const head = h('div', { className: 'fa-help-head' }, closeBtn, h('div', { className: 'fa-help-title', textContent: 'Guide' }), search);
   const list = h('div', { className: 'fa-manual-list fa-help-scroll' });
   const page = h('div', { className: 'fa-manual-page fa-help-scroll', hidden: true });
   const hint = h('div', { className: 'fa-help-hint' });
@@ -58,14 +57,15 @@ export function createManualViewer({ parent, title, manual, onClose, onAsk }) {
     items = searchManual(manual, search.value);
     sel = Math.min(sel, Math.max(0, items.length - 1));
     list.textContent = '';
-    if (!items.length) list.append(h('div', { className: 'fa-help-empty', textContent: `Nothing in the Guide matches “${search.value.trim()}”.` }));
-    const words = (search.value.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+    if (!items.length) list.append(h('div', { className: 'fa-help-empty', textContent: `Nothing in the Guide matches “${search.value.trim()}”. Try one word, like “save” or “friend”.` }));
+    const searching = !!search.value.trim(), words = terms(search.value);
     items.forEach(({ i, section }, n) => {
       // the arcade's own pages after the game's, under a heading of their own
-      if (section.platform && !items[n - 1]?.section.platform) list.append(h('div', { className: 'fa-manual-group', textContent: 'Fold Arcade' }));
+      // (a search mixes both, best first: there each says so on its own line)
+      if (section.platform && !searching && !items[n - 1]?.section.platform) list.append(h('div', { className: 'fa-manual-group', textContent: 'Fold Arcade' }));
       const b = h('button', { className: 'fa-manual-topic', dataset: { i } },
         h('span', { className: 'fa-manual-topic-title', textContent: section.title }),
-        h('span', { className: 'fa-manual-topic-snip', textContent: snippet(section.body, words) }));
+        h('span', { className: 'fa-manual-topic-snip', textContent: (searching && section.platform ? 'Fold Arcade · ' : '') + snippet(section.body, words) }));
       b.addEventListener('click', () => openPage(i));
       b.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && sel !== n) { sel = n; highlight(); } });
       list.append(b);
@@ -89,7 +89,6 @@ export function createManualViewer({ parent, title, manual, onClose, onAsk }) {
       h('button', { className: 'fa-help-btn', textContent: '▶', 'aria-label': 'Next topic', disabled: i === manual.length - 1 ? '' : null, onclick: () => turn(1) }));
     page.append(nav, h('h2', { className: 'fa-manual-h', textContent: s.title }));
     for (const para of s.body.split('\n')) page.append(h('p', { className: 'fa-manual-p', textContent: para }));
-    page.append(h('button', { className: 'fa-help-btn fa-manual-ask', textContent: `Ask about “${s.title}”`, onclick: () => onAsk(i) }));
     page.hidden = false; list.hidden = true;
     page.scrollTop = 0;
     setHint();
@@ -104,7 +103,7 @@ export function createManualViewer({ parent, title, manual, onClose, onAsk }) {
     setHint();
   }
   function setHint() {
-    hint.textContent = view === 'list' ? '↑↓ choose · A open · Y search · X ask · B close' : '↑↓ scroll · ◀▶ topics · B back · X ask';
+    hint.textContent = view === 'list' ? '↑↓ choose · A open · Y search · B close' : '↑↓ scroll · ◀▶ topics · B back · Y search';
   }
 
   search.addEventListener('input', () => { sel = 0; if (view !== 'list') showList(); renderList(); });
@@ -129,7 +128,6 @@ export function createManualViewer({ parent, title, manual, onClose, onAsk }) {
     step(input) {
       if (document.activeElement === search) return;
       if (input.pressed('start')) return onClose();
-      if (input.pressed('x')) return onAsk(view === 'page' ? pageIndex : null);
       if (view === 'list') {
         if (input.pressed('down') && items.length) { sel = (sel + 1) % items.length; highlight(); }
         if (input.pressed('up') && items.length) { sel = (sel - 1 + items.length) % items.length; highlight(); }

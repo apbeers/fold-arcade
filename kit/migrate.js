@@ -18,8 +18,8 @@
 // The cloud sync waits for the run (vault.hold), so nothing half-moved is ever uploaded.
 //
 // Adding one: a file in kit/migrations/, a line here, `LAYOUT_VERSION` in versions.js raised to its `to`, a test.
-// Removing one (when no phone can still need it): delete its file, its line here and its test. Nothing else
-// refers to a script; a script that is gone is simply never run (scripts must cope with data that isn't there).
+// Each script has its own number: two with the same `to` would leave the second one skipped. Scripts stay: a phone
+// may turn up after a year and needs every step in between.
 
 import { vault as defaultVault, PLATFORM } from './vault.js';
 import { LAYOUT_VERSION, codeCommit, setCommit } from './versions.js';

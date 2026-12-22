@@ -8,7 +8,6 @@
 export const CHUNK = 16;            // chunk width and depth, in blocks
 export const HEIGHT = 128;          // world height
 export const SEA = 40;              // sea level: water fills up to this y (exclusive)
-export const MAX_LIGHT = 15;
 
 // ---------------------------------------------------------------- tiles
 
@@ -375,7 +374,6 @@ export const armorId = (slot, mat) => 168 + ARMOR_SLOTS.indexOf(slot) * 4 + ARMO
 
 export const itemName = (id) => ITEMS[id]?.name || '?';
 export const stackSize = (id) => ITEMS[id]?.stack || 64;
-export const isFuel = (id) => !!ITEMS[id]?.fuel || [8, 10, 12, 13, 50].includes(id);
 
 // ---------------------------------------------------------------- recipes
 

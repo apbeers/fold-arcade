@@ -10,7 +10,6 @@ import * as nodeModule from 'node:module';
 import { join, dirname } from 'node:path';
 import { createQuality } from '../../../kit/quality.js';
 import { createMenu } from '../../../kit/menu.js';
-import { createWorldsScreen } from '../../../kit/worlds-screen.js';
 import { createGraphics } from '../../../kit/graphics.js';
 import * as util from '../../../kit/util.js';
 
@@ -79,8 +78,6 @@ export async function loadGame(id, file = 'game.js') {
   // the kit's menu frame (kit/menu.js, no DOM): while it's open it gets the buttons, as in the kit; bots pick
   // with the buttons or k.menu.choose(label)
   k.menu = createMenu({});
-  // the kit's worlds screen (kit/worlds-screen.js: a page on that frame; with no server, only the game's own worlds)
-  k.worldsScreen = (o) => createWorldsScreen(k, o);
   k.graphics = createGraphics(id, { opt: mod.default.graphics, quality: k.quality, desktop: () => k.desktop, scale: () => k.renderScale, menu: k.menu });
   k.input.keyPressed = () => false;
   const muted = { held: () => false, pressed: () => false, dir: () => ({ x: 0, y: 0 }), axis: () => 0, look: () => ({ x: 0, y: 0 }), keyPressed: () => false,

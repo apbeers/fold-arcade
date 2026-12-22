@@ -56,8 +56,7 @@ const rand = () => ((rnd = (rnd * 1103515245 + 12345) >>> 0) / 4294967296);
 for (const id of GAMES) {
   const { game, debug, k, ctl } = await loadGame(id);
   k.ui = createUI(k);
-  k.newGameMode = undefined;
-  // two phones: pairing never connects here, so those screens just wait (and can be backed out of)
+  // two phones: joining never connects here, so those screens just wait (and can be backed out of)
   const never = () => new Promise(() => {});
   k.net = { Lockstep: class {} };
   k.online = { available: false, duo: never };

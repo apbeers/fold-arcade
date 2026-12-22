@@ -21,10 +21,10 @@ uses only its own files and the `k` object the kit hands it. Read `kit/AGENTS.md
 7. Explain controls in the game itself (a help line on the title screen, or a guide screen); the README
    only describes the project.
    **Every game must ship `manual.js`** (the template has a starter): `export const MANUAL = [{ title, body }, ...]`,
-   plain text in short sections for players: the goal, the controls, each mechanic, modes, tips. It powers both
-   the pause menu's **Guide** and the **Ask** helper, which answers questions from exactly this text (no second
-   copy anywhere). Write it from the code, keep it true when the game changes, and export a few player
-   questions as `ASK` beside it (`tools/tests/bots/manual.mjs` checks the right section ranks first). A game with its own
+   plain text in short sections for players: the goal, the controls, each mechanic, modes, tips. It is the pause
+   menu's **Guide** and what its search finds, the one place players look for help (no second copy anywhere).
+   Write it from the code, keep it true when the game changes, and export a few player questions as `ASK`
+   beside it (`tools/tests/bots/manual.mjs` checks the search finds the right section first). A game with its own
    in-game guide builds the manual from it, like `cragmoor/manual.js` from `guide.js`.
 8. Make its home screen picture with `node tools/thumbs.cjs <id>` (server running). Every file in the
    game's folder is downloaded for offline play by itself. The game must work fully offline: no network at start or in play.
@@ -50,7 +50,7 @@ export const _debug = { /* state for tests */ };
   menus are pages on `k.menu` (below), which keep clear of the pill themselves.
 - **Input:** only `k.input`. Menus, inventories and settings work both by tapping the game screen
   (`k.input.pointer()`) and with the controller, and always have a visible way to close (✕, B, or a tap outside).
-- **No pause screen; menus on the kit's frame:** START opens the kit's menu (unless `handlesStart: true`). A
+- **No pause screen; menus on the kit's frame:** START opens the kit's menu. A
   new game's own menus (title, levels, options) are pages on `k.menu`, short messages `k.notice` (the top pill, the only one; don't draw your own). A game may give its menus and notices their own look with `menuTheme` (`kit/AGENTS.md`). New games and
   modes are picked on the game's own main screen. Graphics settings: opt in with `graphics: true` only if
   the game needs them.

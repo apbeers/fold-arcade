@@ -85,16 +85,6 @@
       </div>
     </section>
 
-    <section id="helper-section">
-      <h2>Game helper</h2>
-      <p class="sect-note">Every game has a Manual and an Ask helper in its pause menu. Ask answers questions about the game from its manual. With the helper's small language model on this phone it answers in its own words, offline; without it, it shows the matching part of the manual.</p>
-      <div class="group">
-        <div class="row"><span>Helper model<small id="helper-note">Checking…</small></span><span class="val" id="helper-state"></span></div>
-        <label class="row"><span>Download the helper<small>About 290 MB, in the background over any connection, once. Needs a phone with WebGPU.</small></span><span class="switch"><input type="checkbox" id="helper-on"><span></span></span></label>
-        <div class="row"><span>Delete the helper<small id="helper-size">Frees its space; the manuals still answer</small></span><button class="danger" id="helper-delete">Delete</button></div>
-      </div>
-    </section>
-
     <section>
       <h2>Report</h2>
       <div class="group">
@@ -108,6 +98,7 @@
       <h2>Help</h2>
       <div class="group">
         <div class="help">
+          <b>Questions?</b> Pause any game and open <b>Guide</b>: how to play it, then saves, playing together, controls and settings, with a search.<br>
           <b>Playing.</b> Unfold your iPhone Duo and hold it upright: the game is on the top screen, the controller on the bottom.<br>
           <b>Pause.</b> START, or the round ☰ button on the controller.<br>
           <b>Saving.</b> Games save by themselves. Pick up where you left off with ▶ Continue.<br>
@@ -132,7 +123,6 @@
     import { vault } from './kit/vault.js';
     import { cloud } from './kit/vault-cloud.js';
     import { exportBackup, importBackup, describeBackup } from './kit/backup.js';
-    import { setGlobalStats } from './kit/stats.js';
     import { openCalibration } from './kit/calibrate.js';
     import { notice } from './kit/notice.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
@@ -229,9 +219,9 @@
       showKeys();
     }
 
-    // Stats overlay everywhere (kit/stats.js)
+    // Stats overlay in every game (kit/stats.js)
     $('stats').checked = !!settings.get('stats');
-    $('stats').addEventListener('change', (e) => setGlobalStats(e.target.checked));
+    $('stats').addEventListener('change', (e) => settings.set('stats', e.target.checked));
 
     // Screen
     function showCrease() {
@@ -460,38 +450,6 @@
     buildLine().then((t) => { $('build').textContent = t; });
     // Service worker, plus: check and download updates now (kit/updates.js).
     startApp({ home: true }).then((r) => { if (r?.manifest) manifest = r.manifest; showUpdates(); showVersions(); showGames(); });
-  </script>
-  <!-- Game helper (kit/helper.js): its download switch, progress and size. -->
-  <script type="module">
-    import { onHelperStatus, helperDownloadEnabled, setHelperDownloadEnabled, deleteHelper, refreshStatus, MODEL_LABEL } from './kit/helper.js';
-    const $ = (id) => document.getElementById(id);
-    const mb = (n) => `${Math.round((n || 0) / 1048576)} MB`;
-    const on = $('helper-on');
-    on.checked = helperDownloadEnabled();
-    on.addEventListener('change', () => setHelperDownloadEnabled(on.checked));
-    $('helper-delete').addEventListener('click', async () => {
-      if (!confirm('Delete the game helper\'s model from this phone? Its download switch turns off too: turn it back on to download it again.')) return;
-      $('helper-delete').disabled = true;
-      if (on.checked) { on.checked = false; setHelperDownloadEnabled(false); }
-      await deleteHelper();
-      $('helper-delete').disabled = false;
-    });
-    onHelperStatus((s) => {
-      const pct = `${Math.floor((s.progress || 0) * 100)}%`;
-      const text = {
-        ready: ['Downloaded', `${MODEL_LABEL}, ready to use offline`],
-        downloading: [pct, `Downloading ${MODEL_LABEL}: ${mb(s.bytes)} of ${mb(s.total)}`],
-        paused: [pct, s.error || `Paused at ${mb(s.bytes)} of ${mb(s.total)}; carries on next time`],
-        off: ['Off', 'Not downloading. Ask still answers from the manuals.'],
-        none: ['Not yet', 'Downloads in the background from the arcade\'s home screen'],
-        unavailable: ['Not on this phone', `${s.error || ''} Ask still answers from the manuals.`.trim()],
-      }[s.state] || ['…', 'Checking…'];
-      $('helper-state').textContent = text[0];
-      $('helper-note').textContent = text[1];
-      $('helper-size').textContent = s.bytes ? `Uses ${mb(s.bytes)} on this phone` : 'Nothing stored';
-      $('helper-delete').disabled = !s.bytes;
-    });
-    refreshStatus();
   </script>
 </body>
 </html>

@@ -2,8 +2,8 @@
 // sessionStorage or IndexedDB, or call the server's player, save and sync endpoints. Every other file (games,
 // the kit, the pages, the probe) goes through it. Fails naming each file and line that doesn't.
 // (Not checked: kit/vendor/, the service worker's file caches (downloads, not saves), tests and tools.)
-// One narrow exception: the one-time import of what older versions kept (kit/migrations/legacy-fold-arcade.js,
-// deleted with its script later) may READ the old names. It is checked for the opposite: no write, delete or
+// One narrow exception: the one-time import of what older versions kept (kit/migrations/legacy-fold-arcade.js)
+// may READ the old names. It is checked for the opposite: no write, delete or
 // clear call on storage, and no use of the vault's own names (it writes only through vault.js).
 //
 //   node tools/tests/bots/storage-only.mjs

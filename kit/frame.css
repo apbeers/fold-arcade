@@ -59,7 +59,6 @@
 .fa-frame-stat { display: inline-flex; align-items: center; gap: .4em; }
 .fa-frame-dot { width: .7em; height: .7em; border-radius: 50%; background: #e0525a; box-shadow: 0 0 .4em #e0525a99; }
 .fa-frame-dot[data-ok="1"] { background: #4cd47f; box-shadow: 0 0 .4em #4cd47f99; }
-.fa-frame-slot:empty { display: none; }
 
 /* ---------- text box: a rounded box, the send arrow inside it ---------- */
 .fa-textbox {
@@ -79,7 +78,6 @@
   border: 0; border-radius: 50%; background: var(--fa-accent, #3b82f6); color: #fff; cursor: pointer; transition: background .15s, opacity .15s;
 }
 .fa-textbox-btn:disabled { background: #2a3550; color: #6c7891; cursor: default; }
-.fa-textbox.busy .fa-textbox-btn { background: #c0464f; }
 
 /* ---------- notices ---------- */
 #fa-notices {
@@ -118,10 +116,3 @@
 @media (hover: hover) { .fa-frame-more:hover { border-color: #8fc3ff; } }
 .fa-frame-field .fa-frame-more { margin-left: .3em; margin-right: 0; }
 .fa-frame[data-look="clear"] { background: var(--fa-clear, linear-gradient(#05070c40, #05070c99)); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.fa-frame-logo { text-align: center; font-weight: 900; font-size: 2.1em; letter-spacing: .06em; line-height: 1.05; background: linear-gradient(#ffe7a6, #e0a050 55%, #8a5a2a); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 #2a1d12); padding-top: .15em; }
-/* a page's own screen (custom in kit/menu.js): a canvas in the panel, touched and dragged by the game */
-.fa-frame-canvas { display: block; width: 100%; max-width: 100%; margin: 0 auto; touch-action: none; image-rendering: pixelated; -webkit-user-select: none; user-select: none; }
-.fa-frame[data-look="screen"] .fa-frame-panel { width: var(--fa-maxw, 560px); gap: .35em; padding-top: .45em; }
-.fa-frame[data-look="screen"] .fa-frame-row { padding-left: 2.3em; gap: .25em; }
-.fa-frame[data-look="screen"] .fa-frame-item { min-height: 1.9em; padding: .2em .3em; font-size: .85em; }
-.fa-frame[data-look="screen"] .fa-frame-item.main { font-size: .85em; min-height: 1.9em; }

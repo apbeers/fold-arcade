@@ -8,7 +8,6 @@
 // is kept as chosen. Pure (no imports): the bots read it.
 
 export const GRAPHICS = ['auto', 'low', 'medium', 'high', 'ultra'];
-export const GRAPHICS_NAMES = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 
 // the ladder: caps on the options (looks: 'light'; scale: the 3D view's sharpness; view: at most;
 // shadows, shaders: false turns them off)
@@ -68,8 +67,3 @@ export const inEffect = (o) => eff || o;
 export const graphicsMode = (k, o) => (k?.graphics?.on && (k.graphics.stored || !o.graphics || o.graphics === 'auto') ? k.graphics.mode : o.graphics || 'auto');
 // a computer's Resolution: the kit's choice ('auto' or a share of the screen's sharpness)
 export const resolution = (k, o) => (k?.graphics?.on && (k.graphics.stored || o.render == null || o.render === 'auto') ? k.graphics.resolution : o.render ?? 'auto');
-// the level in use, for a label: "Auto (High)"
-export function graphicsLabel(k, o) {
-  const g = graphicsMode(k, o), q = k?.quality;
-  return g === 'auto' ? `Auto${q?.levels?.length > 1 ? ` (${q.current.name})` : ''}` : GRAPHICS_NAMES[g] || 'Auto';
-}

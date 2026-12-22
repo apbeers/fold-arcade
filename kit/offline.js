@@ -2,7 +2,8 @@
 // files.json (tools/precache.mjs) lists each group's files with sizes and content hashes; a group
 // is downloaded into a new cache "fa-<group>-<hash>", and only once every file has arrived does
 // the "fa-meta" record switch to it (sw.js serves from there). A download that fails halfway
-// changes nothing, so the phone always keeps a complete, working copy.
+// changes nothing the phone uses: it keeps its complete, working copy, and what did arrive is noted
+// (`partial` in the record) so the next try fetches only the rest, even of a newer version.
 //
 //   const st = await offlineState()             what's on the phone: { groups: { platform, snake, ... } }
 //   const m = await fetchManifest()             files.json from the server (throws offline)
@@ -62,6 +63,7 @@ export function compare(m, st) {
 }
 
 // Downloads one group. onProgress({ group, done, total }) in bytes. Resolves to 'current' or 'updated'.
+const GIVE_UP = 3;
 const running = new Map();
 export function syncGroup(g, m, { onProgress, concurrency = 4 } = {}) {
   if (!running.has(g)) running.set(g, doSync(g, m, { onProgress, concurrency }).finally(() => running.delete(g)));
@@ -71,38 +73,57 @@ async function doSync(g, m, { onProgress, concurrency }) {
   const info = groupsOf(m)[g];
   if (!info) throw new Error(`no group ${g}`);
   const st = await offlineState();
-  const cur = st.groups[g];
+  const cur = st.groups[g], part = st.partial?.[g];
   const name = `fa-${g}-${info.hash}`;
   if (cur?.hash === info.hash && await complete(cur.cache, info)) return 'current';
+  const files = Object.fromEntries(info.files.map(([p, , h]) => [p, h]));
+  // copies on the phone to take unchanged files from: the version in use, and one that didn't finish
+  const from = [];
+  for (const c of [cur, part]) if (c?.cache && c.cache !== name && c.files) from.push([c.files, await caches.open(c.cache)]);
   const cache = await caches.open(name);
-  const old = cur?.cache ? await caches.open(cur.cache) : null;
   const total = info.size || 1;
-  let done = 0, i = 0;
+  let done = 0, failed = null, failures = 0;
   onProgress?.({ group: g, done, total });
-  const one = async ([path, size, hash]) => {
-    const key = new URL(path, base).href;
-    let res = (await cache.match(key)) || (old && cur.files?.[path] === hash ? await old.match(key) : null);
-    if (!res) {
-      res = await fetch(new URL(`${path}?check=${hash}`, base), { cache: 'no-store' });
-      if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
-    }
-    await cache.put(key, res);
-    done += size; onProgress?.({ group: g, done, total });
+  // Several files at a time. One failing doesn't stop the others (whatever arrives is kept for the next try);
+  // a few do: the connection is gone.
+  const each = async (list, fn) => {
+    let i = 0;
+    await Promise.all(Array.from({ length: concurrency }, async () => {
+      while (i < list.length && failures < GIVE_UP) {
+        try { await fn(...list[i++]); } catch (e) { failed ||= e; failures++; }
+      }
+    }));
   };
-  try {
-    const files = info.files;
-    await Promise.all(Array.from({ length: concurrency }, async () => { while (i < files.length) await one(files[i++]); }));
-  } catch (e) {
-    await caches.delete(name);    // keep the old copy; try again next time
-    throw e;
-  }
+  const got = (size) => { done += size; onProgress?.({ group: g, done, total }); };
+  const missing = [];
+  await each(info.files, async (path, size, hash) => {
+    const key = new URL(path, base).href;
+    if (await cache.match(key)) { got(size); return; }
+    for (const [list, c] of from) {
+      const res = list[path] === hash && await c.match(key);
+      if (res) { await cache.put(key, res); got(size); return; }
+    }
+    missing.push([path, size, hash]);
+  });
+  await each(missing, async (path, size, hash) => {
+    const res = await fetch(new URL(`${path}?check=${hash}`, base), { cache: 'no-store' });
+    if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+    await cache.put(new URL(path, base).href, res);
+    got(size);
+  });
+  const full = failed?.name === 'QuotaExceededError';       // no room: saves need it more than half a download
   await updateState((fresh) => {
+    fresh.partial ||= {};
+    delete fresh.partial[g];
+    if (full) return;
+    if (failed) { fresh.partial[g] = { cache: name, files }; return; }   // the version in use stays; the next try carries on from here
     fresh.groups[g] = {
-      hash: info.hash, cache: name, size: info.size, rev: info.rev ?? null, sha: info.sha ?? null, date: info.date ?? null,
-      files: Object.fromEntries(info.files.map(([p, , h]) => [p, h])), at: Date.now(),
+      hash: info.hash, cache: name, size: info.size, rev: info.rev ?? null, sha: info.sha ?? null, date: info.date ?? null, files, at: Date.now(),
     };
   });
-  if (cur?.cache && cur.cache !== name) await caches.delete(cur.cache);
+  for (const c of failed ? [part] : [cur, part]) if (c?.cache && c.cache !== name) await caches.delete(c.cache);
+  if (full) await caches.delete(name);
+  if (failed) throw failed;
   return 'updated';
 }
 async function complete(cacheName, info) {
@@ -126,17 +147,12 @@ export async function syncAll({ manifest, onProgress, only } = {}) {
 async function cleanup(m, result) {
   await updateState(async (st) => {
     for (const g of Object.keys(st.groups)) if (g !== 'platform' && !m.games[g]) { await caches.delete(st.groups[g].cache); delete st.groups[g]; }
+    for (const g of Object.keys(st.partial || {})) if (g !== 'platform' && !m.games[g]) { await caches.delete(st.partial[g].cache); delete st.partial[g]; }
   });
   // once everything is here, the old single cache of earlier builds can go
   if (Object.values(result).every((r) => !(r instanceof Error))) {
     for (const k of await caches.keys()) if (k.startsWith('fold-arcade-')) await caches.delete(k);
   }
-}
-
-// Bytes each group takes on the phone, from the manifest sizes recorded at download.
-export async function offlineSizes() {
-  const st = await offlineState();
-  return Object.fromEntries(Object.entries(st.groups).map(([g, v]) => [g, v.size || 0]));
 }
 
 // Remove every downloaded copy (Settings → "Download again"); the next launch downloads afresh.

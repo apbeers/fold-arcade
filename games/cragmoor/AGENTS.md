@@ -33,7 +33,7 @@ playing together. The biggest game in the arcade, so read this map before changi
 | `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu, drawn by Cragmoor itself in its 320 × 225 look (not the kit's menu frame): Singleplayer (the worlds list, friends' worlds too: play, create, edit, share, delete), Multiplayer (host or join), Options, Guide, Continue; worlds kept safe shown greyed with why. Every label is cut to its box (`fit`) |
 | `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
 | `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
-| `desktop.js` | Keyboard and mouse on a computer: the key map (`KEYS`, the game's `keys`), the keys that aren't kit buttons (hotbar 1–9, drop, pick block, Ask, players, map, hide HUD, debug: `desktopKeys`), what Esc closes first (`escapeKey`), when the mouse is free for menus (`wantsMouse`). Mouse clicks, hover and the wheel in the bag and craft screens are `mouseScreen` in `screens.js` (the main menu's own mouse is `title.js`) |
+| `desktop.js` | Keyboard and mouse on a computer: the key map (`KEYS`, the game's `keys`), the keys that aren't kit buttons (hotbar 1–9, drop, pick block, the Guide, players, map, hide HUD, debug: `desktopKeys`), what Esc closes first (`escapeKey`), when the mouse is free for menus (`wantsMouse`). Mouse clicks, hover and the wheel in the bag and craft screens are `mouseScreen` in `screens.js` (the main menu's own mouse is `title.js`) |
 | `screens.js` | HUD and the screens, all drawn here and read through `k.ui.fitMenu` / `menuPoint`: Bag, Chest, Craft, Items (Creative), Options (long lists scroll), Players (while playing together), Guide, and Where do you start (a join, `worlds.js` `askJoinSpot`); the tab row, ✕, touch, mouse and controller; what's under the crosshair. Messages are `toast()` (state.js → `k.notice`, the top pill); the item name by the hotbar is `itemTag` (HUD). Menus are checked for clipped labels by `browser/cragmoor-menus.cjs` |
 | `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint (off by default: Options → Goals) and the Guide's Goals topic |
 | `guide.js` | The Guide tab's topics. **Add or update a topic whenever you add a feature players need to learn** |
@@ -76,7 +76,7 @@ playing together. The biggest game in the arcade, so read this map before changi
   it (`mobs.js` `isPeaceful`, `isMonster`, `provoke`; `player.js` `harmPlayer`: night monsters ignore Peaceful
   players unless provoked, other creatures do a quarter of the harm). A join asks where to start (`worlds.js`
   `askJoinSpot`: next to a player, or where you left off, `joinAt` in `k.store`).
-- Menus are Cragmoor's own (the kit's frame is for the START pause menu, Share, Scan and Ask): keep every label inside
+- Menus are Cragmoor's own (the kit's frame is for the START pause menu, Share and Scan): keep every label inside
   its box, and add a new page to `browser/cragmoor-menus.cjs`.
 - Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
 - To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)

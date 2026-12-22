@@ -26,7 +26,7 @@ export const KEYS = {
   drop: { keys: ['KeyQ'], label: 'Drop one (with Ctrl: the stack)' },
   pick: { keys: ['Mouse1'], label: 'Pick the block you look at' },
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`slot${n}`, { keys: [`Digit${n}`], label: `Hotbar ${n}` }])),
-  talk: { keys: ['KeyT', 'Enter'], label: 'Ask (the helper)' },   // (Enter isn't START here: Esc pauses; on the menus Enter picks)
+  talk: { keys: ['KeyT', 'Enter'], label: 'Guide (search it)' },   // (Enter isn't START here: Esc pauses; on the menus Enter picks)
   players: { keys: ['Tab'], label: 'Players (playing together)' },
   map: { keys: ['KeyM'], label: 'Map (one in your hotbar)' },
   hud: { keys: ['F1'], label: 'Hide the HUD' },
@@ -52,7 +52,7 @@ export function desktopKeys(k) {
   for (let n = 1; n <= 9; n++) if (inp.pressed(`slot${n}`) && P.hand !== n - 1) { P.hand = n - 1; announceHand(); }
   if (inp.pressed('drop')) dropHeld(inp.keyHeld?.('ControlLeft') || inp.keyHeld?.('ControlRight'));
   if (inp.pressed('pick')) pickBlock();
-  if (inp.pressed('talk') && k.openHelp?.('chat')) return;
+  if (inp.pressed('talk') && k.openHelp?.('search')) return;
   if (inp.pressed('players')) { if (S.playingTogether?.()) openScreen(S, 'together'); else toast('Playing alone: Tab shows who’s here when you play together'); }
   if (inp.pressed('map')) {
     const i = P.inv.slice(0, 9).findIndex((s) => s && s.id === I.map);
