@@ -161,7 +161,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
       const fresh = button('New code', () => {
         confirmIn(body, 'Make a new code?', 'Every code you gave out before stops working. Friends who already joined stay.', 'New code', async () => { await cloud.newInvite(info.uuid); fill(); }, fill);
       }, 'fa-sh-small');
-      codeCard(body, { ...inv, note: 'A friend scans this to join. It works for every friend you give it to.', share: { title: `Join ${world.name}`, text: `Join my world ${world.name} in Fold Arcade` } }, people, open, fresh);
+      codeCard(body, { ...inv, note: 'Friends scan this to join. One code for everyone.', share: { title: `Join ${world.name}`, text: `Join my world ${world.name} in Fold Arcade` } }, people, open, fresh);
       cloud.members(info.uuid).then((list) => {
         const me = cloud.player()?.id;
         const others = list.filter((p) => p.id !== me);

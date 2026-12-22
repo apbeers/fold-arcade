@@ -41,7 +41,7 @@ Good things to say every time:
 - On a phone: open the arcade in Safari, Share → **Add to Home Screen**, and open it from the icon. It
   updates itself when a new version is live. Hold the phone upright.
 - On a computer: the agent can run it locally (`npm run serve`, then open http://localhost:8080). Keys:
-  arrows or WASD, Z = A, X = B, Enter = START, Esc = menu.
+  arrows or WASD, Z = A, X = B, Enter = START, P or Esc = menu.
 
 ## House rules
 
