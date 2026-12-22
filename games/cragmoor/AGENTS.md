@@ -94,7 +94,8 @@ What is saved, and where:
 
 | What | Where | Version |
 |---|---|---|
-| The world being played: player, chests, creatures, time… (`game.save()`'s JSON) | the kit's save slot, and its world store's `meta` once the world has opened | `F.save` (`game.saveVersion`), also written as `sv` |
+| **Your part of a world** (bag, place, health, goals…: `MINE` in `formats.js`) | `k.worlds.mine(id)`: a record per player in the world's store, never in `meta`, so players of a shared world don't overwrite each other (`saveWorld`, `myPart` in `worlds.js`) | `sv` |
+| The world being played: player, chests, creatures, time… (`game.save()`'s JSON) | the kit's save slot, and, once the world has opened, split into its store's `meta` and your part | `F.save` (`game.saveVersion`), also written as `sv` |
 | Every world on the phone | its own store, `k.worlds.store(id)` (kept and synced by the kit): `meta` (the save JSON); the list in `k.store` `worlds` | `sv` |
 | Edited chunks, a shared world's change list | the world's store: `<cx>,<cz>` (`{ b, m }`, run-length coded), `changes` | `format` (`{ v }`; none = 1) |
 | Kept copies | `was<v>:<key>` (before a conversion), `bad:<key>` (a chunk that couldn't be read), `meta.v<n>` (a save before conversion) | |
@@ -108,6 +109,7 @@ Versions are listed for Copy report through `dataVersions` in `game.js` (`F.save
 - Blocks or meta (renumbering blocks, a new meta layout): bump `F.world` and add
   `F.worldSteps[n] = { chunk(blocks, meta, key), changes(list) }`. It runs when a world is opened
   (`World` → `prepareWorld`), for every saved chunk, oldest step first.
+- A save step may get a whole save (the slot), or only the world's part or a player's part: touch only what's there.
 - Never remove or change a shipped step: old saves still need it. Steps get plain data and must not
   depend on anything else in the game that may change later.
 - Add a check to `tools/tests/bots/cragmoor-saves.mjs` for the new step with data in the old shape.

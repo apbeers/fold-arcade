@@ -111,6 +111,13 @@ answer `{seq, saved: [{key, rev}], conflicts: [piece…]}`.
   same shape as a pulled piece) and nothing is written for it. Merge and push again with the new `base`.
 - Pushing identical data doesn't create a revision. A delete leaves a tombstone (`deleted: true`, `data: null`).
 - Up to 200 pieces and 4 MB per push, 1 MB per piece.
+- `now` (push and pull): the server's clock, for judging which of two versions is newer without trusting a phone's.
+- `GET /api/worlds/<id>/saves?mine=<key>`: `{piece}`, the last version of a piece this player wrote (null: never).
+- **In a world's store** the server also decides who may write: `player.<player id>` (a player's own record) only
+  that player, any time. The rest: while someone hosts, only the hosting device (send its `epoch` with the push);
+  anyone else gets `hosted: true` with the server's pieces in `conflicts`, keeps its changes and tries again when
+  nobody hosts. Only the owner or the host may delete: another member's delete writes nothing, is in `saved` and
+  comes back in `kept` (`[piece…]`), for the device to take again.
 
 **Pull** `GET …/saves?since=<rev>`: `{seq, until, more, reset, pieces: [{key, rev, updated, deleted, data}]}`,
 oldest first. Store `until` as the next `since`. `more: true` → pull again at once. `reset: true` → the
@@ -124,13 +131,14 @@ server's store is older than your `since` (it was reset): treat the answer as a 
    take the server's (delete on tombstone); if dirty, merge (or keep the newer by `updated`) and leave dirty.
 3. After the game saves (the kit's save/resume already does this) and every ~30 s while dirty: push the dirty
    pieces with `base` = their known rev. Mark `saved` pieces clean with their new rev; resolve `conflicts`
-   as in 2 and push again. Default policy: the newest save wins; a game may merge (e.g. high scores: union).
+   as in 2 and push again. Default policy: the newest save wins (by the server's clock) and the other is kept on that device; a game may merge (e.g. high scores: union).
 4. Offline: just keep pieces dirty; push when online. Never make play wait for the server.
 
 Old versions: the server archives the previous version of a piece before overwriting it, at most once every
-10 minutes per piece, and always before a delete. Nothing is hard-deleted; staff can restore any archived
-version from the admin (it comes back as a new revision, so every device pulls it). Storage: 100 MB per player
-(all their own stores), 200 MB per world; shrinking writes always succeed.
+10 minutes per piece, and always before a delete or before another device's version in a world. Staff can
+restore any archived version from the admin (it comes back as a new revision, so every device pulls it). Kept:
+the newest 5 of each piece and everything replaced in the last 30 days (`server/saves/tidy.py`). Storage: 50 MB
+per player (all their own stores), 100 MB per world; shrinking writes always succeed.
 
 ## Worlds and rooms
 
@@ -141,7 +149,7 @@ a race: same owner, members, invites, presence, host lease, relay and chat, but 
 
 | Call | Body | Answer |
 |---|---|---|
-| `GET /api/worlds?game=<id>` | | `{worlds: [world]}`: everything the player is a member of |
+| `GET /api/worlds?game=<id>` | | `{worlds: [world], gone: [id]}`: everything the player is a member of; `gone`: worlds they were in that were deleted or left |
 | `POST /api/worlds` | `{game, name, id?, persistent?, max_members?, open_without_owner?}` | `201 {world}` |
 | `GET /api/worlds/<id>` | | `{world}` |
 | `PATCH /api/worlds/<id>` (owner) | `{name?, open_without_owner?}` | `{world}`; present sockets get `{t:"world"}` |
@@ -306,7 +314,7 @@ results go in each player's own `karts` store if the game keeps them).
 | Request body / push | 4 MB, 200 pieces |
 | Piece | 1 MB of JSON |
 | Pull answer | 2 MB or 500 pieces (`more: true`) |
-| Storage | 100 MB per player (own stores), 200 MB per world |
+| Storage | 50 MB per player (own stores), 100 MB per world |
 | Devices / owned worlds / members | 20 per player / 100 per player / 16 per world (or `max_members`) |
 | Unused Once codes | 50 per world |
 | Requests | 600 a minute per device; code attempts (sign in, join, peek, approve) 10 a minute per IP and per device (`RATE_CODES`), friend-code adds the same (`RATE_FRIEND_ADD`); asks 10 a minute; new players and add-me requests 30 an hour per IP |

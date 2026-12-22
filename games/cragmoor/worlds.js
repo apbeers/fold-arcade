@@ -4,13 +4,13 @@
 import { World } from './world.js';
 import { SEA, HEIGHT } from './defs.js';
 import { column } from './gen.js';
-import { viewRadius, S, world, R, kk, T, quietDrops, newState, toast, setS, setWorld, setQuietDrops } from './state.js';
+import { viewRadius, S, world, R, kk, T, quietDrops, newState, newPlayer, toast, setS, setWorld, setQuietDrops } from './state.js';
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
 import { clearMonsters, worldModeOf, peacefulIn, homePage } from './title.js';
 import { openScreen, closeScreen } from './screens.js';
 import { wire, game } from './game.js';
-import { F, upgradeSave, saveProblem, prepareWorld, WorldKept } from './formats.js';
+import { F, upgradeSave, saveProblem, prepareWorld, splitSave, WorldKept } from './formats.js';
 import { rle, decodeChunk } from './world.js';
 
 // ---------------------------------------------------------------- world setup
@@ -58,6 +58,41 @@ export const worldSave = {
   get: (id, o) => (worldStore(id) ? worldStore(id).get('meta', o) : Promise.resolve(memSaves.get(id))),
   set: (id, d, key = 'meta') => (worldStore(id) ? worldStore(id).set(key, d) : Promise.resolve(void memSaves.set(key === 'meta' ? id : `${id}.${key}`, structuredClone(d)))),
 };
+// A world's save goes in two parts: the world's own, shared with everyone in it ('meta'), and this player's
+// (bag, position, health, goals…: formats.js MINE), which only they write (k.worlds.mine).
+const memMine = new Map();                  // no k.worlds (bots)
+const mineIn = (id) => kk?.worlds?.mine?.(id) || { get: async () => memMine.get(id), set: async (v) => { memMine.set(id, structuredClone(v)); }, wrote: async () => undefined };
+export async function saveWorld(id, d) {
+  const [w, me] = splitSave(d);
+  await Promise.all([worldSave.set(id, w), mineIn(id).set(me)]);
+}
+// This player's part of a world whose save (`d`) was just read: their own record. A world from before there
+// were such records (d has a player: whoever saved last) is this player's if nobody shares it; else it's
+// looked for where only they wrote: the kit's save, the last version of the world they saved, what the host
+// kept for them. Null: they're new to it.
+export async function myPart(id, d) {
+  const own = await mineIn(id).get();
+  if (own) return upgradeSave(own);
+  const part = (x) => { const me = splitSave(upgradeSave(x))[1]; return me.player && Array.isArray(me.player.inv) ? me : null; };
+  if (!d.shared) return d.player ? part(d) : null;
+  let slot = null;
+  try { slot = kk?.save?.read?.()?.data; } catch { /* none */ }
+  const wrote = await mineIn(id).wrote('meta');
+  const found = [slot?.worldId === id ? slot : null, wrote].filter((x) => x?.player).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
+  if (found) return part(found);
+  const kept = d.guests?.[(kk?.deviceStore || kk?.store)?.get('playerId', null)];
+  if (kept?.inv) { const { bed, ...player } = kept; return { player, bed }; }
+  // (converted by another player's phone first, and theirs can't be looked up now: not guessed, or their bag would be lost)
+  if (!d.player) { if (wrote === undefined) throw new NeedsNet(); return null; }
+  const friends = (await kk?.worlds?.list?.({ online: false }).catch(() => []))?.find((w) => w.id === id)?.role === 'member';
+  return friends && wrote === null ? null : part(d);
+}
+class NeedsNet extends Error { constructor() { super('connect to the internet once, to open it with your own things'); } }
+// Where someone new to a world starts: with an empty bag where it begins.
+function newcomer(d) {
+  const P = newPlayer(), [x, y, z] = d.spawn || findSpawn(d.seed);
+  return { player: { x, y, z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: P.inv, armor: P.armor, hand: P.hand } };
+}
 export function worldList() { return kk?.store.get('worlds', []) || []; }
 // What the player is told about a world that can't be opened yet.
 export function keptMessage(name, e) {
@@ -91,12 +126,34 @@ export function listWorld() {
   kk.store.set('worlds', list);
   kk.worlds?.name(S.worldId, list[0].name);
 }
+// The app has opened with the kit's save of the world played last: nothing is played yet, so it stays put
+// away. Only if it's newer than the world's own save (the app was closed before that was written) is it
+// copied there, as it is: written again with a new time, it would beat what was played since on another device.
+let adopting = null;
+export function adoptSave(d) {
+  const at = d.savedAt || 0, id = d.worldId;
+  if (!worldList().some((w) => w.id === id)) kk.store.set('worlds', [{ id, name: d.name || worldName(d.seed), seed: d.seed, shared: !!d.shared, online: d.online || null, mode: d.creative ? 'creative' : d.peaceful ? 'peaceful' : 'survival', day: (d.day || 0) + 1, at }, ...worldList()]);
+  adopting = worldSave.get(id, { timeout: 10000 }).then(async (had) => {
+    const [w, me] = splitSave(d), mine = await mineIn(id).get();
+    if (!had || (had.savedAt || 0) < at) await worldSave.set(id, w);
+    if (!mine || (mine.savedAt || 0) < at) await mineIn(id).set(me);
+  })
+    .catch((e) => console.warn('Cragmoor: the last save wasn’t copied to its world', e));
+  return adopting;
+}
+// Worlds deleted or left on another device (or by their owner) go from the list here too.
+export async function dropGone() {
+  const gone = new Set((await kk?.worlds?.gone?.()) || []);
+  if (!gone.size || !worldList().some((w) => gone.has(w.id))) return;
+  for (const id of gone) forgetSlot(id);
+  kk.store.set('worlds', worldList().filter((w) => !gone.has(w.id) || (w.id === S.worldId && S.phase !== 'title')));
+}
 // Put the world being played away (it stays in the list).
 export function stashWorld() {
   if (!S || S.phase === 'title' || !world) return Promise.resolve();
   const d = game.save(kk);
   listWorld();
-  return worldSave.set(S.worldId, d);
+  return saveWorld(S.worldId, d);
 }
 // Open a world from the phone. Resolves true once it's open. Never fails silently: anything that
 // stops it says why. From the main menu a game played together left over from before is ended first
@@ -124,6 +181,8 @@ export function switchWorld(id) {
 async function openWorld(id) {
   if (T && !T.clearStale()) { tell('Stop playing together first (Players tab)'); return false; }
   if (id === S.worldId && S.phase !== 'title') return true;         // it's the one you're in
+  await adopting;
+  await kk?.worlds?.fresh?.(id);       // played on another device? the newest of it, if it comes quickly
   // (a read the phone's storage leaves hanging is tried again on a fresh connection by the kit: vault.js)
   const raw = await worldSave.get(id, { timeout: 10000 });
   if (!raw) {
@@ -135,9 +194,12 @@ async function openWorld(id) {
   let d;
   try {
     d = upgradeSave(raw);
+    if (!d || typeof d.seed !== 'number') throw new WorldKept('bad save');
+    d = { ...d, ...(await myPart(id, d) || newcomer(d)), sv: d.sv, savedAt: d.savedAt };
     const bad = saveProblem(d);
     if (bad) throw new WorldKept(bad);
   } catch (e) {
+    if (e instanceof NeedsNet) throw e;
     const entry = worldList().find((w) => w.id === id);
     const why = keptMessage(entry?.name || raw.name || 'This world', e);
     console.warn('Cragmoor: world save kept safe', id, e);
@@ -145,7 +207,7 @@ async function openWorld(id) {
     tell(why);
     return false;
   }
-  if (d !== raw) await worldSave.set(id, raw, `meta.v${Number.isInteger(raw.sv) ? raw.sv : 1}`);   // the original, until it's played
+  if (raw.sv !== d.sv) await worldSave.set(id, raw, `meta.v${Number.isInteger(raw.sv) ? raw.sv : 1}`);   // the original, until it's played
   await stashWorld();
   // (a friend's world that came down to this phone is kept under its own id here, whatever the owner's is)
   if (d.worldId !== id) d = { ...d, worldId: id };
@@ -199,7 +261,7 @@ export function parkWorld(e) {
   if (T?.active) T.end(why);
   // what was loaded (nothing has moved: the world never opened), kept unless the phone has it already
   const d = game.save(kk);
-  if (d) worldSave.get(id).then((had) => (had == null ? worldSave.set(id, d) : null)).catch(() => {});
+  if (d) worldSave.get(id).then((had) => (had == null ? saveWorld(id, d) : null)).catch(() => {});
   stopWorld();
   const old = worldList().find((w) => w.id === id) || {};
   game.init(kk);                  // the main menu, with a new world behind it (the kept one is stopped, so not stashed)
@@ -224,6 +286,7 @@ export function markChest(key) { if (world?.track) (S.chestChanged ||= {})[key] 
 // changes: [x, y, z, id, meta, ...], chests: { key: slots | null } }, or null if there's no copy.
 export async function copyOf(id) {
   let save, changes;
+  await kk?.worlds?.fresh?.(id);
   if (S.worldId === id && world && S.phase !== 'title') { save = game.save(kk); changes = world.changeList(); }
   else {
     if (!worldList().some((w) => w.id === id)) return null;
@@ -232,6 +295,8 @@ export async function copyOf(id) {
     // our copy in this version's formats first; one that can't be converted yet isn't shared
     try {
       save = upgradeSave(save);
+      const { sv, savedAt } = save;
+      save = { ...splitSave(save)[0], ...await myPart(id, save).catch(() => null), sv, savedAt };
       if (worldStore(id)) await prepareWorld(worldStore(id), id, { rle, decode: decodeChunk });
     } catch (e) {
       console.warn('Cragmoor: shared world copy kept safe', id, e);
@@ -243,6 +308,9 @@ export async function copyOf(id) {
   for (const key of Object.keys(save.chestChanged || {})) chests[key] = save.chests?.[key] || null;
   return { save, changes: Array.from(changes), chests };
 }
+
+// This player's own record in a world this phone has no copy of (it's on their other devices), or null.
+export const ownRecord = async (id) => (await mineIn(id).get()) || null;
 
 // The host: another copy's changes come in. Where both changed the same block or chest, ours stays.
 export async function applyMerge(m) {
@@ -262,7 +330,7 @@ export async function applyMerge(m) {
 
 // A guest: into the shared world, as the host has it. Our copy (if any) gives our bag; the
 // world it held is now merged and comes over from the host.
-export function enterShared(w, m, copy, who = 'the host') {
+export function enterShared(w, m, copy, who = 'the host', own = null) {
   if (S.worldId !== w.worldId) stashWorld();
   stopWorld();
   const opts = S.opts;
@@ -272,12 +340,14 @@ export function enterShared(w, m, copy, who = 'the host') {
   Object.assign(S, { worldId: w.worldId, name: w.name, shared: true, time: m.time, day: m.day, spawn: m.spawn, chests: m.chests || {}, growers: m.growers || {}, chestChanged: {} });
   applyMode(m.mode, { join: true });
   const P = S.player;
-  const mine = copy?.save?.player || m.you;
+  const me = copy?.save?.player ? copy.save : own?.player ? own : null;
+  const mine = me?.player || m.you;
   if (mine) { const { bed, ...rest } = mine; Object.assign(P, rest); }
+  if (!(P.hp > 0)) P.hp = 20;
   // where you could start: next to a player already here (the host's spot), or where this copy last had you
   S.joining = { who, near: [...w.at], left: usableSpot(mine) ? [mine.x, mine.y, mine.z] : null, never: !mine };
-  S.bed = copy?.save ? copy.save.bed || null : m.you?.bed || null;
-  if (copy?.save?.stats) S.stats = copy.save.stats;
+  S.bed = (me || m.you)?.bed || null;
+  for (const k of ['stats', 'goals', 'seen', 'placedKinds', 'seenVaults']) if (me?.[k]) S[k] = structuredClone(me[k]);
   [P.x, P.y, P.z] = w.at;
   Object.assign(P, { frozen: true, vx: 0, vy: 0, vz: 0, flying: false });
   S.phase = 'play';

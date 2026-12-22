@@ -92,7 +92,8 @@ async function cardFor(cloud, c, gameTitle) {
       const next = {
         kind: 'player', player: p,
         title: `Play as ${p.name} on this ${deviceWord()}?`,
-        text: ['Your saves and settings will come here, and stay in step with your other devices.'],
+        text: ['Your saves and settings will come here, and stay in step with your other devices.',
+          `If this ${deviceWord()} has its own save of the same game, ${p.name}’s save replaces it here. The replaced one is put aside on this ${deviceWord()}, not deleted.`],
         warn: me ? `This ${deviceWord()} is signed in as ${me.name} now. ${me.name}’s saves stay safe online.` : null,
         yes: `Play as ${p.name}`,
         go: async () => ({ kind: 'player', player: await cloud.signIn(c.code) }),

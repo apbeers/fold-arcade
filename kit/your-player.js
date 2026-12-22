@@ -63,6 +63,19 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
     const saveBtn = btn('Save', () => save(), 'save-btn');
     top.append(face, box.el, saveBtn);
     me.append(top);
+    const out = cloud.signedOut?.();
+    if (out) {
+      // signed out by the server: never a new player by itself (their saves would seem gone); they choose
+      me.replaceChildren(
+        row(`This ${deviceWord()} was signed out of ${out.name}`, 'Everything on it is still here, but nothing syncs until you sign in again: scan or type your private code, or use a device that’s still you'),
+        row('Sign in again', 'With your private code from another device', btn('Scan or type', () => share.scan())),
+        row('Add this device', 'Approve it from a device that’s still you', btn('Show code', () => share.addMe())),
+        row('Start as a new player', `Only if you can’t sign in as ${out.name}: what’s on this ${deviceWord()} stays`, btn('New player', async () => {
+          if (!confirm(`Start as a new player? This ${deviceWord()} won’t be ${out.name} any more. ${out.name}’s saves stay online.`)) return;
+          try { await cloud.startNew(); drawMe(); drawDevices(); } catch (e) { notice(offline(e) ? 'Connect to the internet to do this' : 'That didn’t work right now', { tone: 'warn' }); }
+        }, 'danger')));
+      return;
+    }
     if (!p) me.append(row('Getting your player…', 'Needs a connection the first time'));
     const colors = el('div', 'row swatches');
     for (const c of COLORS) {
