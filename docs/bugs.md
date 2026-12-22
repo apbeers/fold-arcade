@@ -23,6 +23,7 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    - **Rain:** heavy rain gets properly dark and stormy, with lightning and thunder. Today's storm is too mild.
    - **Snow:** from light snowfall to a heavy snowstorm.
    - **Snow settles:** thin layers build up on the ground while it snows. They never replace or destroy what's there:
-     grass and flowers poke up through them. Decide in the build: melting, digging, depth, what a host shares, and
-     keeping it cheap to draw and small to save (any saved change ships its conversion).
+     grass and flowers poke up through them. It melts away after the storm once
+     the sun comes out; in cold places (tundra, high mountains) it stays all the time. Decide in the build: digging,
+     depth, what a host shares, and keeping it cheap to draw and small to save (any saved change ships its conversion).
 3. **No shiny ground in the rain.** Remove the slight reflection on wet ground (`looks.js` and the ground's shader).
