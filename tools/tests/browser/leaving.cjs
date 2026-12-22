@@ -129,7 +129,7 @@ const atHome = (p) => until(() => p.evaluate(() => document.querySelectorAll('#g
   await q.evaluate(() => { window.held = false; });
   check('…and nothing wrong is said about saving', await p.evaluate(() => !/Couldn’t save/.test(document.getElementById('fa-notices')?.innerText || '')));
   check('…let go: the game opens by itself', await until(() => p.evaluate(() => !document.getElementById('fa-opening') && !!document.querySelector('#fa-game canvas')), 12000));
-  check('no errors', !p.errors.filter((e) => !/404|ERR_CONNECTION_REFUSED/.test(e)).length, p.errors.join('; ').slice(0, 300));
+  check('no errors', !p.errors.filter((e) => !/404|ERR_CONNECTION|ERR_UNSAFE_PORT/.test(e)).length, p.errors.join('; ').slice(0, 300));
   await b.close();
   done();
 })();

@@ -29,7 +29,7 @@ const stored = async (fn) => {
 };
 // Nothing has the page: say so, rather than the browser's own error (or, in an installed app, a black screen)
 const NOTHING = `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fold Arcade</title>
-<style>html { color-scheme: light dark; } body { font: 16px/1.4 system-ui, sans-serif; text-align: center; padding: 30vh 24px 0; } a, button { font: inherit; padding: 10px 20px; margin: 6px; }</style>
+<style>html { color-scheme: dark; } body { font: 16px/1.4 system-ui, sans-serif; text-align: center; padding: 30vh 24px 0; } a, button { font: inherit; padding: 10px 20px; margin: 6px; }</style>
 <b>This page can’t be opened right now</b><p>Check the internet connection. If you’ve used it offline before, close the app all the way and open it again: your saves are safe.</p>
 <button onclick="location.reload()">Try again</button> <button onclick="location.href='./'">Home</button>`;
 

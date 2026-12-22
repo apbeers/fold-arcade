@@ -1,4 +1,4 @@
-// Paper: warm paper and ink, hairlines instead of boxes, one clay accent. Light or dark with the device.
+// Paper: warm paper and ink, hairlines instead of boxes, one clay accent. Dark, or light if the player says so.
 // Fonts: Geist, Geist Mono and Source Serif 4, all under the SIL Open Font License (fonts/LICENSE.txt).
 const SANS = '"Geist", -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
 const SERIF = '"Source Serif 4", "Iowan Old Style", Georgia, serif';
@@ -7,7 +7,7 @@ const MONO = '"Geist Mono", ui-monospace, Menlo, monospace';
 export default {
   id: 'paper',
   name: 'Paper',
-  about: 'Warm and plain, light or dark with your device',
+  about: 'Warm and plain, dark or light',
   fonts: [
     { family: 'Geist', file: 'fonts/geist.woff2', weight: '100 900' },
     { family: 'Geist Mono', file: 'fonts/geist-mono.woff2', weight: '100 900' },

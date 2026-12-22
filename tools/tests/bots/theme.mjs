@@ -32,11 +32,11 @@ check('…and the check would catch one', stray('x', 'a { color: #fff }').length
 // the page before its theme is on: the default theme's background, or launching flashes another colour
 {
   const T = themes.find((t) => t.id === DEFAULT_THEME), light = (T.light || T.values).bg, dark = T.dark?.bg || light;
-  const wrong = ['index.html', 'settings.html'].filter((f) => { const s = read(f); return !['meta name="theme-color" content="', 'style id="first-look">[^@]*background: '].every((at) => new RegExp(at + light).test(s)) || !new RegExp(`theme-color" content="${dark}" media="\\(prefers-color-scheme: dark`).test(s) || !new RegExp(`dark\\) \\{[^\\n]*background: ${dark}`).test(s); });
+  const wrong = pages.filter((f) => { const s = read(f); return !new RegExp(`html:not\\(\\[data-theme\\]\\) \\{ background: ${dark}`).test(s) || !new RegExp(`data-first=light\\]:not\\(\\[data-theme\\]\\) \\{ background: ${light}`).test(s) || (f !== 'play.html' && !s.includes(`meta name="theme-color" content="${dark}"`)); });
   const others = pages.flatMap((f) => read(f).match(/<style id="first-look">[\s\S]*?<\/style>/)[0].match(/#[0-9a-f]{3,8}\b/g).filter((c) => c !== light && c !== dark));
   check('…and nothing else is coloured there', !others.length, others.join());
-  check('the first moment of a page is the default theme’s background, light and dark', !wrong.length, wrong.join(', '));
-  check('…and the installed app opens on it', JSON.parse(read('manifest.webmanifest')).background_color === light);
+  check('the first moment of a page is the default theme’s dark background, or its light one if picked', !wrong.length, wrong.join(', '));
+  check('…and the installed app opens on it', JSON.parse(read('manifest.webmanifest')).background_color === dark);
 }
 
 // every value the css and code read is in every theme

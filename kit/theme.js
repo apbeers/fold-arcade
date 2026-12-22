@@ -5,12 +5,15 @@
 // variables: a colour written anywhere else fails tools/tests/bots/theme.mjs, because it would not switch.
 //
 // The choice is a synced setting (platform/settings/theme), so it follows the player to their other devices, and
-// applies at once with no reload. A theme with `light` and `dark` follows the device by itself.
+// applies at once with no reload. A theme with `light` and `dark` is dark unless the player picks Light, or Auto (what
+// the device has): platform/settings/shade, on the page as <html data-shade="dark|light">. The first moment of a page,
+// before this file is there, reads the same two settings itself (<script id="opening"> in each page).
 //
 // Games are never dressed by the theme. A game's own `menuTheme` is laid over Classic, whichever theme is on: those
 // colours were picked against it, and half a dark theme over a light one would leave unreadable words.
 //
-//   themes()  [{ id, name, about }]     themeId()     setTheme(id)     onTheme(fn)
+//   themes()  [{ id, name, about, shades }]     themeId()     setTheme(id)     onTheme(fn)
+//   shade()  'dark' | 'light' | 'auto'     setShade(s)
 //   applyTheme(el, menuTheme)           dress one element (a menu, the notices) in a game's menuTheme; null: undress
 
 import { vault, PLATFORM } from './vault.js';
@@ -21,9 +24,12 @@ const ALL = Object.values(LIST);
 const root = typeof document === 'undefined' ? null : document.documentElement;
 const watchers = new Set();
 
-export const themes = () => ALL.map(({ id, name, about }) => ({ id, name, about }));
+export const themes = () => ALL.map(({ id, name, about, dark }) => ({ id, name, about, shades: !!dark }));
 export const themeId = () => { const id = vault.get(PLATFORM, 'settings', 'theme', null); return ALL.some((t) => t.id === id) ? id : DEFAULT_THEME; };
 export function setTheme(id) { vault.set(PLATFORM, 'settings', 'theme', id); show(); }
+const SHADES = ['dark', 'light', 'auto'];
+export const shade = () => { const s = vault.get(PLATFORM, 'settings', 'shade', null); return SHADES.includes(s) ? s : SHADES[0]; };
+export function setShade(s) { vault.set(PLATFORM, 'settings', 'shade', s); show(); }
 export function onTheme(fn) { watchers.add(fn); return () => watchers.delete(fn); }
 
 const block = (v) => Object.entries(v || {}).map(([k, x]) => (k === 'color-scheme' ? `color-scheme:${x}` : `--fa-${k}:${x}`)).join(';');
@@ -32,16 +38,17 @@ export function themeCss(list = ALL, base = new URL('./themes/', import.meta.url
   return list.map((t) => {
     const on = `:root[data-theme="${t.id}"],[data-fa-look="${t.id}"]`;
     const faces = (t.fonts || []).map((f) => `@font-face{font-family:"${f.family}";src:url("${base}${f.file}") format("woff2");font-weight:${f.weight};font-display:swap}`);
-    return [...faces, `${on}{${block({ ...t.values, ...t.light })}}`, t.dark ? `@media (prefers-color-scheme:dark){${on}{${block(t.dark)}}}` : ''].join('\n');
+    const inLight = `:root[data-shade="light"][data-theme="${t.id}"],:root[data-shade="light"] [data-fa-look="${t.id}"]`;
+    return [...faces, `${on}{${block({ ...t.values, ...t.dark })}}`, t.light ? `${inLight}{${block(t.light)}}` : ''].join('\n');
   }).join('\n');
 }
 
 function show() {
   if (!root) return;
-  const id = themeId(), changed = root.dataset.theme !== id;
-  root.dataset.theme = id;
+  const id = themeId(), s = shade(), now = s === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : s;
+  const changed = root.dataset.theme !== id || root.dataset.shade !== now;
+  root.dataset.theme = id; root.dataset.shade = now;
   // the browser's own bar around the page (not the game page's, which stays black round the game)
-  // (two of them: light and dark, for the moment before this runs)
   for (const meta of document.querySelectorAll('meta[name="theme-color"]:not([data-fixed])')) meta.content = getComputedStyle(root).getPropertyValue('--fa-bg').trim();
   if (changed) for (const fn of watchers) fn(id);
 }

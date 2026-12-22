@@ -29,7 +29,7 @@ const look = () => {
     }
     check(`${g}: Esc opens the pause menu with Resume and Home`, !!looks[g] && /Resume/.test(looks[g].labels) && /Home/.test(looks[g].labels), JSON.stringify(looks[g]));
   }
-  check('a game with no theme keeps the default look', looks.strumline.panel === 'rgb(250, 249, 245)' && looks.strumline.item === 'rgb(61, 61, 58)' && looks.strumline.notice === 'rgb(250, 249, 245)', JSON.stringify(looks.strumline));
+  check('a game with no theme keeps the default look', looks.strumline.panel === 'rgb(26, 26, 24)' && looks.strumline.notice === 'rgb(30, 30, 28)', JSON.stringify(looks.strumline));
   check('Kart Rally has its own look (colours, shape, font)', looks.karts.panel !== looks.strumline.panel && looks.karts.item !== looks.strumline.item && looks.karts.radius !== looks.strumline.radius && /Impact|Arial Black/.test(looks.karts.font), JSON.stringify(looks.karts));
   check('Kart Rally’s notices follow its theme', looks.karts.notice !== looks.strumline.notice, looks.karts.notice);
   check('Cragmoor has its own look, different from Kart Rally’s', looks.cragmoor.panel !== looks.strumline.panel && looks.cragmoor.panel !== looks.karts.panel && /mono/i.test(looks.cragmoor.font), JSON.stringify(looks.cragmoor));

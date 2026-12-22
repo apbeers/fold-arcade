@@ -61,6 +61,12 @@ section.folds + section.folds, .player-rest > .fa-fold + .fa-fold { margin-top: 
 .look { cursor: pointer; }
 .look > span:nth-child(2) { flex: 1 1 auto; }
 .look input { width: 20px; height: 20px; margin: 0; accent-color: var(--fa-good); }
+/* a choice of a few words side by side */
+.pick { flex: none; display: flex; border: 1px solid var(--fa-more-line); border-radius: var(--fa-btn-radius); overflow: hidden; }
+.pick label { position: relative; display: grid; place-items: center; min-width: 58px; min-height: 44px; padding: 0 8px; font-size: 15px; color: var(--fa-quiet); cursor: pointer; }
+.pick label:has(:checked) { background: var(--fa-ink); color: var(--fa-bg); }
+.pick label:has(:focus-visible) { outline: 2px solid var(--fa-ink); outline-offset: -4px; }
+.pick input { position: absolute; opacity: 0; inset: 0; margin: 0; }
 .look-pic { flex: none; display: grid; gap: 4px; align-content: center; width: 64px; height: 46px; padding: 0 8px; border-radius: 8px; background: var(--fa-bg); border: 1px solid var(--fa-more-line); }
 .look-pic i { height: 4px; border-radius: 2px; background: var(--fa-ink); }
 .look-pic i:nth-child(2) { width: 60%; background: var(--fa-quiet); }

@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Fold Arcade</title>
+  <meta name="theme-color" content="#141413">
   <!-- Before anything else is here: the default look's background (kit/themes/paper.js), and the watch over the page opening (kit/opening.js) -->
   <style id="first-look">
-    html:not([data-theme]) { background: #faf9f5; } @media (prefers-color-scheme: dark) { html:not([data-theme]) { background: #141413; } }
-    html { color-scheme: light dark; }
+    html { color-scheme: dark; } html:not([data-theme]) { background: #141413; }
+    html[data-first=light] { color-scheme: light; } html[data-first=light]:not([data-theme]) { background: #faf9f5; }
     #fa-opening { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; box-sizing: border-box;
-      visibility: visible; text-align: center; font: 16px/1.4 var(--fa-font, system-ui, sans-serif); color: var(--fa-ink, canvastext); background: var(--fa-bg, #faf9f5); }
-    @media (prefers-color-scheme: dark) { html:not([data-theme]) #fa-opening { background: #141413; } }
+      visibility: visible; text-align: center; font: 16px/1.4 var(--fa-font, system-ui, sans-serif); color: var(--fa-ink, canvastext); background: var(--fa-bg, #141413); }
+    html[data-first=light]:not([data-theme]) #fa-opening { background: #faf9f5; }
     #fa-opening p { margin: 0; max-width: 26em; }
     #fa-opening i { width: 120px; height: 3px; border-radius: 2px; background: currentcolor; opacity: .5; animation: fa-opening 1.4s ease-in-out infinite alternate; }
     @keyframes fa-opening { from { transform: scaleX(.15); } to { transform: scaleX(1); } }
@@ -19,6 +20,10 @@
   <script id="opening">
     (() => {
       // The watch over this page opening: what it does and why it's in the page itself, kit/opening.js
+      // The player's look, before kit/theme.js is here: Paper is dark, unless they picked Light or Auto
+      const pick = (key) => { try { return JSON.parse(localStorage.getItem(`fa:platform/settings/${key}`))?.v; } catch { return null; } }, shade = pick('shade');
+      const light = pick('theme') !== 'classic' && (shade === 'light' || (shade === 'auto' && matchMedia('(prefers-color-scheme: light)').matches));
+      if (light) { document.documentElement.dataset.first = 'light'; const bar = document.querySelector('meta[name="theme-color"]'); if (bar) bar.content = getComputedStyle(document.documentElement).backgroundColor; }
       const game = document.currentScript.hasAttribute('data-game'), t0 = Date.now(), TICK = 500;
       const again = performance.getEntriesByType('navigation')[0]?.type === 'reload', before = history.state?.faReopened || null;
       const WAITS = {
@@ -84,8 +89,6 @@
       if (game) draw();
     })();
   </script>
-  <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

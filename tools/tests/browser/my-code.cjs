@@ -94,8 +94,8 @@ const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until, gameReady }
     check('…a friend can’t remove anyone', await until(async () => /Ann/.test((await card(B)).split('everyone.')[1] || ''), 5000) && await B.p.evaluate(() => !document.querySelector('.fa-share .fa-sh-people button')), await card(B));
     // the two cards never look alike
     for (const theme of ['paper', 'classic']) for (const scheme of ['light', 'dark']) {
-      await A.p.emulateMedia({ colorScheme: scheme });
       await A.p.evaluate(async (t) => (await import('/kit/theme.js')).setTheme(t), theme);
+      await A.p.evaluate(async (s) => (await import('/kit/theme.js')).setShade(s), scheme);
       await A.p.evaluate(() => window.__sh.close());
       await invite(A); const one = await look(A);
       await A.p.evaluate(() => { window.__sh.close(); window.__sh.myCode(); }); await words(A); const two = await look(A);

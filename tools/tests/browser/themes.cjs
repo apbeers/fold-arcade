@@ -1,6 +1,6 @@
 // The theme picker and the sections that fold up, in Settings (kit/theme.js, kit/fold.js): picking a theme changes the
-// page at once, with no reload, and home, the pause menu and the controller have it too; Paper follows the device's
-// light or dark; a game's own menu colours never change; nothing shows before the theme is known. A fold's closed row
+// page at once, with no reload, and home, the pause menu and the controller have it too; Paper is dark, or light, or
+// follows the device, as picked; a game's own menu colours never change; nothing shows before the theme is known. A fold's closed row
 // says what is inside, opens on a tap, is remembered, and says so when a save was put aside.
 //
 //   node tools/tests/browser/themes.cjs       (server: tools/test-server.sh start)
@@ -17,23 +17,33 @@ const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13,
   const kart = () => p.evaluate(() => { const f = [...document.querySelectorAll('.fa-frame')].find((x) => !x.hidden); const s = getComputedStyle(f.querySelector('.fa-frame-panel')), t = getComputedStyle(f.querySelector('.fa-frame-title')); return [s.backgroundColor, s.borderTopColor, s.color, t.fontFamily, t.color, t.fontSize].join('|'); });
 
   await p.goto(BASE + 'settings.html'); await p.waitForSelector('.look');
-  check('Paper is the look until another is picked', await css(p, 'body', 'backgroundColor') === LIGHT && await p.isChecked('[name=look][value=paper]'));
+  const pickShade = (v) => p.click(`#shade label:has([value=${v}])`);
+  check('Paper, dark, is the look until another is picked, whatever the device has', await css(p, 'body', 'backgroundColor') === DARK && await p.isChecked('[name=look][value=paper]') && await p.isChecked('[name=shade][value=dark]'));
   // the first moment: the theme's file held back, the page is already Paper's colour, with nothing of another look on it
-  for (const scheme of ['light', 'dark']) {
-    await p.emulateMedia({ colorScheme: scheme });
-    let go; const held = new Promise((r) => { go = r; });
-    await p.route('**/kit/theme.js', async (r) => { await held; await r.continue(); });
-    await p.goto(BASE + 'index.html', { waitUntil: 'commit' }); await p.waitForSelector('main', { state: 'attached' });
-    const first = await p.evaluate(() => [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).visibility, matchMedia('(prefers-color-scheme: dark)').matches, [...document.querySelectorAll('meta[name=theme-color]')].find((m) => matchMedia(m.media).matches)?.content]);
-    check(`a ${scheme} device: the first thing on screen is ${scheme} paper, never the old look`, first[0] === (scheme === 'light' ? LIGHT : DARK) && first[1] === 'hidden' && first[3] === (scheme === 'light' ? '#faf9f5' : '#141413'), JSON.stringify(first));
-    go();
-    await p.waitForFunction(() => document.documentElement.dataset.theme === 'paper');
-    await p.unroute('**/kit/theme.js');
+  for (const [set, device, want] of [[null, 'light', 'dark'], ['light', 'dark', 'light'], ['auto', 'light', 'light'], ['auto', 'dark', 'dark'], ['dark', 'light', 'dark']]) {
+    if (set) { await p.goto(BASE + 'settings.html'); await p.waitForSelector('#shade'); await pickShade(set); }
+    await p.emulateMedia({ colorScheme: device });
+    for (const url of ['index.html', 'play.html?g=snake']) {
+      let go; const held = new Promise((r) => { go = r; });
+      await p.route('**/kit/theme.js', async (r) => { await held; await r.continue(); });
+      await p.goto(BASE + url, { waitUntil: 'commit' }); await p.waitForSelector('body', { state: 'attached' });
+      const first = await p.evaluate(() => [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).visibility, getComputedStyle(document.getElementById('fa-opening') || document.documentElement).backgroundColor, document.querySelector('meta[name=theme-color]').content]);
+      const c = want === 'light' ? LIGHT : DARK;
+      check(`${set || 'nothing'} picked, a ${device} device, ${url.slice(0, 5)}: the first thing on screen is ${want}`, first[0] === c && first[1] === 'hidden' && first[2] === c && (url[0] === 'p' || [c, want === 'light' ? '#faf9f5' : '#141413'].includes(first[3])), JSON.stringify(first));
+      go();
+      await p.waitForFunction((w) => document.documentElement.dataset.theme === 'paper' && document.documentElement.dataset.shade === w, want);
+      check('…and stays so', await css(p, 'body', 'backgroundColor').then((x) => x === c || url[0] === 'p'));
+      await p.unroute('**/kit/theme.js');
+    }
   }
   await p.emulateMedia({ colorScheme: 'light' });
   await p.goto(BASE + 'settings.html'); await p.waitForSelector('.look');
+  await pickShade('light');
+  check('picking Light changes the page at once', await css(p, 'body', 'backgroundColor') === LIGHT);
+  check('…and is one of the settings that follow the player', await p.evaluate(async () => (await import('/kit/vault.js')).vault.get('platform', 'settings', 'shade')) === 'light');
   await p.click('.look:has([value=classic])');
   check('Classic is still there to pick', await css(p, 'body', 'backgroundColor') === OLD);
+  check('…which has only its one look: no light or dark to pick', await p.isHidden('#shade'));
   await p.reload(); await p.waitForSelector('.look');
   check('…and stays picked', await css(p, 'body', 'backgroundColor') === OLD && await p.isChecked('[name=look][value=classic]'));
   await p.goto(BASE + 'play.html?g=karts'); await gameReady(p); await p.waitForTimeout(400);
@@ -43,8 +53,9 @@ const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13,
   await p.click('.look:has([value=paper])');
   check('picking Paper changes the page at once, with no reload', await css(p, 'body', 'backgroundColor') === LIGHT && await p.evaluate(() => window.__same === true));
   check('…and the bar the browser draws round the page', await p.evaluate(() => document.querySelector('meta[name=theme-color]').content) === '#faf9f5');
-  await p.emulateMedia({ colorScheme: 'dark' });
-  check('…it turns dark when the device does', await css(p, 'body', 'backgroundColor') === DARK);
+  await pickShade('auto'); await p.emulateMedia({ colorScheme: 'dark' });
+  check('Auto: it turns dark when the device does', await until(async () => (await css(p, 'body', 'backgroundColor')) === DARK, 2000));
+  await pickShade('light');
   await p.emulateMedia({ colorScheme: 'light' });
   await p.evaluate(() => document.fonts.ready);
   check('…its fonts come from the arcade’s own files', await p.evaluate(() => [...document.fonts].some((f) => /Source Serif/.test(f.family) && f.status === 'loaded')));
