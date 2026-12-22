@@ -177,7 +177,7 @@ const fits = (p) => p.evaluate(() => {
       // ---------------------------------------------------------------- Settings → Your player
       await p.goto(`${BASE}settings.html`); await openFolds(p);
       const sect = await until(() => text(p, '#player-section').then((t) => (t && t.includes('Bob') ? t : null)), 10000);
-      check(`${name}: Settings → Your player: name, card, devices, friends and their two options`, !!sect && ['Sign in on another device (private)', 'Never share this. Anyone with it can play as you and use your saves.', 'Show my private code', 'Reset private code', 'Your devices', 'this one', 'Add players I play with', 'Show me online', 'Bob'].every((w) => sect.toLowerCase().includes(w.toLowerCase())) && !/My code/.test(sect), sect?.slice(0, 200));
+      check(`${name}: Settings → Your player: name, card, devices, friends and their two options`, !!sect && ['Sign in on another device (private)', 'Never share this. Anyone with it can play as you and use your saves.', 'Show my private code', 'Reset private code', 'Your devices', 'this one', 'Add people I play with as friends', 'Show me online', 'Bob'].every((w) => sect.toLowerCase().includes(w.toLowerCase())) && !/My code/.test(sect), sect?.slice(0, 200));
       // ---- the private code: hidden, guarded, no Share, auto-hides
       const secText = () => p.evaluate(() => document.getElementById('player-section').innerText.toLowerCase());
       const privCode = await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.playerCode());

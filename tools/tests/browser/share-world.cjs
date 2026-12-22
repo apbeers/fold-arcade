@@ -144,7 +144,7 @@ const fits = (p) => p.evaluate(() => {
       await press(await drawn(p), 'Misty Heath');
       const theirs = await shown((f) => f.texts.some((q) => q.t === 'Leave'));
       const buttons = theirs?.texts.map((q) => q.t) || [];
-      check(`${name}: Bob's world picked: Play and Leave (no Share, Edit or Delete)`, buttons.includes('Play Selected World') && buttons.includes('Leave') && !['Share', 'Edit', 'Delete'].some((w) => buttons.includes(w)), buttons.join(', '));
+      check(`${name}: Bob's world picked: Play, Share (anyone in it invites) and Leave, no Edit or Delete`, buttons.includes('Play Selected World') && buttons.includes('Leave') && buttons.includes('Share') && !['Edit', 'Delete'].some((w) => buttons.includes(w)), buttons.join(', '));
       await shot(p, 'world-friend');
       // Multiplayer: Join a friend opens the scanner
       await dbg('d.homePage("multi")');

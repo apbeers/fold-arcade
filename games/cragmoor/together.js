@@ -579,6 +579,9 @@ export function createTogether(G) {
   };
   function hostChanged({ me, snapshot, missed }) {
     const S = G.S, world = G.world;
+    // The host was gone before letting us in (a closed app keeps its place for some seconds): as if just in, with
+    // nobody there, from our own copy. If we were in already and only catching up, the world goes on.
+    if (me && T.guest && !T.welcomed) { if (T.stay) { T.welcomed = true; T.stay = false; } else { T.role = null; T.welcome = null; T.mobs.clear(); T.streams.clear(); } }
     if (!T.role) {
       // just in: hosting from our own copy (we're in the world), or a guest waiting for the welcome
       if (me) {
@@ -601,7 +604,6 @@ export function createTogether(G) {
       return;
     }
     if (me && T.guest) {
-      if (!T.welcomed) { T.end('The host left before you were in: try again'); return; }
       // the world goes on from our copy (and what the last host handed us)
       T.role = 'host';
       for (const r of T.want.values()) r(null);

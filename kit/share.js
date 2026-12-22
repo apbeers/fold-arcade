@@ -7,7 +7,7 @@
 // (scanning it asks first).
 //
 //   const sh = createShare({ cloud, parent, place: (el) => {}, gameTitle, say, onOpenChange(open), playHere(world) })
-//   sh.invite({ world: { space, id, name, picture } })   a world of mine: its code, who's in it, New code
+//   sh.invite({ world: { space, id, name, picture } })   a world I’m in: its code, who's in it, New code
 //   sh.invite({ room: { code, link, name } })            a room being played (a race): its code
 //   sh.myCode()             My code: it only adds a friend
 //   sh.scan()               the scanner;  sh.read(text, how): what a code does (kit/people.js)
