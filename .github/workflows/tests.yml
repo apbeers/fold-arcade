@@ -38,8 +38,9 @@ jobs:
           key: playwright-1.63.0
       - name: Browser and server packages
         run: |
-          npm install --no-save --no-audit --no-fund playwright@1.63.0
-          npx playwright install --with-deps --only-shell chromium
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.63.0
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          echo "NODE_PATH=$RUNNER_TEMP/browser/node_modules" >> "$GITHUB_ENV"
           (cd server && uv sync --locked --quiet)
       - name: Tests
         env:

@@ -47,11 +47,11 @@ async function computer(p, g, screenOf) {
 }
 
 // One game in a page of its own: title, play, its checks (returned, so they print in order).
-async function one(b, g, screenOf) {
+async function one(b, g, screenOf, threeD = false) {
   const out = [];
   const check = (...c) => out.push(c);
   // (Cragmoor without Shaders and Shadows: software WebGL draws them very slowly; browser/cragmoor.cjs checks Shaders)
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, ...(g === 'cragmoor' ? { fast3d: true } : {}) });
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, ...(g === 'cragmoor' ? { fast3d: true } : {}), ...(threeD ? { rest: 150 } : {}) });
   await p.goto(BASE + 'play.html?g=' + g); await gameReady(p, 30000);
   // the title drawn: Cragmoor's world behind it, the other games a few frames in
   if (g === 'cragmoor') await until(() => p.evaluate(async () => (await import('/games/cragmoor/game.js'))._debug.world?.chunks.size >= 9), 30000, 250);
@@ -79,7 +79,7 @@ async function one(b, g, screenOf) {
   // the 2D games all at once (each page mostly waits), then the two 3D ones side by side
   const results = [
     ...await Promise.all(GAMES.filter((g) => !is3d(g)).map((g) => one(b, g, screenOf))),
-    ...await Promise.all(GAMES.filter(is3d).map((g) => one(b, g, screenOf))),
+    ...await Promise.all(GAMES.filter(is3d).map((g) => one(b, g, screenOf, true))),
   ];
   for (const r of results) for (const c of r) check(...c);
   await b.close();

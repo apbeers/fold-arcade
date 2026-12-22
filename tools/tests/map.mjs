@@ -97,7 +97,7 @@ export const KIT = {
   'kit/offline.js': { tests: ['browser/updates', 'browser/android'], uses: null },
   'kit/updates.js': { tests: ['browser/updates'], uses: null },
   'kit/diagnostics.js': { tests: ['browser/updates'], uses: null },
-  'kit/version.js': { tests: ['bots/files'], uses: null },   // (bumped with every kit change)
+  'kit/version.js': { tests: ['bots/files', 'browser/layout'], uses: null },
   'kit/menu.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-worlds'], uses: /k\.menu\b/ },
   'kit/frame.js': { tests: ['browser/kit-frame', 'browser/layout-folds', 'browser/kit-theme', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
   'kit/frame.css': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/touch'], uses: /k\.menu\b/ },

@@ -2,3 +2,4 @@ build.json
 files.json
 files.json.*
 tools/tests/out/
+node_modules/
