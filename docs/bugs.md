@@ -27,3 +27,9 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
      the sun comes out; in cold places (tundra, high mountains) it stays all the time. Decide in the build: digging,
      depth, what a host shares, and keeping it cheap to draw and small to save (any saved change ships its conversion).
 3. **No shiny ground in the rain.** Remove the slight reflection on wet ground (`looks.js` and the ground's shader).
+4. **Remove the Guide altogether** (owner: "more complicated than it's worth"), everywhere: the kit's manual pages, search
+   and viewer (`kit/manual*.js`, `platform-manual.js`), every game's `manual.js`, Cragmoor's `guide.js` and its Guide tab
+   and title entry, the pause menu, home and Settings entries, the T key, its tests, the template and the docs. Keep:
+   the Controls page (keys and buttons), Cragmoor's recipes in the Craft tab, and Options > Goals (off by default; the
+   live goals list sits in the Guide today, so find it a small home or drop the list). Make sure nothing a player needs
+   lived only in the Guide.
