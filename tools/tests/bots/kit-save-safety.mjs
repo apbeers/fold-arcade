@@ -104,6 +104,10 @@ try {
   await nowhere.fresh(['g:snake'], 400);
   check('…and a connection that doesn’t answer holds the start up only briefly', Date.now() - t0 < 900, `${Date.now() - t0} ms`);
 
+  await tab.v.write('zebra', 'save', 'slot', { v: 1, data: 1 }); await tab.c.syncNow();
+  await tab.v.write('zebra', 'save', 'slot', { v: 1, data: 2 }); await tab.c.syncNow();
+  check('(a device’s own upload coming back isn’t another version)', !(await kept(tab, 'zebra', 'sync.')).length);
+
   // ---------------------------------------------------------------- erase all
   const me = tab.c.player().id;
   await tab.v.clearAll();

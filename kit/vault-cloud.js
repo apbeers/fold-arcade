@@ -270,13 +270,14 @@ export function createCloud(v = defaultVault, opts = {}) {
     if (value === undefined || !KEEP_LOST.test(store) || key === 'kit.picture') return;
     await v.keepCopy(space, store, key, value);
   }
-  async function takeServer(cid, w, p) {
+  async function takeServer(cid, w, p, force = false) {
     const name = localName(cid, w, p.key);
     if (!name) return;
     const { store } = splitName(name);
     if (!isStoreName(store) || store === 'device' || store === 'keep') return;
     let local;
     try { local = await v.sync.recOf(name); } catch { return; }
+    if (!force && p.rev && local?.r === p.rev) return;     // the one ours came from (our own upload, coming back)
     if (local?.d) {
       const { rec, dirty, lost } = merge(store, local, p, !!w.world && roles.get(w.world) === 'host');
       if (lost !== undefined) await keepLost(name, lost);
@@ -306,7 +307,7 @@ export function createCloud(v = defaultVault, opts = {}) {
         if (w.world && (e.status === 404 || e.status === 403)) return;     // not on the server (yet), or not ours
         throw e;
       }
-      for (const p of a.pieces || []) await takeServer(cid, w, p);
+      for (const p of a.pieces || []) await takeServer(cid, w, p, a.reset);
       c = { ...(await cursorOf(cid)), since: a.until };
       await setCursor(cid, c);
       if (!a.more) return;
@@ -400,7 +401,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     }
     const byKey = new Map(batch.map(([d, p]) => [p.key, d]));
     for (const s of a.saved || []) { const d = byKey.get(s.key); if (d) await v.sync.markPushed(d.name, d.rec.at, s.rev); }
-    for (const p of a.kept || []) await takeServer(cid, w, p);       // not ours to change: the server's copy again
+    for (const p of a.kept || []) await takeServer(cid, w, p, true);       // not ours to change: the server's copy again
     if (a.hosted) hostedElsewhere.add(w.world);                      // someone hosts it now: ours waits, unmerged
     else for (const p of a.conflicts || []) await takeServer(cid, w, p);
     return [];
