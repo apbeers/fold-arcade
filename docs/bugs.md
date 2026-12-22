@@ -53,3 +53,10 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
      Sizes, places and feel don't change. Dark while playing at night, or matching the theme: show the owner both.
    - Cragmoor's own drawn menus and the games' art stay as they are.
    - Show the owner screenshots (home, Settings, pause menu, controller; phone and computer) before it goes live.
+   - **Two themes from the start:** today's look is kept as a theme of its own beside the new one, with a theme switcher
+     in Settings that changes everything at once (home, Settings, menus, controller) with no reload. A third theme should
+     be one new file and one line in a list. The choice follows the player to their other devices.
+6. **Settings: long sections fold up.** Sections with many rows (saved games, controls and the like) become collapsible:
+   closed they show the title and a one-line summary ("12 saves, 4 MB"), and the page remembers which are open. Something
+   that needs attention (a save put aside, signed out) shows on the closed row. One shared piece in the kit, usable by
+   menus too, whose look and motion come from the theme, so it changes with the switcher.
