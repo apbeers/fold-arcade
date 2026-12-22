@@ -202,9 +202,10 @@ function botBits(sim, h, t, jump) {
   let seed = 5;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   let same = 0, diff = 0;
-  const seen = [ga, gb].map((g) => {         // each phone's state by frame
+  // each phone's state by frame; and after every frame from the 30th (neither is there yet), nobody can be hurt and there are lives to spare
+  const seen = [ga, gb].map((g) => {
     const hs = new Map(), { ls } = ui(g).net, advance = ls.advance.bind(ls);
-    ls.advance = (h) => { hs.set(ls.frame, h); return advance(h); };
+    ls.advance = (h) => { hs.set(ls.frame, h); advance(h); if (ls.frame < 30) return; Object.assign(g.debug.S, { credits: 99, lives: 9 }); for (const o of g.debug.sim.heroes()) o.inv = 9; };
     return hs;
   });
   for (let f = 0; f < 60 * 25; f++) {
@@ -214,8 +215,6 @@ function botBits(sim, h, t, jump) {
         g.ctl.held = new Set(['b', ...(rnd() < 0.3 ? ['a'] : [])]);
       }
       g.ctl.pressed = new Set(f % 10 === 0 && rnd() < 0.3 ? ['a'] : []);
-      for (const h of g.debug.sim.heroes()) h.inv = 9;   // same on both: neither phone lets anyone get hurt
-      g.debug.S.credits = 99;
     }
     await tick();
   }
@@ -225,19 +224,45 @@ function botBits(sim, h, t, jump) {
   check('the heroes got somewhere', SA().cam.x > 200, `camera ${SA().cam.x.toFixed(0)}`);
 
   // player 2's own button: a grenade from the guest's phone
-  await until(() => [SA(), SB()].every((S) => S.phase === 'play' && S.hero2.onGround && !S.hero2.dead));
+  // (once the last of the mashing has been played, and she's back on her feet if it took her into a pit)
+  const calm = Math.max(ui(ga).net.ls.nextLocal, ui(gb).net.ls.nextLocal) + 1;
+  await until(() => [ga, gb].every((g) => ui(g).net.ls.frame > calm) && [SA(), SB()].every((S) => S.phase === 'play' && S.hero2.onGround && !S.hero2.dead && !S.hero2.mech));
   const g2 = SB().hero2.grenades, g1 = SB().hero.grenades;
   gb.ctl.pressed = new Set(['x']); await tick(); gb.ctl.pressed = new Set();
   await until(() => SB().hero2.grenades < g2 && SA().hero2.grenades < g2);
   check('the guest\'s X throws Wren\'s grenade, on both phones', SB().hero2.grenades === g2 - 1 && SA().hero2.grenades === g2 - 1 && SA().hero.grenades === g1, `${g2} → ${SB().hero2.grenades} / ${SA().hero2.grenades}`);
 
   // the game ends: back to the lobby together, and again
-  for (const g of [ga, gb]) { g.debug.S.phase = 'over'; g.debug.S.phaseT = 9; }
+  // (it ends on the same frame of the mission on both phones, as a real one does)
+  const endAt = Math.max(ui(ga).net.ls.frame, ui(gb).net.ls.frame) + 60;
+  for (const g of [ga, gb]) {
+    const { ls } = ui(g).net, advance = ls.advance.bind(ls);
+    ls.advance = (h) => { advance(h); if (ls.frame === endAt) { g.debug.S.phase = 'over'; g.debug.S.phaseT = 9; } };
+  }
+  await until(() => [SA(), SB()].every((S) => S.phase === 'over'));
   gb.ctl.pressed = new Set(['a']); await tick(); gb.ctl.pressed = new Set();
   const again = await until(() => /Start mission/.test(label(ga)) && /Waiting for Ann/.test(label(gb)));
   check('game over: both back in the lobby', again, `${label(ga)} // ${label(gb)}`);
   ga.k.menu.choose('Start mission 1'); await until(() => ui(ga).net.ls?.frame > 0 && ui(gb).net.ls?.frame > 0);
   check('…and another go together', SA().phase === 'play' && SB().phase === 'play' && ui(ga).net.ls.frame > 0 && ga.debug.sim.S.hero2, `${SA().phase} ${SB().phase}`);
+
+  // the host is back in the lobby and off again while the guest's phone is behind: it follows
+  const endAt2 = Math.max(ui(ga).net.ls.frame, ui(gb).net.ls.frame) + 60;
+  for (const g of [ga, gb]) {
+    const { ls } = ui(g).net, advance = ls.advance.bind(ls);
+    ls.advance = (h) => { advance(h); if (ls.frame === endAt2) { g.debug.S.phase = 'over'; g.debug.S.phaseT = 9; } };
+  }
+  await until(() => [SA(), SB()].every((S) => S.phase === 'over'));
+  ga.ctl.pressed = new Set(['a']); await tick(); ga.ctl.pressed = new Set();
+  while (ui(ga).net.pending) await tick();
+  const old = ui(gb).net.ls, last = ui(ga).net.ls.nextLocal - 1, ready = old.ready.bind(old);
+  old.ready = () => old.frame < last && ready();      // (the guest's phone stops just short of the last frame)
+  await until(() => /Start mission/.test(label(ga)));
+  const behind = ui(gb).net.ls === old;
+  ga.k.menu.choose('Start mission 1'); await tick(30);
+  old.ready = ready;
+  const caught = await until(() => ui(gb).net.ls && ui(gb).net.ls !== old && ui(gb).net.ls.frame > 60 && ui(ga).net.ls?.frame > 60);
+  check('the host starts again before the guest is back in the lobby: the guest follows', behind && caught, `${label(ga)} // ${label(gb)} ${ui(gb).net.ls?.frame}`);
 
   // the guest leaves (New game or Home from the pause menu)
   gb.k.together.leave();

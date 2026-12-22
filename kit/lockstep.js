@@ -9,6 +9,8 @@
 //     step(p0, p1);
 //     ls.advance(hashOfState());        // optional hash every frame: desync shows in ls.desync
 //   }
+//   ls.rest()                           // the game's over here: what came that wasn't its inputs (the friend may be on
+//                                       // to the next game already). kit/together.js reads it in the lobby
 //   ls.stalled                          // seconds spent waiting for the other phone
 //
 // Inputs are scheduled `delay` frames ahead, which hides the trip through the server (kit/duo.js measures it
@@ -36,11 +38,14 @@ export class Lockstep {
     this.stalled = 0;
     this.lastStep = performance.now();
     this.other = [];                      // non-input messages from the other phone
+    this.held = [];                       // the next game's start, and all that came after it
+    this.posted = delay - 1;              // the last frame whose input the other phone has been sent
   }
 
   poll() {
     for (const m of this.link.receive()) {
-      if (m && m.ls === 'in') {
+      if (this.held.length || m?.t === 'start') this.held.push(m);
+      else if (m && m.ls === 'in') {
         const map = this.inputs_[1 - this.me];
         for (const [f, b] of m.i) if (f >= this.frame && !map.has(f)) map.set(f, b);
         if (m.h) for (const [f, hv] of m.h) { const mine = this.hashes.get(f); if (mine != null && mine !== hv && this.desync == null) this.desync = f; }
@@ -51,6 +56,7 @@ export class Lockstep {
 
   // Messages that weren't inputs (game chat: rematch, quit...).
   messages() { const o = this.other; this.other = []; return o; }
+  rest() { const o = [...this.other, ...this.held]; this.other = []; this.held = []; return o; }
 
   local(bits) {
     // don't run more than `delay` frames ahead of the simulation
@@ -68,6 +74,7 @@ export class Lockstep {
 
   post() {
     this.unsent = 0;
+    this.posted = this.nextLocal - 1;
     this.sentAt = performance.now();
     const h = [];
     for (const [hf, hv] of this.hashes) if (hf % this.checkEvery === 0 && hf > this.frame - 120) h.push([hf, hv]);
@@ -76,7 +83,12 @@ export class Lockstep {
 
   ready() { return this.inputs_[0].has(this.frame) && this.inputs_[1].has(this.frame); }
 
-  inputs() { return [this.inputs_[0].get(this.frame), this.inputs_[1].get(this.frame)]; }
+  // The next frame's inputs. (Ours goes out before it's played: this may be the game's last frame, and the other
+  // phone needs it to get there too.)
+  inputs() {
+    if (this.frame > this.posted) this.post();
+    return [this.inputs_[0].get(this.frame), this.inputs_[1].get(this.frame)];
+  }
 
   advance(hash) {
     this.inputs_[0].delete(this.frame); this.inputs_[1].delete(this.frame);

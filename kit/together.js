@@ -71,7 +71,7 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
     invite: () => enter(null),
     join: (world) => enter(world),
     play() { at = 'playing'; k.menu.close(); },
-    lobby() { if (!room) return; at = 'lobby'; if (link) link.ls = null; show(); },
+    lobby() { if (!room) return; at = 'lobby'; if (link?.ls) { link.queue.unshift(...link.ls.rest()); link.ls = null; } show(); },
     leave() { out(null); },
     step,
   };

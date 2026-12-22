@@ -69,5 +69,27 @@ const play = ({ lag = 0, frames = 600, cheat = false } = {}) => {
   check('messages that are not inputs come out of messages()', b.messages()[0]?.rematch === true && !b.messages().length);
   check('the host is player 0, the guest player 1', a.me === 0 && b.me === 1);
 }
+{
+  // one phone catches up after a wait, plays the last frame of the game and stops: the other must still get there
+  let stuck = 0;
+  for (let last = 20; last < 60; last++) {
+    const [la, lb] = linkPair();
+    for (const l of [la, lb]) { l.delay = 4; l.every = 3; }
+    const a = new Lockstep(la), b = new Lockstep(lb), over = (ls) => ls.frame >= last;
+    const step = (ls) => { if (over(ls)) return; ls.poll(); ls.local(1); for (let n = 0; n < 4 && !over(ls) && ls.ready(); n++) { ls.inputs(); ls.advance(0); } };
+    for (let t = 0; t < 400 && !(over(a) && over(b)); t++) { if (t % 23 > 8) step(a); if (t % 31 > 12) step(b); }
+    if (!over(a) || !over(b)) stuck++;
+  }
+  check('the phone that reaches the end first never leaves the other one frame short', !stuck, `${stuck} of 40 endings stuck`);
+}
+{
+  // the next game starts while this phone is still playing the last one: kept for the lobby, in order
+  const [la, lb] = linkPair();
+  const b = new Lockstep(lb);
+  la.send({ t: 'pick', fighter: 2 }); la.send({ t: 'start', seed: 7 });
+  new Lockstep(la).local(5);
+  b.poll(); b.poll();
+  check('what the friend sends for the next game waits for it', b.rest?.().map((m) => m.t || m.ls).join() === 'pick,start,in');
+}
 
 done();
