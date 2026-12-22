@@ -113,15 +113,17 @@ const standIns = () => {
   };
   const ui = () => dbg('return d.S.ui ? d.S.ui.screen : null');
   await tapGame(70 + 0 * 20 + 10, 215);
-  const bag = await ui();
+  // (a screen is drawn before it can be tapped: on a busy machine that's a few frames later)
+  const shows = async (want) => { await until(async () => (await ui()) === want, 4000, 50); for (let i = 0; i < 4; i++) await frame(p); return ui(); };
+  const bag = await shows('bag');
   await tapGame(160 - 4 * 24 + 2 * 48 + 23, 48);          // Bag, Craft, Options, Guide
-  const opts = await ui();
+  const opts = await shows('options');
   const inv0 = await dbg('return d.S.opts.invert');
   await tapGame(150, await dbg("return d.optionY('Invert')"));
   const inv1 = await dbg('return d.S.opts.invert');
   await draw3d(p); await p.screenshot({ path: path.join(OUT, 'cragmoor-options.png'), clip: TOP });
   await tapGame(302, 48);
-  const closed = await ui();
+  const closed = await shows(null);
   check('touching the game screen: hotbar → bag → Options → a setting → ✕', bag === 'bag' && opts === 'options' && inv1 === !inv0 && closed === null, `${bag} → ${opts} → invert ${inv0}→${inv1} → ${closed}`);
   const phoneOpts = await dbg('return d.optionRows().map((r) => r.label)');
   check('a phone\'s Options list: Graphics, Look speed, Invert look, Sound, Goals, Game mode', phoneOpts?.join() === 'Graphics,Look speed,Invert look,Sound,Goals,Game mode', phoneOpts?.join(', '));

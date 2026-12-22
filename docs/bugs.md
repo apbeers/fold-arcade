@@ -14,11 +14,6 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 
 ## Next pass: owner's notes (from 2026-12-22, not started; wait for the owner's go)
 
-1. **Computer: get rid of the "your mouse pointer is hidden, press Esc" banner.** Nothing in our code draws it: it's
-   the browser's own notice when a game takes the mouse (`requestPointerLock`, `kit/desktop.js`), and a page can't switch it
-   off. Find out what can be done: take the mouse as rarely as possible (menus in and out may be re-taken quietly if we
-   let go of it ourselves rather than by Esc), and compare browsers and the installed app. If it can't go
-   completely, tell the owner the choice left: show it once per session, or look around without taking the mouse.
 5. **A new look for the arcade and the controller, in the spirit of claude.dev and anthropic.com, as a swappable theme.**
    Owner: "how it does menus and hoverovers... the color scheme and fonts, I like all of that... make themes something
    where the CSS is centralized so we could switch themes out."

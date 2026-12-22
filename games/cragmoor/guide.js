@@ -9,7 +9,7 @@ export const GUIDE = [
     'L / R: change what you hold, or tap a slot along the bottom of the screen. START: the menu.\n' +
     'Every screen works by touch too: tap things, drag items, and tap outside a screen to close it.'],
   ['Keyboard and mouse',
-    'On a computer the world fills the window. Click it to look around with the mouse; Esc lets the mouse go and pauses.\n' +
+    'On a computer the world fills the window. Click it to look around with the mouse; P or Esc lets the mouse go and pauses (after P your browser doesn\'t show its notice about the mouse again).\n' +
     'W A S D: walk. Space: jump (twice in Creative to fly). Shift: sneak (slow, and you stop at edges; flying: down). ' +
     'Ctrl, or tap W twice: sprint.\n' +
     'Left click (hold): mine or attack. Right click (hold): use, place, eat. Middle click: pick the block you look at. ' +

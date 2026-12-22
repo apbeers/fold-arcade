@@ -60,6 +60,10 @@ export function createDesktop(sh) {
     if (Math.abs(wheelAcc) >= 60) { input.addWheel(wheelAcc, locked()); wheelAcc = 0; }
   }, { passive: false });
 
+  // The browser's own "press Esc to show your cursor" banner can't be turned off by a page. Chrome shows it each time
+  // the mouse is captured, except when the page itself let go last (tried in Chrome, December 2026): Esc is the
+  // browser letting go, so it comes back after an Esc, and doesn't after our menus and screens. So P opens the menu
+  // as well as Esc, and in full screen we ask for the Esc key too (Esc is then ours; held, it leaves full screen).
   // Desktop mouse look: click the game to capture the mouse; it moves input.look() (left button =
   // ZR, right button = ZL by default: KEYS in input.js). Esc releases it (and opens the menu).
   // A game turns capturing off while it shows a screen to click on: k.mouseLook = false; setting it
@@ -96,7 +100,7 @@ export function createDesktop(sh) {
     });
   }
   // "Click to play": a computer's game with mouse look, the mouse not captured, nothing over it.
-  const clickHint = h('div', { id: 'fa-click', hidden: true }, h('b', { textContent: 'Click to play' }), h('span', { textContent: 'Esc: menu' }));
+  const clickHint = h('div', { id: 'fa-click', hidden: true }, h('b', { textContent: 'Click to play' }), h('span', { textContent: 'P or Esc: menu' }));
   gameBox.append(clickHint);
   function showClickHint() {
     const on = canLock() && !locked() && !sh.overlayStep && !controls.open;
@@ -119,20 +123,21 @@ export function createDesktop(sh) {
     if (keyBar.hidden === on) keyBar.hidden = !on;
   }
 
-  // Keys the kit keeps for itself on a computer: F11 full screen, F3 stats; in the menu Tab moves.
+  // Keys the kit keeps for itself on a computer: P the menu, F11 full screen, F3 stats (P and F3 unless the game has them); in the menu Tab moves.
   function toggleFullscreen() {
     if (document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {});
     else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {});
   }
   document.addEventListener('fullscreenchange', () => {
     // in full screen Chrome lets the game keep Ctrl+W and friends (sprinting while moving won't close the tab)
-    if (document.fullscreenElement) navigator.keyboard?.lock?.(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyT', 'KeyN', 'Tab'])?.catch?.(() => {});
+    if (document.fullscreenElement) navigator.keyboard?.lock?.(['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyT', 'KeyN', 'Tab'])?.catch?.(() => {});
     else navigator.keyboard?.unlock?.();
     if (sh.menuOpen && !sh.overlayStep) sh.pause.refresh();
   });
   input.onKey = (e) => {
     if (controls.open) return controls.key(e);
     if (e.code === 'F11' && sh.L?.mode === 'desktop') { if (!e.repeat) toggleFullscreen(); return true; }
+    if (e.code === 'KeyP' && sh.L?.mode === 'desktop' && !sh.overlayStep && !e.ctrlKey && !input.byCode.has('KeyP')) { if (!e.repeat) input.onSystem?.('menu', 'escape'); return true; }
     if (e.code === 'F3' && !e.repeat && !sh.overlayStep && !input.byCode.has('F3')) { stats.set(!stats.on); return true; }   // (unless the game has its own use for F3)
     if (e.code === 'Tab' && !sh.overlayStep && (sh.menuOpen || k.menu.open)) { (sh.menuOpen ? sh.pause : k.menu).move(0, e.shiftKey ? -1 : 1); return true; }
     return false;

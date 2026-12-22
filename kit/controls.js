@@ -9,7 +9,7 @@
 //     ui: true shows Interface size (a wideView game: its HUD and menus smaller on a big screen; kept with
 //     the keys as `ui`, 1 to 0.5, for every such game on this device; onMouse is called on a change)
 //     .show() / .close(force) / .open / .key(e) (a key while open: true when used)
-//   keyHint(input, padLabels, mouse) -> 'WASD / arrows: move · Space: Jump · … · Esc: menu'   the line over the game
+//   keyHint(input, padLabels, mouse) -> 'WASD / arrows: move · Space: Jump · … · P or Esc: menu'   the line over the game
 
 import { BUTTONS, keyName, loadKeys, saveKeys } from './input.js';
 
@@ -56,7 +56,7 @@ export function keyHint(input, padLabels, mouse = true) {
   for (const r of pick) { const l = short(r.label); merged.set(l, merged.has(l) ? `${merged.get(l)} / ${keyOf(r)}` : keyOf(r)); }
   for (const [l, keys] of [...merged].slice(0, 7)) out.push(`${keys.replace('Wheel up / Wheel down', 'Wheel')}: ${l}`);
   if (!named.length && list.some((r) => r.name === 'start' && first(r))) out.push(`${keyName(first(list.find((r) => r.name === 'start')))}: START`);
-  out.push('Esc: menu');
+  out.push(input.byCode?.has('KeyP') ? 'Esc: menu' : 'P or Esc: menu');
   return out.join('   ·   ');
 }
 

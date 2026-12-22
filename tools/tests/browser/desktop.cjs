@@ -33,6 +33,11 @@ const VIEW = { width: 1440, height: 900 };
     const playing = await p.evaluate(async () => (await import('/games/snake/game.js'))._debug.state.state);
     check('…Space starts Snake', playing === 'play', playing);
 
+    await press(p, 'KeyP');
+    const byP = await until(() => p.evaluate(() => !document.getElementById('fa-menu').hidden), 2000);
+    await press(p, 'KeyP');
+    const goneP = await until(() => p.evaluate(() => document.getElementById('fa-menu').hidden), 2000);
+    check('P opens the pause menu and closes it', byP && goneP);
     await p.keyboard.press('Escape'); await frame(p);
     const m = await menu(p);
     check('Esc opens the pause menu, with Controls and Full screen', /Resume/.test(m) && /Controls/.test(m) && /Full screen/.test(m), m);
