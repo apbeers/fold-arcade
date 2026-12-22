@@ -1,6 +1,6 @@
 """Worlds and rooms over HTTP (one model: a room is a world with persistent=false): the player's list,
 create/rename/settings/delete, members, invite codes ("New code" revokes the old one), joining, a
-world's cloud-save store and the host lease (docs/online.md, "Worlds and rooms" and "Hosting")."""
+world's cloud-save store and the host lease (server/API.md, "Worlds and rooms" and "Hosting")."""
 
 import uuid
 

@@ -1,7 +1,7 @@
 """The one realtime socket each signed-in app keeps open (/ws): hello with the device token, then enter a
 world or room to be present there, relay small messages
 to one device there, and chat. Nothing sent here is stored. Server pushes (host changes, store changes,
-world list changes, kicks) arrive on the same socket. Message reference: docs/online.md ("Socket")."""
+world list changes, kicks) arrive on the same socket. Message reference: server/API.md ("Socket")."""
 
 import asyncio
 import json

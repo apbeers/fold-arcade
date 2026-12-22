@@ -1,6 +1,6 @@
 # Playing on several phones
 
-Multiplayer is part of the kit and goes through the platform server (`docs/online.md`): phones join with a
+Multiplayer is part of the kit and goes through the platform server (how: `docs/online.md`): phones join with a
 code (QR or four words), a friend's Join button or a link, from anywhere. It needs the internet on each phone;
 everything single-player stays offline. The server only passes messages on (and keeps worlds' saves and who
 hosts): **one player's phone runs the game**. There is no direct phone-to-phone link and no pairing without
@@ -29,8 +29,10 @@ Tests: `tools/tests/bots/kit-duo.mjs` (real server), `bots/knockabout.mjs`, `bot
 ## Model 2: host-led room, up to four phones or more (`together`, `kit/online.js`)
 
 For games with one world the host owns (Cragmoor, Kart Rally online). Guests send what they do; the host
-sends the world; if the host leaves or drops, another phone takes over. See "Add online play to a game" in
-`docs/online.md`. Big messages are split for you; `new k.net.Smooth({ delay, angles })` smooths other players.
+sends the world; if the host leaves or drops, another phone takes over. The room's calls and
+events are at the top of `kit/online.js`; the smallest example is `games/_template/game.js`. Guests send with
+`room.send(type, data)`; add `{ live: true }` for positions (an old one is worth nothing) and `{ resend: true }` for what must
+not be lost when the host changes. `chat: true` adds the chat overlay. Big messages are split for you; `new k.net.Smooth({ delay, angles })` smooths other players.
 Examples: `games/cragmoor/together.js`, `games/karts/online.js`. Tests: `bots/kit-online.mjs`,
 `bots/together.mjs`, `bots/karts-online.mjs`, `bots/cragmoor-online.mjs`.
 

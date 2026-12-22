@@ -1,70 +1,53 @@
 # Making or changing a game (`games/`)
 
-Each game is a folder, `games/<id>/`, with `game.js` as its entry. Games are isolated from each other: a game
-uses only its own files and the `k` object the kit hands it. Read `kit/AGENTS.md` for everything `k` offers.
+A game is a folder, `games/<id>/`, whose `game.js` exports the game. It sees only its own files and `k`.
+`kit/AGENTS.md` lists what `k` gives; the top of `kit/kit.js` is the full reference.
 
-## A new game, step by step
+## A new game
 
-1. `npm run new -- <id> "<Title>"` copies `games/_template/` to `games/<id>/` and adds it to `games/games.js`
-   (the home screen list). Give it a one-line `blurb` and a `color` there.
-2. Pick a controller with `pad` (`dpad-ab`, `dpad-abxy`, `dpad`, `stick-ab`, `stick-abxy`, `dual-stick`, `fps`)
-   and label buttons with `padLabels`.
-3. Put **all** game state in `init(k)` so New game starts clean. `update(dt, k)` runs 60 times a second;
-   `draw(ctx, k)` draws in 320 × 225 game pixels.
-4. Add `save()` / `load()` so the game resumes after the app closes, and `saveVersion`.
-5. Give it 3–8 `achievements` in `games.js` and call `k.achieve(id)` at those moments (`kit/AGENTS.md`).
-   Use `k.scores` for high scores, `k.ui.panel` for title and game-over screens, `k.ui.hud` for the score
-   line, `k.sound.play(...)` and `k.fx.burst(...)` for feedback. Don't write your own versions.
-6. Export `_debug` (the game's state and helpers) so tests can read it (the template does): the
-   smoke tests (random play, screens, save and resume) find the game by its line in `games.js`, nothing to add.
-   If it has physics or AI, write a bot in `tools/tests/bots/` (copy `karts.mjs`, or `cragmoor-farm.mjs` with `lib/cragmoor.mjs`).
-7. Explain the game in the game: the buttons (`padLabels`, a line on the title screen), and each thing when the
-   player meets it (a word as they pick it up, a hint when they're stuck). There is no manual to fall back on.
-   A game with more to learn has a How to play page in its own menu (`strumline`, `knockabout`).
-8. Make its home screen picture with `node tools/thumbs.cjs <id>` (server running). Every file in the
-   game's folder is downloaded for offline play by itself. The game must work fully offline: no network at start or in play.
+1. `npm run new -- <id> "<Title>"` copies `games/_template/` and adds the game to `games/games.js`. The copy is a
+   small complete game (menus, score, save with a conversion, playing with friends) that passes the tests: change it
+   into yours. In `games.js` give it a one-line `blurb`, a `color` and 3 to 8 `achievements`.
+2. Build it with the kit's pieces. Say how to play in the game itself: names on the buttons (`padLabels`), a line on
+   the title, a word as each new thing turns up. There is no manual. A game with more to learn has a How to play page
+   in its own menu (`strumline`, `knockabout`).
+3. Test: the smoke tests (every screen, random play, save and resume) find it by its line in `games.js`. Physics, AI or
+   rules get a bot, `tools/tests/bots/<id>.mjs` (copy `karts.mjs`), reading the game through its `_debug` export.
+4. `node tools/thumbs.cjs <id>` makes its picture for the home screen (`tools/test-server.sh start` first).
 
 ```js
 export default {
-  title: 'Breakout',
-  pad: 'dpad-ab',
+  title: 'Breakout', pad: 'dpad-ab',   // controllers: PAD_LAYOUTS in kit/pad.js
+  init(k) {},                // new game: ALL state is made here, so New game starts clean; show the title
+  update(dt, k) {},          // 60 times a second
+  draw(ctx, k) {},           // canvas 2D, 320 x 225
+  inMenu: () => false,       // true on your title or menus: the kit doesn't pause by itself there
   saveVersion: 1,
-  init(k) {},                // new game: reset all state, show the title screen
-  update(dt, k) {},          // k.input.pressed('a'), k.input.dir(), ...
-  draw(ctx, k) {},           // canvas 2D in game coordinates
-  save(k) {},                // optional: plain data for the game in progress, or null
-  load(data, k) {},          // optional: restore it; throw if it doesn't fit
+  save(k) {},                // plain JSON for the game in progress, or null when there is nothing to resume
+  load(data, k) {},          // put it back; throw if it doesn't fit (the kit keeps it aside)
 };
-export const _debug = { /* state for tests */ };
+export const _debug = { get state() { return s; } };   // for the tests
 ```
 
 ## Rules for every game
 
-- **Screen:** 320 × 225 game pixels. Gameplay may fill the top 40 rows under the status bar; text and buttons
-  stay below `k.insetTop`. On the closed Duo keep top-right HUD items at `k.hudRight` and out of `k.cover`;
-  menus are pages on `k.menu` (below), which keep clear of the pill themselves.
-- **Input:** only `k.input`. Menus, inventories and settings work both by tapping the game screen
-  (`k.input.pointer()`) and with the controller, and always have a visible way to close (✕, B, or a tap outside).
-- **No pause screen; menus on the kit's frame:** START opens the kit's menu. A
-  new game's own menus (title, levels, options) are pages on `k.menu`, short messages `k.notice` (the top pill, the only one; don't draw your own). A game may give its menus and notices their own look with `menuTheme` (`kit/AGENTS.md`). New games and
-  modes are picked on the game's own main screen. Graphics settings: opt in with `graphics: true` only if
-  the game needs them.
-- **Saves:** plain JSON; bump `saveVersion` when the shape changes; `load()` throws on data it can't use.
-- **3D:** `renderer: 'three'`; draw the HUD on the 2D `ctx`, which sits on top.
-- **Multiplayer:** reuse the kit's (`docs/multiplayer.md`). A lockstep game's step must be deterministic.
-- **Isolation:** never import another game's files or reach into the kit's internals. If you need something
-  the kit doesn't have and another game could use it, add it to the kit (`kit/AGENTS.md` → Changing the kit).
-- **Original content:** our own names, characters, art and music, even in a familiar genre. Art is drawn in
-  code (canvas shapes, pixel arrays), so no image files are needed.
-- **Battery:** the phone runs for hours; avoid work every frame that could be done once.
+- **Draw at 320 × 225, whatever the screen.** The kit fits it to every phone. The top 40 rows (`k.insetTop`) are under the
+  phone's status bar: play there, but put no words or buttons there. On the closed Duo the bar also covers the
+  top-right corner: `k.ui.hud` keeps clear of it; otherwise use `k.hudRight` and `k.cover`.
+- **Input only through `k.input`,** so touch, keyboard, Bluetooth controller, remapping and left-handed play all work.
+- **Menus are pages on `k.menu`, short messages `k.notice`.** They work by touch, mouse, keys and controller and always
+  have a way out. START opens the kit's pause menu: don't build one. Picking a mode or a level is on your own title.
+- **Everything works by tapping and with the controller**, and closes with ✕, B or a tap outside.
+- **Saves:** change what `save()` returns and you raise `saveVersion` and add to `saveMigrations`; keep every old step.
+  Players skip versions (`docs/saves.md`).
+- **Playing together:** `together: {...}` and the kit draws the lobby and handles the connection (`docs/multiplayer.md`).
+- **Art, sound and music are made in code.** They stay small, and are ours.
+- **Battery:** people play for hours. Do once what doesn't need doing every frame.
+- **Colours of your own menus:** `menuTheme`. Without it the pause menu follows the player's theme.
+- **3D:** `renderer: 'three'`, and draw the HUD on the 2D `ctx` over it. Add `graphics: true` only if it needs choices.
 
-## The games today
+## Look at these
 
-| id | Game | Good example of |
-|---|---|---|
-| `snake`, `breakout` | Classic 2D | The basics: state in `init`, saves, scores |
-| `karts`, `karts3d` | Kart Rally, 2D and 3D | Sharing logic between 2D and 3D (`karts/race.js`) |
-| `trucks` | Mud Monster | Physics, upgrades and stages |
-| `rivet` | Rivet Raid | A side-scroller with pixel-art sprites drawn in code |
-| `knockabout` | Knockabout | A deterministic simulation and two-phone lockstep play (`sim.js`) |
-| `cragmoor` | Cragmoor | 3D, IndexedDB worlds, first-person controls, touch menus, host-led multiplayer (`cragmoor/AGENTS.md`) |
+`snake`, `breakout`: the basics · `karts` and `karts3d`: one race in 2D and 3D, online for four · `trucks`: physics
+and upgrades · `rivet`: a side-scroller with sprites drawn in code · `knockabout`: two phones in lockstep (`sim.js`)
+· `strumline`: rhythm · `cragmoor`: 3D, big saves, a shared world.

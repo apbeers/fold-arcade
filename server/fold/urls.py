@@ -1,4 +1,4 @@
-"""Every URL of the platform server: the JSON API under /api/ (docs/online.md) and the staff admin."""
+"""Every URL of the platform server: the JSON API under /api/ (server/API.md) and the staff admin."""
 
 import json
 

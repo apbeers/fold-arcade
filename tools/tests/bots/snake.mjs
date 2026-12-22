@@ -1,5 +1,5 @@
 // Snake bot: a simple player that heads for the apple and avoids walls and its own body.
-// Checks: apples score and grow the snake, it speeds up, the wall ends the game, game over
+// Checks: each apple is worth exactly its points and grows the snake, it speeds up, the wall ends the game, game over
 // submits the score and A starts again, a save resumes, a broken save is refused, and a
 // completely full field ends the game cleanly instead of hanging.
 //
@@ -38,13 +38,25 @@ function steer(debug, ctl) {
   tap('a');
   check('A starts the game', debug.state.state === 'play');
   const slow = debug.interval();
-  let frames = 0;
-  while (debug.state.state === 'play' && frames < 60 * 120) { steer(debug, ctl); game.update(1 / 60, k); frames++; }
+  let frames = 0, apples = 0, golds = 0;
+  const wrong = [];
+  // one step of play, noting what each thing eaten did to the score and the length still to grow
+  const step = () => {
+    steer(debug, ctl);
+    const { score, eaten, bonus } = debug.state, size = debug.state.body.length + debug.state.grow;
+    game.update(1 / 60, k); frames++;
+    const now = debug.state, gold = !!bonus && !now.bonus && now.body[0].x === bonus.x && now.body[0].y === bonus.y;
+    const got = [now.score - score, now.body.length + now.grow - size], want = now.eaten > eaten ? [10, 1] : gold ? [50, 3] : [0, 0];
+    if (now.eaten > eaten) apples++; else if (gold) golds++;
+    if (String(got) !== String(want)) wrong.push(`${gold ? 'gold' : now.eaten > eaten ? 'apple' : 'nothing'}: ${got}, not ${want}`);
+  };
+  while (debug.state.state === 'play' && frames < 60 * 120) step();
   const s = debug.state;
+  check('an apple is 10 points and one longer, a gold one 50 and three longer, nothing else counts', apples > 5 && golds > 0 && !wrong.length, `${apples} apples, ${golds} gold; ${wrong.slice(0, 3).join('; ') || 'all right'}`);
   check('the bot eats apples and scores', s.score >= 100 && s.body.length > 10, `score ${s.score}, length ${s.body.length}, eaten ${s.eaten}`);
   check('it speeds up as it eats', debug.interval() < slow, `${slow.toFixed(3)}s → ${debug.interval().toFixed(3)}s a move`);
   // play on until it dies (it eventually traps itself), then the game-over flow
-  while (s.state === 'play' && frames < 60 * 600) { steer(debug, ctl); game.update(1 / 60, k); frames++; }
+  while (s.state === 'play' && frames < 60 * 600) step();
   for (let i = 0; i < 90; i++) game.update(1 / 60, k);
   check('the game ends and the score goes on the board', s.state === 'over' && submitted.length === 1 && submitted[0] === s.score, `${s.state}, submitted ${submitted}`);
   tap('a');

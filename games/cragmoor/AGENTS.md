@@ -1,133 +1,57 @@
 # Cragmoor (`games/cragmoor/`)
 
-An endless 3D block world: digging, building, survival, farming, animals, riding, and up to four phones
-playing together. The biggest game in the arcade, so read this map before changing it.
+An endless block world: dig, build, survive, farm, tame, alone or with friends in one world. The biggest game here. The
+owner wants it simple and polished: a solid core loop, few options, smooth on a phone. Prefer making what is there feel
+better over adding a thing.
 
-## Files
+## The shape of it
 
-| File | What's in it |
-|---|---|
-| `defs.js` | Every block (ids 1–127) and item (128–255; `RETIRED_ITEMS` are never used again): names, shapes, textures, hardness, drops (`dropsOf`), food, tools, armor; recipes (`RECIPES`, with stations `bench` and `forge`); sizes (`CHUNK`, `HEIGHT`, `SEA`) |
-| `gen.js` | World generation from the seed: `column()` (height and biome), `generateChunk()`, caves, ores, trees, ruins; then `structures.js` |
-| `world.js` | The live world: chunks loading around players, `get/set`, block rules (support, falling sand, water flow, fences joining), saving edited chunks to the world's store, the change list for shared worlds |
-| `mesh.js`, `worker.js` | Light flood-fill and chunk meshes (faces joined greedily, packed 19-byte vertices, which sections see each other), in web workers (or inline in Node); torches as leaning sticks, with where their flames go (`flames`, drawn by `render.js`) |
-| `visibility.js` | Cave culling: from the camera, which 16-block sections can be seen through open space; the rest of each chunk is left out of the frame (shadows still see it) |
-| `physics.js` | Moving boxes through blocks (`step`), collision shapes; `canHop` (what a walker may jump onto: never fences or gateways) and `gateNudge` |
-| `mobs.js` | Every creature (`MOBS`): models, food, taming, AI (`updateMobs`), breeding, riding and floating, spawning, saving kept animals |
-| `game.js` | The entry the kit loads: `init/update/draw/save/load`, the frame loop, time of day, options, the `_debug` export. Keep it thin: features live in the files below |
-| `state.js` | Shared live state every module imports: `S` (game state), `world`, `R` (renderer), `kk` (the kit's `k`), `T` (together); `newState`, `newPlayer`, `DEFAULT_OPTS`, `give`, `toast`. Change them only with `setS`, `setWorld`, ... |
-| `player.js` | Player movement (sprint: double flick of the stick), falling, trampling, swimming, eating (hold X), hurting, dying, respawning, hunger and air |
-| `actions.js` | Mining (`breakBlock`), using (`interact`), placing, eating, tilling |
-| `farm.js` | Crops and growers, wet and dry tilled soil (`soilWet`, `moisten`), trampling, grass spreading back (`tickSoil`, `S.sprout`), saplings and trees, leaves withering, eggs and loose items on the ground (`dropLoose`: what you mine, mob drops, your things when you die; `stow`: into the bag, and what doesn't fit at your feet: use it, not `give`, for anything a player earned) |
-| `fishing.js` | Fishing: casting, the float, bites, what you catch where (`catchTable`) |
-| `combat.js` | The bow (drawing, arrows flying, hitting, sticking) and the shield (blocking hits from in front) |
-| `structures.js` | Structures built by `gen.js` (ruined hamlets, cave dungeons, and the sunken halls of worlds from before save 3, `S.halls`), where they are (`nearestStructure`), what their chests hold (`chestLoot`) |
-| `mapview.js` | The compass dial and the map (small while held, big with X) |
-| `switches.js` | Levers, buttons and pressure plates opening doors and gates near them (state in the block's meta bit 8) |
-| `weather.js` | Rain and snow, light to heavy (`S.weather.hard`): when they come (host), how snow settles and melts (`settle`), lightning, the sound, what `render.js` draws (`weatherView`); `wetness()` for the rest of the game |
-| `settle.js` | Settled snow: never a block, never saved but for two numbers (`S.weather.lay`, `cold`). How cold a place is, how deep it lies, its mesh a chunk (worker) and its shader |
-| `wool.js` | Sheep: shearing, dyeing, wool growing back (colours, wool, carpets, beds and dyes are `COLORS` in `defs.js`) |
-| `creatures.js` | Feeding, taming, saddles, riding, boats, the hooks `mobs.js` calls back into, spit |
-| `worlds.js` | Starting a world, the list of worlds on the phone, opening one from the menu (`switchWorld`, never stuck: a timeout and a message), editing, deleting, parking a world that can't open, merging shared worlds |
-| `title.js` | Game modes (Survival, Creative, Peaceful) and the main menu, drawn by Cragmoor itself in its 320 × 225 look (not the kit's menu frame): Singleplayer (the worlds list, friends' worlds too: play, create, edit, share, delete), Multiplayer (host or join), Options, Guide, Continue; worlds kept safe shown greyed with why. Every label is cut to its box (`fit`) |
-| `sounds.js` | Every Cragmoor sound effect (`snd.<name>(k)`): steps by ground, creature calls, nature |
-| `ambient.js` | Music mood (title, day, night, cave) through `k.music`, wind and water loops, birds, crickets, drips, animals calling |
-| `desktop.js` | Keyboard and mouse on a computer: the key map (`KEYS`, the game's `keys`), the keys that aren't kit buttons (hotbar 1–9, drop, pick block, the Guide, players, map, hide HUD, debug: `desktopKeys`), what Esc closes first (`escapeKey`), when the mouse is free for menus (`wantsMouse`). Mouse clicks, hover and the wheel in the bag and craft screens are `mouseScreen` in `screens.js` (the main menu's own mouse is `title.js`) |
-| `screens.js` | HUD and the screens, all drawn here and read through `k.ui.fitMenu` / `menuPoint`: Bag, Chest, Craft, Items (Creative), Options, Players (while playing together), Guide, and Where do you start (a join, `worlds.js` `askJoinSpot`); the tab row, ✕, touch, mouse and controller; what's under the crosshair. Messages are `toast()` (state.js → `k.notice`, the top pill); the item name by the hotbar is `itemTag` (HUD). Menus are checked for clipped labels by `browser/cragmoor-menus.cjs` |
-| `goals.js` | Goals for new players (`GOALS`: id, name, how, done-check), the HUD hint (off by default: Options → Goals) and the Guide's Goals topic |
-| `guide.js` | The Guide: Cragmoor's own (the bag's Guide tab, the title screen, T on a computer); the arcade has none. **Add or update a topic whenever you add a feature players need to learn** |
-| `render.js`, `atmos.js`, `post.js` | Three.js scene: chunks, creatures, items, sky and sun, shadows, the Shaders look |
-| `looks.js`, `lamps.js`, `tufts.js`, `fireflies.js` | The Shaders looks: what each frame is told (wet ground, moon phase, wind), coloured block light (worked out in `mesh.js`'s light flood), grass tufts and flowers near you, fireflies. With Shaders off none of it draws: the picture stays as it was |
-| `quality.js` | Graphics (the kit's selector, `k.graphics`, kept per device: Auto, Low, Medium, High, Ultra, Resolution on a computer) on the kit's `k.quality`: everything the game can draw (`FULL`) and the ladder of what each lower level leaves out (looks, sharpness, shadows, Shaders, view), applied by `game.js` `applyOpts`, read through `inEffect()` |
-| `textures.js` | Every texture and icon, drawn in code into one atlas |
-| `formats.js` | Save formats and the conversions from every older version (`F`: `save`, `saveSteps`, `world`, `worldSteps`); opening old worlds safely (`prepareWorld`) |
-| `together.js` | Playing together online through `k.online`: the host owns the world and creatures, guests send what they do; merging shared worlds |
-| `inventory.js` | Bags, stacks, crafting, wear |
+- `game.js` is the entry and the loop. Keep it thin: a feature lives in the file of its area, or a new one.
+- `state.js` holds what every file shares: `S` (the game), `world`, `R` (renderer), `kk` (the kit's `k`), `T` (together).
+  Replace them only with `setS`, `setWorld`…, or other files keep the old one.
+- **The world:** `defs.js` (every block, item, recipe) → `gen.js` and `structures.js` (made from the seed) → `world.js` (live
+  chunks, block rules, saving) → `mesh.js` in `worker.js` (light, faces) → `render.js`, `atmos.js`, `post.js` (the picture).
+  Only what players changed is saved; the rest is made again from the seed. So **changing `gen.js` changes the untouched
+  land of worlds people already have**, with a seam where they have built.
+- **Playing:** `player.js` (moving, hunger, harm), `actions.js` (mining, using, placing), `inventory.js`, `mobs.js` and
+  `creatures.js`, `farm.js`, `fishing.js`, `combat.js`, `switches.js`, `wool.js`.
+- **Weather:** `weather.js` decides it. Settled snow (`settle.js`) is not a block: it is worked out from the weather and
+  the place, so it costs two saved numbers and nothing over the network.
+- **Screens:** `title.js` (main menu), `screens.js` (HUD, bag, craft, map, options), `guide.js`, `goals.js`. Drawn by Cragmoor,
+  not the kit's menu frame, for its slots and dragging. `desktop.js` has the keys on a computer.
+- **Worlds and playing together:** `worlds.js` (starting, opening, parking a world), `together.js` (host and guests),
+  `formats.js` (save versions).
+- **Graphics levels:** `quality.js` says what each lower level leaves out. How it looks is never an option of its own: it
+  belongs to a level, so Auto can keep the game smooth.
 
-## How to add things
+## Adding things
 
-- **A block:** `block(id, key, name, {...})` in `defs.js` with an unused id below 128, a texture painter
-  `P.<key>` in `textures.js`, and a recipe if it's craftable. Special behaviour goes in `world.js` (rules) or
-  `actions.js` (`interact`, `place`).
-- **An item:** `item(id, key, name, {...})` in `defs.js` with an unused id from 128 up (check the list), an icon
-  painter in `textures.js`, a recipe. Item flags the game already understands: `food`, `fuel`, `tool`, `armor`,
-  `plants`, `throws`, `places`, `vehicle`.
-- **A creature:** an entry in `MOBS` (`mobs.js`) with its box model (parts tagged `leg`, `arm`, `saddle`),
-  food (`eats`), taming (`tames`, `tameAfter`, `pet`, `rideable`), drops, and add it to the spawn mix in
-  `trySpawn`. Saved automatically once kept or tamed.
-- **An option:** a row in `optionRows()` (`screens.js`) and a default in `DEFAULT_OPTS` (`state.js`). Options are
-  saved per phone, not per world. Keep them few: give things one good fixed behaviour. How it looks is no option:
-  it belongs to a Graphics level (`quality.js`).
+- **A block:** `block(...)` in `defs.js` with an unused id below 128, a painter `P.<key>` in `textures.js`, a recipe if it is
+  made. What it does: `world.js` (rules) or `actions.js`. Its steps' sound: its material in `sounds.js`.
+- **An item:** `item(...)`, an unused id from 128. **Never use an id in `RETIRED_ITEMS` again:** old bags still hold them.
+- **A creature:** an entry in `MOBS` (`mobs.js`), and the spawn mix in `trySpawn`.
+- **An option:** `optionRows()` in `screens.js` and `DEFAULT_OPTS` in `state.js`. Kept per phone. Think twice: one good fixed
+  behaviour beats a choice.
+- **Anything a player must learn:** a topic in `guide.js`. (Cragmoor keeps its Guide; no other game has one.)
 
-- **A feature:** put it in the file of its area above, or a new file for a new area (fishing, weather, ...),
-  and call it from `game.js`'s loop. Don't grow `game.js`.
+## Rules, and why
 
-## Rules specific to Cragmoor
+- **Everything must work for a guest too.** Only the host runs creatures, crops, weather and spawning; a guest sends
+  what it did (`T.s.send`) and the host applies it in `together.js`. If a guest can't do something, say so with a toast.
+  Phones on an older version may be in the same world: accept the old message as well.
+- **Saves:** read `SAVES.md` before changing what is saved. A new field defaults when it's missing; anything more is a
+  step in `formats.js`.
+- **Nothing a player earned disappears.** Hand things over with `stow` (`farm.js`), not `give`: what doesn't fit lands at
+  their feet.
+- **Peaceful is the player's own, Creative is the world's.** In one world a peaceful player and a surviving one stand side by
+  side; ask `mobs.js` `isPeaceful` about the player, never about the world.
+- **The frame budget is tight.** Heavy work goes to the workers or runs once, never over every block every frame. With Shaders
+  off the picture must not change when you add a look (`browser/cragmoor-looks.cjs` compares pixels).
+- **Labels stay inside their boxes:** a new screen joins `browser/cragmoor-menus.cjs`.
 
-- Multiplayer: anything that changes the world or creatures must work for a guest too. The guest sends a
-  message (`T.s.send(...)`) and the host applies it in `together.js`; only the host runs creatures, crops and
-  spawning. If a guest can't do something yet, show a toast saying so.
-- Saves: player and world state in `save()`/`load()` (plain JSON); changed chunks in the world's store by `world.js`.
-  New saved fields must load from older saves (default them). Anything more than a new field: see "Saves" below.
-- Modes: Survival or Peaceful is the PLAYER's (`k.store` `playerMode`, synced to their devices; `title.js` `setMode`,
-  `peacefulIn`): `S.peaceful`/`S.creative` are your own, `S.worldPeaceful` is what the world was made with (the only
-  one saved in the world; Creative is the world's). Guests send their mode with `p` (`m`); the host's creatures use
-  it (`mobs.js` `isPeaceful`, `isMonster`, `provoke`; `player.js` `harmPlayer`: night monsters ignore Peaceful
-  players unless provoked, other creatures do a quarter of the harm). A join asks where to start (`worlds.js`
-  `askJoinSpot`: next to a player, or where you left off, `joinAt` in `k.store`).
-- Menus are Cragmoor's own (the kit's frame is for the START pause menu, Share and Scan): keep every label inside
-  its box, and add a new page to `browser/cragmoor-menus.cjs`.
-- Keep the frame rate: heavy work goes in the workers or runs once, not every frame for every block.
-- To see how something looks: `node tools/cragmoor-shot.cjs <name> "<js with d = _debug>"` (server running)
-  writes `tools/tests/out/shot-<name>.png`, e.g. `"d.openScreen(d.S, 'guide')"`.
-- Test with `tools/tests/run.sh --changed` (or `run.sh cragmoor` for all: the `bots/cragmoor-*.mjs` files, split by area, plus the browser test), `bots/together.mjs`
-  (two copies playing together), `bots/cragmoor-coop.mjs` (nothing a player has is lost), and `browser/cragmoor.cjs` and `browser/together.cjs`.
+## Trying it
 
-## Saves (they must survive every update)
-
-A player may be several updates behind, and may have many worlds on the phone. Every save from any older
-version must still open, and nothing may ever destroy one: an update with a bug must leave the save
-untouched so the next update can open it.
-
-What is saved, and where:
-
-| What | Where | Version |
-|---|---|---|
-| **Your part of a world** (bag, place, health, goals…: `MINE` in `formats.js`) | `k.worlds.mine(id)`: a record per player in the world's store, never in `meta`, so players of a shared world don't overwrite each other (`saveWorld`, `myPart` in `worlds.js`) | `sv` |
-| The world being played: player, chests, creatures, time… (`game.save()`'s JSON) | the kit's save slot, and, once the world has opened, split into its store's `meta` and your part | `F.save` (`game.saveVersion`), also written as `sv` |
-| Every world on the phone | its own store, `k.worlds.store(id)` (kept and synced by the kit): `meta` (the save JSON); the list in `k.store` `worlds` | `sv` |
-| Edited chunks, a shared world's change list | the world's store: `<cx>,<cz>` (`{ b, m }`, run-length coded), `changes` | `format` (`{ v }`; none = 1) |
-| Kept copies | `was<v>:<key>` (before a conversion), `bad:<key>` (a chunk that couldn't be read), `meta.v<n>` (a save before conversion) | |
-
-Versions are listed for Copy report through `dataVersions` in `game.js` (`F.save`, `F.world`). Options are per phone (`k.deviceStore`). Cragmoor never picks storage names beyond these keys: the kit does.
-
-**Changing a saved shape**: never change how old data is read in place. In `formats.js`:
-
-- The JSON save: bump `F.save` and add `F.saveSteps[n] = (save) => newSave` (from `n - 1` to `n`). The kit runs
-  it for the save slot (`saveMigrations`), `upgradeSave()` for the other worlds and for shared copies.
-- Blocks or meta (renumbering blocks, a new meta layout): bump `F.world` and add
-  `F.worldSteps[n] = { chunk(blocks, meta, key), changes(list) }`. It runs when a world is opened
-  (`World` → `prepareWorld`), for every saved chunk, oldest step first.
-- A save step may get a whole save (the slot), or only the world's part or a player's part: touch only what's there.
-- Never remove or change a shipped step: old saves still need it. Steps get plain data and must not
-  depend on anything else in the game that may change later.
-- Add a check to `tools/tests/bots/cragmoor-saves.mjs` for the new step with data in the old shape.
-
-**What keeps saves safe** (keep it that way when changing `world.js`, `worlds.js` or `together.js`):
-
-- A world is converted in memory first. Only when every chunk converted are the originals copied to
-  `was<v>:`, the converted ones written and the new format recorded. A run cut off half way starts again
-  from the copies. The copies are deleted after the converted world has been played for 30 seconds
-  (`world.confirm()`).
-- If a conversion throws, or the world is from a newer version, nothing is written: `world.failed` is set,
-  the world never loads chunks or writes, and `parkWorld()` takes the player back to the worlds list with
-  "… needs an update to open; it's kept safe". The world stays in the list, greyed ("Made by a newer
-  Cragmoor · kept safe"); Continue skips it, Edit refuses it; picking it again (after an update) tries again.
-  A save conversion that throws does the same from `switchWorld()`.
-- A chunk write the phone refuses stays in memory and is retried (`World.put`); the kit shows its notice.
-- A chunk record that can't be decoded (`decodeChunk` checks its length and block ids) is copied to
-  `bad:` before anything can save over it, and the chunk is made fresh from the seed meanwhile. A
-  database error while loading a chunk never makes it look like untouched ground.
-- Playing together: the host sends its world format in `welcome`; a guest with another format leaves with
-  a message, and a guest whose own copy can't be converted yet doesn't share it (`copyOf` → `kept`).
-- A world's store is removed (`k.worlds.remove`) only when the world is deleted.
+- `tools/tests/run.sh --changed` picks the right part of a long list; `run.sh cragmoor` runs all of it.
+- To see something: `node tools/cragmoor-shot.cjs <name> "<js, with d = _debug>"`, for example
+  `"d.openScreen(d.S, 'guide')"` (`tools/test-server.sh start` first), writes `tools/tests/out/shot-<name>.png`.
+- `node tools/cragmoor-renderbench.cjs <label>` measures fixed views; `--diff A B` compares them.

@@ -1,6 +1,6 @@
 """Settings for the platform server. Everything that differs between a laptop and Heroku comes from
 environment variables (Heroku "config vars"); the limits players' apps rely on are at the bottom and are
-listed in docs/online.md ("Limits")."""
+listed in server/API.md ("Limits")."""
 
 import os
 from pathlib import Path
@@ -185,7 +185,7 @@ DEBUG_LOG_MAX_ROWS = env_int("DEBUG_LOG_MAX_ROWS", 20000)  # from the server, an
 DEBUG_LOG_KEY = env("DEBUG_LOG_KEY", "")  # optional extra read key for /api/debug (16 characters or more)
 RATE_DEBUG_LOG = (30, 60)  # batches of phone events, per IP
 
-# ---------------------------------------------------------------- limits (docs/online.md, "Limits")
+# ---------------------------------------------------------------- limits (server/API.md, "Limits")
 # Request bodies: a push of many save pieces at once.
 DATA_UPLOAD_MAX_MEMORY_SIZE = env_int("BODY_MAX_BYTES", 4 * 1024 * 1024)
 PIECE_MAX_BYTES = env_int("PIECE_MAX_BYTES", 1024 * 1024)  # one save piece's JSON
@@ -204,7 +204,7 @@ TIDY_EVERY_SECS = env_int("TIDY_EVERY_SECS", 86400)  # 0: never
 ROOM_IDLE_SECS = env_int("ROOM_IDLE_SECS", 120)  # an empty room closes after this
 ASK_SECS = 600  # an ask to join waits this long for the owner's answer
 
-# Host lease (docs/online.md, "Hosting")
+# Host lease (server/API.md, "Hosting")
 LEASE_SECS = env_int("LEASE_SECS", 10)
 HOST_GONE_SECS = env_int("HOST_GONE_SECS", 2)  # a host whose device left the world: its lease ends this soon
 OWNER_GONE_SECS = env_int("OWNER_GONE_SECS", 10)  # owner-only world: the owner's dropped phone has this long to come back

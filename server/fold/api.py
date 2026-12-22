@@ -1,6 +1,6 @@
 """What every API view shares: the @api decorator (methods, device-token auth, rate limits, JSON body,
 errors as {"error": code, "message"}), the client's IP, time formatting and input checks.
-Error codes are part of the client contract: docs/online.md ("Errors")."""
+Error codes are part of the client contract: server/API.md ("Basics")."""
 
 import functools
 import json

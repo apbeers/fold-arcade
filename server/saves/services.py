@@ -1,4 +1,4 @@
-"""The sync protocol's server side (docs/online.md, "Cloud saves"): push pieces (last writer wins, or
+"""The sync protocol's server side (server/API.md, "Cloud saves"): push pieces (last writer wins, or
 compare-and-set with `base`), pull what changed since a revision, quotas, archiving, and nudging the
 player's other devices (and a world's members) over their sockets after each write."""
 

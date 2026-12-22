@@ -2,7 +2,7 @@
 
 Django app on one Heroku web dyno: players and devices, cloud saves, shared worlds and short-lived rooms,
 invites, presence, the host lease, relay and chat. **It never runs a game** and has no
-game-specific code: every game uses it the same way. The client contract is `docs/online.md`; keep it exact
+game-specific code: every game uses it the same way. The client contract is `server/API.md`; keep it exact
 when you change behaviour (it's what the kit is built against).
 
 | Path | What it is |

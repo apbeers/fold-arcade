@@ -1,6 +1,6 @@
 // Cragmoor: save formats, and the conversions that bring old saves and worlds up to date.
-// A player several updates behind runs every conversion in turn, oldest first. Read the
-// "Saves" section of games/cragmoor/AGENTS.md before changing what is saved.
+// A player several updates behind runs every conversion in turn, oldest first. Read
+// games/cragmoor/SAVES.md before changing what is saved.
 //
 // Two kinds of saved data, each with its own version number:
 //

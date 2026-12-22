@@ -1,5 +1,5 @@
 """Who is in which world right now, and pushing events to sockets. In memory: the server runs as one process
-on one dyno (docs/online.md, "Realtime"), so a dict behind a lock is the whole presence system; it empties
+on one dyno (server/API.md, "Socket"), so a dict behind a lock is the whole presence system; it empties
 on restart and the apps simply enter again when their socket reconnects.
 
 Socket groups (channel layer): p_<player> every socket of a player, d_<device> one device's sockets,

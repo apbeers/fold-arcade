@@ -1,5 +1,5 @@
 // The vault's online half: the player and this device on the platform server, and keeping every synced
-// store (kit/vault.js) the same on all the player's devices (docs/online.md → Players, Cloud saves). The only
+// store (kit/vault.js) the same on all the player's devices (server/API.md → Players, Cloud saves). The only
 // file that talks to the server's player, save and sync endpoints. Nothing here is ever waited on by play: it
 // works in the background, from what the vault already holds, and offline it simply waits.
 //
@@ -30,7 +30,7 @@
 //   cloud.dropWorld(space, id)        a world deleted here: deleted (or left) on the server too
 //   cloud.worldName(space, id, name)  the name a world is registered under
 //   cloud.live                        the socket for online play (kit/online.js): open(), send, on(fn), welcome
-//   await cloud.request(method, path, body)   any other call of docs/online.md (signed in first); worldRole(uuid, role)
+//   await cloud.request(method, path, body)   any other call of server/API.md (signed in first); worldRole(uuid, role)
 // People and sharing (kit/people.js builds the screens' flows on these):
 //   await cloud.setLook({ color, icon })   the player's colour and picture
 //   cloud.prefs() { auto_friends, show_presence } (kept here), await setPrefs({...}); await friends();

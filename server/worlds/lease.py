@@ -1,6 +1,6 @@
 """The host lease: which device hosts a world's online play. Every change is one conditional UPDATE
 (compare-and-set), so when several members claim at once exactly one wins, on Postgres and SQLite alike.
-Timing (docs/online.md, "Hosting"): the host renews every LEASE_SECS/3; a lease not renewed for LEASE_SECS
+Timing (server/API.md, "Hosting"): the host renews every LEASE_SECS/3; a lease not renewed for LEASE_SECS
 lapses and any present member may claim it; a leaving host hands over or releases. A host whose device leaves
 the world (its socket closed) keeps the lease only HOST_GONE_SECS more."""
 

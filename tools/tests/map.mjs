@@ -159,7 +159,7 @@ export const PARTS = {
 export const GATE = ['browser/screens', 'browser/saves', 'browser/arcade', 'browser/touch', 'browser/updates', 'browser/layout', 'browser/new-game'];
 
 // Every other path: [pattern, tests, why]. First match wins; a path no rule matches runs everything.
-const DOCS = ['bots/testmap'];
+const DOCS = ['bots/testmap', 'bots/docs'];
 export const PATHS = [
   [/\.md$|^docs\/|^CLAUDE\.md$/, DOCS, 'docs'],
   [/^manifest\.webmanifest$|^icons\//, ['bots/files', 'bots/storage-only', 'browser/arcade'], 'the offline file list, app manifest and icons'],

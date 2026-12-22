@@ -1,6 +1,6 @@
 # Tests, the test server and deploys
 
-The full list of tests and what each checks is in `tools/tests/README.md`.
+How to write one: `tools/tests/README.md`. What each test checks: its first lines.
 
 ## Running tests
 
@@ -18,22 +18,12 @@ The full list of tests and what each checks is in `tools/tests/README.md`.
 - **New features add tests in their own file**, named after the game or kit module
   (`bots/cragmoor-<feature>.mjs`, `bots/kit-<module>.mjs`), so they are picked by `--changed` without editing
   shared lists; `bots/testmap.mjs` fails if a test is reachable from no change.
+- If you retune physics, tracks or balance, change the bot's thresholds on purpose and say so in the commit.
 - By hand: `tools/test-server.sh start` (this checkout's server, its own port), then `node tools/tests/...`,
   then `tools/test-server.sh stop`. Never `pkill -f`. Keep each foreground command under 2 minutes; run long
   suites in the background.
 - The platform server (`server/`) has its own pytest suite: `tools/tests/run.sh server` (about 10 s; picked by
   `--changed` for `server/`, part of "all" when `uv` is installed). See `server/AGENTS.md`.
-
-## How tests work
-
-- **Bots** load a game in Node with `tools/tests/lib/kit-stub.mjs`, press buttons through `ctl`, call
-  `game.update(1/60, k)` and read the game's `_debug` export. Cragmoor's world code runs in Node too
-  (`workers: false`, no renderer).
-- **Browser tests** use `tools/tests/lib/browser.cjs`, which fakes the Duo (or a plain phone). Screenshots go
-  to `tools/tests/out/` (gitignored).
-- A new game: export `_debug` (the template does). The smoke tests find it by its line in `games/games.js`.
-- If you retune physics, tracks or balance, change the bot's thresholds deliberately and say so in the commit.
-- A test that fails only sometimes is a bug: find out why (print the state when it fails) rather than re-running.
 
 ## Deploying
 
@@ -65,14 +55,3 @@ Something broken went live and a fix will take a while:
 Don't go back past a commit that raised a save version (`saveVersion`, `kit/versions.js`): the older game can't
 read saves the newer one has already converted. For the server, revert on `main` and push; it has no such button
 (database migrations only go forward).
-
-## Updates on players' phones
-
-Offline downloads and updates are per group (the platform and each game): see "Offline and updates" in
-`kit/AGENTS.md`. `files.json?check=...` and downloads (`?check=<hash>`) bypass the service worker.
-
-## Testing saves without waiting
-
-Games save every 3 minutes of play (and at once on pause, Home or switching apps). Tests never wait for that:
-in the browser open `play.html?g=<id>&autosave=2` (saves every 2 s); in a bot set `g.k.autosaveSecs = 3`
-(Cragmoor's timed chunk writes follow it). `browser/saves.cjs` and `bots/cragmoor-moves.mjs` show both.

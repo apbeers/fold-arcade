@@ -1,4 +1,4 @@
-"""Friends and ask-to-join over HTTP (docs/online.md, "Friends"): the friends list with what each is doing,
+"""Friends and ask-to-join over HTTP (server/API.md, "Friends"): the friends list with what each is doing,
 removing a friend, joining a friend's world or room directly where allowed, and asks: a player asks a world's
 owner to let them in, the owner (on any of their devices) says yes or no."""
 

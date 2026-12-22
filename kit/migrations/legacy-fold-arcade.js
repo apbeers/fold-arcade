@@ -1,7 +1,7 @@
 // MIGRATION 'legacy-fold-arcade' (layout 0 -> 1): carries what the arcade kept before the vault existed
 // (before 2026-12-21, commit 5f82746) into the vault. PERMANENT (the owner's decision): a phone
 // that hasn't opened the arcade since then can still turn up with its saves, and it is the worked example for
-// the next migration (kit/AGENTS.md, Data migrations). It is the only file allowed to read the old names
+// the next migration (docs/saves.md). It is the only file allowed to read the old names
 // (tools/tests/bots/storage-only.mjs).
 //
 // The old layout (git show 5f82746^:kit/storage.js, saves.js, db.js):
