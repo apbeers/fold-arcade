@@ -1,21 +1,95 @@
 // Cragmoor: Sound effects for actions, made by the kit's synth.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { BLOCKS } from './defs.js';
+import { BLOCKS, B } from './defs.js';
+import { S, world } from './state.js';
+import { MOBS } from './mobs.js';
+
+// ---------------------------------------------------------------- what things are made of
+// A small set of materials, each with one sound: a step on it. Digging, breaking, placing and landing are the
+// same sound, louder and longer. n: noises [seconds, volume, low-pass Hz, delay]; t: tones [Hz, to Hz, seconds,
+// volume, delay, wave]. (The duller a noise, the more volume it needs to sound as loud.)
+const MATERIALS = {
+  grass: { n: [[0.06, 0.05, 1500], [0.05, 0.022, 3200, 0.04]] },                                  // a soft swish
+  dirt:  { n: [[0.055, 0.1, 650]], t: [[105, 65, 0.05, 0.035]] },                                 // a dull thud
+  sand:  { n: [[0.09, 0.036, 4200], [0.06, 0.02, 6500, 0.05]] },                                  // a long hiss (gravel too)
+  stone: { n: [[0.025, 0.03, 5000]], t: [[1500, 900, 0.025, 0.022]] },                            // a hard click
+  wood:  { n: [[0.025, 0.035, 1600]], t: [[245, 165, 0.055, 0.055]] },                            // a hollow knock
+  snow:  { n: [[0.03, 0.075, 1900], [0.03, 0.06, 1400, 0.035], [0.04, 0.05, 1000, 0.07]] },       // a crunch in three grains
+  wool:  { n: [[0.075, 0.1, 420]] },                                                              // hardly anything
+  glass: { n: [[0.015, 0.012, 9000]], t: [[2300, 1900, 0.04, 0.02, 0, 'sine']] },                 // a clear tick
+  water: { n: [[0.13, 0.055, 1500], [0.09, 0.03, 3500, 0.05]], t: [[420, 760, 0.07, 0.022, 0.03, 'sine']] },   // a splash
+};
+const DIRT = ['dirt', 'clay', 'farmland'], SOFT_GREEN = ['turf', 'thatch', 'ashleaves', 'pineleaves'], CLEAR = ['glass', 'ice', 'lantern', 'glowgel'];
+function kindOf(b) {
+  if (!b) return null;
+  const { key, shape } = b;
+  if (key === 'water') return 'water';
+  if (/^snow/.test(key)) return 'snow';
+  if (SOFT_GREEN.includes(key) || shape === 'cross' || shape === 'crop' || shape === 'cactus') return 'grass';
+  if (DIRT.includes(key)) return 'dirt';
+  if (key === 'sand' || key === 'gravel') return 'sand';
+  if (b.color != null || shape === 'bed') return 'wool';
+  if (CLEAR.includes(key)) return 'glass';
+  if (b.tool === 'axe' || ['torch', 'lever', 'button', 'plate'].includes(shape)) return 'wood';
+  return 'stone';
+}
+const KIND = BLOCKS.map((b) => (b.id ? kindOf(b) : null));
+export const materialOf = (id) => KIND[id] || null;
+
+// One material heard at a loudness (1: your own step); long stretches it. A little higher or lower each time.
+function hear(k, mat, loud = 1, long = 1) {
+  const m = MATERIALS[mat];
+  if (!m || loud < 0.05) return;
+  const r = 0.9 + Math.random() * 0.22;
+  for (const [dur, vol, filter, delay = 0] of m.n || []) k.sound.noise({ dur: dur * long, vol: vol * loud, filter: filter * r, delay: delay * long });
+  for (const [freq, to, dur, vol, delay = 0, type = 'triangle'] of m.t || []) k.sound.tone({ freq: freq * r, to: to * r, dur: dur * long, type, vol: vol * loud, delay: delay * long });
+}
+
+// What someone's feet are on: shallow water, a carpet on the floor, else the block below (or, right at an edge,
+// the one a foot still rests on). Null in the air or swimming.
+export function groundAt(x, y, z, r = 0.25) {
+  const fy = Math.floor(y + 0.02), feet = world.get(Math.floor(x), fy, Math.floor(z));
+  if (feet === B.water) return world.get(Math.floor(x), fy + 1, Math.floor(z)) === B.water ? null : 'water';
+  if (feet > 0 && BLOCKS[feet].shape === 'carpet') return 'wool';
+  const by = Math.floor(y - 0.1);
+  for (const [dx, dz] of [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]]) {
+    const id = world.get(Math.floor(x + dx), by, Math.floor(z + dz));
+    if (id > 0 && BLOCKS[id].solid) return KIND[id];
+  }
+  return null;
+}
+
+// The steps of friends and animals close by, quieter the further they are.
+const NEAR = 11;
+export function othersSteps(dt, k) {
+  const P = S.player;
+  for (const list of [S.others, S.mobs]) for (const m of list || []) {
+    const go = Math.abs(m.vx) + Math.abs(m.vz);
+    if (go < 0.4 || m === P.riding) continue;
+    const dx = m.x - P.x, dy = m.y - P.y, dz = m.z - P.z, d2 = dx * dx + dy * dy + dz * dz;
+    const t = MOBS[m.type];
+    if (d2 > NEAR * NEAR || !t || t.flies || t.boat) continue;
+    m.stepD = (m.stepD || 0) + Math.hypot(m.vx, m.vz) * dt;
+    if (m.stepD < (t.figure ? 1.9 : 1.2)) continue;
+    m.stepD = 0;
+    hear(k, groundAt(m.x, m.y, m.z), (t.figure ? 0.7 : 0.32) * (1 - Math.sqrt(d2) / NEAR));
+  }
+}
 
 // ---------------------------------------------------------------- sounds
 export const snd = {
-  dig: (k, id) => k.sound.noise({ dur: 0.05, vol: BLOCKS[id]?.tool === 'pick' ? 0.05 : 0.035 }),
-  break: (k) => { k.sound.noise({ dur: 0.12, vol: 0.08 }); k.sound.tone({ freq: 140, to: 70, dur: 0.1, type: 'triangle', vol: 0.08 }); },
-  place: (k) => k.sound.tone({ freq: 200, to: 120, dur: 0.06, type: 'triangle', vol: 0.12 }),
-  // footsteps sound like what you walk on: stone clicks, wood knocks, soft earth, crunchy sand and snow
-  step: (k, id) => {
-    const b = BLOCKS[id], key = b?.key || '';
-    if (/sand|snow|gravel/.test(key)) { k.sound.noise({ dur: 0.07, vol: 0.022 }); k.sound.noise({ dur: 0.04, vol: 0.012, delay: 0.05 }); }
-    else if (b?.tool === 'pick') { k.sound.tone({ freq: 1500 + Math.random() * 300, to: 900, dur: 0.025, type: 'triangle', vol: 0.02 }); k.sound.noise({ dur: 0.02, vol: 0.012 }); }
-    else if (b?.tool === 'axe') k.sound.tone({ freq: 240 + Math.random() * 30, to: 170, dur: 0.05, type: 'triangle', vol: 0.05 });
-    else k.sound.noise({ dur: 0.045, vol: 0.016 });
+  dig: (k, id) => hear(k, KIND[id], 1.3),
+  break: (k, id) => {
+    const mat = KIND[id] || 'stone';
+    hear(k, mat, 2.2, 1.8);
+    if (mat === 'glass') [0.03, 0.06, 0.1].forEach((d) => k.sound.tone({ freq: 2200 + Math.random() * 1800, to: 1700, dur: 0.07, type: 'sine', vol: 0.03, delay: d }));
+    else if (mat === 'stone' || mat === 'wood') k.sound.tone({ freq: 140, to: 70, dur: 0.1, type: 'triangle', vol: 0.07 });
   },
+  place: (k, id) => { hear(k, KIND[id] || 'stone', 1.7, 1.2); k.sound.tone({ freq: 190, to: 120, dur: 0.05, type: 'triangle', vol: 0.05 }); },
+  // a footstep on what's under you (loud: sprinting more, sneaking hardly)
+  step: (k, mat, loud = 1) => hear(k, mat, loud),
+  land: (k, mat, speed) => hear(k, mat, Math.min(2.4, 0.9 + speed * 0.08), 1.4),
   craft: (k) => { k.sound.tone({ freq: 220, to: 180, dur: 0.05, type: 'triangle', vol: 0.08 }); k.sound.tone({ freq: 660, to: 990, dur: 0.08, type: 'sine', vol: 0.07, delay: 0.06 }); },
   door: (k, open) => { k.sound.tone({ freq: open ? 300 : 200, to: open ? 380 : 150, dur: 0.14, type: 'sawtooth', vol: 0.025 }); k.sound.tone({ freq: 140, dur: 0.05, type: 'triangle', vol: 0.08, delay: open ? 0.12 : 0.1 }); },
   chest: (k) => { k.sound.tone({ freq: 180, to: 260, dur: 0.16, type: 'triangle', vol: 0.09 }); k.sound.tone({ freq: 120, dur: 0.05, type: 'triangle', vol: 0.06, delay: 0.15 }); },

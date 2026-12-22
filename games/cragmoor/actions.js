@@ -52,7 +52,7 @@ export function breakBlock(t, k) {
     world.set(t.x, t.y, t.z, 0, 0);
     if (t.id === B.ashlog || t.id === B.pinelog) logGone(t.x, t.y, t.z);
     R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
-    snd.break(k);
+    snd.break(k, t.id);
     return;
   }
   if (drops) dropOrGive(dropsOf(t.id), t.x + 0.5, t.y + 0.25, t.z + 0.5);
@@ -68,7 +68,7 @@ export function breakBlock(t, k) {
   P.exhaust += 0.005;
   S.stats.mined++;
   R?.burst(t.x + 0.5, t.y + 0.5, t.z + 0.5, def.side, 16);
-  snd.break(k);
+  snd.break(k, t.id);
 }
 
 // Use what's under the crosshair (doors, chests, stations, bedrolls, bushes).
@@ -194,7 +194,7 @@ export function place(t, k) {
   if (!S.creative) removeItem(P.inv, slot.id, 1);
   S.stats.placed++;
   (S.placedKinds ||= {})[id] = 1;
-  snd.place(k);
+  snd.place(k, id);
   return true;
 }
 
@@ -208,7 +208,7 @@ export function till(t, k) {
   world.set(t.x, t.y, t.z, B.farmland, 0);
   moisten(t.x, t.y, t.z);
   if (!S.creative && wear(P.inv, P.hand)) toast('Your hoe broke', '#ff9a8a');
-  k.sound.noise({ dur: 0.1, vol: 0.06 });
+  snd.break(k, B.dirt);
   R?.burst(t.x + 0.5, t.y + 1, t.z + 0.5, BLOCKS[B.dirt].side, 6);
   return true;
 }

@@ -139,7 +139,7 @@ export const PARTS = {
     'quality.js': [...LOOKS, 'browser/cragmoor', 'browser/cragmoor-perf'],
     'render.js': [...LOOKS, 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-menus', 'browser/cragmoor-perf', 'browser/cragmoor-together', 'browser/share-world'],
     'screens.js': [...SCREENS, 'bots/cragmoor-coop', 'bots/cragmoor-goals', 'bots/cragmoor-map', 'bots/cragmoor-permode', 'browser/cragmoor-worlds'],
-    'sounds.js': ['bots/cragmoor-play'],
+    'sounds.js': ['bots/cragmoor-play', 'bots/cragmoor-steps'],
     'structures.js': ['bots/cragmoor-world', 'bots/cragmoor-mesh', 'bots/cragmoor-combat'],
     'switches.js': ['bots/cragmoor-play', ...JOINED],
     'textures.js': ['browser/cragmoor'],

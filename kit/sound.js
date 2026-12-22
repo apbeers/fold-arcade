@@ -1,7 +1,7 @@
 // Tiny synth for retro sound effects. No audio files needed.
 //
 //   sound.tone({ freq: 660, to: 990, dur: 0.08, type: 'square', vol: 0.2 })
-//   sound.noise({ dur: 0.3, vol: 0.3 })
+//   sound.noise({ dur: 0.3, vol: 0.3 })   (filter: 800 makes it duller)
 //   sound.play('coin')   ready-made effects, see PRESETS below
 //
 // iOS only allows audio after a touch, so the kit calls unlock() on the first one.
@@ -48,17 +48,31 @@ export function tone({ freq = 440, to = null, dur = 0.1, type = 'square', vol = 
   osc.stop(at + dur + 0.02);
 }
 
-export function noise({ dur = 0.25, vol = 0.2, delay = 0 } = {}) {
+// filter: a low-pass cutoff in Hz, for a duller, softer noise (left out: the full hiss).
+export function noise({ dur = 0.25, vol = 0.2, delay = 0, filter = 0 } = {}) {
   if (muted || !ac || ac.state !== 'running') return;
   const at = ac.currentTime + delay;
-  const len = Math.max(1, Math.floor(ac.sampleRate * dur));
-  const buf = ac.createBuffer(1, len, ac.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-  const src = ac.createBufferSource();
-  src.buffer = buf;
-  src.connect(envelope(vol, dur, at));
-  src.start(at);
+  const src = ac.createBufferSource(), out = envelope(vol, dur, at);
+  src.buffer = noiseBuffer();
+  src.loop = true;
+  if (filter) {
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = filter;
+    src.connect(lp).connect(out);
+  } else src.connect(out);
+  src.start(at, Math.random() * 1.9);      // anywhere in the two seconds, so it's never the same twice
+  src.stop(at + dur + 0.02);
+}
+// Two seconds of hiss, made once: every noise plays a piece of it.
+let noiseBuf = null;
+function noiseBuffer() {
+  if (!noiseBuf) {
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuf;
 }
 
 // ---------------------------------------------------------------- settings and presets
@@ -89,7 +103,6 @@ const loops = new Set();
 let loopsPaused = false;
 
 // noise: true makes a hiss (wind, water, rain) instead of a note; filter is its low-pass cutoff in Hz.
-let noiseBuf = null;
 export function loop({ type = 'sawtooth', freq = 80, vol = 0.05, filter = 900, noise: isNoise = false } = {}) {
   const l = {
     type, freq, vol, filter, osc: null, gain: null, lp: null,
@@ -103,13 +116,8 @@ export function loop({ type = 'sawtooth', freq = 80, vol = 0.05, filter = 900, n
       if (!ac || ac.state !== 'running') return;
       if (!l.osc) {
         if (isNoise) {
-          if (!noiseBuf) {
-            noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
-            const d = noiseBuf.getChannelData(0);
-            for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-          }
           l.osc = ac.createBufferSource();
-          l.osc.buffer = noiseBuf; l.osc.loop = true;
+          l.osc.buffer = noiseBuffer(); l.osc.loop = true;
         } else {
           l.osc = ac.createOscillator();
           l.osc.type = l.type;

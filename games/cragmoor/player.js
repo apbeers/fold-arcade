@@ -7,7 +7,7 @@ import { MOBS, damageMob, alertPets, isPeaceful, isMonster } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
 import { openScreen, closeScreen } from './screens.js';
 import { EYE, REACH, S, world, R, T, toast, itemTag, lookDir, heldSlot } from './state.js';
-import { snd } from './sounds.js';
+import { snd, groundAt } from './sounds.js';
 import { breakBlock, interact, eat, place, till, EAT_TIME } from './actions.js';
 import { throwEgg, trample, dropEverything } from './farm.js';
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
@@ -261,7 +261,8 @@ export function updatePlayer(dt, k) {
   if (P.onGround) {
     P.stepDist += moved;
     P.bob += moved * 2.2;
-    if (P.stepDist > 1.9) { P.stepDist = 0; snd.step(k, world.get(Math.floor(P.x), Math.floor(P.y - 0.1), Math.floor(P.z))); }
+    if (!wasGround && vy0 < -4) { P.stepDist = 0; snd.land(k, groundAt(P.x, P.y, P.z), -vy0); }
+    else if (P.stepDist > 1.9) { P.stepDist = 0; snd.step(k, groundAt(P.x, P.y, P.z), P.sneaking ? 0.35 : P.sprinting ? 1.4 : 1); }
   }
   }
 

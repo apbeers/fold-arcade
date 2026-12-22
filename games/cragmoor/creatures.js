@@ -95,7 +95,7 @@ export function placeBoat(k) {
     if (T.guest) T.s.send('boat', at, 0);
     else { const b = spawnMob('boat', at.x, at.y, at.z, { kept: true }); b.yaw = at.yaw; S.mobs.push(b); }
     if (!S.creative) removeItem(P.inv, I.boat, 1);
-    snd.place(k);
+    snd.place(k, B.water);
     return true;
   }
   return false;

@@ -31,6 +31,7 @@ import { tickSwitches } from './switches.js';
 import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap } from './mapview.js';
 import { nearestStructure } from './structures.js';
+import { othersSteps } from './sounds.js';
 import { tickWeather, updateWeatherFx, weatherView, wetness, newWeather, cycleWeather, setWeather } from './weather.js';
 import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, stow, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
@@ -286,6 +287,7 @@ export const game = {
       updateArrows(dt, k);
     }
     updateWeatherFx(dt, k);
+    othersSteps(dt, k);
     P.held = heldSlot()?.id ?? -1;      // animals follow the food they eat
     // a guest's creatures, spit and plants belong to the host (together.js brings them)
     if (!T.guest) {
