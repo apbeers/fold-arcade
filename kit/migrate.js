@@ -91,11 +91,16 @@ async function knownCommit() {
   } catch { /* no build.json: stamps say the last known commit, or dev */ }
 }
 
-// Once per page: the first call starts it (everything that reads storage waits on this); `wait` ms at most
-// (play must never wait for ever on a phone whose storage doesn't answer: the run goes on in the background).
+const pending = () => { const r = migrationRecord(); return MIGRATIONS.some((s) => !r.ran[s.id] && s.to > r.layout); };
+
+// Once per page: the first call starts it (everything that reads storage waits on this); with nothing to move,
+// as on nearly every launch, it answers at once. `wait` ms at most (0: until it's done, for a game: it must not
+// start over data that hasn't been moved; opening.js says what it's waiting for), and the run goes on.
 let started = null;
 export function migrate({ wait = 20000 } = {}) {
-  started ||= knownCommit().then(() => runMigrations()).catch(() => ({ ran: [], failed: 'runner', layout: 0 }));
+  started ||= (pending() ? knownCommit().then(() => runMigrations()) : (knownCommit(), Promise.resolve({ ran: [], failed: null, layout: migrationRecord().layout })))
+    .catch(() => ({ ran: [], failed: 'runner', layout: 0 }));
+  if (!wait) return started;
   let t;
   return Promise.race([started, new Promise((r) => { t = setTimeout(() => r({ ran: [], failed: 'late', layout: 0 }), wait); })]).finally(() => clearTimeout(t));
 }

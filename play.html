@@ -4,6 +4,84 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Fold Arcade</title>
+  <!-- Before anything else is here: the default look's background (kit/themes/paper.js), and the watch over the page opening (kit/opening.js) -->
+  <style id="first-look">
+    html:not([data-theme]) { background: #faf9f5; } @media (prefers-color-scheme: dark) { html:not([data-theme]) { background: #141413; } }
+    html { color-scheme: light dark; }
+    #fa-opening { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; box-sizing: border-box;
+      visibility: visible; text-align: center; font: 16px/1.4 var(--fa-font, system-ui, sans-serif); color: var(--fa-ink, canvastext); background: var(--fa-bg, #faf9f5); }
+    @media (prefers-color-scheme: dark) { html:not([data-theme]) #fa-opening { background: #141413; } }
+    #fa-opening p { margin: 0; max-width: 26em; }
+    #fa-opening i { width: 120px; height: 3px; border-radius: 2px; background: currentcolor; opacity: .5; animation: fa-opening 1.4s ease-in-out infinite alternate; }
+    @keyframes fa-opening { from { transform: scaleX(.15); } to { transform: scaleX(1); } }
+    #fa-opening button { min-width: 180px; padding: 11px 20px; border: 1px solid currentcolor; border-radius: 10px; font: inherit; color: inherit; background: none; }
+  </style>
+  <script id="opening" data-game>
+    (() => {
+      // The watch over this page opening: what it does and why it's in the page itself, kit/opening.js
+      const game = document.currentScript.hasAttribute('data-game'), t0 = Date.now(), TICK = 500;
+      const again = performance.getEntriesByType('navigation')[0]?.type === 'reload', before = history.state?.faReopened || null;
+      const WAITS = {
+        files: 'Its files are slow to arrive.', data: 'This device’s storage isn’t answering yet. Your saves are safe.',
+        save: 'This device’s storage isn’t answering yet. Your save is safe.', start: 'It’s taking longer than usual.',
+        failed: 'Its files didn’t load. Check the internet connection: once downloaded, it works offline.',
+        picture: 'The picture was lost. Your game is saved.',
+      };
+      const steps = [['page', 0]];
+      let step = 'files', quiet = 0, total = 0, files = 0, shown = null, over = false, box = null;
+      const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; n.textContent = text || ''; return n; };
+      let title = 'Opening…';
+      function draw() {
+        if (!box) { box = el('div', ''); box.id = 'fa-opening'; box.setAttribute('role', 'status'); document.documentElement.append(box); }
+        box.replaceChildren(el('b', '', shown === 'picture' || shown === 'failed' ? 'That didn’t work' : title));
+        if (!shown) { box.append(el('i', '')); return; }
+        const wait = shown !== 'picture' && shown !== 'failed';
+        box.append(el('p', '', WAITS[shown] + (wait ? ' It opens by itself as soon as it can. If it doesn’t, close the app all the way and open it again.' : '')));
+        if (wait) box.append(el('i', ''));
+        const b = el('button', '', 'Try again'); b.onclick = () => location.reload();
+        box.append(b);
+        if (game) { const h = el('button', '', 'Home'); h.onclick = () => { location.href = './'; }; box.append(h); }
+        b.focus({ preventScroll: true });
+      }
+      const say = (what) => { const was = WAITS[shown]; shown = what; if (WAITS[what] !== was) draw(); };
+      function reopen(why) {
+        if (again && Date.now() - t0 < 120000) { say(why === 'frames' ? 'picture' : why); return false; }
+        history.replaceState({ faReopened: why }, '');
+        location.reload();
+        return true;
+      }
+      const sheets = () => {      // a look that never arrives mustn't keep the page blank
+        for (const l of document.querySelectorAll('link[rel=stylesheet]')) if (!l.sheet && !l.dataset.late) { const n = l.cloneNode(); n.dataset.late = 1; n.media = 'print'; n.onload = () => { n.media = 'all'; }; l.replaceWith(n); }
+      };
+      const timer = setInterval(() => {
+        if (document.hidden) return;
+        const n = performance.getEntriesByType('resource').length;
+        if (n !== files) { files = n; quiet = 0; }
+        quiet += TICK; total += TICK;
+        if (total === 2000) sheets();
+        if (shown) return;
+        const ours = step !== 'files' || navigator.serviceWorker?.controller;       // (a first download only takes its time)
+        if (quiet >= 6000 && !again && ours) reopen(step);
+        else if (total >= (again ? 7000 : 10000) || (again && quiet >= 4000)) say(step);
+      }, TICK);
+      addEventListener('error', (e) => { if (!over && e.target?.tagName === 'SCRIPT') say('failed'); }, true);
+      performance.setResourceTimingBufferSize?.(2000);
+      window.faOpening = {
+        again, reopen,
+        step(name) { step = name; quiet = 0; steps.push([name, Date.now() - t0]); if (shown && shown !== 'failed') say(name); },
+        title(t) { title = `Opening ${t}…`; if (box) draw(); },
+        alive() { quiet = 0; },
+        done() {
+          if (over) return null;
+          over = true; clearInterval(timer); box?.remove(); box = null;
+          if (before) history.replaceState(null, '');
+          const s = shown; shown = null;
+          return { ms: Date.now() - t0, steps, shown: s, before };
+        },
+      };
+      if (game) draw();
+    })();
+  </script>
   <meta name="theme-color" data-fixed content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">

@@ -39,7 +39,7 @@ export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/kit-crash'
 
 // Each kit file: its contract tests (besides bots/kit-<name>*, found by name) and which games use it
 // (a pattern searched in each game's files: those games get a smoke run; 'all': every game; null: none).
-const STORE = ['bots/storage', 'bots/saves', 'bots/storage-only', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
+const STORE = ['browser/opening', 'bots/kit-opening', 'bots/storage', 'bots/saves', 'bots/storage-only', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
 const NET = ['browser/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'bots/together', 'bots/kit-duo'];
 const ONLINE = ['bots/kit-duo', 'bots/kit-session', 'bots/kit-online*', 'bots/karts-online', 'bots/cragmoor-online', 'browser/online*'];
 const PEOPLE = ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/scan-join', 'browser/share-world*'];
@@ -51,7 +51,8 @@ export const KIT = {
   'kit/desktop.js': { tests: ['browser/desktop*', 'browser/touch', 'browser/share-world-computer'], uses: 'all' },
   'kit/screen.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/touch', 'browser/desktop*'], uses: 'all' },
   'kit/pause.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/kit-crash', 'browser/touch', 'browser/android', 'browser/desktop', 'browser/people', 'browser/newer-save'], uses: 'all' },
-  'kit/loop.js': { tests: ['browser/kit-crash', 'browser/kit-frame', 'browser/touch', 'browser/saves', 'browser/newer-save', 'browser/online', 'bots/quality'], uses: 'all' },
+  'kit/opening.js': { tests: ['browser/opening', 'browser/storage', 'browser/kit-crash'], uses: null },
+  'kit/loop.js': { tests: ['browser/opening', 'browser/kit-crash', 'browser/kit-frame', 'browser/touch', 'browser/saves', 'browser/newer-save', 'browser/online', 'bots/quality'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/desktop*'], uses: 'all' },
   'kit/storage.js': { tests: [...STORE, 'browser/newer-save', 'bots/kit-save-safety', 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/vault.js': { tests: [...STORE, 'bots/kit-migrate*', 'browser/migrate', 'bots/together', 'browser/together', 'browser/arcade', 'browser/cragmoor-worlds'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
@@ -61,7 +62,7 @@ export const KIT = {
   'kit/versions.js': { tests: ['bots/kit-migrate*', 'bots/kit-vault*', 'bots/storage', 'browser/migrate'], uses: null },
   'kit/health.js': { tests: ['bots/storage', 'browser/storage'], uses: null },
   'kit/problems.js': { tests: ['bots/storage', 'browser/kit-crash'], uses: /k\.problem\b/ },
-  'kit/locks.js': { tests: ['browser/storage'], uses: null },
+  'kit/locks.js': { tests: ['browser/storage', 'browser/opening'], uses: null },
   'kit/backup.js': { tests: ['browser/arcade'], uses: null },
   'kit/achievements.js': { tests: ['browser/arcade'], uses: /k\.achieve/ },
   'kit/stats.js': { tests: [], uses: 'all' },
@@ -164,8 +165,8 @@ export const PATHS = [
   [/^manifest\.webmanifest$|^icons\//, ['bots/files', 'bots/storage-only', 'browser/arcade'], 'the offline file list, app manifest and icons'],
   [/^games\/games\.js$/, ['bots/files', 'bots/new-game', 'browser/arcade', 'browser/saves'], 'the list of games'],
   [/^games\/_template\/|^tools\/new-game\.mjs$|^package\.json$/, ['bots/new-game', 'browser/new-game'], 'making a new game'],
-  [/^index\.html$/, ['browser/home-header', 'browser/arcade', 'browser/updates', 'browser/android', 'browser/people'], 'the home screen'],
-  [/^settings\.html$/, ['bots/theme', 'browser/themes', 'browser/arcade', 'browser/updates', 'browser/people'], 'the Settings page'],
+  [/^index\.html$/, ['bots/kit-opening', 'browser/opening', 'browser/home-header', 'browser/arcade', 'browser/updates', 'browser/android', 'browser/people'], 'the home screen'],
+  [/^settings\.html$/, ['bots/kit-opening', 'bots/theme', 'browser/themes', 'browser/arcade', 'browser/updates', 'browser/people'], 'the Settings page'],
   [/^site\.css$/, ['bots/theme', 'browser/themes', 'browser/home-header', 'browser/arcade', 'browser/updates', 'browser/people'], 'the pages’ style'],
   [/^server\//, ['server/pytest', ...ONLINE, ...PEOPLE], 'the platform server (its pytest suite)'],
   [/^tools\/precache\.mjs$/, ['bots/files', 'browser/updates', 'browser/android'], 'the offline file list'],

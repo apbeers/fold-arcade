@@ -24,6 +24,7 @@
 //   vault.get(space, store, key, fallback)  set / del / keys(space, store)       small stores, synchronous
 //   await vault.read(space, store, key, { timeout })  write / remove / list / entries   big stores
 //   vault.status() / onStatus(fn)   { local: { savedAt, ok, error, working }, cloud: { state, syncedAt, ... } }
+//   vault.onHeard(fn)               the phone's storage answered something: it's alive (opening.js)
 //   vault.onChange(fn)              a record changed by the cloud (or another tab): { space, store, key }
 //   createVault({ local, idb })     another vault (tests: two "phones" in one process)
 
@@ -100,6 +101,7 @@ function browserSession() {
 }
 
 const hung = () => Object.assign(new Error('The phone’s storage isn’t answering'), { name: 'StorageTimeout' });
+const aborted = () => Object.assign(new Error('aborted'), { name: 'AbortError' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // One record into a store, inside a write: a record marked $keepRev takes the cloud revision the record it
@@ -120,11 +122,37 @@ function putOne(s, k, rec, getOld, fail = (e) => { throw e; }) {
 
 // IndexedDB, with the fixes for phones: one connection, opened after Safari's IndexedDB has woken up
 // (indexedDB.databases() answering: Safari can leave the first open hanging otherwise), every transaction
-// tracked so a stuck connection can be torn down (its transactions aborted, so nothing waits behind them).
+// tracked so a stuck connection can be torn down (its transactions given up on, so nothing waits behind them).
+// Nothing asked of it waits for ever: an open that hangs is tried again beside the first, and while a
+// transaction is out, the connection is asked something tiny every few seconds. If that is answered the work is
+// only slow (a big world on an old phone) and goes on; if not, the connection is dead, and whoever waits is
+// told at once. Seconds are counted in ticks, so a phone asleep in between isn't taken for storage that's stuck.
+const OPEN_AGAIN = 3, OPEN_LIMIT = 10, QUIET = 2;
 function idbBackend(factory, dbName) {
   let conn = null;
-  const live = new Set();          // transactions not finished
+  const live = new Set();          // { t, fail }: transactions not finished
   let generation = 0;              // bumped by reset(): work on an older connection is retried
+  let heard = () => {};            // told each time the database answers (createVault)
+  let quiet = 0, patience = QUIET, asking = false, pulse = 0;
+  const answered = () => { quiet = 0; heard(); };
+  function watch() {
+    pulse ||= setInterval(() => {
+      if (!live.size) { clearInterval(pulse); pulse = 0; quiet = 0; return; }
+      if (++quiet >= patience * 2) { patience = Math.min(30, patience * 1.5); reset(); return; }     // (a slow phone: more patient next time)
+      if (quiet >= patience && !asking) probe();
+    }, 1000);
+    quiet = live.size > 1 ? quiet : 0;
+  }
+  async function probe() {
+    const gen = generation;
+    asking = true;
+    try {
+      const db = await conn;
+      const q = db.transaction('meta', 'readonly').objectStore('meta').count('?');
+      q.onsuccess = () => { asking = false; if (gen === generation) answered(); };
+      q.onerror = () => { asking = false; };
+    } catch { asking = false; }
+  }
   async function wake() {
     if (typeof factory.databases !== 'function') return;
     let timer;
@@ -133,52 +161,67 @@ function idbBackend(factory, dbName) {
       sleep(1500),
     ]).finally(() => clearInterval(timer));
   }
+  function openOnce(mine) {
+    return new Promise((resolve, reject) => {
+      const req = factory.open(dbName, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('pieces')) db.createObjectStore('pieces').createIndex('dirty', 'c');
+        if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+      };
+      req.onblocked = () => { /* an older page holds it: keep waiting */ };
+      req.onsuccess = () => {
+        const db = req.result;
+        if (mine.db || mine.over) { db.close(); return; }       // (another try was quicker, or nobody waits any more)
+        mine.db = db;
+        db.onversionchange = () => { try { db.close(); } catch { /* gone */ } if (conn === mine.p) conn = null; };
+        db.onclose = () => { if (conn === mine.p) conn = null; };
+        resolve(db);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
   function open() {
-    conn ||= (async () => {
-      await wake();
-      return new Promise((resolve, reject) => {
-        const req = factory.open(dbName, 1);
-        req.onupgradeneeded = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains('pieces')) db.createObjectStore('pieces').createIndex('dirty', 'c');
-          if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
-        };
-        req.onblocked = () => { /* an older page holds it: keep waiting, reset() gives up and tries again */ };
-        req.onsuccess = () => {
-          const db = req.result;
-          const mine = conn;
-          db.onversionchange = () => { try { db.close(); } catch { /* gone */ } if (conn === mine) conn = null; };
-          db.onclose = () => { if (conn === mine) conn = null; };
-          resolve(db);
-        };
-        req.onerror = () => reject(req.error);
-      });
-    })();
-    const mine = conn;
-    mine.catch(() => { if (conn === mine) conn = null; });
-    return mine;
+    if (conn) return conn;
+    const mine = { p: null, db: null, over: false };
+    mine.p = conn = wake().then(() => new Promise((resolve, reject) => {
+      let secs = 0;
+      const stop = () => { clearInterval(t); mine.over = true; };
+      const once = () => openOnce(mine).then((db) => { stop(); resolve(db); }, (e) => { stop(); reject(e); });
+      const t = setInterval(() => {
+        if (++secs >= OPEN_LIMIT) { stop(); reject(hung()); } else if (secs % OPEN_AGAIN === 0) once();
+      }, 1000);
+      once();
+    }));
+    conn.catch(() => { if (conn === mine.p) conn = null; });
+    return conn;
   }
   // One transaction: body(stores) runs inside it and returns a getter or a request; resolves with its result
   // when the transaction completes.
   async function tx(names, mode, body) {
-    const db = await open();
+    const c = open(), db = await c;
     return new Promise((resolve, reject) => {
       let t;
-      try { t = db.transaction(names, mode); } catch (e) { if (conn) conn = null; reject(e); return; }
-      live.add(t);
+      try { t = db.transaction(names, mode); } catch (e) { if (conn === c) conn = null; reject(e); return; }
+      const job = { t, fail: reject };
+      live.add(job); watch();
       let out, why = null;
+      const over = () => { if (live.delete(job)) answered(); };       // (not: given up on by reset)
       const fail = (e) => { why ||= e; try { t.abort(); } catch { /* done */ } };
-      try { out = body(...[].concat(names).map((n) => t.objectStore(n)), fail); } catch (e) { live.delete(t); try { t.abort(); } catch { /* done */ } reject(e); return; }
-      t.oncomplete = () => { live.delete(t); resolve(typeof out === 'function' ? out() : out?.result); };
-      t.onerror = () => { live.delete(t); reject(why || t.error); };
-      t.onabort = () => { live.delete(t); reject(why || t.error || Object.assign(new Error('aborted'), { name: 'AbortError' })); };
+      try { out = body(...[].concat(names).map((n) => t.objectStore(n)), fail); } catch (e) { live.delete(job); try { t.abort(); } catch { /* done */ } reject(e); return; }
+      t.oncomplete = () => { over(); resolve(typeof out === 'function' ? out() : out?.result); };
+      t.onerror = () => { over(); reject(why || t.error); };
+      t.onabort = () => { over(); reject(why || t.error || aborted()); };
     });
   }
-  // Tear down a connection that stopped answering: abort what's on it, close it; the next call opens anew.
+  // Tear down a connection that stopped answering: abort what's on it (telling whoever waits: a dead connection
+  // doesn't), close it; the next call opens anew.
   function reset() {
     generation++;
-    for (const t of live) { try { t.abort(); } catch { /* finished */ } }
+    quiet = 0; asking = false;
+    const jobs = [...live];
     live.clear();
+    for (const { t, fail } of jobs) { try { t.abort(); } catch { /* finished */ } fail(aborted()); }
     const was = conn;
     conn = null;
     was?.then((db) => { try { db.close(); } catch { /* gone */ } }, () => {});
@@ -187,6 +230,7 @@ function idbBackend(factory, dbName) {
   return {
     kind: 'indexeddb',
     get gen() { return generation; },
+    set heard(fn) { heard = fn; },
     reset,
     get: (name) => tx('pieces', 'readonly', (s) => s.get(name)),
     put: (entries) => tx('pieces', 'readwrite', (s, fail) => { for (const [k, rec] of entries) putOne(s, k, rec, (cb) => { const q = s.get(k); q.onsuccess = () => cb(q.result); }, fail); }),
@@ -235,6 +279,9 @@ export function createVault(opts = {}) {
   const idbFactory = opts.idb !== undefined ? opts.idb : (typeof indexedDB !== 'undefined' ? indexedDB : null);
   let big = idbFactory ? idbBackend(idbFactory, opts.dbName || 'fold-arcade-vault') : memoryBig();
   const report = opts.report !== false;
+  const heardFns = new Set();
+  const listen = () => { big.heard = () => { for (const fn of heardFns) fn(); }; };
+  listen();
   const now = opts.now || (() => Date.now());
 
   // ---------------------------------------------------------------- status and listeners
@@ -688,13 +735,14 @@ export function createVault(opts = {}) {
     },
     status, onStatus: (fn) => { statusFns.add(fn); return () => statusFns.delete(fn); },
     onChange: (fn) => { changeFns.add(fn); return () => changeFns.delete(fn); },
+    onHeard: (fn) => { heardFns.add(fn); return () => heardFns.delete(fn); },
     onDirty: (fn) => { dirtyFns.add(fn); return () => dirtyFns.delete(fn); },
     setCloudStatus(patch) { Object.assign(st.cloud, patch); emitStatus(); },
     unsaved: () => [...smallPending.keys(), ...queue.keys()],
     sync: { dirtyOf, dirtyStores, recOf, markPushed, applyCloud, resetRevisions, meta: { get: (k) => ask(() => big.metaGet(k)), put: (k, v) => ask(() => big.metaPut(k, v)), all: () => ask(() => big.metaAll()) } },
     get backend() { return big.kind; },
     // tests: swap the database (a stand-in that hangs, ...)
-    _setBig(b) { big = b; },
+    _setBig(b) { big = b; listen(); },
     _big: () => big,
   };
 }

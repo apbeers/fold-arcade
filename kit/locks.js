@@ -11,6 +11,7 @@
 
 import { setReadOnly, makeNote, noteButton } from './health.js';
 import { vault } from './vault.js';
+import { opening } from './opening.js';
 
 const TAKE = 'take-over';          // this tab asked to take the game over, then reloaded (vault.tab: per tab)
 
@@ -40,10 +41,10 @@ export async function claimWriter(id) {
       w.writer = true;
       return new Promise((r) => { release = r; });
     };
-    const got = await new Promise((resolve) => {
+    let got = await new Promise((resolve) => {
       const hold = (opts) => navigator.locks.request(name, opts, (lock) => { resolve(!!lock); return held(lock); })
         .catch((e) => { if (e?.name === 'AbortError') { resolve(false); lost(); } });
-      if (!taking) { hold({ ifAvailable: true }); return; }
+      if (!taking) { hold({ ifAvailable: true }); setTimeout(resolve, 3000, true); return; }      // (no answer at all: nobody else can hold it)
       // take over: ask the writer to save and let go, wait for the lock, steal it if it doesn't come
       chan?.postMessage({ take: id });
       const ac = typeof AbortController === 'function' ? new AbortController() : null;
@@ -51,6 +52,11 @@ export async function claimWriter(id) {
       navigator.locks.request(name, ac ? { signal: ac.signal } : {}, (lock) => { clearTimeout(timer); resolve(true); return held(lock); })
         .catch((e) => { if (e?.name === 'AbortError' && w.writer && release) lost(); });
     });
+    // just reloaded: this page before may not have let go yet
+    for (let i = 0; !got && i < 6 && !taking && opening.again; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      got = await new Promise((resolve) => { navigator.locks.request(name, { ifAvailable: true }, (lock) => { resolve(!!lock); return held(lock); }).catch(() => lost()); });
+    }
     if (!got) readOnly('busy');
     chan?.addEventListener('message', async (e) => {
       if (e.data?.take !== id || !w.writer) return;

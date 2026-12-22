@@ -137,7 +137,8 @@ import { vault } from './vault.js';
 import { saveStatus } from './save-status.js';
 import { createFx } from './fx.js';
 import { claimWriter } from './locks.js';
-import { isReadOnly } from './health.js';
+import { isReadOnly, setReadOnly } from './health.js';
+import { opening } from './opening.js';
 import { noteProblem } from './problems.js';
 import { createUI } from './ui.js';
 import { Lockstep } from './lockstep.js';
@@ -165,22 +166,29 @@ export async function boot() {
   const entry = GAMES.find((g) => g.id === id);   // only ids from the registry can be loaded
   if (!entry) { location.replace('./'); return; }
   const opts = {};
-  try { await open(entry, opts); } catch (e) {
+  opening.title(entry.title);
+  try { await open(entry, opts); opening.started(); } catch (e) {
+    opening.done({ failed: e?.name });
     // it couldn't even start: the same shell, with a stand-in that says so (and never touches its save)
     document.body.replaceChildren();
     start({ title: entry.title, init() { throw e; }, update() {}, draw() {} }, entry);
   }
 }
 async function open(entry, opts) {
+  opening.step('files');
   const mod = await import(`../games/${entry.id}/game.js`);
   registerGame(entry.id, { save: mod.default.saveVersion || 1, ...(mod.default.dataVersions || {}) });
-  await migrate();      // data from older layouts is carried over first (migrate.js); never stops the game starting
+  opening.step('data');
+  await migrate({ wait: 0 });      // data from older layouts is carried over first (migrate.js)
   const fresh = cloud.fresh([`g:${entry.id}`]);      // played on another device? its save first, if it comes within 1.5 s
+  opening.step('files');
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
   // One tab or window writes a game at a time (locks.js); its save is read from the vault before it starts (storage.js).
+  opening.step('save');
   opts.writer = await claimWriter(entry.id).catch(() => null);
   await fresh;
-  opts.saves = await openSaves(entry.id).catch(() => null);
+  if (opening.unsaved(entry.id)) setReadOnly(entry.id, true); else opts.saves = await openSaves(entry.id);
+  opening.step('start');
   start(mod.default, entry, opts);
 }
 

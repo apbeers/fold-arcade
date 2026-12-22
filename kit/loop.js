@@ -7,6 +7,7 @@
 import { setController } from './layout.js';
 import { cloud } from './vault-cloud.js';
 import * as sound from './sound.js';
+import { opening } from './opening.js';
 
 const STEP = 1 / 60;
 const BROKE = 'kit.broke';      // k.deviceStore: when the game last broke
@@ -47,7 +48,13 @@ export function createLoop(sh) {
   }
   let canPutAside = false;
   // (a script that doesn't load is a TypeError naming the import or module, in every browser)
-  const crashPage = () => ({
+  const crashPage = () => (sh.crashed.name === 'StorageUnread' ? {
+    title: 'Your save couldn’t be read',
+    text: ['It’s still there and hasn’t been touched. Close the app all the way and open it again, or restart the phone.'],
+    items: [{ label: 'Try again', main: true, pick: () => location.reload() }, { label: 'Home', pick: () => { location.href = './'; } },
+      { label: 'Play without saving', sub: 'A new game, just for now', pick: () => opening.playUnsaved(entry.id) }],
+    back: null,
+  } : {
     title: sh.started ? `${game.title || entry.title} stopped working` : `${game.title || entry.title} couldn’t start`,
     text: [/import|module/i.test(sh.crashed.message) && !sh.started ? 'Its files didn’t load. Check the internet connection and try again: once downloaded, it works offline.' : 'Something went wrong in the game. Your last save is safe.', 'If it keeps happening, Settings → Copy report says what went wrong.'],
     items: [{ label: 'Try again', main: true, pick: () => location.reload() },
@@ -182,17 +189,17 @@ export function createLoop(sh) {
 
   // Coming back from the background: iOS sometimes hands back a page that never draws again (a
   // lost 3D context, a stalled frame loop), which shows as a black screen. If no frame has been
-  // drawn two seconds after coming back, or the 3D context is gone, reload in place: the game
-  // saved when it went to the background, so it picks up where it was.
+  // drawn two seconds after coming back, or the 3D context is gone (it can go while playing too), open the
+  // page again in place (once: opening.js): the game saves first, so it picks up where it was.
   let glLost = false;
-  three?.renderer?.domElement?.addEventListener('webglcontextlost', (e) => { e.preventDefault(); glLost = true; });
+  three?.renderer?.domElement?.addEventListener('webglcontextlost', (e) => { e.preventDefault(); glLost = true; if (!document.hidden) watchResume(); });
   three?.renderer?.domElement?.addEventListener('webglcontextrestored', () => { glLost = false; });
   function watchResume() {
     const f0 = frames;
     setTimeout(() => {
       if (document.hidden) return;
       const lost = glLost || three?.renderer?.getContext?.()?.isContextLost?.();
-      if (frames === f0 || lost) { sh.autosave(); location.reload(); }
+      if (frames === f0 || lost) { sh.autosave(); opening.reopen(lost ? 'picture' : 'frames'); }
     }, 2000);
   }
 

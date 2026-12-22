@@ -12,18 +12,10 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
-## Never stuck: plan (owner's report 2026-12-22, not started; wait for the owner's go)
+## Never stuck: plan (owner's report 2026-12-22, being built)
 
 Reported on an iPhone Duo (installed app) and a computer. C = seen in the code, S = suspected, needs reproducing.
 
-A. **Black screen on opening a game**, mostly after the phone slept with the app open. C: `play.html` stays black until the
-   game has started, and starting waits, with no time limit and nothing on screen, on the game's files (`sw.js` cache
-   reads), `migrate()`, `claimWriter()` and `openSaves()` (`kit/kit.js` `open`). The black-screen rescue
-   (`kit/loop.js` `watchResume`) only covers a game already running. S: after sleep, iOS leaves the phone's storage
-   not answering, so one of those waits never ends.
-   Plan: draw at once (game name, a quiet "Opening…"); a limit on every step; on a storage step, a fresh connection,
-   then one automatic reload, then a plain message with Try again and Home. The home page checks storage when it wakes
-   and reloads itself if it's dead, before the player taps a game. Never start a game over an unread save.
 B. **"Opening <world>…" for ever** (host left on the phone, second player left on the computer, phone goes back in).
    C: only the main read has a limit; `adopting`, `fresh(id, 60000)` and `stashWorld()` (`cragmoor/worlds.js`) can
    wait a minute or for ever, with no Cancel, and every later tap returns the same stuck attempt (`switching`).
@@ -34,10 +26,6 @@ C. **Private code stuck on "One moment…"** (code on the laptop, scanned by the
    (`kit/vault-cloud.js`) then rewrites the phone's storage records with no limit, and the card has no timeout or error.
    S: same dead storage as A, or a slow upload. Plan: show steps, a limit, a plain error with Try again; safe to
    close or repeat half way; it finishes at next launch if interrupted.
-D. **Tests that would have caught these:** storage that stops answering at each step; sleep and wake on home, on a
-   game's title and mid-game; the exact leave/leave/rejoin story on two players; sign-in by scan with slow and dead
-   storage. Each must end in playing or a message within 15 s. Log each start's steps and times to the debug log, so
-   the next report says where it stopped.
 E. **Anyone in a world can invite.** Today server and menus allow only the owner (`owned_world` in `invite`,
    `server/worlds/views.py`; `kit/share.js`; `cragmoor/title.js` `canShare`). Any member gets the same Invite code.
    Still the owner's alone: New code, removing players, play while I'm away. Someone the owner removed can't come back on

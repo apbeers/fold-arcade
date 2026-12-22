@@ -7,6 +7,7 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 
 | Need | Use | File |
 |---|---|---|
+| Opening: something on screen at once, never a black screen | nothing to do | `opening.js` |
 | Loop, screen on every phone, pause menu, resume, crash page | nothing to do | `loop.js`, `screen.js`, `layout.js`, `pause.js` |
 | Buttons, sticks, taps, mouse look, keys on a computer | `pad`, `padLabels`, `keys`, `k.input` | `input.js`, `pad.js`, `desktop.js`, `controls.js` |
 | Menus, confirm boxes, text boxes, parts that fold | `k.menu.show(page)`, `push`, `confirm` | `menu.js` (drawn by `frame.js`), `textbox.js` |
@@ -38,6 +39,9 @@ The platform's own pages also use `fold.js` (sections that fold up), `share.js` 
   so every save gets the same retries, sync and safety. Read `docs/saves.md` before changing either.
 - **A save that fails is never silent.** A `k.db` or world write that keeps failing rejects: the game keeps the data in
   memory and tries again. Never `.catch(() => {})` on a save path.
+- **No wait without an end.** After a sleep iOS can leave the phone's storage never answering, with no error. The vault finds
+  that out and asks on a new connection, and each page watches its own opening (`opening.js`): a new step in starting a
+  page or game needs a name there. A save that couldn't be read is never taken for no save: nothing starts over it.
 - **Never wait on the network** to start, play or save. Send later, from a queue.
 - **People share one thing: Invite,** four words that let a friend into the world being played. The six-word private code
   signs someone in **as** you: it stays in Settings behind a confirm, and never goes on a card, in a share, a notice, a

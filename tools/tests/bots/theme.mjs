@@ -25,7 +25,7 @@ const plain = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/g
 const stray = (f, t) => plain(t).split('\n').flatMap((l) => (/<meta name="theme-color"/.test(l) ? [] : [...l.matchAll(COLOUR)].map((m) => m[0]))).map((c) => `${f}: ${c}`);
 // in code only what is quoted as a colour ('#fff', "color:#fff"), so an id ('#games') isn't one
 const inJs = (f, t) => plain(t).split('\n').flatMap((l) => [...l.matchAll(/['"`:\s](#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4}))['"`;\s]|\brgba?\(/g)].map((m) => `${f}: ${m[1] || m[0]}`));
-const found = [...css.flatMap((f) => stray(f, read(f))), ...pages.flatMap((f) => inJs(f, read(f).replace(/<(meta name="theme-color"|style id="first-look").*/g, ''))), ...kit.filter((f) => f.endsWith('.js') && !DATA[f]).flatMap((f) => inJs(f, read(f)))];
+const found = [...css.flatMap((f) => stray(f, read(f))), ...pages.flatMap((f) => inJs(f, read(f).replace(/<meta name="theme-color".*|<style id="first-look">[\s\S]*?<\/style>/g, ''))), ...kit.filter((f) => f.endsWith('.js') && !DATA[f]).flatMap((f) => inJs(f, read(f)))];
 check('no colour outside the themes (put it in every file in kit/themes/ and read var(--fa-name))', !found.length, found.slice(0, 12).join(' · '));
 check('…and the check would catch one', stray('x', 'a { color: #fff }').length === 1 && stray('x', 'a { background: rgba(0,0,0,.5) }').length === 1 && inJs('x', "s.color = '#fa0';").length === 1);
 
@@ -33,6 +33,8 @@ check('…and the check would catch one', stray('x', 'a { color: #fff }').length
 {
   const T = themes.find((t) => t.id === DEFAULT_THEME), light = (T.light || T.values).bg, dark = T.dark?.bg || light;
   const wrong = ['index.html', 'settings.html'].filter((f) => { const s = read(f); return !['meta name="theme-color" content="', 'style id="first-look">[^@]*background: '].every((at) => new RegExp(at + light).test(s)) || !new RegExp(`theme-color" content="${dark}" media="\\(prefers-color-scheme: dark`).test(s) || !new RegExp(`dark\\) \\{[^\\n]*background: ${dark}`).test(s); });
+  const others = pages.flatMap((f) => read(f).match(/<style id="first-look">[\s\S]*?<\/style>/)[0].match(/#[0-9a-f]{3,8}\b/g).filter((c) => c !== light && c !== dark));
+  check('…and nothing else is coloured there', !others.length, others.join());
   check('the first moment of a page is the default theme’s background, light and dark', !wrong.length, wrong.join(', '));
   check('…and the installed app opens on it', JSON.parse(read('manifest.webmanifest')).background_color === light);
 }

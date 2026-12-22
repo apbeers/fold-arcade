@@ -42,17 +42,22 @@ export function makeDeviceStore(id, v = V) {
 
 // ---------------------------------------------------------------- k.save
 // Read before the game starts (kit.js boot), so k.save.read() stays synchronous: the slot and its kept
-// copies. A slot that couldn't be read (the phone's storage not answering) isn't taken for empty: before the
-// first write over it, whatever is there is put aside.
+// copies. A game never starts over a save that couldn't be read: while the phone's storage doesn't answer this
+// keeps asking, for as long as it takes (the page says so and offers Try again: opening.js), and storage that
+// answers with an error every time rejects, name 'StorageUnread'.
 export async function openSaves(id, v = V) {
   const slot = { id, mem: new Map(), unread: false };
-  try {
-    const s = await v.read(id, 'save', 'slot', { timeout: 8000 });
-    if (s) slot.mem.set('slot', s);
-    for (const [k, val] of await v.entries(id, 'keep', 'save.', { timeout: 8000 })) slot.mem.set(k, val);
-  } catch (e) {
-    slot.unread = true;
-    console.warn(`${id}: saves not read`, e);
+  for (let refused = 0; ;) {
+    try {
+      const s = await v.read(id, 'save', 'slot'), kept = await v.entries(id, 'keep', 'save.');
+      if (s) slot.mem.set('slot', s);
+      for (const [k, val] of kept) slot.mem.set(k, val);
+      break;
+    } catch (e) {
+      console.warn(`${id}: saves not read`, e);
+      if (!/StorageTimeout|AbortError/.test(e?.name) && ++refused >= 3) throw Object.assign(new Error('The save couldn’t be read'), { name: 'StorageUnread', cause: e });
+      await new Promise((r) => setTimeout(r, 300));
+    }
   }
   slot.json = JSON.stringify(slot.mem.get('slot')?.data);
   // A newer save from another device (the cloud) while the game is open is never written over: it waits in
@@ -83,7 +88,7 @@ export function makeSave(id, version = 1, migrations = {}, slot = null, v = V) {
       const newer = slot.newer;
       if (newer) { slot.newer = null; v.keepCopy(id, 'save', 'slot', newer); }
       v.set(id, 'stats', 'save', { at: s.at || Date.now(), v: s.v });
-      if (slot.unread) { slot.unread = false; slot.writing = setAside().then(() => v.write(id, 'save', 'slot', s)); return true; }
+      if (slot.unread) { slot.writing = setAside(s).catch(() => {}); return true; }
       slot.writing = v.write(id, 'save', 'slot', s).catch(() => {});
     } else v.write(id, 'keep', k, s).catch(() => {});
     return true;
@@ -94,8 +99,12 @@ export function makeSave(id, version = 1, migrations = {}, slot = null, v = V) {
     if (k === 'slot' && slot.newer) return;        // (what's stored is another device's newer save: not ours to clear)
     if (k === 'slot') { v.set(id, 'stats', 'save', { cleared: true, at: Date.now() }); slot.writing = v.remove(id, 'save', 'slot').catch(() => {}); } else v.remove(id, 'keep', k).catch(() => {});
   };
-  async function setAside() {
-    try { const old = await v.read(id, 'save', 'slot'); if (old) await v.write(id, 'keep', `save.unread.${old.at || Date.now()}`, old); } catch { /* still not answering: the write goes ahead */ }
+  // (never read: what's there is put aside first, and as long as it can't be, nothing is written over it)
+  async function setAside(s) {
+    const old = await v.read(id, 'save', 'slot');
+    if (old) await v.write(id, 'keep', `save.unread.${old.at || Date.now()}`, old);
+    slot.unread = false;
+    await v.write(id, 'save', 'slot', mem.get('slot') || s);
   }
   const keptKeys = () => [...mem.keys()].filter((k) => k.startsWith('save.kept.v')).sort().reverse();
   function upgrade(s) {
