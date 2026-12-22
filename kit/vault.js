@@ -13,7 +13,8 @@
 // The cloud store of a record is `<space>` (piece key `<store>/<key>`), or the world's store for world.<id>.
 //
 // Records: { v: value, at: ms written here, sv: the kit's format version of this kind of record (versions.js;
-// none = 1), cm: the commit of the code that wrote it (versions.js; none = unknown), r: cloud revision, d: 1 not yet uploaded, x: 1 deleted (a tombstone, until the delete is uploaded) }. Big records are written through one queue, many at a time in
+// none = 1), cm: the commit of the code that wrote it (versions.js; none = unknown), r: cloud revision, d: 1 not yet uploaded, x: 1 deleted (a tombstone, until the delete is uploaded),
+// o: 1 from before this phone signed in as its player (vault-cloud.js) }. Big records are written through one queue, many at a time in
 // one transaction; a read answers from the queue first, so nothing a game reads waits behind its own writes.
 // A connection that stops answering (iOS after the app was in the background) is torn down and opened again:
 // its transactions are aborted and their writes queued again, never lost. Without localStorage or IndexedDB
@@ -438,7 +439,7 @@ export function createVault(opts = {}) {
   function write(space, store, key, value) {
     checkName(space, store, key);
     if (isSmall(store)) return Promise.resolve(set(space, store, key, value));
-    if (isReadOnly(space)) return Promise.resolve();
+    if (isReadOnly(space) && store !== 'keep') return Promise.resolve();
     const name = nameOf(space, store, key), cid = cloudOf(space, store);
     let v;
     try { v = clone(value); } catch (e) { return Promise.reject(e); }
@@ -487,7 +488,8 @@ export function createVault(opts = {}) {
   }
 
   // ---------------------------------------------------------------- whole spaces (Settings → Storage, backups)
-  // Clear a game (or the platform) everywhere: what was uploaded is deleted in the cloud too.
+  // Clear a game (or the platform) everywhere: what was uploaded is deleted in the cloud too. Its worlds only
+  // go from this phone: others may be in them, so online they're deleted or left as a whole (storage.js clearGame).
   async function clearSpace(space, { device = true } = {}) {
     for (const n of smallNames(`${space}/`)) {
       const { store, key } = splitName(n);
@@ -497,12 +499,16 @@ export function createVault(opts = {}) {
     await idle();
     for (const [name, rec] of await ask(() => big.entries(`${space}/`))) {
       const { store, key } = splitName(name);
-      if (rec && !rec.x) await remove(space, store, key);
+      if (rec && !rec.x && !isWorldStore(store)) await remove(space, store, key);
     }
+    for (const store of await storesOf(space)) if (isWorldStore(store)) await dropStore(space, store);
     await idle();
   }
+  // Everything on this phone, but who it is signed in as: without that the player's saves online couldn't be
+  // reached again. (They come back down the next time it's online.)
+  const WHO = new Set(['cloud', 'cloud.out', 'cloud.last', 'cloud.prefs', 'server', 'hello'].map((k) => `${PLATFORM}/device/${k}`));
   async function clearAll() {
-    try { for (const n of smallNames('')) ls.removeItem(P + n); } catch { /* blocked */ }
+    try { for (const n of smallNames('')) if (!WHO.has(n)) ls.removeItem(P + n); } catch { /* blocked */ }
     smallPending.clear();
     // what older versions kept (fold-arcade.* and their database) goes too
     try { for (let i = ls.length - 1; i >= 0; i--) { const k = ls.key(i); if (k?.startsWith('fold-arcade.')) ls.removeItem(k); } } catch { /* blocked */ }
@@ -596,25 +602,27 @@ export function createVault(opts = {}) {
     if (rec && dirty) { rec.d = 1; if (!isSmall(store)) rec.c = cloudOf(space, store); } else if (rec) { delete rec.d; delete rec.c; }
     if (isSmall(store)) rawSet(name, rec); else await enqueue(name, rec);
   }
-  async function applyCloud(name, rec, dirty = false) {
+  async function applyCloud(name, rec, dirty = false, quiet = false) {      // quiet: the value is what it was
     const { space, store, key } = splitName(name);
     await putRec(name, rec, space, store, dirty);
-    emitChange({ space, store, key, from: 'cloud', deleted: !rec || !!rec.x });
+    if (!quiet) emitChange({ space, store, key, from: 'cloud', deleted: !rec || !!rec.x });
   }
-  // Forget every revision (another player signed in on this phone): everything uploads again.
-  async function resetRevisions() {
+  // Forget every revision (another player signed in on this phone): everything uploads again. before: it's from
+  // before they signed in (records get `o`, until they're written again): where they have the same online, that wins.
+  async function resetRevisions({ before = false } = {}) {
+    const plain = (r) => ({ v: r.v, at: r.at, ...(r.sv != null ? { sv: r.sv } : {}), ...(r.cm != null ? { cm: r.cm } : {}), d: 1, ...(before || r.o ? { o: 1 } : {}) });
     for (const n of smallNames('')) {
       const { space, store } = splitName(n);
       if (!isSmall(store) || !cloudOf(space, store)) continue;
       const r = rawGet(n);
       if (!r) continue;
       if (r.x) { rawSet(n, null); continue; }
-      rawSet(n, { v: r.v, at: r.at, ...(r.sv != null ? { sv: r.sv } : {}), ...(r.cm != null ? { cm: r.cm } : {}), d: 1 });
+      rawSet(n, plain(r));
     }
     for (const [name, r] of await ask(() => big.entries(''))) {
       const { space, store } = splitName(name), cid = cloudOf(space, store);
       if (!cid || !r) continue;
-      await enqueue(name, r.x ? null : { v: r.v, at: r.at, ...(r.sv != null ? { sv: r.sv } : {}), ...(r.cm != null ? { cm: r.cm } : {}), d: 1, c: cid });
+      await enqueue(name, r.x ? null : { ...plain(r), c: cid });
     }
     for (const [k] of await ask(() => big.metaAll())) await ask(() => big.metaPut(k, null));
     emitDirty('*');

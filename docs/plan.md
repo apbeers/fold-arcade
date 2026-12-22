@@ -6,14 +6,9 @@ R = reproduced by running the code, T = traced in the code only (reproduce it fi
 Delete each item when it ships; delete this file when it's empty.
 
 ## 1. Saves you can trust
-- R Clear on a joined world wipes it for its owner: leave shared worlds instead; server refuses a non-owner's bulk deletes (`vault.js` clearSpace, `worlds/views.py` world_saves).
 - R An open game overwrites newer progress from another device: pull briefly before loading; if a newer save lands mid-game offer it, keep a copy of whichever loses (`storage.js`, `kit.js`).
-- R Signing in on a new device can replace the account's save: the account's copy wins, the local one goes to `keep` (`vault-cloud.js` switchTo/merge).
-- R "Erase all" also erases the sign-in, so cloud saves can't be reached: keep the sign-in, or show the private code first (`vault.js`, `settings.html`).
 - R Players in a shared Cragmoor world overwrite each other's bag and position: a per-player record in each world, from the kit, with a save conversion.
-- R One refused store stops the rest syncing; "Synced" is green with things still pending (`vault-cloud.js`, `save-status.js`).
-- R Deleted worlds linger on other devices. T A 401 silently makes a new player: say "signed out" and ask.
-- T An old host's saves can beat the new host's: accept saves only from the current host and its epoch. T Newest is by phone clock: use the server's revision.
+- R Deleted worlds linger in Cragmoor's own list (the platform's copies go now; `k.worlds.gone()` names them).
 - T Opening Cragmoor re-saves the world with a new time, so an old tablet could win.
 - T Server keeps every old save version for ever: keep about 5 per piece, 30 days; lower quotas; prune asks, links, closed rooms. Check/schedule database backups and try one restore.
 

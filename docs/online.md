@@ -111,6 +111,12 @@ answer `{seq, saved: [{key, rev}], conflicts: [piece…]}`.
   same shape as a pulled piece) and nothing is written for it. Merge and push again with the new `base`.
 - Pushing identical data doesn't create a revision. A delete leaves a tombstone (`deleted: true`, `data: null`).
 - Up to 200 pieces and 4 MB per push, 1 MB per piece.
+- `now` (push and pull): the server's clock, for judging which of two versions is newer without trusting a phone's.
+- **In a world's store** the server also decides who may write: `player.<player id>` (a player's own record) only
+  that player, any time. The rest: while someone hosts, only the hosting device (send its `epoch` with the push);
+  anyone else gets `hosted: true` with the server's pieces in `conflicts`, keeps its changes and tries again when
+  nobody hosts. Only the owner or the host may delete: another member's delete writes nothing, is in `saved` and
+  comes back in `kept` (`[piece…]`), for the device to take again.
 
 **Pull** `GET …/saves?since=<rev>`: `{seq, until, more, reset, pieces: [{key, rev, updated, deleted, data}]}`,
 oldest first. Store `until` as the next `since`. `more: true` → pull again at once. `reset: true` → the
@@ -124,7 +130,7 @@ server's store is older than your `since` (it was reset): treat the answer as a 
    take the server's (delete on tombstone); if dirty, merge (or keep the newer by `updated`) and leave dirty.
 3. After the game saves (the kit's save/resume already does this) and every ~30 s while dirty: push the dirty
    pieces with `base` = their known rev. Mark `saved` pieces clean with their new rev; resolve `conflicts`
-   as in 2 and push again. Default policy: the newest save wins; a game may merge (e.g. high scores: union).
+   as in 2 and push again. Default policy: the newest save wins (by the server's clock) and the other is kept on that device; a game may merge (e.g. high scores: union).
 4. Offline: just keep pieces dirty; push when online. Never make play wait for the server.
 
 Old versions: the server archives the previous version of a piece before overwriting it, at most once every
@@ -141,7 +147,7 @@ a race: same owner, members, invites, presence, host lease, relay and chat, but 
 
 | Call | Body | Answer |
 |---|---|---|
-| `GET /api/worlds?game=<id>` | | `{worlds: [world]}`: everything the player is a member of |
+| `GET /api/worlds?game=<id>` | | `{worlds: [world], gone: [id]}`: everything the player is a member of; `gone`: worlds they were in that were deleted or left |
 | `POST /api/worlds` | `{game, name, id?, persistent?, max_members?, open_without_owner?}` | `201 {world}` |
 | `GET /api/worlds/<id>` | | `{world}` |
 | `PATCH /api/worlds/<id>` (owner) | `{name?, open_without_owner?}` | `{world}`; present sockets get `{t:"world"}` |

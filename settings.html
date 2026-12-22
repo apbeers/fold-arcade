@@ -130,6 +130,7 @@
     import { checkForUpdates, updateLog, clearUpdateLog, onDownload, updateGame } from './kit/updates.js';
     import { offlineState, fetchManifest, compare, resetOffline, formatBytes } from './kit/offline.js';
     import { vault } from './kit/vault.js';
+    import { cloud } from './kit/vault-cloud.js';
     import { exportBackup, importBackup, describeBackup } from './kit/backup.js';
     import { setGlobalStats } from './kit/stats.js';
     import { openCalibration } from './kit/calibrate.js';
@@ -272,7 +273,7 @@
         btn.textContent = 'Clear';
         btn.disabled = !n;
         btn.addEventListener('click', async () => {
-          if (!confirm(`Clear everything ${g.title} has saved, on this phone and your other devices: the game in progress, scores and records?`)) return;
+          if (!confirm(`Clear everything ${g.title} has saved, on this phone and your other devices: the game in progress, scores, records and worlds? Worlds you made are deleted for everyone in them; friends’ worlds you joined are only left.`)) return;
           await clearGame(g.id);
           showGames();
           toast(`${g.title} cleared`);
@@ -312,7 +313,10 @@
     });
     $('erase-all').addEventListener('click', async () => {
       const older = await olderDataPending();
-      if (!confirm(`Erase all Fold Arcade data on this phone? Saves, scores, records, the fold adjustment and settings. (Your cloud saves stay online.)${older ? '\n\nThis phone also still has older saves from before the last update that haven’t been carried over yet. They will be erased too.' : ''}`)) return;
+      const c = vault.status().cloud, who = cloud.player();
+      const back = who ? ` You stay signed in as ${who.name}, so what’s saved online comes back when you’re connected.` : '';
+      const lost = c.state !== 'off' && (c.pending || c.state === 'signed_out') ? '\n\nSome of it isn’t online yet and would be gone for good.' : '';
+      if (!confirm(`Erase all Fold Arcade data on this phone? Saves, scores, records, worlds, the fold adjustment and settings.${back}${lost}${older ? '\n\nThis phone also still has older saves from before the last update that haven’t been carried over yet. They will be erased too.' : ''}`)) return;
       await vault.clearAll();
       $('sound').checked = settings.get('sound');
       showGames(); showCrease();

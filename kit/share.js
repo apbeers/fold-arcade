@@ -314,7 +314,7 @@ export function createShare({ cloud, parent = document.body, place = null, gameT
     show({
       name: 'addme',
       show(p) {
-        title('Add this device to your player', 'On a phone or computer that’s already you: Scan code, then scan this. This device then plays as you.');
+        title('Add this device to your player', 'On a phone or computer that’s already you: Scan code, then scan this. This device then plays as you: your saves replace the ones here (those are put aside, not deleted).');
         const body = el('div', 'fa-sh-body', 'Getting a code…');
         p.append(body);
         try { req = cloud.addMe(); } catch (e) { body.textContent = 'Connect to the internet to add this device.'; return; }

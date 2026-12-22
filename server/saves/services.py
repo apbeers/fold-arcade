@@ -99,11 +99,26 @@ def piece_out(piece):
             f'"deleted":{"true" if piece.deleted else "false"},"data":{piece.data}}}')
 
 
-def push(store, device, raw_items):
-    """Apply a push. Returns a JSON string: {seq, saved: [{key, rev}], conflicts: [piece...]}."""
+def _there(piece, key):
+    """What the server holds for a key, as JSON: its piece, or a deleted one at revision 0."""
+    if piece:
+        return piece_out(piece)
+    return f'{{"key":{json.dumps(key)},"rev":0,"updated":null,"deleted":true,"data":null}}'
+
+
+KEPT, HOSTED = "kept", "hosted"
+
+
+def push(store, device, raw_items, refuse=None):
+    """Apply a push. Returns a JSON string: {seq, saved: [{key, rev}], conflicts: [piece...], kept: [piece...],
+    hosted, now}. `refuse(key, deleted)` (a world's rules, worlds.views.save_rules) may turn an item down:
+    KEPT: nothing is written and the server's piece comes back in `kept` for the device to take; it is also in
+    `saved`, so an app from before `kept` lets go of its change instead of sending it for ever.
+    HOSTED: someone else is hosting the world now; the piece comes back as a conflict and `hosted` is true (the
+    device keeps its change and tries again once nobody hosts)."""
     items = _clean_items(raw_items)
     now = timezone.now()
-    saved, conflicts = [], []
+    saved, conflicts, kept, hosted = [], [], [], False
     with transaction.atomic():
         store = Store.objects.select_for_update().get(pk=store.pk)
         existing = {p.key: p for p in Piece.objects.filter(store=store, key__in=[i["key"] for i in items])}
@@ -111,9 +126,14 @@ def push(store, device, raw_items):
         for it in items:
             p = existing.get(it["key"])
             cur = p.rev if p else 0
-            if it["base"] is not None and it["base"] != cur:
-                conflicts.append(piece_out(p) if p else
-                                 f'{{"key":{json.dumps(it["key"])},"rev":0,"updated":null,"deleted":true,"data":null}}')
+            no = refuse(it["key"], it["deleted"]) if refuse else None
+            if no == KEPT:
+                saved.append({"key": it["key"], "rev": cur})
+                kept.append(_there(p, it["key"]))
+                continue
+            if no == HOSTED or (it["base"] is not None and it["base"] != cur):
+                hosted = hosted or no == HOSTED
+                conflicts.append(_there(p, it["key"]))
                 continue
             unchanged = (p is None or p.deleted) if it["deleted"] else (p is not None and not p.deleted and p.data == it["text"])
             if unchanged:
@@ -132,7 +152,8 @@ def push(store, device, raw_items):
             store.save(update_fields=["seq", "size", "updated_at"])
             transaction.on_commit(lambda: notify(store, device))
     return (f'{{"seq":{store.seq},"saved":{json.dumps(saved)},'
-            f'"conflicts":[{",".join(conflicts)}]}}')
+            f'"conflicts":[{",".join(conflicts)}],"kept":[{",".join(kept)}],'
+            f'"hosted":{"true" if hosted else "false"},"now":"{iso(timezone.now())}"}}')
 
 
 def pull(store, since):
@@ -153,7 +174,7 @@ def pull(store, since):
     if not more:
         until = seq
     return (f'{{"seq":{seq},"until":{until},"more":{"true" if more else "false"},'
-            f'"reset":{"true" if reset else "false"},"pieces":[{",".join(out)}]}}')
+            f'"reset":{"true" if reset else "false"},"now":"{iso(timezone.now())}","pieces":[{",".join(out)}]}}')
 
 
 def restore_revision(revision):

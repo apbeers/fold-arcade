@@ -748,7 +748,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.share.available = !!cloud.url;
   // The worlds screen (worlds-screen.js) and its synced line: everything uploaded (green) or not yet (red)
   k.worldsScreen = (o) => createWorldsScreen(k, o);
-  k.syncState = () => { const c = saveStatus()[1]; return c ? { ok: c.ok } : null; };
+  k.syncState = () => { const c = saveStatus()[1]; return c ? { ok: c.ok && !vault.status().cloud.pending } : null; };
 
   // A key of the game's opens Ask or the Guide (Cragmoor's T)
   k.openHelp = (which = 'chat') => {
