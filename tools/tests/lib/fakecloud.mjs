@@ -25,7 +25,7 @@ export function fakeHub() {
   };
   function out(w, phone) {
     if (!w.here.delete(phone.device)) return;
-    tell(w, { t: 'presence', here: presence(w) });
+    tell(w, { t: 'presence', here: presence(w), gone: [phone.device] });
     if (w.host?.device === phone.device) hostIs(w, null);
   }
 
@@ -42,7 +42,8 @@ export function fakeHub() {
         send(m) {
           hub.frames++;
           if (phone.deaf) return true;
-          if (m.t === 'enter') {
+          if (m.t === 'ping') deliver(phone, { t: 'pong' });
+          else if (m.t === 'enter') {
             const w = world(m.world);
             if (phone.at && phone.at !== w) out(phone.at, phone);
             phone.at = w; w.here.set(phone.device, phone);

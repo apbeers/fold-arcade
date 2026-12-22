@@ -157,8 +157,8 @@ export function createKartsOnline(R) {
     if (o.host && s.state === 'results') o.sendT = 0;            // the end goes out at once
     if ((o.sendT -= dt) <= 0) {
       o.sendT = SEND;
-      if (!o.watching) o.room.send('k', { i: s.me, p: pack(s.karts[s.me]) });
-      if (o.host) o.room.send('rs', raceMsg());
+      if (!o.watching) o.room.send('k', { i: s.me, p: pack(s.karts[s.me]) }, undefined, { live: true });
+      if (o.host) o.room.send('rs', raceMsg(), undefined, { live: s.state !== 'results' });
     }
     if (s.state === 'results') { R.raceDone(k); return; }
   }

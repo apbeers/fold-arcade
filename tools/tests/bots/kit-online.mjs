@@ -62,9 +62,9 @@ try {
   await A.enter(room.id);
   await until(() => A.room.isHost && A.hosts.length);
   check('the first one in hosts it', A.room.isHost && A.room.epoch === 1 && A.hosts[0]?.me === true, JSON.stringify([A.room.epoch, A.hosts]));
-  const peek = await B.online.peek(inv.link.toUpperCase().replace(/-/g, ' '));
-  check('a code typed loosely (or a scanned link) is understood', peek.world.id === room.id && peek.world.owner.name === 'Ann');
-  await B.online.join(inv.code); await C.online.join(inv.code);
+  const got = await B.online.join(inv.link.toUpperCase().replace(/-/g, ' '));
+  check('a code typed loosely (or a scanned link) is understood', got.id === room.id && got.owner.name === 'Ann');
+  await C.online.join(inv.code);
   await Promise.all([B.enter(room.id), C.enter(room.id)]);
   const linked = await until(() => A.room.peers.size === 2 && B.room.peers.size === 2 && C.room.peers.size === 2, 8000);
   check('both guests link to the host and know each other', linked && !B.room.isHost && B.room.hostId === A.room.me, `${A.room.peers.size}/${B.room.peers.size}/${C.room.peers.size}`);

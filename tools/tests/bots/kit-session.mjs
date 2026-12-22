@@ -1,5 +1,5 @@
-// Contract of kit/session.js (the session an online room is, and k.net.Smooth), in plain Node with the kit's
-// rooms over an in-memory server (lib/fakecloud.mjs): the host is the hub, everyone learns who is there,
+// Contract of a room's messages (kit/online.js) and of kit/smooth.js, in plain Node with the kit's rooms over an
+// in-memory server (lib/fakecloud.mjs): the host is the hub, everyone learns who is there,
 // messages to everyone and to one player (guest to guest goes through the host), a guest that leaves is
 // announced to the rest, `connected`; Smooth blends positions between updates, turning angles the short way
 // round. Hosts changing hands, refusals and the real server: bots/kit-online.mjs.
@@ -8,7 +8,7 @@
 
 import { check, done } from '../lib/kit-stub.mjs';
 import { fakeHub } from '../lib/fakecloud.mjs';
-import { Smooth } from '../../../kit/session.js';
+import { Smooth } from '../../../kit/smooth.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const types = (msgs) => msgs.map((m) => `${m.type}:${m.from}`).join(' ');

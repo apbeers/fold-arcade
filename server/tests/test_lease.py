@@ -1,5 +1,5 @@
-"""The host lease under real concurrency: many devices claim at the same moment from separate threads
-(separate database connections); exactly one wins. Runs on SQLite here and on Postgres in CI."""
+"""The host lease and joining under real concurrency: many devices claim (or join) at the same moment from
+separate threads (separate database connections); exactly one hosts, and no room goes over its limit. Runs on SQLite here and on Postgres in CI."""
 
 import threading
 
@@ -8,7 +8,7 @@ from django.db import connection
 
 from tests.conftest import App
 from worlds import presence
-from worlds.models import World
+from worlds.models import Member, World
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -50,3 +50,44 @@ def test_concurrent_claims_have_exactly_one_winner(round_, settings):
     assert all(b["error"] == "host_taken" and b["host"]["device"] == winners[0] for b in losers)
     world = World.objects.get(id=w["id"])
     assert str(world.host_device_id) == winners[0] and world.host_epoch == 1
+
+
+def test_a_host_must_be_present_to_renew():
+    owner = App.new_player()
+    wid = owner.post("/api/worlds", {"game": "cragmoor", "name": "Hill"})[1]["world"]["id"]
+    present(owner, wid)
+    assert owner.post(f"/api/worlds/{wid}/host/claim")[0] == 200
+    assert owner.post(f"/api/worlds/{wid}/host/renew", {"epoch": 1})[0] == 200
+    presence.leave(owner.device)  # its socket is gone, though it still reaches the server
+    assert owner.post(f"/api/worlds/{wid}/host/renew", {"epoch": 1})[1]["error"] == "not_present"
+
+
+@pytest.mark.parametrize("round_", range(3))
+def test_joins_at_the_same_moment_never_pass_the_limit(round_):
+    owner = App.new_player()
+    room = {"game": "karts", "name": "Race", "persistent": False, "max_members": 3}
+    wid = owner.post("/api/worlds", room)[1]["world"]["id"]
+    # each with a code of their own (the same code would queue on its row), half of them straight from the friends list
+    players = [App.new_player(ip=f"10.2.0.{i}") for i in range(6)]
+    codes = [owner.post(f"/api/worlds/{wid}/invites", {"mode": "once"})[1]["invite"]["code"] for _ in players]
+    mine = owner.get("/api/me/friend-code")[1]["code"]
+    for p in players[3:]:
+        assert p.post("/api/friends/add", {"code": mine})[0] == 200
+    barrier, results = threading.Barrier(len(players)), {}
+
+    def join(i, p):
+        try:
+            barrier.wait()
+            results[i] = (p.post("/api/join", {"code": codes[i]}) if i < 3
+                          else p.post("/api/me/friends/join", {"world": wid}))
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=join, args=x) for x in enumerate(players)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(status for status, _ in results.values()) == [200, 200, 409, 409, 409, 409], results
+    assert all(b["error"] == "world_full" for status, b in results.values() if status == 409)
+    assert Member.objects.filter(world_id=wid).count() == 3

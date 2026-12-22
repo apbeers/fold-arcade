@@ -205,6 +205,7 @@ ASK_SECS = 600  # an ask to join waits this long for the owner's answer
 # Host lease (docs/online.md, "Hosting")
 LEASE_SECS = env_int("LEASE_SECS", 10)
 HOST_GONE_SECS = env_int("HOST_GONE_SECS", 2)  # a host whose device left the world: its lease ends this soon
+OWNER_GONE_SECS = env_int("OWNER_GONE_SECS", 10)  # owner-only world: the owner's dropped phone has this long to come back
 
 # Rate limits: (requests, per seconds)
 RATE_DEVICE = (600, 60)  # any authenticated request, per device

@@ -85,7 +85,7 @@
 //               turns on the chat overlay (talk.js)
 //               k.online.duo({ host }) links two phones for a lockstep game (duo.js)
 //   k.net.Lockstep  runs the same game on two phones from their button presses (lockstep.js);
-//   k.net.Smooth  steadies other players' positions (session.js). Playing together needs the internet
+//   k.net.Smooth  steadies other players' positions (smooth.js). Playing together needs the internet
 //   k.menu      the menu frame for the game's own menus (menu.js; drawn by frame.js): k.menu.show(page),
 //               push, back, close, confirm({ title, text, yes, go }); a page is { title, text, items, back }, or holds a
 //               screen of the game's own (a bag with drag and drop): `custom: { w, h, draw(ctx), pointer(ev) }` and `step(input)` (menu.js).
@@ -147,7 +147,7 @@ import { noteProblem } from './problems.js';
 import { createUI } from './ui.js';
 import { createNet } from './net.js';
 import { Lockstep } from './lockstep.js';
-import { Smooth } from './session.js';
+import { Smooth } from './smooth.js';
 import { createOnline } from './online.js';
 import { createTalk } from './talk.js';
 import { cloud } from './vault-cloud.js';

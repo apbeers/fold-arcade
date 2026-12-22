@@ -18,10 +18,6 @@ Delete each item when it ships; delete this file when it's empty.
 - T Server keeps every old save version for ever: keep about 5 per piece, 30 days; lower quotas; prune asks, links, closed rooms. Check/schedule database backups and try one restore.
 
 ## 2. Playing together that survives a phone
-- R A short connection drop loses a guest's actions and the host forgets them: relink after every re-entry, keep unsent messages (`peer.js`, `online.js`).
-- R A host with a dead socket can keep renewing: require presence, send the existing ping. R A server crash can close live rooms: grace after start.
-- R A removed player can rejoin with the old code. T Same for a removed friend.
-- T Two-phone (lockstep) games end on any blip: 10 s grace.
 - T Cragmoor: a guest's full bag loses items; dropped stacks become 1 on a host change; breaking an unopened chest destroys loot; the world stops when the host dies; dying while riding; the boss after a host change; goals reset on rejoin.
 
 ## 3. Safety net
@@ -33,8 +29,8 @@ Delete each item when it ships; delete this file when it's empty.
 - Missing tests: a scaffolded game runs; signed out remotely; quota full; opening a game from a friend's Join.
 
 ## 4. Remove and simplify
-- Dead: `kit/worlds-screen.js` (~115), unused menu/frame canvas pages (~60), `newGameMode`, unused exports, `net.pairing` check, relay-to-all, `GET /asks/<id>`, `retire_old_schema`, stale map patterns and wording ("signalling", relay 60/s).
-- One share/scan path: `net.js` screens into `share.js`; `k.online` stops repeating `cloud`; `session.js` folds into `online.js`; one `add_member` on the server.
+- Dead: `kit/worlds-screen.js` (~115), unused menu/frame canvas pages (~60), `newGameMode`, unused exports, `net.pairing` check, `retire_old_schema`, stale map patterns and wording ("signalling", relay 60/s).
+- One share/scan path: `net.js` screens into `share.js`; `k.online` stops repeating `cloud`.
 - People see two codes: My code (add me) and Invite (join this). The private sign-in code lives in Settings. "Once" invites and the 3-word add-me code go.
 - A kit "play together" screen: host, join, lobby, errors, leaving, "you're alone". Kart Rally, Knockabout, Cragmoor and the template use it.
 - Split `kit.js` (991 lines) into desktop/mouse, layout, pause menu. A game that throws shows a message and Home, not a black screen.

@@ -7,4 +7,4 @@ cd "$(dirname "$0")/.."
 # --workers 1 must stay: without it uvicorn takes Heroku's WEB_CONCURRENCY and starts copies that can't see each
 # other's phones ("enter the world on your socket first", two hosts, players invisible to each other).
 exec uvicorn fold.asgi:application --host 0.0.0.0 --port "${PORT:-8000}" --workers 1 \
-  --ws-max-size 65536 --ws-ping-interval 20 --timeout-graceful-shutdown 5
+  --ws-max-size 65536 --ws-ping-interval 10 --timeout-graceful-shutdown 5

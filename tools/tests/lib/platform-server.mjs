@@ -3,12 +3,13 @@
 // first use).
 //
 //   const srv = await startServer();   srv.url ('http://127.0.0.1:<port>')   ...   await srv.stop()
+//   await srv.restart()   killed and started again (same address and database), as when a dyno crashes
 //   startServer({ env: { LEASE_SECS: '3' } })   the server's settings from env (server/fold/settings.py)
 
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 
 const cwd = new URL('../../../server/', import.meta.url).pathname;
@@ -25,24 +26,34 @@ export async function startServer({ env: more = {} } = {}) {
   delete env.DJANGO_SECRET_KEY;
   const m = spawnSync('uv', ['run', '--quiet', 'python', 'manage.py', 'migrate', '-v0'], { cwd, env, encoding: 'utf8' });
   if (m.error || m.status !== 0) throw new Error(`server migrate failed: ${m.error?.message || m.stderr}`);
+  const python = join(resolve(cwd, process.env.UV_PROJECT_ENVIRONMENT || '.venv'), 'bin/python');     // (made by uv just now)
   const port = await freePort();
-  const proc = spawn('uv', ['run', '--quiet', 'uvicorn', 'fold.asgi:application', '--host', '127.0.0.1', '--port', String(port), '--log-level', 'warning'], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '';
-  proc.stdout.on('data', (d) => { log += d; });
-  proc.stderr.on('data', (d) => { log += d; });
   const url = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 150; i++) {
-    try { const r = await fetch(`${url}/api/health`); if (r.ok) break; } catch { /* not yet */ }
-    if (proc.exitCode != null) throw new Error(`server stopped: ${log}`);
-    await new Promise((r) => setTimeout(r, 200));
-    if (i === 149) { proc.kill(); throw new Error(`server didn't start: ${log}`); }
+  let log = '', proc = null;
+  async function run() {
+    proc = spawn(python, ['-m', 'uvicorn', 'fold.asgi:application', '--host', '127.0.0.1', '--port', String(port), '--log-level', 'warning'], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    proc.stdout.on('data', (d) => { log += d; });
+    proc.stderr.on('data', (d) => { log += d; });
+    for (let i = 0; i < 150; i++) {
+      try { const r = await fetch(`${url}/api/health`); if (r.ok) return; } catch { /* not yet */ }
+      if (proc.exitCode != null) throw new Error(`server stopped: ${log}`);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    proc.kill();
+    throw new Error(`server didn't start: ${log}`);
   }
+  const end = (sig) => new Promise((r) => {
+    if (proc.exitCode != null || proc.signalCode) { r(); return; }
+    proc.once('exit', r); setTimeout(r, 3000);
+    proc.kill(sig);
+  });
+  await run();
   return {
     url, port,
     get log() { return log; },
+    async restart() { await end('SIGKILL'); await run(); },
     async stop() {
-      proc.kill('SIGTERM');
-      await new Promise((r) => { if (proc.exitCode != null) r(); else proc.once('exit', r); setTimeout(r, 3000); });
+      await end('SIGTERM');
       rmSync(dir, { recursive: true, force: true });
     },
   };

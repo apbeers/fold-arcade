@@ -35,7 +35,7 @@ export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/layout', '
 // (a pattern searched in each game's files: those games get a smoke run; 'all': every game; null: none).
 const STORE = ['bots/storage', 'bots/saves', 'bots/storage-only', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
 const NET = ['browser/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'bots/together', 'bots/kit-duo'];
-const ONLINE = ['bots/kit-duo', 'bots/kit-session', 'bots/kit-online', 'bots/kit-online-join', 'bots/karts-online', 'bots/cragmoor-online', 'browser/online*'];
+const ONLINE = ['bots/kit-duo', 'bots/kit-session', 'bots/kit-online*', 'bots/karts-online', 'bots/cragmoor-online', 'browser/online*'];
 const PEOPLE = ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/share-world*'];
 export const KIT = {
   'kit/input.js': { tests: ['browser/touch', 'browser/desktop*'], uses: /k\.input\b/ },
@@ -77,7 +77,7 @@ export const KIT = {
   'kit/clientlog.js': { tests: ['bots/kit-clientlog', 'bots/storage-only', ...ONLINE, ...PEOPLE], uses: null },
   'kit/talk.js': { tests: ['browser/online*'], uses: /chat: true/ },
   'kit/lockstep.js': { tests: ['bots/knockabout', 'bots/kit-duo', 'bots/rivet-duo', 'browser/rivet-duo'], uses: /Lockstep/ },
-  'kit/session.js': { tests: ['bots/together', 'browser/together', ...ONLINE], uses: /\.session\(|k\.online\b/ },
+  'kit/smooth.js': { tests: ['bots/kit-session', 'bots/together'], uses: /\bSmooth\b/ },
   'kit/vendor/qr.min.js': { tests: [...NET, 'bots/kit-codes', 'browser/people'], uses: /k\.net\b/ },
   'kit/vendor/three.min.js': { tests: [], uses: /k\.three\b/ },
   'kit/manual.js': { tests: ['bots/manual', 'browser/manual'], uses: null },
