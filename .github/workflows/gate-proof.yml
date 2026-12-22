@@ -1,0 +1,75 @@
+name: Gate proof (publishes nothing)
+
+# Every push to main goes live once its tests pass (tests.yml). A failed test means nothing is published.
+# To put an earlier version back online: Actions > Deploy to GitHub Pages > Run workflow, with that commit
+# (docs/testing.md, "Going back").
+
+on:
+  push:
+    branches: [claude/gate-proof]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Go back: an earlier commit that has been live (empty: main as it is)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# One at a time, never stopped halfway: with several pushes in a row the newest one waits and then goes out
+# with everything before it.
+concurrency:
+  group: gate-proof
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: ${{ !inputs.commit }}
+    uses: ./.github/workflows/tests.yml
+
+  # Building and publishing are two jobs, as in GitHub's own Pages template: if publishing fails (GitHub's
+  # intermittent "No artifacts named github-pages"), re-running the failed job re-runs only the deploy,
+  # against the one artifact the build job uploaded.
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0    # full history: each game's version number is its commit count
+          persist-credentials: false
+      - name: The earlier commit to go back to
+        if: ${{ inputs.commit }}
+        env:
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $COMMIT =~ ^[0-9a-f]{7,40}$ ]] || { echo "::error::'$COMMIT' is not a commit id"; exit 1; }
+          sha=$(git rev-parse --verify "$COMMIT^{commit}") && git merge-base --is-ancestor "$sha" HEAD || { echo "::error::$COMMIT is not on main"; exit 1; }
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/runs?head_sha=$sha&status=success" --jq .total_count)
+          [ "$runs" -gt 0 ] || { echo "::error::$COMMIT was never live (its tests failed, or a newer push went out instead): choose one with a green deploy"; exit 1; }
+          git checkout -q "$sha"
+      - uses: actions/configure-pages@v5
+      # No build step: the site is plain static files. Just stamp which commit this is,
+      # for the build line on the home screen and the Settings report.
+      - name: Stamp build
+        run: |
+          echo "{\"sha\": \"$(git rev-parse HEAD | cut -c1-7)\", \"date\": \"$(date -u +%Y-%m-%dT%H:%MZ)\"}" > build.json
+          cat build.json
+      # The offline file list with each group's hash, version, last commit and date (kit/offline.js), and the kit's number
+      - name: Offline file list
+        run: node tools/precache.mjs --stamp
+
+  deploy:
+    needs: [test, build]
+    # published only if the tests passed; going back to a version that was live skips them
+    if: ${{ !cancelled() && github.ref == 'refs/heads/claude/gate-proof' && needs.build.result == 'success' && (needs.test.result == 'success' || (inputs.commit && needs.test.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo WOULD PUBLISH

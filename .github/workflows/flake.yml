@@ -1,0 +1,47 @@
+name: Flake hunt
+
+# What must pass before anything goes live, and the whole suite every night.
+# - Called by pages.yml on a push to main: the tests for everything changed since the version that is live now
+#   (tools/tests/run.sh --gate: the bots the change needs and a short browser smoke, chosen by tools/tests/map.mjs).
+# - Pull requests: the same, compared with the branch they go into. No secrets, and a read-only token.
+# - Every night, and by hand (Actions > Tests > Run workflow): every test.
+
+on:
+  push:
+    branches: [claude/gate-proof]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [gate1, gate2, gate3, gate4, gate5, full1, full2, full3]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v7     # the online tests run the real platform server
+        with:
+          enable-cache: true
+          cache-dependency-glob: server/uv.lock
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.63.0
+      - name: Browser and server packages
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps --only-shell chromium
+          (cd server && uv sync --locked --quiet)
+      - name: Tests
+        run: |
+          case ${{ matrix.n }} in gate*) tools/tests/run.sh --gate all ;; *) tools/tests/run.sh ;; esac
