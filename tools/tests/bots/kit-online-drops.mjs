@@ -46,7 +46,8 @@ async function pair(a, b, grace = 10) {
   await until(() => A.room.isHost);
   await B.online.join((await A.online.invite(w.id)).code);
   await B.enter(w.id);
-  await until(() => B.room.welcomed && A.room.peers.size === 1);
+  const met = (p) => p.events.some((e) => e.type === 'join');
+  await until(() => B.room.welcomed && A.room.peers.size === 1 && met(A) && met(B));
   A.room.grace = B.room.grace = grace;
   A.events = []; B.events = []; A.got = []; B.got = [];
   return [A, B, w];
