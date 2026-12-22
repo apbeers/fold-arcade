@@ -43,8 +43,9 @@ Kept 14 days, at most 20 000 rows from the server and as many from phones; rate 
 thread, so it never slows or breaks a request.
 
 **Reading it** (read-only; anything wrong is a plain 404). The key goes in the `X-Debug-Key` header, never in a
-URL: the app's `DJANGO_SECRET_KEY` config var, or a read-only key derived from it
-(`HMAC-SHA256(secret, "fold-arcade debug log")`, hex), or an optional `DEBUG_LOG_KEY` config var (16+ chars).
+URL: the `DEBUG_LOG_KEY` config var (set one of 16+ random characters in Heroku's settings: the easy way), or the
+read-only key derived from the secret (`HMAC-SHA256(DJANGO_SECRET_KEY, "fold-arcade debug log")`, hex).
+`DJANGO_SECRET_KEY` itself doesn't open it, and should never leave Heroku.
 
 ```
 curl -H "X-Debug-Key: $KEY" "https://<app>.herokuapp.com/api/debug/events?minutes=120"
@@ -64,3 +65,24 @@ Deploy: pushing `server/**` to `main` runs `.github/workflows/server.yml` (tests
 `server/` to the Heroku app named by the `HEROKU_APP` secret, then waits for `/api/health` to show the commit).
 Heroku config vars: `DJANGO_SECRET_KEY`, `DATABASE_URL` (Heroku Postgres); optional `ALLOWED_HOSTS`,
 `DB_THREADS` (database threads and connections, default 4), limits like `PLAYER_QUOTA_BYTES`.
+
+## Backups
+
+Players' cloud saves are only in Heroku Postgres. `.github/workflows/backups.yml` runs every day: it makes sure
+Heroku's daily backup is scheduled (09:00 UTC), prints the newest one (id, time, size), and goes red when there is
+none from the last two days. Run it by hand from GitHub: Actions > Database backups > Run workflow.
+
+Restoring replaces the whole database, so anything saved since the backup is lost from the server (phones keep
+their own copies and send them again when they next change). The owner does it, with the Heroku CLI:
+
+```
+heroku pg:backups --app <app>                              # the list; pick an id, e.g. a012
+heroku maintenance:on --app <app>                          # phones keep playing offline meanwhile
+heroku pg:backups:capture DATABASE_URL --app <app>         # what is there now, in case the restore was a mistake
+heroku pg:backups:restore a012 DATABASE_URL --app <app>    # asks for the app's name to confirm
+heroku run python manage.py migrate --app <app>            # the backup may be older than the code
+heroku maintenance:off --app <app>
+```
+
+Only to look inside one: `heroku pg:backups:download a012 --app <app>`, then `pg_restore` into a database on your
+own computer. It holds players' data: delete it afterwards, never commit it.
