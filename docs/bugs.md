@@ -28,7 +28,10 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    about the game, answered on the phone, offline, by Qwen2.5 0.5B from the guide's best-matching topics. Nothing else from the
    later versions (no world making, no talking villagers).
    - Take `helper.js`, `helper-worker.js`, `chat.js` and `vendor/web-llm` from `2096ccb^`. The mechanism goes in the kit; a game
-     hands it its guide. Only Cragmoor has one now (`guide.js`), so only Cragmoor shows Ask: pause menu and the Guide tab.
+     hands it its guide. Only Cragmoor has one now (`guide.js`), so only Cragmoor shows Ask.
+   - **Where (owner):** the players' chat button stays at the bottom right of the game screen (`talk.js`), with a "?" button
+     next to it that opens Ask. The "?" also shows when playing alone. Neither may cover the hotbar on a narrow screen (closed
+     Duo, plain phones). On a computer the mouse is captured while playing, so give Ask a key and a line in the pause menu.
    - `retired.js` may clear the old model from phones: stop that, or it deletes the new download at every launch.
    - Without the model (not downloaded, no WebGPU, no memory) the matching guide topics are the answer.
    - **Emojis for buttons and items,** in answers and in the Guide: put in by code from one table (name to emoji), not left to
