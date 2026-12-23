@@ -172,6 +172,7 @@ export const PATHS = [
   [/^site\.css$/, ['bots/theme', 'browser/themes', 'browser/home-header', 'browser/arcade', 'browser/updates', 'browser/people'], 'the pages’ style'],
   [/^server\//, ['server/pytest', ...ONLINE, ...PEOPLE], 'the platform server (its pytest suite)'],
   [/^tools\/precache\.mjs$/, ['bots/files', 'browser/updates', 'browser/android'], 'the offline file list'],
+  [/^tools\/tests\/times\.txt$/, ['bots/testmap'], 'how long each test takes (the order they run in)'],
   [/^tools\/tests\/map\.mjs$/, ['bots/testmap'], 'which tests a change needs'],
   [/^(probe\/|tools\/(deploy-wait\.sh|test-server\.sh|quick-check\.sh|[^/]+\.cjs)$|\.claude\/|\.github\/|\.gitignore$)|LICENSE$/, [], 'not covered by these tests'],
 ];

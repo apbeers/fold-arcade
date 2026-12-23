@@ -12,28 +12,16 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
-## Faster tests (owner's go 2026-12-22 for the basics; 1 and 2 are done; step 5, more machines, waits for the owner)
+## Faster tests: more machines (on hold: the owner decides; the rest is done)
 
 Goal: the full suite in under 2 minutes, start to finish, on GitHub's free machines. Every check stays, and so does every
 time limit that protects a player.
 
-Measured on GitHub (full run 51123073329): browser 33 files, 1051 s of work, 532 s two at a time on one machine; bots 67
-files, 887 s of work, 163 s. Longest: layout-folds 120, cragmoor-looks 119, cragmoor-textures 79, cragmoor 76,
-cragmoor-together 73, together 71; bots cragmoor-online 71, kit-vault-sync 62, cragmoor-permode 60, cragmoor-modes 57.
-Cragmoor is 589 s of the bots' work and 488 s of the browser's.
+NUMBERS
 
-In order, measuring after each:
-3. **Move rules out of the browser** (Sea of Thieves: about 90% small, fast tests). Go through the browser files: a check of a
-   game rule or sum becomes a bot; what only a browser shows stays (taps, layout, pictures, storage, two pages). Drop the
-   browser's check only once the bot fails for the same bug.
-4. **The other long files:** no file over about 45 s. First look for real waits a fake clock could replace, and pages opened
-   again and again; split by subject only what's left. The looks tests already share one world: their time is drawing pictures.
-5. (On hold) **Split the full run over 8 to 10 GitHub machines** (`tests.yml`, now 2), balanced by measured times; every file runs
-   exactly once, checked. Trim each machine's setup. The deploy gate uses the same split when it has a lot to run.
-6. **Quickest checks first,** here and on GitHub: a broken change fails in seconds. The slow ones still all run when the quick
-   ones pass.
-7. **Full runs happen on GitHub,** not on an agent's 4-CPU machine, where too many at once made tests fail and run again
-   (2026-12-22). There, at most two heavy browser files at a time.
+- **Split the full run over more GitHub machines** (`tests.yml`, now 2), balanced by measured times (`tools/tests/times.txt`);
+  every file runs exactly once, checked. Trim each machine's setup. The deploy gate uses the same split when it has a lot
+  to run.
 
 Not now: a trial week for new tests before they can block a deploy (Riot does; here it would leave a fix unprotected);
 combining small Cragmoor bots into one world (saves about 2 s each, but one failure causes others, and small changes

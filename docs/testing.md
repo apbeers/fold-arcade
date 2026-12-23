@@ -8,8 +8,12 @@ How to write one: `tools/tests/README.md`. What each test checks: its first line
   `origin/main`, plus uncommitted files) and says why each was picked: a game's folder runs that game's tests
   and a quick smoke run of it; a kit module its contract tests (`bots/kit-<module>.mjs`) and a smoke run of
   each game that uses it; docs the docs checks. The rules are `tools/tests/map.mjs`.
-- **The whole suite (`npm test`) only when `--changed` says shared core changed** (`kit/kit.js`, `play.html`,
-  `sw.js`, the test runner and helpers, ...) or a path has no rule yet. It runs in parallel (about 4 minutes).
+- **The whole suite runs on GitHub**, not on a machine you share: push your branch, `gh workflow run tests.yml --ref
+  <branch>`, then `gh run view <id> --log-failed`. Needed only when `--changed` says shared core changed (`kit/kit.js`,
+  `play.html`, `sw.js`, the test runner and helpers, ...) or a path has no rule yet. If you must run it here
+  (`npm test`), at most two browser files at a time: `JOBS=2`.
+- **Quick files run first**, so a broken change fails in seconds; if one fails, the slow ones aren't started (`ALL=1`
+  runs them anyway).
 - `run.sh --area <name>` runs one part's files (`--area list`); `run.sh <name>` every file whose name contains
   it. It prints only failures and a one-line summary per file. Each run has its own server on a free port.
 - **Several agents at once:** big runs queue behind each other (a lock in `/tmp`), and parallelism follows

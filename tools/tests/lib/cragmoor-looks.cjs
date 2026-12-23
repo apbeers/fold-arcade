@@ -33,7 +33,7 @@ async function openLooks() {
   // a still world: the clock stopped, clear skies, no creatures; the shaders' clock held still too, so two pictures
   // differ only by what was turned on
   await dbg(`d.S.setMode('creative'); d.S.timeLock = true; d.setWeather('clear', { now: true });
-    d.S.mobs.length = 0; d.S.player.flying = true;
+    d.S.mobs.length = 0; d.S.player.flying = true; d.R.renderer.setPixelRatio(1);   // (a quarter of the pixels to draw; the full 2x: cragmoor.cjs)
     const R = d.R, fr = R.frame, draw = R.render;
     R.frame = function (v, w) { d.S.mobs.length = 0; this.U.uTime.value = 40 - (v.dt || 0); const r = fr.call(this, v, w); this.clouds.visible = false; return r; };
     // the game's own frames run on but draw nothing (software WebGL is slow): only the pictures taken here are drawn
@@ -48,10 +48,10 @@ async function openLooks() {
     window.__diff = (a, b) => { const A = window.__pics[a].px, B = window.__pics[b].px; let sum = 0, n = 0, ch = 0;
       for (let i = 0; i < A.length; i += 4) { const dd = Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]); sum += dd; n++; if (dd > 12) ch++; }
       return { mean: sum / n / 3, changed: ch / n * 100 }; };
-    // a picture as a PNG (flipped the right way up, half size)
-    window.__png = (name) => { const { px, w, h } = window.__pics[name], W = w >> 1, H = h >> 1, c = document.createElement('canvas'); c.width = W; c.height = H;
+    // a picture as a PNG (flipped the right way up)
+    window.__png = (name) => { const { px, w, h } = window.__pics[name], W = w, H = h, c = document.createElement('canvas'); c.width = W; c.height = H;
       const x = c.getContext('2d'), im = x.createImageData(W, H);
-      for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const s = ((h - 1 - y * 2) * w + i * 2) * 4, o = (y * W + i) * 4; im.data[o] = px[s]; im.data[o + 1] = px[s + 1]; im.data[o + 2] = px[s + 2]; im.data[o + 3] = 255; }
+      for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const s = ((h - 1 - y) * w + i) * 4, o = (y * W + i) * 4; im.data[o] = px[s]; im.data[o + 1] = px[s + 1]; im.data[o + 2] = px[s + 2]; im.data[o + 3] = 255; }
       x.putImageData(im, 0, 0); return c.toDataURL('image/png').slice(22); };
     // R.frame alone (no drawing), called by hand on the last frame's view: its middle time over n calls
     window.__cpu = (n) => { const v = R.lastView, w = d.world, t = []; for (let i = 0; i < n; i++) { const s = performance.now(); fr.call(R, v, w); t.push(performance.now() - s); } t.sort((a, b) => a - b); return t[n >> 1]; };

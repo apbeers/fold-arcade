@@ -7,7 +7,7 @@ tools/tests/run.sh --changed       # what your change needs, each with why
 tools/tests/run.sh cragmoor saves  # every file with one of these in its name
 tools/tests/run.sh --area kit      # one part (--area list)
 tools/tests/run.sh --gate <base>   # what a deploy must pass
-npm test                           # everything (only when --changed says so)
+npm test                           # everything: on GitHub instead (docs/testing.md)
 JOBS=2 REPEAT=5 VERBOSE=1 TEST_SEED=random tools/tests/run.sh knockabout   # hunting a test that fails now and then
 ```
 
@@ -31,8 +31,10 @@ JOBS=2 REPEAT=5 VERBOSE=1 TEST_SEED=random tools/tests/run.sh knockabout   # hun
 - Code that waits (a retry, messages gathered up): `import '../lib/clock.mjs'` first, and the waits take no time. Not with a
   real server.
 - Drawing 3D here takes a CPU core most of a second a frame. A Cragmoor test that isn't about looks opens with
-  `draws: 'asked'` and calls `draw3d(p)` for its pictures. Open a game once and check everything there; `asComputer(p)` turns the
+  `draws: 'asked', low: true` and calls `draw3d(p)` for its pictures. Open a game once and check everything there; `asComputer(p)` turns the
   same page into a computer's.
+- No file over about 45 s. Parts that share nothing and mostly wait run together: `side([...])`. To wait out the page's own
+  timers: `p.clock.install()`, then `fastForward` (`layout-folds.cjs`); not where the page's storage or server must keep up.
 - Headless Chromium's own mouse capture slows a page to a few frames a second: use the stand-in (`cragmoor.cjs`).
 - Check what a player would notice, exactly: the score after one apple, not "at least 100".
 - Settings folds its sections: `openFolds(p)` before tapping inside one.

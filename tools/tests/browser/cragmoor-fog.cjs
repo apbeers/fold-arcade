@@ -30,7 +30,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
   await p.evaluate(() => { window.__faDraws = Infinity; });   // (the pictures below draw through R.render's own)
   // a still world; the game's frames draw nothing (software WebGL is slow): only the pictures taken here are drawn
   await dbg(`d.S.setMode('creative'); d.S.timeLock = true; d.S.time = 0.3;
-    d.S.mobs.length = 0; d.S.player.flying = true;
+    d.S.mobs.length = 0; d.S.player.flying = true; d.R.renderer.setPixelRatio(1);   // (a quarter of the pixels to draw; the full 2x: cragmoor.cjs)
     const R = d.R, draw = R.render, fr = R.frame; R.render = function () {};
     R.frame = function (v, w) { d.S.mobs.length = 0; this.U.uTime.value = 40; const r = fr.call(this, v, w); this.clouds.visible = false; return r; };
     window.__pics = {};
@@ -40,9 +40,9 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame } = require
     window.__diff = (a, b) => { const A = window.__pics[a].px, B = window.__pics[b].px; let sum = 0, n = 0, ch = 0;
       for (let i = 0; i < A.length; i += 4) { const dd = Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]); sum += dd; n++; if (dd > 24) ch++; }
       return { mean: sum / n / 3, changed: ch / n * 100 }; };
-    window.__png = (name) => { const { px, w, h } = window.__pics[name], W = w >> 1, H = h >> 1, c = document.createElement('canvas'); c.width = W; c.height = H;
+    window.__png = (name) => { const { px, w, h } = window.__pics[name], W = w, H = h, c = document.createElement('canvas'); c.width = W; c.height = H;
       const x = c.getContext('2d'), im = x.createImageData(W, H);
-      for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const s = ((h - 1 - y * 2) * w + i * 2) * 4, o = (y * W + i) * 4; im.data[o] = px[s]; im.data[o + 1] = px[s + 1]; im.data[o + 2] = px[s + 2]; im.data[o + 3] = 255; }
+      for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const s = ((h - 1 - y) * w + i) * 4, o = (y * W + i) * 4; im.data[o] = px[s]; im.data[o + 1] = px[s + 1]; im.data[o + 2] = px[s + 2]; im.data[o + 3] = 255; }
       x.putImageData(im, 0, 0); return c.toDataURL('image/png').slice(22); };
     return 1`);
   const save = async (pic) => fs.writeFileSync(path.join(OUT, `fog-${pic}.png`), Buffer.from(await dbg(`return window.__png('${pic}')`), 'base64'));

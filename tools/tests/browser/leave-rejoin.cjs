@@ -6,7 +6,7 @@
 //
 //   node tools/tests/browser/leave-rejoin.cjs    (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, check, done, until, frame } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, side, until, frame } = require('../lib/browser.cjs');
 
 const LIMIT = 15000;
 (async () => {
@@ -44,16 +44,22 @@ const LIMIT = 15000;
   const leave = (P) => dbg(P, 'd.S.toTitle(); return 1');
   const hosting = (P) => async () => (await playing(P)) && (await dbg(P, 'return d.T.role === "host"'));
 
-  try {
-    const A = await page(b, ...PHONE), B = await page(b, ...COMPUTER);
-    B.desk = true;
-    // the phone makes a world and hosts it
+  // A phone that makes a world and hosts it: { ctx, p, name }
+  async function host(check) {
+    const A = await page(b, ...PHONE);
     await title(A);
     for (let i = 0; i < 4 && (await dbg(A, 'return d.S.phase')) === 'title'; i++) { await A.p.keyboard.press('z'); await A.p.waitForTimeout(400); }
     check('the phone plays a world of its own', await until(() => playing(A), 60000, 300));
-    const name = await dbg(A, 'return d.S.name');
+    A.name = await dbg(A, 'return d.S.name');
     await dbg(A, 'd.T.goOnline(); return 1');
     await until(hosting(A), 30000, 200);
+    return A;
+  }
+
+  try {
+   await side([async (check) => {
+    const A = await host(check), B = await page(b, ...COMPUTER), { name } = A;
+    B.desk = true;
     const code = await A.p.evaluate(async () => { const { T } = (await import('/games/cragmoor/game.js'))._debug; return (await (await import('/kit/vault-cloud.js')).cloud.request('GET', `/api/worlds/${T.online}/invite`)).invite.code; });
     await title(B);
     await dbg(B, `d.T.joinCode('${code}'); return 1`);
@@ -95,6 +101,19 @@ const LIMIT = 15000;
     r = await ends(A, await openIt(A, name), hosting(A));
     check('the screen locked for a while, then left and opened again', r.ok === 'playing', JSON.stringify({ ...r, at: await at(A), said: await said(A) }));
 
+    // ---------------------------------------------------------------- the app killed
+    const cdp = await A.ctx.newCDPSession(A.p);
+    cdp.send('Page.crash').catch(() => {});                 // the app killed while hosting
+    A.p = await A.ctx.newPage(); A.p.errors = [];
+    await title(A);
+    r = await ends(A, await openIt(A, name), hosting(A));
+    check('the app killed while hosting: opened again, it hosts again', r.ok === 'playing', JSON.stringify({ ...r, at: await at(A), said: await said(A) }));
+
+
+    check('no errors', !A.p.errors.length && !B.p.errors.length, [...A.p.errors, ...B.p.errors].join('; ').slice(0, 300));
+   }, async (check) => {   // (another phone, with a world of its own)
+    const A = await host(check), { name } = A;
+    let r, t0;
     // ---------------------------------------------------------------- no network
     await leave(A);
     await A.ctx.setOffline(true);
@@ -128,17 +147,8 @@ const LIMIT = 15000;
     await A.p.evaluate(() => window.__well());
     r = await ends(A, await openIt(A, name), hosting(A));
     check('…and when storage answers again, the world opens, a cancelled try in nobody’s way', r.ok === 'playing', JSON.stringify({ ...r, at: await at(A), said: await said(A) }));
-
-    // ---------------------------------------------------------------- the app killed
-    const cdp = await A.ctx.newCDPSession(A.p);
-    cdp.send('Page.crash').catch(() => {});                 // the app killed while hosting
-    A.p = await A.ctx.newPage(); A.p.errors = [];
-    await title(A);
-    r = await ends(A, await openIt(A, name), hosting(A));
-    check('the app killed while hosting: opened again, it hosts again', r.ok === 'playing', JSON.stringify({ ...r, at: await at(A), said: await said(A) }));
-
-
-    check('no errors', !A.p.errors.length && !B.p.errors.length, [...A.p.errors, ...B.p.errors].join('; ').slice(0, 300));
+    check('no errors', !A.p.errors.length, A.p.errors.join('; ').slice(0, 300));
+   }]);
   } catch (e) { check('the test ran to its end', false, e.stack.slice(0, 400)); }
   await b.close();
   await srv.stop();
