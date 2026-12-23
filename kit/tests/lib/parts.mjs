@@ -24,6 +24,7 @@ export const PARTS = {
   'vendor/three.min.js': ['play.cjs', 'contract.mjs'],
   'achievements.js': ['arcade.cjs', 'home-games.cjs'],
   'continue.js': ['home-games.cjs'],
+  'prefs.js': ['migrate-choices.mjs', 'menu.mjs', 'desktop.cjs'],
   'graphics.js': ['quality.mjs', 'frame.cjs'],
   'menu.js': [...LOOK, 'contract.mjs'],
   'frame.js': [...LOOK, 'layout-folds.cjs', 'touch.cjs', 'desktop.cjs'],

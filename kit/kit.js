@@ -33,7 +33,7 @@
 //     renderer: 'three',           // 3D: see "3D games" below
 //     padLabels: { a: 'JUMP' },    // small labels under the controller's buttons
 //     graphics: true,              // the kit's graphics choice (Auto, Low … Ultra) in the pause menu, kept per
-//                                  // game and per device: read k.graphics.mode; { resolution: true } adds
+//                                  // game, for phones and computers apart: read k.graphics.mode; { resolution: true } adds
 //                                  // Resolution on a computer (k.graphics.resolution). Simple games leave it out
 //     music: true,                 // the game plays k.music: adds Music On/Off to the menu
 //     resumePlaying: true,         // reopening a saved game goes straight back to playing,
@@ -67,7 +67,8 @@
 // `k` gives the game:
 //   k.input     buttons and sticks (input.js)        k.sound    tone/noise/play('coin') (sound.js)
 //   k.store     the game's own key/value storage (synced to the player's other devices)
-//   k.deviceStore  the same, for this device only (graphics, anything about this screen)
+//   k.prefs     the same, one set for the player's phones and one for their computers (prefs.js)
+//   k.deviceStore  the same, never synced: only what tells this device apart (each name is listed in storage-only.mjs)
 //   k.scores    top-10 high scores        k.save   the resume slot: k.save.clear() at game over
 //   k.worlds    a game's worlds, each its own store saved in pieces and synced (storage.js)
 //               Everything is kept by the vault (vault.js), offline first, and synced online (vault-cloud.js)
@@ -163,6 +164,7 @@ import { createQuality } from './quality.js';
 import { createMenu } from './menu.js';
 import { notice } from './notice.js';
 import { createGraphics } from './graphics.js';
+import { makePrefs } from './prefs.js';
 import { migrate } from './migrate.js';
 import { registerGame } from './versions.js';
 import { createTogether } from './together.js';
@@ -265,6 +267,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     music,
     store: makeStore(entry.id),
     deviceStore: makeDeviceStore(entry.id),
+    prefs: makePrefs(entry.id),
     save: makeSave(entry.id, game.saveVersion || 1, game.saveMigrations || {}, opts.saves || null),
     scores: makeScores(entry.id),
     db: makeDB(entry.id),
@@ -299,7 +302,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   });
   k.ui = createUI(k);
   // The menu frame (menu.js, frame.js): the game's own menus (k.menu) and the kit's pause menu look and work
-  // alike; notices (notice.js); the graphics choice, per game and per device (graphics.js).
+  // alike; notices (notice.js); the graphics choice, per game (graphics.js).
   k.menu = createMenu({ sound });
   k.going = createGoing({ menu: k.menu, log: () => cloud.log });      // joining, opening a world: one wait, with a Cancel (going.js)
   k.notice = (text, o) => {

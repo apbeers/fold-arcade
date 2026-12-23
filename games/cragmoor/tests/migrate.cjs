@@ -61,7 +61,7 @@ const dbg = (p, fn) => p.evaluate(async (src) => {
     const open = await until(() => dbg(p, `return d.worldList().some((w) => w.id === ${JSON.stringify(phone.world.id)})`), 60000, 250);
     check('Cragmoor opens with the old world in its list', !!open);
     const r1 = await record(p);
-    check('the migration is recorded, with what it did', r1?.layout === 2 && r1.ran?.['legacy-fold-arcade']?.result === 'imported' && r1.ran['legacy-fold-arcade'].verified > 20, JSON.stringify(r1?.ran));
+    check('the migration is recorded, with what it did', r1?.layout === 3 && r1.ran?.['legacy-fold-arcade']?.result === 'imported' && r1.ran['legacy-fold-arcade'].verified > 20, JSON.stringify(r1?.ran));
     await dbg(p, `await d.switchWorld(${JSON.stringify(phone.world.id)});`);
     // (the wait ends as soon as the world is up; the long limit is only for a machine that is very busy)
     const up = await until(() => dbg(p, 'return d.S.phase === "play" && d.world.ready && !d.S.player.frozen'), 120000, 250);
@@ -97,7 +97,7 @@ const dbg = (p, fn) => p.evaluate(async (src) => {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await p.goto(BASE + 'play.html?g=cragmoor'); await gameReady(p);
     const r = await until(() => record(p), 30000);
-    check('nothing old: the migration notes there was nothing and the arcade starts as usual', r?.layout === 2 && /nothing/.test(r.ran['legacy-fold-arcade'].result), JSON.stringify(r?.ran));
+    check('nothing old: the migration notes there was nothing and the arcade starts as usual', r?.layout === 3 && /nothing/.test(r.ran['legacy-fold-arcade'].result), JSON.stringify(r?.ran));
     const made = await p.evaluate(async () => (await indexedDB.databases?.())?.some((d) => d.name === 'fold-arcade'));
     check('…and no old-named database was made by looking', !made);
     check('no errors', !p.errors.length, p.errors.join('; '));

@@ -1,5 +1,5 @@
 // A section that folds up: closed, its row shows the title and one line about what is inside ("12 saves, 4 MB");
-// tap it and it opens. This device remembers which are open. The look and motion come from the theme (frame.css,
+// tap it and it opens. Which are open is remembered (prefs.js). The look and motion come from the theme (frame.css,
 // .fa-fold). For pages; in a menu, an item with `items` folds the same way (menu.js).
 //
 //   const f = createFold({ key, title, body })   f.el (put it on the page), f.body
@@ -8,10 +8,11 @@
 //   f.open = true                                open it (a link that points inside)
 //   foldSection(section, key)                    fold up a <section> as it stands: its <h2> is the title
 
-import { vault, PLATFORM } from './vault.js';
+import { PLATFORM } from './vault.js';
+import { makePrefs } from './prefs.js';
 import { loadKitCss } from './frame.js';
 
-const isOpen = () => vault.get(PLATFORM, 'device', 'folds', null) || {};
+const prefs = makePrefs(PLATFORM), isOpen = () => prefs.get('folds') || {};
 
 export function createFold({ key, title, body = document.createElement('div') }) {
   loadKitCss();
@@ -26,7 +27,7 @@ export function createFold({ key, title, body = document.createElement('div') })
   const f = {
     el, body,
     get open() { return el.dataset.open === '1'; },
-    set open(on) { show(!!on); vault.set(PLATFORM, 'device', 'folds', { ...isOpen(), [key]: !!on }); },
+    set open(on) { show(!!on); prefs.set('folds', { ...isOpen(), [key]: !!on }); },
     say(text, alert = false) { line.textContent = text; el.dataset.alert = alert ? '1' : ''; },
   };
   return f;

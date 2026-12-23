@@ -273,7 +273,7 @@ const standIns = () => {
   await p.keyboard.press('Escape'); await frame(p);
   await p.click('#fa-menu button:has-text("Resume")'); await until(() => p.evaluate(() => document.body.dataset.locked === '1'), 2000);
   const up = await pitchBy();
-  await p.evaluate(() => { const r = JSON.parse(localStorage.getItem('fa:platform/device/keys')); r.v.invert = false; localStorage.setItem('fa:platform/device/keys', JSON.stringify(r)); });
+  await p.evaluate(() => { const r = JSON.parse(localStorage.getItem('fa:platform/settings/keys.computer')); r.v.invert = false; localStorage.setItem('fa:platform/settings/keys.computer', JSON.stringify(r)); });
   check('moving the mouse down looks down, and with Controls\' Invert mouse up', down < -0.05 && up > 0.05, `${down.toFixed(2)} ${up.toFixed(2)}`);
   await dbg('d.S.player.pitch = 0; d.kk.input.mouseInvert = false');
 

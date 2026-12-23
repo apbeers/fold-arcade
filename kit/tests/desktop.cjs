@@ -72,7 +72,7 @@ const VIEW = { width: 1440, height: 900 };
     await p.screenshot({ path: path.join(OUT, 'desktop-controls.png') });
     await p.keyboard.press('Escape'); await frame(p);
     const back = await menu(p);
-    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('fa:platform/device/keys'))?.v?.games?.dots?.a);
+    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('fa:platform/settings/keys.computer'))?.v?.games?.dots?.a);
     check('…a click and a key change A to P, kept on this computer, and Esc goes back to the menu', /P$/.test(after) && /Resume/.test(back) && JSON.stringify(kept) === '["KeyP"]', `${after} · ${JSON.stringify(kept)}`);
 
     // resizing the window follows it without errors

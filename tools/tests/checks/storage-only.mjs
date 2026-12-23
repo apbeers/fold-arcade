@@ -23,8 +23,8 @@ const BANNED = [
   [/\/api\/(me\/saves|me\/stores|players|signin|link|me\/link|me\/code|me\/devices)\b|\/api\/worlds\/[^'"`]*\/saves|['"`]\/api\/me['"`]/, 'the server’s player / save endpoints'],
 ];
 
-// code without its comments (a crude cut: // to the end of a line when not part of a URL, and /* … */)
-const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1'));
+// code without its comments (a crude cut: // to the end of a line when not part of a URL, and /* … */ but not 'image/*')
+const code = (text) => text.replace(/(?<![\w'"`])\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1'));
 const files = [];
 (function walk(dir) {
   for (const f of readdirSync(dir)) {
@@ -52,5 +52,29 @@ for (const rel of files) {
 }
 check(`no file outside the vault touches storage or the save endpoints (${files.length} files)`, !found.length, found.slice(0, 20).join('; '));
 // and the check itself works
+// Nothing stays on one device by accident: every name kept in the 'device' store (never synced) is here, with why.
+const ONLY_HERE = {
+  cloud: 'the sign-in token', 'cloud.*': 'the sync’s own notes, and choices the server keeps', server: 'which server', id: 'which device this is', playerId: 'which device this is, in a shared world',
+  migrations: 'what was converted here', commit: 'the code running here', updates: 'its downloads', problems: 'its log', debuglog: 'its log', debugjoin: 'its log', writer: 'which tab saves', 'kit.broke': 'when a game last broke here',
+  hello: 'greeted on this device', added: 'said on the next page, then gone', 'probe.crease': 'the measuring page (probe/) remembers its own screen',
+};
+{
+  const DYNAMIC = new Set(['kit/storage.js', 'kit/archive.js', 'kit/clientlog.js', 'kit/retired.js']);       // (a name passed in: k.deviceStore, Erase all, the log, old names removed)
+  const bad = [], used = new Set(), listed = (n) => (ONLY_HERE[n] ? n : /^cloud\./.test(n) ? 'cloud.*' : null);
+  const scan = (rel, text) => {
+    const out = [], src = code(text).join('\n');
+    for (const m of src.matchAll(/\.(?:get|set|del)\([^(),]+,\s*['"]device['"],\s*([^,)]+)|deviceStore[^\n;(]{0,24}?\.(?:get|set)\(\s*([^,)]+)/g)) {
+      const arg = (m[1] || m[2]).trim(), name = /^['"]/.test(arg) ? arg.slice(1, -1) : new RegExp(`const ${arg} = '([^']+)'`).exec(src)?.[1];
+      if (!name) { if (!DYNAMIC.has(rel)) out.push(`${rel}: ${arg}`); } else if (listed(name)) used.add(listed(name)); else out.push(`${rel}: '${name}'`);
+    }
+    if (/=\s*[\w.?]*\bdeviceStore\b(?![^\n;]*\.(?:get|set|remove)\()/.test(src)) out.push(`${rel}: k.deviceStore under another name, which hides what it keeps`);
+    return out;
+  };
+  for (const rel of [...files, ...ALLOWED]) if (!rel.startsWith('kit/migrations/')) bad.push(...scan(rel, readFileSync(join(ROOT, rel), 'utf8')));
+  check('everything a player chooses syncs: only the listed names stay on one device', !bad.length, `${bad.join('; ')} (a player’s choice: settings, k.store or k.prefs)`);
+  const unused = Object.keys(ONLY_HERE).filter((n) => !used.has(n) && !/^debug/.test(n));
+  check('…each listed name is still used', !unused.length, unused.join(', '));
+  check('…and it catches one that isn’t', scan('x', "v.set(PLATFORM, 'device', 'volume', 3)").length === 1 && scan('x', "k.deviceStore.set('volume', 3)").length === 1 && scan('x', "(k.deviceStore || k.store).set('volume', 3)").length === 1);
+}
 check('the check catches a file that does', BANNED[0][0].test(code("const s = localStorage.getItem('x'); // fine")[0]) && !BANNED[0][0].test(code('// localStorage in a comment')[0]));
 done();

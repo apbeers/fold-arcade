@@ -33,7 +33,8 @@
 // for the wheel's notches (wheel()). Keys typed into a text box never do.
 
 // zl / zr are the triggers (controller), the look pad's hold / tap ('fps' controller) and the mouse buttons.
-import { vault, PLATFORM } from './vault.js';
+import { PLATFORM } from './vault.js';
+import { makePrefs } from './prefs.js';
 
 export const BUTTONS = ['up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'l', 'r', 'zl', 'zr', 'start', 'select'];
 const AXES = ['lx', 'ly', 'rx', 'ry'];
@@ -50,13 +51,13 @@ export const BUTTON_NAMES = {
   up: 'Up', down: 'Down', left: 'Left', right: 'Right', a: 'A', b: 'B', x: 'X', y: 'Y', l: 'L', r: 'R',
   zl: 'ZL (trigger)', zr: 'ZR (trigger)', start: 'START', select: 'SELECT',
 };
-// Per device (not synced with the account: keyboards differ), 'platform/device/keys' (vault.js):
+// Kept and synced for the player's computers and phones apart (prefs.js):
 // { buttons: { a: [codes] }, games: { <id>: { name: [codes] } }, sens, invert, ui }
 export function loadKeys() {
-  const v = vault.get(PLATFORM, 'device', 'keys', {});
+  const v = makePrefs(PLATFORM).get('keys', {});
   return v && typeof v === 'object' ? v : {};
 }
-export function saveKeys(v) { vault.set(PLATFORM, 'device', 'keys', v); }
+export function saveKeys(v) { makePrefs(PLATFORM).set('keys', v); }
 
 // A key's name for players: 'KeyE' -> 'E', 'Mouse0' -> 'Left click'.
 const KEY_NAMES = {

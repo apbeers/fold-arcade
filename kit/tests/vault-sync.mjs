@@ -8,6 +8,7 @@
 //   node kit/tests/vault-sync.mjs
 
 import { createVault } from '../vault.js';
+import { makePrefs } from '../prefs.js';
 import { createCloud, worldUUID } from '../vault-cloud.js';
 import { makeScores } from '../storage.js';
 import { startServer } from '../../tools/tests/lib/platform-server.mjs';
@@ -25,7 +26,8 @@ try {
   const ca = sync(A, { url: 'http://127.0.0.1:9' });          // nothing listens there: "offline"
   A.set('dots', 'store', 'speed', 4);
   A.set('platform', 'settings', 'sound', false);
-  A.set('dots', 'device', 'graphics', 'low');
+  A.set('dots', 'device', 'writer', 'low');
+  makePrefs('dots', A, () => 'phone').set('graphics', { mode: 'low' });
   await A.write('dots', 'save', 'slot', { v: 1, at: Date.now(), data: { len: 9 } });
   await ca.syncNow();
   check('offline: saving works, the cloud says offline, changes wait', A.status().cloud.state === 'offline' && A.get('dots', 'store', 'speed') === 4 && (await A.sync.dirtyStores()).length >= 2, A.status().cloud.state);
@@ -43,9 +45,10 @@ try {
   check('the player code is six words', code.split('-').length === 6, code);
   await cb.signIn(code);
   await cb.syncNow();
+  check('graphics chosen on one phone are on the other; a computer has its own', makePrefs('dots', B, () => 'phone').get('graphics')?.mode === 'low' && makePrefs('dots', B, () => 'computer').get('graphics') === null);
   check('a second device signed in with the code gets everything', B.get('dots', 'store', 'speed') === 4 && B.get('platform', 'settings', 'sound') === false && (await B.read('dots', 'save', 'slot'))?.data.len === 9);
   check('the version and commit stamps ride along to the server and the second device', onServer.pieces.find((p) => p.key === 'store/speed')?.data.cm === 'dev' && onServer.pieces.find((p) => p.key === 'store/speed')?.data.sv === 1 && (await B.writtenBy('dots', 'save', 'slot')) === 'dev' && (await B.version('dots', 'save', 'slot')) === 1);
-  check('…but not the first device’s own settings', B.get('dots', 'device', 'graphics', null) === null);
+  check('…but not what is about the first device itself', B.get('dots', 'device', 'writer', null) === null);
   check('…and is the same player', cb.player()?.id === ca.player()?.id);
   B.set('dots', 'store', 'speed', 6);
   await cb.syncNow(); await ca.syncNow();

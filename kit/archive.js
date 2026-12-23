@@ -20,11 +20,11 @@ import { vault as V, PLATFORM, isWorldStore, isArchiveStore, splitName } from '.
 import { cloud, mergers } from './vault-cloud.js';
 
 const SMALL = ['settings', 'store', 'scores', 'stats'], BIG = ['save', 'db'];
-// A game's records in use: [[store, key, value]]. (Of the copies kept aside, only the saves a new version couldn't
+// A game's records in use: [[store, key, value]]. Its graphics choice isn't one: Clear leaves it. (Of the copies kept aside, only the saves a new version couldn't
 // convert: the game takes those up again by itself when it finds no save.)
 async function inUse(id, v) {
   const out = [];
-  for (const s of SMALL) for (const k of v.keys(id, s)) out.push([s, k, v.get(id, s, k)]);
+  for (const s of SMALL) if (s !== 'settings' || id === PLATFORM) for (const k of v.keys(id, s)) out.push([s, k, v.get(id, s, k)]);
   for (const s of BIG) for (const [k, val] of await v.entries(id, s)) out.push([s, k, val]);
   for (const [k, val] of await v.entries(id, 'keep', 'save.')) out.push(['keep', k, val]);
   return out;

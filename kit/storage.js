@@ -5,22 +5,22 @@
 // Names (vault.js): k.store '<id>/store/<key>', k.deviceStore '<id>/device/<key>' (this phone only),
 // k.save '<id>/save/slot' (+ '<id>/stats/save', a small index for the home screen), kept copies
 // '<id>/keep/save.kept.v<N>' and 'save.backup.v<N>' (this phone only), k.scores '<id>/scores/list', k.db
-// '<id>/db/<key>', a world '<id>/world.<world id>/<key>', settings 'platform/settings/<name>' (the stats
-// overlay's: 'platform/device/<name>').
+// '<id>/db/<key>', a world '<id>/world.<world id>/<key>', settings 'platform/settings/<name>', k.prefs
+// '<id>/settings/<key>.phone' or '.computer' (prefs.js).
 
 import { vault as V, PLATFORM, requestPersistence, worldUUID } from './vault.js';
 import { cloud } from './vault-cloud.js';
 import { isReadOnly } from './health.js';
+import { makePrefs } from './prefs.js';
 
 export { requestPersistence };
 
 // ---------------------------------------------------------------- arcade-wide settings
 const DEFAULTS = { sound: true, music: true, lefty: false, buttons: {}, stats: false, favorites: [] };   // buttons: input.remap
-const DEVICE_SETTINGS = new Set(['stats']);
-const storeFor = (name) => (DEVICE_SETTINGS.has(name) ? 'device' : 'settings');
+const BY_KIND = new Set(['stats']), prefs = makePrefs(PLATFORM);      // its own for phones and for computers (prefs.js)
 export const settings = {
-  get(name) { return V.get(PLATFORM, storeFor(name), name, DEFAULTS[name] ?? null); },
-  set(name, value) { V.set(PLATFORM, storeFor(name), name, value); },
+  get(name) { const d = DEFAULTS[name] ?? null; return BY_KIND.has(name) ? prefs.get(name, d) : V.get(PLATFORM, 'settings', name, d); },
+  set(name, value) { if (BY_KIND.has(name)) prefs.set(name, value); else V.set(PLATFORM, 'settings', name, value); },
 };
 
 // ---------------------------------------------------------------- k.store, k.deviceStore
@@ -31,7 +31,7 @@ export function makeStore(id, v = V) {
     remove: (key) => v.del(id, 'store', key),
   };
 }
-// This phone only, never synced: graphics level, anything about this device's screen or speed.
+// This device only, never synced: what tells it apart from the player's others. A choice of the player's is k.prefs.
 export function makeDeviceStore(id, v = V) {
   return {
     get: (key, fallback = null) => v.get(id, 'device', key, fallback),

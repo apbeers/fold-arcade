@@ -67,9 +67,9 @@ export function createTogether(G) {
     info: null,                             // online: the world as the server has it (owner, open without owner)
   };
   const pid = () => {
-    const st = G.k.deviceStore || G.k.store;      // this device's own (two devices of one player are two players here)
-    let id = st.get('playerId', null);
-    if (!id) { id = Math.random().toString(36).slice(2, 10); st.set('playerId', id); }
+    // this device's own (two devices of one player are two players here)
+    let id = (G.k.deviceStore || G.k.store).get('playerId', null);
+    if (!id) { id = Math.random().toString(36).slice(2, 10); (G.k.deviceStore || G.k.store).set('playerId', id); }
     return id;
   };
   const name = (id) => T.names.get(id) || 'A friend';

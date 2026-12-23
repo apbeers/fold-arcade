@@ -46,6 +46,7 @@ function play() {
   kk.achieve('spin');
   if (kk.achieved('spin')) kk.notice(`Day ${s.day}`);
   kk.deviceStore.set('last', s.worldId);
+  kk.prefs.set('look', kk.prefs.get('look', 0) + 1);
   kk.db.set('note', { at: s.day }).catch((e) => kk.problem(`note: ${e.message}`));
 }
 async function fromInvite(uuid) {

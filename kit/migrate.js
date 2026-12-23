@@ -27,8 +27,9 @@ import { buildInfo } from './version.js';
 import { noteProblem } from './problems.js';
 import { legacyFoldArcade } from './migrations/legacy-fold-arcade.js';
 import { archivedSaves } from './migrations/archived-saves.js';
+import { syncedChoices } from './migrations/synced-choices.js';
 
-export const MIGRATIONS = [legacyFoldArcade, archivedSaves];
+export const MIGRATIONS = [legacyFoldArcade, archivedSaves, syncedChoices];
 const RECORD = 'migrations';
 
 export function migrationRecord(v = defaultVault) {

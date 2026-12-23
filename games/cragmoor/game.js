@@ -108,7 +108,7 @@ function sunDir(t) {
 function applyOpts(k) {
   syncQuality(k, S, () => { S.optsChanged = true; });
   const saved = JSON.stringify(S.opts);
-  if (saved !== lastSaved) { lastSaved = saved; (k.deviceStore || k.store).set('opts', S.opts); }     // (per device)
+  if (saved !== lastSaved) { lastSaved = saved; (k.prefs || k.store).set('opts', S.opts); }
   const res = k.graphics?.resolution, prev = lastOpts ? lastE : null, E = lastE = effective(k);
   const key = `${JSON.stringify(E)}|${!!k.desktop}|${res}`;
   if (key === lastOpts) return;
@@ -131,8 +131,8 @@ function reset(k, seed) {
   if (!T) setT(createTogether(G));
   setS(newState(seed));
   wire();
-  const stored = (k.deviceStore || k.store).get('opts', {}) || {}, v = stored.v || 1;
-  // v5: Graphics and Resolution are the kit's now, kept per device (brought over once)
+  const stored = (k.prefs || k.store).get('opts', {}) || {}, v = stored.v || 1;
+  // v5: Graphics and Resolution are the kit's now (brought over once)
   if (v < 5) k.graphics?.adopt?.({ mode: stored.graphics, resolution: stored.render });
   // Only the options there still are; v6 dropped most of them. Invert look from before v2 and Goals from before v5
   // go back to off.

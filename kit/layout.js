@@ -26,7 +26,8 @@ export const GAME_INSET_TOP = 40;
 
 // The split position the player set, per screen size: this phone only ('platform/device/creases', vault.js).
 // Fractions are of the full layout height (see layoutHeight), not innerHeight.
-import { vault, PLATFORM } from './vault.js';
+import { PLATFORM } from './vault.js';
+import { makePrefs } from './prefs.js';
 const CREASES = 'creases';
 
 // Foldables measured with the Fold Probe. iOS reports the closed outer screen in
@@ -112,20 +113,20 @@ export function sizeKey() {
 }
 
 export function loadCreases() {
-  const c = vault.get(PLATFORM, 'device', CREASES, {});
+  const c = makePrefs(PLATFORM).get(CREASES, {});
   return c && typeof c === 'object' ? c : {};
 }
 
 export function saveCrease(frac) {
   const all = loadCreases();
   all[sizeKey()] = { axis: 'horizontal', frac: Math.round(frac * 10000) / 10000 };
-  vault.set(PLATFORM, 'device', CREASES, all);
+  makePrefs(PLATFORM).set(CREASES, all);
 }
 
 export function clearCrease() {
   const all = loadCreases();
   delete all[sizeKey()];
-  vault.set(PLATFORM, 'device', CREASES, all);
+  makePrefs(PLATFORM).set(CREASES, all);
 }
 
 // Where is the fold? Returns { y, gap, source } in CSS px from the top of the screen,

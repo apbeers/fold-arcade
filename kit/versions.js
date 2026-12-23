@@ -22,7 +22,7 @@
 // (F.world, formats.js). Games name theirs once at start: `registerGame(id, { save: n, ... })` (kit.js does
 // that from `saveVersion` and the game's `dataVersions`), so the report lists them.
 
-export const LAYOUT_VERSION = 2;
+export const LAYOUT_VERSION = 3;
 
 // The commit of the code running now (set once build.json is known: migrate.js; the vault remembers the last one)
 let commit = 'dev';
@@ -37,7 +37,7 @@ export const KINDS = {
   store: 1,      // a game's k.store
   scores: 1,     // a game's high-score table: <id>/scores/list
   stats: 1,      // play stats per device: <id>/stats/dev.<device>, and the home screen's save index <id>/stats/save
-  device: 1,     // this phone only: graphics, split, keys, the device token, the migration record
+  device: 1,     // this phone only: the device token, the migration record, logs
   save: 1,       // the game in progress, { v: game's saveVersion, at, data }
   db: 1,         // a game's k.db
   world: 1,      // a world's own store: meta (its save), format, changes, chunks

@@ -98,8 +98,8 @@ const pad = (m, b) => m.step({ pressed: (x) => x === b, keyPressed: () => false 
   check('a choice is kept, and the game is told', crag.mode === 'low' && crag.label() === 'Low' && seen.join() === 'low');
   const again = createGraphics('cube', { opt: true, vault });
   const other = createGraphics('duel', { opt: true, vault });
-  check('kept on this device for that game (a fresh start reads it back)', again.mode === 'low' && other.mode === 'auto');
-  check('kept in this device\'s own storage, by game (never in the synced saves)', vault.get('cube', 'device', 'graphics', {}).mode === 'low' && cloudOf('cube', 'device') === null);
+  check('kept for that game (a fresh start reads it back)', again.mode === 'low' && other.mode === 'auto');
+  check('kept where it syncs, for phones (computers have their own)', vault.get('cube', 'settings', 'graphics.phone', {}).mode === 'low' && !vault.get('cube', 'settings', 'graphics.computer') && cloudOf('cube', 'settings') === 'g:cube');
   crag.adopt({ mode: 'ultra' });
   other.adopt({ mode: 'high', resolution: 0.75 });
   check('an older game setting is brought over once, never over a choice', crag.mode === 'low' && other.mode === 'high' && other.resolution === 0.75);

@@ -1,7 +1,7 @@
 // The graphics selector: one choice of Auto, Low, Medium, High or Ultra (and Resolution on a computer), the same
 // in every game that opts in (`graphics: true`, or `graphics: { resolution: true }` for a 3D game whose
-// sharpness a computer may set). Kept per game AND per device (the vault's `<game>/device/graphics`, never synced:
-// a game that runs well on a computer may need less on a phone). Simple games don't opt in and show nothing.
+// sharpness a computer may set). Kept per game, and synced, one choice for the player's phones and one for their
+// computers (prefs.js: a game that runs well on a computer may need less on a phone). Simple games don't opt in and show nothing.
 // What a level means is the game's: it reads `k.graphics.mode` / `.resolution` (and gets onChange) and sets its
 // own k.quality ladder from them; the kit shows the choice in the pause menu and Settings-style pages.
 //
@@ -14,6 +14,7 @@
 // Pure apart from the vault (kit/vault.js; in Node it keeps records in memory).
 
 import { vault as V } from './vault.js';
+import { makePrefs } from './prefs.js';
 
 export const MODES = ['auto', 'low', 'medium', 'high', 'ultra'];
 export const MODE_NAMES = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
@@ -21,8 +22,9 @@ export const RESOLUTIONS = ['auto', 1, 0.75, 0.5];
 export function createGraphics(gameId, { opt = false, quality = null, desktop = () => false, scale = () => 1, menu = null, vault = V } = {}) {
   const on = !!opt, wantsRes = !!(opt && typeof opt === 'object' && opt.resolution);
   const listeners = new Set();
-  const own = () => { const v = vault.get(gameId, 'device', 'graphics', null); return v && typeof v === 'object' ? v : {}; };
-  const save = (patch) => vault.set(gameId, 'device', 'graphics', { ...own(), ...patch });
+  const prefs = makePrefs(gameId, vault);
+  const own = () => { const v = prefs.get('graphics'); return v && typeof v === 'object' ? v : {}; };
+  const save = (patch) => prefs.set('graphics', { ...own(), ...patch });
   const emit = () => { for (const fn of listeners) { try { fn({ mode: api.mode, resolution: api.resolution }); } catch (e) { console.warn(e); } } };
   const resName = (r) => (r === 'auto' ? 'Auto' : `${Math.round(r * 100)}%`);
 
@@ -51,7 +53,7 @@ export function createGraphics(gameId, { opt = false, quality = null, desktop = 
       const cur = api.mode;
       return {
         title: 'Graphics',
-        text: 'Kept for this game on this device.',
+        text: desktop() ? 'Kept for this game on your computers.' : 'Kept for this game on your phones.',
         items: [
           ...MODES.map((m) => ({ label: `${m === cur ? '✓ ' : ''}${MODE_NAMES[m]}`, sub: m === 'auto' ? `Smooth first: draws less when it has to · now ${api.label().replace(/^Auto ?/, '') || 'Auto'}` : null, pick: () => api.set(m), main: false, color: m === cur ? 'var(--fa-title)' : null })),
           ...(api.hasResolution ? [{ label: 'Resolution', value: api.resolution === 'auto' ? 'Auto' : resName(api.resolution), change: (d) => { const i = RESOLUTIONS.indexOf(api.resolution), n = RESOLUTIONS.length; api.setResolution(RESOLUTIONS[(i + (d < 0 ? n - 1 : 1)) % n]); } }] : []),

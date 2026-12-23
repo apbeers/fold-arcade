@@ -5,8 +5,8 @@
 // Naming: every record is `<space>/<store>/<key>`. space: a game id, or `platform` (the arcade's own).
 // store: what kind of data (below). key: the game's or the kit's own name for one piece.
 //   settings, store, scores, stats   small, synchronous (localStorage), synced to the cloud
-//   device                           small, synchronous, NEVER synced: this phone only (graphics level, the
-//                                    split position, interface size, keyboard keys, the cloud's device token)
+//   device                           small, synchronous, NEVER synced: only what is about this device itself
+//                                    (its sign-in token, its log). A player's choice goes in settings (prefs.js)
 //   save, db, world.<id>             big, asynchronous (IndexedDB), synced; world.<id> is a world's own store
 //                                    (synced to that world's shared store on the server, piece key = key)
 //   keep                             big, NEVER synced (copies kept aside on this phone)

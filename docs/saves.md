@@ -8,8 +8,9 @@ alone, so the next update can open it.
 
 - **One layer:** `kit/vault.js` on the phone, `kit/vault-cloud.js` online. Records are `<space>/<store>/<key>`: a game's id
   or `platform`, then the kind. Its header lists the stores; games never choose these names.
-- **Everything syncs but `device` and `keep`** (this phone only: graphics, the fold, keys, the sign-in token; copies put
-  aside). Writes land on the phone and a queue uploads them. In a conflict the newest wins by the server's clock,
+- **Everything a player makes or chooses syncs.** A choice that suits the screen (graphics, keys) is kept once for their phones
+  and once for their computers (`kit/prefs.js`). Only `device` (sign-in token, logs; each name is listed with its reason in
+  `storage-only.mjs`, which fails on any other) and `keep` (copies put aside) stay on one device. Writes land on the phone and a queue uploads them. In a conflict the newest wins by the server's clock,
   because phones' clocks are wrong, and the other goes to `keep`. Scores are merged.
 - Signing in, the account's saves win. Signed out by the server, a phone never becomes a new player without asking: the old
   saves would seem gone. A newer save arriving mid-game is offered, never forced (`newerProgress` in `kit/kit.js`).

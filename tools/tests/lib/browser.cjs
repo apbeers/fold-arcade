@@ -69,7 +69,7 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     ...(o.ua ? { userAgent: o.ua } : {}),
     serviceWorkers: o.sw ? 'allow' : 'block',
   });
-  if (o.low || o.fast3d) await ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch { /* no storage: as it is */ } }, smallRecord('cragmoor', 'device', 'graphics', { mode: 'low' }));
+  if (o.low || o.fast3d) for (const kind of ['phone', 'computer']) await ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch { /* no storage: as it is */ } }, smallRecord('cragmoor', 'settings', `graphics.${kind}`, { mode: 'low' }));
   await ctx.addInitScript((o) => {
     if (!o.quality) window.__FA_QUALITY_STILL__ = true;
     if (!o.askModel) Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });

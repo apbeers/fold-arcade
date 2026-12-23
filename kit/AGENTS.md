@@ -15,7 +15,8 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | A short message | `k.notice(text, { tone })` | `notice.js` |
 | HUD, title and game-over panels, particles | `k.ui`, `k.fx`, `k.shake` | `ui.js`, `fx.js` |
 | Sound effects, wind and rain, music, all made in code | `k.sound.play`, `loop`; `k.music` | `sound.js`, `music.js` |
-| Resume, scores, small values, this device only | `save`/`load`, `k.scores`, `k.store`, `k.deviceStore` | `storage.js` |
+| Resume, scores, small values | `save`/`load`, `k.scores`, `k.store` | `storage.js` |
+| Choices that differ between phones and computers | `k.prefs` | `prefs.js` |
 | Big data, worlds | `k.db`, `k.worlds` | `storage.js`, `vault.js` |
 | Continue on the home screen | `continue(k)` says its words; `k.launch.continue` when it's tapped | `continue.js` |
 | Achievements | `achievements` in `games.js`, `k.achieve(id)` | `achievements.js` |
