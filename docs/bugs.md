@@ -5,7 +5,9 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 
 ## From playing (owner, 2026-12-23: not started; don't build until told)
 
-1. **No sound in the installed app on the iPhone Duo;** fine on a computer. Kit-wide (`kit/sound.js`). Two suspects, neither proven:
+1. **No sound in the installed app on the iPhone Duo;** fine on a computer. Kit-wide (`kit/sound.js`). Three suspects, none proven:
+   - `kit/loop.js` starts the sound on `pointerdown`. By the web's rules a finger counts as a user's action only when it lifts
+     (`pointerup`, `touchend`), while a mouse press counts at once: that fits "works on a computer". Unlock on the lift as well.
    - `unlock()` asks iOS for the "ambient" kind of sound, which the phone's silent mode mutes (on purpose, since the first
      kit). Ask the owner whether silent mode was on. If so, the choice is theirs: keep it, or play even on silent.
    - iOS can leave the sound "interrupted" after a call, a lock or a trip Home. `unlock()` and `resume()` only restart it from
