@@ -202,9 +202,10 @@ async function open(entry, opts) {
   opening.step('save');
   opts.writer = await claimWriter(entry.id).catch(() => null);
   await fresh;
+  const unsaved = opening.unsaved(entry.id);      // (asked once: it forgets)
   // How it was left on an earlier day is kept before anything changes it (days.js); a slow device isn't waited for
-  if (!opening.unsaved(entry.id)) await Promise.race([keepDays(entry.id), new Promise((r) => { setTimeout(r, 1500); })]);
-  if (opening.unsaved(entry.id)) setReadOnly(entry.id, true); else opts.saves = await openSaves(entry.id);
+  if (!unsaved) await Promise.race([keepDays(entry.id), new Promise((r) => { setTimeout(r, 1500); })]);
+  if (unsaved) setReadOnly(entry.id, true); else opts.saves = await openSaves(entry.id);
   opening.step('start');
   start(mod.default, entry, opts);
 }
