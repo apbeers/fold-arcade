@@ -52,6 +52,7 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    The same tap also raises a **tall beam of light** over that player, for as long as the arrow lasts: seen from far off, through
    the distance fog, day and night, and following them. One cheap see-through shape per beam, no real light, so it costs phones
    nothing. From a cave it starts above the ground over them. The player who tapped sees a faint one, so they know it worked.
+   **Tapping the button again turns it off** (owner): arrow and beam go for everyone at once. The button looks lit while it's on.
    **Names over players' heads** go in too: small, readable at any size, hidden behind walls, gone
    far off (the arrow does that job). Never over yourself.
    Later, not in this batch (the owner likes it): go to a friend from the players list.
