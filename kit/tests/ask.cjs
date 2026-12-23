@@ -1,6 +1,7 @@
 // Ask (kit/ask.js, ask-chat.js, ask-model.js) in a real browser, in the test game Meet: the "?" button and the pause
 // menu open it, the game waits; without the model the guide answers, with its pictures and buttons; nothing of the model
-// is fetched before the player agrees, its download shows how far it is, stops, carries on and can be removed; the
+// is loaded where it can't run; where it can, it comes in the background from the home screen on, waits while friends
+// play, and shows how far it is; it stops and stays stopped, carries on at a tap and can be removed; the
 // answer of a stand-in engine shows as it is written; its memory goes when Ask closes; no question leaves the page.
 // (The real model and WebGPU can't run here: the download is of made-up files, the engine a stand-in.)
 //
@@ -74,25 +75,44 @@ const start = async (p) => {        // into the race (a second time it is found 
       return route.fulfill({ status: 200, headers: cors, body: Buffer.alloc(/shard/.test(url) ? 50000 : 1000) }).catch(() => {});
     });
     const bar = () => text(p, '.fa-ask-helper'), state = () => p.evaluate(() => document.getElementById('fa-ask').dataset.helper);
+    const row = () => text(p, '#helper');
+    // a connection that says it's a phone plan's, or saving data: not by itself
+    await ctx.addInitScript(() => { if (localStorage.getItem('test:plan')) Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: 'cellular' } }); });
+    await p.goto(BASE); await p.evaluate(() => localStorage.setItem('test:plan', '1'));
+    got.length = 0;
     await start(p);
     await p.click('.fa-ask-open');
-    check('a phone that can: it offers the helper, with its size', await until(async () => /291 MB/.test(await bar()) && /Get it/.test(await bar()), 5000), await bar());
+    check('on a phone plan it is only offered, with its size', await until(async () => /291 MB/.test(await bar()) && /Get it/.test(await bar()), 5000), await bar());
     await ask(p, 'berries'); await until(async () => !(await last(p)).wait, 5000);
-    check('…fetches nothing before the player says so, and the guide answers until then', !got.length && /Racing/.test((await last(p)).text), got.join());
+    check('…and the guide answers until then', !got.length && /Racing/.test((await last(p)).text), got.join());
     await p.click('.fa-ask-helper button:has-text("Not now")');
     check('“Not now” leaves a small button', /Get the helper/.test(await bar()) && !/Wi-Fi/.test(await bar()));
-    await p.click('.fa-ask-helper button');
-    check('getting it shows how far it is, and a Stop', await until(async () => got.includes('params_shard_1.bin') && /Getting the helper: \d+ of \d+ MB/.test(await bar()) && /Stop/.test(await bar()), 8000), await bar());
+    // otherwise the home screen gets it, with nobody asking
+    await p.evaluate(() => localStorage.removeItem('test:plan'));
+    await p.goto(BASE);
+    check('the home screen gets it in the background', await until(async () => got.includes('params_shard_1.bin'), 15000), got.join());
+    await p.goto(BASE + 'settings.html');
+    check('Settings carries on with it, and says how far it is', await until(async () => /Downloading: \d+ MB of \d+ MB/.test(await p.evaluate(() => document.getElementById('helper').textContent)), 10000), await row());
+    await start(p);
+    await p.click('.fa-ask-open');
+    check('a game carries on with it: Ask shows how far it is, and a Stop', await until(async () => /Getting the helper: \d+ of \d+ MB/.test(await bar()) && /Stop/.test(await bar()), 8000), await bar());
+    check('…what it has isn’t fetched again', got.filter((f) => f === 'params_shard_0.bin').length === 1, got.join());
     await p.click('.fa-ask-helper button:has-text("Stop")');
     check('Stop stops it', await until(async () => (await state()) === 'part', 5000) && !got.includes('params_shard_2.bin'), await state());
+    const n0 = got.length;
+    await p.goto(BASE); await p.evaluate(async () => { await (await import('/kit/updates.js')).checkForUpdates(); await (await import('/kit/ask-ahead.js')).helperAhead(); });
+    check('…and it stays stopped', got.length === n0, got.slice(n0).join());
     slow = false; broken = true;
-    const n = got.length;
+    await start(p); await p.click('.fa-ask-open'); await until(async () => /Carry on/.test(await bar()), 5000);
     await p.click('.fa-ask-helper button:has-text("Carry on")');
     check('a file that fails says so', await until(async () => /stopped/.test(await bar()), 5000), await bar());
-    check('…what it has isn’t fetched again', !got.slice(n).includes('params_shard_0.bin') && got.slice(n).includes('params_shard_1.bin'), got.slice(n).join());
     broken = false;
-    await start(p); await p.click('.fa-ask-open');
-    check('opened again, a download that was cut short carries on to the end', await until(async () => (await state()) === 'ready', 10000), await state());
+    // friends playing: it waits, and goes on after
+    await start(p);
+    const waits = await p.evaluate(async () => { const m = await import('/kit/ask-model.js'); let busy = true; m.ahead(() => busy); await new Promise((r) => setTimeout(r, 1500)); const was = m.status().state; busy = false; return was; });
+    check('while friends play it waits', waits === 'getting', waits);
+    await p.click('.fa-ask-open');
+    check('…and then goes on to the end', await until(async () => (await state()) === 'ready', 10000), await state());
     const kept = await p.evaluate(async () => { const has = async (c, u) => !!(await (await caches.open(c)).match(u)); const at = 'https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC/resolve/main/';
       return [await has('webllm/model', `${at}params_shard_2.bin`), await has('webllm/config', `${at}mlc-chat-config.json`), await has('fa-runtime', new URL('kit/vendor/web-llm/index.js', location.href).href), await has('fa-runtime', new URL('kit/ask-worker.js', location.href).href)]; });
     check('its files are where the engine looks, and the engine is kept for offline', kept.every(Boolean), kept.join());

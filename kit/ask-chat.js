@@ -1,5 +1,5 @@
 // The Ask chat: a question, and its answer from the game's guide, over the whole screen while the game waits. Loaded when
-// first opened (ask.js). With the model on this device (ask-model.js, a player's own choice) the answer comes in its words;
+// first opened (ask.js). With the model on this device (ask-model.js, got ahead of time) the answer comes in its words;
 // without it, or when it fails, it is the guide's best-matching topics. Nothing typed here leaves the device or is kept.
 //
 //   touch: type, the arrow sends; a topic's name opens that topic    controller: ▲▼ scroll, A or Y type, B or START close
@@ -154,7 +154,7 @@ export function createAskChat({ title, ask, mark, look, k, place, cover, theme, 
       put();
       if (!log.childElementCount) hello();
       helper();
-      model.look();
+      model.ahead();
       if (k.desktop) box.focus();
     },
     step(input) {

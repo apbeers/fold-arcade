@@ -25,7 +25,7 @@ const tests = [...listed].filter((f) => /(^|\/)tests\//.test(f));
 check('no test, nor a game made for testing, is in the offline list: phones don’t download them', !tests.length, tests.join(', ') || `${listed.size} files`);
 check('every page, kit file, icon and game file is in the offline list', served.length > 100 && !missing.length, missing.length ? `missing: ${missing.join(', ')} (PLATFORM in tools/precache.mjs)` : `${served.length} files`);
 
-check('Ask’s engine is not: a phone gets those 6.8 MB only when its player asks for the helper', existsSync(join(ROOT, 'kit/vendor/web-llm/index.js')) && ![...listed].some((f) => LATER.test(f)));
+check('Ask’s engine is not: those 6.8 MB come with the helper, not with every update', existsSync(join(ROOT, 'kit/vendor/web-llm/index.js')) && ![...listed].some((f) => LATER.test(f)));
 
 const REFS = [/\b(?:import|from)\s*\(?\s*['"](\.{1,2}\/[^'"`$]+)['"]/g, /new URL\(\s*['"]([^'"`$:]+\.\w+)['"]\s*,\s*import\.meta\.url/g];
 const HTML = [/\b(?:src|href)="([^"#?:$]+\.\w+)"/g];

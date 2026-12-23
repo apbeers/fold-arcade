@@ -23,6 +23,7 @@ import { cloud } from './vault-cloud.js';
 import { migrate } from './migrate.js';
 import { clearRetired } from './retired.js';
 import { leaving } from './leaving.js';
+import { helperAhead } from './ask-ahead.js';
 
 const LOG_KEY = 'updates';
 const MAX_LOG = 20;
@@ -121,7 +122,7 @@ export function startApp({ home = false } = {}) {
   }
   if (!home) return Promise.resolve({ status: 'skipped' });
   migrate().then(() => clearRetired());      // the space a removed feature took (retired.js)
-  const run = (reason) => checkForUpdates({ reason }).then((r) => { maybeReload(home); return r; }).catch(() => {});
+  const run = (reason) => checkForUpdates({ reason }).then((r) => { maybeReload(home).then(() => helperAhead()); return r; }).catch(() => {});
   const launch = run('launch');
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - lastCheck > GAP_MS) run('resume');

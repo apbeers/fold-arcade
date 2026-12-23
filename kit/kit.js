@@ -150,6 +150,7 @@ import { createOnline } from './online.js';
 import { createTalk } from './talk.js';
 import { createCorner } from './corner.js';
 import { createAsk } from './ask.js';
+import { helperAhead } from './ask-ahead.js';
 import { cloud } from './vault-cloud.js';
 import * as util from './util.js';
 import { createTracker } from './achievements.js';
@@ -445,5 +446,6 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   if (k.launch.world && k.together.available) k.together.join({ id: k.launch.world });
   else resume('Game restored');
   requestAnimationFrame(sh.frame);
+  setTimeout(() => helperAhead(() => !!k.online.room && k.online.room.state !== 'closed'), 5000);      // (past the game's own start)
   return k;
 }

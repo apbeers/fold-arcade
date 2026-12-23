@@ -186,6 +186,7 @@
         <div id="versions"></div>
         <div class="row nav" id="upd-show"><span>Update log<small id="upd-summary"></small></span></div>
         <div id="upd-log" class="updlog" hidden></div>
+        <div class="row" id="helper" hidden><span>Help chat’s helper<small></small></span><button></button></div>
         <div class="row"><span>Download everything again<small>If a game won't open offline</small></span><button id="offline-reset">Redownload</button></div>
       </div>
     </section>
@@ -609,6 +610,19 @@
       if (small && live[e.group]) small.textContent = live[e.group];
       if (e.state !== 'downloading') showVersions();
     });
+    // The help chat's helper (kit/ask-model.js): how far it is, and a way to stop it or give its space back
+    if (navigator.gpu) import('./kit/ask-model.js').then(async (model) => {
+      const row = $('helper'), small = row.querySelector('small'), btn = row.querySelector('button'), mb = (n) => `${Math.round(n / 1e6)} MB`;
+      const show = (s) => {
+        row.hidden = s.state === 'no';
+        small.textContent = s.error || { getting: `Downloading: ${mb(s.bytes)} of ${mb(s.total)}`, ready: `On this device, ${mb(s.total)}. Answers questions about a game in full sentences`, part: `${mb(s.bytes)} of ${mb(s.total)} is here`, none: `Answers questions about a game in full sentences. A download of ${mb(s.total)}` }[s.state];
+        btn.textContent = { getting: 'Stop', ready: 'Remove', part: 'Carry on' }[s.state] || 'Get it';
+      };
+      btn.addEventListener('click', () => { const { state } = model.status(); if (state === 'getting') model.stop(); else if (state === 'ready') model.remove(); else model.get(); });
+      await model.look();
+      show(model.status());
+      model.on(show);
+    }).catch(() => {});
     $('upd-show').addEventListener('click', () => { $('upd-log').hidden = !$('upd-log').hidden; });
     $('upd-check').addEventListener('click', async () => {
       const btn = $('upd-check');

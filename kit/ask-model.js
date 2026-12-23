@@ -1,7 +1,8 @@
-// Ask's language model: getting it onto this device, and running it. Loaded only once a player opens Ask (ask-chat.js).
+// Ask's language model: getting it onto this device, and running it.
 //
-// Never downloads by itself: get() is a player's tap on "Get the helper" (the size is on the button). It can be stopped
-// and carries on from the last whole file: at a tap, or, when leaving the game cut it short, the next time Ask is opened.
+// It is got ahead of time, in the background (ahead(), started by ask-ahead.js), from the last whole file each time a page
+// was left. Not when the player stopped or removed it (until they tap to get it), on a connection the browser says is
+// cellular or saving data (iPhones never say), or without plenty of room: saves and games come first.
 //
 // Engine: WebLLM 0.2.89 (Apache-2.0, vendor/web-llm/, 6.8 MB: not in the offline file list, fetched with the model),
 // in a worker (ask-worker.js), on the GPU through WebGPU.
@@ -12,10 +13,10 @@
 //
 // A question or an answer never leaves the device: the only requests here are for the files above.
 //
-//   status() { state, bytes, total, error }   on(fn) → off   look()   get()   stop()   remove()
+//   status() { state, bytes, total, error }   on(fn) → off   look()   ahead(busy)   get()   stop()   remove()
 //     state: 'none' not here · 'part' some of it is · 'getting' · 'ready' · 'no' this device can't run it
 //   engine(onProgress) → { chat(messages, { signal, onText }) → text } or null   release()
-// This device's own notes: 'platform/device/ask.*' (want: a download is meant to be going; model: which build;
+// This device's own notes: 'platform/device/ask.*' (off: the player doesn't want it; model: which build;
 // starting: it was being loaded, so if that is still there the next time, loading it closed the game).
 // (The real model runs on no test machine: after a change here, try it on a phone, with a world open.)
 // Tests: globalThis.__FA_ASK_ENGINE__ = { chat } stands in for the model.
@@ -30,7 +31,8 @@ const MODELS = {
 };
 const OWN = ['./ask-worker.js', './vendor/web-llm/index.js'].map((f) => new URL(f, import.meta.url).href);
 const RUNTIME = 'fa-runtime';          // (where the service worker looks with no connection)
-const ROOM = 150e6;                    // left free for saves and games
+const ROOM = 150e6, PLENTY = 1e9;      // left free for saves and games: when a player asked for it, and when nobody did
+const RETRY = 15000;                   // ms
 const note = {
   get: (key) => vault.get(PLATFORM, 'device', `ask.${key}`, null),
   set: (key, v) => { if (v == null) vault.del(PLATFORM, 'device', `ask.${key}`); else vault.set(PLATFORM, 'device', `ask.${key}`, v); },
@@ -78,7 +80,7 @@ async function stored(m) {
   return { bytes, total: whole ? list.reduce((n, f) => n + f.bytes, 0) : m.bytes, all };
 }
 
-// What is here now. Carries on with a download that leaving the game cut short.
+// What is here now.
 export async function look() {
   if (going) return;
   if (standIn()) { set({ state: 'ready', error: '' }); return; }
@@ -87,27 +89,46 @@ export async function look() {
   const s = await stored(m);
   if (going) return;
   set({ state: s.all ? 'ready' : s.bytes > 1e6 ? 'part' : 'none', bytes: s.bytes, total: s.total });
-  if (!s.all && note.get('want')) get();
+}
+
+// Gets it in the background, or the rest of it, unless something speaks against it. busy(): wait for a better moment.
+const metered = () => { const c = navigator.connection; return !!c && (c.saveData || c.type === 'cellular'); };
+export async function ahead(busy = () => false) {
+  await look();
+  if (going || now.state === 'ready' || now.state === 'no' || note.get('off') || metered() || navigator.onLine === false) return;
+  const run = async () => {
+    for (let i = 0; i < 4 && !going && !left && !note.get('off'); i++) {              // (a connection that drops: again, a little later)
+      if (i) await new Promise((r) => setTimeout(r, RETRY * i));
+      if (going || left || note.get('off')) return;
+      await start({ quiet: true, busy });
+      if (now.state === 'ready' || now.state === 'no' || /room/.test(now.error)) return;
+    }
+  };
+  // (one page at a time: the arcade may be open twice)
+  await (navigator.locks ? navigator.locks.request('fa-ask-model', { ifAvailable: true }, (lock) => (lock ? run() : null)) : run());
 }
 
 // ---------------------------------------------------------------- the download
-let going = null, abort = null;
-export function get() {
-  going ||= fetchAll().finally(() => { going = abort = null; });
+let going = null, abort = null, asked = false, left = false;
+function start({ quiet = false, busy = null } = {}) {
+  asked = !quiet;
+  going ||= fetchAll(() => !asked && !!busy?.()).finally(() => { going = abort = null; });
   return going;
 }
-export function stop() { note.set('want', null); abort?.abort(); }
+export function get() { note.set('off', null); return start(); }          // the player's own tap
+export function stop() { note.set('off', true); abort?.abort(); }
+addEventListener('pagehide', () => { left = true; abort?.abort(); });                         // (nothing of a page stays behind: leaving.js)
 
-async function fetchAll() {
+async function fetchAll(wait) {
   const m = await pick();
   if (!m) { set({ state: 'no' }); return; }
   abort = new AbortController();
   const signal = abort.signal;
-  note.set('model', m.id); note.set('want', true);
+  note.set('model', m.id);
   set({ state: 'getting', error: '' });
   try {
     const start = await stored(m), space = await navigator.storage?.estimate?.().catch(() => null);
-    if (space?.quota && space.quota - space.usage < start.total - start.bytes + ROOM) throw new Error('room');
+    if (space?.quota && space.quota - space.usage < start.total - start.bytes + (asked ? ROOM : PLENTY)) throw new Error('room');
     for (let round = 0; round < 2; round++) {                // the small files first: they say which parts there are
       const { list, whole } = await files(m), total = whole ? list.reduce((n, f) => n + f.bytes, 0) : m.bytes, todo = [];
       let bytes = 0;
@@ -115,26 +136,27 @@ async function fetchAll() {
       set({ bytes, total });
       for (const f of todo) {
         signal.throwIfAborted();
-        await fetchOne(f, signal, (n) => set({ bytes: Math.min(total, bytes + n) }));
+        await fetchOne(f, signal, wait, (n) => set({ bytes: Math.min(total, bytes + n) }));
         bytes += f.bytes;
       }
     }
     if (!(await stored(m)).all) throw new Error('room');     // (the browser didn't keep it)
-    note.set('want', null);
     set({ state: 'ready', bytes: now.total });
   } catch (e) {
-    const full = e?.message === 'room' || e?.name === 'QuotaExceededError', s = await stored(m);
-    if (full) note.set('want', null);
+    const full = e?.message === 'room' || e?.name === 'QuotaExceededError';
+    if (e?.name === 'QuotaExceededError' && !asked) await drop();        // (saves need the room more than half a download)
+    const s = await stored(m);
     set({ state: s.bytes > 1e6 ? 'part' : 'none', bytes: s.bytes, total: s.total,
-      error: signal.aborted ? '' : full ? 'There isn’t enough room on this device for it.' : navigator.onLine === false ? 'No internet. It carries on when you open this again.' : 'The download stopped. Tap to carry on.' });
+      error: signal.aborted ? '' : full ? 'There isn’t enough room on this device for it.' : navigator.onLine === false ? 'No internet. It carries on by itself later.' : 'The download stopped. Tap to carry on.' });
   }
 }
-async function fetchOne(f, signal, onBytes) {
+async function fetchOne(f, signal, wait, onBytes) {
   const res = await fetch(f.url, { signal });
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
   const reader = res.body.getReader(), parts = [];
   let n = 0;
   for (;;) {
+    while (wait() && !signal.aborted) await new Promise((r) => setTimeout(r, 1000));       // (unread, the network waits too)
     const { done, value } = await reader.read();
     if (done) break;
     parts.push(value); n += value.length; onBytes(Math.min(n, f.bytes));
@@ -143,12 +165,15 @@ async function fetchOne(f, signal, onBytes) {
   await (await caches.open(f.cache)).put(f.url, new Response(new Blob(parts), { headers: { 'Content-Type': res.headers.get('Content-Type') || 'application/octet-stream', 'Content-Length': String(n) } }));
 }
 
+async function drop() {
+  for (const m of Object.values(MODELS)) for (const f of (await files(m)).list) { try { await (await caches.open(f.cache)).delete(f.url); } catch { /* not there */ } }
+}
 // Gives its space back (a player's choice).
 export async function remove() {
   stop();
   await going;
   await release();
-  for (const m of Object.values(MODELS)) for (const f of (await files(m)).list) { try { await (await caches.open(f.cache)).delete(f.url); } catch { /* not there */ } }
+  await drop();
   note.set('model', null); note.set('starting', null);
   await look();
 }

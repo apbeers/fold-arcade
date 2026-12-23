@@ -31,7 +31,7 @@ const WORKER = new Set(['games/cragmoor/worker.js']);        // (a worker's `sel
 const NAMES = new Set(['kit/migrations/legacy-fold-arcade.js']);
 // Our own addresses, and names that look like addresses but are never fetched.
 const SITES = [/^https:\/\/andrewbeers\.me\/fold-arcade\//, /^https:\/\/fold-arcade-01fd476582a6\.herokuapp\.com/, /^http:\/\/www\.w3\.org\//, /^http:\/\/(localhost|127\.0\.0\.1)/];
-// Ask's model, 290 MB, downloaded only when a player asks for it (owner, 2026-12-23): these files, from this one file.
+// Ask's model, 290 MB, downloaded in the background (owner, 2026-12-23): these files, from this one file.
 const DOWNLOADS = { 'kit/ask-model.js': /^https:\/\/(huggingface\.co\/mlc-ai\/Qwen2\.5-0\.5B-Instruct-q4f(16|32)_1-MLC$|raw\.githubusercontent\.com\/mlc-ai\/binary-mlc-llm-libs\/main\/web-llm-models\/v0_2_87\/base\/Qwen2-0\.5B-Instruct-q4f(16|32)_1_cs1k-webgpu\.wasm$)/ };
 const BIG = 60000;   // bytes
 
