@@ -7,7 +7,7 @@ import pytest
 from django.db import connection
 
 from tests.conftest import App
-from worlds import presence
+from worlds import lease, presence
 from worlds.models import Invite, Member, World, new_invite_code
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -94,3 +94,32 @@ def test_joins_at_the_same_moment_never_pass_the_limit(round_):
     assert sorted(status for status, _ in results.values()) == [200, 200, 409, 409, 409, 409], results
     assert all(b["error"] == "world_full" for status, b in results.values() if status == 409)
     assert Member.objects.filter(world_id=wid).count() == 3
+
+
+def test_a_host_already_back_keeps_its_lease(settings, monkeypatch):
+    """The server can get to a dropped connection after the phone has come back on a new one."""
+    settings.LEASE_SECS, settings.HOST_GONE_SECS = 30, 2
+    owner = App.new_player()
+    wid = owner.post("/api/worlds", {"game": "cragmoor", "name": "Blink"})[1]["world"]["id"]
+    present(owner, wid)
+    assert owner.post(f"/api/worlds/{wid}/host/claim")[0] == 200
+    until = World.objects.get(id=wid).lease_until
+    lease.host_left(wid, owner.device)
+    assert World.objects.get(id=wid).lease_until == until  # it's here: nothing is cut
+
+    # back, and renewed, between our look and our cut
+    def back(*_):
+        presence.enter(wid, entry)
+        assert owner.post(f"/api/worlds/{wid}/host/renew", {"epoch": 1})[0] == 200
+        return False
+
+    entry = {"device": owner.device, "player": owner.player, "name": "x", "color": "#000000", "icon": "x", "channel": "new"}
+    presence.leave(owner.device)
+    with monkeypatch.context() as m:
+        m.setattr(lease.presence, "device_in", lambda *a: False if m.undo() else back())
+        lease.host_left(wid, owner.device)
+    assert World.objects.get(id=wid).lease_until > until
+    # gone: only a moment more
+    presence.leave(owner.device)
+    lease.host_left(wid, owner.device)
+    assert World.objects.get(id=wid).lease_until < until

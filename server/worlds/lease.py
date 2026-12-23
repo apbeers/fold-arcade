@@ -86,13 +86,18 @@ def release(world, device, epoch, to_device=None):
 
 def host_left(world_id, device_id):
     """The host's device left the world (its socket closed or it left): its lease now ends within
-    HOST_GONE_SECS unless it comes back and renews, so a member can claim without waiting out the lease."""
+    HOST_GONE_SECS unless it comes back and renews, so a member can claim without waiting out the lease.
+    It may be back before we get here (a blink, a busy server): then the lease is its own again, and stays."""
     from datetime import timedelta
 
     from django.conf import settings
 
+    # (read first, then look who is here, then cut only what was read: a renewal in between wins)
+    until = World.objects.filter(pk=world_id, host_device_id=device_id).values_list("lease_until", flat=True).first()
     soon = timezone.now() + timedelta(seconds=settings.HOST_GONE_SECS)
-    if World.objects.filter(pk=world_id, host_device_id=device_id, lease_until__gt=soon).update(lease_until=soon):
+    if until is None or until <= soon or presence.device_in(world_id, device_id):
+        return
+    if World.objects.filter(pk=world_id, host_device_id=device_id, lease_until=until).update(lease_until=soon):
         event("host.gone", world=world_id, device=device_id, ends_in=settings.HOST_GONE_SECS)
 
 
