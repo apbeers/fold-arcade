@@ -1,9 +1,10 @@
-// The games on the arcade's home screen: a strip that scrolls sideways (Continue as a card, then the games played
-// last, up to 4 with it), and every game as an icon below, favorites first. Holding a game (or a right click) opens
-// its details on the arcade's menu frame: what it is, best score, trophies, favorite. Friends playing a game sit on
-// its icon. Everything is read from what the kit keeps (play stats, continue.js); no game is loaded or known here.
+// The games on the arcade's home screen, in sections with a small header each, like Friends above them: Continue (a card
+// for every game with something to go back to), Recently played (the last 4), and All games, favorites first. A section
+// with nothing in it isn't there. Holding a game (or a right click) opens its details on the arcade's menu frame: what
+// it is, best score, trophies, favorite. Friends playing a game sit on its icon. Everything is read from what the kit
+// keeps (play stats, continue.js); no game is loaded or known here.
 //
-//   const h = mountHomeGames({ strip, grid, hint, games, summary })   summary: arcadeSummary() (achievements.js)
+//   const h = mountHomeGames({ goOn, recent, all, games, summary })   three <section>s; summary: arcadeSummary()
 //   h.playing([{ name, icon, color, playing: { game } }])   friends online
 //   h.ring(id, 0..1 | null) · h.failed(id)                  a game being downloaded (updates.js)
 //   recentIds(summary)   the games played last, newest first
@@ -19,9 +20,21 @@ const RECENT = 4, HOLD_MS = 450, SLOP = 10;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 export const recentIds = (summary) => summary.games.filter((g) => g.stats.last > 0).sort((a, b) => b.stats.last - a.stats.last).map((g) => g.id);
 
-export function mountHomeGames({ strip, grid, hint, games, summary }) {
+// A section's small header (words on its right if any), and the box its games go in
+function section(box, title, cls, words) {
+  const head = el('div', 'sect-head'), body = el('div', cls);
+  head.append(el('h2', null, title));
+  if (words) head.append(el('span', 'sect-count', words));
+  box.replaceChildren(head, body);
+  return body;
+}
+
+export function mountHomeGames({ goOn, recent, all, games, summary }) {
   const of = (id) => games.find((g) => g.id === id);
   let friends = [];
+  const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const cards = section(goOn, 'Continue', 'strip'), last = section(recent, 'Recently played', 'strip');
+  const grid = section(all, 'All games', 'games', mouse ? 'Right-click for details' : 'Hold for details');
   const playUrl = (id) => `play.html?g=${encodeURIComponent(id)}`;
 
   // ---------------------------------------------------------------- details
@@ -122,35 +135,37 @@ export function mountHomeGames({ strip, grid, hint, games, summary }) {
     }));
     drawFriends();
   }
-  async function drawStrip() {
-    const recent = recentIds(summary).filter(of), go = (await continueList(recent).catch(() => []))[0];
-    const row = [];
-    if (go) {
-      const g = of(go.id), a = el('a', 'game go-on'), w = el('div', 'go-on-words');
-      a.dataset.id = g.id; a.href = continueUrl(g.id); a.draggable = false;
-      a.dataset.says = ['Continue', g.title, go.title, go.line].filter(Boolean).join(', ');
-      w.append(el('small', null, go.title ? `Continue · ${g.title}` : 'Continue'), el('strong', null, go.title || g.title));
-      if (go.line) w.append(el('span', null, go.line));
-      a.append(icon(g, go.picture || undefined), w);
-      holds(a, g.id);
-      row.push(a);
-    }
-    row.push(...recent.filter((id) => id !== go?.id).slice(0, RECENT - row.length).map((id) => tile(of(id))));
-    strip.hidden = !row.length;
-    strip.querySelector('.recent').replaceChildren(...row);
+  function card(go) {
+    const g = of(go.id), a = el('a', 'game go-on'), w = el('div', 'go-on-words');
+    a.dataset.id = g.id; a.href = continueUrl(g.id); a.draggable = false;
+    a.dataset.says = ['Continue', g.title, go.title, go.line].filter(Boolean).join(', ');
+    if (go.title) w.append(el('small', null, g.title));
+    w.append(el('strong', null, go.title || g.title));
+    if (go.line) w.append(el('span', null, go.line));
+    a.append(icon(g, go.picture || undefined), w);
+    holds(a, g.id);
+    return a;
+  }
+  async function drawPlayed() {
+    const ids = recentIds(summary).filter(of);
+    last.replaceChildren(...ids.slice(0, RECENT).map((id) => tile(of(id))));
+    recent.hidden = !ids.length;
+    drawFriends();
+    const list = await continueList(ids).catch(() => []);
+    cards.replaceChildren(...list.map(card));
+    goOn.hidden = !list.length;
     drawFriends();
   }
-  if (hint) hint.textContent = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Right-click a game for its details and favorites' : 'Hold a game for its details and favorites';
 
   // The arrow keys move between the games as they lie on the screen (Enter opens one)
   addEventListener('keydown', (e) => {
     const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
     if (!d || e.target.closest?.('input, select, textarea, summary')) return;
-    const all = [...document.querySelectorAll('.game[data-id]')], at = all.indexOf(document.activeElement);
-    if (at < 0) { if (d[0] + d[1] > 0) { all[0]?.focus(); e.preventDefault(); } return; }
-    const mid = (n) => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [x, y] = mid(all[at]);
+    const every = [...document.querySelectorAll('.game[data-id]')], at = every.indexOf(document.activeElement);
+    if (at < 0) { if (d[0] + d[1] > 0) { every[0]?.focus(); e.preventDefault(); } return; }
+    const mid = (n) => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [x, y] = mid(every[at]);
     let best = null, least = Infinity;
-    for (const n of all) {
+    for (const n of every) {
       const [nx, ny] = mid(n), along = (nx - x) * d[0] + (ny - y) * d[1], off = Math.abs((nx - x) * d[1]) + Math.abs((ny - y) * d[0]);
       if (along > 8 && (d[1] || off < 40) && along + off * (d[1] ? 0.5 : 2) < least) { least = along + off * (d[1] ? 0.5 : 2); best = n; }
     }
@@ -158,7 +173,7 @@ export function mountHomeGames({ strip, grid, hint, games, summary }) {
   });
 
   drawGrid();
-  const ready = drawStrip();
+  const ready = drawPlayed();
   const ringed = (id) => document.querySelectorAll(`.game[data-id="${id}"]`).forEach((a) => { if (grid.contains(a)) drawRing(a); });
   return {
     ready,

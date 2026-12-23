@@ -74,8 +74,8 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
     const online = cut ? [] : friends.online(), all = inOrder(friends.list), at = strip.querySelector('.friends-list')?.scrollTop || 0;
     strip.hidden = false;
     strip.replaceChildren();
-    const head = el('div', 'friends-head');
-    head.append(el('h2', null, 'Friends'), el('span', 'friends-count', cut ? 'You’re offline' : online.length ? `${online.length} online` : all.length ? 'Nobody online right now' : ''));
+    const head = el('div', 'sect-head');
+    head.append(el('h2', null, 'Friends'), el('span', 'sect-count', cut ? 'You’re offline' : online.length ? `${online.length} online` : all.length ? 'Nobody online right now' : ''));
     strip.append(head);
     for (const a of friends.incoming) {
       const row = el('div', 'friend ask');

@@ -12,8 +12,8 @@ function scanner({ b, base, server, shot, o = {} }) {
   async function freshPhone(slow = 0) {
     const P = await page(b, PHONE, o);
     await P.p.addInitScript((slow) => {
-      const real = window.fetch;                 // slow: the game takes a while to download
-      if (slow) window.fetch = async (u, o) => { if (/\/games\/\w+\/.*check=/.test(String(u))) await new Promise((r) => setTimeout(r, slow)); return real(u, o); };
+      const real = window.fetch;                 // slow: the game isn't here yet when the code is read, and takes a while
+      if (slow) window.fetch = async (u, o) => { if (/\/games\/\w+\/.*check=/.test(String(u))) { for (const t = Date.now(); Date.now() - t < 20000 && !/Joining/.test(sessionStorage.seen || '');) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => setTimeout(r, slow)); } return real(u, o); };
       addEventListener('pointerdown', () => { sessionStorage.taps = 1 + Number(sessionStorage.taps || 0); }, true);
       addEventListener('keydown', () => { sessionStorage.taps = 1 + Number(sessionStorage.taps || 0); }, true);
       // every screen of the share panel, as the page itself sees it (one that comes and goes between two looks counts)

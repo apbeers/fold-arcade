@@ -30,20 +30,19 @@ body::before { content: ""; position: fixed; z-index: 30; top: 0; left: 0; right
 .game .here .fa-sh-face { width: 26px; height: 26px; font-size: 15px; }
 .game .here::after { content: ''; position: absolute; top: 0; left: 20px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--fa-bg); background: var(--fa-good); }
 .game .here b { padding: 0 6px 0 5px; }
-#recent { margin: 0 0 20px; }
-#recent[hidden] { display: none; }
+.sect { margin: 0 0 20px; }
+.sect[hidden] { display: none; }
 /* a strip that scrolls sideways, to the edges of the screen */
-.recent { display: flex; gap: 14px; margin: 0 -20px; padding: 6px 20px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-.recent::-webkit-scrollbar { display: none; }
-.recent .game { flex: none; width: 76px; }
-.recent .go-on { display: flex; align-items: center; gap: 12px; width: min(290px, 74vw); padding: 10px 14px 10px 10px; text-align: left; border-radius: 18px; background: var(--fa-card); border: 1px solid var(--fa-card-line); }
+.strip { display: flex; gap: 14px; margin: 0 -20px; padding: 0 20px 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+.strip .game { flex: none; width: 76px; }
+.strip .go-on { display: flex; align-items: center; gap: 12px; flex: 1 0 min(280px, 74vw); max-width: 420px; padding: 10px 14px 10px 10px; text-align: left; border-radius: 18px; background: var(--fa-card); border: 1px solid var(--fa-card-line); }
 .go-on .icon { flex: none; width: 76px; border-radius: 14px; }
 .go-on-words { min-width: 0; }
 .go-on-words > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .go-on-words small { color: var(--fa-faint); font-size: 12px; }
 .go-on-words strong { margin: 2px 0; font-size: 17px; }
 .go-on-words span { color: var(--fa-quiet); font-size: 14px; }
-.hint { margin: 18px 0 0; text-align: center; color: var(--fa-faint); font-size: 13px; }
 .nav-line .val { margin-left: auto; }
 .nav-line { margin-top: 18px; border: 1px solid var(--fa-hair); border-width: 1px 0; }
 .install { margin-top: 24px; padding: 12px 14px; border-radius: 12px; background: var(--fa-button); color: var(--fa-soft); font-size: 14px; }
@@ -180,9 +179,9 @@ input[type=range] { accent-color: var(--fa-link); }
 .friends-none b { color: var(--fa-soft); }
 .friends { margin: var(--fa-head-gap) 0 16px; }
 .friends[hidden] { display: none; }
-.friends-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.friends-head h2 { margin: 0 auto 8px 0; }
-.friends-count { font-size: 13px; color: var(--fa-faint); }
+.sect-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sect-head h2 { margin: 0 auto 8px 0; }
+.sect-count { font-size: 13px; color: var(--fa-faint); }
 .friends-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 8px; }
 .friends-list.all { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .friends-more { min-height: 44px; margin: -16px 0 -6px; padding: 0 0 0 12px; background: none; border: 0; color: var(--fa-soft); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

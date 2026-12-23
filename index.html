@@ -108,9 +108,9 @@
     <section class="friends" id="friends" hidden></section>
     <p class="sub">For iPhone Duo. Unfold it and hold it upright: game on the top screen, controller on the bottom.</p>
     <p class="notice" id="notice" hidden></p>
-    <section id="recent" aria-label="Recently played" hidden><div class="recent"></div></section>
-    <div class="games" id="games"></div>
-    <p class="hint" id="games-hint"></p>
+    <section class="sect" id="continue" hidden></section>
+    <section class="sect" id="recent" hidden></section>
+    <section class="sect" id="games"></section>
     <a class="row nav-line" id="awards" href="achievements.html"><span>Achievements &amp; stats</span><span class="val" id="awards-total"></span></a>
     <p class="install" id="install" hidden>To install: tap Share, then <b>Add to Home Screen</b>.</p>
     <p class="install" id="install-desktop" hidden>Play it as an app on this computer: <button id="install-desk-now" hidden>Install</button> <span id="install-desk-text">use the install button in the address bar (Chrome or Edge), or File → Add to Dock (Safari).</span></p>
@@ -150,8 +150,8 @@
     const summary = arcadeSummary();
     document.querySelector('.sub').hidden = summary.plays > 0;       // (they know by now)
     document.getElementById('awards-total').textContent = `${summary.got} of ${summary.total} 🏆`;
-    // The games: Continue and the ones played last, then all of them (kit/home-games.js)
-    const home = mountHomeGames({ strip: document.getElementById('recent'), grid: document.getElementById('games'), hint: document.getElementById('games-hint'), games: GAMES, summary });
+    // The games: Continue, the ones played last, then all of them (kit/home-games.js)
+    const home = mountHomeGames({ goOn: document.getElementById('continue'), recent: document.getElementById('recent'), all: document.getElementById('games'), games: GAMES, summary });
     opening.done(); watchFrames();
     // Offline downloads (kit/offline.js): a ring on each icon until its game is on the phone.
     offlineState().then((st) => { if (navigator.onLine !== false) for (const g of GAMES) if (!st.groups[g.id]) home.ring(g.id, 0); });
