@@ -23,7 +23,7 @@ const freePort = () => new Promise((resolve, reject) => {
 
 export async function startServer({ env: more = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fa-server-'));
-  const env = { ...process.env, ...more, DATABASE_URL: `sqlite:///${join(dir, 'db.sqlite3')}`, DEBUG: '1', PYTHONUNBUFFERED: '1' };
+  const env = { ...process.env, RATE_DEBUG_LOG: '5000', ...more, DATABASE_URL: `sqlite:///${join(dir, 'db.sqlite3')}`, DEBUG: '1', PYTHONUNBUFFERED: '1' };
   delete env.DJANGO_SECRET_KEY;
   const m = spawnSync('uv', ['run', '--quiet', 'python', 'manage.py', 'migrate', '-v0'], { cwd, env, encoding: 'utf8' });
   if (m.error || m.status !== 0) throw new Error(`server migrate failed: ${m.error?.message || m.stderr}`);

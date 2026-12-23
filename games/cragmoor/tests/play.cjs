@@ -371,7 +371,7 @@ const standIns = () => {
   await until(() => p.evaluate(() => !document.getElementById('fa-menu').hidden), 3000);
   await p.evaluate(() => [...document.querySelectorAll('#fa-menu button')].find((e) => /Graphics/.test(e.textContent))?.click()); await frame(p);
   const gp = await menu(p);
-  check('…the pause menu\'s Graphics: Auto, Low, Medium, High, Ultra and Resolution, kept on this device', ['Auto', 'Low', 'Medium', 'High', 'Ultra', 'Resolution'].every((w) => gp.includes(w)) && /this device/.test(gp), gp);
+  check('…the pause menu\'s Graphics: Auto, Low, Medium, High, Ultra and Resolution, kept for the player\'s computers', ['Auto', 'Low', 'Medium', 'High', 'Ultra', 'Resolution'].every((w) => gp.includes(w)) && /on your computers/.test(gp), gp);
   await p.keyboard.press('Escape'); await frame(p);
   if (await p.evaluate(() => !document.getElementById('fa-menu').hidden)) await p.click('#fa-menu button:has-text("Resume")');
   await dbg('d.kk.graphics.setResolution(0.75)');

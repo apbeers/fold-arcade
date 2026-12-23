@@ -183,7 +183,7 @@ DEBUG_LOG_BACKGROUND = True  # tests turn it off and flush by hand
 DEBUG_LOG_DAYS = env_int("DEBUG_LOG_DAYS", 14)
 DEBUG_LOG_MAX_ROWS = env_int("DEBUG_LOG_MAX_ROWS", 20000)  # from the server, and as many again from phones
 DEBUG_LOG_KEY = env("DEBUG_LOG_KEY", "")  # optional extra read key for /api/debug (16 characters or more)
-RATE_DEBUG_LOG = (30, 60)  # batches of phone events, per IP
+RATE_DEBUG_LOG = (env_int("RATE_DEBUG_LOG", 30), 60)  # batches of phone events, per IP
 
 # ---------------------------------------------------------------- limits (server/API.md, "Limits")
 # Request bodies: a push of many save pieces at once.

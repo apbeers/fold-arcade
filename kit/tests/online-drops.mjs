@@ -16,7 +16,7 @@ import { check, done } from '../../tools/tests/lib/kit-stub.mjs';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // (HOST_GONE_SECS: a host away longer than this loses its place, 2 s when live; a busy test machine can stall that long)
-const ENV = { RATE_CODES: '500', LEASE_SECS: '4', HOST_GONE_SECS: '4', ROOM_IDLE_SECS: '3' };
+const ENV = { RATE_CODES: '500', LEASE_SECS: '4', HOST_GONE_SECS: '4', ROOM_IDLE_SECS: '30' };
 let srv;
 try { srv = await startServer({ env: ENV }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
 
