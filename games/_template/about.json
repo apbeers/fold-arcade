@@ -1,0 +1,9 @@
+{
+  "title": "__TITLE__",
+  "blurb": "",
+  "color": "__COLOR__",
+  "added": "__ADDED__",
+  "achievements": [
+    ["gold10", "Gold rush", "Collect 10 gold dots in one game"]
+  ]
+}

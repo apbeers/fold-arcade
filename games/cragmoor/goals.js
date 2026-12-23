@@ -32,7 +32,7 @@ export function tickGoals(dt) {
   for (const s of S.player.inv) if (s) S.seen[s.id] = 1;
   for (const s of S.player.armor || []) if (s) S.seen[s.id] = 1;
   for (const [id, name, , done] of GOALS) {
-    if (S.goals[id]) { kk?.achieve?.(id); continue; }    // the arcade's achievements (games.js)
+    if (S.goals[id]) { kk?.achieve?.(id); continue; }    // the arcade's achievements (about.json)
     if (!done()) continue;
     S.goals[id] = 1;
     if (S.opts?.goalHints === true) { toast(`Goal done: ${name}!`, '#8ff0a0'); kk?.sound.play('select'); }

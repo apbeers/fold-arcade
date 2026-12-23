@@ -1,0 +1,15 @@
+{
+  "title": "Cragmoor",
+  "blurb": "Dig, build and survive the night in an endless block world.",
+  "color": "#e0a050",
+  "added": "2026-12-17T23:06",
+  "achievements": [
+    ["bench", "Settler", "Place a workbench"],
+    ["bed", "Home Base", "Sleep in a bed"],
+    ["iron", "Ironmonger", "Get iron"],
+    ["farm", "Green Thumb", "Plant a crop"],
+    ["animal", "Herder", "Keep or tame an animal"],
+    ["fish", "Angler", "Catch a fish"],
+    ["t60", "Moorlander", "Play for an hour", { "minutes": 60 }]
+  ]
+}

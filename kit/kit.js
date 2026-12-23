@@ -75,7 +75,7 @@
 //   k.fx        particles and floating text (fx.js)  k.ui       HUD, title/game-over panels (ui.js)
 //   k.music     calm generated background music: play({ mood }), set({ mood }), stop() (music.js)
 //   k.util      clamp, lerp, collisions, timers (util.js)
-//   k.achieve(id)  unlock one of the game's achievements (listed in games/games.js; score, play time
+//   k.achieve(id)  unlock one of the game's achievements (listed in its about.json; score, play time
 //               and play-count ones unlock by themselves). k.achieved(id) says if it's unlocked.
 //   k.db        big data, async (storage.js, vault.js); get(key, { timeout }) gives up on a read the phone's
 //               storage never answers (after trying a fresh connection). A write that fails is reported and rejects
@@ -317,7 +317,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     return notice(text, o);
   };
   k.graphics = createGraphics(entry.id, { opt: game.graphics, quality: k.quality, desktop: () => k.desktop, scale: () => k.renderScale, menu: k.menu });
-  // Achievements and play stats (achievements.js): rules in games.js; k.achieve(id) for the game's own.
+  // Achievements and play stats (achievements.js): rules in the game's about.json; k.achieve(id) for the game's own.
   const tracker = createTracker(entry.id, (a) => { notice(`🏆 Achievement: ${a.name}`, { tone: 'ok', ms: 4000 }); sound.play('power'); });
   const submitScore = k.scores.submit.bind(k.scores);
   k.scores.submit = (score, extra) => { const r = submitScore(score, extra); tracker.score(score); return r; };

@@ -1,0 +1,11 @@
+{
+  "title": "Kart Rally 3D",
+  "blurb": "Four karts, three laps. Hit the boost pads.",
+  "color": "#a66cff",
+  "added": "2026-12-17T20:15",
+  "achievements": [
+    ["finish", "Over the Line", "Finish a race"],
+    ["win", "Podium Top", "Win a race"],
+    ["t30", "Track Regular", "Race for 30 minutes", { "minutes": 30 }]
+  ]
+}

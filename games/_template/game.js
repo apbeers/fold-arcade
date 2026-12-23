@@ -46,7 +46,7 @@ function touch(k, d) {
     return;
   }
   s.score += 10;
-  if (++s.gold >= 10) k.achieve('gold10');       // listed in games/games.js
+  if (++s.gold >= 10) k.achieve('gold10');       // listed in about.json
   k.fx.burst(d.x, d.y, '#ffd34d');
   k.fx.text(d.x, d.y - 6, '+10', '#ffd34d');
   k.sound.play('coin');

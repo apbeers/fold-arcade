@@ -1,4 +1,4 @@
-// The games, from games/games.js: the tests that go through every game ask here, so a new game is covered by
+// The games, from their about.json (tools/games-list.mjs): the tests that go through every game ask here, so a new game is covered by
 // the smoke tests (tools/tests/smoke/screens.cjs, tools/tests/smoke/saves.cjs, tools/tests/smoke/monkey.mjs) with no list to edit.
 //
 //   import { gameIds, is3d, resumes } from '../lib/games.mjs';   (in a .cjs test: await import('../lib/games.mjs'))
@@ -6,10 +6,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GAMES } from '../../../games/games.js';
+import { readGames } from '../../games-list.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-export { GAMES };
+export const GAMES = readGames();
 
 // The games on the home screen, or those of them in FOLD_GAMES (run.sh --changed sets it to what a change touched).
 export function gameIds() {

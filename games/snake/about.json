@@ -1,0 +1,12 @@
+{
+  "title": "Snake",
+  "blurb": "Eat, grow, don’t bite yourself.",
+  "color": "#4cd47f",
+  "added": "2026-12-17T19:04",
+  "achievements": [
+    ["s100", "First Bites", "Score 100", { "score": 100 }],
+    ["s500", "Coiled", "Score 500", { "score": 500 }],
+    ["s1500", "Endless Appetite", "Score 1,500", { "score": 1500 }],
+    ["t30", "Charmer", "Play for 30 minutes", { "minutes": 30 }]
+  ]
+}

@@ -49,7 +49,7 @@ Not a long feature list. A much bigger version (stories, eras, talking villagers
 - **No build step, no packages.** The files are served as they are, so anyone's agent can change them and see it.
 - **Original work only:** our own names, characters, art, music and levels, even in a familiar genre.
 - **Never weaken or skip a test to get green.** A test that fails now and then is a bug: fix its cause.
-- **Never commit `files.json` or edit `KIT_VERSION`:** the deploy, the test runner and the test server make them.
+- **Never commit `files.json` or `games/games.js`, or edit `KIT_VERSION`:** the deploy, the test runner and the test server make them.
 
 ## Working
 

@@ -1,14 +1,14 @@
 # Making or changing a game (`games/`)
 
-A game is a folder, `games/<id>/`: `game.js` exports the game, `tests/` tests it. It sees only its own files and `k`, never the page
+A game is a folder, `games/<id>/`: `game.js` exports the game, `about.json` says what it is (name, colour, achievements: `tools/games-list.mjs`), `tests/` tests it. It sees only its own files and `k`, never the page
 (`tools/tests/checks/structure.mjs`). Of the browser itself: `OffscreenCanvas`, `Image`, a `Worker` of its own file, timers.
 `kit/AGENTS.md` lists what `k` gives; the top of `kit/kit.js` is the full reference.
 
 ## A new game
 
-1. `npm run new -- <id> "<Title>"` copies `games/_template/` and adds the game to `games/games.js`. The copy is a
+1. `npm run new -- <id> "<Title>"` copies `games/_template/` and lists the game on the home screen. The copy is a
    small complete game (menus, score, save with a conversion, playing with friends) that passes the tests: change it
-   into yours. In `games.js` give it a one-line `blurb`, a `color` and 3 to 8 `achievements`.
+   into yours. In its `about.json` give it a one-line `blurb`, a `color` and 3 to 8 `achievements`.
 2. Build it with the kit's pieces. Say how to play in the game itself: names on the buttons (`padLabels`), a line on
    the title, a word as each new thing turns up. There is no manual. A game with more to learn has a How to play page
    in its own menu (`strumline`, `knockabout`).

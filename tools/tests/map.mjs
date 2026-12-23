@@ -29,7 +29,7 @@ export const SMOKE = {
 };
 // Plain code reading, in a moment: for every change but notes.
 const C = 'tools/tests/checks/';
-export const CHECKS = ['files.mjs', 'storage-only.mjs', 'structure.mjs', 'testmap.mjs'].map((f) => C + f);
+export const CHECKS = ['about.mjs', 'files.mjs', 'storage-only.mjs', 'structure.mjs', 'testmap.mjs'].map((f) => C + f);
 const DOCS = [C + 'docs.mjs', C + 'testmap.mjs'];
 
 // The shell itself: all the platform's tests, and before a deploy every game's smoke tests.
@@ -48,7 +48,7 @@ const NET = ['kit/tests/{online*,duo,people,codes,save-files,points,vault-sync}.
 export const PATHS = [
   [/\.md$|^docs\//, DOCS, 'docs'],
   [/^manifest\.webmanifest$|^icons\//, ['kit/tests/arcade.cjs'], 'the app manifest and icons'],
-  [/^games\/games\.js$/, [C + 'new-game.mjs', 'tools/tests/smoke/saves.cjs'], 'the list of games'],
+  [/^tools\/games-list\.mjs$/, [C + 'new-game.*', 'kit/tests/{arcade,home-games}.cjs', 'tools/tests/smoke/saves.cjs'], 'the list of games'],
   [/^games\/_template\/|^tools\/new-game\.mjs$|^package\.json$/, [C + 'new-game.*'], 'making a new game'],
   [/^index\.html$/, ['kit/tests/{opening,home-header,home-games,arcade,updates,android,people}.*'], 'the home screen'],
   [/^achievements\.html$/, ['kit/tests/{opening,theme,arcade,updates}.*'], 'the Achievements page'],
@@ -106,7 +106,7 @@ export function plan(paths, mode = 'changed') {
   for (const p of paths) {
     const notes = /\.md$|^docs\//.test(p);
     if (!notes) add(CHECKS, 'every change');
-    if (mode === 'after' && !notes && /^(kit\/|server\/|tools\/|[^/]+\.(html|js|css)$|games\/games\.js$)/.test(p)) { add(tests, `the platform changed (${p})`); continue; }
+    if (mode === 'after' && !notes && /^(kit\/|server\/|tools\/|[^/]+\.(html|js|css)$)/.test(p)) { add(tests, `the platform changed (${p})`); continue; }
     if (mode === 'gate' && !notes && !/^(\.|tools\/tests\/times)/.test(p)) add(expand(ALWAYS, tests), 'saving and joining, before every deploy');
     if (SAVES.test(p)) add(expand(OLD_SAVES, tests), `real old saves (${p})`);
     if (tests.includes(p)) { add([p], `${p} itself`); continue; }

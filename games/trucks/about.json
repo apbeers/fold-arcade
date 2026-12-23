@@ -1,0 +1,12 @@
+{
+  "title": "Mud Monster",
+  "blurb": "Jump, flip and grab coins. Upgrade your truck.",
+  "color": "#ff7a1a",
+  "added": "2026-12-17T21:07",
+  "achievements": [
+    ["stage", "Mud Bath", "Finish a stage"],
+    ["unlock", "New Ground", "Unlock a new stage"],
+    ["all", "Every Trail", "Finish the last stage"],
+    ["flip", "Head Over Wheels", "Land a flip"]
+  ]
+}

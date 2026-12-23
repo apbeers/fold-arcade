@@ -6,7 +6,7 @@
 //
 //   node tools/tests/checks/versions.mjs
 
-import { GAMES } from '../../../games/games.js';
+import { GAMES } from '../lib/games.mjs';
 import { MIGRATIONS } from '../../../kit/migrate.js';
 import { KINDS, LAYOUT_VERSION } from '../../../kit/versions.js';
 import { loadGame, check, done } from '../lib/kit-stub.mjs';

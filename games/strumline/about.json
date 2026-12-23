@@ -1,0 +1,12 @@
+{
+  "title": "Strumline",
+  "blurb": "Hold the frets, strum the notes, play the band’s songs.",
+  "color": "#ff4fa3",
+  "added": "2026-12-18T18:23",
+  "achievements": [
+    ["encore", "Encore", "Finish a song"],
+    ["streak", "Hundred Hands", "Hit a 100-note streak"],
+    ["hard5", "Headliner", "Get five stars on Hard"],
+    ["setlist", "Full Setlist", "Finish every song"]
+  ]
+}

@@ -115,6 +115,7 @@ trap stop_server EXIT
 trap 'stop_server; exit 130' INT TERM
 needs_server=0
 for t in "${tests[@]}"; do [[ ${t%% *} == *.cjs ]] && needs_server=1; done
+node tools/games-list.mjs || exit 1                                           # games/games.js, which kit files import
 [ $needs_server = 1 ] && { node tools/precache.mjs >/dev/null || exit 1; }   # the offline file list, as it is now
 if [ $needs_server = 1 ] && [ -z "${FOLD_BASE:-}" ]; then
   printf '%s\n' "$ROOT" >"$DIR/out/server-root.txt"     # lib/browser.cjs checks the server serves this checkout

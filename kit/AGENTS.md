@@ -19,7 +19,7 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | Choices that differ between phones and computers | `k.prefs` | `prefs.js` |
 | Big data, worlds | `k.db`, `k.worlds` | `storage.js`, `vault.js` |
 | Continue on the home screen | `continue(k)` says its words; `k.launch.continue` when it's tapped | `continue.js` |
-| Achievements | `achievements` in `games.js`, `k.achieve(id)` | `achievements.js` |
+| Achievements | `achievements` in its `about.json`, `k.achieve(id)` | `achievements.js` |
 | Playing together: invite, lobby, errors, chat | `together: {...}`, `k.together.open()`, `chat: true` | `together.js`, `docs/multiplayer.md` |
 | Questions answered from the game's guide ("?") | `ask: { guide, things, picture, ... }`, `k.ask` | `ask.js`; a small model finds the right part (`ask-meaning.js`, got in the background by `ask-ahead.js`); after changing a guide: `node tools/ask.mjs guides` |
 | A small button beside the chat button | `corner: <free game pixels>`, `k.corner.button({...})` | `corner.js` |

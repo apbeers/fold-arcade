@@ -1,0 +1,12 @@
+{
+  "title": "Knockabout",
+  "blurb": "Platform brawler: launch them off the stage. Fight a friend online.",
+  "color": "#ff7a4a",
+  "added": "2026-12-18T13:31",
+  "achievements": [
+    ["ko", "Knockout", "Knock a fighter off the stage"],
+    ["win", "Last One Standing", "Win a match"],
+    ["arcade", "Arcade Champion", "Beat Arcade mode"],
+    ["pair", "Phone a Friend", "Play a match with a friend"]
+  ]
+}

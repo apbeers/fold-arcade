@@ -10,16 +10,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { check, done } from '../lib/kit-stub.mjs';
 import { buildManifest, LATER } from '../../precache.mjs';
-import { GAMES } from '../../../games/games.js';
+import { GAMES } from '../lib/games.mjs';
 
 const ROOT = join(import.meta.dirname, '../../..');
 const m = buildManifest();
 const listed = new Set([m.platform, ...Object.values(m.games)].flatMap((g) => g.files.map(([p]) => p)));
 // Fetched from the network on purpose: the worker itself, and what the deploy writes about itself.
+const NOT = /^games\/[^/]+\/about\.json$/;      // (the list is made from them; phones get the list)
 const ONLINE = new Set(['sw.js', 'build.json', 'files.json']);
 
 const repo = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => f && existsSync(join(ROOT, f)));
-const served = repo.filter((f) => /^(kit|icons|games\/(?!_)[^/]+)\/|^games\/[^/]+\.js$|^[^/]+\.(html|js|css|webmanifest|png|svg)$/.test(f) && !/\.(md|map)$|(^|\/)(\.|tests\/)/.test(f) && !LATER.test(f) && !ONLINE.has(f));
+const served = repo.filter((f) => /^(kit|icons|games\/(?!_)[^/]+)\/|^games\/[^/]+\.js$|^[^/]+\.(html|js|css|webmanifest|png|svg)$/.test(f) && !/\.(md|map)$|(^|\/)(\.|tests\/)/.test(f) && !LATER.test(f) && !NOT.test(f) && !ONLINE.has(f));
 const missing = served.filter((f) => !listed.has(f));
 const tests = [...listed].filter((f) => /(^|\/)tests\//.test(f));
 check('no test, nor a game made for testing, is in the offline list: phones don’t download them', !tests.length, tests.join(', ') || `${listed.size} files`);

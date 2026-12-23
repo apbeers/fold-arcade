@@ -1,0 +1,12 @@
+{
+  "title": "Rivet Raid",
+  "blurb": "Run, gun and free the captives. Ride the Strider.",
+  "color": "#e0703a",
+  "added": "2026-12-18T13:30",
+  "achievements": [
+    ["m1", "Beachhead", "Finish Mission 1"],
+    ["all", "Raid Complete", "Finish all three missions"],
+    ["s20000", "Sharpshooter", "Score 20,000", { "score": 20000 }],
+    ["free", "Liberator", "Free a captive"]
+  ]
+}

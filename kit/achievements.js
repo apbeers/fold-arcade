@@ -1,6 +1,6 @@
 // Achievements and play stats for every game (shown on the home screen).
 //
-// A game lists its achievements in games/games.js, so the home screen can show them without loading
+// A game lists its achievements in its about.json, so the home screen can show them without loading
 // the game:  achievements: [[id, name, how, rule], ...]  where rule is
 //   { score: N }     unlocked by k.scores.submit(score >= N)
 //   { minutes: N }   unlocked after N minutes of play in total

@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { check, done } from '../lib/kit-stub.mjs';
-import { GAMES } from '../../../games/games.js';
+import { GAMES } from '../lib/games.mjs';
 
 const ROOT = join(import.meta.dirname, '../../..');
 

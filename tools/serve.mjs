@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listSource } from './games-list.mjs';
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
@@ -26,6 +27,11 @@ export function serve({ root = resolve(fileURLToPath(import.meta.url), '../..'),
     if (testing && path === '/files.json') {
       try { list ||= JSON.stringify((await import(join(root, 'tools/precache.mjs'))).buildManifest(TEST_GAMES)); } catch (e) { console.error(e); no(500); return; }
       res.writeHead(200, { 'Content-Type': TYPES['.json'] }); res.end(list); return;
+    }
+    if (!testing && path === '/games/games.js') {        // (as the games' about.json are now)
+      let src;
+      try { src = listSource(root); } catch (e) { console.error(e.message); no(500); return; }
+      res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-cache' }); res.end(req.method === 'HEAD' ? '' : src); return;
     }
     if (testing && path.startsWith('/games/')) path = `/${TEST_GAMES}/${path.slice('/games/'.length)}`;
     let file = join(root, path), st;

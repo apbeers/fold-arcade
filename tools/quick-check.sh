@@ -22,7 +22,8 @@ check() { local name=$1; shift; { timeout 20 "$@" >"$out/$name" 2>&1; echo $? >"
 for f in $changed; do
   [[ $f =~ \.(js|mjs|cjs)$ && $f != */vendor/* && -f $f ]] && check "parse-${f//\//_}" node --check "$f"
 done
-for t in files testmap storage-only structure; do [ -f "tools/tests/checks/$t.mjs" ] && check "$t" node "tools/tests/checks/$t.mjs"; done
+node tools/games-list.mjs 2>/dev/null      # (games/games.js; what's wrong with it, checks/about.mjs says)
+for t in about files testmap storage-only structure; do [ -f "tools/tests/checks/$t.mjs" ] && check "$t" node "tools/tests/checks/$t.mjs"; done
 games=$(sed -n 's#^games/\([a-z0-9][a-z0-9-]*\)/.*#\1#p' <<<"$changed" | sort -u | paste -sd,)
 [ -n "$games" ] && check monkey env FOLD_GAMES="$games" MONKEY_SECS=20 node tools/tests/smoke/monkey.mjs
 wait

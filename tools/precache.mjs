@@ -15,6 +15,7 @@ import { join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { writeList } from './games-list.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const OUT = join(root, 'files.json');
@@ -23,8 +24,8 @@ const OUT = join(root, 'files.json');
 const PLATFORM = ['index.html', 'play.html', 'settings.html', 'achievements.html', 'site.css', 'manifest.webmanifest', 'icons', 'kit', 'games/games.js'];
 // Not downloaded with the arcade: Ask's model, 17 MB, comes by itself in the background (kit/ask-ahead.js).
 export const LATER = /^kit\/vendor\/minilm\//;
-// (never a guide or a test: nobody's phone needs them)
-const SKIP = (p) => LATER.test(p) || /\.md$|(^|\/)\.|\.map$|(^|\/)tests(\/|$)/.test(p);
+// (never a guide, a test or what the list of games was made from: nobody's phone needs them)
+const SKIP = (p) => LATER.test(p) || /\.md$|(^|\/)\.|\.map$|(^|\/)tests(\/|$)|^games\/[^/]+\/about\.json$/.test(p);
 
 function walk(p) {
   const full = join(root, p);
@@ -68,9 +69,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (out === src) throw new Error('kit/version.js: no KIT_VERSION to number');
     writeFileSync(f, out);
   }
+  writeList();                   // (games/games.js, one of the files listed)
   const manifest = buildManifest();
   if (stamped) {
-    stamp(manifest.platform, PLATFORM);
+    stamp(manifest.platform, [...PLATFORM, 'games/*/about.json']);
     for (const id of Object.keys(manifest.games)) stamp(manifest.games[id], [`games/${id}`]);
   }
   writeFileSync(`${OUT}.${process.pid}`, JSON.stringify(manifest, null, 1) + '\n');

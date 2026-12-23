@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '../../..');
 
-export function scaffold(id = 'new-game', title = 'New Game') {
+export function scaffold(id = 'new-game', title = 'It\'s a "New" Game') {
   const dir = mkdtempSync(join(tmpdir(), 'fa-new-game-'));
   const git = (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8' }).stdout;
   for (const f of spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).stdout.split('\n')) {
