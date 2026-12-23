@@ -15,8 +15,8 @@ function spawn(k, kind) {
   while (kind === 'red' && k.util.dist(d.x, d.y, s.x, s.y) < 40) d = at();   // never on top of you
   return d;
 }
-function play(k) {
-  Object.assign(s, { state: 'play', score: 0, gold: 0, x: W / 2, y: H / 2 });
+function play(k, was) {        // was: where you were last time, in a game with friends that goes on
+  Object.assign(s, { state: 'play', score: 0, gold: 0, x: was?.x ?? W / 2, y: was?.y ?? H / 2 });
   s.dots = [spawn(k, 'gold'), spawn(k, 'gold'), spawn(k, 'red')];
   k.menu.close();
   k.sound.play('start');
@@ -111,6 +111,7 @@ export default {
   // the game to another phone if the host leaves. There are no messages to write.
   together: {
     what: 'game', max: 4,
+    keep: true,                                                     // it goes on another day; leave it out for a quick round
     start: play,                                                    // everyone's game begins
     me: () => ({ x: s.x, y: s.y }),                                 // about you: the others see you move
     shared: () => ({ dots: s.dots, score: s.score, gold: s.gold }), // everyone's: kept on the host's phone

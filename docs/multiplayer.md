@@ -14,6 +14,7 @@ dot"). The kit sends it all, glides what moves, gives a latecomer everything, an
 the host leaves. Every call is at the top of `kit/shared.js`; the smallest example is `games/_template/game.js`, a bigger
 one `games/karts3d/online.js`. Before designing the game: `docs/multiplayer-design.md`.
 
+- `keep: true`: it is saved, and goes on another day (`kit/kept.js`; `docs/multiplayer-design.md`, "A game that goes on another day").
 - The same lines work alone, so there is one game, not two: `k.together.ask` does it here, `k.together.runs` is true.
 - Only the phone that `runs` changes what is shared: anyone else's change is overwritten. Ask instead.
 - An answer takes a moment: ask once for each thing, and say which (a name, a place, not its number in a list that may

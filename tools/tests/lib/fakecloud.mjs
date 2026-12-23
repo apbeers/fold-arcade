@@ -5,10 +5,13 @@
 //
 //   const hub = fakeHub();
 //   a.k.online = hub.online('cragmoor', 'Ann');   b.k.online = hub.online('cragmoor', 'Bob');
+//   a.k.worlds = hub.worldsOf('cragmoor', a.k.online);   what is kept of them (k.worlds): one store, as if all were synced at once
 //
 // hub.code is the newest invite; hub.world(code) the world to give k.together.join (as the scanner does).
 
 import { createOnline } from '../../../kit/online.js';
+import { createVault } from '../../../kit/vault.js';
+import { makeWorlds } from '../../../kit/storage.js';
 
 export function fakeHub() {
   const worlds = new Map();          // id -> { id, game, name, code, owner, here: Map(device -> phone), host, epoch }
@@ -29,6 +32,12 @@ export function fakeHub() {
     if (w.host?.device === phone.device) hostIs(w, null);
   }
 
+  const vault = createVault({ local: null, idb: null, report: false });
+  hub.worldsOf = (game, online) => {
+    const all = makeWorlds(game, vault, { player: online.player, fresh: async () => true, worldName: async () => {}, request: async () => ({ worlds: [] }) });
+    const key = `player.${online.player().id}`;
+    return { ...all, playing: (id, o) => all.playing(id, o), mine: (id) => ({ get: () => all.store(id).get(key), set: (v) => all.store(id).set(key, v) }) };
+  };
   hub.online = (game, name = 'Player') => {
     const phone = { device: `device-${++devices}`, name, fns: new Set(), at: null };
     const view = (w) => ({ id: w.id, game: w.game, name: w.name, role: w.owner === phone ? 'owner' : 'member', open_without_owner: w.open });

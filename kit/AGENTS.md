@@ -22,6 +22,7 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | Achievements | `achievements` in its `about.json`, `k.achieve(id)` | `achievements.js` |
 | Playing together: invite, lobby, errors, chat | `together: {...}`, `k.together.open()`, `chat: true` | `together.js`, `docs/multiplayer.md` |
 | …everyone sees the same, with no messages to write | `together: { me, shared, take, asks }`, `k.together.ask()` | `shared.js` |
+| …and it goes on another day | `keep: true` in `together` | `kept.js` |
 | Questions answered from the game's guide ("?") | `ask: { guide, things, picture, ... }`, `k.ask` | `ask.js`; a small model finds the right part (`ask-meaning.js`, got in the background by `ask-ahead.js`); after changing a guide: `node tools/ask.mjs guides` |
 | A small button beside the chat button | `corner: <free game pixels>`, `k.corner.button({...})` | `corner.js` |
 | A wait in a game (joining, opening a world): said, with Cancel, always ends | `k.going.to({ title, run })` | `going.js` |

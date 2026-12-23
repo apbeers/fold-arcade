@@ -1,5 +1,6 @@
 // Every game friends play together with what the kit shares (kit/shared.js), as three phones in this process: invite,
-// join, start, a minute of random buttons, one phone leaves, the host drops, back to the lobby and again. Nothing
+// join, start, a minute of random buttons, one phone leaves, the host drops, back to the lobby and again; one that is
+// kept (`keep`) is left by all and gone on with. Nothing
 // breaks, and once a phone has heard the last of it, it has what the host has. How the kit does it is tested once, in
 // kit/tests/shared.mjs; here it is only whether the game says it right. A second or two a game.
 //
@@ -38,7 +39,7 @@ for (const id of gameIds().filter(shares)) {
   const errors = new Set(), saved = new Set();
   const phone = async (name) => {
     const g = await loadGame(id);
-    g.name = name; g.k.online = hub.online(id, name); g.t = g.k.together;
+    g.name = name; g.k.online = hub.online(id, name); g.k.worlds = hub.worldsOf(id, g.k.online); g.t = g.k.together;
     g.k.ui = new Proxy(g.k.ui, { get: (o, p) => o[p] ?? (() => 0) });
     g.shared = () => JSON.parse(JSON.stringify(g.cfg.shared(g.k)));
     g.cfg = Object.getPrototypeOf(g.game).together;
@@ -77,7 +78,7 @@ for (const id of gameIds().filter(shares)) {
   A.t.invite(); await until(() => A.t.at === 'lobby');
   B.t.join(hub.world()); C.t.join(hub.world());
   check(`${id}: three phones in the lobby`, await until(() => phones.every((g) => g.t.players().length === 3)), phones.map((g) => `${g.t.at} ${g.t.players().length}`).join());
-  const start = async () => { host().k.menu.choose(host().cfg.startLabel || 'Start'); return until(() => phones.every((g) => g.t.at === 'playing')); };
+  const start = async () => { host().k.menu.items().find((i) => i.main && !i.off)?.pick(); return until(() => phones.every((g) => g.t.at === 'playing')); };
   check(`${id}: Start begins it on all of them`, await start(), phones.map((g) => g.t.at).join());
   playing = true;
   await run(15);
@@ -97,6 +98,17 @@ for (const id of gameIds().filter(shares)) {
   B.t.lobby(); C.t.lobby();
   await until(() => C.t.at === 'lobby' && B.t.players().length === 2);
   check(`${id}: from the lobby, once more`, await start(), phones.map((g) => g.t.at).join());
+  if (B.cfg.keep) {
+    const world = { id: B.t.room.id };
+    await run(3);
+    C.t.leave(); await until(() => B.t.runs);
+    const was = [leaves(B.shared())], mine = leaves(B.cfg.me(B.k));
+    B.t.leave(); await run(1);
+    B.t.join(world);
+    await until(() => B.t.at === 'playing');
+    const odd = B.t.at !== 'playing' ? B.t.at : wrong(B.shared(), was) || wrong(B.cfg.me(B.k), [mine]);
+    check(`${id}: all have left; it goes on as it was, and so does the player`, !odd, odd || '');
+  }
   for (const g of phones) g.t.leave();
   phones.forEach(step);
   check(`${id}: no errors on any phone`, !errors.size, [...errors].slice(0, 3).join(' || '));

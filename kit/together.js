@@ -8,6 +8,7 @@
 //     ready: (k) => true,            may the host start (once a friend is here)? Or the words why not
 //     startLabel: 'Start race',
 //     me, shared, take, asks, start  what everyone sees, and what they may ask: kit/shared.js keeps it the same on all phones,
+//     keep: true,                    …and it can be gone on with another day, by whoever of them comes (kit/kept.js)
 //   }                                with k.together.ask, runs, others, players, moving, tell and lobby. No messages to write
 //   Two phones in lockstep: lockstep: true. join(k, link) gets a link (duo.js); start(k, link) returns what both
 //   phones begin with, and begin(k, link, data) runs on both; message(k, m): what link.send(m) sent in the lobby.
@@ -26,6 +27,7 @@
 
 import { duoLink } from './duo.js';
 import { createShared, SPEAKS } from './shared.js';
+import { createKept } from './kept.js';
 
 export const WORDS = {
   offline: 'Playing together needs the internet. Check your connection and try again.',
@@ -47,18 +49,25 @@ export function whyOf(e, what = 'game') {
     rate_limited: 'Too many tries. Wait a minute, then try again.',
     removed: `You were taken out of this ${what}.`,
     deleted: `That ${what} isn’t there any more.`,
+    not_latest: `Couldn’t get the newest of this ${what}. Nothing is lost: try again in a moment.`,
+    newer_save: `This ${what} was played on a newer arcade. Close the arcade, open it again, then try again.`,
+    unread_save: `This ${what} didn’t open. It’s kept as it is: try again after the next update.`,
   }[e?.code] || 'Couldn’t connect. Try again in a moment.';
 }
 
 const TROUBLE_MS = 2000;      // a hiccup shorter than this isn't worth a word
 
-export function createTogether({ k, cfg, restart = () => {}, resume = () => false, send = () => {} }) {
+export function createTogether({ k, cfg, restart = () => {}, resume = () => false, send = () => {}, saving = () => true }) {
   const what = cfg?.what || 'game';
   let at = null;              // null | 'choose' | 'connecting' | 'lobby' | 'playing'
   let turn = 0;               // a newer try (or a cancel) makes an older one's answers late: they're dropped
   let canStart = false;       // (the highlight goes to Start as it becomes ready)
+  const kept = cfg?.lockstep ? null : createKept({ k, cfg });       // (a game that can be gone on with another day)
+  let opening = false;        // …its newest copy is being read
+  let ahead = false;          // …played before: on with it, no questions, as soon as this phone hosts (or whoever does has begun)
   const shared = cfg && !cfg.lockstep ? createShared({ k, cfg, game: {
-    begin: () => t.play(), playing: () => at === 'playing',
+    begin: () => { kept?.begin(); t.play(); }, playing: () => at === 'playing', mine: () => kept.mine(), hosting: () => t.save(),
+    refuse: (newer) => out('choose', newer ? whyOf({ code: 'newer_save' }, what) : `Your friend has an older arcade. Ask them to close it, open it again, and start the ${what} again.`),
     ended: () => { k.notice(`That ${what} is over.`); t.lobby(); },
   } }) : null;
   let error = null, room = null, link = null, others = new Map(), badAt = 0, bad = null;
@@ -74,11 +83,21 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
     get link() { return link; },
     get at() { return at; },
     what,
-    open() { error = null; at = 'choose'; show(); },
+    // the kept game this is, once there is something to go on with: { id, name, line }, or null
+    get kept() { return room && kept?.on && (kept.played || at === 'playing') ? { id: kept.id, name: kept.name, line: kept.line } : null; },
+    get keeps() { return !!kept; },
+    // Kept as it is now (the kit's autosave, and before leaving): your own part, and on the host's phone what is shared. A
+    // host that lost its connection to the others doesn't: one of them goes on with it.
+    save() {
+      if (!kept?.on || at !== 'playing' || !saving() || ['deleted', 'removed'].includes(room?.reason)) return;
+      if (!shared.second) kept.saveMine(cfg.me?.(k));
+      if (room.isHost && (room.inside || !room.peers.size || room.reason === 'owner_away')) kept.save(shared.keeps());
+    },
+    open() { error = null; at = 'choose'; show(); kept?.load(() => { if (at === 'choose') k.menu.refresh(); }); },
     invite: () => enter(null),
     join: (world) => enter(world),
     play() { at = 'playing'; k.menu.close(); },
-    lobby() { if (!room) return; shared?.over(); at = 'lobby'; shared?.back(); cfg.lobby?.(k); if (link?.ls) { link.queue.unshift(...link.ls.rest()); link.ls = null; } show(); },
+    lobby() { if (!room) return; t.save(); shared?.over(); at = 'lobby'; shared?.back(); cfg.lobby?.(k); if (link?.ls) { link.queue.unshift(...link.ls.rest()); link.ls = null; } show(); },
     leave() { out(null); },
     step,
     // the game itself (shared.js)
@@ -104,14 +123,25 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
       let id = world?.id, name = world?.name, code = null;
       if (!world) {
         name = `${(k.online.player()?.name || 'A friend').slice(0, 30)}’s ${what}`;
-        id = (await k.online.create({ name, max: cfg.max || 2 })).id;
+        if (kept) {
+          await kept.load();
+          const spare = await kept.spare();
+          name = spare?.name || kept.newName(name); id = spare?.uuid || k.worlds.newId();
+          if (!spare) { await k.online.create({ id, name, persistent: true, max: cfg.max || 2 }); k.worlds.name(id, name); }
+        } else id = (await k.online.create({ name, max: cfg.max || 2 })).id;
         code = await k.online.invite(id);
         if (late()) return null;
         g.alive();
       }
+      if (world && kept) {                        // (anyone in it may invite)
+        code = await k.online.invite(id).catch(() => null);
+        name ||= (await k.online.world(id).catch(() => null))?.name;
+        if (late()) return null;
+      }
       const r = room = k.online.enter(id, { max: cfg.max || 2, name, code, info: shared ? { speaks: SPEAKS } : {}, handOver: () => shared?.snapshot(),
         role: cfg.lockstep ? (world ? 'guest' : 'host') : null });
       await r.ready;
+      if (kept) { g.alive(); await kept.enter(id, name); if (late()) return null; }
       return r;
     } });
     if (!r || late()) return;
@@ -124,12 +154,14 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
         cfg.join?.(k, l);
       } else { shared.join(r); cfg.lobby?.(k); }
       k.menu.refresh();
+      ahead = !!world && !!kept?.played && cfg.late !== false;
     } catch (e) { fell(e); }
   }
   function drop() {
-    turn++;
+    turn++; ahead = false;
     if (at === 'connecting') k.going.stop();
-    link?.close(); room?.leave(); shared?.leave();
+    if (room) t.save();
+    link?.close(); room?.leave(); shared?.leave(); kept?.leave();
     room = link = null; others = new Map(); trouble(null);
   }
   // Out of the room. next: the page to show (null: the game's title); why: what happened, if it wasn't your choice.
@@ -159,6 +191,8 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
         : link?.ls?.desync != null && at === 'playing' ? 'The two phones don’t match any more. Leave, then start again.' : null);
     shared?.step();
     if (!room) return;
+    if (at === 'playing') ahead = false;
+    if (ahead && at === 'lobby' && room.isHost && (!cfg.ready || cfg.ready(k) === true)) { ahead = false; start(); }
     if (at === 'lobby' && link) read();
     if (at === 'lobby' && k.menu.page()?.together) {
       const i = k.menu.items().findIndex((it) => it.pick === start);
@@ -184,10 +218,23 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
     }
   }
   function start() {
+    if (kept) { goOn(); return; }
     if (!link) { shared.start(); return; }
     const data = { t: 'start', ...cfg.start(k, link) };
     link.send(data);
     begin(data);
+  }
+  // A kept game goes on from the newest save there is: read again now, as someone may have played since the lobby opened.
+  async function goOn() {
+    if (opening) return;
+    const mine = turn, still = () => mine === turn && at === 'lobby' && !!room?.isHost;
+    opening = true; k.menu.refresh();
+    try {
+      const saved = await kept.latest();
+      if (!still()) return;
+      try { shared.start(saved); } catch (e) { console.warn('a kept game didn’t start, and is left as it is', e); at = 'lobby'; throw Object.assign(new Error('take'), { code: 'unread_save' }); }
+    } catch (e) { if (mine === turn && room) { if (e.code === 'not_latest') k.notice(whyOf(e, what), { tone: 'warn', ms: 6000 }); else out('choose', whyOf(e, what)); } }
+    finally { opening = false; k.menu.refresh(); }
   }
   function begin(data) { t.play(); cfg.begin(k, link, data); }
 
@@ -199,17 +246,23 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
   function page() {
     const p = at === 'lobby' && room ? lobbyPage()
       : { title: 'Play together', warn: error, items: [
-        { label: 'Invite a friend', sub: 'They scan your code', main: true, pick: () => enter(null) },
+        ...(kept?.rows() || []).map((r) => ({ label: r.name, sub: r.sub, pic: r.picture, pick: () => enter({ id: r.uuid, name: r.name }), more: { label: '✕', name: 'Remove', pick: () => remove(r) } })),
+        { label: 'Invite a friend', sub: kept?.rows().length ? `To a new ${what}` : 'They scan your code', main: !kept?.rows().length, pick: () => enter(null) },
         { label: 'Join a friend', sub: 'Scan their code', pick: () => k.scan() },
-        note('Everyone plays on their own phone, anywhere.'),
+        note(kept ? `Everyone plays on their own phone. The ${what} is kept: go on with it any day.` : 'Everyone plays on their own phone, anywhere.'),
       ] };
     return { ...p, together: true };
+  }
+  // Whose it is, who else loses it and how to undo it: the platform's words for any world (k.worlds.losing)
+  async function remove(r) {
+    const w = await k.worlds.losing(r.id);
+    if (at === 'choose') k.menu.confirm({ title: w.title, text: w.text, yes: w.verb, no: 'Keep it', danger: true, go: () => kept.remove(r.id).then(() => k.menu.refresh()) });
   }
   function lobbyPage() {
     const people = room.here.map((p) => ({ name: p.name, color: p.color, icon: p.icon, you: p.device === room.me, host: p.device === room.hostId }));
     const hostName = people.find((p) => p.host)?.name || 'your friend', alone = people.length < 2, linking = cfg.lockstep && !link;
     const old = shared?.behind();
-    const waiting = alone ? 'Waiting for a friend…' : linking ? 'Connecting…' : old ? `${old} has an older arcade` : null;
+    const waiting = opening ? 'Opening…' : alone && !kept ? 'Waiting for a friend…' : linking ? 'Connecting…' : old ? `${old} has an older arcade` : null;
     const ready = waiting ? false : cfg.ready ? cfg.ready(k) : true;
     const full = people.length >= (cfg.max || 2);
     return {
@@ -218,7 +271,7 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
       people,
       items: [
         ...(linking ? [] : cfg.rows?.(k) || []),
-        room.isHost ? (ready === true ? { label: cfg.startLabel || 'Start', main: true, pick: start } : { label: waiting || ready, off: true })
+        room.isHost ? (ready === true ? { label: kept?.played ? 'Continue' : cfg.startLabel || 'Start', main: true, pick: start } : { label: waiting || ready, off: true })
           : note(linking ? 'Connecting…' : old ? `${old} has an older arcade` : `Waiting for ${hostName} to start…`),
         ...(old ? [note(`${old}: close the arcade, open it again, and join again`)] : []),
         ...(room.code && !full ? [{ label: 'Send the invite', pick: () => send({ ...room.code, name: room.name }) }] : []),

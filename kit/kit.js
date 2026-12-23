@@ -349,11 +349,13 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // Write the game in progress. save(k) returning null means "nothing to resume".
   // k.saveReason is 'auto' for the timed save during play (a game may spread heavy writes over the next
   // frames then), and 'now' when the player pauses, leaves or switches apps (write everything at once).
+  const maySave = () => sh.started && !sh.crashed && !sh.gone && !isReadOnly(entry.id) && !sh.newerWaits;
   function autosave(reason = 'now') {
-    if (!game.save || !sh.started || sh.crashed || sh.gone || isReadOnly(entry.id) || sh.newerWaits) return;     // (another tab or window is the one saving it; or the player is choosing between two saves)
+    if ((!game.save && !k.together.keeps) || !maySave()) return;     // (another tab or window is the one saving it; or the player is choosing between two saves)
     try {
       k.saveReason = reason;
-      const data = game.save(k);
+      k.together.save();           // (a game with friends that is kept: kept.js)
+      const data = game.save ? game.save(k) : null;
       if (data != null) k.save.write(data); else if (!k.together.busy) k.save.clear();     // (playing with a friend: your own game waits)
       goOn.saved(data != null);
     } catch (e) { console.warn('save failed', e); }
@@ -447,7 +449,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   createPause(sh);
   createLoop(sh);
   k.together = createTogether({ k, cfg: game.together, send: (inv) => sendInvite(inv, k.notice),
-    restart: () => { k.fx.clear(); game.init(k); }, resume: () => sh.started && resume('Your game is as you left it') });
+    restart: () => { k.fx.clear(); game.init(k); }, resume: () => sh.started && resume('Your game is as you left it'), saving: maySave });
   k.scan = () => { if (!sh.menuOpen && !sh.blocked) sh.shareGame.scan(); };
   k.share = (o) => { if (!sh.menuOpen && !sh.blocked && cloud.url) sh.shareGame.invite(o); };
   k.share.available = !!cloud.url;
@@ -461,6 +463,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   sh.showKeys();               // a computer: the game's keys across the top for its first seconds
   // A friend's game this was opened for (Join, a scanned invite), else the game in progress, if there is one.
   if (k.launch.world && k.together.available) k.together.join({ id: k.launch.world });
+  else if (k.together.keeps && k.together.available && typeof k.launch.continue === 'string') k.together.join({ id: k.worlds.uuid(k.launch.continue) });
   else resume('Game restored');
   requestAnimationFrame(sh.frame);
   setTimeout(() => modelAhead(() => !!k.online.room && k.online.room.state !== 'closed'), 5000);      // (past the game's own start)

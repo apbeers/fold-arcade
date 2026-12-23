@@ -26,9 +26,10 @@ export function createContinue({ id, game, k, v = V }) {
   const put = (value) => { if (JSON.stringify(v.get(id, 'stats', KEY, null)) !== JSON.stringify(value)) v.set(id, 'stats', KEY, value); };
   return {
     saved(inProgress) {
-      if (typeof game.continue !== 'function') return;
+      const kept = k.together?.kept;             // (a game with friends that is kept: its name says it, whatever the game)
+      if (!kept && typeof game.continue !== 'function') return;
       let said;
-      try { said = game.continue(k); } catch (e) { console.warn(`${id}: continue failed`, e); return; }
+      try { said = kept ? { title: kept.name, line: kept.line } : game.continue(k); } catch (e) { console.warn(`${id}: continue failed`, e); return; }
       if (said === undefined) return;
       const world = k.worlds?.current?.id;
       if (said === null) { if (v.get(id, 'stats', KEY, null)) put({ none: true }); return; }

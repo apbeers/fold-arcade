@@ -47,8 +47,19 @@ If losing it would matter, it is in `shared`, not in `news`.
   parts that change apart (`score`, `foes`, `doors`), and keep all of it to a few kilobytes: dozens of things, not thousands.
 - What can be worked out isn't sent: share the seed, and make the level from it on each phone.
 - Numbers arrive with two decimals. `take` gets fresh objects: find things by name, don't hold on to them.
-- Too much for this: a big world that players change, or a shared game to carry on another day (when all have left, it is
-  gone). The kit hasn't got those; `games/cragmoor/together.js` is not to be copied. Say so, and ask the owner.
+- Too much for this: a big world that players change. The kit hasn't got that; `games/cragmoor/together.js` is not to be
+  copied. Say so, and ask the owner.
+
+## A game that goes on another day (`keep: true`, `kit/kept.js`)
+
+For anything people build up together. The kit saves it, lists it, and gives everyone back what was theirs; without it a game
+is gone when all have left. For a quick round, leave it out.
+
+- What is saved is `shared` and each player's `me`, nothing else. `start(k, was)`: `was` is your `me` from last time, or null.
+- `id` is the player's own then, the same any day and on any device: safe to keep bags and health under.
+- Whoever comes first goes on with it, maybe alone: it must be playable by one.
+- It has no end but what the game gives it: put "new round" in `asks`, or a lost game stays lost.
+- `shared` or `me` changes its shape: `keepVersion` and `keepMigrations`, in the same commit (`docs/saves.md`).
 
 ## Try it
 

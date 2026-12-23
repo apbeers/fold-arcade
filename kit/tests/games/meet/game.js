@@ -1,8 +1,10 @@
 // Meet: up to four phones in one room (`together`, chat), each driving its own square; the host keeps the clock,
-// and whoever takes over carries it on. Its menus have colours, shapes and a font of their own (`menuTheme`).
+// and whoever takes over carries it on (?keep: and it goes on another day).
+// Its menus have colours, shapes and a font of their own (`menuTheme`).
 import { GUIDE } from './guide.js';
 
 const W = 320, H = 225;
+const KEEP = typeof location !== 'undefined' && /[?&]keep\b/.test(location.search);
 let s, kk;
 
 const go = (state) => { s.state = state; };
@@ -14,8 +16,8 @@ const titleMenu = (k) => ({
     { label: 'Help', pick: () => k.ask.open() },
   ],
 });
-function begin(k) {
-  Object.assign(s, { x: 40, y: 80, time: 0 });
+function begin(k, was) {
+  Object.assign(s, { x: was?.x ?? 40, y: was?.y ?? 80, time: 0 });
   go('race');
   if (k.together?.on) k.achieve('met'); else k.menu.close();
   k.sound.play('start');
@@ -76,9 +78,9 @@ export default {
   },
 
   together: {
-    what: 'race', max: 4, startLabel: 'Start race',
+    what: 'race', max: 4, keep: KEEP, startLabel: 'Start race',
     rows: (k) => [k.together.host ? { label: 'Course', value: s.course, change: (d) => { s.course = Math.max(1, Math.min(9, s.course + d)); } } : { label: `Course ${s.course}`, kind: 'note' }],
-    ready: (k) => k.together.players().length >= 2 || 'Waiting for a friend…',
+    ready: (k) => KEEP || k.together.players().length >= 2 || 'Waiting for a friend…',
     lobby() { go('olobby'); },
     start: begin,
     me: () => ({ x: s.x, y: s.y }),
