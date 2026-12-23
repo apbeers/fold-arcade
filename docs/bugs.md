@@ -3,6 +3,27 @@
 The owner's list of things to fix, collected from playing on the phone. Not yet fixed unless marked.
 Fix them in order of the owner's say-so; strike an item off (delete it) in the commit that fixes it.
 
+## From playing (owner, 2026-12-23: not started; don't build until told)
+
+1. **Play sound even when the phone is on silent** (owner's decision 2026-12-23; `kit/sound.js`, all games). Most people keep the
+   ringer on silent, and the app has its own sound setting. Ask iOS for "playback" instead of "ambient" (`navigator.audioSession`).
+   The catch: "playback" stops the player's own music or podcast. So ask for it only while sound is on; with it off, stay "ambient"
+   and start nothing, so their music carries on. Check it on the owner's phone, both ways.
+   In the same file: iOS can leave the sound "interrupted" after a call, a lock or a trip Home, and `unlock()` and `resume()`
+   only restart it from "suspended" (read in the code, not seen). Restart from any state but running or closed.
+2. **Rivet Raid needs a joystick.** It uses the `dpad-abxy` pad; the kit has `stick-abxy` (Knockabout uses it), which also adds
+   shoulder buttons Rivet doesn't use. `sim.bitsFrom` already turns a stick into directions. Check that aiming diagonally,
+   crouching and A + down (drop through) don't trigger by accident when running, and that two phones still match.
+
+3. **Iron ore drops nothing when mined with a stone pickaxe** (Cragmoor; owner's screenshot). `defs.js` gives `ironore` tier 3, so it
+   needs a copper pickaxe, but the "Smelt iron" goal says a stone one works. Make it tier 2, like copper ore, with a bot that
+   checks each ore against the pickaxe the goals and guide name. Also: breaking a block with too weak a tool destroys it
+   without a word. Say which pickaxe it needs ("Needs an iron pickaxe"), as sunstone still will.
+
+4. **Footsteps on stone sound like clicks; rain is a bit loud** (Cragmoor). In `sounds.js` stone is a 25 ms hiss at 5000 Hz plus
+   a 1500 to 900 Hz tick. Make it a softer, lower scuff or thud, still told apart from wood and gravel; digging and
+   placing stone use the same sound, so listen to those too. Turn rain down slightly, about a fifth (`weather.js`, `W.rain.set`).
+
 ## Found by the tests (2026-12-21)
 
 5. **Inviting to a brand-new world is slow.** *(Parked by the owner: assume it's fine until it's seen on the live server.)*
