@@ -17,7 +17,7 @@
 // A mob is plain data { type, x, y, z, vx, vy, vz, w, h, hp, yaw, ... } moved by the
 // same physics as the player. Models (boxes) are drawn by render.js from MOBS[type].model.
 
-import { step, GRAVITY, canHop, gateNudge } from './physics.js';
+import { step, GRAVITY, canHop, gateNudge, current } from './physics.js';
 import { B, SOLID, HEIGHT } from './defs.js';
 
 const storminess = (S) => S.weather?.kind === 'storm' ? (S.weather.amt || 0) * 0.75 : 0;
@@ -488,8 +488,11 @@ export function updateMobs(S, world, dt, hooks) {
 
     // Steer: blend toward the target velocity (knockback fades on its own).
     const k = m.onGround || t.flies ? 10 : 2;
-    const mvx = tx * speed, mvz = tz * speed;
-    if (Math.hypot(m.vx, m.vz) <= speed * 1.2 || m.onGround) {
+    // (running water takes it along, and it walks against that at half its speed)
+    const run = m.inWater && !t.flies ? current(world, m.x, m.y + 0.1, m.z) : null, swept = run && (run.x || run.z);
+    if (swept) speed *= 0.5;
+    const mvx = tx * speed + (run ? run.x : 0), mvz = tz * speed + (run ? run.z : 0);
+    if (Math.hypot(m.vx, m.vz) <= speed * 1.2 || m.onGround || swept) {
       m.vx += (mvx - m.vx) * Math.min(1, k * dt);
       m.vz += (mvz - m.vz) * Math.min(1, k * dt);
     }
@@ -501,7 +504,7 @@ export function updateMobs(S, world, dt, hooks) {
     } else {
       m.vy -= GRAVITY * dt * (m.inWater ? 0.3 : 1);
       if (t.flutter && m.vy < -2.5) m.vy = -2.5;      // hens flap down gently
-      if (m.inWater) { m.vy = Math.max(m.vy, -2); if (m.vy < 2.5) m.vy += 18 * dt; }
+      if (m.inWater) { m.vy = Math.max(m.vy, -2); if (m.vy < 2.5 && !run.falls) m.vy += 18 * dt; }       // (it floats, but not up a waterfall)
       // jump only up a block that can be jumped: not into a fence, a closed gate or the edge of an open one
       if (m.onGround && m.hitWall && (tx || tz)) gateNudge(world, m, tx, tz);
       if (m.onGround && ((m.hitWall && (tx || tz) && canHop(world, m, tx, tz)) || (t.hops && (tx || tz) && Math.random() < 0.05))) m.vy = t.hops ? 6 : 8.2;
@@ -532,8 +535,9 @@ function rideStep(world, m, t, r, dt) {
   const wet = m.inWater || world.get(m.x, m.y - 0.1, m.z) === B.water;
   const speed = boat ? (wet ? 7 : 1.5) : 9;
   m.yaw = r.yaw;
-  m.vx += (r.x * speed - m.vx) * Math.min(1, (boat ? 2.5 : 6) * dt);
-  m.vz += (r.z * speed - m.vz) * Math.min(1, (boat ? 2.5 : 6) * dt);
+  const run = current(world, m.x, m.y + (m.inWater ? 0.1 : -0.1), m.z);
+  m.vx += (r.x * speed + run.x - m.vx) * Math.min(1, (boat ? 2.5 : 6) * dt);
+  m.vz += (r.z * speed + run.z - m.vz) * Math.min(1, (boat ? 2.5 : 6) * dt);
   if (boat) floatStep(world, m, dt, true);
   else {
     m.vy -= GRAVITY * dt * (m.inWater ? 0.3 : 1);
@@ -547,11 +551,12 @@ function rideStep(world, m, t, r, dt) {
   m.walk += Math.hypot(m.vx, m.vz) * dt * (boat ? 1.5 : 2);
 }
 
-// Boats float: up when in water, down when not; they drift to a stop.
+// Boats float: up when in water, down when not; they drift to a stop, or along with running water.
 function floatStep(world, m, dt, ridden = false) {
-  if (m.inWater) m.vy = Math.min(m.vy + 22 * dt, 1.5);
+  const run = current(world, m.x, m.y + (m.inWater ? 0.1 : -0.1), m.z);
+  if (m.inWater) m.vy = run.falls ? Math.max(m.vy - 8 * dt, -2) : Math.min(m.vy + 22 * dt, 1.5);
   else m.vy = Math.max(m.vy - GRAVITY * dt, -30);
-  if (!ridden) { const f = Math.max(0, 1 - (m.onGround ? 6 : 1.2) * dt); m.vx *= f; m.vz *= f; }
+  if (!ridden) { const f = Math.max(0, 1 - (m.onGround ? 6 : 1.2) * dt); m.vx = m.vx * f + run.x * (1 - f); m.vz = m.vz * f + run.z * (1 - f); }
   step(world, m, dt, { stepUp: 0 });
   if (m.inWater && m.vy > 0) m.vy *= 0.8;
 }

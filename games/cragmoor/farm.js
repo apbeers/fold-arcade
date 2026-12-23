@@ -3,6 +3,7 @@
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
 import { BLOCKS, ITEMS, B, I, dropsOf, OPAQUE } from './defs.js';
+import { current } from './physics.js';
 import { spawnMob } from './mobs.js';
 import { removeItem } from './inventory.js';
 import { EYE, S, world, R, T, kk, give, toast, lookDir } from './state.js';
@@ -238,9 +239,15 @@ export function updateLoose(dt, k) {
     l.age += dt;
     const inWater = world.get(l.x, l.y + 0.1, l.z) === B.water;
     if (inWater) {
-      // things float up to the top of the water and bob there
+      // things float up to the top of the water and bob there; running water carries them along, and down where it falls
       l.vx = l.vz = l.vy = 0;
-      if (world.get(l.x, l.y + 0.35, l.z) === B.water) l.y += Math.min(0.3, 2.5 * dt);
+      const run = current(world, l.x, l.y + 0.1, l.z), nx = l.x + run.x * dt, nz = l.z + run.z * dt;
+      if (!world.isSolid(nx, l.y + 0.1, l.z)) l.x = nx;
+      if (!world.isSolid(l.x, l.y + 0.1, nz)) l.z = nz;
+      if (run.falls) {
+        const floor = Math.floor(l.y + 0.1), on = current(world, l.x, floor - 0.5, l.z).falls;
+        l.y = on ? l.y - 3 * dt : Math.max(floor, l.y - 3 * dt);
+      } else if (world.get(l.x, l.y + 0.35, l.z) === B.water) l.y += Math.min(0.3, 2.5 * dt);
     } else if (l.vx || l.vz || l.vy) {
       // flying out: a little arc, stopped by walls, landing on the first solid block
       l.vy -= 20 * dt;

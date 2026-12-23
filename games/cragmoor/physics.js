@@ -106,6 +106,27 @@ function touching(world, e, id) {
   return false;
 }
 
+// Running water carries what's in it: which way it goes at (x, y, z), in blocks a second, and whether it falls there.
+// From the levels world.js gives it: 0 still (a source), 1..7 further from it, 8 falling. Lakes and the sea are all
+// sources and pull at nothing. (One object, used again for every call.)
+const CURRENT = 1.6;               // (you swim at 2.4: against it is slow, but it goes)
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const flow = { x: 0, z: 0, falls: false };
+export function current(world, x, y, z) {
+  flow.x = flow.z = 0; flow.falls = false;
+  if (world.get(x, y, z) !== B.water) return flow;
+  const m = world.getMeta(x, y, z) & 15, here = m === 8 ? 0 : m;
+  flow.falls = m === 8 || (m > 0 && world.get(x, y - 1, z) === B.water && (world.getMeta(x, y - 1, z) & 15) === 8);
+  for (const [dx, dz] of SIDES) {
+    if (world.get(x + dx, y, z + dz) !== B.water) continue;
+    const n = world.getMeta(x + dx, y, z + dz) & 15, d = (n === 8 ? 0 : n) - here;
+    flow.x += dx * d; flow.z += dz * d;
+  }
+  const l = Math.hypot(flow.x, flow.z);
+  if (l) { flow.x *= CURRENT / l; flow.z *= CURRENT / l; }
+  return flow;
+}
+
 // Would a box placed at cell (bx, by, bz) overlap this entity?
 export function blockHitsEntity(bx, by, bz, id, meta, e) {
   if (!BLOCKS[id].solid) return false;

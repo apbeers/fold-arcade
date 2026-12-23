@@ -1,7 +1,7 @@
 // Cragmoor: The player each step: looking, moving, jumping, swimming, mining, using; health, hunger, damage, death and respawn.
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
-import { step, GRAVITY, canHop, gateNudge } from './physics.js';
+import { step, GRAVITY, canHop, gateNudge, current } from './physics.js';
 import { BLOCKS, ITEMS, B, I, breakInfo, needsTool, SOLID } from './defs.js';
 import { MOBS, damageMob, alertPets, isPeaceful, isMonster } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
@@ -195,8 +195,9 @@ export function updatePlayer(dt, k) {
   if (P.mine) speed *= 0.85;
   if (P.blocking || P.draw > 0) speed *= 0.45;      // a raised shield or a drawn bow slows you down
   const accel = P.flying ? 8 : P.onGround ? 14 : P.inWater ? 6 : 3.5;
-  P.vx += (wx * speed - P.vx) * Math.min(1, accel * dt);
-  P.vz += (wz * speed - P.vz) * Math.min(1, accel * dt);
+  const run = P.inWater && !P.flying && !P.climbing ? current(world, P.x, P.y + 0.1, P.z) : null;       // running water takes you along
+  P.vx += (wx * speed + (run ? run.x : 0) - P.vx) * Math.min(1, accel * dt);
+  P.vz += (wz * speed + (run ? run.z : 0) - P.vz) * Math.min(1, accel * dt);
 
   // ---- jump, swim, climb, fall (Creative: double-tap A to fly; A rises, SELECT sinks)
   const jump = inp.held('a');
@@ -257,7 +258,7 @@ export function updatePlayer(dt, k) {
   }
   if (P.onGround || P.inWater || P.climbing) P.fallPeak = null;
   // walking costs a little food, and makes footsteps
-  const moved = Math.hypot(P.x - x0, P.z - z0);
+  const moved = P.inWater && mag < 0.05 ? 0 : Math.hypot(P.x - x0, P.z - z0);      // (not being carried by water)
   P.exhaust += moved * (P.sprinting ? 0.1 : 0.01);
   if (P.onGround) {
     P.stepDist += moved;
