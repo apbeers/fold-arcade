@@ -26,6 +26,10 @@ alone, so the next update can open it.
 - **A world or a player's saves as a file** (`server/saves/files.py`): Django's save files and the phone's backup (`kit/backup.js`) are
   one format, `kit/tests/save-files.mjs`; change both together. Put back in Django, a world becomes the file's, by the same way
   as going back a day; a player's own saves are only written over or added to.
+- **Real worlds are at stake** (since 2026-12-23 the owner's own, played by two people). Behind the copies above, the server keeps
+  replaced pieces 30 days and Heroku backs the database up every day; Actions > Try a database backup restores and reads one
+  every month. `games/cragmoor/tests/world-promise.mjs` takes a shared world through all of it. Tests and agents never touch
+  the live server's data.
 - `vault.status()` says whether the phone and the server are fine; the pause menu and home show it.
 
 ## Changing what is saved

@@ -4,20 +4,29 @@
 //   sound.noise({ dur: 0.3, vol: 0.3 })   (filter: 800 makes it duller)
 //   sound.play('coin')   ready-made effects, see PRESETS below
 //
-// iOS only allows audio after a touch, so the kit calls unlock() on the first one.
+// iOS only allows audio after a touch, so the kit calls unlock() on each one.
+//
+// The ringer switch: with Sound on the app is heard even on silent, as a video is (owner's choice: most people keep the
+// ringer off, and the app has a Sound setting of its own). iOS then stops other apps' music, so that is asked for only
+// while Sound is on: with it off nothing here runs, and the player's own music or podcast carries on.
 
 let ac = null;
 let muted = false;
+let touched = false;     // the player has touched the page: sound may start
+
+const stopped = () => ac && ac.state !== 'running' && ac.state !== 'closed';   // suspended, or iOS's "interrupted" (a call, a lock, a trip Home)
+function wake() { if (stopped()) ac.resume()?.catch?.(() => { /* not allowed yet: the next touch asks again */ }); }
 
 export function unlock() {
-  // "ambient" respects the silent switch and mixes with the user's music, like most games.
-  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch { /* not supported */ }
+  touched = true;
+  try { if (navigator.audioSession) navigator.audioSession.type = muted ? 'ambient' : 'playback'; } catch { /* not supported */ }
+  if (muted) return;
   if (!ac) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ac = new AC();
   }
-  if (ac.state === 'suspended') ac.resume();
+  wake();
 }
 
 // For music.js: the audio context (null before the first touch) and whether sound should be silent now.
@@ -25,7 +34,7 @@ export const audio = () => (ac && ac.state === 'running' ? ac : null);
 export const quiet = () => muted || loopsPaused;
 
 export function suspend() { if (ac && ac.state === 'running') ac.suspend(); }
-export function resume() { if (ac && ac.state === 'suspended') ac.resume(); }
+export function resume() { if (!muted) wake(); }
 
 function envelope(vol, dur, at) {
   const g = ac.createGain();
@@ -76,7 +85,12 @@ function noiseBuffer() {
 }
 
 // ---------------------------------------------------------------- settings and presets
-export function setMuted(m) { muted = !!m; loops.forEach((l) => l.apply()); }
+export function setMuted(m) {
+  muted = !!m;
+  if (muted) suspend();
+  if (touched) unlock();       // the other kind of sound, at once
+  loops.forEach((l) => l.apply());
+}
 
 // Ready-made effects so games sound alike: k.sound.play('coin')
 const PRESETS = {

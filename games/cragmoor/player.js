@@ -2,7 +2,7 @@
 // Split out of game.js; see games/cragmoor/AGENTS.md for the map.
 
 import { step, GRAVITY, canHop, gateNudge } from './physics.js';
-import { BLOCKS, ITEMS, B, I, breakInfo, SOLID } from './defs.js';
+import { BLOCKS, ITEMS, B, I, breakInfo, needsTool, SOLID } from './defs.js';
 import { MOBS, damageMob, alertPets, isPeaceful, isMonster } from './mobs.js';
 import { wear, armorPoints, isBlockItem } from './inventory.js';
 import { openScreen, closeScreen } from './screens.js';
@@ -301,6 +301,7 @@ export function updatePlayer(dt, k) {
     const time = S.creative ? 0.16 : breakInfo(hit.id, held?.id ?? null).time;
     if (!P.mine || P.mine.x !== hit.x || P.mine.y !== hit.y || P.mine.z !== hit.z || P.mine.id !== hit.id) P.mine = { x: hit.x, y: hit.y, z: hit.z, id: hit.id, t: 0, tick: 0 };
     P.mine.t += dt;
+    if (!S.creative && P.mine.t > 0.2) sayTool(hit.id, held?.id ?? null, k.time);
     P.mine.tick -= dt;
     if (P.mine.tick <= 0) { P.mine.tick = 0.22; snd.dig(k, hit.id); R?.doSwing(); if (Math.random() < 0.5) R?.burst(hit.x + 0.5 + hit.face[0] * 0.5, hit.y + 0.5 + hit.face[1] * 0.5, hit.z + 0.5 + hit.face[2] * 0.5, BLOCKS[hit.id].side, 2, 1.5); }
     P.mine.progress = time ? P.mine.t / time : 1;
@@ -411,4 +412,13 @@ export function updateSurvival(dt, k) {
   if (P.inMagma && P.burnT <= 0) { P.burnT = 0.5; hurtPlayer(3, null, k, { armor: false }); }
   if (P.onCactus && P.burnT <= 0) { P.burnT = 0.6; hurtPlayer(1, null, k); }
   if (P.y < -20) hurtPlayer(4, null, k, { armor: false });
+}
+
+// Digging something that would leave nothing: said before it's gone, and not again and again down one tunnel.
+let said = { id: 0, held: 0, at: -99 };
+function sayTool(id, held, now) {
+  const why = needsTool(id, held);
+  if (!why || (said.id === id && said.held === held && now - said.at < 12)) return;
+  said = { id, held, at: now };
+  toast(why, '#ffd08a');
 }

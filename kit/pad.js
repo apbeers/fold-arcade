@@ -28,6 +28,7 @@ export const PAD_LAYOUTS = {
   'dual-stick': { left: 'stick', right: 'stick' },
   'fps':        { left: 'stick', right: 'look', face: ['a', 'b', 'x', 'y'], shoulders: true },
   'stick-abxy': { left: 'stick', right: ['a', 'b', 'x', 'y'], shoulders: true },
+  'stick-face': { left: 'stick', right: ['a', 'b', 'x', 'y'] },                      // stick-abxy without L and R
   'frets':      { left: 'frets', right: 'strum', frets: ['a', 'b', 'x', 'y'], shoulders: true },
 };
 

@@ -219,6 +219,7 @@ export function createLoop(sh) {
 
   const firstTouch = () => { sound.unlock(); keepAwake(); };
   addEventListener('pointerdown', firstTouch);
+  addEventListener('pointerup', () => sound.unlock());     // (iOS lets sound start when a finger lifts)
   addEventListener('keydown', firstTouch);
 
   // Stop iOS from zooming, scrolling the page or showing callouts while playing.

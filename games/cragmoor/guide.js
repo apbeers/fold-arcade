@@ -28,7 +28,8 @@ export const GUIDE = [
     'SELECT opens the recipe list. Recipes you can make now are bright; tap one (or press A) to make it, or hold the Craft button to make many.\n' +
     'Some recipes need a station nearby: the Workbench (4 planks) for tools, chests, beds and boats, and the Forge (8 rubble, made at a Workbench) ' +
     'for smelting ore into ingots, baking bricks, glass and cooking food. Forge recipes also need fuel: coal, sticks, planks or logs.\n' +
-    'Tool tiers: wooden, stone, copper, iron, then sunstone. Better tools mine faster, last longer and can mine harder ores.'],
+    'Tool tiers: wooden, stone, copper, iron, then sunstone. Better tools mine faster, last longer and can mine harder ores.\n' +
+    'What each ore needs: coal, a wooden pickaxe. Copper and iron ore, a stone pickaxe. Sunstone, an iron pickaxe. With a weaker one the block breaks and leaves nothing; the game says which pickaxe it needs when you start.'],
   ['Health and food',
     'Hearts are your health and drumsticks are your hunger. Running, jumping and fighting make you hungry; when you are full, health comes back by itself.\n' +
     'To eat, hold food and keep holding X for a moment: you hear yourself munch, and letting go stops. A quick tap does not eat, so you can plant seeds or lead animals with food in hand. With nothing in reach, holding your thumb on the look pad eats too.\n' +

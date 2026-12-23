@@ -1003,13 +1003,24 @@ export const IN = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, A: 16, B: 32, X: 64, Y: 1
 const HELD = { a: IN.A, b: IN.B, x: IN.X, y: IN.Y }, PRESS = { a: IN.PA, b: IN.PB, x: IN.PX, y: IN.PY };
 const NO_PAD = { dir: () => ({ x: 0, y: 0 }), held: () => false, pressed: () => false };
 
-export function bitsFrom(inp, tap = false) {
-  const d = inp.dir();
+// The stick's angle, as the directions a d-pad would give. A thumb running flat out wanders up and down, so on the
+// ground down (crouch, and A + down drops through a platform) needs the stick pushed well past the diagonal, and
+// up a clear tilt; in the air, where down only aims, the diagonals are even. (h: the hero this phone plays.)
+const deg = (a) => a * Math.PI / 180;
+function stickBits({ x, y }, h) {
+  const ax = Math.abs(x), ay = Math.abs(y);
+  if (Math.hypot(ax, ay) < 0.35) return 0;
+  const steep = Math.atan2(ay, ax), pad = (ax === 1 || !ax) && (ay === 1 || !ay);   // (a d-pad or keys: exactly what's pressed)
+  const ground = h && !h.mech && h.onGround;
+  const from = pad ? 0.01 : y < 0 ? deg(30) : ground ? deg(h.crouch ? 45 : 55) : deg(25);
   let b = 0;
-  if (d.x < -0.35) b |= IN.LEFT;
-  if (d.x > 0.35) b |= IN.RIGHT;
-  if (d.y < -0.45) b |= IN.UP;
-  if (d.y > 0.45) b |= IN.DOWN;
+  if (ay && steep >= from) b |= y < 0 ? IN.UP : IN.DOWN;
+  if (ax && (pad || steep < deg(67))) b |= x < 0 ? IN.LEFT : IN.RIGHT;
+  return b;
+}
+
+export function bitsFrom(inp, tap = false, h = null) {
+  let b = stickBits(inp.dir(), h);
   for (const n of 'abxy') { if (inp.held(n)) b |= HELD[n]; if (inp.pressed(n)) b |= PRESS[n]; }
   if (inp.pressed('a') || inp.pressed('start') || tap) b |= IN.GO;
   return b;

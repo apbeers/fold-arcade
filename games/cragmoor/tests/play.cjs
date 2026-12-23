@@ -134,7 +134,8 @@ const standIns = () => {
   await pad(() => window.__plugPad(true));
   const ctl = await until(() => p.evaluate(() => (document.body.dataset.controller === '1' && document.getElementById('fa-pad').hidden ? 'on' : null)), 5000);
   check('a controller connected: the touch controller goes away', ctl === 'on', await p.evaluate(() => `${document.body.dataset.controller} ${document.body.dataset.mode} ${document.getElementById('fa-pad').hidden}`));
-  await dbg('const P = d.S.player; P.pitch = 0; P.vx = P.vz = 0;');
+  // (on a slow machine the digging above got right through: out of that hole first)
+  await dbg('const P = d.S.player, w = d.world, x = Math.floor(P.x), z = Math.floor(P.z), y = Math.max(...[-2, -1, 0, 1, 2].flatMap((i) => [-2, -1, 0, 1, 2].map((j) => w.surface(x + i, z + j)))); for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { w.set(x + i, y, z + j, 2); w.set(x + i, y + 1, z + j, 0); } P.y = y + 1; P.pitch = 0; P.vx = P.vy = P.vz = 0;');
   const at0 = await dbg('return [d.S.player.x, d.S.player.z]');
   await pad(() => { window.__pad.axes[1] = -1; });
   const walked = await until(async () => { const q = await dbg('return [d.S.player.x, d.S.player.z]'); return Math.hypot(q[0] - at0[0], q[1] - at0[1]) > 0.5 ? q : null; }, 8000);
@@ -241,7 +242,7 @@ const standIns = () => {
     Object.assign(P, { x: x0 + 0.5, y: y0, z: z0 + 0.5, vx: 0, vy: 0, vz: 0, flying: false, pitch: 0, yaw: 0, hand: 0 });
     P.inv[0] = { id: 3, n: 10 }; d.S.mobs.length = 0; d.S.creative = false;`);
   await until(() => dbg('return d.S.player.onGround'), 5000);
-  const floorY = await dbg('return Math.floor(d.S.player.y) - 1');
+  const floorY = await dbg('return Math.floor(d.S.player.y) - 1'), mid = await dbg('return [d.S.player.x, d.S.player.z]');
 
   // WASD walks, the mouse turns; Invert mouse turns up and down the other way
   const walk = async (key) => {
@@ -281,8 +282,8 @@ const standIns = () => {
   const sneaks = await until(() => dbg('return d.S.player.sneaking'), 3000, 50);
   await p.keyboard.up('ShiftLeft');
   check('Shift sneaks', !!sneaks && !!await until(async () => !(await dbg('return d.S.player.sneaking')), 3000, 50));
-  // back to the middle of the floor
-  await dbg(`const P = d.S.player; P.z += 6; P.vx = P.vz = 0; P.y = ${floorY} + 1;`);
+  // back to the middle of the floor (wherever a slow machine let the walking end)
+  await dbg(`const P = d.S.player; P.x = ${mid[0]}; P.z = ${mid[1]}; P.vx = P.vz = 0; P.y = ${floorY} + 1;`);
 
   // look straight down: left click (held) mines the block underfoot, right click places one
   await dbg('d.S.player.pitch = -1.5');

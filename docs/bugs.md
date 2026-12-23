@@ -3,39 +3,7 @@
 The owner's list of things to fix, collected from playing on the phone. Not yet fixed unless marked.
 Fix them in order of the owner's say-so; strike an item off (delete it) in the commit that fixes it.
 
-## Don't lose a world (owner's go 2026-12-23: first, once the faster tests are finished)
-
-There are now real saves: the owner's shared Cragmoor world, played by two people, on their phones and the server. Losing data was
-acceptable before; it isn't any more.
-
-What protects it already: the server archives a deleted world with its saves (its owner restores it in Settings → Archived saves, staff in `/admin/`); Clear leaves
-shared worlds alone; phones archive too, nothing is deleted (`docs/saves.md`); replaced pieces are kept 30 days;
-a world's owner can take all of it back to an earlier day, two weeks back; Heroku's daily database
-backup, restored and read once a month to prove it works (Actions > Try a database backup; first done 2026-12-23).
-
-`games/cragmoor/tests/world-promise.mjs` takes one shared world through all of it, and fails when a copy is no longer whole. Tests and agents never touch
-the live server's data.
-
-## From playing (owner's go 2026-12-23: third, after the tests)
-
-1. **Play sound even when the phone is on silent** (owner's decision 2026-12-23; `kit/sound.js`, all games). Most people keep the
-   ringer on silent, and the app has its own sound setting. Ask iOS for "playback" instead of "ambient" (`navigator.audioSession`).
-   The catch: "playback" stops the player's own music or podcast. So ask for it only while sound is on; with it off, stay "ambient"
-   and start nothing, so their music carries on. Check it on the owner's phone, both ways.
-   In the same file: iOS can leave the sound "interrupted" after a call, a lock or a trip Home, and `unlock()` and `resume()`
-   only restart it from "suspended" (read in the code, not seen). Restart from any state but running or closed.
-2. **Rivet Raid needs a joystick.** It uses the `dpad-abxy` pad; the kit has `stick-abxy` (Knockabout uses it), which also adds
-   shoulder buttons Rivet doesn't use. `sim.bitsFrom` already turns a stick into directions. Check that aiming diagonally,
-   crouching and A + down (drop through) don't trigger by accident when running, and that two phones still match.
-
-3. **Iron ore drops nothing when mined with a stone pickaxe** (Cragmoor; owner's screenshot). `defs.js` gives `ironore` tier 3, so it
-   needs a copper pickaxe, but the "Smelt iron" goal says a stone one works. Make it tier 2, like copper ore, with a bot that
-   checks each ore against the pickaxe the goals and guide name. Also: breaking a block with too weak a tool destroys it
-   without a word. Say which pickaxe it needs ("Needs an iron pickaxe"), as sunstone still will.
-
-4. **Footsteps on stone sound like clicks; rain is a bit loud** (Cragmoor). In `sounds.js` stone is a 25 ms hiss at 5000 Hz plus
-   a 1500 to 900 Hz tick. Make it a softer, lower scuff or thud, still told apart from wood and gravel; digging and
-   placing stone use the same sound, so listen to those too. Turn rain down slightly, about a fifth (`weather.js`, `W.rain.set`).
+## From playing (owner's go 2026-12-23; numbers kept as they were)
 
 5. **Bring back the help chatbot ("Ask")** (owner, 2026-12-23; removed on 2026-12-22 in 2096ccb). The first, simple one: a question
    about the game, answered on the phone, offline, by Qwen2.5 0.5B from the guide's best-matching topics. Nothing else from the

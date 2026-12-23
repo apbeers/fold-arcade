@@ -79,7 +79,7 @@ block(13, 'pineplanks', 'Pine Planks', { hardness: 2, tool: 'axe' });
 block(14, 'rubble', 'Rubble', { hardness: 2, tool: 'pick', tier: 1 });
 block(15, 'coalore', 'Coal Seam', { hardness: 3, tool: 'pick', tier: 1, drop: (r) => [129, r() < 0.2 ? 2 : 1] });
 block(16, 'copperore', 'Copper Ore', { hardness: 3, tool: 'pick', tier: 2 });
-block(17, 'ironore', 'Iron Ore', { hardness: 3.5, tool: 'pick', tier: 3 });
+block(17, 'ironore', 'Iron Ore', { hardness: 3.5, tool: 'pick', tier: 2 });
 block(18, 'sunore', 'Sunstone Vein', { hardness: 4, tool: 'pick', tier: 4, light: 4, drop: (r) => [132, r() < 0.15 ? 2 : 1] });
 block(19, 'glass', 'Glass', { shape: 'cutout', hardness: 0.4 });
 block(20, 'torch', 'Torch', { shape: 'torch', tex: { side: 'torch', top: 'torch_top' }, light: 14, hardness: 0, needsSupport: true });
@@ -485,4 +485,13 @@ export function breakInfo(id, held) {
   if (right) time /= tool.speed;
   if (b.hardness === 0) time = 0;       // gone at a touch: a quick tap breaks grass too
   return { time, drops };
+}
+
+// Said when a block would break and leave nothing: the least tool that gets something out of it ("Needs an iron
+// pickaxe"), or null when the held one does.
+export function needsTool(id, held) {
+  const b = BLOCKS[id];
+  if (!b.tier || !Number.isFinite(b.hardness) || breakInfo(id, held).drops) return null;
+  const name = ITEMS[toolId(b.tool, b.tier)].name.toLowerCase();
+  return `Needs ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
 }

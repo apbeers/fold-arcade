@@ -2,7 +2,7 @@
 // fights through three missions against the Brass Dominion: free tied-up captives for
 // weapons, grab heavy guns, ride the Strider walker, and scrap a boss at the end of each.
 //
-//   stick / d-pad  run, aim (up, diagonals; down while jumping), down: crouch
+//   stick          run, aim (up, diagonals; down while jumping), down: crouch
 //   A  jump (down + A drops through a platform)       B  fire (hold for auto, knife up close)
 //   X  grenade                                        Y  swap gun / climb into or out of the Strider
 //
@@ -128,7 +128,7 @@ function netUpdate(k, tap) {
   const n = ui.net, ls = n.ls;
   ls.poll();
   // presses wait until the lockstep takes them, so a tap is never dropped
-  const b = sim.bitsFrom(k.input, tap);
+  const b = sim.bitsFrom(k.input, tap, n.me ? sim.S.hero2 : sim.S.hero);
   n.pending |= b & PRESS_BITS;
   const before = ls.nextLocal;
   ls.local((b & ~PRESS_BITS) | n.pending);
@@ -178,7 +178,7 @@ export default {
   title: 'Rivet Raid',
   together,
   menuTheme,
-  pad: 'dpad-abxy',
+  pad: 'stick-face',
   padLabels: { a: 'JUMP', b: 'FIRE', x: 'BOMB', y: 'SWAP' },
   background: '#10141c',
   saveVersion: 1,
@@ -217,7 +217,7 @@ export default {
       return;
     }
     const go = inp.pressed('a') || inp.pressed('start') || tap;
-    frame(k, [inp], go, inp.pressed('a') || tap);
+    frame(k, [sim.padFromBits(sim.bitsFrom(inp, tap, S.hero))], go, inp.pressed('a') || tap);
   },
 
   draw(ctx, k) {

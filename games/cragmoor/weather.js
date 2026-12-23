@@ -88,7 +88,7 @@ export function updateWeatherFx(dt, k) {
   W.wind ||= k.sound.loop({ noise: true, filter: 420, vol: 0 });
   const L = world ? world.light(P.x, P.y + 1.6, P.z) : { sky: 15 };
   const open = L.sky / 15, on = S.phase === 'play' ? w.amt : 0, blow = Math.max(0, hard - 0.45) / 0.55;
-  W.rain.set({ vol: W.falls === 'rain' ? on * (0.3 + 0.95 * hard) * (0.012 + 0.03 * open) : 0, filter: 700 + (1500 + 1200 * hard) * open });
+  W.rain.set({ vol: W.falls === 'rain' ? on * (0.3 + 0.95 * hard) * (0.01 + 0.024 * open) : 0, filter: 700 + (1500 + 1200 * hard) * open });
   W.wind.set({ vol: on * blow * (0.025 + 0.055 * open) * (W.falls === 'snow' ? 1 : 0.5) * (0.75 + 0.25 * Math.sin(k.time * 0.7) * Math.sin(k.time * 0.31)), filter: 260 + 260 * open });
 }
 
