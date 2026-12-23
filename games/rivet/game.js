@@ -196,6 +196,8 @@ export default {
     return { S: JSON.parse(JSON.stringify(S, (key, v) => (v === Infinity ? null : v))) };
   },
 
+  continue() { return this.save() && { title: `Mission ${sim.S.level + 1}`, line: `Score ${sim.S.score.toLocaleString()}` }; },
+
   load(d, k) {
     const S = d?.S;
     if (!S || typeof S.level !== 'number' || !S.hero || !Array.isArray(S.ents) || !S.cam || S.hero2) throw new Error('not a Rivet Raid save');

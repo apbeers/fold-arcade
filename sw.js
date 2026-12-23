@@ -50,7 +50,7 @@ self.addEventListener('message', (e) => { if (e.data?.type === 'meta') metaReady
 // "games/<id>/..." belongs to that game, except the home screen pictures and games.js.
 function groupOf(path) {
   const m = /^games\/([^/]+)\/(.+)$/.exec(path);
-  return m && m[2] !== 'thumb.png' ? m[1] : 'platform';
+  return m && m[2] !== 'icon.svg' ? m[1] : 'platform';
 }
 
 self.addEventListener('fetch', (e) => {

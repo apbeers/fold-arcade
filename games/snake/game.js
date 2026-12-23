@@ -152,6 +152,8 @@ export default {
     };
   },
 
+  continue: () => (s.state === 'play' ? { title: `Score ${s.score}` } : null),
+
   load(d) {
     // Anything off the board means the save is from another version: start fresh.
     const fits = (c) => !c || (c.x >= 0 && c.x < COLS && c.y >= 0 && c.y < ROWS);

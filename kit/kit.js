@@ -22,6 +22,9 @@
 //     load(data, k, { opening }) {},  // restore what save() returned; throw if it doesn't fit.
 //                                  // opening: true when the app has just opened (a game may show
 //                                  // its own title first instead of dropping straight back in)
+//     continue(k) {},              // what Continue on the home screen says: { title: 'Level 3', line: '1,200 points' },
+//                                  // null when there's nothing to go on with (continue.js). Tapped, the game
+//                                  // opens with k.launch.continue: the world's id, or true. Without it, no Continue
 //     saveVersion: 1,              // bump when the saved shape changes, and add a conversion:
 //     dataVersions: { 'world.format': 2 },   // optional: other versions the game owns (listed in Copy report)
 //     saveMigrations: { 2: (data) => newData },   // from the version before; chained for old
@@ -128,6 +131,7 @@
 import { GAMES } from '../games/games.js';
 import { Input } from './input.js';
 import { createPad } from './pad.js';
+import { createContinue } from './continue.js';
 import { GAME_W, GAME_H, GAME_INSET_TOP } from './layout.js';
 import { createDesktop } from './desktop.js';
 import { createScreen } from './screen.js';
@@ -314,6 +318,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.achieved = (id) => tracker.has(id);
   k.problem = (text) => { console.warn(`${entry.id}:`, text); noteProblem(entry.id, text); cloud.log?.add('game.problem', { game: entry.id, message: String(text) }, { level: 'warning' }); };
   tracker.opened();
+  const goOn = createContinue({ id: entry.id, game, k });      // what the home screen's Continue says (continue.js)
   // What games that play together need: k.net.Lockstep (two phones running the same game) and k.net.Smooth; and
   // the screens that get them there (together.js)
   k.net = { Lockstep, Smooth };
@@ -339,6 +344,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
       k.saveReason = reason;
       const data = game.save(k);
       if (data != null) k.save.write(data); else if (!k.together.busy) k.save.clear();     // (playing with a friend: your own game waits)
+      goOn.saved(data != null);
     } catch (e) { console.warn('save failed', e); }
     sh.savedAt = k.time;
     tracker.flush();

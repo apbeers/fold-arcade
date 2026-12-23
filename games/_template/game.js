@@ -69,6 +69,8 @@ export default {
   save() {
     return s.state === 'play' && !s.room ? { x: s.x, y: s.y, score: s.score, gold: s.gold, dots: s.dots } : null;
   },
+  // What Continue on the home screen says of it; leave it out for a game with nothing to go back to.
+  continue: () => (s.state === 'play' && !s.room ? { title: `Score ${s.score}`, line: `${s.gold} gold dots` } : null),
   load(d, k) {
     if (!Array.isArray(d.dots)) throw new Error('not a save');   // the kit keeps it aside and starts fresh
     Object.assign(s, d, { state: 'play' });

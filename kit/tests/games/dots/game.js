@@ -17,6 +17,7 @@ export default {
 
   init() { s = { state: 'title', x: 20, y: 120, score: 0, dots: [], saves: 0 }; },
   save() { return s.state === 'play' ? { x: s.x, y: s.y, score: s.score, dots: s.dots } : null; },
+  continue: () => (s.state === 'play' ? { title: `Score ${s.score}`, line: `${s.dots.length} dots` } : null),
   load(d, k, { opening } = {}) {
     if (!Array.isArray(d.dots)) throw new Error('not a save');
     Object.assign(s, d, { state: 'play', opening: !!opening });

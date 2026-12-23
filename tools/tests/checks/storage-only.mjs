@@ -35,7 +35,7 @@ const files = [];
   }
 })(ROOT);
 
-const LOOK = 'localStorage.getItem(`fa:platform/settings/${key}`)', PAGES = new Set(['index.html', 'play.html', 'settings.html']);
+const LOOK = 'localStorage.getItem(`fa:platform/settings/${key}`)', PAGES = new Set(['index.html', 'play.html', 'settings.html', 'achievements.html']);
 const found = [];
 for (const rel of files) {
   const text = readFileSync(join(ROOT, rel), 'utf8');

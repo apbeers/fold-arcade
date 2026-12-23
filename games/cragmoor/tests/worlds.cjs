@@ -79,6 +79,16 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await press(p, 'z');                                              // A: create it
   const fresh = (await until(async () => { const f = await dbg('return [d.S.phase, d.S.creative]'); return f[0] === 'play' && f; }, 20000)) || await dbg('return [d.S.phase, d.S.creative]');
   check('main menu → Create New World → Creative starts a creative world', /Creative/.test(mode) && fresh[0] === 'play' && fresh[1] === true, `${mode} → ${fresh}`);
+  // Continue on the arcade's home screen: this world, by name and day, and a tap goes straight into it
+  const last = await dbg('return [d.S.worldId, d.S.name, d.S.day + 1]');
+  await press(p, 'Enter'); await until(async () => (await menu(p)) !== 'closed');
+  await until(() => p.evaluate((n) => (localStorage.getItem('fa:cragmoor/stats/continue') || '').includes(n), last[1]), 8000);
+  await p.goto(BASE); await p.waitForSelector('.go-on', { timeout: 15000 });
+  const card = await p.innerText('.go-on');
+  check('the home screen’s Continue names the world and its day', card.includes(last[1]) && card.includes(`Day ${last[2]}`), card.replace(/\s+/g, ' '));
+  await p.screenshot({ path: path.join(OUT, 'cragmoor-continue.png') });
+  await p.click('.go-on');
+  check('…and a tap opens that world, past the main menu', !!await until(() => dbg('return d.S.phase === "play" && d.S.worldId === a', last[0]), 20000, 250));
   check('no errors', !p.errors.length, p.errors.join('; '));
   await ctx.close(); await b.close();
   done();

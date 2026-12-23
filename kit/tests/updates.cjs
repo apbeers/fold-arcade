@@ -38,7 +38,7 @@ const realErrors = (p) => p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR
   const st = await waitAll(p);
   check('first launch downloads the platform and every game', ['platform', ...GAME_IDS].every((g) => st.groups[g]?.hash === (g === 'platform' ? manifest.platform : manifest.games[g]).hash),
     Object.keys(st.groups).join(', '));
-  const ringsShowing = () => p.evaluate(() => [...document.querySelectorAll('.game .dl')].filter((r) => !r.hidden).length);
+  const ringsShowing = () => p.evaluate(() => document.querySelectorAll('.game .dl').length);
   await until(async () => (await ringsShowing()) === 0, 5000);
   const rings = await ringsShowing();
   check('download rings are gone once everything is on the phone', rings === 0, `${rings} rings showing`);
@@ -50,6 +50,8 @@ const realErrors = (p) => p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR
   await until(() => p.evaluate((n) => document.querySelectorAll('#games a').length === n, GAME_IDS.length), 8000);
   const cards = await p.evaluate(() => document.querySelectorAll('#games a').length);
   check('offline: the home screen opens', cards === GAME_IDS.length, `${cards} games`);
+  await p.goto(BASE + 'achievements.html');
+  check('offline: Achievements opens', !!await until(() => p.evaluate(() => document.querySelectorAll('#awards-list details').length), 8000));
   await p.goto(BASE + 'settings.html');
   await until(() => p.evaluate(() => !!document.getElementById('versions')), 8000);
   check('offline: Settings opens', await p.evaluate(() => !!document.getElementById('versions')));

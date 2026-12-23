@@ -13,7 +13,7 @@ const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------------------------------------------------------- the pages
-const PAGES = ['play.html', 'index.html', 'settings.html'];
+const PAGES = ['play.html', 'index.html', 'settings.html', 'achievements.html'];
 const part = (f, re) => read(f).match(re)?.[1];
 for (const [what, re] of [['the watch', /<script id="opening"[^>]*>([\s\S]*?)<\/script>/], ['its look', /<style id="first-look">([\s\S]*?)<\/style>/]]) {
   const all = PAGES.map((f) => part(f, re));

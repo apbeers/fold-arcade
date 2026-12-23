@@ -17,6 +17,7 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | Sound effects, wind and rain, music, all made in code | `k.sound.play`, `loop`; `k.music` | `sound.js`, `music.js` |
 | Resume, scores, small values, this device only | `save`/`load`, `k.scores`, `k.store`, `k.deviceStore` | `storage.js` |
 | Big data, worlds | `k.db`, `k.worlds` | `storage.js`, `vault.js` |
+| Continue on the home screen | `continue(k)` says its words; `k.launch.continue` when it's tapped | `continue.js` |
 | Achievements | `achievements` in `games.js`, `k.achieve(id)` | `achievements.js` |
 | Playing together: invite, lobby, errors, chat | `together: {...}`, `k.together.open()`, `chat: true` | `together.js`, `docs/multiplayer.md` |
 | Questions answered from the game's guide ("?") | `ask: { guide, things, picture, ... }`, `k.ask` | `ask.js`; a small model finds the right part (`ask-meaning.js`, got in the background by `ask-ahead.js`); after changing a guide: `node tools/ask.mjs guides` |
@@ -28,7 +29,7 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | Its own menu colours | `menuTheme` | `theme.js` |
 
 The platform's own pages also use `fold.js` (sections that fold up), `share.js` (cards, codes, scanner), `your-player.js`,
-`home-people.js`, `save-status.js`, `archive.js` (Clear, Archived saves), `earlier-days.js`, `offline.js`, `updates.js`, `diagnostics.js` (Copy report).
+`home-games.js`, `home-people.js`, `save-status.js`, `archive.js` (Clear, Archived saves), `earlier-days.js`, `offline.js`, `updates.js`, `diagnostics.js` (Copy report).
 
 ## Rules, and why
 

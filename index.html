@@ -108,12 +108,10 @@
     <section class="friends" id="friends" hidden></section>
     <p class="sub">For iPhone Duo. Unfold it and hold it upright: game on the top screen, controller on the bottom.</p>
     <p class="notice" id="notice" hidden></p>
+    <section id="recent" aria-label="Recently played" hidden><div class="recent"></div></section>
     <div class="games" id="games"></div>
-    <section class="awards" id="awards">
-      <h2>Achievements &amp; stats</h2>
-      <p class="awards-total" id="awards-total"></p>
-      <div class="group" id="awards-list"></div>
-    </section>
+    <p class="hint" id="games-hint"></p>
+    <a class="row nav-line" id="awards" href="achievements.html"><span>Achievements &amp; stats</span><span class="val" id="awards-total"></span></a>
     <p class="install" id="install" hidden>To install: tap Share, then <b>Add to Home Screen</b>.</p>
     <p class="install" id="install-desktop" hidden>Play it as an app on this computer: <button id="install-desk-now" hidden>Install</button> <span id="install-desk-text">use the install button in the address bar (Chrome or Edge), or File → Add to Dock (Safari).</span></p>
     <p class="install" id="install-android" hidden>To install: tap <b>⋮</b>, then <b>Add to Home screen</b> (or <b>Install app</b>). <button id="install-now" hidden>Install</button></p>
@@ -123,12 +121,11 @@
     import { startApp, onDownload } from './kit/updates.js';
     import { migrate } from './kit/migrate.js';
     import { offlineState } from './kit/offline.js';
-    import { settings } from './kit/storage.js';
+    import { mountHomeGames } from './kit/home-games.js';
     import { GAMES } from './games/games.js';
-    import { hasSave, bestScore } from './kit/storage.js';
     import { screenMode } from './kit/layout.js';
     import { buildLine } from './kit/diagnostics.js';
-    import { arcadeSummary, playTime } from './kit/achievements.js';
+    import { arcadeSummary } from './kit/achievements.js';
     import { opening, watchFrames } from './kit/opening.js';
     opening.step('data');
     await migrate({ wait: 5000 });      // older data carried over first (kit/migrate.js)
@@ -151,98 +148,19 @@
     showNotice();
     addEventListener('resize', () => setTimeout(() => { showNotice(); showBuild(); }, 200));
     const summary = arcadeSummary();
-    const list = document.getElementById('games');
-    // Favourites (the ♥ on a tile) come first, in the order of the game list.
-    const favs = new Set(settings.get('favorites') || []);
-    const ordered = [...GAMES.filter((g) => favs.has(g.id)), ...GAMES.filter((g) => !favs.has(g.id))];
-    const tiles = {};
-    for (const g of ordered) {
-      const a = document.createElement('a');
-      a.className = 'game';
-      a.dataset.id = g.id;
-      tiles[g.id] = a;
-      a.href = `play.html?g=${encodeURIComponent(g.id)}`;
-      // the game's picture (games/<id>/thumb.png, made by tools/thumbs.cjs), on its colour
-      const swatch = document.createElement('div');
-      swatch.className = 'swatch';
-      swatch.style.background = g.color || 'var(--fa-off)';
-      const img = document.createElement('img');
-      img.src = `games/${g.id}/thumb.png`; img.alt = ''; img.loading = 'lazy';
-      img.onerror = () => img.remove();
-      swatch.append(img);
-      const title = document.createElement('strong');
-      title.textContent = g.title;
-      const blurb = document.createElement('span');
-      blurb.textContent = g.blurb || '';
-      const meta = document.createElement('em');
-      const best = bestScore(g.id), sum = summary.games.find((x) => x.id === g.id);
-      meta.textContent = [best ? `Best ${best}` : '', sum?.list.length ? `🏆 ${sum.got}/${sum.list.length}` : ''].filter(Boolean).join(' · ');
-      if (hasSave(g.id)) {
-        const cont = document.createElement('b');
-        cont.className = 'continue';
-        cont.textContent = '▶ Continue';
-        swatch.append(cont);
-      }
-      // ♥: favourite. A button inside the link: it mustn't open the game.
-      const heart = document.createElement('button');
-      heart.className = 'fav' + (favs.has(g.id) ? ' on' : '');
-      heart.type = 'button';
-      heart.setAttribute('aria-label', `Favourite ${g.title}`);
-      heart.textContent = favs.has(g.id) ? '♥' : '♡';
-      heart.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        const f = new Set(settings.get('favorites') || []);
-        if (f.has(g.id)) f.delete(g.id); else f.add(g.id);
-        settings.set('favorites', [...f]);
-        location.reload();
-      });
-      swatch.append(heart);
-      // download ring: shown while the game is being saved to the phone for offline play
-      const ring = document.createElement('div');
-      ring.className = 'dl';
-      ring.hidden = true;
-      ring.innerHTML = '<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" class="bg"/><circle cx="18" cy="18" r="15" class="fg"/></svg>';
-      swatch.append(ring);
-      a.append(swatch, title, blurb, meta);
-      list.append(a);
-    }
+    document.querySelector('.sub').hidden = summary.plays > 0;       // (they know by now)
+    document.getElementById('awards-total').textContent = `${summary.got} of ${summary.total} 🏆`;
+    // The games: Continue and the ones played last, then all of them (kit/home-games.js)
+    const home = mountHomeGames({ strip: document.getElementById('recent'), grid: document.getElementById('games'), hint: document.getElementById('games-hint'), games: GAMES, summary });
     opening.done(); watchFrames();
-    // Offline downloads (kit/offline.js): a ring on each tile until its game is on the phone.
-    const setRing = (id, frac) => {
-      const ring = tiles[id]?.querySelector('.dl');
-      if (!ring) return;
-      ring.hidden = frac == null;
-      if (frac != null) ring.querySelector('.fg').style.strokeDashoffset = String(94.25 * (1 - Math.max(0.04, Math.min(1, frac))));
-    };
-    offlineState().then((st) => { if (navigator.onLine !== false) for (const g of GAMES) if (!st.groups[g.id]) setRing(g.id, 0); });
+    // Offline downloads (kit/offline.js): a ring on each icon until its game is on the phone.
+    offlineState().then((st) => { if (navigator.onLine !== false) for (const g of GAMES) if (!st.groups[g.id]) home.ring(g.id, 0); });
     onDownload((e) => {
       if (e.group === 'platform') return;
-      if (e.state === 'downloading') setRing(e.group, e.done / e.total);
-      else if (e.state === 'done') setRing(e.group, null);
-      else { setRing(e.group, null); tiles[e.group]?.classList.add('dl-failed'); }
+      if (e.state === 'downloading') home.ring(e.group, e.done / e.total);
+      else if (e.state === 'done') home.ring(e.group, null);
+      else home.failed(e.group);
     });
-    // Achievements and stats: a total, then one row per game that opens to its list.
-    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-    document.getElementById('awards-total').textContent =
-      `${summary.got} of ${summary.total} achievements · ${summary.plays} game${summary.plays === 1 ? '' : 's'} played · ${playTime(summary.seconds)}`;
-    const awards = document.getElementById('awards-list');
-    for (const g of summary.games) {
-      const d = el('details', 'award-game');
-      const sm = el('summary', 'row');
-      const left = el('div'); left.append(el('span', null, g.title), el('small', null,
-        g.stats.plays ? `Played ${g.stats.plays}× · ${playTime(g.stats.seconds)}${bestScore(g.id) ? ` · best ${bestScore(g.id)}` : ''}` : 'Not played yet'));
-      sm.append(left, el('span', 'val', g.list.length ? `🏆 ${g.got}/${g.list.length}` : ''));
-      d.append(sm);
-      for (const a of g.list) {
-        const got = !!g.stats.got[a.id];
-        const r = el('div', `award${got ? ' got' : ''}`);
-        const t = el('div'); t.append(el('span', null, a.name), el('small', null, a.how));
-        r.append(el('b', null, got ? '🏆' : '○'), t);
-        if (got) r.append(el('small', 'when', new Date(g.stats.got[a.id]).toLocaleDateString()));
-        d.append(r);
-      }
-      awards.append(d);
-    }
     const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     const android = /Android/i.test(navigator.userAgent);
     const desk = screenMode() === 'desktop';
@@ -259,22 +177,13 @@
     });
     document.getElementById('install-now').onclick = () => installEvent?.prompt();
     document.getElementById('install-desk-now').onclick = () => installEvent?.prompt();
-    // Keyboard: the arrow keys move between the game tiles (Enter opens one)
-    addEventListener('keydown', (e) => {
-      if (!/^Arrow/.test(e.key) || e.target.closest?.('input, select, textarea, summary')) return;
-      const all = [...document.querySelectorAll('#games .game')];
-      const i = all.indexOf(document.activeElement);
-      if (i < 0) { if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { all[0]?.focus(); e.preventDefault(); } return; }
-      const cols = Math.max(1, Math.round(list.clientWidth / all[0].getBoundingClientRect().width));
-      const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
-      const j = i + d;
-      if (j >= 0 && j < all.length) { all[j].focus(); e.preventDefault(); }
-    });
     // Service worker, plus: reload into a newer deploy on launch (kit/updates.js).
     startApp({ home: true });
     // Friends online, Scan, codes opened from a QR (kit/home-people.js)
     import { mountHomePeople } from './kit/home-people.js';
-    mountHomePeople({ buttons: document.getElementById('people-btns'), strip: document.getElementById('friends'), gameTitle: (id) => GAMES.find((g) => g.id === id)?.title });
+    const { friends } = mountHomePeople({ buttons: document.getElementById('people-btns'), strip: document.getElementById('friends'), gameTitle: (id) => GAMES.find((g) => g.id === id)?.title });
+    const showPlaying = () => home.playing(friends.error === 'offline' ? [] : friends.online());
+    if (friends) { friends.onChange(showPlaying); showPlaying(); }
   </script>
 </body>
 </html>

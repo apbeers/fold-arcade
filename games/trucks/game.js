@@ -398,6 +398,8 @@ export default {
     return { stageIndex: s.stageIndex, truck: s.truck, time: s.time, taken: s.taken, runCoins: s.runCoins, flips: s.flips };
   },
 
+  continue: () => (s.state === 'run' ? { title: STAGES[s.stageIndex].name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()), line: `${s.runCoins} coins so far` } : null),
+
   load(d, k) {
     if (!STAGES[d.stageIndex] || !d.truck) throw new Error('bad save');
     startRun(k, d.stageIndex);

@@ -18,25 +18,34 @@ h1 { margin: 8px 0 4px; font-family: var(--fa-head-font); font-weight: var(--fa-
 /* an installed iPhone app writes its clock in white whatever the page: a dark strip behind it on a light page */
 body::before { content: ""; position: fixed; z-index: 30; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--fa-strip); pointer-events: none; }
 .sub { color: var(--fa-quiet); margin: 0 0 20px; }
-.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--fa-tile-gap); }
-.game {
-  display: block;
-  padding: var(--fa-tile-pad);
-  border-radius: var(--fa-tile-radius);
-  background: var(--fa-tile);
-  border: var(--fa-tile-edge) solid var(--fa-card-line);
-  color: inherit;
-  text-decoration: none;
-}
-.game:active { transform: scale(0.98); }
-.game .swatch { width: 100%; aspect-ratio: 320 / 225; border-radius: var(--fa-pic-radius); margin-bottom: 10px; overflow: hidden; }
-.game .swatch img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.game strong { display: block; font-size: 18px; font-weight: var(--fa-weight); }
-.game strong::after { content: "→"; display: var(--fa-tile-arrow); margin-left: 6px; opacity: 0; transform: translateX(var(--fa-arrow-from)); transition: opacity var(--fa-ease), transform var(--fa-ease); }
-.game span { color: var(--fa-quiet); font-size: 14px; }
-.game em { display: block; margin-top: 6px; color: var(--fa-faint); font-family: var(--fa-label-font); font-size: var(--fa-label-size); font-style: normal; }
-.game .swatch { position: relative; }
-.game .continue { position: absolute; left: 8px; bottom: 8px; white-space: nowrap; font-size: 13px; color: var(--fa-good-text); background: var(--fa-badge); padding: 3px 8px; border-radius: 8px; }
+/* Home: the games as icons (kit/home-games.js) */
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(80px, 17vw, 110px), 1fr)); gap: 18px 16px; }
+.game { display: block; position: relative; min-width: 0; color: inherit; text-decoration: none; text-align: center; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.game:active { transform: scale(0.97); }
+.game .icon { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 22%; color: var(--fa-accent-text); font-size: 30px; font-weight: 700; }
+.game .icon > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; pointer-events: none; }
+.game strong { display: block; margin-top: 7px; font-size: 13px; line-height: 1.25; font-weight: var(--fa-weight); overflow-wrap: anywhere; }
+.game .fav { position: absolute; top: -5px; right: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--fa-badge); color: var(--fa-heart); font-size: 14px; line-height: 22px; }
+.game .here { position: absolute; left: -5px; bottom: -5px; display: flex; align-items: center; border-radius: 20px; background: var(--fa-bg); padding: 2px; color: var(--fa-ink); font-size: 12px; }
+.game .here .fa-sh-face { width: 26px; height: 26px; font-size: 15px; }
+.game .here::after { content: ''; position: absolute; top: 0; left: 20px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--fa-bg); background: var(--fa-good); }
+.game .here b { padding: 0 6px 0 5px; }
+#recent { margin: 0 0 20px; }
+#recent[hidden] { display: none; }
+/* a strip that scrolls sideways, to the edges of the screen */
+.recent { display: flex; gap: 14px; margin: 0 -20px; padding: 6px 20px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.recent::-webkit-scrollbar { display: none; }
+.recent .game { flex: none; width: 76px; }
+.recent .go-on { display: flex; align-items: center; gap: 12px; width: min(290px, 74vw); padding: 10px 14px 10px 10px; text-align: left; border-radius: 18px; background: var(--fa-card); border: 1px solid var(--fa-card-line); }
+.go-on .icon { flex: none; width: 76px; border-radius: 14px; }
+.go-on-words { min-width: 0; }
+.go-on-words > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.go-on-words small { color: var(--fa-faint); font-size: 12px; }
+.go-on-words strong { margin: 2px 0; font-size: 17px; }
+.go-on-words span { color: var(--fa-quiet); font-size: 14px; }
+.hint { margin: 18px 0 0; text-align: center; color: var(--fa-faint); font-size: 13px; }
+.nav-line .val { margin-left: auto; }
+.nav-line { margin-top: 18px; border: 1px solid var(--fa-hair); border-width: 1px 0; }
 .install { margin-top: 24px; padding: 12px 14px; border-radius: 12px; background: var(--fa-button); color: var(--fa-soft); font-size: 14px; }
 .install[hidden] { display: none; }
 .notice { margin: -6px 0 18px; padding: 12px 14px; border-radius: 12px; background: var(--fa-warn-fill); color: var(--fa-warn-text); font-size: 15px; }
@@ -100,7 +109,7 @@ pre.report { margin: 0; padding: 12px var(--fa-row-pad); max-height: 260px; over
 .updrow.err span { color: var(--fa-bad-text); }
 .updlog .btn { margin-top: 10px; }
 
-/* Home: achievements and stats */
+/* The achievements page */
 .awards-total { margin: 0 0 10px; color: var(--fa-quiet); font-size: 14px; }
 .award-game summary { list-style: none; cursor: pointer; }
 .award-game summary::-webkit-details-marker { display: none; }
@@ -122,11 +131,8 @@ select.pick { flex: none; font: inherit; font-size: 15px; padding: 7px 10px; bor
 #remap .row { min-height: 46px; }
 .row .btn { cursor: pointer; }
 
-/* Home: favourite heart and download ring on a tile */
-.game .fav { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--fa-badge); color: var(--fa-soft); font-size: 19px; line-height: 34px; padding: 0; cursor: pointer; }
-.game .fav.on { color: var(--fa-heart); }
-.game .dl { position: absolute; left: 8px; top: 8px; width: 30px; height: 30px; border-radius: 50%; background: var(--fa-badge); }
-.game .dl[hidden] { display: none; }
+/* Home: the download ring on an icon */
+.game .dl { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: var(--fa-badge); }
 .game .dl svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .game .dl circle { fill: none; stroke-width: 4; }
 .game .dl .bg { stroke: var(--fa-card-line); }
@@ -137,9 +143,9 @@ select.pick { flex: none; font: inherit; font-size: 15px; padding: 7px 10px; bor
 
 /* Computers: a bigger page, hover, keyboard focus */
 @media (hover: hover) and (pointer: fine) {
-  .game { transition: border-color var(--fa-ease), transform var(--fa-ease); }
-  .game:hover { border-color: var(--fa-hover-line); transform: translateY(var(--fa-lift)); }
-  .game:hover strong::after, a.row:hover::after, .row.nav:hover::after { opacity: 1; transform: none; }
+  .game .icon, .go-on { transition: box-shadow var(--fa-ease); }
+  .game:hover:not(.go-on) .icon, .go-on:hover { box-shadow: var(--fa-ring); }
+  a.row:hover::after, .row.nav:hover::after { opacity: 1; transform: none; }
   .row button, .btn, select.pick, .people-btn, .icon-link, .status-dot, .friend-join { transition: border-color var(--fa-ease), box-shadow var(--fa-ease), color var(--fa-ease); }
   :is(.row button, .btn, select.pick, .people-btn, .icon-link, .status-dot):hover { border-color: var(--fa-hover-line); cursor: pointer; }
   :is(.row button, .btn, select.pick, .people-btn, .icon-link, .status-dot, .friend-join):not(:disabled):hover { box-shadow: var(--fa-ring); }
@@ -150,7 +156,7 @@ select.pick { flex: none; font: inherit; font-size: 15px; padding: 7px 10px; bor
 a:focus-visible, button:focus-visible, .game:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--fa-link); outline-offset: 2px; }
 @media (min-width: 1000px) {
   main.wide { max-width: 1120px; }
-  main.wide .games { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--fa-tile-gap-wide); }
+  main.wide .games { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 26px 24px; }
 }
 .row button.keys { min-width: 150px; text-align: right; font-family: var(--fa-mono); font-size: 13px; }
 .row button.keys.wait { border-color: var(--fa-sel-line); color: var(--fa-title); }

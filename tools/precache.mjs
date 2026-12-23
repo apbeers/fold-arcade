@@ -1,5 +1,5 @@
 // Writes files.json: every file the arcade needs offline, grouped into the platform (kit, pages,
-// icons, the game list and home-screen pictures) and one group per game, with each file's size
+// icons, the game list and home-screen icons) and one group per game, with each file's size
 // and a hash of its contents. The app downloads every group into the phone's storage on launch
 // (kit/offline.js) and the service worker serves them from there, so everything works offline.
 // A group whose hash changed is downloaded again: that's how each game updates on its own.
@@ -20,7 +20,7 @@ const root = new URL('..', import.meta.url).pathname;
 const OUT = join(root, 'files.json');
 
 // What the platform group holds (paths from the repo root; folders are walked).
-const PLATFORM = ['index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest', 'icons', 'kit', 'games/games.js'];
+const PLATFORM = ['index.html', 'play.html', 'settings.html', 'achievements.html', 'site.css', 'manifest.webmanifest', 'icons', 'kit', 'games/games.js'];
 // Not downloaded with the arcade: Ask's model, 17 MB, comes by itself in the background (kit/ask-ahead.js).
 export const LATER = /^kit\/vendor\/minilm\//;
 // (never a guide or a test: nobody's phone needs them)
@@ -43,10 +43,10 @@ export function buildManifest(from = 'games') {
   const gameIds = readdirSync(join(root, from)).sort()
     .filter((id) => !id.startsWith('_') && statSync(join(root, from, id)).isDirectory());
   const filesOf = (id) => (from === 'games' ? walk(`games/${id}`) : readdirSync(join(root, from, id)).sort().map((f) => `games/${id}/${f}`));
-  const all = gameIds.map((id) => [id, filesOf(id)]), thumb = (p) => p.endsWith('/thumb.png');
+  const all = gameIds.map((id) => [id, filesOf(id)]), icon = (p) => p.endsWith('/icon.svg');
   const listed = (paths) => group(paths, (p) => p.replace(/^games(?=\/)/, from));
-  const manifest = { platform: listed([...PLATFORM.flatMap(walk), ...all.flatMap(([id, ps]) => ps.filter((p) => p === `games/${id}/thumb.png`))]), games: {} };
-  for (const [id, ps] of all) manifest.games[id] = listed(ps.filter((p) => !thumb(p)));
+  const manifest = { platform: listed([...PLATFORM.flatMap(walk), ...all.flatMap(([id, ps]) => ps.filter((p) => p === `games/${id}/icon.svg`))]), games: {} };
+  for (const [id, ps] of all) manifest.games[id] = listed(ps.filter((p) => !icon(p)));
   return manifest;
 }
 

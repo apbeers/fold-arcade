@@ -316,16 +316,26 @@ function nearest(items, cur, dx, dy) {
   return best;
 }
 
-// Opened from Join on a friend, or a scanned invite (play.html?world=<its id online>): straight into that world
+// Opened from Join on a friend, a scanned invite (play.html?world=<its id online>) or Continue on the home screen
+// (k.launch.continue: its id here): straight into that world
 let launched = false;
 async function openLaunched(k) {
   const uuid = k?.launch?.world;
+  if (!uuid && typeof k?.launch?.continue === 'string') { goOnWith(k, k.launch.continue); return; }
   if (!uuid || !k.worlds?.list) return;
   const rows = await k.worlds.list().catch(() => []);
   const row = rows.find((w) => w.uuid === uuid || w.id === uuid);
   if (S.phase !== 'title') return;
   if (row?.role === 'member' || (!row && k.online?.available)) { enterFriendWorld(uuid, { id: row?.id || uuid, name: row?.name, fromCloud: !row?.local }); return; }
   if (row) openRow(worldList().find((w) => w.id === row.id) || { id: row.id, name: row.name });
+}
+
+async function goOnWith(k, id) {
+  // (what this phone knows of it, never waiting for the network)
+  const row = (await k.worlds?.list?.({ online: false }).catch(() => []))?.find((w) => w.id === id), mine = worldList().find((w) => w.id === id);
+  if (S.phase !== 'title') return;
+  if (row?.role === 'member' && k.online?.available) enterFriendWorld(row.uuid || id, { ...mine, ...row });
+  else if (mine || row?.local) openRow(mine || row);
 }
 
 // ◀ ▶ / ▲ ▼ / A / B / X / Y and taps. Returns 'start' (a new world) or null; playing a saved world

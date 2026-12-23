@@ -61,6 +61,7 @@ for (const id of GAMES) {
   const ctx = fakeCtx();
   game.init(k);
   let err = null, nan = null, frame = 0, saves = 0, saveErr = null;
+  let oddWords = null; const goOns = new Set();
   const frames = SECS * 60;
   // A held button for a while, sometimes a stick, sometimes a tap on the screen. Bursts of the
   // same button (A to fire, a direction to run) so games get past their menus into play.
@@ -89,7 +90,10 @@ for (const id of GAMES) {
       // a save taken now must survive JSON and load into a fresh game
       if (game.save) {
         try {
-          const data = game.save(k);
+          const data = game.save(k), says = game.continue?.(k);      // (Continue on the home screen: kit/continue.js)
+          if (says != null) goOns.add([says.title, says.line].filter(Boolean).join(' · '));
+          if (says != null && (typeof says.title !== 'string' || /undefined|NaN|null|\[object/.test(`${says.title} ${says.line ?? ''}`))) oddWords ||= JSON.stringify(says);
+          if (game.continue && says === null && data != null) oddWords ||= 'a game in progress, and nothing to continue';
           if (data != null) {
             saves++;
             const copy = await loadGame(id);
@@ -104,6 +108,7 @@ for (const id of GAMES) {
   }
   check(`${id}: ${SECS}s of random presses with no errors`, !err, err ? `frame ${frame}: ${err.stack.split('\n').slice(0, 3).join(' | ')}` : '');
   check(`${id}: no NaN in the game's state`, !nan, nan || '');
+  if (game.continue) check(`${id}: what Continue says of it is words a player can read`, !oddWords, oddWords || [...goOns].slice(0, 3).join(' | '));
   check(`${id}: saves made along the way load back`, !saveErr, saveErr ? saveErr.stack.split('\n').slice(0, 3).join(' | ') : `${saves} saves; screens seen: ${[...seen].join(', ')}`);
 }
 done();

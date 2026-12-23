@@ -3,7 +3,8 @@
 // worlds (a notice, and a line at the top of the pause menu), what friends see you playing (the game, and the
 // world's name: k.worlds.playing), the world's picture (taken from the game screen when the game saves, at most
 // once a minute, kept in the world's store), and a link the game was opened with (play.html?g=<id>&world=<id
-// online>: k.launch.world, from Join on a friend; &by=code: k.launch.scanned, from an invite, so nothing is asked).
+// online>: k.launch.world, from Join on a friend; &by=code: k.launch.scanned, from an invite, so nothing is asked;
+// &continue=1: k.launch.continue, from Continue on the home screen: continue.js).
 //
 //   const sg = createShareGame({ k, entry, cloud, gameTitle, place, hold, release, play, snapSource })
 //   sg.items()  the pause menu's items (before Graphics)  · sg.step(input) · sg.escape() · sg.open · sg.scan()
@@ -14,6 +15,7 @@
 
 import { createShare } from './share.js';
 import { PICTURE_KEY } from './storage.js';
+import { continueOf } from './continue.js';
 
 const PICTURE_W = 160, PICTURE_H = 112, PICTURE_EVERY = 60000;
 
@@ -29,7 +31,7 @@ export function createShareGame({ k, entry, cloud, gameTitle, place, hold, relea
     },
   });
   const query = new URLSearchParams(location.search);
-  k.launch = { world: query.get('world') || null, scanned: query.get('by') === 'code' };
+  k.launch = { world: query.get('world') || null, scanned: query.get('by') === 'code', continue: query.get('continue') === '1' && (continueOf(entry.id)?.world || true) };
   if (k.launch.world) {
     if (!cloud.log?.joinId()) cloud.log?.join('launch');
     cloud.log?.add('join.launch', { game: entry.id }, { world: k.launch.world });

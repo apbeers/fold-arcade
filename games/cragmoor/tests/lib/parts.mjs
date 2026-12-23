@@ -33,7 +33,7 @@ export const PARTS = {
   'structures.js': ['world.mjs', 'mesh.mjs', 'combat.mjs'],
   'switches.js': ['play.mjs', ...JOINED],
   'textures.js': ['play.cjs'],
-  'thumb.png': [],
+  'icon.svg': [],
   'title.js': [...SCREENS, 'slow/together.cjs', 'slow/leave-rejoin*', 'look.cjs', 'layout-folds.cjs', 'scan-join.cjs', 'leaving.cjs', 'worlds.cjs', 'slow/share-world*'],
   'together.js': SHARED,
   'visibility.js': ['perf.mjs', 'slow/perf.cjs'],

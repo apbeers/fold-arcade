@@ -14,7 +14,7 @@ const ROOT = new URL('../../', import.meta.url).pathname;
 const read = (f) => readFileSync(ROOT + f, 'utf8');
 const themes = Object.values(LIST);
 const kit = readdirSync(ROOT + 'kit').map((f) => `kit/${f}`);
-const pages = ['index.html', 'settings.html', 'play.html'];
+const pages = ['index.html', 'settings.html', 'play.html', 'achievements.html'];
 const css = ['site.css', ...kit.filter((f) => f.endsWith('.css'))];
 // Not the platform's look: what a game draws in its canvas with the kit's help, the black behind a game, the
 // players' own colours (data, the same on everyone's screen), and a QR code, which a camera must be able to read.

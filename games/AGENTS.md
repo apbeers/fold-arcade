@@ -15,7 +15,8 @@ A game is a folder, `games/<id>/`: `game.js` exports the game, `tests/` tests it
 3. Test: `tools/tests/run.sh --changed` runs your game's own tests, `games/<id>/tests/`, and the smoke tests (every screen, random
    play, save and resume) on your game alone: under a minute, and no other game's. The copy comes with a first test,
    `games/<id>/tests/play.mjs`: add a check there for each rule. More files beside it are found by themselves; long ones go in `tests/slow/`.
-4. `node tools/thumbs.cjs <id>` makes its picture for the home screen (`tools/test-server.sh start` first).
+4. Draw `icon.svg`, its icon on the home screen: square, 64 × 64, filled to the edges (the page rounds the corners), one bold
+   shape that reads at the size of a fingertip.
 
 ```js
 export default {
@@ -27,6 +28,7 @@ export default {
   saveVersion: 1,
   save(k) {},                // plain JSON for the game in progress, or null when there is nothing to resume
   newer(k, id) {},           // optional, games with worlds: a newer copy of the world being played came down; true if the game took it itself
+  continue(k) {},            // optional: { title, line } for Continue on the home screen (kit/continue.js)
   load(data, k) {},          // put it back; throw if it doesn't fit (the kit keeps it aside)
 };
 export const _debug = { get state() { return s; } };   // for the tests

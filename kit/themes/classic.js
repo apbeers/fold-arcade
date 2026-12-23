@@ -10,7 +10,7 @@ export default {
     bg: '#0b0d12', void: '#000', ink: '#e6e9ef', text: '#eef1f6', soft: '#c6ccd8', muted: '#aeb8cb', quiet: '#9aa3b5',
     faint: '#7d8799', dim: '#5d6678', ghost: '#4a5263', title: '#ffe28a', value: '#9fd0ff', link: '#8fc3ff', award: '#ffe9a0', heart: '#ff5f7e',
     // ---- surfaces and lines
-    card: '#151923', 'card-line': '#2a3142', tile: '#151923', hair: '#222838', button: '#1d2433', hover: '#1a1f2b', 'hover-line': '#4a5a7a',
+    card: '#151923', 'card-line': '#2a3142', hair: '#222838', button: '#1d2433', hover: '#1a1f2b', 'hover-line': '#4a5a7a',
     badge: '#0b0d12c0', off: '#39404f', field: '#0d1322', 'field-line': '#2f3b58', more: '#2a3654', 'more-line': '#3a4a70', strip: 'transparent',
     // ---- menus, cards and notices
     panel: '#111827f2', 'panel-line': '#2a3550', backdrop: '#05070cb8', clear: 'linear-gradient(#05070c40, #05070c99)', notice: '#121a2cf2',
@@ -33,10 +33,10 @@ export default {
     // ---- corners, edges, shadows
     'panel-radius': '1em', 'panel-border': '1.5px', 'item-radius': '.7em', border: '2px', 'field-radius': '999px', 'notice-radius': '14px',
     'group-radius': '14px', 'group-edge': '1px', 'group-fill': '#151923', 'row-pad': '16px', 'row-in': '16px', 'btn-radius': '10px', 'pill-radius': '22px',
-    'card-radius': '14px', 'tile-radius': '16px', 'tile-edge': '1px', 'tile-pad': '16px', 'tile-gap': '12px', 'tile-gap-wide': '16px', 'pic-radius': '10px',
+    'card-radius': '14px',
     shadow: '0 .6em 2em #000a', 'notice-shadow': '0 6px 20px #000a', ring: 'none', blur: 'blur(5px)',
     // ---- motion
-    ease: '.15s ease', lift: '-2px', 'arrow-from': '0', 'arrow-rest': '1', 'tile-arrow': 'none',
+    ease: '.15s ease', 'arrow-from': '0', 'arrow-rest': '1',
     // ---- folding sections (kit/fold.js)
     'fold-fill': '#151923', 'fold-time': '.15s', 'fold-gap': '10px', 'fold-pad': '10px', 'fold-end': '10px',
     // ---- the controller (kit/pad.js)

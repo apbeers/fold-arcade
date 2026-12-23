@@ -83,10 +83,11 @@ export default {
     s = { phase: 'title', worldId: null, name: null, day: 0, turn: 0, list: [], listed: false };
     if (!cube && k.three) scene(k);
     title();
-    if (k.launch?.world) fromInvite(k.launch.world);
+    if (k.launch?.world) fromInvite(k.launch.world); else if (typeof k.launch?.continue === 'string') open(k.launch.continue);
   },
   inMenu: () => s.phase !== 'play',
   save() { if (s.phase === 'play') stash(); return null; },      // (worlds save themselves: there's no slot to resume)
+  continue: () => (s.phase === 'play' ? { title: s.name, line: `Day ${s.day}` } : undefined),
   onShare() { s.shared = true; },
   newer: () => false,
 

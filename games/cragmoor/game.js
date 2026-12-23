@@ -397,6 +397,9 @@ export const game = {
 
   newer: (k, id) => reopenNewer(id),        // (a newer copy of this world came down)
 
+  // (on the main menu: the world left stays the one to go back to)
+  continue: () => (!S || S.phase === 'title' || !world ? undefined : { title: S.name, line: `Day ${(S.day || 0) + 1}` }),
+
   load(d, k, how) {
     if (!d || typeof d.seed !== 'number' || !d.player || !Array.isArray(d.player.inv)) throw new Error('bad save');
     // opening the app: the main menu first (Continue is on it), not straight into the world

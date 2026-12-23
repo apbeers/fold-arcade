@@ -443,6 +443,8 @@ export default {
     };
   },
 
+  continue() { const d = this.save(); return d && { title: `Level ${d.level + 1}`, line: `${d.score.toLocaleString()} points` }; },
+
   load(d) {
     s.score = d.score;
     s.lives = d.lives;
