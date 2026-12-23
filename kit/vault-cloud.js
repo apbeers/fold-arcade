@@ -211,7 +211,7 @@ export function createCloud(v = defaultVault, opts = {}) {
   async function newPlayer() {
     const name = v.get(PLATFORM, 'device', 'cloud.name', null);
     keep(await call('POST', '/api/players', { label, ...(name ? { name } : {}) }, { auth: false }));
-    v.del(PLATFORM, 'device', 'cloud.name');
+    named(name);
     await v.sync.resetRevisions();     // a brand-new player: everything on this phone uploads
     return ident();
   }
@@ -643,12 +643,18 @@ export function createCloud(v = defaultVault, opts = {}) {
   function sendFrame(m) { try { if (sock?.readyState === 1) sock.send(JSON.stringify(m)); } catch { /* reconnects */ } }
 
   // ---------------------------------------------------------------- names, worlds
+  // The server has this name. (Changed again while it was on its way: the newer one stays, and goes up next.)
+  function named(name) {
+    const want = v.get(PLATFORM, 'device', 'cloud.name', null), id = ident();
+    if (want === name) v.del(PLATFORM, 'device', 'cloud.name');
+    else if (want && id) { keep({ ...id, player: { ...id.player, name: want } }); kick(PUSH_AFTER); }
+  }
   async function sendName() {
     const want = v.get(PLATFORM, 'device', 'cloud.name', null);
     if (!want || !ident()) return;
     const a = await call('PATCH', '/api/me', { name: want });
-    v.del(PLATFORM, 'device', 'cloud.name');
     const id = ident(); if (id) keep({ ...id, player: a.player });
+    named(want);
   }
   // What's remembered of a world that's archived. gone: the server knows; left: this player left it, not its owner's delete.
   const archivedAs = (c, more) => ({ uuid: c.uuid, name: c.name, role: c.role, owner: c.owner, left: c.left, since: c.since, rewound: c.rewound, archived: c.archived || Date.now(), ...more });

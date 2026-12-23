@@ -162,6 +162,7 @@ async function lockstep(who) {
   await play(500);
   const P = who === 'guest' ? B : A;
 
+  A.online.room.grace = B.online.room.grace = 40;      // (a drop shorter than the grace, however slowly a busy machine connects again)
   const cut = P.cut(5);
   await play(5000); await cut;
   const at = sides[0].ls.frame;

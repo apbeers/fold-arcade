@@ -33,6 +33,17 @@ try {
   await ann.c.syncNow(); await bob.c.syncNow();
   check('two players, each made on their first sync', ann.c.player()?.name === 'Ann' && bob.c.player()?.name === 'Bob');
 
+  // a name picked while the phone is only just being made a player, and one picked while another is on its way
+  const zoe = device(), named = async (name) => zoe.c.player()?.name === name && (await zoe.c.request('GET', '/api/me')).player.name === name;
+  const first = zoe.c.request('GET', '/api/me');
+  await wait(1); zoe.c.setName('Zoe'); await first;
+  await zoe.c.syncNow();
+  const kept = zoe.c.player()?.name;
+  check('a name picked in the first moment stays', kept === 'Zoe' && await until(() => named('Zoe'), 9000), `${kept} ${zoe.c.player()?.name}`);
+  zoe.c.setName('Zoelyn'); const sync = zoe.c.syncNow();
+  await wait(3); zoe.c.setName('Zozo'); await sync;
+  check('…and the last of two picked quickly', await until(() => named('Zozo'), 9000), zoe.c.player()?.name);
+
   // ---------------------------------------------------------------- codes: one confirm card each
   let card = await confirmFor(bob.c, 'hello world');
   check('not a code: "That’s not a Fold Arcade code"', card.bad && /not a Fold Arcade code/.test(card.title));
