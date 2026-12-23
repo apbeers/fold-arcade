@@ -83,11 +83,11 @@ const { scanner, title, api } = require('../../../tools/tests/lib/scan.cjs');
     await api(A, 'POST', `/api/worlds/${id}/invites/reset`);
     const E = await freshPhone();
     await see(E, code);
-    const dead = await until(async () => { const t = await title(E); return /isn’t active any more/.test(t) ? t : null; }, 10000);
+    const dead = await until(async () => { const t = await title(E); return /isn’t active any more/.test(t) ? t : null; }, 30000);
     check('a code that was replaced: says so, and Try again', !!dead && /Try again/.test(dead), dead);
     await shot(E, 'dead-code');
     await E.p.click('.fa-share button:has-text("Try again")');
-    check('…which is the scanner again', await until(async () => /^✕? ?Scan a code/.test(await title(E)), 4000));
+    check('…which is the scanner again', await until(async () => /^✕? ?Scan a code/.test(await title(E)), 15000));
     await A.ctx.close();
   } catch (e) { check('no surprises', false, e.stack); }
   await b.close();

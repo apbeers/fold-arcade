@@ -49,7 +49,20 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
   // a tap outside the panel: back (or close)
   root.addEventListener('click', (e) => { if (e.target === root) model.back(); });
 
-  let shownRev = -1, shownSig = '', boxes = new Map(), fitKey = '', suppress = false, themed;
+  // Drawing again puts new buttons in place of the old ones, and a click whose button went between press and release
+  // never comes. So a press waits (sync, refresh) until it is let go; but a different page (other buttons) shows at once.
+  let press = null;         // { at, buttons: which page was pressed }
+  const buttons = (p) => JSON.stringify([p?.title, p?.items.map((it) => [it.kind, it.label, !!it.off])]);
+  const HOLD_MS = 1500;     // (a release that never reached us doesn't hold the menu up)
+  root.addEventListener('pointerdown', () => { press = { at: performance.now(), buttons: shownButtons }; }, true);
+  const letGo = () => { const was = press; if (was) setTimeout(() => { if (press === was) press = null; }, 0); };      // (after its click)
+  for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, letGo, true);
+  const pressed = () => {
+    if (press && (performance.now() - press.at > HOLD_MS || press.buttons !== buttons(model.page()))) press = null;
+    return !!press;
+  };
+
+  let shownButtons = '', shownRev = -1, shownSig = '', boxes = new Map(), fitKey = '', suppress = false, themed;
   // the model's theme, put on the root when it changes
   const theming = () => { if (model.theme !== themed) { themed = model.theme; applyTheme(root, themed); shownSig = ''; fitKey = ''; } };
 
@@ -64,7 +77,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
     const s = sig(p);
     if (s === shownSig) return;
     const focusI = model.focus, editing = model.editing;
-    shownSig = s;
+    shownSig = s; shownButtons = buttons(p);
     const keepBoxes = new Map();
     panel.replaceChildren();
     root.dataset.confirm = p.confirm ? '1' : '';
@@ -244,10 +257,10 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       if (root.hidden === open) { root.hidden = !open; if (open) { place(); shownSig = ''; shownRev = -1; } }
       if (!model.open) { if (boxes.size) { for (const b of boxes.values()) b.blur(); boxes = new Map(); } return; }
       if (!open) return;
-      if (model.rev !== shownRev) { shownRev = model.rev; render(); }
+      if (model.rev !== shownRev && !pressed()) { shownRev = model.rev; render(); }
       if ((++looks & 7) === 0) recheck();
     },
     // every few frames: values that change by themselves (a page read from live state)
-    refresh() { if (model.open && !suppress) { theming(); render(); } },
+    refresh() { if (model.open && !suppress && !pressed()) { theming(); render(); } },
   };
 }

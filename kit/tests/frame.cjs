@@ -147,6 +147,31 @@ const measure = (id) => {
     check(`${name}: Enter sends what was typed`, typed === 'Hollow Tarn', typed);
     await p.evaluate(() => window.__tb.box.el.remove());
 
+    // ---- a button pressed while the menu draws itself again: it still counts, once, and for the button that was pressed
+    if (desk) {
+      await p.evaluate(async () => {
+        const { createMenu } = await import('/kit/menu.js'), { createFrame } = await import('/kit/frame.js');
+        const model = createMenu(), T = window.__press = { model, got: [], sub: 'old' };
+        const page = () => ({ title: 'Press', items: ['One', 'Two'].map((label) => ({ label, sub: T.sub, pick: () => T.got.push(label) })) });
+        const f = T.f = createFrame({ model, id: 'press-test', z: 99, area: () => ({ x: 0, y: 0, w: innerWidth, h: innerHeight }) });
+        const turn = () => { if (!f.el.isConnected) return; f.sync(); f.refresh(); requestAnimationFrame(turn); };
+        model.show(page); turn();
+      });
+      await p.waitForTimeout(150);
+      const press = async (change) => {
+        const pt = await byText('press-test', 'Two');
+        await p.mouse.move(pt.x, pt.y); await p.waitForTimeout(80); await p.mouse.down();
+        await p.evaluate(change); await p.waitForTimeout(80); await p.mouse.up();
+        await until(() => p.evaluate(() => !/old/.test(__press.f.el.innerText)), 3000, 30);
+        return p.evaluate(() => ({ got: __press.got.splice(0).join(), shown: __press.f.el.innerText.replace(/\s+/g, ' ') }));
+      };
+      const same = await press(() => { __press.sub = 'new'; __press.model.refresh(); });
+      check(`${name}: a button pressed as the menu draws itself again still works, and the menu is up to date after`, same.got === 'Two' && /new/.test(same.shown) && !/old/.test(same.shown), JSON.stringify(same));
+      const other = await press(() => { __press.model.push({ title: 'Other', items: [{ label: 'Three', pick: () => __press.got.push('Three') }, { label: 'Four', pick: () => __press.got.push('Four') }] }); });
+      check(`${name}: …but another page shows at once, and the press picks nothing on it`, other.got === '' && /Four/.test(other.shown), JSON.stringify(other));
+      await p.evaluate(() => __press.f.el.remove());
+    }
+
     check(`${name}: no errors`, !p.errors.length, p.errors.join('; '));
     await ctx.close();
   }));

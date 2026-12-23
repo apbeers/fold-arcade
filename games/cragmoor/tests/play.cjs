@@ -107,11 +107,15 @@ const standIns = () => {
   // The game screen is a touch screen too: tap the held hotbar slot for the bag, the Options tab, a setting,
   // then ✕ to close.
   const canvas = await p.evaluate(() => { const r = document.querySelector('#fa-game canvas:not(.fa-gl)').getBoundingClientRect(); return { x: r.x, y: r.y, s: r.width / 320 }; });
-  const tapGame = async (gx, gy) => {
+  const tapGame = async (gx, gy, tries = 3) => {
     // (a tip in the way, "Punch a tree for wood", takes the first tap itself: that closes it)
     await until(() => p.evaluate(() => { const n = [...document.querySelectorAll('#fa-notices .fa-notice:not(.out)')]; for (const e of n) e.click(); return !document.querySelector('#fa-notices .fa-notice'); }), 5000, 50);
     const pt = { x: canvas.x + gx * canvas.s, y: canvas.y + gy * canvas.s };
+    // (one can still come up in the moment before the touch, "+1 Oak log" from what was just mined, over the bag's
+    // tabs: it took that touch, not the game, so touch again)
+    await p.evaluate(() => { window.__hit = null; addEventListener('pointerdown', (e) => { window.__hit = !e.target.closest('#fa-notices'); }, { capture: true, once: true }); });
     await touch('touchStart', [pt]); await frame(p); await touch('touchEnd', []); await frame(p); await frame(p);   // (each seen by the game)
+    if (tries && await p.evaluate(() => window.__hit === false)) await tapGame(gx, gy, tries - 1);
   };
   const ui = () => dbg('return d.S.ui ? d.S.ui.screen : null');
   await tapGame(70 + 0 * 20 + 10, 215);

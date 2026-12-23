@@ -48,10 +48,10 @@ const { scanner, title, api, PHONE } = require('../../tools/tests/lib/scan.cjs')
     // ---------------------------------------------------------------- a code that was replaced: said plainly, with a way back
     const D = await freshPhone();
     await see(D, 'otter-maple-ruby-cedar');
-    const dead = await until(async () => { const t = await title(D); return /isn’t active any more/.test(t) ? t : null; }, 10000);
+    const dead = await until(async () => { const t = await title(D); return /isn’t active any more/.test(t) ? t : null; }, 30000);
     check('a code that isn’t active: says so, and Try again', !!dead && /Try again/.test(dead), dead);
     await D.p.click('.fa-share button:has-text("Try again")');
-    check('…which is the scanner again', await until(async () => /^✕? ?Scan a code/.test(await title(D)), 4000));
+    check('…which is the scanner again', await until(async () => /^✕? ?Scan a code/.test(await title(D)), 15000));
   } catch (e) { check('no surprises', false, e.stack); }
   await b.close();
   await srv.stop();

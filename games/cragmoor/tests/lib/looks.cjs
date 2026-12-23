@@ -1,4 +1,4 @@
-// The Cragmoor looks tests' shared start (slow/looks*.cjs): a world opened with
+// The Cragmoor looks tests' shared start (slow/looks*.cjs): one fixed world opened with
 // Shaders on and shadows off, still (the clock stopped, clear skies, no creatures, the shaders' clock held), its
 // frames laid out but not drawn, and the tools to build a scene, take a picture of it (straight from the canvas,
 // after the bloom and grade), compare two, save one to tools/tests/out/looks-<name>.png, and time an effect's
@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const { BASE, OUT, DUO_OPEN, launch, page, check, until, frame } = require('../../../../tools/tests/lib/browser.cjs');
 
 const EFFECTS = ['lamps', 'water', 'rays', 'night', 'wet', 'fireflies', 'glow', 'grade'];
+const SEED = 1615022698;
 const all = (v) => Object.fromEntries(EFFECTS.map((e) => [e, v]));
 
 async function openLooks() {
@@ -25,6 +26,9 @@ async function openLooks() {
   await p.goto(BASE + 'play.html?g=cragmoor');
   await dbg('d.force.shadows = false; return 1');       // (software WebGL draws a frame in a fraction of the time)
   await until(() => dbg('return d.world && d.world.chunks.size >= 9'), 60000, 300);
+  // the same land every run: warm and green (in a random world a scene could be on snow, which doesn't look wet)
+  await dbg(`const { kk } = await import('/games/cragmoor/state.js'); d.reset(kk, ${SEED}); return 1`);
+  await until(() => dbg(`return d.S.seed === ${SEED} && d.world.chunks.size >= 9`), 60000, 300);
   // main menu → Singleplayer → Create New World → create, each press seen landing on the next page
   const where = () => dbg('return d.S.phase + ":" + d.home.page');
   for (let i = 0; i < 4 && (await dbg('return d.S.phase')) === 'title'; i++) { const was = await where(); await p.keyboard.press('z'); await until(async () => (await where()) !== was, 3000, 50); }
