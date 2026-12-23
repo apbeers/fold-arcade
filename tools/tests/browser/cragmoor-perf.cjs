@@ -81,6 +81,12 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
     r.setRenderTarget(null); r.render(R.scene, R.camera); const calls = i.render.calls, tris = i.render.triangles; i.autoReset = auto; i.reset();
     return JSON.stringify({ calls, tris, fr: window.__perf.frame, snowy: [...R.chunkMeshes.values()].filter((m) => m.snow?.visible).length })`));
   check(`a snowstorm on deep snow: the frame under 8 ms (${middle(sn.fr).toFixed(2)} ms), under 700 draw calls (${sn.calls}), ${Math.round(sn.tris / 1000)}k triangles`, sn.snowy > 5 && middle(sn.fr) < 8 && sn.calls < 700 && sn.tris < 3e6);
+  // …and its flakes don't each look for the ground every frame (counted, so the machine's speed doesn't matter)
+  await dbg("const w = d.world, real = w.surface; window.__looks = 0; w.surface = function (...a) { window.__looks++; return real.apply(this, a); }; return true");
+  await dbg('window.__perf.frame.length = 0; return true');
+  for (let i = 0; i < 30; i++) await frame(p);
+  const looked = JSON.parse(await dbg('const n = [window.__looks, window.__perf.frame.length]; delete d.world.surface; return JSON.stringify(n)'));
+  check('…its flakes look for the ground under 100 times a frame between them (370 when each looked for itself)', looked[0] / looked[1] < 100, `${Math.round(looked[0] / looked[1])} a frame`);
   await dbg("d.setWeather('storm', { now: true }); d.S.weather.lay = 0; d.S.weather.cold = 0; return true");
   await dbg('d.force.shaders = false; return true');
   for (let i = 0; i < 5; i++) await frame(p);

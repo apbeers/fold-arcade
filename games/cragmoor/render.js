@@ -1252,6 +1252,15 @@ export class Renderer {
     } else if (this.cloudCol) { grey(this.cloudCol, wet, 0.6); this.cloudCol.multiplyScalar(1 - 0.88 * dark); grey(this.scene.fog.color, dark, 0.12); }
   }
 
+  // The height of the ground at a column near you, for the drops: looking down a whole column for each of up to 1800
+  // of them each time one is blown over another took most of a storm's frame. So a column is looked at twice a second.
+  dropGround(world, x, z) {
+    const G = this.grounds ||= { x: new Int32Array(1024), z: new Int32Array(1024), y: new Int16Array(1024), at: new Float64Array(1024).fill(-9) };
+    const i = (x & 31) | (z & 31) << 5, now = this.U.uTime.value;
+    if (G.x[i] !== x || G.z[i] !== z || Math.abs(now - G.at[i]) > 0.5) { G.x[i] = x; G.z[i] = z; G.at[i] = now; G.y[i] = world.surface(x, z) + 1; }
+    return G.y[i];
+  }
+
   // Falling rain (streaks) or snow (drifting flakes) in a box around the camera, more and more slanted the heavier it
   // is, stopping at the first solid block below each drop, so it doesn't rain indoors. Fewer on the lighter looks.
   precipitation(v, world) {
@@ -1279,12 +1288,12 @@ export class Renderer {
       d.y -= fall * dt * (0.8 + d.s * 0.4); d.x += wx * dt; d.z += wz * dt;
       if (v.snow) { d.x += Math.sin(t * 0.9 + d.s * 20) * dt * 0.5; d.z += Math.cos(t * 0.7 + d.s * 13) * dt * 0.5; }
       const bx = Math.floor(d.x), bz = Math.floor(d.z);
-      if (d.y > -900 && (bx !== d.bx || bz !== d.bz)) { d.bx = bx; d.bz = bz; d.ground = world.surface(bx, bz) + 1; }   // blown over other ground: into a wall or under a roof, it's gone
+      if (d.y > -900 && (bx !== d.bx || bz !== d.bz)) { d.bx = bx; d.bz = bz; d.ground = this.dropGround(world, bx, bz); }   // blown over other ground: into a wall or under a roof, it's gone
       if (d.y < d.ground || d.y < cy - 10 || Math.abs(d.x - cx) > R || Math.abs(d.z - cz) > R) {
         d.x = cx + (Math.random() * 2 - 1) * R; d.z = cz + (Math.random() * 2 - 1) * R;
         d.y = cy + (v.snow ? -4 + Math.random() * 14 : 4 + Math.random() * 10);
         d.bx = Math.floor(d.x); d.bz = Math.floor(d.z);
-        d.ground = world.surface(d.bx, d.bz) + 1;
+        d.ground = this.dropGround(world, d.bx, d.bz);
         if (d.ground > d.y) d.y = -999;          // under a roof or a cliff: none here
       }
       if (v.snow) { arr[i * 3] = d.x; arr[i * 3 + 1] = d.y; arr[i * 3 + 2] = d.z; }
