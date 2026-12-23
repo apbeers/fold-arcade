@@ -115,6 +115,17 @@ def test_nothing_in_the_admin_deletes(staff, two, rf):
     assert Friend.objects.filter(pk=f.pk).exists()
 
 
+def test_saving_a_worlds_page_cannot_make_it_a_room(staff, two):
+    from worlds.models import World
+
+    url = f"/admin/worlds/world/{two[2]}/change/"
+    form = {f"{p}-{k}": "0" for p in ("members", "invites") for k in ("TOTAL_FORMS", "INITIAL_FORMS")}
+    r = staff.post(url, {**form, "name": "Ours still", "max_members": "16", "game": "snake"})
+    assert r.status_code == 302, r.content
+    w = World.objects.get(pk=two[2])
+    assert (w.name, w.persistent, w.game) == ("Ours still", True, "cragmoor")
+
+
 def test_delete_archives_and_only_tidying_deletes():
     a = App.new_player("Ann")
     p = Player.objects.get(pk=a.player)

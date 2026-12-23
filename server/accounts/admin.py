@@ -1,9 +1,14 @@
 """Staff admin for players and devices: find a player by name or id, see their devices, worlds and stores;
-archive (sign out / hide) and restore. Device tokens are never shown (only their hashes are stored)."""
+archive (sign out / hide) and restore. Device tokens are never shown (only their hashes are stored).
+The private code works like a password: only on a page of its own, and who looked is in the player's History."""
 
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import path, reverse
+from django.utils.html import format_html
 
-from fold.admin_tools import ArchiveAdmin, NoDeleteMixin
+from fold.admin_tools import ArchiveAdmin, NoDeleteMixin, ask, code_with_qr
 
 from worlds import presence
 
@@ -25,11 +30,55 @@ class DeviceInline(NoDeleteMixin, admin.TabularInline):
 class PlayerAdmin(ArchiveAdmin):
     list_display = ["name", "id", "created_at", "last_seen", "active"]
     search_fields = ["id", "name"]
-    readonly_fields = ["id", "created_at", "last_seen", "code", "code_issued_at", "archived_at", "stores_list",
-                       "worlds_list"]
-    fields = ["id", "name", "color", "icon", "code", "code_issued_at", "created_at", "last_seen", "archived_at",
+    readonly_fields = ["id", "created_at", "last_seen", "friend_qr", "private_code", "code_issued_at", "archived_at",
+                       "stores_list", "worlds_list"]
+    fields = ["id", "name", "color", "icon", "friend_qr", "private_code", "code_issued_at", "created_at", "last_seen", "archived_at",
               "stores_list", "worlds_list"]
     inlines = [DeviceInline]
+
+    @admin.display(description="My code (adds a friend)")
+    def friend_qr(self, obj):
+        return code_with_qr("friend", obj.friend_code) if obj.friend_code else "None yet: made when they first show it"
+
+    @admin.display(description="Private code (signs in as them)")
+    def private_code(self, obj):
+        return format_html('<a class="button" href="{}">Show…</a> <a class="button" href="{}">Reset…</a>',
+                           reverse("admin:accounts_player_code", args=[obj.pk]),
+                           reverse("admin:accounts_player_code_reset", args=[obj.pk]))
+
+    def get_urls(self):
+        view = self.admin_site.admin_view
+        return [path("<uuid:pk>/private-code/", view(self.show_code), name="accounts_player_code"),
+                path("<uuid:pk>/private-code/reset/", view(self.reset_code), name="accounts_player_code_reset"),
+                *super().get_urls()]
+
+    def _player(self, request, pk):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        return get_object_or_404(Player.all_objects, pk=pk)
+
+    def show_code(self, request, pk):
+        p = self._player(request, pk)
+        if request.method != "POST":
+            return ask(self, request, p, f"Show {p.name}'s private code?", [
+                "It works like a password: whoever has it can sign in as them, with all their saves.",
+                "It's noted that you looked."], "Show it")
+        self.log_change(request, p, "Looked at the private code.")
+        return ask(self, request, p, f"{p.name}'s private code", [
+            "On their phone: Settings, Your player, Scan a code. Scan it, or type the words.",
+            *(["They are archived: restore them first, until then it doesn't work."] if p.archived else [])],
+            shown=code_with_qr("player", p.code))
+
+    def reset_code(self, request, pk):
+        p = self._player(request, pk)
+        if request.method != "POST":
+            return ask(self, request, p, f"Give {p.name} a new private code?", [
+                "The old one stops working. Devices already signed in stay signed in.",
+                "For a lost phone, archive that phone too, under Devices: that signs it out."], "Make a new code")
+        p.new_code()
+        self.log_change(request, p, "Made a new private code.")
+        self.message_user(request, f"{p.name} has a new private code. The old one no longer works.", messages.SUCCESS)
+        return redirect("admin:accounts_player_change", p.pk)
 
     def after_archive(self, rows):
         """Signed out everywhere at once and off their friends' lists. Everything else stays as it is, for a restore;

@@ -1,8 +1,9 @@
 """Staff admin for worlds and rooms: members, invite codes, host lease; archive (delete) and restore."""
 
 from django.contrib import admin
+from django.utils.html import format_html_join
 
-from fold.admin_tools import ArchiveAdmin, NoDeleteMixin, archive_selected
+from fold.admin_tools import ArchiveAdmin, NoDeleteMixin, archive_selected, code_with_qr
 
 from .models import Invite, Member, World
 
@@ -42,9 +43,18 @@ class WorldAdmin(ArchiveAdmin):
     list_filter = ["game", "persistent"]
     list_select_related = ["owner"]
     search_fields = ["id", "name", "owner__name", "owner__id"]
-    readonly_fields = ["id", "owner", "created_at", "updated_at", "host_device", "lease_until", "host_epoch",
-                       "restores", "archived_at"]
+    # (game, persistent: a slip there would turn a world into a room, which closes by itself)
+    readonly_fields = ["id", "game", "persistent", "owner", "created_at", "updated_at", "host_device", "lease_until", "host_epoch",
+                       "restores", "archived_at", "invite_qr"]
     inlines = [MemberInline, InviteInline]
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="Invite code (joins this world)")
+    def invite_qr(self, obj):
+        live = [(code_with_qr("invite", i.code),) for i in obj.invites.filter(revoked_at__isnull=True)]
+        return format_html_join("", "{}", live) or "None yet: made when someone first invites"
 
     def after_archive(self, rows):
         from . import presence

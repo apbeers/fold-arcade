@@ -1,7 +1,28 @@
-"""Shared admin pieces: Archive / Restore actions, an Active/Archived filter, and no deleting."""
+"""Shared admin pieces: Archive / Restore actions, an Active/Archived filter, no deleting, a code with its QR,
+and a page that asks before it does something."""
 
+import segno
 from django.contrib import admin, messages
+from django.template.response import TemplateResponse
 from django.utils import timezone
+from django.utils.html import format_html
+from django.utils.safestring import mark_safe
+
+SITE = "https://andrewbeers.me/fold-arcade/"  # (with TAGS, the same link the app's own QR codes carry: kit/codes.js)
+TAGS = {"player": "p", "friend": "f", "invite": "w"}
+
+
+def code_with_qr(kind, code):
+    """The words, and the QR a phone scans. Drawn here: the code goes to no other service."""
+    svg = segno.make(f"{SITE}#{TAGS[kind]}={code}", error="m", micro=False).svg_inline(scale=5, dark="#000", light="#fff")
+    return format_html("<div><strong>{}</strong></div>{}", code, mark_safe(svg))  # noqa: S308 (segno's own drawing)
+
+
+def ask(page, request, obj, title, lines=(), button=None, **more):
+    """A page of its own: what is about to happen and one button to do it (none: just what is shown)."""
+    context = {**page.admin_site.each_context(request), "title": title, "lines": lines, "button": button, "object": obj,
+               "opts": page.model._meta, **more}
+    return TemplateResponse(request, "admin/ask.html", context)  # (admin_view: never cached)
 
 
 class ArchivedFilter(admin.SimpleListFilter):

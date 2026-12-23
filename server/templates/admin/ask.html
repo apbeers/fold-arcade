@@ -1,0 +1,12 @@
+{% extends "admin/base_site.html" %}
+{% load admin_urls %}
+{% block content %}
+{% for line in lines %}<p>{{ line }}</p>{% endfor %}
+{% if shown %}{{ shown }}{% endif %}
+<form method="post"{% if file %} enctype="multipart/form-data"{% endif %}>{% csrf_token %}
+  {% if file %}<p><input type="file" name="file" accept=".json,application/json" required></p>{% endif %}
+  {% if other %}<p><label><input type="checkbox" name="other"> {{ other }}</label></p>{% endif %}
+  {% if button %}<input type="submit" value="{{ button }}">{% endif %}
+  <a href="{% url opts|admin_urlname:'change' object.pk %}" class="button cancel-link">Back</a>
+</form>
+{% endblock %}
