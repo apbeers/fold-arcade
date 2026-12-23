@@ -58,4 +58,4 @@ Not a long feature list. A much bigger version (stories, eras, talking villagers
 3. Tell the person what changed, what to try on the phone, and what you couldn't test (real phones, cameras, two devices).
 
 Keep these files short: what the code can't say, with the reason. Details go in the header of the file they are
-about. `bots/docs.mjs` checks their size and their links.
+about. `tools/tests/checks/docs.mjs` checks their size and their links.

@@ -1,0 +1,247 @@
+// Cragmoor played together, in plain Node: two copies of the game with the kit's online play over an
+// in-memory server (lib/fakecloud.mjs; games/cragmoor/tests/online.mjs does the real one) and each with a
+// fake k.worlds. The host's world and edits reach the guest; the guest's digging, hits and chest
+// moves reach the host; creatures chase and hurt the guest. Then the shared world as copies:
+// the guest keeps one, both play apart, and meeting again merges them (the host's copy wins
+// where both changed a block); either phone can host it; the guest's own world stays too.
+//
+//   node games/cragmoor/tests/together.mjs
+
+import '../../../tools/tests/lib/clock.mjs';
+import { loadGame, check, done } from '../../../tools/tests/lib/kit-stub.mjs';
+import { twoPhones } from './lib/cragmoor.mjs';
+import { B, I } from '../defs.js';
+import { countItem } from '../inventory.js';
+
+const { hub, startGame, both, until, joinUp } = twoPhones();
+const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+const host = await startGame(4242);
+const guest = await startGame(777);
+const H = () => host.debug.S, Gs = () => guest.debug.S;
+const HP = () => H().player, GP = () => Gs().player;
+check('two games running, in different worlds', H().phase === 'play' && Gs().phase === 'play' && H().seed !== Gs().seed);
+
+// the guest's own world, to see it again later
+guest.debug.give(I.apple, 7);
+const ownSeed = Gs().seed, ownApples = countItem(GP().inv, I.apple);
+await both(host, guest, 0.2);
+
+// the host changes a block before anyone joins: the guest must still see it
+const [hx, hz] = [Math.floor(HP().x) + 3, Math.floor(HP().z)];
+const hy = host.debug.world.surface(hx, hz) + 1;
+host.debug.world.set(hx, hy, hz, B.ashplanks, 0);
+
+// host's world goes online, the guest joins with its code, both games running while it happens
+await joinUp(host, guest);
+check('the guest joins the host’s world with its code', host.debug.T.host && guest.debug.T.guest && guest.debug.T.s.hostId === host.debug.T.s.me, JSON.stringify([host.debug.T.role, guest.debug.T.role, host.k.notices, guest.k.notices]));
+const welcomed = await until(host, guest, () => guest.debug.T.welcomed && !GP().frozen, 15);
+check('the guest is welcomed into the host’s world', welcomed && Gs().seed === H().seed && Gs().worldId === H().worldId, `guest seed ${Gs().seed}, host ${H().seed}`);
+const ownId = guest.debug.worldList().find((w) => w.seed === ownSeed)?.id;
+check('the guest’s own world is kept on their phone', !!ownId && !!(await guest.k.worlds.store(ownId).get('meta')));
+check('the guest arrives next to the host', Math.hypot(GP().x - HP().x, GP().z - HP().z) < 4, `${Math.hypot(GP().x - HP().x, GP().z - HP().z).toFixed(1)} apart`);
+await until(host, guest, () => guest.debug.world.get(hx, hy, hz) >= 0, 5);
+check('the guest sees what the host built before they came', guest.debug.world.get(hx, hy, hz) === B.ashplanks);
+check('the shared world is what the guest’s phone saves now', guest.game.save(guest.k)?.worldId === H().worldId && guest.debug.worldList()[0].shared);
+
+// edits both ways
+const gx = Math.floor(GP().x) - 2, gz = Math.floor(GP().z) + 1;
+const gy = guest.debug.world.surface(gx, gz) + 1;
+guest.debug.world.set(gx, gy, gz, B.rubble, 0);
+const sawGuest = await until(host, guest, () => host.debug.world.get(gx, gy, gz) === B.rubble, 3);
+check('a block the guest places appears for the host', sawGuest);
+host.debug.world.set(hx, hy, hz, 0, 0);
+const sawHost = await until(host, guest, () => guest.debug.world.get(hx, hy, hz) === 0, 3);
+check('a block the host breaks goes for the guest', sawHost);
+
+// each sees the other
+await both(host, guest, 0.6);
+const fig = H().others?.[0];
+check('the host sees the guest where they are', fig && Math.hypot(fig.x - GP().x, fig.z - GP().z) < 0.6, fig ? `${Math.hypot(fig.x - GP().x, fig.z - GP().z).toFixed(2)} off` : 'no one');
+check('the guest sees the host', Gs().others?.length === 1 && Math.hypot(Gs().others[0].x - HP().x, Gs().others[0].z - HP().z) < 0.6);
+check('other players are drawn as figures', /^friend\d$/.test(guest.debug.T.figures()[0]?.type) && /^friend\d$/.test(host.debug.T.figures()[0]?.type));
+// facing each other: each figure's front (where a creature looks: +sin, +cos of its yaw) is towards the other player
+{
+  const at = (P, Q) => { P.yaw = Math.atan2(-(Q.x - P.x), -(Q.z - P.z)); };
+  GP().x = HP().x + 3; at(HP(), GP()); at(GP(), HP());
+  const front = (f, me) => (Math.sin(f.yaw) * (me.x - f.x) + Math.cos(f.yaw) * (me.z - f.z)) / Math.hypot(me.x - f.x, me.z - f.z);
+  let a, b;
+  await until(host, guest, () => (a = front(host.debug.T.figures()[0], HP())) > 0.9 && (b = front(guest.debug.T.figures()[0], GP())) > 0.9, 3);
+  check('two players facing each other see each other’s face', a > 0.9 && b > 0.9, `${a.toFixed(2)} ${b.toFixed(2)}`);
+}
+
+// the host's time of day and mode
+host.debug.setTime(0.3);
+await both(host, guest, 0.3);
+check('the guest has the host’s time of day', Math.abs(Gs().time - H().time) < 0.003, `${Gs().time.toFixed(4)} vs ${H().time.toFixed(4)}`);
+
+// creatures: the host's tusker near the guest shows up for the guest, who hits it
+const tusk = host.debug.spawnMob('tusker', GP().x + 1.5, GP().y, GP().z);
+H().mobs.push(tusk);
+await both(host, guest, 0.5);
+const seen = Gs().mobs.find((m) => m.id === tusk.id);
+check('the guest sees the host’s creatures', !!seen && Math.hypot(seen.x - tusk.x, seen.z - tusk.z) < 1, seen ? `${Math.hypot(seen.x - tusk.x, seen.z - tusk.z).toFixed(2)} off` : 'not there');
+const meat0 = countItem(GP().inv, 133);
+for (let i = 0; i < 12 && tusk.hp > 0; i++) {
+  guest.debug.T.s.send('hit', { id: tusk.id, dmg: 2, x: GP().x, z: GP().z }, 0);
+  await both(host, guest, 0.1);
+}
+check('the guest’s hits hurt it on the host', tusk.hp <= 0);
+await both(host, guest, 0.4);
+check('what it drops goes to the guest', countItem(GP().inv, 133) > meat0 && !Gs().mobs.some((m) => m.id === tusk.id), `meat ${meat0} → ${countItem(GP().inv, 133)}`);
+
+// a monster goes for the guest, not the host who stands further off
+HP().x += 12;
+await both(host, guest, 0.3);
+const hp0 = GP().hp;
+const sham = host.debug.spawnMob('shambler', GP().x + 1, GP().y, GP().z);
+H().mobs.push(sham);
+const hurt = await until(host, guest, () => GP().hp < hp0, 4);
+check('the host’s monsters hurt the guest', hurt, `hp ${hp0} → ${GP().hp}`);
+H().mobs = H().mobs.filter((m) => m !== sham);
+
+// a chest: the guest puts something in, the host has it
+const cx = gx, cz = gz + 2, cy = guest.debug.world.surface(cx, cz) + 1;
+host.debug.world.set(cx, cy, cz, B.chest, 0);
+H().chests[`${cx},${cy},${cz}`] = new Array(27).fill(null);
+await both(host, guest, 0.3);
+guest.debug.interact({ x: cx, y: cy, z: cz, id: B.chest }, guest.k);
+check('the guest opens the host’s chest', Gs().ui?.screen === 'chest' && Gs().ui.chest.key === `${cx},${cy},${cz}`);
+Gs().ui.chest.slots[0] = { id: I.apple, n: 2 };
+await both(host, guest, 0.6);
+check('what the guest puts in a chest is in it for the host', H().chests[`${cx},${cy},${cz}`]?.[0]?.id === I.apple);
+Gs().ui = null;
+
+// the host's mode
+host.debug.S.setMode('creative');
+await both(host, guest, 0.3);
+check('the host’s game mode reaches the guest', Gs().creative === true);
+Gs().setMode('survival');
+check('only the host changes the mode', Gs().creative === true);
+host.debug.S.setMode('survival');
+await both(host, guest, 0.3);
+
+// the guest's copy catches up with everything the host had changed
+await until(host, guest, () => !host.debug.T.streams.size, 10);
+await both(host, guest, 0.3);
+const hostKeys = host.debug.world.editedKeys().sort().join(' ');
+check('the guest’s phone holds every chunk the host changed', hostKeys.split(' ').every((k) => guest.debug.world.editedKeys().includes(k)), `${hostKeys.split(' ').length} chunks`);
+
+// leaving: the guest stays in the shared world, on their own copy, and the host keeps their things
+guest.debug.give(I.torch, 5);
+guest.debug.T.end('bye');
+await both(host, guest, 0.5);
+check('a guest who leaves plays on in the shared world, alone', !guest.debug.T.s && Gs().worldId === H().worldId && Gs().phase === 'play' && guest.debug.world.track);
+check('the host sees them go, and stays online for them to come back', host.debug.T.host && !H().others.length && H().phase === 'play');
+const kept = Object.values(H().guests || {})[0];
+check('the host keeps the guest’s bag too', kept && countItem(kept.inv, I.torch) === 5);
+host.debug.T.end('done');
+await both(host, guest, 0.2);
+check('when everyone has been together, the change count starts afresh', host.debug.world.changes.size === 0 && guest.debug.world.changes.size === 0);
+
+// apart: both change things. Same spot (X): the host's will win; Y only the host; Z only the guest
+const spot = (dx) => { const x = Math.floor(HP().x) + dx, z = Math.floor(HP().z) - 3; return [x, host.debug.world.surface(x, z) + 1, z]; };
+const X = spot(-4), Y = spot(-6), Z = spot(-8);
+host.debug.world.set(...X, B.ashplanks, 0);
+host.debug.world.set(...Y, B.ashplanks, 0);
+guest.debug.world.set(...X, B.rubble, 0);
+guest.debug.world.set(...Z, B.rubble, 0);
+// the guest also puts something in the chest from before
+guest.debug.interact({ x: cx, y: cy, z: cz, id: B.chest }, guest.k);
+Gs().ui.chest.slots[5] = { id: I.torch, n: 3 };
+await both(host, guest, 0.1);
+Gs().ui = null;
+await both(host, guest, 0.5);
+check('apart, each copy notes its own changes', host.debug.world.changes.size >= 2 && guest.debug.world.changes.size >= 2 && Gs().chestChanged[`${cx},${cy},${cz}`] === 1,
+  `host ${host.debug.world.changes.size}, guest ${guest.debug.world.changes.size}`);
+
+// the guest goes back to their own world for a bit
+const sharedId = H().worldId;
+await guest.debug.switchWorld(ownId);
+await both(host, guest, 0.5);
+check('the guest can switch back to their own world', Gs().worldId === ownId && Gs().seed === ownSeed && countItem(GP().inv, I.apple) === ownApples, `seed ${Gs().seed}, apples ${countItem(GP().inv, I.apple)}`);
+
+// together again, the host hosting: merged, the host's copy winning on X
+await joinUp(host, guest);
+await until(host, guest, () => !GP().frozen, 15);
+await until(host, guest, () => !host.debug.T.streams.size, 10);
+await both(host, guest, 0.5);
+const hw = host.debug.world, gw = guest.debug.world;
+check('back together: the guest is in the shared world again', Gs().worldId === sharedId && countItem(GP().inv, I.torch) >= 5);
+check('what only the guest changed is in the host’s world now', hw.get(...Z) === B.rubble);
+check('where both changed the same block, the host’s copy wins', hw.get(...X) === B.ashplanks && gw.get(...X) === B.ashplanks, `host ${hw.get(...X)}, guest ${gw.get(...X)}`);
+check('what only the host changed reaches the guest', gw.get(...Y) === B.ashplanks && gw.get(...Z) === B.rubble);
+check('the guest’s chest change is merged too', H().chests[`${cx},${cy},${cz}`]?.[5]?.id === I.torch);
+
+// the other way round: the guest hosts the shared world, and their copy wins
+host.debug.T.end('done');
+await both(host, guest, 0.3);
+const W = spot(-10);
+host.debug.world.set(...W, B.ashplanks, 0);
+guest.debug.world.set(...W, B.rubble, 0);
+await both(host, guest, 0.3);
+await joinUp(guest, host);
+await until(host, guest, () => !HP().frozen, 15);
+await both(host, guest, 0.5);
+check('either phone can host the shared world: then its copy wins', host.debug.T.guest && guest.debug.T.host && H().worldId === sharedId && host.debug.world.get(...W) === B.rubble, `${host.debug.world.get(...W)}`);
+
+// the guest ending it: the other phone plays on in the world
+guest.debug.T.end('done');
+await until(host, guest, () => host.debug.T.host, 8);
+check('when the host leaves, the other phone takes the world over', host.debug.T.host && H().worldId === sharedId && H().phase === 'play', `${host.debug.T.role}`);
+check('and the one who left carries on alone', !guest.debug.T.s && Gs().phase === 'play' && !guest.debug.world.onSet);
+host.debug.T.end('done');
+await both(host, guest, 0.3);
+
+// ---------------------------------------------------------------- rejoining from the main menu
+// The host's phone drops off without a word, then from the main menu this phone opens another world (a
+// game with nobody left in it used to still count as playing together, and the menu did nothing).
+{
+  await joinUp(guest, host);
+  guest.k.online.drop();
+  await until(host, guest, () => host.debug.T.host, 8);
+  check('when the host’s phone vanishes, the guest takes the world over', host.debug.T.host && H().phase === 'play');
+  host.debug.T.end('done');
+  guest.debug.T.end('done');
+  await both(host, guest, 0.5);
+  guest.k.online = hub.online('cragmoor', 'Back again');
+  guest.debug.toTitle();
+  await both(host, guest, 0.2);
+  const H2 = guest.debug.home, pick = (id) => { H2.sel = guest.debug.savedWorlds().findIndex((w) => w.id === id); };
+  check('Main menu → the list of worlds on the phone', Gs().phase === 'title' && H2.page === 'single' && guest.debug.savedWorlds().some((w) => w.id === ownId), `${H2.page}`);
+  pick(ownId); guest.game.update(1 / 60, guest.k); guest.tap('a');   // (the highlight follows the pick on the next step)
+  await until(host, guest, () => Gs().worldId === ownId && Gs().phase === 'play', 5);
+  check('…and A opens one', Gs().worldId === ownId && Gs().phase === 'play' && countItem(GP().inv, I.apple) === ownApples, `${Gs().worldId} ${Gs().phase}`);
+  // a join that never finished (the server never answered) doesn't stop the menu either
+  guest.debug.toTitle();
+  await both(host, guest, 0.2);
+  guest.k.online.deaf();
+  guest.debug.T.enterOnline(sharedId);
+  await both(host, guest, 0.3);
+  const hanging = !!guest.debug.T.s;
+  guest.debug.homePage('single');
+  pick(ownId); guest.game.update(1 / 60, guest.k); guest.tap('a');   // (the highlight follows the pick on the next step)
+  await until(host, guest, () => Gs().phase === 'play', 5);
+  check('a hanging join is ended when you pick a world on the main menu, which opens', hanging && !guest.debug.T.s && Gs().worldId === ownId && Gs().phase === 'play');
+  // reopening the app: the main menu, nothing left over, and Continue opens the world played last
+  const data = guest.game.save(guest.k);
+  const again = await loadGame('cragmoor');
+  Object.assign(again.store, guest.store);
+  again.k.worlds = guest.k.worlds; again.k.online = hub.online('cragmoor', 'Reopened');
+  again.game.init(again.k);
+  again.game.load(JSON.parse(JSON.stringify(data)), again.k, { opening: true });
+  for (let i = 0; i < 10; i++) { again.game.update(1 / 60, again.k); await sleep(); }
+  const ah = again.debug.home;
+  check('reopened, the app shows the main menu, not playing together', again.debug.S.phase === 'title' && ah.page === 'main' && !again.debug.T.s);
+  again.tap('a'); again.tap('a');                      // Singleplayer → the newest world
+  for (let i = 0; i < 60 && again.debug.S.phase !== 'play'; i++) { again.game.update(1 / 60, again.k); await sleep(); }
+  check('…and Singleplayer → A opens the world played last', again.debug.S.worldId === ownId && again.debug.S.phase === 'play');
+}
+
+// a world can be deleted from a phone
+await guest.debug.switchWorld(sharedId);
+await guest.debug.deleteWorld(ownId);
+check('a world can be deleted from the phone', !guest.debug.worldList().some((w) => w.id === ownId) && !(await guest.k.worlds.store(ownId).get('meta')));
+
+done();
+process.exit(process.exitCode);

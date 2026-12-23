@@ -23,9 +23,9 @@ if (existsSync(dest)) {
 }
 
 cpSync(join(root, 'games', '_template'), dest, { recursive: true });
-for (const f of readdirSync(dest)) {
-  const p = join(dest, f);
-  writeFileSync(p, readFileSync(p, 'utf8').replaceAll('__TITLE__', title));
+for (const e of readdirSync(dest, { recursive: true, withFileTypes: true })) {
+  const p = join(e.parentPath, e.name);
+  if (e.isFile()) writeFileSync(p, readFileSync(p, 'utf8').replaceAll('__TITLE__', title).replaceAll('__ID__', id));
 }
 
 const registry = join(root, 'games', 'games.js');
@@ -41,4 +41,5 @@ const entry = `  { id: '${id}', title: ${JSON.stringify(title)}, blurb: '', colo
 writeFileSync(registry, src.replace(marker, entry + marker));
 
 console.log(`Created games/${id}/game.js and added "${title}" to games/games.js`);
+console.log(`Its first test: node games/${id}/tests/play.mjs`);
 console.log(`Play it at play.html?g=${id}`);

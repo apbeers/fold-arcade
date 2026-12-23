@@ -25,7 +25,7 @@ and the game carries on on the other screen. Resizes are debounced and only re-l
 really changes, so turning or folding doesn't flicker. Every size or event (resize, orientationchange,
 visualViewport, fullscreen, pageshow, focus, becoming visible) re-measures, and again after 100 ms, 350 ms and
 1 s, because iOS reports `innerHeight` late. The same screen size gives the same layout whatever came before
-(`browser/layout-folds.cjs` checks folds against a cold start). Menus fit their text again on every layout, when
+(`kit/tests/layout-folds.cjs` checks folds against a cold start). Menus fit their text again on every layout, when
 their stylesheet or fonts arrive and when cut off (`kit/frame.js` `fit`; text shrinks to 11 px before scrolling).
 
 ### The status bar pill (outer screen)
@@ -63,5 +63,5 @@ does this for you: `page(b, viewport, { duo, standalone, inner, desktop })`.
 Android phones and foldables (Chrome) play like any plain phone: upright, game on top, controller below;
 sideways asks to turn upright unless a controller is connected. A foldable's fold is used when Chrome
 reports it (Viewport Segments). Back opens and closes the pause menu instead of leaving a game. The iOS
-installed-app height fix is iOS only. `tools/tests/browser/android.cjs` checks a Pixel, a Galaxy S, a
+installed-app height fix is iOS only. `kit/tests/android.cjs` checks a Pixel, a Galaxy S, a
 Galaxy Z Fold (open) and a Z Flip, the Back gesture, sideways, and offline play with the 3D game.

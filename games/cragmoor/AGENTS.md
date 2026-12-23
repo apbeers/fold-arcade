@@ -46,12 +46,12 @@ better over adding a thing.
 - **Peaceful is the player's own, Creative is the world's.** In one world a peaceful player and a surviving one stand side by
   side; ask `mobs.js` `isPeaceful` about the player, never about the world.
 - **The frame budget is tight.** Heavy work goes to the workers or runs once, never over every block every frame. With Shaders
-  off the picture must not change when you add a look (`browser/cragmoor-looks.cjs` compares pixels).
-- **Labels stay inside their boxes:** a new screen joins `browser/cragmoor-menus.cjs`.
+  off the picture must not change when you add a look (`games/cragmoor/tests/slow/looks.cjs` compares pixels).
+- **Labels stay inside their boxes:** a new screen joins `games/cragmoor/tests/menus.cjs`.
 
 ## Trying it
 
 - `tools/tests/run.sh --changed` picks the right part of a long list; `run.sh cragmoor` runs all of it.
-- To see something: `node tools/cragmoor-shot.cjs <name> "<js, with d = _debug>"`, for example
+- To see something: `node games/cragmoor/tests/tools/shot.cjs <name> "<js, with d = _debug>"`, for example
   `"d.openScreen(d.S, 'guide')"` (`tools/test-server.sh start` first), writes `tools/tests/out/shot-<name>.png`.
-- `node tools/cragmoor-renderbench.cjs <label>` measures fixed views; `--diff A B` compares them.
+- `node games/cragmoor/tests/tools/renderbench.cjs <label>` measures fixed views; `--diff A B` compares them.

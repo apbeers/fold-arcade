@@ -409,7 +409,7 @@ export const game = {
 };
 export default game;
 
-// For the tests (tools/tests/bots/cragmoor.mjs).
+// For the tests (games/cragmoor/tests/).
 export const _debug = {
   get S() { return S; },
   get world() { return world; },

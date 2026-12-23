@@ -1,6 +1,6 @@
 // The arcade's word codes, read the same way everywhere (the scanner, the paste box, a link opened from a
 // QR): what kind of code some text is, and the link a QR carries for it (server/API.md → Codes). The word list
-// is the server's (server/accounts/codes.py; bots/kit-codes.mjs checks they match). Pure: no DOM, no network.
+// is the server's (server/accounts/codes.py; kit/tests/codes.mjs checks they match). Pure: no DOM, no network.
 //
 //   readCode(text)        { kind: 'player' | 'friend' | 'invite', code } or null ("That's not a Fold Arcade
 //                         code"): a link with #p= / #f= / #w=, or the bare words in any case and spacing;

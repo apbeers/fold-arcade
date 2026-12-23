@@ -2,7 +2,7 @@
 // screen. Two halves:
 //
 //   the watch    a small script inside each page itself (<script id="opening">, the same in play.html, index.html
-//                and settings.html: bots/kit-opening.mjs checks), because it must run when nothing else arrives
+//                and settings.html: kit/tests/opening.mjs checks), because it must run when nothing else arrives
 //                (a dead service worker hangs every file). It draws "Opening..." from the first moment (a game's
 //                page), counts the time since the last sign of life (a file arrived, the storage answered), and:
 //                  no sign of life for 6 s      opens the page again by itself, once: never twice in a row

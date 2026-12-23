@@ -57,7 +57,7 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ]; then base="origin/$BASE_REF"
           elif [ "$EVENT" = schedule ] || [ "$CALLED" = Tests ]; then
-            if [ "$GATE_PART" = bots ]; then tools/tests/run.sh bots server
+            if [ "$GATE_PART" = bots ]; then tools/tests/run.sh bots
             else JOBS=2 tools/tests/run.sh browser; fi    # (two at once: the 3D ones draw in software)
             exit
           else

@@ -2,7 +2,7 @@
 // Settings, share and scan, menus, notices) and the controller. A theme is a file of named values
 // (kit/themes/<id>.js, listed in kit/themes/index.js); this file writes them out as CSS variables (--fa-<name>)
 // and puts the player's choice on the page as <html data-theme="…">. The css files and pad.js only ever read the
-// variables: a colour written anywhere else fails tools/tests/bots/theme.mjs, because it would not switch.
+// variables: a colour written anywhere else fails kit/tests/theme.mjs, because it would not switch.
 //
 // The choice is a synced setting (platform/settings/theme), so it follows the player to their other devices, and
 // applies at once with no reload. A theme with `light` and `dark` is dark unless the player picks Light, or Auto (what

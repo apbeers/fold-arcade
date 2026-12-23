@@ -43,5 +43,5 @@ phone writes, and each player their own record, so two phones never fight over o
 
 - `?server=http://localhost:<port>` points the arcade at another server; tests start their own
   (`tools/tests/lib/platform-server.mjs`, needs `uv`). `lib/fakecloud.mjs` holds rooms in memory for quick bots.
-- `bots/kit-online.mjs` is the contract: several phones in one process against the real server.
+- `kit/tests/online.mjs` is the contract: several phones in one process against the real server.
 - When joining didn't work for someone: the debug log, `server/AGENTS.md`. Every attempt has an id both phones and the server use.

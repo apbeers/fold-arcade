@@ -28,7 +28,7 @@ Versions are listed for Copy report through `dataVersions` in `game.js` (`F.save
 - A save step may get a whole save (the slot), or only the world's part or a player's part: touch only what's there.
 - Never remove or change a shipped step: old saves still need it. Steps get plain data and must not
   depend on anything else in the game that may change later.
-- Add a check to `tools/tests/bots/cragmoor-saves.mjs` for the new step with data in the old shape.
+- Add a check to `games/cragmoor/tests/saves.mjs` for the new step with data in the old shape.
 
 **What keeps saves safe** (keep it that way when changing `world.js`, `worlds.js` or `together.js`):
 

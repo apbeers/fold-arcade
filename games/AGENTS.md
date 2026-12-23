@@ -11,8 +11,9 @@ A game is a folder, `games/<id>/`, whose `game.js` exports the game. It sees onl
 2. Build it with the kit's pieces. Say how to play in the game itself: names on the buttons (`padLabels`), a line on
    the title, a word as each new thing turns up. There is no manual. A game with more to learn has a How to play page
    in its own menu (`strumline`, `knockabout`).
-3. Test: the smoke tests (every screen, random play, save and resume) find it by its line in `games.js`. Physics, AI or
-   rules get a bot, `games/<id>/tests/play.mjs` (copy Snake’s), reading the game through its `_debug` export.
+3. Test: `tools/tests/run.sh --changed` runs your game's own tests, `games/<id>/tests/`, and the smoke tests (every screen, random
+   play, save and resume) on your game alone: under a minute, and no other game's. The copy comes with a first test,
+   `games/<id>/tests/play.mjs`: add a check there for each rule. More files beside it are found by themselves; long ones go in `tests/slow/`.
 4. `node tools/thumbs.cjs <id>` makes its picture for the home screen (`tools/test-server.sh start` first).
 
 ```js

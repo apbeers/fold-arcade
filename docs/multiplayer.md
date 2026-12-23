@@ -24,7 +24,7 @@ while (ls.ready()) { step(ls.inputs()); ls.advance(hash); }
 frames at a time (the server limits messages) and are scheduled ahead by the round trip, so a slow connection
 feels a little laggy rather than stuttering. The game's step must be deterministic: its own seeded random
 numbers, no clocks, nothing outside its inputs. Examples: `games/knockabout/sim.js`, `games/rivet/`.
-Tests: `tools/tests/bots/kit-duo.mjs` (real server), `bots/knockabout.mjs`, `bots/rivet-duo.mjs`.
+Tests: `kit/tests/duo.mjs` (real server), `games/knockabout/tests/play.mjs`, `games/rivet/tests/duo.mjs`.
 
 ## Model 2: host-led room, up to four phones or more (`together`, `kit/online.js`)
 
@@ -33,8 +33,8 @@ sends the world; if the host leaves or drops, another phone takes over. The room
 events are at the top of `kit/online.js`; the smallest example is `games/_template/game.js`. Guests send with
 `room.send(type, data)`; add `{ live: true }` for positions (an old one is worth nothing) and `{ resend: true }` for what must
 not be lost when the host changes. `chat: true` adds the chat overlay. Big messages are split for you; `new k.net.Smooth({ delay, angles })` smooths other players.
-Examples: `games/cragmoor/together.js`, `games/karts/online.js`. Tests: `bots/kit-online.mjs`,
-`bots/together.mjs`, `bots/karts-online.mjs`, `bots/cragmoor-online.mjs`.
+Examples: `games/cragmoor/together.js`, `games/karts/online.js`. Tests: `kit/tests/online.mjs`,
+`games/cragmoor/tests/together.mjs`, `games/karts/tests/online.mjs`, `games/cragmoor/tests/online.mjs`.
 
 ## Things to know
 

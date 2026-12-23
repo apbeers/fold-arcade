@@ -1,5 +1,5 @@
 // The games, from games/games.js: the tests that go through every game ask here, so a new game is covered by
-// the smoke tests (browser/screens, browser/saves, bots/monkey) with no list to edit.
+// the smoke tests (tools/tests/smoke/screens.cjs, tools/tests/smoke/saves.cjs, tools/tests/smoke/monkey.mjs) with no list to edit.
 //
 //   import { gameIds, is3d, resumes } from '../lib/games.mjs';   (in a .cjs test: await import('../lib/games.mjs'))
 
@@ -16,7 +16,7 @@ export function gameIds() {
   const want = (process.env.FOLD_GAMES || '').split(',').filter(Boolean);
   return GAMES.map((g) => g.id).filter((id) => !want.length || want.includes(id));
 }
-// Draws with Three.js: too slow for the 2D smoke tests, so browser/screens runs it on software WebGL instead.
+// Draws with Three.js: too slow for the 2D smoke tests, so tools/tests/smoke/screens.cjs runs it on software WebGL instead.
 export const is3d = (id) => /^\s*renderer: 'three'/m.test(readFileSync(join(root, 'games', id, 'game.js'), 'utf8'));
 // Keeps a game in progress: it has a save() that isn't just "return null" (nothing to resume).
 export const resumes = (id) => /^\s*(?:async\s+)?save\s*\([^)]*\)\s*\{(?!\s*return null;?\s*\})/m.test(source(id));

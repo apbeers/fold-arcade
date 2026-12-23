@@ -3,20 +3,18 @@
 # Playwright, against a local server of this run's own).
 #
 #   tools/tests/run.sh --changed       the tests your change needs (this branch since origin/main, plus
-#                                      uncommitted files), each with why; everything if shared core changed
+#                                      uncommitted files), each with why; --changed --slow: the slow ones too
 #   tools/tests/run.sh --changed main  …compared with another base
-#   tools/tests/run.sh --gate <base>   what must pass before a deploy: the bots the change since <base> needs and
-#                                      a short browser smoke (GATE in map.mjs)
-#   tools/tests/run.sh --area kit      the files that matter for one area (--area list: the areas)
-#   tools/tests/run.sh                 everything (when --changed says shared core changed)
-#   tools/tests/run.sh bots            just the game bots (no browser);  browser: just the browser tests
-#   tools/tests/run.sh server          the platform server's tests (pytest via uv; in "all" when uv is installed)
-#   tools/tests/run.sh cragmoor        every test whose path contains "cragmoor" (several names at once too)
+#   tools/tests/run.sh --gate <base>   what must pass before a deploy (GATE in map.mjs)
+#   tools/tests/run.sh --after <base>  what GitHub runs after a push: more, slow ones too
+#   tools/tests/run.sh                 everything
+#   tools/tests/run.sh bots            just the ones in plain Node;  browser: just the browser tests
+#   tools/tests/run.sh games/karts online   every test whose path contains one of these
 #   JOBS=2 tools/tests/run.sh          how many run at once (default: as many as the machine has free)
 #   REPEAT=5 tools/tests/run.sh knockabout   run each file 5 times (hunting a flaky check)
 #   TEST_SEED=random tools/tests/run.sh bots   bots with new random numbers (default: the same every run)
 #
-# Which tests a path needs is tools/tests/map.mjs (bots/testmap.mjs keeps it complete). Each test's output
+# Which tests a path needs is tools/tests/map.mjs (tools/tests/checks/testmap.mjs keeps it complete). Each test's output
 # is printed when it finishes, with its time. Only FAIL lines and summaries are shown unless VERBOSE=1.
 # Screenshots go to tools/tests/out/.
 #
@@ -38,44 +36,37 @@
 cd "$(dirname "$0")/../.." || exit 1
 ROOT=$PWD DIR=tools/tests
 TIMES=$DIR/out/times.txt KNOWN=$DIR/times.txt LOCK=/tmp/fold-arcade-suite.lock
-shopt -s nullglob
-bots=("$DIR"/bots/*.mjs kit/tests/*.mjs games/*/tests/*.mjs) browsers=("$DIR"/browser/*.cjs kit/tests/*.cjs games/*/tests/*.cjs)
-all=("${bots[@]}" "${browsers[@]}")
-command -v uv >/dev/null 2>&1 && all+=("$DIR"/server/pytest.mjs)
+have='.'; command -v uv >/dev/null 2>&1 || have='tests/server/'     # (no uv, no server tests)
+mapfile -t all < <(node $DIR/map.mjs --all | sed 's/^run //; s/ \*$//' | if [ "$have" = . ]; then cat; else grep -v "$have"; fi)
+[ ${#all[@]} -gt 0 ] || { echo "map.mjs failed"; exit 2; }
 
 # Tests as "path games": games is * (all) or the FOLD_GAMES a smoke run is narrowed to (map.mjs).
 tests=()
-from_map() {   # read map.mjs's plan: show why, keep the runs; a "full" line means everything
-  local line full=0 t g
+from_map() {   # run map.mjs with these arguments: show why, keep the runs
+  local plan line
+  plan=$(node "$DIR/map.mjs" "$@") || { echo "map.mjs failed"; exit 2; }
   while IFS= read -r line; do
     case "$line" in
-      why\ *)  echo "${line#why }" ;;
-      run\ *)  read -r t g <<<"${line#run }"; tests+=("$t $g") ;;
-      full\ *) echo "${line#full }"; full=1 ;;
-      none)    echo "nothing to test"; exit 0 ;;
+      why\ *) echo "${line#why }" ;;
+      run\ *) tests+=("${line#run }") ;;
+      none)   echo "nothing to test"; exit 0 ;;
     esac
-  done
-  return $full
+  done <<<"$plan"
 }
+some() { local t; for t in "${all[@]}"; do [[ $t == $1 ]] && tests+=("$t *"); done; }
 [ $# -eq 0 ] && set -- all
 asked="$*"
 while [ $# -gt 0 ]; do
   arg=$1; shift
   case "$arg" in
-    all)     for t in "${all[@]}"; do tests+=("$t *"); done ;;
-    bots)    for t in "${bots[@]}"; do tests+=("$t *"); done ;;
-    browser) for t in "${browsers[@]}"; do tests+=("$t *"); done ;;
-    server)  tests+=("$DIR/server/pytest.mjs *") ;;
-    --area)  a=${1:-list}; shift
-             plan=$(node "$DIR/map.mjs" --area "$a") || { echo "${plan#full }"; exit 2; }
-             if [ "$a" = list ]; then sed 's/^why //' <<<"$plan"; exit 0; fi
-             from_map <<<"$plan" ;;
-    --gate)  plan=$(node "$DIR/map.mjs" --gate "${1:?--gate needs a base commit}") || { echo "map.mjs failed"; exit 2; }
-             shift; from_map <<<"$plan" ;;
-    --changed) base=origin/main; [ -n "${1:-}" ] && [[ $1 != -* ]] && { base=$1; shift; }
-             plan=$(node "$DIR/map.mjs" --changed "$base") || { echo "map.mjs failed"; exit 2; }
-             if ! from_map <<<"$plan"; then echo "→ shared core changed: running everything"; tests=(); for t in "${all[@]}"; do tests+=("$t *"); done; fi ;;
-    *)       for t in "${all[@]}"; do [[ ${t#"$DIR"/} == *"$arg"* ]] && tests+=("$t *"); done ;;
+    all)     some '*' ;;
+    bots)    some '*.mjs' ;;
+    browser) some '*.cjs' ;;
+    --gate|--after) from_map "$arg" "${1:?$arg needs a base commit}"; shift ;;
+    --changed) args=()
+             while [ $# -gt 0 ] && { [ "$1" = --slow ] || [[ $1 != -* ]]; }; do args+=("$1"); shift; done
+             from_map --changed "${args[@]}" ;;
+    *)       some "*$arg*" ;;
   esac
 done
 [ ${#tests[@]} -gt 0 ] || { echo "no test matches: $asked"; exit 2; }
@@ -86,7 +77,7 @@ mapfile -t tests < <(printf '%s\n' "${tests[@]}" | awk '
   { if ($2 == "*" || g[$1] == "*") g[$1] = "*"; else g[$1] = (g[$1] == "" ? $2 : g[$1] "," $2); if (!($1 in o)) { o[$1] = n++; k[n - 1] = $1 } }
   END { for (i = 0; i < n; i++) print k[i] " " g[k[i]] }' | awk -v times="$KNOWN $TIMES" '
   BEGIN { split(times, F, " "); for (i = 1; i <= 2; i++) while ((getline l < F[i]) > 0) { split(l, f, " "); t[f[1]] = f[2] } }
-  { s = ($1 in t) ? t[$1] : ($1 ~ /\.cjs$|cragmoor|together/ ? 60 : 5); print (s <= ($1 ~ /\.cjs$/ ? 10 : 2) ? "0" : "1"), s, $0 }' | sort -k1,1n -k2,2nr -k3)
+  { s = ($1 in t) ? t[$1] : ($1 ~ /\.cjs$/ ? 30 : 5); print (s <= ($1 ~ /\.cjs$/ ? 10 : 2) ? "0" : "1"), s, $0 }' | sort -k1,1n -k2,2nr -k3)
 QUICK=0; for i in "${!tests[@]}"; do [[ ${tests[$i]} == 0\ * ]] && QUICK=$((QUICK + 1)); tests[$i]=${tests[$i]#* }; tests[$i]=${tests[$i]#* }; done
 REPEAT=${REPEAT:-1}
 runs=()

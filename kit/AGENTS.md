@@ -31,13 +31,13 @@ The platform's own pages also use `fold.js` (sections that fold up), `share.js` 
 ## Rules, and why
 
 - **One look, in one place.** Colours, fonts, corners and motion are named values in `themes/<id>.js`; css and code read
-  `var(--fa-name)`. A colour written anywhere else stays behind when the player switches theme, so `bots/theme.mjs`
+  `var(--fa-name)`. A colour written anywhere else stays behind when the player switches theme, so `kit/tests/theme.mjs`
   fails on it. A new theme is one file and one line in `themes/index.js`. A game's `menuTheme` lies over Classic
   whatever the player picked, because its colours were chosen on that.
 - **One menu frame, one kind of notice, one scanner.** Never draw another: the shared ones already stay clear of
   the status bar, work with every input and speak in the same words. Every ✕ is top-left, since the closed Duo's
   status bar covers the top right. (Cragmoor's bag and map are its own, for drag and drop.)
-- **Only `vault.js` and `vault-cloud.js` touch the phone's storage or the server's save API** (`bots/storage-only.mjs`),
+- **Only `vault.js` and `vault-cloud.js` touch the phone's storage or the server's save API** (`tools/tests/checks/storage-only.mjs`),
   so every save gets the same retries, sync and safety. Read `docs/saves.md` before changing either.
 - **A save that fails is never silent.** A `k.db` or world write that keeps failing rejects: the game keeps the data in
   memory and tries again. Never `.catch(() => {})` on a save path.
@@ -61,7 +61,8 @@ The platform's own pages also use `fold.js` (sections that fold up), `share.js` 
 Every game depends on it, and old saves on its storage.
 
 1. Add options; don't change what games already rely on. Say it in the file's header, and in `kit.js`'s if games use it.
-2. A new file needs a line in `tools/tests/map.mjs` (which tests it needs), and a test, `bots/kit-<module>.mjs`.
-3. `tools/tests/run.sh --changed` also smoke-runs every game that uses what you changed.
-4. Layout: `browser/layout.cjs` covers the screens, `browser/layout-folds.cjs` folding in iOS's odd orders. Any order
+2. A new file needs a test, `kit/tests/<file>.mjs` (or `.cjs`, in a browser). Other tests it needs: a line in `kit/tests/lib/parts.mjs`.
+   A new part of `k` is used by one of the games in `kit/tests/games/` too (`kit/tests/contract.mjs`).
+3. `tools/tests/run.sh --changed` runs the platform's tests, on those games. The real ones are all run on GitHub after your push.
+4. Layout: `kit/tests/layout.cjs` covers the screens, `kit/tests/layout-folds.cjs` folding in iOS's odd orders. Any order
    must end up like a cold start at the last size.

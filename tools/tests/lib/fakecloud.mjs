@@ -1,7 +1,7 @@
 // A stand-in for the platform server in plain Node, for game bots: the kit's real online play (kit/online.js,
 // its Room and links, kit/duo.js, kit/together.js) on top of rooms kept in memory, with no network and no uv. Messages arrive in
 // order, as JSON copies, right after they're sent. The server itself is tested by the kit's online contract bots
-// (bots/kit-online*.mjs, kit-duo.mjs); a game bot uses this to play its two phones.
+// (kit/tests/online*.mjs, duo.mjs); a game bot uses this to play its two phones.
 //
 //   const hub = fakeHub();
 //   a.k.online = hub.online('cragmoor', 'Ann');   b.k.online = hub.online('cragmoor', 'Bob');

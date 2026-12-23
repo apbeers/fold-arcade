@@ -5,7 +5,7 @@
 // A group whose hash changed is downloaded again: that's how each game updates on its own.
 //
 // files.json is never committed: the deploy, the test runner, tools/test-server.sh and `npm run serve`
-// each write their own (tools/tests/bots/files.mjs checks that nothing is missing from it).
+// each write their own (tools/tests/checks/files.mjs checks that nothing is missing from it).
 //
 //   node tools/precache.mjs           write files.json
 //   node tools/precache.mjs --stamp   the deploy only (it edits kit/version.js): number the kit, and stamp each

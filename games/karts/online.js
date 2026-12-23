@@ -7,7 +7,7 @@
 //
 // Messages: lobby { track, slots, names } · start { track, slots, names } (host) · k: your kart (20 a
 // second) · rs: the race (state, clock, computer karts, results; host, 20 a second).
-// Test: tools/tests/bots/karts-online.mjs.
+// Test: games/karts/tests/online.mjs.
 
 const SEND = 1 / 20;
 const r2 = (v) => Math.round(v * 100) / 100;

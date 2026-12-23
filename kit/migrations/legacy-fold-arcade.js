@@ -2,7 +2,7 @@
 // (before 2026-12-21, commit 5f82746) into the vault. PERMANENT (the owner's decision): a phone
 // that hasn't opened the arcade since then can still turn up with its saves, and it is the worked example for
 // the next migration (docs/saves.md). It is the only file allowed to read the old names
-// (tools/tests/bots/storage-only.mjs).
+// (tools/tests/checks/storage-only.mjs).
 //
 // The old layout (git show 5f82746^:kit/storage.js, saves.js, db.js):
 //   localStorage 'fold-arcade.*'

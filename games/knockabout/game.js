@@ -399,7 +399,7 @@ function events(k, m) {
 
 function save(k) { k.store.set('opts', s.opts); }
 
-// For the tests (tools/tests/bots/knockabout.mjs).
+// For the tests (games/knockabout/tests/play.mjs).
 export const _debug = {
   get s() { return s; },
   createMatch, step, hashMatch, IN, FIGHTERS, STAGES,

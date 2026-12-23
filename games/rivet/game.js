@@ -247,7 +247,7 @@ export default {
   },
 };
 
-// For the tests (tools/tests/bots/rivet.mjs).
+// For the tests (games/rivet/tests/play.mjs).
 export const _debug = {
   get S() { return sim.S; },
   get L() { return sim.L; },

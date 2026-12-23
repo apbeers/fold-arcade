@@ -24,7 +24,7 @@ alone, so the next update can open it.
   but each player's own record. A copy of a world kept outside its store must remember `k.worlds.basis()`, or it could
   come back over the restored one (Cragmoor's `adoptSave`).
 - **A world or a player's saves as a file** (`server/saves/files.py`): Django's save files and the phone's backup (`kit/backup.js`) are
-  one format, `bots/kit-save-files.mjs`; change both together. Put back in Django, a world becomes the file's, by the same way
+  one format, `kit/tests/save-files.mjs`; change both together. Put back in Django, a world becomes the file's, by the same way
   as going back a day; a player's own saves are only written over or added to.
 - `vault.status()` says whether the phone and the server are fine; the pause menu and home show it.
 
@@ -53,8 +53,8 @@ there. Steps are permanent: someone's phone still needs the oldest. A step depen
      };
      ```
   2. Its line in `MIGRATIONS` (`migrate.js`), and `LAYOUT_VERSION` (and the kind's) raised in `kit/versions.js`.
-  3. `bots/kit-migrate-<name>.mjs`, like `kit-migrate-legacy.mjs`: old data arrives, nothing old is lost, a second run changes
-     nothing, a failure is retried. `bots/kit-versions.mjs` fails when a version has no way up from 1.
+  3. `kit/tests/migrate-<name>.mjs`, like `kit/tests/migrate.mjs`: old data arrives, nothing old is lost, a second run changes
+     nothing, a failure is retried. `tools/tests/checks/versions.mjs` fails when a version has no way up from 1.
 - **Never delete or overwrite the only copy.** What can't be read goes to `keep`; Settings → Saved games can put it back.
 - Records say which code wrote them (`cm`, the commit) and their format (`sv`). Don't add either by rewriting old records.
 
@@ -75,4 +75,4 @@ Everything must work in airplane mode once the arcade has been opened online.
 ## Testing it
 
 Don't wait for the 3 minutes: `play.html?g=<id>&autosave=2`, or `k.autosaveSecs` in a bot. `savedGame(p, id)`
-(`lib/browser.cjs`) reads a landed save. `browser/saves.cjs`, `browser/updates.cjs` and `bots/kit-offline.mjs` are the examples.
+(`lib/browser.cjs`) reads a landed save. `tools/tests/smoke/saves.cjs`, `kit/tests/updates.cjs` and `kit/tests/offline.mjs` are the examples.

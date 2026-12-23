@@ -4,24 +4,20 @@ How to write one: `tools/tests/README.md`. What each test checks: its first line
 
 ## Running tests
 
-- **While working: `tools/tests/run.sh --changed`.** It runs the tests your change needs (this branch since
-  `origin/main`, plus uncommitted files) and says why each was picked: a game's folder runs that game's tests
-  and a quick smoke run of it; a kit module its contract tests (`bots/kit-<module>.mjs`) and a smoke run of
-  each game that uses it; docs the docs checks. The rules are `tools/tests/map.mjs`.
-- **The whole suite runs on GitHub**, not on a machine you share: push your branch, `gh workflow run tests.yml --ref
-  <branch>`, then `gh run view <id> --log-failed`. Needed only when `--changed` says shared core changed (`kit/kit.js`,
-  `play.html`, `sw.js`, the test runner and helpers, ...) or a path has no rule yet. If you must run it here
-  (`npm test`), at most two browser files at a time: `JOBS=2`.
+- **While working: `tools/tests/run.sh --changed`.** It runs the tests your change needs (this branch since `origin/main`, plus
+  uncommitted files) and says why each was picked. The folder says it: a game's file needs that game's tests and a quick look at
+  that game; a kit file the platform's tests, on small games made for them; docs the docs checks (`tools/tests/map.mjs`).
+- **Slow tests don't run here by default:** those in a `slow/` folder (Cragmoor's looks and speed, long two-phone ones) run on
+  GitHub after your push, with everything else your change could have broken. `--changed --slow` runs them now.
+- **The whole suite runs on GitHub**, not on a machine you share: push your branch, `gh workflow run tests.yml --ref <branch>`,
+  then `gh run view <id> --log-failed`. If you must run it here (`npm test`), at most two browser files at a time: `JOBS=2`.
 - **Quick files run first**, so a broken change fails in seconds; if one fails, the slow ones aren't started (`ALL=1`
   runs them anyway).
-- `run.sh --area <name>` runs one part's files (`--area list`); `run.sh <name>` every file whose name contains
-  it. It prints only failures and a one-line summary per file. Each run has its own server on a free port.
+- `run.sh <words>` runs every test with one of them in its path. It prints only failures and a line per file.
 - **Several agents at once:** big runs queue behind each other (a lock in `/tmp`), and parallelism follows
   the free CPUs. A file that fails is run again alone to show whether it fails only under load; the run fails
   either way. A check that fails only sometimes is a bug to fix at its cause (`REPEAT=5`, `TEST_SEED=random`).
-- **New features add tests in their own file**, named after the game or kit module
-  (`bots/cragmoor-<feature>.mjs`, `bots/kit-<module>.mjs`), so they are picked by `--changed` without editing
-  shared lists; `bots/testmap.mjs` fails if a test is reachable from no change.
+- **New features add tests in their own file**, in the folder of what they test: they are found there, with no list to edit.
 - If you retune physics, tracks or balance, change the bot's thresholds on purpose and say so in the commit.
 - By hand: `tools/test-server.sh start` (this checkout's server, its own port), then `node tools/tests/...`,
   then `tools/test-server.sh stop`. Never `pkill -f`. Keep each foreground command under 2 minutes; run long
