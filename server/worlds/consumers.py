@@ -66,7 +66,7 @@ def check_enter(world_id, player_id):
     if m is None or close_if_idle(m.world):
         return "not_found"
     w = m.world
-    if not w.open_without_owner and w.owner_id != m.player_id and not presence.player_in(w.id, w.owner_id):
+    if w.waits_for_owner(m.player_id):
         return "owner_away"
     World.objects.filter(pk=w.pk).update(updated_at=timezone.now())
     return "ok"
@@ -93,7 +93,7 @@ def close_ownerless(world_id):
     from .models import World
 
     w = World.objects.filter(id=world_id, open_without_owner=False).first()
-    if w is None or presence.player_in(w.id, w.owner_id):
+    if w is None or not w.waits_for_owner():
         return
     presence.kick_world(w.id, "owner_away")
     lease.clear(w)

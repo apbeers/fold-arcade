@@ -31,8 +31,12 @@ def archive_selected(modeladmin, request, queryset):
 
 @admin.action(description="Restore selected (un-archive)")
 def restore_selected(modeladmin, request, queryset):
-    n = queryset.filter(archived_at__isnull=False).update(archived_at=None)
-    modeladmin.message_user(request, f"Restored {n}.", messages.SUCCESS)
+    rows = list(queryset.filter(archived_at__isnull=False))
+    queryset.filter(pk__in=[r.pk for r in rows]).update(archived_at=None)
+    hook = getattr(modeladmin, "after_restore", None)
+    if hook:
+        hook(rows)
+    modeladmin.message_user(request, f"Restored {len(rows)}.", messages.SUCCESS)
 
 
 class NoDeleteMixin:

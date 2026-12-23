@@ -14,7 +14,7 @@ a world's owner can take all of it back to an earlier day, two weeks back; Herok
 backup, restored and read once a month to prove it works (Actions > Try a database backup; first done 2026-12-23).
 
 `bots/world-promise.mjs` takes one shared world through all of it, and fails when a copy is no longer whole. Tests and agents never touch
-the live server's data. Still to do: items 7 to 9 below.
+the live server's data. Still to do: items 8 and 9 below.
 
 ## From playing (owner's go 2026-12-23: third, after the tests)
 
@@ -104,10 +104,6 @@ the live server's data. Still to do: items 7 to 9 below.
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
-7. **A whole player is archived too, never deleted** (owner, 2026-12-23). Wherever a profile can be removed, in the app or the admin,
-   it's marked archived: signed out everywhere, off friends' lists, its worlds and saves kept. The owner restores it in Django,
-   with everything as it was: saves, worlds it owns, memberships, friends, the code to sign in. Say what becomes of a shared world
-   whose owner is archived: the others keep playing it. No way of deleting players, worlds or saves stays in the admin.
 8. **Django shows the QR codes** (admin; the kit's QR drawing or a small one on the server, no outside service): a world's invite code
    and a player's friend code right on their page. The **private code** works like a password: hidden behind a Show button, each look
    noted (who, whose, when), never in a list, a search, a link or the log. Reset private code beside it, for a lost phone.

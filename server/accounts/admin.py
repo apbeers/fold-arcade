@@ -5,7 +5,10 @@ from django.contrib import admin
 
 from fold.admin_tools import ArchiveAdmin, NoDeleteMixin
 
+from worlds import presence
+
 from .models import Device, Player
+from .views import tell_friends_all
 
 
 class DeviceInline(NoDeleteMixin, admin.TabularInline):
@@ -28,6 +31,19 @@ class PlayerAdmin(ArchiveAdmin):
               "stores_list", "worlds_list"]
     inlines = [DeviceInline]
 
+    def after_archive(self, rows):
+        """Signed out everywhere at once and off their friends' lists. Everything else stays as it is, for a restore;
+        the worlds they own stay open to the others in them (World.waits_for_owner)."""
+        for p in rows:
+            for d in p.devices.filter(archived_at__isnull=True):
+                presence.sign_out(d.pk)
+        self.after_restore(rows)
+
+    def after_restore(self, rows):
+        for p in rows:
+            for fid in tell_friends_all(p):
+                presence.to_player(fid, {"t": "friends"})
+
     @admin.display(description="Cloud saves")
     def stores_list(self, obj):
         return ", ".join(f"{s.game} ({s.size} B, rev {s.seq})" for s in obj.stores.filter(world=None)) or "-"
@@ -44,3 +60,7 @@ class DeviceAdmin(ArchiveAdmin):
     list_select_related = ["player"]
     readonly_fields = ["id", "player", "created_at", "last_seen", "archived_at"]
     exclude = ["token_hash"]
+
+    def after_archive(self, rows):
+        for d in rows:
+            presence.sign_out(d.pk)

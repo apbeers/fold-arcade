@@ -170,7 +170,7 @@ def world(request, world_id):
         fields.append("open_without_owner")
     w.updated_at = timezone.now()
     w.save(update_fields=fields)
-    if not w.open_without_owner and not presence.player_in(w.id, w.owner_id):
+    if w.waits_for_owner():
         presence.kick_world(w.id, "owner_away")
         lease.clear(w)
     presence.to_world(w.id, {"t": "world", "world": world_json(w, request.player) | {"role": None}})
@@ -426,7 +426,7 @@ def host_claim(request, world_id):
     w = member_world(request, world_id)
     if not presence.device_in(w.id, request.device.pk):
         raise ApiError(409, "not_present", "enter the world on your socket first")
-    if not w.open_without_owner and w.owner_id != request.player.pk and not presence.player_in(w.id, w.owner_id):
+    if w.waits_for_owner(request.player.pk):
         raise ApiError(409, "owner_away", "the owner has to be here to play this world")
     won, w = lease.claim(w, request.device)
     if not won:

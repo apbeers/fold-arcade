@@ -48,6 +48,13 @@ class World(Archivable):
             archived_at=None, restores=models.F("restores") + 1, updated_at=timezone.now())
         self.refresh_from_db()
 
+    def waits_for_owner(self, player_id=None):
+        """Only open while its owner is here, and they aren't. An owner who is archived can't come: then it's open."""
+        from . import presence
+
+        return (not self.open_without_owner and self.owner_id != player_id
+                and not presence.player_in(self.id, self.owner_id) and not self.owner.archived)
+
     def lease_valid(self, now=None):
         return self.host_device_id is not None and self.lease_until and self.lease_until > (now or timezone.now())
 

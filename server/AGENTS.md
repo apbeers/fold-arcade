@@ -28,6 +28,8 @@ when you change behaviour (it's what the kit is built against).
   restart goes in the database. Host lease changes are single conditional UPDATEs only.
 - Never hard-delete player data: archive (`archived_at`) or keep a revision. Staff restore from `/admin/`.
   The one exception is `saves/tidy.py`: old versions past 30 days and the newest 5 (but what a restore point needs stays), spent asks and rooms.
+- **An archived player** is signed out everywhere, off friends' lists, their code dead; all else stays, so Restore brings it back.
+  Their phones sign in again with the same private code. The others play on in worlds they own.
 - Chat and relayed messages are never stored or logged (the debug log keeps only counts).
 - Change a model → `uv run python manage.py makemigrations`; CI fails on missing migrations.
 

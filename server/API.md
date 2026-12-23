@@ -181,7 +181,7 @@ open_without_owner, created, updated, seq, restores, members, here: [{device, pl
   play without me") defaults to true. Anyone in it invites; only the owner makes a New code, changes settings or removes players.
 - When "Friends can play without me" is off, members can only enter while one of the owner's devices is in
   the world; when the owner leaves, everyone present gets `{t:"closed", reason:"owner_away"}` and the lease
-  is dropped.
+  is dropped. Not when the owner's whole profile is archived: they can't come, so the others play on.
 
 ## Socket (realtime)
 
