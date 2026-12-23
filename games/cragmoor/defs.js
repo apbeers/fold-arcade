@@ -325,6 +325,8 @@ item(194, 'grilledfish', 'Grilled Fish', { food: 7 });
 COLORS.forEach(([key, name], c) => item(DYE0 + c, 'dye_' + key, name + ' Dye', { dye: c }));
 item(214, 'compass', 'Compass', { stack: 1 });
 item(215, 'map', 'Map', { stack: 1 });
+item(223, 'bucket', 'Bucket', { stack: 16 });
+item(224, 'waterbucket', 'Water Bucket', { stack: 1 });
 item(208, 'bow', 'Bow', { stack: 1, bow: true, tool: { kind: 'bow', tier: 0, speed: 1, dur: 200, dmg: 1 } });
 item(209, 'arrow', 'Arrow');
 item(210, 'feather', 'Feather');
@@ -455,6 +457,7 @@ COLORS.forEach((_, c) => {
   recipe(BED0 + c, 1, [[WOOL0 + c, 3], ['planks', 3]], 'bench');
 });
 recipe(207, 1, [[131, 2]]);
+recipe(223, 1, [[130, 3]], 'forge');                            // bucket: copper, the metal there is most of
 recipe(208, 1, [[128, 3], [138, 3]], 'bench');
 recipe(209, 4, [[128, 1], [210, 1], [14, 1]]);
 recipe(211, 1, [['planks', 6], [131, 1]], 'bench');

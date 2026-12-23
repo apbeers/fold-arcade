@@ -50,5 +50,11 @@ const unmet = MEANT.filter(([q, re]) => !re.test(guideAnswer(GUIDE, q, { means: 
 check('…and questions that only mean the same find theirs', !unmet.length, unmet.map(([q]) => q).join(' | '));
 const wrong = ASKED.filter(([q, re]) => !re.test(guideAnswer(GUIDE, q, { means: ASK.means }).flatMap((a) => a.text).join(' ')));
 check('questions in a player’s own words find their answer', !wrong.length, wrong.map(([q]) => q).join(' | '));
+const titles = (q, o) => guideAnswer(GUIDE, q, { means: ASK.means, near: near(model.embed(q)), ...o }).map((t) => t.title);
+check('buckets and carrying water find how', ['Does the game have buckets?', 'how do I move water to my farm', 'how do I make a bucket'].every((q) => /3 copper ingots at a Forge/.test(guideAnswer(GUIDE, q, { means: ASK.means, near: near(model.embed(q)) }).flatMap((x) => x.text).join(' '))));
+check('…and nothing else when asked if there are any', titles('Does the game have buckets?').join() === 'Farming', titles('Does the game have buckets?').join());
+check('“does it have…” a thing there is none of finds nothing', ['Does the game have cars?', 'Are there dragons?', 'is there a rocket'].every((q) => !titles(q).length), titles('Are there dragons?').join());
+check('…and one there is finds it', ['Are there monsters?', 'Does Cragmoor have boats?', 'is there wheat'].every((q) => titles(q).length));
+check('a phone is not told about keys, unless it asks', GUIDE.some(([t]) => t === ASK.computer[0]) && !titles('how do I jump', { skip: ASK.computer }).includes(ASK.computer[0]) && titles('can I use a keyboard', { skip: ASK.computer }).includes(ASK.computer[0]));
 check('“I died” finds where your things are', /drops where you fell/.test(about('I died! Where are my things?')), about('I died! Where are my things?'));
 done();

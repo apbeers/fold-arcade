@@ -350,7 +350,8 @@ export class World {
     }
   }
 
-  // Flowing water: level 0 is a source, 1..7 flows outward getting shallower, 8 falls.
+  // Flowing water: level 0 is a source, 1..7 flows outward getting shallower, 8 falls. Between two sources, on ground or
+  // on a source, it becomes one: a lake closes over where a bucket was filled.
   tickWater() {
     if (!this.water.size) return;
     if (this.remote) { this.water.clear(); return; }    // the host's water flows for everyone
@@ -360,10 +361,16 @@ export class World {
       const [x, y, z] = k.split(',').map(Number);
       if (this.get(x, y, z) !== B.water) continue;
       const lvl = this.getMeta(x, y, z) & 15;
-      if (lvl > 0) {
+      const under = this.get(x, y - 1, z);
+      if (lvl > 0 && (SOLID[under] || (under === B.water && !(this.getMeta(x, y - 1, z) & 15)))
+        && DIRS.filter(([dx, dz]) => this.get(x + dx, y, z + dz) === B.water && !(this.getMeta(x + dx, y, z + dz) & 15)).length > 1) {
+        this.set(x, y, z, B.water, 0, { quiet: true });
+        this.wakeWater(x, y, z);
+      } else if (lvl > 0) {
         // Does something still feed it?
         let feed = 99;
-        if (this.get(x, y + 1, z) === B.water) feed = 0;
+        const falls = this.get(x, y + 1, z) === B.water;
+        if (falls) feed = 0;
         for (const [dx, dz] of DIRS) {
           if (this.get(x + dx, y, z + dz) === B.water) {
             const l = this.getMeta(x + dx, y, z + dz) & 15;
@@ -371,8 +378,8 @@ export class World {
             else if (l === 8 && this.isSolid(x + dx, y - 1, z + dz)) feed = Math.min(feed, 0);
           }
         }
-        const want = feed === 0 && this.get(x, y + 1, z) === B.water ? 8 : feed + 1;
-        if (feed === 99 || want > 7 && want !== 8) { this.set(x, y, z, 0, 0); continue; }
+        const want = falls ? 8 : feed + 1;
+        if (!falls && want > 7) { this.set(x, y, z, 0, 0); continue; }
         if (want !== lvl) { this.set(x, y, z, B.water, want, { quiet: true }); this.wakeWater(x, y, z); }
       }
       const cur = this.getMeta(x, y, z) & 15;
@@ -668,7 +675,8 @@ export class World {
     return 0;
   }
 
-  // Ray through the blocks: the first one hit within `max`, with the face it entered by.
+  // Ray through the blocks: the first one hit within `max`, with the face it entered by. It goes through water, unless
+  // hitWater: true, or 'still' (only sources stop it).
   raycast(ox, oy, oz, dx, dy, dz, max, hitWater = false) {
     let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
     const sx = Math.sign(dx), sy = Math.sign(dy), sz = Math.sign(dz);
@@ -679,7 +687,7 @@ export class World {
     let face = [0, 0, 0], t = 0;
     while (t <= max) {
       const b = this.get(x, y, z);
-      if (b > 0 && (b !== B.water || hitWater)) {
+      if (b > 0 && (b !== B.water || (hitWater && (hitWater !== 'still' || !(this.getMeta(x, y, z) & 15))))) {
         // Small shapes: test the ray against their boxes.
         const shape = BLOCKS[b].shape;
         if (shape === 'cube' || shape === 'cutout' || shape === 'liquid') return { x, y, z, id: b, face, t };

@@ -14,7 +14,7 @@ better over adding a thing.
   Only what players changed is saved; the rest is made again from the seed. So **changing `gen.js` changes the untouched
   land of worlds people already have**, with a seam where they have built.
 - **Playing:** `player.js` (moving, hunger, harm), `actions.js` (mining, using, placing), `inventory.js`, `mobs.js` and
-  `creatures.js`, `farm.js`, `fishing.js`, `combat.js`, `switches.js`, `wool.js`.
+  `creatures.js`, `farm.js`, `bucket.js`, `fishing.js`, `combat.js`, `switches.js`, `wool.js`.
 - **Weather:** `weather.js` decides it. Settled snow (`settle.js`) is not a block: it is worked out from the weather and
   the place, so it costs two saved numbers and nothing over the network.
 - **Screens:** `title.js` (main menu), `screens.js` (HUD, bag, craft, map, options), `guide.js`, `goals.js`. Drawn by Cragmoor,

@@ -16,6 +16,8 @@ check('a question finds its topic', first('How do I make a pickaxe?')?.title ===
 check('…whatever the ending of its words', first('planting a seed')?.title === 'Farming' && first('friends?')?.title === 'Friends');
 check('…also where the word changes', guideAnswer([['Dying', 'Your things wait.']], 'I died!').length === 1);
 check('a question the guide knows nothing about finds nothing', guideAnswer(GUIDE, 'what about zebras').length === 0);
+check('“is there…” a thing the guide never names finds nothing, however near its words are', guideAnswer(GUIDE, 'Is there a zebra?', { near: GUIDE.map(() => 0.9) }).length === 0);
+check('a topic can be left out, unless the question names it', !guideAnswer(GUIDE, 'pickaxe', { skip: GUIDE.map(([t]) => t) }).length);
 check('a player’s own word finds the guide’s', !guideAnswer(GUIDE, 'corn').length && guideAnswer(GUIDE, 'corn', { means: { corn: 'wheat' } })[0]?.title === 'Farming');
 // near: how near each of the five pieces is in meaning (ask-meaning.js)
 const by = (q, ...near) => guideAnswer(GUIDE, q, { near }).map((a) => `${a.title}×${a.text.length}`).join();

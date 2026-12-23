@@ -267,6 +267,16 @@ P.shield = (t) => {
   t.rect(5, 6, 6, 2, hex('#b8bcc4'), 0.04);
   t.outline(hex('#2a2018'));
 };
+const pail = (t, water) => {
+  t.clear();
+  t.line([[3, 5], [3, 4], [4, 3], [5, 2], [6, 1], [7, 1], [8, 1], [9, 1], [10, 2], [11, 3], [12, 4], [12, 5]], hex('#8a8f98'));
+  for (let y = 5; y < 15; y++) { const w = 5.5 - (y - 5) * 0.2; for (let x = Math.round(7.5 - w); x <= Math.round(7.5 + w); x++) t.set(x, y, shade(hex('#d77b42'), (x < 5 ? 0.16 : x > 9 ? -0.16 : 0) - (y === 9 ? 0.1 : 0))); }
+  t.rect(3, 5, 10, 2, hex(water ? '#3f7fd0' : '#6e3416'), 0.05);
+  if (water) { t.set(5, 5, hex('#a8d0ff')); t.set(6, 5, hex('#a8d0ff')); t.set(9, 6, hex('#7db4f0')); }
+  t.outline(hex('#4a2210'));
+};
+P.bucket = (t) => pail(t, false);
+P.waterbucket = (t) => pail(t, true);
 P.shears = (t) => {
   t.clear();
   t.line([[3, 3], [4, 4], [5, 5], [6, 6], [7, 7]], hex('#d0d4dc')); t.line([[3, 4], [4, 5], [5, 6], [6, 7]], hex('#8a9098'));

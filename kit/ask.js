@@ -10,6 +10,7 @@
 //     same: { b: 'zr' },               // on a computer another button's key does what the guide says of B
 //     means: { wheat: 'grain' },       // players' words, and the guide's for the same: what makes it find the right part
 //     numbers: new URL('./guide.vec', import.meta.url).href,       // what the guide means (node tools/ask.mjs guides makes it)
+//     computer: ['Keyboard and mouse'],  // topics only for a computer: left out of a phone's answers
 //     tips: ['How do I …?'],             // questions to start with
 //     shown(k) {},                       // false while a screen of the game's own is up: no "?" button then
 //   }

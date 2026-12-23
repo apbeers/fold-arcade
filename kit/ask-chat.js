@@ -79,7 +79,7 @@ export function createAskChat({ title, ask, mark, look, k, place, cover, theme, 
     before = terms(question).length ? question : `${before} ${question}`;
     const about = before, near = await nearness(about);
     if (mine !== asked && root.hidden) { b.remove(); q.remove(); return; }                  // (closed meanwhile)
-    const found = guideAnswer(ask.guide, about, { means: ask.means, near });
+    const found = guideAnswer(ask.guide, about, { means: ask.means, near, skip: k.desktop ? [] : ask.computer });
     b.classList.remove('fa-ask-wait');
     if (found.length) b.replaceChildren(...found.flatMap((f) => [h('b', { textContent: f.title }), ...f.text.flatMap(lines)]), chips('More: ', found.map((f) => f.topic)));
     else b.replaceChildren(h('p', { textContent: 'The guide has nothing about that. Its topics:' }), chips('', ask.guide.map((_, i) => i)));

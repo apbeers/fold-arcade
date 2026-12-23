@@ -40,6 +40,7 @@ export const GUIDE = [
   ['Farming',
     'Grain (that is wheat) and sweetroot are farmed the same way. Punch grass tufts to get grain seeds and sweetroot. Make a Hoe (2 planks and 2 sticks). Use it (X) on grass or dirt within 4 blocks of water to till it into soil, then plant the seeds on the soil (X). They are ripe in about 2 to 3 minutes.\n' +
     'Crops need water: soil with water within 4 blocks (on its level or one below) turns dark and wet, and only then do crops grow. Dry soil stays pale, and left bare it turns back to dirt.\n' +
+    'No water near? Bring some in a Bucket: 3 copper ingots at a Forge (copper is the metal you find most of). Hold it, look at still water and press X to fill it. Dig a hole one block deep beside your soil and press X there to pour the water in. Poured on open ground it runs, and washes crops away; press X where it starts with an empty bucket to take it back.\n' +
     'Crops grow through stages, faster in the rain. Tap a ripe one to pick it: you get the crop and 1 to 3 seeds, and the soil is left bare to plant again.\n' +
     'Jumping or falling onto tilled soil tramples it back to dirt and knocks off what grows there, and animals do it too, so walk on your farm, don\'t jump.\n' +
     'Saplings (from leaves) grow into trees, and berry bushes regrow. Grass slowly creeps back over bare dirt next to it.\n' +

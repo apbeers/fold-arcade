@@ -50,10 +50,17 @@ export function rank(list, question, means) {
 //   the model has never heard of a Workbench. (Weighed on 102 questions, 42 of them written to share no word with the
 //   guide: the right piece is on the screen for 91 of them, by words alone for 75.)
 const WORDS = 0.4, CLOSE = 0.55, FAR = 0.18;
-export function guideAnswer(guide, question, { max = 3, means, near } = {}) {
-  let ranked = rank(pieces(guide), question, means);
+//   skip: titles of topics to leave out, unless the question names them.
+// "Is there X?" is answered by paragraphs that name X, or by nothing: the ones nearest in meaning would only mislead.
+const IS_THERE = /^\W*(?:(?:does|do|did) (?:the game|this game|this|it|you|we|they|[\p{L}]+) have|(?:is|are) there)\b(.*)/iu;
+export function guideAnswer(guide, question, { max = 3, means, near, skip = [] } = {}) {
+  const list = pieces(guide), thing = terms(question.match(IS_THERE)?.[1] || '');
+  const asked = terms(question), left = new Set(skip.filter((t) => !terms(t).some((w) => asked.includes(w))));
+  const named = thing.length && widen(thing.join(' '), means);
+  let ranked = rank(list, question, means).filter((p) => !left.has(p.title) && (!named || terms(`${p.title} ${p.text}`).some((w) => named.includes(w))));
+  if (!ranked.length) return [];
   if (near?.some((n) => n != null)) {
-    const all = near.filter((n) => n != null).sort((a, b) => b - a), best = all[0], wide = best - all[all.length >> 1] || 1, most = Math.max(ranked[0].score, 4);
+    const all = ranked.map((p) => near[p.i]).filter((n) => n != null).sort((a, b) => b - a), best = all[0], wide = best - all[all.length >> 1] || 1, most = Math.max(ranked[0].score, 4);
     if (best < FAR && !(ranked[0].score > 0)) return [];                               // (nothing to do with the game)
     ranked = ranked.map((p) => ({ ...p, score: 1 + ((near[p.i] ?? best - wide) - best) / wide + WORDS * p.score / most })).sort((a, b) => b.score - a.score || a.i - b.i);
     ranked = ranked.filter((p) => p.score > ranked[0].score - CLOSE);

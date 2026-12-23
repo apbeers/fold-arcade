@@ -12,6 +12,7 @@ import { breakBlock, interact, eat, place, till, EAT_TIME } from './actions.js';
 import { throwEgg, trample, dropEverything, toss } from './farm.js';
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
 import { useRod } from './fishing.js';
+import { fillBucket, pourBucket } from './bucket.js';
 import { openMap } from './mapview.js';
 import { updateHeldGear, shieldBlocks } from './combat.js';
 
@@ -326,7 +327,9 @@ export function updatePlayer(dt, k) {
     if (!done && P.riding && usePress) { dismount(); done = true; }
     if (!done && mob && slot && usePress) done = feedAnimal(mob, slot, k);
     if (!done && mob && usePress && (MOBS[mob.type].boat || (mob.tame && mob.saddled))) done = mount(mob);
+    if (!done && slot?.id === I.bucket && usePress) done = fillBucket(k);
     if (!done && hit && usePress) done = interact(hit, k);
+    if (!done && hit && slot?.id === I.waterbucket && usePress) done = pourBucket(hit, k);
     if (!done && hit && it?.tool?.kind === 'hoe' && usePress) done = till(hit, k);
     if (!done && hit && it?.plants != null && hit.id === B.farmland) { done = place(hit, k); P.placedLast = done; P.useT = 0.22; }
     if (!done && it?.throws && usePress) done = throwEgg(k);
