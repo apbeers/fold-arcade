@@ -93,6 +93,7 @@ tools/tests/browser/kit-theme.cjs 8
 tools/tests/browser/launch-join.cjs 13
 tools/tests/browser/layout-folds.cjs 33
 tools/tests/browser/layout.cjs 19
+tools/tests/browser/leave-rejoin-alone.cjs 25
 tools/tests/browser/leave-rejoin.cjs 42
 tools/tests/browser/leaving.cjs 31
 tools/tests/browser/migrate.cjs 6

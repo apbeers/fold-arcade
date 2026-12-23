@@ -74,7 +74,7 @@ export const KIT = {
   'kit/music.js': { tests: [], uses: /k\.music\b/ },
   'kit/util.js': { tests: ['bots/kit-util'], uses: /k\.util\b/ },
   'kit/together.js': { tests: ['browser/launch-join', 'bots/kit-together', 'bots/kit-duo', 'bots/karts-online', 'bots/rivet-duo', 'browser/rivet-duo', 'browser/online*', 'browser/new-game', ...PEOPLE], uses: /k\.together/ },
-  'kit/going.js': { tests: ['bots/kit-going', 'bots/kit-together', 'browser/leave-rejoin'], uses: /k\.(going|together)\b/ },
+  'kit/going.js': { tests: ['bots/kit-going', 'bots/kit-together', 'browser/leave-rejoin*'], uses: /k\.(going|together)\b/ },
   'kit/qr.js': { tests: [...PEOPLE, 'bots/kit-codes', 'browser/people'], uses: null },
   'kit/codes.js': { tests: PEOPLE, uses: null },
   'kit/people.js': { tests: PEOPLE, uses: null },
@@ -115,7 +115,7 @@ export const KIT = {
 // importing it, and the game's smoke run). A file not listed, or a new one, runs all the game's own tests.
 const LOOKS = ['bots/cragmoor-looks', 'browser/cragmoor-looks*', 'browser/cragmoor-fog'];
 const JOINED = ['bots/cragmoor-coop', 'bots/cragmoor-permode', 'bots/together'];
-const SHARED = ['bots/cragmoor-online', 'browser/leave-rejoin', ...JOINED, 'browser/together', 'browser/cragmoor-together', 'browser/share-world*'];
+const SHARED = ['bots/cragmoor-online', 'browser/leave-rejoin*', ...JOINED, 'browser/together', 'browser/cragmoor-together', 'browser/share-world*'];
 const SCREENS = ['bots/cragmoor-play', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-menus'];
 export const PARTS = {
   cragmoor: {

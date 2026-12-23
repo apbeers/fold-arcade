@@ -33,8 +33,7 @@ JOBS=2 REPEAT=5 VERBOSE=1 TEST_SEED=random tools/tests/run.sh knockabout   # hun
 - Drawing 3D here takes a CPU core most of a second a frame. A Cragmoor test that isn't about looks opens with
   `draws: 'asked', low: true` and calls `draw3d(p)` for its pictures. Open a game once and check everything there; `asComputer(p)` turns the
   same page into a computer's.
-- No file over about 45 s. Parts that share nothing and mostly wait: `side([...])`. The page's own timers: `p.clock`
-  (`layout-folds.cjs`), not with storage or a server.
+- No file over about 45 s. Parts that share nothing and mostly wait: `side([...])`. A page's own timers: `p.clock`.
 - Headless Chromium's own mouse capture slows a page to a few frames a second: use the stand-in (`cragmoor.cjs`).
 - Check what a player would notice, exactly: the score after one apple, not "at least 100".
 - Settings folds its sections: `openFolds(p)` before tapping inside one.
