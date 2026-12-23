@@ -54,6 +54,7 @@
 //     together: { what: 'race', ... },   // playing with friends (together.js): what the kit's lobby needs
 //     chat: true,                  // online play: the chat overlay (talk.js) while in a room (k.online)
 //     corner: 66,                  // game pixels free at the bottom right for the small buttons (corner.js, k.corner)
+//     ask: { guide, things, picture, ... },   // questions answered from the game's guide, on the device (ask.js, k.ask)
 //     onShare(k, world) {},        // a player opened Invite for the world being played: e.g. put it
 //                                  // online (k.online) so the friend who scans it can come in now
 //     wideView: true,              // 3D on a computer: the 3D view fills the whole window (k.view says how
@@ -148,6 +149,7 @@ import { Smooth } from './smooth.js';
 import { createOnline } from './online.js';
 import { createTalk } from './talk.js';
 import { createCorner } from './corner.js';
+import { createAsk } from './ask.js';
 import { cloud } from './vault-cloud.js';
 import * as util from './util.js';
 import { createTracker } from './achievements.js';
@@ -319,6 +321,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const corner = k.corner = createCorner({ parent: document.body, placeOver: (el) => sh.placeOverGame(el), free: game.corner });
   const talk = game.chat ? createTalk({ parent: document.body, corner, placeOver: (el) => sh.placeOverGame(el) }) : null;
   if (talk) k.online.changed = () => { const r = k.online.room; if (r && r.state !== 'closed') talk.attach(r); else talk.detach(); };
+  // the "?" beside it: questions about the game (ask.js); null when the game has no guide for it
+  sh.ask = k.ask = createAsk(sh, { k, corner, input });
   // the player's Sound choice (the pause menu's): soundOn() is it, soundOn(true or false) changes it
   k.soundOn = (on) => { if (on != null) { settings.set('sound', !!on); sound.setMuted(!on); } return !!settings.get('sound'); };
   sound.setMuted(!k.soundOn());

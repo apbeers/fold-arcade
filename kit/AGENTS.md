@@ -19,6 +19,7 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | Big data, worlds | `k.db`, `k.worlds` | `storage.js`, `vault.js` |
 | Achievements | `achievements` in `games.js`, `k.achieve(id)` | `achievements.js` |
 | Playing together: invite, lobby, errors, chat | `together: {...}`, `k.together.open()`, `chat: true` | `together.js`, `docs/multiplayer.md` |
+| Questions answered from the game's guide ("?") | `ask: { guide, things, picture, ... }`, `k.ask` | `ask.js`; its model, `ask-model.js`, is the one download from another site, only at a player's tap |
 | A small button beside the chat button | `corner: <free game pixels>`, `k.corner.button({...})` | `corner.js` |
 | A wait in a game (joining, opening a world): said, with Cancel, always ends | `k.going.to({ title, run })` | `going.js` |
 | 3D, graphics choice, keeping it at 60 fps | `renderer: 'three'`, `graphics: true`, `k.quality` | `graphics.js`, `quality.js` |

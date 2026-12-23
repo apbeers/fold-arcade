@@ -39,6 +39,7 @@ import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleInput, homePage, homeAfter, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
 import { tagsView, drawArrows } from './signals.js';
+import { ASK } from './ask.js';
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse on a computer
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { syncQuality, effective, inEffect, viewDistance, force } from './quality.js';
@@ -156,6 +157,7 @@ function hereButton() {
 export const game = {
   title: 'Cragmoor',
   chat: true,                    // online: the kit's chat over the game
+  ask: { ...ASK, picture: (ctx, id, x, y, size) => ctx.drawImage(R.icons, (id % 16) * 32, Math.floor(id / 16) * 32, 32, 32, x, y, size, size), shown: () => S.phase === 'play' && !S.ui && !S.mapView && !S.hideHud },
   corner: 66,                    // free right of the hotbar, for the kit's small buttons (chat, ours for “I’m here”)
   onShare() { if (!T.s && S.phase === 'play') T.goOnline(); },    // Invite: online, so a friend can come in now
   pad: 'fps',

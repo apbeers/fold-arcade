@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { check, done } from '../lib/kit-stub.mjs';
-import { buildManifest } from '../../precache.mjs';
+import { buildManifest, LATER } from '../../precache.mjs';
 import { GAMES } from '../../../games/games.js';
 
 const ROOT = join(import.meta.dirname, '../../..');
@@ -19,11 +19,13 @@ const listed = new Set([m.platform, ...Object.values(m.games)].flatMap((g) => g.
 const ONLINE = new Set(['sw.js', 'build.json', 'files.json']);
 
 const repo = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => f && existsSync(join(ROOT, f)));
-const served = repo.filter((f) => /^(kit|icons|games\/(?!_)[^/]+)\/|^games\/[^/]+\.js$|^[^/]+\.(html|js|css|webmanifest|png|svg)$/.test(f) && !/\.(md|map)$|(^|\/)(\.|tests\/)/.test(f) && !ONLINE.has(f));
+const served = repo.filter((f) => /^(kit|icons|games\/(?!_)[^/]+)\/|^games\/[^/]+\.js$|^[^/]+\.(html|js|css|webmanifest|png|svg)$/.test(f) && !/\.(md|map)$|(^|\/)(\.|tests\/)/.test(f) && !LATER.test(f) && !ONLINE.has(f));
 const missing = served.filter((f) => !listed.has(f));
 const tests = [...listed].filter((f) => /(^|\/)tests\//.test(f));
 check('no test, nor a game made for testing, is in the offline list: phones don’t download them', !tests.length, tests.join(', ') || `${listed.size} files`);
 check('every page, kit file, icon and game file is in the offline list', served.length > 100 && !missing.length, missing.length ? `missing: ${missing.join(', ')} (PLATFORM in tools/precache.mjs)` : `${served.length} files`);
+
+check('Ask’s engine is not: a phone gets those 6.8 MB only when its player asks for the helper', existsSync(join(ROOT, 'kit/vendor/web-llm/index.js')) && ![...listed].some((f) => LATER.test(f)));
 
 const REFS = [/\b(?:import|from)\s*\(?\s*['"](\.{1,2}\/[^'"`$]+)['"]/g, /new URL\(\s*['"]([^'"`$:]+\.\w+)['"]\s*,\s*import\.meta\.url/g];
 const HTML = [/\b(?:src|href)="([^"#?:$]+\.\w+)"/g];
@@ -36,7 +38,7 @@ for (const f of listed) {
   const kinds = f.endsWith('.css') ? CSS : f.endsWith('.html') ? [...REFS, ...HTML] : f.endsWith('.webmanifest') ? [/"src":\s*"([^"]+)"/g] : REFS;
   for (const re of kinds) for (const [, to] of text.matchAll(re)) {
     const p = posix.normalize(posix.join(posix.dirname(f), to)).replace(/^\//, '');
-    if (ONLINE.has(p)) continue;
+    if (ONLINE.has(p) || (LATER.test(p) && existsSync(join(ROOT, p)))) continue;
     refs++;
     if (!listed.has(p)) bad.push(`${f} → ${p}`);
   }

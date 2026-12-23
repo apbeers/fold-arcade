@@ -3,7 +3,7 @@
 // share, listed there).
 //
 // Gives sh: menuArea, frameArea, pause, pauseFrame, gameFrame, placeMenu, shareGame, ownMenu, openMenu, closeMenu,
-// toggleMenu, menuStep; sets sh.menuOpen, sh.overlayStep (a page over the menu that has the buttons).
+// toggleMenu, menuStep, hold, release (a kit screen over the game); sets sh.menuOpen, sh.overlayStep (a page over the menu that has the buttons).
 
 import { GAMES } from '../games/games.js';
 import { createMenu } from './menu.js';
@@ -51,27 +51,30 @@ export function createPause(sh) {
   // Sharing and friends (share-game.js): the share row in the pause menu, the scanner (k.scan), a friend's ask
   // to join, what friends see, world pictures. While its screen is up the game stays paused
   // and overlayStep reads the controller.
-  let shareFromGame = false;
+  // A kit screen over the game: it waits, saved, and the screen reads the controller (step); then back to the game, or
+  // to the pause menu it was opened from.
+  let fromGame = false;
+  function hold(step) {
+    fromGame = !sh.menuOpen;
+    if (!sh.menuOpen) { sh.autosave(); sound.pauseLoops(true); sh.menuOpen = true; }
+    sh.releaseLock();
+    pauseFrame.suppress = true; pauseFrame.sync();
+    sh.overlayStep = step;
+    input.reset(); pad.releaseAll();
+  }
+  function release() {
+    sh.overlayStep = null;
+    if (fromGame) { pauseFrame.suppress = false; closeMenu(); return; }
+    if (!pause.open) pause.show(menuPage());
+    pauseFrame.suppress = false; placeMenu(); pause.refresh(); pauseFrame.sync(); input.reset();
+  }
   const shareGame = createShareGame({
     k, entry, cloud, gameTitle: (id) => GAMES.find((g) => g.id === id)?.title,
     place: (el) => sh.placeOverGame(el, { grow: true }),
     snapSource: () => (three ? three.canvas : canvas),
     play: () => { if (sh.menuOpen) closeMenu(); },
     onShare: (w) => game.onShare?.(k, w),
-    hold: (step) => {
-      shareFromGame = !sh.menuOpen;
-      if (!sh.menuOpen) { sh.autosave(); sound.pauseLoops(true); sh.menuOpen = true; }
-      sh.releaseLock();
-      pauseFrame.suppress = true; pauseFrame.sync();
-      sh.overlayStep = step;
-      input.reset(); pad.releaseAll();
-    },
-    release: () => {
-      sh.overlayStep = null;
-      if (shareFromGame) { pauseFrame.suppress = false; closeMenu(); return; }
-      if (!pause.open) pause.show(menuPage());
-      pauseFrame.suppress = false; placeMenu(); pause.refresh(); pauseFrame.sync(); input.reset();
-    },
+    hold, release,
   });
   // The pause menu: Resume, Invite and Scan code, the game's Graphics, Sound | Music, Controls (computers), Home.
   // New games start from each game's own main screen; Adjust split is in Settings → Screen.
@@ -79,6 +82,7 @@ export function createPause(sh) {
     const on = (v) => (v ? 'On' : 'Off');
     const items = [{ label: 'Resume', main: true, pick: () => closeMenu() }];
     items.push(...shareGame.items());     // Invite, Scan code (share-game.js)
+    if (sh.ask) items.push({ label: 'Ask a question', pick: () => sh.ask.open() });
     if (k.graphics.on) items.push({ label: 'Graphics', value: k.graphics.label(), pick: () => k.graphics.open(pause) });
     items.push({ label: `Sound: ${on(k.soundOn())}`, row: 'sound', pick: () => k.soundOn(!k.soundOn()) });
     if (game.music) items.push({ label: `Music: ${on(settings.get('music'))}`, row: 'sound', pick: () => settings.set('music', !settings.get('music')) });
@@ -161,7 +165,8 @@ export function createPause(sh) {
   addEventListener('popstate', () => { history.pushState({ faGame: 1 }, ''); input.onSystem?.('menu'); });
   function toggleMenu() {
     if (shareGame?.open) { shareGame.escape(); return; }
+    if (sh.ask?.isOpen) { sh.ask.close(); return; }
     if (sh.menuOpen) closeMenu(); else openMenu();
   }
-  Object.assign(sh, { menuArea, frameArea, pause, pauseFrame, gameFrame, placeMenu, shareGame, ownMenu, openMenu, closeMenu, toggleMenu, menuStep });
+  Object.assign(sh, { menuArea, frameArea, pause, pauseFrame, gameFrame, placeMenu, shareGame, ownMenu, openMenu, closeMenu, toggleMenu, menuStep, hold, release });
 }

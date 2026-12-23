@@ -74,6 +74,8 @@ const frame = (p) => p.evaluate(() => new Promise((res) => requestAnimationFrame
   check(`Shaders on: the 3D frame stays under 8 ms (${fa.toFixed(2)} ms), the update under 5 ms (${ua.toFixed(2)} ms)`, all.rich && fa < 8 && ua < 5);
   // a snowstorm over ground deep in snow (settle.js), Shaders still on
   await dbg("d.setWeather('snow', { now: true, hard: 1 }); d.S.weather.lay = 0.9; return true");
+  // (the chunks get their snow one after another: on a busy machine that takes more than these few frames)
+  await until(() => dbg('return [...d.R.chunkMeshes.values()].filter((m) => m.snow?.visible).length > 5'), 20000);
   for (let i = 0; i < 20; i++) await frame(p);
   await dbg('const t = window.__perf; for (const k in t) t[k].length = 0; return true');
   for (let i = 0; i < 40; i++) await frame(p);

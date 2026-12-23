@@ -1,0 +1,32 @@
+/* The Ask chat (ask-chat.js): over the whole page, inside its safe areas; a column no wider than reads well. */
+#fa-ask { position: fixed; z-index: 40; box-sizing: border-box; background: linear-gradient(var(--fa-panel), var(--fa-panel)), var(--fa-void); color: var(--fa-text); font: var(--fa-weight) 15px/1.45 var(--fa-font); -webkit-tap-highlight-color: transparent; }
+#fa-ask[hidden] { display: none; }
+#fa-ask * { box-sizing: border-box; }
+.fa-ask-in { height: 100%; max-width: 720px; margin: 0 auto; padding: 0 10px 6px; display: flex; flex-direction: column; gap: 8px; }
+.fa-ask-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.fa-ask-title { font-size: 1.15em; font-weight: 800; color: var(--fa-title); }
+.fa-ask-btn { font: inherit; font-size: 14px; font-weight: 700; color: var(--fa-text); background: var(--fa-item); border: 1.5px solid var(--fa-item-line); border-radius: var(--fa-item-radius); min-height: 36px; padding: 4px 12px; cursor: pointer; text-align: left; }
+.fa-ask-btn.fa-ask-close { width: 36px; padding: 0; border-radius: 50%; text-align: center; background: var(--fa-close); border-color: var(--fa-close-line); color: var(--fa-close-text); }
+.fa-ask-btn.fa-ask-main { background: var(--fa-main); color: var(--fa-main-text, var(--fa-text)); }
+.fa-ask-btn.fa-ask-quiet { min-height: 30px; padding: 2px 9px; font-size: 13px; }
+.fa-ask-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.fa-ask-msg { max-width: 94%; padding: 8px 12px; border-radius: 12px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.fa-ask-me { align-self: flex-end; background: var(--fa-main); color: var(--fa-main-text, var(--fa-text)); }
+.fa-ask-it { background: var(--fa-item); border: 1px solid var(--fa-item-line); }
+.fa-ask-it b { display: block; color: var(--fa-title); margin-bottom: 2px; }
+.fa-ask-msg p { margin: 0 0 7px; line-height: 1.6; }
+.fa-ask-msg p:last-child { margin-bottom: 0; }
+.fa-ask-wait { opacity: .7; }
+.fa-ask-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.fa-ask-btn.fa-ask-chip { min-height: 32px; background: var(--fa-panel); }
+.fa-ask-thing { white-space: nowrap; }
+.fa-ask-pic { width: 20px; height: 20px; margin: -4px 3px -4px 1px; vertical-align: middle; image-rendering: pixelated; }
+.fa-ask-sign { display: inline-block; min-width: 1.6em; height: 1.6em; padding: 0 .5em; border: 1px solid var(--fa-pad-sys-line); border-radius: .35em; font-size: .85em; line-height: 1.5em; font-weight: 800; text-align: center; white-space: nowrap; }
+.fa-ask-sys, .fa-ask-round { border-radius: 1em; }
+.fa-ask-round { padding: 0; }
+.fa-ask-helper { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; line-height: 1.35; color: var(--fa-muted); }
+.fa-ask-helper:empty { display: none; }
+.fa-ask-helper > span { flex: 1 1 200px; }
+.fa-ask-helper > span:has(~ button ~ button) { flex-basis: 400px; }         /* (two buttons: a row of their own on a phone) */
+.fa-ask-line { flex: 1 0 100%; height: 5px; border-radius: 3px; overflow: hidden; background: var(--fa-item-line); }
+.fa-ask-line i { display: block; height: 100%; background: var(--fa-title); }

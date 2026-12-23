@@ -53,4 +53,11 @@ const urls = async (caches, name) => ((await caches.keys()).includes(name) ? (aw
   check('a phone that never had it: nothing is even looked at', (await clearRetired({ vault: makeVault({ 'dots/save/slot': 1 }), caches })) === false && !looked);
   check('no cache storage at all is fine', (await clearRetired({ vault: makeVault({ 'platform/device/helper.done': true }), caches: undefined })) === false);
 }
+{
+  const { caches, vault } = await phone();
+  vault.m.set('platform/device/ask.model', 'Qwen');
+  await clearRetired({ vault, caches });
+  check('a phone that has got the helper again (Ask is back) keeps it all, engine too', (await urls(caches, 'webllm/model'))?.length === 1 && (await urls(caches, 'webllm/wasm'))?.length === 1 && (await urls(caches, 'fa-runtime')).some((u) => u.includes('web-llm')));
+  check('…and the old records go, the new stay', !vault.m.has('platform/device/helper.model') && vault.m.has('platform/device/ask.model'));
+}
 done();

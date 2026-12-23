@@ -121,6 +121,7 @@ export function createScreen(sh) {
     stats.place(g.x + (g.w - cw) / 2 + 4, g.y + (g.h - ch) / 2 + GAME_INSET_TOP * scale + 2);
     sh.placeMenu();
     talk?.place();
+    sh.ask?.place();
     corner.place(scale, (g.w - cw) / 2);
     if ((resized || glResized) && sh.started) sh.render();
   }

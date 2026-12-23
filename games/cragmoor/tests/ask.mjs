@@ -1,0 +1,37 @@
+// What Cragmoor hands the kit's Ask (games/cragmoor/ask.js), and its Guide with the same little pictures (guide.js):
+// the names are items, the pictures go where they should, and every topic fits its lines with nothing lost.
+//
+//   node games/cragmoor/tests/ask.mjs
+
+import { check, done } from '../../../tools/tests/lib/kit-stub.mjs';
+import { guideAnswer, marker } from '../../../kit/ask-guide.js';
+import { ASK } from '../ask.js';
+import { GUIDE, wrapGuide } from '../guide.js';
+import { ITEMS } from '../defs.js';
+
+const mark = marker(ASK);
+const name = (p) => (p.thing != null ? ITEMS[p.thing].name : p.key ? `<${p.key}>` : `[${p.button}]`);
+const pics = (t) => mark(t).filter((p) => typeof p !== 'string').map(name).join(', ');
+check('every item can have its picture', ASK.things.length === ITEMS.filter(Boolean).length && ASK.things.filter((t) => t.also).length >= 12);
+check('items and short names', pics('3 planks, two sticks and a pickaxe; torches, wool') === 'Ashwood Planks, Stick, Wooden Pickaxe, Torch, White Wool', pics('3 planks, two sticks and a pickaxe; torches, wool'));
+check('…not the stick you walk with, nor snow that falls', pics('Left stick: walk. Push the stick. It snows. F1: hide the HUD') === '<F1>', pics('Left stick: walk. Push the stick. It snows. F1: hide the HUD'));
+const controls = GUIDE.find(([t]) => t === 'Controls')[1];
+check('the controller’s buttons in the Controls topic', pics(controls).endsWith('[a], [b], [x], [y], [select], [lr], [start]'), pics(controls));
+
+// in the Guide tab: a letter is 4 wide here
+const ctx = { measureText: (t) => ({ width: t.length * 4 }) };
+const ask = { mark: (t) => mark(t).map((p) => (p.key || p.button ? { sign: p.text, as: 'key' } : p)), signWidth: (_, p) => p.sign.length * 4 + 5 };
+const long = [], lost = [];
+for (const [title, body] of GUIDE) {
+  const lines = wrapGuide(ctx, body, 204, ask), end = (p) => p.x + (p.text ? p.text.length * 4 : p.piece ? p.piece.sign.length * 4 + 5 : 9);
+  if (lines.some((l) => l.some((p) => end(p) > 204.5 && l.length > 1) || l.some((p, i) => i && p.x < end(l[i - 1]) - 0.01))) long.push(title);
+  const words = (t) => t.replace(/\s/g, '');
+  if (words(lines.flat().map((p) => p.text || p.piece?.sign || '').join('')) !== words(body)) lost.push(title);
+}
+check('every topic fits its lines, nothing over anything', !long.length, long.join());
+check('…and no word is lost', !lost.length, lost.join());
+
+const about = (q) => { const a = guideAnswer(GUIDE, q)[0]; return `${a?.title}: ${a?.text[0]}`; };
+check('the questions it offers have their answer', /3 planks and 2 sticks/.test(about(ASK.tips[0])) && /iron ore deeper/.test(about(ASK.tips[1])) && /Bedroll/.test(about(ASK.tips[2])) && /^Playing together/.test(about(ASK.tips[3])), ASK.tips.map(about).join(' | ').slice(0, 300));
+check('“I died” finds where your things are', /drops where you fell/.test(about('I died! Where are my things?')), about('I died! Where are my things?'));
+done();

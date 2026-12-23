@@ -17,8 +17,8 @@ for (const [key, tier] of Object.entries(ORES)) {
 }
 check('no other ore was forgotten', BLOCKS.filter((b) => /ore$/.test(b.key || '')).every((b) => ORES[b.key]));
 check('the goal names the right one for iron', GOALS.find(([id]) => id === 'iron')[2].includes(`${NAMES[ORES.ironore]} pickaxe`));
-const said = GUIDE.find(([t]) => t === 'Crafting')[1].match(/What each ore needs: ([^\n]*)/)[1];
-const inGuide = (ore) => said.split('. ').find((s) => s.toLowerCase().includes(ore))?.match(/(\w+) pickaxe/)[1];
+const said = GUIDE.find(([t]) => t === 'Crafting')[1].match(/Coal needs a [^\n]*/)[0];
+const inGuide = (ore) => said.split(/[,.] /).find((s) => s.toLowerCase().includes(ore))?.match(/an? (\w+) (?:pickaxe|one)/)[1];
 check('the Guide names the right one for each', ['coal', 'copper', 'iron ore', 'sunstone'].map(inGuide).join() === [1, 2, 2, 4].map((t) => NAMES[t]).join(), said);
 check('the words', needsTool(B.sunore, toolId('pick', 3)) === 'Needs an iron pickaxe' && needsTool(B.ironore, null) === 'Needs a stone pickaxe' && needsTool(B.ironore, toolId('pick', 2)) === null && needsTool(B.dirt, null) === null);
 

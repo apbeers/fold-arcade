@@ -21,8 +21,10 @@ const OUT = join(root, 'files.json');
 
 // What the platform group holds (paths from the repo root; folders are walked).
 const PLATFORM = ['index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest', 'icons', 'kit', 'games/games.js'];
+// Not downloaded with the arcade: what only a player who asks for it needs (kit/ask-model.js fetches it with the model).
+export const LATER = /^kit\/vendor\/web-llm\//;
 // (never a guide or a test: nobody's phone needs them)
-const SKIP = (p) => /\.md$|(^|\/)\.|\.map$|(^|\/)tests(\/|$)/.test(p);
+const SKIP = (p) => LATER.test(p) || /\.md$|(^|\/)\.|\.map$|(^|\/)tests(\/|$)/.test(p);
 
 function walk(p) {
   const full = join(root, p);

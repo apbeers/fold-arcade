@@ -31,6 +31,8 @@ const WORKER = new Set(['games/cragmoor/worker.js']);        // (a worker's `sel
 const NAMES = new Set(['kit/migrations/legacy-fold-arcade.js']);
 // Our own addresses, and names that look like addresses but are never fetched.
 const SITES = [/^https:\/\/andrewbeers\.me\/fold-arcade\//, /^https:\/\/fold-arcade-01fd476582a6\.herokuapp\.com/, /^http:\/\/www\.w3\.org\//, /^http:\/\/(localhost|127\.0\.0\.1)/];
+// Ask's model, 290 MB, downloaded only when a player asks for it (owner, 2026-12-23): these files, from this one file.
+const DOWNLOADS = { 'kit/ask-model.js': /^https:\/\/(huggingface\.co\/mlc-ai\/Qwen2\.5-0\.5B-Instruct-q4f(16|32)_1-MLC$|raw\.githubusercontent\.com\/mlc-ai\/binary-mlc-llm-libs\/main\/web-llm-models\/v0_2_87\/base\/Qwen2-0\.5B-Instruct-q4f(16|32)_1_cs1k-webgpu\.wasm$)/ };
 const BIG = 60000;   // bytes
 
 // ---------------------------------------------------------------- reading code
@@ -99,7 +101,7 @@ const RULES = {
   sites(f, src) {
     const code = f.endsWith('.js') ? strip(src) : src.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ''));
     return [...code.matchAll(/\b(?:https?|wss?):\/\/[\w.-]+[^\s'"`)<]*|(?<=\b(?:src|href)=["']|url\(\s*["']?|\b(?:import|from)\s*\(?\s*["'`])\/\/[\w.-]+[^\s'"`)]*/g)]
-      .filter((m) => !SITES.some((s) => s.test(m[0]))).map((m) => `${f}:${lineOf(code, m.index)} ${m[0].slice(0, 60)}`);
+      .filter((m) => !SITES.some((s) => s.test(m[0])) && !DOWNLOADS[f]?.test(m[0])).map((m) => `${f}:${lineOf(code, m.index)} ${m[0].slice(0, 60)}`);
   },
 };
 
@@ -122,7 +124,8 @@ const catches = [
   ['own', 'games/snake/game.js', "import { x } from '../breakout/game.js';"], ['own', 'games/snake/game.js', "const m = await import('../../kit/vault.js');"], ['own', 'games/snake/game.js', "new Worker(new URL('../karts/race.js', import.meta.url))"],
   ['page', 'games/snake/game.js', 'const t = `${document.title}`;'], ['page', 'games/snake/game.js', 'if (navigator.onLine) go();'], ['page', 'games/snake/game.js', "window.x = 1 // it's"], ['page', 'games/snake/game.js', "const w = screen.width; if (confirm('Sure?')) go();"],
   ['names', 'kit/menu.js', "if (id === 'snake') faster();"], ['names', 'index.html', '<b>Cragmoor</b>'],
-  ['sites', 'kit/menu.js', "import x from 'https://esm.sh/x';"], ['sites', 'site.css', 'a { background: url(//cdn.example.com/a.png) }'], ['sites', 'index.html', '<script src="https://cdn.example.com/a.js"></script>'],
+  ['sites', 'kit/menu.js', "import x from 'https://esm.sh/x';"], ['sites', 'kit/ask-chat.js', "fetch('https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC')"],
+  ['sites', 'kit/ask-model.js', "fetch('https://huggingface.co/api/chat')"], ['sites', 'site.css', 'a { background: url(//cdn.example.com/a.png) }'], ['sites', 'index.html', '<script src="https://cdn.example.com/a.js"></script>'],
 ];
 const fine = [
   ['own', 'games/karts3d/game.js', "import { x } from '../karts/race.js'; import './look.js'; // from '../snake/game.js'"],

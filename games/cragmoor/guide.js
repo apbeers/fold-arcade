@@ -14,22 +14,24 @@ export const GUIDE = [
     'Ctrl, or tap W twice: sprint.\n' +
     'Left click (hold): mine or attack. Right click (hold): use, place, eat. Middle click: pick the block you look at. ' +
     'Mouse wheel or 1 to 9: what you hold. Q: drop one (Ctrl+Q: the stack).\n' +
-    'E: your bag. C: crafting. M: the map (one in your hotbar). T or Enter: this Guide. H: "I\'m here". Tab: players, playing together. ' +
+    'E: your bag. C: crafting. M: the map (one in your hotbar). T or Enter: this Guide. H: "I\'m here". /: ask a question. Tab: players, playing together. ' +
     'F1: hide the HUD. F3: debug info. F11: full screen.\n' +
     'In the bag: click to take and put, drag to move, right click to take half or put one, shift-click to move a stack ' +
     'between the bag and the hotbar (or a chest), or to wear armor. Hover over a slot to see what it is. To drop: drag it out, or Q.\n' +
     'Change any key, the mouse speed or Invert mouse in the pause menu → Controls. Graphics → Resolution there makes a big window faster.'],
   ['First day',
     'Punch a tree (hold B) to get logs. Open crafting (SELECT) and turn logs into planks, then planks into a Workbench and sticks.\n' +
-    'Place the Workbench (X) and stand near it to craft wooden tools. A pickaxe lets you mine stone; stone tools are better.\n' +
+    'Make a Wooden Pickaxe by hand (3 planks and 2 sticks): with it you can mine stone, which gives rubble. Place the Workbench (X) and stand near it to make stone tools, which are better.\n' +
     'Before dark, make torches (stick + coal) and a shelter: monsters come out at night and in dark caves.\n' +
-    'A Bedroll sets where you come back if you fall, and sleeping in it skips the night.'],
+    'A Bedroll (3 planks and 3 hide or silk, at a Workbench) sets where you come back if you fall, and sleeping in it skips the night.'],
   ['Crafting',
     'SELECT opens the recipe list. Recipes you can make now are bright; tap one (or press A) to make it, or hold the Craft button to make many.\n' +
     'Some recipes need a station nearby: the Workbench (4 planks) for tools, chests, beds and boats, and the Forge (8 rubble, made at a Workbench) ' +
     'for smelting ore into ingots, baking bricks, glass and cooking food. Forge recipes also need fuel: coal, sticks, planks or logs.\n' +
     'Tool tiers: wooden, stone, copper, iron, then sunstone. Better tools mine faster, last longer and can mine harder ores.\n' +
-    'What each ore needs: coal, a wooden pickaxe. Copper and iron ore, a stone pickaxe. Sunstone, an iron pickaxe. With a weaker one the block breaks and leaves nothing; the game says which pickaxe it needs when you start.'],
+    'A pickaxe or an axe takes 2 sticks and 3 of its material: planks for wooden, rubble for stone, ingots for copper and iron, sunstone for sunstone. Wooden ones you make by hand, stone ones at a Workbench, the rest at a Forge.\n' +
+    'Where to find ore: coal is in hillsides and caves. Copper is lower down, iron ore deeper still, mostly below the level of the sea, and sunstone only near the very bottom, by the magma.\n' +
+    'Coal needs a wooden pickaxe or better, copper ore and iron ore a stone one, sunstone an iron one. With a weaker one the block breaks and leaves nothing; the game says which it needs when you start.'],
   ['Health and food',
     'Hearts are your health and drumsticks are your hunger. Running, jumping and fighting make you hungry; when you are full, health comes back by itself.\n' +
     'To eat, hold food and keep holding X for a moment: you hear yourself munch, and letting go stops. A quick tap does not eat, so you can plant seeds or lead animals with food in hand. With nothing in reach, holding your thumb on the look pad eats too.\n' +
@@ -57,7 +59,7 @@ export const GUIDE = [
     'Wild dogs and cats leave you alone unless you hit them. Feed a dog meat, or a cat meat or eggs, a few times: hearts mean it likes you.\n' +
     'A tame pet follows you around and goes for anything that attacks you.'],
   ['Horses and boats',
-    'Feed a horse crabapples until it likes you, then put a Saddle on it (made at a Workbench from hide and iron). Tap it with X to ride; steer with the stick, A jumps, X gets off.\n' +
+    'Feed a horse crabapples until it likes you, then put a Saddle on it (made at a Workbench from 5 hide and an iron ingot). Tap it with X to ride; steer with the stick, A jumps, X gets off.\n' +
     'A Boat (5 planks at a Workbench) goes on water with X. Get in with X; hit a boat to pick it back up.'],
   ['Fishing',
     'Make a Fishing Rod from 3 sticks and 2 silk. Hold it and press X facing water to cast. Wait for the float to bob under ("A bite!"), then press X quickly to reel in.\n' +
@@ -73,7 +75,7 @@ export const GUIDE = [
     'Explore and you will find ruined hamlets: broken cottages with a well and a wild field. Their chests hold food, seeds and tools, and the ripe crops give you seeds.\n' +
     'Deep in caves there are mossy dungeons, dark enough for monsters, with better chests: iron, arrows, glowgel, sometimes a bow or a saddle.'],
   ['Map and compass',
-    'A Compass (4 copper and a coal at a Workbench) shows which way you face, and its red needle points home: to your bedroll, or where you began. It tells you how far, too.\n' +
+    'A Compass (4 copper ingots and a coal at a Workbench) shows which way you face, and its red needle points home: to your bedroll, or where you began. It tells you how far, too.\n' +
     'A Map (2 hide, a coal and a compass at a Workbench) shows the land around you in the corner while you hold it.\n' +
     'Press X with the map to open the big map: you are the white arrow, home is gold, friends are blue. A zooms out; B or a tap outside closes it.'],
   ['Levers and plates',
@@ -89,7 +91,7 @@ export const GUIDE = [
     'In the Tundra and high up in the mountains it always snows instead of raining, and the snow stays. In the hottest places it only rains.\n' +
     'A roof keeps the rain off. In Creative, Options -> Weather sets it.'],
   ['Dying and your things',
-    'In Survival, if you fall, everything in your bag and your armor drops where you fell. Go back for it: walk over your things to pick them up. They wait there, even if you leave the world.\n' +
+    'In Survival, if you die, everything in your bag and your armor drops where you fell. Go back for it: walk over your things to pick them up. They wait there, even if you leave the world.\n' +
     'In Peaceful and Creative you keep everything.\n' +
     'Whatever you mine, and what animals and monsters drop, pops out as a little block or item: walk close and it comes to you.'],
   ['Building and light',
@@ -117,16 +119,31 @@ export const GUIDE = [
     'You can also share a world you are already in: pause and pick Invite (or Players → Invite friends): its invite card has a QR code and four words, and your world goes online. Friends pick Multiplayer → Join a friend and scan it (or type the words), or tap Join next to you at the top of the arcade\'s home screen. A shared world is under Singleplayer for its owner and under Multiplayer for everyone else, with who is playing; picking it plays it online. The first phone in hosts the world; if it leaves or drops out, another player\'s phone carries on with everything built, and with nobody there a friend plays from their own copy. Anyone in a world can invite. On the invite card the owner decides whether friends can play without them. The chat button sends quick messages.'],
 ];
 
-// Wrap a topic's text to lines that fit `width` (measured with the canvas).
-export function wrapGuide(ctx, body, width) {
-  const lines = [];
+// A topic's text in lines that fit `width` (measured with the canvas): [[{ x, text } or { x, thing } or { x, piece }]].
+// ask (k.ask) says where a picture goes: an item's beside its name, a button or key in place of its letter.
+export function wrapGuide(ctx, body, width, ask, size = 7) {
+  const lines = [], space = ctx.measureText(' ').width, pic = size + 2;
   for (const para of body.split('\n')) {
-    let line = '';
-    for (const word of para.split(' ')) {
-      const t = line ? line + ' ' + word : word;
-      if (ctx.measureText(t).width > width && line) { lines.push(line); line = word; } else line = t;
+    let line = [], x = 0;
+    const put = (parts, w, gap) => {          // (what belongs together stays on one line)
+      if (x && x + gap + w > width) { lines.push(line); line = []; x = 0; gap = 0; }
+      for (const p of parts) {
+        const last = line[line.length - 1];
+        if (p.o.text && last?.text) last.text += (gap ? ' ' : '') + p.o.text; else line.push({ x: x + gap, ...p.o });
+        x += gap + p.w; gap = 0;
+      }
+    };
+    let glue = true;                          // no space before the next word
+    let held = [];                            // a picture, or a word cut by one: goes with what touches it
+    const flush = () => { if (held.length) put(held, held.reduce((n, p) => n + p.w, 0), glue ? 0 : space); held = []; glue = false; };
+    const words = (t) => t.split(/( )/).forEach((w) => { if (w === ' ') flush(); else if (w) held.push({ o: { text: w }, w: ctx.measureText(w).width }); });
+    for (const p of ask.mark(para)) {
+      if (typeof p === 'string') words(p);
+      else if (p.sign) held.push({ o: { piece: p }, w: ask.signWidth(ctx, p, size - 1) + 0.5 });
+      else { held.push({ o: { thing: p.thing }, w: pic + 0.5 }); words(p.text); }
     }
-    lines.push(line, '');
+    flush();
+    lines.push(line, []);
   }
   return lines;
 }

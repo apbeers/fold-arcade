@@ -714,12 +714,17 @@ export function drawScreen(ctx, S, icons) {
     ctx.fillStyle = '#ffffff14'; ctx.fillRect(97, 60, 0.8, B2.h - 6);
     const [title, body] = GUIDE[ui.cursor] || GUIDE[0];
     ctx.font = `normal 7px ${FONT}`;
-    if (ui.guideKey !== title + body.length) { ui.guideKey = title + body.length; ui.guideLines = wrapGuide(ctx, body, G.w); }
+    if (ui.guideKey !== title + body.length) { ui.guideKey = title + body.length; ui.guideLines = wrapGuide(ctx, body, G.w, kk.ask); }
     const lines = ui.guideLines;
     ui.guideMax = Math.max(0, lines.length - G.lines);
     for (let i = 0; i < G.lines; i++) {
       const l = lines[ui.scroll + i];
-      if (l) text(ctx, l, G.x, G.y + 4 + i * G.step, { size: 7, weight: 'normal', color: '#dfe4ee' });
+      const y = G.y + 4 + i * G.step;
+      for (const p of l || []) {
+        if (p.text) text(ctx, p.text, G.x + p.x, y, { size: 7, weight: 'normal', color: '#dfe4ee' });
+        else if (p.piece) kk.ask.sign(ctx, p.piece, G.x + p.x, y, 6);
+        else drawItem(ctx, icons, { id: p.thing, n: 1 }, G.x + p.x, y - 4.5, 9);
+      }
     }
     if (ui.guideMax > 0) {                                      // a scroll bar
       const h = (B2.h - 10) * G.lines / lines.length, y = 62 + (B2.h - 10 - h) * ui.scroll / ui.guideMax;

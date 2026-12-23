@@ -17,7 +17,9 @@ const CODE = /\/kit\/(chat\.js|helper\.js|helper-worker\.js|vendor\/web-llm\/)/;
 export async function clearRetired({ vault = defaultVault, caches = globalThis.caches } = {}) {
   try {
     if (!caches || !KEYS.some((key) => vault.get(PLATFORM, 'device', key, null) !== null)) return false;
-    const names = await caches.keys();
+    // Ask is back (ask-model.js, 2026-12-23) with the same model: a phone that has got it again keeps it all
+    const back = vault.get(PLATFORM, 'device', 'ask.model', null) !== null;
+    const names = back ? [] : await caches.keys();
     for (const [name, which] of [['webllm/model', MINE], ['webllm/config', MINE], ['webllm/wasm', MINE], ['fa-runtime', CODE]]) {
       if (!names.includes(name)) continue;
       const c = await caches.open(name);

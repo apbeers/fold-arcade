@@ -138,6 +138,7 @@ export function createDesktop(sh) {
     if (controls.open) return controls.key(e);
     if (e.code === 'F11' && sh.L?.mode === 'desktop') { if (!e.repeat) toggleFullscreen(); return true; }
     if (e.code === 'KeyP' && sh.L?.mode === 'desktop' && !sh.overlayStep && !e.ctrlKey && !input.byCode.has('KeyP')) { if (!e.repeat) input.onSystem?.('menu', 'escape'); return true; }
+    if (sh.ask?.key(e)) return true;
     if (e.code === 'F3' && !e.repeat && !sh.overlayStep && !input.byCode.has('F3')) { stats.set(!stats.on); return true; }   // (unless the game has its own use for F3)
     if (e.code === 'Tab' && !sh.overlayStep && (sh.menuOpen || k.menu.open)) { (sh.menuOpen ? sh.pause : k.menu).move(0, e.shiftKey ? -1 : 1); return true; }
     return false;

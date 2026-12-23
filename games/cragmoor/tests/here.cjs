@@ -1,5 +1,5 @@
 // Cragmoor with friends around, as it looks on the closed Duo, the open Duo, a plain phone and a computer: the small
-// buttons (chat, "I'm here") share the bottom right corner and none covers the hotbar or another; the arrow toward
+// buttons (chat, "?", "I'm here") share the bottom right corner and none covers the hotbar or another; the arrow toward
 // a player is on the screen, on the right side, with its words, over them once in view; the beam and the names are in
 // the picture, a name not through a wall. The other players are made up here (no server).
 // Screenshots: tools/tests/out/here-<size>-<what>.png.
@@ -35,7 +35,8 @@ const lockable = () => {
     await p.goto(BASE + 'play.html?g=cragmoor&server=http://127.0.0.1:9');
     await until(() => dbg('return !!d.S && !!d.world && d.S.phase === "title"'), 30000);
     await dbg('d.reset(d.kk, 12345); d.force.view = 4; return 1');
-    for (let i = 0; i < 4 && (await dbg('return d.S.phase')) === 'title'; i++) { await p.keyboard.press(computer ? 'Enter' : 'z'); await p.waitForTimeout(400); }
+    // (one press, and time for it to arrive: a second one on a slow machine would open the Guide)
+    for (let i = 0; i < 4 && (await dbg('return d.S.phase')) === 'title'; i++) { await p.keyboard.press(computer ? 'Enter' : 'z'); await until(() => dbg('return d.S.phase !== "title"'), 8000); }
     await until(() => dbg('return d.S.phase === "play" && !d.S.player.frozen'), 60000);
     if (computer) { await p.mouse.click(640, 300); await until(() => p.evaluate(() => document.body.dataset.locked === '1'), 5000); }
     // a floor in the sky, a wall on it; two friends in a room that isn't there
@@ -61,13 +62,13 @@ const lockable = () => {
       const c = document.querySelector('#stage canvas:last-of-type, canvas#game') || [...document.querySelectorAll('canvas')].at(-1);
       return { all: [...document.querySelectorAll('.fa-corner-btn:not([hidden])')].map(box), canvas: box(c), view: document.body.dataset.w };
     });
-    await until(async () => (await layout()).all.length >= 2, 10000);
+    await until(async () => (await layout()).all.length >= 3, 10000);
     const L = await layout();
     const v = await dbg('return { ...d.kk.view }'), s = (L.canvas.r - L.canvas.l) / v.w;
     const hot = { l: L.canvas.l + (69 - v.x) * s, r: L.canvas.l + (251 - v.x) * s, t: L.canvas.t + (185 - v.y) * s, b: L.canvas.b };
     const hit = (a, c) => a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
     const ids = L.all.map((q) => q.id);
-    check(`${size}: chat and “I’m here” are there`, ids.includes('chat') && ids.includes('here'), ids.join());
+    check(`${size}: chat, “?” and “I’m here” are there, chat nearest the corner`, ids.join() === 'chat,ask,here', ids.join());
     check(`${size}: none covers the hotbar or the bars above it`, L.all.every((q) => !hit(q, hot)), JSON.stringify([L.all, hot]));
     check(`${size}: none covers another, all inside the game screen`, L.all.every((q, i) => L.all.every((o, j) => i === j || !hit(q, o)) && q.r <= L.canvas.r && q.b <= L.canvas.b + 0.5), JSON.stringify(L.all));
     check(`${size}: big enough to tap`, L.all.every((q) => q.r - q.l >= 34 && q.b - q.t >= 34));

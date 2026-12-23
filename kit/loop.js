@@ -129,6 +129,7 @@ export function createLoop(sh) {
     if ((frames & 15) === 0) { if (sh.menuOpen && !sh.overlayStep) sh.pauseFrame.refresh(); if (k.menu.open) sh.gameFrame.refresh(); }   // values that change by themselves
     if (game.mouseLook) sh.showClickHint();
     sh.updateKeyBar();
+    sh.ask?.frame();
     render();
   }
 
