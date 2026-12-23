@@ -14,6 +14,11 @@ const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13,
   const b = await launch();
   const { p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
   await p.emulateMedia({ colorScheme: 'light' });
+  // what the page's first drawn frame has (asked in the page as it is drawn: asked from here, a busy machine is past it)
+  await p.addInitScript(() => requestAnimationFrame(function first() {
+    if (!document.body) { requestAnimationFrame(first); return; }
+    window.__first = [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).visibility, getComputedStyle(document.getElementById('fa-opening') || document.documentElement).backgroundColor, document.querySelector('meta[name=theme-color]').content];
+  }));
   const kart = () => p.evaluate(() => { const f = [...document.querySelectorAll('.fa-frame')].find((x) => !x.hidden); const s = getComputedStyle(f.querySelector('.fa-frame-panel')), t = getComputedStyle(f.querySelector('.fa-frame-title')); return [s.backgroundColor, s.borderTopColor, s.color, t.fontFamily, t.color, t.fontSize].join('|'); });
 
   await p.goto(BASE + 'settings.html'); await p.waitForSelector('.look');
@@ -26,8 +31,8 @@ const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13,
     for (const url of ['index.html', 'play.html?g=snake']) {
       let go; const held = new Promise((r) => { go = r; });
       await p.route('**/kit/theme.js', async (r) => { await held; await r.continue(); });
-      await p.goto(BASE + url, { waitUntil: 'commit' }); await p.waitForSelector('body', { state: 'attached' });
-      const first = await p.evaluate(() => [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).visibility, getComputedStyle(document.getElementById('fa-opening') || document.documentElement).backgroundColor, document.querySelector('meta[name=theme-color]').content]);
+      await p.goto(BASE + url, { waitUntil: 'commit' });
+      const first = await until(() => p.evaluate(() => window.__first), 10000, 20);
       const c = want === 'light' ? LIGHT : DARK;
       check(`${set || 'nothing'} picked, a ${device} device, ${url.slice(0, 5)}: the first thing on screen is ${want}`, first[0] === c && first[1] === 'hidden' && first[2] === c && (url[0] === 'p' || [c, want === 'light' ? '#faf9f5' : '#141413'].includes(first[3])), JSON.stringify(first));
       go();
