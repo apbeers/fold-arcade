@@ -65,6 +65,13 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    It lands ahead of you, and whoever walks over it gets it; the dropper can't pick it straight back up. Say it in the Guide.
    Check with two players both ways (host to guest, guest to host): nothing lost or doubled, tool wear kept.
 
+8. **Friends on the arcade's home screen: show all of them** (`kit/home-people.js`, owner 2026-12-23). Only those online show now.
+   Every friend gets a row with a **green dot online, red dot offline** (and the word, for people who can't tell the colours).
+   Online ones first, those you can join at the top. In a game you can join: the game's name (and world) and **Join**; "Ask to join"
+   stays where the owner of the world has to say yes. In a game you can't join: its name, no button (it says Play now). Someone who
+   hides when they're online looks offline. The server already sends the whole list. With many friends the list must not push the
+   games off a small screen: scroll inside, or show a few and "Show all".
+
 ## Found by the tests (2026-12-21)
 
 5. **Inviting to a brand-new world is slow.** *(Parked by the owner: assume it's fine until it's seen on the live server.)*
