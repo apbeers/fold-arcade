@@ -3,6 +3,7 @@
 //
 //   node tools/tests/bots/kit-opening.mjs
 
+import '../lib/clock.mjs';
 import { readFileSync } from 'node:fs';
 import { createVault, memoryBig } from '../../../kit/vault.js';
 import { openSaves, makeSave } from '../../../kit/storage.js';

@@ -125,6 +125,21 @@ export function computeLight(rb) {
   return { sky, blk, hue };
 }
 
+// The centre chunk's light, for the game (mob spawning, lighting mobs and the hand), and the lowest block with any
+// sky light.
+function centreLight(sky, blk) {
+  const light = new Uint8Array(CHUNK * CHUNK * HEIGHT);
+  let lowSky = HEIGHT;
+  for (let y = 0; y < HEIGHT; y++) for (let lz = 0; lz < CHUNK; lz++) for (let lx = 0; lx < CHUNK; lx++) {
+    const c = lx + CHUNK + (lz + CHUNK) * R + y * LAYER;
+    light[lx + lz * CHUNK + y * CHUNK * CHUNK] = (sky[c] << 4) | blk[c];
+    if (sky[c] && y < lowSky) lowSky = y;
+  }
+  return [light, lowSky];
+}
+// Only that light, as meshChunk gives it: for a world nobody draws (world.js).
+export function lightChunk(chunks) { const { sky, blk } = computeLight(buildRegion(chunks)); return centreLight(sky, blk)[0]; }
+
 // ---------------------------------------------------------------- geometry builder
 
 // A mesh's vertices, packed small (what goes to the GPU, 19 bytes a vertex):
@@ -489,14 +504,7 @@ export function meshChunk(chunks, meta, { greedy: joining = true, place = null }
 
   greedy(solid);
 
-  // The centre chunk's light, for the game (mob spawning, lighting mobs and the hand).
-  const light = new Uint8Array(CHUNK * CHUNK * HEIGHT);
-  let lowSky = HEIGHT;
-  for (let y = 0; y < HEIGHT; y++) for (let lz = 0; lz < CHUNK; lz++) for (let lx = 0; lx < CHUNK; lx++) {
-    const c = at(lx + CHUNK, y, lz + CHUNK);
-    light[lx + lz * CHUNK + y * CHUNK * CHUNK] = (sky[c] << 4) | blk[c];
-    if (sky[c] && y < lowSky) lowSky = y;
-  }
+  const [light, lowSky] = centreLight(sky, blk);
   // The sun's shadows only fall where the sky's light reaches: the sections below the lowest open block with any
   // sky light (and one more) never cast a shadow anyone sees, and the shadow map leaves them out (visibility.js)
   const shadowFrom = Math.max(0, ((lowSky / SECTION) | 0) - 1);

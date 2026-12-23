@@ -17,8 +17,8 @@ const LIMIT = 15000;
   } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
   const b = await launch({ gl: true });
   const URL_ = `${BASE}play.html?g=cragmoor&server=${encodeURIComponent(srv.url)}`;
-  const PHONE = [DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: { shaders: false, shadows: false }, draws: 'asked' }];
-  const COMPUTER = [{ width: 1280, height: 800 }, { desktop: true, fast3d: { shaders: false, shadows: false }, draws: 'asked' }];
+  const PHONE = [DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked', low: true }];
+  const COMPUTER = [{ width: 1280, height: 800 }, { desktop: true, draws: 'asked', low: true }];
   const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/cragmoor/game.js'))._debug), src).catch(() => null);
   const said = (P) => P.p.evaluate(async () => (await import('/kit/notice.js')).notices()).catch(() => []);
   const playing = (P) => dbg(P, 'return d.S.phase === "play" && !d.S.player.frozen');

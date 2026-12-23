@@ -7,7 +7,7 @@
 
 import { CHUNK, HEIGHT, BLOCKS, B, DIRS, SOLID, OPAQUE, joinsFence } from './defs.js';
 import { generateChunk } from './gen.js';
-import { meshChunk } from './mesh.js';
+import { meshChunk, lightChunk } from './mesh.js';
 import { prepareWorld, confirmWorld } from './formats.js';
 
 const S = CHUNK * CHUNK;
@@ -110,7 +110,7 @@ class Inline {
 const WRITE_EVERY = 180;   // seconds between timed saves of changed ground
 
 export class World {
-  // opts: { seed, halls (an old world's sunken halls: structures.js), worldId, db (the world's store, k.worlds.store(id), or null: kept in memory), radius, workers (bool), onMesh(chunk, data), onUnload(chunk), onPop(x, y, z, id),
+  // opts: { seed, halls (an old world's sunken halls: structures.js), worldId, db (the world's store, k.worlds.store(id), or null: kept in memory), radius, workers (bool), onMesh(chunk, data) (null: nobody draws this world, so it makes no meshes, only the light the game reads, when it reads it), onUnload(chunk), onPop(x, y, z, id),
   // onChange(x, y, z, id, old) (every change: grass and soil watch it, farm.js) }
   // Playing together: onSet(x, y, z, id, meta, primary, remote) hears every change (primary:
   // made directly, not a knock-on like falling sand); remote(cx, cz) -> Promise<{ b, m } | null>
@@ -119,7 +119,7 @@ export class World {
   // A shared world (on every phone that has a copy) sets track: each change since the copies
   // last met is kept in `changes` ("x,y,z" -> [id, meta], saved with the world), for merging.
   constructor(opts) {
-    Object.assign(this, { radius: 4, onMesh: () => {}, onUnload: () => {}, onPop: () => {} }, opts);
+    Object.assign(this, { radius: 4, onMesh: null, onUnload: () => {}, onPop: () => {} }, opts);
     this.chunks = new Map();
     this.backend = opts.workers && typeof Worker !== 'undefined'
       ? new Pool(Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)))
@@ -194,6 +194,7 @@ export class World {
     if (y >= HEIGHT) return { sky: 15, blk: 0 };
     if (y < 0) return { sky: 0, blk: 0 };
     const c = this.chunkAt(x, z);
+    if (c?.unlit) { c.unlit = false; c.light = lightChunk(this.around(c)); }
     if (!c || !c.light) return { sky: 15, blk: 0 };
     const v = c.light[IDX(x - c.cx * CHUNK, y, z - c.cz * CHUNK)];
     return { sky: v >> 4, blk: v & 15 };
@@ -507,9 +508,12 @@ export class World {
   // A chunk as the seed makes it.
   generate(cx, cz, done) { this.backend.run({ op: 'gen', seed: this.seed, cx, cz, halls: this.halls }, [], (r) => (r.lost ? this.generate(cx, cz, done) : done(r))); }
 
+  // The blocks of a chunk and its 8 neighbours (undefined where there's none).
+  around(c) { const out = []; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) out.push(this.chunks.get(ckey(c.cx + dx, c.cz + dz))?.blocks); return out; }
+
   mesh(c) {
-    const chunks = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) chunks.push(this.chunks.get(ckey(c.cx + dx, c.cz + dz)).blocks.slice());
+    if (!this.onMesh) { c.meshed = c.version; c.urgent = false; c.unlit = true; return; }
+    const chunks = this.around(c).map((b) => b.slice());
     const version = c.version;
     c.meshing = true;
     c.urgent = false;

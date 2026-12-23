@@ -94,7 +94,7 @@ export function createDesktop(sh) {
     addEventListener('mousemove', (e) => { if (locked()) input.addMouseLook(e.movementX, e.movementY); });
     document.addEventListener('pointerlockchange', () => {
       document.body.dataset.locked = locked() ? '1' : '';
-      if (locked()) { input.reset(); return; }
+      if (locked()) { releasing = false; input.reset(); return; }
       if (releasing) { releasing = false; return; }
       if (sh.started && !sh.menuOpen && sh.L?.mode === 'desktop' && !sh.ownMenu()) sh.openMenu();
     });

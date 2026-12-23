@@ -46,7 +46,7 @@ function drive(g) {
 }
 // Game time runs a little faster than the clock (3 steps every 16 ms), like a busy but working phone.
 async function run(secs, f, per = 3) { const n = Math.round(secs * 60 / per); for (let i = 0; i < n; i++) { for (let j = 0; j < per; j++) for (const g of phones) if (g.alive) { drive(g); tick(g); } f?.(); await wait(16); } }
-async function until(cond, secs = 10) { for (let t = 0; t < secs * 4 && !cond(); t++) await run(0.25 * 3.75); return cond(); }
+async function until(cond, secs = 10, per = 3) { for (let t = 0; t < secs * 4 && !cond(); t++) await run(0.25 * 3.75, null, per); return cond(); }
 
 try {
   const A = await phone('Ann'), B = await phone('Bob'), C = await phone('Cat');
@@ -99,7 +99,8 @@ try {
   check('…the dropped player’s kart is driven home by the computer', await until(left, 25), [B, C].map((g) => { const kt = S(g).karts[S(A).me]; return `${S(g).on?.host ? 'host' : 'guest'} ai ${kt.ai} remote ${kt.remote}`; }).join(', '));   // (once they've been away too long: online.js)
 
   // to the finish
-  const finished = await until(() => [B, C].every((g) => S(g).state === 'results'), 120);
+  // (nothing here is about how things look on the way: 12 steps every 16 ms, not 3)
+  const finished = await until(() => [B, C].every((g) => S(g).state === 'results'), 120, 12);
   check('the two left finish the race and both see the results', finished, [B, C].map((g) => `${S(g).state} lap ${Math.floor(S(g).karts[S(g).me].prog / g.debug.track.N)}`).join(', '));
   check('…in the same order', JSON.stringify(S(B).final) === JSON.stringify(S(C).final), `${S(B).final} / ${S(C).final}`);
   check('…with their own finishing times', S(B).karts[S(B).me].done && S(C).karts[S(C).me].done);

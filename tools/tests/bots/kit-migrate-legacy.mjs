@@ -6,6 +6,7 @@
 //
 //   node tools/tests/bots/kit-migrate-legacy.mjs
 
+import '../lib/clock.mjs';
 import { createVault } from '../../../kit/vault.js';
 import { runMigrations, migrationRecord } from '../../../kit/migrate.js';
 import { legacyFoldArcade } from '../../../kit/migrations/legacy-fold-arcade.js';

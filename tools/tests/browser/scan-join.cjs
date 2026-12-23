@@ -25,7 +25,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
 
   // A phone that has never been here, at the scanner, its camera seeing nothing yet. Taps are counted from then on.
   async function freshPhone(slow = 0) {
-    const P = await page(b, PHONE, { fast3d: true });
+    const P = await page(b, PHONE, { draws: 'asked', low: true });
     await P.p.addInitScript((slow) => {
       const real = window.fetch;                 // slow: the game takes a while to download
       if (slow) window.fetch = async (u, o) => { if (/games\/cragmoor\/.*check=/.test(String(u))) await new Promise((r) => setTimeout(r, slow)); return real(u, o); };
@@ -67,15 +67,13 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
 
   try {
     // ---------------------------------------------------------------- the friend, playing their world
-    const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
+    const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked', low: true });
     await A.p.goto(`${BASE}play.html?g=cragmoor&server=${server}`);
     await until(() => dbg(A, 'return !!d.S && !!d.world'), 20000);
     await dbg(A, 'Object.assign(d.force, { shaders: false, shadows: false, view: 3 });');
     for (let i = 0; i < 4 && (await dbg(A, 'return d.S.phase')) === 'title'; i++) { await A.p.keyboard.press('z'); await A.p.waitForTimeout(500); }
     const playing = (P) => dbg(P, 'return d.S.phase === "play" && !d.S.player.frozen && !d.S.ui && !!d.S.worldId');
     check('the friend is playing a world', await until(() => playing(A), 120000, 500));
-    // software WebGL starves every other page here: the friend's is drawn no more
-    await dbg(A, 'd.R.render = () => {}; return 1');
     await dbg(A, 'd.T.goOnline(); return 1');
     await until(async () => (await dbg(A, 'return d.T.role')) === 'host', 30000, 250);
     const id = await dbg(A, 'return d.T.online');
@@ -106,7 +104,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
     await A.p.waitForTimeout(1000);
     const up = await until(() => A.p.evaluate(async () => { const { vault } = await import('/kit/vault.js'); const c = vault.status().cloud; return c.state === 'ok' && !c.pending || (window.__st = JSON.stringify(c), false); }), 60000, 500);
     check('the friend’s world is online', !!up, await A.p.evaluate(() => window.__st));
-    const C = await freshPhone(1500);
+    const C = await freshPhone(150);
     await see(C, code);
     const alone = await watch(C, async () => (await dbg(C, `return d.T.online === '${id}' && d.T.role === 'host'`)) && (await playing(C)), 150000);
     check('nobody in the world: straight in on your own, no taps', alone.ok && (await taps(C)) === 0, JSON.stringify({ way: alone, at: await dbg(C, 'return { p: d.S.phase, ui: d.S.ui, role: d.T.role, online: d.T.online }'), }));

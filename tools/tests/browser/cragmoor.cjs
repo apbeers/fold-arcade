@@ -108,6 +108,8 @@ const standIns = () => {
   // then ✕ to close.
   const canvas = await p.evaluate(() => { const r = document.querySelector('#fa-game canvas:not(.fa-gl)').getBoundingClientRect(); return { x: r.x, y: r.y, s: r.width / 320 }; });
   const tapGame = async (gx, gy) => {
+    // (a tip in the way, "Punch a tree for wood", takes the first tap itself: that closes it)
+    await until(() => p.evaluate(() => { const n = [...document.querySelectorAll('#fa-notices .fa-notice:not(.out)')]; for (const e of n) e.click(); return !document.querySelector('#fa-notices .fa-notice'); }), 5000, 50);
     const pt = { x: canvas.x + gx * canvas.s, y: canvas.y + gy * canvas.s };
     await touch('touchStart', [pt]); await frame(p); await touch('touchEnd', []); await frame(p); await frame(p);   // (each seen by the game)
   };
@@ -226,6 +228,12 @@ const standIns = () => {
   // capturing the mouse: the kit asks for it, and lets it go for a screen to click on
   const locked = await until(() => p.evaluate(() => document.body.dataset.locked === '1'), 3000);
   check('playing captures the mouse (no "Click to play" then)', !!locked && await p.evaluate(() => document.getElementById('fa-click').hidden));
+  // a page of the kit's over the game (a world that takes a moment to open shows one) lets go of it; gone, it's captured again
+  const isLocked = (on) => until(() => p.evaluate((on) => (document.body.dataset.locked === '1') === on, on), 3000);
+  await dbg("d.kk.menu.show({ title: 'Opening…', items: [{ label: 'One moment…', kind: 'note' }] })");
+  const letGo = await isLocked(false);
+  await dbg('d.kk.menu.close()');
+  check('…a page of the kit\'s over it lets the mouse go, and once that is gone it is captured again', !!letGo && !!await isLocked(true), `let go ${!!letGo}`);
   // a dirt floor high in the open air, 15 × 15, to walk, mine and build on whatever the world's ground is
   // (over the highest ground near by: the floor's edge must be open air)
   await dbg(`const P = d.S.player, w = d.world, x0 = Math.floor(P.x), z0 = Math.floor(P.z);
@@ -276,7 +284,7 @@ const standIns = () => {
   await p.keyboard.down('ShiftLeft'); await p.keyboard.down('KeyW');
   const zStart = await dbg('return d.S.player.z');
   let zLast = zStart;   // walked a way and then stopped (at the edge)
-  await until(async () => { const z = await dbg('return d.S.player.z'), still = Math.abs(z - zLast) < 0.02 && zStart - z > 2; zLast = z; return still; }, 12000, 500);
+  await until(async () => { const z = await dbg('return d.S.player.z'), still = Math.abs(z - zLast) < 0.02 && zStart - z > 2; zLast = z; return still; }, 12000, 250);
   const sneak = await dbg('return [d.S.player.sneaking, d.S.player.onGround, d.S.player.y]');
   await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft');
   check('Shift sneaks: walking forward stops you at the floor\'s edge', sneak[0] && sneak[1] && Math.floor(sneak[2]) === floorY + 1, JSON.stringify([edge, sneak, floorY]));

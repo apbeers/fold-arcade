@@ -44,7 +44,8 @@ export async function startServer({ env: more = {} } = {}) {
   }
   const end = (sig) => new Promise((r) => {
     if (proc.exitCode != null || proc.signalCode) { r(); return; }
-    proc.once('exit', r); setTimeout(r, 3000);
+    const late = setTimeout(r, 3000);           // (cleared, or it keeps the test itself alive those 3 s)
+    proc.once('exit', () => { clearTimeout(late); r(); });
     proc.kill(sig);
   });
   await run();
@@ -53,7 +54,7 @@ export async function startServer({ env: more = {} } = {}) {
     get log() { return log; },
     async restart() { await end('SIGKILL'); await run(); },
     async stop() {
-      await end('SIGTERM');
+      await end('SIGKILL');       // (at once: nothing here outlives the test)
       rmSync(dir, { recursive: true, force: true });
     },
   };

@@ -4,11 +4,11 @@
 //   node tools/tests/bots/cragmoor-fishing.mjs
 
 import { check, done } from '../lib/kit-stub.mjs';
-import { column, BIOMES } from '../../../games/cragmoor/gen.js';
-import { B, I, ITEMS, RECIPES, SEA, TAGS } from '../../../games/cragmoor/defs.js';
+import { BIOMES } from '../../../games/cragmoor/gen.js';
+import { B, I, ITEMS, RECIPES, TAGS } from '../../../games/cragmoor/defs.js';
 import { countItem } from '../../../games/cragmoor/inventory.js';
 import { catchTable, rollCatch } from '../../../games/cragmoor/fishing.js';
-import { startGame, run } from '../lib/cragmoor.mjs';
+import { startGame, run, pond } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- what bites where
 {
@@ -30,18 +30,10 @@ import { startGame, run } from '../lib/cragmoor.mjs';
   const g = await startGame();
   const d = g.debug, S = d.S, P = S.player, w = d.world;
   S.setMode('peaceful');
-  let lake = null;
-  for (let r = 0; r < 1500 && !lake; r += 12) for (let a = 0; a < 32 && !lake; a++) {
-    const x = Math.floor(P.x + Math.cos(a / 32 * 6.28) * r), z = Math.floor(P.z + Math.sin(a / 32 * 6.28) * r);
-    let ok = true;
-    for (let dz = -10; dz <= 10 && ok; dz += 5) for (let dx = -10; dx <= 10 && ok; dx += 5) if (column(S.seed, x + dx, z + dz).h > SEA - 4) ok = false;
-    if (ok) lake = [x, z];
-  }
-  check('found open water', !!lake);
-  if (lake) {
-    Object.assign(P, { x: lake[0] + 0.5, y: SEA + 2, z: lake[1] + 0.5, vx: 0, vy: 0, vz: 0, fallPeak: null, frozen: true });
-    for (let j = 0; j < 300 && P.frozen; j++) run(g, 0.05);
-    const boat = d.spawnMob('boat', lake[0] + 0.5, SEA + 0.5, lake[1] + 0.5, { kept: true });
+  {
+    const lake = [Math.floor(P.x) + 20, Math.floor(P.z)], top = pond(d, ...lake);
+    Object.assign(P, { x: lake[0] + 0.5, y: top + 2, z: lake[1] + 0.5, vx: 0, vy: 0, vz: 0, fallPeak: null });
+    const boat = d.spawnMob('boat', lake[0] + 0.5, top + 0.5, lake[1] + 0.5, { kept: true });
     S.mobs.push(boat);
     run(g, 1);
     d.mount(boat);

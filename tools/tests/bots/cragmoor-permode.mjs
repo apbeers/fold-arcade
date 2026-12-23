@@ -7,8 +7,9 @@
 //
 //   node tools/tests/bots/cragmoor-permode.mjs
 
-import { loadGame, check, done } from '../lib/kit-stub.mjs';
-import { fakeWorlds, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
+import '../lib/clock.mjs';
+import { check, done } from '../lib/kit-stub.mjs';
+import { loadCragmoor, fakeWorlds, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 import { fakeHub } from '../lib/fakecloud.mjs';
 import { createVault, cloudOf } from '../../../kit/vault.js';
 import { makeStore } from '../../../kit/storage.js';
@@ -246,7 +247,7 @@ const HOSTILE = ['shambler', 'skitter', 'spitter'];
 // ---------------------------------------------------------------- two phones in one hosted world
 const hub = fakeHub();
 async function phone(seed, mode) {
-  const g = await loadGame('cragmoor');
+  const g = await loadCragmoor();
   g.k.online = hub.online('cragmoor', `Player ${seed}`); g.k.worlds = fakeWorlds();
   if (mode) g.k.store.set('playerMode', mode);        // this player's own choice, made before
   g.debug.reset(g.k, seed);
@@ -320,7 +321,7 @@ async function phone(seed, mode) {
   for (let i = 0; i < 300; i++) { trySpawn(H(), host.debug.world, HP()); trySpawn(H(), host.debug.world, H().others[0]); }
   spawned = H().mobs.filter((x) => HOSTILE.includes(x.type)).length;
   check('…and none spawn', spawned === 0);
-  host.debug.S.setMode('survival', true);
+  host.debug.S.setMode('survival', true); host.debug.setTime(0.75);          // (night: this land has no caves)
   await both(0.6);
   check('a Survival player in the game and monsters can come again', (() => { for (let i = 0; i < 600; i++) trySpawn(H(), host.debug.world, HP()); return H().mobs.some((x) => HOSTILE.includes(x.type)); })());
 

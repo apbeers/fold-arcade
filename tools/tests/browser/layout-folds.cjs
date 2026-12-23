@@ -48,13 +48,15 @@ const lagInit = () => { const d = Object.getOwnPropertyDescriptor(window, 'inner
 
 async function open(b, game, vp, { prep, late, query = '' } = {}) {
   const { ctx, p } = await page(b, vp, { ...O, fast3d: game === 'cragmoor', draws: game === 'cragmoor' ? 'asked' : undefined });
+  await p.clock.install();
   await ctx.addInitScript(lagInit);
   if (late) await p.route('**/kit/frame.css', async (r) => { await new Promise((x) => setTimeout(x, late)); r.continue(); });
   if (prep) await prep(p);
   await p.goto(BASE + `play.html?g=${game}${query}`);
   return { ctx, p };
 }
-const settle = async (p, ms = 1500) => { await p.waitForTimeout(ms); await frame(p); };
+// The page's clock moved on ms at once, the timers due by then run (a layout settles over a second), then a few real frames
+const settle = async (p, ms = 1500) => { await frame(p); await p.clock.fastForward(ms); for (let i = 0; i < 4; i++) await frame(p); };
 const fire = (p, what) => p.evaluate((what) => {
   if (what === 'resize') dispatchEvent(new Event('resize'));
   if (what === 'orientation') dispatchEvent(new Event('orientationchange'));
@@ -73,21 +75,21 @@ const SEQUENCES = {
   'fold closed with innerHeight stale (still the open one) for a moment': async (p) => {
     await p.setViewportSize(OPEN); await settle(p);
     await p.evaluate(() => { window.__lag = 869; });
-    await p.setViewportSize(CLOSED); await fire(p, 'resize'); await p.waitForTimeout(250);
+    await p.setViewportSize(CLOSED); await fire(p, 'resize'); await settle(p, 250);
     await p.evaluate(() => { window.__lag = null; }); await fire(p, 'resize');
   },
   'unfold with innerHeight stale (still the closed one), then caught up': async (p) => {
     await p.setViewportSize(CLOSED); await settle(p);
     await p.evaluate(() => { window.__lag = 596; });
-    await p.setViewportSize(OPEN); await fire(p, 'orientation'); await p.waitForTimeout(300);
+    await p.setViewportSize(OPEN); await fire(p, 'orientation'); await settle(p, 300);
     await p.evaluate(() => { window.__lag = null; }); await fire(p, 'vv');
   },
   'events one by one with in-between sizes (orientationchange, then resize, then visualViewport)': async (p) => {
     await p.setViewportSize(OPEN); await settle(p);
     await fire(p, 'orientation');
-    await p.setViewportSize({ width: 466, height: 869 }); await p.waitForTimeout(70); await fire(p, 'resize');
-    await p.setViewportSize({ width: 466, height: 700 }); await p.waitForTimeout(120); await fire(p, 'vv');
-    await p.setViewportSize(CLOSED); await p.waitForTimeout(60); await fire(p, 'focus'); await fire(p, 'pageshow');
+    await p.setViewportSize({ width: 466, height: 869 }); await settle(p, 70); await fire(p, 'resize');
+    await p.setViewportSize({ width: 466, height: 700 }); await settle(p, 120); await fire(p, 'vv');
+    await p.setViewportSize(CLOSED); await settle(p, 60); await fire(p, 'focus'); await fire(p, 'pageshow');
   },
   'closed at the whole screen (no home indicator), then folded open and back': async (p) => {
     await p.setViewportSize(OPEN); await settle(p); await p.setViewportSize(CLOSED_FULL);
@@ -113,18 +115,22 @@ const finalOf = (name) => FINAL[name] || CLOSED;
   const pauseOpen = async (p) => { await p.keyboard.press('Escape'); await settle(p, 600); };
   Object.defineProperty(pauseOpen, 'name', { value: 'pause' });
 
-  // 1. Cragmoor's main menu (its own menu, up at the start), through every sequence
+  // 1. Cragmoor's main menu (its own menu, up at the start), through every sequence: the cold start in a page of its
+  // own, the rest one after another in one (what came before must not matter, so starting afresh each time shows less)
+  let one = null;
   for (const [name, seq] of Object.entries(SEQUENCES)) {
     const start = name.startsWith('cold') ? CLOSED_FULL : CLOSED;
-    const { ctx, p } = await open(b, 'cragmoor', start);
-    await gameReady(p, 60000); await settle(p, 800);
+    if (!one) { one = await open(b, 'cragmoor', start); await gameReady(one.p, 60000); one.once = start !== CLOSED; } else await one.p.setViewportSize(start);
+    const { p } = one, before = p.errors.length;
+    await settle(p, 1200);
     await seq(p); await settle(p, 1800);
     const got = await snap(p), want = await coldAt('cragmoor', finalOf(name));
     check(`Cragmoor menu, ${name}: same as a cold start at ${sz(finalOf(name))}`, sameLayout(got, want) && sameMenu(got, want), JSON.stringify({ got, want }));
     check(`Cragmoor menu, ${name}: menu not cut off, controller reaches the bottom`, notCut(got) && reachesBottom(got), JSON.stringify(got));
-    check(`Cragmoor menu, ${name}: no errors`, !p.errors.length, p.errors.join('; '));
-    await ctx.close();
+    check(`Cragmoor menu, ${name}: no errors`, p.errors.length === before, p.errors.join('; '));
+    if (one.once) { await one.ctx.close(); one = null; }
   }
+  await one.ctx.close();
 
   // 2. the stylesheet arriving late on a cold start (the first fit measured an unstyled panel)
   {

@@ -23,6 +23,13 @@ JOBS=2 REPEAT=5 VERBOSE=1 TEST_SEED=random tools/tests/run.sh knockabout   # hun
 - For a bug, first a test that fails because of it.
 - One subject a file, in its own file: the runner runs them side by side.
 - Wait for what a step should bring (`until`, `frame`), never for a time: machines are slow in different ways.
+- Bot or browser? A rule, a sum, what a button does to the game: a bot. Only what a browser alone shows goes in `browser/`:
+  taps on the page, layout, pictures, real storage, two pages.
+- A Cragmoor bot starts on a lawn, in no time (`startGame()`, `lib/cragmoor.mjs`; `pond()` digs a lake). Set the blocks and
+  the hour the test needs itself. About the land, or making, saving and opening worlds: `{ land: 'real' }`.
+- Bots draw nothing, so no meshes are made; the light that rules read is still worked out (`cragmoor-light.mjs`).
+- Code that waits (a retry, messages gathered up): `import '../lib/clock.mjs'` first, and the waits take no time. Not with a
+  real server.
 - Drawing 3D here takes a CPU core most of a second a frame. A Cragmoor test that isn't about looks opens with
   `draws: 'asked'` and calls `draw3d(p)` for its pictures. Open a game once and check everything there; `asComputer(p)` turns the
   same page into a computer's.

@@ -16,7 +16,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, frame, draw3d, dr
 // Cragmoor is drawn with Shaders and Shadows off and only when a picture is looked at (draws: 'asked'):
 // software WebGL takes a CPU core most of a second per frame drawn, and these checks are of the cards and
 // lists, not the looks. The frames around the world's picture are drawn, so it's a real one.
-const FAST = { fast3d: { shaders: false, shadows: false }, draws: 'asked' };   // (not fast3d: true, which draws only every third frame)
+const FAST = { draws: 'asked', low: true };   // (not fast3d: true, which draws only every third frame)
 const LAYOUTS = [
   ['phone', DUO_OPEN, { duo: true, standalone: true, inner: 869, ...FAST }],
   ['outer', { width: 466, height: 596 }, { duo: true, standalone: true, ...FAST }],

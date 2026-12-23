@@ -218,7 +218,7 @@ export class Room {
     if (this.isHost && this.hostId === this.me) return;
     for (const l of this.links.values()) l.close();
     this.links.clear();
-    this.isHost = true; this.hostId = this.me;
+    this.isHost = true; this.hosted = false; this.hostId = this.me;
     this.log('room.hosting', { epoch: this.epoch, here: this.here.length });
     this.cloud.worldRole?.(this.id, 'host', this.epoch);
     this.renewT = this.renewT || setInterval(() => this.renew(), (this.leaseSecs * 1000) / 3);
@@ -237,16 +237,17 @@ export class Room {
     if (!this.isHost || this.state !== 'in' || this.leaving) return;
     try { await this.call('POST', '/host/renew', { epoch: this.epoch }); } catch (e) {
       if (e.code === 'not_present' && this.inside && this.isHost) this.cloud.live.restart?.();       // the server lost our socket: a new one
-      if (e.code === 'not_host' && this.isHost) { this.stopHosting(); this.hostKnown = false; this.hostIs(e.body?.host || null, e.body?.epoch ?? this.epoch); }
+      if (e.code === 'not_host' && this.isHost) { this.stopHosting(); this.hosted = true; this.hostKnown = false; this.hostIs(e.body?.host || null, e.body?.epoch ?? this.epoch); }
     }
   }
   stopHosting() { clearInterval(this.renewT); this.renewT = 0; this.isHost = false; }
   follow(device) {
     if (!this.isHost && this.hostId === device && this.links.get(device) && !this.links.get(device).closed) return;
     // we hosted, and lost it with our connection: what the new host never got from us
-    const unsent = !this.isHost || this.gaveUp ? null : (this.links.get(device)?.unsent()
+    // (hosted: a refused renewal told us so before our socket was back)
+    const unsent = !(this.isHost || this.hosted) || this.gaveUp ? null : (this.links.get(device)?.unsent()
       || this.kept.filter((k) => k.all && k.at >= (this.wentDown || Date.now()) - RESEND_SECS * 1000)).map((m) => ({ type: m.t, data: m.d }));
-    this.gaveUp = false;
+    this.gaveUp = this.hosted = false;
     if (this.isHost) this.stopHosting();
     for (const l of this.links.values()) l.close();
     this.links.clear();

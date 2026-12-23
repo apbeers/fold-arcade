@@ -8,7 +8,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, draw3d, until } = require('../lib/browser.cjs');
 
 (async () => {
   let srv;
@@ -17,8 +17,8 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
     srv = await startServer({ env: { RATE_CODES: '500' } });
   } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
   const b = await launch({ gl: true });
-  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
-  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
+  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked', low: true });
+  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked', low: true });
   const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/cragmoor/game.js'))._debug), src);
   const said = (P) => P.p.evaluate(async () => (await import('/kit/notice.js')).notices());
   const says = (P, re, ms = 30000) => until(async () => (await said(P)).some((t) => re.test(t)), ms, 250);
@@ -30,9 +30,6 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
   }
   const playing = (P) => dbg(P, 'return d.S.phase === "play" && !d.S.player.frozen');
   check('two Cragmoor games running', await until(async () => (await playing(A)) && (await playing(B)), 120000, 500));
-  // software WebGL for two pages at once starves everything else: draw only for the pictures
-  const drawing = (on) => Promise.all([A, B].map((P) => dbg(P, `d.R.paused = ${!on}; if (!d.R._render) { d.R._render = d.R.render; d.R.render = function () { if (!this.paused) this._render(); }; } return 1`)));
-  await drawing(false);
 
   // ---- the server refuses the host claim: the phone says it isn't online
   let refused = 0;
@@ -68,13 +65,13 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
   await stand(B, at[2] - 3.5, Math.PI);
   const near = (P, z) => until(async () => dbg(P, `const o = d.S.others; return o.length === 1 && Math.abs(o[0].z - ${z}) < 0.3 && Math.abs(o[0].y - ${at[1] + 1}) < 0.3`), 20000, 250);
   check('each has the other where they stand', (await near(A, at[2] - 3.5)) && (await near(B, at[2] + 0.5)));
-  await drawing(true);
 
   // The other's figure, in pixels: the picture with it against the same picture without it. It must be a
   // solid patch where the figure stands (in front of the camera), mostly where its chest projects to.
   const figurePixels = async (P, file) => {
     await dbg(P, 'd.S.time = 0.25; d.S.timeLock = true; return 1');
-    await P.p.waitForTimeout(1500);
+    await until(() => dbg(P, 'const o = d.S.others[0], g = d.R.mobMeshes.get(o.fid); return !!g && Math.hypot(g.position.x - o.x, g.position.z - o.z) < 0.1'), 20000, 100);
+    await draw3d(P.p, 2);
     const box = await dbg(P, `const c = d.R.renderer.domElement.getBoundingClientRect(), o = d.S.others[0];
       const v = d.R.camera.position.clone().set(o.x, o.y + 1.05, o.z).project(d.R.camera);
       return { x: c.x + (v.x + 1) / 2 * c.width, y: c.y + (1 - v.y) / 2 * c.height }`);
@@ -82,7 +79,8 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
     const withIt = await P.p.screenshot({ clip });
     await P.p.screenshot({ path: path.join(OUT, file) });
     await dbg(P, 'd.T._figures = d.T.figures; d.T.figures = () => []; return 1');
-    await P.p.waitForTimeout(1500);
+    await until(() => dbg(P, 'return !d.R.mobMeshes.has(d.S.others[0].fid)'), 5000, 50);
+    await draw3d(P.p, 2);
     const without = await P.p.screenshot({ clip });
     await dbg(P, 'd.T.figures = d.T._figures; return 1');
     return P.p.evaluate(async ([a, b]) => {
@@ -103,13 +101,13 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
   for (const [P, who, file] of [[A, 'the host sees the guest’s figure', 'seen-host.png'], [B, 'the guest sees the host’s figure', 'seen-guest.png']]) {
     const px = await figurePixels(P, file);
     console.log(who, JSON.stringify(px));
+    await until(() => dbg(P, 'return d.R.mobMeshes.has(d.S.others[0].fid)'), 5000, 50);       // (back in the picture)
     // they stand face to face: the figure as drawn has its front (+z of the model, where its eyes are) to the camera
     const face = await dbg(P, `const g = d.R.mobMeshes.get(d.S.others[0].fid), c = d.R.camera.position, n = g.position.clone().set(0, 0, 1).applyQuaternion(g.quaternion);
       return (n.x * (c.x - g.position.x) + n.z * (c.z - g.position.z)) / Math.hypot(c.x - g.position.x, c.z - g.position.z)`);
     check(`${who} from the front, not the back`, face > 0.95, String(face));
     check(who, px.changed > 0.04 && px.middle > 0.6 && px.red > 0.01, JSON.stringify(px));
   }
-  await drawing(false);
 
   // ---- alone in someone else's world
   await dbg(B, 'd.T.end("bye"); return 1');

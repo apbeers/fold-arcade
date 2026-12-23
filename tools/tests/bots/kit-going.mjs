@@ -3,6 +3,7 @@
 //
 //   node tools/tests/bots/kit-going.mjs
 
+import '../lib/clock.mjs';
 import { createGoing } from '../../../kit/going.js';
 import { createMenu } from '../../../kit/menu.js';
 import { check, done } from '../lib/kit-stub.mjs';

@@ -119,7 +119,8 @@ export function timeInTurns(fns, n, tries = 3) {
   return out;
 }
 
-// Tiny test reporting: check() records, done() prints a summary and sets the exit code.
+// Tiny test reporting: check() records, done() (a test's last line) prints a summary and ends the process, whatever
+// timers the code under test still has waiting (a retry in a minute, a request's time limit).
 const results = [];
 export function check(name, ok, detail = '') {
   results.push({ name, ok });
@@ -129,5 +130,5 @@ export function done() {
   const failed = results.filter((r) => !r.ok).length;
   if (failed) console.log(`\n(random numbers from TEST_SEED=${TEST_SEED}: run again with it to repeat this run)`);
   console.log(`\n${results.length - failed}/${results.length} passed`);
-  process.exitCode = failed ? 1 : 0;
+  process.exit(failed ? 1 : 0);
 }

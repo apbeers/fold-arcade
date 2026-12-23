@@ -3,6 +3,7 @@
 //
 //   node tools/tests/bots/kit-leaving.mjs
 
+import '../lib/clock.mjs';
 import { createVault, memoryBig, memoryLocal } from '../../../kit/vault.js';
 import { check, done } from '../lib/kit-stub.mjs';
 

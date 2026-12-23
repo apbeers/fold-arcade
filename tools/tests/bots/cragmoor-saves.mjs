@@ -5,6 +5,7 @@
 //
 //   node tools/tests/bots/cragmoor-saves.mjs
 
+import '../lib/clock.mjs';
 const { loadGame, check, done } = await import('../lib/kit-stub.mjs');
 const { makeSave, openSaves } = await import('../../../kit/storage.js');
 const { createVault } = await import('../../../kit/vault.js');

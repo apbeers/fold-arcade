@@ -6,7 +6,7 @@
 //   node tools/tests/browser/together.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, draw3d, until } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
@@ -17,8 +17,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     srv = await startServer({ env: { RATE_CODES: '500' } });
   } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
   const b = await launch({ gl: true });
-  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
-  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: true });
+  const A = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked', low: true });
+  const B = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked', low: true });
   const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/cragmoor/game.js'))._debug), src);
   for (const P of [A, B]) {
     await P.p.goto(`${BASE}play.html?g=cragmoor&server=${encodeURIComponent(srv.url)}`);
@@ -27,15 +27,11 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     for (let i = 0; i < 4 && (await dbg(P, 'return d.S.phase')) === 'title'; i++) { await P.p.keyboard.press('z'); await P.p.waitForTimeout(400); }   // main menu → Singleplayer → Create → create
   }
   let ready = false;
-  for (let i = 0; i < 240 && !ready; i++) {
-    await A.p.waitForTimeout(500);
+  for (let i = 0; i < 1200 && !ready; i++) {
+    await A.p.waitForTimeout(100);
     ready = (await dbg(A, 'return d.S.phase === "play" && !d.S.player.frozen')) && (await dbg(B, 'return d.S.phase === "play" && !d.S.player.frozen'));
   }
   check('two Cragmoor games running', ready);
-  // software WebGL for two pages at once starves everything else here: draw nothing while
-  // they pair and play, and draw again for the screenshots
-  const drawing = (on) => Promise.all([A, B].map((P) => dbg(P, `d.R.paused = ${!on}; if (!d.R._render) { d.R._render = d.R.render; d.R.render = function () { if (!this.paused) this._render(); }; } return 1`)));
-  await drawing(false);
   const ownSeed = await dbg(B, 'return d.S.seed');
 
   // the host puts its world online; the guest joins with its code
@@ -46,8 +42,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await dbg(B, `d.T.joinCode('${code}'); return 1`);
 
   let joined = false;
-  for (let i = 0; i < 240 && !joined; i++) {
-    await A.p.waitForTimeout(500);
+  for (let i = 0; i < 1200 && !joined; i++) {
+    await A.p.waitForTimeout(100);
     joined = await dbg(B, 'return !!d.T.welcomed && !d.S.player.frozen');
   }
   const state = (P) => dbg(P, 'return JSON.stringify({ role: d.T.role, open: d.T.s?.open, me: d.T.s?.me, welcomed: d.T.welcomed, toast: d.S.toast?.text, overlay: !document.getElementById("fa-net").hidden, title: document.querySelector(".fa-net-title")?.textContent, help: document.querySelector(".fa-net-help")?.textContent })');
@@ -69,8 +65,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const seen = await dbg(B, 'return d.S.others.map((o) => [o.x, o.z])');
   const hp = await dbg(A, 'const P = d.S.player; return [P.x, P.z]');
   check('the guest sees the host where they stand', seen.length === 1 && Math.hypot(seen[0][0] - hp[0], seen[0][1] - hp[1]) < 1, JSON.stringify(seen));
-  await drawing(true);
-  await A.p.waitForTimeout(1500);
+  await draw3d(B.p); await draw3d(A.p);        // (drawn only for the pictures: lib/browser.cjs)
   await B.p.screenshot({ path: path.join(OUT, 'together-guest.png'), clip: TOP });
   await A.p.screenshot({ path: path.join(OUT, 'together-host.png'), clip: TOP });
 
@@ -94,17 +89,17 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await B.p.waitForTimeout(300);
   await B.p.keyboard.press('c');                     // C is the X button
   let menu = null;
-  for (let i = 0; i < 80 && menu?.[0] !== 'title'; i++) { await B.p.waitForTimeout(250); menu = await dbg(B, 'return [d.S.phase, d.home.page, d.T.role || null, !!d.T.s]'); }
+  for (let i = 0; i < 200 && menu?.[0] !== 'title'; i++) { await B.p.waitForTimeout(100); menu = await dbg(B, 'return [d.S.phase, d.home.page, d.T.role || null, !!d.T.s]'); }
   check('Options → Main menu takes the guest to the worlds list, not still playing together', menu[0] === 'title' && menu[1] === 'single' && !menu[2] && !menu[3], String(menu));
   const own = await dbg(B, `return d.savedWorlds().findIndex((w) => w.seed === ${ownSeed})`);
   await dbg(B, `d.home.sel = ${own}; return 1`);
   await B.p.screenshot({ path: path.join(OUT, 'together-worlds.png'), clip: TOP });
   await B.p.keyboard.press('z');
   let back = 0;
-  for (let i = 0; i < 80 && back !== ownSeed; i++) { await B.p.waitForTimeout(250); back = await dbg(B, 'return d.S.phase === "play" ? d.S.seed : 0'); }
+  for (let i = 0; i < 200 && back !== ownSeed; i++) { await B.p.waitForTimeout(100); back = await dbg(B, 'return d.S.phase === "play" ? d.S.seed : 0'); }
   check('the worlds list opens the guest’s own world again', own >= 0 && back === ownSeed, `row ${own}, seed ${back}`);
   let seenGone = null;
-  for (let i = 0; i < 80; i++) { await A.p.waitForTimeout(250); seenGone = await dbg(A, 'return [d.S.others.length, d.T.role]'); if (!seenGone[0]) break; }
+  for (let i = 0; i < 200; i++) { await A.p.waitForTimeout(100); seenGone = await dbg(A, 'return [d.S.others.length, d.T.role]'); if (!seenGone[0]) break; }
   check('the host sees them go, and stays online', seenGone[0] === 0 && seenGone[1] === 'host', String(seenGone));
   // the host goes back to the main menu and opens the shared world again, on its own
   const hostWorld = await dbg(A, 'return d.S.worldId');
@@ -113,7 +108,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await dbg(A, `d.home.sel = Math.max(0, d.savedWorlds().findIndex((w) => w.id === '${hostWorld}')); return 1`);
   await A.p.keyboard.press('z');
   let again = null;
-  for (let i = 0; i < 80 && again?.[0] !== 'play'; i++) { await A.p.waitForTimeout(250); again = await dbg(A, 'return [d.S.phase, d.S.worldId, !!d.T.s]'); }
+  for (let i = 0; i < 200 && again?.[0] !== 'play'; i++) { await A.p.waitForTimeout(100); again = await dbg(A, 'return [d.S.phase, d.S.worldId, !!d.T.s]'); }
   check('the host opens that world again from the menu, on its own', again[0] === 'play' && again[1] === hostWorld && !again[2], String(again));
   check('no errors', !A.p.errors.length && !B.p.errors.length, [...A.p.errors, ...B.p.errors].join('; '));
   await b.close();

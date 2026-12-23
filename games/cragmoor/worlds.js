@@ -32,7 +32,7 @@ export function startWorld(k, { freshChanges = false } = {}) {   // freshChanges
   setWorld(new World({
     seed: S.seed, halls: !!S.halls, worldId: S.worldId, db: worldStore(S.worldId), freshChanges, radius: inEffect().view, workers: !!R,
     chests: S.chests, growers: S.growers,
-    onMesh: (c, data) => R?.setChunk(c, data),
+    onMesh: R ? (c, data) => R.setChunk(c, data) : null,
     onUnload: (c) => R?.removeChunk(c),
     onPop: (x, y, z, id) => popDrop(x, y, z, id),
     onChange: (x, y, z, id, old) => noteChange(x, y, z, id, old),

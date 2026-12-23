@@ -5,6 +5,7 @@
 //
 //   node tools/tests/bots/cragmoor-retired.mjs
 
+import '../lib/clock.mjs';
 const { loadGame, check, done } = await import('../lib/kit-stub.mjs');
 const { B, I, CHUNK, HEIGHT, ITEMS, BLOCKS, RECIPES, RETIRED_ITEMS } = await import('../../../games/cragmoor/defs.js');
 const { rle, decodeChunk } = await import('../../../games/cragmoor/world.js');

@@ -6,6 +6,7 @@
 //
 //   node tools/tests/bots/rivet-duo.mjs
 
+import '../lib/clock.mjs';
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { fakeHub } from '../lib/fakecloud.mjs';
 import { Lockstep } from '../../../kit/lockstep.js';

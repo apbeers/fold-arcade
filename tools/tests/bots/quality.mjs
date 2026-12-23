@@ -141,7 +141,7 @@ function make(opts) {
 // ---- Cragmoor in play: the Graphics option drives k.quality, and what is drawn follows the level
 {
   const { startGame, run } = await import('../lib/cragmoor.mjs');
-  const g = await startGame(), d = g.debug, k = g.k;
+  const g = await startGame({ land: 'real' }), d = g.debug, k = g.k;
   g.step = (secs) => run(g, secs / 60);
   check('the running game defines its ladder on k.quality', k.quality.levels.length >= 8, k.quality.levels.length);
   k.graphics.set('low'); g.step(3);

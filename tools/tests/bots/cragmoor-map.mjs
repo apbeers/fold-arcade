@@ -13,7 +13,7 @@ let drawn = 0, texts = [];
 const ctx = new Proxy({}, { get: (o, p) => p in o ? o[p] : p === 'measureText' ? () => ({ width: 10 }) : (...a) => { drawn++; if (p === 'fillText') texts.push(a[0]); }, set: (o, p, v) => { o[p] = v; return true; } });
 const draw = (g) => { drawn = 0; texts = []; g.game.draw(ctx, g.k); return drawn; };
 
-const g = await startGame();
+const g = await startGame({ land: 'real' });
 const d = g.debug, S = d.S, P = S.player;
 d.setTime(0.3); S.timeLock = true;
 run(g, 1);

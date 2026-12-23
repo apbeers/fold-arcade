@@ -23,11 +23,13 @@ const spy = (ctx) => ctx.addInitScript(() => {
     return t;
   };
   addEventListener('pagehide', () => { M.setItem('t.open', JSON.stringify({ conns: open.size, txs: txs.size, from: location.pathname })); });
-  // (after every listener of the page's own)
-  const add = window.addEventListener; let mine = null;
-  document.addEventListener('DOMContentLoaded', () => setTimeout(() => { mine = () => M.setItem('t.open', JSON.stringify({ conns: open.size, txs: txs.size, from: location.pathname })); add.call(window, 'pagehide', mine); }, 1500));
+  // (after every listener of the page's own: ready(p) puts it last, just before a page is left)
+  const mine = () => M.setItem('t.open', JSON.stringify({ conns: open.size, txs: txs.size, last: true, from: location.pathname }));
+  window.__last = () => { removeEventListener('pagehide', mine); addEventListener('pagehide', mine); };
 });
 const behind = (p) => p.evaluate(() => JSON.parse(sessionStorage.getItem('t.open')));
+// what the page was saving is saved, and the count is taken last of all when it's left
+const ready = (p) => p.evaluate(async () => { await (await import('/kit/vault.js')).vault.idle(); window.__last(); });
 const how = (p, h) => p.evaluate((h) => { if (h) sessionStorage.setItem('t.how', h); else sessionStorage.removeItem('t.how'); }, h);
 const log = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('fa:platform/device/debuglog') || '{"v":[]}').v);
 const menuItem = (p, label) => p.evaluate((l) => { const b = [...document.querySelectorAll('#fa-menu button')].find((x) => x.textContent.includes(l)); b?.click(); return !!b; }, label);
@@ -43,11 +45,11 @@ const atHome = (p) => until(() => p.evaluate(() => document.querySelectorAll('#g
     await p.goto(PLAY); await gameReady(p);
     await press(p, 'z'); await press(p, 'z'); await p.waitForTimeout(300);
     const menu = () => until(() => p.evaluate(() => /Home/.test(document.getElementById('fa-menu')?.innerText || '')), 5000);
-    await p.keyboard.press('Escape'); await menu(); await p.waitForTimeout(1600);
+    await p.keyboard.press('Escape'); await menu(); await ready(p);
     await how(p, h);
     await menuItem(p, 'Resume'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await menu();
   }
-  const none = (x) => x && x.conns === 0 && x.txs === 0;
+  const none = (x) => x && x.last && x.conns === 0 && x.txs === 0;
 
   // ---------------------------------------------------------------- Home, with storage quick, slow and stuck
   for (const h of [null, 'slow', 'never']) {
@@ -68,13 +70,13 @@ const atHome = (p) => until(() => p.evaluate(() => document.querySelectorAll('#g
   await until(() => p.evaluate(() => /settings/.test(location.pathname) && document.readyState === 'complete').catch(() => 0), 10000);
   check('a link, in the middle of a write that never ends: nothing left open behind', none(await behind(p)), JSON.stringify(await behind(p)));
   await how(p, null);
-  await p.waitForTimeout(1700);
+  await ready(p);
   await p.goto(BASE + 'index.html'); await atHome(p);
   check('Settings → home: nothing left open', none(await behind(p)), JSON.stringify(await behind(p)));
-  await p.waitForTimeout(1700);
+  await ready(p);
   await p.goto(PLAY); await gameReady(p);
   check('home → a game: nothing left open', none(await behind(p)), JSON.stringify(await behind(p)));
-  await p.waitForTimeout(1700);
+  await ready(p);
   await p.reload(); await gameReady(p);
   check('opened again: nothing left open', none(await behind(p)), JSON.stringify(await behind(p)));
   // ---------------------------------------------------------------- back from the browser's cache
@@ -93,7 +95,7 @@ const atHome = (p) => until(() => p.evaluate(() => document.querySelectorAll('#g
   }
   // ---------------------------------------------------------------- the owner's story: Cragmoor, Home, Cragmoor
   {
-    const C = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: { shaders: false, shadows: false }, draws: 'asked' });
+    const C = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked', low: true });
     await spy(C.ctx);
     const dbg = (src) => C.p.evaluate(async (src) => new Function('d', src)((await import('/games/cragmoor/game.js'))._debug), src).catch(() => null);
     await C.p.goto(BASE + 'play.html?g=cragmoor');
@@ -101,11 +103,11 @@ const atHome = (p) => until(() => p.evaluate(() => document.querySelectorAll('#g
     for (let i = 0; i < 4 && (await dbg('return d.S.phase')) === 'title'; i++) { await C.p.keyboard.press('z'); await C.p.waitForTimeout(400); }
     await until(() => dbg('return d.S.phase === "play" && !d.S.player.frozen'), 30000);
     const name = await dbg('return d.S.name');
-    await C.p.waitForTimeout(1600);
+    await ready(C.p);
     await C.p.keyboard.press('Escape');
     await until(() => menuItem(C.p, 'Home'), 5000);
     check('Cragmoor → Home', await atHome(C.p) && none(await behind(C.p)), JSON.stringify(await behind(C.p)));
-    await C.p.waitForTimeout(1600);
+    await ready(C.p);
     await C.p.evaluate(() => { location.href = 'play.html?g=cragmoor'; });
     const t0 = Date.now();
     const back = await until(() => dbg(`return d.S?.phase === "title" && d.savedWorlds().some((w) => w.name === ${JSON.stringify(name)})`), 15000);

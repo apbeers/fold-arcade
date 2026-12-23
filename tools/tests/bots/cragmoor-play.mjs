@@ -3,13 +3,13 @@
 //
 //   node tools/tests/bots/cragmoor-play.mjs
 
-import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { check, done } from '../lib/kit-stub.mjs';
 import { GROW_UP, MOBS, damageMob, packAnimals, unpackAnimals } from '../../../games/cragmoor/mobs.js';
 import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
 import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID } from '../../../games/cragmoor/defs.js';
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
-import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
+import { loadCragmoor, SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 {
   const g = await startGame();
@@ -68,11 +68,13 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
   // hunger: sprint for a while
   P.hp = 20; P.food = 20; P.exhaust = 0;
-  g.ctl.y = -1; g.ctl.x = 0;
   const f0 = P.food;
+  g.ctl.x = 0; g.ctl.y = -1; run(g, 0.05); g.ctl.y = 0; run(g, 0.05); g.ctl.y = -1;       // (forward twice: a sprint)
+  run(g, 1);
+  const sprinting = P.sprinting;
   for (let i = 0; i < 20; i++) { run(g, 1); if (Math.abs(P.vx) + Math.abs(P.vz) < 0.5) P.yaw += 1; }
   g.ctl.y = 0;
-  check('sprinting makes you hungry', P.food < f0, `food ${f0} → ${P.food}`);
+  check('sprinting makes you hungry', sprinting && P.food < f0, `food ${f0} → ${P.food}`);
   // eating
   P.food = 10;
   d.give(I.roast, 1);
@@ -153,6 +155,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('holding B after hitting an animal keeps facing it as it runs; letting go stops', hitOnce && lockedOn && worst < 0.12 && !P.foe && P.yaw === yawLet, `hit ${hitOnce}, worst ${worst.toFixed(3)} rad, let go: ${!P.foe}`);
   // spawning
   d.S.mobs.length = 0;
+  d.setTime(0.75);
   run(g, 20);
   const hostile = d.S.mobs.filter((x) => ['shambler', 'skitter', 'spitter'].includes(x.type)).length;
   check('creatures spawn in the dark', hostile > 0, `${d.S.mobs.length} creatures: ${[...new Set(d.S.mobs.map((x) => x.type))].join(', ')}`);
@@ -239,7 +242,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   d.give(B.torch, 7);
   P.hp = 13; P.yaw = 1.25; d.S.day = 3;
   const data = JSON.parse(JSON.stringify(g.game.save(g.k)));
-  const g2 = await loadGame('cragmoor');
+  const g2 = await loadCragmoor();
   g2.game.init(g2.k);
   g2.game.load(data, g2.k);
   for (let i = 0; i < 20; i++) g2.game.update(1 / 60, g2.k);
