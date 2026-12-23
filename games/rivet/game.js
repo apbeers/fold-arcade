@@ -62,7 +62,7 @@ let ui = { screen: 'title', cursor: 0, net: null };
 function wireIO(k) {
   sim.setIO({
     sound: (s) => (typeof s === 'string' ? k.sound.play(s) : k.sound.tone(s)),
-    text: (x, y, str, color) => k.fx.text(x - sim.S.cam.x, y - sim.S.cam.y, str, color, { size: 8 }),
+    text: (x, y, str, color) => k.fx.text(x, y, str, color, { size: 8 }),
     shake: (px) => k.shake(px),
   });
 }

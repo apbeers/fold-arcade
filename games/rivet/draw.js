@@ -382,6 +382,7 @@ function drawShots(ctx) {
 
 export function drawWorld(ctx, k) {
   cx0 = Math.round(S.cam.x); cy0 = Math.round(S.cam.y);
+  k.fx.camera(cx0, cy0);         // points and words stay where they happened
   ctx.imageSmoothingEnabled = false;
   drawBackdrop(ctx, L.theme, cx0, cy0, S.t);
   drawDeco(ctx, L, cx0, cy0, S.t);

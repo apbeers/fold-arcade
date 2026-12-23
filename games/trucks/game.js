@@ -371,6 +371,7 @@ export default {
   pad: 'dpad-ab',
   keys: { a: { label: 'Gas' }, b: { label: 'Brake · reverse' }, select: { label: 'Restart stage' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   background: '#6fbbe8',
+  noticeRow: 64,       // messages below the clock
   saveVersion: 3,      // 3: wheels have their own motion
   saveMigrations: {
     2: (d) => d,       // (2 changed only what the stage held, which a run rebuilds)

@@ -122,7 +122,7 @@ function tick(k) {
   }
 }
 
-let field = null;   // the checkerboard, drawn once
+// the checkerboard
 function drawField(g) {
   g.fillStyle = '#0f141c';
   g.fillRect(0, FY, W, H - FY);
@@ -206,18 +206,7 @@ export default {
   },
 
   draw(ctx, k) {
-    // field: the checkerboard is drawn once into a picture, then copied each frame
-    if (!field) {
-      field = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(W, H) : null;
-      if (!field) drawField(ctx);
-      else drawField(field.getContext('2d'));
-    }
-    if (field) {
-      const smooth = ctx.imageSmoothingEnabled;
-      ctx.imageSmoothingEnabled = false;   // crisp squares when scaled up to the screen
-      ctx.drawImage(field, 0, 0);
-      ctx.imageSmoothingEnabled = smooth;
-    }
+    ctx.drawImage(k.picture('field', W, H, drawField), 0, 0, W, H);
 
     // food
     const pulse = 1 + Math.sin(s.t * 8) * 0.08;

@@ -424,6 +424,7 @@ export default {
   pad: 'dpad-ab',
   keys: { a: { label: 'Launch · start' }, b: { label: 'Fast paddle (hold)' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   background: '#0a0d12',
+  noticeRow: 112,      // messages in the open space, not over the level or the bricks
   saveVersion: 1,
 
   init(k) {
