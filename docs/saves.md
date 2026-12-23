@@ -20,6 +20,9 @@ alone, so the next update can open it.
   state. The server keeps deleted worlds too; `restores` counts how often one came back, so an older delete can't take it
   away again. Clear leaves shared worlds alone, and counts a world as shared when the server can't be asked. A game asks
   before Delete with `k.worlds.losing(id)`.
+- **A world can go back to an earlier day** (Settings; `server/saves/points.py`, `kit/earlier-days.js`): all of it, for everyone,
+  but each player's own record. A copy of a world kept outside its store must remember `k.worlds.basis()`, or it could
+  come back over the restored one (Cragmoor's `adoptSave`).
 - `vault.status()` says whether the phone and the server are fine; the pause menu and home show it.
 
 ## Changing what is saved

@@ -15,7 +15,9 @@ from accounts.views import player_json
 from diag.events import event
 from fold.api import ApiError, api, bad, check_game, clean_text, client_ip, iso, not_found, rate_limit
 from friends import services as friends
+from saves import points
 from saves import services as saves
+from saves.models import RestorePoint
 
 from . import lease, presence
 from .members import add_member, is_removed, remove_member
@@ -359,11 +361,36 @@ def world_saves(request, world_id):
         if request.GET.get("mine"):
             return saves.json_response(saves.last_by(store, request.GET["mine"], request.player))
         return saves.json_response(saves.pull(store, since_of(request)))
-    text = saves.push(store, request.device, request.data.get("pieces"), save_rules(w, request))
+    since = request.data.get("since")
+    since = since if isinstance(since, int) and not isinstance(since, bool) else None
+    text = saves.push(store, request.device, request.data.get("pieces"), save_rules(w, request), since, request.data.get("point") == "update")
     if '"conflicts":[]' not in text:
         note(request, "save.conflict", w)
     touch(w)
     return saves.json_response(text)
+
+
+@api("GET")
+def points_list(request, world_id):
+    """The days a world's owner can go back to, newest first (saves/points.py)."""
+    store = saves.world_store(owned_world(request, world_id))
+    return {"points": [{"id": p.pk, "at": iso(p.at), "why": p.why} for p in RestorePoint.objects.filter(store=store)]}
+
+
+@api("POST")
+def point_restore(request, world_id, point_id):
+    """The world as it was then, for everyone in it. Not while anyone is in it: their phone holds today's."""
+    w = owned_world(request, world_id)
+    point = RestorePoint.objects.filter(pk=point_id, store=saves.world_store(w)).first()
+    if point is None:
+        raise not_found("that day")
+    names = sorted({h["name"] for h in presence.here(w.id)})
+    if names or w.lease_valid():
+        raise ApiError(409, "playing", f"{' and '.join(names) or 'someone'} is in this world now", names=names)
+    store = points.go_back(point, request.device)
+    note(request, "world.back", w)
+    touch(w)
+    return {"ok": True, "seq": store.seq}
 
 
 def number_of(request, name):

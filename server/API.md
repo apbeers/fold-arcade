@@ -135,6 +135,20 @@ restore any archived version from the admin (it comes back as a new revision, so
 the newest 5 of each piece and everything replaced in the last 30 days (`server/saves/tidy.py`). Storage: 50 MB
 per player (all their own stores), 100 MB per world; shrinking writes always succeed.
 
+### Restore points
+
+A world's owner can take all of it back to an earlier day (`server/saves/points.py`). The server makes the points: before a new
+day's first save, before going back, and when a push says `point: "update"` (the phone converted the world). They last 14 days,
+the newest 3 longer.
+
+- `GET /api/worlds/<id>/points` (owner): `{points: [{id, at, why: "day" | "update" | "back"}]}`, newest first.
+- `POST /api/worlds/<id>/points/<point>/restore` (owner): `{ok, seq}`. 409 `playing` `{names}` while anyone is in the world or
+  hosts it. Every piece but `player.*` is written again as new, with `at` (and a `savedAt` in the value) set to now, so
+  on any phone it wins over what was there.
+- A pull says `rewound`: the revision where the last going back began (0: never). A phone whose `since` was before it puts its
+  unsent changes to that world aside. A world push may say `since`, how far the phone has read: 409 `rewound` when that is before it.
+  Changes stamped before the going back come back in `kept`.
+
 ## Worlds and rooms
 
 One model, two uses. A **world** (`persistent: true`, the default) keeps its members for good and has a saved

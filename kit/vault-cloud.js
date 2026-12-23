@@ -35,6 +35,10 @@
 //                                     alone: only if nobody else is in it by then
 //   await cloud.sharing(space, id)    who else a world is shared with: { role, shared, unsure, names } (unsure: the server
 //                                     can't be asked now, so it counts as shared); sharedNow(space): every world of a game
+//   await cloud.worldDays(space, id)  the days an owner can take a world back to: [{ id, at, why }], newest first
+//   await cloud.goBack(space, id, day)  the whole world as it was then, for everyone in it (each player's own record stays).
+//                                     A device that hasn't read that yet puts its unsent changes aside when it does
+//                                     (pullStore), but not under a game: cloud.onRewound(fn(space, id)) says so (kit.js)
 //   await cloud.restoreWorld(space, id, uuid)   an archived world of the player's is back, for everyone in it
 //   cloud.worldName(space, id, name)  the name a world is registered under
 //   cloud.live                        the socket for online play (kit/online.js): open(), send, on(fn), welcome
@@ -129,6 +133,8 @@ export function createCloud(v = defaultVault, opts = {}) {
   const epochs = new Map();          // world uuid -> the hosting's number, while hosting
   let hostedElsewhere = new Set();   // world uuids another device is hosting now (the server's last word)
   let goneIds = new Set();           // world uuids this player isn't in any more (deleted, left, removed)
+  const rewoundFns = new Set();
+  let basis = 0;                     // …and the going back it was opened after (its cursor's `rewound`)
   let playing = null;                // the world open in the game now ('w:<space>/world.<id>'), or null
   let session = 0;                   // goes up when this device becomes another player: a sync under way stops
   let skew = 0;                      // the server's clock minus this device's (0 when they agree within 5 s)
@@ -331,13 +337,23 @@ export function createCloud(v = defaultVault, opts = {}) {
         if (w.world && (e.status === 404 || e.status === 403)) return;     // not on the server (yet), or not ours
         throw e;
       }
+      // The world went back to an earlier day (server/saves/points.py) since this device last read it: whatever it
+      // changed and hasn't sent was made in the world as it was, so it goes aside. (Not one's own record: that stays.)
+      if (w.world && !a.reset && (a.rewound || 0) > (c.since || 0)) {
+        if (cid === playing) { for (const fn of rewoundFns) fn(w.space, w.store.slice(6)); return; }
+        for (const d of await v.sync.dirtyOf(cid)) {
+          if (d.key.startsWith('player.')) continue;
+          if (!d.rec.x) await keepLost(d.name, d.rec.v);
+          await v.sync.applyCloud(d.name, null);
+        }
+      }
       const arch = (p) => p.key.startsWith('archive.'), pieces = a.pieces || [];      // (archives first: what's archived is here before it goes from where it was)
       if (!w.world) {
         for (const p of pieces.filter(arch)) await takeServer(cid, w, p, a.reset);
         await clearedElsewhere(w.space, pieces);
       }
       for (const p of pieces) if (w.world || !arch(p)) await takeServer(cid, w, p, a.reset);
-      c = { ...(await cursorOf(cid)), since: a.until };
+      c = { ...(await cursorOf(cid)), since: a.until, ...(a.rewound ? { rewound: a.rewound } : {}) };
       await setCursor(cid, c);
       if (!a.more) return;
     }
@@ -443,14 +459,16 @@ export function createCloud(v = defaultVault, opts = {}) {
   // Returns the errors of the pieces that were refused.
   async function sendBatch(cid, w, batch) {
     let a;
+    const c = w.world ? await cursorOf(cid) : {};
     const epoch = w.world && roles.get(w.world) === 'host' ? epochs.get(w.world) : undefined;
-    try { a = await scall('POST', w.path, { pieces: batch.map(([, p]) => p), ...(epoch != null ? { epoch } : {}) }); } catch (e) {
+    try { a = await scall('POST', w.path, { pieces: batch.map(([, p]) => p), ...(epoch != null ? { epoch } : {}), ...(w.world ? { since: c.since || 0, ...(c.converted ? { point: 'update' } : {}) } : {}) }); } catch (e) {
       if (w.world && (e.status === 404 || e.status === 403)) await setCursor(cid, { ...(await cursorOf(cid)), registered: false });
       if ((e.status !== 400 && e.status !== 413) || e.code === 'quota_full') throw e;
       if (batch.length === 1) { if (e.code === 'too_big') { noteBig(batch[0][0]); return []; } return [e]; }
       const half = batch.length >> 1;
       return [...await sendBatch(cid, w, batch.slice(0, half)), ...await sendBatch(cid, w, batch.slice(half))];
     }
+    if (c.converted) { const { converted, ...rest } = await cursorOf(cid); await setCursor(cid, rest); }
     const byKey = new Map(batch.map(([d, p]) => [p.key, d]));
     for (const s of a.saved || []) { const d = byKey.get(s.key); if (d) await v.sync.markPushed(d.name, d.rec.at, s.rev); }
     for (const p of a.kept || []) await takeServer(cid, w, p, true);       // not ours to change: the server's copy again
@@ -495,7 +513,7 @@ export function createCloud(v = defaultVault, opts = {}) {
       if (!wd.persistent) continue;
       let cid = [...metas].find(([, m]) => m.uuid === wd.id)?.[0];
       const had = metas.get(cid);      // (there again: restored by its owner, or this player is back in it)
-      if (!had || had.gone || (had.archived && !had.deleted)) { cid ||= `w:${wd.game}/world.${wd.id}`; const c = { uuid: wd.id, registered: true, name: wd.name }; await setCursor(cid, c); metas.set(cid, c); }
+      if (!had || had.gone || (had.archived && !had.deleted)) { cid ||= `w:${wd.game}/world.${wd.id}`; const c = { uuid: wd.id, registered: true, name: wd.name, ...(had && !had.away ? { since: had.since, rewound: had.rewound } : {}) }; await setCursor(cid, c); metas.set(cid, c); }
       const m = metas.get(cid) || {};
       if (m.role !== wd.role || m.owner?.id !== wd.owner?.id || m.name !== wd.name || m.members !== wd.members || m.restores !== wd.restores) await setCursor(cid, { ...(await cursorOf(cid)), role: wd.role, owner: wd.owner, name: wd.name, open: wd.open_without_owner, members: wd.members, restores: wd.restores });
       if ((metas.get(cid)?.since || 0) !== wd.seq) wanted.add(cid);
@@ -507,7 +525,11 @@ export function createCloud(v = defaultVault, opts = {}) {
     }
     for (const cid of wanted) await attempt(() => pull(cid));
     await v.idle();
-    for (const cid of await v.sync.dirtyStores()) await attempt(() => push(cid));
+    for (const cid of await v.sync.dirtyStores()) await attempt(() => push(cid).catch(async (e) => {
+      if (e?.code !== 'rewound') throw e;
+      await pull(cid);                    // (it went back a moment ago: that first)
+      if (cid !== playing) await push(cid);
+    }));
     const left = await pendingStores();
     const at = Date.now();
     if (!left) { v.set(PLATFORM, 'device', 'cloud.synced', at); setStatus({ syncedAt: at }); }
@@ -642,7 +664,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     const id = ident(); if (id) keep({ ...id, player: a.player });
   }
   // What's remembered of a world that's archived. gone: the server knows; left: this player left it, not its owner's delete.
-  const archivedAs = (c, more) => ({ uuid: c.uuid, name: c.name, role: c.role, owner: c.owner, left: c.left, archived: c.archived || Date.now(), ...more });
+  const archivedAs = (c, more) => ({ uuid: c.uuid, name: c.name, role: c.role, owner: c.owner, left: c.left, since: c.since, rewound: c.rewound, archived: c.archived || Date.now(), ...more });
   async function dropWorlds(attempt) {
     for (const [cid, c] of await v.sync.meta.all()) if (c.deleted) await attempt(async () => {
       let kept = false;
@@ -760,7 +782,25 @@ export function createCloud(v = defaultVault, opts = {}) {
       return Promise.race([all, new Promise((r) => { t = setTimeout(() => r(false), ms); })]).finally(() => clearTimeout(t));
     },
     // The world open in the game now (k.worlds.playing), or null: one deleted elsewhere isn't taken from under it.
-    playing(space, id) { playing = id ? `w:${space}/world.${id}` : null; },
+    playing(space, id) {
+      const cid = playing = id ? `w:${space}/world.${id}` : null;
+      basis = 0;
+      if (cid) cursorOf(cid).then((c) => { if (playing === cid) basis = c.rewound || 0; }, () => {});
+    },
+    onRewound(fn) { rewoundFns.add(fn); return () => rewoundFns.delete(fn); },
+    basis: () => basis,
+    async rewoundOf(space, id) { return (await cursorOf(`w:${space}/world.${id}`)).rewound || 0; },
+    // The world's saves are about to be rewritten by a new version: the server keeps how it was before.
+    async converting(space, id) { const cid = `w:${space}/world.${id}`, c = await cursorOf(cid); if (c.registered) await setCursor(cid, { ...c, converted: true }); },
+    async worldDays(space, id) { return (await api.request('GET', `/api/worlds/${(await cursorOf(`w:${space}/world.${id}`)).uuid}/points`)).points; },
+    async goBack(space, id, day) {
+      const cid = `w:${space}/world.${id}`;
+      await syncNow();                    // (what's here goes up first: it's part of how the world is now, which is kept)
+      if ((await toSend(cid)).length) throw new Error('This device still has something of this world to upload. Try again in a moment');
+      await api.request('POST', `/api/worlds/${(await cursorOf(cid)).uuid}/points/${day}/restore`);
+      pullWanted.add(cid);
+      await syncNow();
+    },
     async signIn(code, say = () => {}) { say('Checking the code…'); return switchTo(await call('POST', '/api/signin', { code, label }, { auth: false, ms: CODE_MS }), say); },
     async devices() { return (await call('GET', '/api/me/devices')).devices; },
     async renameDevice(id, lbl) { return (await call('PATCH', `/api/me/devices/${id}`, { label: lbl })).device; },
@@ -805,7 +845,7 @@ export function createCloud(v = defaultVault, opts = {}) {
       if (c.role === 'member') throw new Error('Only its owner can bring this world back');
       if (c.archived && (await v.list(space, `world.${id}`)).length) {
         const { archived, deleted, gone, left, ...rest } = c;
-        await setCursor(cid, { ...rest, since: 0, ...(gone || (deleted && c.registered) ? { restore: true } : {}) });
+        await setCursor(cid, { ...rest, ...(gone || (deleted && c.registered) ? { restore: true } : {}) });
       } else {
         const w = (await api.request('POST', `/api/worlds/${uuid || c.uuid}/restore`)).world;
         await setCursor(cid, { uuid: w.id, registered: true, name: w.name, role: 'owner', owner: w.owner, members: w.members, restores: w.restores });

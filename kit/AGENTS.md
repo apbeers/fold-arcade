@@ -26,7 +26,7 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | Its own menu colours | `menuTheme` | `theme.js` |
 
 The platform's own pages also use `fold.js` (sections that fold up), `share.js` (cards, codes, scanner), `your-player.js`,
-`home-people.js`, `save-status.js`, `archive.js` (Clear, Archived saves), `offline.js`, `updates.js`, `diagnostics.js` (Copy report).
+`home-people.js`, `save-status.js`, `archive.js` (Clear, Archived saves), `earlier-days.js`, `offline.js`, `updates.js`, `diagnostics.js` (Copy report).
 
 ## Rules, and why
 

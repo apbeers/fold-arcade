@@ -27,7 +27,7 @@ when you change behaviour (it's what the kit is built against).
 - One process: anything shared across requests in memory (presence) assumes it. State that must survive a
   restart goes in the database. Host lease changes are single conditional UPDATEs only.
 - Never hard-delete player data: archive (`archived_at`) or keep a revision. Staff restore from `/admin/`.
-  The one exception is `saves/tidy.py`: old versions past 30 days and the newest 5, spent asks and rooms.
+  The one exception is `saves/tidy.py`: old versions past 30 days and the newest 5 (but what a restore point needs stays), spent asks and rooms.
 - Chat and relayed messages are never stored or logged (the debug log keeps only counts).
 - Change a model → `uv run python manage.py makemigrations`; CI fails on missing migrations.
 

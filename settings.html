@@ -171,6 +171,12 @@
       <div class="group" id="archive"></div>
     </section>
 
+    <section data-fold="days">
+      <h2>Earlier days of a world</h2>
+      <p class="sect-note">If something went wrong in a world of yours, take the whole world back to how it was on an earlier day, for everyone in it. Needs the internet.</p>
+      <div class="group" id="days"></div>
+    </section>
+
     <section data-fold="updates">
       <h2>Updates</h2>
       <p class="sect-note">Everything updates by itself: each time the arcade opens or you come back to the home screen, it checks for new versions and downloads them in the background, and every game is kept on the phone so it plays offline. A game you're playing is never interrupted: it opens with the new version next time.</p>
@@ -214,6 +220,7 @@
     import { GAMES } from './games/games.js';
     import { settings, bestScore, hasSave, makeWorlds, gameBytes, savesAside, putBack } from './kit/storage.js';
     import { clearGame, eraseAll, hasSaved, archivedSaves, restoreArchived } from './kit/archive.js';
+    import { earlierDays } from './kit/earlier-days.js';
     import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight, screenMode } from './kit/layout.js';
     import { BUTTONS, BUTTON_NAMES, KEYS, keyName, loadKeys, saveKeys } from './kit/input.js';
     import { buildLine, fullReport } from './kit/diagnostics.js';
@@ -471,7 +478,7 @@
               toast(e.kind === 'world' ? `${e.name} is back in your ${title} worlds` : `${title} is back`);
               if (e.game === 'platform') { $('sound').checked = settings.get('sound'); $('lefty').checked = !!settings.get('lefty'); showRemap(); }
             } catch (err) { toast(err.offline || err.code === 'signed_out' ? 'Connect to the internet and sign in to restore this one' : err.message, 'bad'); }
-            showGames(); showArchive();
+            showGames(); showArchive(); showDays();
           });
           r.append(back);
         }
@@ -480,6 +487,8 @@
     }
     showArchive().catch(() => {});
     vault.onChange((c) => { if (c.from === 'cloud' && c.key === 'entry') showArchive().catch(() => {}); });
+    const showDays = () => earlierDays({ box: $('days'), games: GAMES, say: folds.days.say, toast });
+    showDays().catch(() => {});
     // Backup and restore (kit/backup.js)
     $('backup').addEventListener('click', async () => {
       const text = await exportBackup();

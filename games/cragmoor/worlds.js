@@ -136,7 +136,9 @@ export function adoptSave(d) {
   if (!worldList().some((w) => w.id === id)) kk.store.set('worlds', [{ id, name: d.name || worldName(d.seed), seed: d.seed, shared: !!d.shared, online: d.online || null, mode: d.creative ? 'creative' : d.peaceful ? 'peaceful' : 'survival', day: (d.day || 0) + 1, at }, ...worldList()]);
   adopting = worldSave.get(id, { timeout: 10000 }).then(async (had) => {
     const [w, me] = splitSave(d), mine = await mineIn(id).get();
-    if (!had || (had.savedAt || 0) < at) await worldSave.set(id, w);
+    // (not one from before its owner took the world back to an earlier day)
+    const same = (d.basis || 0) === ((await kk.worlds?.basisOf?.(id)) || 0);
+    if (!had || ((had.savedAt || 0) < at && same)) await worldSave.set(id, w);
     if (!mine || (mine.savedAt || 0) < at) await mineIn(id).set(me);
   })
     .catch((e) => console.warn('Cragmoor: the last save wasn’t copied to its world', e));
@@ -228,6 +230,7 @@ async function openWorld(id, g) {
     tell(why);
     return false;
   }
+  if (raw.sv !== d.sv) await kk?.worlds?.converting?.(id);
   if (raw.sv !== d.sv) await worldSave.set(id, raw, `meta.v${Number.isInteger(raw.sv) ? raw.sv : 1}`);   // the original, until it's played
   await stashWorld();
   if (!g.on) return false;

@@ -371,7 +371,7 @@ export const game = {
       player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, exhaust: P.exhaust, air: P.air, inv: savedBag(S), armor: P.armor, hand: P.hand },
       goals: S.goals || {}, seen: S.seen || {}, placedKinds: S.placedKinds || {},
       halls: !!S.halls, weather: S.weather, dead: S.phase === 'dead', creative: S.creative, peaceful: S.worldPeaceful, timeLock: S.timeLock, flying: !!P.flying,
-      savedAt: Date.now(), sv: F.save,
+      savedAt: Date.now(), sv: F.save, basis: kk?.worlds?.basis?.() || undefined,
     };
     // a copy with the world's other data too, once it has opened: if the kit's copy ever can't be
     // loaded, the world is still on the phone (Worlds list) for a later update to open

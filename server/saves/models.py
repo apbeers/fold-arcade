@@ -21,6 +21,10 @@ class Store(models.Model):
     seq = models.PositiveBigIntegerField(default=0, help_text="Last revision number written in this store.")
     size = models.PositiveBigIntegerField(default=0, help_text="Bytes of all current pieces.")
     updated_at = models.DateTimeField(default=timezone.now)
+    point_seq = models.PositiveBigIntegerField(default=0, db_default=0, help_text="Where the newest restore point is.")
+    rewound = models.PositiveBigIntegerField(
+        default=0, db_default=0, help_text="The first revision written by the last time it went back to a restore point.")
+    rewound_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -73,3 +77,22 @@ class PieceRevision(models.Model):
 
     def __str__(self):
         return f"{self.piece.key} rev {self.rev}"
+
+
+class RestorePoint(models.Model):
+    """A world's store as it was at `seq`, for its owner to go back to (saves/points.py). It holds no data itself."""
+
+    DAY, UPDATE, BACK = "day", "update", "back"
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="points")
+    seq = models.PositiveBigIntegerField()
+    at = models.DateTimeField(help_text="When the world was last saved by then.")
+    made_at = models.DateTimeField(default=timezone.now)
+    why = models.CharField(max_length=10, choices=[
+        (DAY, "A new day's play"), (UPDATE, "Before an update changed it"), (BACK, "Before going back")])
+
+    class Meta:
+        ordering = ["-made_at", "-id"]
+        constraints = [models.UniqueConstraint(fields=["store", "seq"], name="one_point_per_seq")]
+
+    def __str__(self):
+        return f"{self.at:%Y-%m-%d %H:%M} ({self.get_why_display()})"

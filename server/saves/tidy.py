@@ -1,13 +1,14 @@
 """Once a day the server clears out what nobody can want any more (fold/settings.py has the numbers):
 
-- old versions of saves (PieceRevision): every piece keeps its newest KEEP_VERSIONS and everything replaced in
-  the last KEEP_DAYS. History counts too: a store whose saves and history together pass its quota lets its oldest
-  versions go sooner, but never the newest KEEP_VERSIONS (and a save is never refused because of history).
+- old versions of saves (PieceRevision): every piece keeps its newest KEEP_VERSIONS, everything replaced in
+  the last KEEP_DAYS, and what a world's restore points need (points.py; they go after POINT_DAYS). History counts too: a store whose saves and history together pass its quota lets its oldest
+  versions go sooner, then its oldest restore points, but never the newest KEEP_VERSIONS or KEEP_POINTS (and a save is never refused because of history).
 - asks to join a day after they ran out, and rooms closed that long.
 
 Current saves, worlds, members and players are never deleted here, nor the old server's `legacy` tables.
 Runs in a thread of its own, started by a request (maybe_tidy), so nobody waits for it."""
 
+import bisect
 import logging
 import threading
 import time
@@ -16,23 +17,37 @@ from datetime import timedelta
 from django.conf import settings
 from django.db import connection
 from django.db.models import F, Sum, Window
-from django.db.models.functions import RowNumber
+from django.db.models.functions import Lead, RowNumber
 from django.utils import timezone
 
 from friends.models import Ask
 from worlds.models import World
 from worlds.rooms import close_idle_rooms
 
-from .models import PieceRevision, Store
+from . import points
+from .models import PieceRevision, RestorePoint, Store
 
 log = logging.getLogger(__name__)
 _last = None
 
 
 def _spare(rows):
-    """Those of `rows` that aren't among their piece's newest KEEP_VERSIONS, oldest first."""
+    """Those of `rows` ((id, size, archived_at), oldest first) that aren't among their piece's newest KEEP_VERSIONS
+    and that no restore point needs: the version a point saw is the last one written at or before it."""
+    at = {}
+    for store, seq in RestorePoint.objects.order_by("seq").values_list("store_id", "seq"):
+        at.setdefault(store, []).append(seq)
     nth = Window(RowNumber(), partition_by=F("piece_id"), order_by=F("rev").desc())
-    return rows.annotate(nth=nth).filter(nth__gt=settings.KEEP_VERSIONS).order_by("archived_at", "id")
+    after = Window(Lead("rev"), partition_by=F("piece_id"), order_by=F("rev").asc())
+    out = []
+    for pk, size, when, rev, nxt, now_rev, store in (
+        rows.annotate(nth=nth, next_rev=after).filter(nth__gt=settings.KEEP_VERSIONS).order_by("archived_at", "id")
+        .values_list("pk", "size", "archived_at", "rev", "next_rev", "piece__rev", "piece__store_id")):
+        seqs = at.get(store, ())
+        i = bisect.bisect_left(seqs, rev)  # the first point that could have seen it
+        if i == len(seqs) or seqs[i] >= (nxt or now_rev):
+            out.append((pk, size, when))
+    return out
 
 
 def _delete(ids):
@@ -44,18 +59,22 @@ def _delete(ids):
 def tidy_history(now):
     old = now - timedelta(days=settings.KEEP_DAYS)
     # (filtered here, not in the query: the window must count a piece's newer versions too)
-    n = _delete([pk for pk, at in _spare(PieceRevision.objects.all()).values_list("pk", "archived_at") if at < old])
+    points.drop_old(now)
+    n = _delete([pk for pk, _, at in _spare(PieceRevision.objects.all()) if at < old])
     totals = PieceRevision.objects.values("piece__store").annotate(n=Sum("size")).values_list("piece__store", "n").order_by()
     for store_id, history in list(totals):
         store = Store.objects.get(pk=store_id)
         over = store.size + history - (settings.WORLD_QUOTA_BYTES if store.world_id else settings.PLAYER_QUOTA_BYTES)
-        ids = []
-        for pk, size in _spare(PieceRevision.objects.filter(piece__store=store)).values_list("pk", "size") if over > 0 else ():
-            if over <= 0:
+        while over > 0:
+            ids = []
+            for pk, size, _ in _spare(PieceRevision.objects.filter(piece__store=store)):
+                if over <= 0:
+                    break
+                ids.append(pk)
+                over -= size
+            n += _delete(ids)
+            if over <= 0 or not points.drop_oldest(store_id):
                 break
-            ids.append(pk)
-            over -= size
-        n += _delete(ids)
     return n
 
 

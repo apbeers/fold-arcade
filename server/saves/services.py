@@ -15,6 +15,7 @@ from django.utils import timezone
 from fold.api import ApiError, bad, iso
 from worlds import presence
 
+from . import points
 from .models import Piece, PieceRevision, Store
 
 KEY_RE = re.compile(r"^[\x21-\x7e]{1,200}$")  # visible ASCII, no spaces
@@ -59,7 +60,9 @@ def _clean_items(items):
         size = 0 if deleted else len(text.encode())
         if size > settings.PIECE_MAX_BYTES:
             raise ApiError(413, "too_big", f"piece {key} is over {settings.PIECE_MAX_BYTES} bytes", key=key)
-        out.append({"key": key, "base": base, "deleted": deleted, "text": text, "size": size})
+        at = it["data"].get("at") if not deleted and isinstance(it["data"], dict) else None
+        at = at if isinstance(at, (int, float)) and not isinstance(at, bool) else None
+        out.append({"key": key, "base": base, "deleted": deleted, "text": text, "size": size, "at": at})
     return out
 
 
@@ -87,7 +90,8 @@ def _write(store, piece, key, text, deleted, size, device, now):
     gap = timedelta(seconds=settings.ARCHIVE_EVERY_SECS)
     # (another device's version in a shared world is always kept: it may be another player's)
     theirs = store.world_id and piece.device_id != device.pk
-    if not piece.deleted and (deleted or theirs or piece.archived_last is None or now - piece.archived_last >= gap):
+    # (and one a restore point needs, a deleted one too: "not there" is what it was then)
+    if piece.rev <= store.point_seq or not piece.deleted and (deleted or theirs or piece.archived_last is None or now - piece.archived_last >= gap):
         _archive(piece, now)
     piece.data, piece.deleted, piece.size, piece.rev, piece.updated_at, piece.device = (
         text, deleted, size, store.seq, now, device)
@@ -123,24 +127,28 @@ def _there(piece, key):
 KEPT, HOSTED = "kept", "hosted"
 
 
-def push(store, device, raw_items, refuse=None):
+def push(store, device, raw_items, refuse=None, since=None, update=False):
     """Apply a push. Returns a JSON string: {seq, saved: [{key, rev}], conflicts: [piece...], kept: [piece...],
     hosted, now}. `refuse(key, deleted)` (a world's rules, worlds.views.save_rules) may turn an item down:
     KEPT: nothing is written and the server's piece comes back in `kept` for the device to take; it is also in
     `saved`, so an app from before `kept` lets go of its change instead of sending it for ever.
     HOSTED: someone else is hosting the world now; the piece comes back as a conflict and `hosted` is true (the
-    device keeps its change and tries again once nobody hosts)."""
+    device keeps its change and tries again once nobody hosts).
+    since, update: a world's restore points (points.py)."""
     items = _clean_items(raw_items)
     now = timezone.now()
     saved, conflicts, kept, hosted = [], [], [], False
     with transaction.atomic():
         store = Store.objects.select_for_update().get(pk=store.pk)
+        points.seen(store, since)
         existing = {p.key: p for p in Piece.objects.filter(store=store, key__in=[i["key"] for i in items])}
         plan, delta = [], 0
         for it in items:
             p = existing.get(it["key"])
             cur = p.rev if p else 0
             no = refuse(it["key"], it["deleted"]) if refuse else None
+            if no is None and points.too_old(store, it):
+                no = KEPT
             if no == KEPT:
                 saved.append({"key": it["key"], "rev": cur})
                 kept.append(_there(p, it["key"]))
@@ -157,6 +165,8 @@ def push(store, device, raw_items, refuse=None):
             plan.append((p, it))
         if delta > 0 and delta > _quota_left(store):
             raise ApiError(413, "quota_full", "cloud storage is full")
+        if plan and store.world_id:
+            points.before_write(store, now, update)
         for p, it in plan:
             piece = _write(store, p, it["key"], it["text"], it["deleted"], it["size"], device, now)
             saved.append({"key": it["key"], "rev": piece.rev})
@@ -173,7 +183,7 @@ def push(store, device, raw_items, refuse=None):
 def pull(store, since):
     """Pieces written after revision `since`, oldest first, at most PULL_MAX_* per answer.
     Returns JSON text: {seq, until, more, reset, pieces}. The client keeps `until` as its next `since`."""
-    seq = Store.objects.values_list("seq", flat=True).get(pk=store.pk)
+    seq, rewound = Store.objects.values_list("seq", "rewound").get(pk=store.pk)
     reset = since > seq  # the server's store is older than the client thinks: start over
     if reset:
         since = 0
@@ -188,7 +198,7 @@ def pull(store, since):
     if not more:
         until = seq
     return (f'{{"seq":{seq},"until":{until},"more":{"true" if more else "false"},'
-            f'"reset":{"true" if reset else "false"},"now":"{iso(timezone.now())}","pieces":[{",".join(out)}]}}')
+            f'"reset":{"true" if reset else "false"},"rewound":{rewound},"now":"{iso(timezone.now())}","pieces":[{",".join(out)}]}}')
 
 
 def restore_revision(revision):

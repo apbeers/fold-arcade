@@ -361,10 +361,23 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     });
     sh.placeMenu();
   }
+  // The owner took the world being played here back to an earlier day (Settings), which this device, offline or in
+  // another window, didn't know: it's played on from there, so nothing more of the old one is saved.
+  function wentBack() {
+    if (sh.gone || sh.wentBack) return;
+    const again = () => { sh.gone = true; leaving.go(null, 'newer'); };
+    sh.newerWaits = again;              // (no autosave from here on; closing the question is the same answer)
+    if (sh.blocked) { setTimeout(wentBack, 2000); return; }
+    sh.wentBack = true;
+    if (!sh.menuOpen) sh.openMenu();
+    sh.pause.show({ title: 'This world went back', text: ['It is again as it was on an earlier day.', 'It opens from there. Your own things stay with you.'], items: [{ label: 'Open it again', main: true, pick: again }] });
+    sh.placeMenu();
+  }
+  cloud.onRewound?.((space, id) => { if (space === entry.id && k.worlds.current?.id === id) wentBack(); });
   k.save.onNewer?.((s) => { if (!k.worlds.current) newerProgress('save', 'slot', s); });
   vault.onChange((c) => {
     const cur = k.worlds.current?.id;
-    if (cur && c.from === 'cloud' && !c.deleted && c.space === entry.id && c.store === `world.${cur}` && c.key === 'meta') vault.read(c.space, c.store, c.key).then((d) => { if (d) newerProgress(c.store, c.key, d); }, () => {});
+    if (cur && c.from === 'cloud' && !c.deleted && c.space === entry.id && c.store === `world.${cur}` && c.key === 'meta') k.worlds.basisOf(cur).then((b) => (b !== k.worlds.basis() ? wentBack() : vault.read(c.space, c.store, c.key).then((d) => { if (d) newerProgress(c.store, c.key, d); }))).catch(() => {});
   });
 
   // Another tab or window takes the game over (locks.js): save everything, and let it go once written.

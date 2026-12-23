@@ -239,6 +239,10 @@ export function makeDB(id, v = V) {
 //   k.worlds.playing(id, { name })   the world being played now (null: none): the pause menu's Invite,
 //                             what friends see ("Cragmoor · Misty Heath"), and its picture (taken by the kit)
 //   k.worlds.current          { id, name } or null
+//   await k.worlds.converting(id)   its saves are about to be rewritten by a new version: online, how it was is kept
+//   k.worlds.basis()          the world being played was opened after its owner took it back to an earlier day (a number, 0: never).
+//   await k.worlds.basisOf(id)      …and as it is now. A copy of the world the game keeps elsewhere, saved with another basis,
+//                             is from before that: it must not go over the world
 //   await k.worlds.list()     every world of this game this device knows, its own and friends' shared ones:
 //                             [{ id, uuid, name, role: 'owner' | 'member', owner, shared, here: [players in it
 //                             now], picture, local (stored here) }] (online facts when there's a connection)
@@ -322,6 +326,9 @@ export function makeWorlds(id, v = V, c = cloud) {
     },
     // worlds this device had that were deleted or left (on another device, or by their owner): off the game's list too
     async gone() { const pre = `w:${id}/world.`; return (await v.sync.meta.all().catch(() => [])).filter(([cid, m]) => (m?.gone || m?.archived) && cid.startsWith(pre)).map(([cid]) => cid.slice(pre.length)); },
+    converting: (wid) => c?.converting?.(id, wid)?.catch(() => {}),
+    basis: () => c?.basis?.() || 0,
+    basisOf: async (wid) => (await c?.rewoundOf?.(id, wid).catch(() => 0)) || 0,
     async ids() { const gone = new Set(await api.gone()); return (await v.storesOf(id)).filter((s) => s.startsWith('world.')).map((s) => s.slice(6)).filter((w) => !gone.has(w)); },
     newId() {
       const h = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');

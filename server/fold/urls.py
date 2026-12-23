@@ -66,6 +66,8 @@ urlpatterns = [
     path("api/worlds/<uuid:world_id>/invites", worlds.invites),
     path("api/worlds/<uuid:world_id>/invites/reset", worlds.invites_reset),
     path("api/worlds/<uuid:world_id>/saves", worlds.world_saves),
+    path("api/worlds/<uuid:world_id>/points", worlds.points_list),
+    path("api/worlds/<uuid:world_id>/points/<int:point_id>/restore", worlds.point_restore),
     path("api/worlds/<uuid:world_id>/host/claim", worlds.host_claim),
     path("api/worlds/<uuid:world_id>/host/renew", worlds.host_renew),
     path("api/worlds/<uuid:world_id>/host/release", worlds.host_release),
