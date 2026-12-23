@@ -21,16 +21,17 @@ alone, so the next update can open it.
   state. The server keeps deleted worlds too; `restores` counts how often one came back, so an older delete can't take it
   away again. Clear leaves shared worlds alone, and counts a world as shared when the server can't be asked. A game asks
   before Delete with `k.worlds.losing(id)`.
-- **A world can go back to an earlier day** (Settings; `server/saves/points.py`, `kit/earlier-days.js`): all of it, for everyone,
-  but each player's own record. A copy of a world kept outside its store must remember `k.worlds.basis()`, or it could
-  come back over the restored one (Cragmoor's `adoptSave`).
+- **Every day played is kept** (`kit/days.js`; Settings → Earlier days), for every game, by the kit alone. Saves go in a synced store;
+  a world's days are the server's (`server/saves/points.py`), with a copy on each device in it. Only its owner restores it,
+  all but each player's own record. A copy of a world kept elsewhere must remember `k.worlds.basis()`, or it could
+  undo that (Cragmoor's `adoptSave`).
 - **A world or a player's saves as a file** (`server/saves/files.py`): Django's save files and the phone's backup (`kit/backup.js`) are
-  one format, `kit/tests/save-files.mjs`; change both together. Put back in Django, a world becomes the file's, by the same way
-  as going back a day; a player's own saves are only written over or added to.
+  one format (`kit/tests/save-files.mjs`); change both together. Put back in Django, a world becomes the file's; a player's own
+  saves are only written over or added to.
 - **Real worlds are at stake** (since 2026-12-23 the owner's own, played by two people). Behind the copies above, the server keeps
   replaced pieces 30 days and Heroku backs the database up every day; Actions > Try a database backup restores and reads one
-  every month. `games/cragmoor/tests/world-promise.mjs` takes a shared world through all of it. Tests and agents never touch
-  the live server's data.
+  every month. `games/cragmoor/tests/world-promise.mjs` takes a shared world through all of it. Tests and agents never
+  touch the live server.
 - `vault.status()` says whether the phone and the server are fine; the pause menu and home show it.
 
 ## Changing what is saved

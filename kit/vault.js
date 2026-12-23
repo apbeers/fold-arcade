@@ -10,7 +10,8 @@
 //   save, db, world.<id>             big, asynchronous (IndexedDB), synced; world.<id> is a world's own store
 //                                    (synced to that world's shared store on the server, piece key = key)
 //   keep                             big, NEVER synced (copies kept aside on this phone)
-//   archive.<id>                     big, synced: a game's saves taken out of use by Clear or Erase all (archive.js); its keys
+//   archive.<id>                     big, synced: a game's saves taken out of use by Clear or Erase all (archive.js), or a
+//                                    day's snapshot (days.js, archive.day<date>…); its keys
 //                                    are '<store>/<key>' of what it holds, and 'entry' (when, how many). A world that was
 //                                    deleted or left stays where it is; its sync state says `archived` (vault-cloud.js)
 // The cloud store of a record is `<space>` (piece key `<store>/<key>`), or the world's store for world.<id>.
@@ -45,7 +46,8 @@ const SMALL = new Set(['settings', 'store', 'scores', 'stats', 'device']);
 export const isSmall = (store) => SMALL.has(store);
 export const isDeviceOnly = (store) => store === 'device' || store === 'keep';
 export const isWorldStore = (store) => store.startsWith('world.');
-export const isArchiveStore = (store) => store.startsWith('archive.');
+export const isDayStore = (store) => store.startsWith('archive.day');      // (a daily snapshot, days.js)
+export const isArchiveStore = (store) => store.startsWith('archive.') && !isDayStore(store);
 export const nameOf = (space, store, key) => `${space}/${store}/${key}`;
 const SPACE_RE = /^[a-z0-9][a-z0-9-]{0,39}$/, STORE_RE = /^(settings|store|scores|stats|device|save|db|keep|archive\.[a-z0-9]{1,24}|world\.[A-Za-z0-9_-]{1,64})$/;
 export const isStoreName = (store) => STORE_RE.test(store);
@@ -660,7 +662,7 @@ export function createVault(opts = {}) {
   // Every record (backup), and putting them back (restore: uploaded again, as new changes).
   async function dump() {
     const small = smallNames('').filter((n) => !n.startsWith('platform/device/cloud') && !n.startsWith(TUCK)).map((n) => [n, rawGet(n)]).filter(([, r]) => r && !r.x);
-    const bigRows = (await ask(() => big.entries(''))).filter(([, r]) => r && !r.x);
+    const bigRows = (await ask(() => big.entries(''))).filter(([n, r]) => r && !r.x && !n.includes('/keep/day.'));      // (not a device's own copies of its worlds: days.js)
     const archived = (await ask(() => big.metaAll())).filter(([, m]) => m?.archived).map(([cid, m]) => [cid, archivedMeta(m)]);
     return { small: small.map(([n, r]) => [n, r.v]), big: bigRows.map(([n, r]) => [n, encode(r.v)]), archived };
   }

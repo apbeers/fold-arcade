@@ -1,7 +1,7 @@
 // Taking a world back to an earlier day, in a real browser against the real platform server. Cube plays a world of
 // the player's own on this device while another device of theirs takes it back: the game says so, saves nothing more of
 // the old one and opens it as it was then; so does a start of the app with the last save still in its slot. Then
-// Settings → Earlier days of a world: Choose a day, Go back, and the look on four screens: out/days-kit-<screen>.png.
+// Settings → Earlier days: Choose a day, Restore, and the look on four screens: out/days-kit-<screen>.png.
 //
 //   node kit/tests/earlier-days.cjs       (server: tools/test-server.sh start)
 
@@ -59,7 +59,7 @@ const SCREENS = [['duo-open', DUO_OPEN], ['duo-closed', { width: 466, height: 59
     const press = (label) => p.evaluate((l) => { const x = [...document.querySelectorAll('#days button')].find((q) => q.textContent === l && !q.disabled); x?.click(); return !!x; }, label);
     await until(async () => (await press('Choose a day')) || null, 8000);
     const list = await until(async () => { const r = await rows(); return r.length > 2 ? r : null; }, 8000);
-    check('Settings lists the world and its days, with why each was kept', !!list && /Choose a day/.test(list[0]) && /Before you went back Go back$/.test(list[1]) && /Before an update Go back$/.test(list[2]), JSON.stringify(list));
+    check('Settings lists the world and its days, with why each was kept', !!list && /Choose a day/.test(list[0]) && /Before you restored Restore$/.test(list[1]) && /Before an update Restore$/.test(list[2]), JSON.stringify(list));
     for (const [name, vp] of SCREENS) {
       await p.setViewportSize(vp); await p.waitForTimeout(500);
       await p.evaluate(() => document.querySelector('[data-fold="days"]').scrollIntoView());
@@ -67,9 +67,19 @@ const SCREENS = [['duo-open', DUO_OPEN], ['duo-closed', { width: 466, height: 59
       check(`${name}: nothing runs off the screen`, !out.length, out.join(' | '));
       await p.screenshot({ path: path.join(OUT, `days-kit-${name}.png`) });
     }
-    await press('Go back');
+    await press('Restore');
     const undone = await until(async () => { const x = (await api('GET', `/api/worlds/${w.id}/saves?since=0`)).pieces.find((q) => q.key === 'meta').data.v.day; return x === 8 ? 1 : null; }, 12000);
-    check('Go back: the world is as it was before that', !!undone);
+    check('Restore: the world is as it was before that', !!undone);
+    // a game that knows nothing of days: left yesterday, opened today
+    await p.evaluate(async () => { const { vault } = await import('/kit/vault.js'), at = Date.now() - 864e5; vault.set('dots', 'stats', 'save', { at, v: 1 }); await vault.sync.applyCloud('dots/save/slot', { v: { v: 1, at, data: { yesterday: true } }, at }, true); await vault.idle(); });
+    await p.goto(`${BASE}play.html?g=dots&${server}`);
+    const kept = await until(() => p.evaluate(async () => (await (await import('/kit/days.js')).gameDays('dots')).length || null), 15000);
+    await p.goto(`${BASE}settings.html?${server}`); await openFolds(p);
+    const dots = await until(async () => (await rows()).find((r) => /^Dots Choose a day$/.test(r)) || null, 8000);
+    check('opening a game keeps how it was left the day before, and Settings lists it', kept === 1 && !!dots, `${kept} ${(await rows()).join(' | ')}`);
+    await press('Choose a day');
+    await until(async () => (await rows()).some((r) => / Restore$/.test(r)) || null, 5000);
+    await p.screenshot({ path: path.join(OUT, 'days-kit-game.png') });
     check('no errors on the pages', !p.errors.length, p.errors.join(' | '));
   } catch (e) { check('no surprises', false, e.stack); } finally { await b.close(); await srv.stop(); }
   done();

@@ -36,7 +36,7 @@ export const PARTS = {
   'vault.js': [...SAVE, 'migrate*'],
   'vault-cloud.js': ['vault-sync.mjs', 'archive.mjs', 'points.mjs', 'earlier-days.cjs', 'save-safety.mjs', 'storage.cjs', ...ONLINE, ...PEOPLE],
   'archive.js': ['save-safety.mjs', 'archived-saves.cjs', 'arcade.cjs'],
-  'earlier-days.js': ['points.mjs'],
+  'earlier-days.js': ['points.mjs', 'days.mjs'],
   'migrate.js': ['storage.cjs'],
   'migrations/': ['migrate*'],
   'versions.js': ['migrate*', 'vault*', 'storage.mjs'],

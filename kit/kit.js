@@ -140,6 +140,7 @@ import { createPause } from './pause.js';
 import { createLoop } from './loop.js';
 import * as sound from './sound.js';
 import * as music from './music.js';
+import { keepDays, dropCopies } from './days.js';
 import { makeStore, makeDeviceStore, makeSave, makeScores, makeDB, makeWorlds, openSaves, settings, requestPersistence } from './storage.js';
 import { vault } from './vault.js';
 import { saveStatus } from './save-status.js';
@@ -201,6 +202,8 @@ async function open(entry, opts) {
   opening.step('save');
   opts.writer = await claimWriter(entry.id).catch(() => null);
   await fresh;
+  // How it was left on an earlier day is kept before anything changes it (days.js); a slow device isn't waited for
+  if (!opening.unsaved(entry.id)) await Promise.race([keepDays(entry.id), new Promise((r) => { setTimeout(r, 1500); })]);
   if (opening.unsaved(entry.id)) setReadOnly(entry.id, true); else opts.saves = await openSaves(entry.id);
   opening.step('start');
   start(mod.default, entry, opts);
@@ -321,6 +324,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   k.achieved = (id) => tracker.has(id);
   k.problem = (text) => { console.warn(`${entry.id}:`, text); noteProblem(entry.id, text); cloud.log?.add('game.problem', { game: entry.id, message: String(text) }, { level: 'warning' }); };
   tracker.opened();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepDays(entry.id); });      // (left open overnight)
+  vault.onFull(() => { dropCopies().catch(() => {}); });
   const goOn = createContinue({ id: entry.id, game, k });      // what the home screen's Continue says (continue.js)
   // What games that play together need: k.net.Lockstep (two phones running the same game) and k.net.Smooth; and
   // the screens that get them there (together.js)

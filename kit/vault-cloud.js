@@ -58,7 +58,7 @@
 // Status (green/red dots): vault.status().cloud = { state: 'off' | 'offline' | 'syncing' | 'ok' | 'error' |
 // 'signed_out', syncedAt, pending (stores with changes still to upload), pendingAt (since when), error, player }.
 
-import { vault as defaultVault, PLATFORM, splitName, nameOf, encode, decode, isStoreName, worldUUID } from './vault.js';
+import { isDayStore, vault as defaultVault, PLATFORM, splitName, nameOf, encode, decode, isStoreName, worldUUID } from './vault.js';
 import { createClientLog } from './clientlog.js';
 import { codeLink } from './codes.js';
 import { archiveGame } from './archive.js';
@@ -357,7 +357,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     if (!gone) return;
     const id = `c${gone.rev.toString(36)}`, was = JSON.stringify([v.get(space, 'stats', gone.key.slice(6), null), await v.read(space, 'save', 'slot')]);
     // (a newer app sent its archive first: it's here already)
-    for (const s of (await v.storesOf(space)).filter((x) => x.startsWith('archive.'))) if (s === `archive.${id}` || JSON.stringify([await v.read(space, s, gone.key), await v.read(space, s, 'save/slot')]) === was) return;
+    for (const s of (await v.storesOf(space)).filter((x) => x.startsWith('archive.') && !isDayStore(x))) if (s === `archive.${id}` || JSON.stringify([await v.read(space, s, gone.key), await v.read(space, s, 'save/slot')]) === was) return;
     await archiveGame(space, { id, copy: true }, v);
   }
   // A friend's world just joined: known here at once (k.worlds.fresh can fetch it), before the next sync lists it.
