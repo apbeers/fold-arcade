@@ -3,6 +3,18 @@
 The owner's list of things to fix, collected from playing on the phone. Not yet fixed unless marked.
 Fix them in order of the owner's say-so; strike an item off (delete it) in the commit that fixes it.
 
+## From playing (owner, 2026-12-23: not started; don't build until told)
+
+1. **No sound in the installed app on the iPhone Duo;** fine on a computer. Kit-wide (`kit/sound.js`). Two suspects, neither proven:
+   - `unlock()` asks iOS for the "ambient" kind of sound, which the phone's silent mode mutes (on purpose, since the first
+     kit). Ask the owner whether silent mode was on. If so, the choice is theirs: keep it, or play even on silent.
+   - iOS can leave the sound "interrupted" after a call, a lock or a trip Home. `unlock()` and `resume()` only restart it from
+     "suspended", so it would stay silent. Restart from any state but running or closed, on a later touch too.
+   Log the sound's state to the debug log so a real phone can show which it is.
+2. **Rivet Raid needs a joystick.** It uses the `dpad-abxy` pad; the kit has `stick-abxy` (Knockabout uses it), which also adds
+   shoulder buttons Rivet doesn't use. `sim.bitsFrom` already turns a stick into directions. Check that aiming diagonally,
+   crouching and A + down (drop through) don't trigger by accident when running, and that two phones still match.
+
 ## Found by the tests (2026-12-21)
 
 5. **Inviting to a brand-new world is slow.** *(Parked by the owner: assume it's fine until it's seen on the live server.)*
