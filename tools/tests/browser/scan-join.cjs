@@ -31,6 +31,11 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
       if (slow) window.fetch = async (u, o) => { if (/games\/cragmoor\/.*check=/.test(String(u))) await new Promise((r) => setTimeout(r, slow)); return real(u, o); };
       addEventListener('pointerdown', () => { sessionStorage.taps = 1 + Number(sessionStorage.taps || 0); }, true);
       addEventListener('keydown', () => { sessionStorage.taps = 1 + Number(sessionStorage.taps || 0); }, true);
+      // every screen of the share panel, as the page itself sees it (one that comes and goes between two looks counts)
+      new MutationObserver(() => {
+        const t = document.querySelector('.fa-share:not([hidden]) .fa-sh-panel')?.innerText.replace(/\s+/g, ' ').trim(), seen = JSON.parse(sessionStorage.seen || '[]');
+        if (t && !seen.includes(t)) { seen.push(t); sessionStorage.seen = JSON.stringify(seen); }
+      }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
       const c = document.createElement('canvas'); c.width = c.height = 480;
       const g = c.getContext('2d');
       window.__camera = null;
@@ -47,7 +52,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
   }
   const see = (P, code) => P.p.evaluate(async (t) => {
     const { qrCanvas } = await import('/kit/qr.js');
-    sessionStorage.taps = 0;
+    sessionStorage.taps = 0; delete sessionStorage.seen;
     window.__camera = qrCanvas(`https://andrewbeers.me/fold-arcade/#w=${t}`, { px: 6 });
   }, code);
   const taps = (P) => P.p.evaluate(() => Number(sessionStorage.taps));
@@ -62,6 +67,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../li
       for (const n of await notices(P)) said.add(n);
       await new Promise((r) => setTimeout(r, 80));
     }
+    for (const t of JSON.parse(await P.p.evaluate(() => sessionStorage.seen || '[]').catch(() => '[]'))) if (!seen.has(t.replace(/\d+/g, '#'))) seen.add(t.replace(/\d+/g, '#'));
     return { ok, seen: [...seen], said: [...said] };
   }
 

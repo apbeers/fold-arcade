@@ -46,7 +46,7 @@ const notCut = (s) => !!s.menu && s.menu.over <= 1 && s.menu.rect[1] >= s.game[1
 const lagInit = () => { const d = Object.getOwnPropertyDescriptor(window, 'innerHeight'); const real = d?.get ? () => d.get.call(window) : () => d.value;
   Object.defineProperty(window, 'innerHeight', { get() { return window.__lag != null ? window.__lag : real(); }, configurable: true }); };
 
-async function open(b, game, vp, { prep, late, query = '' } = {}) {
+async function open(browser(game), game, vp, { prep, late, query = '' } = {}) {
   const { ctx, p } = await page(b, vp, { ...O, fast3d: game === 'cragmoor', draws: game === 'cragmoor' ? 'asked' : undefined });
   await p.clock.install();
   await ctx.addInitScript(lagInit);
@@ -99,12 +99,13 @@ const FINAL = { 'unfold with innerHeight stale (still the closed one), then caug
 const finalOf = (name) => FINAL[name] || CLOSED;
 
 (async () => {
-  const b = await launch({ gl: true });
+  const b3 = await launch({ gl: true }), flat = await launch();      // (the 2D games without software WebGL: quicker)
+  const browser = (game) => (game === 'cragmoor' ? b3 : flat);
   const cold = new Map();     // final size -> {game: snapshot} of a cold start there
   const coldAt = async (game, vp, after, query = '') => {
     const key = `${game}${sz(vp)}${after ? '+' + after.name : ''}`;
     if (!cold.has(key)) {
-      const { ctx, p } = await open(b, game, vp, { query });
+      const { ctx, p } = await open(browser(game), game, vp, { query });
       await gameReady(p, 60000); await settle(p, 2000);
       if (after) await after(p);
       cold.set(key, await snap(p));
@@ -120,7 +121,7 @@ const finalOf = (name) => FINAL[name] || CLOSED;
   let one = null;
   for (const [name, seq] of Object.entries(SEQUENCES)) {
     const start = name.startsWith('cold') ? CLOSED_FULL : CLOSED;
-    if (!one) { one = await open(b, 'cragmoor', start); await gameReady(one.p, 60000); one.once = start !== CLOSED; } else await one.p.setViewportSize(start);
+    if (!one) { one = await open(b3, 'cragmoor', start); await gameReady(one.p, 60000); one.once = start !== CLOSED; } else await one.p.setViewportSize(start);
     const { p } = one, before = p.errors.length;
     await settle(p, 1200);
     await seq(p); await settle(p, 1800);
@@ -134,7 +135,7 @@ const finalOf = (name) => FINAL[name] || CLOSED;
 
   // 2. the stylesheet arriving late on a cold start (the first fit measured an unstyled panel)
   {
-    const { ctx, p } = await open(b, 'cragmoor', CLOSED, { late: 2500 });
+    const { ctx, p } = await open(b3, 'cragmoor', CLOSED, { late: 2500 });
     await gameReady(p, 60000); await settle(p, 800);
     await until(() => p.evaluate(() => !!document.querySelector('link[data-fa-frame]')?.sheet), 10000, 200); await settle(p, 800);
     const got = await snap(p), want = await coldAt('cragmoor', CLOSED);
@@ -144,7 +145,7 @@ const finalOf = (name) => FINAL[name] || CLOSED;
 
   // 3. screenshots: cold closed, open, closed again; main menu, pause menu, Share screen
   {
-    const { ctx, p } = await open(b, 'cragmoor', CLOSED_FULL);
+    const { ctx, p } = await open(b3, 'cragmoor', CLOSED_FULL);
     await gameReady(p, 60000); await settle(p, 500); await p.setViewportSize(CLOSED); await settle(p, 1500);
     await p.screenshot({ path: `${OUT}/folds-menu-1-closed-cold.png` });
     await p.setViewportSize(OPEN); await settle(p); await p.screenshot({ path: `${OUT}/folds-menu-2-open.png` });
@@ -153,7 +154,7 @@ const finalOf = (name) => FINAL[name] || CLOSED;
   }
   for (const game of ['snake', 'trucks']) {
     // 4. the pause menu and a game's own menu, on every size, and the Share screen
-    const { ctx, p } = await open(b, game, CLOSED_FULL, { query: SERVER });   // (a server address with no platform server behind it: the menu offers Scan code)
+    const { ctx, p } = await open(browser(game), game, CLOSED_FULL, { query: SERVER });   // (a server address with no platform server behind it: the menu offers Scan code)
     await gameReady(p, 30000); await settle(p, 800);
     if (game === 'trucks') {
       const s0 = await snap(p);
@@ -189,6 +190,6 @@ const finalOf = (name) => FINAL[name] || CLOSED;
     check(`${game}: no errors`, !errs.length, errs.join('; '));
     await ctx.close();
   }
-  await b.close();
+  await b3.close(); await flat.close();
   done();
 })();
