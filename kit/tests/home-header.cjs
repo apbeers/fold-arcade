@@ -5,7 +5,7 @@
 //   node kit/tests/home-header.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('./lib/arcade.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, settled } = require('./lib/arcade.cjs');
 
 const SIZES = [
   ['320', { width: 320, height: 568 }, {}],
@@ -27,6 +27,7 @@ const NARROW = ['320', '360', '390', '430', 'closed-duo'];
     // (a server address with nothing behind it: the buttons are there, the player and friends are the ones set here)
     await p.goto(`${BASE}index.html?server=${encodeURIComponent('http://127.0.0.1:9')}`);
     await until(() => p.evaluate(() => document.querySelector('#people-btns .people-btn')));
+    await settled(p);
     for (const large of [false, true]) {
       if (large) await p.evaluate(() => {        // a phone set to larger text: every size half as big again
         for (const e of document.querySelectorAll('header, header *')) e.dataset.fs = parseFloat(getComputedStyle(e).fontSize) * 1.5;

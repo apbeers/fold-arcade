@@ -141,6 +141,9 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
 // key pressed before this has been seen by the game. Better than a fixed wait, which a slow (busy or
 // software-WebGL) frame can outlast.
 const frame = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+// A page of the arcade is open and has stopped moving (kit/motion.js): before measuring where things are.
+const settled = (p) => until(() => p.evaluate(() => document.readyState === 'complete' && document.body && !document.getElementById('fa-opening') && !document.getAnimations().some((a) => a.effect.target === document.body)
+  && getComputedStyle(document.body).visibility === 'visible' && getComputedStyle(document.body).opacity === '1').catch(() => false), 15000, 30);
 // page(..., { draws: 'asked' }): draw Cragmoor's 3D view n more times (Infinity: every frame from now on), and
 // wait until they're drawn and shown (a screenshot after this shows them).
 async function draw3d(p, n = 1) {
@@ -255,4 +258,4 @@ async function joinByCode(p, code) {
   await p.press('.fa-share .fa-textbox-input', 'Enter');
 }
 
-module.exports = { openFolds, joinByCode, drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, side, press, until, gameReady, savedGame, smallRecord };
+module.exports = { settled, openFolds, joinByCode, drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, side, press, until, gameReady, savedGame, smallRecord };

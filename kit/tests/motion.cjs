@@ -4,10 +4,13 @@
 //
 //   node kit/tests/motion.cjs       (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, check, done, until, gameReady } = require('./lib/arcade.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, until, gameReady, settled } = require('./lib/arcade.cjs');
 
 // Every whole-page animation, noted across pages: 'out body', 'out main 1>1.05', 'in body', 'in main 0.95>1'
 const spy = (ctx) => ctx.addInitScript(() => {
+  // (a page slower than 0.4 s shows itself and doesn't appear: right for a player, but here it would be about how busy
+  // this machine is. That a page always shows in the end: opening.cjs)
+  addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = 'html:not([data-shown]) body { animation: none !important; }'; document.head.append(s); });
   const real = Element.prototype.animate;
   Element.prototype.animate = function (f, o) {
     if (this === document.body || this.matches('main, #fa-game')) {
@@ -20,8 +23,6 @@ const spy = (ctx) => ctx.addInitScript(() => {
   };
 });
 const moves = (p) => p.evaluate(() => { const m = sessionStorage.getItem('t.moves'); sessionStorage.removeItem('t.moves'); return JSON.parse(m || '[]').join(', '); });
-const settled = (p) => until(() => p.evaluate(() => document.readyState === 'complete' && document.body && !document.getElementById('fa-opening') && !document.getAnimations().some((a) => a.effect.target === document.body)
-  && getComputedStyle(document.body).visibility === 'visible' && getComputedStyle(document.body).opacity === '1').catch(() => false), 15000, 30);
 const DEEPER = 'out body, out main 1>1.05, in body', BACK = 'in body, in main 1.05>1';
 
 (async () => {

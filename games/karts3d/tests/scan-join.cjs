@@ -16,7 +16,7 @@ const { scanner, PHONE } = require('../../../tools/tests/lib/scan.cjs');
   const server = encodeURIComponent(srv.url);
   const b = await launch({ gl: true });
   const shot = (P, what) => P.p.screenshot({ path: path.join(OUT, `scan-${what}.png`) });
-  const { freshPhone, see, taps, watch } = scanner({ b, base: BASE, server, shot });
+  const { freshPhone, see, taps, watch } = scanner({ b, base: BASE, server, shot, o: { draws: 'asked' } });
 
   try {
     const K = await page(b, PHONE, { draws: 'asked' });
