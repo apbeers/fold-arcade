@@ -20,7 +20,7 @@ export const PARTS = {
   'loop.js': ['play.cjs', 'opening.cjs', 'crash.cjs', 'frame.cjs', 'touch.cjs', 'newer-save.cjs', 'online.cjs', 'quality.mjs'],
   'layout.js': ['android.cjs', 'desktop.cjs'],
   // what a game gets
-  'stats.js': ['play.cjs'], 'sound.js': ['play.cjs'], 'music.js': ['play.cjs'], 'fx.js': ['play.cjs'], 'ui.js': ['play.cjs'],
+  'stats.js': ['play.cjs'], 'sound.js': ['play.cjs'], 'music.js': ['play.cjs'], 'fx.js': ['play.cjs', 'picture.mjs'], 'picture.js': ['play.cjs'], 'ui.js': ['play.cjs'],
   'vendor/three.min.js': ['play.cjs', 'contract.mjs'],
   'achievements.js': ['arcade.cjs', 'home-games.cjs'],
   'continue.js': ['home-games.cjs', 'kept.mjs'],

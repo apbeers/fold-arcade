@@ -12,13 +12,16 @@
 //     title: 'Snake',
 //     pad: 'dpad-ab',              // controller layout, see PAD_LAYOUTS in pad.js
 //     background: '#0a0d12',
+//     fourWay: true,               // the d-pad gives one direction at a time, never two: moving on a grid
 //     init(k) {},                  // new game: reset ALL game state here (back to the title screen)
 //     update(dt, k) {},            // fixed 60 steps per second, dt = 1/60
 //     draw(ctx, k) {},             // draw in game coordinates (0..320, 0..225)
 //
 //     // optional
 //     save(k) {},                  // return plain JSON data for the game in progress, or null
-//                                  // when there's nothing to resume (title, game over)
+//                                  // when there's nothing to resume (title, game over). null clears what was
+//                                  // kept: a game that can be left for its title and gone on with keeps what
+//                                  // save() gave last and returns that there
 //     load(data, k, { opening }) {},  // restore what save() returned; throw if it doesn't fit.
 //                                  // opening: true when the app has just opened (a game may show
 //                                  // its own title first instead of dropping straight back in)
@@ -32,6 +35,8 @@
 //                                  // aside (storage.js), never deleted, and retried later.
 //     renderer: 'three',           // 3D: see "3D games" below
 //     padLabels: { a: 'JUMP' },    // small labels under the controller's buttons
+//     noticeRow: 62,               // the game row messages (k.notice, achievements, who joined) start at: below your
+//                                  // score line. Without it they are over it, just under the status bar
 //     graphics: true,              // the kit's graphics choice (Auto, Low … Ultra) in the pause menu, kept per
 //                                  // game, for phones and computers apart: read k.graphics.mode; { resolution: true } adds
 //                                  // Resolution on a computer (k.graphics.resolution). Simple games leave it out
@@ -70,10 +75,13 @@
 //   k.store     the game's own key/value storage (synced to the player's other devices)
 //   k.prefs     the same, one set for the player's phones and one for their computers (prefs.js)
 //   k.deviceStore  the same, never synced: only what tells this device apart (each name is listed in storage-only.mjs)
-//   k.scores    top-10 high scores        k.save   the resume slot: k.save.clear() at game over
+//   k.scores    top-10 high scores: submit(score, { level: 3 }) gives { rank, best } (rank from 0; -1: not in it); best, list
+//   k.save      the resume slot: k.save.clear() at game over
 //   k.worlds    a game's worlds, each its own store saved in pieces and synced (storage.js)
 //               Everything is kept by the vault (vault.js), offline first, and synced online (vault-cloud.js)
-//   k.fx        particles and floating text (fx.js)  k.ui       HUD, title/game-over panels (ui.js)
+//   k.picture(name, w, h, paint)  something drawn once and kept, sharp on every screen (picture.js)
+//   k.paused    the pause menu is over the game. Playing together the others go on: put it in `me` (docs/multiplayer-recipes.md)
+//   k.fx        particles and floating text; camera(x, y) in a game that scrolls (fx.js)  k.ui       HUD, title/game-over panels (ui.js)
 //   k.music     calm generated background music: play({ mood }), set({ mood }), stop() (music.js)
 //   k.util      clamp, lerp, collisions, timers (util.js)
 //   k.achieve(id)  unlock one of the game's achievements (listed in its about.json; score, play time
@@ -147,6 +155,7 @@ import { makeStore, makeDeviceStore, makeSave, makeScores, makeDB, makeWorlds, o
 import { vault } from './vault.js';
 import { saveStatus } from './save-status.js';
 import { createFx } from './fx.js';
+import { createPictures } from './picture.js';
 import { claimWriter } from './locks.js';
 import { isReadOnly, setReadOnly } from './health.js';
 import { opening } from './opening.js';
@@ -279,6 +288,8 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     db: makeDB(entry.id),
     worlds: makeWorlds(entry.id),
     fx: createFx(),
+    picture: createPictures(() => canvas.height / k.view.h),
+    get paused() { return sh.menuOpen; },
     util,
     width: W,
     height: H,
@@ -295,6 +306,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     view: { x: 0, y: 0, w: W, h: H },
   };
   stats.quality = k.quality;
+  if (window.__FA_TEST__) window.__FA_TEST__.k = k;      // (tools/tests/lib/browser.cjs: a test page's way in)
   // the 3D view's sharpness as a share of the screen's (a game's quality level): the drawing buffer follows it
   let renderScale = 1;
   Object.defineProperty(k, 'renderScale', {

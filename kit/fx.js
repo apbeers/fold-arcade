@@ -4,10 +4,13 @@
 //   k.fx.burst(x, y, '#ff5d73')                         a puff of 12 sparks
 //   k.fx.burst(x, y, color, { n: 24, speed: 90, gravity: 160, life: 0.6, size: 2 })
 //   k.fx.text(x, y, '+50', '#ffd34d')                   a floating score label
+//   k.fx.camera(x, y)     a game that scrolls: the place in its world now at the top left of the screen, said each frame.
+//                         burst and text are then given places in the world, and stay there as the picture moves
 
 export function createFx() {
-  let parts = [];
+  let parts = [], cx = 0, cy = 0;
   return {
+    camera(x, y) { cx = x; cy = y; },
     burst(x, y, color, { n = 12, speed = 70, gravity = 0, life = 0.6, size = 2, drag = 0.92 } = {}) {
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.6);
@@ -34,12 +37,12 @@ export function createFx() {
           ctx.font = `bold ${p.size}px ui-rounded, system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(p.text, p.x, p.y);
-        } else ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+          ctx.fillText(p.text, p.x - cx, p.y - cy);
+        } else ctx.fillRect(p.x - cx - p.size / 2, p.y - cy - p.size / 2, p.size, p.size);
       }
       ctx.globalAlpha = 1;
     },
-    clear() { parts = []; },
+    clear() { parts = []; cx = cy = 0; },
     get count() { return parts.length; },
   };
 }

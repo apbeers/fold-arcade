@@ -1,4 +1,4 @@
-// Opens every game on the Duo, takes screenshots of the title and of play into tools/tests/out/, and fails on any
+// Opens every game on the Duo, takes screenshots of the title and of play (2D games folded shut too) into tools/tests/out/, and fails on any
 // page error. Kart Rally 3D and Cragmoor run on software WebGL here (a few frames a second; Cragmoor with Shaders
 // and Shadows off: games/cragmoor/tests/play.cjs tests it in depth), so this is a "does it render" check, not a speed test.
 // The same page, once the title is up, is also each game on a computer (but Cragmoor, which games/cragmoor/tests/play.cjs checks
@@ -63,6 +63,14 @@ async function one(b, g, screenOf, threeD = false) {
   await p.keyboard.press('z'); await p.waitForTimeout(g === 'karts3d' ? 3800 : 300);
   await p.keyboard.down('z'); await p.waitForTimeout(1800); await p.keyboard.up('z');
   await shot('play');
+  if (!threeD) {                    // …and folded shut, where the status bar covers more of it (to look at)
+    await p.evaluate(() => Object.defineProperty(window, 'innerHeight', { value: 596, configurable: true }));      // (page() said the open one's)
+    await p.setViewportSize({ width: 466, height: 596 });
+    await until(async () => (await menu(p)) !== 'closed', 1500);
+    if ((await menu(p)) !== 'closed') { await p.keyboard.press('Escape'); await until(async () => (await menu(p)) === 'closed', 3000); }
+    await frame(p);
+    await p.screenshot({ path: path.join(OUT, `${g}-closed.png`), clip: { x: 0, y: 0, width: 466, height: 328 } });
+  }
   if (g === 'karts3d') {
     await p.keyboard.press('Enter'); await until(async () => /Resume/.test(await menu(p)), 5000);   // pausing saves:
     await until(() => savedGame(p, 'karts3d'), 5000);                                              // wait until it has landed

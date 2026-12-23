@@ -60,7 +60,8 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     await until(() => A.p.evaluate(() => /Bob is playing now/.test(document.querySelector('.fa-frame')?.innerText || '')) , 1000);
     await A.p.click('.fa-frame-item:has-text("Ann’s race")');
     check('…and so does the other, picking it from the list', await until(() => dbg(A, 'return d.state.state === "race" && d.state.flags === 8 && Math.round(d.state.x) === 200 && d.together.players().length === 2'), 20000), JSON.stringify(await dbg(A, 'return d.state')));
-    const errors = [A, B].flatMap((P) => P.errors || []);
+    // (409: another phone hosts it already, an answer the kit asks for; the browser logs it by itself)
+    const errors = [A, B].flatMap((P) => P.p.errors).filter((e) => !/409.*\/host\/claim/.test(e));
     check('no errors on either page', !errors.length, errors.slice(0, 3).join(' | '));
   } catch (e) { check('no errors', false, e.stack); } finally { await b.close(); await srv.stop(); }
   done();

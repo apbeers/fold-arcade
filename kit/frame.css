@@ -39,6 +39,8 @@
 .fa-frame-item:focus-visible { outline: 2px solid var(--fa-sel-line); outline-offset: 1px; }
 .fa-frame-words { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .fa-frame-row > .fa-frame-item:only-child { justify-content: flex-start; text-align: left; }
+.fa-frame-item.main .fa-frame-sub { color: inherit; opacity: .72; }
+.fa-frame-row > :not(:only-child) .fa-frame-sub { white-space: normal; overflow-wrap: anywhere; }
 .fa-frame-row > :not(:only-child) .fa-frame-words, .fa-frame-item.main .fa-frame-words { align-items: center; }
 .fa-frame-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fa-frame-sub { font-weight: var(--fa-weight-mid); font-size: .7em; color: var(--fa-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

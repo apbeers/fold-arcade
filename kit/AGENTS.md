@@ -10,10 +10,11 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | Opening: something on screen at once, never a black screen | nothing to do | `opening.js` |
 | Leaving for another page: saved, and nothing left open | `leaving.go(url, how)`, never `location` | `leaving.js`, animated by `motion.js` |
 | Loop, screen on every phone, pause menu, resume, crash page | nothing to do | `loop.js`, `screen.js`, `layout.js`, `pause.js` |
-| Buttons, sticks, taps, mouse look, keys on a computer | `pad`, `padLabels`, `keys`, `k.input` | `input.js`, `pad.js`, `desktop.js`, `controls.js` |
-| Menus, confirm boxes, text boxes, parts that fold | `k.menu.show(page)`, `push`, `confirm` | `menu.js` (drawn by `frame.js`), `textbox.js` |
+| Buttons, sticks, taps, mouse look, keys on a computer | `pad` (which there are: `pad.js`), `fourWay`, `padLabels`, `keys`, `k.input` | `input.js`, `pad.js`, `desktop.js`, `controls.js` |
+| Menus, confirm boxes, text boxes, parts that fold, long lists | `k.menu.show(page)`, `push`, `confirm`; `long: true` | `menu.js` (drawn by `frame.js`), `textbox.js` |
 | A short message | `k.notice(text, { tone })` | `notice.js` |
-| HUD, title and game-over panels, particles | `k.ui`, `k.fx`, `k.shake` | `ui.js`, `fx.js` |
+| HUD, particles, shaking; a title or game over is a page on `k.menu` | `k.ui.hud`, `k.fx`, `k.shake` | `ui.js`, `fx.js` |
+| Pictures drawn in code: drawn once, sharp everywhere | `k.picture(name, w, h, paint)` | `picture.js` |
 | Sound effects, wind and rain, music, all made in code | `k.sound.play`, `loop`; `k.music` | `sound.js`, `music.js` |
 | Resume, scores, small values | `save`/`load`, `k.scores`, `k.store` | `storage.js` |
 | Choices that differ between phones and computers | `k.prefs` | `prefs.js` |

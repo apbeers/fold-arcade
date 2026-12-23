@@ -71,6 +71,7 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   });
   if (o.low || o.fast3d) for (const kind of ['phone', 'computer']) await ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch { /* no storage: as it is */ } }, smallRecord('cragmoor', 'settings', `graphics.${kind}`, { mode: 'low' }));
   await ctx.addInitScript((o) => {
+    window.__FA_TEST__ = {};      // the kit puts the running game's k in it
     if (!o.quality) window.__FA_QUALITY_STILL__ = true;
     if (!o.askModel) Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
     // the phone's stand-ins; each gives the browser's own value again while asComputer(p) has made the page a computer's

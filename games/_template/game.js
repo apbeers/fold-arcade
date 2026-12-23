@@ -1,7 +1,7 @@
 // __TITLE__: starter game. Collect the gold dots with the d-pad or stick; touch a red one and it's game over.
-// It shows what most games need: menus (k.menu), HUD, high scores, an achievement, sound, particles, saving with
-// a conversion for older saves, and playing with friends (`together`: the game only says what is
-// shared). For one player, delete `together`, 'Play a friend', and call touch() where it asks. The full game API: kit/kit.js.
+// It shows what most games need: menus (k.menu), HUD, high scores, an achievement, sound, particles, saving, and playing
+// with friends (`together`: the game only says what is shared). For one player, delete `together`, 'Play a friend' and
+// every k.together line, and call touch() and touched() yourself. The full game API: kit/kit.js.
 
 // Every game is 320 x 225 game pixels: the top half of the iPhone Duo's inner screen.
 // The top 40 rows (k.insetTop) are under the status bar: draw there, but keep text below.
@@ -62,6 +62,8 @@ function touched(k, { x, y, kind }) {
 export default {
   title: '__TITLE__',
   pad: 'dpad-ab',        // 'dpad-ab' | 'dpad-abxy' | 'dpad' | 'stick-ab' | 'dual-stick'
+  padLabels: { a: 'OK' },  // what the buttons do in your game, written under them
+  noticeRow: 62,           // messages start below the score line
   background: '#0a0d12',
 
   init(k) {
@@ -81,9 +83,9 @@ export default {
     Object.assign(s, d, { state: 'play' });
     k.menu.close();
   },
-  // When what save() returns changes: a higher version, and how to make the new from the last one. Keep them all.
-  saveVersion: 2,
-  saveMigrations: { 2: (d) => ({ ...d, gold: Math.floor(d.score / 10) }) },   // version 1 didn't count the gold
+  // Once it is live and what save() returns changes: 2, and how to make the new from the last one. Keep them all:
+  //   saveMigrations: { 2: (d) => ({ ...d, lives: 3 }) },
+  saveVersion: 1,
 
   update(dt, k) {
     if (s.state !== 'play') return;

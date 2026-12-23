@@ -32,8 +32,8 @@ their stylesheet or fonts arrive and when cut off (`kit/frame.js` `fit`; text sh
 
 On the closed Duo the status bar is a pill over the game's top-right corner. The kit reports it as
 `k.cover` (game pixels) and gives `k.hudRight`, the right edge to use for top HUD items. Keep titles and
-buttons out of `k.cover`. Menus are pages on `k.menu`, which sizes itself beside the pill (only a few older canvas menus still use
-`k.ui.fitMenu(ctx, fn)` / `k.ui.menuPoint(p)`). `k.ui.hud` already does all this.
+buttons out of `k.cover`. Menus are pages on `k.menu`, which sizes itself beside the pill (a playing field that must be seen whole can
+use `k.ui.fitMenu(ctx, fn)` / `k.ui.menuPoint(p)`: all of it, smaller, beside the pill). `k.ui.hud` already does all this.
 
 ## iPhone Duo facts (measured with the Fold Probe, installed app, Safari 27.3)
 
@@ -56,7 +56,7 @@ buttons out of `k.cover`. Menus are pages on `k.menu`, which sizes itself beside
 
 Playwright at 669×951 with `screen.width/height` = 466×678 and `devicePixelRatio` = 3 (otherwise the kit
 treats it as a plain phone). A 466×596 viewport is the closed Duo's installed app. `tools/tests/lib/browser.cjs`
-does this for you: `page(b, viewport, { duo, standalone, inner, desktop })`.
+does this for you: `page(b, viewport, { duo, standalone, inner, desktop })`; `tools/look.cjs <game> "..." --closed` takes pictures.
 
 ## Android
 

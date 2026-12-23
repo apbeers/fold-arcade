@@ -200,7 +200,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
   // first (down to MIN_FS), and only then does the panel scroll. Never fits against a hidden or unstyled panel
   // (nothing to measure: it would stay at the biggest size), and never trusts a size it measured before: place()
   // forces it after every layout change, the stylesheet / fonts arriving refit it, and sync() looks again.
-  const MIN_FS = 11;
+  const MIN_FS = 11, LONG_FS = 17;      // (a long page, a bag or a shop, scrolls while its words are still easy to read)
   function fit(force = false) {
     const r = area?.();
     if (!r || root.hidden || !root.offsetHeight || !cssLoaded()) { fitKey = ''; return; }
@@ -210,8 +210,9 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
     const big = Math.max(14, Math.min(30, r.w * 0.045, r.h * 0.07));
     let size = big;
     root.style.setProperty('--fa-fs', `${size}px`);
-    for (let n = 0; n < 24 && size > MIN_FS && panel.scrollHeight > panel.clientHeight + 1; n++) {
-      size = Math.max(MIN_FS, size * 0.93);
+    const min = model.page()?.long ? Math.min(big, LONG_FS) : MIN_FS;
+    for (let n = 0; n < 24 && size > min && panel.scrollHeight > panel.clientHeight + 1; n++) {
+      size = Math.max(min, size * 0.93);
       root.style.setProperty('--fa-fs', `${size}px`);
     }
     seen = `${root.clientWidth}x${root.clientHeight}:${panel.scrollHeight}:${panel.clientHeight}:${size}`;

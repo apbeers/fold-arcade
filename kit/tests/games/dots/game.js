@@ -14,6 +14,8 @@ export default {
   pad: 'dpad-ab',
   keys: { a: { label: 'Start' } },
   background: '#0a0d12',
+  fourWay: true,
+  noticeRow: 62,
 
   init() { s = { state: 'title', x: 20, y: 120, score: 0, dots: [], saves: 0 }; },
   save() { return s.state === 'play' ? { x: s.x, y: s.y, score: s.score, dots: s.dots } : null; },
@@ -27,6 +29,7 @@ export default {
 
   update(dt, k) {
     const inp = k.input;
+    if (k.paused) s.pausedSteps = (s.pausedSteps || 0) + 1;       // (alone the game waits: this stays 0)
     if (s.state !== 'play') { if (inp.pressed('a') || inp.pointer().released) start(k); return; }
     const { x, y } = inp.dir();
     s.x = k.util.clamp(s.x + (x || (inp.held('a') ? 1 : 0)) * 120 * dt + (inp.pressed('a') ? 4 : 0), 8, W - 8);
@@ -42,7 +45,8 @@ export default {
 
   draw(ctx, k) {
     ctx.fillStyle = '#ffd34d';
-    for (const d of s.dots) ctx.fillRect(d.x - 3, d.y - 3, 6, 6);
+    const dot = k.picture('dot', 6, 6, (g) => { g.fillStyle = '#ffd34d'; g.fillRect(0, 0, 6, 6); });
+    for (const d of s.dots) ctx.drawImage(dot, d.x - 3, d.y - 3, 6, 6);
     ctx.fillStyle = '#4cd47f';
     ctx.fillRect(s.x - 6, s.y - 6, 12, 12);
     if (s.state === 'play') k.ui.hud(ctx, { left: `SCORE ${s.score}`, right: `BEST ${Math.max(k.scores.best, s.score)}` });

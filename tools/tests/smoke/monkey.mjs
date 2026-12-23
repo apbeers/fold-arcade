@@ -6,7 +6,7 @@
 //
 //   node tools/tests/smoke/monkey.mjs            (MONKEY_SECS=600 for a longer run)
 
-import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { loadGame, fakeCtx, check, done } from '../lib/kit-stub.mjs';
 import { gameIds, is3d, screenOf } from '../lib/games.mjs';
 import { createUI } from '../../../kit/ui.js';
 
@@ -14,29 +14,6 @@ const GAMES = gameIds().filter((id) => !is3d(id));   // (FOLD_GAMES narrows it)
 const SECS = Number(process.env.MONKEY_SECS) || 240;
 const BUTTONS = ['a', 'b', 'x', 'y', 'l', 'r', 'select', 'up', 'down', 'left', 'right'];
 
-// A 2D context that takes any call: everything is a no-op, gradients and measureText answer.
-function fakeCtx() {
-  const grad = { addColorStop() {} };
-  const fns = {
-    createLinearGradient: () => grad, createRadialGradient: () => grad, createPattern: () => grad,
-    measureText: (t) => ({ width: String(t).length * 5, actualBoundingBoxAscent: 6, actualBoundingBoxDescent: 2 }),
-    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
-    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
-    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
-    isPointInPath: () => false,
-  };
-  const props = { canvas: { width: 320, height: 225 } };
-  return new Proxy(props, {
-    get(t, key) {
-      if (key in fns) return fns[key];
-      if (key in t) return t[key];
-      return () => {};
-    },
-    set(t, key, v) { t[key] = v; return true; },
-  });
-}
-// canvases games may make for sprites and caches
-globalThis.OffscreenCanvas ||= class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return fakeCtx(); } };
 globalThis.document ||= { createElement: () => ({ width: 0, height: 0, getContext: () => fakeCtx() }) };
 
 // Any NaN number anywhere in the game's state (a few levels deep is plenty).

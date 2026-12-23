@@ -21,6 +21,7 @@
 //   row: 'name'  items next to each other with the same row share a line (◀ ▶ move between them)
 //   more: { label: '✎', name: 'Edit', pick() }   a small second button on the item (X on a controller)
 // look: 'clear' shows the game behind the menu (no dimming)
+// long: true  a bag, a shop: more rows than fit (about six on a phone) scroll, and the words stay easy to read
 //
 //   const m = createMenu();  m.show(page) · push(page) · back() · close() · confirm({ title, text, yes, go })
 //   m.open · m.page() (the page as shown) · m.items() · m.focus · m.step(input) (one step of buttons)

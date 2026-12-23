@@ -2,7 +2,7 @@
 // drawn here too. START, Escape and Android's Back come here. Part of the shell kit.js starts (sh: what its parts
 // share, listed there).
 //
-// Gives sh: menuArea, frameArea, pause, pauseFrame, gameFrame, placeMenu, shareGame, ownMenu, openMenu, closeMenu,
+// Gives sh: menuArea, frameArea, pause, pauseFrame, gameFrame, placeMenu, noticeSpot, shareGame, ownMenu, openMenu, closeMenu,
 // toggleMenu, menuStep, hold, release (a kit screen over the game); sets sh.menuOpen, sh.overlayStep (a page over the menu that has the buttons).
 
 import { GAMES } from '../games/games.js';
@@ -39,13 +39,18 @@ export function createPause(sh) {
   k.menu.setTheme(game.menuTheme); pause.setTheme(game.menuTheme); setNoticeTheme(game.menuTheme);
   const pauseFrame = createFrame({ model: pause, id: 'fa-menu', area: () => frameArea(), cover: coverRect, z: 21 });
   const gameFrame = createFrame({ model: k.menu, id: 'fa-frame', area: () => frameArea(), cover: coverRect });
-  function placeMenu() {
-    pauseFrame.place(); gameFrame.place();
+  function placeMenu() { pauseFrame.place(); gameFrame.place(); placeNotice(); }
+  let noticed = null;
+  // (looked at each frame: in play messages start below the game's score line, over a menu at the very top, off its title)
+  function noticeSpot() { const open = k.menu.open || sh.menuOpen; if (game.noticeRow && open !== noticed) { noticed = open; placeNotice(); } }
+  function placeNotice() {
+    if (!sh.L) return;
     // notices: across the top of the game screen, below the status bar, clear of the pill
     const r = frameArea(), c = sh.L.cover;
     let w = Math.min(520, r.w - 20);
     if (c) w = Math.min(w, 2 * (c.x - (r.x + r.w / 2)) - 16);
-    placeNotices({ top: r.y + Math.max(r.insetTop, 8) + 4, left: r.x + (r.w - w) / 2, width: Math.max(180, w) });
+    const g = sh.L.game, row = game.noticeRow && g && !k.menu.open && !sh.menuOpen ? g.y + g.h * game.noticeRow / GAME_H : 0;     // (below the game's own score line)
+    placeNotices({ top: Math.max(row, r.y + Math.max(r.insetTop, 8) + 4), left: r.x + (r.w - w) / 2, width: Math.max(180, w) });
   }
 
   // Sharing and friends (share-game.js): the share row in the pause menu, the scanner (k.scan), a friend's ask
@@ -168,5 +173,5 @@ export function createPause(sh) {
     if (sh.ask?.isOpen) { sh.ask.close(); return; }
     if (sh.menuOpen) closeMenu(); else openMenu();
   }
-  Object.assign(sh, { menuArea, frameArea, pause, pauseFrame, gameFrame, placeMenu, shareGame, ownMenu, openMenu, closeMenu, toggleMenu, menuStep, hold, release });
+  Object.assign(sh, { menuArea, frameArea, pause, pauseFrame, gameFrame, placeMenu, noticeSpot, shareGame, ownMenu, openMenu, closeMenu, toggleMenu, menuStep, hold, release });
 }

@@ -104,10 +104,15 @@ for (const id of gameIds().filter(shares)) {
     C.t.leave(); await until(() => B.t.runs);
     const was = [leaves(B.shared())], mine = leaves(B.cfg.me(B.k));
     B.t.leave(); await run(1);
+    // (compared the moment it is given back, before foes and clocks move on)
+    let back = null;
+    const { take } = B.cfg;
+    B.cfg.take = function (...a) { take.apply(this, a); back ||= [B.shared(), JSON.parse(JSON.stringify(B.cfg.me(B.k) ?? null))]; };
     B.t.join(world);
-    await until(() => B.t.at === 'playing');
-    const odd = B.t.at !== 'playing' ? B.t.at : wrong(B.shared(), was) || wrong(B.cfg.me(B.k), [mine]);
-    check(`${id}: all have left; it goes on as it was, and so does the player`, !odd, odd || '');
+    await until(() => B.t.at === 'playing' && back);
+    B.cfg.take = take;
+    const odd = !back ? `${B.t.at}, and nothing was given back` : wrong(back[0], was) || wrong(back[1], [mine]);
+    check(`${id}: all have left; right after start and take it is as it was, and so is the player`, !odd, odd || '');
   }
   for (const g of phones) g.t.leave();
   phones.forEach(step);

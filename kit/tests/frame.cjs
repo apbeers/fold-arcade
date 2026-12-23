@@ -129,6 +129,28 @@ const measure = (id) => {
     await p.waitForTimeout(1400);
     check(`${name}: notices fade by themselves`, await p.evaluate(() => ![...document.querySelectorAll('#fa-notices .fa-notice')].some((e) => !e.hidden)));
 
+    // ---- in play messages keep below the game's score line (noticeRow; Menus has none, so it is given here), over a menu not;
+    // a long page (a bag) keeps its words readable and scrolls to what is highlighted
+    const seen = await p.evaluate(async () => {
+      const { k } = window.__FA_TEST__, g = (await import('/games/menus/game.js')).default, n = await import('/kit/notice.js');
+      const wait = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const top = () => document.getElementById('fa-notices').getBoundingClientRect().top;
+      const c = document.querySelector('#fa-game canvas').getBoundingClientRect(), row = c.top + c.height * 62 / 225;
+      n.notice('Saved', { ms: 300 });
+      const before = top();
+      g.noticeRow = 62; await wait(); const play = top();
+      const items = Array.from({ length: 24 }, (_, i) => ({ label: `Sword ${i + 1}`, sub: 'Damage', pick() {} }));
+      k.menu.show({ title: 'Bag', long: true, items }); await wait(); const menu = top();
+      delete g.noticeRow;
+      k.menu.move(0, -1); await wait();
+      const sel = document.querySelector('#fa-frame .fa-frame-item.sel'), s = sel.getBoundingClientRect(), panel = document.querySelector('#fa-frame .fa-frame-panel')?.getBoundingClientRect() || document.getElementById('fa-frame').getBoundingClientRect();
+      const out = { before, play, menu, row, font: parseFloat(getComputedStyle(sel).fontSize), sel: sel.textContent, inView: s.top >= panel.top - 1 && s.bottom <= panel.bottom + 1 };
+      k.menu.close(); await wait();
+      return out;
+    });
+    check(`${name}: messages keep below a game's score line in play, and off a menu's title`, seen.play >= seen.row - 1 && Math.abs(seen.menu - seen.before) < 1, JSON.stringify(seen));
+    check(`${name}: a long page stays readable, and scrolls to what is highlighted`, seen.font >= 14 && seen.inView, JSON.stringify(seen));
+
     // ---- the text box: rounded, the send arrow inside, typing never reaches the game
     const tb = await p.evaluate(async () => {
       const { createTextBox } = await import('/kit/textbox.js');

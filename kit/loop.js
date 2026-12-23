@@ -125,7 +125,7 @@ export function createLoop(sh) {
     if (k.menu.open && sh.locked()) sh.releaseLock();
     if (covered && !k.menu.open) sh.requestLock();        // (a computer: the mouse is the game's again)
     covered = k.menu.open;
-    sh.pauseFrame.sync(); sh.gameFrame.sync();
+    sh.pauseFrame.sync(); sh.gameFrame.sync(); sh.noticeSpot();
     if ((frames & 15) === 0) { if (sh.menuOpen && !sh.overlayStep) sh.pauseFrame.refresh(); if (k.menu.open) sh.gameFrame.refresh(); }   // values that change by themselves
     if (game.mouseLook) sh.showClickHint();
     sh.updateKeyBar();

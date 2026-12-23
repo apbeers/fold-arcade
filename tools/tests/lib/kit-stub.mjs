@@ -14,6 +14,8 @@ import { createMenu } from '../../../kit/menu.js';
 import { createGoing } from '../../../kit/going.js';
 import { createTogether } from '../../../kit/together.js';
 import { createGraphics } from '../../../kit/graphics.js';
+import { createUI } from '../../../kit/ui.js';
+import { createPictures } from '../../../kit/picture.js';
 import * as util from '../../../kit/util.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -30,6 +32,30 @@ Math.random = ((a) => () => {          // mulberry32
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 })(TEST_SEED);
 globalThis.Path2D ||= class { moveTo() {} lineTo() {} closePath() {} };
+
+// A 2D context that takes any call: everything is a no-op, gradients and measureText answer.
+export function fakeCtx() {
+  const grad = { addColorStop() {} };
+  const fns = {
+    createLinearGradient: () => grad, createRadialGradient: () => grad, createPattern: () => grad,
+    measureText: (t) => ({ width: String(t).length * 5, actualBoundingBoxAscent: 6, actualBoundingBoxDescent: 2 }),
+    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+    isPointInPath: () => false,
+  };
+  const props = { canvas: { width: 320, height: 225 } };
+  return new Proxy(props, {
+    get(t, key) {
+      if (key in fns) return fns[key];
+      if (key in t) return t[key];
+      return () => {};
+    },
+    set(t, key, v) { t[key] = v; return true; },
+  });
+}
+// canvases games make for pictures and caches
+globalThis.OffscreenCanvas ||= class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return this.ctx ||= fakeCtx(); } };
 
 // Every loadGame gets its own copy of the game's modules: a resolve hook passes the entry's ?inst= query on
 // to each relative import inside the game's folder, so two games in one process share no state.
@@ -59,7 +85,7 @@ export async function loadGame(id, file = 'game.js') {
   // another of this game's modules, the very copy this game runs (not a fresh one, as a plain import is)
   const own = (f) => import(`${pathToFileURL(join(dir, f)).href}?inst=${inst}`);
   const ctl = { held: new Set(), pressed: new Set(), x: 0, y: 0 };
-  const store = {};
+  const store = {}, prefs = {};
   const k = {
     autosaveSecs: 180,   // as the kit; a test may shorten it (the browser's play.html?autosave=2)
     input: {
@@ -73,17 +99,26 @@ export async function loadGame(id, file = 'game.js') {
     sound: { tone() {}, noise() {}, play() {}, loop: () => ({ set() {}, stop() {} }) },
     music: { play() {}, set() {}, stop() {}, playing: () => false },
     store: { get: (key, d) => store[key] ?? d, set: (key, v) => { store[key] = v; } },
-    db: null, save: { clear() {} }, fx: { burst() {}, text() {} }, ui: { hudY: () => 49, menuFit: () => null, fitMenu: (ctx, fn) => fn(), menuPoint: (p) => p }, shake() {},
+    prefs: { get: (key, d) => prefs[key] ?? d, set: (key, v) => { prefs[key] = v; } },
+    db: null, save: { clear() {} }, fx: { burst() {}, text() {}, camera() {}, clear() {} }, shake() {},
+    picture: createPictures(), paused: false,
     width: 320, height: 225, insetTop: 40, cover: null, hudRight: 320, time: 0,
     quality: createQuality(), renderScale: 1,   // as the kit's (the bots feed it frames themselves, if at all)
     notices: [], notice(text, o) { k.notices.push([text, o?.tone || 'info']); },   // the kit's notices, recorded
     desktop: false, util,
-    scores: { best: 0, list: [], submit(score) { const best = score > k.scores.best; k.scores.best = Math.max(k.scores.best, score); return { rank: 0, best }; } },
+    scores: { best: 0, list: [], submit(score, extra = {}) {      // as kit/storage.js
+      if (!(score > 0)) return { rank: -1, best: false };
+      const best = score > k.scores.best, entry = { score, ...extra };
+      k.scores.list = [...k.scores.list, entry].sort((a, b) => b.score - a.score).slice(0, 10);
+      k.scores.best = Math.max(k.scores.best, score);
+      return { rank: k.scores.list.indexOf(entry), best };
+    } },
     achieved: new Set(), achieve(id) { k.achieved.add(id); },
     scan() {},          // the kit's code scanner (Join a friend)
   };
   // the kit's menu frame (kit/menu.js, no DOM): while it's open it gets the buttons, as in the kit; bots pick
   // with the buttons or k.menu.choose(label)
+  k.ui = createUI(k);
   k.menu = createMenu({});
   k.going = createGoing({ menu: k.menu });
   k.graphics = createGraphics(id, { opt: mod.default.graphics, quality: k.quality, desktop: () => k.desktop, scale: () => k.renderScale, menu: k.menu });
