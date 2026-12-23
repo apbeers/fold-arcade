@@ -41,7 +41,7 @@ check('…and the check would catch one', stray('x', 'a { color: #fff }').length
 
 // every value the css and code read is in every theme
 const LAYOUT = new Set(['top', 'fs', 'maxw']);    // (set by frame.js: sizes for the room there is)
-const used = new Set([...css, ...pages, ...kit.filter((f) => f.endsWith('.js'))].flatMap((f) => [...read(f).matchAll(/var\(--fa-([a-z0-9-]+)[,)]/g)].map((m) => m[1])).filter((n) => !LAYOUT.has(n)));
+const used = new Set([...css, ...pages, ...kit.filter((f) => f.endsWith('.js'))].flatMap((f) => [...read(f).matchAll(/(?:var\(|getPropertyValue\(')--fa-([a-z0-9-]+)[,)']/g)].map((m) => m[1])).filter((n) => !LAYOUT.has(n)));
 for (const f of [0, 1, 2, 3]) used.add(`fret-${f}`);
 const modes = (t) => [['', { ...t.values, ...t.light }], ...(t.dark ? [[' dark', { ...t.values, ...t.light, ...t.dark }]] : [])];
 for (const t of themes) {

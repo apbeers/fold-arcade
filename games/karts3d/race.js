@@ -1,6 +1,5 @@
-// Kart racing, shared by Kart Rally (top-down, 2D) and Kart Rally 3D: tracks, kart
-// physics, computer drivers, laps, records, saving, HUD and menus. Each game supplies
-// only how the world is drawn (`world`), so the race plays the same in both.
+// The race itself: tracks, kart physics, computer drivers, laps, records, saving, HUD and menus.
+// game.js supplies only how the world is drawn (`world`).
 //   d-pad / stick  steer
 //   A              accelerate          B   brake, then reverse
 //   on the title screen, left / right picks the track; RACE or ONLINE (up / down, A, or tap)
@@ -319,7 +318,6 @@ function raceSounds(k) {
   if (s.state === 'countdown') { engine.set({ freq: 50 + (k.input.held('a') ? 70 : 0), vol: 0.035 }); return; }   // rev on the grid
   if (s.state === 'results') { engine.set({ vol: 0 }); return; }
   engine.set({ freq: 45 + Math.abs(you.speed) * 0.75 + (you.boost > 0 ? 25 : 0), vol: you.done ? 0.015 : 0.035 });
-  if (useDust && you.off && Math.abs(you.speed) > 30 && Math.random() < 0.3) k.fx.burst(W / 2 + (Math.random() - 0.5) * 8, H * 0.72 + 6, T.tuft, { n: 1, speed: 25, life: 0.4 });
 }
 
 function go(state) { s.state = state; }
@@ -378,11 +376,10 @@ function syncMenu(k, title) {
   }
 }
 
-// world: { setTrack?(T, k), draw(ctx, k, s, T) }. dust: false when the world draws its own.
+// world: { setTrack?(T, k), draw(ctx, k, s, T) }.
 // The world draws from s.karts[s.me]: your kart (online, each phone's own).
-let useDust = true;
-let useBand = false;   // a soft dark band behind the HUD line (the 3D sky is too light for its text)
-let band = null;       // that band's gradient, made once per canvas and HUD line
+// A soft dark band behind the HUD line (the 3D sky is too light for its text)
+let band = null;       // its gradient, made once per canvas and HUD line
 function hudBand(ctx, k) {
   const hy = k.ui.hudY();
   if (band?.ctx !== ctx || band.hy !== hy) {
@@ -404,10 +401,8 @@ const KART_THEME = {
   backdrop: 'linear-gradient(#0a0b10d0, #0a0b10ee)', notice: '#15171df5', noticeRadius: '.5em', noticeShadow: '0 .3em 0 #000a',
   sounds: { select: 'bump' },
 };
-export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, world: w, dust = true, hudBand: withBand = false, chat = false }) {
+export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, world: w, chat = false }) {
   world = w;
-  useDust = dust;
-  useBand = withBand;
   return {
   title,
   chat,                       // online: the kit's chat over the race
@@ -484,7 +479,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
     // ---------------------------------------------------------------- screen overlays
     if (!MENUS.includes(s.state)) {
       const place = ranking().indexOf(you) + 1;
-      if (useBand) hudBand(ctx, k);
+      hudBand(ctx, k);
       k.ui.hud(ctx, {
         left: [`LAP ${lapOf(you)}/${LAPS}`, '#ffffff'],
         center: [fmt(you.done ? you.time : s.time), '#e6e9ef'],

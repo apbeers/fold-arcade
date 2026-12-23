@@ -16,8 +16,6 @@ import { GAMES } from '../../../games/games.js';
 const ROOT = join(import.meta.dirname, '../../..');
 
 // ---------------------------------------------------------------- the exceptions
-// one race in 2D and 3D (tools/tests/map.mjs runs the tests of both when it changes)
-const SHARED = { 'games/karts3d/': ['games/karts/race.js'] };
 // What a game may use of the browser itself: OffscreenCanvas and Image (pictures), Worker (heavy work, its own file),
 // timers, performance.now(), crypto. Not these, which are the page's, the phone's or the network's: ask `k`.
 const PAGE = ['document', 'window', 'self', 'globalThis', 'navigator', 'location', 'localStorage', 'sessionStorage', 'indexedDB', 'caches',
@@ -74,11 +72,15 @@ const LOADS = [/\b(?:import|from)\s*\(?\s*(['"`])([^'"`\n]+)\1/g, /new\s+(?:URL|
 // ---------------------------------------------------------------- the rules: what each finds wrong in a file, as text
 const inGame = (f) => f.match(/^games\/[^/]+\//)?.[0];
 const RULES = {
+  leaves(f, src) {
+    const code = strip(src);
+    return [...code.matchAll(/\blocation\s*(?:\.href\s*)?=(?!=)|\blocation\.(?:assign|replace|reload)\s*\(/g)].map((m) => `${f}:${lineOf(code, m.index)} goes by itself`);
+  },
   own(f, src) {
     const home = inGame(f), code = strip(src), out = [];
     for (const re of LOADS) for (const m of code.matchAll(re)) {
       const to = /^\.{0,2}\//.test(m[2]) || re === LOADS[1] ? posix.normalize(posix.join(posix.dirname(f), m[2])) : m[2];
-      if (!to.startsWith(home) && !(SHARED[home] || []).includes(to)) out.push(`${f}:${lineOf(code, m.index)} loads ${to}`);
+      if (!to.startsWith(home)) out.push(`${f}:${lineOf(code, m.index)} loads ${to}`);
     }
     for (const m of code.matchAll(/\bimport\s*\(\s*(?!['"`])/g)) out.push(`${f}:${lineOf(code, m.index)} loads a file whose name is worked out: write it`);
     return out;
@@ -114,19 +116,24 @@ const say = (name, bad, list) => check(name, list.length > 5 && !bad.length, bad
 say('a game loads only its own files (another game’s or the kit’s: what it needs belongs on `k`)', all('own', games), games);
 say('a game never touches the page, the phone’s storage or the network: `k` has what it needs', all('page', games), games);
 say('the platform names no game', all('names', platform), platform);
+const LEAVES = new Set(['kit/leaving.js', 'kit/kit.js']);      // (kit.js: an address with no such game, before anything is open)
+const kit = platform.filter((f) => /^kit\/[^/]+\.js$/.test(f) && !LEAVES.has(f));
+say('the platform goes to another page only through leaving.js: saved, let go of, and animated', all('leaves', kit), kit);
 say('nothing comes from another site', all('sites', files), files);
 for (const [f, size] of files.map((f) => [f, statSync(join(ROOT, f)).size]).filter(([, s]) => s > BIG).sort((a, b) => b[1] - a[1])) console.log(`WARN  ${f} is ${Math.round(size / 1000)} KB: a part that stands alone could be a file of its own`);
 
 // ---------------------------------------------------------------- and each rule catches what it is for
 const catches = [
-  ['own', 'games/snake/game.js', "import { x } from '../breakout/game.js';"], ['own', 'games/snake/game.js', "const m = await import('../../kit/vault.js');"], ['own', 'games/snake/game.js', "new Worker(new URL('../karts/race.js', import.meta.url))"],
+  ['leaves', 'kit/menu.js', "location.href = './';"], ['leaves', 'kit/menu.js', 'location.reload();'],
+  ['own', 'games/snake/game.js', "import { x } from '../breakout/game.js';"], ['own', 'games/snake/game.js', "const m = await import('../../kit/vault.js');"], ['own', 'games/snake/game.js', "new Worker(new URL('../trucks/game.js', import.meta.url))"],
   ['page', 'games/snake/game.js', 'const t = `${document.title}`;'], ['page', 'games/snake/game.js', 'if (navigator.onLine) go();'], ['page', 'games/snake/game.js', "window.x = 1 // it's"], ['page', 'games/snake/game.js', "const w = screen.width; if (confirm('Sure?')) go();"],
   ['names', 'kit/menu.js', "if (id === 'snake') faster();"], ['names', 'index.html', '<b>Cragmoor</b>'],
   ['sites', 'kit/menu.js', "import x from 'https://esm.sh/x';"], ['sites', 'kit/ask-chat.js', "fetch('https://huggingface.co/mlc-ai/Qwen2.5-0.5B-Instruct-q4f16_1-MLC')"],
   ['sites', 'site.css', 'a { background: url(//cdn.example.com/a.png) }'], ['sites', 'index.html', '<script src="https://cdn.example.com/a.js"></script>'],
 ];
 const fine = [
-  ['own', 'games/karts3d/game.js', "import { x } from '../karts/race.js'; import './look.js'; // from '../snake/game.js'"],
+  ['leaves', 'kit/menu.js', "if (location.href === a) go(location.href); // location.reload()"],
+  ['own', 'games/karts3d/game.js', "import { x } from './race.js'; import './look.js'; // from '../snake/game.js'"],
   ['page', 'games/snake/game.js', "k.menu.show({ title: 'The window' }); // document\nconst s = 'fetch'; a.location; ({ screen: 1 }); const re = /['\"]/; k.time;"],
   ['names', 'kit/menu.js', "// as in Snake\nconst x = 'snakes';"], ['sites', 'kit/menu.js', "// https://example.com\nconst SITE = 'https://andrewbeers.me/fold-arcade/';"],
 ];

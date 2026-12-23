@@ -36,7 +36,7 @@ export default {
     'card-radius': '14px',
     shadow: '0 .6em 2em #000a', 'notice-shadow': '0 6px 20px #000a', ring: 'none', blur: 'blur(5px)',
     // ---- motion
-    ease: '.15s ease', 'arrow-from': '0', 'arrow-rest': '1',
+    ease: '.15s ease', 'page-time': '.18s', 'arrow-from': '0', 'arrow-rest': '1',
     // ---- folding sections (kit/fold.js)
     'fold-fill': '#151923', 'fold-time': '.15s', 'fold-gap': '10px', 'fold-pad': '10px', 'fold-end': '10px',
     // ---- the controller (kit/pad.js)

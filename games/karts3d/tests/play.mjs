@@ -2,12 +2,12 @@
 // the same AI as the computer karts. Checks: roads never overlap, nothing goes NaN, no
 // kart stalls, and you finish three laps on both tracks with the computer karts close behind.
 //
-//   node games/karts/tests/play.mjs
+//   node games/karts3d/tests/play.mjs
 
 import { loadGame, check, done } from '../../../tools/tests/lib/kit-stub.mjs';
 
 for (const trackNo of [0, 1]) {
-  const { game, debug, k, ctl, store, tap } = await loadGame('karts');
+  const { game, debug, k, ctl, store, tap } = await loadGame('karts3d');
   store.track = trackNo;
   game.init(k);
   const T = debug.track;

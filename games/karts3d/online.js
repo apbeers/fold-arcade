@@ -1,4 +1,4 @@
-// Kart Rally online (Kart Rally and Kart Rally 3D): up to four friends race in a room on the arcade's server
+// Kart Rally 3D online: up to four friends race in a room on the arcade's server
 // (k.online). One phone hosts: it picks the track, starts the race, drives the computer karts and keeps the
 // race clock and results. Every phone drives its own kart itself, so your kart answers your buttons at once;
 // the others' karts are smoothed between their updates. If the host drops or leaves, another racer's phone
@@ -7,7 +7,7 @@
 //
 // Messages: lobby { track, slots, names } · start { track, slots, names } (host) · k: your kart (20 a
 // second) · rs: the race (state, clock, computer karts, results; host, 20 a second).
-// Test: games/karts/tests/online.mjs.
+// Test: games/karts3d/tests/online.mjs.
 
 const SEND = 1 / 20;
 const r2 = (v) => Math.round(v * 100) / 100;

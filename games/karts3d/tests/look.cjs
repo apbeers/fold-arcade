@@ -1,6 +1,6 @@
 // Kart Rally gives its pause menu and notices their own colours, font and shapes (menuTheme), and the menu works as ever.
 //
-//   node games/karts/tests/look.cjs       (server: tools/test-server.sh start)
+//   node games/karts3d/tests/look.cjs       (server: tools/test-server.sh start)
 
 const { BASE, DUO_OPEN, launch, page, check, done, gameReady } = require('../../../tools/tests/lib/browser.cjs');
 
@@ -12,13 +12,13 @@ const look = () => {
 };
 
 (async () => {
-  const b = await launch();
-  const { p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
+  const b = await launch({ gl: true });
+  const { p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked' });
   await p.emulateMedia({ colorScheme: 'light' });
-  await p.goto(`${BASE}play.html?g=karts`); await gameReady(p); await p.waitForTimeout(500);
+  await p.goto(`${BASE}play.html?g=karts3d`); await gameReady(p); await p.waitForTimeout(500);
   await p.keyboard.press('Escape'); await p.waitForTimeout(500);
   const l = await p.evaluate(look);
-  check('karts: Esc opens the pause menu with Resume and Home', !!l && /Resume/.test(l.labels) && /Home/.test(l.labels), JSON.stringify(l));
+  check('Kart Rally 3D: Esc opens the pause menu with Resume and Home', !!l && /Resume/.test(l.labels) && /Home/.test(l.labels), JSON.stringify(l));
   await p.evaluate(async () => (await import('/kit/notice.js')).notice('Themed?'));
   await p.waitForTimeout(300);
   l.notice = await p.evaluate(() => getComputedStyle(document.querySelector('.fa-notice')).backgroundColor);

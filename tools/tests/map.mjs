@@ -91,9 +91,6 @@ for (const g of gameIds()) { const f = `games/${g}/tests/lib/parts.mjs`; if (exi
 export { gameParts, KIT_PARTS };
 export const gameTests = (id, file, tests = allTests()) => (gameParts[id]?.[file] ? partTests(`games/${id}`, gameParts[id], file, tests) : testsOf(`games/${id}`, tests));
 
-// Games built on another game's files (Kart Rally 3D on Kart Rally's race): a change there is theirs too.
-export const dependents = (id) => gameIds().filter((g) => g !== id && readdirSync(join(ROOT, 'games', g)).some((f) => f.endsWith('.js') && read(`games/${g}/${f}`).includes(`'../${id}/`)));
-
 // The plan for a list of changed paths: { full: [reasons], runs: Map(test → { games: Set | null, why: Set }) }.
 // mode: 'changed', 'gate' or 'after'; full: a path no rule knows (everything runs).
 export function plan(paths, mode = 'changed') {
@@ -125,7 +122,6 @@ export function plan(paths, mode = 'changed') {
       add(gameTests(id, mode === 'after' ? '' : file, tests), `${id}'s own (${p})`);
       add([C + 'versions.mjs'], `${id}'s saves`);
       add(smokeFor(id), `${id} opens and plays`, [id]);
-      for (const g of dependents(id)) { add(testsOf(`games/${g}`, tests), `${g} is built on ${id}`); add(smokeFor(g), `${g} is built on ${id}`, [g]); }
       continue;
     }
     if (CORE.test(p)) { add(testsOf('kit', tests), `${p} is the shell`); if (mode === 'gate') smokeAll(`${p}: every game opens`); continue; }

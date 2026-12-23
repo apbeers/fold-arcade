@@ -28,13 +28,13 @@ Tests: `kit/tests/duo.mjs` (real server), `games/knockabout/tests/play.mjs`, `ga
 
 ## Model 2: host-led room, up to four phones or more (`together`, `kit/online.js`)
 
-For games with one world the host owns (Cragmoor, Kart Rally online). Guests send what they do; the host
+For games with one world the host owns (Cragmoor, Kart Rally 3D). Guests send what they do; the host
 sends the world; if the host leaves or drops, another phone takes over. The room's calls and
 events are at the top of `kit/online.js`; the smallest example is `games/_template/game.js`. Guests send with
 `room.send(type, data)`; add `{ live: true }` for positions (an old one is worth nothing) and `{ resend: true }` for what must
 not be lost when the host changes, or when a player's connection never comes back (the host's 'leave' then has `unsent`; a guest's own: `room.unsent()`). A message type an older app doesn't know is ignored there: add types, don't change them. `chat: true` adds the chat overlay. Big messages are split for you; `new k.net.Smooth({ delay, angles })` smooths other players.
-Examples: `games/cragmoor/together.js`, `games/karts/online.js`. Tests: `kit/tests/online.mjs`,
-`games/cragmoor/tests/together.mjs`, `games/karts/tests/online.mjs`, `games/cragmoor/tests/online.mjs`.
+Examples: `games/cragmoor/together.js`, `games/karts3d/online.js`. Tests: `kit/tests/online.mjs`,
+`games/cragmoor/tests/together.mjs`, `games/karts3d/tests/online.mjs`, `games/cragmoor/tests/online.mjs`.
 
 ## Things to know
 

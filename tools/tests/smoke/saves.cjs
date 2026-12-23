@@ -34,11 +34,11 @@ async function one(b, g) {
   for (const r of await Promise.all(GAMES.map((g) => one(b, g)))) for (const c of r) check(...c);
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
   // The timed save during play (every 3 minutes for players) without pausing: ?autosave=2 shortens it for tests.
-  if (GAMES.includes('karts')) {
-    await p.goto(BASE + 'play.html?g=karts&autosave=2'); await gameReady(p);
+  if (GAMES.includes('snake')) {
+    await p.goto(BASE + 'play.html?g=snake&autosave=2'); await gameReady(p);
     await press(p, 'z'); await press(p, 'z');
-    const before = await savedGame(p, 'karts');
-    const after = await until(() => savedGame(p, 'karts'), 6000);
+    const before = await savedGame(p, 'snake');
+    const after = await until(() => savedGame(p, 'snake'), 6000);
     check('saves on its own while playing, without pausing (interval shortened for the test)', !before && !!after, `before: ${!!before}, after: ${!!after}`);
   }
   await p.goto(BASE);

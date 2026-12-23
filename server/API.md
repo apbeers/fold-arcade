@@ -272,12 +272,12 @@ show the QR (`#w=`) and the words; "New code" there is `…/invites/reset`. Bob 
 `enter`, claim or connect to Ann's phone. While Bob hosts (Ann away, "Friends can play without me" on), Bob's
 phone pushes the world's pieces; Ann's devices get `changed` and pull them.
 
-**Kart-style race (room).** Bob taps Race friends → Invite a friend: `POST /api/worlds {game:"karts", name:"Bob's race",
+**Kart-style race (room).** Bob taps Race friends → Invite a friend: `POST /api/worlds {game:"karts3d", name:"Bob's race",
 persistent:false, max_members:4}`, `enter`, `claim` (Bob hosts), shows `GET …/invite` as QR/words. Friends scan,
 `join`, `enter`, see each other in `presence`, talk to Bob through the relay and race with the lockstep
 or session model from `docs/multiplayer.md` over that link. If Bob drops mid-race, the lease lapses and one
 racer takes over by `claim`. When everyone leaves, the room closes after 2 minutes; nothing was saved (race
-results go in each player's own `karts` store if the game keeps them).
+results go in each player's own `karts3d` store if the game keeps them).
 
 ## Limits
 

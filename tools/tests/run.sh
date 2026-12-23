@@ -9,7 +9,7 @@
 #   tools/tests/run.sh --after <base>  what GitHub runs after a push: more, slow ones too
 #   tools/tests/run.sh                 everything
 #   tools/tests/run.sh bots            just the ones in plain Node;  browser: just the browser tests
-#   tools/tests/run.sh games/karts online   every test whose path contains one of these
+#   tools/tests/run.sh games/karts3d online   every test whose path contains one of these
 #   JOBS=2 tools/tests/run.sh          how many run at once (default: as many as the machine has free)
 #   REPEAT=5 tools/tests/run.sh knockabout   run each file 5 times (hunting a flaky check)
 #   TEST_SEED=random tools/tests/run.sh bots   bots with new random numbers (default: the same every run)

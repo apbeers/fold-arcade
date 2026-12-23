@@ -17,18 +17,18 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     const { startServer } = await import('../../../../tools/tests/lib/platform-server.mjs');
     srv = await startServer({ env: { LEASE_SECS: '3', HOST_GONE_SECS: '1', RATE_CODES: '500' } });
   } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
-  const b = await launch();
+  const b = await launch({ gl: true });
   try {
     const open = async (name) => {
-      const P = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
-      await P.p.goto(`${BASE}play.html?g=karts&server=${encodeURIComponent(srv.url)}`);
+      const P = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked' });
+      await P.p.goto(`${BASE}play.html?g=karts3d&server=${encodeURIComponent(srv.url)}`);
       P.name = name;
       await until(() => dbg(P, 'return !!d.state'), 15000);
       // a player's name (set long before, on a phone): sent now, so the others see it from the start
       await P.p.evaluate(async (n) => { const { cloud } = await import('/kit/vault-cloud.js'); cloud.setName(n); await cloud.request('PATCH', '/api/me', { name: n }); }, name);
       return P;
     };
-    const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/karts/race.js'))._debug), src);
+    const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/karts3d/race.js'))._debug), src);
     const st = (P) => dbg(P, 'return { state: d.state.state, host: !!d.state.on?.host, code: d.state.on?.room?.code?.code || null, slots: Object.keys(d.state.on?.slots || {}).length, via: d.state.on?.room?.isHost ? "host" : d.state.on?.room?.via(0), time: d.state.time }');
     const A = await open('Ann'), B = await open('Bob'), C = await open('Cat');
     const all = [A, B, C];

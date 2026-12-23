@@ -26,7 +26,7 @@ export default {
     'group-radius': '0px', 'group-edge': '1px 0', 'group-fill': 'transparent', 'row-pad': '0px', 'row-in': '10px', 'btn-radius': '8px', 'pill-radius': '8px',
     'card-radius': '10px',
     blur: 'blur(3px)',
-    ease: '.15s ease-out', 'arrow-from': '-6px', 'arrow-rest': '.45',
+    ease: '.15s ease-out', 'page-time': '.18s', 'arrow-from': '-6px', 'arrow-rest': '.45',
     'fold-fill': 'transparent', 'fold-time': '.18s', 'fold-gap': '-1px', 'fold-pad': '0px', 'fold-end': '20px',
     'pad-key-shadow': 'none', 'pad-knob-shadow': 'none', 'btn-on': 'none', 'btn-font': MONO, 'btn-weight': '600',
     'fret-0': '#7d9560', 'fret-1': '#c8564a', 'fret-2': '#dba945', 'fret-3': '#5f93c6',

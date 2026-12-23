@@ -53,6 +53,6 @@ export const _debug = { get state() { return s; } };   // for the tests
 
 ## Look at these
 
-`snake`, `breakout`: the basics · `karts` and `karts3d`: one race in 2D and 3D, online for four · `trucks`: physics
+`snake`, `breakout`: the basics · `karts3d`: a 3D race, online for four · `trucks`: physics
 and upgrades · `rivet`: a side-scroller with sprites drawn in code · `knockabout`: two phones in lockstep (`sim.js`)
 · `strumline`: rhythm · `cragmoor`: 3D, big saves, a shared world.

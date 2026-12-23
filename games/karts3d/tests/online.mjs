@@ -5,7 +5,7 @@
 // was (the clock and the karts carry on, the computer karts keep driving), and the two left finish it and
 // agree on the results.
 //
-//   node games/karts/tests/online.mjs
+//   node games/karts3d/tests/online.mjs
 
 import { loadGame, check, done } from '../../../tools/tests/lib/kit-stub.mjs';
 import { createVault } from '../../../kit/vault.js';
@@ -20,11 +20,11 @@ const ctx = new Proxy({}, { get: (o, p) => (p in o ? o[p] : () => ({ addColorSto
 
 const phones = [];
 async function phone(name) {
-  const g = await loadGame('karts');
+  const g = await loadGame('karts3d');
   const v = createVault({ local: null, idb: null, report: false });
   g.cloud = createCloud(v, { url: srv.url, sockMaxWait: 1000 });
   g.cloud.setName(name);
-  g.k.online = createOnline({ cloud: g.cloud, game: 'karts' });
+  g.k.online = createOnline({ cloud: g.cloud, game: 'karts3d' });
   g.k.ui = { ...g.k.ui, text() {}, hud() {}, panel() {}, blink: () => true };
   g.k.achieve = () => {};
   g.k.together.available || check('playing together is on', false);

@@ -23,6 +23,7 @@
 import { vault } from './vault.js';
 import { cloud } from './vault-cloud.js';
 import { leaving } from './leaving.js';
+import { enter } from './motion.js';
 
 const UNSAVED = 'unsaved';
 const none = { step() {}, title() {}, alive() {}, done: () => null, reopen: () => false, again: false };
@@ -45,6 +46,7 @@ if (o !== none) { o.told = stuck; if (o.shown) stuck(o.shown); }
 
 function done(more = {}) {
   const r = o.done();
+  enter();
   if (!r) return;
   if (leaving.last?.lost) import('./notice.js').then((n) => n.notice('The last moments before you left couldn’t be saved.', { tone: 'warn', ms: 8000 }));
   const late = r.shown || r.before || more.failed;

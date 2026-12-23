@@ -2,16 +2,17 @@
 // frozen for a while; if that one still has a write or a database connection open, the next page's storage waits
 // behind it until the app is closed all the way ("This device's storage isn't answering"). So every way out ends
 // the same: the game saves, the storage finishes, whatever didn't is put aside for the next page (vault.js),
-// the connection is closed, and only then the page goes.
+// the connection is closed, and only then the page goes. It fades out meanwhile (motion.js).
 //
 //   leaving.go(url, how)     leave for another page (url null: this page opened again). how: a word for the log
 //   leaving.on(fn)           something to do first (a game saves and stops); may return a promise
 //   leaving.last             how the page before this one was left: { how, ms, waiting, kept, lost }, or null
 //
-// A link, a swipe back or the system closing the page can't wait: there the same happens at once (pagehide), without
+// A link to another page of the arcade goes the same way. A swipe back or the system closing the page can't wait: there the same happens at once (pagehide), without
 // the finishing. A page that comes back from the browser's cache is opened again: its storage was closed.
 
 import { vault } from './vault.js';
+import { leave, stay } from './motion.js';
 
 const MOST = 3000, MORE = 7000;       // ms for saving; and more if what's left is too much to put aside
 const first = new Set();
@@ -30,18 +31,26 @@ export const leaving = {
   on(fn) { first.add(fn); return () => first.delete(fn); },
   go(url = null, how = 'reload') {
     return going ||= (async () => {
-      const t0 = Date.now();
-      const slow = setTimeout(() => import('./notice.js').then((n) => n.notice('Saving…', { id: 'leaving', sticky: true })), 500);
+      const t0 = Date.now(), gone = leave(url);
+      const slow = setTimeout(() => { stay(); import('./notice.js').then((n) => n.notice('Saving…', { id: 'leaving', sticky: true })); }, 500);
       await within(Promise.all([...first].map(async (fn) => fn())), MOST);
       await within(vault.idle(), Math.max(0, MOST - (Date.now() - t0)));
       if (vault.tuck().lost) await within(vault.idle(), MORE);
       clearTimeout(slow);
+      await gone;
       letGo(how, t0);
       if (url) location.href = url; else location.reload();
     })();
   },
 };
 if (page) {
+  addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href]');
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.hasAttribute('download')) return;
+    if (a.origin !== location.origin || (a.pathname === location.pathname && a.search === location.search)) return;
+    e.preventDefault();
+    leaving.go(a.href, 'link');
+  });
   addEventListener('pagehide', () => {
     letGo('closed', Date.now());
     // (told it's going, and it isn't: a page that's still running saves again)

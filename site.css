@@ -1,6 +1,8 @@
 /* Nothing shows until theme.js has said which theme (it runs first and is tiny): no flash of the other one.
    If it never runs, the page shows by itself after a moment. */
 html:not([data-theme]) body { visibility: hidden; animation: fa-show 0s 1.5s forwards; }
+/* ...nor until its content is in, so that is what appears (kit/motion.js), or a moment has passed. */
+html[data-theme]:not([data-shown]) body { visibility: hidden; animation: fa-show 0s .4s forwards; }
 @keyframes fa-show { to { visibility: visible; } }
 * { box-sizing: border-box; }
 html { overflow-x: clip; max-width: 100%; }

@@ -12,13 +12,13 @@ const { BASE, DUO_OPEN, launch, page, check, done, press, until, joinByCode } = 
     const { startServer } = await import('../../../tools/tests/lib/platform-server.mjs');
     srv = await startServer({ env: { RATE_CODES: '500' } });
   } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
-  const b = await launch();
+  const b = await launch({ gl: true });
   try {
-    const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/karts/race.js'))._debug), src);
+    const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/karts3d/race.js'))._debug), src);
     const st = (P) => dbg(P, 'return { state: d.state.state, host: !!d.state.on?.host, code: d.state.on?.room?.code?.code || null, slots: Object.keys(d.state.on?.slots || {}).length }');
     const open = async () => {
-      const P = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
-      await P.p.goto(`${BASE}play.html?g=karts&server=${encodeURIComponent(srv.url)}`);
+      const P = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked' });
+      await P.p.goto(`${BASE}play.html?g=karts3d&server=${encodeURIComponent(srv.url)}`);
       await until(() => dbg(P, 'return !!d.state'), 15000);
       return P;
     };

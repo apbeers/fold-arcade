@@ -18,13 +18,7 @@ export const GAMES = [
     ['clear', 'Clean Sweep', 'Clear a level'],
     ['l5', 'Deep Wall', 'Reach level 5'],
   ] },
-  { id: 'karts', title: 'Kart Rally', blurb: 'Four karts, three laps. Hit the boost pads.', color: '#3fa7ff',
-    achievements: [
-    ['finish', 'Over the Line', 'Finish a race'],
-    ['win', 'Podium Top', 'Win a race'],
-    ['t30', 'Track Regular', 'Race for 30 minutes', { minutes: 30 }],
-  ] },
-  { id: 'karts3d', title: 'Kart Rally 3D', blurb: 'The same race, from behind the wheel.', color: '#a66cff',
+  { id: 'karts3d', title: 'Kart Rally 3D', blurb: 'Four karts, three laps. Hit the boost pads.', color: '#a66cff',
     achievements: [
     ['finish', 'Over the Line', 'Finish a race'],
     ['win', 'Podium Top', 'Win a race'],

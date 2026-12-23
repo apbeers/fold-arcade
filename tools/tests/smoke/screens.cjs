@@ -60,7 +60,7 @@ async function one(b, g, screenOf, threeD = false) {
   for (let i = 0; i < 3; i++) await frame(p);
   await shot('title');
   if (!NOT_COMPUTER.includes(g)) out.push(...await computer(p, g, screenOf));
-  await p.keyboard.press('z'); await p.waitForTimeout(g.startsWith('karts') ? 3800 : 300);
+  await p.keyboard.press('z'); await p.waitForTimeout(g === 'karts3d' ? 3800 : 300);
   await p.keyboard.down('z'); await p.waitForTimeout(1800); await p.keyboard.up('z');
   await shot('play');
   if (g === 'karts3d') {

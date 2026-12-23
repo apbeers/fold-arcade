@@ -44,7 +44,7 @@ Not a long feature list. A much bigger version (stories, eras, talking villagers
   loads from another site, and no game waits for the network to start or play. Only playing together needs it.
 - **Old versions stay open on phones for days,** so the server must keep answering them sensibly.
 - **Games are isolated:** a game uses its own folder and the `k` object, never the page or another game's files, so a
-  change to one can't break another. (Kart Rally 3D sharing Kart Rally's race code is the one exception, on purpose.)
+  change to one can't break another.
 - **What two games need goes in the kit,** so it is fixed once. Multiplayer always does.
 - **No build step, no packages.** The files are served as they are, so anyone's agent can change them and see it.
 - **Original work only:** our own names, characters, art, music and levels, even in a familiar genre.

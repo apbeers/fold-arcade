@@ -2,7 +2,7 @@
 // Rally with your own race saved on the phone (which is still there afterwards), both ways in (Join, a scanned
 // invite). Real pages against the platform server started here (needs uv).
 //
-//   node games/karts/tests/launch-join.cjs
+//   node games/karts3d/tests/launch-join.cjs
 
 const { BASE, launch, page, check, done, until, gameReady, savedGame, OUT } = require('../../../tools/tests/lib/browser.cjs');
 
@@ -10,14 +10,14 @@ const { BASE, launch, page, check, done, until, gameReady, savedGame, OUT } = re
   const { startServer } = await import('../../../tools/tests/lib/platform-server.mjs');
   const srv = await startServer();
   const server = encodeURIComponent(srv.url);
-  const b = await launch();
+  const b = await launch({ gl: true });
   const PHONE = { width: 390, height: 844 };
   const text = (P) => P.p.evaluate(() => [...document.querySelectorAll('.fa-frame')].filter((e) => e.getClientRects().length).map((e) => e.innerText).join(' ').replace(/\s+/g, ' ')).catch(() => '');
   const press = (P, label) => P.p.locator('.fa-frame button:visible', { hasText: new RegExp(`^${label}`) }).first().click({ timeout: 8000 });
   const open = (P, q) => P.p.goto(`${BASE}play.html?${q}&server=${server}`);
   try {
-    for (const [g, play, invite] of [['karts', null, 'Race friends']]) {
-      const host = await page(b, PHONE, {}), guest = await page(b, PHONE, {});
+    for (const [g, play, invite] of [['karts3d', null, 'Race friends']]) {
+      const host = await page(b, PHONE, { draws: 'asked' }), guest = await page(b, PHONE, { draws: 'asked' });
       await open(host, `g=${g}`); await gameReady(host.p);
       await press(host, invite); await press(host, 'Invite a friend');
       const code = await until(() => host.p.evaluate(() => document.querySelector('.fa-frame-words4')?.textContent), 15000);

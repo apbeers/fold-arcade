@@ -8,7 +8,7 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | Need | Use | File |
 |---|---|---|
 | Opening: something on screen at once, never a black screen | nothing to do | `opening.js` |
-| Leaving for another page: saved, and nothing left open | `leaving.go(url, how)`, never `location` | `leaving.js` |
+| Leaving for another page: saved, and nothing left open | `leaving.go(url, how)`, never `location` | `leaving.js`, animated by `motion.js` |
 | Loop, screen on every phone, pause menu, resume, crash page | nothing to do | `loop.js`, `screen.js`, `layout.js`, `pause.js` |
 | Buttons, sticks, taps, mouse look, keys on a computer | `pad`, `padLabels`, `keys`, `k.input` | `input.js`, `pad.js`, `desktop.js`, `controls.js` |
 | Menus, confirm boxes, text boxes, parts that fold | `k.menu.show(page)`, `push`, `confirm` | `menu.js` (drawn by `frame.js`), `textbox.js` |

@@ -15,8 +15,8 @@ export const PARTS = {
   'desktop.js': ['touch.cjs'],
   'screen.js': ['layout*', 'android.cjs', 'touch.cjs', 'desktop.cjs'],
   'pause.js': [...LOOK, 'crash.cjs', 'touch.cjs', 'android.cjs', 'desktop.cjs', 'people.cjs', 'newer-save.cjs'],
-  'leaving.js': ['opening.cjs'],
-  'opening.js': ['storage.cjs', 'crash.cjs'],
+  'leaving.js': ['opening.cjs', 'motion.cjs'],
+  'opening.js': ['storage.cjs', 'crash.cjs', 'motion.cjs'],
   'loop.js': ['play.cjs', 'opening.cjs', 'crash.cjs', 'frame.cjs', 'touch.cjs', 'newer-save.cjs', 'online.cjs', 'quality.mjs'],
   'layout.js': ['android.cjs', 'desktop.cjs'],
   // what a game gets
