@@ -217,6 +217,15 @@ const fits = (p) => p.evaluate(() => {
       const sv = await p.evaluate(() => { const b = document.querySelector('.save-btn')?.getBoundingClientRect(); return b ? { ok: b.right <= innerWidth && b.x >= 0 && b.width > 40, t: document.querySelector('.save-btn').textContent } : null; });
       check(`${name}: the name box has a Save button that fits`, sv?.ok && sv.t === 'Save', JSON.stringify(sv));
       await p.evaluate(() => document.querySelectorAll('.fa-notice-close').forEach((x) => x.click()));
+      const nextPicture = async () => { const was = await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.icon);
+        await p.evaluate(() => [...document.querySelectorAll('.icon-btn')].find((x) => x.getAttribute('aria-pressed') !== 'true' && !x.classList.contains('on') && x.textContent !== '🦉')?.click());
+        await until(() => p.evaluate(async (w) => (await import('/kit/vault-cloud.js')).cloud.player()?.icon !== w, was)); await p.waitForTimeout(100); };
+      await p.evaluate(() => { const i = window.__box = document.querySelector('.player-name input'); i.focus(); i.select(); });
+      await nextPicture();
+      const sel = await p.evaluate(() => { const i = document.querySelector('.player-name input'); return { again: i !== window.__box, all: document.activeElement === i && i.value.length > 0 && i.selectionStart === 0 && i.selectionEnd === i.value.length }; });
+      check(`${name}: the page draws itself again: what was selected in the name box still is`, sel.again && sel.all, JSON.stringify(sel));
+      await p.evaluate(() => [...document.querySelectorAll('.icon-btn')].find((x) => x.textContent === '🦉')?.click());
+      await until(() => p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.icon === 'owl')); await p.waitForTimeout(100);
       await p.fill('.player-name input', 'Annie');
       await p.evaluate(() => [...document.querySelectorAll('.icon-btn')].find((x) => x.textContent !== '🦉')?.click());
       await until(() => p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.icon !== 'owl'));

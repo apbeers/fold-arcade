@@ -52,7 +52,7 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
   function drawMe() {
     const p = cloud.player();
     // (news from the server draws this again at any moment: a name being typed stays, or Save would keep the old one)
-    const was = me.querySelector('.player-name input'), typed = was && was.value !== drawnName ? was.value : null, typing = !!was && document.activeElement === was;
+    const was = me.querySelector('.player-name input'), typed = was && was.value !== drawnName ? was.value : null, typing = !!was && document.activeElement === was, caret = was ? [was.selectionStart, was.selectionEnd] : null;
     drawnName = p?.name || '';
     me.replaceChildren();
     rest.hidden = !!cloud.signedOut?.();
@@ -70,7 +70,7 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
     const saveBtn = btn('Save', () => save(), 'save-btn');
     top.append(face, box.el, saveBtn);
     me.append(top);
-    if (typing) box.el.querySelector('input').focus();
+    if (typing) { const i = box.el.querySelector('input'); i.focus(); i.setSelectionRange(...caret); }
     const out = cloud.signedOut?.();
     if (out) {
       // signed out by the server: never a new player by itself (their saves would seem gone); they choose
