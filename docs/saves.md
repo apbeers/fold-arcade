@@ -16,7 +16,7 @@ alone, so the next update can open it.
   saves would seem gone. A newer save arriving mid-game is offered, never forced (`newerProgress` in `kit/kit.js`).
 - The kit saves every 3 minutes of play and on pause, leaving or switching apps (`k.saveReason`: `'auto'` may spread heavy
   writes over frames, `'now'` writes everything). Two tabs of one game: one writes, the other only reads (`locks.js`).
-- **Nothing is deleted, only archived** (`kit/archive.js`; Settings → Archived saves restores it, any time). Clear and Erase all
+- **Nothing is deleted, only archived** (`kit/archive.js`; Settings → Archived saves). Clear and Erase all
   copy a game into a synced store of its own, then empty it; a deleted or left world stays where it is, marked in its sync
   state. The server keeps deleted worlds too; `restores` counts how often one came back, so an older delete can't take it
   away again. Clear leaves shared worlds alone, and counts a world as shared when the server can't be asked. A game asks
@@ -29,8 +29,7 @@ alone, so the next update can open it.
   one format (`kit/tests/save-files.mjs`); change both together. Put back in Django, a world becomes the file's; a player's own
   saves are only written over or added to.
 - **Real worlds are at stake** (since 2026-12-23 the owner's own, played by two people). Behind the copies above, the server keeps
-  replaced pieces 30 days and Heroku backs the database up every day; Actions > Try a database backup restores and reads one
-  every month. `games/cragmoor/tests/world-promise.mjs` takes a shared world through all of it. Tests and agents never
+  replaced pieces 30 days and Heroku backs the database up every day; Actions > Try a database backup restores one monthly. `games/cragmoor/tests/world-promise.mjs` takes a shared world through all of it. Tests and agents never
   touch the live server.
 - `vault.status()` says whether the phone and the server are fine; the pause menu and home show it.
 
