@@ -17,6 +17,10 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    checks each ore against the pickaxe the goals and guide name. Also: breaking a block with too weak a tool destroys it
    without a word. Say which pickaxe it needs ("Needs an iron pickaxe"), as sunstone still will.
 
+4. **Footsteps on stone sound like clicks; rain is a bit loud** (Cragmoor). In `sounds.js` stone is a 25 ms hiss at 5000 Hz plus
+   a 1500 to 900 Hz tick. Make it a softer, lower scuff or thud, still told apart from wood and gravel; digging and
+   placing stone use the same sound, so listen to those too. Turn rain down slightly, about a fifth (`weather.js`, `W.rain.set`).
+
 ## Found by the tests (2026-12-21)
 
 5. **Inviting to a brand-new world is slow.** *(Parked by the owner: assume it's fine until it's seen on the live server.)*
