@@ -17,6 +17,11 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    shoulder buttons Rivet doesn't use. `sim.bitsFrom` already turns a stick into directions. Check that aiming diagonally,
    crouching and A + down (drop through) don't trigger by accident when running, and that two phones still match.
 
+3. **Iron ore drops nothing when mined with a stone pickaxe** (Cragmoor; owner's screenshot). `defs.js` gives `ironore` tier 3, so it
+   needs a copper pickaxe, but the "Smelt iron" goal says a stone one works. Make it tier 2, like copper ore, with a bot that
+   checks each ore against the pickaxe the goals and guide name. Also: breaking a block with too weak a tool destroys it
+   without a word. Say which pickaxe it needs ("Needs an iron pickaxe"), as sunstone still will.
+
 ## Found by the tests (2026-12-21)
 
 5. **Inviting to a brand-new world is slow.** *(Parked by the owner: assume it's fine until it's seen on the live server.)*
