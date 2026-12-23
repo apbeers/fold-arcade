@@ -1,29 +1,26 @@
-// A friend's Join (the home screen's friends strip) opens a game on its lobby, whatever the phone was playing: Kart
-// Rally with your own race saved on the phone (which is still there afterwards), and a game straight from
+// A friend's Join (the home screen's friends strip) opens a game on its lobby, whatever the phone was playing: a test
+// game with your own race saved on the phone (which is still there afterwards), and a game straight from
 // `npm run new`, both ways in (Join, a scanned invite). Real pages, served from a copy of the checkout with the new
 // game in it (lib/scaffold.mjs), against the platform server started here (needs uv).
 //
 //   node tools/tests/browser/launch-join.cjs
 
-const { spawn } = require('node:child_process');
-const { launch, page, check, done, until, gameReady, savedGame, OUT } = require('../lib/browser.cjs');
+const { launch, page, check, done, until, gameReady, savedGame, OUT } = require('../../../kit/tests/lib/arcade.cjs');
 
 (async () => {
   const { scaffold } = await import('../lib/scaffold.mjs');
   const { startServer } = await import('../lib/platform-server.mjs');
   const s = scaffold();
   const srv = await startServer();
-  const port = await new Promise((r) => { const n = require('node:net').createServer().listen(0, '127.0.0.1', () => { const { port } = n.address(); n.close(() => r(port)); }); });
-  const web = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: s.dir, stdio: 'ignore' });
-  const site = `http://127.0.0.1:${port}/`, server = encodeURIComponent(srv.url);
-  await until(async () => (await fetch(site)).ok, 10000);
+  const web = await (await import('../../serve.mjs')).serve({ root: s.dir });
+  const server = encodeURIComponent(srv.url);
   const b = await launch();
   const PHONE = { width: 390, height: 844 };
   const text = (P) => P.p.evaluate(() => [...document.querySelectorAll('.fa-frame')].filter((e) => e.getClientRects().length).map((e) => e.innerText).join(' ').replace(/\s+/g, ' ')).catch(() => '');
   const press = (P, label) => P.p.locator('.fa-frame button:visible', { hasText: new RegExp(`^${label}`) }).first().click({ timeout: 8000 });
-  const open = (P, q) => P.p.goto(`${site}play.html?${q}&server=${server}`);
+  const open = (P, q) => P.p.goto(`http://${q.startsWith('g=meet') ? 'localhost' : '127.0.0.1'}:${web.port}/play.html?${q}&server=${server}`);
   try {
-    for (const [g, play, invite] of [['karts', null, 'Race friends'], [s.id, 'Play', 'Play a friend']]) {
+    for (const [g, play, invite] of [['meet', null, 'Race friends'], [s.id, 'Play', 'Play a friend']]) {
       const host = await page(b, PHONE, {}), guest = await page(b, PHONE, {});
       await open(host, `g=${g}`); await gameReady(host.p);
       await press(host, invite); await press(host, 'Invite a friend');
@@ -53,6 +50,6 @@ const { launch, page, check, done, until, gameReady, savedGame, OUT } = require(
       await host.ctx.close(); await guest.ctx.close();
     }
   } catch (e) { check('no surprises', false, e.stack); }
-  await b.close(); web.kill(); s.remove(); await srv.stop();
+  await b.close(); web.close(); s.remove(); await srv.stop();
   done();
 })();

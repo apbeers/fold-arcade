@@ -5,7 +5,7 @@
 //   node tools/tests/browser/home-header.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, until } = require('../../../kit/tests/lib/arcade.cjs');
 
 const SIZES = [
   ['320', { width: 320, height: 568 }, {}],

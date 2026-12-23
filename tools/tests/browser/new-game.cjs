@@ -3,10 +3,9 @@
 //
 //   node tools/tests/browser/new-game.cjs
 
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { check, done, until } = require('../lib/browser.cjs');
+const { check, done } = require('../lib/browser.cjs');
 
 (async () => {
   const { scaffold, failures } = await import('../lib/scaffold.mjs');
@@ -17,14 +16,12 @@ const { check, done, until } = require('../lib/browser.cjs');
     const out = path.join(s.dir, 'tools/tests/out');
     fs.mkdirSync(out, { recursive: true });
     fs.writeFileSync(path.join(out, 'server-root.txt'), s.dir);
-    const port = await new Promise((r) => { const n = require('node:net').createServer().listen(0, '127.0.0.1', () => { const { port } = n.address(); n.close(() => r(port)); }); });
-    server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: s.dir, stdio: 'ignore' });
-    const env = { FOLD_BASE: `http://127.0.0.1:${port}/`, FOLD_GAMES: s.id };
-    await until(async () => (await fetch(env.FOLD_BASE)).ok, 10000);
+    server = await (await import('../../serve.mjs')).serve({ root: s.dir });
+    const env = { FOLD_BASE: `http://127.0.0.1:${server.port}/`, FOLD_GAMES: s.id };
     for (const test of ['screens', 'saves']) {
       const r = await s.run(`tools/tests/browser/${test}.cjs`, env);
       check(`a new game passes browser/${test}`, r.code === 0 && r.out.includes(`${s.id}: `), failures(r));
     }
-  } finally { server?.kill(); s.remove(); }
+  } finally { server?.close(); s.remove(); }
   done();
 })();

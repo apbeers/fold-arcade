@@ -4,10 +4,10 @@
 //
 //   node tools/tests/browser/opening.cjs       (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, check, done, side, press, until, gameReady, savedGame } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, side, press, until, gameReady, savedGame } = require('../../../kit/tests/lib/arcade.cjs');
 
 const LIMIT = 15000;
-const PLAY = BASE + 'play.html?g=snake';
+const PLAY = BASE + 'play.html?g=dots';
 // What the player sees: 'playing', a message (its text), 'opening', or 'blank'
 const seen = (p) => p.evaluate(() => {
   const o = document.getElementById('fa-opening');
@@ -51,12 +51,12 @@ const hang = (ctx, how, loads = 99) => ctx.addInitScript(({ how, loads }) => {
   }
 }, { how, loads });
 
-// A phone with a snake game saved
+// A phone with a dots game saved
 async function withSave(b, o = { duo: true }) {
   const { ctx, p } = await page(b, DUO_OPEN, o);
   await p.goto(PLAY); await gameReady(p);
   await press(p, 'z'); await press(p, 'z'); await p.waitForTimeout(400); await press(p, 'Enter');
-  const save = await until(() => savedGame(p, 'snake'), 8000);
+  const save = await until(() => savedGame(p, 'dots'), 8000);
   await p.goto(BASE + 'probe/none.txt').catch(() => {});
   return { ctx, p, save };
 }
@@ -65,8 +65,8 @@ async function stored(ctx) {
   const q = await ctx.newPage();
   await q.addInitScript(() => { window.name = 'well'; });
   await q.goto(BASE + 'settings.html');
-  const s = await savedGame(q, 'snake');
-  const index = await q.evaluate(() => localStorage.getItem('fa:snake/stats/save'));
+  const s = await savedGame(q, 'dots');
+  const index = await q.evaluate(() => localStorage.getItem('fa:dots/stats/save'));
   await q.close();
   return { s, index };
 }
@@ -101,7 +101,7 @@ async function stored(ctx) {
     const r = await settled(p);
     check('files that fail: said at once', /didn’t load/.test(r.v) && r.ms < 5000, `${r.v} (${r.ms} ms)`);
     await p.unroute('**/kit/vault.js');
-    await p.route('**/games/snake/game.js', (r) => r.abort());
+    await p.route('**/games/dots/game.js', (r) => r.abort());
     await p.goto(PLAY);
     const g = await settled(p);
     check('…a game’s own files too', /couldn’t start/.test(g.v) && /Try again/.test(g.v), g.v);
@@ -137,7 +137,7 @@ async function stored(ctx) {
     await p.evaluate(() => { window.name = 'well'; });
     await tryAgain(p);
     const back = await until(async () => (await seen(p)) === 'playing', 15000);
-    check('…and once storage answers, the saved game is there', back && /Resume/.test(await until(() => p.evaluate(() => document.getElementById('fa-menu')?.innerText), 5000) || '') && (await savedGame(p, 'snake')) === save);
+    check('…and once storage answers, the saved game is there', back && /Resume/.test(await until(() => p.evaluate(() => document.getElementById('fa-menu')?.innerText), 5000) || '') && (await savedGame(p, 'dots')) === save);
     await ctx.close();
   });
   parts.push(async (check) => {   // the usual iOS case: the page's first connection is dead, a new one works
@@ -149,7 +149,7 @@ async function stored(ctx) {
     const r = await settled(p);
     check('a dead first connection: a fresh one opens the game, with its save', r.v === 'playing' && /Resume/.test(await p.evaluate(() => document.getElementById('fa-menu').innerText)), `${r.v} (${r.ms} ms, ${loads} loads)`);
     check('…without opening the page again', loads === 1, loads);
-    check('…and the save is what it was', (await savedGame(p, 'snake')) === save);
+    check('…and the save is what it was', (await savedGame(p, 'dots')) === save);
     const l = await until(async () => (await log(p)).find((e) => e.kind === 'page.opened' || e.k === 'page.opened'), 4000);
     check('…its steps and times are in the debug log', /save \d+/.test(JSON.stringify(l || '')), JSON.stringify(l || (await log(p)).slice(-2)).slice(0, 300));
     await ctx.close();
@@ -159,7 +159,7 @@ async function stored(ctx) {
     await hang(ctx, 'open', 1);
     await p.goto(PLAY, { waitUntil: 'commit' });
     const r = await settled(p);
-    check('storage that comes back when the page is opened again: it does so by itself', r.v === 'playing' && (await savedGame(p, 'snake')) === save, `${r.v} (${r.ms} ms)`);
+    check('storage that comes back when the page is opened again: it does so by itself', r.v === 'playing' && (await savedGame(p, 'dots')) === save, `${r.v} (${r.ms} ms)`);
     await ctx.close();
   });
   parts.push(async (check) => {   // slow, but working
@@ -207,7 +207,7 @@ async function stored(ctx) {
   parts.push(async (check) => {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true, sw: true });
     await p.goto(BASE + 'index.html');
-    await until(() => p.evaluate(async () => { const m = await (await caches.open('fa-meta')).match('__fa/meta.json').catch(() => null); return !!(m && (await m.json()).groups.snake) && !!navigator.serviceWorker.controller; }), 40000, 300);
+    await until(() => p.evaluate(async () => { const m = await (await caches.open('fa-meta')).match('__fa/meta.json').catch(() => null); return !!(m && (await m.json()).groups.dots) && !!navigator.serviceWorker.controller; }), 40000, 300);
     const sw = ctx.serviceWorkers()[0];
     await sw.evaluate(() => { const never = () => new Promise(() => {}); caches.open = never; caches.match = never; metaReady = never(); });
     let r;
@@ -225,7 +225,7 @@ async function stored(ctx) {
   parts.push(async (check) => {
     const g = await launch({ gl: true });
     const { ctx, p } = await page(g, DUO_OPEN, { duo: true, draws: 'asked' });
-    await p.goto(BASE + 'play.html?g=karts3d'); await gameReady(p, 40000);
+    await p.goto(BASE + 'play.html?g=cube'); await gameReady(p, 40000);
     await until(async () => (await seen(p)) === 'playing', 15000);
     let loads = 0;
     p.on('domcontentloaded', () => { loads++; });

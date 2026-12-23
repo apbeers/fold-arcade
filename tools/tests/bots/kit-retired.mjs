@@ -20,7 +20,7 @@ const phone = async (extra = []) => {
   await put('webllm/model', MODEL, ...extra); await put('webllm/config', MODEL.replace(/params.*/, 'tokenizer.json')); await put('webllm/wasm', WASM);
   await put('fa-runtime', 'https://x.test/kit/helper.js', 'https://x.test/kit/vendor/web-llm/index.js', 'https://x.test/icons/a.png');
   await put('fa-platform-abc', 'https://x.test/kit/kit.js');
-  const vault = makeVault({ 'platform/device/helper.off': false, 'platform/device/helper.done': true, 'platform/device/helper.model': 'Qwen', 'platform/device/keys': { a: 1 }, 'snake/save/slot': { v: 1 } });
+  const vault = makeVault({ 'platform/device/helper.off': false, 'platform/device/helper.done': true, 'platform/device/helper.model': 'Qwen', 'platform/device/keys': { a: 1 }, 'dots/save/slot': { v: 1 } });
   return { caches, vault };
 };
 const urls = async (caches, name) => ((await caches.keys()).includes(name) ? (await (await caches.open(name)).keys()).map((r) => r.url || r) : null);
@@ -30,7 +30,7 @@ const urls = async (caches, name) => ((await caches.keys()).includes(name) ? (aw
   check('it cleans up a phone that had the model', (await clearRetired({ vault, caches })) === true);
   check('the model’s caches are gone', !(await caches.keys()).some((n) => n.startsWith('webllm')), (await caches.keys()).join());
   check('the platform’s own files stay, the helper’s old code goes', (await urls(caches, 'fa-platform-abc')).length === 1 && (await urls(caches, 'fa-runtime')).join() === 'https://x.test/icons/a.png', (await urls(caches, 'fa-runtime')).join());
-  check('only the helper’s own records go: saves and settings stay', [...vault.m.keys()].join() === 'platform/device/keys,snake/save/slot', [...vault.m.keys()].join());
+  check('only the helper’s own records go: saves and settings stay', [...vault.m.keys()].join() === 'platform/device/keys,dots/save/slot', [...vault.m.keys()].join());
   check('it does nothing the next time', (await clearRetired({ vault, caches })) === false);
 }
 {
@@ -50,7 +50,7 @@ const urls = async (caches, name) => ((await caches.keys()).includes(name) ? (aw
 {
   let looked = false;
   const caches = { keys: async () => { looked = true; return ['webllm/model']; } };
-  check('a phone that never had it: nothing is even looked at', (await clearRetired({ vault: makeVault({ 'snake/save/slot': 1 }), caches })) === false && !looked);
+  check('a phone that never had it: nothing is even looked at', (await clearRetired({ vault: makeVault({ 'dots/save/slot': 1 }), caches })) === false && !looked);
   check('no cache storage at all is fine', (await clearRetired({ vault: makeVault({ 'platform/device/helper.done': true }), caches: undefined })) === false);
 }
 done();

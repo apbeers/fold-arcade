@@ -30,7 +30,7 @@ function phone(name, at = srv) {
   }
   p.cloud = createCloud(createVault({ local: null, idb: null, report: false }), { url: at.url, sockMaxWait: 500, socket: Socket });
   p.cloud.setName(name);
-  p.online = createOnline({ cloud: p.cloud, game: 'karts' });
+  p.online = createOnline({ cloud: p.cloud, game: 'meet' });
   p.enter = async (id) => { p.room = p.online.enter(id, { info: { tag: name } }); p.room.pongMs = 3000; await p.room.ready; };
   p.cut = (secs) => { p.offline = true; p.sock.close(); return wait(secs * 1000).then(() => { p.offline = false; }); };
   p.step = () => { if (p.room) for (const m of p.room.poll()) (['join', 'leave', 'host', 'end'].includes(m.type) ? p.events : p.got).push(m); };

@@ -1,16 +1,16 @@
 // Real touch input (Chrome DevTools touch events, like a finger): tapping and holding A
-// drives the truck, nothing on the page gets text-selected (iOS shows a magnifier when it
+// moves, nothing on the page gets text-selected (iOS shows a magnifier when it
 // does), and the pause menu works by touch.
 //
 //   node tools/tests/browser/touch.cjs       (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, check, done, gameReady } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, gameReady } = require('../../../kit/tests/lib/arcade.cjs');
 
 (async () => {
   const b = await launch();
   const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
-  await p.goto(BASE + 'play.html?g=trucks'); await gameReady(p); await p.waitForTimeout(600);
-  const truck = () => p.evaluate(async () => { const s = (await import('/games/trucks/game.js'))._debug.state; return { state: s.state, x: s.truck ? s.truck.x : 0 }; });
+  await p.goto(BASE + 'play.html?g=dots'); await gameReady(p); await p.waitForTimeout(600);
+  const now = () => p.evaluate(async () => { const s = (await import('/games/dots/game.js'))._debug.state; return { state: s.state, x: s.x }; });
   const cdp = await ctx.newCDPSession(p);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
   const centre = (fn) => p.evaluate(fn);
@@ -20,11 +20,11 @@ const { BASE, DUO_OPEN, launch, page, check, done, gameReady } = require('../lib
   });
 
   await touch('touchStart', [a]); await p.waitForTimeout(120); await touch('touchEnd', []); await p.waitForTimeout(300);
-  const t1 = await truck();
-  check('tapping A starts a run', t1.state === 'run', t1.state);
+  const t1 = await now();
+  check('tapping A starts the game', t1.state === 'play', t1.state);
   await touch('touchStart', [a]); await p.waitForTimeout(1500);
-  const t2 = await truck();
-  check('holding A drives the truck', t2.x > t1.x + 100, `x ${Math.round(t1.x)} → ${Math.round(t2.x)}`);
+  const t2 = await now();
+  check('holding A moves', t2.x > t1.x + 100, `x ${Math.round(t1.x)} → ${Math.round(t2.x)}`);
   const sel = await p.evaluate(() => String(getSelection()));
   check('holding a button selects no text', sel === '', JSON.stringify(sel));
   await touch('touchEnd', []);

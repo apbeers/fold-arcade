@@ -6,7 +6,7 @@
 //
 //   node tools/tests/browser/my-code.cjs    (server: tools/test-server.sh start)
 
-const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until, gameReady } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until, gameReady } = require('../../../kit/tests/lib/arcade.cjs');
 
 (async () => {
   let srv;
@@ -77,13 +77,13 @@ const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until, gameReady }
     check('no friends yet: the strip points to My code and Scan', /My code/.test(strip) && /Scan/.test(strip), strip);
 
     // ---------------------------------------------------------------- Invite: anyone in a world, and the setting
-    const wid = await cloud(A, 'const id = crypto.randomUUID(); await vault.write("cragmoor", "world." + id, "meta", { name: "Misty Heath" }); await cloud.worldName("cragmoor", id, "Misty Heath"); await cloud.worldInfo("cragmoor", id); return id;');
+    const wid = await cloud(A, 'const id = crypto.randomUUID(); await vault.write("cube", "world." + id, "meta", { name: "Misty Heath" }); await cloud.worldName("cube", id, "Misty Heath"); await cloud.worldInfo("cube", id); return id;');
     const inv = await cloud(A, 'return (await cloud.invite(arg)).code', wid);
     await cloud(B, 'await cloud.joinInvite(arg)', inv);
     const invite = async (P) => {
       await P.p.evaluate(async (wid) => {
         const { createShare } = await import('/kit/share.js'), { cloud } = await import('/kit/vault-cloud.js');
-        (window.__sh ||= createShare({ cloud })).invite({ world: { space: 'cragmoor', id: wid, name: 'Misty Heath' } });
+        (window.__sh ||= createShare({ cloud })).invite({ world: { space: 'cube', id: wid, name: 'Misty Heath' } });
       }, wid);
       return P.p.waitForSelector('.fa-share:not([hidden]) .fa-sh-words', { timeout: 8000 }).then(() => card(P));
     };
@@ -114,7 +114,7 @@ const { BASE, OUT, DUO_OPEN, launch, page, menu, check, done, until, gameReady }
     await C.p.locator('.fa-share button.main').click();
     check('…then friends, even with the setting off (that’s about playing)', await pill(C, 'Added Ann') && await friends(C) === 'Ann');
     // a game's pause menu: Invite is there for a world, My code is not
-    await C.p.goto(`${BASE}play.html?g=snake&${q}`); await gameReady(C.p); await C.p.keyboard.press('Escape');
+    await C.p.goto(`${BASE}play.html?g=dots&${q}`); await gameReady(C.p); await C.p.keyboard.press('Escape');
     const m = await until(async () => { const t = await menu(C.p); return /Scan code/.test(t || '') && t; }, 8000);
     check('in a game: no My code', !!m && !/My code/.test(m), m);
     check('no errors', ![A, B, C].some((P) => errors(P).length), [A, B, C].flatMap(errors).join('; ').slice(0, 300));

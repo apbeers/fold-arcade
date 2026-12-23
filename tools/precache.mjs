@@ -21,34 +21,39 @@ const OUT = join(root, 'files.json');
 
 // What the platform group holds (paths from the repo root; folders are walked).
 const PLATFORM = ['index.html', 'play.html', 'settings.html', 'site.css', 'manifest.webmanifest', 'icons', 'kit', 'games/games.js'];
-const SKIP = (p) => /(^|\/)(AGENTS|CLAUDE|README)\.md$|\.md$|(^|\/)\.|\.map$/.test(p);
+// (never a guide or a test: nobody's phone needs them)
+const SKIP = (p) => /\.md$|(^|\/)\.|\.map$|(^|\/)tests(\/|$)/.test(p);
 
 function walk(p) {
   const full = join(root, p);
-  if (!existsSync(full)) return [];
-  if (!statSync(full).isDirectory()) return SKIP(p) ? [] : [p];
+  if (SKIP(p) || !existsSync(full)) return [];
+  if (!statSync(full).isDirectory()) return [p];
   return readdirSync(full).sort().flatMap((f) => walk(`${p}/${f}`));
 }
 const hashOf = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 12);
-const entry = (p) => { const b = readFileSync(join(root, p)); return [p, b.length, hashOf(b)]; };
-const group = (paths) => {
-  const files = paths.map(entry);
+const group = (paths, at = (p) => p) => {
+  const files = paths.map((p) => { const b = readFileSync(join(root, at(p))); return [p, b.length, hashOf(b)]; });
   return { hash: hashOf(files.map((f) => f.join(':')).join('\n')), size: files.reduce((n, f) => n + f[1], 0), files };
 };
 
-export function buildManifest() {
-  const gameIds = readdirSync(join(root, 'games')).sort()
-    .filter((id) => !id.startsWith('_') && statSync(join(root, 'games', id)).isDirectory());
-  const thumbs = gameIds.map((id) => `games/${id}/thumb.png`).filter((p) => existsSync(join(root, p)));
-  const manifest = { platform: group([...PLATFORM.flatMap(walk), ...thumbs]), games: {} };
-  for (const id of gameIds) manifest.games[id] = group(walk(`games/${id}`).filter((p) => !p.endsWith('/thumb.png')));
+// from: another folder of games to list under games/ (tools/serve.mjs: the ones the platform is tested with)
+export function buildManifest(from = 'games') {
+  const gameIds = readdirSync(join(root, from)).sort()
+    .filter((id) => !id.startsWith('_') && statSync(join(root, from, id)).isDirectory());
+  const filesOf = (id) => (from === 'games' ? walk(`games/${id}`) : readdirSync(join(root, from, id)).sort().map((f) => `games/${id}/${f}`));
+  const all = gameIds.map((id) => [id, filesOf(id)]), thumb = (p) => p.endsWith('/thumb.png');
+  const listed = (paths) => group(paths, (p) => p.replace(/^games(?=\/)/, from));
+  const manifest = { platform: listed([...PLATFORM.flatMap(walk), ...all.flatMap(([id, ps]) => ps.filter((p) => p === `games/${id}/thumb.png`))]), games: {} };
+  for (const [id, ps] of all) manifest.games[id] = listed(ps.filter((p) => !thumb(p)));
   return manifest;
 }
 
 const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
-const commits = (paths) => Number(git('rev-list', '--count', 'HEAD', '--', ...paths)) || 0;
+// (a commit that only touched tests is no new version: nothing would be different on a phone)
+const NO_TESTS = [':(exclude)kit/tests', ':(exclude)games/*/tests'];
+const commits = (paths) => Number(git('rev-list', '--count', 'HEAD', '--', ...paths, ...NO_TESTS)) || 0;
 function stamp(g, paths) {
-  const [sha, date] = git('log', '-1', '--format=%h %cI', '--', ...paths).split(' ');
+  const [sha, date] = git('log', '-1', '--format=%h %cI', '--', ...paths, ...NO_TESTS).split(' ');
   g.rev = commits(paths);
   if (sha) { g.sha = sha; g.date = date; }
 }

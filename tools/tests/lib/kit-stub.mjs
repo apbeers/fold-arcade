@@ -7,6 +7,7 @@
 
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as nodeModule from 'node:module';
+import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { createQuality } from '../../../kit/quality.js';
 import { createMenu } from '../../../kit/menu.js';
@@ -38,7 +39,7 @@ let hooked = false;
 function instUrl(spec, ctx, r) {
   const m = ctx.parentURL && ctx.parentURL.match(/[?&]inst=([^&]+)/);
   if (m && (spec.startsWith('./') || spec.startsWith('../')) && r.url.startsWith('file:') && !r.url.includes('?')
-      && r.url.includes('/games/') && !r.url.includes('/kit/')) return { ...r, url: r.url + '?inst=' + m[1] };
+      && /\/games\/(?!.*\/kit\/)/.test(r.url)) return { ...r, url: r.url + '?inst=' + m[1] };
   return r;
 }
 function addHook() {
@@ -53,9 +54,10 @@ function addHook() {
 export async function loadGame(id, file = 'game.js') {
   if (!hooked) { hooked = true; addHook(); }
   const inst = `${Date.now()}${Math.random().toString(36).slice(2)}`;
-  const mod = await import(`${pathToFileURL(join(root, 'games', id, file)).href}?inst=${inst}`);
+  const dir = [join(root, 'games', id), join(root, 'kit/tests/games', id)].find((d) => existsSync(d));   // (a real one, or one made for testing the platform)
+  const mod = await import(`${pathToFileURL(join(dir, file)).href}?inst=${inst}`);
   // another of this game's modules, the very copy this game runs (not a fresh one, as a plain import is)
-  const own = (f) => import(`${pathToFileURL(join(root, 'games', id, f)).href}?inst=${inst}`);
+  const own = (f) => import(`${pathToFileURL(join(dir, f)).href}?inst=${inst}`);
   const ctl = { held: new Set(), pressed: new Set(), x: 0, y: 0 };
   const store = {};
   const k = {

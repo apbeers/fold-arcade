@@ -24,10 +24,14 @@ case "${1:-}" in
       kill "$(cat "$PIDFILE")" 2>/dev/null     # ours (by its pid file) but not answering for this checkout
     fi
     node tools/precache.mjs >/dev/null || exit 1      # the offline file list, as it is now
-    port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-    nohup python3 -m http.server "$port" --bind 127.0.0.1 >/dev/null 2>&1 </dev/null &
-    echo $! > "$PIDFILE"; echo "$port" > "$PORTFILE"
-    for _ in $(seq 30); do serves_here "$port" && { echo "serving this checkout on http://127.0.0.1:$port/ (pid $(cat "$PIDFILE"))"; exit 0; }; sleep 0.3; done
+    addr=$(mktemp)
+    nohup node tools/serve.mjs 0 >"$addr" 2>/dev/null </dev/null &
+    echo $! > "$PIDFILE"
+    for _ in $(seq 30); do
+      port=$(sed 's/.*:\([0-9]*\).*/\1/' "$addr"); echo "$port" > "$PORTFILE"
+      [ -n "$port" ] && serves_here "$port" && { rm -f "$addr"; echo "serving this checkout on http://127.0.0.1:$port/ (pid $(cat "$PIDFILE")); the test games: http://localhost:$port/"; exit 0; }
+      sleep 0.3
+    done
     echo "server did not start"; kill "$(cat "$PIDFILE")" 2>/dev/null; rm -f "$PIDFILE" "$PORTFILE"; exit 1 ;;
   url)
     running && serves_here "$(cat "$PORTFILE")" && { echo "http://127.0.0.1:$(cat "$PORTFILE")/"; exit 0; }

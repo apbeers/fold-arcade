@@ -5,7 +5,7 @@
 //
 //   node tools/tests/browser/themes.cjs       (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, check, done, gameReady, until } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, gameReady, until } = require('../../../kit/tests/lib/arcade.cjs');
 
 const css = (p, sel, prop) => p.evaluate(([s, k]) => getComputedStyle(document.querySelector(s))[k], [sel, prop]);
 const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13, 18)';
@@ -28,7 +28,7 @@ const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13,
   for (const [set, device, want] of [[null, 'light', 'dark'], ['light', 'dark', 'light'], ['auto', 'light', 'light'], ['auto', 'dark', 'dark'], ['dark', 'light', 'dark']]) {
     if (set) { await p.goto(BASE + 'settings.html'); await p.waitForSelector('#shade'); await pickShade(set); }
     await p.emulateMedia({ colorScheme: device });
-    for (const url of ['index.html', 'play.html?g=snake']) {
+    for (const url of ['index.html', 'play.html?g=dots']) {
       let go; const held = new Promise((r) => { go = r; });
       await p.route('**/kit/theme.js', async (r) => { await held; await r.continue(); });
       await p.goto(BASE + url, { waitUntil: 'commit' });
@@ -51,7 +51,7 @@ const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13,
   check('…which has only its one look: no light or dark to pick', await p.isHidden('#shade'));
   await p.reload(); await p.waitForSelector('.look');
   check('…and stays picked', await css(p, 'body', 'backgroundColor') === OLD && await p.isChecked('[name=look][value=classic]'));
-  await p.goto(BASE + 'play.html?g=karts'); await gameReady(p); await p.waitForTimeout(400);
+  await p.goto(BASE + 'play.html?g=meet'); await gameReady(p); await p.waitForTimeout(400);
   const before = await kart(), padWas = await css(p, '.pad-btn-a', 'backgroundColor');
   await p.goto(BASE + 'settings.html'); await p.waitForSelector('.look');
   await p.evaluate(() => { window.__same = true; });
@@ -68,11 +68,11 @@ const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13,
 
   await p.goto(BASE + 'index.html');
   check('home has it', await css(p, 'body', 'backgroundColor') === LIGHT);
-  await p.goto(BASE + 'play.html?g=breakout'); await gameReady(p); await p.waitForTimeout(300);
+  await p.goto(BASE + 'play.html?g=menus'); await gameReady(p); await p.waitForTimeout(300);
   check('the controller has it', await css(p, '.pad', 'backgroundColor') === 'rgb(240, 238, 230)' && await css(p, '.pad-btn-a', 'backgroundColor') !== padWas);
   await p.keyboard.press('Escape'); await p.waitForTimeout(400);
   check('a game with no menu colours of its own has it in its pause menu', await css(p, '#fa-menu .fa-frame-panel', 'backgroundColor') === LIGHT);
-  await p.goto(BASE + 'play.html?g=karts'); await gameReady(p); await p.waitForTimeout(400);
+  await p.goto(BASE + 'play.html?g=meet'); await gameReady(p); await p.waitForTimeout(400);
   const after = await kart();
   check('a game with its own menu colours keeps every one of them', after === before, `${before}  ${after}`);
   // another device picks one while this page is open
@@ -91,7 +91,7 @@ const LIGHT = 'rgb(250, 249, 245)', DARK = 'rgb(20, 20, 19)', OLD = 'rgb(11, 13,
   check('…it is still open next time, and the others are not', await head('Controls').getAttribute('aria-expanded') === 'true' && await head('Screen').getAttribute('aria-expanded') === 'false');
   await head('Controls').click(); await p.waitForTimeout(350);
   check('…and folded again it says what was changed', /2 buttons changed/.test(await head('Controls').innerText()));
-  await p.evaluate(async () => { const { vault } = await import('/kit/vault.js'); await vault.write('snake', 'keep', `sync.save/slot.${Date.now()}`, { v: 1, data: { score: 3 }, at: Date.now() }); await vault.idle(); });
+  await p.evaluate(async () => { const { vault } = await import('/kit/vault.js'); await vault.write('dots', 'keep', `sync.save/slot.${Date.now()}`, { v: 1, data: { score: 3 }, at: Date.now() }); await vault.idle(); });
   await p.reload(); await p.waitForSelector('.fa-fold-head');
   check('a save put aside shows on the closed row', !!await until(async () => /put aside/.test(await head('Saved games').innerText())) && await p.evaluate(() => !!document.querySelector('.fa-fold[data-alert="1"]')));
   check('no errors', !p.errors.length, p.errors.join('; '));

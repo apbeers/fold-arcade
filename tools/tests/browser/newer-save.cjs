@@ -4,26 +4,26 @@
 //
 //   node tools/tests/browser/newer-save.cjs       (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, menu, check, done, press, until, gameReady, savedGame, openFolds } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, menu, check, done, press, until, gameReady, savedGame, openFolds } = require('../../../kit/tests/lib/arcade.cjs');
 
 // what the sync does when another device's save arrives (vault-cloud.js takeServer)
 const arrives = (p, mark) => p.evaluate(async (mark) => {
   const { vault } = await import('./kit/vault.js');
-  const s = structuredClone(await vault.read('snake', 'save', 'slot'));
+  const s = structuredClone(await vault.read('dots', 'save', 'slot'));
   s.at = Date.now(); s.data.score = mark;
-  await vault.sync.applyCloud('snake/save/slot', { v: s, at: Date.now(), r: 9 });
+  await vault.sync.applyCloud('dots/save/slot', { v: s, at: Date.now(), r: 9 });
 }, mark);
-const slot = async (p) => JSON.parse(await savedGame(p, 'snake')).data;
-const kept = (p) => p.evaluate(async () => { const { vault } = await import('./kit/vault.js'); await vault.idle(); return (await vault.entries('snake', 'keep', 'sync.save/slot.')).map(([, s]) => (s.data.score === 777 ? 'tablet' : 'mine')); });
+const slot = async (p) => JSON.parse(await savedGame(p, 'dots')).data;
+const kept = (p) => p.evaluate(async () => { const { vault } = await import('./kit/vault.js'); await vault.idle(); return (await vault.entries('dots', 'keep', 'sync.save/slot.')).map(([, s]) => (s.data.score === 777 ? 'tablet' : 'mine')); });
 const pick = (p, label) => p.evaluate((label) => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes(label) && x.offsetParent); b?.click(); return !!b; }, label);
 
 (async () => {
   const b = await launch();
   for (const load of [true, false]) {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
-    await p.goto(BASE + 'play.html?g=snake&autosave=1'); await gameReady(p);
+    await p.goto(BASE + 'play.html?g=dots&autosave=1'); await gameReady(p);
     await press(p, 'z'); await press(p, 'z'); await p.waitForTimeout(500);
-    await press(p, 'Enter'); await until(() => savedGame(p, 'snake'), 4000);
+    await press(p, 'Enter'); await until(() => savedGame(p, 'dots'), 4000);
     await arrives(p, 777);
     const m = await until(async () => /Newer progress/.test(await menu(p)) && menu(p), 4000);
     check('a newer save from another device: the game asks', /Load the newer one/.test(m || '') && /Keep playing this one/.test(m || ''), m);

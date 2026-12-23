@@ -24,10 +24,10 @@ function phone(name) {
   const v = createVault({ local: null, idb: null, report: false });
   const cloud = createCloud(v, { url: srv.url, sockMaxWait: 1000 });
   cloud.setName(name);
-  const online = createOnline({ cloud, game: 'karts' });      // the kit's own relayAfter
+  const online = createOnline({ cloud, game: 'meet' });      // the kit's own relayAfter
   const p = { name, cloud, online, room: null, got: {}, ends: [] };
   p.enter = (id) => { p.room = online.enter(id, { info: {} }); return p.room.ready; };
-  // the host welcomes whoever joins; a guest asks (and asks again after a new host), as Cragmoor does
+  // the host welcomes whoever joins; a guest asks (and asks again after a new host), as Cube does
   p.step = () => {
     const r = p.room;
     if (!r) return;

@@ -1,14 +1,12 @@
-// Auto graphics quality (kit/quality.js, k.quality) and Cragmoor's ladder on it (games/cragmoor/quality.js), with
-// pretend frames: Auto holds full quality while frames are on time, steps down a level at a time under slow
+// Auto graphics quality (kit/quality.js, k.quality), with pretend frames: Auto holds full quality while frames are on time, steps down a level at a time under slow
 // frames (never two at once, never flickering), steps back up after steady headroom and waits longer after a
 // step up that had to be taken back; a fixed level is never changed; the target follows setTarget (VR) and the
-// display's refresh rate on a computer; frames held (menus, title) count for nothing. Cragmoor's levels only
-// ever lower the player's options, and its presets sit on the ladder. Back to Auto starts again from the top.
+// display's refresh rate on a computer; frames held (menus, title) count for nothing. Back to Auto
+// starts again from the top.
 //
 //   node tools/tests/bots/quality.mjs
 
 import { createQuality } from '../../../kit/quality.js';
-import { ladder, FULL, PRESET } from '../../../games/cragmoor/quality.js';
 
 let pass = 0, fail = 0;
 const check = (name, ok, detail = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
@@ -121,34 +119,6 @@ function make(opts) {
   const { q: q2, run: run2 } = make();
   run2(10, 2000);
   check('frames over a second apart (back from a pause) are not measured', q2.level === 0);
-}
-// ---- Cragmoor's ladder
-{
-  const L = ladder(false), D = ladder(true);
-  check('Cragmoor: a ladder of levels, best first, the computer\'s longer (sharpness to 60%)', L.length >= 8 && D.length === L.length + 2 && D[D.length - 1].scale === 0.6);
-  check('…phones never under 80% sharpness', L.every((s) => (s.scale ?? 1) >= 0.8));
-  const at = (s) => ({ ...FULL, ...s });
-  const full = at(L[0]);
-  check('the top level draws everything', full.looks === 'full' && full.shaders && full.shadows && full.scale === 1);
-  let mono = true;
-  for (let i = 1; i < D.length; i++) { const a = at(D[i - 1]), b = at(D[i]); if (b.view > a.view || (b.shaders && !a.shaders) || (b.shadows && !a.shadows) || b.scale > a.scale || (b.looks === 'full' && a.looks !== 'full')) mono = false; }
-  check('each level is no better than the one above it', mono);
-  check('…and draws something less', D.every((s, i) => !i || JSON.stringify(at(s)) !== JSON.stringify(at(D[i - 1]))));
-  check('presets Low, Medium, High, Ultra sit on the ladder, in order', PRESET.ultra === 0 && PRESET.ultra < PRESET.high && PRESET.high < PRESET.medium && PRESET.medium < PRESET.low && PRESET.low < L.length);
-  const low = at(L[PRESET.low]), medium = at(L[PRESET.medium]);
-  check('Low turns Shaders off and brings the view nearer; Medium keeps Shaders, without shadows', !low.shaders && !low.shadows && low.view < full.view && medium.shaders && !medium.shadows && medium.view === full.view);
-}
-// ---- Cragmoor in play: the Graphics option drives k.quality, and what is drawn follows the level
-{
-  const { startGame, run } = await import('../lib/cragmoor.mjs');
-  const g = await startGame({ land: 'real' }), d = g.debug, k = g.k;
-  g.step = (secs) => run(g, secs / 60);
-  check('the running game defines its ladder on k.quality', k.quality.levels.length >= 8, k.quality.levels.length);
-  k.graphics.set('low'); g.step(3);
-  check('Options → Graphics Low: the fixed level in use', k.quality.level === PRESET.low && !k.quality.auto, JSON.stringify(k.quality.info()));
-  check('…and what is drawn follows it: a nearer view, no Shaders', d.world.radius === 4 && !d.inEffect().shaders && k.renderScale === 0.8, JSON.stringify(d.inEffect()));
-  k.graphics.set('auto'); g.step(3);
-  check('Options → Graphics Auto: Auto again', k.quality.auto && d.world.radius === FULL.view && d.inEffect().shaders);
 }
 console.log(`\n${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

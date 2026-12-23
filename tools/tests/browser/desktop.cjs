@@ -1,24 +1,24 @@
-// Playing on a computer (1440 × 900, no touch screen, mouse and keyboard), the kit's side, with Snake: it fills the
+// Playing on a computer (1440 × 900, no touch screen, mouse and keyboard), the kit's side, with Dots: it fills the
 // window with no touch controller and shows its keys; the pause menu by Esc, the keyboard (arrows, Tab, Enter) and
 // mouse clicks; Controls (a click and a key change one, kept on this computer; mouse speed and Invert mouse, off at
 // first); a resized window; Settings → Keyboard and mouse; the home screen. A phone keeps its controller, no key hint
 // and no Controls. Elsewhere: which keys press what, kept and reset, and the mouse's speed and invert, without a
 // browser (bots/kit-input.mjs); every other game on a computer, in the page that already opens it
-// (browser/screens.cjs); Cragmoor's keyboard and mouse (browser/cragmoor.cjs). Screenshots: tools/tests/out/desktop-*.png.
+// (browser/screens.cjs); Cube's keyboard and mouse (browser/cube.cjs). Screenshots: tools/tests/out/desktop-*.png.
 //
 //   node tools/tests/browser/desktop.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, launch, page, menu, check, done, frame, press, until, gameReady, openFolds } = require('../lib/browser.cjs');
+const { BASE, OUT, launch, page, menu, check, done, frame, press, until, gameReady, openFolds } = require('../../../kit/tests/lib/arcade.cjs');
 
 const VIEW = { width: 1440, height: 900 };
 (async () => {
   const b = await launch();
 
-  // ---------------------------------------------------------------- the kit, with Snake
+  // ---------------------------------------------------------------- the kit, with Dots
   {
     const { ctx, p } = await page(b, VIEW, { desktop: true });
-    await p.goto(BASE + 'play.html?g=snake'); await gameReady(p); await frame(p);
+    await p.goto(BASE + 'play.html?g=dots'); await gameReady(p); await frame(p);
     const box = () => p.evaluate(() => {
       const g = document.getElementById('fa-game').getBoundingClientRect(), c = document.querySelector('#fa-game canvas').getBoundingClientRect();
       return { g: [g.x, g.y, g.width, g.height], c: [c.x, c.y, c.width, c.height], mode: document.body.dataset.mode, pad: !document.getElementById('fa-pad').hidden };
@@ -28,10 +28,10 @@ const VIEW = { width: 1440, height: 900 };
     check('a computer: the game fills the window, its shape kept and centred, no touch controller', l.mode === 'desktop' && fills && !l.pad, JSON.stringify(l));
     const hint = await p.evaluate(() => ({ on: !document.getElementById('fa-keyhint').hidden, t: document.getElementById('fa-keyhint').textContent }));
     check('…the keys show across the top as the game starts', hint.on && /WASD \/ arrows: move/.test(hint.t) && /Z \/ Space: Start/.test(hint.t) && /Esc: menu/.test(hint.t), JSON.stringify(hint));
-    await p.screenshot({ path: path.join(OUT, 'desktop-snake.png') });
+    await p.screenshot({ path: path.join(OUT, 'desktop-dots.png') });
     await press(p, 'Space');
-    const playing = await p.evaluate(async () => (await import('/games/snake/game.js'))._debug.state.state);
-    check('…Space starts Snake', playing === 'play', playing);
+    const playing = await p.evaluate(async () => (await import('/games/dots/game.js'))._debug.state.state);
+    check('…Space starts Dots', playing === 'play', playing);
 
     await press(p, 'KeyP');
     const byP = await until(() => p.evaluate(() => !document.getElementById('fa-menu').hidden), 2000);
@@ -72,7 +72,7 @@ const VIEW = { width: 1440, height: 900 };
     await p.screenshot({ path: path.join(OUT, 'desktop-controls.png') });
     await p.keyboard.press('Escape'); await frame(p);
     const back = await menu(p);
-    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('fa:platform/device/keys'))?.v?.games?.snake?.a);
+    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('fa:platform/device/keys'))?.v?.games?.dots?.a);
     check('…a click and a key change A to P, kept on this computer, and Esc goes back to the menu', /P$/.test(after) && /Resume/.test(back) && JSON.stringify(kept) === '["KeyP"]', `${after} · ${JSON.stringify(kept)}`);
 
     // resizing the window follows it without errors
@@ -108,7 +108,7 @@ const VIEW = { width: 1440, height: 900 };
   // ---------------------------------------------------------------- a phone is unchanged
   {
     const { ctx, p } = await page(b);
-    await p.goto(BASE + 'play.html?g=snake'); await gameReady(p); await frame(p);
+    await p.goto(BASE + 'play.html?g=dots'); await gameReady(p); await frame(p);
     const ph = await p.evaluate(() => ({ mode: document.body.dataset.mode, pad: !document.getElementById('fa-pad').hidden, hint: !document.getElementById('fa-keyhint').hidden }));
     await p.keyboard.press('Escape'); await frame(p);
     const m = await menu(p);

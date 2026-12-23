@@ -5,7 +5,7 @@
 //
 //   node tools/tests/browser/cloud-trouble.cjs    (server: tools/test-server.sh start)
 
-const { BASE, OUT, launch, page, menu, check, done, until, gameReady } = require('../lib/browser.cjs');
+const { BASE, OUT, launch, page, menu, check, done, until, gameReady } = require('../../../kit/tests/lib/arcade.cjs');
 
 (async () => {
   const { startServer } = await import('../lib/platform-server.mjs');
@@ -20,7 +20,7 @@ const { BASE, OUT, launch, page, menu, check, done, until, gameReady } = require
   try {
     const A = await page(b, PHONE, {}), B = await page(b, PHONE, {});
     for (const P of [A, B]) { await P.p.goto(`${BASE}settings.html?${q}`); await until(() => cloud(P, 'return !!cloud.player()'), 15000); }
-    await cloud(A, 'await cloud.setName("Robin"); vault.set("snake", "store", "speed", 7); await cloud.syncNow();');
+    await cloud(A, 'await cloud.setName("Robin"); vault.set("dots", "store", "speed", 7); await cloud.syncNow();');
     const code = await cloud(A, 'return cloud.playerCode()');
     await cloud(B, 'await cloud.signIn(arg);', code);
 
@@ -30,10 +30,10 @@ const { BASE, OUT, launch, page, menu, check, done, until, gameReady } = require
     const said = await until(async () => { const t = await words(A, 'body'); return /was signed out of Robin/.test(t) ? t : null; }, 15000);
     check('signed out from another phone: Settings says so, and of whom', !!said, said || await words(A, 'body'));
     check('…with the two ways on: sign in again, or a new player', /Sign in again/.test(said) && /New player/.test(said) && !/Your devices/i.test(said));
-    check('…no new player was made, and nothing here is lost', await cloud(A, 'return cloud.player() === null && vault.get("snake", "store", "speed") === 7'));
+    check('…no new player was made, and nothing here is lost', await cloud(A, 'return cloud.player() === null && vault.get("dots", "store", "speed") === 7'));
     await A.p.locator('button:has-text("Scan or type")').first().scrollIntoViewIfNeeded();
     await A.p.screenshot({ path: `${OUT}/cloud-signed-out.png` });
-    await A.p.goto(`${BASE}play.html?g=snake&${q}`); await gameReady(A.p);
+    await A.p.goto(`${BASE}play.html?g=dots&${q}`); await gameReady(A.p);
     await A.p.keyboard.press('Escape');
     check('…the pause menu says it isn’t syncing', !!(await until(async () => /Signed out: not syncing/.test(await menu(A.p)), 8000)), await menu(A.p));
     await cloud(A, 'await cloud.signIn(arg);', code);
@@ -42,14 +42,14 @@ const { BASE, OUT, launch, page, menu, check, done, until, gameReady } = require
 
     // ---------------------------------------------------------------- no room left online
     await cloud(A, 'await vault.write("zebra", "db", "big", "x".repeat(40000)); await cloud.syncNow().catch(() => {});');
-    await A.p.goto(`${BASE}play.html?g=snake&${q}`); await gameReady(A.p);
+    await A.p.goto(`${BASE}play.html?g=dots&${q}`); await gameReady(A.p);
     await A.p.keyboard.press('Escape');
     const full = await until(async () => { const t = await menu(A.p); return /Online storage is full/.test(t) ? t : null; }, 15000);
     check('online storage full: the pause menu says so', !!full, full || await menu(A.p));
     await A.p.waitForTimeout(200); await A.p.screenshot({ path: `${OUT}/cloud-full.png` });
     const why = await A.p.evaluate(async () => { const s = await import('/kit/save-status.js'); return s.statusWords(s.saveStatus()[1]); });
     check('…and the home screen’s dot says what to do', /safe on this device: delete/.test(why), why);
-    check('…while other saves still go up', await cloud(A, 'vault.set("snake", "store", "speed", 8); await cloud.syncNow().catch(() => {}); return vault.status().cloud.pending') === 1);
+    check('…while other saves still go up', await cloud(A, 'vault.set("dots", "store", "speed", 8); await cloud.syncNow().catch(() => {}); return vault.status().cloud.pending') === 1);
     await cloud(A, 'await vault.remove("zebra", "db", "big"); await cloud.syncNow();');
     check('…and it’s synced again once there’s room', !!(await until(async () => !/storage is full/.test(await menu(A.p)), 8000)), await menu(A.p));
   } catch (e) { check('no surprises', false, e.stack); }

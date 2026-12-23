@@ -16,19 +16,19 @@ import { check, done } from '../lib/kit-stub.mjs';
 
 let srv;
 try { srv = await startServer({ env: { RATE_CODES: '1000' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
-const GAMES = ['snake', 'cragmoor'], NOWHERE = 'http://127.0.0.1:9';
+const GAMES = ['dots', 'cube'], NOWHERE = 'http://127.0.0.1:9';
 const phone = (o = {}) => {
   const v = createVault({ local: null, idb: null, report: false }), c = createCloud(v, { url: srv.url, socket: false, roomEvery: 0, ...o });
   return {
-    v, c, worlds: makeWorlds('cragmoor', v, c), store: (id) => v.store('cragmoor', `world.${id}`),
+    v, c, worlds: makeWorlds('cube', v, c), store: (id) => v.store('cube', `world.${id}`),
     offline() { c.configure({ url: NOWHERE }); }, online() { c.configure({ url: srv.url }); },
     list: () => archivedSaves(GAMES, v, c), clear: (g) => clearGame(g, v, c), restore: (e) => restoreArchived(e, v, c),
   };
 };
 const sync = async (...ps) => { for (const p of ps) await p.c.syncNow(); };
-const save = (p, len) => { p.v.set('snake', 'stats', 'save', { at: 1, v: 1 }); return p.v.write('snake', 'save', 'slot', { v: 1, at: 1, data: { len } }); };
-const len = async (p) => (await p.v.read('snake', 'save', 'slot'))?.data.len ?? null;
-const join = async (host, guest, wid) => { await guest.c.joinInvite((await host.c.invite((await host.c.worldInfo('cragmoor', wid)).uuid)).code); await sync(guest); };
+const save = (p, len) => { p.v.set('dots', 'stats', 'save', { at: 1, v: 1 }); return p.v.write('dots', 'save', 'slot', { v: 1, at: 1, data: { len } }); };
+const len = async (p) => (await p.v.read('dots', 'save', 'slot'))?.data.len ?? null;
+const join = async (host, guest, wid) => { await guest.c.joinInvite((await host.c.invite((await host.c.worldInfo('cube', wid)).uuid)).code); await sync(guest); };
 const games = async (p) => (await p.list()).filter((e) => e.kind === 'game').length;
 const second = async (p) => { const q = phone(); await sync(q); await q.c.signIn(await p.c.playerCode()); await sync(q); return q; };
 
@@ -36,26 +36,26 @@ try {
   // ---------------------------------------------------------------- a game, with no connection at all
   const ann = phone({ url: null });
   await save(ann, 30);
-  makeScores('snake', 10, ann.v).submit(300);
-  ann.v.set('snake', 'stats', 'dev.a', { plays: 4, seconds: 60, last: 5, got: { long: 7 } });
-  await ann.v.write('snake', 'keep', 'save.kept.v0', { v: 0, at: 1, data: 'old' });
-  await ann.clear('snake');
-  check('Clear: no save, no scores, no older save the game would take up again', (await len(ann)) === null && !hasSave('snake', ann.v) && !makeScores('snake', 10, ann.v).best && !(await ann.v.entries('snake', 'keep')).length);
+  makeScores('dots', 10, ann.v).submit(300);
+  ann.v.set('dots', 'stats', 'dev.a', { plays: 4, seconds: 60, last: 5, got: { long: 7 } });
+  await ann.v.write('dots', 'keep', 'save.kept.v0', { v: 0, at: 1, data: 'old' });
+  await ann.clear('dots');
+  check('Clear: no save, no scores, no older save the game would take up again', (await len(ann)) === null && !hasSave('dots', ann.v) && !makeScores('dots', 10, ann.v).best && !(await ann.v.entries('dots', 'keep')).length);
   let got = await ann.list();
-  check('…it is one archived save that says what it holds', got.length === 1 && got[0].game === 'snake' && got[0].save && got[0].best === 300 && got[0].ready, JSON.stringify(got));
+  check('…it is one archived save that says what it holds', got.length === 1 && got[0].game === 'dots' && got[0].save && got[0].best === 300 && got[0].ready, JSON.stringify(got));
   await save(ann, 5);                                          // played on since
-  makeScores('snake', 10, ann.v).submit(80);
-  ann.v.set('snake', 'stats', 'dev.a', { plays: 1, seconds: 10, last: 9, got: { fast: 8 } });
+  makeScores('dots', 10, ann.v).submit(80);
+  ann.v.set('dots', 'stats', 'dev.a', { plays: 1, seconds: 10, last: 9, got: { fast: 8 } });
   await ann.restore(got[0]);
-  const st = ann.v.get('snake', 'stats', 'dev.a');
-  check('Restore: the save is back, scores and play time are added to those since', (await len(ann)) === 30 && hasSave('snake', ann.v) && makeScores('snake', 10, ann.v).list.map((e) => e.score).join() === '300,80' && st.plays === 5 && st.seconds === 70 && st.got.long === 7 && st.got.fast === 8, JSON.stringify(st));
+  const st = ann.v.get('dots', 'stats', 'dev.a');
+  check('Restore: the save is back, scores and play time are added to those since', (await len(ann)) === 30 && hasSave('dots', ann.v) && makeScores('dots', 10, ann.v).list.map((e) => e.score).join() === '300,80' && st.plays === 5 && st.seconds === 70 && st.got.long === 7 && st.got.fast === 8, JSON.stringify(st));
   got = await ann.list();
-  check('…and the game in progress it replaced is archived in its place', got.length === 1 && (await ann.v.read('snake', `archive.${got[0].id}`, 'save/slot')).data.len === 5);
+  check('…and the game in progress it replaced is archived in its place', got.length === 1 && (await ann.v.read('dots', `archive.${got[0].id}`, 'save/slot')).data.len === 5);
   const real = ann.v.write;
   ann.v.write = (g, s, k, x) => (s.startsWith('archive.') && k === 'save/slot' ? Promise.reject(new Error('full')) : real(g, s, k, x));
-  const refused = await archiveGame('snake', {}, ann.v).then(() => null, (e) => e.message);
+  const refused = await archiveGame('dots', {}, ann.v).then(() => null, (e) => e.message);
   ann.v.write = real;
-  check('a save that can’t be archived stays in use', !!refused && (await len(ann)) === 30 && hasSave('snake', ann.v));
+  check('a save that can’t be archived stays in use', !!refused && (await len(ann)) === 30 && hasSave('dots', ann.v));
 
   const alone = ann.worlds.newId();
   await ann.store(alone).set('meta', { name: 'Never online', day: 2 });
@@ -70,25 +70,25 @@ try {
 
   // ---------------------------------------------------------------- on the player's other devices
   const annTab = await second(ann);
-  await ann.clear('snake'); await sync(ann, annTab);
-  check('cleared on one device: gone from the other, where it is archived too', (await len(annTab)) === null && (await annTab.list()).some((e) => e.game === 'snake' && e.save && e.ready) && (await games(annTab)) === (await games(ann)));
-  annTab.offline(); await save(annTab, 31); await annTab.clear('snake');         // the other one, offline, clears its own
-  for (const e of (await ann.list()).filter((x) => x.kind === 'game' && x.save)) if ((await ann.v.read('snake', `archive.${e.id}`, 'save/slot')).data.len === 30) await ann.restore(e);
+  await ann.clear('dots'); await sync(ann, annTab);
+  check('cleared on one device: gone from the other, where it is archived too', (await len(annTab)) === null && (await annTab.list()).some((e) => e.game === 'dots' && e.save && e.ready) && (await games(annTab)) === (await games(ann)));
+  annTab.offline(); await save(annTab, 31); await annTab.clear('dots');         // the other one, offline, clears its own
+  for (const e of (await ann.list()).filter((x) => x.kind === 'game' && x.save)) if ((await ann.v.read('dots', `archive.${e.id}`, 'save/slot')).data.len === 30) await ann.restore(e);
   await sync(ann); annTab.online(); await sync(annTab, ann, annTab);
   check('restored: a clear made offline before that doesn’t take it away again, on either device', (await len(ann)) === 30 && (await len(annTab)) === 30, `${await len(ann)} ${await len(annTab)}`);
 
   // an app from before archiving clears: only its deletes arrive
   const old = await second(ann);
-  await old.v.remove('snake', 'save', 'slot'); old.v.del('snake', 'stats', 'save'); old.v.del('snake', 'scores', 'list');
+  await old.v.remove('dots', 'save', 'slot'); old.v.del('dots', 'stats', 'save'); old.v.del('dots', 'scores', 'list');
   const before = await games(ann);
   await sync(old, ann, annTab, ann);
   check('cleared by an older app: the device that hears of it archives its copy first, once', (await len(ann)) === null && (await games(ann)) === before + 1 && (await games(annTab)) === before + 1, `${before} ${await games(ann)} ${await games(annTab)}`);
   await ann.restore((await ann.list())[0]); await sync(ann, annTab);
   check('…and it can be restored', (await len(ann)) === 30 && (await len(annTab)) === 30);
   // an app from before archiving passed over the archives another device sent; updated, it asks for them again
-  const at = await annTab.v.sync.meta.get('g:snake');
-  for (const s of await annTab.v.storesOf('snake')) if (s.startsWith('archive.')) await annTab.v.dropStore('snake', s);
-  await annTab.v.sync.meta.put('g:snake', at); await sync(annTab);
+  const at = await annTab.v.sync.meta.get('g:dots');
+  for (const s of await annTab.v.storesOf('dots')) if (s.startsWith('archive.')) await annTab.v.dropStore('dots', s);
+  await annTab.v.sync.meta.put('g:dots', at); await sync(annTab);
   const missed = await games(annTab);
   await migration.run({ vault: annTab.v }); await sync(annTab);
   check('a device updated later gets the archives it had passed over', missed === 0 && (await games(annTab)) === (await games(ann)) && (await games(ann)) > 0 && (await len(annTab)) === 30, `${missed} ${await games(annTab)} ${await games(ann)}`);
@@ -101,15 +101,15 @@ try {
   await ann.worlds.name(wid, 'Ours'); await ann.worlds.name(own, 'Mine');
   await sync(ann, bob); await bob.c.setName('Bob'); await sync(bob); await join(ann, bob, wid); await sync(ann, annTab);
   ann.offline();
-  let r = await ann.clear('cragmoor');
+  let r = await ann.clear('cube');
   check('Clear with no connection: any world that has been online counts as shared, and stays', r.unsure && r.kept.sort().join() === 'Mine,Ours' && await whole(ann), JSON.stringify(r));
   ann.online();
-  r = await ann.clear('cragmoor'); await sync(ann, bob, annTab);
+  r = await ann.clear('cube'); await sync(ann, bob, annTab);
   check('Clear with one: the shared world stays for everyone, one’s own is archived', !r.unsure && r.kept.join() === 'Ours' && await whole(ann) && await whole(bob) && await whole(annTab) && !(await ann.worlds.ids()).includes(own), JSON.stringify(r));
   // shared just after the phone last looked: the server has the last word
   await ann.restore((await ann.list()).find((e) => e.id === own)); await sync(ann);
-  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cragmoor', own)).uuid)).code);
-  await ann.c.dropWorld('cragmoor', own, { alone: true }); await sync(ann, bob);
+  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cube', own)).uuid)).code);
+  await ann.c.dropWorld('cube', own, { alone: true }); await sync(ann, bob);
   check('…and a world someone joined meanwhile isn’t cleared after all', (await ann.worlds.ids()).includes(own) && (await bob.worlds.ids()).includes(own));
 
   const ask = await ann.worlds.losing(wid), leave = await bob.worlds.losing(wid);

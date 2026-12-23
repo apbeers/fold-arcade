@@ -1,8 +1,8 @@
 // Opens every game on the Duo, takes screenshots of the title and of play into tools/tests/out/, and fails on any
 // page error. Kart Rally 3D and Cragmoor run on software WebGL here (a few frames a second; Cragmoor with Shaders
 // and Shadows off: browser/cragmoor.cjs tests it in depth), so this is a "does it render" check, not a speed test.
-// The same page, once the title is up, is also each game on a computer (but Snake and Cragmoor, which
-// browser/desktop.cjs and browser/cragmoor.cjs check in depth): turned into a 1440 × 900 window with no touch
+// The same page, once the title is up, is also each game on a computer (but Cragmoor, which browser/cragmoor.cjs checks
+// in depth): turned into a 1440 × 900 window with no touch
 // screen (asComputer, lib/browser.cjs), the game fills it with no touch controller, Space moves it on from the
 // title, Esc goes back from a menu of its own and then pauses, with its keys shown; then back to the Duo.
 //
@@ -12,8 +12,8 @@ const path = require('node:path');
 const { BASE, OUT, DUO_OPEN, launch, page, menu, frame, draw3d, press, check, done, until, gameReady, savedGame, asComputer } = require('../lib/browser.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };   // the game half
-// Checked on a computer in depth by browser/desktop.cjs and browser/cragmoor.cjs: not here too.
-const NOT_COMPUTER = ['snake', 'cragmoor'];
+// Checked on a computer in depth by browser/cragmoor.cjs: not here too.
+const NOT_COMPUTER = ['cragmoor'];
 
 // The game on a computer, from its title: returns its checks.
 async function computer(p, g, screenOf) {

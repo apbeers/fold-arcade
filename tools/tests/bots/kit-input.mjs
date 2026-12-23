@@ -94,26 +94,26 @@ const step = (fn = () => {}) => { input.beginStep(); const r = fn(); input.endSt
 // ---- the keys a game and the player choose (Controls, Settings → Keyboard and mouse), kept on this device
 {
   // a game names a kit button ({ a: { label: 'Start' } }): the kit's keys stay, the hint names it
-  input.setBindings('snake', { a: { label: 'Start' } });
+  input.setBindings('dots', { a: { label: 'Start' } });
   const hint = keyHint(input, {});
   check('the key hint: WASD / arrows to move, the game\'s named button with its first key and Space, Esc', /^WASD \/ arrows: move/.test(hint) && /Z \/ Space: Start/.test(hint) && /Esc: menu$/.test(hint), hint);
   check('Controls lists the moves and the named button', rows(input, {}).some((r) => r.name === 'a' && r.label === 'Start') && rows(input, {}).filter((r) => r.move).length === 4);
   // Controls: this game's A becomes P, kept for this game only
-  input.setKeys('snake', 'a', ['KeyP']);
+  input.setKeys('dots', 'a', ['KeyP']);
   key('keydown', 'KeyP'); const p = step(() => input.pressed('a')); key('keyup', 'KeyP'); step();
   key('keydown', 'KeyZ'); const z = step(() => input.held('a')); key('keyup', 'KeyZ'); step();
-  const kept = loadKeys().games?.snake?.a;
-  const again = new Input(); again.setBindings('snake', { a: { label: 'Start' } });
-  const other = new Input(); other.setBindings('breakout', {});
+  const kept = loadKeys().games?.dots?.a;
+  const again = new Input(); again.setBindings('dots', { a: { label: 'Start' } });
+  const other = new Input(); other.setBindings('menus', {});
   check('Controls: a game\'s A changed to P presses A, Z no longer does, kept on this device for that game only', p && !z && JSON.stringify(kept) === '["KeyP"]' && again.keysOf('a').join() === 'KeyP' && other.keysOf('a').includes('KeyZ'),
     JSON.stringify({ p, z, kept, again: again.keysOf('a'), other: other.keysOf('a') }));
   // Settings: the kit's B becomes N for every game; a game's own claim on a key takes it off the default
   input.setKeys(null, 'b', ['KeyN']);
-  const b2 = new Input(); b2.setBindings('breakout', { bag: { keys: ['KeyZ'], label: 'Bag' } });
+  const b2 = new Input(); b2.setBindings('menus', { bag: { keys: ['KeyZ'], label: 'Bag' } });
   check('Settings: B changed to N for every game; a game\'s own action takes its key off the kit\'s default button', b2.keysOf('b').join() === 'KeyN' && b2.keysOf('bag').join() === 'KeyZ' && !b2.keysOf('a').includes('KeyZ'),
     JSON.stringify({ b: b2.keysOf('b'), a: b2.keysOf('a') }));
-  input.resetKeys('snake'); input.resetKeys(null);
-  check('…and both go back to the defaults', input.keysOf('a').includes('KeyZ') && input.keysOf('b').join() === KEYS.b.join() && !loadKeys().games?.snake && !loadKeys().buttons);
+  input.resetKeys('dots'); input.resetKeys(null);
+  check('…and both go back to the defaults', input.keysOf('a').includes('KeyZ') && input.keysOf('b').join() === KEYS.b.join() && !loadKeys().games?.dots && !loadKeys().buttons);
   input.setBindings();
 }
 // ---- the mouse: speed and Invert mouse (off at first)

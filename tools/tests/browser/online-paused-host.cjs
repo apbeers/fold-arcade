@@ -1,10 +1,10 @@
 // Hosting online with the pause menu up (where Invite lives): the host's game goes on under it, so
-// a friend who joins then is let in, instead of waiting until they give up. Two Kart Rally pages, each its own
+// a friend who joins then is let in, instead of waiting until they give up. Two Meet pages, each its own
 // phone, against the platform server started here (lib/platform-server.mjs; needs uv).
 //
 //   node tools/tests/browser/online-paused-host.cjs    (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, check, done, press, until, joinByCode } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, press, until, joinByCode } = require('../../../kit/tests/lib/arcade.cjs');
 
 (async () => {
   let srv;
@@ -14,11 +14,11 @@ const { BASE, DUO_OPEN, launch, page, check, done, press, until, joinByCode } = 
   } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
   const b = await launch();
   try {
-    const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/karts/race.js'))._debug), src);
+    const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/meet/game.js'))._debug), src);
     const st = (P) => dbg(P, 'return { state: d.state.state, host: !!d.state.on?.host, code: d.state.on?.room?.code?.code || null, slots: Object.keys(d.state.on?.slots || {}).length }');
     const open = async () => {
       const P = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
-      await P.p.goto(`${BASE}play.html?g=karts&server=${encodeURIComponent(srv.url)}`);
+      await P.p.goto(`${BASE}play.html?g=meet&server=${encodeURIComponent(srv.url)}`);
       await until(() => dbg(P, 'return !!d.state'), 15000);
       return P;
     };

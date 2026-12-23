@@ -1,4 +1,4 @@
-// Online play in real pages: three Kart Rally pages (each its own phone: own storage, own device) against
+// Online play in real pages: three Meet pages (each its own phone: own storage, own device) against
 // the platform server started here (lib/platform-server.mjs; needs uv), everything between them through it.
 // Ann hosts a race from the menus, Bob and Cat type its code into the scanner, they're in,
 // chat (a quick message, and a mute), start the race, and then Ann's page closes mid-race: one of the
@@ -7,7 +7,7 @@
 //   node tools/tests/browser/online.cjs    (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until, joinByCode } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, press, until, joinByCode } = require('../../../kit/tests/lib/arcade.cjs');
 
 const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
@@ -21,14 +21,14 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   try {
     const open = async (name) => {
       const P = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
-      await P.p.goto(`${BASE}play.html?g=karts&server=${encodeURIComponent(srv.url)}`);
+      await P.p.goto(`${BASE}play.html?g=meet&server=${encodeURIComponent(srv.url)}`);
       P.name = name;
       await until(() => dbg(P, 'return !!d.state'), 15000);
       // a player's name (set long before, on a phone): sent now, so the others see it from the start
       await P.p.evaluate(async (n) => { const { cloud } = await import('/kit/vault-cloud.js'); cloud.setName(n); await cloud.request('PATCH', '/api/me', { name: n }); }, name);
       return P;
     };
-    const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/karts/race.js'))._debug), src);
+    const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/meet/game.js'))._debug), src);
     const st = (P) => dbg(P, 'return { state: d.state.state, host: !!d.state.on?.host, code: d.state.on?.room?.code?.code || null, slots: Object.keys(d.state.on?.slots || {}).length, via: d.state.on?.room?.isHost ? "host" : d.state.on?.room?.via(0), time: d.state.time }');
     const A = await open('Ann'), B = await open('Bob'), C = await open('Cat');
     const all = [A, B, C];

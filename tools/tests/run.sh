@@ -125,13 +125,13 @@ for t in "${tests[@]}"; do [[ ${t%% *} == *.cjs ]] && needs_server=1; done
 [ $needs_server = 1 ] && { node tools/precache.mjs >/dev/null || exit 1; }   # the offline file list, as it is now
 if [ $needs_server = 1 ] && [ -z "${FOLD_BASE:-}" ]; then
   printf '%s\n' "$ROOT" >"$DIR/out/server-root.txt"     # lib/browser.cjs checks the server serves this checkout
-  port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-  python3 -m http.server "$port" --bind 127.0.0.1 >/dev/null 2>&1 </dev/null 9>&- &   # (not holding the lock)
+  addr=$(mktemp)
+  node tools/serve.mjs 0 >"$addr" 2>/dev/null </dev/null 9>&- &   # (not holding the lock)
   server=$!; disown "$server"           # not one of the jobs below that `wait` waits for
-  root_ok() { [ "$(curl -s --max-time 5 "http://127.0.0.1:$port/$DIR/out/server-root.txt")" = "$ROOT" ]; }
+  root_ok() { FOLD_BASE=$(cat "$addr"); [ -n "$FOLD_BASE" ] && [ "$(curl -s --max-time 5 "$FOLD_BASE$DIR/out/server-root.txt")" = "$ROOT" ]; }
   for _ in $(seq 100); do root_ok && break; sleep 0.1; done
   root_ok || { echo "test server did not start"; exit 1; }
-  export FOLD_BASE="http://127.0.0.1:$port/"
+  export FOLD_BASE; rm -f "$addr"
 fi
 
 # ---- how many at once, and how long each may take, by the load on the machine

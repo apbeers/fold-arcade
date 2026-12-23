@@ -6,7 +6,7 @@
 //   node tools/tests/browser/archived-saves.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, openFolds } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, until, openFolds } = require('../../../kit/tests/lib/arcade.cjs');
 const SCREENS = [['duo-open', DUO_OPEN], ['duo-closed', { width: 466, height: 596 }], ['phone', { width: 390, height: 844 }], ['computer', { width: 1280, height: 800 }]];
 
 (async () => {
@@ -22,12 +22,12 @@ const SCREENS = [['duo-open', DUO_OPEN], ['duo-closed', { width: 466, height: 59
     await until(() => p.evaluate(async () => !!(await import('/kit/vault-cloud.js')).cloud.player()), 15000);
     const uuid = await p.evaluate(async () => {
       const { vault } = await import('/kit/vault.js'), { cloud } = await import('/kit/vault-cloud.js'), { makeWorlds, makeScores } = await import('/kit/storage.js');
-      const w = makeWorlds('cragmoor'), ids = [];
+      const w = makeWorlds('cube'), ids = [];
       for (const name of ['Amber Fen', 'Misty Heath']) { const id = w.newId(); ids.push(id); await w.store(id).set('meta', { name, day: 3 }); await w.name(id, name); }
-      vault.set('snake', 'stats', 'save', { at: 1, v: 1 }); await vault.write('snake', 'save', 'slot', { v: 1, at: 1, data: { len: 9 } });
-      makeScores('snake').submit(420);
+      vault.set('dots', 'stats', 'save', { at: 1, v: 1 }); await vault.write('dots', 'save', 'slot', { v: 1, at: 1, data: { len: 9 } });
+      makeScores('dots').submit(420);
       await vault.idle(); await cloud.syncNow();
-      return (await cloud.worldInfo('cragmoor', ids[1])).uuid;
+      return (await cloud.worldInfo('cube', ids[1])).uuid;
     });
     // Bob joins Misty Heath
     const api = async (token, m, u, body) => (await fetch(srv.url + u, { method: m, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body && JSON.stringify(body) })).json();
@@ -40,23 +40,23 @@ const SCREENS = [['duo-open', DUO_OPEN], ['duo-closed', { width: 466, height: 59
     const rows = () => p.evaluate(() => [...document.querySelectorAll('#archive .row')].map((r) => r.innerText.replace(/\s+/g, ' ')));
     const clear = async (title) => { await until(() => p.evaluate((t) => { const r = [...document.querySelectorAll('#games .row')].find((x) => x.innerText.includes(t)); const btn = r?.querySelector('button.danger, button'); return btn && !btn.disabled ? (btn.click(), 1) : null; }, title), 8000); };
     check('nothing archived yet, and it says so', (await rows()).join() === 'Nothing archived', (await rows()).join());
-    await clear('Snake');
-    await until(async () => (await rows()).some((r) => /^Snake/.test(r)), 8000);
-    check('Clear asks and says it can be restored; then it’s in the list, with what it holds and when', /Archived saves/.test(said[0]) && /^Snake Game in progress, best 420 · .*20\d\d.* Restore$/.test((await rows())[0]), `${said[0]} / ${(await rows())[0]}`);
-    await clear('Cragmoor');
+    await clear('Dots');
+    await until(async () => (await rows()).some((r) => /^Dots/.test(r)), 8000);
+    check('Clear asks and says it can be restored; then it’s in the list, with what it holds and when', /Archived saves/.test(said[0]) && /^Dots Game in progress, best 420 · .*20\d\d.* Restore$/.test((await rows())[0]), `${said[0]} / ${(await rows())[0]}`);
+    await clear('Cube');
     await until(async () => (await rows()).some((r) => /Amber Fen/.test(r)), 12000);
-    check('Clear Cragmoor: the shared world stays, and it says why', /Not cleared: Misty Heath, because you share it/.test(said.join('\n')) && !(await rows()).some((r) => /Misty/.test(r)), said.slice(1).join(' / '));
+    check('Clear Cube: the shared world stays, and it says why', /Not cleared: Misty Heath, because you share it/.test(said.join('\n')) && !(await rows()).some((r) => /Misty/.test(r)), said.slice(1).join(' / '));
     const press = (label) => p.evaluate((l) => { const r = [...document.querySelectorAll('#archive .row')].find((x) => x.innerText.includes(l)); r?.querySelector('button')?.click(); return !!r; }, label);
-    await press('Snake'); await until(async () => !(await rows()).some((r) => /^Snake/.test(r)), 8000);
+    await press('Dots'); await until(async () => !(await rows()).some((r) => /^Dots/.test(r)), 8000);
     await press('Amber Fen'); await until(async () => !(await rows()).some((r) => /Amber/.test(r)), 8000);
-    const back = await p.evaluate(async () => { const { vault } = await import('/kit/vault.js'), s = await import('/kit/storage.js'); return [(await vault.read('snake', 'save', 'slot'))?.data.len, s.bestScore('snake'), (await s.makeWorlds('cragmoor').ids()).length].join(); });
+    const back = await p.evaluate(async () => { const { vault } = await import('/kit/vault.js'), s = await import('/kit/storage.js'); return [(await vault.read('dots', 'save', 'slot'))?.data.len, s.bestScore('dots'), (await s.makeWorlds('cube').ids()).length].join(); });
     check('Restore: the game, its best score and the world are back', back === '9,420,2', back);
 
     const me = await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player().id);
     await p.click('#erase-all'); await until(() => p.evaluate(() => (document.getElementById('erase-all').disabled ? null : 1)), 12000);
     await until(async () => (await rows()).length >= 3, 8000);
-    const after = await p.evaluate(async () => [(await import('/kit/vault-cloud.js')).cloud.player()?.id, (await (await import('/kit/storage.js')).makeWorlds('cragmoor').ids()).length]);
-    check('Erase all: everything archived but the shared world, still signed in', after[0] === me && after[1] === 1 && (await rows()).some((r) => /^Snake/.test(r)) && (await rows()).some((r) => /Amber Fen/.test(r)), JSON.stringify([after, await rows()]));
+    const after = await p.evaluate(async () => [(await import('/kit/vault-cloud.js')).cloud.player()?.id, (await (await import('/kit/storage.js')).makeWorlds('cube').ids()).length]);
+    check('Erase all: everything archived but the shared world, still signed in', after[0] === me && after[1] === 1 && (await rows()).some((r) => /^Dots/.test(r)) && (await rows()).some((r) => /Amber Fen/.test(r)), JSON.stringify([after, await rows()]));
 
     for (const [name, vp] of SCREENS) {
       await p.setViewportSize(vp); await p.waitForTimeout(500);

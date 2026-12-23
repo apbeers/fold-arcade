@@ -1,7 +1,7 @@
 // Contract of kit/lockstep.js (k.net.Lockstep), in plain Node: two pretend phones run one tiny deterministic
 // game over a laggy, bursty fake link (lib/fakenet.mjs) and stay frame for frame identical; neither runs more
 // than `delay` frames ahead of the other; other messages pass through; a game that drifts apart is caught
-// by its state hashes (ls.desync). Knockabout and the kart race test their own games on top of it.
+// by its state hashes (ls.desync). (The games' own matches on top of it are tested with the games.)
 //
 //   node tools/tests/bots/kit-lockstep.mjs
 

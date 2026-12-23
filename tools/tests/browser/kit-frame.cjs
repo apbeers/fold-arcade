@@ -1,5 +1,5 @@
 // Contract of the kit's menu frame, notices and text box, in a real browser on the open Duo, the outer
-// screen (with its status bar pill) and a computer: the pause menu and a game's own menu (k.menu, Strumline's)
+// screen (with its status bar pill) and a computer: the pause menu and a game's own menu (k.menu, Menus's)
 // are centred on the game screen, big enough to read, with every button clear of the pill and below the status
 // bar; they work by touch, mouse, keyboard (arrows, Enter, Esc) and always close (✕, Esc, a tap outside);
 // the pause menu has no New game or Adjust split and shows the saved / synced dots; notices sit clear of the pill and fade; the text box keeps
@@ -8,7 +8,7 @@
 //   node tools/tests/browser/kit-frame.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, side, gameReady } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, side, gameReady } = require('../../../kit/tests/lib/arcade.cjs');
 
 const LAYOUTS = [
   ['phone', DUO_OPEN, { duo: true, standalone: true, inner: 869 }],
@@ -44,7 +44,7 @@ const measure = (id) => {
   await side(LAYOUTS.map(([name, vp, o]) => async (check) => {
     const { ctx, p } = await page(b, vp, o);
     const desk = !!o.desktop;
-    await p.goto(BASE + 'play.html?g=strumline'); await gameReady(p); await p.waitForTimeout(500);
+    await p.goto(BASE + 'play.html?g=menus'); await gameReady(p); await p.waitForTimeout(500);
     const shot = (what) => p.screenshot({ path: path.join(OUT, `kit-frame-${name}-${what}.png`) });
     const centre = (sel) => p.evaluate((s) => { const el = [...document.querySelectorAll(s)].find((e) => e.offsetParent); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel);
     const byText = (id, text) => p.evaluate(([i, t]) => { const el = [...document.querySelectorAll(`#${i} button`)].find((e) => e.offsetParent && e.textContent.trim().startsWith(t)); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, [id, text]);
@@ -91,17 +91,17 @@ const measure = (id) => {
       }
     }
 
-    // ---- a game's own menu (Strumline's, k.menu): the same frame
+    // ---- a game's own menu (Menus's, k.menu): the same frame
     await p.keyboard.press('KeyZ'); await p.waitForTimeout(400);        // the title: A (Z) starts
     let g = await p.evaluate(measure, 'fa-frame');
     await shot('game-menu');
-    check(`${name}: the game's own menu is the kit's frame`, !!g && g.labels.some((l) => l.startsWith('Play a song')), g ? g.labels.join(' | ') : 'not shown');
+    check(`${name}: the game's own menu is the kit's frame`, !!g && g.labels.some((l) => l.startsWith('Play')), g ? g.labels.join(' | ') : 'not shown');
     if (g) {
       check(`${name}: centred, buttons clear of the pill`, g.off < 6 && !g.under.length, `off ${g.off.toFixed(1)}, under: ${g.under.join(', ')}`);
-      const diff0 = await p.evaluate(async () => (await import('/games/strumline/game.js'))._debug.s.opts.diff);
+      const diff0 = await p.evaluate(async () => (await import('/games/menus/game.js'))._debug.s.opts.diff);
       const val = await p.evaluate(() => { const v = [...document.querySelectorAll('#fa-frame .fa-frame-value')].find((e) => e.offsetParent); const r = v.getBoundingClientRect(); return { x: r.x + r.width * 0.85, y: r.y + r.height / 2 }; });
       await tap(val);
-      const diffNow = () => p.evaluate(async () => (await import('/games/strumline/game.js'))._debug.s.opts.diff);
+      const diffNow = () => p.evaluate(async () => (await import('/games/menus/game.js'))._debug.s.opts.diff);
       let diff1 = await diffNow();
       for (let t = 0; t < 40 && diff1 === diff0; t++) { await p.waitForTimeout(100); diff1 = await diffNow(); }   // (a busy machine takes the click late)
       check(`${name}: a tap on a setting's right side steps it on`, diff1 === (diff0 + 1) % 3, `${diff0} → ${diff1}`);
@@ -109,9 +109,9 @@ const measure = (id) => {
       g = await p.evaluate(measure, 'fa-frame');
       check(`${name}: a button opens its page`, await p.evaluate(() => document.querySelector('#fa-frame .fa-frame-title')?.textContent === 'How to play'));
       await tap(await centre('#fa-frame .fa-frame-close'));
-      check(`${name}: ✕ goes back a page`, await p.evaluate(() => document.querySelector('#fa-frame .fa-frame-title')?.textContent === 'Strumline'));
+      check(`${name}: ✕ goes back a page`, await p.evaluate(() => document.querySelector('#fa-frame .fa-frame-title')?.textContent === 'Menus'));
       await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-      const screen = await p.evaluate(async () => (await import('/games/strumline/game.js'))._debug.s.screen);
+      const screen = await p.evaluate(async () => (await import('/games/menus/game.js'))._debug.s.screen);
       check(`${name}: Esc goes back too (the menu closes to the title)`, screen === 'title' && await hidden('fa-frame') && await hidden('fa-menu'), screen);
     }
 

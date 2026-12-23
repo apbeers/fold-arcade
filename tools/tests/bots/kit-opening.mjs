@@ -31,31 +31,31 @@ const real = memoryBig();
 let mode = 'ok';
 const big = { ...real, get: (n) => (mode === 'ok' ? real.get(n) : Promise.reject(Object.assign(new Error('x'), { name: mode }))) };
 v._setBig(big);
-await v.write('snake', 'save', 'slot', { v: 1, at: 5, data: { len: 50 } });
-const now = () => real.get('snake/save/slot').then((r) => r.v.data.len);
+await v.write('dots', 'save', 'slot', { v: 1, at: 5, data: { len: 50 } });
+const now = () => real.get('dots/save/slot').then((r) => r.v.data.len);
 
 mode = 'StorageTimeout';
 let slot = null;
-openSaves('snake', v).then((s) => { slot = s; });
+openSaves('dots', v).then((s) => { slot = s; });
 await wait(1200);
 check('storage that doesn’t answer: it keeps asking, and the game doesn’t start on an empty save', slot === null);
 mode = 'ok';
 for (let i = 0; i < 40 && !slot; i++) await wait(50);
-check('…and has the save once it answers', slot && makeSave('snake', 1, {}, slot, v).read()?.data.len === 50);
+check('…and has the save once it answers', slot && makeSave('dots', 1, {}, slot, v).read()?.data.len === 50);
 
 mode = 'DataError';
-const e = await openSaves('snake', v).catch((x) => x);
+const e = await openSaves('dots', v).catch((x) => x);
 check('storage that refuses: said so, not an empty save', e?.name === 'StorageUnread', e?.name);
 
 // a game with no slot at all (nothing read): what it writes waits until the save there is safely aside
-const blind = makeSave('snake', 1, {}, null, v);
+const blind = makeSave('dots', 1, {}, null, v);
 blind.write({ len: 1 });
 await wait(30);
 check('a save never read isn’t written over while it can’t be put aside', (await now()) === 50);
 mode = 'ok';
 blind.write({ len: 2 });
 await blind.flushed();
-const aside = await v.entries('snake', 'keep', 'save.unread.');
+const aside = await v.entries('dots', 'keep', 'save.unread.');
 check('…and once it can, it’s put aside first', (await now()) === 2 && aside.length === 1 && aside[0][1].data.len === 50, JSON.stringify(aside));
 
 done();

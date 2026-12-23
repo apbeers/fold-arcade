@@ -24,7 +24,7 @@ function phone(name, same = null) {
   const v = same?.v || createVault({ local: null, idb: null, report: false });
   const cloud = same?.cloud || createCloud(v, { url: srv.url, sockMaxWait: 1000 });
   if (!same) cloud.setName(name);
-  const online = createOnline({ cloud, game: 'karts' });
+  const online = createOnline({ cloud, game: 'meet' });
   const p = { name, v, cloud, online, room: null, blocks: new Map(), pos: new Map(), events: [], hosts: [], ends: [], alive: true, snap: null };
   p.enter = (id, o = {}) => { p.room = online.enter(id, { info: { tag: name }, handOver: () => ({ from: name, blocks: [...p.blocks] }), ...o }); return p.room.ready; };
   p.step = () => {

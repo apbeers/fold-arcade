@@ -10,7 +10,7 @@
 //   node tools/tests/browser/people.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, side, gameReady, until, frame, openFolds } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, side, gameReady, until, frame, openFolds } = require('../../../kit/tests/lib/arcade.cjs');
 
 const LAYOUTS = [
   ['phone', DUO_OPEN, { duo: true, standalone: true, inner: 869 }],
@@ -43,7 +43,7 @@ const fits = (p) => p.evaluate(() => {
       const shot = (p, what) => p.screenshot({ path: path.join(OUT, `people-${name}-${what}.png`) });
       // Bob, a friend on another phone (the server's API directly), with a world
       const bob = await api(null, 'POST', '/api/players', { name: 'Bob', label: 'Phone' });
-      const { world } = await api(bob.token, 'POST', '/api/worlds', { game: 'cragmoor', name: 'Misty Heath' });
+      const { world } = await api(bob.token, 'POST', '/api/worlds', { game: 'cube', name: 'Misty Heath' });
       const { invite } = await api(bob.token, 'GET', `/api/worlds/${world.id}/invite`);
 
       const { ctx, p } = await page(b, vp, o);
@@ -136,7 +136,7 @@ const fits = (p) => p.evaluate(() => {
       await shot(p, 'confirm');
       await click(p, '.fa-share button', 'Cancel');
       check(`${name}: …Cancel: not joined`, !(await joinedIn()));
-      const inGame = () => p.url().includes(`play.html?g=cragmoor&world=${world.id}&by=code`);
+      const inGame = () => p.url().includes(`play.html?g=cube&world=${world.id}&by=code`);
       await typeCode(invite.code.toUpperCase().replace(/-/g, ' '));
       check(`${name}: an invite typed as plain words: nothing asked, the game opens`, await until(async () => inGame(), 60000) && await joinedIn(), p.url());
       const pill = (re) => until(() => p.evaluate((s) => [...document.querySelectorAll('#fa-notices .fa-notice-text')].map((n) => n.textContent).find((t) => new RegExp(s).test(t)), re).catch(() => null), 20000);
@@ -157,16 +157,16 @@ const fits = (p) => p.evaluate(() => {
       await new Promise((r) => { ws.onopen = r; });
       ws.send(JSON.stringify({ t: 'hello', token: bob.token }));
       await new Promise((r) => setTimeout(r, 300));
-      ws.send(JSON.stringify({ t: 'status', game: 'cragmoor', detail: 'Misty Heath' }));
+      ws.send(JSON.stringify({ t: 'status', game: 'cube', detail: 'Misty Heath' }));
       ws.send(JSON.stringify({ t: 'enter', world: world.id }));
       const strip = await until(() => text(p, '#friends').then((t) => (t && t.includes('Bob') && t.includes('Join') ? t : null)), 12000);
-      check(`${name}: a friend online at the top: Bob · Cragmoor · Misty Heath · Join`, !!strip && strip.includes('Cragmoor · Misty Heath'), strip);
+      check(`${name}: a friend online at the top: Bob · Cube · Misty Heath · Join`, !!strip && strip.includes('Cube · Misty Heath'), strip);
       const above = await p.evaluate(() => document.getElementById('friends').getBoundingClientRect().top < document.getElementById('games').getBoundingClientRect().top);
       check(`${name}: …above the games`, above);
       await shot(p, 'friends');
 
       // a friend asks to join a world of Ann's
-      const annWorld = await p.evaluate(async () => { const { cloud } = await import('/kit/vault-cloud.js'); return (await cloud.request('POST', '/api/worlds', { game: 'cragmoor', name: 'Amber Fen' })).world.id; });
+      const annWorld = await p.evaluate(async () => { const { cloud } = await import('/kit/vault-cloud.js'); return (await cloud.request('POST', '/api/worlds', { game: 'cube', name: 'Amber Fen' })).world.id; });
       await api(bob.token, 'POST', '/api/asks', { world: annWorld });
       const askCard = await until(() => text(p, '.fa-share .fa-sh-title').then((t) => (/asks to join/.test(t) ? t : null)), 8000);
       check(`${name}: a friend’s ask: "Bob asks to join Amber Fen" with Yes / No`, askCard === 'Bob asks to join Amber Fen' && (await text(p, '.fa-share .fa-sh-row')) === 'Yes No', askCard);
@@ -223,7 +223,7 @@ const fits = (p) => p.evaluate(() => {
       check(`${name}: Settings has no Two-phone play switch (playing together is always online)`, await p.evaluate(() => !document.getElementById('localplay')));
 
       // ---------------------------------------------------------------- a game's pause menu
-      await p.goto(`${BASE}play.html?g=snake`);
+      await p.goto(`${BASE}play.html?g=dots`);
       await gameReady(p);
       await p.keyboard.press('Escape'); await frame(p);
       const m = await until(() => p.evaluate(() => { const e = document.getElementById('fa-menu'); return e && !e.hidden ? e.innerText : null; }));

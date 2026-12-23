@@ -109,14 +109,12 @@ the live server's data.
 Goal: many people work at once, and a change waits only for its own tests, under a minute. **Touching one game never runs the
 platform's tests; touching the platform never runs the games' own tests.** Every check still runs, just not every time.
 
-Now: all tests sit in two flat folders, most platform browser tests open a real game (mostly Snake or Cragmoor), and
-`tools/tests/map.mjs` lists by hand what each file needs. So a Snake change runs leaving, opening and themes.
+Done: the platform's tests use five small games made for them (`kit/tests/games/`), never a real one (2). Now: all tests still sit in
+two flat folders, and `tools/tests/map.mjs` lists by hand what each file needs.
 
 1. **Folders say who owns a test.** A game's tests in `games/<id>/tests/`, its test helpers too; the platform's in `kit/tests/`;
    the few that need both (Cragmoor over the internet, old saves of a game) with the game. `tools/tests/` keeps the runner.
    Tests must stay out of the offline file list and the deploy. `npm run new` makes a game its first test.
-2. **Games made for testing the platform:** tiny 2D, 3D, saving and online ones, never shown in the arcade, in place of Snake,
-   Cragmoor and Karts in the platform's tests. They use every part of `k`, so they are also the kit's contract.
 3. **The rule comes from the folder,** and most of `map.mjs` goes: `games/<id>/` runs its own tests and one check that it opens
    and plays; `kit/` runs its own tests on the test games. Within the kit and Cragmoor, a short list by part stays. A test fails if
    a game's tests load another game, or a platform test loads a real one.
@@ -127,7 +125,7 @@ Now: all tests sit in two flat folders, most platform browser tests open a real 
 5. **Code to match:** shared Kart Rally code is the one place a game uses another's files; both games' tests run for it. Move
    anything else the split finds in the wrong place. No file served to players changes its address unless old versions still work.
 
-Order: 2, then 1 and 3 together, one game first (Snake), then 4. Moves only, no check rewritten in the same commit; count the checks
+Order: 1 and 3 together, one game first (Snake), then 4. Moves only, no check rewritten in the same commit; count the checks
 before and after.
 
 6. **Checks on the structure** (same batch; plain code reading, in seconds):

@@ -15,6 +15,8 @@ JOBS=2 REPEAT=5 VERBOSE=1 TEST_SEED=random tools/tests/run.sh knockabout   # hun
   `game.update(1/60, k)`, read `_debug`. Fast: anything that is logic goes here.
 - `browser/*.cjs`: Playwright on a pretend iPhone Duo or computer (`lib/browser.cjs`). Pictures go to `out/`.
   By hand: `tools/test-server.sh start`, then `node tools/tests/browser/layout.cjs`.
+- The platform is tested on games made for it (`kit/tests/games/`), never a real one: `loadGame('dots')`, or in a browser
+  through `kit/tests/lib/arcade.cjs`.
 - `map.mjs`: which tests a changed file needs. A test named after its game or module (`<id>-*`, `kit-<module>`) is found by
   itself; anything else, and every new kit file, needs a line. `bots/testmap.mjs` fails if one is missing.
 
@@ -22,7 +24,7 @@ JOBS=2 REPEAT=5 VERBOSE=1 TEST_SEED=random tools/tests/run.sh knockabout   # hun
 
 - For a bug, first a test that fails because of it.
 - One subject a file, in its own file: the runner runs them side by side.
-- Wait for what a step should bring (`until`, `frame`), never for a time: machines are slow in different ways.
+- Wait for what a step should bring (`until`, `frame`), never for a time: machines differ.
 - Bot or browser? A rule, a sum, what a button does to the game: a bot. Only what a browser alone shows goes in `browser/`:
   taps on the page, layout, pictures, real storage, two pages.
 - A Cragmoor bot starts on a lawn, in no time (`startGame()`, `lib/cragmoor.mjs`; `pond()` digs a lake). Set the blocks and
@@ -35,7 +37,7 @@ JOBS=2 REPEAT=5 VERBOSE=1 TEST_SEED=random tools/tests/run.sh knockabout   # hun
   same page into a computer's.
 - No file over about 45 s. Parts that share nothing and mostly wait: `side([...])`. A page's own timers: `p.clock`.
 - Headless Chromium's own mouse capture slows a page to a few frames a second: use the stand-in (`cragmoor.cjs`).
-- Check what a player would notice, exactly: the score after one apple, not "at least 100".
+- Check exactly: the score after one apple, not "at least 100".
 - Settings folds its sections: `openFolds(p)` before tapping inside one.
 
-Chromium and Playwright are already in Claude Code's cloud sessions. Elsewhere: `npm i -D playwright && npx playwright install chromium`.
+Not in a cloud session: `npm i -D playwright && npx playwright install chromium`.

@@ -1,16 +1,12 @@
 // Android phones and foldables in Chrome (the same engine as these tests): the home screen and its
-// install hint, every game laid out with the game on top and the controller below, the Back gesture
+// install hint, the games laid out with the game on top and the controller below, the Back gesture
 // opening and closing the pause menu instead of leaving, sideways asking to turn upright, and offline.
 //
 //   node tools/tests/browser/android.cjs     (server: tools/test-server.sh start)
 
-const fs = require('node:fs');
 const path = require('node:path');
-const { BASE, OUT, launch, page, menu, check, done, draw3d, press, until, gameReady } = require('../lib/browser.cjs');
+const { BASE, OUT, launch, page, menu, check, done, draw3d, press, until, gameReady } = require('../../../kit/tests/lib/arcade.cjs');
 
-const ROOT = path.join(__dirname, '..', '..', '..');
-const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'files.json'), 'utf8'));
-const GAMES = Object.keys(manifest.games).filter((g) => !['cragmoor', 'karts3d'].includes(g));   // 3D: one check below
 const UA = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
 const PHONES = [
   ['Pixel 9', { width: 412, height: 923 }, 2.625],
@@ -22,6 +18,8 @@ const PHONES = [
 const box = (p, sel) => p.evaluate((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && { x: r.x, y: r.y, w: r.width, h: r.height }; }, sel);
 
 (async () => {
+  const manifest = await (await fetch(BASE + 'files.json')).json();
+  const GAMES = Object.keys(manifest.games).filter((g) => g !== 'cube');   // 3D: one check below
   const b = await launch({ gl: true });
   // the phones side by side (each page mostly waits), their checks printed in order
   const phone = async ([name, vp, dpr]) => {
@@ -40,7 +38,7 @@ const box = (p, sel) => p.evaluate((sel) => { const r = document.querySelector(s
         bad.push(`${g} ${mode} game ${JSON.stringify(game)} pad ${JSON.stringify(pad)}`);
     }
     check(`${name}: every game fits, game on top and controller below`, !bad.length, bad.join('; ').slice(0, 300));
-    await p.goto(`${BASE}play.html?g=snake`); await gameReady(p); await p.waitForTimeout(300);
+    await p.goto(`${BASE}play.html?g=dots`); await gameReady(p); await p.waitForTimeout(300);
     await press(p, 'z');
     await p.goBack();                                           // Android's Back gesture
     await until(async () => /Resume/.test(await menu(p)), 3000);
@@ -59,14 +57,14 @@ const box = (p, sel) => p.evaluate((sel) => { const r = document.querySelector(s
   // sideways: asks to turn upright (or plays with a Bluetooth controller)
   {
     const { ctx, p } = await page(b, { width: 923, height: 412 }, { ua: UA, dpr: 2.625 });
-    await p.goto(`${BASE}play.html?g=snake`); await p.waitForTimeout(600);
+    await p.goto(`${BASE}play.html?g=dots`); await p.waitForTimeout(600);
     check('Pixel sideways: asks to turn the phone upright', await p.evaluate(() => document.body.dataset.mode) === 'rotate');
     await ctx.close();
   }
 
   // 3D and offline on a Pixel, with the real service worker
   {
-    const { ctx, p } = await page(b, PHONES[0][1], { ua: UA, dpr: 1, sw: true, fast3d: true, draws: 'asked' });
+    const { ctx, p } = await page(b, PHONES[0][1], { ua: UA, dpr: 1, sw: true, draws: 'asked' });
     await p.goto(BASE);
     let st = null;
     for (let i = 0; i < 90; i++) {
@@ -77,15 +75,15 @@ const box = (p, sel) => p.evaluate((sel) => { const r = document.querySelector(s
     check('Pixel: every game downloads to the phone', ['platform', ...Object.keys(manifest.games)].every((g) => st?.groups[g]));
     await ctx.setOffline(true);
     p.errors.length = 0;
-    await p.goto(`${BASE}play.html?g=cragmoor`);
-    await until(() => p.evaluate(async () => !!(await import('/games/cragmoor/game.js'))._debug?.world), 15000, 250);
+    await p.goto(`${BASE}play.html?g=cube`);
+    await until(() => p.evaluate(async () => !!(await import('/games/cube/game.js'))._debug?.S?.listed), 15000, 250);
     for (let i = 0; i < 3; i++) { await press(p, 'z'); await p.waitForTimeout(200); }
     let phase = null;
-    for (let i = 0; i < 40 && phase !== 'play'; i++) { await p.waitForTimeout(500); phase = await p.evaluate(async () => (await import('/games/cragmoor/state.js')).S?.phase).catch(() => null); }
+    for (let i = 0; i < 40 && phase !== 'play'; i++) { await p.waitForTimeout(500); phase = await p.evaluate(async () => (await import('/games/cube/game.js'))._debug.S?.phase).catch(() => null); }
     const errs = p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR_FAILED|Failed to fetch|files\.json/.test(e));
-    check('Pixel, airplane mode: Cragmoor (3D) builds its world and plays', phase === 'play' && !errs.length, `${phase}; ${errs.join('; ').slice(0, 200)}`);
+    check('Pixel, airplane mode: Cube (3D) builds its world and plays', phase === 'play' && !errs.length, `${phase}; ${errs.join('; ').slice(0, 200)}`);
     await draw3d(p);
-    await p.screenshot({ path: path.join(OUT, 'android-cragmoor-offline.png') });
+    await p.screenshot({ path: path.join(OUT, 'android-cube-offline.png') });
     await ctx.close();
   }
   await b.close();

@@ -19,8 +19,10 @@ const listed = new Set([m.platform, ...Object.values(m.games)].flatMap((g) => g.
 const ONLINE = new Set(['sw.js', 'build.json', 'files.json']);
 
 const repo = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => f && existsSync(join(ROOT, f)));
-const served = repo.filter((f) => /^(kit|icons|games\/(?!_)[^/]+)\/|^games\/[^/]+\.js$|^[^/]+\.(html|js|css|webmanifest|png|svg)$/.test(f) && !/\.(md|map)$|(^|\/)\./.test(f) && !ONLINE.has(f));
+const served = repo.filter((f) => /^(kit|icons|games\/(?!_)[^/]+)\/|^games\/[^/]+\.js$|^[^/]+\.(html|js|css|webmanifest|png|svg)$/.test(f) && !/\.(md|map)$|(^|\/)(\.|tests\/)/.test(f) && !ONLINE.has(f));
 const missing = served.filter((f) => !listed.has(f));
+const tests = [...listed].filter((f) => /(^|\/)tests\//.test(f));
+check('no test, nor a game made for testing, is in the offline list: phones don’t download them', !tests.length, tests.join(', ') || `${listed.size} files`);
 check('every page, kit file, icon and game file is in the offline list', served.length > 100 && !missing.length, missing.length ? `missing: ${missing.join(', ')} (PLATFORM in tools/precache.mjs)` : `${served.length} files`);
 
 const REFS = [/\b(?:import|from)\s*\(?\s*['"](\.{1,2}\/[^'"`$]+)['"]/g, /new URL\(\s*['"]([^'"`$:]+\.\w+)['"]\s*,\s*import\.meta\.url/g];

@@ -5,13 +5,9 @@
 //
 //   node tools/tests/browser/updates.cjs     (server: tools/test-server.sh start)
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { BASE, DUO_OPEN, launch, page, check, done, frame, until, gameReady, openFolds } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, frame, until, gameReady, openFolds } = require('../../../kit/tests/lib/arcade.cjs');
 
-const ROOT = path.join(__dirname, '..', '..', '..');
-const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'files.json'), 'utf8'));
-const GAME_IDS = Object.keys(manifest.games);
+let manifest, GAME_IDS;
 const state = (p) => p.evaluate(async () => (await import('/kit/offline.js')).offlineState());
 const waitAll = async (p, ms = 45000) => {
   const t0 = Date.now();
@@ -28,8 +24,10 @@ const gameUp = async (p) => { await gameReady(p); await frame(p); };
 const realErrors = (p) => p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR_FAILED|build\.json|Failed to fetch|files\.json/.test(e));
 
 (async () => {
+  manifest = await (await fetch(BASE + 'files.json')).json();
+  GAME_IDS = Object.keys(manifest.games);
   const b = await launch({ gl: true });
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, sw: true, fast3d: true, draws: 'asked' });   // (3D not drawn: a slow machine would still be at it when the next page is due)
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, sw: true, draws: 'asked' });   // (3D not drawn: a slow machine would still be at it when the next page is due)
   let manifestOverride = null;
   await ctx.route('**/files.json*', (r) => manifestOverride
     ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(manifestOverride) })
@@ -59,52 +57,50 @@ const realErrors = (p) => p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR
     p.errors.length = 0;
     await p.goto(`${BASE}play.html?g=${id}`);
     await gameUp(p);
-    // Cragmoor builds its world in workers that load their own files: wait until it has
-    if (id === 'cragmoor') await until(() => p.evaluate(async () => (await import('/games/cragmoor/game.js'))._debug?.world?.chunks.size >= 9), 30000, 250);
     await p.waitForTimeout(300);   // (an error would show by now)
     const ok = await p.evaluate(() => !!document.querySelector('#fa-game canvas, canvas') && !document.getElementById('fa-block')?.textContent?.includes('rror'));
     const errs = realErrors(p);
     check(`offline: ${id} opens and runs`, ok && !errs.length, errs.join('; ').slice(0, 200));
   }
-  if (GAME_IDS.includes('cragmoor')) {
-    await p.goto(`${BASE}play.html?g=cragmoor`); await gameUp(p);
+  {
+    await p.goto(`${BASE}play.html?g=cube`); await gameUp(p);
     for (let i = 0; i < 3; i++) { await p.keyboard.press('z'); await frame(p); await p.waitForTimeout(300); }
-    const world = await until(() => p.evaluate(async () => { const m = await import('/games/cragmoor/game.js'); return !!m._debug?.world; }), 20000, 250);
-    check('offline: Cragmoor builds its world', world);
+    const world = await until(() => p.evaluate(async () => { const m = await import('/games/cube/game.js'); return m._debug?.S?.phase === 'play'; }), 20000, 250);
+    check('offline: Cube (3D) starts a world', world);
   }
   await ctx.setOffline(false);
 
   // ---- one game changes: only it downloads again, and the new file is what plays
-  const snakeFile = manifest.games.snake.files[0][0];
+  const dotsFile = manifest.games.dots.files[0][0];
   const changed = JSON.parse(JSON.stringify(manifest));
-  changed.games.snake.files[0][2] = 'newhash00001';
-  changed.games.snake.hash = 'snakehash002';
-  changed.games.snake.rev = 99;
-  await ctx.route(`**/${snakeFile}?check=newhash00001`, async (r) => {
-    const res = await r.fetch({ url: BASE + snakeFile });
+  changed.games.dots.files[0][2] = 'newhash00001';
+  changed.games.dots.hash = 'dotshash002';
+  changed.games.dots.rev = 99;
+  await ctx.route(`**/${dotsFile}?check=newhash00001`, async (r) => {
+    const res = await r.fetch({ url: BASE + dotsFile });
     r.fulfill({ response: res, body: (await res.text()) + '\n// updated copy\n' });
   });
   manifestOverride = changed;
   await p.goto(BASE);
-  await until(async () => (await state(p))?.groups.snake?.hash === 'snakehash002', 15000, 250);
+  await until(async () => (await state(p))?.groups.dots?.hash === 'dotshash002', 15000, 250);
   let s2 = await state(p);
-  check('a changed game downloads by itself', s2.groups.snake?.hash === 'snakehash002' && s2.groups.snake?.rev === 99, s2.groups.snake?.hash);
-  check('other games are left alone', s2.groups.breakout?.hash === manifest.games.breakout.hash);
-  const served = await p.evaluate(async (f) => (await fetch(f)).text(), '/' + snakeFile);
+  check('a changed game downloads by itself', s2.groups.dots?.hash === 'dotshash002' && s2.groups.dots?.rev === 99, s2.groups.dots?.hash);
+  check('other games are left alone', s2.groups.menus?.hash === manifest.games.menus.hash);
+  const served = await p.evaluate(async (f) => (await fetch(f)).text(), '/' + dotsFile);
   check('the updated file is what the phone now serves', served.endsWith('// updated copy\n'));
 
   // ---- a download that fails halfway keeps the old copy
   const broken = JSON.parse(JSON.stringify(changed));
-  broken.games.snake.files[0][2] = 'brokenhash01';
-  broken.games.snake.hash = 'snakehash003';
-  await ctx.route(`**/${snakeFile}?check=brokenhash01`, (r) => r.fulfill({ status: 500, body: 'nope' }));
+  broken.games.dots.files[0][2] = 'brokenhash01';
+  broken.games.dots.hash = 'dotshash003';
+  await ctx.route(`**/${dotsFile}?check=brokenhash01`, (r) => r.fulfill({ status: 500, body: 'nope' }));
   manifestOverride = broken;
   const r3 = await p.evaluate(async () => (await import('/kit/updates.js')).checkForUpdates({ reason: 'manual' }));
   s2 = await state(p);
-  check('a failed download keeps the working copy', r3.status === 'error' && s2.groups.snake?.hash === 'snakehash002', `${r3.status}: ${s2.groups.snake?.hash}`);
+  check('a failed download keeps the working copy', r3.status === 'error' && s2.groups.dots?.hash === 'dotshash002', `${r3.status}: ${s2.groups.dots?.hash}`);
   await ctx.setOffline(true);
   p.errors.length = 0;
-  await p.goto(`${BASE}play.html?g=snake`); await gameUp(p); await p.waitForTimeout(300);
+  await p.goto(`${BASE}play.html?g=dots`); await gameUp(p); await p.waitForTimeout(300);
   check('…and that copy still plays offline', !realErrors(p).length, realErrors(p).join('; '));
   await ctx.setOffline(false);
 
@@ -129,7 +125,7 @@ const realErrors = (p) => p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|ERR
   await p.click('#upd-check');
   await until(() => p.evaluate(() => /Everything is up to date/.test(document.querySelector('section:has(#upd-check)')?.innerText || '')), 10000);
   const text = await p.innerText('section:has(#upd-check)');
-  check('Settings lists the platform and every game with versions', /Platform/.test(text) && /Snake[\s\S]*v99/.test(text) && GAME_IDS.length <= (text.match(/Up to date|On this phone/g) || []).length,
+  check('Settings lists the platform and every game with versions', /Platform/.test(text) && /Dots[\s\S]*v99/.test(text) && GAME_IDS.length <= (text.match(/Up to date|On this phone/g) || []).length,
     text.replace(/\n+/g, ' | ').slice(0, 200));
   check('Check now reports up to date', /Everything is up to date/.test(text));
   let used = '';

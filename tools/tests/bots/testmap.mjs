@@ -38,7 +38,7 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
   const unknown = files.filter((f) => !known(f));
   check('every file in the repository has a rule in tools/tests/map.mjs (none runs everything by surprise)', !unknown.length,
     unknown.length ? `no rule: ${unknown.slice(0, 12).join(', ')}${unknown.length > 12 ? ` (+${unknown.length - 12})` : ''}. Kit files go in KIT, others in PATHS (tests: [] if none apply)` : `${files.length} files`);
-  const kitFiles = files.filter((f) => f.startsWith('kit/') && /\.(js|css|mjs)$/.test(f) && !CORE.some((re) => re.test(f)));
+  const kitFiles = files.filter((f) => f.startsWith('kit/') && !f.startsWith('kit/tests/') && /\.(js|css|mjs)$/.test(f) && !CORE.some((re) => re.test(f)));
   const noRule = kitFiles.filter((f) => !kitRule(f));
   check('every kit module has a KIT rule (its contract tests and which games use it)', !noRule.length, noRule.join(', ') || `${kitFiles.length} files`);
   const lonely = kitFiles.filter((f) => kitRule(f) && !kitContracts(f, tests).length && !kitRule(f).uses);

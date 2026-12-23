@@ -26,7 +26,7 @@ const device = (name) => {
   if (name) c.setName(name);
   return { v, c };
 };
-const title = (id) => ({ cragmoor: 'Cragmoor', karts: 'Kart Rally' })[id];
+const title = (id) => ({ cube: 'Cube', meet: 'Meet' })[id];
 
 try {
   const ann = device('Ann'), bob = device('Bob');
@@ -71,15 +71,15 @@ try {
   check('three words (a code older apps made) are not a code any more', (await confirmFor(ann.c, 'otter-maple-ruby')).bad);
 
   // ---------------------------------------------------------------- sharing a world
-  await ann.v.write('cragmoor', 'world.w1', 'meta', { name: 'Misty Heath' });
-  await ann.c.worldName('cragmoor', 'w1', 'Misty Heath');
-  const meta = await ann.c.worldMeta('cragmoor', 'w1');
+  await ann.v.write('cube', 'world.w1', 'meta', { name: 'Misty Heath' });
+  await ann.c.worldName('cube', 'w1', 'Misty Heath');
+  const meta = await ann.c.worldMeta('cube', 'w1');
   check('a world made here is ours before it was ever online', meta.role === 'owner');
-  const w1 = await ann.c.worldInfo('cragmoor', 'w1'), inv = await ann.c.invite(w1.uuid);
+  const w1 = await ann.c.worldInfo('cube', 'w1'), inv = await ann.c.invite(w1.uuid);
   check('Invite: a code of four words and its link (the world registered on the way)', inv.code.split('-').length === 4 && inv.link.endsWith(`#w=${inv.code}`) && w1.role === 'owner');
   check('…the same code each time until New code', (await ann.c.invite(w1.uuid)).code === inv.code);
   card = await confirmFor(bob.c, inv.code, { gameTitle: title, how: 'link' });
-  check('an invite opened from a link: one card, "Join Misty Heath, Ann’s world?" with the game', card.kind === 'invite' && card.title === 'Join Misty Heath, Ann’s world?' && card.text[0].startsWith('Cragmoor') && (await ann.c.members(w1.uuid)).length === 1, card.title);
+  check('an invite opened from a link: one card, "Join Misty Heath, Ann’s world?" with the game', card.kind === 'invite' && card.title === 'Join Misty Heath, Ann’s world?' && card.text[0].startsWith('Cube') && (await ann.c.members(w1.uuid)).length === 1, card.title);
   let news = null, up = false;
   ann.c.onSocket((m) => { up ||= m.t === 'welcome'; if (m.added) news = m.added; });
   ann.c.start(); bob.c.start();
@@ -93,7 +93,7 @@ try {
   check('…scanning it again: in again, nobody new', again.world.id === w1.uuid && !again.world.added);
   await bob.c.syncNow();
   const bw = await bob.c.localWorld(w1.uuid);
-  check('…it’s in Bob’s worlds (on all his devices: it comes from his list online)', !!bw && (await bob.c.worldMeta('cragmoor', bw)).role === 'member', bw);
+  check('…it’s in Bob’s worlds (on all his devices: it comes from his list online)', !!bw && (await bob.c.worldMeta('cube', bw)).role === 'member', bw);
   check('anyone in it can invite: Bob shows the same code', (await bob.c.invite(w1.uuid)).code === inv.code);
   const threw = await bob.c.newInvite(w1.uuid).catch((e) => e.code);
   check('…New code is the owner’s alone', threw === 'owner_only', threw);
@@ -119,18 +119,18 @@ try {
   check('an invite used makes friends: Bob is on Ann’s list and Ann on Bob’s', fa.list.some((f) => f.name === 'Bob') && fb.list.some((f) => f.name === 'Ann'));
   check('…Cat too (she joined by a code), even though she was removed from the world', fa.list.some((f) => f.name === 'Cat'));
   check('the defaults: auto-add friends and show presence', ann.c.prefs().auto_friends === true && ann.c.prefs().show_presence === true);
-  ann.c.setActivity('cragmoor', 'Misty Heath');
-  check('a friend online shows the game and place (the list refreshes by itself)', await until(() => fb.list.find((f) => f.name === 'Ann')?.playing?.game === 'cragmoor'), JSON.stringify(fb.list));
-  check('…"Cragmoor · Misty Heath"', placeOf(fb.list.find((f) => f.name === 'Ann'), title) === 'Cragmoor · Misty Heath');
+  ann.c.setActivity('cube', 'Misty Heath');
+  check('a friend online shows the game and place (the list refreshes by itself)', await until(() => fb.list.find((f) => f.name === 'Ann')?.playing?.game === 'cube'), JSON.stringify(fb.list));
+  check('…"Cube · Misty Heath"', placeOf(fb.list.find((f) => f.name === 'Ann'), title) === 'Cube · Misty Heath');
   await ann.c.setPrefs({ show_presence: false });
   check('hide presence: friends see you offline', await until(() => fb.list.find((f) => f.name === 'Ann')?.online === false));
   await ann.c.setPrefs({ show_presence: true });
   check('…and online again when shown', await until(() => fb.list.find((f) => f.name === 'Ann')?.online === true));
 
   // ask to join: Ann plays a world Bob isn't in
-  await ann.v.write('cragmoor', 'world.w2', 'meta', { name: 'Amber Fen' });
-  await ann.c.worldName('cragmoor', 'w2', 'Amber Fen');
-  const w2 = await ann.c.worldInfo('cragmoor', 'w2');
+  await ann.v.write('cube', 'world.w2', 'meta', { name: 'Amber Fen' });
+  await ann.c.worldName('cube', 'w2', 'Amber Fen');
+  const w2 = await ann.c.worldInfo('cube', 'w2');
   await ann.c.syncNow();
   // present in it over the socket (what online play does)
   const sockA = new WebSocket(srv.url.replace('http', 'ws') + '/ws');

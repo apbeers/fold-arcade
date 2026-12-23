@@ -94,35 +94,35 @@ const quiet = (fn) => { const w = console.warn; console.warn = () => {}; return 
 {
   const V = fresh();
   V.set('platform', 'settings', 'sound', false);
-  V.set('snake', 'store', 'x', 1);
-  V.set('snake', 'scores', 'list', [{ score: 5 }]);
-  V.set('snake', 'stats', 'dev.a', { plays: 1 });
-  V.set('snake', 'device', 'graphics', 'low');
-  await V.write('snake', 'save', 'slot', { v: 2, at: 1, data: {} });
-  await V.write('snake', 'db', 'level', { a: 1 });
-  await V.write('snake', 'keep', 'save.kept.v1', { v: 1 });
-  await V.write('cragmoor', 'world.abc', 'meta', { sv: 3 });
-  await V.write('cragmoor', 'world.abc', 'format', { v: 3 });
-  const kinds = [['platform', 'settings', 'sound'], ['snake', 'store', 'x'], ['snake', 'scores', 'list'], ['snake', 'stats', 'dev.a'], ['snake', 'device', 'graphics'],
-    ['snake', 'save', 'slot'], ['snake', 'db', 'level'], ['snake', 'keep', 'save.kept.v1'], ['cragmoor', 'world.abc', 'meta']];
+  V.set('dots', 'store', 'x', 1);
+  V.set('dots', 'scores', 'list', [{ score: 5 }]);
+  V.set('dots', 'stats', 'dev.a', { plays: 1 });
+  V.set('dots', 'device', 'graphics', 'low');
+  await V.write('dots', 'save', 'slot', { v: 2, at: 1, data: {} });
+  await V.write('dots', 'db', 'level', { a: 1 });
+  await V.write('dots', 'keep', 'save.kept.v1', { v: 1 });
+  await V.write('cube', 'world.abc', 'meta', { sv: 3 });
+  await V.write('cube', 'world.abc', 'format', { v: 3 });
+  const kinds = [['platform', 'settings', 'sound'], ['dots', 'store', 'x'], ['dots', 'scores', 'list'], ['dots', 'stats', 'dev.a'], ['dots', 'device', 'graphics'],
+    ['dots', 'save', 'slot'], ['dots', 'db', 'level'], ['dots', 'keep', 'save.kept.v1'], ['cube', 'world.abc', 'meta']];
   const got = [];
   for (const [s, st, k] of kinds) got.push(await V.version(s, st, k));
   check('every kind of record the vault writes carries a version you can read', got.every((v) => v === 1), got.join());
   check('…the registry names each kind', ['settings', 'store', 'scores', 'stats', 'device', 'save', 'db', 'world', 'keep'].every((k) => KINDS[k] >= 1) && kindOf('world.x') === 'world' && recordVersion('world.x') === KINDS.world);
   check('a record with no version (written before there were any) reads as version 1', await (async () => {
-    await V.sync.applyCloud('snake/db/old', { v: 5, at: 1, r: 2 });          // a record as the cloud merge makes it, no sv
-    return (await V.version('snake', 'db', 'old')) === 1;
+    await V.sync.applyCloud('dots/db/old', { v: 5, at: 1, r: 2 });          // a record as the cloud merge makes it, no sv
+    return (await V.version('dots', 'db', 'old')) === 1;
   })());
-  check('a record that is not there has no version', (await V.version('snake', 'db', 'nope')) === null);
+  check('a record that is not there has no version', (await V.version('dots', 'db', 'nope')) === null);
   check('what a game owns is read from its data: a save’s v, a world’s sv and format',
     ownVersion('save', 'slot', { v: 4 }) === 4 && ownVersion('world.a', 'meta', { sv: 3 }) === 3 && ownVersion('world.a', 'meta', {}) === 1 && ownVersion('world.a', 'format', { v: 2 }) === 2 && ownVersion('world.a', 'format', {}) === 1);
-  registerGame('snake', { save: 2 });
+  registerGame('dots', { save: 2 });
   const rep = versionsReport();
-  check('Copy report’s list has the layout, the kinds and each game’s own versions', rep.layout === LAYOUT_VERSION && rep.kinds.save === 1 && rep.games.snake.save === 2);
+  check('Copy report’s list has the layout, the kinds and each game’s own versions', rep.layout === LAYOUT_VERSION && rep.kinds.save === 1 && rep.games.dots.save === 2);
   // the version survives an upload (clean record) and is not lost on a cloud round trip
-  const rec = await V.sync.recOf('snake/store/x');
-  await V.sync.markPushed('snake/store/x', rec.at, 3);
-  check('…and an upload keeps it', (await V.sync.recOf('snake/store/x')).sv === 1);
+  const rec = await V.sync.recOf('dots/store/x');
+  await V.sync.markPushed('dots/store/x', rec.at, 3);
+  check('…and an upload keeps it', (await V.sync.recOf('dots/store/x')).sv === 1);
 }
 
 // ---------------------------------------------------------------- the commit that wrote a record
@@ -132,24 +132,24 @@ const quiet = (fn) => { const w = console.warn; console.warn = () => {}; return 
   setCommit('abc1234ffff');
   check('a commit is kept as 7 characters, and anything that isn’t one is ignored', codeCommit() === 'abc1234' && (setCommit('nonsense'), codeCommit() === 'abc1234'));
   V.set('platform', 'settings', 'sound', false);
-  V.set('snake', 'scores', 'list', [{ score: 1 }]);
-  await V.write('snake', 'save', 'slot', { v: 1, at: 1, data: { n: 1 } });
-  await V.write('cragmoor', 'world.abc', 'meta', { sv: 3 });
-  await V.write('cragmoor', 'world.abc', 'format', { v: 3 });
-  await V.write('cragmoor', 'world.abc', '0,2', { b: new Uint16Array(2), m: new Uint16Array(2) });
-  await V.write('cragmoor', 'world.abc', 'changes', [1, 2, 3, 4, 5]);
+  V.set('dots', 'scores', 'list', [{ score: 1 }]);
+  await V.write('dots', 'save', 'slot', { v: 1, at: 1, data: { n: 1 } });
+  await V.write('cube', 'world.abc', 'meta', { sv: 3 });
+  await V.write('cube', 'world.abc', 'format', { v: 3 });
+  await V.write('cube', 'world.abc', '0,2', { b: new Uint16Array(2), m: new Uint16Array(2) });
+  await V.write('cube', 'world.abc', 'changes', [1, 2, 3, 4, 5]);
   const by = async (s, st, k) => V.writtenBy(s, st, k);
-  check('settings, scores, a save, a world’s meta and format are stamped with the commit', (await by('platform', 'settings', 'sound')) === 'abc1234' && (await by('snake', 'scores', 'list')) === 'abc1234' && (await by('snake', 'save', 'slot')) === 'abc1234' && (await by('cragmoor', 'world.abc', 'meta')) === 'abc1234' && (await by('cragmoor', 'world.abc', 'format')) === 'abc1234');
-  check('…a world’s chunk pieces and change list are not (the bytes would add up)', (await by('cragmoor', 'world.abc', '0,2')) === null && (await by('cragmoor', 'world.abc', 'changes')) === null && stamped('world.x', 'meta') && !stamped('world.x', '1,1'));
-  check('the stamp changes nothing a game reads back', V.get('platform', 'settings', 'sound') === false && (await V.read('snake', 'save', 'slot')).data.n === 1 && JSON.stringify(V.get('snake', 'scores', 'list')) === '[{"score":1}]');
+  check('settings, scores, a save, a world’s meta and format are stamped with the commit', (await by('platform', 'settings', 'sound')) === 'abc1234' && (await by('dots', 'scores', 'list')) === 'abc1234' && (await by('dots', 'save', 'slot')) === 'abc1234' && (await by('cube', 'world.abc', 'meta')) === 'abc1234' && (await by('cube', 'world.abc', 'format')) === 'abc1234');
+  check('…a world’s chunk pieces and change list are not (the bytes would add up)', (await by('cube', 'world.abc', '0,2')) === null && (await by('cube', 'world.abc', 'changes')) === null && stamped('world.x', 'meta') && !stamped('world.x', '1,1'));
+  check('the stamp changes nothing a game reads back', V.get('platform', 'settings', 'sound') === false && (await V.read('dots', 'save', 'slot')).data.n === 1 && JSON.stringify(V.get('dots', 'scores', 'list')) === '[{"score":1}]');
   setCommit('def5678');
-  await V.write('cragmoor', 'world.abc', 'meta', { sv: 3 });
-  check('a world written by a newer commit takes that commit', (await by('cragmoor', 'world.abc', 'meta')) === 'def5678' && (await by('cragmoor', 'world.abc', 'format')) === 'abc1234');
+  await V.write('cube', 'world.abc', 'meta', { sv: 3 });
+  check('a world written by a newer commit takes that commit', (await by('cube', 'world.abc', 'meta')) === 'def5678' && (await by('cube', 'world.abc', 'format')) === 'abc1234');
   check('a record is never rewritten just to add the stamp (reading changes nothing)', (await by('platform', 'settings', 'sound')) === 'abc1234');
   // data from before stamps
-  await V.sync.applyCloud('snake/db/old', { v: 5, at: 1, r: 2 });
-  await V.sync.applyCloud('snake/store/old', { v: 6, at: 1, r: 2 });
-  check('data with no stamp is unknown (null), counts as version 1, and loads as ever', (await by('snake', 'db', 'old')) === null && (await V.version('snake', 'db', 'old')) === 1 && (await V.read('snake', 'db', 'old')) === 5 && V.get('snake', 'store', 'old') === 6);
+  await V.sync.applyCloud('dots/db/old', { v: 5, at: 1, r: 2 });
+  await V.sync.applyCloud('dots/store/old', { v: 6, at: 1, r: 2 });
+  check('data with no stamp is unknown (null), counts as version 1, and loads as ever', (await by('dots', 'db', 'old')) === null && (await V.version('dots', 'db', 'old')) === 1 && (await V.read('dots', 'db', 'old')) === 5 && V.get('dots', 'store', 'old') === 6);
   const rec = await runMigrations({ vault: V, lock: false, scripts: [{ id: 'z', title: 'z', from: 0, to: 1, run: async () => ({}) }] });
   check('the migration record says which commit ran each script, and carries the stamp', migrationRecord(V).ran.z.cm === 'def5678' && (await by('platform', 'device', 'migrations')) === 'def5678' && !rec.failed);
   check('Copy report lists the running commit with the versions', versionsReport().commit === 'def5678');

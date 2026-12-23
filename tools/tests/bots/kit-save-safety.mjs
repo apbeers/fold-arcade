@@ -19,7 +19,7 @@ try { srv = await startServer({ env: { WORLD_QUOTA_BYTES: '20000', RATE_CODES: '
 const phone = (o = {}) => {
   const v = createVault({ local: null, idb: null, report: false, ...o });
   const c = createCloud(v, { url: srv.url, socket: false, now: o.now });
-  return { v, c, worlds: makeWorlds('cragmoor', v, c), store: (id) => v.store('cragmoor', `world.${id}`) };
+  return { v, c, worlds: makeWorlds('cube', v, c), store: (id) => v.store('cube', `world.${id}`) };
 };
 const kept = async (p, space, pre) => (await p.v.entries(space, 'keep', pre)).map(([, x]) => x);
 const onServer = async (p, path) => Object.fromEntries((await p.c._call('GET', path)).pieces.filter((x) => !x.deleted).map((x) => [x.key, x.data?.v]));
@@ -32,22 +32,22 @@ try {
   await ann.store(wid).set('0,0', { b: [1, 2] });
   await ann.c.syncNow();
   await bob.c.syncNow();
-  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cragmoor', wid)).uuid)).code);
+  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cube', wid)).uuid)).code);
   await bob.store(own).set('meta', { name: 'Bob’s own' });
   await bob.c.syncNow();
   check('a friend’s world comes down to the one who joined', (await bob.store(wid).get('meta'))?.day === 3);
-  await clearGame('cragmoor', bob.v, bob.c);
+  await clearGame('cube', bob.v, bob.c);
   await bob.c.syncNow(); await ann.c.syncNow();
   check('Clear: a friend’s world stays, the player’s own is archived', (await bob.worlds.ids()).join() === wid && (await bob.worlds.gone()).join() === own);
   check('…the friend’s world is whole, for its owner and online', (await ann.store(wid).get('meta'))?.day === 3 && !!(await ann.store(wid).get('0,0')) && !!(await onServer(ann, `/api/worlds/${wid}/saves`)).meta);
   check('…he is still in it, and his own is archived online too', (await bob.c._call('GET', '/api/worlds')).worlds.map((w) => w.id).join() === wid && (await bob.c.archivedWorlds()).map((w) => w.id).join() === own);
   await bob.worlds.remove(wid); await bob.c.syncNow();
-  check('Leaving it: it’s off his lists, whole for its owner', !(await bob.worlds.ids()).length && (await ann.c.members((await ann.c.worldInfo('cragmoor', wid)).uuid)).length === 1 && !!(await onServer(ann, `/api/worlds/${wid}/saves`)).meta);
+  check('Leaving it: it’s off his lists, whole for its owner', !(await bob.worlds.ids()).length && (await ann.c.members((await ann.c.worldInfo('cube', wid)).uuid)).length === 1 && !!(await onServer(ann, `/api/worlds/${wid}/saves`)).meta);
   await bob.c.syncNow();
   check('…and it doesn’t come back by itself', !(await bob.worlds.ids()).length && !(await bob.worlds.list({ online: false })).length);
 
   // an app from before this still sends deletes for a friend's world: the server doesn't do it
-  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cragmoor', wid)).uuid)).code);
+  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cube', wid)).uuid)).code);
   await bob.c.syncNow();
   await bob.store(wid).del('0,0'); await bob.store(wid).del('meta');
   await bob.c.syncNow(); await ann.c.syncNow();
@@ -69,24 +69,24 @@ try {
   check('…and the game is told, to take it off its list', (await ann2.worlds.gone()).join() === wid && (await bob.worlds.gone()).includes(wid));
 
   // ---------------------------------------------------------------- signing in on a device with its own saves
-  await ann.v.write('snake', 'save', 'slot', { v: 1, at: 1, data: { len: 90 } });
+  await ann.v.write('dots', 'save', 'slot', { v: 1, at: 1, data: { len: 90 } });
   await ann.c.syncNow();
   const tab = phone();
-  await tab.v.write('snake', 'save', 'slot', { v: 1, at: 2, data: { len: 2 } });        // newer, and nearly nothing
-  await tab.v.write('karts', 'save', 'slot', { v: 1, at: 2, data: { lap: 4 } });
+  await tab.v.write('dots', 'save', 'slot', { v: 1, at: 2, data: { len: 2 } });        // newer, and nearly nothing
+  await tab.v.write('meet', 'save', 'slot', { v: 1, at: 2, data: { lap: 4 } });
   await tab.c.syncNow();
   await tab.c.signIn(await ann.c.playerCode());
   await tab.c.syncNow(); await ann.c.syncNow();
-  check('signing in: the account’s save wins, here and online', (await tab.v.read('snake', 'save', 'slot'))?.data.len === 90 && (await ann.v.read('snake', 'save', 'slot'))?.data.len === 90);
-  check('…this device’s own is put aside, not lost', (await kept(tab, 'snake', 'sync.save/slot.'))[0]?.data.len === 2);
-  check('…and a game the account has nothing for keeps this device’s', (await ann.v.read('karts', 'save', 'slot'))?.data.lap === 4);
-  await tab.v.write('snake', 'save', 'slot', { v: 1, at: 3, data: { len: 95 } });
+  check('signing in: the account’s save wins, here and online', (await tab.v.read('dots', 'save', 'slot'))?.data.len === 90 && (await ann.v.read('dots', 'save', 'slot'))?.data.len === 90);
+  check('…this device’s own is put aside, not lost', (await kept(tab, 'dots', 'sync.save/slot.'))[0]?.data.len === 2);
+  check('…and a game the account has nothing for keeps this device’s', (await ann.v.read('meet', 'save', 'slot'))?.data.lap === 4);
+  await tab.v.write('dots', 'save', 'slot', { v: 1, at: 3, data: { len: 95 } });
   await tab.c.syncNow(); await ann.c.syncNow();
-  check('…what’s played after signing in syncs as usual', (await ann.v.read('snake', 'save', 'slot'))?.data.len === 95);
+  check('…what’s played after signing in syncs as usual', (await ann.v.read('dots', 'save', 'slot'))?.data.len === 95);
 
   // ---------------------------------------------------------------- the app closed half way through signing in
-  const half = phone(), hers = (await ann.v.read('snake', 'save', 'slot')).data.len;
-  await half.v.write('snake', 'save', 'slot', { v: 1, at: 2, data: { len: 3 } });
+  const half = phone(), hers = (await ann.v.read('dots', 'save', 'slot')).data.len;
+  await half.v.write('dots', 'save', 'slot', { v: 1, at: 2, data: { len: 3 } });
   await half.c.syncNow();
   const reset = half.v.sync.resetRevisions, wasHalf = half.c.player().id;
   half.v.sync.resetRevisions = () => new Promise(() => {});                    // (its storage never answers)
@@ -96,32 +96,32 @@ try {
   half.v.sync.resetRevisions = reset;
   const again = createCloud(half.v, { url: srv.url, socket: false });          // the app opened again
   await again.syncNow();
-  check('…and the next start finishes it: Ann’s save is here, this device’s own put aside', (await half.v.read('snake', 'save', 'slot'))?.data.len === hers && (await kept(half, 'snake', '')).some((x) => x.value?.data?.len === 3 || x.v?.data?.len === 3 || JSON.stringify(x).includes('"len":3')), JSON.stringify([await half.v.read('snake', 'save', 'slot'), await kept(half, 'snake', '')]).slice(0, 300));
+  check('…and the next start finishes it: Ann’s save is here, this device’s own put aside', (await half.v.read('dots', 'save', 'slot'))?.data.len === hers && (await kept(half, 'dots', '')).some((x) => x.value?.data?.len === 3 || x.v?.data?.len === 3 || JSON.stringify(x).includes('"len":3')), JSON.stringify([await half.v.read('dots', 'save', 'slot'), await kept(half, 'dots', '')]).slice(0, 300));
   await ann.c.syncNow();
-  check('…and hers online is as it was', (await ann.v.read('snake', 'save', 'slot'))?.data.len === hers);
+  check('…and hers online is as it was', (await ann.v.read('dots', 'save', 'slot'))?.data.len === hers);
 
   // ---------------------------------------------------------------- a game open on two devices
-  const open = async (p) => { await p.c.fresh(['g:snake']); return makeSave('snake', 1, {}, await openSaves('snake', p.v), p.v); };
+  const open = async (p) => { await p.c.fresh(['g:dots']); return makeSave('dots', 1, {}, await openSaves('dots', p.v), p.v); };
   const onAnn = await open(ann);
-  await tab.v.write('snake', 'save', 'slot', { v: 1, at: 4, data: { len: 120 } }); await tab.c.syncNow();
+  await tab.v.write('dots', 'save', 'slot', { v: 1, at: 4, data: { len: 120 } }); await tab.c.syncNow();
   check('starting a game first gets what another device saved (a short pull)', (await open(ann)).read()?.data.len === 120);
   await ann.c.syncNow();
   const game = await open(ann);
   let offered = null; game.onNewer((x) => { offered = x; });
   game.write({ len: 120 }); await ann.c.syncNow(); await tab.c.syncNow();
-  await tab.v.write('snake', 'save', 'slot', { v: 1, at: 5, data: { len: 200 } }); await tab.c.syncNow();
+  await tab.v.write('dots', 'save', 'slot', { v: 1, at: 5, data: { len: 200 } }); await tab.c.syncNow();
   await ann.c.syncNow(); await ann.v.idle();
   check('a newer save arriving while it’s open is offered, not taken silently', offered?.data.len === 200 && game.read().data.len === 120);
   game.clear(); await ann.v.idle();
-  check('…a game over here doesn’t delete it', (await ann.v.read('snake', 'save', 'slot'))?.data.len === 200);
+  check('…a game over here doesn’t delete it', (await ann.v.read('dots', 'save', 'slot'))?.data.len === 200);
   game.write({ len: 5 }); await ann.v.idle();
-  check('…and saving over it puts it aside first', (await kept(ann, 'snake', 'sync.save/slot.')).some((x) => x.data.len === 200) && (await ann.v.read('snake', 'save', 'slot')).data.len === 5);
-  await putBack('snake', (await savesAside('snake', ann.v))[0].key, ann.v);
-  check('…from where Settings can put it back, and the other goes aside', (await ann.v.read('snake', 'save', 'slot')).data.len === 200 && (await kept(ann, 'snake', 'sync.save/slot.')).some((x) => x.data.len === 5));
+  check('…and saving over it puts it aside first', (await kept(ann, 'dots', 'sync.save/slot.')).some((x) => x.data.len === 200) && (await ann.v.read('dots', 'save', 'slot')).data.len === 5);
+  await putBack('dots', (await savesAside('dots', ann.v))[0].key, ann.v);
+  check('…from where Settings can put it back, and the other goes aside', (await ann.v.read('dots', 'save', 'slot')).data.len === 200 && (await kept(ann, 'dots', 'sync.save/slot.')).some((x) => x.data.len === 5));
   onAnn.write({ len: 95 });
-  await ann.v.write('snake', 'save', 'slot', { v: 1, at: 6, data: { len: 95 } }); await ann.c.syncNow(); await tab.c.syncNow();
+  await ann.v.write('dots', 'save', 'slot', { v: 1, at: 6, data: { len: 95 } }); await ann.c.syncNow(); await tab.c.syncNow();
   const t0 = Date.now(), nowhere = createCloud(ann.v, { url: 'http://10.255.255.1', socket: false });
-  await nowhere.fresh(['g:snake'], 400);
+  await nowhere.fresh(['g:dots'], 400);
   check('…and a connection that doesn’t answer holds the start up only briefly', Date.now() - t0 < 900, `${Date.now() - t0} ms`);
 
   await tab.v.write('zebra', 'save', 'slot', { v: 1, data: 1 }); await tab.c.syncNow();
@@ -130,26 +130,26 @@ try {
 
   // ---------------------------------------------------------------- erase all
   const me = tab.c.player().id;
-  await eraseAll(['snake', 'karts', 'cragmoor'], tab.v, tab.c);
-  check('Erase all: the saves go, the sign-in stays', !(await tab.v.read('snake', 'save', 'slot')) && !(await tab.v.read('karts', 'save', 'slot')) && tab.c.player()?.id === me);
+  await eraseAll(['dots', 'meet', 'cube'], tab.v, tab.c);
+  check('Erase all: the saves go, the sign-in stays', !(await tab.v.read('dots', 'save', 'slot')) && !(await tab.v.read('meet', 'save', 'slot')) && tab.c.player()?.id === me);
   await tab.c.syncNow(); await ann.c.syncNow();
-  check('…on the other devices too', !(await ann.v.read('snake', 'save', 'slot')));
-  const list = await archivedSaves(['snake', 'karts', 'cragmoor'], ann.v, ann.c);
-  for (const e of list.filter((x) => x.game === 'snake' || x.game === 'karts')) await restoreArchived(e, ann.v, ann.c);
+  check('…on the other devices too', !(await ann.v.read('dots', 'save', 'slot')));
+  const list = await archivedSaves(['dots', 'meet', 'cube'], ann.v, ann.c);
+  for (const e of list.filter((x) => x.game === 'dots' || x.game === 'meet')) await restoreArchived(e, ann.v, ann.c);
   await ann.c.syncNow(); await tab.c.syncNow();
-  check('…and all of it is archived: restored on another device, it’s back on both', (await ann.v.read('snake', 'save', 'slot'))?.data.len === 95 && (await tab.v.read('snake', 'save', 'slot'))?.data.len === 95 && (await tab.v.read('karts', 'save', 'slot'))?.data.lap === 4);
+  check('…and all of it is archived: restored on another device, it’s back on both', (await ann.v.read('dots', 'save', 'slot'))?.data.len === 95 && (await tab.v.read('dots', 'save', 'slot'))?.data.len === 95 && (await tab.v.read('meet', 'save', 'slot'))?.data.lap === 4);
 
   // ---------------------------------------------------------------- signed out by the server
   const others = (await ann.c.devices()).filter((d) => !d.current);
   for (const d of others) await ann.c.signOutDevice(d.id);
-  tab.v.set('snake', 'store', 'speed', 7);
+  tab.v.set('dots', 'store', 'speed', 7);
   await tab.c.syncNow(); await tab.c.syncNow();
-  check('signed out: no new player is made, the status says so, nothing is lost', tab.c.player() === null && tab.c.signedOut()?.id === me && tab.v.status().cloud.state === 'signed_out' && tab.v.get('snake', 'store', 'speed') === 7);
+  check('signed out: no new player is made, the status says so, nothing is lost', tab.c.player() === null && tab.c.signedOut()?.id === me && tab.v.status().cloud.state === 'signed_out' && tab.v.get('dots', 'store', 'speed') === 7);
   let why = null;
   await tab.c.request('GET', '/api/me').catch((e) => { why = e.code; });
   check('…nor by going online to play', why === 'signed_out' && tab.c.player() === null, why);
   await tab.c.signIn(await ann.c.playerCode()); await tab.c.syncNow(); await ann.c.syncNow();
-  check('signed in again as the same player: what was changed meanwhile goes up', ann.v.get('snake', 'store', 'speed') === 7 && !tab.c.signedOut());
+  check('signed in again as the same player: what was changed meanwhile goes up', ann.v.get('dots', 'store', 'speed') === 7 && !tab.c.signedOut());
 
   // ---------------------------------------------------------------- one store refused
   const full = tab.worlds.newId();
@@ -165,31 +165,31 @@ try {
   // ---------------------------------------------------------------- a phone whose clock is wrong
   const wrong = phone({ now: () => Date.now() + 86400e3 });       // a day ahead
   await wrong.c.signIn(await ann.c.playerCode()); await wrong.c.syncNow();
-  await wrong.v.write('trucks', 'save', 'slot', { v: 1, data: 'old' });
+  await wrong.v.write('duel', 'save', 'slot', { v: 1, data: 'old' });
   await wrong.c.syncNow(); await ann.c.syncNow();
   await new Promise((r) => setTimeout(r, 5200));
-  await ann.v.write('trucks', 'save', 'slot', { v: 1, data: 'mine' });
-  wrong.v.set('trucks', 'store', 'x', 1);
-  await wrong.v.write('trucks', 'save', 'slot', { v: 1, data: 'old 2' });
+  await ann.v.write('duel', 'save', 'slot', { v: 1, data: 'mine' });
+  wrong.v.set('duel', 'store', 'x', 1);
+  await wrong.v.write('duel', 'save', 'slot', { v: 1, data: 'old 2' });
   await wrong.c.syncNow();
   await new Promise((r) => setTimeout(r, 50));
-  await ann.v.write('trucks', 'save', 'slot', { v: 1, data: 'newest' });
+  await ann.v.write('duel', 'save', 'slot', { v: 1, data: 'newest' });
   await ann.c.syncNow(); await wrong.c.syncNow();
-  check('the newest save wins even over a phone whose clock is a day ahead', (await ann.v.read('trucks', 'save', 'slot'))?.data === 'newest' && (await wrong.v.read('trucks', 'save', 'slot'))?.data === 'newest');
-  check('…and the one that lost is kept on the device that saw it', (await kept(ann, 'trucks', 'sync.save/slot.')).some((x) => x.data === 'old 2'));
+  check('the newest save wins even over a phone whose clock is a day ahead', (await ann.v.read('duel', 'save', 'slot'))?.data === 'newest' && (await wrong.v.read('duel', 'save', 'slot'))?.data === 'newest');
+  check('…and the one that lost is kept on the device that saw it', (await kept(ann, 'duel', 'sync.save/slot.')).some((x) => x.data === 'old 2'));
 
   const slow = phone({ now: () => Date.now() - 86400e3 });       // a day behind
   await slow.c.signIn(await ann.c.playerCode()); await slow.c.syncNow();
-  await ann.v.write('trucks', 'save', 'slot', { v: 1, data: 'before' });
+  await ann.v.write('duel', 'save', 'slot', { v: 1, data: 'before' });
   await new Promise((r) => setTimeout(r, 300));
-  await slow.v.write('trucks', 'save', 'slot', { v: 1, data: 'after' });
+  await slow.v.write('duel', 'save', 'slot', { v: 1, data: 'after' });
   await ann.c.syncNow(); await slow.c.syncNow(); await ann.c.syncNow();
-  check('…and a phone whose clock is a day behind doesn’t lose what it saved last', (await ann.v.read('trucks', 'save', 'slot'))?.data === 'after');
+  check('…and a phone whose clock is a day behind doesn’t lose what it saved last', (await ann.v.read('duel', 'save', 'slot'))?.data === 'after');
 
   // ---------------------------------------------------------------- a world being hosted
   const shared = ann.worlds.newId();
   await ann.store(shared).set('meta', { day: 1 }); await ann.c.syncNow();
-  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cragmoor', shared)).uuid)).code); await bob.c.syncNow();
+  await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cube', shared)).uuid)).code); await bob.c.syncNow();
   const hosted = { fetch: async (u, o) => {      // the server says Bob's phone hosts it
     const r = await fetch(u, o);
     if (!/\/api\/worlds$/.test(u) || o.method !== 'GET') return r;

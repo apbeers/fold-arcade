@@ -25,7 +25,7 @@ const T = 'tools/tests';
 // ---------------------------------------------------------------- the rules (edit these)
 
 // Paths whose change can break anything: the whole suite runs.
-export const CORE = [/^kit\/kit\.(js|css)$/, /^play\.html$/, /^sw\.js$/, /^tools\/tests\/run\.sh$/];
+export const CORE = [/^kit\/kit\.(js|css)$/, /^play\.html$/, /^sw\.js$/, /^tools\/tests\/run\.sh$/, /^kit\/tests\//, /^tools\/serve\.mjs$/];
 
 // Tests that go through every game, each game a quick smoke run: a game's change runs them for that game
 // only (FOLD_GAMES=<ids>; the test takes its games from lib/games.mjs). Which games each one covers:
@@ -35,31 +35,31 @@ export const SMOKE = {
 };
 
 // Kit tests that open a game only as something to test the kit with: a change to that game doesn't run them.
-export const VEHICLE = ['browser/android', 'browser/arcade', 'browser/kit-crash', 'browser/layout', 'browser/migrate', 'browser/people', 'browser/storage', 'browser/touch', 'browser/updates'];
+export const VEHICLE = ['browser/migrate', 'browser/offline'];
 
 // Each kit file: its contract tests (besides bots/kit-<name>*, found by name) and which games use it
 // (a pattern searched in each game's files: those games get a smoke run; 'all': every game; null: none).
-const STORE = ['browser/opening', 'bots/kit-opening', 'bots/storage', 'bots/saves', 'bots/storage-only', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
+const STORE = ['bots/cragmoor-writes', 'browser/opening', 'bots/kit-opening', 'bots/storage', 'bots/saves', 'bots/storage-only', 'browser/storage', 'browser/saves', 'bots/cragmoor-saves'];
 const NET = ['browser/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'bots/together', 'bots/kit-duo'];
-const ONLINE = ['bots/kit-duo', 'bots/kit-session', 'bots/kit-online*', 'bots/karts-online', 'bots/cragmoor-online', 'browser/online*'];
-const PEOPLE = ['browser/sign-in', 'browser/my-code', 'bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/scan-join', 'browser/share-world*'];
+const ONLINE = ['bots/kit-duo', 'bots/kit-session', 'bots/kit-online*', 'bots/karts-online', 'bots/cragmoor-online', 'browser/online*', 'browser/karts-online', 'browser/karts-paused-host'];
+const PEOPLE = ['browser/sign-in', 'browser/my-code', 'bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/scan-join', 'browser/cragmoor-scan-join', 'browser/karts-scan-join', 'browser/share-world*'];
 export const KIT = {
   'kit/input.js': { tests: ['browser/touch', 'browser/desktop*'], uses: /k\.input\b/ },
   'kit/controls.js': { tests: ['bots/kit-input', 'browser/desktop', 'browser/screens', 'browser/cragmoor'], uses: null },
   'kit/pad.js': { tests: ['browser/touch', 'browser/layout'], uses: 'all' },
   // the shell kit.js starts, in four parts: every game runs in them, so each has a smoke run
   'kit/desktop.js': { tests: ['browser/desktop*', 'browser/touch', 'browser/share-world-computer'], uses: 'all' },
-  'kit/screen.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/touch', 'browser/desktop*'], uses: 'all' },
-  'kit/pause.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/kit-crash', 'browser/touch', 'browser/android', 'browser/desktop', 'browser/people', 'browser/newer-save'], uses: 'all' },
-  'kit/leaving.js': { tests: ['browser/leaving', 'browser/opening', 'bots/kit-leaving'], uses: null },
+  'kit/screen.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/cragmoor-layout-folds', 'browser/trucks-layout-folds', 'browser/android', 'browser/touch', 'browser/desktop*'], uses: 'all' },
+  'kit/pause.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/karts-look', 'browser/cragmoor-look', 'browser/kit-crash', 'browser/touch', 'browser/android', 'browser/desktop', 'browser/people', 'browser/newer-save'], uses: 'all' },
+  'kit/leaving.js': { tests: ['browser/leaving', 'browser/cragmoor-leaving', 'browser/opening', 'bots/kit-leaving'], uses: null },
   'kit/opening.js': { tests: ['browser/opening', 'browser/storage', 'browser/kit-crash'], uses: null },
   'kit/loop.js': { tests: ['browser/opening', 'browser/kit-crash', 'browser/kit-frame', 'browser/touch', 'browser/saves', 'browser/newer-save', 'browser/online', 'bots/quality'], uses: 'all' },
-  'kit/layout.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/android', 'browser/desktop*'], uses: 'all' },
+  'kit/layout.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/cragmoor-layout-folds', 'browser/trucks-layout-folds', 'browser/android', 'browser/desktop*'], uses: 'all' },
   'kit/storage.js': { tests: ['bots/world-promise', ...STORE, 'browser/newer-save', 'bots/kit-save-safety', 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/archive.js': { tests: ['bots/world-promise', 'bots/kit-save-safety', 'browser/archived-saves', 'browser/arcade'], uses: null },
-  'kit/earlier-days.js': { tests: ['bots/kit-points', 'browser/earlier-days'], uses: null },
+  'kit/earlier-days.js': { tests: ['bots/kit-points', 'browser/earlier-days', 'browser/cragmoor-earlier-days'], uses: null },
   'kit/vault.js': { tests: ['bots/kit-save-files', ...STORE, 'bots/kit-migrate*', 'browser/migrate', 'bots/together', 'browser/together', 'browser/arcade', 'browser/cragmoor-worlds'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
-  'kit/vault-cloud.js': { tests: ['bots/world-promise', 'bots/kit-vault-sync', 'bots/kit-archive', 'bots/kit-points', 'browser/earlier-days', 'bots/kit-save-safety', 'bots/storage-only', 'browser/storage', ...ONLINE, ...PEOPLE], uses: null },
+  'kit/vault-cloud.js': { tests: ['bots/world-promise', 'bots/kit-vault-sync', 'bots/kit-archive', 'bots/kit-points', 'browser/earlier-days', 'browser/cragmoor-earlier-days', 'bots/kit-save-safety', 'bots/storage-only', 'browser/storage', ...ONLINE, ...PEOPLE], uses: null },
   'kit/migrate.js': { tests: ['bots/kit-migrate*', 'bots/storage-only', 'browser/migrate', 'browser/storage'], uses: null },
   'kit/migrations/': { tests: ['bots/kit-migrate*', 'bots/storage-only', 'browser/migrate'], uses: null },
   'kit/versions.js': { tests: ['bots/kit-migrate*', 'bots/kit-vault*', 'bots/storage', 'browser/migrate'], uses: null },
@@ -75,7 +75,7 @@ export const KIT = {
   'kit/sound.js': { tests: [], uses: /k\.sound\b/ },
   'kit/music.js': { tests: [], uses: /k\.music\b/ },
   'kit/util.js': { tests: ['bots/kit-util'], uses: /k\.util\b/ },
-  'kit/together.js': { tests: ['browser/launch-join', 'bots/kit-together', 'bots/kit-duo', 'bots/karts-online', 'bots/rivet-duo', 'browser/rivet-duo', 'browser/online*', 'browser/new-game', ...PEOPLE], uses: /k\.together/ },
+  'kit/together.js': { tests: ['browser/launch-join', 'browser/karts-launch-join', 'bots/knockabout-duo', 'bots/kit-together', 'bots/kit-duo', 'bots/karts-online', 'bots/rivet-duo', 'browser/rivet-duo', 'browser/online*', 'browser/karts-online', 'browser/karts-paused-host', 'browser/new-game', ...PEOPLE], uses: /k\.together/ },
   'kit/going.js': { tests: ['bots/kit-going', 'bots/kit-together', 'browser/leave-rejoin*'], uses: /k\.(going|together)\b/ },
   'kit/qr.js': { tests: [...PEOPLE, 'bots/kit-codes', 'browser/people'], uses: null },
   'kit/codes.js': { tests: PEOPLE, uses: null },
@@ -87,28 +87,28 @@ export const KIT = {
   'kit/home-people.js': { tests: ['browser/home-header', 'browser/people'], uses: null },
   'kit/your-player.js': { tests: ['browser/people', 'browser/cloud-trouble'], uses: null },
   'kit/online.js': { tests: ONLINE, uses: /k\.online\b/ },
-  'kit/duo.js': { tests: ['bots/kit-duo', 'bots/knockabout', 'bots/rivet-duo', 'browser/rivet-duo'], uses: /lockstep: true/ },
+  'kit/duo.js': { tests: ['bots/kit-duo', 'bots/knockabout*', 'bots/rivet-duo', 'browser/rivet-duo'], uses: /lockstep: true/ },
   'kit/peer.js': { tests: ONLINE, uses: /k\.online\b/ },
   'kit/clientlog.js': { tests: ['bots/kit-clientlog', 'bots/storage-only', ...ONLINE, ...PEOPLE], uses: null },
-  'kit/talk.js': { tests: ['browser/online*'], uses: /chat: true/ },
+  'kit/talk.js': { tests: ['browser/online*', 'browser/karts-online', 'browser/karts-paused-host'], uses: /chat: true/ },
   'kit/lockstep.js': { tests: ['bots/knockabout', 'bots/kit-duo', 'bots/rivet-duo', 'browser/rivet-duo'], uses: /Lockstep/ },
   'kit/smooth.js': { tests: ['bots/kit-session', 'bots/together'], uses: /\bSmooth\b/ },
   'kit/vendor/qr.min.js': { tests: [...PEOPLE, 'bots/kit-codes', 'browser/people'], uses: null },
   'kit/vendor/three.min.js': { tests: [], uses: /k\.three\b/ },
-  'kit/offline.js': { tests: ['browser/updates', 'browser/android'], uses: null },
+  'kit/offline.js': { tests: ['browser/updates', 'browser/android', 'browser/offline'], uses: null },
   'kit/retired.js': { tests: ['bots/storage-only'], uses: null },
   'kit/updates.js': { tests: ['browser/updates'], uses: null },
   'kit/diagnostics.js': { tests: ['browser/updates'], uses: null },
   'kit/version.js': { tests: ['bots/files', 'browser/layout'], uses: null },
-  'kit/menu.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-worlds'], uses: /k\.menu\b/ },
-  'kit/frame.js': { tests: ['browser/kit-frame', 'browser/layout-folds', 'browser/kit-theme', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
-  'kit/frame.css': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/touch', 'browser/themes', 'bots/theme'], uses: /k\.menu\b/ },
-  'kit/theme.js': { tests: ['bots/theme', 'browser/themes', 'browser/kit-theme', 'browser/arcade'], uses: null },
-  'kit/themes/': { tests: ['bots/theme', 'browser/themes', 'browser/kit-theme', 'bots/files'], uses: null },
+  'kit/menu.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/karts-look', 'browser/cragmoor-look', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-worlds'], uses: /k\.menu\b/ },
+  'kit/frame.js': { tests: ['browser/kit-frame', 'browser/layout-folds', 'browser/cragmoor-layout-folds', 'browser/trucks-layout-folds', 'browser/kit-theme', 'browser/karts-look', 'browser/cragmoor-look', 'browser/touch', 'browser/desktop'], uses: /k\.menu\b/ },
+  'kit/frame.css': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/karts-look', 'browser/cragmoor-look', 'browser/touch', 'browser/themes', 'bots/theme'], uses: /k\.menu\b/ },
+  'kit/theme.js': { tests: ['bots/theme', 'browser/themes', 'browser/kit-theme', 'browser/karts-look', 'browser/cragmoor-look', 'browser/arcade'], uses: null },
+  'kit/themes/': { tests: ['bots/theme', 'browser/themes', 'browser/kit-theme', 'browser/karts-look', 'browser/cragmoor-look', 'bots/files'], uses: null },
   'kit/fold.js': { tests: ['browser/themes', 'browser/people', 'browser/arcade'], uses: null },
-  'kit/dom.js': { tests: ['browser/online*'], uses: null },
+  'kit/dom.js': { tests: ['browser/online*', 'browser/karts-online', 'browser/karts-paused-host'], uses: null },
   'kit/textbox.js': { tests: ['browser/kit-frame'], uses: null },
-  'kit/notice.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/storage', 'browser/arcade'], uses: /k\.notice\b/ },
+  'kit/notice.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/karts-look', 'browser/cragmoor-look', 'browser/storage', 'browser/arcade'], uses: /k\.notice\b/ },
   'kit/graphics.js': { tests: ['bots/quality', 'browser/kit-frame'], uses: /k\.graphics\b|graphics:/ },
   'kit/calibrate.js': { tests: ['browser/arcade', 'browser/layout'], uses: null },
 };
@@ -117,7 +117,7 @@ export const KIT = {
 // importing it, and the game's smoke run). A file not listed, or a new one, runs all the game's own tests.
 const LOOKS = ['bots/cragmoor-looks', 'browser/cragmoor-looks*', 'browser/cragmoor-fog'];
 const JOINED = ['bots/cragmoor-coop', 'bots/cragmoor-permode', 'bots/together'];
-const SHARED = ['bots/cragmoor-online', 'browser/leave-rejoin*', ...JOINED, 'browser/together', 'browser/cragmoor-together', 'browser/share-world*'];
+const SHARED = ['bots/cragmoor-online', 'browser/leave-rejoin*', ...JOINED, 'browser/together', 'browser/cragmoor-together', 'browser/cragmoor-scan-join', 'browser/cragmoor-earlier-days', 'browser/share-world*'];
 const SCREENS = ['bots/cragmoor-play', 'bots/cragmoor-modes', 'browser/cragmoor', 'browser/cragmoor-menus'];
 export const PARTS = {
   cragmoor: {
@@ -130,31 +130,31 @@ export const PARTS = {
     'farm.js': ['bots/cragmoor-grass', 'bots/cragmoor-animals', 'bots/cragmoor-play', ...JOINED],
     'fireflies.js': LOOKS,
     'fishing.js': ['bots/cragmoor-play', ...JOINED],
-    'formats.js': ['bots/world-promise', 'bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/storage', 'bots/kit-migrate*', 'browser/migrate', 'browser/cragmoor-worlds'],
+    'formats.js': ['bots/world-promise', 'bots/cragmoor-saves', 'bots/cragmoor-moves', 'bots/cragmoor-writes', 'bots/kit-migrate*', 'browser/migrate', 'browser/cragmoor-worlds'],
     'goals.js': SCREENS,
     'guide.js': ['bots/cragmoor-goals', ...SCREENS],
     'lamps.js': ['bots/cragmoor-mesh', ...LOOKS],
-    'looks.js': ['bots/quality', ...LOOKS, 'browser/cragmoor-perf'],
+    'looks.js': ['bots/cragmoor-quality', ...LOOKS, 'browser/cragmoor-perf'],
     'mapview.js': SCREENS,
     'mesh.js': ['bots/cragmoor-light', 'bots/cragmoor-play', ...LOOKS, 'browser/cragmoor'],
     'mobs.js': ['bots/cragmoor-light', 'bots/cragmoor-fishing', 'browser/cragmoor-perf', ...JOINED],
     'post.js': [...LOOKS, 'browser/cragmoor', 'browser/cragmoor-perf'],
     'quality.js': [...LOOKS, 'browser/cragmoor', 'browser/cragmoor-perf'],
-    'render.js': [...LOOKS, 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-menus', 'browser/cragmoor-perf', 'browser/cragmoor-together', 'browser/share-world'],
+    'render.js': [...LOOKS, 'bots/cragmoor-quality', 'browser/cragmoor', 'browser/cragmoor-menus', 'browser/cragmoor-perf', 'browser/cragmoor-together', 'browser/share-world'],
     'screens.js': [...SCREENS, 'bots/cragmoor-coop', 'bots/cragmoor-goals', 'bots/cragmoor-map', 'bots/cragmoor-permode', 'browser/cragmoor-worlds'],
     'sounds.js': ['bots/cragmoor-play', 'bots/cragmoor-steps'],
     'structures.js': ['bots/cragmoor-world', 'bots/cragmoor-mesh', 'bots/cragmoor-combat'],
     'switches.js': ['bots/cragmoor-play', ...JOINED],
     'textures.js': ['browser/cragmoor'],
     'thumb.png': ['bots/files'],
-    'title.js': [...SCREENS, 'browser/cragmoor-worlds', 'browser/share-world*'],
+    'title.js': [...SCREENS, 'browser/cragmoor-look', 'browser/cragmoor-layout-folds', 'browser/cragmoor-scan-join', 'browser/cragmoor-leaving', 'browser/cragmoor-worlds', 'browser/share-world*'],
     'together.js': SHARED,
     'visibility.js': ['bots/cragmoor-perf', 'browser/cragmoor-perf'],
     'settle.js': ['bots/cragmoor-weather', 'bots/cragmoor-steps', 'bots/cragmoor-mesh', 'browser/cragmoor-perf', ...LOOKS],
     'weather.js': ['bots/cragmoor-play', ...LOOKS],
     'wool.js': ['bots/cragmoor-sheep', 'bots/cragmoor-animals'],
     'worker.js': ['bots/cragmoor-mesh', 'browser/cragmoor'],
-    'worlds.js': ['bots/world-promise', 'bots/cragmoor-light', 'bots/cragmoor-saves', 'bots/cragmoor-modes', ...SHARED, 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
+    'worlds.js': ['bots/world-promise', 'bots/cragmoor-light', 'bots/cragmoor-saves', 'bots/cragmoor-modes', 'bots/cragmoor-writes', ...SHARED, 'browser/cragmoor-leaving', 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
   },
 };
 
@@ -174,7 +174,7 @@ export const PATHS = [
   [/^site\.css$/, ['bots/theme', 'browser/themes', 'browser/home-header', 'browser/arcade', 'browser/updates', 'browser/people'], 'the pages’ style'],
   [/^server\/(saves|worlds)\//, ['server/pytest', 'bots/world-promise', 'bots/kit-points', 'bots/kit-save-files', ...ONLINE, ...PEOPLE], 'saves and worlds on the platform server'],
   [/^server\//, ['server/pytest', ...ONLINE, ...PEOPLE], 'the platform server (its pytest suite)'],
-  [/^tools\/precache\.mjs$/, ['bots/files', 'browser/updates', 'browser/android'], 'the offline file list'],
+  [/^tools\/precache\.mjs$/, ['bots/files', 'browser/updates', 'browser/android', 'browser/offline'], 'the offline file list'],
   [/^tools\/tests\/times\.txt$/, ['bots/testmap'], 'how long each test takes (the order they run in)'],
   [/^tools\/tests\/map\.mjs$/, ['bots/testmap'], 'which tests a change needs'],
   [/^(probe\/|tools\/(deploy-wait\.sh|test-server\.sh|quick-check\.sh|try-backup\.sh|[^/]+\.cjs)$|\.claude\/|\.github\/|\.gitignore$)|LICENSE$/, [], 'not covered by these tests'],
@@ -189,9 +189,9 @@ export const AREA = {
   'cragmoor-ui': ['browser/cragmoor-fog', 'browser/cragmoor-looks*', 'bots/cragmoor-looks', 'bots/quality', 'browser/cragmoor',
     'bots/cragmoor-modes', 'bots/cragmoor-goals', 'browser/desktop*', 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
   'cragmoor-saves': ['bots/cragmoor-saves', 'bots/cragmoor-retired', 'bots/cragmoor-moves', 'bots/saves', 'bots/storage', 'bots/kit-vault*', 'bots/storage-only', 'bots/kit-migrate*', 'browser/saves', 'browser/storage', 'browser/migrate', 'browser/cragmoor-worlds'],
-  people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/scan-join', 'browser/share-world*', 'browser/launch-join', 'browser/cloud-trouble', 'server/pytest'],
+  people: ['bots/kit-codes', 'bots/kit-people', 'browser/people', 'browser/scan-join', 'browser/cragmoor-scan-join', 'browser/karts-scan-join', 'browser/share-world*', 'browser/launch-join', 'browser/cloud-trouble', 'server/pytest'],
   multiplayer: ['bots/together', 'bots/cragmoor-coop', 'bots/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'browser/rivet-duo', 'bots/kit-lockstep', ...ONLINE],
-  kit: ['bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/monkey', 'browser/kit-crash', 'browser/layout', 'browser/touch', 'browser/saves',
+  kit: ['browser/leaving', 'browser/opening', 'browser/themes', 'browser/offline', 'browser/home-header', 'browser/layout-folds', 'browser/newer-save', 'browser/archived-saves', 'browser/earlier-days', 'bots/theme', 'bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/monkey', 'browser/kit-crash', 'browser/layout', 'browser/touch', 'browser/saves',
     'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/screens', 'browser/desktop*'],
   games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-online', 'bots/knockabout', 'bots/rivet', 'bots/rivet-duo', 'bots/strumline',
     'bots/trucks', 'bots/monkey', 'browser/screens', 'browser/saves', 'browser/arcade', 'bots/new-game', 'browser/new-game'],
