@@ -12,9 +12,12 @@ import { ITEMS } from '../defs.js';
 const mark = marker(ASK);
 const name = (p) => (p.thing != null ? ITEMS[p.thing].name : p.key ? `<${p.key}>` : `[${p.button}]`);
 const pics = (t) => mark(t).filter((p) => typeof p !== 'string').map(name).join(', ');
-check('every item can have its picture', ASK.things.length === ITEMS.filter(Boolean).length && ASK.things.filter((t) => t.also).length >= 12);
-check('items and short names', pics('3 planks, two sticks and a pickaxe; torches, wool') === 'Ashwood Planks, Stick, Wooden Pickaxe, Torch, White Wool', pics('3 planks, two sticks and a pickaxe; torches, wool'));
+check('every item can have its picture', ASK.things.length === ITEMS.filter(Boolean).length && ASK.things.filter((t) => t.also).length === 9);
+check('items and short names', pics('3 planks, two sticks and an iron pickaxe; torches, wool') === 'Ashwood Planks, Stick, Iron Pickaxe, Torch, White Wool', pics('3 planks, two sticks and an iron pickaxe; torches, wool'));
 check('…not the stick you walk with, nor snow that falls', pics('Left stick: walk. Push the stick. It snows. F1: hide the HUD') === '<F1>', pics('Left stick: walk. Push the stick. It snows. F1: hide the HUD'));
+check('…nor the block or the material where a tool of it is meant, nor one tool for all of them', pics('a stone one, stone tools, sunstone ones, hide armor; a pickaxe, armor') === '', pics('a stone one, stone tools, sunstone ones, hide armor; a pickaxe, armor'));
+const crafting = GUIDE.find(([t]) => t === 'Crafting')[1].split('\n').find((p) => /^Every pickaxe/.test(p));
+check('each pickaxe in the Guide has its own picture', ['Wooden', 'Stone', 'Copper', 'Iron', 'Sunstone'].every((m) => pics(crafting).includes(`${m} Pickaxe`)) && !/(^|, )Stone(,|$)/.test(pics(crafting)), pics(crafting));
 const controls = GUIDE.find(([t]) => t === 'Controls')[1];
 check('the controller’s buttons in the Controls topic', pics(controls).endsWith('[a], [b], [x], [y], [select], [lr], [start]'), pics(controls));
 
@@ -32,6 +35,6 @@ check('every topic fits its lines, nothing over anything', !long.length, long.jo
 check('…and no word is lost', !lost.length, lost.join());
 
 const about = (q) => { const a = guideAnswer(GUIDE, q)[0]; return `${a?.title}: ${a?.text[0]}`; };
-check('the questions it offers have their answer', /3 planks and 2 sticks/.test(about(ASK.tips[0])) && /iron ore deeper/.test(about(ASK.tips[1])) && /Bedroll/.test(about(ASK.tips[2])) && /^Playing together/.test(about(ASK.tips[3])), ASK.tips.map(about).join(' | ').slice(0, 300));
+check('the questions it offers have their answer', /2 sticks and 3 .*planks for a wooden pickaxe/.test(about(ASK.tips[0])) && /iron ore deeper/.test(about(ASK.tips[1])) && /Bedroll/.test(about(ASK.tips[2])) && /^Playing together/.test(about(ASK.tips[3])), ASK.tips.map(about).join(' | ').slice(0, 300));
 check('“I died” finds where your things are', /drops where you fell/.test(about('I died! Where are my things?')), about('I died! Where are my things?'));
 done();

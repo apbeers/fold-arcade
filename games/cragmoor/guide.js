@@ -28,15 +28,15 @@ export const GUIDE = [
     'SELECT opens the recipe list. Recipes you can make now are bright; tap one (or press A) to make it, or hold the Craft button to make many.\n' +
     'Some recipes need a station nearby: the Workbench (4 planks) for tools, chests, beds and boats, and the Forge (8 rubble, made at a Workbench) ' +
     'for smelting ore into ingots, baking bricks, glass and cooking food. Forge recipes also need fuel: coal, sticks, planks or logs.\n' +
-    'Tool tiers: wooden, stone, copper, iron, then sunstone. Better tools mine faster, last longer and can mine harder ores.\n' +
-    'A pickaxe or an axe takes 2 sticks and 3 of its material: planks for wooden, rubble for stone, ingots for copper and iron, sunstone for sunstone. Wooden ones you make by hand, stone ones at a Workbench, the rest at a Forge.\n' +
-    'Where to find ore: coal is in hillsides and caves. Copper is lower down, iron ore deeper still, mostly below the level of the sea, and sunstone only near the very bottom, by the magma.\n' +
-    'Coal needs a wooden pickaxe or better, copper ore and iron ore a stone one, sunstone an iron one. With a weaker one the block breaks and leaves nothing; the game says which it needs when you start.'],
+    'Tools get better in this order: a wooden pickaxe, a stone pickaxe, a copper pickaxe, an iron pickaxe, then a sunstone pickaxe, and the same for the other tools. Better ones mine faster, last longer and can mine harder ores.\n' +
+    'Every pickaxe and axe takes 2 sticks and 3 of one material. By hand: planks for a wooden pickaxe. At a Workbench: rubble for a stone pickaxe. At a Forge: copper ingots for a copper pickaxe, iron ingots for an iron pickaxe, sunstone for a sunstone pickaxe.\n' +
+    'Where to find ore: coal ore is in hillsides and caves. Copper ore is lower down, iron ore deeper still, mostly below the level of the sea, and sunstone veins only near the very bottom, by the magma.\n' +
+    'Coal ore needs a wooden pickaxe or better, copper ore and iron ore a stone pickaxe, sunstone veins an iron pickaxe. With a weaker one the block breaks and leaves nothing; the game says which it needs when you start.'],
   ['Health and food',
     'Hearts are your health and drumsticks are your hunger. Running, jumping and fighting make you hungry; when you are full, health comes back by itself.\n' +
     'To eat, hold food and keep holding X for a moment: you hear yourself munch, and letting go stops. A quick tap does not eat, so you can plant seeds or lead animals with food in hand. With nothing in reach, holding your thumb on the look pad eats too.\n' +
     'Cooked food fills you more: roast meat, bread, fried eggs, root pie, grilled fish.\n' +
-    'Falling far, drowning, magma and cactus hurt. Armor (hide, copper, iron, sunstone) takes some of each hit.'],
+    'Falling far, drowning, magma and cactus hurt. Armor, made from hide, copper ingots, iron ingots or sunstone, takes some of each hit.'],
   ['Farming',
     'Punch grass tufts for grain seeds and sweetroot. Make a Hoe and use it (X) on grass or dirt to till it, then plant seeds on the soil.\n' +
     'Crops need water: soil with water within 4 blocks (on its level or one below) turns dark and wet, and only then do crops grow. Dry soil stays pale, and left bare it turns back to dirt.\n' +
@@ -54,7 +54,7 @@ export const GUIDE = [
     'Dyes come from flowers and other things: ember blooms make red, sun blooms yellow, frostbells blue, coal charcoal, eggs white, and a spineplant cooked at a Forge green. ' +
     'Mix two dyes to get orange, purple, pink, teal, silver or brown.\n' +
     'Dye white wool by crafting it with a dye, or use a dye on a sheep to colour it for good. ' +
-    'Two wool make three carpets; three wool and three planks at a Workbench make a bed of that colour. Any bed sets where you wake and lets you sleep.'],
+    'Two wool make three carpets; three wool and three planks at a Workbench make a bed, in the wool\'s colour. Any bed sets where you wake and lets you sleep.'],
   ['Pets',
     'Wild dogs and cats leave you alone unless you hit them. Feed a dog meat, or a cat meat or eggs, a few times: hearts mean it likes you.\n' +
     'A tame pet follows you around and goes for anything that attacks you.'],
@@ -69,7 +69,7 @@ export const GUIDE = [
   ['Bow and shield',
     'Make a Bow at a Workbench (3 sticks, 3 silk) and arrows by hand (a stick, a feather and a rubble make four). Hens sometimes drop feathers.\n' +
     'Hold the bow and hold X to draw it; the bar under the crosshair fills up. Let go to shoot: a full draw flies far and hits hard. A tap on the pad shoots a quick, weak arrow.\n' +
-    'Arrows that miss stick where they land: walk over them to pick them up.\n' +
+    'Arrows that miss stay where they land: walk over them to pick them up.\n' +
     'A Shield (6 planks and an iron ingot at a Workbench) blocks hits from in front while you hold X. You walk slower with it up, and it wears out as it takes hits.'],
   ['Ruins and dungeons',
     'Explore and you will find ruined hamlets: broken cottages with a well and a wild field. Their chests hold food, seeds and tools, and the ripe crops give you seeds.\n' +
