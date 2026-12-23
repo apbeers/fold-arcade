@@ -50,7 +50,12 @@ const SIZES = [['closed Duo', { width: 466, height: 596 }, { duo: true, standalo
     // worlds with long names
     await dbg(`const names = ['Amber Moor of the Long and Winding Hollows', 'Quiet Barrow', 'A friend with a very long world name indeed', 'Sunken Downs', 'Frost Glen', 'Ember Tor'];
       const list = names.map((n, i) => ({ id: 'w' + i, name: n, seed: i, mode: ['survival', 'peaceful', 'creative'][i % 3], day: 12 + i, at: Date.now() - i * 1e6, kept: i === 2 ? 'Made by a newer Cragmoor' : undefined }));
-      d.kk.store.set('worlds', list); return 1`);
+      d.kk.store.set('worlds', list);
+      // (two of them a friend's, with a long name of their own: under Multiplayer)
+      const long = { id: 'q', name: 'Quiet Beetle Of The Far North' };
+      d.kk.worlds.list = async () => list.map((w, i) => ({ id: w.id, name: w.name, role: i === 3 || i === 0 ? 'member' : 'owner', owner: i === 0 ? long : null, local: true, here: i === 0 ? [long, long] : [], picture: null }));
+      d.homePage('main'); return 1`);
+    await until(() => dbg('d.homePage("multi"); return d.titlePage().list.rows.length > 1'), 15000);
     for (const page of ['main', 'single', 'create', 'edit', 'multi']) {
       await dbg(`d.homePage('${page}', ${page === 'edit' ? "{ target: 'w0', edit: { name: 'Amber Moor of the Long and Winding Hollows', mode: 'peaceful' } }" : '{}'}); d.S.ui = null; return 1`);
       await fits(`the ${page} page`);

@@ -1,6 +1,6 @@
 // The arcade home screen's people: "My code" (it adds a friend) and "Scan" in the header (the same scanner as every game's pause menu), the friends
-// strip at the top (friends online: who, the game, the world or map, and Join or Ask to join), asks from friends to
-// join your worlds (Yes / No), a code the arcade was opened with (a phone's camera opening a QR's link: #p= / #f= / #w=)
+// at the top (every friend, online or not; who can be joined first: the game, the world or map, and Join or Ask to join;
+// a few are shown, with Show all, so the games stay in sight), asks from friends to join your worlds (Yes / No), a code the arcade was opened with (a phone's camera opening a QR's link: #p= / #f= / #w=)
 // read straight away, and on the first launch online a hello with the player's name to change.
 //
 //   mountHomePeople({ buttons, strip, gameTitle })   buttons: where the header's buttons go; strip: the
@@ -18,6 +18,10 @@ import { saveStatus, statusWords } from './save-status.js';
 import { leaving } from './leaving.js';
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+// The order friends are listed in: those you can join, those playing something else, the rest online, then who is offline.
+const rank = (f) => (!f.online ? 3 : f.playing?.world ? 0 : f.playing?.game ? 1 : 2);
+export const inOrder = (list) => [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 
 export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
   const share = createShare({ cloud, gameTitle });
@@ -62,12 +66,16 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
   const friends = cloud.url ? createFriends(cloud) : null;
   if (!friends || !strip) return { share, friends };
   let shownAsks = new Set();
+  let showAll = false, shown = 0;
+  const asked = new Set();             // friends asked, waiting for their yes
+  const columns = () => Math.max(1, Math.min(3, Math.floor((strip.clientWidth + 8) / 288)));    // (as .friends-list lays them out)
   const draw = () => {
-    const online = friends.online(), all = friends.list;
+    const cut = friends.error === 'offline';       // this phone is offline: nobody knows who is there
+    const online = cut ? [] : friends.online(), all = inOrder(friends.list), at = strip.querySelector('.friends-list')?.scrollTop || 0;
     strip.hidden = false;
     strip.replaceChildren();
     const head = el('div', 'friends-head');
-    head.append(el('h2', null, 'Friends'), el('span', 'friends-count', online.length ? `${online.length} online` : all.length ? 'Nobody online right now' : ''));
+    head.append(el('h2', null, 'Friends'), el('span', 'friends-count', cut ? 'You’re offline' : online.length ? `${online.length} online` : all.length ? 'Nobody online right now' : ''));
     strip.append(head);
     for (const a of friends.incoming) {
       const row = el('div', 'friend ask');
@@ -79,45 +87,56 @@ export function mountHomePeople({ buttons, strip, gameTitle = (id) => id }) {
       strip.append(row);
       if (!shownAsks.has(a.id)) { shownAsks.add(a.id); if (!share.open) share.ask(a, friends); }
     }
-    const list = el('div', 'friends-list');
-    for (const f of online) {
-      const row = el('div', 'friend');
-      const face = avatar(f);
-      face.classList.add('on');
-      const words = el('div', 'friend-words');
-      words.append(el('b', null, f.name), el('small', null, placeOf(f, gameTitle)));
-      row.append(face, words);
-      const w = f.playing?.world;
-      if (w) {
-        const b = el('button', 'friend-join', w.join === 'join' ? 'Join' : 'Ask to join');
-        b.onclick = () => join(f, b);
-        row.append(b);
-      } else if (f.playing?.game) {
-        const b = el('a', 'friend-join', 'Play');
-        b.href = `play.html?g=${encodeURIComponent(f.playing.game)}`;
-        row.append(b);
-      }
-      list.append(row);
-    }
-    if (!all.length && !friends.incoming.length) {
+    if (!all.length) {
       const none = el('div', 'friends-none');
-      none.append(el('b', null, 'No friends yet'), el('small', null, 'Show a friend My code, or Scan theirs. People you play with show up here too.'));
-      strip.append(none);
+      if (friends.ready) none.append(el('b', null, 'No friends yet'), el('small', null, 'Show a friend My code, or Scan theirs. People you play with show up here too.'));
+      else if (friends.error) none.append(el('small', null, 'Your friends show here once you’re online.'));
+      if (none.childNodes.length && !friends.incoming.length) strip.append(none);
+      return;
     }
+    const cols = columns(), few = cols === 1 ? 3 : cols * 2, open = showAll && all.length > few;
+    shown = cols;
+    const list = el('div', `friends-list${open ? ' all' : ''}`);
+    for (const f of open ? all : all.slice(0, few)) list.append(rowOf(f, cut));
     strip.append(list);
+    list.scrollTop = at;
+    if (all.length > few) {
+      const more = el('button', 'friends-more', open ? 'Show fewer' : `Show all ${all.length}`);
+      more.type = 'button'; more.setAttribute('aria-expanded', String(open));
+      more.onclick = () => { showAll = !open; draw(); };
+      head.append(more);
+    }
   };
+  function rowOf(f, cut) {
+    const row = el('div', 'friend'), words = el('div', 'friend-words'), top = el('div', 'friend-top'), on = f.online && !cut;
+    top.append(el('b', null, f.name), el('span', `friend-on ${cut ? 'unknown' : on ? 'yes' : 'no'}`, cut ? '' : on ? 'Online' : 'Offline'));
+    words.append(top);
+    if (on && f.playing?.game) words.append(el('small', null, placeOf(f, gameTitle)));
+    row.append(avatar(f), words);
+    const w = on && f.playing?.world;      // (a game that can't be joined: its name, and nothing to tap)
+    if (w) {
+      const b = el('button', 'friend-join', asked.has(f.id) ? 'Asked…' : w.join === 'join' ? 'Join' : 'Ask to join');
+      b.type = 'button'; b.disabled = asked.has(f.id);
+      b.setAttribute('aria-label', `${b.textContent}: ${f.name}, ${placeOf(f, gameTitle)}`);
+      b.onclick = () => join(f, b);
+      row.append(b);
+    }
+    return row;
+  }
+  // (a phone folded or unfolded: as many as fit now)
+  addEventListener('resize', () => { if (shown && columns() !== shown) draw(); });
   async function join(f, b) {
     b.disabled = true;
     try {
       const r = await friends.join(f);
       if (r?.world) { leaving.go(playUrl(r.world), 'join'); return; }
       if (r?.asked) {
-        b.textContent = 'Asked…';
+        b.textContent = 'Asked…'; asked.add(f.id);
         notice(`Asked ${r.asked.world.owner.name}. You’ll join when they say yes.`);
         const off = friends.onAnswer((a) => {
           if (a.id !== r.asked.id) return;
-          off();
-          if (a.answer === 'yes') { notice(`${a.world.owner.name} said yes`); leaving.go(playUrl(a.world), 'join'); } else { notice(`${a.world.owner.name} can’t play with you right now`, { tone: 'warn' }); b.disabled = false; b.textContent = 'Ask to join'; }
+          off(); asked.delete(f.id);
+          if (a.answer === 'yes') { notice(`${a.world.owner.name} said yes`); leaving.go(playUrl(a.world), 'join'); } else { notice(`${a.world.owner.name} can’t play with you right now`, { tone: 'warn' }); draw(); }
         });
         return;
       }

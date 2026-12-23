@@ -90,8 +90,12 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await B.p.keyboard.press('c');                     // C is the X button
   let menu = null;
   for (let i = 0; i < 200 && menu?.[0] !== 'title'; i++) { await B.p.waitForTimeout(100); menu = await dbg(B, 'return [d.S.phase, d.home.page, d.T.role || null, !!d.T.s]'); }
-  check('Options → Main menu takes the guest to the worlds list, not still playing together', menu[0] === 'title' && menu[1] === 'single' && !menu[2] && !menu[3], String(menu));
-  const own = await dbg(B, `return d.savedWorlds().findIndex((w) => w.seed === ${ownSeed})`);
+  check('Options → Main menu takes the guest to the worlds list, not still playing together', menu[0] === 'title' && ['single', 'multi'].includes(menu[1]) && !menu[2] && !menu[3], String(menu));
+  // (until the phone has heard whose it is, it's under Singleplayer: never in neither)
+  await until(() => dbg(B, `d.homePage('multi'); return d.titlePage().list.rows.some((w) => w.id === '${wid}')`), 10000);
+  const lists = await dbg(B, `d.homePage('multi'); const theirs = d.titlePage().list.rows.map((w) => w.id); d.homePage('single'); return [theirs, d.titlePage().list.rows.map((w) => w.id)]`);
+  check('the friend’s world is under Multiplayer, not among their own', lists[0].includes(wid) && !lists[1].includes(wid), JSON.stringify(lists));
+  const own = await dbg(B, `return d.titlePage().list.rows.findIndex((w) => w.seed === ${ownSeed})`);
   await dbg(B, `d.home.sel = ${own}; return 1`);
   await B.p.screenshot({ path: path.join(OUT, 'together-worlds.png'), clip: TOP });
   await B.p.keyboard.press('z');
@@ -105,7 +109,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   const hostWorld = await dbg(A, 'return d.S.worldId');
   await dbg(A, 'd.toTitle(); return 1');
   await until(async () => (await dbg(A, 'return d.S.phase')) === 'title', 5000);
-  await dbg(A, `d.home.sel = Math.max(0, d.savedWorlds().findIndex((w) => w.id === '${hostWorld}')); return 1`);
+  await dbg(A, `d.home.sel = Math.max(0, d.titlePage().list.rows.findIndex((w) => w.id === '${hostWorld}')); return 1`);
   await A.p.keyboard.press('z');
   let again = null;
   for (let i = 0; i < 200 && again?.[0] !== 'play'; i++) { await A.p.waitForTimeout(100); again = await dbg(A, 'return [d.S.phase, d.S.worldId, !!d.T.s]'); }

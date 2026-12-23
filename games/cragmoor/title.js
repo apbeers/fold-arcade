@@ -1,13 +1,13 @@
 // Cragmoor: World modes (Survival, Peaceful, Creative) and the main menu, drawn by Cragmoor itself over the
 // slowly turning world behind it, in its own 320 x 225 look (never on the kit's menu frame):
-//   main     Singleplayer, Multiplayer, Options, Guide, and a Continue line for the world played last
-//   single   Select World: the worlds on this phone and friends' shared ones, newest first; Play Selected World,
-//            Create New World, Edit, Share, Delete (Leave, for a friend's), Back. H.host: pick one to host
+//   main     Singleplayer, Multiplayer, Options, Guide, and a Continue line for the world played last (and whose it is)
+//   single   Select World: your own worlds, shared or not, newest first; Play Selected World, Create New World, Edit,
+//            Share, Delete, Back. H.host: pick one to host. A world nobody can tell the owner of is here
 //   create   Create New World: name, game mode, seed, goals (or not)
 //   edit     Edit World: rename, game mode, play it with friends
 //   confirm  Are you sure? (deleting)
-//   multi    Multiplayer (needs the internet): host a game (pick a world, show its code) or Join a friend
-//            (the kit's scanner). Opened with ?world= (k.launch): that world
+//   multi    Multiplayer: friends' worlds, each with its owner, who is playing and Join; Host a game (pick a world of
+//            yours, show its code), Join a friend (the kit's scanner), Share, Leave. Opened with ?world= (k.launch): that world
 // A world that can't be opened yet (made by a newer Cragmoor, or needing an update) stays in the list,
 // marked, and is never deleted for it. Works by tapping the screen (drawn and read through k.ui.fitMenu /
 // menuPoint) and with the controller: the d-pad moves (▲▼ in a list, then on to the buttons), ◀▶ change a
@@ -51,13 +51,19 @@ export function clearMonsters() { S.mobs = S.mobs.filter((m) => !MOBS[m.type].ho
 // ---------------------------------------------------------------- the menu's own state
 let picks = 0;
 let pendingHost = false;     // once the picked world is open: go online (true: and show its code; 'online': just go)
-const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, target: null, edit: null, confirm: null, back: null });
+const fresh = () => ({ sel: 0, scroll: 0, focus: 0, drag: null, dragged: false, host: false, name: null, target: null, edit: null, confirm: null, back: null, from: null });
 const H = { page: 'main', ...fresh() };
-const LIST_PAGES = new Set(['single']);
+const LIST_PAGES = new Set(['single', 'multi']);
 export function homePage(page = 'main', extra = {}) {
   pendingHost = false;
   Object.assign(H, fresh(), { page, focus: LIST_PAGES.has(page) ? -1 : 0 }, extra);
+  if (page === 'multi' && !listRows().length) H.focus = 0;
   if (page === 'single' && !listRows().length) Object.assign(H, { page: 'create', focus: 0, back: { page: H.host ? 'multi' : 'main' } });   // nothing to pick yet
+}
+// Back from a world: the list that has it.
+export function homeAfter(id) {
+  homePage(info.get(id)?.role === 'member' ? 'multi' : 'single');
+  H.from = id; infoAt = 0; look();         // (whose it is may come a moment later: look)
 }
 export function homeState() { return H; }
 export function takePendingHost() { const p = pendingHost; pendingHost = false; return p; }
@@ -70,25 +76,38 @@ export function setReseed(fn) { reseed = fn; }
 export function savedWorlds() {
   return worldList().filter((w) => w.id !== S.worldId || S.phase === 'title').sort((a, b) => (b.at || 0) - (a.at || 0));
 }
-// The list's rows: this phone's worlds, then friends' worlds not opened here yet (the kit knows them,
-// k.worlds.list(): looked up again every few seconds). Hosting lists only this phone's own.
+// What the kit knows of each world (k.worlds.list(): whose it is, who is in it), looked up again every few seconds.
 let info = new Map(), infoAt = 0, infoBusy = false;
 function look() {
   if (infoBusy || Date.now() - infoAt < 8000 || !kk?.worlds?.list) return;
   infoBusy = true;
-  dropGone().catch(() => {}).then(() => kk.worlds.list()).then((list) => { info = new Map(list.map((w) => [w.id, w])); infoAt = Date.now(); }, () => {}).finally(() => { infoBusy = false; });
-}
-export function listRows() {
-  look();
-  const own = savedWorlds().slice();
-  if (H.host) return own;
-  const known = new Set(own.map((w) => w.id));
-  for (const w of info.values()) if (!known.has(w.id) && w.role === 'member') own.push({ id: w.id, name: w.name || 'A friend’s world', fromCloud: true, friend: true, at: 0 });
-    else if (!known.has(w.id) && w.local) own.push({ id: w.id, name: w.name || 'A world of yours', at: 0 });     // (made on another device of yours)
-  return own;
+  dropGone().catch(() => {}).then(() => kk.worlds.list()).then((list) => {
+    const on = LIST_PAGES.has(H.page), picked = on && listRows()[H.sel]?.id;
+    info = new Map(list.map((w) => [w.id, w])); infoAt = Date.now(); H.known = true;       // (known: whose is whose; the tests wait for it)
+    if (H.from && info.get(H.from)?.role === 'member' && H.page !== 'multi') homePage('multi');
+    else if (picked) { const i = listRows().findIndex((w) => w.id === picked); if (i >= 0) H.sel = i; }      // (the same one stays picked)
+  }, () => {}).finally(() => { infoBusy = false; });
 }
 const rowInfo = (w) => (w ? info.get(w.id) : null);
 const isFriends = (w) => !!w && (w.fromCloud || rowInfo(w)?.role === 'member');
+// Every world this phone knows of is in one list or the other: in friendRows only when it's known to be someone else's.
+export function listRows() {
+  look();
+  if (H.page === 'multi') return friendRows();
+  const saved = savedWorlds(), known = new Set(saved.map((w) => w.id)), own = saved.filter((w) => !isFriends(w));
+  if (!H.host) for (const w of info.values()) if (!known.has(w.id) && w.role !== 'member' && w.local) own.push({ id: w.id, name: w.name || 'A world of yours', at: 0 });     // (made on another device of yours)
+  return own;
+}
+// Friends' worlds: the ones someone is in first, then those played last, then those never opened here.
+function friendRows() {
+  const saved = savedWorlds(), known = new Set(saved.map((w) => w.id)), rows = saved.filter(isFriends);
+  for (const w of info.values()) if (!known.has(w.id) && w.role === 'member') rows.push({ id: w.id, name: w.name || 'A friend’s world', fromCloud: true, local: !!w.local, at: 0 });
+  const busy = (w) => (rowInfo(w)?.here?.length ? 1 : 0);
+  return rows.sort((a, b) => busy(b) - busy(a) || (b.at || 0) - (a.at || 0));
+}
+const reach = () => !!kk?.online?.available && kk.together?.reach !== false;
+// Offline, only a world with a copy on this phone opens.
+const opens = (w) => !!w && (!w.fromCloud || w.local || reach());
 // A world that can't be opened yet: why, in a few words for its row.
 const keptLine = (w) => (/newer/i.test(String(w.kept)) ? 'Made by a newer Cragmoor · kept safe' : 'Needs an update to open · kept safe');
 
@@ -109,9 +128,10 @@ function openRow(w) {
   play(w, !H.host && online && (w.online || (inf?.members || 0) > 1) ? 'online' : H.host);
 }
 async function enterFriendWorld(uuid, row) {
+  if (!opens(row)) { toast('Needs the internet: it isn’t on this phone yet', '#ffd08a'); return; }
   if (!T || !T.clearStale()) { toast('Leave this game first'); return; }
   const ok = await T.enterOnline(uuid, row.name);
-  if (ok === false && !row.fromCloud) play(row, false);   // offline: your own copy
+  if (ok === false && (!row.fromCloud || row.local)) play(row, false);   // offline: your own copy
 }
 function create() {
   T?.clearStale?.();
@@ -143,27 +163,30 @@ async function saveEdit(then = null) {
   if (!ok) return;
   if (then) { then(); return; }
   toast(`${e.name} saved`);
-  homePage('single'); H.sel = Math.max(0, savedWorlds().findIndex((w) => w.id === id));
+  homePage('single'); H.sel = Math.max(0, listRows().findIndex((w) => w.id === id));
 }
 // The question names who loses it and how to undo it: the kit's words (k.worlds.losing), once it knows who else is in it.
 async function deleteOwn(w) {
   if (!w) return;
   const sel = H.sel, c = H.confirm = { title: w.name, verb: isFriends(w) ? 'Leave' : 'Delete', text: ['One moment…'], go: null };
-  Object.assign(H, { page: 'confirm', focus: 1, back: { page: 'single', sel } });
+  const page = isFriends(w) ? 'multi' : 'single';
+  Object.assign(H, { page: 'confirm', focus: 1, back: { page, sel } });
   const ask = await kk?.worlds?.losing?.(w.id).catch(() => null) || { verb: c.verb, title: `${c.verb} ${w.name}?`, text: ['It goes for anyone else in it too.', 'You can bring it back at any time:', 'Settings on the home screen, Archived saves.'] };
   Object.assign(c, { title: ask.title, verb: ask.verb, text: ask.text, go: async () => {
     c.go = null;
     if (w.fromCloud) await kk?.worlds?.remove?.(w.id, { everyone: true }); else await deleteWorld(w.id);
     info.delete(w.id); infoAt = 0;
     toast(ask.verb === 'Leave' ? `Left ${w.name}` : `${w.name} is in Archived saves`);
-    if (H.confirm === c) { homePage('single'); H.sel = Math.max(0, Math.min(sel, savedWorlds().length - 1)); }
+    if (H.confirm === c) { homePage(page); H.sel = Math.max(0, Math.min(sel, listRows().length - 1)); }
   } });
 }
+const shareItem = (w) => (w && !w.kept && !H.host && kk?.share && kk.online?.available ? [{ label: 'Share', go: () => kk.share({ world: { id: w.id, name: w.name, picture: rowInfo(w)?.picture || null } }) }] : []);
 const canPlayTogether = () => !!kk?.online?.available;
 
 // ---------------------------------------------------------------- the pages
 const box = (x, y, w, h) => ({ x, y, w, h });
 const inside = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
+const PILL = { x: 266, w: 36, h: 14 };         // Join on a friend's world's row
 const LIST = { x: 14, y: 58, w: 292, rowH: 22, rows: 5 };
 const ROW1 = 172, ROW2 = 191;
 // a row of buttons across the page (or across a panel from x0, `width` wide)
@@ -179,14 +202,15 @@ export const titlePage = () => pageOf();
 function pageOf() {
   const p = H.page;
   if (p === 'main') {
-    const last = savedWorlds().find((w) => !w.kept), multi = multiOn();
+    look();
+    const last = savedWorlds().find((w) => !w.kept), multi = multiOn(), theirs = isFriends(last) && (rowInfo(last)?.owner?.name || 'a friend');
     return {
       items: [
         { label: 'Singleplayer', go: () => homePage('single'), b: box(85, 104, 150, 19), main: true },
         ...(multi ? [{ label: 'Multiplayer', go: () => homePage('multi'), b: box(85, 127, 150, 19), main: true }] : []),
         { label: 'Options', go: () => openOptions(kk, { inPlay: false }), b: box(85, multi ? 150 : 127, 73, 17) },
         { label: 'Guide', go: () => openScreen(S, 'guide', { only: true }), b: box(162, multi ? 150 : 127, 73, 17) },
-        ...(last ? [{ label: `▶ Continue: ${last.name}`, go: () => play(last, false), b: box(85, 172, 150, 14), small: true }] : []),
+        ...(last ? [{ label: `▶ Continue: ${last.name}${theirs ? ` (${theirs}’s)` : ''}`, go: () => play(last, false), b: theirs ? box(45, 172, 230, 14) : box(85, 172, 150, 14), small: true }] : []),
       ],
       keys: multi ? { y: () => homePage('multi') } : {},
       hint: multi ? '▲▼ choose · A select · Y multiplayer' : '▲▼ choose · A select',
@@ -195,22 +219,21 @@ function pageOf() {
   if (p === 'single') {
     const list = listRows(), w = list[H.sel], has = !!w, back = () => homePage(H.host ? 'multi' : 'main');
     const toCreate = () => homePage('create', { host: H.host, back: { page: 'single', host: H.host } });
-    const mine = has && !isFriends(w), canShare = has && !w.kept && !H.host && kk?.share && kk.online?.available;
     return {
       title: H.host ? 'Host which world?' : 'Select World',
       list: { rows: list, open: (i) => openRow(list[i]) },
       items: [
         ...rowOf(ROW1, [{ label: H.host ? 'Host Selected World' : 'Play Selected World', off: !has, go: () => has && openRow(w) }, { label: 'Create New World', go: toCreate }]),
         ...rowOf(ROW2, [
-          ...(has && isFriends(w) ? [] : [{ label: 'Edit', off: !mine || !!w.kept, go: () => openEdit(w) }]),   // (not for a friend's world)
-          ...(canShare ? [{ label: 'Share', go: () => kk.share({ world: { id: w.id, name: w.name, picture: rowInfo(w)?.picture || null } }) }] : []),
-          { label: isFriends(w) ? 'Leave' : 'Delete', off: !has, danger: true, go: () => deleteOwn(w) },
+          { label: 'Edit', off: !has || !!w.kept, go: () => openEdit(w) },
+          ...shareItem(w),
+          { label: 'Delete', off: !has, danger: true, go: () => deleteOwn(w) },
           { label: 'Back', go: back },
         ]),
       ],
-      keys: { y: toCreate, x: () => mine && openEdit(w), b: back },
+      keys: { y: toCreate, x: () => has && openEdit(w), b: back },
       hint: H.host ? 'A host it · friends scan its code · B back' : '▲▼ choose · A play · Y create · X edit · B back',
-      empty: ['No worlds on this phone yet.', 'Create New World (Y) makes one.'],
+      empty: ['No worlds of yours on this phone yet.', 'Create New World (Y) makes one.'],
     };
   }
   if (p === 'create') {
@@ -232,7 +255,7 @@ function pageOf() {
   }
   if (p === 'edit') {
     const e = H.edit || {}, id = H.target;
-    const back = () => { homePage('single'); H.sel = Math.max(0, savedWorlds().findIndex((w) => w.id === id)); };
+    const back = () => { homePage('single'); H.sel = Math.max(0, listRows().findIndex((w) => w.id === id)); };
     return {
       title: 'Edit World',
       items: [
@@ -259,21 +282,18 @@ function pageOf() {
     };
   }
   if (p === 'multi') {
-    const back = () => homePage('main');
-    const acts = [
-      { label: 'Host a game', note: 'Pick one of your worlds: friends scan or type its code', go: () => homePage('single', { host: true }) },
-      { label: 'Join a friend', note: 'Scan a friend’s invite, or type its words', go: () => kk.scan() },
-    ];
+    const list = friendRows(), w = list[H.sel], has = !!w, back = () => homePage('main'), net = reach();
+    look();
     return {
-      title: 'Multiplayer',
+      title: 'Friends’ worlds',
+      list: { rows: list, open: (i) => openRow(list[i]), pill: (row) => ({ label: net ? 'Join' : opens(row) ? 'Play' : 'Offline', off: !opens(row) }) },
       items: [
-        ...acts.map((o, i) => ({ label: o.label, go: o.go, b: box(50, 64 + i * 33, 220, 19), main: true })),
-        { label: 'Back', go: back, b: box(110, 172, 100, 16) },
+        ...rowOf(ROW1, [{ label: 'Host a game', go: () => homePage('single', { host: true }), main: true }, { label: 'Join a friend', go: () => kk.scan(), main: true }]),
+        ...rowOf(ROW2, [...shareItem(w), { label: 'Leave', off: !has, danger: true, go: () => deleteOwn(w) }, { label: 'Back', go: back }]),
       ],
-      notes: acts.map((o, i) => [o.note, 64 + i * 33 + 26]),
       keys: { b: back, y: () => kk.scan() },
-      hint: 'Needs the internet · A pick · Y join · B back',
-      panel: box(26, 44, 268, 150),
+      hint: net ? '▲▼ choose · A join · Y scan a friend’s code · B back' : 'No internet: you can play the ones on this phone alone',
+      empty: ['No friends’ worlds yet.', 'Join a friend: scan their invite, or type its words.', 'Host a game: pick a world of yours, and friends scan its code.'],
     };
   }
   homePage('main');
@@ -319,7 +339,7 @@ export function titleInput(k) {
   if (ptr.pressed) { H.drag = { y: ptr.y, scroll: H.scroll }; H.dragged = false; }
   const tap = ptr.released && !H.dragged ? ptr : null;
   if (!ptr.down && !ptr.released) H.drag = null;
-  const click = () => k.sound.play('select');
+  const click = () => { H.from = null; k.sound.play('select'); };
   const pg = pageOf(), items = pg.items, list = pg.list;
   const run = (fn) => { click(); const was = H.page; fn?.(); if (H.page !== was && S.notice) S.notice = null; };   // a notice belongs to the page it was said on
 
@@ -350,7 +370,7 @@ export function titleInput(k) {
     }
     if (tap && inside(tap, area)) {
       const i = H.scroll + Math.floor((tap.y - LIST.y) / LIST.rowH);
-      if (i < n) { if (i === H.sel && H.focus === -1) run(() => list.open(i)); else { H.sel = i; H.focus = -1; click(); } }
+      if (i < n) { if ((i === H.sel && H.focus === -1) || (list.pill && tap.x >= PILL.x - 4)) { H.sel = i; run(() => list.open(i)); } else { H.sel = i; H.focus = -1; click(); } }
       return S.startQueued ? 'start' : null;
     }
   }
@@ -474,17 +494,18 @@ function drawList(ctx, pg) {
     const pic = pictureOf(w), inf = rowInfo(w), here = inf?.here;
     if (pic) ctx.drawImage(pic, LIST.x + 2, y + 2, 26, 16);
     else rowIcon(ctx, LIST.x + 8, y + 3, w.mode, !!w.kept);
-    const right = playedAt(w.at);
+    const pill = pg.list.pill?.(w), right = pill ? '' : playedAt(w.at), end = pill ? PILL.x - LIST.x : LIST.w;
     const rw = right ? Math.min(110, (ctx.font = 'bold 6.5px system-ui, sans-serif', ctx.measureText(right).width) + 4) : 0;
-    if (here?.length) dot(ctx, LIST.x + LIST.w - rw - 6, y + 6.5, LIVE);
-    text(ctx, fit(ctx, w.name, LIST.w - 48 - rw, 8.5), LIST.x + 32, y + 6.5, { size: 8.5, color: w.kept ? '#c8b89a' : on ? '#ffe28a' : '#e8ecf2' });
+    if (here?.length) dot(ctx, LIST.x + end - rw - 6, y + 6.5, LIVE);
+    text(ctx, fit(ctx, w.name, end - 48 - rw, 8.5), LIST.x + 32, y + 6.5, { size: 8.5, color: w.kept ? '#c8b89a' : on ? '#ffe28a' : '#e8ecf2' });
     if (right) text(ctx, right, LIST.x + LIST.w - 5, y + 6.5, { size: 6.5, align: 'right', color: '#9aa3b5' });
     const owner = inf?.owner?.name;
     const playing = here?.length ? `${here[0].name}${here.length > 1 ? ` +${here.length - 1}` : ''} ${here.length > 1 ? 'are' : 'is'} playing` : '';
     const sub = w.kept ? keptLine(w)
-      : (isFriends(w) ? [`👥 ${owner ? `${owner}’s world` : 'A friend’s world'}`, playing]
+      : (isFriends(w) ? [`👥 ${owner ? `${owner}’s world` : 'A friend’s world'}`, opens(w) ? playing : 'Needs the internet to open', pill && !here?.length ? playedAt(w.at) : '']
         : [MODE_NAMES[w.mode] || 'Saved world', w.day ? `Day ${w.day}` : '', w.shared || inf?.shared ? '👥 Shared' : '', playing]).filter(Boolean).join(' · ');
-    text(ctx, fit(ctx, sub, LIST.w - 38, 6.5), LIST.x + 32, y + 15.5, { size: 6.5, color: w.kept ? '#ffd08a' : MODE_COLOR[w.mode] || '#9aa3b5' });
+    text(ctx, fit(ctx, sub, end - 38, 6.5), LIST.x + 32, y + 15.5, { size: 6.5, color: w.kept ? '#ffd08a' : MODE_COLOR[w.mode] || '#9aa3b5' });
+    if (pill) button(ctx, { label: pill.label, off: pill.off, main: true, b: box(PILL.x, y + 3, PILL.w, PILL.h) }, on && H.focus === -1, { size: 7 });
   }
   if (rows.length > LIST.rows) {
     const frac = LIST.rows / rows.length, th = Math.max(10, LIST.rowH * LIST.rows * frac);

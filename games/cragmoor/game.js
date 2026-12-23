@@ -37,7 +37,7 @@ import { updateArrows, arrowsView } from './combat.js';
 import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, stow, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, placeBoat, mobHooks, updateSpits } from './creatures.js';
-import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleInput, homePage, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
+import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleInput, homePage, homeAfter, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse on a computer
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { syncQuality, effective, inEffect, viewDistance, force } from './quality.js';
@@ -55,7 +55,7 @@ const G = {
   worlds: () => worldList(), switchWorld: (id) => switchWorld(id), deleteWorld: (id) => deleteWorld(id),
   playerState: () => playerState(), applyMode: (m) => applyMode(m),
   closeMenu: () => closeScreen(S),
-  toTitle: () => { closeScreen(S); game.init(kk); homePage('single'); },   // the world stays on the phone
+  toTitle: () => { const id = S.worldId; closeScreen(S); game.init(kk); homeAfter(id); },   // the world stays on the phone
   mobHooks: () => mobHooks(kk),
   plantGrower: (x, y, z) => plantGrower(x, y, z), hearts: (m) => hearts(m), logGone: (x, y, z) => logGone(x, y, z),
   set quietDrops(v) { setQuietDrops(v); },

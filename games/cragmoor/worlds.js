@@ -7,7 +7,7 @@ import { column } from './gen.js';
 import { S, world, R, kk, T, quietDrops, newState, newPlayer, toast, setS, setWorld, setQuietDrops } from './state.js';
 import { popDrop } from './actions.js';
 import { noteChange } from './farm.js';
-import { clearMonsters, worldModeOf, peacefulIn, homePage } from './title.js';
+import { clearMonsters, worldModeOf, peacefulIn, homeAfter } from './title.js';
 import { openScreen, closeScreen, savedBag } from './screens.js';
 import { wire, game } from './game.js';
 import { F, upgradeSave, saveProblem, prepareWorld, splitSave, WorldKept } from './formats.js';
@@ -184,10 +184,11 @@ export function switchWorld(id) {
 const noAnswer = (e) => e?.code === 'late' || /StorageTimeout|AbortError/.test(e?.name);
 let loading = null;                    // the world whose ground is being read: still a wait with a Cancel
 function backToMenu() {
+  const id = loading;
   loading = null;
   stopWorld();
   game.init(kk);
-  homePage('single');
+  homeAfter(id);
 }
 // g: the kit's wait (k.going). Once it's stopped (Cancel, another world picked) nothing more is opened.
 // A newer copy of the world you're in came down (the kit asks: game.newer). Opened only a moment ago, with nothing
@@ -300,7 +301,7 @@ export function parkWorld(e) {
   const old = worldList().find((w) => w.id === id) || {};
   game.init(kk);                  // the main menu, with a new world behind it (the kept one is stopped, so not stashed)
   kk.store.set('worlds', [{ ...old, id, name, seed: d?.seed ?? old.seed ?? 0, shared: !!d?.shared, kept: why }, ...worldList().filter((w) => w.id !== id)]);
-  homePage('single');
+  homeAfter(id);
   S.notice = { text: why, t: 12 };
   toast(why, '#ffd08a');
   try { kk?.problem?.(`Cragmoor: ${why}`); } catch { /* bots */ }

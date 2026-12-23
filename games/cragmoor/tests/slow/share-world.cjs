@@ -131,23 +131,27 @@ const fits = (p) => p.evaluate(() => {
       const shown = async (ok, ms = 5000) => until(async () => { const f = await drawn(p); return ok(f, words2(f)) ? f : null; }, ms, 300);
       const press = async (f, label) => { const q = f?.texts.find((x) => x.t.startsWith(label)); if (q) await p.mouse.click(q.x + q.w / 2, q.y + q.h / 2); await frame(p); return !!q; };
       const rowNear = (f, q, name) => { const n = f.texts.find((x) => x.t.startsWith(name)); return !!n && Math.abs(q.y - (n.y + n.h / 2)) < n.h * 1.5; };
-      const list = await shown((f, t) => /Bob is playing/.test(t) && /Synced|Not synced/.test(t) && f.pics.length, 40000) || await drawn(p);
-      const all = words2(list);
-      check(`${name}: Select World lists Bob's world: "👥 Bob’s world" and "Bob is playing"`, /Misty Heath/.test(all) && /👥 Bob’s world/.test(all) && /Bob is playing/.test(all), all);
-      check(`${name}: …your world with its picture, and the synced line`, /Amber Fen/.test(all) && list.pics.some((q) => rowNear(list, q, 'Amber Fen')) && /Synced|Not synced/.test(all), all);
-      check(`${name}: …the green light on the friend's world`, list.dots.some((q) => q.color === '#4cd47f' && rowNear(list, q, 'Misty Heath')), JSON.stringify(list.dots));
-      await shot(p, 'worlds');
+      await until(() => dbg('return d.titlePage() && d.home.known'), 15000);
+      const mine = await shown((f, t) => /Amber Fen/.test(t) && /Synced|Not synced/.test(t) && f.pics.length, 40000) || await drawn(p);
+      const ours = words2(mine);
+      check(`${name}: …your world with its picture, and the synced line; no world of Bob's`, /Amber Fen/.test(ours) && !/Misty Heath/.test(ours) && mine.pics.some((q) => rowNear(mine, q, 'Amber Fen')) && /Synced|Not synced/.test(ours), ours);
+      await shot(p, 'worlds-own');
       // your world picked: its buttons
       await dbg('d.home.sel = d.titlePage().list.rows.findIndex((w) => w.name === "Amber Fen")');
       const own = await shown((f, t) => /Delete/.test(t) && /Share( |$| ·)/.test(t));
       check(`${name}: your world picked: Play, Share, Edit, Delete`, !!own && ['Play Selected World', 'Share', 'Edit', 'Delete'].every((w) => own.texts.some((q) => q.t === w)), words2(own || await drawn(p)));
+      await dbg('d.homePage("multi")');
+      const list = await shown((f, t) => /Bob is playing/.test(t) && /Synced|Not synced/.test(t) && f.pics.length, 40000) || await drawn(p);
+      const all = words2(list);
+      check(`${name}: Multiplayer lists Bob's world: "👥 Bob’s world" and "Bob is playing"`, /Misty Heath/.test(all) && /👥 Bob’s world/.test(all) && /Bob is playing/.test(all), all);
+      check(`${name}: …the green light on the friend's world`, list.dots.some((q) => q.color === '#4cd47f' && rowNear(list, q, 'Misty Heath')), JSON.stringify(list.dots));
+      await shot(p, 'worlds');
       await press(await drawn(p), 'Misty Heath');
       const theirs = await shown((f) => f.texts.some((q) => q.t === 'Leave'));
       const buttons = theirs?.texts.map((q) => q.t) || [];
-      check(`${name}: Bob's world picked: Play, Share (anyone in it invites) and Leave, no Edit or Delete`, buttons.includes('Play Selected World') && buttons.includes('Leave') && buttons.includes('Share') && !['Edit', 'Delete'].some((w) => buttons.includes(w)), buttons.join(', '));
+      check(`${name}: Bob's world picked: Join, Share (anyone in it invites) and Leave, no Edit or Delete`, buttons.includes('Join') && buttons.includes('Leave') && buttons.includes('Share') && !['Edit', 'Delete'].some((w) => buttons.includes(w)), buttons.join(', '));
       await shot(p, 'world-friend');
-      // Multiplayer: Join a friend opens the scanner
-      await dbg('d.homePage("multi")');
+      // Join a friend opens the scanner
       const mp = await shown((f, t) => /Join a friend/.test(t));
       check(`${name}: Multiplayer has Join a friend`, !!mp, words2(await drawn(p)));
       // (a tap can land between two slow frames on a busy machine: tapped again until the scanner is up)

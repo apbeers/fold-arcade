@@ -5,7 +5,7 @@
 const LOOKS = ['looks.mjs', 'slow/looks*', 'slow/fog.cjs'];
 const JOINED = ['coop.mjs', 'permode.mjs', 'together.mjs'];
 const SHARED = ['online.mjs', 'slow/leave-rejoin*', ...JOINED, 'slow/together.cjs', 'slow/together-seen.cjs', 'scan-join.cjs', 'earlier-days.cjs', 'slow/share-world*'];
-const SCREENS = ['play.mjs', 'modes.mjs', 'play.cjs', 'menus.cjs'];
+const SCREENS = ['play.mjs', 'modes.mjs', 'lists.mjs', 'play.cjs', 'menus.cjs'];
 export const PARTS = {
   'actions.js': ['play.mjs', 'farm.mjs', 'switches.mjs', 'moves.mjs', 'animals.mjs', ...JOINED, 'play.cjs'],
   'ambient.js': ['play.mjs', 'weather.mjs'],
@@ -33,12 +33,12 @@ export const PARTS = {
   'switches.js': ['play.mjs', ...JOINED],
   'textures.js': ['play.cjs'],
   'thumb.png': [],
-  'title.js': [...SCREENS, 'look.cjs', 'layout-folds.cjs', 'scan-join.cjs', 'leaving.cjs', 'worlds.cjs', 'slow/share-world*'],
+  'title.js': [...SCREENS, 'slow/together.cjs', 'slow/leave-rejoin*', 'look.cjs', 'layout-folds.cjs', 'scan-join.cjs', 'leaving.cjs', 'worlds.cjs', 'slow/share-world*'],
   'together.js': SHARED,
   'visibility.js': ['perf.mjs', 'slow/perf.cjs'],
   'settle.js': ['weather.mjs', 'steps.mjs', 'mesh.mjs', 'slow/perf.cjs', ...LOOKS],
   'weather.js': ['play.mjs', ...LOOKS],
   'wool.js': ['sheep.mjs', 'animals.mjs'],
   'worker.js': ['mesh.mjs', 'play.cjs'],
-  'worlds.js': ['world-promise.mjs', 'light.mjs', 'saves.mjs', 'modes.mjs', 'writes.mjs', ...SHARED, 'leaving.cjs', 'worlds.cjs', 'menus.cjs'],
+  'worlds.js': ['world-promise.mjs', 'lists.mjs', 'light.mjs', 'saves.mjs', 'modes.mjs', 'writes.mjs', ...SHARED, 'leaving.cjs', 'worlds.cjs', 'menus.cjs'],
 };

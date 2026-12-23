@@ -175,16 +175,22 @@ input[type=range] { accent-color: var(--fa-link); }
 .friends { margin: var(--fa-head-gap) 0 16px; }
 .friends[hidden] { display: none; }
 .friends-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.friends-head h2 { margin: 0 0 8px; }
+.friends-head h2 { margin: 0 auto 8px 0; }
 .friends-count { font-size: 13px; color: var(--fa-faint); }
-.friends-list { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; }
-.friend { flex: none; display: flex; align-items: center; gap: 10px; min-width: 230px; max-width: 320px; padding: 8px 10px; border-radius: var(--fa-notice-radius); background: var(--fa-card); border: 1px solid var(--fa-card-line); }
-.friend.ask { border-color: var(--fa-warn-line); background: var(--fa-warn-fill); margin-bottom: 8px; max-width: none; }
+.friends-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 8px; }
+.friends-list.all { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.friends-more { min-height: 44px; margin: -16px 0 -6px; padding: 0 0 0 12px; background: none; border: 0; color: var(--fa-soft); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.friend { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 60px; box-sizing: border-box; padding: 8px 10px; border-radius: var(--fa-notice-radius); background: var(--fa-card); border: 1px solid var(--fa-card-line); }
+.friend.ask { border-color: var(--fa-warn-line); background: var(--fa-warn-fill); margin-bottom: 8px; }
 .friend-words { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .friend-words b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .friend-words small { color: var(--fa-quiet); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.friend .fa-sh-face.on { box-shadow: 0 0 0 2px var(--fa-bg), 0 0 0 4px var(--fa-good); }
-.friend-join { flex: none; font: inherit; font-size: 14px; font-weight: 700; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--fa-main-line); background: var(--fa-main); color: var(--fa-join-text); text-decoration: none; cursor: pointer; }
+.friend-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.friend-on { flex: none; font-size: 13px; color: var(--fa-quiet); }
+.friend-on::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 50%; background: var(--fa-faint); }
+.friend-on.yes::before { background: var(--fa-good); box-shadow: 0 0 6px var(--fa-good-glow); }
+.friend-on.no::before { background: var(--fa-bad); }
+.friend-join { flex: none; min-height: 44px; font: inherit; font-size: 14px; font-weight: 700; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--fa-main-line); background: var(--fa-main); color: var(--fa-join-text); text-decoration: none; cursor: pointer; }
 .friend-join:disabled { opacity: .6; }
 
 /* Settings > Your player (kit/your-player.js) */

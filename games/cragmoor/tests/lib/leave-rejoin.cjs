@@ -20,11 +20,13 @@ async function start() {
   const playing = (P) => dbg(P, 'return d.S.phase === "play" && !d.S.player.frozen');
   const at = (P) => dbg(P, 'return { p: d.S.phase, role: d.T.role, room: !!d.T.s, w: d.T.welcomed, note: d.S.notice?.text || null }');
   const title = async (P) => { await P.p.goto(URL_); await until(() => dbg(P, 'return !!d.S && !!d.world && d.S.phase === "title"'), 20000); await dbg(P, 'd.force.view = 3; return 1'); };
-  // The world picked in Select World, as a player does: Play
+  // The world picked in its list (one's own under Singleplayer, a friend's under Multiplayer), as a player does: Play
   async function openIt(P, name) {
-    await dbg(P, 'd.homePage("single"); return 1');
-    await until(() => dbg(P, `return d.savedWorlds().some((w) => w.name === ${JSON.stringify(name)})`), 10000);
-    await dbg(P, `d.home.sel = d.savedWorlds().findIndex((w) => w.name === ${JSON.stringify(name)}); d.home.focus = -1; return 1`);
+    await until(() => dbg(P, `return d.titlePage() && d.home.known && ['multi', 'single'].some((page) => {
+      d.homePage(page);
+      const i = (d.titlePage().list?.rows || []).findIndex((w) => w.name === ${JSON.stringify(name)});
+      return i >= 0 && Object.assign(d.home, { sel: i, focus: -1 });
+    })`), 10000);
     await frame(P.p);
     await P.p.keyboard.press(P.desk ? 'Space' : 'z');      // (A)
     return Date.now();
