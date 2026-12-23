@@ -24,6 +24,54 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    a 1500 to 900 Hz tick. Make it a softer, lower scuff or thud, still told apart from wood and gravel; digging and
    placing stone use the same sound, so listen to those too. Turn rain down slightly, about a fifth (`weather.js`, `W.rain.set`).
 
+5. **Bring back the help chatbot ("Ask")** (owner, 2026-12-23; removed on 2026-12-22 in 2096ccb). The first, simple one: a question
+   about the game, answered on the phone, offline, by Qwen2.5 0.5B from the guide's best-matching topics. Nothing else from the
+   later versions (no world making, no talking villagers).
+   - Take `helper.js`, `helper-worker.js`, `chat.js` and `vendor/web-llm` from `2096ccb^`. The mechanism goes in the kit; a game
+     hands it its guide. Only Cragmoor has one now (`guide.js`), so only Cragmoor shows Ask.
+   - **Where (owner):** the players' chat button stays at the bottom right of the game screen (`talk.js`), with a "?" button
+     next to it that opens Ask. The "?" also shows when playing alone. Neither may cover the hotbar on a narrow screen (closed
+     Duo, plain phones). On a computer the mouse is captured while playing, so give Ask a key and a line in the pause menu.
+   - `retired.js` may clear the old model from phones: stop that, or it deletes the new download at every launch.
+   - Without the model (not downloaded, no WebGPU, no memory) the matching guide topics are the answer.
+   - **The game's own little pictures for items and buttons,** always, not emojis (owner), in answers and in the Guide: items and
+     blocks from Cragmoor's icon sheet (`textures.js`), buttons drawn like the ones on the controller, keys on a computer. Put in
+     by code beside the name, from the item list, plurals too; not left to the model, which is too small to do it every time.
+     The guide's text stays plain for the model. The kit does the swapping; a game hands it its names and pictures.
+   - The model needs about 950 MB of graphics memory beside a 3D game. Check on the owner's phone that the game isn't closed by
+     iOS; let go of the model when the chat closes.
+   - Fix the guide where it's wrong first (iron, item 3): the helper repeats it.
+   - Ask the owner: download the 290 MB by itself, or at the first tap on Ask (recommended).
+
+6. **"I'm here" button: help players find each other** (Cragmoor, owner 2026-12-23; play is casual, so make it easy). One tap and
+   everyone else in the world gets an arrow toward that player, with their name and distance, and a short sound. It stays at the
+   edge of the screen while they're out of view, sits over them once in view, and goes after about a minute, on arrival, or at a tap.
+   Follows them as they move; says up or down when they're far above or below. The button shows only with others in the world,
+   beside the chat button, with a key on a computer. Each phone already knows where the others are (`S.others`), so only the
+   "I'm here" message is new.
+   The same tap also raises a **tall beam of light** over that player, for as long as the arrow lasts: seen from far off, through
+   the distance fog, day and night, and following them. One cheap see-through shape per beam, no real light, so it costs phones
+   nothing. From a cave it starts above the ground over them. The player who tapped sees a faint one, so they know it worked.
+   **Tapping the button again turns it off** (owner): arrow and beam go for everyone at once. The button looks lit while it's on.
+   **Names over players' heads** go in too: small, readable at any size, hidden behind walls, gone
+   far off (the arrow does that job). Never over yourself.
+   Later, not in this batch (the owner likes it): go to a friend from the players list.
+
+7. **Drop items by touch, to give them to others** (Cragmoor, owner 2026-12-23). Only a computer can now (Q one, Ctrl+Q the stack:
+   `dropHeld` in `desktop.js`, which already works for guests). Move that out of `desktop.js` and add:
+   - Touch: drag an item out of the bag's window and let go. A stack goes whole; a taken half goes as a half. (A plain tap
+     outside still closes the bag.)
+   - In the bag, a Drop button for the picked slot, for real controllers and anyone who doesn't find the drag.
+   It lands ahead of you, and whoever walks over it gets it; the dropper can't pick it straight back up. Say it in the Guide.
+   Check with two players both ways (host to guest, guest to host): nothing lost or doubled, tool wear kept.
+
+8. **Friends on the arcade's home screen: show all of them** (`kit/home-people.js`, owner 2026-12-23). Only those online show now.
+   Every friend gets a row with a **green dot online, red dot offline** (and the word, for people who can't tell the colours).
+   Online ones first, those you can join at the top. In a game you can join: the game's name (and world) and **Join**; "Ask to join"
+   stays where the owner of the world has to say yes. In a game you can't join: its name, no button (it says Play now). Someone who
+   hides when they're online looks offline. The server already sends the whole list. With many friends the list must not push the
+   games off a small screen: scroll inside, or show a few and "Show all".
+
 ## Found by the tests (2026-12-21)
 
 5. **Inviting to a brand-new world is slow.** *(Parked by the owner: assume it's fine until it's seen on the live server.)*
