@@ -33,7 +33,7 @@ check('dungeon chests hold something', lootOf('dungeon').length >= 3);
 check('a chest knows which structure it is in', chestKind(SEED, v0.x + 6, 7, v0.z + 13, 60) === 'dungeon' && chestKind(SEED, dun.d.cx * CHUNK + 8, dun.d.y + 1, dun.d.cz * CHUNK + 11, 70) === 'dungeon');
 
 // ---------------------------------------------------------------- an old world's hall
-const g = await startGame();
+const g = await startGame({ land: 'real' });
 const d = g.debug, v = d.nearestStructure('hall')[0];
 const old = JSON.parse(JSON.stringify(g.game.save(g.k)));
 check('a new world is saved without halls', old.halls === false);

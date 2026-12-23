@@ -3,13 +3,13 @@
 //
 //   node tools/tests/bots/cragmoor-animals.mjs
 
-import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { check, done } from '../lib/kit-stub.mjs';
 import { GROW_UP, MOBS, damageMob, packAnimals, unpackAnimals } from '../../../games/cragmoor/mobs.js';
 import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
 import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID } from '../../../games/cragmoor/defs.js';
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
-import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
+import { loadCragmoor, SEED, startGame, run, flatSpot, pond } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- pets, horses, boats, trees, time
 {
@@ -99,37 +99,28 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   check('a tame, saddled horse is saved that way', back.tame && back.saddled);
 
   // boats float, carry you on water, and come back as an item when broken
-  // deep water (the top water block is SEA - 1), found from the terrain shape, then loaded
-  let lake = null;
-  for (let r = 0; r < 1500 && !lake; r += 12) for (let a = 0; a < 32 && !lake; a++) {
-    const x = Math.floor(P.x + Math.cos(a / 32 * 6.28) * r), z = Math.floor(P.z + Math.sin(a / 32 * 6.28) * r);
-    let ok = true;
-    for (let dz = -10; dz <= 10 && ok; dz += 5) for (let dx = -10; dx <= 10 && ok; dx += 5) if (column(S.seed, x + dx, z + dz).h > SEA - 4) ok = false;
-    if (ok) lake = [x, z];
-  }
-  check('found open water for the boat', !!lake);
-  if (lake) {
-    Object.assign(P, { x: lake[0] + 0.5, y: SEA + 2, z: lake[1] + 0.5, vx: 0, vy: 0, vz: 0, fallPeak: null, frozen: true });
-    for (let j = 0; j < 300 && P.frozen; j++) run(g, 0.05);
+  {
+    const lake = [Math.floor(P.x) + 20, Math.floor(P.z)], top = pond(d, ...lake);
+    Object.assign(P, { x: lake[0] + 0.5, y: top + 2, z: lake[1] + 0.5, vx: 0, vy: 0, vz: 0, fallPeak: null });
     run(g, 0.5);
-    const boat = d.spawnMob('boat', lake[0] + 0.5, SEA + 0.5, lake[1] + 0.5, { kept: true });
+    const boat = d.spawnMob('boat', lake[0] + 0.5, top + 0.5, lake[1] + 0.5, { kept: true });
     S.mobs.push(boat);
     run(g, 3);
-    check('a boat floats on the water', w.get(boat.x, SEA - 1, boat.z) === B.water && boat.y > SEA - 0.7 && boat.y < SEA + 0.6, `y ${boat.y.toFixed(2)} (water surface ${SEA})`);
+    check('a boat floats on the water', w.get(boat.x, top - 1, boat.z) === B.water && boat.y > top - 0.7 && boat.y < top + 0.6, `y ${boat.y.toFixed(2)} (water surface ${top})`);
     d.mount(boat);
     const bx = boat.x, bz = boat.z;
     P.yaw = 0; g.ctl.y = -1;
     run(g, 1.5);
     g.ctl.y = 0;
     const rowed = Math.hypot(boat.x - bx, boat.z - bz);
-    check('in a boat the stick rows you across the water', P.riding === boat && rowed > 4 && boat.y > SEA - 0.7, `${rowed.toFixed(1)} blocks`);
+    check('in a boat the stick rows you across the water', P.riding === boat && rowed > 4 && boat.y > top - 0.7, `${rowed.toFixed(1)} blocks`);
     d.dismount();
     const boats0 = countItem(P.inv, I.boat);
     Object.assign(P, { x: boat.x + 1, z: boat.z });
     for (let i = 0; i < 6 && boat.hp > 0; i++) damageMob(S, boat, 1, P, hooks);
     const bobbing = S.loose.find((l) => l.item === I.boat);
     run(g, 1.5);
-    check('break a boat and it floats there, to pick back up', !!bobbing && bobbing.y > SEA - 1.2 && countItem(P.inv, I.boat) === boats0 + 1, bobbing ? `floating at ${bobbing.y.toFixed(2)}` : 'nothing dropped');
+    check('break a boat and it floats there, to pick back up', !!bobbing && bobbing.y > top - 1.2 && countItem(P.inv, I.boat) === boats0 + 1, bobbing ? `floating at ${bobbing.y.toFixed(2)}` : 'nothing dropped');
   }
   const rb = recipeList(Object.assign(newBag(), {}), new Set(['bench']));
   void rb;
@@ -167,7 +158,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   S.growers = { [key]: 60 };
   const saved = JSON.parse(JSON.stringify(g.game.save()));
   saved.savedAt = Date.now() - 3600 * 1000;
-  const g2 = await loadGame('cragmoor');
+  const g2 = await loadCragmoor();
   g2.debug.reset(g2.k, SEED);
   g2.game.load(saved, g2.k);
   check('crops wait while the game is closed', g2.debug.S.growers[key] === 60, String(g2.debug.S.growers[key]));

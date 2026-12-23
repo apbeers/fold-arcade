@@ -3,17 +3,17 @@
 //
 //   node tools/tests/bots/cragmoor-farm.mjs
 
-import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { check, done } from '../lib/kit-stub.mjs';
 import { GROW_UP, MOBS, damageMob, packAnimals, unpackAnimals } from '../../../games/cragmoor/mobs.js';
 import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
 import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID, dropsOf } from '../../../games/cragmoor/defs.js';
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
-import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
+import { loadCragmoor, SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- farming
 {
-  const g = await loadGame('cragmoor');
+  const g = await loadCragmoor();
   g.debug.reset(g.k, SEED);
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
   g.tap('a'); g.tap('a');        // Singleplayer (no worlds: Create New World), then Create
@@ -97,13 +97,13 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
     check('an animal dropping onto a crop tramples it', w.get(jx + 1, jy, jz + 1) === B.dirt && w.get(jx + 1, jy + 1, jz + 1) === 0, BLOCKS[w.get(jx + 1, jy, jz + 1)].name);
     S.mobs = S.mobs.filter((m) => m !== pig);
     // bare dry soil turns back to dirt after a while
-    w.set(jx + 3, jy + 4, jz - 3, 0, 0);
-    w.set(jx - 3, jy, jz - 3, B.farmland, 0);
-    d.moisten(jx - 3, jy, jz - 3);
-    const dryKey = `${jx - 3},${jy},${jz - 3}`, dryT = S.growers[dryKey];
+    // (well away from the water above)
+    w.set(jx - 12, jy, jz - 3, B.farmland, 0);
+    d.moisten(jx - 12, jy, jz - 3);
+    const dryKey = `${jx - 12},${jy},${jz - 3}`, dryT = S.growers[dryKey];
     if (dryT) S.growers[dryKey] = 1;
     run(g, 1.5);
-    check('bare dry soil slowly goes back to dirt', dryT > 60 && w.get(jx - 3, jy, jz - 3) === B.dirt, `after ${Math.round(dryT)} s`);
+    check('bare dry soil slowly goes back to dirt', dryT > 60 && w.get(jx - 12, jy, jz - 3) === B.dirt, `after ${Math.round(dryT)} s`);
   }
   check('the crop tells you what it is', BLOCKS[B.grain3].crop.next == null && BLOCKS[B.grain0].crop.next === B.grain1);
 
@@ -199,7 +199,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   run(g, 0.3);
   const kept = S.mobs.filter((m) => m.kept).length, loose = S.loose.length;
   const data = g.game.save();
-  const g2 = await loadGame('cragmoor');
+  const g2 = await loadCragmoor();
   g2.debug.reset(g2.k, SEED);
   g2.game.load(JSON.parse(JSON.stringify(data)), g2.k);
   const S2 = g2.debug.S;

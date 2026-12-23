@@ -5,6 +5,7 @@
 //
 //   node tools/tests/bots/kit-together.mjs
 
+import '../lib/clock.mjs';
 import { createTogether, whyOf, WORDS } from '../../../kit/together.js';
 import { createGoing } from '../../../kit/going.js';
 import { createMenu } from '../../../kit/menu.js';

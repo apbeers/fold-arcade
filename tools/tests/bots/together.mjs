@@ -7,6 +7,7 @@
 //
 //   node tools/tests/bots/together.mjs
 
+import '../lib/clock.mjs';
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
 import { twoPhones } from '../lib/cragmoor.mjs';
 import { B, I } from '../../../games/cragmoor/defs.js';

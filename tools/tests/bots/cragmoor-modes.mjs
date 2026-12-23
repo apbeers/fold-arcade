@@ -3,13 +3,14 @@
 //
 //   node tools/tests/bots/cragmoor-modes.mjs
 
-import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import '../lib/clock.mjs';
+import { check, done } from '../lib/kit-stub.mjs';
 import { GROW_UP, MOBS, damageMob, packAnimals, unpackAnimals } from '../../../games/cragmoor/mobs.js';
 import { generateChunk, column } from '../../../games/cragmoor/gen.js';
 import { meshChunk, buildRegion, computeLight } from '../../../games/cragmoor/mesh.js';
 import { B, I, BLOCKS, ITEMS, RECIPES, CHUNK, HEIGHT, SEA, toolId, TAGS, SOLID } from '../../../games/cragmoor/defs.js';
 import { craft, countItem, recipeList, newBag, addItem } from '../../../games/cragmoor/inventory.js';
-import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
+import { loadCragmoor, SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- creative mode
 {
@@ -17,7 +18,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   const d = g.debug, S = d.S, P = S.player;
   check('a new world starts in Survival', S.creative === false);
   // Create New World, and its Game mode row
-  const g3 = await loadGame('cragmoor');
+  const g3 = await loadCragmoor();
   g3.game.init(g3.k); g3.debug.homePage('create'); g3.debug.S.setMode('creative');
   const c1 = g3.debug.S.creative;
   for (let i = 0; i < 10; i++) g3.game.update(1 / 60, g3.k);
@@ -36,7 +37,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   g3.tap('a'); for (let i = 0; i < 30; i++) g3.game.update(1 / 60, g3.k);
   check('Create New World cycles Survival / Peaceful / Creative', page0 === 'create' && c1 && !c2 && p3 && c3 && ph === 'title' && g3.debug.S.phase === 'play' && g3.debug.S.creative, `${c1} ${c2} ${p3} ${c3} ${ph}→${g3.debug.S.phase}`);
   // Peaceful: monsters go, none come at night, no hunger, health comes back
-  const g4 = await loadGame('cragmoor');
+  const g4 = await loadCragmoor();
   g4.game.init(g4.k); g4.debug.homePage('create'); g4.debug.S.setMode('peaceful');
   for (let i = 0; i < 10; i++) g4.game.update(1 / 60, g4.k);
   g4.tap('a'); for (let i = 0; i < 60; i++) g4.game.update(1 / 60, g4.k);
@@ -106,7 +107,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
   // saved with the world
   S.creative = true; S.timeLock = true;
   const data = g.game.save();
-  const g2 = await loadGame('cragmoor');
+  const g2 = await loadCragmoor();
   g2.debug.reset(g2.k, SEED);
   g2.game.load(data, g2.k);
   check('Creative mode and the stopped clock are saved with the world', g2.debug.S.creative === true && g2.debug.S.timeLock === true);
@@ -115,7 +116,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 // ---------------------------------------------------------------- options
 {
-  const g = await loadGame('cragmoor');
+  const g = await loadCragmoor();
   g.store.opts = { invert: true, autoJump: false, sens: 7, coords: true, fps: true };        // saved by an older version
   g.debug.reset(g.k, SEED);
   check('Invert look is off by default even with an older saved one; the look speed is kept', g.debug.S.opts.invert === false && g.debug.S.opts.sens === 7);
@@ -247,7 +248,7 @@ import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
   // opening the app: the main menu, with Continue for the world that was open
   const data = JSON.parse(JSON.stringify(g.game.save(g.k)));
-  const g2 = await loadGame('cragmoor');
+  const g2 = await loadCragmoor();
   g2.game.init(g2.k);                                      // (the kit starts a game, then loads its save)
   g2.game.load(data, g2.k, { opening: true });
   for (let i = 0; i < 5; i++) g2.game.update(1 / 60, g2.k);

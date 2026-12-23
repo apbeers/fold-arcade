@@ -6,6 +6,7 @@
 //
 //   node tools/tests/bots/kit-session.mjs
 
+import '../lib/clock.mjs';
 import { check, done } from '../lib/kit-stub.mjs';
 import { fakeHub } from '../lib/fakecloud.mjs';
 import { Smooth } from '../../../kit/smooth.js';

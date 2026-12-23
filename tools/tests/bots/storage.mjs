@@ -5,6 +5,7 @@
 //
 //   node tools/tests/bots/storage.mjs
 
+import '../lib/clock.mjs';
 import { createVault, memoryLocal, memoryBig } from '../../../kit/vault.js';
 const { makeSave, makeStore, openSaves } = await import('../../../kit/storage.js');
 const { failing, setReadOnly } = await import('../../../kit/health.js');
@@ -40,7 +41,7 @@ check('…and the kit knows it is still failing', failing().some(([g]) => g === 
 check('the newest save is kept in memory and read back from there', save.read()?.data.hp === 9 && store.get('opts')?.music === false && (await V.read('g', 'save', 'slot'))?.data.hp === 9);
 check('the last good save on the phone is untouched', bigMem.map.get('g/save/slot')?.v.data.hp === 3);
 full = false;
-await until(() => !V.unsaved().length, 9000);
+await until(() => !V.unsaved().length, 9000); await V.idle();
 check('once there is room again, the waiting writes land by themselves', bigMem.map.get('g/save/slot')?.v.data.hp === 9 && JSON.parse(ls.getItem('fa:g/store/opts') || '{}').v?.music === false, V.unsaved().join());
 check('…and nothing is reported as failing any more', !failing().length && V.status().local.ok, JSON.stringify(failing()));
 

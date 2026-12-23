@@ -5,11 +5,11 @@
 //
 //   node tools/tests/bots/cragmoor-grass.mjs
 
-import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { check, done } from '../lib/kit-stub.mjs';
 import { B } from '../../../games/cragmoor/defs.js';
 import { EYE } from '../../../games/cragmoor/state.js';
 import { DAY } from '../../../games/cragmoor/state.js';
-import { SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
+import { loadCragmoor, SEED, startGame, run, flatSpot } from '../lib/cragmoor.mjs';
 
 const g = await startGame();
 const d = g.debug, S = d.S, w = d.world;
@@ -71,13 +71,13 @@ check('in the dark (a sealed room) grass doesn’t grow', Math.max(dark.sky, dar
 // the dirt being watched is saved with the world
 w.set(px + 30, fy, pz, B.dirt, 0); w.set(px + 31, fy, pz, B.turf, 0); w.set(px + 30, fy + 1, pz, 0, 0);
 const data = JSON.parse(JSON.stringify(g.game.save()));
-const g2 = await loadGame('cragmoor');
+const g2 = await loadCragmoor();
 g2.debug.reset(g2.k, SEED);
 g2.game.load(data, g2.k);
 check('the dirt grass is creeping onto is saved with the world', !!g2.debug.S.sprout[`${px + 30},${fy},${pz}`]);
 // an old save without it still loads
 delete data.sprout;
-const g3 = await loadGame('cragmoor');
+const g3 = await loadCragmoor();
 g3.debug.reset(g3.k, SEED);
 g3.game.load(data, g3.k);
 check('older saves without it still load', g3.debug.S.phase === 'play' && typeof g3.debug.S.sprout === 'object');

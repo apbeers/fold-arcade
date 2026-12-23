@@ -4,6 +4,7 @@
 //
 //   node tools/tests/bots/cragmoor-coop.mjs
 
+import '../lib/clock.mjs';
 import { check, done } from '../lib/kit-stub.mjs';
 import { startGame, run, flatSpot, twoPhones } from '../lib/cragmoor.mjs';
 import { B, I, ITEMS } from '../../../games/cragmoor/defs.js';

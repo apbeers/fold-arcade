@@ -134,8 +134,8 @@ export const PARTS = {
     'lamps.js': ['bots/cragmoor-mesh', ...LOOKS],
     'looks.js': ['bots/quality', ...LOOKS, 'browser/cragmoor-perf'],
     'mapview.js': SCREENS,
-    'mesh.js': ['bots/cragmoor-play', ...LOOKS, 'browser/cragmoor'],
-    'mobs.js': ['bots/cragmoor-fishing', 'browser/cragmoor-perf', ...JOINED],
+    'mesh.js': ['bots/cragmoor-light', 'bots/cragmoor-play', ...LOOKS, 'browser/cragmoor'],
+    'mobs.js': ['bots/cragmoor-light', 'bots/cragmoor-fishing', 'browser/cragmoor-perf', ...JOINED],
     'post.js': [...LOOKS, 'browser/cragmoor', 'browser/cragmoor-perf'],
     'quality.js': [...LOOKS, 'browser/cragmoor', 'browser/cragmoor-perf'],
     'render.js': [...LOOKS, 'bots/quality', 'browser/cragmoor', 'browser/cragmoor-menus', 'browser/cragmoor-perf', 'browser/cragmoor-together', 'browser/share-world'],
@@ -152,7 +152,7 @@ export const PARTS = {
     'weather.js': ['bots/cragmoor-play', ...LOOKS],
     'wool.js': ['bots/cragmoor-sheep', 'bots/cragmoor-animals'],
     'worker.js': ['bots/cragmoor-mesh', 'browser/cragmoor'],
-    'worlds.js': ['bots/cragmoor-saves', 'bots/cragmoor-modes', ...SHARED, 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
+    'worlds.js': ['bots/cragmoor-light', 'bots/cragmoor-saves', 'bots/cragmoor-modes', ...SHARED, 'browser/cragmoor-worlds', 'browser/cragmoor-menus'],
   },
 };
 
@@ -178,7 +178,7 @@ export const PATHS = [
 
 // Areas: the files that matter while building one part (`run.sh --area <name>`). Patterns as above.
 export const AREA = {
-  'cragmoor-gen': ['bots/cragmoor-mesh', 'bots/cragmoor-world', 'bots/cragmoor-structures'],
+  'cragmoor-gen': ['bots/cragmoor-light', 'bots/cragmoor-mesh', 'bots/cragmoor-world', 'bots/cragmoor-structures'],
   'cragmoor-play': ['bots/cragmoor-perf', 'bots/cragmoor-animals', 'bots/cragmoor-farm', 'bots/cragmoor-combat', 'bots/cragmoor-fishing',
     'bots/cragmoor-grass', 'bots/cragmoor-goals', 'bots/cragmoor-moves', 'bots/cragmoor-sheep', 'bots/cragmoor-switches', 'bots/cragmoor-weather', 'bots/cragmoor-modes',
     'bots/cragmoor-play', 'bots/cragmoor-map'],

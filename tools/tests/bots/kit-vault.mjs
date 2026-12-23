@@ -6,6 +6,7 @@
 //
 //   node tools/tests/bots/kit-vault.mjs
 
+import '../lib/clock.mjs';
 import { createVault, memoryBig, nameOf, cloudOf, isDeviceOnly, encode, decode } from '../../../kit/vault.js';
 import { check, done } from '../lib/kit-stub.mjs';
 

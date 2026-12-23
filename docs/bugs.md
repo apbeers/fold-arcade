@@ -12,7 +12,7 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
-## Faster tests (owner's go 2026-12-22 for the basics: 1 to 4, 6 and 7; step 5, more machines, waits for the owner)
+## Faster tests (owner's go 2026-12-22 for the basics; 1 and 2 are done; step 5, more machines, waits for the owner)
 
 Goal: the full suite in under 2 minutes, start to finish, on GitHub's free machines. Every check stays, and so does every
 time limit that protects a player.
@@ -23,13 +23,6 @@ cragmoor-together 73, together 71; bots cragmoor-online 71, kit-vault-sync 62, c
 Cragmoor is 589 s of the bots' work and 488 s of the browser's.
 
 In order, measuring after each:
-1. **Bots skip the drawing work.** Starting Cragmoor with a new world costs about 1.9 s here, more on GitHub with several at once
-   (cragmoor-sheep: 2.2 of 2.7 s). In cragmoor-modes, meshing and light for drawing took at least a third of the time.
-   Leave it out unless a bot checks meshes or light (mesh, looks, perf...); game rules that read light must still get it.
-2. **Tiny test worlds** (the way Minecraft's own GameTest does it): a test starts in a small ready-made patch with only the
-   blocks it needs (a lawn for sheep, a pond for fishing), not a whole new world (`startGame` in `lib/cragmoor.mjs`). Each
-   test gets its own, so nothing carries over. Tests about making, saving or opening worlds still use real ones; where a
-   full world is needed only as a place to stand, make it once and copy it.
 3. **Move rules out of the browser** (Sea of Thieves: about 90% small, fast tests). Go through the browser files: a check of a
    game rule or sum becomes a bot; what only a browser shows stays (taps, layout, pictures, storage, two pages). Drop the
    browser's check only once the bot fails for the same bug.

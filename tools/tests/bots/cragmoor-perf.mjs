@@ -12,7 +12,7 @@ import { meshChunk } from '../../../games/cragmoor/mesh.js';
 
 const cpuMs = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-const g = await startGame(), d = g.debug, S = () => d.S;
+const g = await startGame({ land: 'real' }), d = g.debug, S = () => d.S;
 run(g, 2);
 const spot = flatSpot(d);
 const [X, Y, Z] = spot;
