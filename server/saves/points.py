@@ -46,7 +46,7 @@ def before_write(store, now, update=False):
     return None
 
 
-def _stamped(text, ms):
+def stamped(text, ms):
     """A piece written again now: the phones' own envelope ({v, at}) and a game's `savedAt` say so too, or a phone
     would take its older copy for the newer one."""
     d = json.loads(text)
@@ -71,33 +71,69 @@ def _as_of(pieces, seq):
     return out
 
 
+class TooBig(Exception):
+    """What would be written doesn't fit."""
+
+
 def go_back(point, device):
-    """The world is again as it was at `point`. Returns its store."""
+    """The world is again as it was at `point`. Returns its store. (A player's own saves, staff only: as they were
+    then, and what is newer stays beside them.)"""
+    def then(pieces, ms):
+        was = _as_of(pieces, point.seq)
+        out = {p.key: was.get(p.pk, ("null", True)) for p in pieces}
+        return {key: ("null", True) if deleted else (stamped(text, ms), False) for key, (text, deleted) in out.items()}
+
+    return _write_all(point.store_id, then, device)
+
+
+def rewrite(store_id, texts, room, exact=False):
+    """Staff put a file back (files.py): `texts(ms)` is {key: (text, deleted)}. exact: what isn't in it goes. Not if it
+    comes to more than `room` bytes."""
+    new = texts(int(timezone.now().timestamp() * 1000))
+    return _write_all(store_id, lambda pieces, ms: {
+        p.key: new.get(p.key, ("null", True)) for p in pieces if exact or p.key in new}, None, new, room)
+
+
+def _write_all(store_id, then, device, new=None, room=None):
+    """Every piece of a store written again, after a point of how it is now. then(pieces, ms) is {key: (text, deleted)};
+    `new`: pieces it may not have yet. A world's `player.*` that are there stay; a player's own store loses nothing."""
     from . import services
 
     with transaction.atomic():
-        store = Store.objects.select_for_update().get(pk=point.store_id)
+        store = Store.objects.select_for_update().get(pk=store_id)
         make(store, RestorePoint.BACK)
         now = timezone.now()
         ms = int(now.timestamp() * 1000)
         rewound = store.seq + 1
-        ids = list(Piece.objects.filter(store=store).exclude(key__startswith="player.").order_by("rev").values_list("pk", flat=True))
+        rows = Piece.objects.filter(store=store)
+        have = set(rows.values_list("key", flat=True))
+        if store.world_id:
+            rows = rows.exclude(key__startswith="player.")
+        ids = list(rows.order_by("rev").values_list("pk", flat=True))
         for i in range(0, len(ids), 50):
             pieces = list(Piece.objects.filter(pk__in=ids[i : i + 50]).order_by("rev"))
-            then = _as_of(pieces, point.seq)
+            to = then(pieces, ms)
+            pieces = [p for p in pieces if p.key in to and (store.world_id or not to[p.key][1])]
             PieceRevision.objects.bulk_create([
                 PieceRevision(piece=p, rev=p.rev, data=p.data, deleted=p.deleted, size=p.size, saved_at=p.updated_at,
                               archived_at=now, device_id=p.device_id) for p in pieces])
             for p in pieces:
-                text, deleted = then.get(p.pk, ("null", True))
+                p.data, p.deleted = to[p.key]
                 store.seq += 1
-                p.data = "null" if deleted else _stamped(text, ms)
-                p.deleted, p.size, p.rev = deleted, 0 if deleted else len(p.data.encode()), store.seq
+                p.size, p.rev = 0 if p.deleted else len(p.data.encode()), store.seq
                 p.updated_at = p.archived_last = now
                 p.device = device
             Piece.objects.bulk_update(pieces, ["data", "deleted", "size", "rev", "updated_at", "archived_last", "device"])
+        for key, (text, _) in (new or {}).items():
+            if key not in have:
+                store.seq += 1
+                Piece.objects.create(store=store, key=key, data=text, rev=store.seq, size=len(text.encode()), updated_at=now)
         store.size = Piece.objects.filter(store=store).aggregate(n=Sum("size"))["n"] or 0
-        store.rewound, store.rewound_at, store.updated_at = rewound, now, now
+        if room is not None and store.size > room:
+            raise TooBig
+        if store.world_id:
+            store.rewound, store.rewound_at = rewound, now
+        store.updated_at = now
         store.save(update_fields=["seq", "size", "rewound", "rewound_at", "updated_at"])
         transaction.on_commit(lambda: services.notify(store, None))
     return store

@@ -23,6 +23,9 @@ alone, so the next update can open it.
 - **A world can go back to an earlier day** (Settings; `server/saves/points.py`, `kit/earlier-days.js`): all of it, for everyone,
   but each player's own record. A copy of a world kept outside its store must remember `k.worlds.basis()`, or it could
   come back over the restored one (Cragmoor's `adoptSave`).
+- **A world or a player's saves as a file** (`server/saves/files.py`): Django's save files and the phone's backup (`kit/backup.js`) are
+  one format, `bots/kit-save-files.mjs`; change both together. Put back in Django, a world becomes the file's, by the same way
+  as going back a day; a player's own saves are only written over or added to.
 - `vault.status()` says whether the phone and the server are fine; the pause menu and home show it.
 
 ## Changing what is saved

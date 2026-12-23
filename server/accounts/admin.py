@@ -6,10 +6,11 @@ from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import path, reverse
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 
-from fold.admin_tools import ArchiveAdmin, NoDeleteMixin, ask, code_with_qr
-
+from fold.admin_tools import ArchiveAdmin, NoDeleteMixin, ask, code_with_qr, human_size, send_file
+from saves import files
+from saves.points import TooBig
 from worlds import presence
 
 from .models import Device, Player
@@ -50,6 +51,8 @@ class PlayerAdmin(ArchiveAdmin):
         view = self.admin_site.admin_view
         return [path("<uuid:pk>/private-code/", view(self.show_code), name="accounts_player_code"),
                 path("<uuid:pk>/private-code/reset/", view(self.reset_code), name="accounts_player_code_reset"),
+                path("<uuid:pk>/save-file/", view(self.save_file), name="accounts_player_file"),
+                path("<uuid:pk>/put-back/", view(self.put_back), name="accounts_player_put_back"),
                 *super().get_urls()]
 
     def _player(self, request, pk):
@@ -80,6 +83,36 @@ class PlayerAdmin(ArchiveAdmin):
         self.message_user(request, f"{p.name} has a new private code. The old one no longer works.", messages.SUCCESS)
         return redirect("admin:accounts_player_change", p.pk)
 
+    def save_file(self, request, pk):
+        """All their games and the worlds they're in, or one game's (?game=), as the app's own backup file."""
+        p, game = self._player(request, pk), request.GET.get("game")
+        stores = p.stores.filter(world=None).order_by("game")
+        worlds = [m.world for m in p.memberships.filter(removed=False, world__persistent=True).select_related("world__owner", "world__store")]
+        if game:
+            stores, worlds = stores.filter(game=game), [w for w in worlds if w.game == game]
+        self.log_change(request, p, f"Took a save file ({game or 'everything'}).")
+        return send_file(files.export(stores, worlds, p), f"{p.name} {game or ''}")
+
+    def put_back(self, request, pk):
+        p = self._player(request, pk)
+        if request.method == "POST" and request.FILES.get("file"):
+            try:
+                if presence.status_of(p.pk):
+                    raise files.BadFile(f"{p.name} has the arcade open now, and would save over it. Try again when it's closed.")
+                games = files.import_player(p, files.read(request.FILES["file"]))
+            except files.BadFile as e:
+                self.message_user(request, str(e), messages.ERROR)
+            except TooBig:
+                self.message_user(request, "That doesn't fit in their online storage. Nothing was changed.", messages.ERROR)
+            else:
+                self.log_change(request, p, f"Put a save file back ({', '.join(games)}).")
+                self.message_user(request, f"Put back: {', '.join(games)}. How it was before is under Earlier versions.", messages.SUCCESS)
+                return redirect("admin:accounts_player_change", p.pk)
+        return ask(self, request, p, f"Put a save file back for {p.name}", [
+            "A file from here, or a backup from a phone. Each game's saves in it replace theirs; games that aren't in it stay as they are.",
+            "How it was before is kept, and you can go back to it.",
+            "Worlds in the file are left alone: put a world back on the world's own page."], "Put it back", file=True)
+
     def after_archive(self, rows):
         """Signed out everywhere at once and off their friends' lists. Everything else stays as it is, for a restore;
         the worlds they own stay open to the others in them (World.waits_for_owner)."""
@@ -95,7 +128,12 @@ class PlayerAdmin(ArchiveAdmin):
 
     @admin.display(description="Cloud saves")
     def stores_list(self, obj):
-        return ", ".join(f"{s.game} ({s.size} B, rev {s.seq})" for s in obj.stores.filter(world=None)) or "-"
+        url = reverse("admin:accounts_player_file", args=[obj.pk])
+        rows = format_html_join("", '<div>{} ({}): <a href="{}?game={}">Save file</a> · <a href="{}">Earlier versions</a></div>', (
+            (s.game, human_size(s.size), url, s.game, reverse("admin:saves_store_change", args=[s.pk]))
+            for s in obj.stores.filter(world=None).order_by("game")))
+        return format_html('{}<br><p><a class="button" href="{}">Save file of everything</a> <a class="button" href="{}">Put a file back…</a></p>',
+                           rows, url, reverse("admin:accounts_player_put_back", args=[obj.pk]))
 
     @admin.display(description="Worlds and rooms")
     def worlds_list(self, obj):

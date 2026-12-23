@@ -59,6 +59,21 @@ export function splitName(name) {
 // Which cloud store a record belongs to ('g:<space>' or 'w:<space>/world.<id>'), or null (this phone only).
 export const cloudOf = (space, store) => (isDeviceOnly(store) ? null : isWorldStore(store) ? `w:${space}/${store}` : `g:${space}`);
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// A world id the server takes: UUIDs as they are; anything else (Cragmoor's older ids) as a UUID made from it,
+// the same on every device.
+export function worldUUID(space, id) {
+  if (UUID_RE.test(id)) return id.toLowerCase();
+  const h = (seed) => {
+    let a = 0x811c9dc5 ^ seed;
+    for (const ch of `${space}/${id}`) { a ^= ch.charCodeAt(0); a = Math.imul(a, 0x01000193) >>> 0; }
+    a ^= a >>> 13; a = Math.imul(a, 0x5bd1e995) >>> 0; a ^= a >>> 15;
+    return (a >>> 0).toString(16).padStart(8, '0');
+  };
+  const x = h(1) + h(2) + h(3) + h(4);
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-5${x.slice(13, 16)}-${'89ab'[parseInt(x[16], 16) & 3]}${x.slice(17, 20)}-${x.slice(20, 32)}`;
+}
+
 // ---------------------------------------------------------------- values for JSON (cloud, backups)
 // Typed arrays and ArrayBuffers become { $ta, d: base64 } and back.
 const b64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
@@ -653,8 +668,13 @@ export function createVault(opts = {}) {
   const archivedMeta = ({ uuid, name, role, owner, gone, archived }) => ({ uuid, name, role, owner, gone, archived });
   async function restore(d) {
     let n = 0;
+    // a world this phone knows by another name (the backup is another device's, or Django's) is that world, not a second one
+    const here = new Map((await ask(() => big.metaAll())).filter(([cid, m]) => m?.uuid && cid.startsWith('w:')).map(([cid, m]) => [m.uuid, cid]));
+    const same = (cid) => { const x = splitName(cid.slice(2) + '/'), was = here.get(worldUUID(x.space, x.store.slice(6))); return was && ![...here.values()].includes(cid) && splitName(was.slice(2) + '/').space === x.space ? was : cid; };
+    const asHere = (name) => { const x = splitName(name); return isWorldStore(x.store) ? `${same(cloudOf(x.space, x.store)).slice(2)}/${x.key}` : name; };
+    d = { ...d, big: (d.big || []).map(([name, v]) => [asHere(name), v]), archived: (d.archived || []).map(([cid, m]) => [same(cid), m]) };
     // a world archived in the backup comes back archived (one in use here is left alone); one in use in it, in use
-    const old = new Map(d.archived || []), worlds = new Set((d.big || []).map(([name]) => splitName(name)).filter((x) => isWorldStore(x.store)).map((x) => cloudOf(x.space, x.store)));
+    const old = new Map(d.archived), worlds = new Set((d.big || []).map(([name]) => splitName(name)).filter((x) => isWorldStore(x.store)).map((x) => cloudOf(x.space, x.store)));
     const skip = new Set();
     for (const cid of worlds) {
       const now = await ask(() => big.metaGet(cid)), { space, store } = splitName(cid.slice(2) + '/');

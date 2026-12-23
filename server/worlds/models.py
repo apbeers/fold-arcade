@@ -55,6 +55,12 @@ class World(Archivable):
         return (not self.open_without_owner and self.owner_id != player_id
                 and not presence.player_in(self.id, self.owner_id) and not self.owner.archived)
 
+    def playing(self):
+        """Names of who is in it now ("someone": it's hosted, by a phone that isn't connected this moment)."""
+        from . import presence
+
+        return sorted({h["name"] for h in presence.here(self.id)}) or (["someone"] if self.lease_valid() else [])
+
     def lease_valid(self, now=None):
         return self.host_device_id is not None and self.lease_until and self.lease_until > (now or timezone.now())
 

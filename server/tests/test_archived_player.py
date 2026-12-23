@@ -115,6 +115,15 @@ def test_nothing_in_the_admin_deletes(staff, two, rf):
     assert Friend.objects.filter(pk=f.pk).exists()
 
 
+def test_the_saves_pages_hold_nothing_to_edit(staff, two):
+    from saves.models import Piece, Store
+
+    for url in (f"/admin/saves/store/{Store.objects.first().pk}/change/", f"/admin/saves/piece/{Piece.objects.first().pk}/change/"):
+        form = staff.get(url).context["adminform"].form
+        assert not form.fields, (url, list(form.fields))
+    assert staff.get("/admin/accounts/player/add/").status_code == 403
+
+
 def test_saving_a_worlds_page_cannot_make_it_a_room(staff, two):
     from worlds.models import World
 

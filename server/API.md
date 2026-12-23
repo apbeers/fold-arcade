@@ -135,6 +135,9 @@ restore any archived version from the admin (it comes back as a new revision, so
 the newest 5 of each piece and everything replaced in the last 30 days (`server/saves/tidy.py`). Storage: 50 MB
 per player (all their own stores), 100 MB per world; shrinking writes always succeed.
 
+Staff can also take save files from the admin and put them back (`server/saves/files.py`): to the phones that is a going back
+(below) for a world, ordinary newer pieces for a player's own saves.
+
 ### Restore points
 
 A world's owner can take all of it back to an earlier day (`server/saves/points.py`). The server makes the points: before a new

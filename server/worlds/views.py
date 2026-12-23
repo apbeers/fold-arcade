@@ -384,9 +384,8 @@ def point_restore(request, world_id, point_id):
     point = RestorePoint.objects.filter(pk=point_id, store=saves.world_store(w)).first()
     if point is None:
         raise not_found("that day")
-    names = sorted({h["name"] for h in presence.here(w.id)})
-    if names or w.lease_valid():
-        raise ApiError(409, "playing", f"{' and '.join(names) or 'someone'} is in this world now", names=names)
+    if names := w.playing():
+        raise ApiError(409, "playing", f"{' and '.join(names)} is in this world now", names=[n for n in names if n != "someone"])
     store = points.go_back(point, request.device)
     note(request, "world.back", w)
     touch(w)

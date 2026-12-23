@@ -4,6 +4,7 @@
 //
 //   const srv = await startServer();   srv.url ('http://127.0.0.1:<port>')   ...   await srv.stop()
 //   await srv.restart()   killed and started again (same address and database), as when a dyno crashes
+//   srv.manage('shell', '-c', 'print(1)')   a manage.py command on its database: what it printed
 //   startServer({ env: { LEASE_SECS: '3' } })   the server's settings from env (server/fold/settings.py)
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -49,7 +50,12 @@ export async function startServer({ env: more = {} } = {}) {
     proc.kill(sig);
   });
   await run();
-  return {
+  const manage = (...args) => {
+    const r = spawnSync(python, ['manage.py', ...args], { cwd, env, encoding: 'utf8', maxBuffer: 1 << 28 });
+    if (r.status !== 0) throw new Error(`manage ${args[0]} failed: ${r.stderr}`);
+    return r.stdout;
+  };
+  return { manage,
     url, port,
     get log() { return log; },
     async restart() { await end('SIGKILL'); await run(); },

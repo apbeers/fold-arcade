@@ -58,31 +58,18 @@
 // Status (green/red dots): vault.status().cloud = { state: 'off' | 'offline' | 'syncing' | 'ok' | 'error' |
 // 'signed_out', syncedAt, pending (stores with changes still to upload), pendingAt (since when), error, player }.
 
-import { vault as defaultVault, PLATFORM, splitName, nameOf, encode, decode, isStoreName } from './vault.js';
+import { vault as defaultVault, PLATFORM, splitName, nameOf, encode, decode, isStoreName, worldUUID } from './vault.js';
 import { createClientLog } from './clientlog.js';
 import { codeLink } from './codes.js';
 import { archiveGame } from './archive.js';
 
 export const LIVE_SERVER = 'https://fold-arcade-01fd476582a6.herokuapp.com';
 const withLink = (inv) => ({ ...inv, link: codeLink('invite', inv.code) });
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LOCAL_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 // calls that are part of joining and playing together: they carry the join attempt's id, and failures are logged
 const JOIN_RE = /^\/api\/(join|invites|worlds|asks|friends|me\/friends)\b(?![^?]*\/saves)/;
 
-// A world id the server takes: UUIDs as they are; anything else (Cragmoor's older ids) as a UUID made from it,
-// the same on every device.
-export function worldUUID(space, id) {
-  if (UUID_RE.test(id)) return id.toLowerCase();
-  const h = (seed) => {
-    let a = 0x811c9dc5 ^ seed;
-    for (const ch of `${space}/${id}`) { a ^= ch.charCodeAt(0); a = Math.imul(a, 0x01000193) >>> 0; }
-    a ^= a >>> 13; a = Math.imul(a, 0x5bd1e995) >>> 0; a ^= a >>> 15;
-    return (a >>> 0).toString(16).padStart(8, '0');
-  };
-  const x = h(1) + h(2) + h(3) + h(4);
-  return `${x.slice(0, 8)}-${x.slice(8, 12)}-5${x.slice(13, 16)}-${'89ab'[parseInt(x[16], 16) & 3]}${x.slice(17, 20)}-${x.slice(20, 32)}`;
-}
+export { worldUUID };
 // A piece key the server takes (visible ASCII, no spaces, ≤ 200), and back.
 export const pieceKey = (k) => (/^[\x21-\x7e]{1,200}$/.test(k) && !k.startsWith('~') ? k : `~${encodeURIComponent(k)}`);
 export const fromPieceKey = (k) => (k.startsWith('~') ? decodeURIComponent(k.slice(1)) : k);

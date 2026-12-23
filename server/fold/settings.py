@@ -193,6 +193,7 @@ PUSH_MAX_PIECES = 200  # pieces in one push
 PULL_MAX_BYTES = 2 * 1024 * 1024  # a pull answer stops after this much data (more: true)
 PULL_MAX_PIECES = 500
 PLAYER_QUOTA_BYTES = env_int("PLAYER_QUOTA_BYTES", 50 * 1024 * 1024)  # all of a player's own stores
+IMPORT_MAX_BYTES = 64 * 1024 * 1024  # a backup file staff put back: read in memory
 WORLD_QUOTA_BYTES = env_int("WORLD_QUOTA_BYTES", 100 * 1024 * 1024)  # one world's store
 ARCHIVE_EVERY_SECS = env_int("ARCHIVE_EVERY_SECS", 600)  # a piece keeps an old version at most this often
 MAX_DEVICES = 20  # linked devices per player

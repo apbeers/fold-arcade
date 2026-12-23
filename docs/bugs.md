@@ -14,7 +14,7 @@ a world's owner can take all of it back to an earlier day, two weeks back; Herok
 backup, restored and read once a month to prove it works (Actions > Try a database backup; first done 2026-12-23).
 
 `bots/world-promise.mjs` takes one shared world through all of it, and fails when a copy is no longer whole. Tests and agents never touch
-the live server's data. Still to do: item 9 below.
+the live server's data.
 
 ## From playing (owner's go 2026-12-23: third, after the tests)
 
@@ -103,10 +103,6 @@ the live server's data. Still to do: item 9 below.
    request thread; that was wrong (each request already had its own thread). The server's database
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
-
-9. **Django exports saves:** one file per world, per player (all their games) or per game, in the app's own backup format
-   (`kit/backup.js`), so Settings → Restore opens it; whole and with its archived parts marked. Sign-in tokens and codes are never in
-   it. And **import**: puts one back as a new version, after a restore point.
 
 ## Tests that stay with what they test: plan (owner's go 2026-12-23: second)
 
