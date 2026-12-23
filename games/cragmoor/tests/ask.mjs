@@ -34,7 +34,11 @@ for (const [title, body] of GUIDE) {
 check('every topic fits its lines, nothing over anything', !long.length, long.join());
 check('…and no word is lost', !lost.length, lost.join());
 
-const about = (q) => { const a = guideAnswer(GUIDE, q)[0]; return `${a?.title}: ${a?.text[0]}`; };
+const about = (q) => { const a = guideAnswer(GUIDE, q, { means: ASK.means })[0]; return `${a?.title}: ${a?.text[0]}`; };
 check('the questions it offers have their answer', /2 sticks and 3 .*planks for a wooden pickaxe/.test(about(ASK.tips[0])) && /iron ore deeper/.test(about(ASK.tips[1])) && /Bedroll/.test(about(ASK.tips[2])) && /^Playing together/.test(about(ASK.tips[3])), ASK.tips.map(about).join(' | ').slice(0, 300));
+// (each was asked by a player, or answered wrongly once)
+const ASKED = [['How do I farm wheat', /Hoe.*within 4 blocks of water.*plant the seeds.*2 to 3 minutes/], ['How long does wheat take to grow?', /2 to 3 minutes/], ['why won’t my crops grow', /Crops need water/], ['how do I get away from zombies', /monsters/i], ['how do I run faster', /sprint/], ['the game is laggy', /Graphics/], ['how do I tame a horse', /crabapples/], ['how do I make a boat', /5 planks/], ['how can I give my wife something', /drop it near them/], ['how do I get leather', /hide/]];
+const wrong = ASKED.filter(([q, re]) => !re.test(guideAnswer(GUIDE, q, { means: ASK.means }).flatMap((a) => a.text).join(' ')));
+check('questions in a player’s own words find their answer', !wrong.length, wrong.map(([q]) => q).join(' | '));
 check('“I died” finds where your things are', /drops where you fell/.test(about('I died! Where are my things?')), about('I died! Where are my things?'));
 done();

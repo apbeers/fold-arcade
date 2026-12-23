@@ -1,13 +1,14 @@
 // The Ask chat: a question, and its answer from the game's guide, over the whole screen while the game waits. Loaded when
-// first opened (ask.js). With the model on this device (ask-model.js, got ahead of time) the answer comes in its words;
-// without it, or when it fails, it is the guide's best-matching topics. Nothing typed here leaves the device or is kept.
+// first opened (ask.js). The answer is the guide's own words, at once. The
+// model on this device (ask-model.js, got ahead of time) may put it in a sentence above them, but only one the guide bears
+// out (saidBy): it makes things up, even with the right text in front of it. Nothing typed here leaves the device or is kept.
 //
 //   touch: type, the arrow sends; a topic's name opens that topic    controller: ▲▼ scroll, A or Y type, B or START close
 //
 // The game's little pictures go into every text by code (mark): the model is too small to put them in each time.
 
 import { h, ownTouches } from './dom.js';
-import { contextFor, guideAnswer, systemPrompt, terms } from './ask-guide.js';
+import { askMessages, contextFor, guideAnswer, saidBy, terms } from './ask-guide.js';
 import * as model from './ask-model.js';
 import { createTextBox } from './textbox.js';
 import { applyTheme } from './theme.js';
@@ -61,7 +62,17 @@ export function createAskChat({ title, ask, mark, look, k, place, cover, theme, 
     }
     return h('p', {}, ...out);
   }
-  const lines = (text) => text.split('\n').filter((t) => t.trim()).map(line);
+  // (the model may write **bold**, headings and bullets: shown as such, never as signs)
+  function lines(text) {
+    return text.split('\n').filter((t) => t.trim()).map((t) => {
+      const head = /^\s*#+\s/.test(t), p = h('p', {});
+      t.replace(/^\s*#+\s*/, '').replace(/^\s*[-*•]\s+/, '• ').split(/\*\*(.+?)\*\*/).forEach((part, i) => {
+        if (part) p.append(i % 2 || head ? h('strong', {}, ...line(part).childNodes) : line(part));
+      });
+      p.querySelectorAll('p').forEach((x) => x.replaceWith(...x.childNodes));
+      return p;
+    });
+  }
 
   // ---------------------------------------------------------------- the conversation
   let said = [], busy = null;
@@ -77,24 +88,22 @@ export function createAskChat({ title, ask, mark, look, k, place, cover, theme, 
     busy?.abort();
     const mine = busy = new AbortController(), { signal } = mine;
     box.blur();
-    const q = bubble('me', question), b = bubble('it fa-ask-wait', h('p', { textContent: '…' }));
+    const q = bubble('me', question), b = bubble('it');
     // ("and then?" has no word of its own: it goes with the question before it)
-    const about = terms(question).length ? question : `${said.at(-2)?.content || ''} ${question}`;
-    const found = guideAnswer(ask.guide, about);
-    let text = '';
-    try {
-      const engine = await model.engine((p) => { if (!signal.aborted) b.replaceChildren(h('p', { textContent: `Waking the helper… ${Math.round(p * 100)}%` })); });
-      if (signal.aborted) { b.remove(); return; }
-      if (engine) text = (await engine.chat([{ role: 'system', content: systemPrompt(title, contextFor(ask.guide, about)) }, ...said.slice(-4), { role: 'user', content: question }], {
-        signal, onText: (t) => { if (signal.aborted || !t.trim()) return; const low = log.scrollHeight - log.scrollTop - log.clientHeight < 60; b.classList.remove('fa-ask-wait'); b.replaceChildren(...lines(t)); if (low) log.scrollTop = log.scrollHeight; },
-      })).trim();
-    } catch (e) { console.warn('the helper failed: the guide answers', e); text = ''; }
-    if (signal.aborted) { if (b.classList.contains('fa-ask-wait')) b.remove(); return; }
-    b.classList.remove('fa-ask-wait');
-    if (text) b.replaceChildren(...lines(text), ...(found.length ? [chips('More: ', found.slice(0, 2).map((f) => f.topic))] : []));
-    else if (found.length) { b.replaceChildren(...found.flatMap((f) => [h('b', { textContent: f.title }), ...f.text.flatMap(lines)]), chips('More: ', found.map((f) => f.topic))); top(q); }
+    const about = terms(question).length ? question : `${said.at(-1)?.content || ''} ${question}`;
+    const { means } = ask, found = guideAnswer(ask.guide, about, { means });
+    if (found.length) b.replaceChildren(...found.flatMap((f) => [h('b', { textContent: f.title }), ...f.text.flatMap(lines)]), chips('More: ', found.map((f) => f.topic)));
     else b.replaceChildren(h('p', { textContent: 'The guide has nothing about that. Its topics:' }), chips('', ask.guide.map((_, i) => i)));
-    said.push({ role: 'user', content: question }, { role: 'assistant', content: (text || found.map((f) => f.text.join(' ')).join(' ')).slice(0, 600) });
+    top(q);
+    said = [{ content: about }];
+    if (found.length) {
+      try {
+        const engine = await model.engine();
+        const guide = contextFor(ask.guide, about, { means });
+        const text = engine && !signal.aborted ? (await engine.chat(askMessages(title, guide, question), { signal })).trim() : '';
+        if (!signal.aborted && saidBy(text, guide)) b.prepend(h('div', { className: 'fa-ask-gist' }, ...lines(text)));
+      } catch (e) { console.warn('the helper failed: the guide has answered', e); }
+    }
     if (busy === mine) busy = null;
     helper();
   }
@@ -116,11 +125,11 @@ export function createAskChat({ title, ask, mark, look, k, place, cover, theme, 
       bar.replaceChildren(...row('The helper was too much for this phone last time, so the guide answers.', btn('Try it again', () => { model.tryAgain(); helper(); }), btn(`Remove (${size})`, () => model.remove())));
     } else if (s.state === 'ready') {
       if (sure) bar.replaceChildren(...row(`Remove the helper? It gives back ${size}.`, btn('Remove', () => { sure = false; model.remove(); }), btn('Keep', () => { sure = false; helper(); })));
-      else bar.replaceChildren(...row('The helper is on this device. It can be wrong: tap More to read the guide.', btn('Remove', () => { sure = true; helper(); }, 'fa-ask-quiet')));
+      else bar.replaceChildren(...row('Answers are from the guide. The helper on this device may sum one up.', btn('Remove', () => { sure = true; helper(); }, 'fa-ask-quiet')));
     } else if (s.state === 'part') {
       bar.replaceChildren(...row(s.error || `The helper: ${mb(s.bytes)} of ${size} is here.`, btn('Carry on', agree, 'fa-ask-main'), btn('Remove', () => model.remove(), 'fa-ask-quiet')));
     } else if (s.state === 'none' && !asked) {
-      bar.replaceChildren(...row(s.error || `Want answers in full sentences? Get the helper: a ${size} download, once. Wi-Fi is best.`, btn('Not now', () => { asked = true; helper(); }), btn(`Get it (${size})`, agree, 'fa-ask-main')));
+      bar.replaceChildren(...row(s.error || `Want answers summed up too? Get the helper: a ${size} download, once. Wi-Fi is best.`, btn('Not now', () => { asked = true; helper(); }), btn(`Get it (${size})`, agree, 'fa-ask-main')));
     } else if (s.state === 'none') bar.replaceChildren(...row(s.error, btn(`Get the helper (${size})`, agree, 'fa-ask-quiet')));
     else bar.replaceChildren();                              // ('no': the guide answers, and there is nothing to choose)
   }

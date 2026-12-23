@@ -137,7 +137,7 @@ const start = async (p) => {        // into the race (a second time it is found 
         signal.addEventListener('abort', () => { window.halted = true; });
         if (/break/.test(messages.at(-1).content)) throw new Error('out of memory');
         let t = '';
-        for (const w of 'Take two berries and press X.'.split(/(?= )/)) { t += w; onText(t); await new Promise((r) => setTimeout(r, /slowly/.test(messages.at(-1).content) ? 400 : 20)); if (signal.aborted) break; }
+        for (const w of (/how/.test(messages.at(-1).content) ? '**Red Berry** gives a push. Press X to use it.' : 'Take two berries to the moon.').split(/(?= )/)) { t += w; onText?.(t); await new Promise((r) => setTimeout(r, /slowly/.test(messages.at(-1).content) ? 400 : 20)); if (signal.aborted) break; }
         return t;
       } };
     });
@@ -145,14 +145,16 @@ const start = async (p) => {        // into the race (a second time it is found 
     await p.keyboard.press('Slash');
     check('a computer: the / key opens it, ready to type', await until(() => p.evaluate(() => document.activeElement?.closest?.('#fa-ask') != null), 5000));
     await p.keyboard.type('how do I use a berry?'); await p.keyboard.press('Enter');
-    check('the helper’s own words are the answer', await until(async () => /^Take two .*berries and press .*\./.test((await last(p)).text) && /More:/.test((await last(p)).text), 5000), JSON.stringify(await last(p)));
+    check('the guide answers, and the helper’s sentence goes above it', await until(async () => /^Red Berry gives a push\. Press .*\n+Racing[^]*Berries grow back/.test((await last(p)).text.replace(/ +/g, ' ')), 5000), JSON.stringify(await last(p)));
     const a = await last(p);
-    check('…with the pictures put in, and the key instead of the button', a.pics === 1 && a.signs && a.signs !== 'X', JSON.stringify(a));
+    check('…its **bold** shown bold, with the pictures put in, and the key instead of the button', !/\*/.test(a.text) && await p.evaluate(() => /Red Berry/.test(document.querySelector('.fa-ask-gist strong')?.innerText)) && a.pics === 2 && a.signs && !/X/.test(a.signs), JSON.stringify(a));
     const told = await p.evaluate(() => window.told[0]);
-    check('…told the guide’s part that fits', told[0].role === 'system' && /Red Berry gives a push/.test(told[0].content) && told.at(-1).content === 'how do I use a berry?');
-    await ask(p, 'break the berries'); await until(async () => !(await last(p)).wait, 5000);
+    check('…told the guide’s part that fits, beside the question', told[0].role === 'system' && /Red Berry gives a push/.test(told[1].content) && /how do I use a berry\?/.test(told[1].content));
+    await ask(p, 'moon berries'); await until(() => p.evaluate(() => window.told.length === 2), 5000); await p.waitForTimeout(400);
+    check('what it made up is never shown', /gives a push/.test((await last(p)).text) && !/moon/.test((await last(p)).text), (await last(p)).text);
+    await ask(p, 'break the berries'); await until(() => p.evaluate(() => window.told.length === 3), 5000);
     check('it fails: the guide answers instead', /gives a push/.test((await last(p)).text), (await last(p)).text);
-    await ask(p, 'slowly, berries'); await until(async () => /^Take/.test((await last(p)).text), 5000);
+    await ask(p, 'slowly, berries'); await until(() => p.evaluate(() => window.told.length === 4), 5000);
     await p.keyboard.press('Escape');
     check('Esc closes it and stops the answer', !(await open(p)) && await until(() => p.evaluate(() => window.halted), 3000));
     check('no errors', !p.errors.length, p.errors.join('; '));

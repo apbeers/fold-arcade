@@ -8,6 +8,7 @@
 //     things: [{ id, name, also, exact }], plain: [...],       // names that get a picture beside them (ask-guide.js)
 //     picture(ctx, id, x, y, size) {},   // draws one
 //     same: { b: 'zr' },               // on a computer another button's key does what the guide says of B
+//     means: { wheat: 'grain' },       // players' words, and the guide's for the same: what makes it find the right part
 //     tips: ['How do I …?'],             // questions to start with
 //     shown(k) {},                       // false while a screen of the game's own is up: no "?" button then
 //   }

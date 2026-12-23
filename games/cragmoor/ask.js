@@ -16,6 +16,15 @@ export const ASK = {
   // (words that sound like an item: the thumb stick, an arrow on the screen, "it snows", what a tool is made of)
   plain: ['left stick', 'the stick', 'white arrow', 'an arrow that', 'hide the', 'it snows', 'or snows', 'always snows', 'bare dirt', 'tilled soil tramples', 'the arrow points', 'follow the arrow', 'cooked meat', 'stick to', 'stick where',
     ...['tool', 'tools', 'one', 'ones', 'armor'].flatMap((w) => ['stone', 'sunstone', 'hide'].map((m) => `${m} ${w}`))],
+  // what players say, and the guide's words for it
+  means: {
+    wheat: 'grain', corn: 'grain', food: 'eat grain seeds', hungry: 'eat hunger', starving: 'eat hunger', farm: 'till plant seeds water', garden: 'till plant seeds',
+    zombie: 'monsters', zombies: 'monsters', mob: 'monsters', enemy: 'monsters', enemies: 'monsters', bad: 'monsters', dark: 'night torches', night: 'dark shelter', scary: 'peaceful monsters', plants: 'crops', skeleton: 'monsters', spider: 'monsters', attacks: 'hits shield', leather: 'hide', climb: 'ladders', stormy: 'thunderstorm', bright: 'light torches', color: 'dye', colour: 'dye', easy: 'peaceful', attack: 'monsters',
+    faster: 'sprint', run: 'sprint', fly: 'creative', jump: 'controls', slow: 'graphics smooth', lag: 'graphics smooth', laggy: 'graphics smooth', choppy: 'graphics smooth',
+    friend: 'friends', wife: 'friend', husband: 'friend', brother: 'friend', sister: 'friend', kid: 'friend', multiplayer: 'friend host', lost: 'compass map', home: 'compass bedroll',
+    furnace: 'forge', smelt: 'forge ore', cook: 'forge food', inventory: 'bag', backpack: 'bag', store: 'chests', storage: 'chests', build: 'place block',
+    heal: 'health', health: 'hearts', hurt: 'health hearts', bed: 'bedroll', sleep: 'bedroll', respawn: 'bedroll die', stuff: 'bag drops', switch: 'levers', gun: 'bow', weapon: 'bow', block: 'place', dog: 'pet', puppy: 'dog', kitten: 'cat', baby: 'babies', breed: 'babies two', mine: 'pickaxe', diamond: 'sunstone', best: 'better',
+  },
   same: { b: 'zr' },        // (a computer mines with the left mouse button)
   tips: ['How do I make a pickaxe?', 'Where do I find iron?', 'How do I sleep?', 'How do I play with a friend?'],
 };

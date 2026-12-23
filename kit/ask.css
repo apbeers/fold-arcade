@@ -16,7 +16,8 @@
 .fa-ask-it b { display: block; color: var(--fa-title); margin-bottom: 2px; }
 .fa-ask-msg p { margin: 0 0 7px; line-height: 1.6; }
 .fa-ask-msg p:last-child { margin-bottom: 0; }
-.fa-ask-wait { opacity: .7; }
+.fa-ask-msg strong { font-weight: 800; color: var(--fa-title); }
+.fa-ask-gist { margin-bottom: 9px; padding-bottom: 7px; border-bottom: 1px solid var(--fa-item-line); }
 .fa-ask-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .fa-ask-btn.fa-ask-chip { min-height: 32px; background: var(--fa-panel); }
 .fa-ask-thing { white-space: nowrap; }

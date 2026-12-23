@@ -615,7 +615,7 @@
       const row = $('helper'), small = row.querySelector('small'), btn = row.querySelector('button'), mb = (n) => `${Math.round(n / 1e6)} MB`;
       const show = (s) => {
         row.hidden = s.state === 'no';
-        small.textContent = s.error || { getting: `Downloading: ${mb(s.bytes)} of ${mb(s.total)}`, ready: `On this device, ${mb(s.total)}. Answers questions about a game in full sentences`, part: `${mb(s.bytes)} of ${mb(s.total)} is here`, none: `Answers questions about a game in full sentences. A download of ${mb(s.total)}` }[s.state];
+        small.textContent = s.error || { getting: `Downloading: ${mb(s.bytes)} of ${mb(s.total)}`, ready: `On this device, ${mb(s.total)}. Sums up answers from a game’s guide`, part: `${mb(s.bytes)} of ${mb(s.total)} is here`, none: `Sums up answers from a game’s guide. A download of ${mb(s.total)}` }[s.state];
         btn.textContent = { getting: 'Stop', ready: 'Remove', part: 'Carry on' }[s.state] || 'Get it';
       };
       btn.addEventListener('click', () => { const { state } = model.status(); if (state === 'getting') model.stop(); else if (state === 'ready') model.remove(); else model.get(); });

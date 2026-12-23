@@ -38,9 +38,9 @@ export const GUIDE = [
     'Cooked food fills you more: roast meat, bread, fried eggs, root pie, grilled fish.\n' +
     'Falling far, drowning, magma and cactus hurt. Armor, made from hide, copper ingots, iron ingots or sunstone, takes some of each hit.'],
   ['Farming',
-    'Punch grass tufts for grain seeds and sweetroot. Make a Hoe and use it (X) on grass or dirt to till it, then plant seeds on the soil.\n' +
+    'Grain (that is wheat) and sweetroot are farmed the same way. Punch grass tufts to get grain seeds and sweetroot. Make a Hoe (2 planks and 2 sticks). Use it (X) on grass or dirt within 4 blocks of water to till it into soil, then plant the seeds on the soil (X). They are ripe in about 2 to 3 minutes.\n' +
     'Crops need water: soil with water within 4 blocks (on its level or one below) turns dark and wet, and only then do crops grow. Dry soil stays pale, and left bare it turns back to dirt.\n' +
-    'Crops grow through stages. Tap a ripe one to pick it: you get the crop and 1 to 3 seeds, and the soil is left bare to plant again.\n' +
+    'Crops grow through stages, faster in the rain. Tap a ripe one to pick it: you get the crop and 1 to 3 seeds, and the soil is left bare to plant again.\n' +
     'Jumping or falling onto tilled soil tramples it back to dirt and knocks off what grows there, and animals do it too, so walk on your farm, don\'t jump.\n' +
     'Saplings (from leaves) grow into trees, and berry bushes regrow. Grass slowly creeps back over bare dirt next to it.\n' +
     'Fences and fence gates keep animals in; X opens and closes a gate.'],
