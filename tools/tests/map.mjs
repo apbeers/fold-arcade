@@ -35,7 +35,7 @@ const DOCS = [C + 'docs.mjs', C + 'testmap.mjs'];
 // The shell itself: all the platform's tests, and before a deploy every game's smoke tests.
 export const CORE = /^(kit\/kit\.(js|css)|play\.html|sw\.js)$/;
 // What keeps saves: the promise tests, on real old saves and the real games.
-export const SAVES = /^(kit\/(storage|vault|vault-cloud|migrate|versions|archive|health|backup|earlier-days|retired)\.js|kit\/migrations\/.*|server\/.*\.(py|toml|lock))$/;
+export const SAVES = /^(kit\/(storage|vault|vault-cloud|migrate|versions|archive|health|backup|earlier-days|retired)\.js|kit\/migrations\/.*|games\/cragmoor\/(formats|worlds|together)\.js|server\/.*\.(py|toml|lock))$/;
 const OLD_SAVES = ['games/cragmoor/tests/{world-promise,migrate-legacy,saves,writes,own,retired}.mjs', 'games/cragmoor/tests/migrate.cjs', C + 'versions.mjs', 'tools/tests/smoke/saves.cjs'];
 
 // Before a deploy: every bot the change needs, but of its browser tests only these, short and steady; and with any change

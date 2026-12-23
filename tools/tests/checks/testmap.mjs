@@ -53,7 +53,7 @@ const outside = files.filter((f) => !/(^|\/)tests\//.test(f));
   const odd = kit.filter(([, g]) => g.join() !== 'cragmoor');
   check('a change to the platform runs no game’s tests, but for the old saves of Cragmoor when it touches saves', kit.length > 3 && kit.length < 20 && !odd.length, kit.map(([f]) => f).join(', '));
   const promise = ['games/cragmoor/tests/world-promise.mjs', 'games/cragmoor/tests/migrate-legacy.mjs', 'games/cragmoor/tests/saves.mjs', 'games/cragmoor/tests/migrate.cjs'];
-  const loose = ['kit/storage.js', 'kit/vault.js', 'kit/vault-cloud.js', 'kit/migrate.js', 'kit/versions.js', 'kit/archive.js', 'server/saves/views.py', 'games/cragmoor/formats.js']
+  const loose = ['kit/storage.js', 'kit/vault.js', 'kit/vault-cloud.js', 'kit/migrate.js', 'kit/versions.js', 'kit/archive.js', 'server/saves/views.py', ...['formats', 'worlds', 'world', 'state', 'game', 'together'].map((f) => `games/cragmoor/${f}.js`)]
     .filter((f) => { const g = plan([f], 'gate').runs; return !promise.every((t) => g.has(t)); });
   check('real old saves and the shared-world promise are tried before every deploy that touches what keeps them', !loose.length, loose.join(', ') || 'yes');
   const part = (f) => plan([`games/cragmoor/${f}`]).runs.size;
