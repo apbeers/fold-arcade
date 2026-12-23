@@ -190,6 +190,7 @@ def test_one_time_codes_from_before_never_become_codes_that_keep_working():
     w = make_world(app)
     def to(name):
         ex = MigrationExecutor(connection)
+        name = name or ex.loader.graph.leaf_nodes("worlds")[0][1]  # None: the newest
         ex.migrate([("worlds", name)])
         return ex.loader.project_state([("worlds", name)]).apps.get_model("worlds", "Invite")
     try:
@@ -197,7 +198,7 @@ def test_one_time_codes_from_before_never_become_codes_that_keep_working():
         old.objects.create(world_id=w["id"], code="acorn-amber-anchor-apple", mode="once")
         old.objects.create(world_id=w["id"], code="acorn-amber-anchor-arrow", mode="always")
     finally:
-        to("0006_invite_by_owner")
+        to(None)
     late = App.new_player(ip="10.0.0.9")
     assert late.post("/api/join", {"code": "acorn-amber-anchor-apple"})[1]["error"] == "code_invalid"
     assert late.post("/api/join", {"code": "acorn-amber-anchor-arrow"})[0] == 200

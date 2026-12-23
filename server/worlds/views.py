@@ -41,6 +41,7 @@ def world_json(w, player, now=None):
         "here": presence.here(w.id),
         "host": lease.host_json(w, now),
         "epoch": w.host_epoch,
+        "restores": w.restores,
     }
 
 
@@ -145,7 +146,13 @@ def world(request, world_id):
         return {"world": world_json(w, request.player)}
     w = owned_world(request, world_id)
     if request.method == "DELETE":
-        w.archive()  # staff can restore it, saves included
+        # Never deleted, only archived. Not even that when the phone decided it before the world was last restored
+        # (it was offline since, or its app is from before restoring), or meant it only if nobody else is in it.
+        others = Member.objects.filter(world=w).exclude(player=request.player).exists()
+        if number_of(request, "restores") < w.restores or (request.GET.get("alone") and others):
+            note(request, "world.delete_ignored", w)
+            return {"ok": True, "kept": True}
+        w.archive()
         presence.kick_world(w.id, "deleted")
         lease.clear(w)
         nudge_members(w)
@@ -167,6 +174,29 @@ def world(request, world_id):
     presence.to_world(w.id, {"t": "world", "world": world_json(w, request.player) | {"role": None}})
     nudge_members(w)
     return {"world": world_json(w, request.player)}
+
+
+@api("GET")
+def archived(request):
+    """The player's own deleted worlds, newest first: any of them can be restored, at any time."""
+    rows = (World.all_objects.filter(owner=request.player, persistent=True, archived_at__isnull=False)
+            .select_related("owner", "store", "host_device__player").order_by("-archived_at")[:200])
+    return {"worlds": [world_json(w, request.player) | {"archived": iso(w.archived_at)} for w in rows]}
+
+
+@api("POST")
+def restore(request, world_id):
+    """The owner brings a deleted world back, for everyone who was in it."""
+    w = World.all_objects.filter(id=world_id, owner=request.player, persistent=True).first()
+    if w is None:
+        raise not_found()
+    if w.archived:
+        if World.objects.filter(owner=request.player).count() >= settings.MAX_WORLDS_OWNED:
+            raise ApiError(409, "too_many_worlds", f"a player can own {settings.MAX_WORLDS_OWNED} worlds")
+        w.restore()
+        note(request, "world.restored", w)
+        nudge_members(w)
+    return {"world": world_json(member_world(request, w.id), request.player)}
 
 
 @api("GET")
@@ -336,14 +366,18 @@ def world_saves(request, world_id):
     return saves.json_response(text)
 
 
-def since_of(request):
+def number_of(request, name):
     try:
-        since = int(request.GET.get("since", "0"))
+        n = int(request.GET.get(name, "0"))
     except ValueError:
-        raise bad("since must be a whole number") from None
-    if since < 0:
-        raise bad("since must be 0 or more")
-    return since
+        raise bad(f"{name} must be a whole number") from None
+    if n < 0:
+        raise bad(f"{name} must be 0 or more")
+    return n
+
+
+def since_of(request):
+    return number_of(request, "since")
 
 
 # ---------------------------------------------------------------- hosting

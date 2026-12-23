@@ -28,6 +28,8 @@ class World(Archivable):
     )
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(default=timezone.now)
+    restores = models.PositiveIntegerField(
+        default=0, db_default=0, help_text="Times it was brought back after a delete: a delete decided before that doesn't count.")
     # Host lease: compare-and-set updates only (worlds/lease.py).
     host_device = models.ForeignKey(Device, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     lease_until = models.DateTimeField(null=True, blank=True)
@@ -38,6 +40,13 @@ class World(Archivable):
 
     def __str__(self):
         return f"{self.name} ({self.game}, {str(self.id)[:8]})"
+
+    def restore(self):
+        """Back from the archive for everyone in it, as it was. A phone that was offline may still send the delete it
+        decided on before this: `restores` tells it apart (worlds.views.world)."""
+        World.all_objects.filter(pk=self.pk, archived_at__isnull=False).update(
+            archived_at=None, restores=models.F("restores") + 1, updated_at=timezone.now())
+        self.refresh_from_db()
 
     def lease_valid(self, now=None):
         return self.host_device_id is not None and self.lease_until and self.lease_until > (now or timezone.now())

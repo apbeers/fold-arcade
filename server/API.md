@@ -148,7 +148,9 @@ a race: same owner, members, invites, presence, host lease, relay and chat, but 
 | `POST /api/worlds` | `{game, name, id?, persistent?, max_members?, open_without_owner?}` | `201 {world}` |
 | `GET /api/worlds/<id>` | | `{world}` |
 | `PATCH /api/worlds/<id>` (owner) | `{name?, open_without_owner?}` | `{world}`; present sockets get `{t:"world"}` |
-| `DELETE /api/worlds/<id>` (owner) | | `{ok}`: archived (staff can restore); present players get `closed` |
+| `DELETE /api/worlds/<id>?restores=<n>&alone=1` (owner) | | `{ok}`: archived for everyone in it; present players get `closed`. `restores`: the world's `restores` as this phone knows it (none = 0). Lower than now (it was restored since) or, with `alone`, others in it: `{ok, kept: true}`, nothing done and it stays in the list |
+| `GET /api/worlds/archived` | | `{worlds: [world + {archived: time}]}`: the player's own deleted worlds, newest first |
+| `POST /api/worlds/<id>/restore` (owner) | | `{world}`: back for everyone who was in it, saves and all, with no time limit. Harmless on a world that isn't deleted |
 | `GET /api/worlds/<id>/members` | | `{members: [{id, name, color, icon, role, joined, here}]}` |
 | `DELETE /api/worlds/<id>/members/<player>` | | Owner removes a player, or a player removes themself (leave). A removed player stays out until the owner invites them again: the world's codes are replaced, and its rooms no longer open to them from the friends list |
 | `GET /api/worlds/<id>/invite` | | `{invite: {code, mode: "always", created}}`: the world's code, the same for everyone in it (made on first ask; `mode` is for older apps). While someone the owner removed is out, members get a code of their own that doesn't let them back (`403 removed`) |
@@ -157,7 +159,7 @@ a race: same owner, members, invites, presence, host lease, relay and chat, but 
 | `POST /api/join` | `{code}` | `{world}`: now a member (joining again is harmless) |
 
 `world` = `{id, game, name, owner: {id, name, color, icon}, role: "owner"|"member", persistent, max_members,
-open_without_owner, created, updated, seq, members, here: [{device, player, name, color, icon}], host, epoch}`
+open_without_owner, created, updated, seq, restores, members, here: [{device, player, name, color, icon}], host, epoch}`
 (`seq`: the world store's latest revision, so a list can show "has new changes"; `host`: see Hosting).
 
 - `id` lets a game register a world it already made offline under its own UUID (`POST` again is harmless;
