@@ -43,6 +43,15 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    - Fix the guide where it's wrong first (iron, item 3): the helper repeats it.
    - Ask the owner: download the 290 MB by itself, or at the first tap on Ask (recommended).
 
+6. **"I'm here" button: help players find each other** (Cragmoor, owner 2026-12-23; play is casual, so make it easy). One tap and
+   everyone else in the world gets an arrow toward that player, with their name and distance, and a short sound. It stays at the
+   edge of the screen while they're out of view, sits over them once in view, and goes after about a minute, on arrival, or at a tap.
+   Follows them as they move; says up or down when they're far above or below. The button shows only with others in the world,
+   beside the chat button, with a key on a computer. Each phone already knows where the others are (`S.others`), so only the
+   "I'm here" message is new. The other games fit on one screen, so this stays Cragmoor's.
+   Ideas offered to the owner, waiting for a pick: go to a friend, a tall beam of light, friends always at the screen's edge, a
+   shared meeting place.
+
 ## Found by the tests (2026-12-21)
 
 5. **Inviting to a brand-new world is slow.** *(Parked by the owner: assume it's fine until it's seen on the live server.)*
