@@ -3,9 +3,9 @@
 // submits the score and A starts again, a save resumes, a broken save is refused, and a
 // completely full field ends the game cleanly instead of hanging.
 //
-//   node tools/tests/bots/snake.mjs
+//   node games/snake/tests/play.mjs
 
-import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { loadGame, check, done } from '../../../tools/tests/lib/kit-stub.mjs';
 
 function withScores(k) {
   const submitted = [];

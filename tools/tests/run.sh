@@ -11,7 +11,7 @@
 #   tools/tests/run.sh                 everything (when --changed says shared core changed)
 #   tools/tests/run.sh bots            just the game bots (no browser);  browser: just the browser tests
 #   tools/tests/run.sh server          the platform server's tests (pytest via uv; in "all" when uv is installed)
-#   tools/tests/run.sh cragmoor        every test whose file name contains "cragmoor" (several names at once too)
+#   tools/tests/run.sh cragmoor        every test whose path contains "cragmoor" (several names at once too)
 #   JOBS=2 tools/tests/run.sh          how many run at once (default: as many as the machine has free)
 #   REPEAT=5 tools/tests/run.sh knockabout   run each file 5 times (hunting a flaky check)
 #   TEST_SEED=random tools/tests/run.sh bots   bots with new random numbers (default: the same every run)
@@ -38,7 +38,9 @@
 cd "$(dirname "$0")/../.." || exit 1
 ROOT=$PWD DIR=tools/tests
 TIMES=$DIR/out/times.txt KNOWN=$DIR/times.txt LOCK=/tmp/fold-arcade-suite.lock
-all=("$DIR"/bots/*.mjs "$DIR"/browser/*.cjs)
+shopt -s nullglob
+bots=("$DIR"/bots/*.mjs kit/tests/*.mjs games/*/tests/*.mjs) browsers=("$DIR"/browser/*.cjs kit/tests/*.cjs games/*/tests/*.cjs)
+all=("${bots[@]}" "${browsers[@]}")
 command -v uv >/dev/null 2>&1 && all+=("$DIR"/server/pytest.mjs)
 
 # Tests as "path games": games is * (all) or the FOLD_GAMES a smoke run is narrowed to (map.mjs).
@@ -48,7 +50,7 @@ from_map() {   # read map.mjs's plan: show why, keep the runs; a "full" line mea
   while IFS= read -r line; do
     case "$line" in
       why\ *)  echo "${line#why }" ;;
-      run\ *)  read -r t g <<<"${line#run }"; tests+=("$DIR/$t.$([[ $t == browser/* ]] && echo cjs || echo mjs) $g") ;;
+      run\ *)  read -r t g <<<"${line#run }"; tests+=("$t $g") ;;
       full\ *) echo "${line#full }"; full=1 ;;
       none)    echo "nothing to test"; exit 0 ;;
     esac
@@ -61,8 +63,8 @@ while [ $# -gt 0 ]; do
   arg=$1; shift
   case "$arg" in
     all)     for t in "${all[@]}"; do tests+=("$t *"); done ;;
-    bots)    for t in "$DIR"/bots/*.mjs; do tests+=("$t *"); done ;;
-    browser) for t in "$DIR"/browser/*.cjs; do tests+=("$t *"); done ;;
+    bots)    for t in "${bots[@]}"; do tests+=("$t *"); done ;;
+    browser) for t in "${browsers[@]}"; do tests+=("$t *"); done ;;
     server)  tests+=("$DIR/server/pytest.mjs *") ;;
     --area)  a=${1:-list}; shift
              plan=$(node "$DIR/map.mjs" --area "$a") || { echo "${plan#full }"; exit 2; }
@@ -73,7 +75,7 @@ while [ $# -gt 0 ]; do
     --changed) base=origin/main; [ -n "${1:-}" ] && [[ $1 != -* ]] && { base=$1; shift; }
              plan=$(node "$DIR/map.mjs" --changed "$base") || { echo "map.mjs failed"; exit 2; }
              if ! from_map <<<"$plan"; then echo "→ shared core changed: running everything"; tests=(); for t in "${all[@]}"; do tests+=("$t *"); done; fi ;;
-    *)       for t in "${all[@]}"; do [[ $(basename "$t") == *"$arg"* ]] && tests+=("$t *"); done ;;
+    *)       for t in "${all[@]}"; do [[ ${t#"$DIR"/} == *"$arg"* ]] && tests+=("$t *"); done ;;
   esac
 done
 [ ${#tests[@]} -gt 0 ] || { echo "no test matches: $asked"; exit 2; }

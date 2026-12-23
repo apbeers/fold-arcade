@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { check, done } from '../lib/kit-stub.mjs';
-import { ROOT, CORE, SMOKE, VEHICLE, KIT, PARTS, GATE, PATHS, AREA, allTests, expand, gameIds, ownTests, smokeFor, kitRule, kitContracts, plan, gate } from '../map.mjs';
+import { ROOT, isBot, CORE, SMOKE, VEHICLE, KIT, PARTS, GATE, PATHS, AREA, allTests, expand, gameIds, ownTests, smokeFor, kitRule, kitContracts, plan, gate } from '../map.mjs';
 
 const tests = allTests();
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => f && existsSync(join(ROOT, f)));
@@ -19,7 +19,7 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
 // ---- every test is chosen by a change to something other than the tests
 {
   const reached = new Set();
-  const outside = files.filter((f) => !f.startsWith('tools/tests/'));
+  const outside = files.filter((f) => !/(^|\/)tests\//.test(f));
   for (const f of outside) {
     if (CORE.some((re) => re.test(f))) continue;
     const p = plan([f]);
@@ -29,7 +29,7 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
   check('every test runs for some change outside tools/tests/ (run.sh --changed can reach it)', !orphans.length,
     orphans.length ? `not reached: ${orphans.join(', ')}. Name it after its game or kit module (cragmoor-x, kit-input), or add it to KIT/PATHS in tools/tests/map.mjs` : `${tests.length} tests`);
   const inArea = new Set(Object.values(AREA).flatMap((pats) => expand(pats, tests)));
-  const noArea = tests.filter((t) => !inArea.has(t) && !/^bots\/(cragmoor|kit)-/.test(t) && !ownTests(t.split('/')[1].split('-')[0], tests).includes(t));
+  const noArea = tests.filter((t) => !inArea.has(t) && !/^(kit\/|games\/|bots\/(cragmoor|kit)-)/.test(t) && !ownTests(t.split('/')[1].split('-')[0], tests).includes(t));
   check('every test that is not named after its game or kit module is in an area (run.sh --area)', !noArea.length, noArea.join(', ') || 'yes');
 }
 // ---- every file is covered by a rule
@@ -63,13 +63,13 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
   const bare = gameIds().filter((id) => !ownTests(id, tests).length && !smokeFor(id, tests).length);
   check('every game has its own tests or a smoke run (SMOKE in tools/tests/map.mjs)', !bare.length, bare.join(', ') || gameIds().join(', '));
   const snake = plan([['games', 'snake', 'game.js'].join('/')]);   // (spelt so this file isn't one of Snake's own tests)
-  check('a change to one game runs its tests and smoke runs for it alone, not the whole suite', snake.runs && snake.runs.has('bots/snake') && [...snake.runs.values()].every((r) => r.games === null || [...r.games].join() === 'snake') && snake.runs.size < tests.length / 3,
+  check('a change to one game runs its tests and smoke runs for it alone, not the whole suite', snake.runs && snake.runs.has('games/snake/tests/play.mjs') && [...snake.runs.values()].every((r) => r.games === null || [...r.games].join() === 'snake') && snake.runs.size < tests.length / 3,
     snake.runs ? [...snake.runs.keys()].join(', ') : snake.full.join('; '));
   const part = (f) => plan([['games', 'cragmoor', f].join('/')]), small = part('fishing.js'), big = part('state.js');
   check('a small part of Cragmoor runs its own few tests, its shared state all of them', small.runs?.has('bots/cragmoor-fishing') && small.runs.size < 12 && big.runs.size > 25,
     `fishing.js ${small.runs?.size}, state.js ${big.runs?.size}`);
   const g = gate(['kit/kit.js'], null).runs, d = gate(['docs/testing.md'], null).runs;
-  check('before a deploy: every bot and only the short browser tests for shared core, almost nothing for docs', g.size > 30 && [...g.keys()].every((t) => t.startsWith('bots/') || GATE.includes(t)) && d.size < 4, `${g.size} and ${d.size} files`);
+  check('before a deploy: every bot and only the short browser tests for shared core, almost nothing for docs', g.size > 30 && [...g.keys()].every((t) => isBot(t) || GATE.includes(t)) && d.size < 4, `${g.size} and ${d.size} files`);
   const core = plan(['kit/kit.js']);
   check('a change to shared core runs everything', !!core.full);
 }

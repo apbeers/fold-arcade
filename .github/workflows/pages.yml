@@ -63,6 +63,8 @@ jobs:
       # The offline file list with each group's hash, version, last commit and date (kit/offline.js), and the kit's number
       - name: Offline file list
         run: node tools/precache.mjs --stamp
+      - name: Tests stay off the site
+        run: rm -rf tools/tests kit/tests games/*/tests
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

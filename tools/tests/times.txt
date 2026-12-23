@@ -65,7 +65,7 @@ tools/tests/bots/quality.mjs 0.5
 tools/tests/bots/rivet-duo.mjs 2.3
 tools/tests/bots/rivet.mjs 4.5
 tools/tests/bots/saves.mjs 0.1
-tools/tests/bots/snake.mjs 0.0
+games/snake/tests/play.mjs 0.0
 tools/tests/bots/storage-only.mjs 0.1
 tools/tests/bots/storage.mjs 0.1
 tools/tests/bots/strumline.mjs 2.3

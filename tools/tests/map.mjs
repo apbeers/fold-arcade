@@ -53,7 +53,7 @@ export const KIT = {
   'kit/pause.js': { tests: ['browser/kit-frame', 'browser/kit-theme', 'browser/karts-look', 'browser/cragmoor-look', 'browser/kit-crash', 'browser/touch', 'browser/android', 'browser/desktop', 'browser/people', 'browser/newer-save'], uses: 'all' },
   'kit/leaving.js': { tests: ['browser/leaving', 'browser/cragmoor-leaving', 'browser/opening', 'bots/kit-leaving'], uses: null },
   'kit/opening.js': { tests: ['browser/opening', 'browser/storage', 'browser/kit-crash'], uses: null },
-  'kit/loop.js': { tests: ['browser/opening', 'browser/kit-crash', 'browser/kit-frame', 'browser/touch', 'browser/saves', 'browser/newer-save', 'browser/online', 'bots/quality'], uses: 'all' },
+  'kit/loop.js': { tests: ['kit/tests/contract.mjs', 'browser/opening', 'browser/kit-crash', 'browser/kit-frame', 'browser/touch', 'browser/saves', 'browser/newer-save', 'browser/online', 'bots/quality'], uses: 'all' },
   'kit/layout.js': { tests: ['browser/layout', 'browser/layout-folds', 'browser/cragmoor-layout-folds', 'browser/trucks-layout-folds', 'browser/android', 'browser/desktop*'], uses: 'all' },
   'kit/storage.js': { tests: ['bots/world-promise', ...STORE, 'browser/newer-save', 'bots/kit-save-safety', 'bots/together', 'browser/together', 'browser/arcade', 'browser/share-world*'], uses: /k\.(store|deviceStore|save|scores|db|worlds)\b/ },
   'kit/archive.js': { tests: ['bots/world-promise', 'bots/kit-save-safety', 'browser/archived-saves', 'browser/arcade'], uses: null },
@@ -193,7 +193,7 @@ export const AREA = {
   multiplayer: ['bots/together', 'bots/cragmoor-coop', 'bots/rivet-duo', 'browser/together', 'browser/cragmoor-together', 'browser/rivet-duo', 'bots/kit-lockstep', ...ONLINE],
   kit: ['browser/leaving', 'browser/opening', 'browser/themes', 'browser/offline', 'browser/home-header', 'browser/layout-folds', 'browser/newer-save', 'browser/archived-saves', 'browser/earlier-days', 'bots/theme', 'bots/kit-*', 'bots/quality', 'bots/files', 'bots/storage', 'bots/storage-only', 'bots/saves', 'bots/monkey', 'browser/kit-crash', 'browser/layout', 'browser/touch', 'browser/saves',
     'browser/updates', 'browser/storage', 'browser/migrate', 'browser/android', 'browser/arcade', 'browser/screens', 'browser/desktop*'],
-  games: ['bots/breakout', 'bots/snake', 'bots/karts', 'bots/karts-online', 'bots/knockabout', 'bots/rivet', 'bots/rivet-duo', 'bots/strumline',
+  games: ['bots/breakout', 'games/snake/tests/play.mjs', 'bots/karts', 'bots/karts-online', 'bots/knockabout', 'bots/rivet', 'bots/rivet-duo', 'bots/strumline',
     'bots/trucks', 'bots/monkey', 'browser/screens', 'browser/saves', 'browser/arcade', 'bots/new-game', 'browser/new-game'],
   server: ['server/pytest', ...ONLINE, ...PEOPLE],
   docs: DOCS,
@@ -202,16 +202,20 @@ export const AREA = {
 
 // ---------------------------------------------------------------- the machinery
 
-// Every test file, as 'bots/x' / 'browser/y' (paths: tools/tests/<name>.mjs or .cjs).
+// Every test file: 'bots/x' / 'browser/y' (tools/tests/<name>.mjs or .cjs), or its path in a tests/ folder of its owner.
 export function allTests() {
   const out = [];
   for (const [dir, ext] of [['bots', '.mjs'], ['browser', '.cjs'], ['server', '.mjs']]) {
     const d = join(ROOT, T, dir);
     if (existsSync(d)) for (const f of readdirSync(d).sort()) if (f.endsWith(ext)) out.push(`${dir}/${f.slice(0, -ext.length)}`);
   }
+  for (const d of ['kit/tests', ...gameIds().map((g) => `games/${g}/tests`)]) {
+    if (existsSync(join(ROOT, d))) for (const f of readdirSync(join(ROOT, d)).sort()) if (/\.[mc]js$/.test(f)) out.push(`${d}/${f}`);
+  }
   return out;
 }
-export const fileOf = (t) => `${T}/${t}${t.startsWith('browser/') ? '.cjs' : '.mjs'}`;
+export const isBot = (t) => t.startsWith('bots/') || t.endsWith('.mjs');
+export const fileOf = (t) => /^(games|kit)\//.test(t) ? t : `${T}/${t}${t.startsWith('browser/') ? '.cjs' : '.mjs'}`;
 const src = (t) => readFileSync(join(ROOT, fileOf(t)), 'utf8');
 // A pattern ('bots/x', 'bots/x*', 'bots/*duo') → the tests it names.
 const globRe = (p) => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
@@ -235,6 +239,7 @@ export function ownTests(id, tests = allTests()) {
   const re = new RegExp(`games/${id}/|loadGame\\('${id}'|[?&]g=${id}\\b|lib/${id}\\.mjs`);
   return tests.filter((t) => {
     if (t in SMOKE || VEHICLE.includes(t)) return false;
+    if (t.startsWith(`games/${id}/tests/`)) return true;
     const base = t.split('/')[1];
     return base === id || base.startsWith(id + '-') || re.test(src(t));
   });
@@ -278,6 +283,7 @@ export function plan(paths) {
   const smoke = (ids, why) => { for (const id of ids) for (const t of smokeFor(id, tests)) add(t, why, [id]); };
   for (const p of paths) {
     let m;
+    if (tests.includes(p)) { add(p, `${p} itself`); continue; }
     if (CORE.some((re) => re.test(p))) { full.push(`${p} is shared core`); continue; }
     if ((m = p.match(/^tools\/tests\/(bots|browser)\/([^/]+)\.(mjs|cjs)$/))) { add(`${m[1]}/${m[2]}`, `${p} itself`); continue; }
     if ((m = p.match(/^tools\/tests\/lib\/(.+)$/))) {
@@ -314,7 +320,7 @@ export function plan(paths) {
 export function gate(paths, part = process.env.GATE_PART) {
   const p = plan(paths), tests = allTests();
   const runs = p.runs || new Map(tests.map((t) => [t, { games: null, why: new Set(p.full) }]));
-  return { runs: new Map([...runs].filter(([t]) => (t.startsWith('bots/') || GATE.includes(t)) && (!part || t.startsWith(`${part}/`)))) };
+  return { runs: new Map([...runs].filter(([t]) => (isBot(t) || GATE.includes(t)) && (!part || part === (isBot(t) ? 'bots' : 'browser')))) };
 }
 
 // The paths changed on this branch since it left `base`, plus uncommitted and new files.
@@ -338,13 +344,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (p.full) { for (const r of p.full) say(`full ${r}`); process.exit(0); }
     for (const [t, r] of [...p.runs].sort()) {
       say(`why   ${t}${r.games ? ` [${[...r.games].join(',')}]` : ''}  ← ${[...r.why].slice(0, 3).join('; ')}${r.why.size > 3 ? `; +${r.why.size - 3} more` : ''}`);
-      say(`run ${t} ${r.games ? [...r.games].join(',') : '*'}`);
+      say(`run ${fileOf(t)} ${r.games ? [...r.games].join(',') : '*'}`);
     }
     if (!p.runs.size) say('none');
   } else if (cmd === '--area') {
     if (!arg || arg === 'list') {
       for (const [a, pats] of Object.entries(AREA).sort()) say(`why ${a.padEnd(15)} ${String(expand(pats).length).padStart(2)} files: ${pats.join(' ')}`);
     } else if (!AREA[arg]) { say(`full no area '${arg}': tools/tests/run.sh --area list`); process.exit(2); }
-    else for (const t of expand(AREA[arg])) say(`run ${t} *`);
+    else for (const t of expand(AREA[arg])) say(`run ${fileOf(t)} *`);
   } else { console.error('usage: node tools/tests/map.mjs --changed [base] | --gate <base> | --area <name>|list'); process.exit(2); }
 }
