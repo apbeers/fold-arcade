@@ -72,6 +72,16 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    hides when they're online looks offline. The server already sends the whole list. With many friends the list must not push the
    games off a small screen: scroll inside, or show a few and "Show all".
 
+9. **Someone else's world goes under Multiplayer, not Singleplayer** (Cragmoor `title.js`, owner 2026-12-23), so it's plain whose it
+   is. Both lists hold them together now, with only a "Sam's world" line to tell.
+   - Singleplayer: your own worlds, offline or shared (a shared one keeps its "Shared" mark).
+   - Multiplayer: a "Friends' worlds" list, each with its owner's name, who is playing, and Join; then Host a game and Join a
+     friend. `isFriends(w)` already tells them apart. Leaving one ("It leaves your worlds") moves there too.
+   - Scanning a code or Join on the home screen puts the world there. Continue on the main menu still opens the last world
+     played, whoever owns it, and says whose it is.
+   - Without the internet the list still shows, saying what can't be opened now: a world must never seem lost. Only the lists
+     change, nothing saved.
+
 ## Found by the tests (2026-12-21)
 
 5. **Inviting to a brand-new world is slow.** *(Parked by the owner: assume it's fine until it's seen on the live server.)*
@@ -80,6 +90,32 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    request thread; that was wrong (each request already had its own thread). The server's database
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
+
+## Tests that stay with what they test: plan (owner agreed 2026-12-23: not started; don't build until told)
+
+Goal: many people work at once, and a change waits only for its own tests, under a minute. **Touching one game never runs the
+platform's tests; touching the platform never runs the games' own tests.** Every check still runs, just not every time.
+
+Now: all tests sit in two flat folders, most platform browser tests open a real game (mostly Snake or Cragmoor), and
+`tools/tests/map.mjs` lists by hand what each file needs. So a Snake change runs leaving, opening and themes.
+
+1. **Folders say who owns a test.** A game's tests in `games/<id>/tests/`, its test helpers too; the platform's in `kit/tests/`;
+   the few that need both (Cragmoor over the internet, old saves of a game) with the game. `tools/tests/` keeps the runner.
+   Tests must stay out of the offline file list and the deploy. `npm run new` makes a game its first test.
+2. **Games made for testing the platform:** tiny 2D, 3D, saving and online ones, never shown in the arcade, in place of Snake,
+   Cragmoor and Karts in the platform's tests. They use every part of `k`, so they are also the kit's contract.
+3. **The rule comes from the folder,** and most of `map.mjs` goes: `games/<id>/` runs its own tests and one check that it opens
+   and plays; `kit/` runs its own tests on the test games. Within the kit and Cragmoor, a short list by part stays. A test fails if
+   a game's tests load another game, or a platform test loads a real one.
+4. **The safety net, on GitHub after each push, holding nobody up:** a platform change also opens every real game and runs its
+   tests; slow ones (Cragmoor's looks and speed, long two-device ones) run there and nightly, not by default on a person's
+   machine (`run.sh --slow` runs them). A failure must reach the owner by itself, naming the push. Quick save and joining checks
+   always run first, before a deploy. Real old saves stay checked before a deploy for any change to storage.
+5. **Code to match:** shared Kart Rally code is the one place a game uses another's files; both games' tests run for it. Move
+   anything else the split finds in the wrong place. No file served to players changes its address unless old versions still work.
+
+Order: 2, then 1 and 3 together, one game first (Snake), then 4. Moves only, no check rewritten in the same commit; count the checks
+before and after.
 
 ## Faster tests: more machines (on hold: the owner decides; the rest is done)
 
