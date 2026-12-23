@@ -226,6 +226,12 @@ const standIns = () => {
   // capturing the mouse: the kit asks for it, and lets it go for a screen to click on
   const locked = await until(() => p.evaluate(() => document.body.dataset.locked === '1'), 3000);
   check('playing captures the mouse (no "Click to play" then)', !!locked && await p.evaluate(() => document.getElementById('fa-click').hidden));
+  // a page of the kit's over the game (a world that takes a moment to open shows one) lets go of it; gone, it's captured again
+  const isLocked = (on) => until(() => p.evaluate((on) => (document.body.dataset.locked === '1') === on, on), 3000);
+  await dbg("d.kk.menu.show({ title: 'Opening…', items: [{ label: 'One moment…', kind: 'note' }] })");
+  const letGo = await isLocked(false);
+  await dbg('d.kk.menu.close()');
+  check('…a page of the kit\'s over it lets the mouse go, and once that is gone it is captured again', !!letGo && !!await isLocked(true), `let go ${!!letGo}`);
   // a dirt floor high in the open air, 15 × 15, to walk, mine and build on whatever the world's ground is
   // (over the highest ground near by: the floor's edge must be open air)
   await dbg(`const P = d.S.player, w = d.world, x0 = Math.floor(P.x), z0 = Math.floor(P.z);
