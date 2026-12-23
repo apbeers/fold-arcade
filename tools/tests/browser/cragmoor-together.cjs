@@ -1,6 +1,5 @@
 // Cragmoor together, what each player is shown: two Duo pages (each its own phone) against the platform
-// server started here (lib/platform-server.mjs; needs uv). A phone whose host claim is refused says it isn't
-// online; a friend joins by invite code and each SEES the other's figure (screen pixels, not only state);
+// server started here (lib/platform-server.mjs; needs uv). A friend joins by invite code and each SEES the other's figure (screen pixels, not only state);
 // someone alone in another player's world is told that player isn't there. Screenshots:
 // out/seen-host.png, out/seen-guest.png.
 //
@@ -30,22 +29,6 @@ const { BASE, OUT, DUO_OPEN, launch, page, check, done, draw3d, until } = requir
   }
   const playing = (P) => dbg(P, 'return d.S.phase === "play" && !d.S.player.frozen');
   check('two Cragmoor games running', await until(async () => (await playing(A)) && (await playing(B)), 120000, 500));
-
-  // ---- the server refuses the host claim: the phone says it isn't online
-  let refused = 0;
-  const claim = '**/api/worlds/*/host/claim';
-  await A.p.route(claim, (route) => {
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' };
-    if (route.request().method() !== 'POST') return route.fulfill({ status: 204, headers: cors });
-    refused++;
-    return route.fulfill({ status: 409, headers: cors, contentType: 'application/json', body: JSON.stringify({ error: 'not_present', message: 'enter the world on your socket first' }) });
-  });
-  await dbg(A, 'd.T.goOnline(); return 1');
-  const warned = await says(A, /Couldn’t connect.*playing alone/);
-  check('a phone that can’t claim the world says it isn’t online', refused > 0 && !!warned, `${refused} claims refused: ${await said(A)}`);
-  const off = await dbg(A, 'return { room: !!d.T.s, phase: d.S.phase, rows: d.S.togetherRows().map((r) => r.label) }');
-  check('it plays on alone, and the Players tab says so', !off.room && off.phase === 'play' && off.rows.some((r) => /Not online/.test(r)), JSON.stringify(off));
-  await A.p.unroute(claim);
 
   // ---- a friend joins by invite code
   await dbg(A, 'd.T.goOnline(); return 1');

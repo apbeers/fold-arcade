@@ -10,7 +10,7 @@
 //   node tools/tests/browser/people.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, gameReady, until, frame, openFolds } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, side, gameReady, until, frame, openFolds } = require('../lib/browser.cjs');
 
 const LAYOUTS = [
   ['phone', DUO_OPEN, { duo: true, standalone: true, inner: 869 }],
@@ -39,7 +39,7 @@ const fits = (p) => p.evaluate(() => {
   const b = await launch();
   const sockets = [];
   try {
-    for (const [name, vp, o] of LAYOUTS) {
+    await side(LAYOUTS.map(([name, vp, o]) => async (check) => {
       const shot = (p, what) => p.screenshot({ path: path.join(OUT, `people-${name}-${what}.png`) });
       // Bob, a friend on another phone (the server's API directly), with a world
       const bob = await api(null, 'POST', '/api/players', { name: 'Bob', label: 'Phone' });
@@ -241,7 +241,7 @@ const fits = (p) => p.evaluate(() => {
       check(`${name}: no errors on the pages`, !p.errors.length, p.errors.join(' | '));
       ws.close();
       await ctx.close();
-    }
+    }));
   } catch (e) {
     check('no surprises', false, e.stack);
   } finally {

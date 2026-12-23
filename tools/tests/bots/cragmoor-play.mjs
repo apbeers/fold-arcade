@@ -31,6 +31,18 @@ import { loadCragmoor, SEED, startGame, run, flatSpot } from '../lib/cragmoor.mj
   const walked = Math.hypot(P.x - x0, P.z - z0);
   check('walking forward covers ground (auto jump over steps)', walked > 8 && Number.isFinite(P.y), `${walked.toFixed(1)} blocks in 3 s`);
 
+  // sneaking (Shift on a keyboard): slower, and you stop at the edge of the floor; walking on without it, you fall
+  {
+    flatSpot(d);
+    const bx = Math.floor(P.x), bz = Math.floor(P.z), y = Math.floor(P.y) + 12;
+    for (let x = -1; x <= 1; x++) for (let z = -4; z <= 1; z++) d.world.set(bx + x, y, bz + z, B.stone, 0);
+    const go = (held) => { Object.assign(P, { x: bx + 0.5, y: y + 1, z: bz + 0.5, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, fallPeak: null }); run(g, 0.1); g.ctl.y = -1; g.ctl.held = new Set(held); const z = P.z; run(g, 0.5); const pace = z - P.z; run(g, 6); const r = { pace, ground: P.onGround, sneaking: P.sneaking, y: P.y, z: P.z }; g.ctl.y = 0; g.ctl.held = new Set(); return r; };
+    const hp = P.hp, slow = go(['sneak']), fast = go([]);
+    check('sneaking walks slower and stops at the floor’s edge; without it you walk off', slow.sneaking && slow.ground && Math.floor(slow.y) === y + 1 && slow.z < bz - 3 && slow.pace < fast.pace * 0.5 && fast.y < y, JSON.stringify([slow, fast, y, bz]));
+    for (let x = -1; x <= 1; x++) for (let z = -4; z <= 1; z++) d.world.set(bx + x, y, bz + z, 0, 0);
+    P.hp = hp;
+  }
+
   // mine: look straight down and hold B
   flatSpot(d);
   run(g, 0.3);

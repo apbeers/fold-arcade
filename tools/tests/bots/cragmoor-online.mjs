@@ -4,7 +4,8 @@
 // the others takes the world over from its own copy (one winner), nothing built more than a moment before
 // is lost, the creatures and the day go on; Ann comes back as a guest and gets what was built meanwhile;
 // the new host leaves gracefully and hands the world over (creatures and time with it); and with nobody in
-// it, a friend entering it from the menu gets their own copy opened and hosts it.
+// it, a friend entering it from the menu gets their own copy opened and hosts it. Meanwhile a phone whose host claim
+// the server keeps refusing says it isn't online, and plays on alone.
 //
 //   node tools/tests/bots/cragmoor-online.mjs
 
@@ -41,9 +42,11 @@ async function phone(name, seed, same = null) {
   phones.push(g);
   return g;
 }
+let dee = null;                 // (a world of her own, beside the others')
 async function run(secs) {
   for (let i = 0; i < secs * 60; i++) {
     for (const g of phones) if (g.alive) g.game.update(1 / 60, g.k);
+    dee?.game.update(1 / 60, dee.k);
     if (i % 3 === 0) await sleep(16);
   }
 }
@@ -66,6 +69,14 @@ function build(g, kind) {
 const has = (g, b) => g.debug.world.get(b.x, b.y, b.z) === b.kind;
 
 try {
+  dee = await phone('Dee', 77); phones.pop();
+  let refused = 0;
+  const ask = dee.cloud.request;
+  dee.cloud.request = async function (m, url, ...a) {
+    if (!/\/host\/claim$/.test(url)) return ask.call(this, m, url, ...a);
+    refused++; throw Object.assign(new Error('enter the world on your socket first'), { status: 409, code: 'not_present', error: 'not_present' });
+  };
+  T(dee).goOnline();
   const A = await phone('Ann', 4242);
   // Ann: her world, online
   const went = await T(A).goOnline();
@@ -169,10 +180,16 @@ try {
   const hosting = await until(() => S(other).phase === 'play' && T(other).host && S(other).online === wid && !S(other).player.frozen, 45);
   check('nobody in it: a friend entering from the menu gets their own copy opened, and hosts it', hosting && await entering !== undefined, `${S(other).phase} ${T(other).role} ${S(other).online}`);
   check('…with everything built in it', last.every((b) => has(other, b)));
+
+  // ---------------------------------------------------------------- Dee, whose claims were all refused
+  const told = () => dee.k.notices.map((n) => n.text || String(n)).find((t) => /Couldn’t connect.*playing alone/.test(t));
+  check('a phone that can’t claim the world says it isn’t online', await until(told, 10) && refused > 0, `${refused} refused: ${JSON.stringify(dee.k.notices)}`);
+  check('…it plays on alone, and the Players tab says so', !T(dee).s && S(dee).phase === 'play' && S(dee).togetherRows().some((r) => /Not online/.test(r.label)), S(dee).togetherRows().map((r) => r.label).join(' | '));
 } catch (e) {
   check('no errors', false, e.stack);
 } finally {
   for (const g of phones) { try { g.k.online.room?.end('test over', false); g.cloud.stop(); } catch { /* gone */ } }
+  dee?.cloud.stop();
   await srv.stop();
 }
 done();

@@ -8,7 +8,7 @@
 //   node tools/tests/browser/kit-frame.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, gameReady } = require('../lib/browser.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, side, gameReady } = require('../lib/browser.cjs');
 
 const LAYOUTS = [
   ['phone', DUO_OPEN, { duo: true, standalone: true, inner: 869 }],
@@ -41,7 +41,7 @@ const measure = (id) => {
 
 (async () => {
   const b = await launch();
-  for (const [name, vp, o] of LAYOUTS) {
+  await side(LAYOUTS.map(([name, vp, o]) => async (check) => {
     const { ctx, p } = await page(b, vp, o);
     const desk = !!o.desktop;
     await p.goto(BASE + 'play.html?g=strumline'); await gameReady(p); await p.waitForTimeout(500);
@@ -148,7 +148,7 @@ const measure = (id) => {
 
     check(`${name}: no errors`, !p.errors.length, p.errors.join('; '));
     await ctx.close();
-  }
+  }));
   await b.close();
   done();
 })();

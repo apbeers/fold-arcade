@@ -18,8 +18,11 @@
 #
 # Which tests a path needs is tools/tests/map.mjs (bots/testmap.mjs keeps it complete). Each test's output
 # is printed when it finishes, with its time. Only FAIL lines and summaries are shown unless VERBOSE=1.
-# Screenshots go to tools/tests/out/. The slowest files start first, by the times of earlier runs (kept in
-# tools/tests/out/times.txt).
+# Screenshots go to tools/tests/out/.
+#
+# The quick files run first (bots up to 2 s, browser files up to 10), so a broken change fails in seconds: if one fails,
+# also alone, the slow ones aren't started (ALL=1 runs them anyway). Then the slowest first: they set the total time.
+# Times: this machine's earlier runs (tools/tests/out/times.txt), else GitHub's (tools/tests/times.txt).
 #
 # Sharing the machine (several agents, each in its own worktree):
 # - A run of more than 3 files waits its turn for /tmp/fold-arcade-suite.lock, so big runs queue instead of
@@ -34,7 +37,7 @@
 
 cd "$(dirname "$0")/../.." || exit 1
 ROOT=$PWD DIR=tools/tests
-TIMES=$DIR/out/times.txt LOCK=/tmp/fold-arcade-suite.lock
+TIMES=$DIR/out/times.txt KNOWN=$DIR/times.txt LOCK=/tmp/fold-arcade-suite.lock
 all=("$DIR"/bots/*.mjs "$DIR"/browser/*.cjs)
 command -v uv >/dev/null 2>&1 && all+=("$DIR"/server/pytest.mjs)
 
@@ -74,14 +77,15 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#tests[@]} -gt 0 ] || { echo "no test matches: $asked"; exit 2; }
-# one entry per file (all games wins; narrowed runs merge their games); slowest first (they set the total
-# time): last run's time, or a guess for new files
+# one entry per file (all games wins; narrowed runs merge their games), the quick ones first, then slowest first;
+# by last run's time, or a guess for new files
 mkdir -p "$DIR/out"; touch "$TIMES"
 mapfile -t tests < <(printf '%s\n' "${tests[@]}" | awk '
   { if ($2 == "*" || g[$1] == "*") g[$1] = "*"; else g[$1] = (g[$1] == "" ? $2 : g[$1] "," $2); if (!($1 in o)) { o[$1] = n++; k[n - 1] = $1 } }
-  END { for (i = 0; i < n; i++) print k[i] " " g[k[i]] }' | awk -v times="$TIMES" '
-  BEGIN { while ((getline l < times) > 0) { split(l, f, " "); t[f[1]] = f[2] } }
-  { s = ($1 in t) ? t[$1] : ($1 ~ /\.cjs$|cragmoor|together/ ? 60 : 5); print s " " $0 }' | sort -k1,1nr -k2 | cut -d' ' -f2-)
+  END { for (i = 0; i < n; i++) print k[i] " " g[k[i]] }' | awk -v times="$KNOWN $TIMES" '
+  BEGIN { split(times, F, " "); for (i = 1; i <= 2; i++) while ((getline l < F[i]) > 0) { split(l, f, " "); t[f[1]] = f[2] } }
+  { s = ($1 in t) ? t[$1] : ($1 ~ /\.cjs$|cragmoor|together/ ? 60 : 5); print (s <= ($1 ~ /\.cjs$/ ? 10 : 2) ? "0" : "1"), s, $0 }' | sort -k1,1n -k2,2nr -k3)
+QUICK=0; for i in "${!tests[@]}"; do [[ ${tests[$i]} == 0\ * ]] && QUICK=$((QUICK + 1)); tests[$i]=${tests[$i]#* }; tests[$i]=${tests[$i]#* }; done
 REPEAT=${REPEAT:-1}
 runs=()
 for t in "${tests[@]}"; do for ((i = 1; i <= REPEAT; i++)); do runs+=("$t"); done; done
@@ -167,6 +171,7 @@ compute_slots() {   # SLOTS: how many files may run now, $1 of them running
 }
 limit() { awk -v n="$NPROC" -v l="$(load1)" 'BEGIN { f = l / n; if (f < 1) f = 1; t = int(300 * f); print (t > 900 ? 900 : t) }'; }
 
+[ -n "${CI:-}" ] && lscpu | grep 'Model name'       # (GitHub's machines differ: some draw 3D several times slower)
 OUTDIR=$(mktemp -d)
 t0=$(date +%s)
 run_one() {   # $1: "path games" (games: * or the FOLD_GAMES to narrow a smoke run to)
@@ -177,33 +182,34 @@ run_one() {   # $1: "path games" (games: * or the FOLD_GAMES to narrow a smoke r
   [ $code = 124 ] && echo "TIMED OUT after ${lim}s (the limit grows with the machine's load)" >>"$out"
   echo "$code $(( ($(date +%s%N) - s) / 1000000 ))" >"$out.status"
 }
-if [ -n "${JOBS:-}" ]; then echo "${#runs[@]} test runs, $JOBS at once"
+if [ -n "${JOBS:-}" ]; then echo "${#runs[@]} test runs, $JOBS at once ($NPROC CPUs)"
 else compute_slots 0; echo "${#runs[@]} test runs, $SLOTS at once to start with ($NPROC CPUs, $FOREIGN busy with other work), looked at again as each finishes"; fi
-for i in "${!runs[@]}"; do
-  while :; do n=$(jobs -rp | wc -l); compute_slots "$n"; [ "$n" -lt "$SLOTS" ] && break; wait -n; done
-  run_one "${runs[$i]}" "$i" &
-done
-wait
-
 label() { local g=${1#* }; [ "$g" = '*' ] && echo "${1%% *}" || echo "${1%% *} [$g]"; }
-failed=()
-declare -A took
-for i in "${!runs[@]}"; do
-  t=${runs[$i]} out=$OUTDIR/$i.log
-  read -r code ms <"$out.status"
-  [ "${t#* }" = '*' ] && took[${t%% *}]=$(( ms / 1000 ))   # (a narrowed run's time says little about the whole)
-  t=$(label "$t")
-  if [ "$code" != 0 ]; then failed+=("${runs[$i]}"); mark=FAIL; else mark=ok; fi
-  printf '== %s  %s  (%d.%ds)  %s\n' "$mark" "$t" $((ms / 1000)) $((ms % 1000 / 100)) "$(tail -1 "$out")"
-  if [ "${VERBOSE:-0}" = 1 ]; then cat "$out"; elif [ "$code" != 0 ]; then grep -v '^PASS' "$out" | head -40; fi
-done
-# remember each file's time for the next run's order
-{ for t in "${!took[@]}"; do echo "$t ${took[$t]}"; done; awk 'NR == FNR { s[$1] = 1; next } !($1 in s)' <(for t in "${!took[@]}"; do echo "$t"; done) "$TIMES"; } | sort >"$TIMES.new" && mv "$TIMES.new" "$TIMES"
-
-# ---- each failed file again, alone: a check that only fails while the machine is busy is told apart
-# from one that fails anyway. The first failure's output is above either way.
+why() { grep '^FAIL' "$1"; grep -v '^PASS\|^FAIL' "$1" | head -40; }   # what failed first, then what else it said
 again=() underload=()
-if [ ${#failed[@]} -gt 0 ] && [ "$REPEAT" = 1 ] && [ "${RETRY:-1}" != 0 ]; then
+declare -A took
+batch() {   # runs number $1 up to (not with) $2: all of them, their output, and the failed ones again, alone
+  local i j n t out code ms mark failed=() retry
+  for ((i = $1; i < $2; i++)); do
+    while :; do n=$(jobs -rp | wc -l); compute_slots "$n"; [ "$n" -lt "$SLOTS" ] && break; wait -n; done
+    run_one "${runs[$i]}" "$i" &
+  done
+  wait
+  for ((i = $1; i < $2; i++)); do
+    t=${runs[$i]} out=$OUTDIR/$i.log
+    read -r code ms <"$out.status"
+    [ "${t#* }" = '*' ] && took[${t%% *}]=$(( ms / 1000 ))   # (a narrowed run's time says little about the whole)
+    t=$(label "$t")
+    if [ "$code" != 0 ]; then failed+=("${runs[$i]}"); mark=FAIL; else mark=ok; fi
+    printf '== %s  %s  (%d.%ds)  %s\n' "$mark" "$t" $((ms / 1000)) $((ms % 1000 / 100)) "$(tail -1 "$out")"
+    if [ "${VERBOSE:-0}" = 1 ]; then cat "$out"; elif [ "$code" != 0 ]; then why "$out"; fi
+  done
+  [ ${#failed[@]} -gt 0 ] || return 0
+  # each failed file again, alone: a check that only fails while the machine is busy is told apart
+  # from one that fails anyway. The first failure's output is above either way.
+  if [ "$REPEAT" != 1 ] || [ "${RETRY:-1}" = 0 ]; then
+    for t in "${failed[@]}"; do again+=("$(label "$t")"); done; return 0
+  fi
   mapfile -t retry < <(printf '%s\n' "${failed[@]}" | awk '!s[$0]++')
   echo "-- running ${#retry[@]} failed file(s) again, alone"
   for j in "${!retry[@]}"; do
@@ -211,16 +217,24 @@ if [ ${#failed[@]} -gt 0 ] && [ "$REPEAT" = 1 ] && [ "${RETRY:-1}" != 0 ]; then
     read -r code ms <"$OUTDIR/r$j.log.status"
     if [ "$code" = 0 ]; then underload+=("$(label "$t")"); mark='ok alone'; else again+=("$(label "$t")"); mark='FAIL again'; fi
     printf '== %s  %s  (%d.%ds)  %s\n' "$mark" "$(label "$t")" $((ms / 1000)) $((ms % 1000 / 100)) "$(tail -1 "$OUTDIR/r$j.log")"
-    [ "$code" != 0 ] && [ "${VERBOSE:-0}" != 1 ] && grep -v '^PASS' "$OUTDIR/r$j.log" | head -40
+    [ "$code" != 0 ] && [ "${VERBOSE:-0}" != 1 ] && why "$OUTDIR/r$j.log"
     [ "${VERBOSE:-0}" = 1 ] && cat "$OUTDIR/r$j.log"
   done
-else
-  for t in "${failed[@]}"; do again+=("$(label "$t")"); done
+  return 0
+}
+QUICK=$((QUICK * REPEAT)) unrun=0
+batch 0 "$QUICK"
+if [ "$QUICK" -lt ${#runs[@]} ]; then
+  if [ ${#again[@]} -gt 0 ] && [ "${ALL:-0}" != 1 ]; then unrun=$(( ${#runs[@]} - QUICK ))
+  else [ "$QUICK" -gt 0 ] && echo "-- $QUICK quick run(s) done in $(( $(date +%s) - t0 ))s, now the slow ones"; batch "$QUICK" ${#runs[@]}; fi
 fi
+# remember each file's time for the next run's order
+{ for t in "${!took[@]}"; do echo "$t ${took[$t]}"; done; awk 'NR == FNR { s[$1] = 1; next } !($1 in s)' <(for t in "${!took[@]}"; do echo "$t"; done) "$TIMES"; } | sort >"$TIMES.new" && mv "$TIMES.new" "$TIMES"
 rm -rf "$OUTDIR"
 stop_server
 
-echo "${#runs[@]} test runs in $(( $(date +%s) - t0 ))s"
+echo "$(( ${#runs[@]} - unrun )) test runs in $(( $(date +%s) - t0 ))s"
+[ $unrun -gt 0 ] && echo "NOT RUN: the $unrun slower one(s), as a quick one fails (ALL=1 runs them too)"
 [ ${#underload[@]} -gt 0 ] && echo "FAILED UNDER LOAD, PASSED ALONE (look at the output above: a check that depends on the machine's speed or on luck is a check to fix): ${underload[*]}"
 [ ${#again[@]} -gt 0 ] && echo "FAILED: ${again[*]}"
 [ ${#again[@]} -gt 0 ] || [ ${#underload[@]} -gt 0 ] && exit 1

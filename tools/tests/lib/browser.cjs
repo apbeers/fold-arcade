@@ -42,7 +42,8 @@ async function openFolds(p) {
 async function launch({ gl = false, args = [] } = {}) {
   await checkServer();
   // gl: software WebGL, for the 3D games (slow, but renders; 2D canvases stay off it, or a slow machine takes
-  // seconds for each of their frames too). args: more Chromium flags.
+  // seconds for each of their frames too; and the page is put together without it: on some of GitHub's machines that
+  // alone kept a whole CPU busy, and every page crawled). args: more Chromium flags.
   return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-accelerated-2d-canvas', '--disable-gpu-rasterization', '--disable-gpu-compositing'] : []), ...args] });
 }
 
@@ -82,15 +83,11 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     // whenever the layout changes, so keep at it)
     if (o.draws === 'asked' && /[?&]g=cragmoor\b/.test(location.search)) {
       if (!(window.__faDraws > 0)) window.__faDraws = 0;
-      const hook = setInterval(async () => {   // (often: the title's first frames are drawn until this is in)
-        if (!document.querySelector('canvas.fa-gl')) return;
-        const R = (await import('/games/cragmoor/game.js'))._debug?.R;
-        if (!R || R.asked) return;
+      // (before the game makes its Renderer: its first frame, every shader compiled, takes seconds here)
+      import('/games/cragmoor/render.js').then(({ Renderer: { prototype: R } }) => {
         const draw = R.render;
         R.render = function (...a) { if (window.__faDraws > 0) { window.__faDraws--; return draw.apply(this, a); } };
-        R.asked = true;
-      }, 30);
-      window.addEventListener('pagehide', () => clearInterval(hook));
+      }).catch(() => {});
     }
     // the other 3D games: their WebGL calls that draw (and clear) do nothing but in the frames asked for, so the
     // last picture stays up
@@ -163,6 +160,16 @@ async function asComputer(p, on = true, back = DUO_OPEN) {
     dispatchEvent(new Event('resize'));
   }, on);
   return until(() => p.evaluate((on) => (document.body.dataset.mode === 'desktop') === on, on), 5000);
+}
+// Parts of a test that have nothing to do with each other (each a page of its own) and mostly wait: n at a time, each
+// given a check of its own so its lines are printed together: await side([async (check) => { ... }, ...]).
+async function side(parts, n = 4) {
+  const next = parts[Symbol.iterator]();
+  let threw = null;
+  await Promise.all(Array.from({ length: n }, async () => {
+    for (const part of next) { const said = []; try { await part((...a) => { said.push(a); return a[1]; }); } catch (e) { threw ||= e; } for (const a of said) check(...a); }
+  }));
+  if (threw) throw threw;
 }
 // Press a key (n times), each press seen by the game before the next.
 async function press(p, key, n = 1) { for (let i = 0; i < n; i++) { await p.keyboard.press(key); await frame(p); } }
@@ -246,4 +253,4 @@ async function joinByCode(p, code) {
   await p.press('.fa-share .fa-textbox-input', 'Enter');
 }
 
-module.exports = { openFolds, joinByCode, drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, press, until, gameReady, savedGame, smallRecord };
+module.exports = { openFolds, joinByCode, drawn, BASE, OUT, DUO_OPEN, COMPUTER, launch, asComputer, page, menu, check, done, frame, draw3d, side, press, until, gameReady, savedGame, smallRecord };

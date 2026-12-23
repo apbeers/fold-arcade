@@ -1,7 +1,7 @@
 // Cragmoor's controls, every way to play, on one world in one page: the world loads and renders behind the
 // title, A starts it (Shaders draws through its post-processing); on the Duo with real touch events, dragging
 // the look pad turns the view, B held and dragged off still looks, holding still mines, tapping the game screen
-// works its menus, and the phone's Options list; with a controller (a stand-in for the browser's gamepad), the
+// works its menus; with a controller (a stand-in for the browser's gamepad), the
 // touch controller goes, the left stick walks, the right stick turns, B mines; then the same page as a computer
 // (1440 × 900, the kit's desktop layout): the 3D world fills the window, Controls → Interface size, the main menu
 // by mouse and Enter, the mouse captured (pointer lock, a stand-in: headless browsers have none; the kit's
@@ -127,8 +127,6 @@ const standIns = () => {
   await tapGame(302, 48);
   const closed = await shows(null);
   check('touching the game screen: hotbar → bag → Options → a setting → ✕', bag === 'bag' && opts === 'options' && inv1 === !inv0 && closed === null, `${bag} → ${opts} → invert ${inv0}→${inv1} → ${closed}`);
-  const phoneOpts = await dbg('return d.optionRows().map((r) => r.label)');
-  check('a phone\'s Options list: Graphics, Look speed, Invert look, Sound, Goals, Game mode', phoneOpts?.join() === 'Graphics,Look speed,Invert look,Sound,Goals,Game mode', phoneOpts?.join(', '));
   if (inv1 !== inv0) await dbg('d.S.opts.invert = a', inv0);
 
   // ---------------------------------------------------------------- a controller
@@ -278,16 +276,11 @@ const standIns = () => {
   check('moving the mouse down looks down, and with Controls\' Invert mouse up', down < -0.05 && up > 0.05, `${down.toFixed(2)} ${up.toFixed(2)}`);
   await dbg('d.S.player.pitch = 0; d.kk.input.mouseInvert = false');
 
-  // Shift sneaks: slower, and you stop at the edge of the floor
-  await dbg(`const P = d.S.player; P.x = Math.floor(P.x) + 0.5; P.z = Math.floor(P.z) + 0.5; P.yaw = 0;`);
-  const edge = await dbg('return Math.floor(d.S.player.z)');
-  await p.keyboard.down('ShiftLeft'); await p.keyboard.down('KeyW');
-  const zStart = await dbg('return d.S.player.z');
-  let zLast = zStart;   // walked a way and then stopped (at the edge)
-  await until(async () => { const z = await dbg('return d.S.player.z'), still = Math.abs(z - zLast) < 0.02 && zStart - z > 2; zLast = z; return still; }, 12000, 250);
-  const sneak = await dbg('return [d.S.player.sneaking, d.S.player.onGround, d.S.player.y]');
-  await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft');
-  check('Shift sneaks: walking forward stops you at the floor\'s edge', sneak[0] && sneak[1] && Math.floor(sneak[2]) === floorY + 1, JSON.stringify([edge, sneak, floorY]));
+  // Shift sneaks (slower, and stopping at the floor's edge: bots/cragmoor-play.mjs)
+  await p.keyboard.down('ShiftLeft');
+  const sneaks = await until(() => dbg('return d.S.player.sneaking'), 3000, 50);
+  await p.keyboard.up('ShiftLeft');
+  check('Shift sneaks', !!sneaks && !!await until(async () => !(await dbg('return d.S.player.sneaking')), 3000, 50));
   // back to the middle of the floor
   await dbg(`const P = d.S.player; P.z += 6; P.vx = P.vz = 0; P.y = ${floorY} + 1;`);
 

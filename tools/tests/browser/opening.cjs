@@ -4,7 +4,7 @@
 //
 //   node tools/tests/browser/opening.cjs       (server: tools/test-server.sh start)
 
-const { BASE, DUO_OPEN, launch, page, check, done, press, until, gameReady, savedGame } = require('../lib/browser.cjs');
+const { BASE, DUO_OPEN, launch, page, check, done, side, press, until, gameReady, savedGame } = require('../lib/browser.cjs');
 
 const LIMIT = 15000;
 const PLAY = BASE + 'play.html?g=snake';
@@ -240,10 +240,7 @@ async function stored(ctx) {
     await g.close();
   });
 
-  const next = parts[Symbol.iterator]();
-  await Promise.all([1, 2, 3, 4].map(async () => {
-    for (const part of next) { const said = []; try { await part((...a) => said.push(a)); } finally { for (const a of said) check(...a); } }
-  }));
+  await side(parts);
   await b.close();
   done();
 })();

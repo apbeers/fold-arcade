@@ -5,7 +5,7 @@
 //
 //   node tools/tests/browser/sign-in.cjs    (server: tools/test-server.sh start)
 
-const { BASE, OUT, launch, page, check, done, until } = require('../lib/browser.cjs');
+const { BASE, OUT, launch, page, check, done, side, until } = require('../lib/browser.cjs');
 
 const LIMIT = 15000;
 (async () => {
@@ -49,23 +49,24 @@ const LIMIT = 15000;
     await cloud(A, 'await cloud.setName("Robin"); vault.set("snake", "store", "speed", 7); await cloud.syncNow();');
     const code = await cloud(A, 'return cloud.playerCode()');
 
-    let P = await fresh();
+    await side([async (check) => {
+    const P = await fresh();
     check('a code from the other device: what it will do, asked first', await typed(P, code), await card(P));
     await press(P, 'Play as Robin');
-    let r = await ends(P);
+    const r = await ends(P);
     check('signed in: Robin, and it says each step', r.how === 'robin' && r.ms < LIMIT && r.said.some((w) => /Checking|Saving|Getting/.test(w)), JSON.stringify(r));
     check('…with Robin’s things on this phone', await until(() => cloud(P, 'return vault.get("snake", "store", "speed") === 7'), 8000));
-
-    P = await fresh(); await typed(P, code);
+    }, async (check) => {
+    const P = await fresh(); await typed(P, code);
     await P.p.route(`${srv.url}/**`, async (route) => { await new Promise((r) => setTimeout(r, 1500)); route.continue().catch(() => {}); });
     await press(P, 'Play as Robin');
-    r = await ends(P);
+    let r = await ends(P);
     check('a very slow network: signed in, in time', r.how === 'robin' && r.ms < LIMIT, JSON.stringify(r));
-
-    P = await fresh(); await typed(P, code);
+    }, async (check) => {
+    const P = await fresh(); await typed(P, code);
     await P.p.route(`${srv.url}/**`, () => {});
     await press(P, 'Play as Robin');
-    r = await ends(P);
+    let r = await ends(P);
     check('a server that never answers: a plain message', r.how === 'message' && r.ms < LIMIT && /server didn’t answer/.test(r.said.join()), JSON.stringify(r));
     await P.p.screenshot({ path: `${OUT}/sign-in-failed.png` });
     await P.p.unroute(`${srv.url}/**`);
@@ -74,32 +75,33 @@ const LIMIT = 15000;
     await press(P, 'Continue'); await press(P, 'Play as Robin');
     r = await ends(P);
     check('…and signs in', r.how === 'robin', JSON.stringify(r));
-
-    P = await fresh(); await typed(P, code);
+    }, async (check) => {
+    const P = await fresh(); await typed(P, code);
     await P.ctx.setOffline(true);
     await press(P, 'Play as Robin');
-    r = await ends(P);
+    let r = await ends(P);
     check('no network: a plain message', r.how === 'message' && r.ms < 5000, JSON.stringify(r));
     await P.ctx.setOffline(false);
-
-    P = await fresh(); await typed(P, code);
+    }, async (check) => {
+    const P = await fresh(); await typed(P, code);
     await P.p.evaluate(() => {
       const never = () => new EventTarget();
       IDBDatabase.prototype.transaction = () => { const s = new Proxy({}, { get: (_, k) => (k === 'index' ? () => s : never) }); return { objectStore: () => s, abort() {} }; };
       IDBFactory.prototype.open = never;
     });
     await press(P, 'Play as Robin');
-    r = await ends(P);
+    let r = await ends(P);
     check('storage that never answers: signed in, in time', r.how === 'robin' && r.ms < LIMIT, JSON.stringify(r));
     check('…and Robin’s things come once it does (the app opened again)', await until(() => cloud(P, 'return vault.get("snake", "store", "speed") === 7 && !vault.get("platform", "device", "cloud.moving", null)'), 10000));
-
-    P = await fresh(); await typed(P, code);
+    }, async (check) => {
+    const P = await fresh(); await typed(P, code);
     await P.p.evaluate(() => { IDBFactory.prototype.open = () => new EventTarget(); IDBDatabase.prototype.transaction = () => { const s = new Proxy({}, { get: () => () => new EventTarget() }); return { objectStore: () => s, abort() {} }; }; });
     await press(P, 'Play as Robin');
     await until(async () => /Getting this device ready/.test(await card(P)), 8000);
     await P.p.close(); P.p = await P.ctx.newPage();                                  // closed half way
     await settings(P);
     check('closed half way: Robin at the next start, things and all', await until(() => cloud(P, 'return cloud.player()?.name === "Robin" && vault.get("snake", "store", "speed") === 7'), 10000));
+    }]);
   } catch (e) { check('the test ran to its end', false, e.stack.slice(0, 400)); }
   await b.close();
   await srv.stop();
