@@ -92,8 +92,12 @@ try {
   check('it is in the list, saying with whom', await until(() => row(B2)?.label === 'Ann’s game') && await until(() => /Ann/.test(row(B2).sub)), JSON.stringify(row(B2)));
   row(B2).pick();
   check('picked, it goes on at once: the same things, bag and place, on another phone', await playing(B2) && B2.bag() === 'ac' && !Object.keys(B2.s.coins).length && B2.s.x === 33 && B2.t.players()[0].place === 1, `${said(B2)} ${JSON.stringify(B2.s)}`);
+  const { request } = A.cloud;
+  let failed = 0;
+  A.cloud.request = (m, path, ...rest) => (!failed && path.startsWith('/api/worlds?') ? (failed++, Promise.reject(new Error('lost'))) : request(m, path, ...rest));
   A.t.open(); await until(() => row(A)?.sub === 'Bob is playing now');
-  check('the others see it is being played', row(A)?.sub === 'Bob is playing now', row(A)?.sub);
+  check('the others see it is being played, also when the first look at the server fails', failed === 1 && row(A)?.sub === 'Bob is playing now', `${failed} ${row(A)?.sub}`);
+  A.cloud.request = request;
   row(A).pick();
   check('…and come in with what was theirs', await playing(A) && await until(() => A.bag() === 'b') && A.s.x === 11 && A.t.players().find((p) => p.you).place === 0, `${said(A)} ${JSON.stringify(A.s)}`);
 

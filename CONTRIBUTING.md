@@ -1,54 +1,41 @@
 # Contributing to Fold Arcade
 
-You don't need to be a programmer. Changes here are made by asking a coding agent (Claude Code, or another
-agent that reads `AGENTS.md`) for what you want. This page is how to get good results.
+You don't need to be a programmer. You tell a coding agent (Claude Code, or another that reads `AGENTS.md`) what you want
+to play; it builds it, tests it and puts it online. This page is how to get good results.
 
-## Before you start
+## Once, before you start
 
-- Open the repository in your agent. It reads `AGENTS.md` and the guides beside the code by itself, so it
-  knows how the arcade works, what's already built, and how to test.
-- Play the live arcade first (https://andrewbeers.me/fold-arcade/) so you can say what you'd like changed.
+1. Ask the owner to add you to the repository on GitHub, and accept the invitation. Without that nothing can go live.
+2. Open the repository in your agent. Easiest is Claude Code on the web (https://claude.ai/code): there is nothing to
+   install, and it can run every test.
+3. Put the arcade on your phone: open https://andrewbeers.me/fold-arcade/ in Safari, Share → **Add to Home Screen**, and open
+   it from the icon. Play a few games, so you can say "like in Snake, but…".
 
-## Asking for things
+## Making a game
 
-Describe what you want as a player would see it. The agent works out the code.
+1. **Say what you'd like to play.** "Make a new game: a tower defence where you place cannons along a winding road. Three
+   levels, high scores." How it plays matters more than how it looks. Not sure yet? Ask for a plan first.
+2. **Say if friends should play along,** and whether it goes on another day. This is much easier at the start than later.
+3. **Start small.** Ask for the smallest version that is fun, play it, then ask for the next thing. One thing at a time.
+4. **Say "put it live"** when you want it on your phone. The tests run first; if one fails, nothing goes online. A few minutes later,
+   close the arcade, open it again, and your game is there.
+5. **Play it on your phone and say what felt wrong.** The agent can't hold a phone: whether it's fun, too hard, or awkward
+   under your thumbs only you can tell.
 
-- **A new game:** "Make a new game: a tower defence where you place cannons along a winding road. Three
-  levels, high scores." Name the genre, how it plays, and anything you care about (look, controls, length).
-- **A change to a game:** "In Cragmoor, let me put flowers in pots." "Make Snake speed up as it grows."
-- **A fix:** say what you did, what happened, and what you expected. A screenshot helps.
-- **Ask questions first if unsure:** "How would two-player work for this?" gets you a plan before any code.
+You get these without asking, on every phone: the controller, menus, sound, high scores, saves that follow the
+player to their other devices, playing offline, inviting friends by QR code.
 
-Good things to say every time:
+## When something is wrong
 
-- *"Use the kit's shared pieces"*: the agent should reuse the controller, saves, scores, sound and
-  multiplayer that already exist. (It's told this already; saying it doesn't hurt.)
-- *"Keep it in the game's own folder"*: each game stays separate, so a change to one can't break another.
-- *"Test it and tell me what you couldn't test"*: tests run automatically, but nothing replaces trying it on
-  a real phone.
-
-## What the agent does for you
-
-1. Reads the guides (`AGENTS.md`, `games/AGENTS.md`, `kit/AGENTS.md`, `docs/`).
-2. Makes the change, usually only inside `games/<your game>/`.
-3. Runs the tests its change needs (`tools/tests/run.sh --changed`, which picks them and says why; the whole
-   suite only when shared parts changed), and adds new ones for what it built, in their own file.
-4. Commits it, and (if you've agreed with the owner how changes go live) pushes it so it deploys.
-5. Tells you, in plain words, what changed and what to try.
-
-## Trying it
-
-- On a phone: open the arcade in Safari, Share → **Add to Home Screen**, and open it from the icon. It
-  updates itself when a new version is live. Hold the phone upright.
-- On a computer: the agent can run it locally (`npm run serve`, then open http://localhost:8080). Keys:
-  arrows or WASD, Z = A, X = B, Enter = START, P or Esc = menu.
+- Say what you did, what happened, and what you expected. A screenshot helps. Home screen → Settings → **Copy report** gives the agent
+  the details: paste it in.
+- **Something broken went live?** Say so: "go back to the version before". It takes a minute.
+- **The agent says it has to change the kit** (the part every game shares)? That is the owner's to decide: ask them first.
+- **It keeps failing at the same thing?** Start a new conversation and describe the problem afresh.
 
 ## House rules
 
-- **Original games only.** A game can be in a familiar genre, but its name, characters, art, music and
-  levels must be our own, never copied from an existing game.
-- **Every game works by touch and with a controller**, on the iPhone Duo and on ordinary phones held upright.
-- **Offline first.** Games run on the phone and work with no connection; only playing together goes through the
-  arcade's own server.
-- If something you want needs a change to the shared kit (it would affect every game), the agent will say so
-  and test every game. That's fine, just expect it to take a little longer.
+- **Original games only.** A familiar genre is fine, but the name, characters, art, music and levels must be our own.
+- **Stay in your game's folder.** Then nothing you do can break someone else's game.
+- **Every game works by touch and with a controller**, on any phone held upright, and with no connection.
+- **Never lose anyone's save.** The agent knows how; if it warns you that saves would be lost, stop and ask the owner.

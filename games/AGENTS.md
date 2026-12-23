@@ -1,59 +1,52 @@
 # Making or changing a game (`games/`)
 
-A game is a folder, `games/<id>/`: `game.js` exports the game, `about.json` says what it is (name, colour, achievements: `tools/games-list.mjs`), `tests/` tests it. It sees only its own files and `k`, never the page
-(`tools/tests/checks/structure.mjs`). Of the browser itself: `OffscreenCanvas`, `Image`, a `Worker` of its own file, timers.
-`kit/AGENTS.md` lists what `k` gives; the top of `kit/kit.js` is the full reference.
+A game is a folder, `games/<id>/`, and nothing outside it: `game.js` exports the game, `about.json` says what it is (`tools/games-list.mjs`),
+`icon.svg` is its picture, `tests/` tests it. It sees only its own files and `k`, never the page or another game
+(`tools/tests/checks/structure.mjs` says what of the browser it may use).
+
+**Where to look:** `games/_template/game.js`, a small complete game · the top of `kit/kit.js`, everything a game can have and
+everything `k` gives · `kit/AGENTS.md`, which kit part answers which need · `docs/common-bugs.md`, when something is wrong.
 
 ## A new game
 
-1. `npm run new -- <id> "<Title>"` copies `games/_template/` and lists the game on the home screen. The copy is a
-   small complete game (menus, score, save with a conversion, playing with friends) that passes the tests: change it
-   into yours. In its `about.json` give it a one-line `blurb`, a `color` and 3 to 8 `achievements`.
-2. Build it with the kit's pieces. Say how to play in the game itself: names on the buttons (`padLabels`), a line on
-   the title, a word as each new thing turns up. There is no manual. A game with more to learn has a How to play page
-   in its own menu (`strumline`, `knockabout`).
-3. Test: `tools/tests/run.sh --changed` runs your game's own tests, `games/<id>/tests/`, and the smoke tests (every screen, random
-   play, save and resume) on your game alone: under a minute, and no other game's. The copy comes with a first test,
-   `games/<id>/tests/play.mjs`: add a check there for each rule. More files beside it are found by themselves; long ones go in `tests/slow/`.
-4. Draw `icon.svg`, its icon on the home screen: square, 64 × 64, filled to the edges (the page rounds the corners), one bold
-   shape that reads at the size of a fingertip.
+1. If the person gave only an idea, settle with them how you play, how you win or lose, and whether friends play along. Build the
+   smallest version that is fun, let them play it, then add.
+2. `npm run new -- <id> "<Title>"` copies the starter: a small game with menus, score, a save and friends that passes the
+   tests. Change it into yours, and take out what yours doesn't use. In `about.json`: a one-line `blurb`, a `color`, 3 to 8 `achievements`.
+3. Friends or not is decided now, not later: read `docs/multiplayer-design.md` first if they are in it.
+4. Say how to play in the game itself: names on the buttons (`padLabels`), a line on the title, a word as each new thing
+   turns up. There is no manual. A game with more to learn has a How to play page in its own menu (`strumline`, `knockabout`).
+5. Test: a check in `games/<id>/tests/play.mjs` for each rule. `tools/tests/run.sh --changed` runs your game's tests and the
+   quick look every game gets, in seconds, and no other game's. Then look at the pictures in `tools/tests/out/`.
+6. Draw `icon.svg`: square, 64 × 64, filled to the edges (the page rounds the corners), one bold shape that reads at the size
+   of a fingertip.
 
-```js
-export default {
-  title: 'Breakout', pad: 'dpad-ab',   // controllers: PAD_LAYOUTS in kit/pad.js
-  init(k) {},                // new game: ALL state is made here, so New game starts clean; show the title
-  update(dt, k) {},          // 60 times a second
-  draw(ctx, k) {},           // canvas 2D, 320 x 225
-  inMenu: () => false,       // true on your title or menus: the kit doesn't pause by itself there
-  saveVersion: 1,
-  save(k) {},                // plain JSON for the game in progress, or null when there is nothing to resume
-  newer(k, id) {},           // optional, games with worlds: a newer copy of the world being played came down; true if the game took it itself
-  continue(k) {},            // optional: { title, line } for Continue on the home screen (kit/continue.js)
-  load(data, k) {},          // put it back; throw if it doesn't fit (the kit keeps it aside)
-};
-export const _debug = { get state() { return s; } };   // for the tests
-```
+Keep `game.js` readable: when it passes some 500 lines, move a part (the level, the drawing, the online part) to a file beside it.
 
 ## Rules for every game
 
 - **Draw at 320 × 225, whatever the screen.** The kit fits it to every phone. The top 40 rows (`k.insetTop`) are under the
   phone's status bar: play there, but put no words or buttons there. On the closed Duo the bar also covers the
   top-right corner: `k.ui.hud` keeps clear of it; otherwise use `k.hudRight` and `k.cover`.
-- **Input only through `k.input`,** so touch, keyboard, Bluetooth controller, remapping and left-handed play all work.
-- **Menus are pages on `k.menu`, short messages `k.notice`.** They work by touch, mouse, keys and controller and always
-  have a way out. START opens the kit's pause menu: don't build one. Picking a mode or a level is on your own title.
-- **Everything works by tapping and with the controller**, and closes with ✕, B or a tap outside.
-- **Saves:** change what `save()` returns and you raise `saveVersion` and add to `saveMigrations`; keep every old step.
-  Players skip versions (`docs/saves.md`).
+- **Everything works by tapping and with the controller**, and closes with ✕, B or a tap outside. Input only through `k.input`,
+  menus on `k.menu`, short messages with `k.notice`, and that comes by itself.
+- **START opens the kit's pause menu:** don't build one. Picking a mode or a level is on your own title.
+- **Saves:** change what `save()` returns and you raise `saveVersion` and add to `saveMigrations`, in the same commit; keep every
+  old step. Players skip versions (`docs/saves.md`).
 - **Playing together:** say in `together` what is yours, what is everyone's and what a player may ask; the kit does the rest,
-  and tests it (`docs/multiplayer.md`). Read `docs/multiplayer-design.md` before designing the game.
+  and tests it (`docs/multiplayer.md`).
 - **Art, sound and music are made in code.** They stay small, and are ours.
 - **Battery:** people play for hours. Do once what doesn't need doing every frame.
-- **Colours of your own menus:** `menuTheme`. Without it the pause menu follows the player's theme.
 - **3D:** `renderer: 'three'`, and draw the HUD on the 2D `ctx` over it. Add `graphics: true` only if it needs choices.
 
-## Look at these
+## Which game shows what
 
-`snake`, `breakout`: the basics · `karts3d`: a 3D race, online for four · `trucks`: physics
-and upgrades · `rivet`: a side-scroller with sprites drawn in code · `knockabout`: two phones in lockstep (`sim.js`)
-· `strumline`: rhythm · `cragmoor`: 3D, big saves, a shared world.
+| For | Look at |
+|---|---|
+| The basics, one file | `snake`, `breakout` |
+| Physics, upgrades, money that is kept | `trucks` |
+| A side-scroller, sprites drawn in code, two players | `rivet` |
+| Fighting, two phones in lockstep | `knockabout` (`games/knockabout/sim.js`) |
+| Music and timing | `strumline` |
+| 3D; a race for four on the shared layer | `karts3d` (`games/karts3d/online.js`) |
+| A big world, workers, thousands of saved pieces | `cragmoor` (its multiplayer is its own: don't copy it) |

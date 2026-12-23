@@ -20,6 +20,7 @@ and explain the result in plain words. `CONTRIBUTING.md` is their side of this.
 | Playing together | `docs/multiplayer.md`; `docs/multiplayer-design.md` to make a game good at it; `docs/online.md` for what is under it |
 | The server (Django on Heroku; on `main`, live) | `server/AGENTS.md`; `server/API.md` is its contract with the phones |
 | Screens and phones | `docs/devices.md` |
+| Something that doesn't work | `docs/common-bugs.md`: symptoms, their usual cause, code that solves it |
 | Tests, deploys, going back to an older version | `docs/testing.md` |
 
 `docs/bugs.md` is the owner's list of things to fix.
@@ -30,7 +31,7 @@ The repository's owner (apbeers) is the architect. The kit, saving, offline play
 deploy and these rules are theirs, because a mistake there breaks every game or loses players' saves. Working for
 anyone else: build inside a game's own folder with the kit as it is. A small, documented option added to the kit is
 fine. If the request needs more than that, or would break another game or a save, stop and explain that it's the
-owner's to decide.
+owner's to decide. A friend's work on their own game goes live the same way as the owner's.
 
 **Direction (owner):** Cragmoor stays simple and polished: a solid core loop, quality, ease of use, performance.
 Not a long feature list. A much bigger version (stories, eras, talking villagers) sits on the branch
@@ -54,7 +55,8 @@ Not a long feature list. A much bigger version (stories, eras, talking villagers
 ## Working
 
 1. `tools/tests/run.sh --changed` while you work: it picks the tests your change needs. New behaviour gets a check.
-2. Commit with a message that says what changed for the player. Push to `main`, then `tools/deploy-wait.sh`.
+2. Commit with a message that says what changed for the player. Push to `main`, then `tools/deploy-wait.sh`:
+   that is what "put it live" means, and work left on a branch reaches nobody.
 3. Tell the person what changed, what to try on the phone, and what you couldn't test (real phones, cameras, two devices).
 
 Keep these files short: what the code can't say, with the reason. Details go in the header of the file they are

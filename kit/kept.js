@@ -14,6 +14,7 @@
 //
 //   const kept = createKept({ k, cfg })     what kit/together.js does with it:
 //   kept.rows() · load(changed)             the player's kept games [{ id, uuid, name, sub, picture, role }], looked up by load
+//                                           (again: only what the server says now, for a page that stays open)
 //   await spare()                           one that was made and never played (used before making another), or null
 //   await enter(uuid, name)                 this one: its newest copy is here, or it throws
 //   await latest()                          as it was saved last, converted ({ shared, seats }), or null: never played
@@ -72,9 +73,9 @@ export function createKept({ k, cfg }) {
     get line() { return others.length ? `With ${list(others)}` : ''; },      // (Continue on the home screen)
     rows: () => rows.filter((r) => r.played || r.here || r.role === 'member'),
     // what this phone knows, then what the server says
-    async load(changed = () => {}) {
+    async load(changed = () => {}, again = false) {
       const mine = ++loads;
-      for (const online of [false, true]) {
+      for (const online of again ? [true] : [false, true]) {
         const got = await look(online).catch((e) => { console.warn('kept games', e); return null; });
         if (mine !== loads) return;
         if (got) { rows = got; changed(); }

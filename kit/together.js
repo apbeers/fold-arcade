@@ -56,6 +56,7 @@ export function whyOf(e, what = 'game') {
 }
 
 const TROUBLE_MS = 2000;      // a hiccup shorter than this isn't worth a word
+const LOOK_MS = 4000;         // the list of kept games is looked up again this long after the last answer
 
 export function createTogether({ k, cfg, restart = () => {}, resume = () => false, send = () => {}, saving = () => true }) {
   const what = cfg?.what || 'game';
@@ -93,7 +94,7 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
       if (!shared.second) kept.saveMine(cfg.me?.(k));
       if (room.isHost && (room.inside || !room.peers.size || room.reason === 'owner_away')) kept.save(shared.keeps());
     },
-    open() { error = null; at = 'choose'; show(); kept?.load(() => { if (at === 'choose') k.menu.refresh(); }); },
+    open() { error = null; at = 'choose'; show(); look(); },
     invite: () => enter(null),
     join: (world) => enter(world),
     play() { at = 'playing'; k.menu.close(); },
@@ -108,6 +109,15 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
     others: () => shared?.others() || [],
     moving: (name) => shared.moving(name),
   };
+
+  // The kept games, looked up again while their page is open: one look can fail, or come before this phone has caught up.
+  let lookAt = Infinity;
+  async function look(again = false) {
+    if (!kept) return;
+    lookAt = Infinity;
+    await kept.load(() => { if (at === 'choose') k.menu.refresh(); }, again);
+    lookAt = Date.now() + LOOK_MS;
+  }
 
   // ------------------------------------------------------------ in and out
   async function enter(world) {
@@ -179,6 +189,7 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
   function step() {
     if (at === 'connecting') return;
     if (at && at !== 'playing' && !k.menu.page()?.together && !k.menu.page()?.confirm) { if (at === 'choose') at = null; else show(); }   // (closed)
+    if (at === 'choose' && Date.now() >= lookAt) look(true);
     if (!room) return;
     if (room.state === 'closed' || link?.closed) { const [one] = others.values(); out('choose', room.reason === 'offline' || !one ? whyOf({ code: room.reason || 'host_left' }, what) : `${one} left.`); return; }
     // who's here: said once play has begun (the lobby shows them)

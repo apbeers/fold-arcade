@@ -13,11 +13,11 @@ import { ROOT } from '../map.mjs';
 
 const LIMITS = {   // bytes
   'AGENTS.md': 5000, 'games/AGENTS.md': 5000, 'kit/AGENTS.md': 7000, 'games/cragmoor/AGENTS.md': 7000, 'server/AGENTS.md': 7000,
-  'docs/online.md': 4000, 'docs/saves.md': 7000, 'docs/multiplayer.md': 4000, 'docs/multiplayer-design.md': 5000, 'docs/devices.md': 5500, 'docs/testing.md': 6000, 'tools/tests/README.md': 3000,
+  'docs/common-bugs.md': 5500, 'docs/online.md': 4000, 'docs/saves.md': 7000, 'docs/multiplayer.md': 4000, 'docs/multiplayer-design.md': 5000, 'docs/devices.md': 5500, 'docs/testing.md': 6000, 'tools/tests/README.md': 3000,
 };
 const read = (f) => readFileSync(join(ROOT, f), 'utf8');
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => f && existsSync(join(ROOT, f)));
-const guides = files.filter((f) => f.endsWith('.md') && !/^docs\/(bugs|plan)\.md$/.test(f));   // (those two are the owner's lists: they name what is to come)
+const guides = files.filter((f) => f.endsWith('.md') && f !== 'docs/bugs.md');   // (that one is the owner's list: it names what is to come)
 
 for (const [f, max] of Object.entries(LIMITS)) {
   const size = existsSync(join(ROOT, f)) ? Buffer.byteLength(read(f)) : Infinity;

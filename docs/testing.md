@@ -41,7 +41,6 @@ How to write one: `tools/tests/README.md`. What each test checks: its first line
   10 minutes. To look at the live site, add `?t=<timestamp>` to the URL.
 - `deploy-pages` sometimes fails with "No artifacts named github-pages" although the upload worked.
   `deploy-wait.sh` re-runs the failed job once, only while that commit is still the newest on `main`.
-- Keep every foreground command under 2 minutes: no `sleep 60` polling loops.
 - Pushing changes under `server/` also runs `.github/workflows/server.yml`: the server's tests on Postgres,
   then the deploy to Heroku, which waits until `/api/health` reports the new commit.
 

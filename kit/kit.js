@@ -96,8 +96,8 @@
 //               theme.js); the kit keeps how they work. None: the player's theme
 //   k.notice(text, { tone })  a short message that fades ("Saved"), the arcade's one notice (notice.js)
 //   k.graphics  the graphics choice (graphics.js): mode, resolution, label(), open(), onChange(fn)
-//   k.worlds.playing(id, { name })  the world being played (null: none): Invite in the pause menu (its
-//               owner only), what friends see, and its picture (share-game.js); k.worlds.list() every world of
+//   k.worlds.playing(id, { name })  the world being played (null: none): Invite in the pause menu (for
+//               anyone in it), what friends see, and its picture (share-game.js); k.worlds.list() every world of
 //               the game this device knows, friends' shared ones too. k.launch.world: the world (its id
 //               online) a link asked to open (Join on a friend, a scanned invite): open it if you can
 //   k.share({ world: { id, name } })  that world's invite (anyone in it)
@@ -110,7 +110,7 @@
 //               and buttons out of it. k.hudRight is the right edge to use for the top HUD
 //               (k.width, or k.cover.x). k.ui.hud already does this.
 //
-// Saving: the kit calls save(k) every few seconds while playing, when the menu opens and
+// Saving: the kit calls save(k) every 3 minutes of play, when the menu opens and
 // when the app goes to the background. On the next launch it calls init(k), then
 // load(data, k), and opens the menu paused so the player picks up where they left off.
 // START pauses (opens the menu).

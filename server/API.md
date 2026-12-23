@@ -38,7 +38,7 @@ deploy: `server/AGENTS.md`. In the arcade only `kit/vault-cloud.js` talks to the
 | 409 | `not_host` | Renew/release by a device that no longer holds the lease (current `host`, `epoch` included) |
 | 409 | `not_present` | Claim/hand-over needs the device(s) to be in the world on the socket |
 | 409 | `owner_away` | "Friends can play without me" is off and the owner isn't there |
-| 409 | `id_taken`, `too_many_devices`, `too_many_worlds`, `too_many_invites`, `world_full`, `owner_stays`, `not_persistent` | Limits and rules (messages explain) |
+| 409 | `id_taken`, `too_many_devices`, `too_many_worlds`, `world_full`, `owner_stays`, `not_persistent` | Limits and rules (messages explain) |
 | 413 | `too_big`, `quota_full` | Request/piece too big; cloud storage full |
 | 429 | `rate_limited` | Slow down: `retry_after` seconds (also the `Retry-After` header) |
 
