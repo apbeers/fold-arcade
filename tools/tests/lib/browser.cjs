@@ -43,7 +43,7 @@ async function launch({ gl = false, args = [] } = {}) {
   await checkServer();
   // gl: software WebGL, for the 3D games (slow, but renders; 2D canvases stay off it, or a slow machine takes
   // seconds for each of their frames too). args: more Chromium flags.
-  return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-accelerated-2d-canvas', '--disable-gpu-rasterization', '--disable-gpu-compositing'] : []), ...args] });
+  return chromium.launch({ args: [...(gl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-accelerated-2d-canvas', '--disable-gpu-rasterization', ...(process.env.OLDC ? [] : ['--disable-gpu-compositing'])] : []), ...args] });
 }
 
 // o: { duo, standalone, inner (fake innerHeight), desktop, sw (allow service workers), ua (user agent), dpr,
