@@ -5,9 +5,12 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 
 ## From playing (owner, 2026-12-23: not started; don't build until told)
 
-1. **Sound may not come back after an interruption** (`kit/sound.js`; read in the code, not seen). iOS can leave the sound
-   "interrupted" after a call, a lock or a trip Home; `unlock()` and `resume()` only restart it from "suspended". Restart from
-   any state but running or closed. (The owner's missing iPhone sound was only silent mode, which the kit respects on purpose.)
+1. **Play sound even when the phone is on silent** (owner's decision 2026-12-23; `kit/sound.js`, all games). Most people keep the
+   ringer on silent, and the app has its own sound setting. Ask iOS for "playback" instead of "ambient" (`navigator.audioSession`).
+   The catch: "playback" stops the player's own music or podcast. So ask for it only while sound is on; with it off, stay "ambient"
+   and start nothing, so their music carries on. Check it on the owner's phone, both ways.
+   In the same file: iOS can leave the sound "interrupted" after a call, a lock or a trip Home, and `unlock()` and `resume()`
+   only restart it from "suspended" (read in the code, not seen). Restart from any state but running or closed.
 2. **Rivet Raid needs a joystick.** It uses the `dpad-abxy` pad; the kit has `stick-abxy` (Knockabout uses it), which also adds
    shoulder buttons Rivet doesn't use. `sim.bitsFrom` already turns a stick into directions. Check that aiming diagonally,
    crouching and A + down (drop through) don't trigger by accident when running, and that two phones still match.
