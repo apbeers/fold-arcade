@@ -48,10 +48,11 @@ export const PARTS = {
   // playing together, and people
   'online.js': ONLINE, 'peer.js': ONLINE,
   'clientlog.js': [...ONLINE, ...PEOPLE],
-  'together.js': ['launch-join.cjs', 'duo.mjs', 'online*', ...PEOPLE],
+  'together.js': ['shared.mjs', 'launch-join.cjs', 'duo.mjs', 'online*', ...PEOPLE],
   'going.js': ['together.mjs', 'launch-join.cjs'],
   'duo.js': ['lockstep.mjs'], 'lockstep.js': ['duo.mjs'],
-  'smooth.js': ['session.mjs'],
+  'shared.js': ['together.mjs', 'online.cjs', 'online-paused-host.cjs'],
+  'smooth.js': ['session.mjs', 'shared.mjs'],
   'talk.js': ['online*'], 'corner.js': ['online.cjs'],
   'ask.js': [], 'ask-ahead.js': ['ask.cjs'], 'ask-chat.js': ['ask*'], 'ask-meaning.js': ['ask*'], 'ask.css': ['ask.cjs'], 'vendor/minilm/': ['ask*'], 'dom.js': ['online*'],
   'qr.js': PEOPLE, 'vendor/qr.min.js': PEOPLE, 'codes.js': PEOPLE, 'people.js': PEOPLE,

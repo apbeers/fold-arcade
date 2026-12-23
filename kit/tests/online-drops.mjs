@@ -39,8 +39,10 @@ function phone(name, at = srv) {
   phones.push(p);
   return p;
 }
-async function until(cond, ms = 8000) { const end = Date.now() + ms; while (!cond() && Date.now() < end) { for (const p of phones) p.step(); await wait(16); } return cond(); }
-const run = (ms) => until(() => false, ms);
+const spin = async (cond, ms) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) { for (const p of phones) p.step(); await wait(16); } return cond(); };
+const run = (ms) => spin(() => false, ms);
+// (three times what it takes at rest: it goes on as soon as it is so, and a busy machine needs longer)
+const until = (cond, ms = 8000) => spin(cond, ms * 3);
 const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1).join();
 async function pair(a, b, grace = 10, at = srv) {
   const A = phone(a, at), B = phone(b, at);

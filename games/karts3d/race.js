@@ -326,7 +326,7 @@ function go(state) { s.state = state; }
 // Title, online and results screens are pages on the kit's menu frame (k.menu): buttons by touch,
 // keys and controller, ✕ / B to go back. screen() says what the current state's page holds; update() keeps
 // the frame showing it (and closed while racing).
-const label = (i) => (i === s.me && !s.on?.watching ? 'YOU' : s.karts[i].name);
+const label = (i) => (i === s.me ? 'YOU' : s.karts[i].name);
 const note = (text) => ({ label: text, kind: 'note' });
 const trackRow = (k, host) => (host ? { label: 'Track', value: T.name, change: (d) => pickTrack(k, d) } : note(`Track: ${T.name}`));
 
@@ -334,7 +334,6 @@ function pickTrack(k, d) {
   setTrack(s.trackIndex + d);
   k.store.set('track', s.trackIndex);
   k.sound.play('select');
-  OL.pickTrack();
 }
 
 function screen(k, title) {
@@ -348,7 +347,7 @@ function screen(k, title) {
     ] };
     case 'results': {   // online
       const mine = s.final.indexOf(s.me);
-      const again = () => OL.toLobby(k), leave = () => k.together.leave();
+      const again = () => k.together.lobby(), leave = () => k.together.leave();
       return { title: mine === 0 ? 'You win!' : `You finished ${ordinal(mine + 1)}`, back: again, hint: 'A pick · B race again', items: [
         ...s.final.map((i, p) => {
           const kt = s.karts[i];
@@ -407,8 +406,7 @@ export function makeRaceGame({ title, color = '#3fa7ff', background, renderer, w
   title,
   chat,                       // online: the kit's chat over the race
   menuTheme: KART_THEME,
-  together: { what: 'race', max: 4, startLabel: 'Start race', rows: (k) => OL.rows(k), ready: () => OL.ready(),
-    join: (k, room) => OL.join(k, room), start: (k) => OL.start(k), handOver: () => OL.snapshot() },
+  together: OL.together,
   pad: 'dpad-ab',
   keys: { a: { label: 'Gas' }, b: { label: 'Brake' } },   // a computer's key hint names the buttons (their keys stay the kit's)
   background,
@@ -547,5 +545,5 @@ const OL = createKartsOnline({
 // For automated tests only.
 export const _debug = {
   get state() { return s; }, get track() { return T; },
-  aiControl: (k) => aiControl(k, 1 / 60), online: OL,
+  aiControl: (k) => aiControl(k, 1 / 60), get together() { return kit.together; },
 };

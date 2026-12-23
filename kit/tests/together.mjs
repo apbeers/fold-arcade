@@ -28,7 +28,7 @@ function phone(hub, name, cfg = {}, opts = {}) {
   p.t = p.k.together = createTogether({
     k: p.k, restart: () => p.log.push('init'), resume: opts.resume, send: (inv) => p.log.push(['send', inv]),
     cfg: { what: 'race', max: 3, startLabel: 'Go', rows: () => [{ label: 'Track', value: 'One', change() {} }],
-      join: (k, room) => { p.room = room; p.log.push('join'); }, start: () => { p.log.push('start'); p.t.play(); }, ...cfg },
+      lobby: () => p.log.push('join'), start: () => p.log.push('start'), ...cfg },
   });
   p.page = () => p.k.menu.page();
   p.labels = () => p.k.menu.items().map((i) => i.label).join(' | ');
@@ -60,8 +60,8 @@ function phone(hub, name, cfg = {}, opts = {}) {
   C.t.join(hub.world());
   await until(() => A.page().people.length === 3);
   check('full: no code any more', !A.page().code && !/Send/.test(A.labels()), A.labels());
-  A.k.menu.choose('Go'); B.t.play(); C.t.play();
-  check('Start: the game begins, no menu over it', A.log.at(-1) === 'start' && !A.k.menu.open && A.t.at === 'playing');
+  A.k.menu.choose('Go'); await until(() => B.t.at === 'playing' && C.t.at === 'playing');
+  check('Start: the game begins, no menu over it', [A, B, C].every((p) => p.log.at(-1) === 'start' && !p.k.menu.open && p.t.at === 'playing'));
 
   // someone's connection drops for a while, then comes back
   B.k.online.offline(true);

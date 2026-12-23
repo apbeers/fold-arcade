@@ -7,11 +7,8 @@
 //     rows: (k) => [items],          the lobby's own rows, as menu items (the track). k.together.host: am I the host?
 //     ready: (k) => true,            may the host start (once a friend is here)? Or the words why not
 //     startLabel: 'Start race',
-//     join(k, room) {},              you're in the lobby (kit/online.js Room): the game reads room.poll() each step
-//     start(k, room) {},             the host picked Start: tell the others, and play. Everyone's phone calls
-//                                    k.together.play() as its game begins, and k.together.lobby() to go back there
-//     handOver: (k) => snapshot,     what a leaving host gives the next one (Room's handOver)
-//   }
+//     me, shared, take, asks, start  what everyone sees, and what they may ask: kit/shared.js keeps it the same on all phones,
+//   }                                with k.together.ask, runs, others, players, moving, tell and lobby. No messages to write
 //   Two phones in lockstep: lockstep: true. join(k, link) gets a link (duo.js); start(k, link) returns what both
 //   phones begin with, and begin(k, link, data) runs on both; message(k, m): what link.send(m) sent in the lobby.
 //   The kit calls the game's init when a room is joined or left: it drops anything online, back to the title.
@@ -19,7 +16,7 @@
 //   k.together.open()    "Play a friend" on the game's title (only if k.together.available)
 //   k.together.leave()   out of the room, back to the title (also in the pause menu)
 //   k.together.join(w)   into a friend's game ({ id, name }). The kit does it for k.launch.world and scanned invites
-//   k.together.on        in a room;  .host;  .room;  .link;  .busy  joining, in the lobby or playing
+//   k.together.on        in a room (keep your own game's save() quiet while it is);  .host;  .room;  .link;  .busy  joining, in the lobby or playing
 //
 //   k.together.reach     true when there's a connection to play over;  .words  WORDS;  .why(error, what)  whyOf: for a game
 //                        that plays online by itself (k.online) and says so in the same words
@@ -28,6 +25,7 @@
 // here, the scanner, the friends strip and Cragmoor (which draws its own menus) all use them, and WORDS.
 
 import { duoLink } from './duo.js';
+import { createShared, SPEAKS } from './shared.js';
 
 export const WORDS = {
   offline: 'Playing together needs the internet. Check your connection and try again.',
@@ -59,6 +57,10 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
   let at = null;              // null | 'choose' | 'connecting' | 'lobby' | 'playing'
   let turn = 0;               // a newer try (or a cancel) makes an older one's answers late: they're dropped
   let canStart = false;       // (the highlight goes to Start as it becomes ready)
+  const shared = cfg && !cfg.lockstep ? createShared({ k, cfg, game: {
+    begin: () => t.play(), playing: () => at === 'playing',
+    ended: () => { k.notice(`That ${what} is over.`); t.lobby(); },
+  } }) : null;
   let error = null, room = null, link = null, others = new Map(), badAt = 0, bad = null;
 
   const t = {
@@ -76,9 +78,16 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
     invite: () => enter(null),
     join: (world) => enter(world),
     play() { at = 'playing'; k.menu.close(); },
-    lobby() { if (!room) return; at = 'lobby'; if (link?.ls) { link.queue.unshift(...link.ls.rest()); link.ls = null; } show(); },
+    lobby() { if (!room) return; shared?.over(); at = 'lobby'; shared?.back(); cfg.lobby?.(k); if (link?.ls) { link.queue.unshift(...link.ls.rest()); link.ls = null; } show(); },
     leave() { out(null); },
     step,
+    // the game itself (shared.js)
+    get runs() { return shared ? shared.runs : true; },
+    ask: (name, data) => shared.ask(name, data),
+    tell: (to, name, data) => shared.tell(to, name, data),
+    players: () => shared?.players() || [],
+    others: () => shared?.others() || [],
+    moving: (name) => shared.moving(name),
   };
 
   // ------------------------------------------------------------ in and out
@@ -100,7 +109,7 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
         if (late()) return null;
         g.alive();
       }
-      const r = room = k.online.enter(id, { max: cfg.max || 2, name, code, handOver: () => cfg.handOver?.(k),
+      const r = room = k.online.enter(id, { max: cfg.max || 2, name, code, info: shared ? { speaks: SPEAKS } : {}, handOver: () => shared?.snapshot(),
         role: cfg.lockstep ? (world ? 'guest' : 'host') : null });
       await r.ready;
       return r;
@@ -112,15 +121,15 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
         const l = await duoLink(r);
         if (late()) return;
         link = l; k.sound.play('power');
-      }
-      cfg.join?.(k, link || r);
+        cfg.join?.(k, l);
+      } else { shared.join(r); cfg.lobby?.(k); }
       k.menu.refresh();
     } catch (e) { fell(e); }
   }
   function drop() {
     turn++;
     if (at === 'connecting') k.going.stop();
-    link?.close(); room?.leave();
+    link?.close(); room?.leave(); shared?.leave();
     room = link = null; others = new Map(); trouble(null);
   }
   // Out of the room. next: the page to show (null: the game's title); why: what happened, if it wasn't your choice.
@@ -148,6 +157,8 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
     trouble(!room.inside || room.silent ? WORDS.cantReach
       : room.away.size || (at === 'playing' && link?.ls?.stalled > 1) ? `Waiting for ${[...room.away.values()].map((a) => a.e.name).join(' and ') || [...others.values()][0] || 'your friend'}…`
         : link?.ls?.desync != null && at === 'playing' ? 'The two phones don’t match any more. Leave, then start again.' : null);
+    shared?.step();
+    if (!room) return;
     if (at === 'lobby' && link) read();
     if (at === 'lobby' && k.menu.page()?.together) {
       const i = k.menu.items().findIndex((it) => it.pick === start);
@@ -173,7 +184,7 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
     }
   }
   function start() {
-    if (!link) { cfg.start(k, room); return; }
+    if (!link) { shared.start(); return; }
     const data = { t: 'start', ...cfg.start(k, link) };
     link.send(data);
     begin(data);
@@ -197,7 +208,8 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
   function lobbyPage() {
     const people = room.here.map((p) => ({ name: p.name, color: p.color, icon: p.icon, you: p.device === room.me, host: p.device === room.hostId }));
     const hostName = people.find((p) => p.host)?.name || 'your friend', alone = people.length < 2, linking = cfg.lockstep && !link;
-    const waiting = alone ? 'Waiting for a friend…' : linking ? 'Connecting…' : null;
+    const old = shared?.behind();
+    const waiting = alone ? 'Waiting for a friend…' : linking ? 'Connecting…' : old ? `${old} has an older arcade` : null;
     const ready = waiting ? false : cfg.ready ? cfg.ready(k) : true;
     const full = people.length >= (cfg.max || 2);
     return {
@@ -207,7 +219,8 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
       items: [
         ...(linking ? [] : cfg.rows?.(k) || []),
         room.isHost ? (ready === true ? { label: cfg.startLabel || 'Start', main: true, pick: start } : { label: waiting || ready, off: true })
-          : note(linking ? 'Connecting…' : `Waiting for ${hostName} to start…`),
+          : note(linking ? 'Connecting…' : old ? `${old} has an older arcade` : `Waiting for ${hostName} to start…`),
+        ...(old ? [note(`${old}: close the arcade, open it again, and join again`)] : []),
         ...(room.code && !full ? [{ label: 'Send the invite', pick: () => send({ ...room.code, name: room.name }) }] : []),
       ],
       back: () => (alone ? out('choose') : k.menu.confirm({ title: `Leave this ${what}?`, yes: 'Leave', no: 'Stay', danger: true, go: () => out('choose') })),

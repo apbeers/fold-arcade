@@ -3,14 +3,27 @@
 Multiplayer is part of the kit and goes through the platform server (how: `docs/online.md`): phones join with a
 code (QR or four words), a friend's Join button or a link, from anywhere. It needs the internet on each phone;
 everything single-player stays offline. The server only passes messages on (and keeps worlds' saves and who
-hosts): **one player's phone runs the game**. There is no direct phone-to-phone link and no pairing without
-the internet. A new game reuses one of the two models below; it never builds its own networking, nor its own
-screens: hosting, inviting, joining, the lobby and the words for what goes wrong are the kit's (`together` in the
-game module: `kit/together.js`).
+hosts): **one player's phone runs the game**. A game never builds its own networking, nor its own screens: inviting,
+joining, the lobby and the words for what goes wrong are the kit's (`together` in the game module: `kit/together.js`).
 
-## Model 1: lockstep, two phones run the same game (`together: { lockstep: true }`, `kit/duo.js`, `kit/lockstep.js`)
+## Shared: what a new game uses, for up to four or more (`kit/shared.js`)
 
-For games where both phones simulate the whole match (fighters, run-and-gun). Only button presses cross.
+The game writes no messages. In `together` it says what is **mine** (`me`: where I am), what is **everyone's**
+(`shared`: the score, the foes; the host's phone keeps it) and what a player may **ask** of it (`asks`: "I touched this
+dot"). The kit sends it all, glides what moves, gives a latecomer everything, and moves the game to another phone when
+the host leaves. Every call is at the top of `kit/shared.js`; the smallest example is `games/_template/game.js`, a bigger
+one `games/karts3d/online.js`.
+
+- The same lines work alone, so there is one game, not two: `k.together.ask` does it here, `k.together.runs` is true.
+- Only the phone that `runs` changes what is shared: anyone else's change is overwritten. Ask instead.
+- An answer takes a moment: ask once for each thing, and say which (a name, a place, not its number in a list that may
+  have changed), so the second to ask gets nothing.
+- `tools/tests/smoke/together.mjs` plays every such game as three phones in a second or two (leaving, dropping, coming
+  back, a second round), with nothing to write. The kit's own hard cases: `kit/tests/shared.mjs`.
+
+## Lockstep, for two phones and split-second fighting (`together: { lockstep: true }`, `kit/duo.js`, `kit/lockstep.js`)
+
+Both phones run the whole match, and only button presses cross (fighters, run-and-gun).
 
 ```js
 // in begin(k, link, data), once the host picks Start:
@@ -26,15 +39,11 @@ feels a little laggy rather than stuttering. The game's step must be determinist
 numbers, no clocks, nothing outside its inputs. Examples: `games/knockabout/sim.js`, `games/rivet/`.
 Tests: `kit/tests/duo.mjs` (real server), `games/knockabout/tests/play.mjs`, `games/rivet/tests/duo.mjs`.
 
-## Model 2: host-led room, up to four phones or more (`together`, `kit/online.js`)
+## By itself (`k.online`)
 
-For games with one world the host owns (Cragmoor, Kart Rally 3D). Guests send what they do; the host
-sends the world; if the host leaves or drops, another phone takes over. The room's calls and
-events are at the top of `kit/online.js`; the smallest example is `games/_template/game.js`. Guests send with
-`room.send(type, data)`; add `{ live: true }` for positions (an old one is worth nothing) and `{ resend: true }` for what must
-not be lost when the host changes, or when a player's connection never comes back (the host's 'leave' then has `unsent`; a guest's own: `room.unsent()`). A message type an older app doesn't know is ignored there: add types, don't change them. `chat: true` adds the chat overlay. Big messages are split for you; `new k.net.Smooth({ delay, angles })` smooths other players.
-Examples: `games/cragmoor/together.js`, `games/karts3d/online.js`. Tests: `kit/tests/online.mjs`,
-`games/cragmoor/tests/together.mjs`, `games/karts3d/tests/online.mjs`, `games/cragmoor/tests/online.mjs`.
+A room with messages of its own (`kit/online.js`), for what the above can't say: Cragmoor's land is too big to share whole
+(`games/cragmoor/together.js`). Not for a new game. A message type an older app doesn't know is ignored there: add types,
+don't change them.
 
 ## Things to know
 

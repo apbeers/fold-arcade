@@ -29,7 +29,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
       return P;
     };
     const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/meet/game.js'))._debug), src);
-    const st = (P) => dbg(P, 'return { state: d.state.state, host: !!d.state.on?.host, code: d.state.on?.room?.code?.code || null, slots: Object.keys(d.state.on?.slots || {}).length, via: d.state.on?.room?.isHost ? "host" : d.state.on?.room?.via(0), time: d.state.time }');
+    const st = (P) => dbg(P, 'return { state: d.state.state, host: d.together.host, code: d.together.room?.code?.code || null, here: (d.together.on ? d.together.players().length : 0), via: d.together.room?.isHost ? "host" : d.together.room?.via(0), time: d.state.time }');
     const A = await open('Ann'), B = await open('Bob'), C = await open('Cat');
     const all = [A, B, C];
 
@@ -53,7 +53,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
       if (P === B) await P.p.screenshot({ path: path.join(OUT, 'online-choose.png'), clip: TOP });
       await joinByCode(P.p, P === B ? code : code.replace(/-/g, ' ').toUpperCase());
     }
-    const lobby = await until(async () => (await Promise.all(all.map(st))).every((s) => s.state === 'olobby' && s.slots === 3), 20000);
+    const lobby = await until(async () => (await Promise.all(all.map(st))).every((s) => s.state === 'olobby' && s.here === 3), 20000);
     check('Bob and Cat join with the code and everyone is in the lobby', lobby, JSON.stringify(await Promise.all(all.map(st))));
     for (const P of [A, B]) await P.p.screenshot({ path: path.join(OUT, `online-lobby-${P === A ? 'host' : 'guest'}.png`), clip: TOP });
     const linked = await until(async () => (await st(B)).via === 'relay' && (await st(C)).via === 'relay', 15000);
@@ -69,7 +69,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     await B.p.click('.fa-talk-btn');
     await B.p.click('#fa-talk-panel .fa-talk-quick button:has-text("Thanks!")');
     const heard = await until(() => A.p.evaluate(() => [...document.querySelectorAll('.fa-talk-lines .fa-talk-line')].some((e) => /Bob.*Thanks!/.test(e.textContent))), 8000);
-    check('a chat message from Bob shows over Ann’s game', heard, heard ? '' : await dbg(A, 'return JSON.stringify([d.state.on?.room?.chat, d.state.on?.room?.here.map((e) => e.name)])'));
+    check('a chat message from Bob shows over Ann’s game', heard, heard ? '' : await dbg(A, 'return JSON.stringify([d.together.room?.chat, d.together.room?.here.map((e) => e.name)])'));
     await A.p.screenshot({ path: path.join(OUT, 'online-chat.png'), clip: TOP });
     await C.p.click('.fa-talk-btn');
     await C.p.click('#fa-talk-panel .fa-talk-person:has-text("Bob") button');

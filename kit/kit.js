@@ -54,7 +54,8 @@
 //     escape(k) {},                // Esc on a computer with the mouse free: return true if the game closed
 //                                  // a screen of its own with it, or a button's name ('b') to have it
 //                                  // pressed for one step (the kit then doesn't open the menu)
-//     together: { what: 'race', ... },   // playing with friends (together.js): what the kit's lobby needs
+//     together: { what: 'race', ... },   // playing with friends: the lobby (together.js), and what everyone
+//                                  // sees, with no messages to write (shared.js)
 //     chat: true,                  // online play: the chat overlay (talk.js) while in a room (k.online)
 //     corner: 66,                  // game pixels free at the bottom right for the small buttons (corner.js, k.corner)
 //     ask: { guide, things, picture, ... },   // questions answered from the game's guide, on the device (ask.js, k.ask)
@@ -81,11 +82,12 @@
 //               storage never answers (after trying a fresh connection). A write that fails is reported and rejects
 //   k.problem(text)  note something that went wrong for the player (Settings → Copy report)
 //   k.together  playing with friends: open() shows Invite / Join, the lobby and the errors; `together: {...}` in
-//               the game says what is played (together.js); why(error), words and reach for a game that plays
+//               the game says what is played (together.js). ask, tell, players, others, moving, runs, lobby: what
+//               everyone shares (shared.js), alone too. why(error), words and reach for a game that plays
 //               online by itself. `chat: true` turns on the chat overlay (talk.js)
 //   k.online    what's under it: worlds and rooms on the platform server, with host swaps (online.js)
 //   k.net.Lockstep  runs the same game on two phones from their button presses (lockstep.js);
-//   k.net.Smooth  steadies other players' positions (smooth.js). Playing together needs the internet
+//   k.net.Smooth  steadies other players' positions (smooth.js; shared.js does it for you). Playing together needs the internet
 //   k.menu      the menu frame for the game's own menus (menu.js; drawn by frame.js): k.menu.show(page),
 //               push, back, close, confirm({ title, text, yes, go }); a page is { title, text, items, back }.
 //               While it's open the kit gives it the buttons and taps (the game's update still runs, reading

@@ -14,7 +14,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GAMES, is3d, resumes } from './lib/games.mjs';
+import { GAMES, is3d, resumes, shares } from './lib/games.mjs';
 import { PARTS as KIT_PARTS } from '../../kit/tests/lib/parts.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -26,6 +26,7 @@ export const SMOKE = {
   'tools/tests/smoke/screens.cjs': () => true,
   'tools/tests/smoke/saves.cjs': (id) => !is3d(id) && resumes(id),
   'tools/tests/smoke/monkey.mjs': (id) => !is3d(id),
+  'tools/tests/smoke/together.mjs': shares,
 };
 // Plain code reading, in a moment: for every change but notes.
 const C = 'tools/tests/checks/';

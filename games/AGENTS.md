@@ -45,7 +45,8 @@ export const _debug = { get state() { return s; } };   // for the tests
 - **Everything works by tapping and with the controller**, and closes with ✕, B or a tap outside.
 - **Saves:** change what `save()` returns and you raise `saveVersion` and add to `saveMigrations`; keep every old step.
   Players skip versions (`docs/saves.md`).
-- **Playing together:** `together: {...}` and the kit draws the lobby and handles the connection (`docs/multiplayer.md`).
+- **Playing together:** say in `together` what is yours, what is everyone's and what a player may ask; the kit does the rest,
+  and tests it (`docs/multiplayer.md`).
 - **Art, sound and music are made in code.** They stay small, and are ours.
 - **Battery:** people play for hours. Do once what doesn't need doing every frame.
 - **Colours of your own menus:** `menuTheme`. Without it the pause menu follows the player's theme.

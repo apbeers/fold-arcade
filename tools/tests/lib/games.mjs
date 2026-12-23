@@ -20,6 +20,8 @@ export function gameIds() {
 export const is3d = (id) => /^\s*renderer: 'three'/m.test(readFileSync(join(root, 'games', id, 'game.js'), 'utf8'));
 // Keeps a game in progress: it has a save() that isn't just "return null" (nothing to resume).
 export const resumes = (id) => /^\s*(?:async\s+)?save\s*\([^)]*\)\s*\{(?!\s*return null;?\s*\})/m.test(source(id));
+// Played together on what the kit shares (kit/shared.js: `together` with a take()); not in lockstep, nor in its own way (Cragmoor).
+export const shares = (id) => /^\s*take\s*\(/m.test(source(id));
 const source = (id) => readdirSync(join(root, 'games', id)).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(root, 'games', id, f), 'utf8')).join('\n');
 
 // Which screen a game is on (title, play, ...), read from its _debug export: the state is `state`, `S` or `s`

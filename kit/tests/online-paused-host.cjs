@@ -15,7 +15,7 @@ const { BASE, DUO_OPEN, launch, page, check, done, press, until, joinByCode } = 
   const b = await launch();
   try {
     const dbg = (P, src) => P.p.evaluate(async (src) => new Function('d', src)((await import('/games/meet/game.js'))._debug), src);
-    const st = (P) => dbg(P, 'return { state: d.state.state, host: !!d.state.on?.host, code: d.state.on?.room?.code?.code || null, slots: Object.keys(d.state.on?.slots || {}).length }');
+    const st = (P) => dbg(P, 'return { state: d.state.state, host: d.together.host, code: d.together.room?.code?.code || null, here: (d.together.on ? d.together.players().length : 0) }');
     const open = async () => {
       const P = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869 });
       await P.p.goto(`${BASE}play.html?g=meet&server=${encodeURIComponent(srv.url)}`);
@@ -34,7 +34,7 @@ const { BASE, DUO_OPEN, launch, page, check, done, press, until, joinByCode } = 
 
     await press(B.p, 'ArrowDown'); await press(B.p, 'z');
     await joinByCode(B.p, code);
-    const inLobby = await until(async () => (await st(B)).state === 'olobby' && (await st(B)).slots === 2, 20000);
+    const inLobby = await until(async () => (await st(B)).state === 'olobby' && (await st(B)).here === 2, 20000);
     check('Bob is let in while Ann’s menu is still up', inLobby && (await paused()), JSON.stringify([await st(A), await st(B)]));
   } catch (e) {
     check('no errors', false, e.stack);

@@ -48,7 +48,7 @@ const outside = files.filter((f) => !/(^|\/)tests\//.test(f));
   check('every game has tests of its own or the smoke tests', !bare.length, bare.join(', ') || gameIds().join(', '));
   const small = plan(['games/snake/game.js']).runs;
   check('a change to one game runs its tests and smoke tests for it alone, none of the platform’s', small.has('games/snake/tests/play.mjs') && ofGames(small).join() === 'snake' && ![...small.keys()].some((t) => t.startsWith('kit/'))
-    && Object.keys(SMOKE).every((t) => [...small.get(t).games].join() === 'snake'), [...small.keys()].join(', '));
+    && smokeFor('snake').every((t) => [...small.get(t).games].join() === 'snake'), [...small.keys()].join(', '));
   const kit = outside.filter((f) => /^(kit\/|[^/]+\.html$)/.test(f)).map((f) => [f, ofGames(plan([f]).runs)]).filter(([, g]) => g.length);
   const odd = kit.filter(([, g]) => g.join() !== 'cragmoor');
   check('a change to the platform runs no game’s tests, but for the old saves of Cragmoor when it touches saves', kit.length > 3 && kit.length < 20 && !odd.length, kit.map(([f]) => f).join(', '));
