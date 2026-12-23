@@ -3,7 +3,29 @@
 The owner's list of things to fix, collected from playing on the phone. Not yet fixed unless marked.
 Fix them in order of the owner's say-so; strike an item off (delete it) in the commit that fixes it.
 
-## From playing (owner, 2026-12-23: not started; don't build until told)
+## Don't lose a world (owner's go 2026-12-23: first, once the faster tests are finished)
+
+There are now real saves: the owner's shared Cragmoor world, played by two people, on their phones and the server. Losing data was
+acceptable before; it isn't any more.
+
+What protects it already: the server archives a deleted world with its saves (staff restore it in `/admin/`); a member leaving or
+clearing a phone can't delete it; replaced pieces are kept 30 days; Heroku's daily database backup.
+
+What's missing:
+1. **Settings → Clear deletes every world you own for everyone in it** (`clearGame`, one plain question). Make it leave shared
+   worlds alone and say so; a shared world is deleted only by its own Delete.
+2. **Deleting a shared world** asks the same quick question as any other, and says "gone from this phone" when it goes for everyone. Name who
+   loses it, and need the world's name typed or a held button.
+3. **Recently deleted:** the owner puts a deleted world back in the app, for 30 days, on every member's phone. Only staff can now. After
+   that it stays archived on the server.
+4. **Restore points for a whole world:** one a day kept for two weeks, and one before a version conversion. The server keeps old pieces, not a moment
+   of the whole world, so a bad bug or a wrecked house can't be undone as one. Going back makes a restore point first.
+5. **Try a restore of a database backup once** (`docs/plan.md`), into a separate database, never over the live one. Heroku's copies sit
+   in the same account as the database: look at keeping one elsewhere, encrypted (this repository is public).
+6. **A test of the promise:** an old copy of a shared world, two members, goes through every delete, leave, clear, sign-out, version change
+   and host swap, and is still whole. Tests and agents never touch the live server's data.
+
+## From playing (owner's go 2026-12-23: third, after the tests)
 
 1. **Play sound even when the phone is on silent** (owner's decision 2026-12-23; `kit/sound.js`, all games). Most people keep the
    ringer on silent, and the app has its own sound setting. Ask iOS for "playback" instead of "ambient" (`navigator.audioSession`).
@@ -91,7 +113,7 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
-## Tests that stay with what they test: plan (owner agreed 2026-12-23: not started; don't build until told)
+## Tests that stay with what they test: plan (owner's go 2026-12-23: second)
 
 Goal: many people work at once, and a change waits only for its own tests, under a minute. **Touching one game never runs the
 platform's tests; touching the platform never runs the games' own tests.** Every check still runs, just not every time.
@@ -116,6 +138,14 @@ Now: all tests sit in two flat folders, most platform browser tests open a real 
 
 Order: 2, then 1 and 3 together, one game first (Snake), then 4. Moves only, no check rewritten in the same commit; count the checks
 before and after.
+
+6. **Checks on the structure** (same batch; plain code reading, in seconds):
+   - Games stay apart: a game loads only its own files and uses `k`; no other game's files, no inner kit files, no page. The one
+     listed exception: Kart Rally 3D uses Kart Rally's race code. Fix Cragmoor first: `together.js` imports `kit/vault-cloud.js` and
+     `kit/together.js` directly; offer what it needs through `k`. Decide what plain browser tools a game may use (a canvas, workers).
+   - The kit never names a game (none does now).
+   - Nothing loads from another site; the help chatbot's model will be the listed exception.
+   - Big files: a warning, never a failure.
 
 ## Faster tests: more machines (on hold: the owner decides; the rest is done)
 
