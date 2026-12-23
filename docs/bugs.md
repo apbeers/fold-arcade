@@ -52,7 +52,17 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    The same tap also raises a **tall beam of light** over that player, for as long as the arrow lasts: seen from far off, through
    the distance fog, day and night, and following them. One cheap see-through shape per beam, no real light, so it costs phones
    nothing. From a cave it starts above the ground over them. The player who tapped sees a faint one, so they know it worked.
-   Later, not in this batch (the owner likes them): go to a friend from the players list, names over heads.
+   **Names over players' heads** go in too: small, readable at any size, hidden behind walls, gone
+   far off (the arrow does that job). Never over yourself.
+   Later, not in this batch (the owner likes it): go to a friend from the players list.
+
+7. **Drop items by touch, to give them to others** (Cragmoor, owner 2026-12-23). Only a computer can now (Q one, Ctrl+Q the stack:
+   `dropHeld` in `desktop.js`, which already works for guests). Move that out of `desktop.js` and add:
+   - Touch: drag an item out of the bag's window and let go. A stack goes whole; a taken half goes as a half. (A plain tap
+     outside still closes the bag.)
+   - In the bag, a Drop button for the picked slot, for real controllers and anyone who doesn't find the drag.
+   It lands ahead of you, and whoever walks over it gets it; the dropper can't pick it straight back up. Say it in the Guide.
+   Check with two players both ways (host to guest, guest to host): nothing lost or doubled, tool wear kept.
 
 ## Found by the tests (2026-12-21)
 
