@@ -123,8 +123,9 @@ const refuse = (p, re) => p.evaluate((re) => {
     await p2.waitForTimeout(500);
     check('…and saves nothing', (await savedGame(p, 'dots')) === before);
     await press(p, 'z'); await press(p, 'z'); await p.waitForTimeout(300);
+    await p2.evaluate(() => { window.__before = true; });
     await p2.click('#fa-writer-note button:not(.fa-note-close)');
-    await p2.waitForLoadState('load'); await gameReady(p2);
+    await until(() => p2.evaluate(() => !window.__before), 15000); await gameReady(p2);          // (it opens again)
     const n1 = await until(() => writerNote(p), 8000);
     check('Play here instead: the first tab stops saving and says so', /stopped saving/.test(n1 || ''), n1);
     check('…after saving its game first', !!(await savedGame(p, 'dots')) && (await savedGame(p, 'dots')) !== before);
