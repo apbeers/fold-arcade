@@ -48,9 +48,9 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    edge of the screen while they're out of view, sits over them once in view, and goes after about a minute, on arrival, or at a tap.
    Follows them as they move; says up or down when they're far above or below. The button shows only with others in the world,
    beside the chat button, with a key on a computer. Each phone already knows where the others are (`S.others`), so only the
-   "I'm here" message is new. The other games fit on one screen, so this stays Cragmoor's.
-   Ideas offered to the owner, waiting for a pick: go to a friend, a tall beam of light, friends always at the screen's edge, a
-   shared meeting place.
+   "I'm here" message is new.
+   Later, not in this batch (the owner likes them): go to a friend from the players list, a tall beam of light over whoever
+   tapped, names over heads.
 
 ## Found by the tests (2026-12-21)
 
