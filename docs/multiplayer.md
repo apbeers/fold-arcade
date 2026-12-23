@@ -12,7 +12,7 @@ The game writes no messages. In `together` it says what is **mine** (`me`: where
 (`shared`: the score, the foes; the host's phone keeps it) and what a player may **ask** of it (`asks`: "I touched this
 dot"). The kit sends it all, glides what moves, gives a latecomer everything, and moves the game to another phone when
 the host leaves. Every call is at the top of `kit/shared.js`; the smallest example is `games/_template/game.js`, a bigger
-one `games/karts3d/online.js`.
+one `games/karts3d/online.js`. Before designing the game: `docs/multiplayer-design.md`.
 
 - The same lines work alone, so there is one game, not two: `k.together.ask` does it here, `k.together.runs` is true.
 - Only the phone that `runs` changes what is shared: anyone else's change is overwritten. Ask instead.

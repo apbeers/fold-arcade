@@ -17,7 +17,7 @@ and explain the result in plain words. `CONTRIBUTING.md` is their side of this.
 | A game, or making one (`npm run new -- <id> "<Title>"`) | `games/AGENTS.md`, then `kit/AGENTS.md` for what a game gets |
 | Cragmoor, the block world | `games/cragmoor/AGENTS.md` |
 | The kit, home, Settings, saves, offline play | `kit/AGENTS.md`; `docs/saves.md` before touching anything saved or downloaded |
-| Playing together | `docs/multiplayer.md`; `docs/online.md` for what is under it |
+| Playing together | `docs/multiplayer.md`; `docs/multiplayer-design.md` to make a game good at it; `docs/online.md` for what is under it |
 | The server (Django on Heroku; on `main`, live) | `server/AGENTS.md`; `server/API.md` is its contract with the phones |
 | Screens and phones | `docs/devices.md` |
 | Tests, deploys, going back to an older version | `docs/testing.md` |

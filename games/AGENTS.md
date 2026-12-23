@@ -46,7 +46,7 @@ export const _debug = { get state() { return s; } };   // for the tests
 - **Saves:** change what `save()` returns and you raise `saveVersion` and add to `saveMigrations`; keep every old step.
   Players skip versions (`docs/saves.md`).
 - **Playing together:** say in `together` what is yours, what is everyone's and what a player may ask; the kit does the rest,
-  and tests it (`docs/multiplayer.md`).
+  and tests it (`docs/multiplayer.md`). Read `docs/multiplayer-design.md` before designing the game.
 - **Art, sound and music are made in code.** They stay small, and are ours.
 - **Battery:** people play for hours. Do once what doesn't need doing every frame.
 - **Colours of your own menus:** `menuTheme`. Without it the pause menu follows the player's theme.
