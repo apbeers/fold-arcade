@@ -81,7 +81,6 @@ const info = (p) => p.evaluate(() => { const f = document.getElementById('fa-gam
     if (name === 'phone') check('phone: more than one card scrolls sideways', m.scrolls, JSON.stringify(m));
     const here = await p.evaluate(() => [...document.querySelectorAll('.here')].map((e) => e.closest('.game').dataset.id + (e.closest('#games') ? '' : ' recent')).sort().join());
     check(`${name}: a friend playing sits on that game`, here === 'meet,meet recent', here);
-    await p.waitForTimeout(150); await p.screenshot({ path: path.join(OUT, `home-${name}.png`), fullPage: true });
     // held: the details; the tap that ends it opens nothing
     const meet = await p.$('#games .game[data-id=meet]'); await meet.scrollIntoViewIfNeeded();
     const at = await meet.boundingBox();
@@ -102,6 +101,8 @@ const info = (p) => p.evaluate(() => { const f = document.getElementById('fa-gam
     await p.mouse.move(at.x + 30, at.y + 30); await p.mouse.down(); await p.mouse.move(at.x + 30, at.y + 60); await p.waitForTimeout(600);
     check(`${name}: scrolling isn't holding`, !(await info(p)));
     await p.mouse.move(1, 1); await p.mouse.up();
+    // (last: a picture of the whole page makes the page tiny for a moment, and a press then lands on another game)
+    await p.screenshot({ path: path.join(OUT, `home-${name}.png`), fullPage: true });
     check(`${name}: no errors`, !p.errors.filter((e) => !/Failed to load resource|ERR_|WebSocket/.test(e)).length, p.errors.join(' | '));
     await ctx.close();
   }));
