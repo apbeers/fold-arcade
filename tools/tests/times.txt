@@ -134,6 +134,7 @@ tools/tests/checks/files.mjs 0.1
 tools/tests/checks/new-game.cjs 7.0
 tools/tests/checks/new-game.mjs 3.7
 tools/tests/checks/storage-only.mjs 0.1
+tools/tests/checks/structure.mjs 0.4
 tools/tests/checks/testmap.mjs 1.7
 tools/tests/checks/versions.mjs 0.2
 tools/tests/server/pytest.mjs 20.8
