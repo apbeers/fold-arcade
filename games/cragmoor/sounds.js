@@ -132,6 +132,8 @@ export const snd = {
   },
   // swallowing at the end: a short gulp
   gulp: (k) => { k.sound.tone({ freq: 420, to: 210, dur: 0.09, type: 'sine', vol: 0.06 }); k.sound.tone({ freq: 300, to: 520, dur: 0.06, type: 'sine', vol: 0.04, delay: 0.1 }); },
+  // “I'm here”: three rising notes (softer for whoever sent it)
+  here: (k, mine) => [523, 659, 988].forEach((freq, i) => k.sound.tone({ freq, dur: i === 2 ? 0.28 : 0.1, type: 'triangle', vol: mine ? 0.05 : 0.11, delay: i * 0.11 })),
   pickup: (k) => k.sound.tone({ freq: 1100, to: 1500, dur: 0.05, vol: 0.05 }),
   splash: (k) => k.sound.noise({ dur: 0.3, vol: 0.06 }),
   bite: (k) => { k.sound.tone({ freq: 700, to: 380, dur: 0.12, type: 'sine', vol: 0.1 }); k.sound.noise({ dur: 0.15, vol: 0.05, delay: 0.05 }); },

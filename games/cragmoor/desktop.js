@@ -4,12 +4,11 @@
 // a screen before the pause menu (`escapeKey`), and the mouse is let go on menus and screens (`wantsMouse`).
 // Players change any key in the pause menu → Controls. On a phone none of this is reached.
 
-import { S, R, T, kk, toast, heldSlot } from './state.js';
+import { S, T, kk, toast } from './state.js';
 import { ITEMS, I, stackSize } from './defs.js';
 import { openScreen, closeScreen } from './screens.js';
 import { openMap } from './mapview.js';
-import { dropLoose } from './farm.js';
-import { announceHand } from './player.js';
+import { announceHand, dropHeld } from './player.js';
 import { homeState } from './title.js';
 
 // (in the order the key hint across the top lists them: the first few are shown)
@@ -28,6 +27,7 @@ export const KEYS = {
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`slot${n}`, { keys: [`Digit${n}`], label: `Hotbar ${n}` }])),
   talk: { keys: ['KeyT', 'Enter'], label: 'Guide' },   // (Enter isn't START here: Esc pauses; on the menus Enter picks)
   players: { keys: ['Tab'], label: 'Players (playing together)' },
+  here: { keys: ['KeyH'], label: '“I’m here” (playing together)' },
   map: { keys: ['KeyM'], label: 'Map (one in your hotbar)' },
   hud: { keys: ['F1'], label: 'Hide the HUD' },
   debug: { keys: ['F3'], label: 'Debug info' },
@@ -54,28 +54,12 @@ export function desktopKeys(k) {
   if (inp.pressed('pick')) pickBlock();
   if (inp.pressed('talk')) { openScreen(S, 'guide'); return; }
   if (inp.pressed('players')) { if (S.playingTogether?.()) openScreen(S, 'together'); else toast('Playing alone: Tab shows who’s here when you play together'); }
+  if (inp.pressed('here')) { if (S.others?.length) T.signal(); else toast('Nobody else is here to show the way to'); }
   if (inp.pressed('map')) {
     const i = P.inv.slice(0, 9).findIndex((s) => s && s.id === I.map);
     if (i < 0) toast('No map in your hotbar');
     else { P.hand = i; openMap(); }
   }
-}
-
-// Q: throw the held item (one, or the whole stack) a little way ahead.
-function dropHeld(all) {
-  const P = S.player, slot = heldSlot();
-  if (!slot) return;
-  const n = all ? slot.n : 1;
-  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
-  const at = { x: P.x + fx * 0.6, y: P.y + 1.2, z: P.z + fz * 0.6 };
-  if (T?.guest) T.s.send('drops', { ...at, items: [[slot.id, n, slot.dmg || 0, Math.random()]], back: 1 }, 0, { resend: true });
-  else {
-    const l = dropLoose(slot.id, at.x, at.y, at.z, n, { dmg: slot.dmg || 0 });
-    l.vx = fx * 4; l.vz = fz * 4; l.vy = 3; l.wait = 1.5;     // tossed ahead, not straight back into the bag
-  }
-  slot.n -= n;
-  if (slot.n <= 0) P.inv[P.hand] = null;
-  R?.doSwing();
 }
 
 // Middle click: the block you look at into your hand: from the hotbar if it's there, or (Creative) a stack of it.

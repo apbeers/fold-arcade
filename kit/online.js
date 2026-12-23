@@ -13,8 +13,10 @@
 //   room.send(type, data, to, { live, resend })   to: a player's id, 0 = the host whoever it is, nothing = everyone.
 //        live: only worth having now (positions): dropped while someone's connection is down, not kept for them
 //        resend: goes again to a new host if this one drops (a guest's action, a host's news)
+//   room.unsent()   a guest's { resend } messages that never reached the host (for when the room ends)
 //   room.poll() each step → { type, data, from }: your messages, plus 'join' (data: their info and presence { name,
-//        color, icon, player }; rejoin: true when they were already here), 'leave', 'end' (data: { reason }), and
+//        color, icon, player }; rejoin: true when they were already here), 'leave' (data.unsent: what you, the host, sent
+//        them alone with { resend } that they never got), 'end' (data: { reason }), and
 //        'host' (data: { me, epoch, snapshot, unsent, missed }): who hosts changed. me: you host now, from your own copy
 //        (snapshot: what the last host handed over, if it left gracefully). unsent: you were the host and lost
 //        it with your connection: [{ type, data }] of your { resend } news the new host never got. missed: the same
@@ -172,8 +174,9 @@ export class Room {
     this.away.delete(d);
     if (a) this.line({ kind: 'leave', name: a.e.name, player: a.e.player });
     if (this.role && !this.isHost && d === this.hostId) { this.end('host_left'); return; }
+    const unsent = this.isHost && l ? l.unsent().filter((m) => m.t != null && m.one).map((m) => ({ type: m.t, data: m.d })) : [];
     if (this.isHost && l) { if (forGood || l.old) { l.close(); this.links.delete(d); } else l.sleep(); }
-    this.drop(d);
+    this.drop(d, unsent);
   }
   // Who hosts now. Older news (a smaller epoch) is ignored.
   hostIs(host, epoch) {
@@ -401,7 +404,14 @@ export class Room {
     if (!this.isHost) { this.links.get(this.hostId)?.send({ t: type, d: data, to, ...(live ? { v: 1 } : {}) }, o); return; }
     const m = { t: type, d: data, f: this.me };
     if (to == null) for (const l of this.links.values()) l.send(m, o);
-    else if (to !== this.me) this.links.get(to)?.send(m, o);
+    else if (to !== this.me) this.links.get(to)?.send(resend ? { ...m, one: 1 } : m, o);
+  }
+  // A guest's { resend } messages the host hasn't said it has: what it did that nobody may know of, once the room
+  // is over. (Connected, they're on their way: none.)
+  unsent() {
+    if (this.lastWords) return this.lastWords;
+    if (this.isHost || this.links.get(this.hostId)?.up()) return [];
+    return (this.links.get(this.hostId)?.unsent() || []).filter((m) => m.t != null).map((m) => ({ type: m.t, data: m.d }));
   }
   // Everything that came in since the last call.
   poll() {
@@ -477,9 +487,10 @@ export class Room {
     if (m.t != null) this.inbox.push({ type: m.t, data: m.d, from: m.f });
   }
   // Someone isn't playing any more: the game hears it (once), and a host tells the others.
-  drop(id) {
+  // unsent: what this host sent them alone with { resend } that they never said they got.
+  drop(id, unsent = []) {
     if (!this.peers.delete(id)) return;
-    this.inbox.push({ type: 'leave', from: id });
+    this.inbox.push({ type: 'leave', from: id, data: unsent.length ? { unsent } : undefined });
     if (this.isHost) for (const l of this.links.values()) l.send({ _s: 'leave', id });
   }
 
@@ -517,6 +528,7 @@ export class Room {
     if (this.state === 'closed') return;
     const was = this.state;
     this.log('room.end', { reason: reason || 'left', was, hosting: this.isHost, via: this.via(0), heard: !!this.lastHeard, got: [...this.types] }, reason ? { level: 'warning' } : {});
+    this.lastWords = this.unsent();
     this.state = 'closed'; this.open = false; this.inside = false; this.reason = reason;
     clearInterval(this.timer); clearInterval(this.renewT); clearTimeout(this.claimT);
     for (const off of this.offs) off();

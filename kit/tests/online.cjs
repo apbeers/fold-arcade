@@ -59,6 +59,12 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
     const linked = await until(async () => (await st(B)).via === 'relay' && (await st(C)).via === 'relay', 15000);
     check('their phones talk to Ann’s through the server', linked, `${(await st(B)).via} ${(await st(C)).via}`);
 
+    // the corner: chat nearest it, the game's own button beside it, neither over the other; a tap lights it
+    const corner = await A.p.evaluate(() => [...document.querySelectorAll('.fa-corner-btn:not([hidden])')].map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.corner, Math.round(r.left), Math.round(r.right), Math.round(r.top), Math.round(r.bottom)]; }));
+    check('chat and the game’s own button share the corner', corner.map((q) => q[0]).join() === 'chat,horn' && (corner[1][2] <= corner[0][1] || corner[1][4] <= corner[0][3]), JSON.stringify(corner));
+    await A.p.click('[data-corner="horn"]');
+    check('…and light up when the game says so', await A.p.evaluate(() => document.querySelector('[data-corner="horn"]').classList.contains('lit')));
+
     // chat: Bob sends a quick message; Ann sees it fade in over the game; Cat mutes Bob
     await B.p.click('.fa-talk-btn');
     await B.p.click('#fa-talk-panel .fa-talk-quick button:has-text("Thanks!")');

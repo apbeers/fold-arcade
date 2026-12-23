@@ -7,7 +7,7 @@
 import { ITEMS, BLOCKS, STATIONS, TAG_NAMES, itemName, stackSize, TIERS } from './defs.js';
 import { addItem, countItem, recipeList, craft, durability, armorPoints, HOTBAR } from './inventory.js';
 import { MOBS } from './mobs.js';
-import { stow } from './farm.js';
+import { stow, toss } from './farm.js';
 import { GUIDE as BASE_GUIDE, wrapGuide } from './guide.js';
 import { goalsText, nextGoal } from './goals.js';
 // the Guide's topics: Goals (live) first, then guide.js
@@ -180,7 +180,7 @@ const QUIT = { x: 4, y: 60, w: 52, h: 40 };
 // What counts as the screen: tapping anywhere else on the game closes it.
 function panelsFor(ui, tabs) {
   const tabsBox = { x: tabX(tabs.length, 0) - 30, y: 40, w: CLOSE.x + CLOSE.w - tabX(tabs.length, 0) + 30, h: 17 };
-  const main = ui.screen === 'bag' ? { x: 44, y: 57, w: 232, h: 128 }
+  const main = ui.screen === 'bag' ? { x: 44, y: 57, w: 232, h: 144 }
     : ui.screen === 'chest' ? { x: 44, y: 57, w: 232, h: 157 }
     : ui.screen === 'craft' ? { x: 14, y: 57, w: 292, h: 128 }
     : ui.screen === 'items' ? { x: 44, y: 57, w: 232, h: 150 }
@@ -196,6 +196,8 @@ const JOIN_BTN = (i) => ({ x: 60, y: 118 + i * 31, w: 200, h: 26 });
 const GUIDE_BOX = { x: 10, y: 57, w: 300, h: 152 };
 const GUIDE_ROW = (i) => 62 + i * 12;                 // topic rows: x 12..94, 12 high
 const GUIDE_TEXT = { x: 100, y: 62, w: 204, lines: 15, step: 9.4 };
+// the Bag: drop what you hold, or the slot picked last
+const DROP_BTN = { x: 224, y: 184, w: 46, h: 14 };
 const inBox = (p, b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
 
 // Close, putting back anything held.
@@ -214,12 +216,25 @@ export function cellsFor(S) {
     for (let i = 0; i < 4; i++) cells.push({ kind: 'armor', i, x: 52, y: 62 + i * 19, s: 18 });
     for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) cells.push({ kind: 'bag', i: 9 + r * 9 + c, x: 82 + c * 19, y: 62 + r * 19, s: 18 });
     for (let c = 0; c < 9; c++) cells.push({ kind: 'bag', i: c, x: 82 + c * 19, y: 123 + 1, s: 18 });
+    cells.push({ kind: 'drop', i: 0, ...DROP_BTN, s: DROP_BTN.h });
   } else if (ui.screen === 'chest') {
     for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) cells.push({ kind: 'chest', i: r * 9 + c, x: 75 + c * 19, y: 70 + r * 19, s: 18 });
     for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) cells.push({ kind: 'bag', i: 9 + r * 9 + c, x: 75 + c * 19, y: 136 + r * 18, s: 17 });
     for (let c = 0; c < 9; c++) cells.push({ kind: 'bag', i: c, x: 75 + c * 19, y: 193, s: 17 });
   }
-  return cells.map((c) => ({ ...c, slots: c.kind === 'armor' ? P.armor : c.kind === 'chest' ? ui.chest.slots : P.inv }));
+  return cells.map((c) => ({ ...c, slots: c.kind === 'armor' ? P.armor : c.kind === 'chest' ? ui.chest.slots : c.kind === 'drop' ? [null] : P.inv }));
+}
+const cellAt = (cells, q) => cells.findIndex((c) => inBox(q, { x: c.x, y: c.y, w: c.w || c.s, h: c.s }));
+
+// Out of your hands and onto the ground ahead: what you hold, or a slot's whole stack. False if there was nothing.
+function letGo(ui, c, k) {
+  const it = ui.held || (c && c.slots[c.i]);
+  if (!it) return false;
+  if (ui.held) ui.held = null; else c.slots[c.i] = null;
+  toss(it);
+  toast(`Dropped ${itemName(it.id)}${it.n > 1 ? ` ×${it.n}` : ''}`);
+  k.sound.play('select');
+  return true;
 }
 
 // Pick the nearest cell in a direction.
@@ -274,7 +289,9 @@ export function updateScreen(S, k, dt, ctx) {
     if (dir) ui.cursor = moveCursor(cells, ui.cursor, dir[0], dir[1]);
     const c = cells[ui.cursor];
     const cur = c.slots[c.i];
-    if (inp.pressed('a')) {
+    if (c.kind !== 'drop') ui.picked = ui.cursor;
+    if (inp.pressed('drop')) letGo(ui, cur ? c : null, k);                  // (Q on a computer: the slot under the mouse)
+    else if (c.kind === 'drop') { if (inp.pressed('a')) letGo(ui, cells[ui.picked ?? 0], k); } else if (inp.pressed('a')) {
       takePut(ui, c);
       k.sound.play('select');
     } else if (inp.pressed('x')) {
@@ -406,7 +423,7 @@ function mouseScreen(S, k, p) {
   }
   if (ui.screen !== 'bag' && ui.screen !== 'chest') return;
   const cells = cellsFor(S);
-  const at = (q) => cells.findIndex((c) => inBox(q, { x: c.x - 0.5, y: c.y - 0.5, w: c.s + 1, h: c.s + 1 }));
+  const at = (q) => cells.findIndex((c) => c.kind !== 'drop' && inBox(q, { x: c.x - 0.5, y: c.y - 0.5, w: c.s + 1, h: c.s + 1 }));
   if (ui.mouseAt && !ui.drag) { const i = at(ui.mouseAt); if (i >= 0 && i !== ui.cursor) ui.cursor = i; }
   if (!p.pressed || !p.mouse) return;
   const i = at(p);
@@ -428,19 +445,23 @@ function touchScreen(S, k, dt, tabs) {
   t.t += dt;
   if (Math.hypot(p.x - t.x0, p.y - t.y0) > 6) t.moved = true;
 
-  // drag an item to another slot in the bag or chest: it swaps with what's there (or stacks onto it)
-  if ((ui.screen === 'bag' || ui.screen === 'chest') && !ui.held) {
+  // drag an item to another slot in the bag or chest: it swaps with what's there (or stacks onto it); let go of
+  // outside the window (or on Drop), it's on the ground. What you hold already (a half, taken with X) drags too.
+  if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
-    const cellAt = (q) => cells.findIndex((c) => inBox(q, { x: c.x, y: c.y, w: c.s, h: c.s }));
     if (t.moved && !ui.drag && p.down) {
-      const from = cellAt({ x: t.x0, y: t.y0 });
-      if (from >= 0 && cells[from].slots[cells[from].i]) ui.drag = { from };
+      const from = cellAt(cells, { x: t.x0, y: t.y0 });
+      if (ui.held) ui.drag = { held: true };
+      else if (from >= 0 && cells[from].slots[cells[from].i]) ui.drag = { from };
     }
     if (ui.drag) {
       ui.dragAt = { x: p.x, y: p.y };
+      ui.drag.out = !panelsFor(ui, tabs).some((b) => inBox(p, b)) || cells[cellAt(cells, p)]?.kind === 'drop';
       if (p.released) {
-        dropDrag(cells, ui.drag.from, cellAt(p));
-        ui.drag = null; ui.touch = null; k.sound.play('select');
+        const { from, held, out } = ui.drag, to = cellAt(cells, p);
+        ui.drag = null; ui.touch = null;
+        if (out) letGo(ui, held ? null : cells[from], k);
+        else { if (!held) dropDrag(cells, from, to); else if (to >= 0) takePut(ui, cells[to]); k.sound.play('select'); }
         return true;
       }
       if (!p.down) ui.drag = null;
@@ -473,6 +494,8 @@ function touchScreen(S, k, dt, tabs) {
   if (t.moved) return true;
   const at = { x: p.x, y: p.y };
 
+  // (a mouse with something on it, clicked outside: thrown down, as games of this kind do)
+  if (ui.held && ui.mouseAt && (ui.screen === 'bag' || ui.screen === 'chest') && !inBox(at, CLOSE) && !panelsFor(ui, tabs).some((b) => inBox(at, b))) { letGo(ui, null, k); return true; }
   if (inBox(at, CLOSE) || !panelsFor(ui, tabs).some((b) => inBox(at, b))) { closeScreen(S); k.sound.play('select'); return false; }
   if (ui.screen === 'options' && !ui.only && inBox(at, QUIT)) { k.sound.play('select'); closeScreen(S); S.toTitle?.(); return false; }
   for (let i = 0; i < tabs.length; i++) {
@@ -489,8 +512,9 @@ function touchScreen(S, k, dt, tabs) {
   }
   if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
-    const i = cells.findIndex((c) => inBox(at, { x: c.x, y: c.y, w: c.s, h: c.s }));
-    if (i >= 0) { ui.cursor = i; takePut(ui, cells[i]); k.sound.play('select'); }
+    const i = cellAt(cells, at);
+    if (cells[i]?.kind === 'drop') letGo(ui, cells[ui.cursor], k);
+    else if (i >= 0) { ui.cursor = i; takePut(ui, cells[i]); k.sound.play('select'); }
   } else if (ui.screen === 'craft') {
     const list = sortedRecipes(S);
     for (let r = 0; r < 7; r++) {
@@ -704,12 +728,20 @@ export function drawScreen(ctx, S, icons) {
     text(ctx, ui.guideMax > 0 ? '▲▼ topic · ◀ ▶ or drag: scroll' : '▲▼ or tap: topic', 160, 214, { size: 6, align: 'center', color: '#6a7388' });
   } else if (ui.screen === 'bag' || ui.screen === 'chest') {
     const cells = cellsFor(S);
-    panel(ctx, 44, 57, 232, ui.screen === 'chest' ? 157 : 128);
+    panel(ctx, 44, 57, 232, ui.screen === 'chest' ? 157 : 144);
     if (ui.screen === 'chest') { text(ctx, ui.chest.title || 'Chest', 75, 63.5, { size: 7, color: '#9aa3b5' }); text(ctx, 'Bag', 75, 130, { size: 7, color: '#9aa3b5' }); }
     else {
       ctx.fillStyle = '#ffffff10'; ctx.fillRect(82, 121.5, 171, 0.8);
     }
     cells.forEach((c, i) => {
+      if (c.kind === 'drop') {
+        const from = cells[i === ui.cursor ? ui.picked ?? 0 : ui.cursor], can = ui.held || from?.slots[from.i];
+        const on = i === ui.cursor || !!ui.drag?.out;
+        ctx.fillStyle = can ? '#3a4668' : '#22262f'; ctx.fillRect(c.x, c.y, c.w, c.h);
+        if (on) { ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 1; ctx.strokeRect(c.x + 0.5, c.y + 0.5, c.w - 1, c.h - 1); }
+        text(ctx, 'Drop', c.x + c.w / 2, c.y + c.h / 2, { size: 7.5, align: 'center', color: can ? '#f4f6fa' : '#6a7388' });
+        return;
+      }
       slotBox(ctx, c.x, c.y, c.s, i === ui.cursor);
       if (c.kind === 'armor' && !c.slots[c.i]) text(ctx, ['Cap', 'Coat', 'Legs', 'Feet'][c.i], c.x + c.s / 2, c.y + c.s / 2, { size: 5, align: 'center', color: '#ffffff40', shadow: false });
       if (ui.drag?.from === i) ctx.globalAlpha = 0.3;
@@ -717,19 +749,21 @@ export function drawScreen(ctx, S, icons) {
       ctx.globalAlpha = 1;
     });
     if (ui.drag && ui.dragAt) {                       // the dragged item under the finger
-      const it = cells[ui.drag.from].slots[cells[ui.drag.from].i];
+      const it = ui.drag.held ? ui.held : cells[ui.drag.from].slots[cells[ui.drag.from].i];
       drawItem(ctx, icons, it, ui.dragAt.x - 9, ui.dragAt.y - 9, 18);
     }
     const c = cells[ui.cursor];
-    if (ui.held && ui.mouseAt) drawItem(ctx, icons, ui.held, ui.mouseAt.x - 7, ui.mouseAt.y - 7, 15);   // a mouse: it follows the pointer
+    if (ui.drag?.held) { /* (it's under the finger) */ }
+    else if (ui.held && ui.mouseAt) drawItem(ctx, icons, ui.held, ui.mouseAt.x - 7, ui.mouseAt.y - 7, 15);   // a mouse: it follows the pointer
     else if (ui.held) drawItem(ctx, icons, ui.held, c.x + 8, c.y + 7, 15);
-    const info = describe(ui.held || c.slots[c.i]);
+    const sel = c.kind === 'drop' ? cells[ui.picked ?? 0] : c, info = describe(ui.held || sel.slots[sel.i]);
     const by = ui.screen === 'chest' ? 219 : 157;
     if (ui.screen === 'bag') {
       text(ctx, info, 160, by - 1, { size: 7.5, align: 'center' });
-      text(ctx, kk?.desktop ? 'Click: take / put   Right click: half / one   Shift-click: move or wear' : 'Tap or A: take / put   X: one   SELECT: equip', 160, by + 11, { size: 6.5, align: 'center', color: '#6a7388' });
+      text(ctx, kk?.desktop ? 'Click: take / put   Right click: half / one   Shift-click: move or wear' : 'Tap or A: take / put   X: half / one   SELECT: equip', 160, by + 11, { size: 6.5, align: 'center', color: '#6a7388' });
       const P = S.player;
       text(ctx, `Health ${Math.ceil(P.hp)}/20   Food ${Math.ceil(P.food)}/20   Armor ${armorPoints(P.armor)}`, 160, by + 23, { size: 6.5, align: 'center', color: '#9aa3b5' });
+      text(ctx, ui.drag ? (ui.drag.out ? 'Let go: it’s dropped in front of you' : 'Let go outside the window to drop it') : kk?.desktop ? 'Give a friend something: drag it out, or Q' : 'Give a friend something: drag it out, or', DROP_BTN.x - 6, DROP_BTN.y + 7, { size: 6.5, align: 'right', color: ui.drag ? '#ffe28a' : '#6a7388' });
     } else text(ctx, info || (kk?.desktop ? 'Shift-click moves a stack across' : 'SELECT moves a stack across'), 160, 64, { size: 6.5, align: 'center', color: '#9aa3b5' });
   } else if (ui.screen === 'craft') {
     const list = sortedRecipes(S);

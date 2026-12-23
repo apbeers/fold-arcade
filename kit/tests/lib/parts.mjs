@@ -50,7 +50,7 @@ export const PARTS = {
   'going.js': ['together.mjs', 'launch-join.cjs'],
   'duo.js': ['lockstep.mjs'], 'lockstep.js': ['duo.mjs'],
   'smooth.js': ['session.mjs'],
-  'talk.js': ['online*'], 'dom.js': ['online*'],
+  'talk.js': ['online*'], 'corner.js': ['online.cjs'], 'dom.js': ['online*'],
   'qr.js': PEOPLE, 'vendor/qr.min.js': PEOPLE, 'codes.js': PEOPLE, 'people.js': PEOPLE,
   'share.js': PEOPLE, 'share.css': PEOPLE, 'share-game.js': PEOPLE,
   'home-people.js': ['home-header.cjs', 'people.cjs'],

@@ -22,7 +22,7 @@ import { createTogether } from './together.js';
 import { DAY, EYE, S, world, R, kk, T, setS, setR, setKk, setT, setQuietDrops, newState, give, toast, heldSlot } from './state.js';
 import { adoptSave, saveWorld, myPart, ownRecord, findSpawn, startWorld, worldName, worldList, listWorld, stashWorld, switchWorld, reopenNewer, deleteWorld, markChest, copyOf, applyMerge, enterShared, playerState, applyMode, stopWorld, parkWorld, worldSave, worldStore, checkWorlds } from './worlds.js';
 import { F } from './formats.js';
-import { openYaw, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
+import { openYaw, dropHeld, hurtPlayer, respawn, nearStations, updatePlayer, updateSurvival } from './player.js';
 import { breakBlock, interact, place } from './actions.js';
 import { updateFishing, fishView } from './fishing.js';
 import { updateAmbient } from './ambient.js';
@@ -31,13 +31,14 @@ import { tickSwitches } from './switches.js';
 import { tickGoals } from './goals.js';
 import { openMap, updateMap, drawMap, drawHeldMap } from './mapview.js';
 import { nearestStructure } from './structures.js';
-import { othersSteps } from './sounds.js';
+import { snd, othersSteps } from './sounds.js';
 import { tickWeather, updateWeatherFx, weatherView, wetness, readWeather, wireWeather, weatherFromWire, cycleWeather, setWeather } from './weather.js';
 import { updateArrows, arrowsView } from './combat.js';
-import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, stow, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
+import { tickGrowers, plantGrower, logGone, throwEgg, updateEggs, updateLoose, growTree, tickSoil, dropLoose, tossLoose, stow, trample, soilWet, moisten, GRASS_TIME } from './farm.js';
 import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleInput, homePage, homeAfter, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
+import { tagsView, drawArrows } from './signals.js';
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse on a computer
 import { quietDrops, DEFAULT_OPTS } from './state.js';
 import { syncQuality, effective, inEffect, viewDistance, force } from './quality.js';
@@ -49,6 +50,8 @@ const G = {
   get S() { return S; }, get world() { return world; }, get k() { return kk; }, get R() { return R; },
   stow: (id, n, dmg, o) => stow(id, n, dmg || 0, o), toast: (t, c) => toast(t, c),
   dropLoose: (id, x, y, z, n, o) => dropLoose(id, x, y, z, n, o),
+  tossLoose,
+  hereSound: (mine) => snd.here(kk, mine),
   hurtPlayer: (dmg, from, o) => hurtPlayer(dmg, from, kk, o),
   copyOf: (id) => copyOf(id), enterShared: (w, m, copy, who, own, o) => enterShared(w, m, copy, who, own, o), ownRecord: (id) => ownRecord(id), applyMerge: (m) => applyMerge(m),
   markChest: (key) => markChest(key), listWorld: () => listWorld(),
@@ -142,9 +145,18 @@ function reset(k, seed) {
   [P.x, P.y, P.z] = S.spawn;
 }
 
+// “I’m here”, beside the chat button: only with others in the world, and lit while it's on
+let hereBtn = null;
+function hereButton() {
+  if (!hereBtn) return;
+  hereBtn.show(T.hereOn || (S.phase === 'play' && !S.ui && !S.mapView && !S.hideHud && T.active && S.others?.length > 0));
+  hereBtn.light(T.hereOn);
+}
+
 export const game = {
   title: 'Cragmoor',
   chat: true,                    // online: the kit's chat over the game
+  corner: 66,                    // free right of the hotbar, for the kit's small buttons (chat, ours for “I’m here”)
   onShare() { if (!T.s && S.phase === 'play') T.goOnline(); },    // Invite: online, so a friend can come in now
   pad: 'fps',
   padLabels: { a: 'JUMP', b: 'MINE', x: 'USE', y: 'BAG', l: '◀ ITEM', r: 'ITEM ▶' },
@@ -176,6 +188,7 @@ export const game = {
   graphics: { resolution: true }, // the kit's Graphics choice (and Resolution on a computer), per device: quality.js
   init(k) {
     T?.end();
+    hereBtn = k.corner?.button({ id: 'here', icon: '📍', label: 'I’m here: show the others the way to you', order: 3, tap: () => T.signal() });
     if (S) stashWorld();             // the world you were in stays on the phone (Together → worlds)
     reset(k, Math.floor(Math.random() * 2 ** 31));
     setMode(chosenMode() || 'survival');   // (your own mode, if you've picked one)
@@ -189,6 +202,7 @@ export const game = {
     applyOpts(k);
     if (!S.joining && S.ui?.screen === 'joinspot') closeScreen(S);    // the where-to-start step of a join that has ended
     T.update(dt);
+    hereButton();
     if (!world) return;
     const P = S.player;
     // a world that can't be opened yet (it needs a conversion): kept as it is, back to the title
@@ -329,7 +343,7 @@ export const game = {
         bits: [...S.loose.map((l) => ({ id: l.id, item: l.item, x: l.x, y: l.y + 0.05 + Math.sin(kk.time * 2.4 + l.id * 9) * 0.07, z: l.z, spin: kk.time * 1.6 + l.id * 9 })), ...S.eggs.map((e) => ({ id: e.id, item: I.egg, egg: true, x: e.x, y: e.y - 0.15, z: e.z, spin: e.life * 9 }))],
         target: S.phase === 'play' && !S.ui ? S.target : null, crack: P.mine?.progress || 0,
         hand: S.phase === 'play' ? hid : -2, handTorch: hid === B.torch || hid === B.lantern || hid === B.glowgel || hid === I.glowgill,
-        fish: fishView(), arrows: arrowsView(), ...weatherView(), ...looksView(),
+        fish: fishView(), arrows: arrowsView(), ...weatherView(), ...looksView(), tags: tagsView(),
         underwater: world.get(P.x, P.y + EYE, P.z) === B.water,
         view: k.view, viewDist: viewDistance(inEffect()), bob: P.bob, fov: P.sprinting ? 78 : 70, eating: P.eating ? P.eating.t / EAT_TIME : 0,
       }, world);
@@ -353,7 +367,7 @@ export const game = {
     }
     if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
     else if (S.mapView) k.ui.fitMenu(ctx, () => drawMap(ctx));
-    else if (!S.hideHud) { drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); }   // (F1 on a computer hides it)
+    else if (!S.hideHud) { drawArrows(ctx, k); drawHUD(ctx, S, icons, k); drawHeldMap(ctx, k, 1 / 60); }   // (F1 on a computer hides it)
     if (S.sleepT) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, S.sleepT)})`; ctx.fillRect(-320, -225, 960, 675); }
   },
 
@@ -415,7 +429,7 @@ export const _debug = {
   get world() { return world; },
   get R() { return R; },
   get T() { return T; },
-  reset, give, place, breakBlock, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
+  reset, give, place, breakBlock, dropHeld, tagsView, drawArrows, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, worldSave, saveWorld, myPart, worldStore, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, wireWeather, weatherFromWire, climateAt, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind),

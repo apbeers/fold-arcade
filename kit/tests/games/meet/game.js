@@ -31,6 +31,7 @@ export default {
   padLabels: { a: 'GO' },
   background: '#2f7d3a',
   chat: true,
+  corner: 60,
   menuTheme: {
     font: '"Arial Black", Impact, system-ui, sans-serif', text: '#f4f4f0', title: '#ffd23c', panel: '#15171df5', panelLine: '#e0414f', panelRadius: '.55em',
     item: '#23262f', itemLine: '#3d424f', itemRadius: '.35em', selected: '#2f3340', selectedLine: '#ffd23c', main: '#c4322c', notice: '#15171df5', noticeRadius: '.5em',
@@ -40,6 +41,9 @@ export default {
   init(k) {
     s = { state: 'title', x: 40, y: 80, time: 0, course: 1, on: null };
     k.menu.show(() => titleMenu(k));
+    // a button of its own beside the chat's: lit while it honks
+    s.horn = k.corner.button({ id: 'horn', icon: '📯', label: 'Honk', tap: () => { s.honk = !s.honk; s.horn.light(s.honk); } });
+    s.horn.show(true);
   },
   inMenu: () => s.state !== 'race',
   save: () => (s.state === 'race' && !s.on ? { x: s.x, y: s.y, time: s.time, course: s.course } : null),

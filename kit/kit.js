@@ -53,6 +53,7 @@
 //                                  // pressed for one step (the kit then doesn't open the menu)
 //     together: { what: 'race', ... },   // playing with friends (together.js): what the kit's lobby needs
 //     chat: true,                  // online play: the chat overlay (talk.js) while in a room (k.online)
+//     corner: 66,                  // game pixels free at the bottom right for the small buttons (corner.js, k.corner)
 //     onShare(k, world) {},        // a player opened Invite for the world being played: e.g. put it
 //                                  // online (k.online) so the friend who scans it can come in now
 //     wideView: true,              // 3D on a computer: the 3D view fills the whole window (k.view says how
@@ -146,6 +147,7 @@ import { Lockstep } from './lockstep.js';
 import { Smooth } from './smooth.js';
 import { createOnline } from './online.js';
 import { createTalk } from './talk.js';
+import { createCorner } from './corner.js';
 import { cloud } from './vault-cloud.js';
 import * as util from './util.js';
 import { createTracker } from './achievements.js';
@@ -313,7 +315,9 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   // the screens that get them there (together.js)
   k.net = { Lockstep, Smooth };
   k.online = createOnline({ cloud, game: entry.id });
-  const talk = game.chat ? createTalk({ parent: document.body, placeOver: (el) => sh.placeOverGame(el) }) : null;
+  // the small buttons at the bottom right of the game screen: chat's, and what a game adds
+  const corner = k.corner = createCorner({ parent: document.body, placeOver: (el) => sh.placeOverGame(el), free: game.corner });
+  const talk = game.chat ? createTalk({ parent: document.body, corner, placeOver: (el) => sh.placeOverGame(el) }) : null;
   if (talk) k.online.changed = () => { const r = k.online.room; if (r && r.state !== 'closed') talk.attach(r); else talk.detach(); };
   // the player's Sound choice (the pause menu's): soundOn() is it, soundOn(true or false) changes it
   k.soundOn = (on) => { if (on != null) { settings.set('sound', !!on); sound.setMuted(!on); } return !!settings.get('sound'); };
@@ -415,7 +419,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   });
 
   // ---------------------------------------------------------------- the shell's parts
-  Object.assign(sh, { k, input, pad, talk, tracker, autosave, resume });
+  Object.assign(sh, { k, input, pad, talk, corner, tracker, autosave, resume });
   createDesktop(sh);
   createScreen(sh);
   createPause(sh);

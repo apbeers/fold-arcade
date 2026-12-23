@@ -12,6 +12,7 @@
 // Shaders mode adds the looks (looks.js: coloured light, water's depth and foam, the night sky, wet ground,
 // fireflies in fireflies.js); with Shaders off the picture is as it always was.
 
+import { signalMethods } from './signals.js';
 import { CHUNK, HEIGHT, SEA, BLOCKS, ITEMS, tile, blockBoxes, B, COLORS } from './defs.js';
 import { MOBS, babyLook, HEAD_PARTS } from './mobs.js';
 import { paintAtlas, paintIcons, tilePixels } from './textures.js';
@@ -1199,6 +1200,7 @@ export class Renderer {
 
     this.updateFlames(v);
     this.updateHearts(v.dt);
+    this.signals(v.tags);
     const sk = this.shadowKeyNext + ',' + this.castersKey(this.sun.target.position.x, this.sun.target.position.z);
     if (sk !== this.shadowKey) { this.shadowKey = sk; this.shadowDirty = true; }
 
@@ -1425,4 +1427,4 @@ export class Renderer {
   }
 }
 // cave culling's methods live in visibility.js; the Shaders looks' in looks.js, fireflies.js
-Object.assign(Renderer.prototype, cullMethods, looksMethods, fireflyMethods, snowMethods);
+Object.assign(Renderer.prototype, cullMethods, looksMethods, fireflyMethods, snowMethods, signalMethods);

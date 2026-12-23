@@ -14,10 +14,10 @@ export const GUIDE = [
     'Ctrl, or tap W twice: sprint.\n' +
     'Left click (hold): mine or attack. Right click (hold): use, place, eat. Middle click: pick the block you look at. ' +
     'Mouse wheel or 1 to 9: what you hold. Q: drop one (Ctrl+Q: the stack).\n' +
-    'E: your bag. C: crafting. M: the map (one in your hotbar). T or Enter: this Guide. Tab: players, playing together. ' +
+    'E: your bag. C: crafting. M: the map (one in your hotbar). T or Enter: this Guide. H: "I\'m here". Tab: players, playing together. ' +
     'F1: hide the HUD. F3: debug info. F11: full screen.\n' +
     'In the bag: click to take and put, drag to move, right click to take half or put one, shift-click to move a stack ' +
-    'between the bag and the hotbar (or a chest), or to wear armor. Hover over a slot to see what it is.\n' +
+    'between the bag and the hotbar (or a chest), or to wear armor. Hover over a slot to see what it is. To drop: drag it out, or Q.\n' +
     'Change any key, the mouse speed or Invert mouse in the pause menu → Controls. Graphics → Resolution there makes a big window faster.'],
   ['First day',
     'Punch a tree (hold B) to get logs. Open crafting (SELECT) and turn logs into planks, then planks into a Workbench and sticks.\n' +
@@ -105,6 +105,12 @@ export const GUIDE = [
   ['Graphics',
     'Graphics (in Options, and in the menu START opens) keeps the game smooth. Auto uses the best look your phone can draw at full speed, and steps down by itself only when frames are being missed. Low, Medium, High or Ultra fix it instead.\n' +
     'At the best look, torches and glowgel light rooms in their own colours, the ground shines after rain, grass and flowers sway around you, and fireflies come out on warm evenings.'],
+  ['Giving things, dropping',
+    'To drop something, open your bag and drag it out of the window, then let go: the whole stack lands on the ground in front of you. For half a stack, press X on it first, then drag. Or pick it and press the Drop button. On a computer, Q drops one of what you hold, Ctrl and Q the stack.\n' +
+    'To give something to a friend, drop it near them: whoever walks over it has it. It doesn\'t come straight back to you. Things on the ground vanish after 20 minutes.'],
+  ['Finding each other',
+    'With friends in your world, tap the pin button at the bottom right of the game screen (H on a computer): "I\'m here". For a minute everyone else gets an arrow that points to you, with how far, and how far up or down. A tall beam of light stands over you too. Tap it again to turn it off. It goes by itself once they\'ve found you.\n' +
+    'A friend close by has their name over their head. The Players tab in your bag says how far away everyone is.'],
   ['Playing together',
     'Up to four phones can share a world, over the internet. On the main menu, Multiplayer → Host a game: pick a world of yours and your phone shows its invite code. On the other phone, Multiplayer → Join a friend and scan it (or type the words). From then on that world is in your friend\'s Multiplayer list, with your name on it, and they tap Join to come back. While together, the Players tab shows who is here, invites more friends, or leaves.\n' +
     'Each phone keeps a copy of a shared world and can play it alone. When you meet again, the changes are merged; where you both changed the same block, the host\'s version wins.\n' +

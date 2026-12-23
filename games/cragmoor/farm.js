@@ -219,6 +219,19 @@ export function dropEverything() {
   return items.length;
 }
 
+// Thrown out of your hands (Q, the bag's Drop, dragged out of its window): it lands ahead of you, for whoever walks over
+// it. `by`: who threw it ('me', or a guest's id): not straight back into their bag.
+const TOSS = 3.6, OWN_AFTER = 4, OWN_AWAY = 3;      // how hard; the thrower can have it again after this long there, or once this far off
+export function toss(slot) {
+  const P = S.player, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), v = [fx * TOSS, 3, fz * TOSS];
+  // (from beside you, not from inside the wall you may be facing)
+  const at = { x: P.x, y: P.y + 1.2, z: P.z };
+  if (!world.isSolid(P.x + fx * 0.6, at.y, P.z + fz * 0.6)) { at.x += fx * 0.6; at.z += fz * 0.6; }
+  if (T?.guest) T.s.send('drops', { ...at, items: [[slot.id, slot.n, slot.dmg || 0, Math.random()]], back: 1, v }, 0, { resend: true });
+  else tossLoose(dropLoose(slot.id, at.x, at.y, at.z, slot.n, { dmg: slot.dmg || 0 }), v, 'me');
+}
+export function tossLoose(l, [vx, vy, vz], by) { Object.assign(l, { vx, vy, vz, by, mine: by === 'me', wait: 0 }); }
+
 export function updateLoose(dt, k) {
   const P = S.player;
   S.loose = S.loose.filter((l) => {
@@ -248,7 +261,10 @@ export function updateLoose(dt, k) {
     l.wait = Math.max(0, (l.wait || 0) - dt);
     const near = (o, r) => !o.dead && Math.abs(o.x - l.x) < r && Math.abs(o.z - l.z) < r && l.y > o.y - 1 && l.y < o.y + 2;
     if (l.wait) return true;
-    if (S.phase === 'play') {
+    // whoever threw it: not until they've been away from it, or a while has passed and they walk over it
+    if (l.by) { const o = l.by === 'me' ? P : (S.others || []).find((q) => q.id === l.by); if (!o || Math.hypot(o.x - l.x, o.z - l.z) > OWN_AWAY) l.by = null; }
+    const barred = l.by && l.age < OWN_AFTER;
+    if (S.phase === 'play' && !(l.by === 'me' && barred)) {
       if (near(P, 1.2)) {
         const left = give(l.item, l.n, l.dmg || 0);
         if (left < l.n) {
@@ -258,14 +274,14 @@ export function updateLoose(dt, k) {
           l.n = left;
         }
         l.wait = 2;                                             // bag full: someone else may have room
-      } else if (near(P, 2.6)) {
+      } else if (near(P, 2.6) && l.by !== 'me') {
         // close by: it slides over to you
         const dx = P.x - l.x, dz = P.z - l.z, d = Math.hypot(dx, dz) || 1, v = Math.min(d, 7 * dt);
         if (!world.isSolid(l.x + dx / d * v, l.y + 0.1, l.z + dz / d * v)) { l.x += dx / d * v; l.z += dz / d * v; }
         if (P.y > l.y + 0.3 && !world.isSolid(l.x, l.y + 0.5, l.z)) l.y += Math.min(P.y - l.y, 4 * dt);
       }
     }
-    const by = (S.others || []).filter((o) => near(o, 1.2));    // (any of them: the nearest may have a full bag)
+    const by = (S.others || []).filter((o) => near(o, 1.2) && !(barred && o.id === l.by));    // (any of them: the nearest may have a full bag)
     if (!by.length) return true;
     T.giveTo(by[Math.floor(Math.random() * by.length)].id, [[l.item, l.n, l.dmg || 0, l.keep ? 1 : 0]]);
     return false;

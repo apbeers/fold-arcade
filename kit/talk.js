@@ -1,20 +1,20 @@
 // Chat while playing online (a game turns it on with `chat: true`; kit/online.js carries the lines through
 // the server, which never stores them). Over the game screen: the last lines fade in and out at the bottom
-// left, and a chat button opens a small floating panel with one-tap
+// left, and a chat button (in the corner, corner.js) opens a small floating panel with one-tap
 // messages, a text box (120 characters), who's here with a Mute switch each, and the recent lines. The game
 // keeps running underneath; typing never reaches the game.
 //
-//   const talk = createTalk({ parent, placeOver })   talk.attach(room) / talk.detach()   talk.open() / close()
+//   const talk = createTalk({ parent, placeOver, corner })   talk.attach(room) / talk.detach()   talk.open() / close()
 
 import { h, ownTouches } from './dom.js';
 import { QUICK } from './online.js';
 
 const SHOW_MS = 9000;      // a line stays this long over the game (then fades)
 
-export function createTalk({ parent, placeOver, onOpenChange = () => {} }) {
+export function createTalk({ parent, placeOver, corner, onOpenChange = () => {} }) {
   const lines = h('div', { className: 'fa-talk-lines', 'aria-live': 'polite' });
-  const btn = h('button', { className: 'fa-talk-btn', textContent: '💬', title: 'Chat', 'aria-label': 'Chat' });
-  const layer = h('div', { id: 'fa-talk', hidden: true }, lines, btn);
+  const btn = corner.button({ id: 'chat', icon: '💬', label: 'Chat', order: 1, className: 'fa-talk-btn', tap: () => (T.isOpen ? T.close() : T.open()) });
+  const layer = h('div', { id: 'fa-talk', hidden: true }, lines);
   const log = h('div', { className: 'fa-talk-log' });
   const input = h('input', { className: 'fa-talk-input', placeholder: 'Say something', maxlength: '120', autocomplete: 'off', enterkeyhint: 'send' });
   const send = h('button', { className: 'fa-talk-button', textContent: 'Send' });
@@ -35,10 +35,10 @@ export function createTalk({ parent, placeOver, onOpenChange = () => {} }) {
       T.detach();
       room = r;
       off = r.onChat((l) => { show(l); if (T.isOpen) fill(); });
-      layer.hidden = false;
+      layer.hidden = false; btn.show(true);
       place();
     },
-    detach() { off?.(); off = null; room = null; layer.hidden = true; lines.replaceChildren(); T.close(); },
+    detach() { off?.(); off = null; room = null; layer.hidden = true; btn.show(false); lines.replaceChildren(); T.close(); },
     open() { if (!room) return; panel.hidden = false; place(); fill(); onOpenChange(true); },
     close() { if (panel.hidden) return; panel.hidden = true; input.blur(); onOpenChange(false); },
     place,
@@ -80,7 +80,6 @@ export function createTalk({ parent, placeOver, onOpenChange = () => {} }) {
   const submit = () => { if (input.value.trim() && say(input.value)) input.value = ''; };
   send.onclick = submit;
   input.onkeydown = (e) => { if (e.key === 'Enter') submit(); else if (e.key === 'Escape') T.close(); };
-  btn.onclick = () => (T.isOpen ? T.close() : T.open());
   close.onclick = () => T.close();
   return T;
 }

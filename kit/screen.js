@@ -10,7 +10,7 @@ import * as sound from './sound.js';
 const h = (tag, attrs = {}, ...children) => { const n = Object.assign(document.createElement(tag), attrs); n.append(...children); return n; };
 
 export function createScreen(sh) {
-  const { game, entry, k, input, pad, gameBox, canvas, three, hinge, padEl, block, stats, talk } = sh;
+  const { game, entry, k, input, pad, gameBox, canvas, three, hinge, padEl, block, stats, talk, corner } = sh;
   // Screens over the game: the game screen's box, and --fa-top (how far down the status bar
   // reaches) so their ✕ and text stay below it.
   // grow: the screen may cover the controller half too (Share, Scan, a code to join with): the whole page inside
@@ -121,6 +121,7 @@ export function createScreen(sh) {
     stats.place(g.x + (g.w - cw) / 2 + 4, g.y + (g.h - ch) / 2 + GAME_INSET_TOP * scale + 2);
     sh.placeMenu();
     talk?.place();
+    corner.place(scale, (g.w - cw) / 2);
     if ((resized || glResized) && sh.started) sh.render();
   }
 

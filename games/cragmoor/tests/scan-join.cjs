@@ -45,6 +45,7 @@ const { scanner, title, api } = require('../../../tools/tests/lib/scan.cjs');
     check('Cragmoor: scanned on a brand-new phone, and playing', way.ok, JSON.stringify({ way: way.seen, at: await dbg(B, 'return { p: d.S.phase, ui: d.S.ui, role: d.T.role, w: d.T.welcomed }'), url: B.p.url() }));
     check('…with no taps at all', (await taps(B)) === 0, String(await taps(B)));
     check('…the screens on the way ask nothing', way.seen.every((t) => !/\b(Cancel|Yes|No|OK|Try again|Join)\b(?!ing)/.test(t.replace(/^✕/, '')) || /^✕? ?Scan a code/.test(t)), JSON.stringify(way.seen));
+    await until(() => dbg(B, 'return d.S.others[0]?.y > -50'), 15000);       // (the friend's phone says where they are a moment after the join)
     const apart = await dbg(B, 'const o = d.S.others[0], p = d.S.player; return o ? Math.hypot(o.x - p.x, o.z - p.z) : null');
     check('…next to the friend', apart != null && apart < 6, String(apart));
     const pill = await until(() => B.p.evaluate(() => [...document.querySelectorAll('#fa-notices .fa-notice-text')].map((n) => n.textContent).find((t) => /^Added /.test(t))), 6000);

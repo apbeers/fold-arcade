@@ -18,11 +18,12 @@
 // Messages (type: data):
 //   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
 //                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items: [id, n, dmg, its id on
-//                  the ground], back } (they fell; back: it didn't fit in their bag, or they threw it)
+//                  the ground], back, v }
+//                  (they fell; back: it didn't fit in their bag, or they threw it, v: that hard)
 //   host -> guest  welcome: { worldId, name, seed, halls (it has sunken halls), wf (world format), at } · merged: time, chests, mode, … ·
 //                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
 //                  chunk: { k, d } · mobs: creatures, spit, time · hurt · give · mode (the world's own setting) · morning
-//   everyone       p: where you are · chest: { k, slots }
+//   everyone       here: { on, s } (“I'm here”, for that many seconds; signals.js draws it) · p: where you are · chest: { k, slots }
 
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
 import { F } from './formats.js';
@@ -33,6 +34,9 @@ import { wireWeather, weatherFromWire, readWeather } from './weather.js';
 const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
 const ME_EVERY = 5;           // a guest's state to the host, for keeping
 const SEEN_EVERY = 30;        // how often the debug log notes which players this phone draws
+const HERE_SECS = 60;          // “I'm here” lasts this long, unless tapped off
+const HERE_FOUND = 4;          // blocks: this close, you've found them
+const HERE_GAP = 1;            // seconds between two taps that count (and that make a sound)
 const QUIET_LIMIT = 15;       // a guest that has heard nothing this long says so
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -48,6 +52,8 @@ export function createTogether(G) {
     t: 0, meT: 0, staleT: 0, modeKey: '', chestT: 0, lastChest: null, welcomed: false,
     streams: new Map(),                     // host: guest id -> the changed chunks still to send them
     welcome: null, copy: null, own: null, stay: false, // (stay: back in a world we were playing, only fetching what we missed)
+    here: new Map(), hereLeft: 0, hereWait: 0,          // who says “I'm here”: id -> seconds left; and ourselves
+    ground: new Set(),                      // every thing on the ground this phone has heard of, so one told twice isn't there twice
     lastShared: null,                       // the last chest we changed, for a new host that may not have heard
     waitT: 0,                               // a guest: waiting for the welcome
     welcomeLimit: 25,                       // seconds before giving up on it (tests shorten it)
@@ -73,6 +79,29 @@ export function createTogether(G) {
   // Someone else's world, and who it belongs to
   const theirs = () => !!T.info && !T.info.owned;
   const ownerName = () => T.info?.owner?.name || 'The owner';
+  // ---------------------------------------------------------------- “I'm here”
+  T.nameOf = name;
+  // a player's own colour (their profile's), as the chat shows it; null: ours
+  T.colorOf = (id) => { const c = T.s?.here?.find((e) => e.device === (id ?? T.s.me))?.color; return /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '#ffd45a'; };
+  T.hereFrom = (id) => T.here.has(id);
+  Object.defineProperties(T, { hereOn: { get: () => T.hereLeft > 0 }, hereAny: { get: () => T.here.size > 0 } });
+  T.signal = (on = !T.hereOn) => {
+    if (!T.active || on === T.hereOn || (on && T.hereWait > 0)) return;
+    T.hereLeft = on ? HERE_SECS : 0; T.hereWait = HERE_GAP;
+    T.s.send('here', on ? { on: 1, s: HERE_SECS } : { on: 0 }, undefined, { resend: true });
+    if (on) G.hereSound(true);
+    G.toast(on ? 'The others see where you are for a minute' : 'Turned off', '#ffe28a');
+  };
+  const hereTick = (dt, others) => {
+    T.hereWait = Math.max(0, T.hereWait - dt);
+    if (T.hereLeft && ((T.hereLeft -= dt) <= 0 || !T.players.size)) T.hereLeft = 0;
+    for (const [id, left] of T.here) {
+      const o = others.find((f) => f.id === id), P = G.S.player;
+      if (left - dt <= 0 || !T.players.has(id)) { T.here.delete(id); continue; }
+      T.here.set(id, left - dt);
+      if (o && o.y > -50 && Math.hypot(o.x - P.x, o.y - P.y, o.z - P.z) < HERE_FOUND) { T.here.delete(id); G.toast(`You found ${name(id)}`, '#c8f0a0'); }
+    }
+  };
   const slotOf = (id) => {
     if (!T.slots.has(id)) T.slots.set(id, (T.slots.size + 1) % 4);
     return T.slots.get(id);
@@ -92,6 +121,8 @@ export function createTogether(G) {
   T.end = (why) => {
     if (!T.s) { T.role = null; T.welcomed = false; return; }
     const wasHost = T.host;
+    // thrown down while nobody was listening: on the ground of our own copy, not lost
+    const unheard = T.guest && T.welcomed ? T.s.unsent?.() || [] : [];
     if (T.guest && T.s.open) T.s.send('me', G.playerState(), 0);
     T.s.close();                    // a host hands the world over to someone still here first
     T.s = null; T.role = null; T.welcomed = false; T.welcome = null; T.copy = null; T.stay = false; T.lastShared = null; T.online = null; T.info = null;
@@ -101,6 +132,8 @@ export function createTogether(G) {
     const want = [...T.want.values()];
     T.want.clear();
     G.S.others = []; G.S.joining = null;
+    for (const m of unheard) if (m.type === 'drops') onGround(m.data, 'me');
+    T.ground.clear(); T.here.clear(); T.hereLeft = T.hereWait = 0;
     const w = G.world;
     if (w) {
       w.onSet = null; w.extra = []; w.remote = null;
@@ -215,6 +248,7 @@ export function createTogether(G) {
       if (!f.dead) others.push(f);
     }
     S.others = others;
+    hereTick(dt, others);
     if (T.host && G.world) G.world.extra = others;
     // for the debug log: how many others are in the room, how many this phone draws and how far off
     if ((T.seenT += dt) >= SEEN_EVERY) {
@@ -237,7 +271,15 @@ export function createTogether(G) {
   T.got = ({ type, data: d, from, rejoin }) => {
     const S = G.S, s = T.s;
     if (type === 'host') { hostChanged(d); return; }
+    if (type === 'here') {
+      if (!d?.on) { T.here.delete(from); return; }
+      const again = T.here.has(from);
+      T.here.set(from, Math.min(HERE_SECS, Math.max(1, +d.s || HERE_SECS)));
+      if (!again) { G.hereSound(); G.toast(`${name(from)}: I’m here!`, '#ffe28a'); }
+      return;
+    }
     if (type === 'join') {
+      if (T.hereOn) s.send('here', { on: 1, s: Math.ceil(T.hereLeft) }, from);      // (they come in with the minute under way)
       if (d?.name) T.names.set(from, String(d.name).slice(0, 20));
       if (!T.host) { T.addPlayer(from); return; }
       // back after the host changed: they have the world already
@@ -250,6 +292,9 @@ export function createTogether(G) {
       return;
     }
     if (type === 'leave') {
+      // what we gave them that never reached them lies where they stood
+      const f = T.players.get(from), at = f && f.y > -50 ? f : S.player;
+      if (T.host) for (const m of d?.unsent || []) if (m.type === 'give') onGround({ x: at.x, y: at.y, z: at.z, items: m.data.map(([id, n, dmg]) => [id, n, dmg]), back: 1, keep: 1 });
       T.players.delete(from); T.smooth.remove(from);
       return;
     }
@@ -313,13 +358,7 @@ export function createTogether(G) {
       } else if (type === 'boat') {
         if ([d.x, d.y, d.z].every(Number.isFinite)) { const b = spawnMob('boat', d.x, d.y, d.z, { kept: true }); b.yaw = d.yaw || 0; S.mobs.push(b); }
       } else if (type === 'drops') {
-        // a guest fell: everything they carried lies where they fell (the host keeps loose items); or it had no room
-        if ([d.x, d.y, d.z].every(Number.isFinite) && Array.isArray(d.items)) for (const [id, n, dmg, lid] of d.items) {
-          if (!ITEMS[id] || !(n > 0) || (lid && S.loose.some((l) => l.id === lid))) continue;      // (told twice: a new host has it already)
-          const l = G.dropLoose(id, d.x, d.y, d.z, n, { dmg: dmg || 0, keep: !d.back || !!d.keep, spread: d.back ? 0 : 2.2 });
-          if (lid) l.id = lid;
-          if (d.back) l.wait = 2;
-        }
+        onGround(d, from === s.me ? 'me' : from);      // they fell, had no room, or threw it down (ours: sent to the last host)
       } else if (type === 'throw') {
         if ([d.x, d.y, d.z, d.vx, d.vy, d.vz].every(Number.isFinite)) S.eggs.push({ id: Math.random(), x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz, life: 4 });
       } else if (type === 'me') {
@@ -385,7 +424,7 @@ export function createTogether(G) {
       }
       for (const id of T.mobs.keys()) if (!live.has(id)) { T.mobs.delete(id); T.mobSmooth.remove(id); }
       S.spits = d.sp.map(([id, x, y, z]) => ({ id, x, y, z }));
-      S.loose = (d.lo || []).map(looseFrom).filter(Boolean);
+      hearGround(d.lo || []);
       S.eggs = (d.eg || []).map(([id, x, y, z]) => ({ id, x, y, z, vx: 0, vy: 0, vz: 0, life: 1 }));
       if (Math.abs(S.time - d.t) > 0.002) S.time = d.t;
       S.day = d.d;
@@ -421,7 +460,7 @@ export function createTogether(G) {
   // A creature of the host's hurts a guest.
   T.hurtGuest = (who, dmg, from, o = {}) => T.s?.send('hurt', { dmg, x: r2(from.x), z: r2(from.z), g: o.gentle ? 1 : 0 }, who.id);
   // What a guest picks up or wins, into their bag; and a creature they beat, counted.
-  T.giveTo = (id, items) => { if (items.length) T.s?.send('give', items, id); };
+  T.giveTo = (id, items) => { if (items.length) T.s?.send('give', items, id, { resend: true }); };
   T.killed = (id) => T.s?.send('killed', 1, id);
   T.morning = () => T.s?.send('morning', 1);
   // Where to try spawning creatures next: around you, or now and then around a guest.
@@ -450,6 +489,7 @@ export function createTogether(G) {
       const f = T.players.get(id), P = S.player;
       rows.push({ label: name(id) + (id === T.s.hostId ? ' (hosting)' : ''), value: (f.y > -50 ? `${Math.round(Math.hypot(f.x - P.x, f.z - P.z))} m away` : '…') + (f.mode ? ` · ${f.mode[0].toUpperCase()}${f.mode.slice(1)}` : '') });
     }
+    if (T.players.size) rows.push({ label: '“I’m here”: show them the way to you', value: T.hereOn ? 'On' : 'Off', change: () => T.signal() });
     rows.push({ label: 'Invite friends', value: 'Share', action: true, change: () => { G.closeMenu(); T.share(); } });
     if (T.info?.owned) rows.push({ label: 'Friends can play without me', value: T.info.open_without_owner ? 'On' : 'Off', action: true, change: () => T.setOpen(!T.info.open_without_owner) });
     rows.push({ label: 'Leave', value: '✕', action: true, change: () => { G.closeMenu(); T.end('On your own copy now'); } });
@@ -575,6 +615,23 @@ export function createTogether(G) {
     T.want.clear(); T.mobs.clear(); T.mobSmooth.clear(); T.streams.clear();
     T.s.send('again', 1, 0, { resend: true });
   };
+  // What lies on the ground, as the host tells it.
+  const hearGround = (lo) => {
+    G.S.loose = lo.map(looseFrom).filter(Boolean);
+    if (T.ground.size > 4000) T.ground.clear();
+    for (const l of G.S.loose) T.ground.add(l.id);
+  };
+  // Things someone let go of, onto the ground of the world we keep (once each: a new host is told again).
+  function onGround(d, from) {
+    if (![d.x, d.y, d.z].every(Number.isFinite) || !Array.isArray(d.items)) return;
+    for (const [id, n, dmg, lid] of d.items) {
+      if (!ITEMS[id] || !(n > 0) || (lid && (T.ground.has(lid) || G.S.loose.some((l) => l.id === lid)))) continue;
+      const l = G.dropLoose(id, d.x, d.y, d.z, n, { dmg: dmg || 0, keep: !d.back || !!d.keep, spread: d.back ? 0 : 2.2 });
+      if (lid) { l.id = lid; T.ground.add(lid); }
+      if (d.back) l.wait = 2;
+      if (d.back && Array.isArray(d.v) && d.v.length === 3 && d.v.every((v) => Math.abs(v) < 20)) G.tossLoose(l, d.v, from);
+    }
+  }
   function hostChanged({ me, snapshot, missed }) {
     const S = G.S, world = G.world;
     // The host was gone before letting us in (a closed app keeps its place for some seconds): as if just in, with
@@ -609,7 +666,7 @@ export function createTogether(G) {
       if (snapshot) {
         Object.assign(S, { time: snapshot.t, day: snapshot.d, growers: snapshot.growers || S.growers, chests: snapshot.chests || S.chests, guests: snapshot.guests || {}, spawn: snapshot.spawn || S.spawn });
         if (snapshot.we) S.weather = readWeather(snapshot.we);
-        if (snapshot.lo) S.loose = snapshot.lo.map(looseFrom).filter(Boolean);
+        if (snapshot.lo) hearGround(snapshot.lo);
       }
       S.mobs = (snapshot?.m || [...T.mobs.values()].map(wireMob)).map(fromWire).filter(Boolean);
       T.mobs.clear(); T.streams.clear(); T.modeKey = '';
@@ -619,7 +676,10 @@ export function createTogether(G) {
       // we handed the world over (leaving, or the app went to the background): a guest from now on
       // (or lost it with our connection): what the others did since, and what we did, come together
       S.mobs = []; T.welcomed = true;
+      // what we threw down while our connection was gone, which the new host can't have seen (it knows its number if it has)
+      const mine = S.loose.filter((l) => l.mine);
       catchUp();
+      for (const l of mine) T.s.send('drops', { x: l.x, y: l.y, z: l.z, items: [[l.item, l.n, l.dmg || 0, l.id]], back: 1, keep: l.keep ? 1 : 0 }, 0, { resend: true });
     } else if (missed && T.guest) {
       catchUp();
     } else if (!me && T.guest) {

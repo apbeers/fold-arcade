@@ -9,7 +9,7 @@ import { openScreen, closeScreen } from './screens.js';
 import { EYE, REACH, S, world, R, T, toast, itemTag, lookDir, heldSlot } from './state.js';
 import { snd, groundAt } from './sounds.js';
 import { breakBlock, interact, eat, place, till, EAT_TIME } from './actions.js';
-import { throwEgg, trample, dropEverything } from './farm.js';
+import { throwEgg, trample, dropEverything, toss } from './farm.js';
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
 import { useRod } from './fishing.js';
 import { openMap } from './mapview.js';
@@ -377,6 +377,17 @@ export function updateEating(dt, k, holding) {
 }
 
 export function canAutoJump(P, wx, wz) { return canHop(world, P, wx, wz); }
+
+// Q: throw the held item (one, or the whole stack) a little way ahead.
+export function dropHeld(all) {
+  const P = S.player, slot = heldSlot();
+  if (!slot) return;
+  const n = all ? slot.n : 1;
+  toss({ ...slot, n });
+  slot.n -= n;
+  if (slot.n <= 0) P.inv[P.hand] = null;
+  R?.doSwing();
+}
 
 export function announceHand() {
   const s = heldSlot();
