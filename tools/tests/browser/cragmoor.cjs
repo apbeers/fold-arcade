@@ -108,6 +108,8 @@ const standIns = () => {
   // then ✕ to close.
   const canvas = await p.evaluate(() => { const r = document.querySelector('#fa-game canvas:not(.fa-gl)').getBoundingClientRect(); return { x: r.x, y: r.y, s: r.width / 320 }; });
   const tapGame = async (gx, gy) => {
+    // (a tip in the way, "Punch a tree for wood", takes the first tap itself: that closes it)
+    await until(() => p.evaluate(() => { const n = [...document.querySelectorAll('#fa-notices .fa-notice:not(.out)')]; for (const e of n) e.click(); return !document.querySelector('#fa-notices .fa-notice'); }), 5000, 50);
     const pt = { x: canvas.x + gx * canvas.s, y: canvas.y + gy * canvas.s };
     await touch('touchStart', [pt]); await frame(p); await touch('touchEnd', []); await frame(p); await frame(p);   // (each seen by the game)
   };
@@ -282,7 +284,7 @@ const standIns = () => {
   await p.keyboard.down('ShiftLeft'); await p.keyboard.down('KeyW');
   const zStart = await dbg('return d.S.player.z');
   let zLast = zStart;   // walked a way and then stopped (at the edge)
-  await until(async () => { const z = await dbg('return d.S.player.z'), still = Math.abs(z - zLast) < 0.02 && zStart - z > 2; zLast = z; return still; }, 12000, 500);
+  await until(async () => { const z = await dbg('return d.S.player.z'), still = Math.abs(z - zLast) < 0.02 && zStart - z > 2; zLast = z; return still; }, 12000, 250);
   const sneak = await dbg('return [d.S.player.sneaking, d.S.player.onGround, d.S.player.y]');
   await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft');
   check('Shift sneaks: walking forward stops you at the floor\'s edge', sneak[0] && sneak[1] && Math.floor(sneak[2]) === floorY + 1, JSON.stringify([edge, sneak, floorY]));

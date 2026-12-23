@@ -73,9 +73,12 @@ async function stored(ctx) {
 
 (async () => {
   const b = await launch();
+  // Each part has a phone of its own and mostly waits out the page's own limits, for real: four at a time, each
+  // part's checks printed together
+  const parts = [];
 
   // ---------------------------------------------------------------- from the first moment
-  {
+  parts.push(async (check) => {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await p.route('**/kit/*', () => {});       // no file of the kit ever arrives (a dead service worker)
     const t0 = Date.now();
@@ -90,8 +93,8 @@ async function stored(ctx) {
     await tryAgain(p);
     check('…and Try again opens the game once they do', await until(async () => (await seen(p)) === 'playing', 10000));
     await ctx.close();
-  }
-  {
+  });
+  parts.push(async (check) => {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await p.route('**/kit/vault.js', (r) => r.abort());
     await p.goto(PLAY);
@@ -103,8 +106,8 @@ async function stored(ctx) {
     const g = await settled(p);
     check('…a game’s own files too', /couldn’t start/.test(g.v) && /Try again/.test(g.v), g.v);
     await ctx.close();
-  }
-  {   // a very slow network: every file takes a while, nothing is wrong
+  });
+  parts.push(async (check) => {   // a very slow network: every file takes a while, nothing is wrong
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     let loads = 0;
     p.on('domcontentloaded', () => { loads++; });
@@ -113,10 +116,10 @@ async function stored(ctx) {
     const r = await until(async () => (await seen(p)) === 'playing', 30000);
     check('a very slow network: it opens, never started over', r && loads === 1, `${loads} loads`);
     await ctx.close();
-  }
+  });
 
   // ---------------------------------------------------------------- storage that doesn't answer
-  for (const how of ['open', 'read']) {
+  for (const how of ['open', 'read']) parts.push(async (check) => {
     const { ctx, p, save } = await withSave(b);
     check('(a game is saved)', !!save);
     await hang(ctx, how);
@@ -136,8 +139,8 @@ async function stored(ctx) {
     const back = await until(async () => (await seen(p)) === 'playing', 15000);
     check('…and once storage answers, the saved game is there', back && /Resume/.test(await until(() => p.evaluate(() => document.getElementById('fa-menu')?.innerText), 5000) || '') && (await savedGame(p, 'snake')) === save);
     await ctx.close();
-  }
-  {   // the usual iOS case: the page's first connection is dead, a new one works
+  });
+  parts.push(async (check) => {   // the usual iOS case: the page's first connection is dead, a new one works
     const { ctx, p, save } = await withSave(b);
     await hang(ctx, 'first');
     let loads = 0;
@@ -150,16 +153,16 @@ async function stored(ctx) {
     const l = await until(async () => (await log(p)).find((e) => e.kind === 'page.opened' || e.k === 'page.opened'), 4000);
     check('…its steps and times are in the debug log', /save \d+/.test(JSON.stringify(l || '')), JSON.stringify(l || (await log(p)).slice(-2)).slice(0, 300));
     await ctx.close();
-  }
-  {   // dead for one load: opening the page again helps
+  });
+  parts.push(async (check) => {   // dead for one load: opening the page again helps
     const { ctx, p, save } = await withSave(b);
     await hang(ctx, 'open', 1);
     await p.goto(PLAY, { waitUntil: 'commit' });
     const r = await settled(p);
     check('storage that comes back when the page is opened again: it does so by itself', r.v === 'playing' && (await savedGame(p, 'snake')) === save, `${r.v} (${r.ms} ms)`);
     await ctx.close();
-  }
-  {   // slow, but working
+  });
+  parts.push(async (check) => {   // slow, but working
     const { ctx, p, save } = await withSave(b);
     await hang(ctx, 'slow');
     let loads = 0;
@@ -168,8 +171,8 @@ async function stored(ctx) {
     const r = await until(async () => (await seen(p)) === 'playing', 30000);
     check('storage that is only slow isn’t taken for dead: it opens in its own time, with its save', r && loads === 1 && (await stored(ctx)).s === save, `${loads} loads`);
     await ctx.close();
-  }
-  {   // storage that refuses
+  });
+  parts.push(async (check) => {   // storage that refuses
     const { ctx, p, save } = await withSave(b);
     await ctx.addInitScript(() => { { const get = IDBObjectStore.prototype.get; IDBObjectStore.prototype.get = function (k) { if (window.name !== 'well' && /save/.test(k)) throw new DOMException('broken', 'DataError'); return get.call(this, k); }; } });
     await p.goto(PLAY);
@@ -180,28 +183,28 @@ async function stored(ctx) {
     await press(p, 'z'); await press(p, 'z'); await p.waitForTimeout(400); await press(p, 'Enter'); await p.waitForTimeout(500);
     check('…Play without saving plays, and writes nothing over it', (await stored(ctx)).s === save);
     await ctx.close();
-  }
+  });
 
   // ---------------------------------------------------------------- the home screen
-  {
+  parts.push(async (check) => {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await hang(ctx, 'open');
     await p.goto(BASE + 'index.html', { waitUntil: 'commit' });
     const r = await settled(p);
     check('the home screen with dead storage: the games are there', r.v === 'playing' && r.ms < LIMIT, `${r.v} (${r.ms} ms)`);
     await ctx.close();
-  }
-  {
+  });
+  parts.push(async (check) => {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true });
     await p.route('**/kit/*', () => {});
     await p.goto(BASE + 'index.html', { waitUntil: 'commit' });
     const r = await settled(p);
     check('the home screen with no files: a message', /files are slow/.test(r.v) && /Try again/.test(r.v) && r.ms < LIMIT, `${r.v} (${r.ms} ms)`);
     await ctx.close();
-  }
+  });
 
   // ---------------------------------------------------------------- a service worker whose storage is stuck
-  {
+  parts.push(async (check) => {
     const { ctx, p } = await page(b, DUO_OPEN, { duo: true, sw: true });
     await p.goto(BASE + 'index.html');
     await until(() => p.evaluate(async () => { const m = await (await caches.open('fa-meta')).match('__fa/meta.json').catch(() => null); return !!(m && (await m.json()).groups.snake) && !!navigator.serviceWorker.controller; }), 40000, 300);
@@ -216,10 +219,10 @@ async function stored(ctx) {
     const t = await until(() => p.evaluate(() => (/can’t be opened|slow|Try again/.test(document.body?.innerText + document.documentElement.innerText) ? document.documentElement.innerText : null)), LIMIT);
     check('…and offline as well: a plain page with Try again', /Try again/.test(t || ''), String(t).replace(/\n+/g, ' | ').slice(0, 160));
     await ctx.close();
-  }
+  });
 
   // ---------------------------------------------------------------- the 3D picture lost
-  {
+  parts.push(async (check) => {
     const g = await launch({ gl: true });
     const { ctx, p } = await page(g, DUO_OPEN, { duo: true, draws: 'asked' });
     await p.goto(BASE + 'play.html?g=karts3d'); await gameReady(p, 40000);
@@ -235,8 +238,12 @@ async function stored(ctx) {
     const r = await settled(p, 200) && await until(async () => { const s = await seen(p); return /picture/.test(s) && s; }, 8000);
     check('…lost again right after: a message, no loop', /picture was lost/.test(r || '') && loads === 1, `${r} ${loads}`);
     await g.close();
-  }
+  });
 
+  const next = parts[Symbol.iterator]();
+  await Promise.all([1, 2, 3, 4].map(async () => {
+    for (const part of next) { const said = []; try { await part((...a) => said.push(a)); } finally { for (const a of said) check(...a); } }
+  }));
   await b.close();
   done();
 })();
