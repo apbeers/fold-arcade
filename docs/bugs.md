@@ -12,6 +12,16 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
+## Tests that fail now and then on a busy machine (cause not found yet)
+
+Each passes alone. Seen 2026-12-23; the first two in "After a push" for 9c899e3 (issue #4).
+
+- `games/cragmoor/tests/play.cjs`, "touching the game screen": the tap on the Options tab did nothing, the bag stayed open.
+- `games/cragmoor/tests/slow/looks.cjs`, wet ground: the picture changed less than the check asks (0.37 mean).
+- `kit/tests/scan-join.cjs`: after "Race friends" is tapped, "Invite a friend" never shows. A lost tap would be a real
+  bug for a player too. A page slowed 14 times (12 tries) didn't do it. Ten copies at once lost no tap, but there "its
+  download was shown on the way" failed every time: the download was over before the test looked.
+
 ## Faster tests: more machines (on hold: the owner decides; the rest is done)
 
 Goal: the full suite in under 2 minutes, start to finish, on GitHub's free machines. Every check stays, and so does every

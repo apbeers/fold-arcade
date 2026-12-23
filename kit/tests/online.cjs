@@ -35,7 +35,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
     // Ann: Race friends → Invite a friend
     await press(A.p, 'ArrowDown'); await press(A.p, 'z'); await press(A.p, 'z');
-    await until(async () => (await st(A)).code && (await st(A)).host, 15000);
+    await until(async () => { const a = await st(A); return a.code && a.host && a.state === 'olobby'; }, 15000);
     const code = (await st(A)).code;
     check('Ann hosts an online race from the menus and gets a code', !!code && (await st(A)).state === 'olobby', code);
     await A.p.screenshot({ path: path.join(OUT, 'online-lobby.png'), clip: TOP });
