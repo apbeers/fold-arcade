@@ -13,7 +13,7 @@ JOBS=2 REPEAT=5 VERBOSE=1 TEST_SEED=random tools/tests/run.sh knockabout   # hun
 
 - `bots/*.mjs`: a game or kit module in plain Node, played through a stand-in kit (`lib/kit-stub.mjs`): set `ctl.held`, call
   `game.update(1/60, k)`, read `_debug`. Fast: anything that is logic goes here.
-- `browser/*.cjs`: Playwright on a pretend iPhone Duo or computer (`lib/browser.cjs`). Pictures go to `out/`.
+- `browser/*.cjs`: Playwright on a pretend iPhone Duo or computer (`lib/browser.cjs`). Pictures: `out/`.
   By hand: `tools/test-server.sh start`, then `node tools/tests/browser/layout.cjs`.
 - The platform is tested on games made for it (`kit/tests/games/`), never a real one: `loadGame('dots')`, or in a browser
   through `kit/tests/lib/arcade.cjs`.
@@ -22,8 +22,8 @@ JOBS=2 REPEAT=5 VERBOSE=1 TEST_SEED=random tools/tests/run.sh knockabout   # hun
 
 ## Writing one
 
-- For a bug, first a test that fails because of it.
-- One subject a file, in its own file: the runner runs them side by side.
+- For a bug, first a test that fails with it.
+- One subject a file: the runner runs them side by side.
 - Wait for what a step should bring (`until`, `frame`), never for a time: machines differ.
 - Bot or browser? A rule, a sum, what a button does to the game: a bot. Only what a browser alone shows goes in `browser/`:
   taps on the page, layout, pictures, real storage, two pages.
