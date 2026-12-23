@@ -28,12 +28,14 @@ How to write one: `tools/tests/README.md`. What each test checks: its first line
 ## Deploying
 
 - A push to `main` goes live only if its tests pass (`.github/workflows/pages.yml`, `tests.yml`): the bots that
-  everything changed since the live version needs, and a short browser smoke (`run.sh --gate`; the browser tests
-  allowed there are `GATE` in `map.mjs`: short ones that never fail by luck). A failed test publishes nothing: fix
+  everything changed since the live version needs, a few short browser tests (`GATE` in `map.mjs`), and always the quick
+  checks of saving and joining. Real old saves are tried whenever what keeps saves changed (`SAVES`). A failed test publishes nothing: fix
   it, or revert the commit, and push. Pull requests run the same tests, with no secrets.
-- Every night all the tests run (Actions > Tests; also by hand). GitHub emails the owner when they fail. They
-  include the browser tests the gate leaves out, so look there after a big change.
-- After a push, run `tools/deploy-wait.sh`: it reports every run of the commit (tests, website, server), names the
+- After each push the rest runs, holding nobody up (Actions > After a push): every test of a game that changed, and everything,
+  real games included, when the platform did. A failure opens the issue "Tests failed after a push", assigned to the owner,
+  naming the pushes and the tests; the next green run closes it. Several pushes in a row share the next run.
+- Every night all the tests run (Actions > Tests; also by hand). GitHub emails the owner when they fail.
+- After a push, run `tools/deploy-wait.sh`: it reports the runs that put the commit live (tests, website, server), names the
   checks that failed, returns within 100 s and says if it's still running (run it again). When pushes come close
   together the newest goes out for all of them. Don't poll the site's `build.json`: the CDN caches it for up to
   10 minutes. To look at the live site, add `?t=<timestamp>` to the URL.

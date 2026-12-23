@@ -3,12 +3,17 @@ name: Tests
 # What must pass before anything goes live, and the whole suite every night.
 # - Called by pages.yml on a push to main: the tests for everything changed since the version that is live now
 #   (tools/tests/run.sh --gate: the bots the change needs and a short browser smoke, chosen by tools/tests/map.mjs).
-# - Pull requests: the same, compared with the branch they go into. No secrets, and a read-only token.
+# - Called by after-push.yml, once a push is on its way out: everything the change could have broken, slow ones too.
+# - Pull requests: as before a deploy, compared with the branch they go into. No secrets, and a read-only token.
 # - Every night, and by hand (Actions > Tests > Run workflow): every test.
 
 on:
   pull_request:
   workflow_call:
+    inputs:
+      after:
+        description: "After a push: the commit that last passed there (empty: before a deploy)"
+        type: string
   schedule:
     - cron: "23 8 * * *"
   workflow_dispatch:
@@ -54,11 +59,18 @@ jobs:
           SITE: https://andrewbeers.me/fold-arcade/
           CALLED: ${{ github.workflow }}
           GATE_PART: ${{ matrix.part }}
+          AFTER: ${{ inputs.after }}
         run: |
-          if [ "$EVENT" = pull_request ]; then base="origin/$BASE_REF"
+          if [ -n "$AFTER" ]; then
+            git merge-base --is-ancestor "$AFTER" HEAD 2>/dev/null || AFTER=all
+            echo "compared with: $AFTER"
+            [ "$GATE_PART" = bots ] || export JOBS=2    # (two at once: the 3D ones draw in software)
+            ALL=1 tools/tests/run.sh --after "$AFTER"
+            exit
+          elif [ "$EVENT" = pull_request ]; then base="origin/$BASE_REF"
           elif [ "$EVENT" = schedule ] || [ "$CALLED" = Tests ]; then
             if [ "$GATE_PART" = bots ]; then tools/tests/run.sh bots
-            else JOBS=2 tools/tests/run.sh browser; fi    # (two at once: the 3D ones draw in software)
+            else JOBS=2 tools/tests/run.sh browser; fi
             exit
           else
             # Compared with what is live, not with the last push: a change whose tests failed (or were

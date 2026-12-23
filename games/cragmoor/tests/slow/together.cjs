@@ -110,7 +110,10 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   let again = null;
   for (let i = 0; i < 200 && again?.[0] !== 'play'; i++) { await A.p.waitForTimeout(100); again = await dbg(A, 'return [d.S.phase, d.S.worldId, !!d.T.s]'); }
   check('the host opens that world again from the menu, on its own', again[0] === 'play' && again[1] === hostWorld && !again[2], String(again));
-  check('no errors', !A.p.errors.length && !B.p.errors.length, [...A.p.errors, ...B.p.errors].join('; '));
+  // (asked for the world while the other phone, slow to answer, still hosts it, the server says so: 409, and the kit goes on
+  // as a guest, kit/online.js. A browser logs any such answer)
+  const errors = [...A.p.errors, ...B.p.errors].filter((e) => !/status of 409 .*\/host\/claim$/.test(e));
+  check('no errors', !errors.length, errors.join('; '));
   await b.close();
   await srv.stop();
   done();

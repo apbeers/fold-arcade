@@ -4,7 +4,8 @@
 # Asks the Actions API, not the site: the site's CDN caches files for up to 10 minutes,
 # so polling build.json can look stuck long after a deploy finished.
 # Gives up after 100 s so it never outlives a tool call's 2-minute limit; run it again to keep waiting
-# (DEPLOY_WAIT=280 waits longer). If publishing failed with GitHub's transient artifact error and the
+# (DEPLOY_WAIT=280 waits longer). It doesn't wait for the longer tests after a push (after-push.yml): a failure there
+# opens an issue. If publishing failed with GitHub's transient artifact error and the
 # commit is still the newest on main, it re-runs the failed job once (never for an older
 # commit: that would roll the site back). A push overtaken by a newer one goes out with that one: it waits for it.
 #   tools/deploy-wait.sh [sha]
@@ -15,8 +16,8 @@ REPO=apbeers/fold-arcade
 SHA=$(git rev-parse "${1:-HEAD}") || exit 1
 END=$((SECONDS + ${DEPLOY_WAIT:-100}))
 api() { gh api "repos/$REPO/$1" "${@:2}" 2>/dev/null; }
-# one line per run the push set off (not nightly or by-hand ones): id, status, conclusion, attempt, name
-runs() { api "actions/runs?head_sha=$SHA&per_page=50" --jq '.workflow_runs[] | select(.event == "push" or .event == "pull_request") | [.id, .status, (.conclusion // "-"), .run_attempt, .name] | @tsv'; }
+# one line per run the push set off (not nightly or by-hand ones, nor the tests after it): id, status, conclusion, attempt, name
+runs() { api "actions/runs?head_sha=$SHA&per_page=50" --jq '.workflow_runs[] | select((.event == "push" or .event == "pull_request") and .name != "After a push") | [.id, .status, (.conclusion // "-"), .run_attempt, .name] | @tsv'; }
 why() {   # the failed jobs of a run, and what they said
   api "actions/runs/$1/jobs" --jq '.jobs[] | select(.conclusion == "failure") | [.id, .name] | @tsv' | while IFS=$'\t' read -r job name; do
     echo "  $name:"

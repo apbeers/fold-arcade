@@ -130,7 +130,7 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   p.on('pageerror', (e) => p.errors.push(e.message));
   p.on('console', (m) => {
     // build.json is missing locally (the deploy writes it): that 404 is expected.
-    if (m.type() === 'error' && !/build\.json|404/.test(m.text())) p.errors.push('console: ' + m.text());
+    if (m.type() === 'error' && !/build\.json|404/.test(m.text())) p.errors.push(`console: ${m.text()}${/^Failed to load/.test(m.text()) ? ` ${m.location().url}` : ''}`);
   });
   return { ctx, p };
 }

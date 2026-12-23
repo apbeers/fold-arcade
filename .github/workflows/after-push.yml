@@ -1,0 +1,61 @@
+name: After a push
+
+# The rest of the tests, once a push to main is on its way out: everything the change could have broken, slow ones too
+# (tools/tests/run.sh --after). It holds nobody up: the deploy has its own, shorter tests (pages.yml), and people go on.
+# - Compared with the last push that passed here, so nothing is skipped when one is overtaken: with several pushes in a
+#   row the one running finishes, and only the newest of the others follows, for all of them.
+# - A failure opens one issue, "Tests failed after a push", naming the pushes and the tests, assigned to the repository's
+#   owner, so GitHub mails them. Another failure adds a comment; the first green run closes it (tools/tell-owner.mjs).
+# - Not for notes alone ([skip ci] in the message, or only .md files).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: after-push
+  cancel-in-progress: false
+
+jobs:
+  since:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      base: ${{ steps.last.outputs.base }}
+    steps:
+      - id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/after-push.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // "all"')
+          echo "last push that passed: $base"
+          echo "base=${base:-all}" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: since
+    uses: ./.github/workflows/tests.yml
+    with:
+      after: ${{ needs.since.outputs.base }}
+
+  tell:
+    needs: [since, test]
+    if: ${{ always() && needs.test.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node tools/tell-owner.mjs "${{ needs.test.result }}" "${{ needs.since.outputs.base }}"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -106,28 +106,11 @@ the live server's data.
 
 ## Tests that stay with what they test: plan (owner's go 2026-12-23: second)
 
-Goal: many people work at once, and a change waits only for its own tests, under a minute. **Touching one game never runs the
-platform's tests; touching the platform never runs the games' own tests.** Every check still runs, just not every time.
+Goal: many people work at once, and a change waits only for its own tests, under a minute. Done: 1 to 4 (`tools/tests/README.md`,
+`docs/testing.md`). Left:
 
-Done: the platform's tests use five small games made for them (`kit/tests/games/`), never a real one (2). Now: all tests still sit in
-two flat folders, and `tools/tests/map.mjs` lists by hand what each file needs.
-
-1. **Folders say who owns a test.** A game's tests in `games/<id>/tests/`, its test helpers too; the platform's in `kit/tests/`;
-   the few that need both (Cragmoor over the internet, old saves of a game) with the game. `tools/tests/` keeps the runner.
-   Tests must stay out of the offline file list and the deploy. `npm run new` makes a game its first test.
-3. **The rule comes from the folder,** and most of `map.mjs` goes: `games/<id>/` runs its own tests and one check that it opens
-   and plays; `kit/` runs its own tests on the test games. Within the kit and Cragmoor, a short list by part stays. A test fails if
-   a game's tests load another game, or a platform test loads a real one.
-4. **The safety net, on GitHub after each push, holding nobody up:** a platform change also opens every real game and runs its
-   tests; slow ones (Cragmoor's looks and speed, long two-device ones) run there and nightly, not by default on a person's
-   machine (`run.sh --slow` runs them). A failure must reach the owner by itself, naming the push. Quick save and joining checks
-   always run first, before a deploy. Real old saves stay checked before a deploy for any change to storage.
 5. **Code to match:** shared Kart Rally code is the one place a game uses another's files; both games' tests run for it. Move
    anything else the split finds in the wrong place. No file served to players changes its address unless old versions still work.
-
-Order: 1 and 3 together, one game first (Snake), then 4. Moves only, no check rewritten in the same commit; count the checks
-before and after.
-
 6. **Checks on the structure** (same batch; plain code reading, in seconds):
    - Games stay apart: a game loads only its own files and uses `k`; no other game's files, no inner kit files, no page. The one
      listed exception: Kart Rally 3D uses Kart Rally's race code. Fix Cragmoor first: `together.js` imports `kit/vault-cloud.js` and
