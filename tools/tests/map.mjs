@@ -175,7 +175,7 @@ export const PATHS = [
   [/^tools\/precache\.mjs$/, ['bots/files', 'browser/updates', 'browser/android'], 'the offline file list'],
   [/^tools\/tests\/times\.txt$/, ['bots/testmap'], 'how long each test takes (the order they run in)'],
   [/^tools\/tests\/map\.mjs$/, ['bots/testmap'], 'which tests a change needs'],
-  [/^(probe\/|tools\/(deploy-wait\.sh|test-server\.sh|quick-check\.sh|[^/]+\.cjs)$|\.claude\/|\.github\/|\.gitignore$)|LICENSE$/, [], 'not covered by these tests'],
+  [/^(probe\/|tools\/(deploy-wait\.sh|test-server\.sh|quick-check\.sh|try-backup\.sh|[^/]+\.cjs)$|\.claude\/|\.github\/|\.gitignore$)|LICENSE$/, [], 'not covered by these tests'],
 ];
 
 // Areas: the files that matter while building one part (`run.sh --area <name>`). Patterns as above.

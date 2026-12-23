@@ -6,7 +6,6 @@ R = reproduced by running the code, T = traced in the code only (reproduce it fi
 Delete each item when it ships; delete this file when it's empty.
 
 ## 1. Saves you can trust
-- Try one restore of a database backup (steps in `server/AGENTS.md`).
 
 ## Owner decisions (2026-12-22: go)
 Remove the on-device AI chatbot. Keep all games. Cragmoor stays cut down to its core (done). Add the test gate (done). Keep the old-save import: its migration mechanism is a permanent

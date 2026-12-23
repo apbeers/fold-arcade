@@ -9,13 +9,12 @@ There are now real saves: the owner's shared Cragmoor world, played by two peopl
 acceptable before; it isn't any more.
 
 What protects it already: the server archives a deleted world with its saves (its owner restores it in Settings → Archived saves, staff in `/admin/`); Clear leaves
-shared worlds alone; phones archive too, nothing is deleted (`docs/saves.md`); replaced pieces are kept 30 days; Heroku's daily database backup.
+shared worlds alone; phones archive too, nothing is deleted (`docs/saves.md`); replaced pieces are kept 30 days; Heroku's daily database
+backup, restored and read once a month to prove it works (Actions > Try a database backup; first done 2026-12-23).
 
 What's missing:
 4. **Restore points for a whole world:** one a day kept for two weeks, and one before a version conversion. The server keeps old pieces, not a moment
    of the whole world, so a bad bug or a wrecked house can't be undone as one. Going back makes a restore point first.
-5. **Try a restore of a database backup once** (`docs/plan.md`), into a separate database, never over the live one. Heroku's copies sit
-   in the same account as the database: look at keeping one elsewhere, encrypted (this repository is public).
 6. **A test of the promise:** an old copy of a shared world, two members, goes through every delete, leave, clear, sign-out, version change
    and host swap, and is still whole. Tests and agents never touch the live server's data.
 

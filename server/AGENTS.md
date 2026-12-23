@@ -71,6 +71,8 @@ Heroku config vars: `DJANGO_SECRET_KEY`, `DATABASE_URL` (Heroku Postgres); optio
 Players' cloud saves are only in Heroku Postgres. `.github/workflows/backups.yml` runs every day: it makes sure
 Heroku's daily backup is scheduled (09:00 UTC), prints the newest one (id, time, size), and goes red when there is
 none from the last two days. Run it by hand from GitHub: Actions > Database backups > Run workflow.
+`try-backup.yml` restores the newest one into an empty Postgres in the runner each month (or by hand) and reads every save
+(`manage.py check_saves`). Its log is public, so it prints only counts.
 
 Restoring replaces the whole database, so anything saved since the backup is lost from the server (phones keep
 their own copies and send them again when they next change). The owner does it, with the Heroku CLI:
