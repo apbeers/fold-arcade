@@ -29,7 +29,7 @@ export const SMOKE = {
 };
 // Plain code reading, in a moment: for every change but notes.
 const C = 'tools/tests/checks/';
-export const CHECKS = ['files.mjs', 'storage-only.mjs', 'testmap.mjs'].map((f) => C + f);
+export const CHECKS = ['files.mjs', 'storage-only.mjs', 'structure.mjs', 'testmap.mjs'].map((f) => C + f);
 const DOCS = [C + 'docs.mjs', C + 'testmap.mjs'];
 
 // The shell itself: all the platform's tests, and before a deploy every game's smoke tests.

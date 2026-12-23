@@ -1,6 +1,7 @@
 # Making or changing a game (`games/`)
 
-A game is a folder, `games/<id>/`, whose `game.js` exports the game. It sees only its own files and `k`.
+A game is a folder, `games/<id>/`: `game.js` exports the game, `tests/` tests it. It sees only its own files and `k`, never the page
+(`tools/tests/checks/structure.mjs`). Of the browser itself: `OffscreenCanvas`, `Image`, a `Worker` of its own file, timers.
 `kit/AGENTS.md` lists what `k` gives; the top of `kit/kit.js` is the full reference.
 
 ## A new game

@@ -1,4 +1,5 @@
 // Helpers shared by the Cragmoor bots (games/cragmoor/tests/*.mjs).
+import { worldUUID } from '../../../../kit/vault.js';
 import { loadGame } from '../../../../tools/tests/lib/kit-stub.mjs';
 import { fakeHub } from '../../../../tools/tests/lib/fakecloud.mjs';
 import { B, BLOCKS, CHUNK, HEIGHT, SEA } from '../../defs.js';
@@ -87,6 +88,7 @@ export function fakeWorlds() {
     remove: (id) => later(() => { for (const k of [...m.keys()]) if (k.startsWith(`${id}:`) || k === `save:${id}` || k.startsWith(`save:${id}.`)) m.delete(k); }),
     ids: () => later(() => [...new Set([...m.keys()].map((k) => (k.startsWith('save:') ? k.slice(5).split('.')[0] : k.split(':')[0])))]),
     newId: () => crypto.randomUUID(),
+    uuid: (id) => worldUUID('cragmoor', id),
   };
 }
 

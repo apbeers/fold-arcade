@@ -25,8 +25,6 @@
 //   everyone       p: where you are · chest: { k, slots }
 
 import { MOBS, damageMob, feed, alertPets, spawnMob } from './mobs.js';
-import { worldUUID } from '../../kit/vault-cloud.js';
-import { whyOf, WORDS } from '../../kit/together.js';
 import { F } from './formats.js';
 import { B, ITEMS, BLOCKS, COLORS } from './defs.js';
 import { shear } from './wool.js';
@@ -36,12 +34,12 @@ const SEND_EVERY = 0.1;       // positions and creatures, 10 a second
 const ME_EVERY = 5;           // a guest's state to the host, for keeping
 const SEEN_EVERY = 30;        // how often the debug log notes which players this phone draws
 const QUIET_LIMIT = 15;       // a guest that has heard nothing this long says so
-// what went wrong, in the kit's words, when it leaves you in your own world
-const alone = (e, S) => `${whyOf(e, 'world')}${S?.phase === 'title' ? '' : ' You’re playing alone.'}`;
 const r2 = (v) => Math.round(v * 100) / 100;
 
 // G: what the game lends us (see G in game.js).
 export function createTogether(G) {
+  const said = () => G.k.together;       // what went wrong, in the kit's words
+  const alone = (e, S) => `${said().why(e, 'world')}${S?.phase === 'title' ? '' : ' You’re playing alone.'}`;    // …when it leaves you in your own world
   const T = {
     s: null, role: null,                    // 'host' | 'guest' | null
     players: new Map(),                     // id -> the figure we draw (and the host's creatures chase)
@@ -153,7 +151,7 @@ export function createTogether(G) {
     // a guest nobody answers (the host gone, and this phone can't take over)
     T.quietT = T.guest && s.silent ? T.quietT + dt : 0;
     if (!T.quietT) T.toldQuiet = false;
-    else if (T.quietT > QUIET_LIMIT && !T.toldQuiet) { T.toldQuiet = true; warn(WORDS.cantReach); }
+    else if (T.quietT > QUIET_LIMIT && !T.toldQuiet) { T.toldQuiet = true; warn(said().words.cantReach); }
 
     // host: bring each new guest's copy up to date, a few chunks at a time
     for (const [id, st] of T.streams) {
@@ -489,11 +487,11 @@ export function createTogether(G) {
   T.goOnline = async (uuid = null) => {
     const S = G.S;
     if (uuid && !S.online) S.online = uuid;
-    if (!online()?.available || (typeof navigator !== 'undefined' && navigator.onLine === false)) { G.toast(WORDS.offline); return false; }
+    if (!said().reach) { G.toast(said().words.offline); return false; }
     if (!T.clearStale()) { G.toast('Leave this game first'); return false; }
     try {
       if (!S.online) {
-        const w = await online().create({ id: worldUUID('cragmoor', S.worldId), name: S.name, persistent: true, max: 4 });
+        const w = await online().create({ id: G.k.worlds.uuid(S.worldId), name: S.name, persistent: true, max: 4 });
         S.online = w.id; S.shared = true; G.listWorld();
       }
       return await T.enterOnline(S.online);
@@ -501,13 +499,13 @@ export function createTogether(G) {
   };
   // A friend's code: you're a member, then in. (The kit's scanner opens the world by itself: k.launch.world)
   T.joinCode = async (code) => {
-    if (!online()?.available || (typeof navigator !== 'undefined' && navigator.onLine === false)) { G.toast(WORDS.offline); return false; }
+    if (!said().reach) { G.toast(said().words.offline); return false; }
     if (!T.clearStale()) { G.toast('Leave this game first'); return false; }
     try {
       const w = await online().join(code);
       if (w.game && w.game !== 'cragmoor') { G.toast('That code is for another game', '#ff9a8a'); return false; }
       return await T.enterOnline(w.id);
-    } catch (e) { G.toast(whyOf(e, 'world'), '#ff9a8a'); return false; }
+    } catch (e) { G.toast(said().why(e, 'world'), '#ff9a8a'); return false; }
   };
   // From the menu it's a wait like any other (k.going: said on screen, with a Cancel) until you're in, or this
   // phone's own copy opens because nobody is there; in a world you play on meanwhile. Resolves once in the room.
@@ -550,7 +548,7 @@ export function createTogether(G) {
   T.share = () => G.k.share?.({ world: { id: G.S.worldId, name: G.S.name } });
   T.setOpen = async (on) => {
     try { const w = await online().setOpen(T.online, on); T.info = { ...T.info, ...w }; G.toast(on ? 'Friends can play while you’re away' : 'Only while you’re here'); }
-    catch (e) { G.toast(whyOf(e, 'world'), '#ff9a8a'); }
+    catch (e) { G.toast(said().why(e, 'world'), '#ff9a8a'); }
   };
 
   // What a leaving host hands the next one: its creatures, time, weather, crops and chests.

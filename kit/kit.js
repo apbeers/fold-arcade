@@ -75,7 +75,8 @@
 //               storage never answers (after trying a fresh connection). A write that fails is reported and rejects
 //   k.problem(text)  note something that went wrong for the player (Settings → Copy report)
 //   k.together  playing with friends: open() shows Invite / Join, the lobby and the errors; `together: {...}` in
-//               the game says what is played (together.js). `chat: true` turns on the chat overlay (talk.js)
+//               the game says what is played (together.js); why(error), words and reach for a game that plays
+//               online by itself. `chat: true` turns on the chat overlay (talk.js)
 //   k.online    what's under it: worlds and rooms on the platform server, with host swaps (online.js)
 //   k.net.Lockstep  runs the same game on two phones from their button presses (lockstep.js);
 //   k.net.Smooth  steadies other players' positions (smooth.js). Playing together needs the internet

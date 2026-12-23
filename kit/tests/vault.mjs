@@ -110,4 +110,10 @@ await wait(10);
 off();
 check('…and tells listeners when it changes', heard >= 1);
 
+{
+  const { makeWorlds } = await import('../storage.js');
+  const { worldUUID } = await import('../vault.js'), own = crypto.randomUUID();
+  const W = makeWorlds('cube', createVault({ local: null, idb: null, report: false }), null);
+  check('k.worlds.uuid: a world’s id online, the one it syncs under', W.uuid('old-id') === worldUUID('cube', 'old-id') && W.uuid(own) === own, W.uuid('old-id'));
+}
 done();

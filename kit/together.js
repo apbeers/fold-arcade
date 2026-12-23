@@ -21,6 +21,9 @@
 //   k.together.join(w)   into a friend's game ({ id, name }). The kit does it for k.launch.world and scanned invites
 //   k.together.on        in a room;  .host;  .room;  .link;  .busy  joining, in the lobby or playing
 //
+//   k.together.reach     true when there's a connection to play over;  .words  WORDS;  .why(error, what)  whyOf: for a game
+//                        that plays online by itself (k.online) and says so in the same words
+//
 // whyOf(error, what) says any online error in plain words, isOffline(error) if it's the connection: the screens
 // here, the scanner, the friends strip and Cragmoor (which draws its own menus) all use them, and WORDS.
 
@@ -60,6 +63,8 @@ export function createTogether({ k, cfg, restart = () => {}, resume = () => fals
 
   const t = {
     get available() { return !!cfg && !!k.online?.available; },
+    get reach() { return !!k.online?.available && !isOffline(); },
+    words: WORDS, why: whyOf,
     get busy() { return !!at && at !== 'choose'; },
     get on() { return !!room; },
     get host() { return !!room?.isHost; },

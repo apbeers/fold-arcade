@@ -8,7 +8,7 @@
 // '<id>/db/<key>', a world '<id>/world.<world id>/<key>', settings 'platform/settings/<name>' (the stats
 // overlay's: 'platform/device/<name>').
 
-import { vault as V, PLATFORM, requestPersistence } from './vault.js';
+import { vault as V, PLATFORM, requestPersistence, worldUUID } from './vault.js';
 import { cloud } from './vault-cloud.js';
 import { isReadOnly } from './health.js';
 
@@ -248,6 +248,7 @@ export function makeDB(id, v = V) {
 //   await k.worlds.list()     every world of this game this device knows, its own and friends' shared ones:
 //                             [{ id, uuid, name, role: 'owner' | 'member', owner, shared, here: [players in it
 //                             now], picture, local (stored here) }] (online facts when there's a connection)
+//   k.worlds.uuid(id)         its id online (k.online.create({ id }))
 //   await k.worlds.picture(id)   its picture (a small JPEG data URL) or null
 export const PICTURE_KEY = 'kit.picture';
 export function makeWorlds(id, v = V, c = cloud) {
@@ -261,6 +262,7 @@ export function makeWorlds(id, v = V, c = cloud) {
       c?.playing?.(id, api.current?.id || null);
       for (const fn of fns) { try { fn(api.current); } catch (e) { console.warn(e); } }
     },
+    uuid: (wid) => worldUUID(id, wid),
     onPlaying: (fn) => { fns.add(fn); return () => fns.delete(fn); },
     async picture(wid) { try { return ok(wid) ? (await api.store(wid).get(PICTURE_KEY, { timeout: 3000 })) || null : null; } catch { return null; } },
     async list({ online = true } = {}) {

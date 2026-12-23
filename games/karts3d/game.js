@@ -33,8 +33,7 @@ let look = LOOK.meadow;
 const rand = (() => { let seed = 1; return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); })();
 
 function canvasTexture(w, h, paint, repeat = true) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
+  const c = new OffscreenCanvas(w, h);
   paint(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;

@@ -104,21 +104,6 @@ the live server's data.
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
-## Tests that stay with what they test: plan (owner's go 2026-12-23: second)
-
-Goal: many people work at once, and a change waits only for its own tests, under a minute. Done: 1 to 4 (`tools/tests/README.md`,
-`docs/testing.md`). Left:
-
-5. **Code to match:** shared Kart Rally code is the one place a game uses another's files; both games' tests run for it. Move
-   anything else the split finds in the wrong place. No file served to players changes its address unless old versions still work.
-6. **Checks on the structure** (same batch; plain code reading, in seconds):
-   - Games stay apart: a game loads only its own files and uses `k`; no other game's files, no inner kit files, no page. The one
-     listed exception: Kart Rally 3D uses Kart Rally's race code. Fix Cragmoor first: `together.js` imports `kit/vault-cloud.js` and
-     `kit/together.js` directly; offer what it needs through `k`. Decide what plain browser tools a game may use (a canvas, workers).
-   - The kit never names a game (none does now).
-   - Nothing loads from another site; the help chatbot's model will be the listed exception.
-   - Big files: a warning, never a failure.
-
 ## Faster tests: more machines (on hold: the owner decides; the rest is done)
 
 Goal: the full suite in under 2 minutes, start to finish, on GitHub's free machines. Every check stays, and so does every

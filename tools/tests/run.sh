@@ -195,7 +195,7 @@ batch() {   # runs number $1 up to (not with) $2: all of them, their output, and
     t=$(label "$t")
     if [ "$code" != 0 ]; then failed+=("${runs[$i]}"); mark=FAIL; else mark=ok; fi
     printf '== %s  %s  (%d.%ds)  %s\n' "$mark" "$t" $((ms / 1000)) $((ms % 1000 / 100)) "$(tail -1 "$out")"
-    if [ "${VERBOSE:-0}" = 1 ]; then cat "$out"; elif [ "$code" != 0 ]; then why "$out"; fi
+    if [ "${VERBOSE:-0}" = 1 ]; then cat "$out"; elif [ "$code" != 0 ]; then why "$out"; else grep '^WARN' "$out"; fi
   done
   [ ${#failed[@]} -gt 0 ] || return 0
   # each failed file again, alone: a check that only fails while the machine is busy is told apart

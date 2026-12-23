@@ -134,4 +134,11 @@ const said = [{ code: 'code_invalid' }, { code: 'world_full' }, { code: 'not_fou
 check('every error is plain words, never a code or a raw message', said.every((e) => /^[A-Z][^_{}]*\.$/.test(whyOf(e, 'race')) && !/TypeError|undefined/.test(whyOf(e, 'race'))), said.map((e) => whyOf(e, 'race')).join(' / '));
 const none = createTogether({ k: { menu: createMenu({}) }, cfg: null });
 check('a game without `together`, or no online play: not offered', !none.available && !phone(null, 'Eve').t.available);
+// ---- a game that plays online by itself (k.online) says things in the same words
+{
+  const { createTogether, WORDS } = await import('../together.js');
+  const at = (available) => createTogether({ k: { online: { available } } });
+  check('k.together.why and words: the kit’s own, for games with menus of their own', at(true).words === WORDS && at(true).why({ code: 'world_full' }, 'world') === 'That world is full.' && at(true).why({ code: 'offline' }) === WORDS.offline);
+  check('k.together.reach: whether there’s a connection to play over', at(true).reach === true && at(false).reach === false);
+}
 done();
