@@ -8,7 +8,7 @@
 //   node kit/tests/frame.cjs       (server: tools/test-server.sh start)
 
 const path = require('node:path');
-const { BASE, OUT, DUO_OPEN, launch, page, check, done, side, gameReady } = require('./lib/arcade.cjs');
+const { BASE, OUT, DUO_OPEN, launch, page, check, done, side, gameReady, until } = require('./lib/arcade.cjs');
 
 const LAYOUTS = [
   ['phone', DUO_OPEN, { duo: true, standalone: true, inner: 869 }],
@@ -66,13 +66,14 @@ const measure = (id) => {
       const stat = await p.evaluate(() => [...document.querySelectorAll('#fa-menu .fa-frame-stat')].map((e) => `${e.querySelector('.fa-frame-dot')?.dataset.ok === '1' ? 'green' : 'red'} ${e.textContent.trim()}`));
       check(`${name}: the saved / synced line shows a green dot for this device`, /^green (Saved|Saving)/.test(stat[0] || ''), stat.join(' | '));
       check(`${name}: Resume starts highlighted`, m.sel.startsWith('Resume'), m.sel);
-      await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150);
-      m = await p.evaluate(measure, 'fa-menu');
-      check(`${name}: the arrow keys move the highlight`, m.sel.startsWith('Sound'), m.sel);
-      await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
-      check(`${name}: Enter picks (Resume)`, await hidden('fa-menu'));
+      await p.keyboard.press('ArrowDown');
+      await until(async () => (m = await p.evaluate(measure, 'fa-menu'))?.sel.startsWith('Sound'), 8000, 50);
+      check(`${name}: the arrow keys move the highlight`, m?.sel.startsWith('Sound'), m?.sel);
+      await p.keyboard.press('ArrowUp'); await until(async () => (await p.evaluate(measure, 'fa-menu'))?.sel.startsWith('Resume'), 8000, 50);
+      await p.keyboard.press('Enter');
+      check(`${name}: Enter picks (Resume)`, await until(() => hidden('fa-menu'), 8000, 50));
       // ✕ closes
-      await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+      await p.keyboard.press('Escape'); await until(() => centre('#fa-menu .fa-frame-close'), 8000, 50); await p.waitForTimeout(100);
       await tap(await centre('#fa-menu .fa-frame-close'));
       check(`${name}: ✕ closes it`, await hidden('fa-menu'));
       // a tap outside the panel closes
