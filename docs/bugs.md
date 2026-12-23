@@ -34,9 +34,10 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
      Duo, plain phones). On a computer the mouse is captured while playing, so give Ask a key and a line in the pause menu.
    - `retired.js` may clear the old model from phones: stop that, or it deletes the new download at every launch.
    - Without the model (not downloaded, no WebGPU, no memory) the matching guide topics are the answer.
-   - **Emojis for buttons and items,** in answers and in the Guide: put in by code from one table (name to emoji), not left to
-     the model, which is too small to do it every time. The guide's text stays plain for the model. No emoji for X, Y or some
-     items: use the game's own button and item pictures in the same style there.
+   - **The game's own little pictures for items and buttons,** always, not emojis (owner), in answers and in the Guide: items and
+     blocks from Cragmoor's icon sheet (`textures.js`), buttons drawn like the ones on the controller, keys on a computer. Put in
+     by code beside the name, from the item list, plurals too; not left to the model, which is too small to do it every time.
+     The guide's text stays plain for the model. The kit does the swapping; a game hands it its names and pictures.
    - The model needs about 950 MB of graphics memory beside a 3D game. Check on the owner's phone that the game isn't closed by
      iOS; let go of the model when the chat closes.
    - Fix the guide where it's wrong first (iron, item 3): the helper repeats it.
