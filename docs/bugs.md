@@ -24,6 +24,21 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    a 1500 to 900 Hz tick. Make it a softer, lower scuff or thud, still told apart from wood and gravel; digging and
    placing stone use the same sound, so listen to those too. Turn rain down slightly, about a fifth (`weather.js`, `W.rain.set`).
 
+5. **Bring back the help chatbot ("Ask")** (owner, 2026-12-23; removed on 2026-12-22 in 2096ccb). The first, simple one: a question
+   about the game, answered on the phone, offline, by Qwen2.5 0.5B from the guide's best-matching topics. Nothing else from the
+   later versions (no world making, no talking villagers).
+   - Take `helper.js`, `helper-worker.js`, `chat.js` and `vendor/web-llm` from `2096ccb^`. The mechanism goes in the kit; a game
+     hands it its guide. Only Cragmoor has one now (`guide.js`), so only Cragmoor shows Ask: pause menu and the Guide tab.
+   - `retired.js` may clear the old model from phones: stop that, or it deletes the new download at every launch.
+   - Without the model (not downloaded, no WebGPU, no memory) the matching guide topics are the answer.
+   - **Emojis for buttons and items,** in answers and in the Guide: put in by code from one table (name to emoji), not left to
+     the model, which is too small to do it every time. The guide's text stays plain for the model. No emoji for X, Y or some
+     items: use the game's own button and item pictures in the same style there.
+   - The model needs about 950 MB of graphics memory beside a 3D game. Check on the owner's phone that the game isn't closed by
+     iOS; let go of the model when the chat closes.
+   - Fix the guide where it's wrong first (iron, item 3): the helper repeats it.
+   - Ask the owner: download the 290 MB by itself, or at the first tap on Ask (recommended).
+
 ## Found by the tests (2026-12-21)
 
 5. **Inviting to a brand-new world is slow.** *(Parked by the owner: assume it's fine until it's seen on the live server.)*
