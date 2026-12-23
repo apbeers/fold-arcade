@@ -297,3 +297,37 @@ async def test_host_that_leaves_keeps_the_lease_only_briefly(settings):
     status, won = await claim(bob, wid)
     assert status == 200 and won["host"]["device"] == bob.device and won["epoch"] == 2
     await s_bob.close()
+
+
+async def test_a_phone_that_drops_as_something_is_sent_to_it_is_gone():
+    """Its connection went, and the server only finds out by sending to it (the web server raises OSError then,
+    before it says the socket closed): the phone is out of the world all the same, not there for ever."""
+    ann = await AApp.new_player("Ann")
+    bob = await AApp.new_player("Bob", ip="10.0.0.2")
+    wid = (await ann.post("/api/worlds", {"game": "karts", "name": "Race", "persistent": False}))[1]["world"]["id"]
+    code = (await ann.get(f"/api/worlds/{wid}/invite"))[1]["invite"]["code"]
+    assert (await bob.post("/api/join", {"code": code}))[0] == 200
+    dead = []
+
+    async def drops(scope, receive, send):
+        async def out(m):
+            if dead:
+                raise OSError("client disconnected")
+            await send(m)
+
+        await application(scope, receive, out)
+
+    s_ann, s_bob = Sock(ann), Sock(bob)
+    s_ann.ws = WebsocketCommunicator(drops, "/ws", headers=[(b"origin", b"https://andrewbeers.me")])
+    for s in (s_ann, s_bob):
+        await s.open()
+        await s.send(t="enter", world=wid)
+        await s.expect("entered")
+    assert here_names(await s_bob.expect("presence")) == ["Ann", "Bob"]
+    dead.append(True)
+    await s_bob.send(t="chat", text="anyone there?")  # (to everyone here, the dropped phone too)
+    await s_bob.expect("chat")
+    await asyncio.sleep(0.05)
+    await s_ann.ws.send_input({"type": "websocket.disconnect", "code": 1006})
+    assert here_names(await s_bob.expect("presence")) == ["Bob"]
+    await s_bob.close()

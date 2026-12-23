@@ -172,7 +172,12 @@ class Socket(AsyncWebsocketConsumer):
             await self.fail("unauthorized", "say hello with your token first", close=4401)
 
     async def send_json(self, msg):
-        await self.send(text_data=json.dumps(msg, separators=(",", ":")))
+        try:
+            await self.send(text_data=json.dumps(msg, separators=(",", ":")))
+        except OSError:
+            # The phone just dropped (uvicorn's ClientDisconnected). Its `websocket.disconnect` is next: were this to
+            # end the consumer, disconnect() would never run and the phone would stay in its world for ever.
+            pass
 
     async def fail(self, code, message, ref=None, close=None):
         msg = {"t": "error", "code": code, "message": message, **(ref or {})}
