@@ -117,6 +117,17 @@ What's missing:
    connections were unlimited and are now pooled (`server/fold/pool.py`), which was a likelier cause. Time a real
    invite on the live server before doing anything more.
 
+7. **A whole player is archived too, never deleted** (owner, 2026-12-23). Wherever a profile can be removed, in the app or the admin,
+   it's marked archived: signed out everywhere, off friends' lists, its worlds and saves kept. The owner restores it in Django,
+   with everything as it was: saves, worlds it owns, memberships, friends, the code to sign in. Say what becomes of a shared world
+   whose owner is archived: the others keep playing it. No way of deleting players, worlds or saves stays in the admin.
+8. **Django shows the QR codes** (admin; the kit's QR drawing or a small one on the server, no outside service): a world's invite code
+   and a player's friend code right on their page. The **private code** works like a password: hidden behind a Show button, each look
+   noted (who, whose, when), never in a list, a search, a link or the log. Reset private code beside it, for a lost phone.
+9. **Django exports saves:** one file per world, per player (all their games) or per game, in the app's own backup format
+   (`kit/backup.js`), so Settings → Restore opens it; whole and with its archived parts marked. Sign-in tokens and codes are never in
+   it. And **import**: puts one back as a new version, after a restore point.
+
 ## Tests that stay with what they test: plan (owner's go 2026-12-23: second)
 
 Goal: many people work at once, and a change waits only for its own tests, under a minute. **Touching one game never runs the
