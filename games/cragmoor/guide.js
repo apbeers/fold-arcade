@@ -20,7 +20,7 @@ export const GUIDE = [
     'between the bag and the hotbar (or a chest), or to wear armor. Hover over a slot to see what it is. To drop: drag it out, or Q.\n' +
     'Change any key, the mouse speed or Invert mouse in the pause menu → Controls. Graphics → Resolution there makes a big window faster.'],
   ['First day',
-    'Punch a tree (hold B) to get logs. Open crafting (SELECT) and turn logs into planks, then planks into a Workbench and sticks.\n' +
+    'New here, and not sure what to do first? Punch a tree (hold B) to get logs. Open crafting (SELECT) and turn logs into planks, then planks into a Workbench and sticks.\n' +
     'Make a Wooden Pickaxe by hand (3 planks and 2 sticks): with it you can mine stone, which gives rubble. Place the Workbench (X) and stand near it to make stone tools, which are better.\n' +
     'Before dark, make torches (stick + coal) and a shelter: monsters come out at night and in dark caves.\n' +
     'A Bedroll (3 planks and 3 hide or silk, at a Workbench) sets where you come back if you fall, and sleeping in it skips the night.'],

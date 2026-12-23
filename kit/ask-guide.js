@@ -1,5 +1,5 @@
-// Ask (kit/ask.js), the part that only thinks about words: which pieces of a game's guide fit a question (BM25), what
-// the model is told, the answer without a model, and where the game's little pictures go in a text. No page here,
+// Ask (kit/ask.js), the part that only thinks about words: which pieces of a game's guide fit a question (BM25, with
+// ask-meaning.js's help when it's here), and where the game's little pictures go in a text. No page here,
 // so plain Node tests it (kit/tests/ask-guide.mjs).
 //
 // A guide: [[title, text], ...], paragraphs split by \n. Pieces are its paragraphs, each with its topic's title.
@@ -45,42 +45,21 @@ export function rank(list, question, means) {
   }).sort((a, b) => b.score - a.score || a.i - b.i);
 }
 
-// The guide text the model gets, or '' when no word matches (then the guide answers, not the model): the best topic, its
-// paragraphs in the guide's own order (jumbled, a small model makes a jumbled answer), and one of another topic that fits
-// nearly as well. More than that only leads it astray. A topic over `budget` characters keeps its best paragraphs.
-export function contextFor(guide, question, { budget = 1800, means } = {}) {
-  const ranked = rank(pieces(guide), question, means), best = ranked[0], out = [];
-  if (!(best?.score > 0)) return '';
-  let used = 0;
-  const take = [], fits = (p) => { if (used && used + p.text.length > budget) return; take.push(p); used += p.text.length; };
-  ranked.filter((p) => p.topic === best.topic).forEach(fits);
-  const other = ranked.find((p) => p.topic !== best.topic);
-  if (other?.score > best.score * 0.6) fits(other);
-  take.sort((a, b) => (a.topic !== best.topic) - (b.topic !== best.topic) || a.i - b.i);
-  for (const p of take) out.push(`${p === take[0] || p.topic !== best.topic ? `${p.title}:\n` : ''}${p.text}`);
-  return out.join('\n').slice(0, budget);
-}
-// What the model is told. The guide goes right beside the question: far above it, a small model answers from what it
-// knows of real life instead.
-export const askMessages = (title, text, question) => [
-  { role: 'system', content: `You help players of the video game ${title}. It is not real life: things work only as the game guide says. Say what the guide says, in its own words. Never add anything that is not in it.` },
-  { role: 'user', content: `Game guide:\n${text}\n\nQuestion: ${question}\nAnswer from the game guide only, in 1 to 5 short sentences.` },
-];
-
-// Does the guide say this? Every sentence of the model's has to come from one sentence of the guide text it was given: the
-// same numbers, and no word it doesn't have. (Tried on the real model: about half of what it says is not so, with
-// the right text in front of it: "grain takes 24 hours", "a boat needs a saddle".) terms() drops the little words.
-export function saidBy(answer, text) {
-  const cut = (t) => t.split(/(?<=[.!?:])\s+|\n+/).map((x) => [...terms(x), ...(x.match(/\d+/g) || [])]).filter((w) => w.length), from = cut(text).map((w) => new Set(w));
-  const said = cut(answer);
-  return said.flat().length > 1 && said.every((w) => from.some((f) => w.every((x) => f.has(x))));
-}
-
 // The answer: the guide's own words. The pieces that fit best, by topic: [{ topic, title, text: [paragraphs] }], or none.
-export function guideAnswer(guide, question, { max = 3, means } = {}) {
-  const ranked = rank(pieces(guide), question, means).filter((r) => r.score > 0), out = [];
+//   near: how near each piece's meaning is to the question's (ask-meaning.js), when the model is here. Words still count:
+//   the model has never heard of a Workbench. (Weighed on 102 questions, 42 of them written to share no word with the
+//   guide: the right piece is on the screen for 91 of them, by words alone for 75.)
+const WORDS = 0.4, CLOSE = 0.55, FAR = 0.18;
+export function guideAnswer(guide, question, { max = 3, means, near } = {}) {
+  let ranked = rank(pieces(guide), question, means);
+  if (near?.some((n) => n != null)) {
+    const all = near.filter((n) => n != null).sort((a, b) => b - a), best = all[0], wide = best - all[all.length >> 1] || 1, most = Math.max(ranked[0].score, 4);
+    if (best < FAR && !(ranked[0].score > 0)) return [];                               // (nothing to do with the game)
+    ranked = ranked.map((p) => ({ ...p, score: 1 + ((near[p.i] ?? best - wide) - best) / wide + WORDS * p.score / most })).sort((a, b) => b.score - a.score || a.i - b.i);
+    ranked = ranked.filter((p) => p.score > ranked[0].score - CLOSE);
+  } else ranked = ranked.filter((r) => r.score > 0 && r.score >= ranked[0].score * 0.6);
+  const out = [];
   for (const p of ranked.slice(0, max)) {
-    if (p.score < ranked[0].score * 0.6) break;
     const at = out.find((o) => o.topic === p.topic);
     if (at) at.text.push(p.text); else out.push({ topic: p.topic, title: p.title, text: [p.text] });
   }

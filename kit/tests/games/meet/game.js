@@ -1,5 +1,7 @@
 // Meet: up to four phones in one room (`together`, chat), each driving its own square; the host keeps the clock,
 // and whoever takes over carries it on. Its menus have colours, shapes and a font of their own (`menuTheme`).
+import { GUIDE } from './guide.js';
+
 const W = 320, H = 225;
 let s;
 
@@ -34,11 +36,7 @@ export default {
   chat: true,
   corner: 60,
   ask: {
-    guide: [
-      ['Racing', 'Steer with the stick. Hold A to go, B to brake.\nA Red Berry gives a push: press X to use it. Berries grow back.'],
-      ['Friends', 'Pick Race friends and show your code. Up to four can meet.'],
-      ['Keys', 'Space: go. H: honk.'],
-    ],
+    guide: GUIDE, numbers: new URL('./guide.vec', import.meta.url).href,
     things: [{ id: 7, name: 'Red Berry', also: ['berry'] }], plain: ['the stick'],
     picture(ctx, id, x, y, size) { ctx.fillStyle = id === 7 ? '#e03040' : '#888'; ctx.fillRect(x + size / 4, y + size / 4, size / 2, size / 2); },
     tips: ['How do I use a berry?'],

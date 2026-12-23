@@ -51,7 +51,7 @@ export const PARTS = {
   'duo.js': ['lockstep.mjs'], 'lockstep.js': ['duo.mjs'],
   'smooth.js': ['session.mjs'],
   'talk.js': ['online*'], 'corner.js': ['online.cjs'],
-  'ask.js': [], 'ask-ahead.js': ['ask.cjs'], 'ask-chat.js': ['ask*'], 'ask-model.js': ['ask*', 'retired.mjs'], 'ask-worker.js': ['ask.cjs'], 'ask.css': ['ask.cjs'], 'vendor/web-llm/': ['ask.cjs'], 'dom.js': ['online*'],
+  'ask.js': [], 'ask-ahead.js': ['ask.cjs'], 'ask-chat.js': ['ask*'], 'ask-meaning.js': ['ask*'], 'ask.css': ['ask.cjs'], 'vendor/minilm/': ['ask*'], 'dom.js': ['online*'],
   'qr.js': PEOPLE, 'vendor/qr.min.js': PEOPLE, 'codes.js': PEOPLE, 'people.js': PEOPLE,
   'share.js': PEOPLE, 'share.css': PEOPLE, 'share-game.js': PEOPLE,
   'home-people.js': ['home-header.cjs', 'people.cjs'],

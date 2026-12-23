@@ -4,7 +4,7 @@
 //   node kit/tests/ask-guide.mjs
 
 import { check, done } from '../../tools/tests/lib/kit-stub.mjs';
-import { askMessages, contextFor, guideAnswer, marker, plurals, saidBy } from '../ask-guide.js';
+import { guideAnswer, marker, plurals } from '../ask-guide.js';
 
 const GUIDE = [
   ['Tools', 'A pickaxe takes 2 sticks and 3 planks.\nBetter tools last longer.'],
@@ -16,15 +16,13 @@ check('a question finds its topic', first('How do I make a pickaxe?')?.title ===
 check('…whatever the ending of its words', first('planting a seed')?.title === 'Farming' && first('friends?')?.title === 'Friends');
 check('…also where the word changes', guideAnswer([['Dying', 'Your things wait.']], 'I died!').length === 1);
 check('a question the guide knows nothing about finds nothing', guideAnswer(GUIDE, 'what about zebras').length === 0);
-check('the model gets the pieces that fit, within its room', contextFor(GUIDE, 'pickaxe').startsWith('Tools:') && contextFor(GUIDE, 'pickaxe', { budget: 40 }).length <= 40 && contextFor(GUIDE, 'zebra') === '');
-check('…in the guide’s own order, whichever fits best', contextFor(GUIDE, 'wheat').indexOf('Plant seeds') < contextFor(GUIDE, 'wheat').indexOf('Wheat grows') && contextFor(GUIDE, 'wheat').includes('Plant seeds'), contextFor(GUIDE, 'wheat'));
 check('a player’s own word finds the guide’s', !guideAnswer(GUIDE, 'corn').length && guideAnswer(GUIDE, 'corn', { means: { corn: 'wheat' } })[0]?.title === 'Farming');
-check('…and is told to keep to them, right beside the question', /guide only/.test(askMessages('X', 'y', 'q?')[1].content) && /y\n\nQuestion: q\?/.test(askMessages('X', 'y', 'q?')[1].content));
-// what the real model said of Cragmoor's guide (2026-12-23), with the right text in front of it
-const FARM = 'Cows eat grain, hens eat seeds.\nFeed a horse crabapples until it likes you. A Saddle is made at a Workbench. Cook fish at a Forge.\nCrops are ripe in about 2 to 3 minutes. Iron ore is deep.';
-check('what the guide says too may be shown', saidBy('Cows eat grain.', FARM) && saidBy('Crops are ripe in 2 to 3 minutes. Feed a horse crabapples.', FARM));
-const MADE_UP = ['Grain takes 24 hours to grow.', 'Crops are ripe in about 7 minutes.', 'Feed a horse with apples until it likes you.', 'To make a boat, get a Saddle from a Workbench and then cast the rod at a Forge.', 'Cows eat grain. Water the wheat gently until it has roots.', 'At a Forge.', ''];
-check('what it made up is not', !MADE_UP.some((t) => saidBy(t, FARM)), MADE_UP.filter((t) => saidBy(t, FARM)).join(' | '));
+// near: how near each of the five pieces is in meaning (ask-meaning.js)
+const by = (q, ...near) => guideAnswer(GUIDE, q, { near }).map((a) => `${a.title}×${a.text.length}`).join();
+check('what a question means finds a piece it shares no word with', by('my plants look thirsty', 0.05, 0, 0.5, 0.2, 0) === 'Farming×1', by('my plants look thirsty', 0.05, 0, 0.5, 0.2, 0));
+check('…words still count', by('friend', 0.1, 0.1, 0.3, 0.1, 0.28).startsWith('Friends'), by('friend', 0.1, 0.1, 0.3, 0.1, 0.28));
+check('…far from all of it is nothing', by('capital of France', 0.05, 0, 0.1, 0.02, 0) === '');
+check('…a piece without its numbers goes by words', guideAnswer(GUIDE, 'pickaxe', { near: [null, 0.1, 0.12, 0.1, 0.1] }).length > 0);
 
 const mark = marker({ things: [{ id: 1, name: 'Stick' }, { id: 2, name: 'Berry', also: ['fruit'] }, { id: 3, name: 'Stone Pickaxe' }, { id: 4, name: 'Stone' }, { id: 5, name: 'Button', exact: true }, { id: 6, name: 'Torch' }], plain: ['the stick'] });
 const got = (t) => mark(t).filter((p) => typeof p !== 'string').map((p) => p.thing ?? p.button ?? p.key).join(' ');

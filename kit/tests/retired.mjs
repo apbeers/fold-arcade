@@ -55,9 +55,12 @@ const urls = async (caches, name) => ((await caches.keys()).includes(name) ? (aw
 }
 {
   const { caches, vault } = await phone();
-  vault.m.set('platform/device/ask.model', 'Qwen');
+  for (const k of [...vault.m.keys()]) if (k.includes('helper.')) vault.m.delete(k);
+  vault.m.set('platform/device/ask.model', 'Qwen').set('platform/device/ask.off', true);
+  const run = await caches.open('fa-runtime');
+  for (const f of ['ask-worker.js', 'vendor/minilm/v1.bin']) await run.put(`https://x.test/kit/${f}`, new Response('x'));
   await clearRetired({ vault, caches });
-  check('a phone that has got the helper again (Ask is back) keeps it all, engine too', (await urls(caches, 'webllm/model'))?.length === 1 && (await urls(caches, 'webllm/wasm'))?.length === 1 && (await urls(caches, 'fa-runtime')).some((u) => u.includes('web-llm')));
-  check('…and the old records go, the new stay', !vault.m.has('platform/device/helper.model') && vault.m.has('platform/device/ask.model'));
+  check('the model Ask had the second time goes too, its records last', !(await caches.keys()).some((n) => n.startsWith('webllm')) && ![...vault.m.keys()].some((k) => k.includes('ask.')));
+  check('…the small one it has now stays', (await urls(caches, 'fa-runtime')).filter((u) => /kit/.test(u)).join() === 'https://x.test/kit/vendor/minilm/v1.bin', (await urls(caches, 'fa-runtime')).join());
 }
 done();

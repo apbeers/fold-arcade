@@ -1,6 +1,6 @@
 // Ask: a question about the game, answered on the device from the game's own guide. This file is what every start loads:
-// the "?" button (corner.js), its key on a computer, and the little pictures (marks). The chat itself (ask-chat.js), and
-// the model that words the answers (ask-model.js), load only when a player opens it.
+// the "?" button (corner.js), its key on a computer, and the little pictures (marks). The chat itself (ask-chat.js) loads
+// only when a player opens it.
 //
 // A game turns it on with
 //   ask: {
@@ -9,6 +9,7 @@
 //     picture(ctx, id, x, y, size) {},   // draws one
 //     same: { b: 'zr' },               // on a computer another button's key does what the guide says of B
 //     means: { wheat: 'grain' },       // players' words, and the guide's for the same: what makes it find the right part
+//     numbers: new URL('./guide.vec', import.meta.url).href,       // what the guide means (node tools/ask.mjs guides makes it)
 //     tips: ['How do I …?'],             // questions to start with
 //     shown(k) {},                       // false while a screen of the game's own is up: no "?" button then
 //   }

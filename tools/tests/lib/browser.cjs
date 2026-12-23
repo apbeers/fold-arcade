@@ -60,6 +60,7 @@ async function launch({ gl = false, args = [] } = {}) {
 //      waits on them. The game runs and lays out its frame (R.frame) as ever; draw3d(p, Infinity) draws all again.
 //      low: Cragmoor starts with Graphics set to Low, as a player can (2 s less for each start here). For tests that
 //      don't look at its pictures;
+//      askModel: get Ask's 17 MB in the background, as a phone does (kit/ask-ahead.js); else the page says it saves data;
 //      quality: let Auto graphics quality (kit/quality.js) change levels: software WebGL misses every frame,
 //      so by default it measures but stays at its start, and the looks a test sets are the ones drawn) }
 async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
@@ -71,6 +72,7 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
   if (o.low || o.fast3d) await ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch { /* no storage: as it is */ } }, smallRecord('cragmoor', 'device', 'graphics', { mode: 'low' }));
   await ctx.addInitScript((o) => {
     if (!o.quality) window.__FA_QUALITY_STILL__ = true;
+    if (!o.askModel) Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
     // the phone's stand-ins; each gives the browser's own value again while asComputer(p) has made the page a computer's
     const fake = (obj, name, value) => {
       const d = Object.getOwnPropertyDescriptor(obj, name) || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(obj), name);

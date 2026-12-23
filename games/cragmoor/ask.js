@@ -12,6 +12,7 @@ const ALSO = {
 };
 export const ASK = {
   guide: GUIDE,
+  numbers: new URL('./guide.vec', import.meta.url).href,        // (after a change to the guide: node tools/ask.mjs guides)
   things: ITEMS.flatMap((it, id) => (it ? [{ id, name: it.name, also: ALSO[it.name], exact: it.name === 'Button' }] : [])),
   // (words that sound like an item: the thumb stick, an arrow on the screen, "it snows", what a tool is made of)
   plain: ['left stick', 'the stick', 'white arrow', 'an arrow that', 'hide the', 'it snows', 'or snows', 'always snows', 'bare dirt', 'tilled soil tramples', 'the arrow points', 'follow the arrow', 'cooked meat', 'stick to', 'stick where',

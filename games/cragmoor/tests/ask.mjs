@@ -3,8 +3,10 @@
 //
 //   node games/cragmoor/tests/ask.mjs
 
+import { readFileSync } from 'node:fs';
 import { check, done } from '../../../tools/tests/lib/kit-stub.mjs';
 import { guideAnswer, marker } from '../../../kit/ask-guide.js';
+import { openModel, openVectors } from '../../../kit/ask-meaning.js';
 import { ASK } from '../ask.js';
 import { GUIDE, wrapGuide } from '../guide.js';
 import { ITEMS } from '../defs.js';
@@ -38,6 +40,14 @@ const about = (q) => { const a = guideAnswer(GUIDE, q, { means: ASK.means })[0];
 check('the questions it offers have their answer', /2 sticks and 3 .*planks for a wooden pickaxe/.test(about(ASK.tips[0])) && /iron ore deeper/.test(about(ASK.tips[1])) && /Bedroll/.test(about(ASK.tips[2])) && /^Playing together/.test(about(ASK.tips[3])), ASK.tips.map(about).join(' | ').slice(0, 300));
 // (each was asked by a player, or answered wrongly once)
 const ASKED = [['How do I farm wheat', /Hoe.*within 4 blocks of water.*plant the seeds.*2 to 3 minutes/], ['How long does wheat take to grow?', /2 to 3 minutes/], ['why won’t my crops grow', /Crops need water/], ['how do I get away from zombies', /monsters/i], ['how do I run faster', /sprint/], ['the game is laggy', /Graphics/], ['how do I tame a horse', /crabapples/], ['how do I make a boat', /5 planks/], ['how can I give my wife something', /drop it near them/], ['how do I get leather', /hide/]];
+const read = (f) => { const b = readFileSync(new URL(f, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+const model = openModel(read('../../../kit/vendor/minilm/v1.bin')), near = openVectors(read('../guide.vec'), GUIDE);
+const old = near(model.embed('')).filter((n) => n === null).length;
+check('every paragraph of the guide has its numbers (after a change to the guide: node tools/ask.mjs guides)', !old, `${old} without`);
+// (no word of these is in the guide where the answer is, or few: the small model finds them)
+const MEANT = [['I just started, what should I do first', /Punch a tree/], ['how do I travel quicker', /sprint|horse/], ['how do I kill something far away', /Hold the bow/], ['how do I cross a lake', /A Boat/], ['can I get a kitten', /cat meat/], ['where do I put my extra junk', /Chests/], ['what does lava do', /magma/], ['I got killed and lost everything', /drops where you fell/], ['How do I farm wheat', /within 4 blocks of water/]];
+const unmet = MEANT.filter(([q, re]) => !re.test(guideAnswer(GUIDE, q, { means: ASK.means, near: near(model.embed(q)) }).flatMap((a) => a.text).join(' ')));
+check('…and questions that only mean the same find theirs', !unmet.length, unmet.map(([q]) => q).join(' | '));
 const wrong = ASKED.filter(([q, re]) => !re.test(guideAnswer(GUIDE, q, { means: ASK.means }).flatMap((a) => a.text).join(' ')));
 check('questions in a player’s own words find their answer', !wrong.length, wrong.map(([q]) => q).join(' | '));
 check('“I died” finds where your things are', /drops where you fell/.test(about('I died! Where are my things?')), about('I died! Where are my things?'));
