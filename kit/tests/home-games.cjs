@@ -93,6 +93,11 @@ const info = (p) => p.evaluate(() => { const f = document.getElementById('fa-gam
     check(`${name}: a favorite goes first`, await until(() => p.evaluate(() => document.querySelector('#games .game').dataset.id === 'meet' && !!document.querySelector('#games .game .fav'))) && !!await until(async () => /In your favorites/.test(await info(p))), await info(p));
     await p.keyboard.press('Escape');
     check(`${name}: Esc closes it`, await until(async () => !(await info(p))));
+    // held while the page is too busy to notice in time (a slow phone): still a hold, and the game doesn't open
+    await p.evaluate(() => setTimeout(() => { for (const end = performance.now() + 900; performance.now() < end;); }, 100));
+    await p.mouse.move(at.x + 30, at.y + 30); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up();
+    check(`${name}: held on a busy page: the details, not the game`, await until(() => info(p).catch(() => '')) && /index\.html/.test(p.url()), p.url());
+    await p.keyboard.press('Escape'); await until(async () => !(await info(p)));
     // moved while held (the page being scrolled): no details
     await p.mouse.move(at.x + 30, at.y + 30); await p.mouse.down(); await p.mouse.move(at.x + 30, at.y + 60); await p.waitForTimeout(600);
     check(`${name}: scrolling isn't holding`, !(await info(p)));

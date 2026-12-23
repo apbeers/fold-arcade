@@ -72,12 +72,14 @@ export function mountHomeGames({ goOn, recent, all, games, summary }) {
   }, true);
   // Held still for a moment, or a right click: the details, and the tap that ends it doesn't open the game
   function holds(a, id) {
-    let timer = 0, from = null, held = false;
+    let timer = 0, from = null, held = false, since = 0;
     const stop = () => { clearTimeout(timer); timer = 0; };
     const show = () => { stop(); held = true; details(id); };
-    a.addEventListener('pointerdown', (e) => { held = false; if (e.button) return; from = [e.clientX, e.clientY]; stop(); timer = setTimeout(show, HOLD_MS); });
+    a.addEventListener('pointerdown', (e) => { held = false; if (e.button) return; since = e.timeStamp; from = [e.clientX, e.clientY]; stop(); timer = setTimeout(show, HOLD_MS); });
     a.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > SLOP) stop(); });
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) a.addEventListener(ev, stop);
+    // (a busy page hears of the finger lifting before its own timer: how long it was really down decides)
+    a.addEventListener('pointerup', (e) => { if (timer && e.timeStamp - since >= HOLD_MS) show(); else stop(); });
+    for (const ev of ['pointercancel', 'pointerleave']) a.addEventListener(ev, stop);
     a.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!menu.open) show(); });
     a.addEventListener('click', (e) => { if (held) { held = false; e.preventDefault(); } });
   }
