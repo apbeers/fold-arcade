@@ -77,8 +77,9 @@ tools/tests/browser/android.cjs 17
 tools/tests/browser/arcade.cjs 6
 tools/tests/browser/cloud-trouble.cjs 9
 tools/tests/browser/cragmoor-fog.cjs 35
+tools/tests/browser/cragmoor-looks-lamps.cjs 38
 tools/tests/browser/cragmoor-looks-sky.cjs 42
-tools/tests/browser/cragmoor-looks.cjs 45
+tools/tests/browser/cragmoor-looks.cjs 35
 tools/tests/browser/cragmoor-menus.cjs 7
 tools/tests/browser/cragmoor-perf.cjs 38
 tools/tests/browser/cragmoor-together.cjs 23

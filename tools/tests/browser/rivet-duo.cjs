@@ -36,7 +36,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
   await A.p.screenshot({ path: path.join(OUT, 'rivet-duo-waiting.png'), clip: TOP });
   await key(B, 'ArrowDown'); await key(B, 'z');
   await joinByCode(B.p, code);
-  await until(async () => /Start mission/.test(await menu(A)) && /Wren/.test(await menu(B)), 15000);
+  await until(async () => /Start mission/.test(await menu(A)) && /Waiting for/.test(await menu(B)), 15000);
   check('the phones connect and wait in the lobby', /Start mission/.test(await menu(A)) && /Waiting for/.test(await menu(B)), `${await menu(A)} // ${await menu(B)}`);
   await A.p.screenshot({ path: path.join(OUT, 'rivet-duo-lobby-host.png'), clip: TOP });
   await B.p.screenshot({ path: path.join(OUT, 'rivet-duo-lobby.png'), clip: TOP });

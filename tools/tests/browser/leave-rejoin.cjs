@@ -147,7 +147,8 @@ const LIMIT = 15000;
     await A.p.evaluate(() => window.__well());
     r = await ends(A, await openIt(A, name), hosting(A));
     check('…and when storage answers again, the world opens, a cancelled try in nobody’s way', r.ok === 'playing', JSON.stringify({ ...r, at: await at(A), said: await said(A) }));
-    check('no errors', !A.p.errors.length, A.p.errors.join('; ').slice(0, 300));
+    const errs = A.p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|status of 409/.test(e));   // (the network taken away above; the world's lease still held for a moment)
+    check('no errors', !errs.length, errs.join('; ').slice(0, 300));
    }]);
   } catch (e) { check('the test ran to its end', false, e.stack.slice(0, 400)); }
   await b.close();
