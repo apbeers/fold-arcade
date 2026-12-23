@@ -346,7 +346,7 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
     if (sh.blocked) { setTimeout(() => newerProgress(store, key, theirs), 2000); return; }      // (folded: once it's open again)
     sh.newerWaits = () => {
       sh.newerWaits = null;
-      if (store === 'save') { autosave(); return; }       // (the slot puts theirs aside itself)
+      if (store === 'save') { k.save.chosen(); autosave(); return; }       // (the slot puts theirs aside itself)
       const wid = store.slice(6);
       vault.keepCopy(entry.id, store, key, theirs);
       k.worlds.mine(wid).get().then((me) => (me == null ? null : vault.keepCopy(entry.id, store, 'player.me', me)), () => {}).then(() => autosave());

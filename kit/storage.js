@@ -157,6 +157,8 @@ export function makeSave(id, version = 1, migrations = {}, slot = null, v = V) {
     // Nothing played since it was read or last written: not written again (a new time would beat real progress
     // made on another device).
     write(data) { return isReadOnly(id) ? false : mem.has('slot') && !slot.unread && slot.json === JSON.stringify(data) ? true : put('slot', { v: version, at: Date.now(), data }); },
+    // The player chose to go on with the game that's open: the next write counts, with nothing new in it too.
+    chosen() { slot.json = undefined; },
     clear() { if (!isReadOnly(id) && mem.has('slot')) drop('slot'); },
     exists() { return !!mem.get('slot'); },
     // Another device's newer save, here since the game opened (or null), and being told of one.
