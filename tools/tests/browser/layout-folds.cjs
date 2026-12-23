@@ -46,7 +46,7 @@ const notCut = (s) => !!s.menu && s.menu.over <= 1 && s.menu.rect[1] >= s.game[1
 const lagInit = () => { const d = Object.getOwnPropertyDescriptor(window, 'innerHeight'); const real = d?.get ? () => d.get.call(window) : () => d.value;
   Object.defineProperty(window, 'innerHeight', { get() { return window.__lag != null ? window.__lag : real(); }, configurable: true }); };
 
-async function open(browser(game), game, vp, { prep, late, query = '' } = {}) {
+async function open(b, game, vp, { prep, late, query = '' } = {}) {
   const { ctx, p } = await page(b, vp, { ...O, fast3d: game === 'cragmoor', draws: game === 'cragmoor' ? 'asked' : undefined });
   await p.clock.install();
   await ctx.addInitScript(lagInit);
