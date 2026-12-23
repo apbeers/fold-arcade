@@ -13,9 +13,8 @@ shared worlds alone; phones archive too, nothing is deleted (`docs/saves.md`); r
 a world's owner can take all of it back to an earlier day, two weeks back; Heroku's daily database
 backup, restored and read once a month to prove it works (Actions > Try a database backup; first done 2026-12-23).
 
-What's missing:
-6. **A test of the promise:** an old copy of a shared world, two members, goes through every delete, leave, clear, sign-out, version change
-   and host swap, and is still whole. Tests and agents never touch the live server's data.
+`bots/world-promise.mjs` takes one shared world through all of it, and fails when a copy is no longer whole. Tests and agents never touch
+the live server's data. Still to do: items 7 to 9 below.
 
 ## From playing (owner's go 2026-12-23: third, after the tests)
 
