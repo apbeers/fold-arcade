@@ -38,7 +38,14 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 Goal: the full suite in under 2 minutes, start to finish, on GitHub's free machines. Every check stays, and so does every
 time limit that protects a player.
 
-NUMBERS
+On GitHub, 2026-12-23 (run 51235083029; before: 51123073329). GitHub's machines differ, so a run can take half as long again.
+
+| | Files | Total work | Start to finish |
+|---|---|---|---|
+| Bots | 76 (was 67) | 405 s (was 887) | 67 s (was 163) |
+| Browser | 43 (was 33) | 894 s (was 1051) | 454 s (was 532) |
+
+The browser part is what's left: at two files at a time, about 4 machines for it would come to 2 minutes, plus setup.
 
 - **Split the full run over more GitHub machines** (`tests.yml`, now 2), balanced by measured times (`tools/tests/times.txt`);
   every file runs exactly once, checked. Trim each machine's setup. The deploy gate uses the same split when it has a lot

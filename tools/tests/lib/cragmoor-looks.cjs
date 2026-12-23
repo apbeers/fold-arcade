@@ -1,8 +1,8 @@
-// The Cragmoor looks tests' shared start (browser/cragmoor-looks.cjs, cragmoor-looks-sky.cjs): a world opened with
+// The Cragmoor looks tests' shared start (browser/cragmoor-looks*.cjs): a world opened with
 // Shaders on and shadows off, still (the clock stopped, clear skies, no creatures, the shaders' clock held), its
 // frames laid out but not drawn, and the tools to build a scene, take a picture of it (straight from the canvas,
 // after the bloom and grade), compare two, save one to tools/tests/out/looks-<name>.png, and time an effect's
-// main-thread cost and count its draw calls. Each file builds its own scenes on it, so the two run side by side.
+// main-thread cost and count its draw calls. Each file builds its own scenes on it, so they run side by side.
 
 const path = require('node:path');
 const fs = require('node:fs');
