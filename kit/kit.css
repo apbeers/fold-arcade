@@ -151,7 +151,7 @@ body[data-locked="1"] #fa-game { cursor: none; }
 .fa-ctl-mouse { display: flex; gap: 22px; align-items: center; color: var(--fa-soft); font-size: 14px; }
 .fa-ctl-mouse label { display: flex; align-items: center; gap: 6px; }
 /* the key hint over the game (desktop.js keyBar, controls.js keyHint) */
-#fa-keyhint { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 24; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 5px 14px; border-radius: 10px; background: var(--fa-veil); color: var(--fa-on-veil); font: 13px/1.35 var(--fa-mono); text-align: center; pointer-events: none; transition: opacity 1.5s; opacity: 1; }
+#fa-keyhint { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 24; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 5px 14px; border-radius: 10px; background: var(--fa-veil); color: var(--fa-on-veil); font: 13px/1.35 var(--fa-mono); text-align: center; pointer-events: none; transition: opacity 1.5s; opacity: 1; }
 #fa-keyhint[hidden] { display: none; }
 #fa-keyhint.fade { opacity: 0; }
 #fa-keyhint span { white-space: nowrap; }

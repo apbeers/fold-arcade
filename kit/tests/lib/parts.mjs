@@ -9,7 +9,8 @@ const LOOK = ['frame.cjs', 'menu-theme.cjs'];
 
 export const PARTS = {
   // the shell kit.js starts
-  'input.js': ['touch.cjs', 'desktop.cjs'],
+  'input.js': ['touch.cjs', 'desktop.cjs', 'controller.cjs'],
+  'controller.js': ['input.mjs', 'frame.cjs'],
   'controls.js': ['input.mjs', 'desktop.cjs'],
   'pad.js': ['touch.cjs', 'layout.cjs', 'play.cjs'],
   'desktop.js': ['touch.cjs'],

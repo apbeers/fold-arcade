@@ -112,6 +112,7 @@
     import { bestScore } from './kit/storage.js';
     import { arcadeSummary, playTime } from './kit/achievements.js';
     import { opening, watchFrames } from './kit/opening.js';
+    import { mountPagePad } from './kit/controller.js';
     opening.step('data');
     await migrate({ wait: 5000 });
     const summary = arcadeSummary();
@@ -142,6 +143,7 @@
     const asked = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
     if (asked) { asked.open = true; asked.scrollIntoView({ block: 'center' }); }
     opening.done(); watchFrames();
+    mountPagePad();
     startApp();
   </script>
 </body>

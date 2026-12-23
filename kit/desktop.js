@@ -7,6 +7,7 @@
 
 import { loadKeys } from './input.js';
 import { createControls, keyHint } from './controls.js';
+import { connected, padHint } from './controller.js';
 
 const h = (tag, attrs = {}, ...children) => { const n = Object.assign(document.createElement(tag), attrs); n.append(...children); return n; };
 
@@ -103,20 +104,23 @@ export function createDesktop(sh) {
   const clickHint = h('div', { id: 'fa-click', hidden: true }, h('b', { textContent: 'Click to play' }), h('span', { textContent: 'P or Esc: menu' }));
   gameBox.append(clickHint);
   function showClickHint() {
-    const on = canLock() && !locked() && !sh.overlayStep && !controls.open;
+    const on = canLock() && !locked() && !sh.overlayStep && !controls.open && input.by !== 'pad';
     if (clickHint.hidden === on) clickHint.hidden = !on;
   }
-  // The keys on screen (computers): a line of the game's main keys across the top of the window, while the
-  // pause menu is open and for the first seconds of play (each time play starts again).
+  // The keys on screen (a computer, or with a real controller its buttons): a line of the game's main keys across the
+  // top of the window, while the pause menu is open and for the first seconds of play (each time play starts again).
   const keyBar = h('div', { id: 'fa-keyhint', hidden: true });
   document.body.append(keyBar);
-  let keyBarUntil = 0;
+  let keyBarUntil = 0, barFor = '';
   const clearKeys = () => { keyBar.textContent = ''; };      // (written again when next shown)
   const showKeys = (secs = 10) => { keyBarUntil = performance.now() + secs * 1000; };
   function updateKeyBar() {
-    const on = sh.L?.mode === 'desktop' && !sh.blocked && !controls.open && !sh.overlayStep && (sh.menuOpen || performance.now() < keyBarUntil);
+    const pad = (sh.L?.mode === 'controller' || input.by !== 'keys') && connected(), who = pad ? pad.family : 'keys';
+    if (who !== barFor) { barFor = who; clearKeys(); if (pad) showKeys(); }      // (picked up another: what its buttons do)
+    // (a phone on its side has no room for it over the menu)
+    const on = (sh.L?.mode === 'desktop' || (pad && sh.L?.mode === 'controller')) && !sh.blocked && !controls.open && !sh.overlayStep && (sh.menuOpen ? innerHeight > 500 : performance.now() < keyBarUntil);
     if (on && !keyBar.textContent) {   // one piece per key, each kept on one line
-      const parts = keyHint(input, game.padLabels, !!game.mouseLook).split('   ·   ');
+      const parts = (pad ? padHint(input, game, pad.family) : keyHint(input, game.padLabels, !!game.mouseLook)).split('   ·   ');
       keyBar.replaceChildren(...parts.flatMap((t, i) => [...(i ? [' · '] : []), h('span', { textContent: t })]));
     }
     keyBar.classList.toggle('fade', on && !sh.menuOpen && keyBarUntil - performance.now() < 1500);

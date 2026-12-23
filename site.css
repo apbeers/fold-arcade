@@ -211,3 +211,6 @@ input[type=range] { accent-color: var(--fa-link); }
 .row button.on { border: 2px solid var(--fa-sel-line); box-shadow: 0 0 0 2px var(--fa-sel-glow); }
 .row-acts { display: flex; gap: 6px; flex: none; }
 .friend-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* A real controller on a page (kit/controller.js): where it is, and what its buttons do */
+.pad-at { outline: 3px solid var(--fa-link) !important; outline-offset: 2px; border-radius: 10px; }
+.pad-line { position: fixed; z-index: 5; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 5px 14px; border-radius: 10px; background: var(--fa-veil); color: var(--fa-on-veil); font: 13px/1.35 var(--fa-mono); pointer-events: none; white-space: nowrap; }

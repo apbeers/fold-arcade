@@ -33,6 +33,7 @@
 // for the wheel's notches (wheel()). Keys typed into a text box never do.
 
 // zl / zr are the triggers (controller), the look pad's hold / tap ('fps' controller) and the mouse buttons.
+import { buttonOf, familyOf } from './controller.js';
 import { PLATFORM } from './vault.js';
 import { makePrefs } from './prefs.js';
 
@@ -84,8 +85,6 @@ const typing = (t) => !!t && (t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(
 // Browser shortcuts with Ctrl kept working even when the key is bound (reload, new tab, zoom, ...).
 const CTRL_FREE = new Set(['KeyR', 'KeyT', 'KeyN', 'KeyW', 'KeyL', 'Tab', 'Minus', 'Equal', 'Digit0', 'F5']);
 
-// "Standard" Gamepad API mapping (Xbox / PlayStation / MFi controllers on iOS).
-const PAD_BUTTONS = { 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'l', 5: 'r', 6: 'zl', 7: 'zr', 8: 'select', 9: 'start', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 const DEADZONE = 0.2;
 const STICK_AS_DPAD = 0.5;
 
@@ -94,6 +93,8 @@ export class Input {
     this.touch = new Set();          // held by the on-screen controller
     this.keys = new Set();           // held by the keyboard
     this.gamepad = new Set();        // held by a real controller
+    this.onPad = null;               // kit hook: a button of a real controller went down
+    this.by = null;                  // what was used last: 'pad' (a real controller), 'keys', or null (touch, nothing yet)
     this.touchAxes = { lx: 0, ly: 0, rx: 0, ry: 0 };
     this.padAxes = { lx: 0, ly: 0, rx: 0, ry: 0 };
     this.latched = new Set();        // went down since the last step (catches taps shorter than a frame)
@@ -180,7 +181,7 @@ export class Input {
 
   pressCode(code) {
     if (this.codes.has(code)) return;
-    this.codes.add(code); this.codeLatch.add(code);
+    this.codes.add(code); this.codeLatch.add(code); this.by = 'keys';
     for (const n of this.byCode.get(code) || []) this.latched.add(this.map(n));
   }
   releaseCode(code) { this.codes.delete(code); }
@@ -231,12 +232,14 @@ export class Input {
   }
 
   pollGamepads() {
-    this.gamepad.clear();
+    const held = this.gamepad;
+    this.gamepad = new Set();
     this.padAxes = { lx: 0, ly: 0, rx: 0, ry: 0 };
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const gp of pads) {
       if (!gp) continue;
-      gp.buttons.forEach((btn, i) => { if (btn.pressed && PAD_BUTTONS[i]) this.gamepad.add(PAD_BUTTONS[i]); });
+      const family = familyOf(gp.id);
+      gp.buttons.forEach((btn, i) => { const b = btn.pressed && buttonOf(i, family); if (b) this.gamepad.add(b); });
       if (gp.buttons[16]?.pressed && !this.homeWasDown) this.onSystem?.('menu');
       this.homeWasDown = !!gp.buttons[16]?.pressed;
       AXES.forEach((name, i) => {
@@ -244,6 +247,8 @@ export class Input {
         if (Math.abs(v) > Math.abs(this.padAxes[name])) this.padAxes[name] = Math.abs(v) < DEADZONE ? 0 : v;
       });
     }
+    if (AXES.some((n) => Math.abs(this.padAxes[n]) > STICK_AS_DPAD)) this.by = 'pad';
+    if ([...this.gamepad].some((b) => !held.has(b))) { this.by = 'pad'; this.onPad?.(); }
   }
 
   // Called by the kit before each fixed update step.

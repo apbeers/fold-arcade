@@ -16,6 +16,7 @@ Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => pad
 const key = (type, code, repeat = false) => { let prevented = false; for (const fn of listeners[type] || []) fn({ code, repeat, preventDefault: () => { prevented = true; } }); return prevented; };
 const { Input, KEYS, loadKeys } = await import('../input.js');
 const { keyHint, rows } = await import('../controls.js');
+const { familyOf, padHint } = await import('../controller.js');
 
 const input = new Input();
 const step = (fn = () => {}) => { input.beginStep(); const r = fn(); input.endStep(); return r; };
@@ -59,6 +60,19 @@ const step = (fn = () => {}) => { input.beginStep(); const r = fn(); input.endSt
   const pad = step(() => [input.held('a'), input.axis('lx'), input.axis('ly')]);
   pads = []; step();
   check('a controller: its A button, a stick inside the dead zone reads 0, outside it reads as is', pad[0] === true && pad[1] === 0 && pad[2] === -0.9, JSON.stringify(pad));
+}
+// ---- real controllers: what is printed on them, and the line that says what they do
+{
+  const low = (id) => { pads = [{ id, buttons: [{ pressed: true }], axes: [0, 0, 0, 0] }]; const r = step(() => ['a', 'b'].filter((b) => input.held(b)).join()); pads = []; step(); return r; };
+  const ids = { xbox: ['Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', 'Xbox Wireless Controller Extended Gamepad'], playstation: ['DualSense Wireless Controller Extended Gamepad', 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)'],
+    nintendo: ['Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', 'Joy-Con (L/R) Extended Gamepad'], other: ['8BitDo Zero', ''] };
+  check('which kind a controller is', Object.entries(ids).every(([f, l]) => l.every((id) => familyOf(id) === f)), JSON.stringify(Object.values(ids).flat().map(familyOf)));
+  check('A is the button that says A: the lowest one, on a Nintendo controller the one that says B there', low(ids.xbox[0]) === 'a' && low(ids.playstation[0]) === 'a' && low(ids.nintendo[0]) === 'b', `${low(ids.xbox[0])} ${low(ids.nintendo[0])}`);
+  const game = { padLabels: { a: 'JUMP', b: 'BRAKE' }, keys: { up: { label: 'Drive' }, x: { label: 'Jump' } } };
+  const hint = padHint(input, game, 'playstation');
+  check('the line names its own buttons and what the game does with them', hint === 'Stick: drive   ·   ✕ / □: Jump   ·   ○: Brake   ·   Options: menu', hint);
+  input.remap = { a: 'b', b: 'a' };
+  check('…where the player moved them in Settings', padHint(input, { padLabels: { a: 'JUMP' } }, 'xbox').includes('B: Jump')); input.remap = {};
 }
 // ---- remapping, disabling, the pointer, reset
 {

@@ -124,6 +124,7 @@
     import { mountHomeGames } from './kit/home-games.js';
     import { GAMES } from './games/games.js';
     import { screenMode } from './kit/layout.js';
+    import { mountPagePad } from './kit/controller.js';
     import { buildLine } from './kit/diagnostics.js';
     import { arcadeSummary } from './kit/achievements.js';
     import { opening, watchFrames } from './kit/opening.js';
@@ -147,6 +148,7 @@
     };
     showNotice();
     addEventListener('resize', () => setTimeout(() => { showNotice(); showBuild(); }, 200));
+    mountPagePad({ onChange: showNotice });      // a real controller: moves between the games, and starts them
     const summary = arcadeSummary();
     document.querySelector('.sub').hidden = summary.plays > 0;       // (they know by now)
     document.getElementById('awards-total').textContent = `${summary.got} of ${summary.total} 🏆`;

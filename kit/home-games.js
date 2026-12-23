@@ -81,7 +81,7 @@ export function mountHomeGames({ goOn, recent, all, games, summary }) {
     a.addEventListener('pointerup', (e) => { if (timer && e.timeStamp - since >= HOLD_MS) show(); else stop(); });
     for (const ev of ['pointercancel', 'pointerleave']) a.addEventListener(ev, stop);
     a.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!menu.open) show(); });
-    a.addEventListener('click', (e) => { if (held) { held = false; e.preventDefault(); } });
+    a.addEventListener('click', (e) => { if (held && e.detail) e.preventDefault(); held = false; });      // (the finger lifting; detail 0: Enter, or a controller)
   }
 
   // ---------------------------------------------------------------- icons
@@ -162,7 +162,7 @@ export function mountHomeGames({ goOn, recent, all, games, summary }) {
   // The arrow keys move between the games as they lie on the screen (Enter opens one)
   addEventListener('keydown', (e) => {
     const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
-    if (!d || e.target.closest?.('input, select, textarea, summary')) return;
+    if (!d || e.target.closest?.('input, select, textarea, summary') || document.querySelector('.fa-share:not([hidden])')) return;      // (a question over the page)
     const every = [...document.querySelectorAll('.game[data-id]')], at = every.indexOf(document.activeElement);
     if (at < 0) { if (d[0] + d[1] > 0) { every[0]?.focus(); e.preventDefault(); } return; }
     const mid = (n) => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [x, y] = mid(every[at]);

@@ -61,7 +61,7 @@ does this for you: `page(b, viewport, { duo, standalone, inner, desktop })`; `to
 ## Android
 
 Android phones and foldables (Chrome) play like any plain phone: upright, game on top, controller below;
-sideways asks to turn upright unless a controller is connected. A foldable's fold is used when Chrome
+sideways asks to turn upright unless a real controller is connected (`kit/controller.js`: any phone, any way up). A foldable's fold is used when Chrome
 reports it (Viewport Segments). Back opens and closes the pause menu instead of leaving a game. The iOS
 installed-app height fix is iOS only. `kit/tests/android.cjs` checks a Pixel, a Galaxy S, a
 Galaxy Z Fold (open) and a Z Flip, the Back gesture, sideways, and offline play with the 3D game.

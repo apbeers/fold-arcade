@@ -14,6 +14,7 @@ import { createTextBox } from './textbox.js';
 import { qrCanvas } from './qr.js';
 import { iconOf } from './people.js';
 import { applyTheme } from './theme.js';
+import { asPrinted } from './controller.js';
 
 let cssDone = false;
 // every frame's fit(): the stylesheet (and the fonts) arriving late changes the panel's size, so each frame
@@ -187,7 +188,7 @@ export function createFrame({ model, id = 'fa-frame', parent = document.body, ar
       panel.append(st);
     }
     // the controller's keys, where a controller or keyboard is likely (not on a plain touch screen)
-    if (p.hint && (!globalThis.matchMedia?.('(pointer: coarse)').matches || document.body.dataset.controller === '1')) panel.append(h('div', 'fa-frame-hint', p.hint));
+    if (p.hint && (!globalThis.matchMedia?.('(pointer: coarse)').matches || document.body.dataset.controller === '1')) panel.append(h('div', 'fa-frame-hint', asPrinted(p.hint)));
     if (p.foot) panel.append(h('div', 'fa-frame-foot', p.foot));
     boxes = keepBoxes;
     if (editing >= 0) { const b = boxes.get(`${editing}:${p.items[editing]?.label}`); if (b && !b.focused) b.focus(); }

@@ -5,6 +5,7 @@
 // Gives sh: guard, crash, crashPage, render, frame; sets sh.crashed.
 
 import { setController } from './layout.js';
+import { connected } from './controller.js';
 import { cloud } from './vault-cloud.js';
 import * as sound from './sound.js';
 import { opening } from './opening.js';
@@ -157,11 +158,14 @@ export function createLoop(sh) {
 
   // A controller connected (Safari reports it once a button is pressed): hide the touch
   // controller and let the game fill the screen in any orientation. Unplugged: back to normal.
-  const padCount = () => [...(navigator.getGamepads?.() || [])].filter(Boolean).length;
-  const controllerChanged = () => { const on = padCount() > 0; setController(on); document.body.dataset.controller = on ? '1' : ''; sh.relayout(); };
+  const controllerChanged = () => { const on = !!connected(); setController(on); document.body.dataset.controller = on ? '1' : ''; sh.relayout(); };
   addEventListener('gamepadconnected', controllerChanged);
-  addEventListener('gamepaddisconnected', controllerChanged);
-  if (padCount()) controllerChanged();
+  addEventListener('gamepaddisconnected', () => {
+    controllerChanged();
+    // its battery ran out in the middle of play, or it went to sleep: the game waits
+    if (!connected() && input.by === 'pad') { input.by = null; input.reset(); if (sh.started && !document.hidden && !sh.ownMenu()) sh.openMenu('The controller disconnected'); }
+  });
+  if (connected()) controllerChanged();
 
   // ---------------------------------------------------------------- app lifecycle
   let wakeLock = null;
@@ -222,6 +226,14 @@ export function createLoop(sh) {
   addEventListener('pointerdown', firstTouch);
   addEventListener('pointerup', () => sound.unlock());     // (iOS lets sound start when a finger lifts)
   addEventListener('keydown', firstTouch);
+  // (a controller's button isn't a touch to Safari: it needs one before there is sound, and nobody would guess)
+  let told = false;
+  input.onPad = () => {
+    firstTouch();
+    if (told) return;
+    told = true;
+    setTimeout(() => { if (sound.waiting()) k.notice('Tap the screen once for sound', { id: 'sound', ms: 6000 }); }, 1500);
+  };
 
   // Stop iOS from zooming, scrolling the page or showing callouts while playing.
   document.addEventListener('gesturestart', (e) => e.preventDefault());

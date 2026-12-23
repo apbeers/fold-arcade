@@ -29,6 +29,7 @@ The top of `kit.js` is the game API; each file's header says how to use it. This
 | A wait in a game (joining, opening a world): said, with Cancel, always ends | `k.going.to({ title, run })` | `going.js` |
 | 3D, graphics choice, keeping it at 60 fps | `renderer: 'three'`, `graphics: true`, `k.quality` | `graphics.js`, `quality.js` |
 | Maths, collisions, timers | `k.util` | `util.js` |
+| Bluetooth controllers | Nothing to do: `k.input` has them; `padLabels` says what the buttons do | `controller.js` |
 | A guitar-style or first-person controller | `pad: 'frets'`, `pad: 'fps'` with `mouseLook: true` | `pad.js` |
 | Its own menu colours | `menuTheme` | `theme.js` |
 

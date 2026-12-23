@@ -127,6 +127,7 @@
       <h2>Controls</h2>
       <div class="group">
         <label class="row"><span>Left-handed<small>Stick and d-pad on the right, buttons on the left</small></span><span class="switch"><input type="checkbox" id="lefty"><span></span></span></label>
+        <div class="row"><span>Controller<small id="pad-note"></small></span><span class="val" id="pad-state"></span></div>
         <div id="remap"></div>
         <div class="row"><span>Default buttons<small id="remap-note">Each button does its own job</small></span><button id="remap-reset">Reset</button></div>
       </div>
@@ -233,6 +234,7 @@
     import { openCalibration } from './kit/calibrate.js';
     import { notice } from './kit/notice.js';
     import { foldSection } from './kit/fold.js';
+    import { mountPagePad } from './kit/controller.js';
     import { themes, themeId, setTheme, onTheme, shade, setShade } from './kit/theme.js';
     import { buildInfo, KIT_VERSION } from './kit/version.js';
 
@@ -318,6 +320,11 @@
     }
     $('remap-reset').addEventListener('click', () => { settings.set('buttons', {}); showRemap(); toast('Buttons reset'); });
     showRemap();
+    // A real controller works every game and these pages (kit/controller.js)
+    mountPagePad({ onChange: (c) => {
+      $('pad-state').textContent = c ? c.name : 'None';
+      $('pad-note').textContent = c ? 'Connected: works every game and the arcade itself' : 'Pair one in your device’s Bluetooth settings, then press a button on it';
+    } });
 
     // Keyboard and mouse (computers): the keys of each kit button (kit/input.js KEYS, kept per device)
     {

@@ -33,6 +33,7 @@ export function unlock() {
 export const audio = () => (ac && ac.state === 'running' ? ac : null);
 export const quiet = () => muted || loopsPaused;
 
+export const waiting = () => !muted && !!stopped();      // asked for, and the browser hasn't let it start
 export function suspend() { if (ac && ac.state === 'running') ac.suspend(); }
 export function resume() { if (!muted) wake(); }
 
