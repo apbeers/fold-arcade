@@ -74,6 +74,16 @@ for (const t of themes) for (const [mode, v] of modes(t)) {
   check(`${t.name}${mode}: words can be read on what they sit on`, !low.length, low.map(([a, b, c]) => `${a} on ${b} ${c.toFixed(1)}`).join(', '));
 }
 
+// ---- the letter buttons are told apart by colour, and are the same red, amber, blue and green family in every look
+{
+  const hue = (c) => { const [r, g, b] = hex(c), hi = Math.max(r, g, b), d = hi - Math.min(r, g, b); return d < 30 ? null : (60 * (hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d) + 360) % 360; };
+  const FAMILY = { a: [335, 15], b: [30, 55], x: [195, 225], y: [80, 150] };
+  for (const t of themes) for (const [mode, v] of modes(t)) {
+    const off = Object.entries(FAMILY).filter(([k, [lo, hi]]) => { const h = hue(v[`btn-${k}`]); return h === null || (lo < hi ? h < lo || h > hi : h < lo && h > hi); }).map(([k]) => k);
+    check(`${t.name}${mode}: A is red, B amber, X blue, Y green`, !off.length, off.join());
+  }
+}
+
 // ---- a fold in a menu (menu.js): its row shows and hides what is in it, and keeps the highlight
 {
   const m = createMenu();
