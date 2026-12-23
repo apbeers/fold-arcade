@@ -49,8 +49,10 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
    Follows them as they move; says up or down when they're far above or below. The button shows only with others in the world,
    beside the chat button, with a key on a computer. Each phone already knows where the others are (`S.others`), so only the
    "I'm here" message is new.
-   Later, not in this batch (the owner likes them): go to a friend from the players list, a tall beam of light over whoever
-   tapped, names over heads.
+   The same tap also raises a **tall beam of light** over that player, for as long as the arrow lasts: seen from far off, through
+   the distance fog, day and night, and following them. One cheap see-through shape per beam, no real light, so it costs phones
+   nothing. From a cave it starts above the ground over them. The player who tapped sees a faint one, so they know it worked.
+   Later, not in this batch (the owner likes them): go to a friend from the players list, names over heads.
 
 ## Found by the tests (2026-12-21)
 
