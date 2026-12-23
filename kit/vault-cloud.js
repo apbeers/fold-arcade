@@ -209,8 +209,10 @@ export function createCloud(v = defaultVault, opts = {}) {
     return (making ||= newPlayer().finally(() => { making = null; }));
   }
   async function newPlayer() {
-    const name = v.get(PLATFORM, 'device', 'cloud.name', null);
-    keep(await call('POST', '/api/players', { label, ...(name ? { name } : {}) }, { auth: false }));
+    const name = v.get(PLATFORM, 'device', 'cloud.name', null), mine = session;
+    const made = await call('POST', '/api/players', { label, ...(name ? { name } : {}) }, { auth: false });
+    if (mine !== session && ident()) return ident();     // (signed in as someone meanwhile: that is who they are)
+    keep(made);
     named(name);
     await v.sync.resetRevisions();     // a brand-new player: everything on this phone uploads
     return ident();
@@ -223,6 +225,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     if (other) v.set(PLATFORM, 'device', 'cloud.moving', { from: was?.id || null, to: answer.player.id, before: true });
     session++;
     keep(answer);
+    if (other && sock) live.restart();       // (it said hello as the last player: online play would be theirs)
     // (a phone full of saves, or one whose storage is slow: the rest goes on behind, or when the app next opens)
     if (other) { say('Getting this device ready…'); await Promise.race([moveIn().catch((e) => log.add('signin.later', { error: e?.name }, { level: 'warning' })), sleep(4000)]); }
     kick(0);
@@ -359,6 +362,17 @@ export function createCloud(v = defaultVault, opts = {}) {
     // (a newer app sent its archive first: it's here already)
     for (const s of (await v.storesOf(space)).filter((x) => x.startsWith('archive.') && !isDayStore(x))) if (s === `archive.${id}` || JSON.stringify([await v.read(space, s, gone.key), await v.read(space, s, 'save/slot')]) === was) return;
     await archiveGame(space, { id, copy: true }, v);
+  }
+  // Is this world on the server? One that no sync has listed here yet (a new phone) is asked for: taken for one that was
+  // never played, it would start anew over what was. Throws when nobody can say.
+  async function online(cid) {
+    const c = await cursorOf(cid);
+    if (c.registered) return true;
+    if (c.blocked || c.gone || c.archived || c.deleted) return false;
+    let wd;
+    try { wd = (await scall('GET', `/api/worlds/${where(cid, c).world}`)).world; } catch (e) { if (e.status === 404) return false; throw e; }
+    if (wd.persistent) await setCursor(cid, { ...(await cursorOf(cid)), uuid: wd.id, registered: true, name: wd.name, role: wd.role, owner: wd.owner, open: wd.open_without_owner });
+    return !!wd.persistent;
   }
   // A friend's world just joined: known here at once (k.worlds.fresh can fetch it), before the next sync lists it.
   async function noteWorld(wd) {
@@ -771,7 +785,7 @@ export function createCloud(v = defaultVault, opts = {}) {
     async fresh(cids, ms = 1500) {
       if (!url || !ident() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
       let t;
-      const all = (async () => { await v.held?.(); await moveIn(); await Promise.all(cids.map(async (cid) => { if (cid.startsWith('g:') || (await cursorOf(cid)).registered) await pull(cid); })); await v.idle(); return true; })().catch(() => false);
+      const all = (async () => { await v.held?.(); await moveIn(); await Promise.all(cids.map(async (cid) => { if (cid.startsWith('g:') || await online(cid)) await pull(cid); })); await v.idle(); return true; })().catch(() => false);
       return Promise.race([all, new Promise((r) => { t = setTimeout(() => r(false), ms); })]).finally(() => clearTimeout(t));
     },
     // The world open in the game now (k.worlds.playing), or null: one deleted elsewhere isn't taken from under it.

@@ -21,9 +21,9 @@ try { srv = await startServer({ env: { LEASE_SECS: '3', HOST_GONE_SECS: '1', RAT
 
 let phones = [];
 // A game of coins: what is shared is what lies about and each player's bag, by their id; `me` is where they are.
-function phone(name, { same = null, cfg = {} } = {}) {
+function phone(name, { same = null, cfg = {}, net = {} } = {}) {
   const v = same?.v || createVault({ local: null, idb: null, report: false });
-  const cloud = same?.cloud || createCloud(v, { url: srv.url, sockMaxWait: 1000, firstDelay: 0 });
+  const cloud = same?.cloud || createCloud(v, { url: srv.url, sockMaxWait: 1000, firstDelay: 0, ...net });
   if (!same) cloud.setName(name);
   const p = { name, v, cloud, log: [], was: undefined };
   const fresh = () => ({ x: 0, coins: { a: 1, b: 1, c: 1 }, bags: {} });
@@ -54,7 +54,7 @@ const metaOf = (p, id) => p.k.worlds.store(id).get('meta');
 
 try {
   const A = phone('Ann'), B = phone('Bob');
-  A.t.open(); await run(300);
+  A.t.open(); await until(() => A.cloud.player() && B.cloud.player()); await run(300);
   A.k.menu.choose('Invite a friend');
   check('a new one: a lobby, with a code', await until(() => A.t.at === 'lobby' && A.t.room?.code), said(A));
   const uuid = A.t.room.id;
@@ -85,13 +85,17 @@ try {
   check('everyone has left: it is on the server at once', up && !B.t.on);
 
   // another day, the friend who doesn't own it first, on a new phone that never had it
-  const B2 = phone('Bob');
+  // (whose first sync is slow: it must ask for this one, or the game would start anew over what was played)
+  let letSync;
+  const syncs = new Promise((r) => { letSync = r; });
+  const B2 = phone('Bob', { net: { fetch: async (u, o) => { if (String(u).endsWith('/api/me/stores')) await syncs; return fetch(u, o); } } });
   await B2.cloud.signIn(await B.cloud.playerCode());
   phones = [A, B2];
   B2.t.open();
   check('it is in the list, saying with whom', await until(() => row(B2)?.label === 'Ann’s game') && await until(() => /Ann/.test(row(B2).sub)), JSON.stringify(row(B2)));
   row(B2).pick();
   check('picked, it goes on at once: the same things, bag and place, on another phone', await playing(B2) && B2.bag() === 'ac' && !Object.keys(B2.s.coins).length && B2.s.x === 33 && B2.t.players()[0].place === 1, `${said(B2)} ${JSON.stringify(B2.s)}`);
+  letSync();
   const { request } = A.cloud;
   let failed = 0;
   A.cloud.request = (m, path, ...rest) => (!failed && path.startsWith('/api/worlds?') ? (failed++, Promise.reject(new Error('lost'))) : request(m, path, ...rest));

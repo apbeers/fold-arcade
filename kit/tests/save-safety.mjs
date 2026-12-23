@@ -16,9 +16,9 @@ import { check, done } from '../../tools/tests/lib/kit-stub.mjs';
 
 let srv;
 try { srv = await startServer({ env: { WORLD_QUOTA_BYTES: '20000', RATE_CODES: '1000' } }); } catch (e) { check('the platform server starts here (uv)', false, String(e.message).slice(0, 300)); done(); process.exit(1); }
-const phone = (o = {}) => {
+const phone = ({ net = {}, ...o } = {}) => {
   const v = createVault({ local: null, idb: null, report: false, ...o });
-  const c = createCloud(v, { url: srv.url, socket: false, now: o.now });
+  const c = createCloud(v, { url: srv.url, socket: false, now: o.now, ...net });
   return { v, c, worlds: makeWorlds('cube', v, c), store: (id) => v.store('cube', `world.${id}`) };
 };
 const kept = async (p, space, pre) => (await p.v.entries(space, 'keep', pre)).map(([, x]) => x);
@@ -83,6 +83,25 @@ try {
   await tab.v.write('dots', 'save', 'slot', { v: 1, at: 3, data: { len: 95 } });
   await tab.c.syncNow(); await ann.c.syncNow();
   check('…what’s played after signing in syncs as usual', (await ann.v.read('dots', 'save', 'slot'))?.data.len === 95);
+
+  // ---------------------------------------------------------------- signing in while a new player is still being made
+  let answer;
+  const held = new Promise((r) => { answer = r; });
+  const quick = phone({ net: { fetch: async (u, o) => { const r = await fetch(u, o); if (u.endsWith('/api/players')) await held; return r; } } });
+  await quick.v.write('early', 'save', 'slot', { v: 1, at: 2, data: { n: 5 } });
+  const first = quick.c.syncNow();                                             // (its first look at the server: slow)
+  await quick.c.signIn(await ann.c.playerCode());
+  answer(); await first; await quick.c.syncNow(); await ann.c.syncNow();
+  check('signing in while the server is still making a new player: they stay who they signed in as', quick.c.player().id === ann.c.player().id, quick.c.player().name);
+  check('…with the account’s saves and this device’s own', (await quick.v.read('dots', 'save', 'slot'))?.data.len === 95 && (await ann.v.read('early', 'save', 'slot'))?.data.n === 5);
+
+  // ---------------------------------------------------------------- the live connection is the player's too
+  const moved = phone({ net: { socket: WebSocket } });
+  const before = await moved.c.live.open();
+  await moved.c.signIn(await ann.c.playerCode());
+  const now = await Promise.race([moved.c.live.open(), new Promise((r) => setTimeout(r, 8000))]);
+  check('signed in as someone else: the live connection is theirs, not the last player’s', now?.player.id === ann.c.player().id && now.player.id !== before.player.id, JSON.stringify(now?.player));
+  moved.c.live.close(); moved.c.stop();
 
   // ---------------------------------------------------------------- the app closed half way through signing in
   const half = phone(), hers = (await ann.v.read('dots', 'save', 'slot')).data.len;

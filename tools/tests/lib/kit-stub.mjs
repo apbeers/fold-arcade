@@ -138,7 +138,7 @@ export async function loadGame(id, file = 'game.js') {
   };
   // Press a button for one frame.
   const tap = (b) => { ctl.pressed = new Set([b]); game.update(1 / 60, k); ctl.pressed = new Set(); };
-  return { game, debug: mod._debug, k, ctl, store, tap, own };
+  return { game, debug: mod._debug, k, ctl, store, prefs, tap, own };
 }
 
 // Milliseconds of this process's CPU time: speed checks time with it, not the clock, so a machine

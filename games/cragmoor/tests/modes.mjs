@@ -117,16 +117,16 @@ import { loadCragmoor, SEED, startGame, run, flatSpot } from './lib/cragmoor.mjs
 // ---------------------------------------------------------------- options
 {
   const g = await loadCragmoor();
-  g.store.opts = { invert: true, autoJump: false, sens: 7, coords: true, fps: true };        // saved by an older version
+  g.prefs.opts = { invert: true, autoJump: false, sens: 7, coords: true, fps: true };        // saved by an older version
   g.debug.reset(g.k, SEED);
   check('Invert look is off by default even with an older saved one; the look speed is kept', g.debug.S.opts.invert === false && g.debug.S.opts.sens === 7);
   // the last version's options: the ones that are gone are dropped, the rest kept
-  g.store.opts = { shadows: false, view: 5, sens: 3, invert: true, autoJump: false, debug: true, shaders: false, textures: 'relief', track: false, growAway: true, goalHints: true, graphics: 'auto', render: 'auto', v: 5 };
+  g.prefs.opts = { shadows: false, view: 5, sens: 3, invert: true, autoJump: false, debug: true, shaders: false, textures: 'relief', track: false, growAway: true, goalHints: true, graphics: 'auto', render: 'auto', v: 5 };
   g.debug.reset(g.k, SEED);
   const o = g.debug.S.opts, notes = g.k.notices.length;
   check('options that are gone are dropped, the ones left are kept', JSON.stringify(o) === JSON.stringify({ sens: 3, invert: true, goalHints: true, v: 6 }), JSON.stringify(o));
   for (let i = 0; i < 10; i++) g.game.update(1 / 60, g.k);
-  check('…saved that way, with nothing said about it', JSON.stringify(g.store.opts) === JSON.stringify(o) && g.k.notices.length === notes);
+  check('…saved that way, with nothing said about it', JSON.stringify(g.prefs.opts) === JSON.stringify(o) && g.k.notices.length === notes);
   check('a look that was turned down there is the full one again', g.debug.inEffect().shaders && g.debug.inEffect().shadows && g.debug.world.radius === g.debug.inEffect().view);
   g.debug.openOptions();
   const rows = g.debug.optionRows();

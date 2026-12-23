@@ -217,7 +217,12 @@ const fits = (p) => p.evaluate(() => {
       const sv = await p.evaluate(() => { const b = document.querySelector('.save-btn')?.getBoundingClientRect(); return b ? { ok: b.right <= innerWidth && b.x >= 0 && b.width > 40, t: document.querySelector('.save-btn').textContent } : null; });
       check(`${name}: the name box has a Save button that fits`, sv?.ok && sv.t === 'Save', JSON.stringify(sv));
       await p.evaluate(() => document.querySelectorAll('.fa-notice-close').forEach((x) => x.click()));
-      await p.fill('.player-name input', 'Annie'); await p.click('.save-btn');
+      await p.fill('.player-name input', 'Annie');
+      await p.evaluate(() => [...document.querySelectorAll('.icon-btn')].find((x) => x.textContent !== '🦉')?.click());
+      await until(() => p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.icon !== 'owl'));
+      await p.waitForTimeout(100);
+      check(`${name}: a name being typed stays when the page draws itself again`, await p.inputValue('.player-name input') === 'Annie', await p.inputValue('.player-name input'));
+      await p.click('.save-btn');
       check(`${name}: …Save changes the name and the pill says Saved`, await until(async () => (await p.evaluate(async () => (await import('/kit/vault-cloud.js')).cloud.player()?.name)) === 'Annie' && (await p.evaluate(() => [...document.querySelectorAll('.fa-notice:not(.out) .fa-notice-text')].some((n) => n.textContent === 'Saved')))), await p.evaluate(() => [...document.querySelectorAll('.fa-notice-text')].map((n) => n.textContent).join(' | ')));
       await shot(p, 'settings');
       check(`${name}: Settings has no Two-phone play switch (playing together is always online)`, await p.evaluate(() => !document.getElementById('localplay')));

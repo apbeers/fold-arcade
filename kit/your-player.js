@@ -48,8 +48,12 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
   section.append(el('h2', null, 'Your player'), me, rest);
 
   // ---------------------------------------------------------------- name, colour, picture, card
+  let drawnName = '';
   function drawMe() {
     const p = cloud.player();
+    // (news from the server draws this again at any moment: a name being typed stays, or Save would keep the old one)
+    const was = me.querySelector('.player-name input'), typed = was && was.value !== drawnName ? was.value : null, typing = !!was && document.activeElement === was;
+    drawnName = p?.name || '';
     me.replaceChildren();
     rest.hidden = !!cloud.signedOut?.();
     const top = el('div', 'row player-top');
@@ -61,11 +65,12 @@ export function mountYourPlayer(section, { gameTitle = (id) => id } = {}) {
       if (v === cloud.player()?.name) { notice('Saved', { tone: 'ok' }); return; }
       Promise.resolve(cloud.setName(v)).then(() => { notice('Saved', { tone: 'ok' }); drawMe(); }, (e) => notice(offline(e) ? 'Connect to the internet to change this' : 'Couldn’t save it right now', { tone: 'warn' }));
     };
-    const box = createTextBox({ value: p?.name || '', placeholder: 'Your name', send: false, max: 24, enterHint: 'done', onSend: save });
+    const box = createTextBox({ value: typed ?? drawnName, placeholder: 'Your name', send: false, max: 24, enterHint: 'done', onSend: save });
     box.el.classList.add('player-name');
     const saveBtn = btn('Save', () => save(), 'save-btn');
     top.append(face, box.el, saveBtn);
     me.append(top);
+    if (typing) box.el.querySelector('input').focus();
     const out = cloud.signedOut?.();
     if (out) {
       // signed out by the server: never a new player by itself (their saves would seem gone); they choose
