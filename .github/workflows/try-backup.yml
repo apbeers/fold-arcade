@@ -1,0 +1,78 @@
+name: Try a database backup
+
+# A backup nobody has restored is only a hope. Once a month, and by hand (Actions > Try a database backup > Run
+# workflow), this downloads the newest backup of the players' saves, restores it into an empty Postgres inside the
+# runner, runs the server's migrations on it and reads every save (tools/try-backup.sh). The live database is never
+# touched: of Heroku it only asks the list of backups and one download.
+# The log is public: only counts, the backup's number and what passed. The file and its Postgres go with the runner;
+# nothing is kept as an artifact or in a cache. Secrets: HEROKU_API_KEY, HEROKU_APP (as backups.yml).
+
+on:
+  schedule:
+    - cron: "23 11 3 * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/try-backup.yml", "tools/try-backup.sh"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-backup
+  cancel-in-progress: false
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: fold
+          POSTGRES_PASSWORD: fold
+          POSTGRES_DB: fold
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: What's needed (before the backup is here)
+        run: |
+          npm install --global --no-audit --no-fund heroku@11.15.0 > /dev/null
+          cd server && uv sync --locked --quiet
+      - name: Download the newest backup
+        id: get
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ secrets.HEROKU_APP }}
+          NO_COLOR: "1"
+          TERM: dumb
+        run: |
+          if [ -z "$HEROKU_API_KEY" ] || [ -z "$HEROKU_APP" ]; then
+            echo "::notice::Heroku secrets not set: no backup to try."; exit 0
+          fi
+          # (as in backups.yml: the command's output is kept back, a failure prints only which one it was)
+          h() { heroku "$@" --app "$HEROKU_APP" 2>/dev/null || { echo "::error::heroku $1 failed" >&2; return 1; }; }
+          id=$(h pg:backups | grep -oE '\b[abcm][0-9]{3,} .*Completed [0-9-]+ [0-9:]+ \+0000' | head -1 | cut -d' ' -f1)
+          [ -n "$id" ] || { echo "::error::there is no backup"; exit 1; }
+          umask 077
+          h pg:backups:download "$id" --output "$RUNNER_TEMP/backup.dump" > /dev/null || exit 1
+          echo "Trying backup $id"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - name: Restore it here, and read every save
+        if: steps.get.outputs.ok == 'true'
+        shell: bash          # (with pipefail: tee must not hide a failure)
+        env:
+          DATABASE_URL: postgres://fold:fold@localhost:5432/fold
+          PG_RESTORE: docker exec -i ${{ job.services.postgres.id }} pg_restore
+          PSQL: docker exec ${{ job.services.postgres.id }} psql
+        run: tools/try-backup.sh "$RUNNER_TEMP/backup.dump" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Delete it
+        if: always()
+        run: rm -f "$RUNNER_TEMP/backup.dump"
