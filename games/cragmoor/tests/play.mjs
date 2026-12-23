@@ -320,8 +320,11 @@ import { loadCragmoor, SEED, startGame, run, flatSpot } from './lib/cragmoor.mjs
   P.inv[12] = { id: B.stone, n: 2 };
   drag(82 + 57 + 9, 62 + 9, 82 + 38 + 9, 62 + 9);
   check('dragging onto the same item stacks them', !P.inv[12] && P.inv[11]?.n === 7);
+  drag(82 + 38 + 9, 62 + 9, 79, 100);
+  check('letting go inside the window, but on no slot, puts it back', P.inv[11]?.n === 7 && S.ui?.screen === 'bag');
+  const lying = () => S.loose.filter((l) => l.item === B.stone).reduce((n, l) => n + (l.n || 1), 0), before = lying();
   drag(82 + 38 + 9, 62 + 9, 5, 200);
-  check('dropping outside the slots puts it back', P.inv[11]?.n === 7 && S.ui?.screen === 'bag');
+  check('letting go outside it drops all of it on the ground, none lost', !P.inv[11] && lying() - before === 7 && S.ui?.screen === 'bag', `${P.inv[11]?.n} ${lying() - before}`);
   g.tap('b');
 
   // the Guide tab: topics by touch and stick, every topic has text
