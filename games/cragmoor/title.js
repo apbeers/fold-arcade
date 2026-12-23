@@ -145,22 +145,19 @@ async function saveEdit(then = null) {
   toast(`${e.name} saved`);
   homePage('single'); H.sel = Math.max(0, savedWorlds().findIndex((w) => w.id === id));
 }
-function deleteOwn(w) {
+// The question names who loses it and how to undo it: the kit's words (k.worlds.losing), once it knows who else is in it.
+async function deleteOwn(w) {
   if (!w) return;
-  const sel = H.sel, friends = isFriends(w);
-  H.confirm = {
-    title: `${friends ? 'Leave' : 'Delete'} ${w.name}?`,
-    verb: friends ? 'Leave' : 'Delete',
-    text: friends ? ['It leaves your worlds.', 'Its owner can invite you again.']
-      : ['It will be gone from this phone for good:', 'its land, its chests and everything you built.'],
-    go: async () => {
-      if (w.fromCloud) await kk?.worlds?.remove?.(w.id); else await deleteWorld(w.id);
-      info.delete(w.id); infoAt = 0;
-      toast(friends ? `Left ${w.name}` : `${w.name} deleted from this phone`);
-      homePage('single'); H.sel = Math.max(0, Math.min(sel, savedWorlds().length - 1));
-    },
-  };
+  const sel = H.sel, c = H.confirm = { title: w.name, verb: isFriends(w) ? 'Leave' : 'Delete', text: ['One moment…'], go: null };
   Object.assign(H, { page: 'confirm', focus: 1, back: { page: 'single', sel } });
+  const ask = await kk?.worlds?.losing?.(w.id).catch(() => null) || { verb: c.verb, title: `${c.verb} ${w.name}?`, text: ['It goes for anyone else in it too.', 'You can bring it back at any time:', 'Settings on the home screen, Archived saves.'] };
+  Object.assign(c, { title: ask.title, verb: ask.verb, text: ask.text, go: async () => {
+    c.go = null;
+    if (w.fromCloud) await kk?.worlds?.remove?.(w.id, { everyone: true }); else await deleteWorld(w.id);
+    info.delete(w.id); infoAt = 0;
+    toast(ask.verb === 'Leave' ? `Left ${w.name}` : `${w.name} is in Archived saves`);
+    if (H.confirm === c) { homePage('single'); H.sel = Math.max(0, Math.min(sel, savedWorlds().length - 1)); }
+  } });
 }
 const canPlayTogether = () => !!kk?.online?.available;
 
@@ -254,10 +251,10 @@ function pageOf() {
     const c = H.confirm || {}, back = () => { const b = H.back || { page: 'main' }; homePage(b.page, b); };
     return {
       title: c.title,
-      items: rowOf(ROW1 - 30, [{ label: c.verb || 'Delete', danger: true, go: () => c.go?.() }, { label: 'Cancel', go: back }]).map((o) => ({ ...o, b: box(o.b.x + 40, o.b.y, o.b.w - 80, 18) })),
+      items: rowOf(ROW1 - 30, [{ label: c.verb || 'Delete', danger: true, off: !c.go, go: () => c.go?.() }, { label: 'Cancel', go: back }]).map((o) => ({ ...o, b: box(o.b.x + 40, o.b.y, o.b.w - 80, 18) })),
       notes: (c.text || []).map((t, i) => [t, 96 + i * 11]),
       keys: { b: back, x: () => c.go?.() },
-      hint: 'X delete · B cancel',
+      hint: `X ${(c.verb || 'delete').toLowerCase()} · B cancel`,
       panel: box(26, 60, 268, 110),
     };
   }

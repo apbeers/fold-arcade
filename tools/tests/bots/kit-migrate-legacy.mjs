@@ -12,6 +12,7 @@ import { runMigrations, migrationRecord } from '../../../kit/migrate.js';
 import { legacyFoldArcade } from '../../../kit/migrations/legacy-fold-arcade.js';
 import { makeStore, makeSave, makeWorlds, openSaves, makeScores, hasSave, bestScore } from '../../../kit/storage.js';
 import { loadGame, check, done } from '../lib/kit-stub.mjs';
+import { LAYOUT_VERSION } from '../../../kit/versions.js';
 import { legacyPhone, fakeLocal, fakeOldIdb, snapshot, OLD_WORLD } from '../lib/legacy-phone.mjs';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -30,7 +31,7 @@ const keysOf = async (V, space, store) => (await V.list(space, store)).sort();
   const none = fakeOldIdb(new Map(), { none: true });
   const r = await start(V, { idb: none, legacy: { local: fakeLocal({}), idb: none } });
   const rec = migrationRecord(V);
-  check('a phone with nothing old: the migration runs, imports nothing, and is recorded', r.ran.join() === 'legacy-fold-arcade' && rec.layout === 1 && /nothing/.test(rec.ran['legacy-fold-arcade'].result), JSON.stringify(rec.ran));
+  check('a phone with nothing old: the migration runs, imports nothing, and is recorded', r.ran[0] === 'legacy-fold-arcade' && rec.layout === LAYOUT_VERSION && /nothing/.test(rec.ran['legacy-fold-arcade'].result), JSON.stringify(rec.ran));
   check('…it made no database of the old name', none.log.opened === 0);
   check('…and the vault holds only the record', V.keys('platform', 'device').filter((k) => k !== 'vault.saved').join() === 'migrations' && !V.keys('platform', 'settings').length);
   const r2 = await start(V, { legacy: { local: fakeLocal({}), idb: none } });
@@ -46,7 +47,7 @@ const V = newVault();
 const r = await start(V);
 const rec = migrationRecord(V);
 const res = rec.ran['legacy-fold-arcade'];
-check('the import runs once and is recorded with when and what', r.ran.join() === 'legacy-fold-arcade' && res?.result === 'imported' && res.at > 0 && res.written > 20 && res.verified === res.written && rec.layout === 1, JSON.stringify({ ...res, notes: undefined }));
+check('the import runs once and is recorded with when and what', r.ran.filter((x) => x === 'legacy-fold-arcade').length === 1 && res?.result === 'imported' && res.at > 0 && res.written > 20 && res.verified === res.written && rec.layout === LAYOUT_VERSION, JSON.stringify({ ...res, notes: undefined }));
 check('nothing old was deleted or changed (the old database was only read)', snapshot(phone.local, phone.kv) === before && snapshot(local._m ? Object.fromEntries(local._m) : {}, phone.kv) === before);
 
 // settings, favourites, controls
@@ -149,7 +150,7 @@ check('the imported records wait to be uploaded like any write (and only after t
   const rd = migrationRecord(W);
   const ref = newVault();
   await start(ref);
-  check('…once the record reads, it completes', r3.ran.join() === 'legacy-fold-arcade' && rd.layout === 1 && !Object.keys(rd.failed).length, JSON.stringify({ ...rd.ran['legacy-fold-arcade'], notes: undefined }));
+  check('…once the record reads, it completes', r3.ran[0] === 'legacy-fold-arcade' && rd.layout === LAYOUT_VERSION && !Object.keys(rd.failed).length, JSON.stringify({ ...rd.ran['legacy-fold-arcade'], notes: undefined }));
   check('…and the vault ends up the same as an import that never failed', JSON.stringify((await W.dump()).big) === JSON.stringify((await ref.dump()).big) && JSON.stringify((await W.dump()).small.filter(([n]) => !/migrations|vault\.saved/.test(n))) === JSON.stringify((await ref.dump()).small.filter(([n]) => !/migrations|vault\.saved/.test(n))));
   // a write the phone refuses half way: what was copied stays, the rest is copied next time, nothing twice
   const P = newVault();
@@ -160,7 +161,7 @@ check('the imported records wait to be uploaded like any write (and only after t
   refuse = false;
   const h2 = await runMigrations({ vault: half, lock: false, legacy: { local, idb } });
   const hr = migrationRecord(P).ran['legacy-fold-arcade'];
-  check('…and the next start copies only the rest', h2.ran.length === 1 && hr.skipped > 20 && hr.written < 12 && JSON.stringify((await P.dump()).big) === JSON.stringify((await ref.dump()).big), JSON.stringify({ w: hr?.written, s: hr?.skipped }));
+  check('…and the next start copies only the rest', h2.ran[0] === 'legacy-fold-arcade' && hr.skipped > 20 && hr.written < 12 && JSON.stringify((await P.dump()).big) === JSON.stringify((await ref.dump()).big), JSON.stringify({ w: hr?.written, s: hr?.skipped }));
   // a copy that doesn’t read back the same is a failure too
   const X = newVault();
   const liar = { ...X, write: async (space, store, key, value) => X.write(space, store, key, key === 'level:3' ? { cells: new Uint8Array(1) } : value) };

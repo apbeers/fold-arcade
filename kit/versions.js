@@ -3,7 +3,8 @@
 //
 //   LAYOUT_VERSION   the vault's own layout: where and under what names everything lives.
 //                    0 = before the vault (localStorage 'fold-arcade.*', database 'fold-arcade'); 1 = the vault
-//                    (localStorage 'fa:*', database 'fold-arcade-vault', records '<space>/<store>/<key>').
+//                    (localStorage 'fa:*', database 'fold-arcade-vault', records '<space>/<store>/<key>'); 2 = saves
+//                    are archived, not deleted (stores 'archive.<id>', kit/migrations/archived-saves.js).
 //                    Raise it only with a migration script (kit/migrations/, listed in migrate.js) that moves
 //                    data from the old layout to the new one.
 //   record version   `sv` on every vault record: the kit's format for that kind of record (KINDS below). A
@@ -21,7 +22,7 @@
 // (F.world, formats.js). Games name theirs once at start: `registerGame(id, { save: n, ... })` (kit.js does
 // that from `saveVersion` and the game's `dataVersions`), so the report lists them.
 
-export const LAYOUT_VERSION = 1;
+export const LAYOUT_VERSION = 2;
 
 // The commit of the code running now (set once build.json is known: migrate.js; the vault remembers the last one)
 let commit = 'dev';
@@ -40,9 +41,10 @@ export const KINDS = {
   save: 1,       // the game in progress, { v: game's saveVersion, at, data }
   db: 1,         // a game's k.db
   world: 1,      // a world's own store: meta (its save), format, changes, chunks
+  archive: 1,    // a game's saves out of use, restored in Settings (archive.js)
   keep: 1,       // copies kept aside (saves that couldn't convert, unread, legacy)
 };
-export const kindOf = (store) => (store.startsWith('world.') ? 'world' : store);
+export const kindOf = (store) => (store.startsWith('world.') ? 'world' : store.startsWith('archive.') ? 'archive' : store);
 export const recordVersion = (store) => KINDS[kindOf(store)] ?? 1;
 
 // the games' own data versions, registered when a game starts

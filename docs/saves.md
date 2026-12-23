@@ -15,6 +15,11 @@ alone, so the next update can open it.
   saves would seem gone. A newer save arriving mid-game is offered, never forced (`newerProgress` in `kit/kit.js`).
 - The kit saves every 3 minutes of play and on pause, leaving or switching apps (`k.saveReason`: `'auto'` may spread heavy
   writes over frames, `'now'` writes everything). Two tabs of one game: one writes, the other only reads (`locks.js`).
+- **Nothing is deleted, only archived** (`kit/archive.js`; Settings → Archived saves restores it, any time). Clear and Erase all
+  copy a game into a synced store of its own, then empty it; a deleted or left world stays where it is, marked in its sync
+  state. The server keeps deleted worlds too; `restores` counts how often one came back, so an older delete can't take it
+  away again. Clear leaves shared worlds alone, and counts a world as shared when the server can't be asked. A game asks
+  before Delete with `k.worlds.losing(id)`.
 - `vault.status()` says whether the phone and the server are fine; the pause menu and home show it.
 
 ## Changing what is saved

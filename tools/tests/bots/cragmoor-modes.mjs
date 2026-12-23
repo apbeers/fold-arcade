@@ -207,6 +207,7 @@ import { loadCragmoor, SEED, startGame, run, flatSpot } from '../lib/cragmoor.mj
   const target = d.savedWorlds()[d.home.sel]?.id;
   tapAt(160, 199);                                         // Delete
   const asked = H.page === 'confirm' && d.savedWorlds().length === n0;
+  await wait(() => H.confirm.go);                          // (it finds out who else is in the world first)
   tapAt(87, 151);                                          // Delete, on the question
   await wait(() => d.savedWorlds().length < n0);
   check('Delete asks first, then deletes that world from this phone', asked && d.savedWorlds().length === n0 - 1 && !d.savedWorlds().some((w) => w.id === target) && !(await d.worldSave.get(target)), `${n0} → ${d.savedWorlds().length}`);

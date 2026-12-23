@@ -11,8 +11,9 @@
 // this device's `keep` store ('sync.<store>/<key>.<time>'). What was on this device before it signed in as a
 // player who already has saves never beats that player's. Worlds are registered on the server the first time
 // they upload (their id as a UUID). While someone hosts a world only the host uploads it; every player uploads
-// their own record in it ('player.<id>', kit/storage.js k.worlds.mine). A world the server says is gone
-// (deleted, left) goes from this device too. One store that fails never stops the others.
+// their own record in it ('player.<id>', kit/storage.js k.worlds.mine). A world deleted or left, here or (says
+// the server) elsewhere, is archived: its data stays, its sync state says `archived`, and nothing opens or uploads it
+// until it's restored (kit/archive.js, dropWorld, restoreWorld). One store that fails never stops the others.
 // When: at launch, when the app comes back to the front, on the server's `changed` nudge (the socket), a few
 // seconds after a save, and every 30 s while anything is waiting; offline or failing, with a growing wait.
 //
@@ -30,7 +31,11 @@
 //   await cloud.fresh([ids], ms)      pull a game's store ('g:<id>') or worlds ('w:<id>/world.<wid>') now, for at
 //                                     most `ms`: before a save is loaded. Never throws; offline it answers at once
 //   await cloud.devices()             the player's devices; signOutDevice(id), renameDevice(id, label)
-//   cloud.dropWorld(space, id)        a world deleted here: deleted (or left) on the server too
+//   cloud.dropWorld(space, id, { alone })   a world deleted here: archived, and deleted (or left) on the server too;
+//                                     alone: only if nobody else is in it by then
+//   await cloud.sharing(space, id)    who else a world is shared with: { role, shared, unsure, names } (unsure: the server
+//                                     can't be asked now, so it counts as shared); sharedNow(space): every world of a game
+//   await cloud.restoreWorld(space, id, uuid)   an archived world of the player's is back, for everyone in it
 //   cloud.worldName(space, id, name)  the name a world is registered under
 //   cloud.live                        the socket for online play (kit/online.js): open(), send, on(fn), welcome
 //   await cloud.request(method, path, body)   any other call of server/API.md (signed in first); worldRole(uuid, role)
@@ -52,6 +57,7 @@
 import { vault as defaultVault, PLATFORM, splitName, nameOf, encode, decode, isStoreName } from './vault.js';
 import { createClientLog } from './clientlog.js';
 import { codeLink } from './codes.js';
+import { archiveGame } from './archive.js';
 
 export const LIVE_SERVER = 'https://fold-arcade-01fd476582a6.herokuapp.com';
 const withLink = (inv) => ({ ...inv, link: codeLink('invite', inv.code) });
@@ -318,23 +324,45 @@ export function createCloud(v = defaultVault, opts = {}) {
   async function pullStore(cid) {
     let c = await cursorOf(cid);
     const w = where(cid, c);
-    if (c.blocked || c.deleted || c.gone) return;
+    if (c.blocked || c.archived || c.deleted || c.gone) return;
     for (let i = 0; i < 200; i++) {
       let a;
       try { a = await scall('GET', `${w.path}?since=${c.since || 0}`); } catch (e) {
         if (w.world && (e.status === 404 || e.status === 403)) return;     // not on the server (yet), or not ours
         throw e;
       }
-      for (const p of a.pieces || []) await takeServer(cid, w, p, a.reset);
+      const arch = (p) => p.key.startsWith('archive.'), pieces = a.pieces || [];      // (archives first: what's archived is here before it goes from where it was)
+      if (!w.world) {
+        for (const p of pieces.filter(arch)) await takeServer(cid, w, p, a.reset);
+        await clearedElsewhere(w.space, pieces);
+      }
+      for (const p of pieces) if (w.world || !arch(p)) await takeServer(cid, w, p, a.reset);
       c = { ...(await cursorOf(cid)), since: a.until };
       await setCursor(cid, c);
       if (!a.more) return;
     }
   }
+  // Clear on another device whose app is from before archiving: only its deletes come (nothing but Clear deletes a play
+  // record). This device's copy of the game is archived before they are carried out, under one name on every device.
+  async function clearedElsewhere(space, pieces) {
+    let gone = null;
+    for (const p of pieces) {
+      if (!p.deleted || !p.key.startsWith('stats/')) continue;
+      const mine = await v.sync.recOf(`${space}/${p.key}`);
+      if (mine && !mine.x && mine.r !== p.rev && (!mine.d || !merge('stats', mine, p).rec?.v)) { gone = p; break; }      // (not an old one coming back)
+    }
+    if (!gone) return;
+    const id = `c${gone.rev.toString(36)}`, was = JSON.stringify([v.get(space, 'stats', gone.key.slice(6), null), await v.read(space, 'save', 'slot')]);
+    // (a newer app sent its archive first: it's here already)
+    for (const s of (await v.storesOf(space)).filter((x) => x.startsWith('archive.'))) if (s === `archive.${id}` || JSON.stringify([await v.read(space, s, gone.key), await v.read(space, s, 'save/slot')]) === was) return;
+    await archiveGame(space, { id, copy: true }, v);
+  }
   // A friend's world just joined: known here at once (k.worlds.fresh can fetch it), before the next sync lists it.
   async function noteWorld(wd) {
-    if (!wd?.persistent || wd.role === 'owner' || [...await v.sync.meta.all()].some(([, m]) => m?.uuid === wd.id && !m.gone)) return;
-    await setCursor(`w:${wd.game}/world.${wd.id}`, { uuid: wd.id, registered: true, name: wd.name, role: wd.role, owner: wd.owner, open: wd.open_without_owner });
+    if (!wd?.persistent || wd.role === 'owner') return;
+    const had = (await v.sync.meta.all()).find(([, m]) => m?.uuid === wd.id);
+    if (had && !had[1].gone && !had[1].archived) return;
+    await setCursor(had?.[0] || `w:${wd.game}/world.${wd.id}`, { uuid: wd.id, registered: true, name: wd.name, role: wd.role, owner: wd.owner, open: wd.open_without_owner });
   }
   async function register(cid, c, w) {
     if (c.registered) return true;
@@ -376,10 +404,10 @@ export function createCloud(v = defaultVault, opts = {}) {
       if (was && !was.x) await v.sync.applyCloud(`${w.space}/${w.store}/player.me`, { v: was.v, at: was.at }, true, true);
     }
   }
-  const notOurs = (c) => !!c.blocked || !!c.gone || goneIds.has(c.uuid);
-  async function push(cid) {
+  const notOurs = (c) => !!c.blocked || !!c.archived || !!c.gone || goneIds.has(c.uuid);
+  async function push(cid, last = false) {      // last: a world about to be deleted, so that the server's copy is whole
     let c = await cursorOf(cid);
-    if (notOurs(c)) return;
+    if (notOurs(c) && !last) return;
     const w = where(cid, c);
     if (w.world && !hostsElsewhere(w.world) && !(await register(cid, c, w))) return;
     if (w.world) await claimOwn(w);
@@ -390,6 +418,7 @@ export function createCloud(v = defaultVault, opts = {}) {
       const own = `player.${ident()?.player?.id}`, waits = !!w.world && hostsElsewhere(w.world);
       if (waits) dirty = dirty.filter((d) => d.key === own);
       if (!dirty.length) break;
+      if (!w.world) dirty.sort((a, b) => b.store.startsWith('archive.') - a.store.startsWith('archive.'));      // (what's archived is safe online before it's gone from where it was)
       let n = 0;
       while (n < dirty.length) {
         const batch = [];
@@ -450,6 +479,7 @@ export function createCloud(v = defaultVault, opts = {}) {
       }
     };
     await attempt(sendName);
+    await sendRestores(attempt);
     await dropWorlds(attempt);
     // what the server has that's newer than ours
     const wanted = new Set(pullWanted);
@@ -464,19 +494,16 @@ export function createCloud(v = defaultVault, opts = {}) {
     for (const wd of worlds) {
       if (!wd.persistent) continue;
       let cid = [...metas].find(([, m]) => m.uuid === wd.id)?.[0];
-      if (!cid || metas.get(cid).gone) { cid ||= `w:${wd.game}/world.${wd.id}`; const c = { uuid: wd.id, registered: true, name: wd.name }; await setCursor(cid, c); metas.set(cid, c); }
+      const had = metas.get(cid);      // (there again: restored by its owner, or this player is back in it)
+      if (!had || had.gone || (had.archived && !had.deleted)) { cid ||= `w:${wd.game}/world.${wd.id}`; const c = { uuid: wd.id, registered: true, name: wd.name }; await setCursor(cid, c); metas.set(cid, c); }
       const m = metas.get(cid) || {};
-      if (m.role !== wd.role || m.owner?.id !== wd.owner?.id || m.name !== wd.name) await setCursor(cid, { ...(await cursorOf(cid)), role: wd.role, owner: wd.owner, name: wd.name, open: wd.open_without_owner });
+      if (m.role !== wd.role || m.owner?.id !== wd.owner?.id || m.name !== wd.name || m.members !== wd.members || m.restores !== wd.restores) await setCursor(cid, { ...(await cursorOf(cid)), role: wd.role, owner: wd.owner, name: wd.name, open: wd.open_without_owner, members: wd.members, restores: wd.restores });
       if ((metas.get(cid)?.since || 0) !== wd.seq) wanted.add(cid);
     }
-    // worlds deleted or left (on another device, or by their owner): gone from here too, unless one is open now
+    // worlds deleted or left (on another device, or by their owner): archived here too, unless one is open now
     for (const [cid, m] of metas) {
-      if (!goneIds.has(m.uuid) || m.gone || cid === playing || !cid.startsWith('w:')) continue;
-      await attempt(async () => {
-        const w = where(cid, m);
-        await v.dropStore(w.space, w.store);
-        await setCursor(cid, { uuid: m.uuid, name: m.name, gone: true });
-      });
+      if (!goneIds.has(m.uuid) || m.gone || m.restore || cid === playing || !cid.startsWith('w:')) continue;
+      await attempt(async () => { const now = await cursorOf(cid); await setCursor(cid, archivedAs(now, { gone: true })); });
     }
     for (const cid of wanted) await attempt(() => pull(cid));
     await v.idle();
@@ -614,16 +641,48 @@ export function createCloud(v = defaultVault, opts = {}) {
     v.del(PLATFORM, 'device', 'cloud.name');
     const id = ident(); if (id) keep({ ...id, player: a.player });
   }
+  // What's remembered of a world that's archived. gone: the server knows; left: this player left it, not its owner's delete.
+  const archivedAs = (c, more) => ({ uuid: c.uuid, name: c.name, role: c.role, owner: c.owner, left: c.left, archived: c.archived || Date.now(), ...more });
   async function dropWorlds(attempt) {
     for (const [cid, c] of await v.sync.meta.all()) if (c.deleted) await attempt(async () => {
+      let kept = false;
       if (c.registered) {
-        try { await scall('DELETE', `/api/worlds/${c.uuid}`); } catch (e) {
+        if (c.role !== 'member') try { await push(cid, true); } catch (e) { if (e?.offline || e?.switched || e?.status === 401) throw e; }
+        try { kept = !!(await scall('DELETE', `/api/worlds/${c.uuid}?restores=${c.restores || 0}${c.deleted === 'alone' ? '&alone=1' : ''}`))?.kept; } catch (e) {
           if (e.code === 'owner_only') { try { await scall('DELETE', `/api/worlds/${c.uuid}/members/${ident()?.player?.id}`); } catch (e2) { if (e2.status !== 404) throw e2; } }
           else if (e.status !== 404) throw e;
         }
       }
-      await setCursor(cid, null);
+      const now = await cursorOf(cid);
+      if (!now.deleted) { if (c.registered && !kept) await setCursor(cid, { ...now, restore: true }); return; }      // (restored here while the server was told)
+      await setCursor(cid, archivedAs(now, c.registered ? { gone: true } : {}));      // (kept: it's in the server's list, next, and comes back)
     });
+  }
+  // Worlds restored here: the server brings them back for everyone in them.
+  async function sendRestores(attempt) {
+    for (const [cid, c] of await v.sync.meta.all()) if (c.restore) await attempt(async () => {
+      let a = null;
+      try { a = await scall('POST', `/api/worlds/${c.uuid}/restore`); } catch (e) { if (e.status !== 404) throw e; }      // (404: not this player's there. It's theirs here)
+      const { restore, ...now } = await cursorOf(cid);
+      if (!now.archived) await setCursor(cid, { ...now, registered: !!a, ...(a ? { restores: a.world.restores } : {}) });
+    });
+  }
+  // The phone is full: the oldest archived world that the server holds whole leaves this phone (it comes back down if
+  // it's restored). Never one that is only here, has something the server hasn't seen, or can't be checked now.
+  let roomAt = 0;
+  async function makeRoom() {
+    if (!url || !ident() || Date.now() - roomAt < (opts.roomEvery ?? 10e3)) return false;
+    roomAt = Date.now();
+    const there = new Set((await call('GET', '/api/worlds/archived')).worlds.filter((w) => w.seq > 0).map((w) => w.id));
+    const old = (await v.sync.meta.all()).filter(([cid, m]) => cid.startsWith('w:') && m?.archived && m.gone && !m.away && there.has(m.uuid)).sort(([, a], [, b]) => a.archived - b.archived);
+    for (const [cid, m] of old) {
+      const w = where(cid, m);
+      if ((await v.sync.dirtyOf(cid)).length || !(await v.list(w.space, w.store)).length) continue;
+      await v.dropStore(w.space, w.store);
+      await setCursor(cid, { ...m, away: true });
+      return true;
+    }
+    return false;
   }
 
   const api = {
@@ -633,6 +692,7 @@ export function createCloud(v = defaultVault, opts = {}) {
       if (started) return api;
       started = true;
       if (!url) { setStatus({ state: 'off' }); return api; }
+      v.onFull?.(() => { makeRoom().catch(() => {}); });
       v.onDirty(() => { if (!v.status().cloud.pending) setPending(1); kick(PUSH_AFTER); });
       if (typeof addEventListener === 'function') {
         addEventListener('online', () => kick(0));
@@ -711,12 +771,48 @@ export function createCloud(v = defaultVault, opts = {}) {
       await setCursor(cid, { ...c, name: String(name || 'World').slice(0, 40) });
       if (c.registered && ident()) call('PATCH', `/api/worlds/${c.uuid}`, { name }).catch(() => {});
     },
-    async dropWorld(space, id) {
+    async dropWorld(space, id, { alone = false } = {}) {
       const cid = `w:${space}/world.${id}`, c = await cursorOf(cid);
-      if (c.gone) return;
-      await setCursor(cid, { ...c, uuid: c.uuid || worldUUID(space, id), deleted: true });
+      if (c.gone || c.archived) return;
+      const { restore, ...now } = c;
+      await setCursor(cid, { ...now, uuid: c.uuid || worldUUID(space, id), archived: Date.now(), ...(c.role === 'member' ? { left: true } : {}), deleted: alone ? 'alone' : true });
       kick(PUSH_AFTER);
     },
+    // Who else each of a game's worlds is shared with, by its id online: a Map, or null when the server can't be asked now
+    async sharedNow(space, ms = 4000) {
+      if (!url || !ident() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return null;
+      try { return new Map((await call('GET', `/api/worlds?game=${encodeURIComponent(space)}`, undefined, { ms })).worlds.map((w) => [w.id, w])); } catch { return null; }
+    },
+    async sharing(space, id, { live, names = true } = {}) {
+      const c = await cursorOf(`w:${space}/world.${id}`), owner = c.owner?.name || null;
+      if (c.role === 'member') return { role: 'member', shared: true, unsure: false, names: owner ? [owner] : [] };
+      if (c.registered === undefined || c.blocked) return { role: 'owner', shared: false, unsure: false, names: [] };      // (never been online: nobody else can be in it)
+      if (live === undefined) live = await api.sharedNow(space);
+      const w = live?.get(c.uuid);
+      if (!w) return { role: 'owner', shared: true, unsure: true, names: [] };
+      if (w.members < 2) return { role: 'owner', shared: false, unsure: false, names: [] };
+      const who = names ? await call('GET', `/api/worlds/${c.uuid}/members`, undefined, { ms: 4000 }).then((a) => a.members, () => []) : [];
+      return { role: 'owner', shared: true, unsure: false, names: who.filter((m) => m.role !== 'owner').map((m) => m.name) };
+    },
+    // Worlds this player deleted, as the server has them (on any of their devices), or null when it can't be asked now
+    async archivedWorlds() {
+      if (!url || !ident()) return null;
+      try { return (await call('GET', '/api/worlds/archived', undefined, { ms: 6000 })).worlds; } catch { return null; }
+    },
+    // Back as it was. On this phone at once, offline too, if its data is here; else it comes down from the server.
+    async restoreWorld(space, id, uuid = null) {
+      const cid = `w:${space}/world.${id}`, c = await cursorOf(cid);
+      if (c.role === 'member') throw new Error('Only its owner can bring this world back');
+      if (c.archived && (await v.list(space, `world.${id}`)).length) {
+        const { archived, deleted, gone, left, ...rest } = c;
+        await setCursor(cid, { ...rest, since: 0, ...(gone || (deleted && c.registered) ? { restore: true } : {}) });
+      } else {
+        const w = (await api.request('POST', `/api/worlds/${uuid || c.uuid}/restore`)).world;
+        await setCursor(cid, { uuid: w.id, registered: true, name: w.name, role: 'owner', owner: w.owner, members: w.members, restores: w.restores });
+      }
+      kick(0);
+    },
+    makeRoom,
     // Online play (kit/online.js): the socket, and the server's world, invite and hosting calls.
     live,
     log,
@@ -766,7 +862,7 @@ export function createCloud(v = defaultVault, opts = {}) {
       let c = await cursorOf(cid);
       if (c.blocked) return { uuid: c.uuid || worldUUID(space, id), role: 'member', blocked: true };
       const w = where(cid, c);
-      if (c.gone) return null;
+      if (c.gone || c.archived) return null;
       if (!c.registered) { if (!(await ensurePlayer()) || !(await register(cid, c, w))) return null; c = await cursorOf(cid); }
       try {
         const a = await call('GET', `/api/worlds/${w.world}`);

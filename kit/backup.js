@@ -12,7 +12,7 @@ const MAGIC = 'fold-arcade-backup';
 
 export async function exportBackup() {
   const d = await vault.dump();
-  return JSON.stringify({ kind: MAGIC, version: 2, at: new Date().toISOString(), small: d.small, big: d.big });
+  return JSON.stringify({ kind: MAGIC, version: 2, at: new Date().toISOString(), small: d.small, big: d.big, archived: d.archived });
 }
 
 export async function importBackup(text) {
@@ -20,7 +20,7 @@ export async function importBackup(text) {
   try { data = JSON.parse(text); } catch { throw new Error('That file isn’t a Fold Arcade backup'); }
   if (data?.kind !== MAGIC) throw new Error('That file isn’t a Fold Arcade backup');
   if (data.version !== 2 || !Array.isArray(data.small) || !Array.isArray(data.big)) throw new Error('That backup is from an older version of the arcade and can’t be put back');
-  const records = await vault.restore({ small: data.small, big: data.big });
+  const records = await vault.restore({ small: data.small, big: data.big, archived: Array.isArray(data.archived) ? data.archived : [] });
   return { records, keys: data.small.length };
 }
 

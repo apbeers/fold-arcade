@@ -56,7 +56,7 @@ const SIZES = [['closed Duo', { width: 466, height: 596 }, { duo: true, standalo
       await fits(`the ${page} page`);
     }
     await dbg("d.homePage('single'); d.home.sel = 0; return 1");
-    await dbg("d.homePage('confirm', { confirm: { title: 'Delete Amber Moor of the Long and Winding Hollows?', verb: 'Delete', text: ['It will be gone from this phone for good:', 'its land, its chests and everything you built.'], go() {} } }); return 1");
+    await dbg("d.homePage('confirm', { confirm: { title: 'Delete Amber Moor of the Long and Winding Hollows?', verb: 'Delete', text: ['It goes for everyone: Quiet Beetle, Amber Fox and 3 others too.', 'You can bring it back at any time:', 'Settings on the home screen, Archived saves.'], go() {} } }); return 1");
     await fits('the delete question');
     await dbg("d.homePage('main'); return 1");
     inside(await probe("d.openOptions(false); "), 'Options from the main menu');

@@ -88,10 +88,10 @@ try {
   await cb.syncNow();
   check('…and its pieces reach the other device as its own store', (await B.read('cragmoor', `world.${wid}`, '3,-2'))?.b?.[2] === 3 && (await B.read('cragmoor', `world.${wid}`, 'meta'))?.seed === 5);
   check('an older world id gets the same UUID on every device', worldUUID('cragmoor', 'w1abc') === worldUUID('cragmoor', 'w1abc') && /^[0-9a-f-]{36}$/.test(worldUUID('cragmoor', 'w1abc')));
-  await A.dropStore('cragmoor', `world.${wid}`);
   await ca.dropWorld('cragmoor', wid);
   await ca.syncNow();
   check('a world deleted on the device is deleted online', !(await ca._call('GET', '/api/worlds')).worlds.some((w) => w.id === wid));
+  check('…archived, in both places', (await ca.archivedWorlds()).some((w) => w.id === wid) && (await A.read('cragmoor', `world.${wid}`, 'meta'))?.seed === 5);
 
   // ---------------------------------------------------------------- a server that never answers
   const C = phone();

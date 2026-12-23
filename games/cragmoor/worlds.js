@@ -302,11 +302,13 @@ export function parkWorld(e) {
   toast(why, '#ffd08a');
   try { kk?.problem?.(`Cragmoor: ${why}`); } catch { /* bots */ }
 }
+// Archived, not deleted (Settings → Archived saves).
 export async function deleteWorld(id) {
   if (id === S.worldId && S.phase !== 'title') return;
+  await adopting;
   forgetSlot(id);
   kk.store.set('worlds', worldList().filter((w) => w.id !== id));
-  if (kk.worlds) await kk.worlds.remove(id); else memSaves.delete(id);
+  if (kk.worlds) await kk.worlds.remove(id, { everyone: true }); else memSaves.delete(id);      // (asked: title.js deleteOwn)
 }
 
 // ---------------------------------------------------------------- shared worlds

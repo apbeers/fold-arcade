@@ -8,20 +8,10 @@ Fix them in order of the owner's say-so; strike an item off (delete it) in the c
 There are now real saves: the owner's shared Cragmoor world, played by two people, on their phones and the server. Losing data was
 acceptable before; it isn't any more.
 
-What protects it already: the server archives a deleted world with its saves (staff restore it in `/admin/`); a member leaving or
-clearing a phone can't delete it; replaced pieces are kept 30 days; Heroku's daily database backup.
+What protects it already: the server archives a deleted world with its saves (its owner restores it in Settings → Archived saves, staff in `/admin/`); Clear leaves
+shared worlds alone; phones archive too, nothing is deleted (`docs/saves.md`); replaced pieces are kept 30 days; Heroku's daily database backup.
 
 What's missing:
-1. **Settings → Clear deletes every world you own for everyone in it** (`clearGame`, one plain question). Make it leave shared
-   worlds alone and say so; a shared world is deleted only by its own Delete.
-2. **Deleting a shared world** asks the same quick question as any other, and says "gone from this phone" when it goes for everyone. Name who
-   loses it, and need the world's name typed or a held button.
-3. **Nothing is ever deleted, only archived, on the phone as on the server** (owner, 2026-12-23). Delete, Clear, Erase all and a
-   world deleted elsewhere all mark the save archived; it leaves the lists and stops loading, its data stays. **Settings →
-   Archived saves** lists them (game, name, when) with **Restore**: worlds, games in progress, scores. No time limit. A shared
-   world is restored by its owner, for every member. An archive never syncs as an empty save, and works offline. Every game gets it from the
-   kit. If a phone runs out of room, an archived save the server also holds may leave the phone, never the only copy.
-   Old versions of a save that is still there are tidied on the server as now (newest 5, and 30 days): they aren't saves.
 4. **Restore points for a whole world:** one a day kept for two weeks, and one before a version conversion. The server keeps old pieces, not a moment
    of the whole world, so a bad bug or a wrecked house can't be undone as one. Going back makes a restore point first.
 5. **Try a restore of a database backup once** (`docs/plan.md`), into a separate database, never over the live one. Heroku's copies sit

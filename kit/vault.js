@@ -10,6 +10,9 @@
 //   save, db, world.<id>             big, asynchronous (IndexedDB), synced; world.<id> is a world's own store
 //                                    (synced to that world's shared store on the server, piece key = key)
 //   keep                             big, NEVER synced (copies kept aside on this phone)
+//   archive.<id>                     big, synced: a game's saves taken out of use by Clear or Erase all (archive.js); its keys
+//                                    are '<store>/<key>' of what it holds, and 'entry' (when, how many). A world that was
+//                                    deleted or left stays where it is; its sync state says `archived` (vault-cloud.js)
 // The cloud store of a record is `<space>` (piece key `<store>/<key>`), or the world's store for world.<id>.
 //
 // Records: { v: value, at: ms written here, sv: the kit's format version of this kind of record (versions.js;
@@ -42,8 +45,9 @@ const SMALL = new Set(['settings', 'store', 'scores', 'stats', 'device']);
 export const isSmall = (store) => SMALL.has(store);
 export const isDeviceOnly = (store) => store === 'device' || store === 'keep';
 export const isWorldStore = (store) => store.startsWith('world.');
+export const isArchiveStore = (store) => store.startsWith('archive.');
 export const nameOf = (space, store, key) => `${space}/${store}/${key}`;
-const SPACE_RE = /^[a-z0-9][a-z0-9-]{0,39}$/, STORE_RE = /^(settings|store|scores|stats|device|save|db|keep|world\.[A-Za-z0-9_-]{1,64})$/;
+const SPACE_RE = /^[a-z0-9][a-z0-9-]{0,39}$/, STORE_RE = /^(settings|store|scores|stats|device|save|db|keep|archive\.[a-z0-9]{1,24}|world\.[A-Za-z0-9_-]{1,64})$/;
 export const isStoreName = (store) => STORE_RE.test(store);
 function checkName(space, store, key) {
   if (!SPACE_RE.test(space) || !STORE_RE.test(store) || typeof key !== 'string' || !key) throw new TypeError(`not a storage name: ${space}/${store}/${key}`);
@@ -329,7 +333,7 @@ export function createVault(opts = {}) {
     local: { savedAt: 0, ok: true, error: null, working: false, backend: big.kind },
     cloud: { state: 'off', syncedAt: 0, pending: 0, error: null, player: null },
   };
-  const statusFns = new Set(), changeFns = new Set(), dirtyFns = new Set();
+  const statusFns = new Set(), changeFns = new Set(), dirtyFns = new Set(), fullFns = new Set();
   let statusTimer = 0;
   function emitStatus() {
     if (statusTimer) return;
@@ -460,6 +464,7 @@ export function createVault(opts = {}) {
           }
           inflight = new Map();
           bigFails++;
+          if (/Quota/i.test(e?.name)) for (const fn of fullFns) { try { fn(); } catch { /* theirs */ } }      // (the write is tried again: there may be room by then)
           for (const [name, q] of batch) if (!q.rec?.$ifNewer) { failed(splitName(name).space, name, e); break; }      // (what a page before put aside waits quietly: it's still aside)
           if (bigFails === 1 || /InvalidState|lost|closing|closed|AbortError|UnknownError/i.test(`${e?.name} ${e?.message}`)) big.reset();
           // a write that keeps failing tells whoever is waiting on it (the game keeps its data and tries again)
@@ -602,7 +607,8 @@ export function createVault(opts = {}) {
     if (isSmall(store)) return keys(space, store).filter((k) => k.startsWith(prefix)).map((k) => [k, get(space, store, k)]);
     return (await bigEntries(base + prefix, o.timeout || 0)).map(([n, r]) => [n.slice(base.length), r.v]);
   }
-  // Remove a whole store (a world) on this phone only: the cloud keeps it unless told (vault-cloud dropWorld).
+  // Take a whole store (a world) off this phone. Only for a copy the server holds too (vault-cloud.js makeRoom):
+  // deleting a world archives it (dropWorld there) and its data stays.
   async function dropStore(space, store) {
     const base = `${space}/${store}/`;
     if (isSmall(store)) { for (const n of smallNames(base)) rawSet(n, null); return; }
@@ -622,35 +628,6 @@ export function createVault(opts = {}) {
       return true;
     } catch (e) { console.warn('vault: a copy couldn’t be kept', space, store, key, e); return false; }
   }
-  // Clear a game (or the platform) everywhere: what was uploaded is deleted in the cloud too. Its worlds only
-  // go from this phone: others may be in them, so online they're deleted or left as a whole (storage.js clearGame).
-  async function clearSpace(space, { device = true } = {}) {
-    for (const n of smallNames(`${space}/`)) {
-      const { store, key } = splitName(n);
-      if (store === 'device' && !device) continue;
-      del(space, store, key);
-    }
-    await idle();
-    for (const [name, rec] of await ask(() => big.entries(`${space}/`))) {
-      const { store, key } = splitName(name);
-      if (rec && !rec.x && !isWorldStore(store)) await remove(space, store, key);
-    }
-    for (const store of await storesOf(space)) if (isWorldStore(store)) await dropStore(space, store);
-    await idle();
-  }
-  // Everything on this phone, but who it is signed in as: without that the player's saves online couldn't be
-  // reached again. (They come back down the next time it's online.)
-  const WHO = new Set(['cloud', 'cloud.out', 'cloud.last', 'cloud.prefs', 'server', 'hello'].map((k) => `${PLATFORM}/device/${k}`));
-  async function clearAll() {
-    try { for (const n of smallNames('')) if (!WHO.has(n)) ls.removeItem(P + n); } catch { /* blocked */ }
-    smallPending.clear();
-    // what older versions kept (fold-arcade.* and their database) goes too
-    try { for (let i = ls.length - 1; i >= 0; i--) { const k = ls.key(i); if (k?.startsWith('fold-arcade.')) ls.removeItem(k); } } catch { /* blocked */ }
-    try { idbFactory?.deleteDatabase?.('fold-arcade'); } catch { /* none */ }
-    queue.clear();
-    await idle();
-    await ask(() => big.clear()).catch(() => {});
-  }
   async function bytes(space) {
     let n = 0;
     for (const name of smallNames(`${space}/`)) { try { n += name.length + (ls.getItem(P + name) || '').length; } catch { /* blocked */ } }
@@ -669,12 +646,23 @@ export function createVault(opts = {}) {
   async function dump() {
     const small = smallNames('').filter((n) => !n.startsWith('platform/device/cloud') && !n.startsWith(TUCK)).map((n) => [n, rawGet(n)]).filter(([, r]) => r && !r.x);
     const bigRows = (await ask(() => big.entries(''))).filter(([, r]) => r && !r.x);
-    return { small: small.map(([n, r]) => [n, r.v]), big: bigRows.map(([n, r]) => [n, encode(r.v)]) };
+    const archived = (await ask(() => big.metaAll())).filter(([, m]) => m?.archived).map(([cid, m]) => [cid, archivedMeta(m)]);
+    return { small: small.map(([n, r]) => [n, r.v]), big: bigRows.map(([n, r]) => [n, encode(r.v)]), archived };
   }
+  // What's remembered of an archived world, whoever is signed in.
+  const archivedMeta = ({ uuid, name, role, owner, gone, archived }) => ({ uuid, name, role, owner, gone, archived });
   async function restore(d) {
     let n = 0;
+    // a world archived in the backup comes back archived (one in use here is left alone); one in use in it, in use
+    const old = new Map(d.archived || []), worlds = new Set((d.big || []).map(([name]) => splitName(name)).filter((x) => isWorldStore(x.store)).map((x) => cloudOf(x.space, x.store)));
+    const skip = new Set();
+    for (const cid of worlds) {
+      const now = await ask(() => big.metaGet(cid)), { space, store } = splitName(cid.slice(2) + '/');
+      if (old.has(cid)) { if (now?.archived) continue; if ((await bigEntries(`${space}/${store}/`)).length) skip.add(cid); else await ask(() => big.metaPut(cid, old.get(cid))); }
+      else if (now?.archived) { const { archived, deleted, gone, ...rest } = now; await ask(() => big.metaPut(cid, { ...rest, ...(gone || deleted ? { restore: true } : {}) })); }
+    }
     for (const [name, v] of d.small || []) { const { space, store, key } = splitName(name); try { checkName(space, store, key); set(space, store, key, v); n++; } catch { /* not ours */ } }
-    for (const [name, v] of d.big || []) { const { space, store, key } = splitName(name); try { checkName(space, store, key); await write(space, store, key, decode(v)); n++; } catch { /* not ours */ } }
+    for (const [name, v] of d.big || []) { const { space, store, key } = splitName(name); try { checkName(space, store, key); if (skip.has(cloudOf(space, store))) continue; await write(space, store, key, decode(v)); n++; } catch { /* not ours */ } }
     await idle();
     return n;
   }
@@ -760,7 +748,7 @@ export function createVault(opts = {}) {
       writes.push(enqueue(name, r.x ? null : { ...plain(r), c: cid }));
     }
     await Promise.all(writes);
-    await Promise.all((await ask(() => big.metaAll())).map(([k]) => ask(() => big.metaPut(k, null))));
+    await Promise.all((await ask(() => big.metaAll())).map(([k, m]) => ask(() => big.metaPut(k, m?.archived ? archivedMeta(m) : null))));      // (an archived world stays archived)
     emitDirty('*');
   }
 
@@ -800,7 +788,7 @@ export function createVault(opts = {}) {
     leave, stay, tuck, rest, look: () => big.look?.() ?? Promise.resolve(''),
     get, set, del, keys,
     read, write, remove, list, entries, dropStore, idle,
-    keepCopy, clearSpace, clearAll, bytes, spaces, storesOf, dump, restore, summary, hold, held, version, writtenBy,
+    keepCopy, bytes, spaces, storesOf, dump, restore, summary, hold, held, version, writtenBy,
     // a handle on one store: { get, set, del, keys } (small) or { get, set, del, keys, entries } (big, async)
     store(space, store) {
       checkName(space, store, 'x');
@@ -818,6 +806,7 @@ export function createVault(opts = {}) {
     status, onStatus: (fn) => { statusFns.add(fn); return () => statusFns.delete(fn); },
     onChange: (fn) => { changeFns.add(fn); return () => changeFns.delete(fn); },
     onHeard: (fn) => { heardFns.add(fn); return () => heardFns.delete(fn); },
+    onFull: (fn) => { fullFns.add(fn); return () => fullFns.delete(fn); },      // the phone has no room left for a write
     onDirty: (fn) => { dirtyFns.add(fn); return () => dirtyFns.delete(fn); },
     setCloudStatus(patch) { Object.assign(st.cloud, patch); emitStatus(); },
     unsaved: () => [...smallPending.keys(), ...queue.keys()],

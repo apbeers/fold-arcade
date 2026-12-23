@@ -218,7 +218,13 @@ export function makeDB(id, v = V) {
 // and synced to that world's store on the server (shared with its members).
 //   k.worlds.store(id)        { get(key, { timeout }), set, del, keys(prefix), entries(prefix) }
 //   k.worlds.name(id, name)   the name it's registered under online
-//   k.worlds.remove(id)       gone from this phone, and deleted (or left) online
+//   await k.worlds.losing(id) before a Delete: who loses the world, and the words to ask with. { role: 'owner' |
+//                             'member', shared, unsure (it can't be known now: taken for shared), names, verb:
+//                             'Delete' | 'Leave', title, text: [short lines] }. Always show them: they say who and how to undo it
+//   await k.worlds.remove(id, { everyone })   archived (never deleted: Settings → Archived saves brings it back) and
+//                             gone from the player's lists, on all their devices and for everyone in it; a friend's is
+//                             only left. everyone: the player was asked with losing()'s words; without it a world
+//                             others are in is not touched. false: it wasn't removed
 //   await k.worlds.ids()      worlds with anything stored on this phone
 //   await k.worlds.fresh(id)  get what other devices saved of it, for at most 1.5 s: call it before opening a world.
 //                             A world's own save is its 'meta' piece: if a newer one arrives while it's being
@@ -256,7 +262,7 @@ export function makeWorlds(id, v = V, c = cloud) {
       for (const wid of await api.ids()) out.set(wid, { id: wid, local: true });
       for (const [cid, m] of (await v.sync?.meta.all().catch(() => [])) || []) {
         const pre = `w:${id}/world.`;
-        if (!cid.startsWith(pre) || !m || m.deleted || m.gone || m.blocked) continue;
+        if (!cid.startsWith(pre) || !m || m.deleted || m.gone || m.archived || m.blocked) continue;
         const wid = cid.slice(pre.length);
         out.set(wid, { ...(out.get(wid) || { id: wid }), uuid: m.uuid, name: m.name, role: m.role || 'owner', owner: m.owner || null });
       }
@@ -300,10 +306,23 @@ export function makeWorlds(id, v = V, c = cloud) {
     // The newest of this world from the other devices, if it comes quickly: before opening it. Never fails.
     fresh(wid, ms = 1500) { return ok(wid) && c?.fresh ? c.fresh([`w:${id}/world.${wid}`], ms) : Promise.resolve(false); },
     name(wid, name) { if (ok(wid)) c?.worldName(id, wid, name).catch(() => {}); },
-    async remove(wid) { if (!ok(wid)) return; await v.dropStore(id, `world.${wid}`); await c?.dropWorld(id, wid).catch(() => {}); },
+    async losing(wid) {
+      const s = await c.sharing(id, wid), name = (await v.sync.meta.get(`w:${id}/world.${wid}`))?.name || (await api.store(wid).get('meta', { timeout: 3000 }).catch(() => null))?.name || 'this world';
+      const who = s.names.length > 3 ? `${s.names.slice(0, 2).join(', ')} and ${s.names.length - 2} others` : s.names.join(' and ').replace(/ and (?=.* and )/g, ', ');
+      if (s.role === 'member') return { ...s, verb: 'Leave', title: `Leave ${name}?`, text: [`It leaves your worlds. ${who || 'Its owner'} keeps it as it is.`, `To come back, ask ${who || 'its owner'} for a new invite.`] };
+      return { ...s, verb: 'Delete', title: `Delete ${name}?`, text: [
+        s.unsure ? 'It goes for anyone else in it too.' : s.shared ? `It goes for everyone: ${who || 'the others in it'} too.` : 'It goes from all your devices.',
+        'You can bring it back at any time:', 'Settings on the home screen, Archived saves.'] };
+    },
+    async remove(wid, { everyone = false } = {}) {
+      if (!ok(wid)) return false;
+      if (!everyone) { const s = await c.sharing(id, wid, { names: false }); if (s.shared && s.role !== 'member') return false; }
+      await c.dropWorld(id, wid);
+      return true;
+    },
     // worlds this device had that were deleted or left (on another device, or by their owner): off the game's list too
-    async gone() { const pre = `w:${id}/world.`; return (await v.sync.meta.all().catch(() => [])).filter(([cid, m]) => m?.gone && cid.startsWith(pre)).map(([cid]) => cid.slice(pre.length)); },
-    async ids() { return (await v.storesOf(id)).filter((s) => s.startsWith('world.')).map((s) => s.slice(6)); },
+    async gone() { const pre = `w:${id}/world.`; return (await v.sync.meta.all().catch(() => [])).filter(([cid, m]) => (m?.gone || m?.archived) && cid.startsWith(pre)).map(([cid]) => cid.slice(pre.length)); },
+    async ids() { const gone = new Set(await api.gone()); return (await v.storesOf(id)).filter((s) => s.startsWith('world.')).map((s) => s.slice(6)).filter((w) => !gone.has(w)); },
     newId() {
       const h = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
       return `${h()}${h()}-${h()}-4${h().slice(1)}-${'89ab'[Math.floor(Math.random() * 4)]}${h().slice(1)}-${h()}${h()}${h()}`;
@@ -312,16 +331,8 @@ export function makeWorlds(id, v = V, c = cloud) {
   return api;
 }
 
-// ---------------------------------------------------------------- Settings → Storage
-// Everything a game keeps, here and online. Its worlds go one by one: yours are deleted, a friend's you joined is
-// only left (vault-cloud.js dropWorld), never emptied.
-export async function clearGame(id, v = V, c = cloud) {
-  const worlds = makeWorlds(id, v, c), pre = `w:${id}/world.`;
-  const ids = new Set(await worlds.ids());
-  for (const [cid, m] of await v.sync.meta.all()) if (cid.startsWith(pre) && m && !m.gone && !m.deleted) ids.add(cid.slice(pre.length));
-  for (const wid of ids) await worlds.remove(wid);
-  await v.clearSpace(id);
-}
+// ---------------------------------------------------------------- Settings → Saved games
+// (clearing a game, erasing everything and bringing it back: archive.js)
 // Saves put aside when two devices had different ones (vault.js keepCopy), newest first: [{ key, at, world }].
 export async function savesAside(id, v = V) {
   const out = [];

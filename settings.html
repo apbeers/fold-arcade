@@ -161,8 +161,14 @@
         <label class="row"><span>Restore<small id="restore-note">From a backup file: replaces what it holds</small></span><span class="btn">Open file<input type="file" id="restore" accept=".json,application/json" hidden></span></label>
       </div>
       <div class="group" style="margin-top:10px">
-        <div class="row"><span>Erase all Fold Arcade data<small>Saves, scores, records and settings</small></span><button class="danger" id="erase-all">Erase</button></div>
+        <div class="row"><span>Erase all Fold Arcade data<small>Saves, scores, records and settings go to Archived saves</small></span><button class="danger" id="erase-all">Erase</button></div>
       </div>
+    </section>
+
+    <section data-fold="archive">
+      <h2>Archived saves</h2>
+      <p class="sect-note">Nothing you clear or delete is lost. It waits here, for as long as you like, until you restore it.</p>
+      <div class="group" id="archive"></div>
     </section>
 
     <section data-fold="updates">
@@ -204,9 +210,10 @@
   </main>
   <script type="module">
     import { startApp } from './kit/updates.js';
-    import { migrate, olderDataPending } from './kit/migrate.js';
+    import { migrate } from './kit/migrate.js';
     import { GAMES } from './games/games.js';
-    import { settings, bestScore, hasSave, clearGame, gameBytes, savesAside, putBack } from './kit/storage.js';
+    import { settings, bestScore, hasSave, makeWorlds, gameBytes, savesAside, putBack } from './kit/storage.js';
+    import { clearGame, eraseAll, hasSaved, archivedSaves, restoreArchived } from './kit/archive.js';
     import { findCrease, clearCrease, loadCreases, sizeKey, layoutHeight, screenMode } from './kit/layout.js';
     import { BUTTONS, BUTTON_NAMES, KEYS, keyName, loadKeys, saveKeys } from './kit/input.js';
     import { buildLine, fullReport } from './kit/diagnostics.js';
@@ -394,18 +401,19 @@
         Promise.all([gameBytes(g.id), offlineState()]).then(([db, st]) => {
           const files = st.groups[g.id]?.size;
           used.textContent = `${files ? `Game ${formatBytes(files)} · ` : 'Not downloaded yet · '}saves ${db ? formatBytes(db) : 'none'}`;
-          if (db) btn.disabled = false;
         });
         name.append(small, used);
         const btn = document.createElement('button');
         btn.className = 'danger';
         btn.textContent = 'Clear';
         btn.disabled = !n;
+        if (!n) Promise.all([hasSaved(g.id), makeWorlds(g.id).ids()]).then(([some, worlds]) => { btn.disabled = !some && !worlds.length; }, () => {});
         btn.addEventListener('click', async () => {
-          if (!confirm(`Clear everything ${g.title} has saved, on this phone and your other devices: the game in progress, scores, records and worlds? Worlds you made are deleted for everyone in them; friends’ worlds you joined are only left.`)) return;
-          await clearGame(g.id);
-          showGames();
-          toast(`${g.title} cleared`);
+          const worlds = (await makeWorlds(g.id).ids()).length;
+          if (!confirm(`Clear ${g.title}, on this device and your other devices: the game in progress, scores${worlds ? ', records and worlds' : ' and records'}?\n\nIt all goes to Archived saves, where you can restore it.${worlds ? ' Worlds you share with someone stay as they are.' : ''}`)) return;
+          btn.disabled = true;
+          try { stayed(await clearGame(g.id), `${g.title} cleared. It’s in Archived saves`); } catch (e) { toast(e.message, 'bad'); }
+          showGames(); showArchive();
         });
         row.append(name, btn);
         box.append(row);
@@ -429,6 +437,49 @@
       }
     }
     showGames();
+    // Archived saves (kit/archive.js): what was cleared or deleted, on any device, and Restore
+    const stayed = ({ kept, unsure }, said) => {
+      if (!kept.length) { toast(said); return; }
+      const names = kept.length > 2 ? `${kept.length} worlds` : kept.join(' and ');
+      alert(unsure ? `${said}.\n\nNot cleared: ${names}. Without a connection there’s no telling who else plays there, so nothing was done to ${kept.length > 1 ? 'them' : 'it'}.`
+        : `${said}.\n\nNot cleared: ${names}, because you share ${kept.length > 1 ? 'them' : 'it'}. To delete a shared world, use Delete in the game’s own list of worlds.`);
+    };
+    let archiveAsked = 0;
+    async function showArchive() {
+      const asked = ++archiveAsked, list = await archivedSaves(GAMES.map((g) => g.id)), box = $('archive');
+      if (asked !== archiveAsked) return;      // (asked again meanwhile)
+      box.innerHTML = '';
+      folds.archive.say(list.length ? `${list.length} to restore if you want` : 'Nothing archived');
+      if (!list.length) { const r = document.createElement('div'); r.className = 'row'; r.textContent = 'Nothing archived'; box.append(r); }
+      for (const e of list) {
+        const r = document.createElement('div'), what = document.createElement('span'), note = document.createElement('small'), title = GAMES.find((g) => g.id === e.game)?.title || 'The arcade’s settings';
+        r.className = 'row';
+        what.textContent = e.kind === 'world' ? `${title}: ${e.name}` : title;
+        const holds = e.kind === 'world' ? 'World' : e.game === 'platform' ? 'Sound, buttons, favourites' : [e.save ? 'Game in progress' : '', e.best ? `best ${e.best}` : ''].filter(Boolean).join(', ') || 'Scores and records';
+        note.textContent = `${holds} · ${new Date(e.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}${e.mine ? '' : e.left ? ` · You left. To go back, ask ${e.owner || 'its owner'} for an invite` : ` · Only ${e.owner || 'its owner'} can bring it back`}${e.ready ? '' : ' · Still arriving'}`;
+        what.append(note);
+        r.append(what);
+        if (e.mine) {
+          const back = document.createElement('button');
+          back.textContent = 'Restore';
+          back.disabled = !e.ready;
+          back.addEventListener('click', async () => {
+            if (e.kind === 'game' && e.save && hasSave(e.game) && !confirm(`${title} has a game in progress now. Restore the archived one instead? The one in progress is archived.`)) return;
+            back.disabled = true; back.textContent = 'Restoring…';
+            try {
+              await restoreArchived(e);
+              toast(e.kind === 'world' ? `${e.name} is back in your ${title} worlds` : `${title} is back`);
+              if (e.game === 'platform') { $('sound').checked = settings.get('sound'); $('lefty').checked = !!settings.get('lefty'); showRemap(); }
+            } catch (err) { toast(err.offline || err.code === 'signed_out' ? 'Connect to the internet and sign in to restore this one' : err.message, 'bad'); }
+            showGames(); showArchive();
+          });
+          r.append(back);
+        }
+        box.append(r);
+      }
+    }
+    showArchive().catch(() => {});
+    vault.onChange((c) => { if (c.from === 'cloud' && c.key === 'entry') showArchive().catch(() => {}); });
     // Backup and restore (kit/backup.js)
     $('backup').addEventListener('click', async () => {
       const text = await exportBackup();
@@ -458,15 +509,14 @@
       } catch (err) { toast(err.message); }
     });
     $('erase-all').addEventListener('click', async () => {
-      const older = await olderDataPending();
-      const c = vault.status().cloud, who = cloud.player();
-      const back = who ? ` You stay signed in as ${who.name}, so what’s saved online comes back when you’re connected.` : '';
-      const lost = c.state !== 'off' && (c.pending || c.state === 'signed_out') ? '\n\nSome of it isn’t online yet and would be gone for good.' : '';
-      if (!confirm(`Erase all Fold Arcade data on this phone? Saves, scores, records, worlds, the fold adjustment and settings.${back}${lost}${older ? '\n\nThis phone also still has older saves from before the last update that haven’t been carried over yet. They will be erased too.' : ''}`)) return;
-      await vault.clearAll();
-      $('sound').checked = settings.get('sound');
-      showGames(); showCrease();
-      toast('All data erased');
+      if (!confirm('Erase all Fold Arcade data, on this device and your other devices? Saves, scores, records, worlds and settings.\n\nIt all goes to Archived saves, where you can restore it. Worlds you share with someone stay as they are, and you stay signed in.')) return;
+      $('erase-all').disabled = true;
+      try {
+        stayed(await eraseAll(GAMES.map((g) => g.id)), 'Everything is in Archived saves');
+      } catch (e) { toast(e.message, 'bad'); }
+      $('erase-all').disabled = false;
+      $('sound').checked = settings.get('sound'); $('lefty').checked = !!settings.get('lefty');
+      showRemap(); showGames(); showCrease(); showArchive();
     });
 
     // Updates

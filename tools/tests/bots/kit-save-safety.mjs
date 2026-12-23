@@ -1,6 +1,6 @@
 // Nothing a player saved is lost or changed behind their back (kit/vault-cloud.js, vault.js, storage.js)
-// against the real platform server: clearing a game only leaves a friend's world; signing in on a device with
-// its own saves keeps the account's (the other is put aside); erasing the phone keeps the sign-in; a device the
+// against the real platform server: clearing a game leaves shared worlds alone; signing in on a device with
+// its own saves keeps the account's (the other is put aside); Erase all keeps the sign-in and archives everything; a device the
 // server signed out never becomes a new player by itself; a store the server refuses doesn't hold up the
 // others, and "Synced" isn't said while something waits; a world deleted on one device goes from the others;
 // a phone with a wrong clock doesn't win; only the host's phone uploads a world being hosted.
@@ -9,7 +9,8 @@
 
 import { createVault } from '../../../kit/vault.js';
 import { createCloud } from '../../../kit/vault-cloud.js';
-import { makeWorlds, makeSave, openSaves, clearGame, savesAside, putBack } from '../../../kit/storage.js';
+import { makeWorlds, makeSave, openSaves, savesAside, putBack } from '../../../kit/storage.js';
+import { clearGame, eraseAll, archivedSaves, restoreArchived } from '../../../kit/archive.js';
 import { startServer } from '../lib/platform-server.mjs';
 import { check, done } from '../lib/kit-stub.mjs';
 
@@ -37,11 +38,13 @@ try {
   check('a friend’s world comes down to the one who joined', (await bob.store(wid).get('meta'))?.day === 3);
   await clearGame('cragmoor', bob.v, bob.c);
   await bob.c.syncNow(); await ann.c.syncNow();
-  check('Clear: nothing of the game is left on that phone', !(await bob.worlds.ids()).length);
+  check('Clear: a friend’s world stays, the player’s own is archived', (await bob.worlds.ids()).join() === wid && (await bob.worlds.gone()).join() === own);
   check('…the friend’s world is whole, for its owner and online', (await ann.store(wid).get('meta'))?.day === 3 && !!(await ann.store(wid).get('0,0')) && !!(await onServer(ann, `/api/worlds/${wid}/saves`)).meta);
-  check('…it was only left, and Bob’s own world deleted', !(await bob.c._call('GET', '/api/worlds')).worlds.length && (await ann.c.members((await ann.c.worldInfo('cragmoor', wid)).uuid)).length === 1);
+  check('…he is still in it, and his own is archived online too', (await bob.c._call('GET', '/api/worlds')).worlds.map((w) => w.id).join() === wid && (await bob.c.archivedWorlds()).map((w) => w.id).join() === own);
+  await bob.worlds.remove(wid); await bob.c.syncNow();
+  check('Leaving it: it’s off his lists, whole for its owner', !(await bob.worlds.ids()).length && (await ann.c.members((await ann.c.worldInfo('cragmoor', wid)).uuid)).length === 1 && !!(await onServer(ann, `/api/worlds/${wid}/saves`)).meta);
   await bob.c.syncNow();
-  check('…and none of it comes back', !(await bob.worlds.ids()).length && !(await bob.worlds.list({ online: false })).length);
+  check('…and it doesn’t come back by itself', !(await bob.worlds.ids()).length && !(await bob.worlds.list({ online: false })).length);
 
   // an app from before this still sends deletes for a friend's world: the server doesn't do it
   await bob.c.joinInvite((await ann.c.invite((await ann.c.worldInfo('cragmoor', wid)).uuid)).code);
@@ -55,14 +58,15 @@ try {
   const ann2 = phone();
   await ann2.c.signIn(await ann.c.playerCode()); await ann2.c.syncNow();
   check('(a second device of Ann’s has the world)', !!(await ann2.store(wid).get('meta')));
-  await ann.worlds.remove(wid); await ann.c.syncNow();
+  check('a world others are in isn’t deleted unless the player was asked', (await ann.worlds.remove(wid)) === false && (await ann.worlds.ids()).includes(wid));
+  await ann.worlds.remove(wid, { everyone: true }); await ann.c.syncNow();
   ann2.worlds.playing(wid);
   await ann2.c.syncNow();
   check('a world deleted elsewhere isn’t taken from under the game that has it open', !!(await ann2.store(wid).get('meta')));
   ann2.worlds.playing(null);
   await ann2.c.syncNow(); await bob.c.syncNow();
   check('…and then goes from the owner’s other device and from friends’ too', !(await ann2.worlds.ids()).length && !(await bob.worlds.ids()).length);
-  check('…and the game is told, to take it off its list', (await ann2.worlds.gone()).join() === wid && (await bob.worlds.gone()).join() === wid);
+  check('…and the game is told, to take it off its list', (await ann2.worlds.gone()).join() === wid && (await bob.worlds.gone()).includes(wid));
 
   // ---------------------------------------------------------------- signing in on a device with its own saves
   await ann.v.write('snake', 'save', 'slot', { v: 1, at: 1, data: { len: 90 } });
@@ -126,10 +130,14 @@ try {
 
   // ---------------------------------------------------------------- erase all
   const me = tab.c.player().id;
-  await tab.v.clearAll();
-  check('Erase all: the saves go, the sign-in stays', !(await tab.v.read('snake', 'save', 'slot')) && tab.c.player()?.id === me);
-  await tab.c.syncNow();
-  check('…so the cloud saves come back', (await tab.v.read('snake', 'save', 'slot'))?.data.len === 95);
+  await eraseAll(['snake', 'karts', 'cragmoor'], tab.v, tab.c);
+  check('Erase all: the saves go, the sign-in stays', !(await tab.v.read('snake', 'save', 'slot')) && !(await tab.v.read('karts', 'save', 'slot')) && tab.c.player()?.id === me);
+  await tab.c.syncNow(); await ann.c.syncNow();
+  check('…on the other devices too', !(await ann.v.read('snake', 'save', 'slot')));
+  const list = await archivedSaves(['snake', 'karts', 'cragmoor'], ann.v, ann.c);
+  for (const e of list.filter((x) => x.game === 'snake' || x.game === 'karts')) await restoreArchived(e, ann.v, ann.c);
+  await ann.c.syncNow(); await tab.c.syncNow();
+  check('…and all of it is archived: restored on another device, it’s back on both', (await ann.v.read('snake', 'save', 'slot'))?.data.len === 95 && (await tab.v.read('snake', 'save', 'slot'))?.data.len === 95 && (await tab.v.read('karts', 'save', 'slot'))?.data.lap === 4);
 
   // ---------------------------------------------------------------- signed out by the server
   const others = (await ann.c.devices()).filter((d) => !d.current);
@@ -151,7 +159,7 @@ try {
   const st = tab.v.status().cloud;
   check('a world the server refuses doesn’t hold up the other games', (await ann.v.read('zebra', 'db', 'after')) === 1);
   check('…and it isn’t called synced: something waits, and why', st.pending === 1 && st.state === 'error' && /full/.test(st.error), JSON.stringify(st));
-  await tab.worlds.remove(full); await tab.c.syncNow();
+  await tab.worlds.remove(full, { everyone: true }); await tab.c.syncNow();
   check('…until it’s sorted out', tab.v.status().cloud.pending === 0 && tab.v.status().cloud.state === 'ok', JSON.stringify(tab.v.status().cloud));
 
   // ---------------------------------------------------------------- a phone whose clock is wrong
