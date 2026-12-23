@@ -14,7 +14,7 @@ const TOP = { x: 0, y: 0, width: 669, height: 471 };
 
 (async () => {
   const b = await launch({ gl: true });
-  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, fast3d: { shaders: false, shadows: false }, draws: 'asked' });
+  const { ctx, p } = await page(b, DUO_OPEN, { duo: true, standalone: true, inner: 869, draws: 'asked', low: true });
   const dbg = (fn, arg) => p.evaluate(async ([src, a]) => {
     const m = await import('/games/cragmoor/game.js');
     try { return new Function('d', 'a', src)(m._debug, a); } catch { return null; }   // the world may not be up yet

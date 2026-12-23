@@ -51,12 +51,14 @@ async function launch({ gl = false, args = [] } = {}) {
 //      WebGL draws a frame in about 1 s instead of 4, so waiting on the game takes a quarter of the time;
 //      at 1x resolution, under half a second; and only every third frame is drawn.
 //      Only for tests that don't check those looks.
-//      An object instead of true sets just those parts, e.g. { shadows: false };
+//      It starts at Graphics Low (low, below). An object instead of true draws every frame, with just those parts set;
 //      draws: 'asked' (3D games): the 3D view is drawn only when the test asks, draw3d(p) (before a screenshot or
 //      a check of what is drawn). For tests of what the game does, not how it looks: software WebGL takes a
 //      CPU core most of a second for each frame drawn, so a test that lets every frame draw spends its time
 //      (and, side by side with others, everyone's) drawing pictures nobody looks at, and every wait on the game
 //      waits on them. The game runs and lays out its frame (R.frame) as ever; draw3d(p, Infinity) draws all again.
+//      low: Cragmoor starts with Graphics set to Low, as a player can (2 s less for each start here). For tests that
+//      don't look at its pictures;
 //      quality: let Auto graphics quality (kit/quality.js) change levels: software WebGL misses every frame,
 //      so by default it measures but stays at its start, and the looks a test sets are the ones drawn) }
 async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
@@ -65,6 +67,7 @@ async function page(browser, viewport = DUO_OPEN, o = { duo: true }) {
     ...(o.ua ? { userAgent: o.ua } : {}),
     serviceWorkers: o.sw ? 'allow' : 'block',
   });
+  if (o.low || o.fast3d) await ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch { /* no storage: as it is */ } }, smallRecord('cragmoor', 'device', 'graphics', { mode: 'low' }));
   await ctx.addInitScript((o) => {
     if (!o.quality) window.__FA_QUALITY_STILL__ = true;
     // the phone's stand-ins; each gives the browser's own value again while asComputer(p) has made the page a computer's
