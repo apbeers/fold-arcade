@@ -33,3 +33,17 @@ The browser part is what's left: at two files at a time, about 4 machines for it
 Not now: a trial week for new tests before they can block a deploy (Riot does; here it would leave a fix unprotected);
 combining small Cragmoor bots into one world (saves about 2 s each, but one failure causes others, and small changes
 run more); paid GPU machines; an iPhone simulator (come back to it if iPhone-only bugs keep turning up unexplained).
+
+## Shardfront: later steps (not started: build one only when the owner says so)
+
+Step 1 is the game as it is: is commanding, and jumping into a unit, fun? And what do phones make of sixty units (its Crowd test)?
+
+2. **A full match**, 10 to 15 minutes: a base with 3 building spots, growing to 5 and 7; supplies from pads in it, power from
+   spots taken on the map; heavy tank and rocket squad; a computer opponent that plays by the same rules (easier: it builds
+   and upgrades less). Win by destroying the main base. Some 30 units a side, big ones counting as 2 or 3.
+3. **Depth:** gunships (squads beat aircraft, aircraft beat vehicles, vehicles beat squads; the right one does 1.5 times the
+   damage), two upgrades for each unit, units that grow with their kills, commander's powers on timers (repair, strike,
+   reinforcements), crates only a unit you are in can take, more maps (the same turned round, 2 or 3 ways through).
+4. **Two players against the computer.** `orders` in `games/shardfront/sim.js` are made to become `asks` (`docs/multiplayer-design.md`).
+
+Always: nothing of any other game's names, designs, sounds, story or maps. A picture of it must look like nobody else's game.

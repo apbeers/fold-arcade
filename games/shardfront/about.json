@@ -1,0 +1,12 @@
+{
+  "title": "Shardfront",
+  "blurb": "Command a small army, then jump in and fight.",
+  "color": "#e8752a",
+  "added": "2026-12-24T03:36",
+  "achievements": [
+    ["jumpin", "Boots on the Ground", "Jump into one of your units"],
+    ["core", "Straight to the Core", "Hit a glowing core yourself"],
+    ["win", "Broken Glass", "Smash all three nests"],
+    ["m30", "Field Commander", "Play for 30 minutes", { "minutes": 30 }]
+  ]
+}

@@ -102,7 +102,7 @@ export async function loadGame(id, file = 'game.js') {
     prefs: { get: (key, d) => prefs[key] ?? d, set: (key, v) => { prefs[key] = v; } },
     db: null, save: { clear() {} }, fx: { burst() {}, text() {}, camera() {}, clear() {} }, shake() {},
     picture: createPictures(), paused: false,
-    width: 320, height: 225, insetTop: 40, cover: null, hudRight: 320, time: 0,
+    width: 320, height: 225, insetTop: 40, view: { x: 0, y: 0, w: 320, h: 225 }, cover: null, hudRight: 320, time: 0,
     quality: createQuality(), renderScale: 1,   // as the kit's (the bots feed it frames themselves, if at all)
     notices: [], notice(text, o) { k.notices.push([text, o?.tone || 'info']); },   // the kit's notices, recorded
     desktop: false, util,
