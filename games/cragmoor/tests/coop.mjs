@@ -146,11 +146,13 @@ check('a chest the guest breaks is gone for the host, contents and all', !H().ch
 
 // the host dies: the world goes on
 Object.assign(HP(), { frozen: false, hurtT: 0 });
+const bag = JSON.stringify(HP().inv);
 host.debug.hurtPlayer(50, null, host.k, { armor: false });
+host.debug.dropLoose(I.hide, HP().x, HP().y, HP().z);        // (at their feet)
 const t0 = H().time, hide = host.debug.dropLoose(I.hide, GP().x + 9, GP().y + 3, GP().z);
 await both(host, guest, 1);
 check('while the host is dead the world goes on for everyone', H().phase === 'dead' && H().time > t0 && hide.age > 0.8, `${H().phase}, time ${t0.toFixed(4)} → ${H().time.toFixed(4)}`);
-check('…and nothing comes to the one who fell', all(I.iron) >= 12 && HP().inv.every((s) => !s));
+check('…and the one who fell keeps their things, and picks nothing up', HP().inv.some(Boolean) && JSON.stringify(HP().inv) === bag, JSON.stringify(HP().inv.filter(Boolean)));
 host.debug.respawn();
 await both(host, guest, 0.5);
 quiet();
