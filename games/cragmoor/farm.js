@@ -208,18 +208,6 @@ export function stow(id, n = 1, dmg = 0, { keep = false } = {}) {
   return n - left;
 }
 
-// Dying in Survival: your bag and armor scatter where you fell.
-export function dropEverything() {
-  const P = S.player, items = [];
-  P.inv.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0, Math.random()]); P.inv[i] = null; });
-  P.armor.forEach((s, i) => { if (s) items.push([s.id, s.n, s.dmg || 0, Math.random()]); P.armor[i] = null; });
-  if (!items.length) return 0;
-  const at = { x: P.x, y: Math.max(1, P.y), z: P.z };
-  if (T?.guest) T.s.send('drops', { ...at, items }, 0, { resend: true });
-  else for (const [id, n, dmg] of items) dropLoose(id, at.x, at.y, at.z, n, { dmg, keep: true, spread: 2.2 });
-  return items.length;
-}
-
 // Thrown out of your hands (Q, the bag's Drop, dragged out of its window): it lands ahead of you, for whoever walks over
 // it. `by`: who threw it ('me', or a guest's id): not straight back into their bag.
 const TOSS = 3.6, OWN_AFTER = 4, OWN_AWAY = 3;      // how hard; the thrower can have it again after this long there, or once this far off

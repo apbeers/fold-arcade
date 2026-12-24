@@ -9,7 +9,7 @@ import { openScreen, closeScreen } from './screens.js';
 import { EYE, REACH, S, world, R, T, toast, itemTag, lookDir, heldSlot } from './state.js';
 import { snd, groundAt } from './sounds.js';
 import { breakBlock, interact, eat, place, till, EAT_TIME } from './actions.js';
-import { throwEgg, trample, dropEverything, toss } from './farm.js';
+import { throwEgg, trample, toss } from './farm.js';
 import { feedAnimal, mount, dismount, rideTick, placeBoat, mobHooks } from './creatures.js';
 import { useRod } from './fishing.js';
 import { fillBucket, pourBucket } from './bucket.js';
@@ -75,8 +75,6 @@ export function hurtPlayer(dmg, from, k, { armor = true, gentle = false } = {}) 
 export function die(k) {
   dismount();
   closeScreen(S);
-  // Survival: everything you carry falls where you fell, to go back for
-  if (!S.creative && !S.peaceful) dropEverything();
   S.player.eating = null;
   S.phase = 'dead';
   S.player.dead = true;

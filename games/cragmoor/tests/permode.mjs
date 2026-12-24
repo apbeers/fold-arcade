@@ -116,7 +116,7 @@ const HOSTILE = ['shambler', 'skitter', 'spitter'];
   P.inv.fill(null); P.inv[0] = { id: I.apple, n: 5 }; P.hp = 1; P.hurtT = 0; d.hurtPlayer(5, null, g.k);
   check('Peaceful: you keep your things when you fall', S.phase === 'dead' && P.inv[0]?.n === 5);
   d.respawn(); S.peaceful = false; P.hp = 1; P.hurtT = 0; d.hurtPlayer(5, null, g.k);
-  check('Survival: your things are left where you fell', S.phase === 'dead' && !P.inv[0]);
+  check('Survival: you keep them too', S.phase === 'dead' && P.inv[0]?.n === 5);
   d.respawn();
 
   // spawns: nobody Survival, no monsters; a Survival friend, monsters near them only

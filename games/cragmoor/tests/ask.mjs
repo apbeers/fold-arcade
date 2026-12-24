@@ -45,7 +45,7 @@ const model = openModel(read('../../../kit/vendor/minilm/v1.bin')), near = openV
 const old = near(model.embed('')).filter((n) => n === null).length;
 check('every paragraph of the guide has its numbers (after a change to the guide: node tools/ask.mjs guides)', !old, `${old} without`);
 // (no word of these is in the guide where the answer is, or few: the small model finds them)
-const MEANT = [['I just started, what should I do first', /Punch a tree/], ['how do I travel quicker', /sprint|horse/], ['how do I kill something far away', /Hold the bow/], ['how do I cross a lake', /A Boat/], ['can I get a kitten', /cat meat/], ['where do I put my extra junk', /Chests/], ['what does lava do', /magma/], ['I got killed and lost everything', /drops where you fell/], ['How do I farm wheat', /within 4 blocks of water/]];
+const MEANT = [['I just started, what should I do first', /Punch a tree/], ['how do I travel quicker', /sprint|horse/], ['how do I kill something far away', /Hold the bow/], ['how do I cross a lake', /A Boat/], ['can I get a kitten', /cat meat/], ['where do I put my extra junk', /Chests/], ['what does lava do', /magma/], ['I got killed and lost everything', /you keep everything/], ['How do I farm wheat', /within 4 blocks of water/]];
 const unmet = MEANT.filter(([q, re]) => !re.test(guideAnswer(GUIDE, q, { means: ASK.means, near: near(model.embed(q)) }).flatMap((a) => a.text).join(' ')));
 check('…and questions that only mean the same find theirs', !unmet.length, unmet.map(([q]) => q).join(' | '));
 const wrong = ASKED.filter(([q, re]) => !re.test(guideAnswer(GUIDE, q, { means: ASK.means }).flatMap((a) => a.text).join(' ')));
@@ -56,5 +56,5 @@ check('…and nothing else when asked if there are any', titles('Does the game h
 check('“does it have…” a thing there is none of finds nothing', ['Does the game have cars?', 'Are there dragons?', 'is there a rocket'].every((q) => !titles(q).length), titles('Are there dragons?').join());
 check('…and one there is finds it', ['Are there monsters?', 'Does Cragmoor have boats?', 'is there wheat'].every((q) => titles(q).length));
 check('a phone is not told about keys, unless it asks', GUIDE.some(([t]) => t === ASK.computer[0]) && !titles('how do I jump', { skip: ASK.computer }).includes(ASK.computer[0]) && titles('can I use a keyboard', { skip: ASK.computer }).includes(ASK.computer[0]));
-check('“I died” finds where your things are', /drops where you fell/.test(about('I died! Where are my things?')), about('I died! Where are my things?'));
+check('“I died” finds that you keep your things', /you keep everything/.test(about('I died! Where are my things?')), about('I died! Where are my things?'));
 done();

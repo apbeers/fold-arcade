@@ -181,18 +181,20 @@ import { loadCragmoor, SEED, startGame, run, flatSpot } from './lib/cragmoor.mjs
   const fellAt = { x: P.x, y: P.y, z: P.z };
   d.hurtPlayer(5, null, g.k, { armor: false });
   check('running out of health ends in the wake-up screen', d.S.phase === 'dead');
+  const has = () => P.inv.filter(Boolean).reduce((a, s) => a + s.n, 0) + P.armor.filter(Boolean).length;
+  check('dying in Survival leaves your bag and armor with you', has() === carried && !d.S.loose.some((l) => l.keep), `${has()} of ${carried}`);
+  // things that wait on the ground: what someone dropped by dying before 2026-12-24, still lying in their world
+  P.inv.forEach((s, i) => { if (s) d.dropLoose(s.id, fellAt.x, fellAt.y, fellAt.z, s.n, { dmg: s.dmg || 0, keep: true, spread: 2.2 }); P.inv[i] = null; });
   const lying = d.S.loose.filter((l) => l.keep);
-  check('dying in Survival drops your bag and armor where you fell', P.inv.every((s) => !s) && P.armor.every((s) => !s) && lying.reduce((a, l) => a + l.n, 0) === carried && lying.every((l) => Math.hypot(l.x - fellAt.x, l.z - fellAt.z) < 4),
-    `${lying.length} stacks, ${lying.reduce((a, l) => a + l.n, 0)} of ${carried} things`);
   const kept = JSON.parse(JSON.stringify(g.game.save())).loose.filter((l) => l[7]).length;
   run(g, 1.5); d.S.mobs.length = 0; g.tap('a'); run(g, 0.5);
   check('pressing A wakes you, healed', d.S.phase === 'play' && P.hp === 20);
-  check('what you dropped is saved with the world and doesn’t vanish', kept === lying.length && d.S.loose.filter((l) => l.keep).length === lying.length);
+  check('things left where someone fell are saved with the world and doesn’t vanish', kept === lying.length && d.S.loose.filter((l) => l.keep).length === lying.length);
   // go back for it
   for (const l of d.S.loose.filter((x) => x.keep)) { Object.assign(P, { x: l.x, y: l.y, z: l.z, vx: 0, vy: 0, vz: 0, fallPeak: null }); run(g, 0.3); }
   run(g, 1);
-  const back = P.inv.filter(Boolean).reduce((a, s) => a + s.n, 0) + P.armor.filter(Boolean).length;
-  check('walking over your things picks them back up', back === carried && !d.S.loose.some((l) => l.keep), `${back} of ${carried}`);
+  const back = has();
+  check('walking over them picks them up', back === carried && !d.S.loose.some((l) => l.keep), `${back} of ${carried}`);
   // Peaceful keeps everything
   d.S.peaceful = true; P.hurtT = 0; P.hp = 1;
   const inv1 = JSON.stringify(P.inv);

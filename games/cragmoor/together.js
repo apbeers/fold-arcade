@@ -19,7 +19,7 @@
 //   guest -> host  merge: { changes, chests } · want: chunk key · set: [x, y, z, id, meta, ...] ·
 //                  hit: { id, dmg, x, z } · me: their state · drops: { x, y, z, items: [id, n, dmg, its id on
 //                  the ground], back, v }
-//                  (they fell; back: it didn't fit in their bag, or they threw it, v: that hard)
+//                  (they fell, on a phone from before 2026-12-24, when dying dropped it all; back: it didn't fit in their bag, or they threw it, v: that hard)
 //   host -> guest  welcome: { worldId, name, seed, halls (it has sunken halls), wf (world format), at } · merged: time, chests, mode, … ·
 //                  sync: { k, d } (a changed chunk) · syncdone: { keys } · b: changes ·
 //                  chunk: { k, d } · mobs: creatures, spit, time · hurt · give · mode (the world's own setting) · morning
@@ -358,7 +358,7 @@ export function createTogether(G) {
       } else if (type === 'boat') {
         if ([d.x, d.y, d.z].every(Number.isFinite)) { const b = spawnMob('boat', d.x, d.y, d.z, { kept: true }); b.yaw = d.yaw || 0; S.mobs.push(b); }
       } else if (type === 'drops') {
-        onGround(d, from === s.me ? 'me' : from);      // they fell, had no room, or threw it down (ours: sent to the last host)
+        onGround(d, from === s.me ? 'me' : from);      // had no room, or threw it down (an older phone: they fell) (ours: sent to the last host)
       } else if (type === 'throw') {
         if ([d.x, d.y, d.z, d.vx, d.vy, d.vz].every(Number.isFinite)) S.eggs.push({ id: Math.random(), x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz, life: 4 });
       } else if (type === 'me') {

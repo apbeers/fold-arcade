@@ -24,7 +24,7 @@ export const ASK = {
     faster: 'sprint', run: 'sprint', fly: 'creative', jump: 'controls', slow: 'graphics smooth', lag: 'graphics smooth', laggy: 'graphics smooth', choppy: 'graphics smooth',
     friend: 'friends', wife: 'friend', husband: 'friend', brother: 'friend', sister: 'friend', kid: 'friend', multiplayer: 'friend host', lost: 'compass map', home: 'compass bedroll',
     furnace: 'forge', smelt: 'forge ore', cook: 'forge food', inventory: 'bag', backpack: 'bag', store: 'chests', storage: 'chests', build: 'place block',
-    heal: 'health', health: 'hearts', hurt: 'health hearts', bed: 'bedroll', sleep: 'bedroll', respawn: 'bedroll die', stuff: 'bag drops', switch: 'levers', gun: 'bow', weapon: 'bow', block: 'place', dog: 'pet', puppy: 'dog', kitten: 'cat', baby: 'babies', breed: 'babies two', mine: 'pickaxe', diamond: 'sunstone', best: 'better',
+    heal: 'health', health: 'hearts', hurt: 'health hearts', bed: 'bedroll', sleep: 'bedroll', respawn: 'bedroll die', stuff: 'bag keep', switch: 'levers', gun: 'bow', weapon: 'bow', block: 'place', dog: 'pet', puppy: 'dog', kitten: 'cat', baby: 'babies', breed: 'babies two', mine: 'pickaxe', diamond: 'sunstone', best: 'better',
   },
   computer: ['Keyboard and mouse'],
   same: { b: 'zr' },        // (a computer mines with the left mouse button)

@@ -361,9 +361,7 @@ export const game = {
     if (S.phase === 'dead') {
       ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(-320, -225, 960, 675);
       text(ctx, 'You were overcome', 160, 112, { size: 18, align: 'center', color: '#ffd0d0' });
-      const keep = S.creative || S.peaceful;
-      text(ctx, `You’ll wake ${S.bed ? 'at your bedroll' : 'where you began'}${keep ? ', with all your things.' : '.'}`, 160, 136, { size: 8, align: 'center', color: '#e6c6c6' });
-      if (!keep) text(ctx, 'Your things are where you fell: go back for them.', 160, 147, { size: 8, align: 'center', color: '#e6c6c6' });
+      text(ctx, `You’ll wake ${S.bed ? 'at your bedroll' : 'where you began'}, with all your things.`, 160, 136, { size: 8, align: 'center', color: '#e6c6c6' });
       if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', 160, 164, { size: 9, align: 'center' });
       return;
     }
