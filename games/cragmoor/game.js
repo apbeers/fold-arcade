@@ -39,6 +39,7 @@ import { EAT_TIME } from './actions.js';
 import { feedAnimal, hearts, mount, dismount, placeBoat, mobHooks, updateSpits } from './creatures.js';
 import { MODES, modeOf, setMode, chosenMode, peacefulIn, clearMonsters, drawTitle, titleInput, homePage, homeAfter, homeState, savedWorlds, takePendingHost, setReseed, titlePage } from './title.js';
 import { tagsView, drawArrows } from './signals.js';
+import { drawWake, updateWake, wakeChoices, nearFall } from './wake.js';
 import { ASK } from './ask.js';
 import { KEYS as DESKTOP_KEYS, desktopKeys, escapeKey, wantsMouse } from './desktop.js';   // keyboard and mouse on a computer
 import { quietDrops, DEFAULT_OPTS } from './state.js';
@@ -217,8 +218,6 @@ export const game = {
     updateAmbient(dt, k);
     if (S.itemName) S.itemName.t -= dt;
     // a start press on the title is kept even while the ground is still loading
-    const ptr = k.input.pointer();
-    const tapped = ptr.released;
     if (S.phase === 'title') {
       // the main menu (title.js): worlds on this phone, a new one, multiplayer; Options or Guide over it
       if (S.ui) updateScreen(S, k, dt);
@@ -266,7 +265,8 @@ export const game = {
     if (S.phase === 'play') { const how = takePendingHost(); if (how) T.goOnline().then((ok) => { if (ok && how !== 'online') T.share(); }); }   // Multiplayer → Host: go online and show its code
     if (S.phase === 'dead') {
       S.deadT += dt;
-      if (S.deadT > 1 && (k.input.pressed('a') || k.input.pressed('zl') || k.input.pressed('zr') || tapped)) { respawn(); return; }
+      updateWake(k);
+      if (S.phase !== 'dead') return;
       if (!T.active || T.guest) return;                  // (the host fell: the world goes on for the others)
     }
     const alive = S.phase === 'play';
@@ -360,9 +360,7 @@ export const game = {
     if (P.hurtT > 0.3) { ctx.fillStyle = `rgba(200,20,30,${(P.hurtT - 0.3) * 1.2})`; ctx.fillRect(-320, -225, 960, 675); }
     if (S.phase === 'dead') {
       ctx.fillStyle = 'rgba(80,0,10,0.55)'; ctx.fillRect(-320, -225, 960, 675);
-      text(ctx, 'You were overcome', 160, 112, { size: 18, align: 'center', color: '#ffd0d0' });
-      text(ctx, `You’ll wake ${S.bed ? 'at your bedroll' : 'where you began'}, with all your things.`, 160, 136, { size: 8, align: 'center', color: '#e6c6c6' });
-      if (S.deadT > 1 && Math.floor(k.time * 2) % 2 === 0) text(ctx, 'PRESS A OR TAP', 160, 164, { size: 9, align: 'center' });
+      k.ui.fitMenu(ctx, () => drawWake(ctx));
       return;
     }
     if (S.ui) k.ui.fitMenu(ctx, () => drawScreen(ctx, S, icons));   // beside the outer screen's status bar
@@ -432,7 +430,7 @@ export const _debug = {
   get world() { return world; },
   get R() { return R; },
   get T() { return T; },
-  reset, give, place, breakBlock, dropHeld, tagsView, drawArrows, interact, hurtPlayer, respawn, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
+  reset, give, place, breakBlock, dropHeld, tagsView, drawArrows, interact, hurtPlayer, respawn, wakeChoices, nearFall, spawnMob, findSpawn, growTree, feedAnimal, throwEgg, dropLoose, trample, soilWet, moisten, tickSoil, GRASS_TIME, EAT_TIME,
   mount, dismount, placeBoat, logGone, mobHooks: () => mobHooks(kk),
   stashWorld, switchWorld, deleteWorld, worldList, savedWorlds, checkWorlds, homePage, get home() { return homeState(); }, titlePage, cellsFor: () => cellsFor(S), toTitle: () => G.toTitle(), copyOf, worldSave, saveWorld, myPart, worldStore, F, openScreen, optionY: (label) => optionY(S, label), newGame: () => game.init(kk),
   cycleWeather, setWeather, weatherView, wetness, wireWeather, weatherFromWire, climateAt, openMap, nearestStructure: (kind) => nearestStructure(S.seed, S.player.x, S.player.z, kind),

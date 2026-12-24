@@ -22,12 +22,13 @@ const SIZES = [['closed Duo', { width: 466, height: 596 }, { duo: true, standalo
     await until(() => dbg('return d.S && d.S.phase === "title" && d.home ? 1 : null'), 60000, 300);
 
     // draw one frame on a scratch canvas, recording every text (its box in game pixels, measured)
-    const probe = async (setup) => { const r = await dbg(`${setup}
+    const probe = async (setup, draw) => { const r = await dbg(`${setup}
       const c = document.createElement('canvas'); c.width = 960; c.height = 675; const g = c.getContext('2d');
       const seen = [], ft = g.fillText.bind(g);
       g.fillText = (t, x, y) => { const w = g.measureText(t).width, a = g.textAlign; seen.push({ t: String(t), x, y, w, a, size: parseFloat(g.font.match(/([\\d.]+)px/)?.[1] || 8) }); };
       g.translate(0, 0);
       const k = d.kk;
+      ${draw ? `${draw}; if (0)` : ''}
       if (d.S.phase === 'title') { const m = await import('/games/cragmoor/title.js'); m.drawTitle(g, k, !!d.S.ui); if (d.S.ui) { const s = await import('/games/cragmoor/screens.js'); s.drawScreen(g, d.S, null); } }
       else { const s = await import('/games/cragmoor/screens.js'); s.drawScreen(g, d.S, null); }
       return seen.filter((s, i) => !(seen[i + 1] && seen[i + 1].t === s.t && Math.abs(seen[i + 1].x - s.x) < 1 && Math.abs(seen[i + 1].y - s.y) < 1));`); if (typeof r === 'string') throw new Error(r); return r; };
@@ -92,6 +93,9 @@ const SIZES = [['closed Duo', { width: 466, height: 596 }, { duo: true, standalo
     // Where do you start?
     inside(await probe(`d.S.joining = { who: 'Somebody', near: [0, 0, 0] }; d.openScreen(d.S, 'joinspot', { only: true, text: 'You’re joining A very long world name indeed', cursor: 0,
       choices: [{ label: 'Next to Somebody With A Long Name', go() {} }, { label: 'Where I left off', sub: 'You haven’t been here yet', go() {} }] });`), 'Where do you start?');
+    // Where do you wake? (all it can offer: three friends with long names)
+    inside(await probe(`d.S.ui = null; d.S.joining = null; d.S.deadT = 3; d.S.bed = null;
+      d.S.others = [1, 2, 3].map((id) => ({ id, x: 0, y: 70, z: 0 })); d.T.nameOf = () => 'Quiet Beetle Of The Far And Distant North'; const wake = await import('/games/cragmoor/wake.js');`, 'wake.drawWake(g)'), 'Where do you wake?');
     await p.context().close();
   }
   await b.close();

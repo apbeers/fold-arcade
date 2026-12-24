@@ -93,7 +93,7 @@ export const GUIDE = [
     'In the Tundra and high up in the mountains it always snows instead of raining, and the snow stays. In the hottest places it only rains.\n' +
     'A roof keeps the rain off. In Creative, Options -> Weather sets it.'],
   ['Dying and your things',
-    'If you die, you keep everything: your bag and your armor stay with you. You wake at your bedroll, or where you began if you have none.\n' +
+    'If you die, you keep everything: your bag and your armor stay with you. Then pick where you wake: at your bedroll (where you began, if you have none), near where you fell, or next to a friend who is in the world. For a few seconds nothing can hurt you.\n' +
     'Whatever you mine, and what animals and monsters drop, pops out as a little block or item: walk close and it comes to you.'],
   ['Building and light',
     'Hold a block and press X to place it against what you look at; hold X to keep placing. Doors, ladders, fences, glass and torches all place the same way.\n' +

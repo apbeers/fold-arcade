@@ -195,8 +195,26 @@ import { loadCragmoor, SEED, startGame, run, flatSpot } from './lib/cragmoor.mjs
   run(g, 1);
   const back = has();
   check('walking over them picks them up', back === carried && !d.S.loose.some((l) => l.keep), `${back} of ${carried}`);
+  // nothing hurts you just after waking, then it does again
+  P.hurtT = 0; d.S.safeT = 0.5; d.hurtPlayer(3, null, g.k, { armor: false });
+  const safe = P.hp;
+  run(g, 0.8); P.hurtT = 0; d.hurtPlayer(3, null, g.k, { armor: false });
+  check('just after waking nothing hurts you, a moment later it does', safe === 20 && P.hp < 20, `${safe} → ${P.hp}`);
+  // near where you fell: a hall closed on all sides, with magma where you fell and a monster at one end
+  const at = { x: Math.floor(P.x), y: 60, z: Math.floor(P.z) }, w = d.world, inHall = ([x, y, z]) => Math.abs(x - at.x - 0.5) <= 11 && y === 60 && Math.abs(z - at.z - 0.5) <= 1;
+  for (let x = -12; x <= 12; x++) for (let z = -2; z <= 2; z++) for (let y = 59; y <= 63; y++) w.set(at.x + x, y, at.z + z, Math.abs(x) === 12 || Math.abs(z) === 2 || y === 59 || y === 63 ? B.stone : 0, 0);
+  w.set(at.x, 59, at.z, B.magma, 0);
+  Object.assign(P, { x: at.x + 0.5, y: 60, z: at.z + 0.5, vx: 0, vy: 0, vz: 0, hp: 1, hurtT: 0, fallPeak: null }); d.S.safeT = 0;
+  d.hurtPlayer(5, null, g.k, { armor: false });
+  d.S.mobs = [d.spawnMob('shambler', at.x - 4, 60, at.z + 0.5)];
+  check('alone you pick between your bedroll or the start, and near where you fell', d.wakeChoices().length === 2 && /fell/.test(d.wakeChoices()[1].label), d.wakeChoices().map((c) => c.label).join(' | '));
+  const spot = d.nearFall(P);
+  check('near where you fell: in the same place, off the magma, away from the monster', !!spot && inHall(spot) && Math.abs(spot[0] - at.x - 0.5) > 1 && Math.hypot(spot[0] - at.x + 4, spot[2] - at.z - 0.5) >= 9, JSON.stringify(spot));
+  run(g, 1.2); g.tap('down'); g.tap('a'); run(g, 0.3);
+  check('▼ and A wakes you there', d.S.phase === 'play' && P.hp === 20 && inHall([P.x, Math.round(P.y), P.z]), `${P.x.toFixed(1)}, ${P.y.toFixed(1)}, ${P.z.toFixed(1)}`);
+  d.S.mobs.length = 0;
   // Peaceful keeps everything
-  d.S.peaceful = true; P.hurtT = 0; P.hp = 1;
+  d.S.peaceful = true; d.S.safeT = 0; P.hurtT = 0; P.hp = 1;
   const inv1 = JSON.stringify(P.inv);
   d.S.phase = 'play'; P.dead = false;
   { const L0 = d.S.loose.length; d.hurtPlayer(5, null, g.k, { armor: false }); void L0; }

@@ -76,4 +76,4 @@ function pickBlock() {
 }
 
 // Is the mouse needed free (a screen to click on)? Then the kit lets go of it.
-export const wantsMouse = () => !S || S.phase === 'title' || !!(S.ui || S.mapView) || !kk;
+export const wantsMouse = () => !S || S.phase === 'title' || S.phase === 'dead' || !!(S.ui || S.mapView) || !kk;

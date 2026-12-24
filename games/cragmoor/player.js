@@ -51,7 +51,7 @@ export function harmPlayer(p, dmg, source, k) {
 
 export function hurtPlayer(dmg, from, k, { armor = true, gentle = false } = {}) {
   const P = S.player;
-  if (S.phase !== 'play' || S.creative || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
+  if (S.phase !== 'play' || S.creative || S.safeT > 0 || P.hurtT > 0 || P.hp <= 0 || dmg <= 0) return;
   if (shieldBlocks(from, k)) { P.hurtT = 0.25; return; }
   if (armor) {
     const pts = armorPoints(P.armor);
@@ -82,9 +82,10 @@ export function die(k) {
   k.sound.play('die');
 }
 
-export function respawn() {
+// at: where to (wake.js: the player's pick); else your bedroll, or where you began.
+export function respawn(at = S.bed || S.spawn) {
   const P = S.player;
-  const [x, y, z] = S.bed || S.spawn;
+  const [x, y, z] = at;
   Object.assign(P, { x, y, z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, exhaust: 0, air: 10, fallPeak: null, frozen: true, hurtT: 0, mine: null, dead: false });
   S.phase = 'play';
 }
@@ -400,6 +401,7 @@ export function announceHand() {
 export function updateSurvival(dt, k) {
   const P = S.player;
   P.hurtT = Math.max(0, P.hurtT - dt);
+  S.safeT = Math.max(0, (S.safeT || 0) - dt);
   if (S.creative) { P.hp = 20; P.food = 20; P.air = 10; P.exhaust = 0; return; }
   if (S.peaceful) {
     // no hunger, and health creeps back

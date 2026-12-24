@@ -153,8 +153,20 @@ const t0 = H().time, hide = host.debug.dropLoose(I.hide, GP().x + 9, GP().y + 3,
 await both(host, guest, 1);
 check('while the host is dead the world goes on for everyone', H().phase === 'dead' && H().time > t0 && hide.age > 0.8, `${H().phase}, time ${t0.toFixed(4)} → ${H().time.toFixed(4)}`);
 check('…and the one who fell keeps their things, and picks nothing up', HP().inv.some(Boolean) && JSON.stringify(HP().inv) === bag, JSON.stringify(HP().inv.filter(Boolean)));
+// next to a friend, for either of them; someone who is down isn't offered
+const friendOf = (g) => g.debug.wakeChoices().filter((c) => c.id != null);
+check('the friend is a place to wake, by name', friendOf(host).length === 1 && /^Next to ./.test(friendOf(host)[0].label), host.debug.wakeChoices().map((c) => c.label).join(' | '));
+Object.assign(GP(), { hurtT: 0 }); Gs().safeT = 0;
+guest.debug.hurtPlayer(50, null, guest.k, { armor: false });
+await until(host, guest, () => !friendOf(host).length, 5);        // (they hear of it a moment later)
+check('…not while they are down too', Gs().phase === 'dead' && !friendOf(host).length && !friendOf(guest).length, `${Gs().phase} hp ${GP().hp} creative ${Gs().creative} · host sees ${friendOf(host).length}, guest sees ${friendOf(guest).length}`);
 host.debug.respawn();
+await both(host, guest, 1);
+Object.assign(HP(), { x: HP().x + 6, y: HP().y + 1 });
+await until(host, guest, () => friendOf(guest).length === 1 && Math.abs(friendOf(guest)[0].at()[0] - HP().x) < 0.5, 5);
+guest.tap('down'); guest.tap('down'); guest.tap('a');
 await both(host, guest, 0.5);
+check('a guest wakes next to the host', Gs().phase === 'play' && GP().hp === 20 && Math.hypot(GP().x - HP().x, GP().z - HP().z) < 2, `${GP().x.toFixed(1)},${GP().z.toFixed(1)} by ${HP().x.toFixed(1)},${HP().z.toFixed(1)}`);
 quiet();
 
 // goals, on coming back to the world
