@@ -10,6 +10,7 @@ from. A bug that taught something new gets a line here; how it was fixed belongs
 | New game starts with something from the last one | State kept outside what `init` makes | `games/snake/game.js` (one `s`, made in `init`) |
 | Faster or slower on another phone | Something moves in `draw`, which runs as often as the screen does. Moving belongs in `update`, times `dt` | `games/_template/game.js` |
 | Stutters, warm phone | The same picture drawn from scratch each frame | `field` in `games/snake/game.js`; `games/rivet/sprites.js` |
+| A model has black holes or patches | Its shapes and its pictures come from different runs of Blender | run it again whole: `tools/art/forge.py` |
 | 3D gets slower the longer you play | Old meshes and textures never given back | `dispose` in `games/karts3d/game.js` |
 | Words hidden behind the clock or in the corner | Drawn in the top 40 rows, or under the closed Duo's status bar | `k.ui.hud`, `k.hudRight`; `games/strumline/game.js` |
 | Works by touch, not with a controller (or the other way) | A menu or a tap handled by the game itself | `k.menu`, `k.input`; the menus in `games/_template/game.js` |

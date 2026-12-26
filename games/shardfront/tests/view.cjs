@@ -37,10 +37,13 @@ const { BASE, OUT, DUO_OPEN, asComputer, launch, page, check, done, gameReady, d
   await D.run('const S = s.S; for (let i = 0; i < 54; i++) { const o = S.units[i % 6]; S.units.push({ ...S.units[i % 27], id: 1000 + i, x: s.cam.x + (i % 9) * 3 - 12, z: s.cam.z + Math.floor(i / 9) * 3 - 9, vx: 0, vz: 0 }); }');
   await draw3d(D.p, 2);
   const draws = await D.run('return { calls: k.three.renderer.info.render.drawCalls, tris: k.three.renderer.info.render.triangles }');
-  check('eighty units draw in few pieces', draws.calls < 70 && draws.tris < 260000, `${draws.calls} pieces, ${draws.tris} triangles`);
+  // (shadows counted too. A phone of the last few years draws this many sixty times a second; more is for close up only)
+  check('eighty units draw in few pieces', draws.calls < 70 && draws.tris < 500000, `${draws.calls} pieces, ${draws.tris} triangles`);
 
   const M = D;
   check('it turns into a computer\'s page', await asComputer(M.p));
+  const shape = await M.run('const r = k.three.canvas.getBoundingClientRect(); return [k.three.camera.aspect, r.width / r.height]');
+  check('and nothing is stretched in its window', Math.abs(shape[0] - shape[1]) < 0.02, shape.map((n) => n.toFixed(2)).join(' for '));
   const resume = M.p.locator('#fa-menu .fa-frame-item', { hasText: 'Resume' });      // (a phone on its side pauses, on the way)
   if (await resume.isVisible()) await resume.click();
   await until(() => M.p.evaluate(() => document.getElementById('fa-menu').hidden), 5000);

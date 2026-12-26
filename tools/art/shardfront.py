@@ -1,5 +1,6 @@
 # Shardfront's models (how it works: forge.py). Our own designs: frontier crews in patched white and orange with twin air
 # tanks, a six-wheeled buggy, foes of living crystal. Nothing here may bring another game to mind.
+# (a model's shapes and pictures belong to one run: the next one unwraps it a little differently)
 import os, sys, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import forge as f
@@ -58,7 +59,7 @@ def trooper():
     limb('cloth', (0, 0, -.02), (-.01, 0, -.42), .062, .05, .064); loft('white', [(-.37, .004, 0, .062, .06, 3), (-.3, .006, 0, .07, .068, 3), (-.15, .004, 0, .08, .076, 3), (-.075, .006, 0, .072, .068, 3)], segs=12)
     loft('orange', [(-.37, .004, 0, .065, .063, 3), (-.335, .005, 0, .069, .067, 3)], segs=12)
     loft('dark', [(-.5, .045, 0, .14, .058, 3.4), (-.47, .045, 0, .145, .062, 3.4), (-.43, .03, 0, .115, .056, 3), (-.385, .0, 0, .07, .056, 2.6), (-.33, -.005, 0, .062, .056, 2.4)], segs=14); box('rubber', (.04, 0, -.492), (.3, .13, .03), bevel=.01); box('steel', (.15, 0, -.45), (.05, .1, .03), rot=(0, .35, 0), bevel=.01)
-    f.finish('trooper', OUT, 1024)
+    f.finish('trooper', OUT, 1024, low={'body': .11, 'thigh': .3, 'shin': .16})
 
 def buggy():
     f.reset(); f.scale(2.2)
@@ -115,7 +116,7 @@ def buggy():
         rod('steel', (.2, y, .13), (1.55, y, .13), .03, 10); rod('gun', (.2, y, .13), (.8, y, .13), .052, 10); rod('gun', (1.38, y, .13), (1.58, y, .13), .048, 10)
         for i in range(5): ring('steel', (.45 + i * .07, y, .13), .054, .008, (0, PI / 2, 0), 12, 5)
     loft('orange', [(-.13, 0, 0, .16, .16, 2), (.13, 0, 0, .16, .16, 2)], at=(-.12, -.28, .08), rot=(PI / 2, 0, 0), segs=16); box('visor', (.1, .1, .36), (.16, .08, .08), bevel=.01); box('lamp', (.2, -.12, .3), (.03, .08, .08), bevel=0)
-    f.finish('buggy', OUT, 1024)
+    f.finish('buggy', OUT, 1024, low={'body': .15, 'wheel': .06, 'gun': .16})
 
 # ---- the foes: splinters of sea-green glass that hold together round a warm core (the core itself is drawn by the game)
 def skitter():
@@ -188,7 +189,7 @@ def rocks():
         for i in range(40): bm.faces.new((rows[-1][i], rows[-1][(i + 1) % 40], top))
         f.add(bm, 'sandstone')
         for i in range(5): a = i * 2.4 + k; ball('sandstone', (math.cos(a) * 1.02, math.sin(a) * 1.02, -.03), (.17 + .05 * math.sin(i * 3), .14, .12), 9, 6, (i, i * 2, i * 3))
-    f.finish('rocks', OUT, 1024, glow=False, angle=50, low=.3)
+    f.finish('rocks', OUT, 1024, glow=False, angle=50, low=.2)
 
 def base():
     f.reset(); f.scale(5)
@@ -226,32 +227,30 @@ def bumps(h, k):
     import numpy as np
     x, y = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k; z = 1 / np.sqrt(x * x + y * y + 1)
     return np.stack([x * z, y * z, z], -1) * .5 + .5
+# Photographs from polyhaven.com (CC0: free for any use, no name needed), kept in PHOTOS between runs
+def photo(asset, kind, res, ext='jpg'):
+    import json, subprocess
+    d = os.environ.get('PHOTOS') or sys.exit('PHOTOS=<a folder to keep the photographs in>'); at = os.path.join(d, f'{asset}-{kind}-{res}.{ext}'); get = lambda url, to: subprocess.run(['curl', '-sfL', '-m', '90', '-A', 'art-fetch/1.0', url, '-o', to], check=True)
+    if not os.path.exists(at):
+        get(f'https://api.polyhaven.com/files/{asset}', at + '.json'); f_ = json.load(open(at + '.json')); get(f_['tonemapped']['url'] if kind == 'sky' else f_[kind][res][ext]['url'], at)
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    return Image.open(at).convert('RGB')
 def ground():
     import numpy as np
-    os.makedirs(OUT, exist_ok=True); n = 1024; mix = lambda a, b, t: np.array(a) * (1 - t[..., None]) + np.array(b) * t[..., None]; s = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1)
-    big, mid, fine = tile(n, 1, 1.7, 2), tile(n, 2, 1.1, 8), tile(n, 3, .35, 60)
-    yy, xx = np.mgrid[0:n, 0:n] / n; rip = np.sin((yy * 22 + .18 * big + .05 * mid) * 2 * PI); rip = np.sign(rip) * np.abs(rip) ** .7
-    # pebbles: nearest of scattered points, wrapped round
-    r = np.random.default_rng(4); peb = np.zeros((n, n))
-    for _ in range(520):
-        cx, cy = r.integers(0, n, 2); R = int(3 + r.random() ** 4 * 17); g = np.arange(-R, R + 1); d = (g[None] / R) ** 2 + (g[:, None] / R / (.6 + r.random() * .4)) ** 2; ix = np.ix_((cy + g) % n, (cx + g) % n); peb[ix] = np.maximum(peb[ix], np.sqrt(np.clip(1 - d, 0, 1)) * R / 9)
-    on = s(peb, .02, .2); h = .5 * big + .28 * mid + .1 * fine + .28 * rip * s(big, -1, 1) + peb * 2.2
-    c = mix((.70, .50, .34), (.82, .64, .45), s(big * .5 + rip * .35 + mid * .3, -1.4, 1.4)); c = c * (1 + .055 * fine[..., None]); c = c * (1 - on[..., None]) + mix((.46, .33, .26), (.70, .56, .45), s(mid, -1.5, 1.5)) * on[..., None]
-    c *= (1 - .28 * s(np.roll(peb, (-4, -4), (0, 1)) - peb, .02, .6))[..., None]
-    save('sand-color', c); save('sand-normal', bumps(h, .55), 90)
-    lay = tile(n, 7, 1.5, 2, (5, 1)); big, mid, fine = tile(n, 8, 1.8, 2), tile(n, 9, 1.0, 6), tile(n, 10, .4, 50); crack = 1 - s(np.abs(tile(n, 11, 1.5, 4)), 0, .07)
-    h = lay * 1.1 + big * .5 + mid * .4 + fine * .1 - crack * 1.3; c = mix((.42, .24, .17), (.74, .48, .33), s(lay * .5 + big * .35 + mid * .25, -1.5, 1.5)) * (1 + .06 * fine[..., None]) * (1 - .45 * crack[..., None])
-    save('stone-color', c); save('stone-normal', bumps(h, .75), 90)
+    for name, asset, tint in (('sand', 'sandy_gravel_02', (1.42, 1.36, 1.3)), ('stone', 'rock_face_03', (1.5, 1.3, 1.16))):
+        a = np.asarray(photo(asset, 'Diffuse', '1k'), dtype=float) / 255
+        save(name + '-color', np.clip(a * np.array(tint), 0, .97)); save(name + '-normal', np.asarray(photo(asset, 'nor_gl', '1k'), dtype=float) / 255, 90)
 def sky():
     import numpy as np
     w, hh = 2048, 1024; v = (.5 - (np.arange(hh) + .5) / hh)[:, None] * PI; u = ((np.arange(w) + .5) / w * 2 * PI - PI)[None]; up = np.sin(v) * np.ones((1, w)); s = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1); T = lambda t: t[..., None]
     low, top, hot, floor = (np.array(c) for c in ((.93, .78, .62), (.25, .47, .66), (1, .93, .78), (.55, .38, .27)))
-    k = s(up, 0, .75) ** .55; c = low * (1 - T(k)) + top * T(k)
-    sun = np.array([-45, 80, 38]) / np.linalg.norm([-45, 80, 38]); d = np.stack([np.cos(v) * np.cos(u), up, np.cos(v) * np.sin(u)], -1) @ sun
-    c += T(s(d, .3, 1) ** 3 * .22) * hot + T(s(d, .985, 1) ** 2 * .5) * hot
-    # high thin cloud, laid on a flat ceiling so it draws together at the horizon
-    n = 1024; a, b = tile(n, 21, 1.55, 2, (1, 2.4)), tile(n, 22, 1.2, 5); den = np.maximum(up, .06); X = (np.cos(v) * np.cos(u) / den * 150).astype(int) % n; Z = (np.cos(v) * np.sin(u) / den * 150).astype(int) % n
-    cl = s(a[Z, X] + .35 * b[Z, X], .1, 2.4) * s(up, .05, .3); c = c * (1 - T(cl) * .75) + np.array((1, .95, .88)) * T(cl) * .75
+    # the clouds of quarry_03, turned so that its sun stands where the game's light comes from (view.js: -45, 80, 38)
+    a = np.asarray(photo('quarry_03', 'sky', 'full').resize((w, hh)), dtype=float) / 255; bright = a[:hh // 2].sum(-1); sy, sx = (np.median(q) for q in np.nonzero(bright >= bright.max() - .02))
+    # only what is higher than its hills (16 degrees), drawn down to the horizon
+    deg = np.degrees(v[:, 0]); a = a[np.clip(((.5 - np.interp(deg, (0, 53.6, 90), (16, (.5 - sy / hh) * 180, 90)) / 180) * hh).astype(int), 0, hh - 1)]
+    a = np.roll(a, int((math.atan2(38, -45) + PI) / (2 * PI) * w - sx), 1); lift = s(up, 0, .5)[..., None]
+    c = np.clip(a ** .82 * np.array((1.12, 1.08, 1.04)), 0, 1); c = c * (.35 + .65 * lift) + low * (1 - lift) * .65
     # far mesas, two rows, fading into the haze
     r = np.random.default_rng(5)
     for amp, haze, seed in ((.085, .72, 1), (.055, .45, 2)):

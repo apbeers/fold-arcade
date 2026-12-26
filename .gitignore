@@ -5,3 +5,4 @@ tools/tests/out/
 node_modules/
 games/games.js
 games/games.js.*
+__pycache__/

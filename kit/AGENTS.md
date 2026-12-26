@@ -61,8 +61,7 @@ Something wrong? `docs/common-bugs.md`. The platform's own pages also use `fold.
 - **iOS lies about sizes** just after a turn, a fold or a launch. `layout.js` measures again; don't read `innerHeight`
   yourself (`docs/devices.md`).
 - **Nothing reloads under a game.** Only the home screen reloads itself for an update.
-- **Three.js** (r187, bundled from npm with esbuild into `vendor/three.min.js`) is imported only through the kit, which
-  loads it only for 3D games. Its sharpness is capped at 2, for the battery.
+- **Three.js** (r187, `vendor/`; the WebGPU one: `tools/three-gpu.mjs`) is imported only through the kit, for 3D games. Its sharpness is capped at 2, for the battery.
 
 ## Changing the kit
 

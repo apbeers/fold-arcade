@@ -130,7 +130,7 @@
 // move things in update/draw; the kit renders scene + camera every frame at the screen's
 // full sharpness, after draw(). draw(ctx, k) still gets the 2D canvas, now transparent
 // and on top of the 3D view, in the same 320 x 225 game coordinates: use it for the HUD,
-// k.ui panels and k.fx. renderer: 'webgpu' is the same with WebGPU (webgpu.js): realistic looks, models. The camera's aspect ratio is fixed to the game area.
+// k.ui panels and k.fx. renderer: 'webgpu' is the same with WebGPU (webgpu.js): realistic looks, models. The kit keeps the camera's aspect ratio.
 // To draw the frame yourself (render targets, post-processing), set k.three.render to a
 // function: the kit calls it instead of renderer.render(scene, camera).
 //   k.renderScale  the 3D view's sharpness, 0.25..1 of the screen's (a game's quality level); default 1

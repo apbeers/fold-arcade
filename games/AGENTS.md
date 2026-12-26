@@ -40,7 +40,8 @@ Keep `game.js` readable: when it passes some 500 lines, move a part (the level, 
   and tests it (`docs/multiplayer.md`).
 - **Art, sound and music are made in code.** They stay small, and are ours.
 - **Battery:** people play for hours. Do once what doesn't need doing every frame: `k.picture` keeps what is drawn, and sharp.
-- **3D:** `renderer: 'three'`, and draw the HUD on the 2D `ctx` over it. Add `graphics: true` only if it needs choices.
+- **3D:** `renderer: 'three'`, or `'webgpu'` for realistic looks with models made by Blender (`kit/webgpu.js`, `tools/art/forge.py`; look at
+  `games/shardfront/art.js`), and draw the HUD on the 2D `ctx` over it. Add `graphics: true` only if it needs choices.
 
 ## Which game shows what
 

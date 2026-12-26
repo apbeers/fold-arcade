@@ -37,6 +37,7 @@ run more); paid GPU machines; an iPhone simulator (come back to it if iPhone-onl
 ## Shardfront: later steps (not started: build one only when the owner says so)
 
 Step 1 is the game as it is: is commanding, and jumping into a unit, fun? And what do phones make of sixty units (its Crowd test)?
+Its new look (WebGPU, models by Blender, nothing paid) waits for the owner's word on looks and speed on a phone and a computer.
 
 2. **A full match**, 10 to 15 minutes: a base with 3 building spots, growing to 5 and 7; supplies from pads in it, power from
    spots taken on the map; heavy tank and rocket squad; a computer opponent that plays by the same rules (easier: it builds

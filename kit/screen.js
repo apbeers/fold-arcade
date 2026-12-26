@@ -110,6 +110,8 @@ export function createScreen(sh) {
       // Full sharpness, but capped at 2x: 3x costs a lot of battery for little gain.
       three.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * k.renderScale);
       three.renderer.setSize(Math.round(wide ? g.w : cw), Math.round(wide ? g.h : ch), false);
+      // (a computer's window has any shape; a game that frames its own view, setViewOffset, keeps it: Cragmoor)
+      if (!three.camera.view?.enabled) { three.camera.aspect = wide ? g.w / g.h : W / H; three.camera.updateProjectionMatrix(); }
     }
     gameBox.style.background = game.background || '#000';
     if (sh.L.hinge) {

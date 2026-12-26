@@ -55,13 +55,15 @@ function land(art) {
 
   // rocks, too tall to see over: three kinds, turned each its own way, with a smaller one leaning on some
   closeStone(THREE, art.mats.rocks, art.land);
-  const stones = [[], [], []];
+  const stones = [[], [], []], cliffs = [[], [], []];
   ROCKS.forEach((o, i) => { stones[i % 3].push([o.x, height(o.x, o.z) - 0.4, o.z, o.r, Math.max(o.r, 4.2), i * 1.9]); });
   for (let i = 0; i < 70; i++) {       // and a ring of them along the cliffs
     const a = i / 70 * 6.283, x = Math.max(-1, Math.min(1, Math.cos(a) * 1.35)) * (HX + 7 + rand() * 9), z = Math.max(-1, Math.min(1, Math.sin(a) * 1.35)) * (HZ + 7 + rand() * 9);
-    stones[i % 3].push([x, height(x, z) - 2, z, 3 + rand() * 5, 3 + rand() * 7, i]);
+    cliffs[i % 3].push([x, height(x, z) - 2, z, 3 + rand() * 5, 3 + rand() * 7, i]);
   }
   stones.forEach((list, i) => g.add(many(art.shapes[`rocks.rock${i}`], art.mats.rocks, list, true)));
+
+  cliffs.forEach((list, i) => g.add(many(art.shapes[`rocks.rock${i}-low`], art.mats.rocks, list, true)));
 
   // dry grass and loose stones, for the eye only
   const blade = [], bcol = [], bn = [];
@@ -83,7 +85,7 @@ function land(art) {
     if (i % 5) tufts.push([x, height(x, z) - 0.03, z, 0.8 + rand() * 1.1, 0.7 + rand() * 0.8, rand() * 6]);
     else pebbles.push([x, height(x, z) - 0.05, z, 0.12 + rand() ** 3 * 0.75, 0.12 + rand() ** 3 * 0.5, rand() * 6]);
   }
-  g.add(many(tuft, grass, tufts), many(art.shapes['rocks.rock1-low'], art.mats.rocks, pebbles, true));
+  g.add(many(tuft, grass, tufts), many(new THREE.DodecahedronGeometry(1), new THREE.MeshStandardNodeMaterial({ color: '#8d5f45', roughness: 0.95 }), pebbles));
 
   const pad = new THREE.Mesh(art.shapes['base.body'], art.mats.base);
   pad.position.set(PAD.x, height(PAD.x, PAD.z), PAD.z);
@@ -137,13 +139,16 @@ export function createView(k) {
   camera.near = 0.08; camera.far = 700;
 
   const flat = (o) => new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, ...o }), glow = flat({ transparent: false, depthWrite: true });
+  // a core: nearly white where you look into it, deep orange at its rim
+  const hot = new THREE.MeshBasicNodeMaterial(), { color, mix: blend, normalView: nv, positionViewDirection: toEye, time: now } = THREE.TSL;
+  hot.colorNode = blend(color('#d63a00').mul(1.1), color('#ffb428').mul(1.7), nv.dot(toEye).max(0).pow(2.2).mul(now.mul(3).sin().mul(0.08).add(0.92)));
   const gem = new THREE.OctahedronGeometry(1), box = new THREE.BoxGeometry(1, 1, 1), card = new THREE.PlaneGeometry(1, 1);
   const ringGeo = new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), discGeo = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
   const round = (a, b) => (c) => { const g = c.createRadialGradient(32, 32, 1, 32, 32, 32); g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(0, 0, 64, 64); };
   const P = {
-    core: pool(new THREE.IcosahedronGeometry(1, 2), glow, 100), spark: pool(gem, glow, 260), bolt: pool(gem, glow, 90), tracer: pool(box, flat({ opacity: 0.85, blending: THREE.AdditiveBlending }), 60),
+    core: pool(new THREE.IcosahedronGeometry(1, 3), hot, 100), spark: pool(gem, glow, 260), bolt: pool(gem, glow, 90), tracer: pool(box, flat({ opacity: 0.85, blending: THREE.AdditiveBlending }), 60),
     ring: pool(ringGeo, flat({ opacity: 0.9, depthTest: false }), 50), blob: pool(discGeo, flat({ map: soft(64, round('#000000aa', '#00000000')) }), 130),
-    puff: pool(card, flat({ map: soft(64, round('#ffffff88', '#ffffff00')), opacity: 0.55 }), 160), halo: pool(card, flat({ map: soft(64, round('#ffffffcc', '#ffffff00')), opacity: 0.6, blending: THREE.AdditiveBlending }), 160),
+    puff: pool(card, flat({ map: soft(64, round('#ffffff88', '#ffffff00')), opacity: 0.55 }), 160), halo: pool(card, flat({ map: soft(64, round('#ffffffcc', '#ffffff00')), opacity: 0.38, blending: THREE.AdditiveBlending }), 160),
   };
   P.blob.m.renderOrder = 1; P.ring.m.renderOrder = 2; P.puff.m.renderOrder = 3; P.halo.m.renderOrder = 4;
 
@@ -298,18 +303,18 @@ const st = w.step * 1.6, y = u.y + 0.8 + Math.sin(st * 2) * 0.05;
           P.skitThigh.put(hang(M2, M1, 0.35 - i * 0.35, 0, side * 0.2, side < 0 ? -out : Math.PI + out, 0, lift), hurt);
           P.claw.put(hang(M3, M2, 0, 0.36, -0.5, 0, 0, -lift * 0.6), hurt);
         }
-        put(P.core, u.x + Math.cos(u.a) * 0.25, u.y + 1.02, u.z + Math.sin(u.a) * 0.25, 0, 0, 0, 0.2, 0.2, 0.2, warm); face(P.halo, u.x + Math.cos(u.a) * 0.4, u.y + 1.05, u.z + Math.sin(u.a) * 0.4, 1.1, amber);
+        put(P.core, u.x + Math.cos(u.a) * 0.25, u.y + 1.02, u.z + Math.sin(u.a) * 0.25, 0, 0, 0, 0.2, 0.2, 0.2, undefined); face(P.halo, u.x + Math.cos(u.a) * 0.4, u.y + 1.05, u.z + Math.sin(u.a) * 0.4, 1.1, amber);
       } else if (u.kind === 'lancer') {
         const y = u.y + Math.sin(t * 2 + u.id) * 0.18;
 const look = u.face ?? u.a, ready = Math.max(0, 1 - u.cool / 0.5);
         P.lancer.put(hang(M1, null, u.x, y + 2.3, u.z, -look, -Math.min(0.2, v2 * 0.04), Math.sin(t * 1.3 + u.id) * 0.04), hurt);
         for (const side of [1, -1]) P.lance.put(hang(M2, M1, 0.45 - ready * 0.35, Math.sin(t * 2.2 + side) * 0.07, side * (0.75 - ready * 0.2), side * ready * 0.12, 0, t * side), hurt);
         for (let i = 0; i < 4; i++) { const a = t * 0.9 + i * 1.571 + u.id; P.splinter.put(hang(M2, M1, Math.cos(a) * 0.95, Math.sin(t * 1.4 + i * 2) * 0.5, Math.sin(a) * 0.95, a, 0.3, 0.2), hurt); }
-        put(P.core, u.x + Math.cos(u.face ?? u.a) * 0.15, y + 2.3, u.z + Math.sin(u.face ?? u.a) * 0.15, 0, 0, 0, u.cool < 0.35 ? 0.42 : 0.3, undefined, undefined, warm); face(P.halo, u.x + Math.cos(look) * 0.5, y + 2.3, u.z + Math.sin(look) * 0.5, 1.7 + ready, amber);
+        put(P.core, u.x + Math.cos(u.face ?? u.a) * 0.15, y + 2.3, u.z + Math.sin(u.face ?? u.a) * 0.15, 0, 0, 0, u.cool < 0.35 ? 0.42 : 0.3, undefined, undefined, undefined); face(P.halo, u.x + Math.cos(look) * 0.5, y + 2.3, u.z + Math.sin(look) * 0.5, 1.7 + ready, amber);
       } else {
         face(P.halo, u.x, u.y + 3, u.z, 5 + Math.sin(t * 4) * 0.5, amber);
         put(P.nest, u.x, u.y - 0.1, u.z, u.id, 0, 0, 1, 1, 1, hurt);
-        put(P.core, u.x, u.y + 3 + Math.sin(t * 1.5 + u.id) * 0.15, u.z, t, 0, 0, 0.85 + Math.sin(t * 4) * 0.06, undefined, undefined, warm);
+        put(P.core, u.x, u.y + 3 + Math.sin(t * 1.5 + u.id) * 0.15, u.z, t, 0, 0, 0.85 + Math.sin(t * 4) * 0.06, undefined, undefined, undefined);
       }
     }
     if (seen.size > S.units.length + 30) for (const [id, w] of seen) if (w.on !== t) seen.delete(id);
@@ -318,7 +323,7 @@ const look = u.face ?? u.a, ready = Math.max(0, 1 - u.cool / 0.5);
     lines = lines.filter((l) => (l.t -= dt) > 0);
     for (const { from: a, to: b } of lines) { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dz); put(P.tracer, a.x + dx / 2, a.y + dy / 2, a.z + dz / 2, -Math.atan2(dz, dx), Math.atan2(dy, d), 0, Math.hypot(d, dy), 0.045, 0.045, orange); }
     sparks = sparks.filter((p) => (p.t -= dt) > 0);
-    for (const p of sparks) { p.vy -= 14 * dt; p.x += p.vx * dt; p.y = Math.max(p.y + p.vy * dt, height(p.x, p.z) + 0.05); p.z += p.vz * dt; put(P.spark, p.x, p.y, p.z, p.t * 9, p.t * 7, 0, p.size * p.t / p.life * Math.min(1, camera.position.distanceTo(p) / 9), undefined, undefined, p.color); }
+    for (const p of sparks) { p.vy -= 14 * dt; p.x += p.vx * dt; p.y = Math.max(p.y + p.vy * dt, height(p.x, p.z) + 0.05); p.z += p.vz * dt; put(P.spark, p.x, p.y, p.z, p.t * 9, p.t * 7, 0, p.size * p.t / p.life * Math.min(1, Math.max(0, camera.position.distanceTo(p) - 0.8) / 9), undefined, undefined, p.color); }
     puffs = puffs.filter((p) => (p.t -= dt) > 0);
     for (const p of puffs) { const a = 1 - p.t / p.life; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= 1 - dt; p.vz *= 1 - dt; face(P.puff, p.x, p.y, p.z, p.size * (0.5 + a * 1.6) * Math.min(1, p.t / p.life * 2.5), p.color); }
     for (const b of S.bolts) face(P.halo, b.x, b.y, b.z, b.side ? 1.7 : 1.1, b.side ? sea : amber);

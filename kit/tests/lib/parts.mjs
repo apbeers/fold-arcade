@@ -23,6 +23,7 @@ export const PARTS = {
   // what a game gets
   'stats.js': ['play.cjs'], 'sound.js': ['play.cjs'], 'music.js': ['play.cjs'], 'fx.js': ['play.cjs', 'picture.mjs'], 'picture.js': ['play.cjs'], 'ui.js': ['play.cjs'],
   'vendor/three.min.js': ['play.cjs', 'contract.mjs'],
+  'webgpu.js': ['webgpu.mjs', 'contract.mjs'], 'vendor/three-gpu.min.js': ['webgpu.mjs'],
   'achievements.js': ['arcade.cjs', 'home-games.cjs'],
   'continue.js': ['home-games.cjs', 'kept.mjs'],
   'prefs.js': ['migrate-choices.mjs', 'menu.mjs', 'desktop.cjs'],

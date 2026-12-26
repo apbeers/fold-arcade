@@ -216,7 +216,7 @@ def finish(name, folder, px=1024, samples=6, glow=True, angle=42, margin=.004, l
         o.location.y = 0; o.data.materials.clear()
         if low:          # the same with fewer triangles, for far away: <piece>-low
             c = o.copy(); c.data = o.data.copy(); c.name = c.data.name = o.name + '-low'; sc.collection.objects.link(c)
-            d = c.modifiers.new('d', 'DECIMATE'); d.ratio = low
+            d = c.modifiers.new('d', 'DECIMATE'); d.ratio = low.get(o.name, .24) if isinstance(low, dict) else low
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(filepath=os.path.join(folder, f'{name}.glb'), export_format='GLB', use_selection=True, export_yup=True, export_materials='NONE', export_apply=True, export_animations=False)
     print(name, {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs}, flush=True)
