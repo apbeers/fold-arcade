@@ -4,6 +4,7 @@
 //
 // Gives sh: guard, crash, crashPage, render, frame; sets sh.crashed.
 
+import { gpuLost } from './webgpu.js';
 import { setController } from './layout.js';
 import { connected } from './controller.js';
 import { cloud } from './vault-cloud.js';
@@ -152,6 +153,7 @@ export function createLoop(sh) {
     ctx.setTransform(sx, 0, 0, sy, (ox - v.x) * sx, (oy - v.y) * sy);
     // (a draw that breaks off leaves the canvas clipped or shifted: setting its size starts it clean)
     if (guard(() => game.draw(ctx, k))) k.fx.draw(ctx); else canvas.width = canvas.width;
+    if (three?.files) three.renderer.info.reset();       // (so that what it drew can be read until the next frame: stats.js, tests)
     if (three) guard(() => { if (three.render) three.render(); else three.renderer.render(three.scene, three.camera); });
     sh.shareGame?.afterRender();
   }
@@ -202,6 +204,7 @@ export function createLoop(sh) {
   let glLost = false;
   three?.renderer?.domElement?.addEventListener('webglcontextlost', (e) => { e.preventDefault(); glLost = true; if (!document.hidden) watchResume(); });
   three?.renderer?.domElement?.addEventListener('webglcontextrestored', () => { glLost = false; });
+  if (three && !three.renderer.isWebGLRenderer) three.renderer.onDeviceLost = () => { gpuLost(three); glLost = true; if (!document.hidden) watchResume(); };      // (webgpu.js)
   function watchResume() {
     const f0 = frames;
     setTimeout(() => {

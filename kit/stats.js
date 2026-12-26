@@ -32,7 +32,7 @@ export function createStats({ parent, three = null }) {
       else parts.push('heap n/a on this browser');
       if (three?.renderer?.info) {
         const i = three.renderer.info;
-        parts.push(`GPU ${i.memory.geometries} meshes · ${i.memory.textures} textures · ${i.render.calls} draws · ${(i.render.triangles / 1000).toFixed(0)}k tris`);
+        parts.push(`GPU ${i.memory.geometries} meshes · ${i.memory.textures} textures · ${i.render.drawCalls ?? i.render.calls} draws · ${(i.render.triangles / 1000).toFixed(0)}k tris`);
       }
       if (navigator.deviceMemory) parts.push(`device ${navigator.deviceMemory} GB`);
       const q = api.quality;

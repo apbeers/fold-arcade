@@ -130,7 +130,7 @@
 // move things in update/draw; the kit renders scene + camera every frame at the screen's
 // full sharpness, after draw(). draw(ctx, k) still gets the 2D canvas, now transparent
 // and on top of the 3D view, in the same 320 x 225 game coordinates: use it for the HUD,
-// k.ui panels and k.fx. The camera's aspect ratio is fixed to the game area.
+// k.ui panels and k.fx. renderer: 'webgpu' is the same with WebGPU (webgpu.js): realistic looks, models. The camera's aspect ratio is fixed to the game area.
 // To draw the frame yourself (render targets, post-processing), set k.three.render to a
 // function: the kit calls it instead of renderer.render(scene, camera).
 //   k.renderScale  the 3D view's sharpness, 0.25..1 of the screen's (a game's quality level); default 1
@@ -183,6 +183,7 @@ import { createTogether } from './together.js';
 import { createGoing } from './going.js';
 import { sendInvite } from './share.js';
 import { leaving } from './leaving.js';
+import { gpuFiles, openGpu } from './webgpu.js';
 export { KIT_VERSION } from './version.js';
 
 const AUTOSAVE_SECS = 180;   // while playing; also on pause, leaving and switching apps. Tests: play.html?g=<id>&autosave=2
@@ -209,6 +210,7 @@ async function open(entry, opts) {
   const fresh = cloud.fresh([`g:${entry.id}`]);      // played on another device? its save first, if it comes within 1.5 s
   opening.step('files');
   if (mod.default.renderer === 'three') opts.THREE = await import('./vendor/three.min.js');
+  if (mod.default.renderer === 'webgpu') { opts.THREE = await import('./vendor/three-gpu.min.js'); opts.view = await openGpu(opts.THREE); }
   // One tab or window writes a game at a time (locks.js); its save is read from the vault before it starts (storage.js).
   opening.step('save');
   opts.writer = await claimWriter(entry.id).catch(() => null);
@@ -243,12 +245,12 @@ export function start(game, entry = { id: 'game', title: game.title }, opts = {}
   const THREE = opts.THREE || null;
   let three = null;
   if (THREE) {
-    const gl = h('canvas', { className: 'fa-gl' });
+    const gl = opts.view?.canvas || h('canvas', { className: 'fa-gl' });
     gameBox.append(gl);
-    const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
+    const renderer = opts.view?.renderer || new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const camera = new THREE.PerspectiveCamera(60, W / H, 0.5, 2000);
-    three = { THREE, renderer, camera, scene: new THREE.Scene(), canvas: gl, render: null };
+    three = { THREE, renderer, camera, scene: new THREE.Scene(), canvas: gl, render: null, gpu: !!opts.view?.gpu, ...(opts.view ? gpuFiles(THREE, renderer) : {}) };
   }
   gameBox.append(canvas);
   const hinge = h('div', { id: 'fa-hinge' });

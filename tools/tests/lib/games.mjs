@@ -17,7 +17,7 @@ export function gameIds() {
   return GAMES.map((g) => g.id).filter((id) => !want.length || want.includes(id));
 }
 // Draws with Three.js: too slow for the 2D smoke tests, so tools/tests/smoke/screens.cjs runs it on software WebGL instead.
-export const is3d = (id) => /^\s*renderer: 'three'/m.test(readFileSync(join(root, 'games', id, 'game.js'), 'utf8'));
+export const is3d = (id) => /^\s*renderer: '(?:three|webgpu)'/m.test(readFileSync(join(root, 'games', id, 'game.js'), 'utf8'));
 // Keeps a game in progress: it has a save() that isn't just "return null" (nothing to resume).
 export const resumes = (id) => /^\s*(?:async\s+)?save\s*\([^)]*\)\s*\{(?!\s*return null;?\s*\})/m.test(source(id));
 // Played together on what the kit shares (kit/shared.js: `together` with a take()); not in lockstep, nor in its own way (Cragmoor).

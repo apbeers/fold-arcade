@@ -354,7 +354,7 @@ export default {
     a: { keys: ['Space', 'KeyZ'], label: 'Pick / fire' }, b: { keys: ['KeyX', 'KeyR'], label: 'Clear / hop, boost' }, x: { keys: ['KeyC'], label: 'Send / follow me' }, y: { keys: ['KeyF'], label: 'Jump in / out' },
     l: { label: 'Pick all' }, r: { label: 'Pick all in view' }, zr: { label: 'Fire' },
   },
-  renderer: 'three', wideView: true, mouseLook: true, graphics: { resolution: true }, music: true,
+  renderer: 'webgpu', wideView: true, mouseLook: true, graphics: { resolution: true }, music: true,
   noticeRow: 62,
   background: '#ecd3b8',
 

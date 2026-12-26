@@ -36,7 +36,7 @@ const { BASE, OUT, DUO_OPEN, asComputer, launch, page, check, done, gameReady, d
 
   await D.run('const S = s.S; for (let i = 0; i < 54; i++) { const o = S.units[i % 6]; S.units.push({ ...S.units[i % 27], id: 1000 + i, x: s.cam.x + (i % 9) * 3 - 12, z: s.cam.z + Math.floor(i / 9) * 3 - 9, vx: 0, vz: 0 }); }');
   await draw3d(D.p, 2);
-  const draws = await D.run('return { calls: k.three.renderer.info.render.calls, tris: k.three.renderer.info.render.triangles }');
+  const draws = await D.run('return { calls: k.three.renderer.info.render.drawCalls, tris: k.three.renderer.info.render.triangles }');
   check('eighty units draw in few pieces', draws.calls < 70 && draws.tris < 260000, `${draws.calls} pieces, ${draws.tris} triangles`);
 
   const M = D;
