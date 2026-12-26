@@ -7,7 +7,7 @@ const GLASS = new Set(['skitter', 'lancer', 'nest']), DULL = new Set(['rocks']);
 
 export async function loadArt(three) {
   const { THREE: T } = three, { TSL } = T, at = (name) => new URL(`./art/${name}`, import.meta.url);
-  const picture = async (name, o) => { const t = await three.texture(at(`${name}.webp`), o); t.flipY = !!o?.sky; return t; };
+  const picture = (name, o) => three.texture(at(`${name}.webp`), { flip: !!o?.sky, ...o });
   const shapes = {}, mats = {};
   const [land, sky] = await Promise.all([
     Promise.all(['sand', 'stone'].map(async (n) => ({ color: await picture(`${n}-color`, { color: true, repeat: true }), normal: await picture(`${n}-normal`, { repeat: true }) }))),

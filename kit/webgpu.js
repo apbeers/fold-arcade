@@ -5,7 +5,8 @@
 // Differs from `renderer: 'three'`: materials and effects are nodes (k.three.THREE.TSL), never GLSL text; the frame is
 // drawn with THREE.RenderPipeline when there are effects (k.three.render). A game's own files, awaited in an async part of it:
 //   await k.three.model(new URL('./buggy.glb', import.meta.url))    { scene, animations, … }; meshopt-packed is fine
-//   await k.three.texture(url, { color: true, repeat: true })       color: a picture of colours, not of numbers
+//   await k.three.texture(url, { color: true, repeat: true })       color: a picture of colours, not of numbers;
+//                                                                   flip: false for a picture that belongs to a model
 //   await k.three.sky(url)                                          an .hdr, ready for scene.environment / background
 
 import { vault } from './vault.js';
@@ -32,16 +33,20 @@ export const gpuLost = (three) => { if (three.gpu) vault.tab.set(BROKE, 1); };
 
 // What loads a game's own files, for k.three
 export function gpuFiles(T, renderer) {
+  // Pictures go to the graphics chip one a frame: all at once in the first frame that needs them is a freeze
+  let queue = Promise.resolve();
+  const given = (t) => (queue = queue.then(() => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 100); })).then(() => { renderer.initTexture(t); return t; }));
   const gltf = new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder), pictures = new T.TextureLoader();
   return {
     files: true,
     model: (url) => gltf.loadAsync(String(url)),
-    async texture(url, { color = false, repeat = false } = {}) {
+    async texture(url, { color = false, repeat = false, flip } = {}) {
       const t = await pictures.loadAsync(String(url));
       if (color) t.colorSpace = T.SRGBColorSpace;
       if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping;
       t.anisotropy = Math.min(8, renderer.getMaxAnisotropy?.() || 8);
-      return t;
+      if (flip != null) t.flipY = flip;
+      return given(t);
     },
     async sky(url) {
       const t = await new T.HDRLoader().loadAsync(String(url));

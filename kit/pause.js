@@ -125,6 +125,7 @@ export function createPause(sh) {
     pauseFrame.suppress = false;
     placeMenu();
     pauseFrame.sync();
+    sh.updateKeyBar?.();       // (now, not with the next frame: that can be a slow one)
   }
 
   function closeMenu() {
