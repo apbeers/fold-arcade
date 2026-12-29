@@ -35,7 +35,8 @@ player to their other devices, playing offline, inviting friends by QR code.
 
 ## House rules
 
-- **Original games only.** A familiar genre is fine, but the name, characters, art, music and levels must be our own.
+- **You can bring things in:** art, 3D models, sounds, music or code you found or made elsewhere. Just nothing a big company
+  guards, like Disney or Nintendo characters, logos and music. Tell the agent where each thing came from.
 - **Stay in your game's folder.** Then nothing you do can break someone else's game.
 - **Every game works by touch and with a controller**, on any phone held upright, and with no connection.
 - **Never lose anyone's save.** The agent knows how; if it warns you that saves would be lost, stop and ask the owner.

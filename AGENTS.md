@@ -48,7 +48,9 @@ Not a long feature list. A much bigger version (stories, eras, talking villagers
   change to one can't break another.
 - **What two games need goes in the kit,** so it is fixed once. Multiplayer always does.
 - **No build step, no packages.** The files are served as they are, so anyone's agent can change them and see it.
-- **Original work only:** our own names, characters, art, music and levels, even in a familiar genre.
+- **Outside work is welcome:** people may bring in art, models, sounds, music, fonts and code from elsewhere, as files in
+  the game's folder. Not things a company owns and guards (Disney, Nintendo, Warhammer: their names, characters, logos,
+  art, music): the site and this repo are public. Say in the commit where a thing came from.
 - **Never weaken or skip a test to get green.** A test that fails now and then is a bug: fix its cause.
 - **Never commit `files.json` or `games/games.js`, or edit `KIT_VERSION`:** the deploy, the test runner and the test server make them.
 
