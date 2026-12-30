@@ -1,6 +1,6 @@
 {
   "title": "Ozark Strike NWA",
-  "blurb": "Fly a jet over Northwest Arkansas: free flight, takeoff, or a three-minute balloon blitz.",
+  "blurb": "Fly a jet over the real Northwest Arkansas: roam free, take off from its airports, or a three-minute balloon blitz.",
   "color": "hsl(156 70% 60%)",
   "added": "2026-12-29T23:35",
   "achievements": [
@@ -17,7 +17,17 @@
     [
       "blitz100",
       "Blitz pro",
-      "Score 100 in balloon blitz"
+      "Score 100 in a balloon blitz"
+    ],
+    [
+      "wheels_up",
+      "Wheels up",
+      "Take off from a runway"
+    ],
+    [
+      "landed",
+      "Down in one piece",
+      "Land on a runway"
     ]
   ]
 }

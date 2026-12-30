@@ -27,6 +27,8 @@ async function computer(p, g, screenOf) {
   // (a screen that changes shape mid-game pauses it, as when a phone is turned: back to the game first)
   if (/Resume/.test(await menu(p))) { await p.keyboard.press('Escape'); await until(async () => (await menu(p)) === 'closed', 3000); }
   await press(p, 'Space');
+  // (a big game may still be opening its world: the platform's wait is on screen, and then it goes on)
+  await until(() => p.evaluate(() => !window.__FA_TEST__.k.going.on), 60000);
   const s1 = await until(async () => { const s = await st(); return s !== s0 ? s : null; }, 3000) || await st();
   check(`${g}: on a computer, fills the window with no touch controller, and Space moves it on from ${s0}`, laid && look.mode === 'desktop' && !look.pad && s1 !== s0, `${s0} → ${s1} · ${JSON.stringify(look)}`);
   if (g === 'karts3d') { await draw3d(p); await p.screenshot({ path: path.join(OUT, 'desktop-karts3d.png') }); }

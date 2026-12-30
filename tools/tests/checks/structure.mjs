@@ -27,10 +27,6 @@ const ALLOWED = [/\bnavigator\.hardwareConcurrency\b/g];     // (how many worker
 const WORKER = new Set(['games/cragmoor/worker.js']);        // (a worker's `self` is its own, not the page)
 // The one-time import of what phones kept before the vault: it has to know those games' old names.
 const NAMES = new Set(['kit/migrations/legacy-fold-arcade.js']);
-// Ozark Strike's own bundled copy of Three.js (its engine was built with it, and the kit's copy can't be swapped in
-// without rewriting the minified engine). The owner approved this game's exception; the file is only Three.js itself,
-// and the engine that drives it (engine/core.js) still has to pass every check above. Reason in games/ozark-strike/AGENTS.md.
-const OWN_THREE = new Set(['games/ozark-strike/engine/three.js']);
 // Our own addresses, and names that look like addresses but are never fetched.
 const SITES = [/^https:\/\/andrewbeers\.me\/fold-arcade\//, /^https:\/\/fold-arcade-01fd476582a6\.herokuapp\.com/, /^http:\/\/www\.w3\.org\//, /^http:\/\/(localhost|127\.0\.0\.1)/];
 const BIG = 60000;   // bytes
@@ -81,7 +77,6 @@ const RULES = {
     return [...code.matchAll(/\blocation\s*(?:\.href\s*)?=(?!=)|\blocation\.(?:assign|replace|reload)\s*\(/g)].map((m) => `${f}:${lineOf(code, m.index)} goes by itself`);
   },
   own(f, src) {
-    if (OWN_THREE.has(f)) return [];
     const home = inGame(f), code = strip(src), out = [];
     for (const re of LOADS) for (const m of code.matchAll(re)) {
       const to = /^\.{0,2}\//.test(m[2]) || re === LOADS[1] ? posix.normalize(posix.join(posix.dirname(f), m[2])) : m[2];
@@ -91,7 +86,6 @@ const RULES = {
     return out;
   },
   page(f, src) {
-    if (OWN_THREE.has(f)) return [];
     let code = strip(src, true);
     for (const re of ALLOWED) code = code.replace(re, '');
     // (not a property of something else, a key, a parameter or a variable of the game's own by that name)

@@ -1,34 +1,24 @@
-# Ozark Strike NWA: port status (for coding agents)
+# Ozark Strike NWA: for coding agents
 
-Ported from the owner's single-file alpha (161 MB, kept outside the repo).
+A jet over the real Northwest Arkansas. The owner's brother made the game; it was split into readable files when it
+joined the platform. `game.js` is the platform's side (menus, buttons, what is kept); `engine/world.js` is the flight
+and says which file does what.
 
-## How it is put together
+## Know before you change
 
-- `game.js`: the kit game. Title, result and settings menus (`k.menu`), the controller (`k.input` → the engine's keys),
-  the HUD readout (drawn over the engine's instruments), achievements (`k.achieve`).
-- `engine/core.js`: the original flight game, almost unchanged, as `start(k, env)`. It returns hooks (`begin`, `setJet`,
-  `setPlace`, `toMenu`, `state`, `settings`, `apply`, `persist`, …) that `game.js` calls.
-- `engine/env.js`: the engine's stand-in for the page (`document`, `window`, `localStorage`, `fetch`, the event
-  listeners, the frame callback). Nothing reaches the real page. Storage is `k.store` (cached, written through);
-  assets are read with Three.js's file loader from `assets/`.
-- `engine/sound.js`: the engine's sound calls, made with `k.sound` (no recordings).
-- `engine/three.js`: the bundled Three.js statements, unchanged, with the names the engine uses exported.
-  **Exception:** the owner approved this game keeping its own Three.js copy. `tools/tests/checks/structure.mjs`
-  exempts this one file (`OWN_THREE`) from the page, import and file checks. Everything else must pass the checks.
-- `assets/t/`: textures (WebP), height maps and masks (JSON, PNG). MP3s were removed (the sounds are made in code).
+- **Three.js is the kit's.** The engine's files use it as they load, so `game.js` calls `useThree()` and only then
+  imports `engine/world.js`. An `import` of an engine file at the top of `game.js` that needs Three.js breaks the opening.
+- **The flight moves on once a picture**, by the real time gone by (`k.three.render` → `world.draw(dt)`), not in `update`:
+  its camera and its physics have to agree or the land shakes. `update` only collects what is pressed (`engine/controls.js`).
+- **The shaders are patched** (`onBeforeCompile` in `land.js`, `skin.js`, `cockpit-parts.js`): they look for lines of
+  Three.js's own shaders, so after a new Three.js look at land, water, jet and cockpit, by day and by night.
+- **What is kept** has the brother's names (`ozarknwa-…`, `engine/settings.js`), so players' choices from the first
+  version stay. How to steer is the device's own (`k.prefs`); graphics are the platform's (`k.graphics`).
+- **`assets/t/` is 115 MB,** and every phone downloads all of it for flying offline. Think before adding to it. The land is
+  read by name from `land.js`: a file nothing names is still downloaded.
+- **The photo in the cockpit is the family's:** leave it where it is.
 
-## Checks
+## Look and check
 
-- `node tools/tests/checks/structure.mjs`: 6/6.
-- `node games/ozark-strike/tests/play.cjs` (needs `tools/test-server.sh start`): the title, Free flight, no errors.
-- Look at it: `node tools/look.cjs ozark-strike "wait 9; do k.menu.choose('Free flight'); wait 5; shot flight"`.
-
-## Not done yet
-
-1. Touch and controller feel: the sticks and buttons are mapped (`feed` in game.js) but not tuned on a phone.
-2. Sound: made in code, but not heard yet. Tune the levels.
-3. Blitz results screen and the flight-control schemes beyond "Standard" are untested in play.
-4. The engine's own pause screen is replaced by the kit's pause. Check the resume.
-5. A loading wait: the first start takes several seconds while assets load; show it with `k.going` or similar.
-6. Dead code: the old sound class (`h0`) is still in `engine/core.js`. Remove it once the sound is tuned.
-7. Nothing is committed or pushed. Pushing to `main` puts it live for everyone.
+- `node games/ozark-strike/tests/play.cjs` (server: `tools/test-server.sh start`).
+- A computer without a graphics card opens the game slowly at full quality: the test sets Graphics to Low first.
