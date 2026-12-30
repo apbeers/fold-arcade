@@ -12,6 +12,10 @@ const CREDITS = 'Terrain and photos: USGS 3DEP and NAIP. Buildings: FEMA USA Str
 // For the platform's checks: which screen the game is on (the state the engine is in: menu, play, over, …).
 export const _debug = {
   get state() { return { state: game ? game.state() : null }; },
+  get controls() {
+    const i = game?.input;
+    return i ? { yaw: i.yaw, throttle: i.throttle, pitch: i.pitch, roll: i.roll, fire: i.fire, burner: i.ab } : null;
+  },
 };
 
 const JETS = { vector: 'Vector Mk1', f22: 'F-22 Raptor', a10: 'A-10 Thunderbolt' };
@@ -123,32 +127,33 @@ function follow(k) {
 }
 
 // The controller, as the engine reads it: sticks and buttons become its keys, held and pressed.
-const BUTTONS = { a: 'fire', b: 'burner', x: 'flares', y: 'heat' };
-const CODES = { burner: 'ShiftLeft', flares: 'Digit3', heat: 'Digit2' };
 
+// Two sticks, as the engine's touch controls expect them: the left stick is yaw and throttle, the right is roll and pitch.
+// The right side is the look pad (a drag, which springs back to the middle). Fire, burner and zoom are held buttons;
+// flares and heat seekers are pressed buttons. Shoulders L and R: zoom.
+const PRESSED = { x: 'Digit3', y: 'Digit2' };    // flares, heat seekers
+let rightX = 0, rightY = 0;
 function feed(k) {
   const input = game.input;
   if (!input) return;
   input.touch.on = true;
   input.tryLock = false;
+  const look = k.input.look();
+  rightX = Math.max(-1, Math.min(1, rightX * 0.85 + look.x * 0.6));
+  rightY = Math.max(-1, Math.min(1, rightY * 0.85 + look.y * 0.6));
   input.touch.l = [k.input.axis('lx'), k.input.axis('ly')];
-  input.touch.r = [k.input.axis('rx'), k.input.axis('ry')];
-  for (const [button, action] of Object.entries(BUTTONS)) {
-    if (k.input.pressed(button)) {
-      if (action === 'fire') env.dispatch('mousedown', { button: 0, preventDefault() {} });
-      else env.dispatch('keydown', { code: CODES[action], repeat: false, preventDefault() {}, ctrlKey: false, metaKey: false, altKey: false });
-    }
-    if (k.input.released(button)) {
-      if (action === 'fire') env.dispatch('mouseup', { button: 0 });
-      else env.dispatch('keyup', { code: CODES[action] });
-    }
+  input.touch.r = [rightX, rightY];
+  input.touch.b = { fire: k.input.held('a'), ab: k.input.held('b'), zoom: k.input.held('r') };
+  for (const [button, code] of Object.entries(PRESSED)) {
+    if (k.input.pressed(button)) env.dispatch('keydown', { code, repeat: false, preventDefault() {}, ctrlKey: false, metaKey: false, altKey: false });
+    if (k.input.released(button)) env.dispatch('keyup', { code });
   }
 }
 
 export default {
   title: 'Ozark Strike NWA',
-  pad: 'stick-abxy',
-  padLabels: { a: 'FIRE', b: 'BURNER', x: 'FLARES', y: 'HEAT' },
+  pad: 'fps',
+  padLabels: { a: 'FIRE', b: 'BURNER', x: 'FLARES', y: 'HEAT', r: 'ZOOM' },
   background: '#16241c',
   renderer: 'three',
   mouseLook: false,
