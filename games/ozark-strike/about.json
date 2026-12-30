@@ -1,0 +1,23 @@
+{
+  "title": "Ozark Strike NWA",
+  "blurb": "Fly a jet over Northwest Arkansas: free flight, takeoff, or a three-minute balloon blitz.",
+  "color": "hsl(156 70% 60%)",
+  "added": "2026-12-29T23:35",
+  "achievements": [
+    [
+      "first_kill",
+      "First kill",
+      "Destroy a target"
+    ],
+    [
+      "streak3",
+      "On a roll",
+      "Destroy three targets in a row"
+    ],
+    [
+      "blitz100",
+      "Blitz pro",
+      "Score 100 in balloon blitz"
+    ]
+  ]
+}

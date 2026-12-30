@@ -12,7 +12,7 @@ import { check, done } from '../lib/kit-stub.mjs';
 import { ROOT } from '../map.mjs';
 
 const LIMITS = {   // bytes
-  'AGENTS.md': 5000, 'games/AGENTS.md': 5000, 'kit/AGENTS.md': 7000, 'games/cragmoor/AGENTS.md': 7000, 'server/AGENTS.md': 7000,
+  'AGENTS.md': 5000, 'games/AGENTS.md': 5000, 'kit/AGENTS.md': 7000, 'games/cragmoor/AGENTS.md': 7000, 'games/ozark-strike/AGENTS.md': 5000, 'server/AGENTS.md': 7000,
   'docs/common-bugs.md': 5500, 'docs/online.md': 4000, 'docs/saves.md': 7000, 'docs/multiplayer.md': 4000, 'docs/multiplayer-design.md': 5000, 'docs/multiplayer-recipes.md': 4000, 'docs/devices.md': 5500, 'docs/testing.md': 6000, 'tools/tests/README.md': 3000,
 };
 const read = (f) => readFileSync(join(ROOT, f), 'utf8');
